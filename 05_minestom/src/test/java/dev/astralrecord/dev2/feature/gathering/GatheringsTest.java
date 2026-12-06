@@ -290,6 +290,108 @@ public final class GatheringsTest {
         assertEquals(Map.of(PLACEMENT, "herbs"), new GatheringPlacements(directory).read());
     }
 
+    @Test public void ordinaryPacketMiningOnlyStartsWithPreviewAndUnobstructedView() throws Exception {
+        var pet = new dev.astralrecord.dev2.feature.pet.PetHarvestFixture(
+                temp.newFolder("pet-mock-api").toPath(), temp.newFolder("pet-rewards").toPath());
+        var account = pet.account();
+        var tool = UUID.randomUUID();
+        var connection = UUID.randomUUID();
+        player.teleport(ORIGIN.add(0, 0, 2)).join();
+        assertNotNull(gatherings.spawn(player, "flower"));
+        player.teleport(ORIGIN).join();
+        admin.set(false);
+
+        player.addPacketToQueue(new ClientPunchPacket());
+        player.interpretPacketQueue();
+        assertFalse(gatherings.previewMining(player));
+        assertEquals(1, gatherings.nodeCount());
+
+        var completions = new ArrayList<Gatherings.HarvestCompletion>();
+        var payments = new ArrayList<GatheringRewardJournal.Intent>();
+        var journal = new GatheringRewardJournal(temp.newFolder("rewards").toPath());
+        var flow = new GatheringRewardFlow(new GatheringRewardSettlement(journal, new GatheringRewardSettlement.Backend() {
+            @Override public GatheringRewardJournal.Receipt submit(GatheringRewardJournal.Intent intent) {
+                payments.add(intent);
+                return new GatheringRewardJournal.Receipt(intent.award().operation(), intent.award().account(), true);
+            }
+            @Override public GatheringRewardJournal.Receipt receipt(UUID owner, UUID operation) {
+                return null;
+            }
+        }), identity -> identity.equals(player.getUuid())
+                ? new GatheringRewardFlow.Session(identity, account, connection, 1, 100, 0, 100, false) : null);
+        var drops = GatheringRewardPlan.Drops.parse(JsonParser.parseString("""
+                {"exp":7,"items":[{"itemId":"item:10a00004","rate":100,"amount":2}]}
+                """).getAsJsonObject(), "flower");
+        gatherings.enableMiningPreview(actor -> new Gatherings.HeldTool(account, connection, 1, "hoe", tool, "HOE", 3, 2),
+                completion -> {
+                    completions.add(completion);
+                    try {
+                        assertEquals(GatheringRewardSettlement.State.CONFIRMED,
+                                flow.complete(completion, drops, null).getFirst().state());
+                    } catch (IOException failure) {
+                        throw new java.io.UncheckedIOException(failure);
+                    }
+                });
+        var wall = new Pos(8, 41, 9);
+        instance.setBlock(wall, Block.STONE);
+        player.addPacketToQueue(new ClientPunchPacket());
+        player.interpretPacketQueue();
+        assertFalse(gatherings.previewMining(player));
+
+        instance.setBlock(wall, Block.AIR);
+        player.addPacketToQueue(new ClientPunchPacket());
+        player.interpretPacketQueue();
+        assertTrue(gatherings.previewMining(player));
+        assertTrue(packets.stream().filter(net.minestom.server.network.packet.server.play.EntityMetaDataPacket.class::isInstance)
+                .map(net.minestom.server.network.packet.server.play.EntityMetaDataPacket.class::cast)
+                .anyMatch(packet -> net.minestom.server.entity.Metadata.Component(Gatherings.previewHealthGauge(4, 6))
+                        .equals(packet.entries().get(net.minestom.server.entity.MetadataDef.TextDisplay.TEXT.index()))));
+        assertTrue(packets.stream().anyMatch(packet -> packet instanceof net.minestom.server.network.packet.server.play.SoundEffectPacket tone
+                && tone.volume() == .65f && tone.pitch() == 1.1f));
+        for (int tick = 0; tick < 15; tick++) gatherings.tick();
+        assertEquals(1, gatherings.nodeCount());
+        assertFalse(packets.stream().anyMatch(net.minestom.server.network.packet.server.play.ParticlePacket.class::isInstance));
+        gatherings.tick();
+        assertFalse(gatherings.previewMining(player));
+        assertEquals(0, gatherings.nodeCount());
+        assertEquals(1, completions.size());
+        assertEquals("flower", completions.getFirst().gatheringId());
+        assertEquals("flower", completions.getFirst().guideTargetId());
+        assertEquals(1, payments.size());
+        assertEquals(7, payments.getFirst().award().experience());
+        assertEquals(2, payments.getFirst().award().items().getFirst().amount());
+        assertEquals(tool, payments.getFirst().award().tool());
+        flow.complete(completions.getFirst(), drops, null);
+        assertEquals(1, payments.size());
+        var harvest = completions.getFirst();
+        var award = payments.getFirst().award();
+        assertTrue(journal.confirmed(award.operation()));
+        var guide = new dev.astralrecord.dev2.feature.guide.GatheringGuideFixture(account, player.getUuid(), "flower");
+        var guideDelivery = new GatheringGuideDelivery(journal);
+        assertEquals(1, guideDelivery.deliver(account, () -> true, guide::apply));
+        assertEquals(0, guideDelivery.deliver(account, () -> true, guide::apply));
+        assertEquals(1, guide.writes());
+        assertFalse(pet.settle(award.operation(), harvest.level(), false));
+        long expectedPetExp = 20L + 10L * harvest.level();
+        pet.expectExperience(expectedPetExp);
+        assertTrue(pet.settle(award.operation(), harvest.level(), journal.confirmed(award.operation())));
+        assertTrue(pet.settle(award.operation(), harvest.level(), journal.confirmed(award.operation())));
+        assertEquals(expectedPetExp, pet.experience());
+        assertEquals(1, pet.writes());
+        assertEquals(List.of(new Gatherings.CapturedContributor(player.getUuid(), account, connection, 1, tool)),
+                completions.getFirst().contributors());
+        assertTrue(packets.stream().anyMatch(packet -> packet instanceof net.minestom.server.network.packet.server.play.SoundEffectPacket tone
+                && tone.volume() == .8f && tone.pitch() == 1f));
+        var breakPacket = packets.stream().filter(net.minestom.server.network.packet.server.play.ParticlePacket.class::isInstance)
+                .map(net.minestom.server.network.packet.server.play.ParticlePacket.class::cast).toList();
+        assertEquals(1, breakPacket.size());
+        var particles = breakPacket.getFirst();
+        assertEquals(net.minestom.server.particle.Particle.BLOCK.withBlock(Block.DANDELION), particles.particle());
+        assertEquals(18, particles.particleCount());
+        assertEquals(.42f, particles.offsetY(), .00001f);
+        assertEquals(.04f, particles.maxSpeedY(), .00001f);
+    }
+
     private void usePlacementTool(int sequence) {
         var packet = new ClientPlayerBlockPlacementPacket(PlayerHand.MAIN, FLOOR, BlockFace.TOP,
                 0.5f, 1, 0.5f, false, false, sequence);
@@ -308,7 +410,10 @@ public final class GatheringsTest {
     private static Gatherings.Source definitions() {
         return new Gatherings.Source(
                 Map.of("flower", JsonParser.parseString("""
-                        {"name":"&e草花","displayBlock":"DANDELION","displayScale":{"x":0.75,"y":0.65,"z":0.75}}
+                        {"name":"&e草花","displayBlock":"DANDELION","displayScale":{"x":0.75,"y":0.65,"z":0.75},
+                         "maxHealth":6,"level":2,"requiredToolTags":["HOE"],"sounds":{
+                          "hit":{"sound":"block.fungus.hit","volume":0.65,"pitch":1.1},
+                          "break":{"sound":"block.fungus.break","volume":0.8,"pitch":1}}}
                         """).getAsJsonObject()),
                 Map.of("herbs", JsonParser.parseString("""
                         {"itemMaterial":"SPAWNER","radiusMeters":5,"spawnIntervalTicks":1,

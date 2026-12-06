@@ -25,7 +25,8 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.timer.TaskSchedule;
 
 final class QuestActions {
-    record Tracking(UUID account, QuestService.Page page, Component display, Component resourcePackDisplay) {}
+    record Tracking(UUID account, QuestService.Page page, Component display, Component resourcePackDisplay,
+                    String bedrockDisplay) {}
     record GuideOverlay(Tracking tracking, QuestTrackingHud.Guide guide, Component output) {}
     private record Defeat(UUID operation, String mobId, int level, long occurredAt) {}
 
@@ -72,6 +73,11 @@ final class QuestActions {
     Component tracking(Player player) {
         Tracking tracking = visibleTracking(player);
         return tracking == null ? Component.empty() : tracking.display();
+    }
+
+    String bedrockTracking(Player player) {
+        var tracking = visibleTracking(player);
+        return tracking == null ? " " : tracking.bedrockDisplay();
     }
 
     Component resourcePackTracking(Player player) {
@@ -177,7 +183,9 @@ final class QuestActions {
         var previous = session.questTracking;
         String language = session.language;
         session.questTracking = new Tracking(account, page, display(page, language),
-                QuestTrackingHud.render(page, messages, language));
+                QuestTrackingHud.render(page, messages, language),
+                dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge.isBedrock(player)
+                        ? QuestTrackingHud.renderBedrock(page, messages, language) : " ");
         var state = page.state();
         if (guideProgress != null && (previous == null || !account.equals(previous.account())
                 || !questIds(state).equals(questIds(previous.page().state()))

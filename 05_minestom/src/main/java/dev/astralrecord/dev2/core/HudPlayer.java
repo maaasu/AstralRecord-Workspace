@@ -1,9 +1,11 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.feature.challenge.BedrockBossBody;
 import dev.astralrecord.dev2.feature.skill.gui.SkillInventoryOverlay;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.feature.skill.input.HotbarProjection;
 import net.minestom.server.network.ConnectionState;
+import dev.astralrecord.dev2.feature.challenge.SunbirdJavaBody;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -49,6 +51,12 @@ final class HudPlayer extends Player {
         if (rendered != null) super.sendPacket(rendered);
     }
 
+    /** 統合版の表示上限は、プレイヤーの表示密度を適用した後にかける。 */
+    void sendCappedParticles(ParticlePacket packet, int maximum) {
+        var rendered = PlayerSettingPresentation.particles(this, packet);
+        if (rendered != null) super.sendPacket(PlayerSettingPresentation.particleCap(rendered, maximum));
+    }
+
     private SendablePacket render(SendablePacket packet) {
         // Minestom 26.3の初期化・属性更新・HP同期はいずれも本人へこの経路で送る。
         if (packet instanceof UpdateHealthPacket health && !BedrockInventoryBridge.isBedrock(this)) {
@@ -68,8 +76,9 @@ final class HudPlayer extends Player {
                 if (rendered == null) return null;
                 if (rendered != original) packet = rendered;
             } else if (original != null) {
-                var rendered = PlayerSettingPresentation.render(this,
-                        SkillInventoryOverlay.project(this, HotbarProjection.project(this, CartographHeldDisplay.project(this, original))));
+                var rendered = SunbirdJavaBody.project(this, BedrockBossBody.project(this, PlayerSettingPresentation.render(this,
+                        SkillInventoryOverlay.project(this, HotbarProjection.project(this,
+                                CartographHeldDisplay.project(this, original))))));
                 if (rendered != original) packet = rendered;
             }
         }

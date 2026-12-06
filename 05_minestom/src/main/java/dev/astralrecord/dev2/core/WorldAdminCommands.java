@@ -46,17 +46,17 @@ final class WorldAdminCommands {
     private final MessageCatalog messages;
     private final AtomicBoolean reloading = new AtomicBoolean();
 
-    private WorldAdminCommands(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access, JsonArray initial) {
+    private WorldAdminCommands(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access, JsonArray initial, Runnable refreshWorldDisplays) {
         this.worlds = worlds;
         this.sessions = sessions;
         this.api = api;
         messages = api.messages();
         this.access = access;
-        administration = new WorldAdministration(worlds, initial);
+        administration = new WorldAdministration(worlds, initial, refreshWorldDisplays);
     }
 
-    static void register(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access, JsonArray initial) {
-        var actions = new WorldAdminCommands(worlds, api, sessions, access, initial);
+    static void register(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access, JsonArray initial, Runnable refreshWorldDisplays) {
+        var actions = new WorldAdminCommands(worlds, api, sessions, access, initial, refreshWorldDisplays);
         MinecraftServer.getCommandManager().register(actions.worldCommand(), actions.teleportCommand(),
                 actions.itemCommand());
         var events = MinecraftServer.getGlobalEventHandler();

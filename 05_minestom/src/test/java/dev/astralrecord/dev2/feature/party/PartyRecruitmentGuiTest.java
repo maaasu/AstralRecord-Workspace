@@ -1,0 +1,191 @@
+package dev.astralrecord.dev2.feature.party;
+
+import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
+import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.entity.Player;
+import net.minestom.server.event.inventory.InventoryPreClickEvent;
+import net.minestom.server.event.player.PlayerAnvilInputEvent;
+import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.inventory.click.Click;
+import net.minestom.server.network.ConnectionState;
+import net.minestom.server.network.packet.client.play.ClientCloseWindowPacket;
+import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.packet.server.play.CloseWindowPacket;
+import net.minestom.server.network.packet.server.play.OpenWindowPacket;
+import net.minestom.server.network.packet.server.play.SoundEffectPacket;
+import net.minestom.server.network.player.GameProfile;
+import net.minestom.server.network.player.PlayerConnection;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import static org.junit.Assert.*;
+
+public final class PartyRecruitmentGuiTest {
+    @Rule public final TemporaryFolder folder = new TemporaryFolder();
+
+    @Test public void invalidDraftStaysOpenAndCorrectionReturnsToSettingsInBothEditions() throws Exception {
+        MinecraftServer.init();
+        var api = new StorageTransportFixture().connect(folder.newFolder().toPath());
+        var feature = new PartyFeature(api, player -> "ja", player -> true, player -> false);
+        for (String name : List.of("DraftJava", ".DraftBedrock")) {
+            var player = player(name);
+            var roster = new PartyRoster();
+            roster.create(player.getUuid());
+            roster.setRecruitmentMessage(player.getUuid(), "旧募集文");
+            var menu = new PartyMenus(feature, roster);
+            menu.openSettings(player, null);
+            assertNotNull(player.getOpenInventory());
+            click(player, 11);
+            assertTrue(player.getOpenInventory() instanceof ActionMenu);
+            var input = (ActionMenu) player.getOpenInventory();
+            assertEquals(InventoryType.ANVIL, input.getInventoryType());
+
+            menu.anvilInput(new PlayerAnvilInputEvent(player, input, "𠮷".repeat(51)));
+            click(player, 0);
+            assertSame(input, player.getOpenInventory());
+            assertEquals("旧募集文", roster.party(player.getUuid()).recruitmentMessage());
+
+            menu.anvilInput(new PlayerAnvilInputEvent(player, input, "期間限定ダンジョン"));
+            click(player, 0);
+            assertEquals("期間限定ダンジョン", roster.party(player.getUuid()).recruitmentMessage());
+            var updated = BedrockInventoryBridge.page(player.getOpenInventory());
+            assertTrue(updated instanceof ActionMenu);
+            assertEquals(InventoryType.CHEST_3_ROW, ((ActionMenu) updated).getInventoryType());
+        }
+    }
+
+    @Test public void bedrockReplacesAnvilAndChestInOrderAndIgnoresLateCloseForPriorWindow() throws Exception {
+        MinecraftServer.init();
+        var api = new StorageTransportFixture().connect(folder.newFolder().toPath());
+        var feature = new PartyFeature(api, player -> "ja", player -> true, player -> false);
+        var sent = new ArrayList<SendablePacket>();
+        var player = player(".DraftPacket", sent);
+        var roster = new PartyRoster();
+        roster.create(player.getUuid());
+        var menu = new PartyMenus(feature, roster);
+        menu.openSettings(player, null);
+        var settings = player.getOpenInventory();
+        sent.clear();
+        click(player, 11);
+        var anvil = (ActionMenu) player.getOpenInventory();
+        assertEquals(InventoryType.ANVIL, anvil.getInventoryType());
+        assertEquals(Component.text("募集内容を入力", NamedTextColor.AQUA), anvil.getTitle());
+        assertCloseThenOpen(sent, settings.getWindowId(), anvil.getWindowId());
+        assertEquals(List.of("minecraft:block.chest.open"), soundKeys(sent));
+        closeFromClient(player, settings.getWindowId());
+        assertSame(anvil, player.getOpenInventory());
+
+        sent.clear();
+        menu.anvilInput(new PlayerAnvilInputEvent(player, anvil, ""));
+        click(player, 0);
+        assertSame(anvil, player.getOpenInventory());
+        assertTrue(windows(sent).isEmpty());
+        assertEquals(List.of("minecraft:block.note_block.bass"), soundKeys(sent));
+        sent.clear();
+
+        menu.anvilInput(new PlayerAnvilInputEvent(player, anvil, "採集同行"));
+        click(player, 0);
+        var destination = player.getOpenInventory();
+        assertEquals(InventoryType.CHEST_6_ROW, ((ActionMenu) destination).getInventoryType());
+        assertCloseThenOpen(sent, anvil.getWindowId(), destination.getWindowId());
+        assertEquals(List.of("minecraft:entity.player.levelup"), soundKeys(sent));
+        closeFromClient(player, anvil.getWindowId());
+        assertSame(destination, player.getOpenInventory());
+        closeFromClient(player, destination.getWindowId());
+        assertNull(player.getOpenInventory());
+    }
+
+    @Test public void recruitmentSettingsPlayOutcomeAndBackSoundsWithoutClosingBedrockChest() throws Exception {
+        MinecraftServer.init();
+        var api = new StorageTransportFixture().connect(folder.newFolder().toPath());
+        var feature = new PartyFeature(api, player -> "ja", player -> true, player -> false);
+        for (String name : List.of("SettingsJava", ".SettingsBedrock")) {
+            var sent = new ArrayList<SendablePacket>();
+            var player = player(name, sent);
+            var bedrock = BedrockInventoryBridge.isBedrock(player);
+            GuiSound.applied(player, true);
+            var roster = new PartyRoster();
+            roster.create(player.getUuid());
+            var menu = new PartyMenus(feature, roster);
+            menu.openSettings(player, null);
+            var window = player.getOpenInventory();
+            sent.clear();
+
+            click(player, 15);
+            assertFalse(roster.party(player.getUuid()).published());
+            assertEquals(List.of(bedrock ? "minecraft:block.note_block.bass" : "astralrecord:gui.deny"), soundKeys(sent));
+            sent.clear();
+
+            var approval = roster.party(player.getUuid()).approvalRequired();
+            click(player, 13);
+            assertEquals(!approval, roster.party(player.getUuid()).approvalRequired());
+            assertEquals(List.of(bedrock ? "minecraft:entity.player.levelup" : "astralrecord:gui.success"), soundKeys(sent));
+            sent.clear();
+
+            roster.setRecruitmentMessage(player.getUuid(), "ダンジョン同行");
+            menu.openSettings(player, null);
+            sent.clear();
+            click(player, 15);
+            assertTrue(roster.party(player.getUuid()).published());
+            assertEquals(List.of(bedrock ? "minecraft:entity.player.levelup" : "astralrecord:gui.success"), soundKeys(sent));
+            sent.clear();
+            click(player, 21);
+            assertEquals(List.of(bedrock ? "minecraft:ui.button.click" : "astralrecord:gui.select"), soundKeys(sent));
+            if (bedrock) {
+                assertSame(window, player.getOpenInventory());
+                assertTrue(windows(sent).isEmpty());
+            }
+        }
+    }
+
+    private static void assertCloseThenOpen(List<SendablePacket> sent, int source, int target) {
+        var sequence = windows(sent);
+        assertEquals(2, sequence.size());
+        assertEquals(source, ((CloseWindowPacket) sequence.get(0)).windowId());
+        assertEquals(target, ((OpenWindowPacket) sequence.get(1)).windowId());
+    }
+
+    private static List<String> soundKeys(List<SendablePacket> sent) {
+        return sent.stream().filter(SoundEffectPacket.class::isInstance).map(SoundEffectPacket.class::cast)
+                .map(sound -> sound.soundEvent().key().asString()).toList();
+    }
+
+    private static List<SendablePacket> windows(List<SendablePacket> sent) {
+        return sent.stream().filter(p -> p instanceof OpenWindowPacket || p instanceof CloseWindowPacket).toList();
+    }
+
+    private static void closeFromClient(Player player, int window) {
+        player.addPacketToQueue(new ClientCloseWindowPacket(window));
+        player.interpretPacketQueue();
+    }
+
+    private static void click(Player player, int slot) {
+        var event = new InventoryPreClickEvent(player.getOpenInventory(), player, new Click.Left(slot));
+        ActionMenu.click(event);
+        assertTrue(event.isCancelled());
+    }
+
+    private static Player player(String name) {
+        return player(name, new ArrayList<>());
+    }
+
+    private static Player player(String name, List<SendablePacket> packets) {
+        var wire = new PlayerConnection() {
+            @Override public void sendPacket(SendablePacket packet) { packets.add(packet); }
+            @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
+        };
+        wire.setClientState(ConnectionState.PLAY);
+        wire.setServerState(ConnectionState.PLAY);
+        return new Player(wire, new GameProfile(UUID.randomUUID(), name));
+    }
+}

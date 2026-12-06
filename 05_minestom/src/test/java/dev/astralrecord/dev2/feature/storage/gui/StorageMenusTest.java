@@ -133,6 +133,27 @@ public final class StorageMenusTest {
         assertEquals("minecraft:block.note_block.bass", sounds.getLast());
     }
 
+    @Test
+    public void playsDeniedFeedbackWithoutMutatingEmptyOrUnsupportedStorageSlots() throws IOException {
+        MinecraftServer.init();
+        var view = StorageTransportTest.menuView(temporary.getRoot().toPath());
+        var sounds = new ArrayList<String>();
+        var player = player(UUID.randomUUID(), "StorageFixture", sounds);
+        var menus = new StorageMenus((who, transfer, success, failure) -> {
+            assertNull("拒否した手順では移動しない", transfer);
+            success.accept(new StorageMenus.Result(view, 0));
+        }, (who, slot) -> null, (who, key, args) -> {}, who -> {});
+        menus.open(player, false, () -> true);
+        var screen = player.getOpenInventory();
+        sounds.clear();
+        assertClaimed(menus, player, player.getInventory(), new Click.Left(9));
+        assertClaimed(menus, player, screen, new Click.Middle(0));
+        assertClaimed(menus, player, player.getInventory(), new Click.HotbarSwap(9, 0));
+        assertEquals(List.of("minecraft:block.note_block.bass", "minecraft:block.note_block.bass",
+                "minecraft:block.note_block.bass"), sounds);
+        assertSame(screen, player.getOpenInventory());
+    }
+
     private static InventoryStore.Entry projected(Entry row, String version) {
         return new InventoryStore.Entry(row.id(), row.kind().name(), row.slot(), row.itemId(), row.category(),
                 row.instanceId(), row.instanceType(), row.quantity(), row.metadataJson(), version);

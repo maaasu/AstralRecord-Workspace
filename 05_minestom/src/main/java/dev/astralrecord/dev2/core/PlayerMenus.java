@@ -241,7 +241,36 @@ final class PlayerMenus {
     void showSettings(Player player, boolean hud, boolean backToMenu) {
         var session = sessions.get(player);
         if (session == null || session.transferring) return;
-        new PlayerSettingMenu(player, session, settings, this, hud, backToMenu).open();
+        var previous = BedrockInventoryBridge.page(player.getOpenInventory());
+        if (PlayerSettingMenu.isOpen(player)) {
+            openSettingsPage(player, session, hud, PlayerSettingMenu.returnAction(player));
+            return;
+        }
+        Runnable back = null;
+        if (backToMenu) {
+            Runnable redraw = inventories == null ? null : inventories.returnToCurrent(player);
+            if (redraw != null) back = redraw;
+            else if (previous instanceof ActionMenu menu && !BedrockInventoryBridge.ownsReplaceLifecycle(menu))
+                back = () -> BedrockInventoryBridge.open(player, menu);
+            else if (inventories != null) back = () -> inventories.openMain(player);
+        }
+        if (back == null) {
+            openSettingsPage(player, session, hud, null);
+            return;
+        }
+        var returnTo = back;
+        var account = session.character == null ? null : session.character.accountId();
+        openSettingsPage(player, session, hud, () -> {
+            var current = session.character == null ? null : session.character.accountId();
+            if (sessions.isCurrent(player, session) && !session.joining && !session.reloading
+                    && !session.transferring && Objects.equals(account, current)) returnTo.run();
+            else player.closeInventory();
+        });
+    }
+
+    void openSettingsPage(Player player, Session session, boolean hud, Runnable returnAction) {
+        if (!sessions.isCurrent(player, session) || session.transferring) return;
+        new PlayerSettingMenu(player, session, settings, this, hud, returnAction).open();
     }
 
     void changeLanguage(Player player, String language) {

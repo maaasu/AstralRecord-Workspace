@@ -4,6 +4,7 @@ import static dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
+import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
 import dev.astralrecord.dev2.feature.quest.service.QuestRewardProgress;
 import dev.astralrecord.dev2.feature.quest.service.QuestService.RewardUnavailable;
 import java.io.IOException;
@@ -33,6 +34,15 @@ public final class InventoryQuestRewards {
         if (progress != null && progress.rebirthCompleted())
             result = add(result, REBIRTH_ORB, 1, operation);
         return result;
+    }
+
+    /** Frozen gathering loot; if any item cannot fit, no inventory delta is committed. */
+    public static View planGathering(View baseline, List<ChallengeLoot.Reward> drops, long money,
+                                     QuestRewardProgress progress, UUID operation, UUID capturedTool,
+                                     boolean wearTool) throws IOException {
+        var result = planProgress(planGold(baseline, money, operation), progress, operation);
+        for (var item : drops) result = add(result, item.itemId(), item.amount(), operation);
+        return InventoryStore.wearGatheringTool(result, capturedTool, wearTool);
     }
 
     /** 討伐経験値から発生した転生報酬も同じ所持欄に配置する。 */

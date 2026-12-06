@@ -21,6 +21,9 @@ final class ExternalInventoryActions {
         JsonObject submit() throws IOException;
 
         default JsonObject findReceipt() throws IOException { return null; }
+
+        /** 期限切れ等の応答を否定の証拠にできない処理では、照会だけに限定する。 */
+        default boolean readReceiptOnlyAfterUncertain() { return false; }
     }
 
     static final class Pending {
@@ -68,6 +71,24 @@ final class ExternalInventoryActions {
             }
             return operation.result;
         }
+    }
+
+    /** すでに同じ接続の保存キューを所有する処理向け。キューを二重に取らない。 */
+    CompletableFuture<JsonObject> applyOnConnectionQueue(Player player, Session session, UUID account,
+                                                          boolean refreshInventory, Prepare prepare) {
+        Pending operation;
+        synchronized (session) {
+            if (!canStart(player, session, account) || session.inventoryOperationPending()
+                    || session.inventory.blocked() || session.inventory.questRewardPending()) return denied();
+            operation = new Pending(player, account, refreshInventory, prepare);
+            session.externalInventory = operation;
+        }
+        try {
+            reconcile(session);
+        } catch (IOException unavailable) {
+            // 保留操作は次の既存インベントリ保存周期が結果を照会する。
+        }
+        return operation.result;
     }
 
     private static CompletableFuture<JsonObject> denied() {
@@ -132,11 +153,21 @@ final class ExternalInventoryActions {
                 finish(session, operation, new IOException("退出後の確定結果は再参加時に読み込みます"));
                 return;
             }
-            if (operation.refreshInventory && accepted(operation.receipt) && sameConnection(session, operation)) {
+            if (operation.refreshInventory && accepted(operation.receipt) && sameAccount(session, operation)) {
                 var fresh = inventories.store.load(operation.player.getUuid(), operation.account,
                         inventories.definitions(session));
-                session.inventory.initialize(fresh, true);
-                inventories.showRecoveredInventory(session);
+                boolean projected = false;
+                synchronized (session) {
+                    // 通信を待っている間に操作元とは別のキャラクターへ切り替わり得る。
+                    if (sameAccount(session, operation)) {
+                        if (!operation.account.equals(fresh.accountId())
+                                || !operation.player.getUuid().equals(fresh.playerId()))
+                            throw new IOException("確定後の所持品が操作元のキャラクターと一致しません");
+                        session.inventory.initialize(fresh, true);
+                        projected = true;
+                    }
+                }
+                if (projected) inventories.showRecoveredInventory(session);
             }
             session.uncertainInventory = false;
             finish(session, operation, null);
@@ -163,6 +194,8 @@ final class ExternalInventoryActions {
         }
         // 退出済みの接続から消費を開始しない。再参加時に既存の確定結果を読み込む。
         if (!sameConnection(session, operation)) return null;
+        if (operation.uncertain && operation.request.readReceiptOnlyAfterUncertain())
+            throw new IOException("確定結果はまだ確認できません");
         var character = session.character;
         if (character == null || !character.gameplay() || !operation.account.equals(character.accountId()))
             return null;
@@ -174,6 +207,13 @@ final class ExternalInventoryActions {
 
     private boolean sameConnection(Session session, Pending operation) {
         return sessions.isCurrent(operation.player, session) && operation.player.isOnline();
+    }
+
+    private boolean sameAccount(Session session, Pending operation) {
+        var character = session.character;
+        return sameConnection(session, operation) && session.externalInventory == operation
+                && character != null && character.gameplay() && operation.account.equals(character.accountId())
+                && operation.player.getUuid().equals(character.playerId());
     }
 
     private static IOException uncertain(Session session, Pending operation, Exception failure) {

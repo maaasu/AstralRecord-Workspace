@@ -27,9 +27,17 @@ import net.minestom.server.command.builder.Command;
 import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
+import net.minestom.server.collision.BoundingBox;
+import net.minestom.server.collision.CollisionUtils;
+import net.minestom.server.instance.EntityTracker;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.GameMode;
+import net.minestom.server.entity.Metadata;
+import net.minestom.server.entity.MetadataDef;
+import net.minestom.server.network.packet.server.play.EntityMetaDataPacket;
+import net.minestom.server.network.packet.server.play.ParticlePacket;
+import net.minestom.server.particle.Particle;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
@@ -54,7 +62,28 @@ public final class Gatherings implements AutoCloseable {
     public record Source(Map<String, JsonObject> gatherings, Map<String, JsonObject> spawners) {}
     public record DisplaySite(Instance instance, Pos center, Material material, Component label) {}
     record Counts(int objects, int spawners) {}
-    private record Node(Instance instance, Site source, Entity block, Entity name) {
+    private static final Tag<Node> PREVIEW_NODE = Tag.Transient("astralrecord.gathering.preview.node");
+    private static final BoundingBox RAY = new BoundingBox(0, 0, 0);
+    private static final double HARVEST_REACH = 5.5d;
+    private static final double HARVEST_RADIUS = .85d;
+
+    public record HeldTool(UUID account, UUID connection, long generation, String item, UUID equipment, String tag,
+                           int level, int miningDamage) {
+        private GatheringMiningState.Tool miningTool() {
+            return new GatheringMiningState.Tool(item, equipment, tag, level, miningDamage, true);
+        }
+    }
+    public record CapturedContributor(UUID player, UUID account, UUID connection, long generation, UUID equipment) {}
+    public record HarvestCompletion(UUID nodeId, String gatheringId, String guideTargetId, int level, long occurredAt,
+                                    List<CapturedContributor> contributors) {}
+    private record MiningSession(Node node, HeldTool tool) {
+        boolean sameCharacter(HeldTool active) {
+            return active != null && tool.account().equals(active.account()) && tool.connection().equals(active.connection())
+                    && tool.generation() == active.generation();
+        }
+    }
+    private record Node(Instance instance, Site site, Site source, Entity block, Entity name,
+                        ObjectType type, GatheringMiningState mining, Map<UUID, HeldTool> contributors) {
         void remove() {
             block.remove();
             name.remove();
@@ -71,6 +100,9 @@ public final class Gatherings implements AutoCloseable {
     private final Function<Player, String> language;
     private final MessageCatalog messages;
     private final Map<Site, Node> nodes = new HashMap<>();
+    private final Map<Player, MiningSession> previewMiners = new HashMap<>();
+    private Function<Player, HeldTool> previewTools;
+    private java.util.function.Consumer<HarvestCompletion> previewCompletions = ignored -> {};
     private final Map<Site, Long> nextCheck = new HashMap<>();
     private Map<String, ObjectType> objects;
     private Map<String, Spawner> spawners;
@@ -121,6 +153,167 @@ public final class Gatherings implements AutoCloseable {
         installPlacements(nextPlacements);
         nextCheck.clear();
         return new Counts(objects.size(), spawners.size());
+    }
+
+    /** Explicitly configured by the numeric-loopback gate; regular startup does not consume mining input. */
+    public synchronized void enableMiningPreview(Function<Player, HeldTool> tools) {
+        enableMiningPreview(tools, ignored -> {});
+    }
+
+    synchronized void enableMiningPreview(Function<Player, HeldTool> tools,
+                                          java.util.function.Consumer<HarvestCompletion> completions) {
+        previewTools = java.util.Objects.requireNonNull(tools);
+        previewCompletions = java.util.Objects.requireNonNull(completions);
+        nodes.values().forEach(node -> node.block().setTag(PREVIEW_NODE, node));
+    }
+
+    synchronized boolean previewStart(Player player) {
+        if (closed || previewTools == null) return false;
+        HeldTool tool = previewTools.apply(player);
+        Node target = tool == null ? null : previewTarget(player);
+        MiningSession previous = previewMiners.get(player);
+        if (previous != null && (previous.node() != target || !previous.sameCharacter(tool))) previewStop(player);
+        if (target == null) return false;
+        var hit = target.mining().start(player.getUuid(), tool.miningTool(), ticks, true);
+        if (hit.status() == GatheringMiningState.Status.MISS) {
+            previewStop(player);
+            return false;
+        }
+        if (hit.status() == GatheringMiningState.Status.LEVEL_REQUIRED) {
+            previewStop(player);
+            tell(player, "P_5734", Component.text(tool.level()), Component.text(target.type().level()));
+            return true;
+        }
+        if (hit.status() != GatheringMiningState.Status.BROKEN) previewMiners.put(player, new MiningSession(target, tool));
+        previewFeedback(player, target, tool, hit);
+        return true;
+    }
+
+    synchronized boolean previewMining(Player player) { return previewMiners.containsKey(player); }
+
+    synchronized void previewStop(Player player) {
+        var previous = previewMiners.remove(player);
+        if (previous != null) {
+            var node = previous.node();
+            node.mining().stop(player.getUuid());
+            if (previewMiners.values().stream().noneMatch(active -> active.node() == node)) node.contributors().clear();
+            previewLabel(player, node, node.type().name().colorIfAbsent(NamedTextColor.WHITE));
+        }
+    }
+
+    private void previewTick() {
+        if (previewTools == null || previewMiners.isEmpty()) return;
+        for (var entry : List.copyOf(previewMiners.entrySet())) {
+            Player player = entry.getKey();
+            MiningSession current = entry.getValue();
+            if (previewMiners.get(player) != current) continue;
+            HeldTool tool = previewTools.apply(player);
+            Node node = current.node();
+            if (!current.sameCharacter(tool) || nodes.get(node.site()) != node || previewTarget(player) != node) {
+                previewStop(player);
+                continue;
+            }
+            var pulse = node.mining().pulse(player.getUuid(), tool.miningTool(), ticks, true);
+            if (pulse.status() == GatheringMiningState.Status.MISS
+                    || pulse.status() == GatheringMiningState.Status.LEVEL_REQUIRED) previewStop(player);
+            else previewFeedback(player, node, tool, pulse);
+        }
+    }
+
+    private void previewFeedback(Player player, Node node, HeldTool tool, GatheringMiningState.Result result) {
+        if (result.status() != GatheringMiningState.Status.DAMAGED && result.status() != GatheringMiningState.Status.BROKEN)
+            return;
+        node.contributors().put(player.getUuid(), tool);
+        player.swingMainHand();
+        var sound = result.status() == GatheringMiningState.Status.BROKEN ? node.type().broken() : node.type().hit();
+        if (sound != null) {
+            var position = node.site().center();
+            for (Player viewer : node.block().getViewers())
+                viewer.playSound(sound, position.x(), position.y(), position.z());
+            if (!node.block().getViewers().contains(player))
+                player.playSound(sound, position.x(), position.y(), position.z());
+        }
+        if (result.status() != GatheringMiningState.Status.BROKEN) {
+            var gauge = previewHealthGauge(result.remaining(), node.type().maxHealth());
+            for (var session : previewMiners.entrySet()) {
+                if (session.getValue().node() == node) previewLabel(session.getKey(), node, gauge);
+            }
+        }
+        if (result.status() == GatheringMiningState.Status.BROKEN) {
+            if (!nodes.remove(node.site(), node)) return;
+            previewMiners.entrySet().removeIf(entry -> entry.getValue().node() == node);
+            previewBreakParticles(node);
+            node.remove();
+            var eligible = result.contributions().stream().map(row -> {
+                HeldTool captured = node.contributors().get(row.player());
+                return captured == null || !java.util.Objects.equals(row.equipment(), captured.equipment()) ? null
+                        : new CapturedContributor(row.player(), captured.account(), captured.connection(),
+                                captured.generation(), row.equipment());
+            }).filter(java.util.Objects::nonNull).toList();
+            String source = node.source() == null ? null : placements.get(node.source());
+            // Preview startup does not install a mutation sink.
+            previewCompletions.accept(new HarvestCompletion(node.block().getUuid(), node.type().id(),
+                    source == null ? node.type().id() : source, node.type().level(), System.currentTimeMillis(), eligible));
+        }
+    }
+
+    private static void previewBreakParticles(Node node) {
+        var origin = node.site().center().add(0, .5, 0);
+        var packet = new ParticlePacket(Particle.BLOCK.withBlock(node.type().block()), origin,
+                new Vec(.32, .42, .32), .04f, 18);
+        // Paper sends within 64 blocks; HudPlayer applies each viewer's particle-density setting.
+        node.instance().getEntityTracker().nearbyEntities(origin, 64, EntityTracker.Target.PLAYERS, viewer -> {
+            if (viewer.getPosition().distanceSquared(origin) <= 64 * 64) viewer.sendPacket(packet);
+        });
+    }
+
+    private static void previewLabel(Player player, Node node, Component label) {
+        if (player.getInstance() == node.instance() && node.name().isActive()) {
+            player.sendPacket(new EntityMetaDataPacket(node.name().getEntityId(),
+                    Map.of(MetadataDef.TextDisplay.TEXT.index(), Metadata.Component(label))));
+        }
+    }
+
+    static Component previewHealthGauge(int remaining, int maximum) {
+        int max = Math.max(1, maximum);
+        int hp = Math.clamp(remaining, 0, max);
+        int filled = (int) Math.round(hp / (double) max * 10d);
+        return Component.text("[", NamedTextColor.YELLOW)
+                .append(Component.text("|".repeat(filled), NamedTextColor.GREEN))
+                .append(Component.text("|".repeat(10 - filled), NamedTextColor.GRAY))
+                .append(Component.text("] ", NamedTextColor.YELLOW))
+                .append(Component.text(hp, NamedTextColor.WHITE))
+                .append(Component.text("/", NamedTextColor.GRAY))
+                .append(Component.text(max, NamedTextColor.WHITE));
+    }
+
+    private Node previewTarget(Player player) {
+        Instance world = player.getInstance();
+        if (world == null) return null;
+        Pos eye = player.getPosition().add(0, player.getEyeHeight(), 0);
+        var chunk = world.getChunkAt(eye);
+        if (chunk == null || !chunk.isLoaded()) return null;
+        Vec direction = eye.direction();
+        var trace = CollisionUtils.handlePhysics(world, chunk, RAY, eye, direction.mul(HARVEST_REACH), null, true);
+        double allowed = trace.hasCollision() ? eye.distance(trace.newPosition()) : HARVEST_REACH;
+        var nearest = new Node[1];
+        var distance = new double[]{allowed};
+        world.getEntityTracker().nearbyEntities(eye, HARVEST_REACH + 1d, EntityTracker.Target.ENTITIES, entity -> {
+            Node node = entity.getTag(PREVIEW_NODE);
+            if (node == null || node.instance() != world || nodes.get(node.site()) != node || !entity.isActive()) return;
+            var offset = node.site().center().add(0, .55, 0).sub(eye);
+            double along = direction.dot(offset);
+            double discriminant = along * along - offset.lengthSquared() + HARVEST_RADIUS * HARVEST_RADIUS;
+            if (discriminant < 0) return;
+            double chord = Math.sqrt(discriminant);
+            double entry = Math.max(0, along - chord);
+            if (along + chord < 0 || entry > distance[0]) return;
+            if (entry == distance[0] && nearest[0] != null
+                    && entity.getUuid().compareTo(nearest[0].block().getUuid()) >= 0) return;
+            nearest[0] = node;
+            distance[0] = entry;
+        });
+        return nearest[0];
     }
 
     public synchronized List<DisplaySite> displaySites() {
@@ -277,6 +470,7 @@ public final class Gatherings implements AutoCloseable {
     synchronized void tick() {
         if (closed) return;
         ticks++;
+        previewTick();
         int remaining = Math.min(SITES_PER_TICK, orderedSites.size());
         while (remaining-- > 0) {
             Site site = orderedSites.get(nextSite++);
@@ -375,7 +569,8 @@ public final class Gatherings implements AutoCloseable {
             meta.setShadow(true);
             meta.setScale(new Vec(0.65, 0.65, 0.65));
         });
-        Node node = new Node(instance, origin, block, text);
+        Node node = new Node(instance, site, origin, block, text, type, type.mining(), new HashMap<>());
+        if (previewTools != null) block.setTag(PREVIEW_NODE, node);
         nodes.put(site, node);
         try {
             var blockReady = block.setInstance(instance, site.center());
@@ -405,6 +600,7 @@ public final class Gatherings implements AutoCloseable {
     private void clearNodes() {
         List<Node> removed = List.copyOf(nodes.values());
         nodes.clear();
+        previewMiners.clear();
         removed.forEach(Node::remove);
     }
 

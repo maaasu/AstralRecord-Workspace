@@ -13,6 +13,7 @@
   "P_5724": "&a採集スポナー定義をロードしました　&f{0}&7件",
   "P_5725": "&b採集スポナー定義　&f{0}&7 / 登録座標 &f{1}&7件",
   "P_5729": "&a採集スポナー　&f{0}",
+  "P_5734": "&cツールのギャザリングレベルが不足しています。（現在: Lv.{0} / 必要: Lv.{1}）",
   "gathering_usage": "&7使い方　&f/gathering load、/gathering list、/gathering spawn <採集ID>、/gathering spawner <reload|list|item <スポナーID> [個数]>",
   "gathering_denied": "&cこの操作には管理者権限が必要です。",
   "gathering_reload_failed": "&c採集定義またはスポナー配置を読み込めませんでした。",

@@ -21,6 +21,40 @@ public final class DisplayPlacementCompatibilityTest {
     @Rule public final TemporaryFolder directory = new TemporaryFolder();
 
     @Test
+    public void diagnosesAbsentAndUnresolvedPlacementsWithoutOverwritingIntentionalEmptyFile() throws Exception {
+        Path root = directory.getRoot().toPath();
+        Path previous = Files.createDirectories(root.resolve("legacy"));
+        Path primary = root.resolve("data/text_displays.yml");
+        try (var displays = new DisplayPlacements(world -> null,
+                new DisplayDataFile(root, previous, "text_displays.yml"), false,
+                value -> true, DisplayPlacements::displayText)) {
+            assertEquals(0, displays.reload());
+            assertEquals(DisplayDataFile.Origin.MISSING, displays.diagnostics().origin());
+            assertFalse(Files.exists(primary));
+
+            Path old = previous.resolve("text_displays.yml");
+            Files.writeString(old, """
+                    textDisplays:
+                    - id: sign
+                      text: アルネリア
+                      world: arneria_island
+                      x: 1
+                      y: 64
+                      z: 1
+                    """);
+            assertEquals(1, displays.reload());
+            assertEquals(DisplayDataFile.Origin.PAPER_IMPORT, displays.diagnostics().origin());
+            assertEquals(java.util.Map.of("arneria_island", 1), displays.diagnostics().unresolvedWorlds());
+
+            Files.writeString(primary, "textDisplays: []");
+            assertEquals(0, displays.reload());
+            assertEquals(DisplayDataFile.Origin.DEV2, displays.diagnostics().origin());
+            assertTrue(displays.diagnostics().unresolvedWorlds().isEmpty());
+            assertTrue(Files.readString(old).contains("arneria_island"));
+        }
+    }
+
+    @Test
     public void importsLegacyYamlAndKeepsPreviousPlacementOnInvalidReload() throws Exception {
         Path root = directory.getRoot().toPath();
         Path previous = Files.createDirectories(root.resolve("plugins/AstralRecord"));

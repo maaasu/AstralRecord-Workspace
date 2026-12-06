@@ -67,7 +67,7 @@ public final class InventoryStore {
             return type.equals("BAG") || type.equals("HOTBAR");
         }
 
-        boolean gear() {
+        public boolean gear() {
             return switch (type) {
                 case "HEAD", "CHEST", "LEGS", "FEET", "SKILLBOOK" -> index == 0;
                 case "ACCESSORY" -> index >= 0 && index <= 9;
@@ -893,6 +893,31 @@ public final class InventoryStore {
         return view.withEquipment(row.instanceId(), instance);
     }
 
+    /** Apply a frozen gathering wear roll to the captured tool, never the current hotbar selection. */
+    public static View wearGatheringTool(View view, UUID captured, boolean selectedByReward) throws IOException {
+        if (!selectedByReward || captured == null) return view;
+        var row = view.entries().stream().filter(entry -> captured.equals(entry.instanceId())
+                && "EQUIPMENT".equals(entry.instanceType()) && "equipment".equalsIgnoreCase(entry.category()))
+                .findFirst().orElse(null);
+        if (row == null) return view;
+        var instance = view.equipmentInstance(captured);
+        if (instance == null || !view.accountId().equals(uuid(instance, "accountId"))) return view;
+        var master = view.master.apply(row.itemId());
+        if (master == null || !master.has("equipment") || !master.get("equipment").isJsonObject()) return view;
+        var equipment = master.getAsJsonObject("equipment");
+        if (!"TOOL".equalsIgnoreCase(text(equipment, "slot"))) return view;
+        var max = instance.get("durabilityMax");
+        var value = instance.get("durabilityValue");
+        if (max == null || max.isJsonNull() || value == null || value.isJsonNull()
+                || max.getAsInt() <= 0 || value.getAsInt() <= 0) return view;
+        var rules = equipment.get("durability");
+        int wear = 1;
+        if (rules instanceof JsonObject durability && durability.get("consume") instanceof com.google.gson.JsonPrimitive consume
+                && consume.isNumber()) wear = Math.max(1, consume.getAsInt());
+        instance.addProperty("durabilityValue", Math.max(0, value.getAsInt() - wear));
+        return view.withEquipment(captured, instance);
+    }
+
     private static Entry requireSkillDisk(View view, Entry expected) throws IOException {
         var row = view.row(expected.id());
         if (row == null || !row.equals(expected) || !"HOTBAR".equals(row.container())
@@ -944,6 +969,41 @@ public final class InventoryStore {
             ack = api.saveQuestSnapshot(baseline.player, baseline.account, operation, quest, lease, inventories, progress);
         AstralApi.confirmQuestSnapshot(ack, quest, progress);
         return InventoryStoreSnapshot.acknowledge(baseline, working, inventories, ack);
+    }
+
+    /** Isolated gathering verification only. A lost response is reconciled by read, not by another mutation. */
+    public final class PreparedGatheringReward {
+        private final View baseline, working;
+        private final JsonObject inventory, quest, progress;
+        private final UUID operation;
+
+        private PreparedGatheringReward(View baseline, View working, UUID operation, JsonObject quest,
+                                        JsonObject progress) throws IOException {
+            this.baseline = baseline;
+            this.working = working;
+            this.operation = operation;
+            this.inventory = InventoryStoreSnapshot.payload(baseline, working);
+            this.quest = quest == null ? null : quest.deepCopy();
+            this.progress = progress == null ? null : progress.deepCopy();
+        }
+
+        public View submit(UUID lease) throws IOException {
+            var ack = api.savePreparedGatheringSnapshot(baseline.player, baseline.account, operation, lease,
+                    inventory, quest, progress);
+            return InventoryStoreSnapshot.acknowledge(baseline, working, inventory, ack);
+        }
+
+        public View reconcile() throws IOException {
+            var ack = api.findInventorySnapshot(baseline.account, operation);
+            if (ack == null) return null;
+            AstralApi.confirmPreparedGatheringSnapshot(ack, quest, progress);
+            return InventoryStoreSnapshot.acknowledge(baseline, working, inventory, ack);
+        }
+    }
+
+    public PreparedGatheringReward prepareGatheringReward(View baseline, View working, UUID operation,
+                                                           JsonObject quest, JsonObject progress) throws IOException {
+        return new PreparedGatheringReward(baseline, working, operation, quest, progress);
     }
 
     /** 決済の再送時に、初回と同一の変更・操作 ID を使う。 */

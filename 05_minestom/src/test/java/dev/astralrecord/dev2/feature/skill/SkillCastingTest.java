@@ -40,6 +40,25 @@ public class SkillCastingTest {
         assertEquals(new SkillCasting.Vitals(6, 10, 70, 100), cast.vitals());
     }
 
+    @Test public void npcRestoresManaEnergyAndOnlyAvailableNormalShield() {
+        var cast = new SkillCasting();
+        org.junit.Assert.assertFalse(cast.refillFromNpc());
+        var player = player();
+        var shieldStats = Map.of("MAX_MANA", 10d, "MAX_ENERGY", 100d, "MAX_SHIELD", 20d);
+        cast.tick(player, shieldStats, null);
+        cast.consume(Map.of(Resource.MANA, 6d, Resource.ENERGY, 40d));
+        cast.shieldDamage(15d);
+        cast.grantTemporaryShield(7d, 100);
+        org.junit.Assert.assertTrue(cast.refillFromNpc());
+        assertEquals(new SkillCasting.Vitals(10, 10, 100, 100), cast.vitals());
+        assertEquals(27d, cast.currentShield(), 0d);
+
+        var withoutShield = new SkillCasting();
+        withoutShield.tick(player, STATS, null);
+        org.junit.Assert.assertTrue(withoutShield.refillFromNpc());
+        assertEquals(0d, withoutShield.currentShield(), 0d);
+    }
+
     @Test public void delayedCastSpendsOnceAndUsesExecutorCooldown() {
         Player player = player();
         var cast = new SkillCasting();

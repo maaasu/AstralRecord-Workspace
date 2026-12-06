@@ -48,6 +48,11 @@
         <includes><include>class-name-glyph-advances.txt</include></includes>
         <targetPath>dev/astralrecord/dev2/feature/hud</targetPath>
       </resource>
+      <resource>
+        <directory>../50_resourcepack</directory>
+        <includes><include>skill-effect-slots.txt</include></includes>
+        <targetPath>dev/astralrecord/dev2/core</targetPath>
+      </resource>
     </resources>
     <plugins>
       <plugin>

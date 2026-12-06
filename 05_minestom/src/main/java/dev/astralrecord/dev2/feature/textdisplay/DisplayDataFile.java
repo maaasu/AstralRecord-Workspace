@@ -14,6 +14,9 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /** Paper の配置 YAML を検証して読み、Dev2 のデータディレクトリーへ保存する。 */
 public final class DisplayDataFile {
+    public enum Origin { MISSING, DEV2, PAPER_IMPORT }
+    record Read<T>(T value, Origin origin) {}
+
     private final Path file;
     private final Path previous;
 
@@ -23,14 +26,18 @@ public final class DisplayDataFile {
     }
 
     public <T> T read(Function<Map<?, ?>, T> decode) throws IOException {
+        return readWithOrigin(decode).value();
+    }
+
+    <T> Read<T> readWithOrigin(Function<Map<?, ?>, T> decode) throws IOException {
         try {
             boolean importPrevious = Files.notExists(file) && Files.exists(previous);
             Path source = importPrevious ? previous : file;
-            if (Files.notExists(source)) return decode.apply(Map.of());
+            if (Files.notExists(source)) return new Read<>(decode.apply(Map.of()), Origin.MISSING);
             String encoded = Files.readString(source);
             T result = decode.apply(parse(encoded));
             if (importPrevious) save(encoded);
-            return result;
+            return new Read<>(result, importPrevious ? Origin.PAPER_IMPORT : Origin.DEV2);
         } catch (RuntimeException cause) {
             throw new IOException(file.getFileName() + " の内容を読み込めません。", cause);
         }

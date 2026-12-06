@@ -68,6 +68,9 @@ final class PlayerSessions {
     }
 
     static final class Session {
+        private final UUID connectionIdentity = UUID.randomUUID();
+        UUID connectionIdentity() { return connectionIdentity; }
+
         UUID userId;
         volatile boolean departed;
         private PlayerPlayTimeService playTime;

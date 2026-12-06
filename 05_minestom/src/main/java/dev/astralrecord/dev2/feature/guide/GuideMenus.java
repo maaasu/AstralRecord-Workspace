@@ -17,6 +17,7 @@ import dev.astralrecord.dev2.feature.guide.GuideService.Step;
 import dev.astralrecord.dev2.feature.guide.GuideService.Update;
 import dev.astralrecord.dev2.feature.guide.GuideService.View;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -257,7 +258,8 @@ public final class GuideMenus {
             }
             return () -> {
                 if (!current(player, state)) return;
-                if (opening != null) player.sendMessage(label(context.language(), "guide_unavailable"));
+                if (opening != null) player.sendMessage(systemMessage(context.language(),
+                        label(context.language(), "guide_unavailable")));
                 retry(player, state);
             };
         }
@@ -285,8 +287,10 @@ public final class GuideMenus {
             boolean guideVisible = PlayerSettings.enabled(player, GUIDE_DISPLAY);
             if (guideVisible && !loggedIn) {
                 for (Step step : updated.newlyCompleted()) {
-                    player.sendMessage(label(state.language, "guide_step_notice", masterText(step.text()))
-                            .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND)));
+                    player.sendMessage(systemMessage(state.language,
+                            label(state.language, "guide_step_notice", masterText(step.text()))
+                                    .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND))));
+                    GuiSound.GUIDE_STEP.play(player);
                 }
             }
             Step next = state.view.next();
@@ -295,7 +299,8 @@ public final class GuideMenus {
                 sendNextStepHint(player, state.language, next);
             }
             for (Chapter chapter : updated.rewardsSent()) {
-                player.sendMessage(label(state.language, "guide_reward_sent", masterText(chapter.title())));
+                player.sendMessage(systemMessage(state.language,
+                        label(state.language, "guide_reward_sent", masterText(chapter.title()))));
             }
             synchronized (state) {
                 if (state.open == null && state.pending.isEmpty()) {
@@ -336,8 +341,8 @@ public final class GuideMenus {
     }
 
     private void sendNextStepHint(Player player, String language, Step next) {
-        player.sendMessage(label(language, "guide_next_step", masterText(next.text()))
-                .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND)));
+        player.sendMessage(systemMessage(language, label(language, "guide_next_step", masterText(next.text()))
+                .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND))));
     }
 
     private boolean current(Player player, State state) {

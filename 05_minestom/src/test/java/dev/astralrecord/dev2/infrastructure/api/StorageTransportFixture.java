@@ -275,12 +275,18 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     }
 
     public UUID addEquipment(Kind kind, int slot, UUID instance, String metadata) {
+        return addEquipment(kind, slot, instance, BLADE, metadata);
+    }
+
+    public UUID addEquipment(Kind kind, int slot, UUID instance, String item, String metadata) {
         JsonObject owned = new JsonObject();
         owned.addProperty("accountId", account.toString());
         owned.addProperty("equipmentInstanceId", instance.toString());
-        owned.addProperty("itemId", BLADE);
+        owned.addProperty("itemId", item);
         equipment.put(instance.toString(), owned);
-        return seed(kind, slot, BLADE, 1, "EQUIPMENT", instance, metadata);
+        UUID row = seed(kind, slot, item, 1, "EQUIPMENT", instance, metadata);
+        rows.get(row.toString()).addProperty("itemCategory", "equipment");
+        return row;
     }
 
     public void markEquipmentProtected(UUID instance) {

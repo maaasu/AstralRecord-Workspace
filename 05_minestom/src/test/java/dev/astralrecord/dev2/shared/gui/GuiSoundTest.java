@@ -59,6 +59,34 @@ public class GuiSoundTest {
         assertEquals(1.35f, packets.getFirst().pitch(), 0f);
     }
 
+    @Test public void marketPurchaseUsesPackCueOnceOrKeepsBothVanillaCues() {
+        MinecraftServer.init();
+        var packets = new ArrayList<SoundEffectPacket>();
+        var java = player("JavaPurchase", packets);
+        GuiSound.PURCHASE.play(java);
+        assertEquals(List.of("minecraft:entity.villager.trade", "minecraft:block.note_block.chime"), keys(packets));
+        packets.clear();
+        GuiSound.applied(java, true);
+        GuiSound.PURCHASE.play(java);
+        assertEquals(List.of("astralrecord:gui.purchase"), keys(packets));
+        packets.clear();
+        var bedrock = player(".BedrockPurchase", packets);
+        GuiSound.applied(bedrock, true);
+        GuiSound.PURCHASE.play(bedrock);
+        assertEquals(List.of("minecraft:entity.villager.trade", "minecraft:block.note_block.chime"), keys(packets));
+    }
+
+    @Test public void paperEquipmentCuesStayVanillaWithAnAudioPack() {
+        MinecraftServer.init();
+        var packets = new ArrayList<SoundEffectPacket>();
+        var java = player("GearAudio", packets);
+        GuiSound.applied(java, true);
+        GuiSound.EQUIP.play(java);
+        GuiSound.UNEQUIP.play(java);
+        assertEquals(List.of("minecraft:item.armor.equip_generic", "minecraft:item.armor.equip_leather"), keys(packets));
+        assertEquals(.9f, packets.getLast().pitch(), 0f);
+    }
+
     private static List<String> keys(List<SoundEffectPacket> packets) {
         return packets.stream().map(packet -> packet.soundEvent().key().asString()).toList();
     }

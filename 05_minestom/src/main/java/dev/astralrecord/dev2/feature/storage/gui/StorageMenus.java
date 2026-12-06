@@ -178,7 +178,13 @@ public final class StorageMenus {
 
         Amount amount = amount(event.getClick());
         int slot = event.getSlot();
-        if (amount == null || slot < 0) return true;
+        if (slot < 0) return true;
+        if (amount == null) {
+            boolean content = event.getInventory() == open.physical() && slot < CONTENT;
+            boolean owned = event.getInventory() == screen.player.getInventory() && slot < 36;
+            if (screen.contents != null && (content || owned)) GuiSound.DENY.play(screen.player);
+            return true;
+        }
         if (event.getInventory() == open.physical()) {
             Runnable control = screen.controls.get(slot);
             if (control != null) {
@@ -227,7 +233,11 @@ public final class StorageMenus {
     private void deposit(OpenPage open, int slot, Amount amount) {
         Screen screen = open.screen();
         InventoryStore.Entry nativeEntry = nativeSource.resolve(screen.player, slot);
-        if (nativeEntry == null || !open.current()) return;
+        if (!open.current()) return;
+        if (nativeEntry == null) {
+            GuiSound.DENY.play(screen.player);
+            return;
+        }
         Kind from = slot < 9 ? Kind.HOTBAR : Kind.BAG;
         View view = screen.contents.listing().view();
         Entry entry = view.entries(from).stream()
@@ -414,6 +424,14 @@ public final class StorageMenus {
             return;
         }
         Screen next = menu.getTag(SCREEN);
+        if (previous != null && previous.physical() != previous.logical()
+                && previous.screen().visit == next.visit && sameListingPage(previous.screen(), next)) {
+            // 入出庫による同じ一覧の再描画。統合版のウィンドウとカーソルはそのまま保持する。
+            previous.logical().setTag(SCREEN, next);
+            previous.logical().copyContents(menu.getItemStacks());
+            BedrockInventoryBridge.refresh(player, previous.logical());
+            return;
+        }
         if (previous == null || previous.screen().visit != next.visit) {
             BedrockInventoryBridge.open(player, menu);
             return;
@@ -427,6 +445,15 @@ public final class StorageMenus {
             OpenPage current = openPage(player);
             if (current == null || current.screen().visit != next.visit) endVisit(next, false);
         }
+    }
+
+    private static boolean sameListingPage(Screen current, Screen next) {
+        if (current.contents == null || next.contents == null) return false;
+        var from = current.contents;
+        var to = next.contents;
+        return from.rows().index() == to.rows().index()
+                && from.listing().options().equals(to.listing().options())
+                && from.listing().view().accountId().equals(to.listing().view().accountId());
     }
 
     private static OpenPage openPage(Player player) {

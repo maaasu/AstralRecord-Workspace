@@ -76,6 +76,10 @@ final class GeyserPackCapabilities {
         return supports(playerId, "hasSelenea");
     }
 
+    static boolean hasFishingVisuals(UUID playerId) {
+        return supports(playerId, "hasFishingVisuals");
+    }
+
     static boolean hasArchmagePhoenix(UUID playerId) {
         return supports(playerId, "hasArchmagePhoenix");
     }

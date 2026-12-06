@@ -79,6 +79,68 @@ public final class PetDataTest {
         assertFalse(operation.body().has("name"));
     }
 
+    @Test public void basicAttackUsesSpeciesMasterAndRejectsDisabledOrNonpositiveAttacks() {
+        var master = PetData.Master.parse(JsonParser.parseString("""
+                {"rules":{"autonomousAttackRange":8},"species":[
+                    {"id":"wolf","entityType":"WOLF","basicAttack":{"damageRatio":0.35,"cooldownSeconds":3,"range":3}},
+                    {"id":"cat","entityType":"CAT","basicAttack":{"damageRatio":0.25,"cooldownSeconds":4,"range":3}},
+                    {"id":"chicken","entityType":"CHICKEN","basicAttack":{"damageRatio":0.1,"cooldownSeconds":5,"range":3}},
+                    {"id":"none","entityType":"PIG"},
+                    {"id":"broken","entityType":"SHEEP","basicAttack":{"damageRatio":0.2,"cooldownSeconds":-5,"range":3}}
+                ]}
+                """).getAsJsonObject());
+        assertEquals(new PetData.BasicAttack(.35, 3000, 3), master.species().get("wolf").basicAttack());
+        assertEquals(new PetData.BasicAttack(.25, 4000, 3), master.species().get("cat").basicAttack());
+        assertEquals(new PetData.BasicAttack(.1, 5000, 3), master.species().get("chicken").basicAttack());
+        assertNull(master.species().get("none").basicAttack());
+        assertNull(master.species().get("broken").basicAttack());
+        assertEquals(8, master.autonomousAttackRange(), .001);
+    }
+
+    @Test public void powerUsesTheStrongestScaledOwnerAttackAndOnlyAdultInstanceStats() {
+        var species = PetData.Master.parse(JsonParser.parseString("""
+                {"species":[{"id":"wolf","entityType":"WOLF",
+                 "stats":{"POWER":{"inheritanceMin":0.1,"inheritanceMax":0.5,"scale":20}}}]}
+                """).getAsJsonObject()).species().get("wolf");
+        var stats = Map.of("ATTACK", 50d, "MELEE_ATTACK", 20d, "RANGED_ATTACK", 30d, "DEXTERITY", 50d,
+                "MAGIC_ATTACK", 80d, "INTELLIGENCE", 20d);
+        assertEquals(46.8d, PetAttackPower.inherited(key -> stats.getOrDefault(key, 0d), species.power(), 20), .0001);
+        assertEquals(15.6d, PetAttackPower.inherited(key -> stats.getOrDefault(key, 0d), species.power(), -5), .0001);
+
+        var owner = UUID.randomUUID();
+        var adultId = UUID.randomUUID();
+        var eggId = UUID.randomUUID();
+        var adult = pet(adultId, owner, false);
+        var egg = pet(eggId, owner, true);
+        var power = JsonParser.parseString("{\"POWER\":{\"currentValue\":20}}");
+        adult.getAsJsonObject("details").add("stats", power);
+        egg.getAsJsonObject("details").add("stats", power);
+        var account = PetData.Account.parse(master(), owner, response(owner, adultId, adult, egg));
+        assertEquals(20d, account.pets().get(adultId).currentPower(), .001);
+        assertEquals(0d, account.pets().get(eggId).currentPower(), .001);
+    }
+
+    @Test public void growthDetailsUseSavedAdultExperienceButNeverEggDetails() {
+        var owner = UUID.randomUUID();
+        var adultId = UUID.randomUUID();
+        var eggId = UUID.randomUUID();
+        var adult = pet(adultId, owner, false);
+        var egg = pet(eggId, owner, true);
+        for (var row : List.of(adult, egg)) {
+            row.getAsJsonObject("details").addProperty("level", 5);
+            row.getAsJsonObject("details").addProperty("experience", 2280);
+        }
+        var rules = PetData.Master.parse(JsonParser.parseString("""
+                {"experience":{"wave":[0,90,35,140,60,185,95,230]}}
+                """).getAsJsonObject());
+        var data = PetData.Account.parse(rules, owner, response(owner, adultId, adult, egg));
+        var progress = data.master().experience().progress(data.selected().level(), data.selected().experience(), data.master().maxLevel());
+        assertNotNull(progress);
+        assertEquals(2280, progress.current());
+        assertEquals(4560, progress.required());
+        assertEquals(0, data.pets().get(eggId).experience());
+    }
+
     private static PetData.Master master() {
         return PetData.Master.parse(JsonParser.parseString("""
                 {"rules":{"facilityId":"pet_center","reviveOrbItemId":"item:40a00020","maxLevel":100,

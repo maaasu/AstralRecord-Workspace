@@ -42,6 +42,48 @@ public final class SkillTreePermissionsTest {
         assertThrows(IOException.class, () -> new SkillTreePermissions(definition(), options));
     }
 
+    @Test public void relockRemovesOnlyItsLastActiveGrantAndKeepsIndependentLearning() throws Exception {
+        var definition = object("""
+                {"nodes":[
+                  {"nodeId":"1","pointType":"PASSIVE_POINT","pointCost":0,"effects":[{"type":"skill","skillId":"shared"}]},
+                  {"nodeId":"2","pointType":"PASSIVE_POINT","pointCost":1,"effects":[
+                    {"type":"skill","skillId":"shared"},{"type":"skill","skillId":"only-tree"},{"type":"skill","skillId":"learned"}]}]}
+                """);
+        var state = object("""
+                {"unlockedNodes":[{"nodeId":"1"},{"nodeId":"2"}]}
+                """);
+        var original = state.deepCopy();
+        var permissions = new SkillTreePermissions(definition, new JsonObject());
+        var delta = permissions.relockDelta(state, progress(), "2", Set.of("learned", "class-skill"));
+        assertEquals(Set.of("only-tree"), delta.removed());
+        assertTrue(delta.added().isEmpty());
+        assertEquals(original, state);
+        assertThrows(IOException.class, () -> permissions.relockDelta(state, progress(), "unknown", Set.of()));
+    }
+
+    @Test public void releasingPointsCanReactivateANewerGrantThatWasOverBudget() throws Exception {
+        var definition = object("""
+                {"nodes":[
+                  {"nodeId":"1","pointType":"PASSIVE_POINT","pointCost":0},
+                  {"nodeId":"2","pointType":"PASSIVE_POINT","pointCost":1,"effects":[{"type":"skill","skillId":"older"}]},
+                  {"nodeId":"3","pointType":"PASSIVE_POINT","pointCost":1,"effects":[{"type":"skill","skillId":"newer"}]}]}
+                """);
+        var state = object("""
+                {"unlockedNodes":[{"nodeId":"1"},{"nodeId":"2"},{"nodeId":"3"}]}
+                """);
+        var account = object("""
+                {"level":1,"classId":"adventurer","classLevel":1}
+                """);
+        var options = object("""
+                {"initial_passive_points":1}
+                """);
+        var permissions = new SkillTreePermissions(definition, options);
+        assertEquals(Set.of("older"), permissions.unlockedSkills(state, account));
+        var delta = permissions.relockDelta(state, account, "2", Set.of());
+        assertEquals(Set.of("older"), delta.removed());
+        assertEquals(Set.of("newer"), delta.added());
+    }
+
     @Test public void requiresCurrentGenerationAndExactLeaseToUseUnlockedNodes() throws IOException {
         var config = directory.getRoot().toPath();
         CharacterRuntimeFixtureTest.writeConfig(config, definition().toString());

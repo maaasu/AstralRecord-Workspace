@@ -89,6 +89,28 @@ public class BedrockInventoryBridgeTest {
     }
 
     @Test
+    public void sameBedrockPageRefreshKeepsHeldCursorAndPhysicalWindow() {
+        var f = fixture(new UUID(0, 301), ".CursorFixture");
+        var player = f.player();
+        var page = new ActionMenu(InventoryType.CHEST_3_ROW, Component.text("倉庫"));
+        var display = BedrockInventoryBridge.open(player, page);
+        var cursor = ItemStack.of(Material.DIAMOND, 2);
+        player.getInventory().setCursorItem(cursor);
+        var pending = BedrockInventoryBridge.watchPageRequest(player);
+        var icon = ItemStack.of(Material.PAPER).withCustomName(Component.text("更新"));
+        page.setItemStack(4, icon);
+        f.sent().clear();
+
+        assertSame(display, BedrockInventoryBridge.open(player, page));
+        assertSame(display, player.getOpenInventory());
+        assertSame(page, BedrockInventoryBridge.page(display));
+        assertEquals(icon, display.getItemStack(4));
+        assertEquals(cursor, player.getInventory().getCursorItem());
+        assertTrue(pending.getAsBoolean());
+        assertFalse(f.sent().stream().anyMatch(p -> p instanceof OpenWindowPacket || p instanceof CloseWindowPacket));
+    }
+
+    @Test
     public void javaRetainsNativeSizesAndViewsAreIndependent() {
         var java = fixture(UUID.randomUUID(), "JavaFixture").player();
         var shortPage = new ActionMenu(InventoryType.CHEST_3_ROW, Component.text("確認"));

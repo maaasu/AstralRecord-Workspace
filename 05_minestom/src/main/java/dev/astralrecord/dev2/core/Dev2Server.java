@@ -81,20 +81,8 @@ public final class Dev2Server {
                 PlayerSettings.enabled(player, PlayerSettingKey.QUEST_HUD_DISPLAY),
                 worlds.worldId(player.getInstance()) == null ? null : guide.hud(player)),
                 (player, session) -> {
-                    int ping = player instanceof HudPlayer hudPlayer ? hudPlayer.measuredLatency() : -1;
-                    var performance = new EquippedSkillHud.Performance(
-                            PlayerSettings.enabled(player, PlayerSettingKey.MSPT_DISPLAY),
-                            PlayerSettings.enabled(player, PlayerSettingKey.PING_DISPLAY),
-                            tickMetrics.latestMspt(), ping);
-                    var location = worlds.hudLocation(player.getInstance());
-                    var label = location == null ? null : EquippedSkillHud.Location.of(location,
-                            PlayerSettings.enabled(player, PlayerSettingKey.WORLD_NAME_DISPLAY),
-                            PlayerSettings.enabled(player, PlayerSettingKey.AREA_NAME_DISPLAY));
-                    var worldId = worlds.worldId(player.getInstance());
-                    if (label != null && label.area() != null && worlds.isOverworld(worldId)) {
-                        var region = mobs.regionHud(player.getInstance(), player.getPosition());
-                        label = label.withRegion(region.name(), region.level());
-                    }
+                    var performance = hudPerformance(player);
+                    var label = hudLocation(player, worlds);
                     return EquippedSkillHud.render(skills.resourcePackSkillEntries(player), performance,
                             api.messages(), session.language, features.locationHudVersion(), label);
                 },
@@ -103,18 +91,59 @@ public final class Dev2Server {
                     var health = new StatusHud.Gauge(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH));
                     var mana = vitals == null ? null : new StatusHud.Gauge(vitals.mana(), vitals.maxMana());
                     var energy = vitals == null ? null : new StatusHud.Gauge(vitals.energy(), vitals.maxEnergy());
-                    var inventory = session.inventory.view();
-                    Long gold = inventory == null ? null : GoldCurrency.balance(inventory);
-                    Integer progress = QuestRewardProgress.classProgressPercent(
-                            masters.snapshot().characterClass(character.classId()), character.classLevel(), character.classExperience());
-                    var profile = new StatusHud.Profile(character.level(), character.className(), character.classLevel(), gold, progress);
-                    return StatusHud.render(health, mana, energy, profile, details, features.wideCombatMeter(), player.getAliveTicks());
+                    return StatusHud.render(health, mana, energy, hudProfile(session, character), details,
+                            features.wideCombatMeter(), player.getAliveTicks());
                 },
                 // SkillActions は戦闘 HUD の構築後に初期化されるため、描画時に参照する。
                 player -> skills.resourcePackCastProgress(player),
                 player -> skills.resourcePackDodgeCharges(player),
                 player -> skills.resourcePackRingCooldown(player));
     }
+
+    private StatusHud.Profile hudProfile(PlayerSessions.Session session,
+                                        dev.astralrecord.dev2.feature.character.CharacterState character) {
+        var inventory = session.inventory.view();
+        Long gold = inventory == null ? null : GoldCurrency.balance(inventory);
+        Integer progress = QuestRewardProgress.classProgressPercent(
+                masters.snapshot().characterClass(character.classId()), character.classLevel(), character.classExperience());
+        return new StatusHud.Profile(character.level(), character.className(), character.classLevel(), gold, progress);
+    }
+
+    private StatusHud.Profile fallbackHudProfile(Player player, ServerResourcePack.Features features) {
+        var session = sessions.get(player);
+        if (session == null || session.character == null) return null;
+        boolean javaProfile = features.profile() && session.guiPackReady
+                && !dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge.isBedrock(player);
+        return javaProfile ? null : hudProfile(session, session.character);
+    }
+
+    private boolean hideBedrockQuest(Player player, Worlds worlds) {
+        return (challenges != null && challenges.inChallenge(player)) || worlds.isDungeon(player.getInstance());
+    }
+
+    private EquippedSkillHud.Performance hudPerformance(Player player) {
+        int ping = player instanceof HudPlayer hudPlayer ? hudPlayer.measuredLatency() : -1;
+        return new EquippedSkillHud.Performance(
+                PlayerSettings.enabled(player, PlayerSettingKey.MSPT_DISPLAY),
+                PlayerSettings.enabled(player, PlayerSettingKey.PING_DISPLAY),
+                tickMetrics.latestMspt(), ping);
+    }
+
+    private EquippedSkillHud.Location hudLocation(Player player, Worlds worlds) {
+        var raw = worlds.hudLocation(player.getInstance());
+        if (raw == null) return null;
+        var label = EquippedSkillHud.Location.of(raw,
+                PlayerSettings.enabled(player, PlayerSettingKey.WORLD_NAME_DISPLAY),
+                PlayerSettings.enabled(player, PlayerSettingKey.AREA_NAME_DISPLAY));
+        var worldId = worlds.worldId(player.getInstance());
+        if (label.area() != null && worlds.isOverworld(worldId)) {
+            var region = mobs.regionHud(player.getInstance(), player.getPosition());
+            return label.withRegion(region.name(), region.level());
+        }
+        return label;
+    }
+
+    private java.util.function.Consumer<String> prepareFishingPreview = ignored -> {};
 
     public Dev2Server(Path root) throws Exception {
         this.root = root;
@@ -158,7 +187,14 @@ public final class Dev2Server {
         System.out.println("[起動] ワールドの地形と NPC 配置を読み込みます。");
         Path worldsRoot = root.resolve("worlds");
         var worldDefinitions = api.worldDefinitions();
-        JsonObject bootstrap = api.bootstrap(Worlds.availableWorlds(worldsRoot, worldDefinitions), worldDefinitions);
+        var terrain = Worlds.inspectStartupTerrain(worldsRoot,worldDefinitions);
+        for (var missing : terrain.missingTravelWorlds()) {
+            System.getLogger(Dev2Server.class.getName()).log(System.Logger.Level.WARNING,
+                    "ワールド選択に {0} を表示できません: {1}", missing.id(),
+                    missing.reason() == Worlds.MissingWorldReason.MASTER ? "ワールドマスターに定義がありません"
+                            : "地形の level.dat または region がありません");
+        }
+        JsonObject bootstrap = api.bootstrap(terrain.worldIds(), worldDefinitions);
         worlds = new Worlds(worldsRoot, bootstrap, worldDefinitions);
         navigation.playerInfo(masters, worlds, this::playerDefense);
         logStartupTime("ワールドの読み込みが完了しました　" + worlds.names().size() + " ワールド", worldsStartedAt);
@@ -215,7 +251,12 @@ public final class Dev2Server {
         navigation.itemMenus(trash::open, orbs::open, currency::open);
         var trade = new TradeCommands(api, economy, sessions, inventories.menus, worlds);
         mobs = new CombatMobs(worlds, bootstrap.getAsJsonObject("placementSnapshot"), api::readMaster,
-                this::isCombatPlayer, this::playerDefense);
+                this::isCombatPlayer, this::playerDefense, player -> {
+                    var session = sessions.get(player);
+                    return session == null || session.character == null ? java.util.Map.of()
+                            : dev.astralrecord.dev2.feature.status.CharacterSkillStats.from(
+                                    session.character, player.getHeldSlot(), masters.snapshot()).values();
+                });
         MessageCatalog mobMessages = MessageCatalog.load(root, "mob");
         var npcManagement = new NpcManagement(api, worlds, bootstrap, MessageCatalog.load(root, "npc"),
                 worldAdmin, adminCharacter, adminAccess::runWorld);
@@ -240,14 +281,24 @@ public final class Dev2Server {
         var pack = bootstrap.getAsJsonObject("pack");
         var packs = new ServerResourcePack(pack);
         var packFeatures = ServerResourcePack.publishedFeatures(api, pack);
-        var combatDisplay = new CombatDisplay(sessions, quests::tracking, resourceHud(packFeatures, quests, worlds), dps);
-        WorldAdminCommands.register(worlds, api, sessions, adminAccess, worldDefinitions);
+        var bedrockLocationClock = BedrockLocationClockReadiness.install();
+        var bedrockQuestPanel = new BedrockQuestPanel(bedrockLocationClock::ready,
+                player -> hideBedrockQuest(player, worlds)
+                        ? " " : quests.bedrockTracking(player));
+        var combatDisplay = new CombatDisplay(sessions, quests::tracking, resourceHud(packFeatures, quests, worlds), dps,
+                player -> LocationSidebar.rows(hudLocation(player, worlds), hudPerformance(player),
+                        bedrockLocationClock.ready(player), fallbackHudProfile(player, packFeatures)), bedrockQuestPanel);
         var displays = DisplayCommands.register(root, worlds, api, sessions, adminAccess, api::serverRecords);
+        WorldAdminCommands.register(worlds, api, sessions, adminAccess, worldDefinitions, displays::refreshWorldDisplays);
         worlds.setTravelGuard(displays::allowTravel);
         var placements = PlacementCommands.register(worlds, api, sessions, adminAccess, inventories, bootstrap,
                 layout -> preparePlacements(npcManagement, layout));
         var builder = BuilderCommands.register(root, worlds, api, sessions, adminAccess, api.builderSchematics());
         AttackActions.HitListener hits = (player, target, applied, finalDamage, critical, defeated) -> {
+            var serverForResult = this;
+            var challenge = serverForResult.challenges;
+            if (target instanceof CombatMob enemy && enemy.inChallenge() && challenge != null)
+                challenge.recordEncounterDamage(player, enemy, applied);
             if (target instanceof CombatMob mob && !mob.inChallenge()) {
                 mob.recordAttacker(player.getUuid(), applied);
                 if (defeated) {
@@ -262,22 +313,32 @@ public final class Dev2Server {
             else combatDisplay.hit(player, target, applied, finalDamage, critical, dummyHealth.current(), dummyHealth.maximum());
         };
         Predicate<Entity> isNpc = entity -> worlds.npc(entity) != null || placements.handles(entity);
+        AttackActions.HitListener ownerHits = (player, target, applied, finalDamage, critical, defeated) -> {
+            hits.hit(player, target, applied, finalDamage, critical, defeated);
+            if (applied > 0 && !defeated && target instanceof CombatMob mob) pets.feature.ownerCombatHit(player, mob);
+        };
+        var npcMessages = new NpcMessages(worlds, sessions, api.messages());
+        npcMessages.register();
         var attacks = new AttackActions(sessions, isNpc, (player, npc) -> {
             if (placements.handles(npc)) {
                 placements.attack(player, npc);
                 return;
             }
+            npcMessages.leftClick(player, npc);
             GameEvents.hintStorage(storage, worlds::npc, player, npc);
             quests.visitBoard(worlds, player, npc, "leftClick");
             loginBonus.visit(worlds, masters, player, npc, "leftClick");
             GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
-        }, api.messages(), dummies, hits);
+        }, api.messages(), dummies, ownerHits);
         skills = new SkillActions(api, masters, sessions, inventories,
                 packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc);
-        skills.hitListener(hits);
+        skills.skillSprites(packFeatures, BedrockSkillSpriteReadiness.install());
+        skills.hitListener(ownerHits);
+        skills.dodgeListener(pets.feature::ownerCombatDodge);
         skills.sameParty((player, other) -> player == other || party.members(player.getUuid()).contains(other.getUuid()));
         skills.guideSignals(guide::record);
         navigation.skillMenu(player -> skills.open(player, inventories));
+        var relockDialog = new java.util.concurrent.atomic.AtomicBoolean();
         // ツリーノードの入力をアクションリング・通常攻撃より先に確保する。
         if (SkillTreeDisplays.previewEnabled()) {
             java.util.function.Function<Player, SkillTreeDisplays.Source> sourceOf = player -> {
@@ -293,7 +354,8 @@ public final class Dev2Server {
             };
             var tree = new SkillTreeDisplays(worlds, api, sourceOf);
             tree.register();
-            SkillTreePreviewControls.register(api, sessions, inventories, tree, sourceOf, profiles, guide, this::readySkills);
+            SkillTreePreviewControls.register(api, sessions, inventories, tree, sourceOf, profiles, guide,
+                    this::readySkills, relockDialog::get);
         }
         skills.register();
         GameEvents.channelBoosts(channel, inventories.menus);
@@ -324,7 +386,55 @@ public final class Dev2Server {
                 });
         GameEvents.economy(worlds, masters, currency, sell, shops, market);
         gatherings.register(adminAccess::runWorld);
-        GameEvents.combat(attacks);
+        if (FishingLoopbackPreview.requested()) {
+            var fishing = new java.util.concurrent.atomic.AtomicReference<FishingPacketGate>();
+            GameEvents.combatDynamic(attacks, fishing::get);
+            prepareFishingPreview = bind -> fishing.set(FishingLoopbackPreview.start(root, api, masters,
+                    sessions, worlds, inventories, packs, packFeatures, bind, pets.feature::ownerOf));
+        } else GameEvents.combat(attacks);
+        if (Boolean.getBoolean("astralrecord.pet.basicCombatPreview")) {
+            prepareFishingPreview = prepareFishingPreview.andThen(bind -> {
+                if (!FishingLoopbackPreview.allowed(true, api, bind)) return;
+                pets.feature.enableBasicCombatPreview(player -> {
+                    var active = sessions.gameplay(player);
+                    if (active == null || !AttackActions.canFight(player)) return null;
+                    var combat = active.character.combat();
+                    int held = player.getHeldSlot();
+                    return stat -> combat.maximumEquipmentStat(held, stat);
+                }, target -> AttackActions.combatTarget(target, isNpc),
+                        (owner, target, damage, health, critical, defeated) ->
+                                hits.hit(owner, target, (float) Math.min(damage, Float.MAX_VALUE), health, critical, defeated),
+                        skills::recoverFromPet);
+                MinecraftServer.getGlobalEventHandler().addListener(CombatMob.AttackEvaded.class,
+                        event -> pets.feature.ownerCombatDodge(event.player(), event.attacker()));
+                System.getLogger(Dev2Server.class.getName()).log(System.Logger.Level.INFO,
+                        "ペット基本戦闘の隔離プレビューを開始しました");
+            });
+        }
+        if (Boolean.getBoolean("astralrecord.gathering.miningPreview")) {
+            prepareFishingPreview = prepareFishingPreview.andThen(bind -> {
+                if (FishingLoopbackPreview.allowed(true, api, bind)) gatherings.enableMiningPreview(player -> {
+                    var session = sessions.gameplay(player);
+                    if (session == null || !AttackActions.canFight(player) || player.getOpenInventory() != null
+                            || session.uncertainInventory || session.inventoryOperationPending()
+                            || session.inventory.skillPending() || session.leaseId == null) return null;
+                    var state = session.character;
+                    long generation = session.characterGeneration;
+                    if (state == null || !api.hasCharacterRuntime(player.getUuid(), state.accountId(), session.leaseId)) return null;
+                    int held = player.getHeldSlot();
+                    var item = state.hotbar().get(held + 1);
+                    if (item == null || !item.matches(player.getInventory().getItemStack(held))) return null;
+                    var tool = state.combat().gatheringTool(held, item.instanceId(), java.util.concurrent.ThreadLocalRandom.current()::nextDouble);
+                    if (tool == null || session.character != state || session.characterGeneration != generation) return null;
+                    return new Gatherings.HeldTool(state.accountId(), session.connectionIdentity(), generation, item.id(), item.instanceId(),
+                            tool.tag(), tool.level(), tool.miningDamage());
+                });
+            });
+        }
+        if (Boolean.getBoolean("astralrecord.skilltree.relockDialogPreview")) {
+            prepareFishingPreview = prepareFishingPreview.andThen(bind ->
+                    relockDialog.set(FishingLoopbackPreview.allowed(true, api, bind)));
+        }
         GameEvents.combatDisplay(combatDisplay);
         dev.astralrecord.dev2.feature.world.WorldSpawnRing.register(worlds);
         new SpawnWorldMenus(worlds, sessions).register();
@@ -339,6 +449,11 @@ public final class Dev2Server {
         challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
                 party, adminAccess, channel.boosts, guide, afk);
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
+        challenges.enableSunbirdPack(packFeatures.sunbirdPresentation());
+        challenges.enableMorgrasPack(packFeatures.morgrasPresentation());
+        challenges.enableSeleneaPack(packFeatures.seleneaPresentation());
+        var seleneaBedrock = dev.astralrecord.dev2.feature.challenge.selenea.SeleneaBedrockReadiness.install();
+        challenges.enableSeleneaBedrockPack(seleneaBedrock::ready);
         skills.connectChallenges(challenges);
         bundles.registerBlockInteraction();
         potions.registerBlockInteraction();
@@ -359,7 +474,7 @@ public final class Dev2Server {
                 player -> profiles.load(player, sessions.get(player), false),
                 player -> adminAccess.permissionError(player, "P_5061", "P_5062") == null);
         NavigationNpcActions.register(worlds, sessions, skillTreeTravel, guide::open, displays::visitRecordWorld,
-                classSelection::open);
+                classSelection::open, skills::restoreFromNpc);
         GameCommands.registerPlayerCommand("server-info", channel::show);
         UserManagementCommands.register(api, sessions, userAccess, adminAccess);
         AccountManagementCommands.register(root, accounts, sessions, profiles, adminAccess);
@@ -424,6 +539,7 @@ public final class Dev2Server {
         long listenerStartedAt = System.nanoTime();
         tickMetrics.register();
         sessions.activity.start(api);
+        prepareFishingPreview.accept(address);
         server.start(address, port);
         logStartupTime("待受を開始しました　アドレス " + address + " / ポート " + port, listenerStartedAt);
 

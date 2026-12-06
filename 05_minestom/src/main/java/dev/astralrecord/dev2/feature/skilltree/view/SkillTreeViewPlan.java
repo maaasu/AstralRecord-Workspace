@@ -21,8 +21,23 @@ public final class SkillTreeViewPlan {
     public enum Presentation { BLOCKED, CONDITION_BLOCKED, AVAILABLE, UNLOCKED, INACTIVE, INACTIVE_CONDITION }
     public enum Connection { LOCKED, CONNECTED, UNLOCKED }
     public record Position(String world, double x, double y, double z) {}
+    public enum PointType { PP, CP }
+    public record PointCost(PointType type, int amount) {
+        public PointCost {
+            if (type == null || amount < 0) throw invalid("invalid point cost");
+        }
+    }
     public record Node(String id, String name, String icon, Position position, Presentation presentation,
-                       int requiredLevel) {
+                       int requiredLevel, PointCost cost, boolean grantsSkill,
+                       Map<String, SkillTreeViewEvaluation.Modifier> effects) {
+        public Node { effects = Map.copyOf(effects); }
+        public Node(String id, String name, String icon, Position position, Presentation presentation, int requiredLevel,
+                    PointCost cost, boolean grantsSkill) {
+            this(id, name, icon, position, presentation, requiredLevel, cost, grantsSkill, Map.of());
+        }
+        public Node(String id, String name, String icon, Position position, Presentation presentation, int requiredLevel) {
+            this(id, name, icon, position, presentation, requiredLevel, null, false);
+        }
         public Node(String id, String name, String icon, Position position, Presentation presentation) {
             this(id, name, icon, position, presentation, 0);
         }
@@ -35,14 +50,20 @@ public final class SkillTreeViewPlan {
         }
     }
     /** The caller supplies only visible, evaluated nodes, scoped to this viewer and definition generation. */
-    public record Viewer(String generation, Map<String, Presentation> presentations) {
+    public record SelectedEffect(String status, SkillTreeViewEvaluation.Modifier modifier) {}
+    public record Viewer(String generation, Map<String, Presentation> presentations, Map<String, SelectedEffect> selectedEffects) {
+        public Viewer(String generation, Map<String, Presentation> presentations) {
+            this(generation,presentations,Map.of());
+        }
         public Viewer {
             Objects.requireNonNull(generation);
             presentations = Map.copyOf(presentations);
+            selectedEffects = Map.copyOf(selectedEffects);
         }
     }
 
-    private record Appearance(String name, String icon, int requiredLevel) {}
+    private record Appearance(String name, String icon, int requiredLevel, PointCost cost, boolean grantsSkill,
+                              Map<String, SkillTreeViewEvaluation.Modifier> effects) {}
     private record Placed(String id, Appearance appearance, Position position) {}
     private record Link(String left, String right) {}
 
@@ -64,7 +85,8 @@ public final class SkillTreeViewPlan {
         for (var raw : array(definition, "nodes")) {
             var node = raw.getAsJsonObject();
             var id = nodeId(string(node, "nodeId"));
-            if (appearances.putIfAbsent(id, new Appearance(string(node, "name"), string(node, "icon"), requiredLevel(node))) != null) {
+            if (appearances.putIfAbsent(id, new Appearance(string(node, "name"), string(node, "icon"), requiredLevel(node), pointCost(node),
+                    SkillTreeViewEvaluation.grantsSkill(node), SkillTreeViewEvaluation.fixedModifiers(node))) != null) {
                 throw invalid("duplicate node " + id);
             }
         }
@@ -107,8 +129,16 @@ public final class SkillTreeViewPlan {
         for (var row : worlds.getOrDefault(world, List.of())) {
             var state = viewer.presentations().get(row.id());
             if (state == null || !withinView.test(row.position())) continue;
+            var effects = row.appearance().effects();
+            var selected = viewer.selectedEffects().get(row.id());
+            if (selected != null && (state == Presentation.UNLOCKED || state == Presentation.INACTIVE
+                    || state == Presentation.INACTIVE_CONDITION)) {
+                var combined = new HashMap<>(effects);
+                combined.merge(selected.status(),selected.modifier(),SkillTreeViewEvaluation.Modifier::add);
+                effects = combined;
+            }
             displayed.put(row.id(), new Node(row.id(), row.appearance().name(), row.appearance().icon(),
-                    row.position(), state, row.appearance().requiredLevel()));
+                    row.position(), state, row.appearance().requiredLevel(), row.appearance().cost(), row.appearance().grantsSkill(),effects));
         }
         var edges = new ArrayList<Edge>();
         for (var link : links) {
@@ -126,6 +156,20 @@ public final class SkillTreeViewPlan {
             edges.add(new Edge(link.left(), link.right(), connection));
         }
         return Optional.of(new View(List.copyOf(displayed.values()), edges));
+    }
+
+    private static PointCost pointCost(JsonObject node) {
+        if (!(node.get("pointCost") instanceof JsonPrimitive value) || !value.isNumber()
+                || !(node.get("pointType") instanceof JsonPrimitive kind) || !kind.isString()) return null;
+        final int amount;
+        try { amount = value.getAsBigDecimal().intValueExact(); }
+        catch (ArithmeticException invalid) { return null; }
+        if (amount < 0) return null;
+        return switch (kind.getAsString()) {
+            case "PASSIVE_POINT" -> new PointCost(PointType.PP, amount);
+            case "CLASS_POINT" -> new PointCost(PointType.CP, amount);
+            default -> null;
+        };
     }
 
     private static int requiredLevel(JsonObject node) {

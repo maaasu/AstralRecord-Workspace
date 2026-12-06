@@ -16,6 +16,9 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -87,6 +90,7 @@ public final class StorageIntegrationTest {
     private Entity npc;
     private Player player;
     private final List<String> npcMessages = new ArrayList<>();
+    private final List<String> equipmentSounds = new ArrayList<>();
 
     @Before
     public void setup() throws Exception {
@@ -97,7 +101,10 @@ public final class StorageIntegrationTest {
         api = fixture.connect(root);
         Files.copy(Path.of("config/lang/inventory-ja.json"), root.resolve("config/lang/inventory-ja.json"));
         api.startCharacterRuntime();
-        definitions = StorageTransportFixture.masterData();
+        definitions = StorageTransportFixture.masterDataWithItems(List.of(com.google.gson.JsonParser.parseString("""
+                {"schemaVersion":1,"id":"fixture-helmet","name":"試験兜","category":"equipment","icon":"iron_helmet",
+                 "maxStack":1,"equipment":{"slot":"HEAD"}}
+                """).getAsJsonObject()));
         definitions.refresh();
         inventory = new InventoryActions(root, api, definitions, sessions, new PlayerMenus(api, sessions, null, null));
         var storage = new StorageActions(api, sessions, inventory);
@@ -131,6 +138,42 @@ public final class StorageIntegrationTest {
         if (player != null) player.remove();
         if (npc != null) npc.remove();
         if (instance != null) MinecraftServer.getInstanceManager().unregisterInstance(instance);
+    }
+
+    @Test public void actualHelmetEquipAndRemoveEachSendOneCueAndPreserveItsIdentity() throws Exception {
+        UUID helmet = UUID.randomUUID();
+        fixture.addEquipment(Kind.BAG, 2, helmet, "fixture-helmet", null);
+        inventory.menus.openEquipment(player);
+        awaitSave();
+        assertNotNull(player.getOpenInventory());
+        equipmentSounds.clear();
+        click(player.getInventory(), 10);
+        assertEquals(1, equipmentSounds.size());
+        assertEquals("minecraft:item.armor.equip_generic", equipmentSounds.getFirst());
+        assertEquals(helmet, sessions.get(player).inventory.view().equipped().stream()
+                .filter(row -> row.slot().type().equals("HEAD")).findFirst().orElseThrow().instanceId());
+
+        click(player.getOpenInventory(), 11);
+        assertEquals(List.of("minecraft:item.armor.equip_generic", "minecraft:item.armor.equip_leather"), equipmentSounds);
+        assertFalse(sessions.get(player).inventory.view().equipped().stream()
+                .anyMatch(row -> row.slot().type().equals("HEAD")));
+        assertTrue(sessions.get(player).inventory.view().entries().stream()
+                .anyMatch(row -> "BAG".equals(row.container()) && helmet.equals(row.instanceId())));
+    }
+
+    @Test public void equipmentAudioDoesNotTreatOrdinaryInventoryMovementAsEquipping() {
+        var bag = new InventoryStore.Slot("BAG", 1);
+        var hotbar = new InventoryStore.Slot("HOTBAR", 1);
+        var helmet = new InventoryStore.Slot("HEAD", 0);
+        assertEquals(GuiSound.EQUIP,
+                InventoryActions.equipmentMoveCue(new InventoryMenus.Move(bag, helmet), false));
+        assertEquals(GuiSound.UNEQUIP,
+                InventoryActions.equipmentMoveCue(new InventoryMenus.Move(helmet, bag), false));
+        assertNull(InventoryActions.equipmentMoveCue(new InventoryMenus.Move(bag, hotbar), false));
+        assertEquals(GuiSound.UNEQUIP, InventoryActions.equipmentMoveCue(
+                new InventoryMenus.Move(new InventoryStore.Slot("HOTBAR", 10), bag), false));
+        assertEquals(GuiSound.EQUIP,
+                InventoryActions.equipmentMoveCue(new InventoryMenus.Move(bag, hotbar), true));
     }
 
     @Test
@@ -908,6 +951,36 @@ public final class StorageIntegrationTest {
     }
 
     @Test
+    public void bedrockStorageTransferRefreshesSameWindowEvenWithOccupiedCursor() throws Exception {
+        Player first = player;
+        sessions.remove(first).closeLease(api);
+        inventory.menus.forget(first);
+        first.remove();
+        join(".StorageFixture");
+        openVault();
+        var physical = player.getOpenInventory();
+        var logical = BedrockInventoryBridge.page(physical);
+        var cursor = ItemStack.of(Material.STICK);
+        player.getInventory().setCursorItem(cursor);
+
+        click(player.getInventory(), 9);
+        assertSame(physical, player.getOpenInventory());
+        assertSame(logical, BedrockInventoryBridge.page(physical));
+        assertEquals(cursor, player.getInventory().getCursorItem());
+        assertEquals(1, physical.getItemStack(0).amount());
+
+        click(physical, 0);
+        assertSame(physical, player.getOpenInventory());
+        assertSame(logical, BedrockInventoryBridge.page(physical));
+        assertEquals(cursor, player.getInventory().getCursorItem());
+        assertEquals(0, fixture.postCount());
+        player.getInventory().setCursorItem(ItemStack.AIR);
+        closeVault();
+        assertEquals(0, count("STORAGE", StorageTransportFixture.ORE));
+        assertEquals(3, count("BAG", StorageTransportFixture.ORE));
+    }
+
+    @Test
     public void bedrockPhysicalReopenIsStillTheSameStorageVisit() throws Exception {
         Player first = player;
         sessions.remove(first).closeLease(api);
@@ -1038,6 +1111,9 @@ public final class StorageIntegrationTest {
     private void join(String name) throws Exception {
         var connection = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {
+                if (packet instanceof net.minestom.server.network.packet.server.play.SoundEffectPacket cue
+                        && cue.soundEvent().key().asString().startsWith("minecraft:item.armor.equip_"))
+                    equipmentSounds.add(cue.soundEvent().key().asString());
                 if (packet instanceof SystemChatPacket chat) {
                     String text = PlainTextComponentSerializer.plainText().serialize(chat.message());
                     if (text.contains("右クリック")) npcMessages.add(text);

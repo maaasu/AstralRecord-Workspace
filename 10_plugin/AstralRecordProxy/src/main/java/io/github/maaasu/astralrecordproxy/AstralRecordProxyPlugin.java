@@ -520,6 +520,9 @@ public final class AstralRecordProxyPlugin {
                     if (GeyserPackCapabilities.hasWeaponAttackProjectiles(update.playerId())) {
                         connection.sendPluginMessage(CHANNEL, BackendProtocol.weaponAttackProjectilesReady());
                     }
+                    if (GeyserPackCapabilities.hasFishingVisuals(update.playerId())) {
+                        connection.sendPluginMessage(CHANNEL, BackendProtocol.fishingReady());
+                    }
                     if (GeyserPackCapabilities.hasSelenea(update.playerId())) {
                         connection.sendPluginMessage(CHANNEL, BackendProtocol.seleneaReady());
                     }

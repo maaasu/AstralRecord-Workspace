@@ -18,6 +18,7 @@ final class SkillFootwork {
     private Start start;
     private long dodgeUntil;
     private double recovery;
+    private boolean recoveryPending;
 
     boolean sneaking() { return sneaking; }
     void sneaking(boolean sneaking) { this.sneaking = sneaking; }
@@ -55,20 +56,28 @@ final class SkillFootwork {
     void dodged(long now, int duration, double recovery) {
         dodgeUntil = now + Math.max(0, duration);
         this.recovery = Math.max(0, recovery);
+        recoveryPending = true;
     }
 
-    boolean evade(long now, SkillCasting casting) {
-        if (now >= dodgeUntil) return false;
-        if (recovery > 0) {
-            casting.recover(ENERGY, recovery);
+    enum Evade {
+        NONE, FIRST, REPEAT
+    }
+
+    Evade evade(long now, SkillCasting casting) {
+        if (now >= dodgeUntil) return Evade.NONE;
+        if (recoveryPending) {
+            if (recovery > 0) casting.recover(ENERGY, recovery);
             recovery = 0d;
+            recoveryPending = false;
+            return Evade.FIRST;
         }
-        return true;
+        return Evade.REPEAT;
     }
 
     void clear() {
         start = null;
         dodgeUntil = 0;
         recovery = 0d;
+        recoveryPending = false;
     }
 }

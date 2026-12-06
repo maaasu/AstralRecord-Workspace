@@ -99,6 +99,12 @@ public final class ChallengeMobHistoryTest {
                 // 挑戦中の死亡処理で HP が 20 に戻るため、Mob 側がキャンセルを無視すれば二重に計上される。
                 player.getAttribute(Attribute.MAX_HEALTH).setBaseValue(40);
                 player.setHealth(33.5f);
+                player.setAdditionalHearts(5);
+                assertTrue(player.damage(Damage.fromEntity(mob, 35f)));
+                assertEquals(3.5f, player.getHealth(), 0);
+                assertEquals(0, player.getAdditionalHearts(), 0);
+                assertFalse(runs.skillRevivePending(player));
+                player.setHealth(33.5f);
                 mob.setTarget(player);
                 assertEquals(List.of(player.getUuid()), fieldMob.attackers());
                 mob.update(System.nanoTime());
@@ -112,6 +118,10 @@ public final class ChallengeMobHistoryTest {
                 var followUp = new EntityDamageEvent(player, Damage.fromEntity(mob, 100f), null);
                 EventDispatcher.call(followUp);
                 assertTrue(followUp.isCancelled());
+                var takenField = ChallengeRuns.Run.class.getDeclaredField("encounterTaken");
+                takenField.setAccessible(true);
+                var taken = (java.util.Map<?, ?>) takenField.get(run);
+                assertEquals(68.5, (Double) taken.get(player.getUuid()), 0);
                 sessions.activity.stop();
                 assertEquals(1, batches.size());
                 var summaries = batches.getFirst().getAsJsonArray("mobDamageSummaries");

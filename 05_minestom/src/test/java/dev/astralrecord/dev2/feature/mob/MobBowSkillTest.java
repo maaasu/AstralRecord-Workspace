@@ -20,6 +20,21 @@ public class MobBowSkillTest {
                 """).getAsJsonObject()));
     }
 
+    @Test public void readsEachWitchMastersCastTimingWithoutMakingItAnArrow() {
+        for (long cooldown : new long[] {48, 68}) {
+            var combat = JsonParser.parseString("""
+                    {"skills":[{"id":"mob_witch_forest_hex_bolt","activationRange":14,
+                      "cooldownTicks":%d,"castTimeTicks":20}]}
+                    """.formatted(cooldown)).getAsJsonObject();
+            assertEquals(new MobHexSkill(14, cooldown, 20), MobHexSkill.from(combat));
+            assertNull(MobBowSkill.from(combat));
+        }
+        var invalid = JsonParser.parseString("""
+                {"skills":[{"id":"mob_witch_forest_hex_bolt","params":{"speed":2}}]}
+                """).getAsJsonObject();
+        assertNull(MobHexSkill.from(invalid));
+    }
+
     @Test public void sweptArrowCrossesAnEntireHitboxEvenWhenTheEndPositionDoesNotTouch() {
         var min = new Vec(2, 0, -1);
         var max = new Vec(3, 2, 1);
