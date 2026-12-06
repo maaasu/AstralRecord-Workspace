@@ -23,6 +23,7 @@ import java.net.SocketAddress;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -51,6 +52,7 @@ import net.minestom.server.item.Material;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
+import net.minestom.server.network.packet.server.play.DamageEventPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
@@ -874,6 +876,45 @@ public final class CombatMobsTest {
                 new MobMaster.Offense(NormalAttack.Kind.MELEE, 10d, 100d, 100d, 3d, 2d, 20));
         return new MobMaster.FieldDefinition(definition, "ENEMY", 0, new JsonObject(),
                 new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false);
+    }
+
+    @Test
+    public void shieldOnlyHitSendsHurtButHpHitLetsNativeDamageSendItOnce() throws IOException {
+        var world = world();
+        var wire = new ArrayList<SendablePacket>();
+        var attacker = player(world, ORIGIN.add(1, 0, 0), wire);
+        var base = boar();
+        var spec = base.mob();
+        var shielded = new MobMaster.Definition(spec.id(), spec.level(), spec.type(), spec.name(), spec.health(),
+                spec.defense(), spec.behavior(), spec.offense(), Map.of("MAX_SHIELD", 10d), spec.historyName());
+        var mob = new CombatMob(new MobMaster.FieldDefinition(shielded, "ENEMY", 0, new JsonObject(),
+                base.loot(), null, false), ORIGIN, p -> true, ignored -> CombatDefense.NONE);
+        try {
+            mob.setInstance(world, ORIGIN).join();
+            mob.addViewer(attacker);
+            wire.clear();
+            assertEquals(0d, mob.absorbShield(5, 1).health(), 0d);
+            assertEquals(100f, mob.currentHealth(), 0f);
+            assertEquals(1L, damagePackets(wire, mob));
+            wire.clear();
+            var partial = mob.absorbShield(6, 1);
+            assertEquals(1d, partial.health(), 0d);
+            assertEquals(0L, damagePackets(wire, mob));
+            assertTrue(mob.damage(Damage.fromPlayer(attacker, (float) partial.health())));
+            assertEquals(1L, damagePackets(wire, mob));
+            assertEquals(99f, mob.currentHealth(), 0f);
+            assertEquals(1, mob.getRemovalAnimationDelay());
+            mob.kill();
+            assertTrue(mob.isDead());
+            assertFalse("命中・討伐コールバックは同tickで実体を参照できる", mob.isRemoved());
+        } finally {
+            mob.remove();
+        }
+    }
+
+    private static long damagePackets(List<SendablePacket> wire, CombatMob mob) {
+        return wire.stream().map(value -> SendablePacket.extractServerPacket(ConnectionState.PLAY, value))
+                .filter(packet -> packet instanceof DamageEventPacket hit && hit.targetEntityId() == mob.getEntityId()).count();
     }
 
     @Test

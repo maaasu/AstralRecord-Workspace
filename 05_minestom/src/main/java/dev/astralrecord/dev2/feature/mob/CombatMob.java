@@ -34,6 +34,8 @@ import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.damage.Damage;
+import net.minestom.server.entity.damage.DamageType;
+import net.minestom.server.network.packet.server.play.DamageEventPacket;
 import net.minestom.server.event.Event;
 import net.minestom.server.event.EventNode;
 import net.minestom.server.event.player.PlayerDeathEvent;
@@ -101,6 +103,8 @@ public final class CombatMob extends EntityCreature {
                       Supplier<CombatMob> core,
                       double healthScale, double attackScale, int retaliationTicks, double retaliationRange) {
         super(definition.type());
+        // 確定した命中情報を読み取れるよう同tickは残し、次のtickで死亡演出待ちをせず消す。
+        setRemovalAnimationDelay(1);
         this.definition = definition;
         this.home = home;
         this.eligible = eligible;
@@ -257,7 +261,12 @@ public final class CombatMob extends EntityCreature {
         double portion = Math.min(shield, damage * multiplier);
         shield -= portion;
         rechargeShieldAt = getAliveTicks() + 100;
-        return new ShieldPortion(Math.max(0d, damage - portion / multiplier), portion);
+        double healthDamage = Math.max(0d, damage - portion / multiplier);
+        // HPダメージがある場合はMinestomが被弾を通知する。盾だけ減った場合も見た目を返す。
+        if (healthDamage == 0d && portion > 0d && isActive() && !isDead()) {
+            sendPacketToViewers(new DamageEventPacket(getEntityId(), DamageType.GENERIC, null, null, null));
+        }
+        return new ShieldPortion(healthDamage, portion);
     }
 
     public void taunt(Player player, long ticks) {
