@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.feature.skill.gui.SkillInventoryOverlay;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.feature.skill.input.HotbarProjection;
 import net.minestom.server.network.ConnectionState;
@@ -67,7 +68,8 @@ final class HudPlayer extends Player {
                 if (rendered == null) return null;
                 if (rendered != original) packet = rendered;
             } else if (original != null) {
-                var rendered = PlayerSettingPresentation.render(this, HotbarProjection.project(this, original));
+                var rendered = PlayerSettingPresentation.render(this,
+                        SkillInventoryOverlay.project(this, HotbarProjection.project(this, original)));
                 if (rendered != original) packet = rendered;
             }
         }
