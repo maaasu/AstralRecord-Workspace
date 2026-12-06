@@ -322,6 +322,7 @@ public final class Dev2Server {
                 party, adminAccess, channel.boosts, guide, afk);
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
         skills.connectChallenges(challenges);
+        new FieldDeathCountdown(sessions, worlds, challenges::inChallenge, api.messages(), System::nanoTime).register();
         GameEvents.doubleJump(sessions, skills);
         GameEvents.fieldCombat(afk);
         inventories.scheduleSaves();
