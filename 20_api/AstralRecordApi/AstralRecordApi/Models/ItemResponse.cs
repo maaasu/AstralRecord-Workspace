@@ -352,6 +352,9 @@ public class ItemBundleResponse
 {
     public long OpenTimeTicks { get; init; } = 20;
 
+    /// <summary>開封時に固定で付与するゴールド。未指定のマスターでは0。</summary>
+    public long Gold { get; init; }
+
     public string? LootTableId { get; init; }
 
     public IReadOnlyList<ItemBundleItemResponse> Items { get; init; } = [];
