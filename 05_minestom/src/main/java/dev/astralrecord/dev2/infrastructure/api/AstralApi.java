@@ -1951,6 +1951,7 @@ public final class AstralApi {
             npc.addProperty("template", template);
             npc.add("name", master.get("name"));
             npc.add("entity_type", master.get("entityType"));
+            if (master.get("skin") instanceof JsonObject skin) npc.add("skin", skin.deepCopy());
             npc.add("world", p.get("worldName"));
             npc.add("world_id", p.get("worldId"));
             for (String field : List.of("x", "y", "z", "yaw", "pitch")) npc.add(field, p.get(field));
