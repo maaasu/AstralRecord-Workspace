@@ -571,14 +571,7 @@ public final class Worlds {
         if (blockNpc(type)) {
             pos = pos.withView(pos.yaw(), 0);
             entity = blockNpcDisplay(type, uuid);
-            hitbox = new Entity(EntityType.INTERACTION);
-            hitbox.setBoundingBox(1, 1, 1);
-            InteractionMeta meta = (InteractionMeta) hitbox.getEntityMeta();
-            meta.setWidth(1);
-            meta.setHeight(1);
-            meta.setResponse(true);
-            hitbox.setHasPhysics(false);
-            hitbox.setNoGravity(true);
+            hitbox = npcHitbox(1f, 1f);
         } else {
             EntityType kind = npcEntityType(type);
             if (kind == null) throw new IllegalArgumentException("NPC の種別が未定義です: " + type + " (" + id + ")");
@@ -588,7 +581,14 @@ public final class Worlds {
             if (living.getEntityMeta() instanceof MannequinMeta mannequin) {
                 mannequin.setImmovable(true);
                 mannequin.setDescription(null);
+                NpcSkin.profile(uuid, npc.get("skin")).ifPresent(mannequin::setProfile);
             }
+            // 旧Paperの非ブロックNPCも表示用の実体とは別にクリック先を持つ。
+            var bounds = living.getBoundingBox();
+            var extent = bounds.relativeEnd().sub(bounds.relativeStart());
+            boolean avatar = kind == EntityType.MANNEQUIN;
+            hitbox = npcHitbox(avatar ? .6f : (float) Math.max(.1, Math.max(extent.x(), extent.z())),
+                    avatar ? 1.8f : (float) Math.max(.1, extent.y()));
             entity = living;
         }
         String name = npc.get("name").getAsString().replace('§', '&');
@@ -606,6 +606,18 @@ public final class Worlds {
             if (hitbox != null) hitbox.remove();
             throw failure;
         }
+    }
+
+    private static Entity npcHitbox(float width, float height) {
+        var hitbox = new Entity(EntityType.INTERACTION);
+        hitbox.setBoundingBox(width, height, width);
+        var meta = (InteractionMeta) hitbox.getEntityMeta();
+        meta.setWidth(width);
+        meta.setHeight(height);
+        meta.setResponse(true);
+        hitbox.setHasPhysics(false);
+        hitbox.setNoGravity(true);
+        return hitbox;
     }
 
     private static Entity blockNpcDisplay(String type, UUID uuid) {
