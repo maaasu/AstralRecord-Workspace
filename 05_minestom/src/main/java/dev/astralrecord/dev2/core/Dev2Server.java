@@ -165,6 +165,7 @@ public final class Dev2Server {
                 });
         guide = new GuideActions(api, sessions, masters, worlds, navigation::navigateMenu);
         mail.guideSignals(guide::record);
+        var loginBonus = new LoginBonusActions(api, sessions, inventories, guide);
         pets = new PetActions(api, sessions, inventories, adminAccess, guide, inventories.menus::openEquipment);
         var orbs = new OrbActions(api, sessions, inventories, pets.feature::openReviveOrb,
                 (player, orb) -> guide.record(player, "ORB_USED", orb));
@@ -187,6 +188,7 @@ public final class Dev2Server {
                     readySkills(player);
                     adminAccess.syncClient(player, sessions.get(player));
                 });
+        profiles.initialLogin(loginBonus::open);
         var economy = new EconomySettlement(api, sessions, inventories,
                 player -> profiles.load(player, sessions.get(player), false));
         var currency = new CurrencyCommands(api, economy, sessions, inventories.menus);
@@ -251,6 +253,7 @@ public final class Dev2Server {
             }
             GameEvents.hintStorage(storage, worlds::npc, player, npc);
             quests.visitBoard(worlds, player, npc, "leftClick");
+            loginBonus.visit(worlds, masters, player, npc, "leftClick");
             GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
         }, api.messages(), dummies, hits);
         skills = new SkillActions(api, masters, sessions, inventories,
@@ -268,6 +271,11 @@ public final class Dev2Server {
         GameEvents.pets(pets, worlds);
         GameEvents.storage(storage, worlds::npc);
         GameEvents.quests(quests, worlds);
+        MinecraftServer.getGlobalEventHandler().addListener(
+                net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
+                    if (event.getHand() == net.minestom.server.entity.PlayerHand.MAIN)
+                        loginBonus.visit(worlds, masters, event.getPlayer(), event.getTarget(), "rightClick");
+                });
         GameEvents.economy(worlds, masters, currency, sell, shops, market);
         gatherings.register(adminAccess::runWorld);
         GameEvents.combat(attacks);

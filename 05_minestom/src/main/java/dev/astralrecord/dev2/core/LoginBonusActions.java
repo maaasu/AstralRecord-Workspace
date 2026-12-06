@@ -1,0 +1,160 @@
+package dev.astralrecord.dev2.core;
+
+import dev.astralrecord.dev2.feature.loginbonus.LoginBonusCalendar;
+import dev.astralrecord.dev2.feature.loginbonus.LoginBonusRewards;
+import dev.astralrecord.dev2.feature.quest.service.QuestService.RewardUnavailable;
+import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.feature.world.Worlds;
+import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import java.io.IOException;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.minestom.server.entity.GameMode;
+import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.Player;
+import net.minestom.server.sound.SoundEvent;
+
+final class LoginBonusActions {
+    private final AstralApi api;
+    private final PlayerSessions sessions;
+    private final InventoryActions inventories;
+    private final GuideActions guide;
+    private final Clock clock = Clock.systemUTC();
+    private final java.util.Set<UUID> claiming = ConcurrentHashMap.newKeySet();
+
+    LoginBonusActions(AstralApi api, PlayerSessions sessions, InventoryActions inventories, GuideActions guide) {
+        this.api = api;
+        this.sessions = sessions;
+        this.inventories = inventories;
+        this.guide = guide;
+    }
+
+    void open(Player player) {
+        open(player, YearMonth.from(LoginBonusRewards.today(clock)));
+    }
+
+    void visit(Worlds worlds, MasterData masters, Player player, Entity entity, String click) {
+        var npc = worlds.npc(entity);
+        if (npc != null && npc.has("template") && GameEvents.economyNpcInRange(player, entity)
+                && masters.snapshot().loginBonusForNpc(npc.get("template").getAsString(), click))
+            open(player);
+    }
+
+    private void open(Player player, YearMonth month) {
+        var session = sessions.get(player);
+        if (session == null || session.character == null) return;
+        var account = session.character.accountId();
+        var current = currentCharacter(player, session, account);
+        if (!current.getAsBoolean()) return;
+        var page = BedrockInventoryBridge.watchPageRequest(player);
+        if (!sessions.submit(session, () -> {
+            if (!current.getAsBoolean()) return;
+            try {
+                var dates = api.loginBonusClaimDates(account, month);
+                sessions.onTick(player, session, () -> {
+                    if (!current.getAsBoolean() || !page.getAsBoolean()) return;
+                    var source = new ActionMenu[1];
+                    var names = inventories.definitions(session);
+                    var rendered = LoginBonusCalendar.render(month, LoginBonusRewards.today(clock), dates,
+                            session.character.level(), id -> {
+                                var item = names.item(id);
+                                var name = item == null ? null : item.get("name");
+                                return name == null || name.isJsonNull() ? Component.text(id)
+                                        : LegacyComponentSerializer.legacyAmpersand().deserialize(name.getAsString());
+                            }, next -> open(player, next),
+                            date -> claim(player, session, account, current, source[0], date));
+                    source[0] = rendered;
+                    var previous = BedrockInventoryBridge.page(player.getOpenInventory());
+                    if (!BedrockInventoryBridge.isBedrock(player) && previous instanceof ActionMenu same
+                            && same.refreshFrom(rendered)) source[0] = same;
+                    else BedrockInventoryBridge.open(player, rendered);
+                });
+            } catch (IOException | RuntimeException failure) {
+                sessions.onTick(player, session, () -> {
+                    if (current.getAsBoolean() && page.getAsBoolean()) message(player, session, "P_5074");
+                });
+            }
+        })) message(player, session, "request_pending");
+    }
+
+    private void claim(Player player, PlayerSessions.Session session, UUID account, BooleanSupplier current,
+                       ActionMenu source, LocalDate date) {
+        if (!current.getAsBoolean() || BedrockInventoryBridge.page(player.getOpenInventory()) != source
+                || !date.equals(LoginBonusRewards.today(clock)) || !claiming.add(account)) return;
+        var month = YearMonth.from(date);
+        var page = BedrockInventoryBridge.watchPageRequest(player);
+        var operation = UUID.randomUUID();
+        var rejectionReported = new AtomicBoolean();
+        Runnable rejected = () -> {
+            if (rejectionReported.compareAndSet(false, true))
+                feedback(player, session, current, page, month, "P_5074");
+        };
+        if (!sessions.submit(session, () -> {
+            try {
+                if (!current.getAsBoolean()) return;
+                if (api.loginBonusClaimDates(account, month).contains(date)) {
+                    feedback(player, session, current, page, month, "P_5075");
+                    return;
+                }
+                inventories.saveLoginBonus(player, session, account, operation, date, clock, current, saved ->
+                        sessions.onTick(player, session, () -> {
+                            if (!current.getAsBoolean()) return;
+                            guide.record(player, "LOGIN_BONUS_CLAIMED", null);
+                            player.playSound(Sound.sound(SoundEvent.ENTITY_PLAYER_LEVELUP, Sound.Source.PLAYER, 0.65f, 1.0f));
+                            if (page.getAsBoolean()) open(player, month);
+                        }), rejected);
+            } catch (RewardUnavailable unavailable) {
+                feedback(player, session, current, page, month, switch (unavailable.getMessage()) {
+                    case "reward_pending" -> "request_pending";
+                    case "login_date_changed" -> null;
+                    default -> "P_5074";
+                });
+            } catch (IOException | RuntimeException failed) {
+                if (!session.inventory.rewardPending(operation)) rejected.run();
+                else sessions.onTick(player, session, () -> {
+                    if (current.getAsBoolean()) message(player, session, "request_pending");
+                });
+            } finally {
+                claiming.remove(account);
+            }
+        })) {
+            claiming.remove(account);
+            message(player, session, "request_pending");
+        }
+    }
+
+    private void feedback(Player player, PlayerSessions.Session session, BooleanSupplier current, BooleanSupplier page,
+                          YearMonth month, String key) {
+        sessions.onTick(player, session, () -> {
+            if (current.getAsBoolean() && page.getAsBoolean()) {
+                if (key != null) message(player, session, key);
+                open(player, month);
+            }
+        });
+    }
+
+    private BooleanSupplier currentCharacter(Player player, PlayerSessions.Session session, UUID account) {
+        long generation = session.characterGeneration;
+        return () -> {
+            var character = session.character;
+            return sessions.isCurrent(player, session) && player.isOnline() && !session.reloading
+                    && !session.joining && !session.transferring && session.characterGeneration == generation
+                    && character != null && character.gameplay() && account.equals(character.accountId())
+                    && player.getGameMode() == GameMode.ADVENTURE;
+        };
+    }
+
+    private void message(Player player, PlayerSessions.Session session, String key) {
+        api.messages().sendSystem(player, session.language, key);
+    }
+}

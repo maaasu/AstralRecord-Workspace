@@ -56,6 +56,7 @@ final class PlayerProfiles {
     private final TrashActions trash;
     private final Consumer<Player> beforeReload;
     private final Consumer<Player> characterReady;
+    private Consumer<Player> initialLogin = player -> {};
     private final Map<UUID, CompletableFuture<Void>> accountChanges = new ConcurrentHashMap<>();
 
     PlayerProfiles(
@@ -105,6 +106,8 @@ final class PlayerProfiles {
             Boolean sameIp,
             int unread) {}
 
+    void initialLogin(Consumer<Player> listener) { initialLogin = listener; }
+
     void load(Player player, Session session, boolean joining) {
         load(player, session, joining, () -> {});
     }
@@ -141,8 +144,10 @@ final class PlayerProfiles {
                                                 session.reloading = false;
                                                 if (!session.transferring) player.refreshCommands();
                                             }
-                                            if (!session.transferring && session.character != null)
+                                            if (!session.transferring && session.character != null) {
                                                 characterReady.accept(player);
+                                                if (joining) initialLogin.accept(player);
+                                            }
                                             afterReload.run();
                                         });
                             } catch (Exception error) {

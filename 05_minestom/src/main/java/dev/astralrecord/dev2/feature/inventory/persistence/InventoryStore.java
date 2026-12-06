@@ -1031,6 +1031,17 @@ public final class InventoryStore {
         return InventoryStoreSnapshot.acknowledge(baseline, working, inventories, ack);
     }
 
+    View saveLoginBonus(View baseline, View working, UUID lease, UUID operation,
+                        java.time.LocalDate date, long revision, boolean retry) throws IOException {
+        var inventories = InventoryStoreSnapshot.payload(baseline, working);
+        var ack = retry ? api.findInventorySnapshot(baseline.account, operation) : null;
+        if (ack == null)
+            ack = api.saveLoginBonusSnapshot(baseline.player, baseline.account, operation, lease,
+                    inventories, date, revision);
+        AstralApi.confirmLoginBonusSnapshot(ack, date, revision);
+        return InventoryStoreSnapshot.acknowledge(baseline, working, inventories, ack);
+    }
+
     View save(View baseline, View working, UUID lease, UUID operation, boolean retry) throws IOException {
         var payload = InventoryStoreSnapshot.payload(baseline, working);
         if (payload.isEmpty()) return baseline;

@@ -130,7 +130,7 @@ public final class MasterDataTest {
             if (path.equals("Mob/villager")) return JsonParser.parseString("""
                 {"id":"villager","category":"NPC","interactions":{"leftClick":[{"id":"message","params":{}},
                 {"id":"gui","params":{"type":"MARKET"}}],
-                "rightClick":[{"id":"gui","params":{"type":"QUEST",%s}}]}}
+                "rightClick":[{"id":"gui","params":{"type":"QUEST",%s}},{"id":"gui","params":{"type":"LOGIN_BONUS"}}]}}
                 """.formatted(boardParams));
             throw new IOException("想定外の要求: " + path);
         }
@@ -154,6 +154,8 @@ public final class MasterDataTest {
         check(original.itemCount() == 101 && original.item("100") != null && data.pinnedSecondPage == 1, "ページング");
         check(original.questCount() == 1 && "board".equals(original.boardForNpc("villager", "rightClick")), "受付");
         check(original.boardForNpc("villager", "leftClick") == null, "クリックの分離");
+        check(original.loginBonusForNpc("villager", "rightClick")
+                && !original.loginBonusForNpc("villager", "leftClick"), "ログイン報酬受付のクリック定義");
         check(original.economyForNpc("villager", "rightClick") == null, "クエスト受付をマーケットとして扱わない");
         check(original.economyForNpc("villager", "leftClick").type() == MasterData.EconomyNpcType.MARKET,
                 "マーケット NPC のクリック定義");

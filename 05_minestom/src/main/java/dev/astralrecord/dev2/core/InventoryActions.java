@@ -22,6 +22,7 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryItemGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryQuestRewards;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryRewardGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.dev2.feature.loginbonus.LoginBonusRewards;
 import dev.astralrecord.dev2.feature.mail.MailMenus;
 import dev.astralrecord.dev2.feature.mail.MailService;
 import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
@@ -32,6 +33,8 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -461,6 +464,47 @@ final class InventoryActions {
                 if (!grants.isEmpty()) showQuestReward(player, session, confirmed, null, () -> {});
                 applied.accept(!grants.isEmpty());
             }, rejected);
+            session.uncertainInventory = false;
+        } catch (IOException failure) {
+            if (session.inventory.rewardPending(operation)) session.uncertainInventory = true;
+            throw failure;
+        } finally {
+            session.inventory.releaseQuestReward();
+            if (session.inventory.recoveryRevision() != recovery) showRecoveredInventory(session);
+        }
+    }
+
+    void saveLoginBonus(Player player, Session session, UUID account, UUID operation,
+                        LocalDate date, Clock clock, BooleanSupplier current, Consumer<InventoryStore.View> applied,
+                        Runnable rejected) throws IOException {
+        if (!current.getAsBoolean() || !canWriteInventory(player, session, account))
+            throw new RewardUnavailable("read_only");
+        if (session.inventory.needsInventoryRefresh()) saveOne(session);
+        synchronized (session) {
+            if (!current.getAsBoolean() || !canWriteInventory(player, session, account))
+                throw new RewardUnavailable("read_only");
+            if (session.pendingPetGrant != null || !session.inventory.reserveQuestReward())
+                throw new RewardUnavailable("reward_pending");
+        }
+        long recovery = session.inventory.recoveryRevision();
+        try {
+            flush(session);
+            var baseline = session.inventory.questRewardBaseline();
+            if (!account.equals(baseline.accountId()) || !current.getAsBoolean()
+                    || !canWriteInventory(player, session, account))
+                throw new RewardUnavailable("read_only");
+            if (!date.equals(LoginBonusRewards.today(clock))) throw new RewardUnavailable("login_date_changed");
+            var working = LoginBonusRewards.prepare(baseline, date, session.character.level());
+            if (working == null) throw new RewardUnavailable("reward_no_space");
+            if (!date.equals(LoginBonusRewards.today(clock))) throw new RewardUnavailable("login_date_changed");
+            if (!current.getAsBoolean() || !canWriteInventory(player, session, account))
+                throw new RewardUnavailable("read_only");
+            // 日付は account 内で一意。同じ送信の再確認は operation (snapshotId) で行う。
+            session.inventory.saveLoginBonus(store, definitions(session), working, session.leaseId, operation,
+                    date, date.toEpochDay(), confirmed -> {
+                        showQuestReward(player, session, confirmed, null, () -> {});
+                        applied.accept(confirmed);
+                    }, rejected);
             session.uncertainInventory = false;
         } catch (IOException failure) {
             if (session.inventory.rewardPending(operation)) session.uncertainInventory = true;
