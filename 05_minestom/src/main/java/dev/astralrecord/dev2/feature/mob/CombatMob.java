@@ -12,7 +12,6 @@ import java.io.IOException;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -44,7 +43,6 @@ import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
-import net.minestom.server.item.Material;
 
 /** 配置から出現し、自身のtickで追跡と通常攻撃を行う戦闘Mob。 */
 public final class CombatMob extends EntityCreature {
@@ -104,6 +102,7 @@ public final class CombatMob extends EntityCreature {
         category = field.category();
         experience = field.experience();
         drops = field.drops().deepCopy();
+        field.equipment().project(this);
     }
 
     private CombatMob(MobMaster.Definition definition, Pos home, Predicate<Player> eligible,
@@ -181,12 +180,7 @@ public final class CombatMob extends EntityCreature {
             if (drops.get("exp") instanceof JsonPrimitive exp) mob.experience = Math.max(0, exp.getAsLong());
         }
         mob.getAttribute(Attribute.SCALE).setBaseValue(parsed.scale());
-        if (source.get("equipment") instanceof JsonObject equipment) {
-            Material main = material(equipment, "mainHand");
-            Material off = material(equipment, "offHand");
-            if (main != null) mob.setItemInMainHand(ItemStack.of(main));
-            if (off != null) mob.setItemInOffHand(ItemStack.of(off));
-        }
+        MobEquipment.from(source).project(mob);
         return mob;
     }
 
@@ -200,11 +194,6 @@ public final class CombatMob extends EntityCreature {
         core.setNoGravity(true);
         core.getAttribute(Attribute.KNOCKBACK_RESISTANCE).setBaseValue(1);
         return core;
-    }
-
-    private static Material material(JsonObject equipment, String slot) {
-        if (!(equipment.get(slot) instanceof JsonPrimitive value)) return null;
-        return Material.fromKey(value.getAsString().toLowerCase(Locale.ROOT));
     }
 
     public boolean inChallenge() { return challenge; }
