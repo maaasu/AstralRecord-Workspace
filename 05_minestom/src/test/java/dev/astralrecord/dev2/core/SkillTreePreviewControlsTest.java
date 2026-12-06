@@ -44,6 +44,19 @@ public class SkillTreePreviewControlsTest {
                 .serialize(allowed).contains("解除の保存はまだできません"));
     }
 
+    @Test public void offerFailureIsShownOnlyWhileTheSamePageAndCharacterAreActive() throws Exception {
+        var messages = dev.astralrecord.dev2.shared.text.MessageCatalog.load(java.nio.file.Path.of("."), "");
+        var shown = new java.util.ArrayList<net.kyori.adventure.text.Component>();
+        Runnable feedback = () -> shown.add(messages.component("ja", "skilltree_offer_unavailable"));
+        SkillTreePreviewControls.showIfCurrent(() -> false, () -> true, feedback);
+        SkillTreePreviewControls.showIfCurrent(() -> true, () -> false, feedback);
+        assertTrue(shown.isEmpty());
+        SkillTreePreviewControls.showIfCurrent(() -> true, () -> true, feedback);
+        assertEquals(1, shown.size());
+        assertEquals("習得条件を確認できませんでした。もう一度お試しください。",
+                net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(shown.getFirst()));
+    }
+
     private static ClientPlayerActionPacket action(ClientPlayerActionPacket.Status status, int sequence) {
         return new ClientPlayerActionPacket(status, Vec.ZERO, BlockFace.TOP, sequence);
     }

@@ -166,7 +166,10 @@ final class SkillTreePreviewControls {
             if (previous != null && tick - previous <= 1) return;
             recent.put(player, tick);
             var page = BedrockInventoryBridge.watchPageRequest(player);
-            sessions.submit(session, () -> {
+            BooleanSupplier stillHere = () -> active(player, sourceOf, source, instance);
+            Runnable offerUnavailable = () -> showIfCurrent(page, stillHere,
+                    () -> api.messages().sendSystem(player, sessions.language(player), "skilltree_offer_unavailable"));
+            if (!sessions.submit(session, () -> {
                 try {
                     if (SkillTreeDisplays.unlockEnabled()) {
                         var old = api.recheckSkillTreeSelection(source.character().accountId());
@@ -184,7 +187,10 @@ final class SkillTreePreviewControls {
                         }
                     }
                     var offer = api.readSkillTreeOffer(source.character(), source.lease(), node.get().id());
-                    if (offer.isEmpty()) return;
+                    if (offer.isEmpty()) {
+                        sessions.onTick(player, session, offerUnavailable);
+                        return;
+                    }
                     sessions.onTick(player, session, () -> {
                         if (!page.getAsBoolean() || !active(player, sourceOf, source, instance)) return;
                         var definitions = inventories.definitions(session);
@@ -206,10 +212,15 @@ final class SkillTreePreviewControls {
                                 });
                     });
                 } catch (IOException | RuntimeException unavailable) {
-                    // 読み込み中に別画面を開いたりキャラを変えたりした場合は何も表示しない。
+                    sessions.onTick(player, session, offerUnavailable);
                 }
-            });
+            })) showIfCurrent(page, stillHere,
+                    () -> api.messages().sendSystem(player, sessions.language(player), "request_pending"));
         });
+    }
+
+    static void showIfCurrent(BooleanSupplier page, BooleanSupplier active, Runnable feedback) {
+        if (page.getAsBoolean() && active.getAsBoolean()) feedback.run();
     }
 
     private static void save(AstralApi api, PlayerSessions sessions, InventoryActions inventories,
