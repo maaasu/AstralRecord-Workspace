@@ -132,6 +132,48 @@ public final class CombatMobsTest {
     }
 
     @Test
+    public void explicitNullGoldIsNoRewardAndNotAnInvalidMasterWarning() throws Exception {
+        var logger = java.util.logging.Logger.getLogger(MobMaster.class.getName());
+        var warnings = new java.util.ArrayList<java.util.logging.LogRecord>();
+        var handler = new java.util.logging.Handler() {
+            @Override public void publish(java.util.logging.LogRecord entry) {
+                if (entry.getMessage().contains("ゴールド範囲")) warnings.add(entry);
+            }
+            @Override public void flush() {}
+            @Override public void close() {}
+        };
+        logger.addHandler(handler);
+        try {
+            var mob = JsonParser.parseString("""
+                    {"id":"warning-fixture","category":"ENEMY","entityType":"PIG",
+                     "drops":{"exp":12,"money":null}}
+                    """).getAsJsonObject();
+            MasterData.Source source = path -> switch (path) {
+                case "master-data/health" -> FieldMobFixture.health(1);
+                case "Mob/warning-fixture" -> mob;
+                default -> throw new AssertionError(path);
+            };
+            var omitted = MobMaster.lowestLevel("warning-fixture", source);
+            assertEquals(12, omitted.experience());
+            assertEquals(0, omitted.loot().goldMin());
+            assertEquals(0, omitted.loot().goldMax());
+            assertTrue(warnings.isEmpty());
+            mob.getAsJsonObject("drops").add("money", JsonParser.parseString("{\"min\":2,\"max\":5}"));
+            var configured = MobMaster.lowestLevel("warning-fixture", source);
+            assertEquals(2, configured.loot().goldMin());
+            assertEquals(5, configured.loot().goldMax());
+            assertTrue(warnings.isEmpty());
+            mob.getAsJsonObject("drops").add("money", JsonParser.parseString("{\"min\":-1,\"max\":5}"));
+            var invalid = MobMaster.lowestLevel("warning-fixture", source);
+            assertEquals(0, invalid.loot().goldMin());
+            assertEquals(0, invalid.loot().goldMax());
+            assertEquals(1, warnings.size());
+        } finally {
+            logger.removeHandler(handler);
+        }
+    }
+
+    @Test
     public void spawnedFieldMobsKeepTheSelectedLevelsRewards() throws Exception {
         var instance = world();
         player(instance, ORIGIN);
