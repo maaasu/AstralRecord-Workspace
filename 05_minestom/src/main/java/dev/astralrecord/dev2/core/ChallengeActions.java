@@ -141,6 +141,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         skillReviveNotice = Objects.requireNonNull(listener);
     }
 
+    boolean inChallenge(Player player) { return runs.find(player).isPresent(); }
+
     boolean skillRevivePending(Player player) {
         var run = runs.find(player).orElse(null);
         if (run == null) return false;
