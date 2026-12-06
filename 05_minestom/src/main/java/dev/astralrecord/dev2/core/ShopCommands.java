@@ -17,12 +17,15 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.BooleanSupplier;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
@@ -181,11 +184,42 @@ final class ShopCommands {
         var icon = item(player, page, product, product.amount());
         try {
             var quote = ShopSettlement.preview(page.view(), product, page.definitions().item(product.itemId()), 1);
-            icon = addLore(icon, costLines(player, page, quote));
+            icon = addLore(icon, listingLore(api.messages(), settlement.language(player), page.shop().exchange(),
+                    product.amount(), quote, id -> itemName(page, id),
+                    id -> "currency".equalsIgnoreCase(ShopCatalog.text(page.definitions().item(id), "category"))));
         } catch (IOException | RuntimeException invalid) {
-            icon = addLore(icon, List.of(message(player, "shop_item_unavailable")));
+            icon = addLore(icon, listingLore(api.messages(), settlement.language(player), page.shop().exchange(),
+                    product.amount(), null, id -> itemName(page, id), ignored -> false));
         }
         menu.button(slot, icon, () -> confirm(player, page, product, 1, previous, weapon));
+    }
+
+    static List<Component> listingLore(dev.astralrecord.dev2.shared.text.MessageCatalog messages, String language,
+                                       boolean exchange, int amount, Quote quote, Function<String, Component> names,
+                                       Predicate<String> currency) {
+        var lore = new ArrayList<Component>();
+        lore.add(Component.empty());
+        lore.add(messages.component(language, exchange ? "shop_listing_exchange" : "shop_listing_sale"));
+        lore.add(messages.component(language, exchange ? "shop_listing_received" : "shop_listing_amount",
+                Component.text("×" + amount, NamedTextColor.AQUA, TextDecoration.BOLD)));
+        if (quote == null || !quote.available()) {
+            lore.add(messages.component(language, "shop_listing_invalid"));
+            lore.add(messages.component(language, "shop_listing_contact"));
+        } else {
+            if (quote.gold() > 0) lore.add(messages.component(language, "shop_listing_gold", Component.text(quote.gold())));
+            var costs = quote.costs();
+            String section = exchange ? "shop_listing_source"
+                    : !costs.isEmpty() && costs.stream().allMatch(cost -> currency.test(cost.itemId())) ? "shop_listing_currency"
+                    : !costs.isEmpty() && costs.stream().noneMatch(cost -> currency.test(cost.itemId())) ? "shop_listing_materials"
+                    : "shop_listing_cost";
+            lore.add(messages.component(language, "shop_listing_divider", messages.component(language, section)));
+            if (costs.isEmpty()) lore.add(messages.component(language, "shop_listing_none"));
+            else for (var cost : costs) lore.add(messages.component(language, "shop_listing_ingredient",
+                    names.apply(cost.itemId()), Component.text(cost.required()), Component.text(cost.owned())));
+            lore.add(Component.empty());
+            lore.add(messages.component(language, exchange ? "shop_listing_exchange_click" : "shop_listing_buy_click"));
+        }
+        return lore.stream().map(line -> line.decoration(TextDecoration.ITALIC, false)).toList();
     }
 
     private void confirm(Player player, Page page, Product product, int quantity, int previous, Weapon weapon) {
