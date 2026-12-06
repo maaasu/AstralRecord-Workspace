@@ -84,6 +84,10 @@ public class SkillInventoryOverlayTest {
             BedrockInventoryBridge.open(player, unrelated);
             assertFalse(SkillInventoryOverlay.active(player));
             SkillInventoryOverlay.closed(player, physical);
+            var sounds = sent.stream().filter(net.minestom.server.network.packet.server.play.SoundEffectPacket.class::isInstance)
+                    .map(net.minestom.server.network.packet.server.play.SoundEffectPacket.class::cast)
+                    .map(p -> p.soundEvent().key().asString()).toList();
+            assertEquals(List.of("minecraft:block.chest.open", "minecraft:ui.button.click"), sounds);
         }
     }
 }

@@ -9,6 +9,7 @@ import dev.astralrecord.dev2.feature.skill.SkillLoadout.Slot;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -60,7 +61,12 @@ public final class SkillMenus {
         this.back = back;
     }
 
-    public void open() { open(loadout.selectedPresetIndex()); }
+    public void open() {
+        var previous = BedrockInventoryBridge.page(player.getOpenInventory());
+        open(loadout.selectedPresetIndex());
+        if (SkillInventoryOverlay.active(player) && BedrockInventoryBridge.page(player.getOpenInventory()) != previous)
+            GuiSound.OPEN.play(player);
+    }
 
     private void open(int index) {
         var menu = menu("スキルマネージャー");
@@ -100,7 +106,10 @@ public final class SkillMenus {
                     && !(click instanceof net.minestom.server.inventory.click.Click.Right)) return;
             if (!player.getInventory().getCursorItem().isAir()) return;
             var action = controls.get(slot);
-            if (action != null) action.run();
+            if (action != null) {
+                GuiSound.SELECT.play(player);
+                action.run();
+            }
         });
         showLibrary(menu, index);
         if (preset.unlocked() && index != loadout.selectedPresetIndex()) {
@@ -271,7 +280,7 @@ public final class SkillMenus {
             case DETACH -> button(Material.LIME_DYE, "取り外す").withLore(Component.text("取り外し用オーブを消費します"));
         };
         menu.setItemStack(13, skillIcon(definition.id(), 0));
-        menu.button(20, confirm, () -> mutate.accept(mutation));
+        menu.button(20, confirm, () -> { GuiSound.CONFIRM.play(player); mutate.accept(mutation); });
         menu.button(24, button(Material.BARRIER, "キャンセル"), back);
         show(menu);
     }
@@ -309,10 +318,10 @@ public final class SkillMenus {
         return ItemAppearance.from(row).stack(1, false).withCustomName(COLORS.deserialize(row.get("name").getAsString()));
     }
 
-    private static void pages(ActionMenu menu, int page, int count, IntConsumer move, Runnable back) {
-        if (page > 0) menu.button(45, button(Material.ARROW, "前のページ"), () -> move.accept(page - 1));
+    private void pages(ActionMenu menu, int page, int count, IntConsumer move, Runnable back) {
+        if (page > 0) menu.button(45, button(Material.ARROW, "前のページ"), () -> { GuiSound.PAGE.play(player); move.accept(page - 1); });
         menu.button(49, button(Material.ARROW, "戻る"), back);
-        if ((page + 1) * PAGE_SIZE < count) menu.button(53, button(Material.ARROW, "次のページ"), () -> move.accept(page + 1));
+        if ((page + 1) * PAGE_SIZE < count) menu.button(53, button(Material.ARROW, "次のページ"), () -> { GuiSound.PAGE.play(player); move.accept(page + 1); });
     }
 
     private static ActionMenu menu(String title) { return new ActionMenu(InventoryType.CHEST_6_ROW, Component.text(title)); }

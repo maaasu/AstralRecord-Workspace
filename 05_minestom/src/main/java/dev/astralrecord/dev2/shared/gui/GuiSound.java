@@ -11,6 +11,7 @@ public enum GuiSound {
     SELECT("select", "ui.button.click", .60f, 1.40f),
     PAGE("page", "item.book.page_turn", .55f, 1.30f),
     TOGGLE("toggle", "block.lever.click", .55f, 1.15f),
+    CONFIRM("confirm", "block.note_block.pling", .65f, 1.35f),
     DENY("deny", "block.note_block.bass", .50f, .70f),
     DUMMY("dummy", "block.note_block.hat", .28f, .85f),
     CLOSE("close", "block.chest.close", .60f, 1.16f);
