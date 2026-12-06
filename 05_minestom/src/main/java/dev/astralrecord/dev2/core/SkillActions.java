@@ -20,6 +20,7 @@ import dev.astralrecord.dev2.feature.skill.effect.RangedMigrationEffects;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import dev.astralrecord.dev2.feature.skill.gui.SkillMenus;
 import dev.astralrecord.dev2.feature.skill.hud.EquippedSkillHud;
+import dev.astralrecord.dev2.feature.skill.hud.ActionRingCooldownGlyphs;
 import dev.astralrecord.dev2.feature.skill.input.ActionRing;
 import dev.astralrecord.dev2.feature.status.CharacterSkillStats;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
@@ -563,6 +564,34 @@ final class SkillActions {
         return DodgeChargeHud.render(state.footwork.chargeView(player.getAliveTicks()),
                 player.getSettings().mainHand() == net.minestom.server.entity.MainHand.RIGHT,
                 !player.getEquipment(net.minestom.server.entity.EquipmentSlot.OFF_HAND).isAir());
+    }
+
+    Component resourcePackRingCooldown(Player player) {
+        var state = current(player);
+        if (state == null || state.connection.reloading) return Component.empty();
+        var loadout = state.loadout;
+        if (loadout == null || !loadout.selectedPreset().unlocked()) return Component.empty();
+        var build = build(player, state);
+        boolean weaponAvailable = !weapon(player, build).isAir()
+                && build.character().combat().weapon(build.slot()) != null;
+        var bindings = loadout.selectedPreset().active();
+        var entries = new ArrayList<ActionRingCooldownGlyphs.Entry>(SkillLoadout.RING_SLOTS);
+        for (int index = 0; index < SkillLoadout.RING_SLOTS; index++) {
+            String binding = bindings.get(index);
+            if (binding == null || binding.isBlank()) continue;
+            if (NORMAL.equals(binding)) {
+                entries.add(new ActionRingCooldownGlyphs.Entry(index, weaponAvailable ? attacks.remaining(player) : 0,
+                        weaponAvailable ? attacks.cooldownDuration(player) : 0, weaponAvailable));
+            } else {
+                var skill = state.prepare(build.masters(), loadout, loadout.learned(binding));
+                boolean available = skill != null && !skill.definition().passive()
+                        && permitted(state, build, skill.definition().id());
+                var progress = available ? state.casting.cooldownProgress(skill.definition().cooldownId()) : null;
+                entries.add(new ActionRingCooldownGlyphs.Entry(index, progress == null ? 0 : progress.remaining(),
+                        progress == null ? 0 : progress.duration(), available));
+            }
+        }
+        return ActionRingCooldownGlyphs.render(entries);
     }
 
     List<EquippedSkillHud.Entry> resourcePackSkillEntries(Player player) {

@@ -7,6 +7,17 @@ import java.time.Duration;
 import org.junit.Test;
 
 public final class NormalAttackChainTest {
+    @Test public void progressKeepsActualSharedDurationUntilReadyOrReset() {
+        var chain = new NormalAttackChain();
+        chain.begin(100, 1000, 50, 200, 20, 0, false);
+        assertEquals(20, chain.cooldownDuration(100));
+        assertEquals(9, chain.remaining(111));
+        assertEquals(20, chain.cooldownDuration(111));
+        assertEquals(0, chain.cooldownDuration(120));
+        chain.clear();
+        assertEquals(0, chain.cooldownDuration(100));
+    }
+
     @Test
     public void appliesPaperDegradationDelayAndRecovery() {
         var chain = new NormalAttackChain();
