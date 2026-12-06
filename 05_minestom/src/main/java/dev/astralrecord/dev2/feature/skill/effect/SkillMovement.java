@@ -1,12 +1,11 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import dev.astralrecord.dev2.feature.combat.MobHitKnockback;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
-import net.minestom.server.tag.Tag;
-import net.minestom.server.timer.TaskSchedule;
 
 final class SkillMovement {
     private static final double SEARCH_STEP = 0.25;
@@ -14,7 +13,6 @@ final class SkillMovement {
     private static final double[] BODY_HORIZONTAL = {-0.3, 0, 0.3};
     private static final double[] BODY_HEIGHT = {0.1, 0.9, 1.7};
     private static final int[] Y_STEPS = {0, 1, -1};
-    private static final Tag<Boolean> RECENT_KNOCKBACK = Tag.Transient("astralrecord.skill.recent_knockback");
 
     private SkillMovement() {}
 
@@ -36,16 +34,10 @@ final class SkillMovement {
 
     static void applyMobVelocity(SkillEffects.Cast cast, LivingEntity target, Vec velocity) {
         Instance world = cast.instance();
-        if (!cast.present() || !cast.targeting().canHit(world, target)
-                || Boolean.TRUE.equals(target.getTag(RECENT_KNOCKBACK)) || velocity.lengthSquared() <= 1.0e-12) return;
+        if (!cast.present() || !cast.targeting().canHit(world, target)) return;
         var stats = target.getTag(SkillEffects.TARGET_STATS);
         double resistance = stats == null ? 0 : SkillDamage.value(stats, "KNOCKBACK_RESISTANCE", 0);
-        double multiplier = 1 - Math.clamp(resistance, 0, 100) / 100;
-        if (multiplier <= 0) return;
-        target.setTag(RECENT_KNOCKBACK, true);
-        target.setVelocity(target.getVelocity().add(velocity.mul(20 * multiplier)));
-        world.scheduler().scheduleTask(() -> target.removeTag(RECENT_KNOCKBACK),
-                TaskSchedule.tick(4), TaskSchedule.stop());
+        MobHitKnockback.apply(world, target, velocity, resistance);
     }
 
     private static Vec move(SkillEffects.Cast cast, double range, boolean backwards) {
