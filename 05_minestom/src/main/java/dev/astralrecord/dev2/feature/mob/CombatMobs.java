@@ -60,6 +60,7 @@ public final class CombatMobs implements AutoCloseable {
     private final List<Spawned> manual = new ArrayList<>();
     private final EventNode<Event> placementGuards = EventNode.all("mob-spawner-placements");
     private volatile MobMaster.Snapshot published;
+    private volatile MobRegions regions = MobRegions.EMPTY;
     private CompletableFuture<?> reloads = CompletableFuture.completedFuture(null);
     private Task task;
     private volatile boolean closed;
@@ -216,10 +217,18 @@ public final class CombatMobs implements AutoCloseable {
         firstSite = 0;
         sites = List.copyOf(updated);
         published = next;
+        regions = MobRegions.build(next);
         placementRevision = update.revision();
         pendingLootPlacements = update.pendingLootPlacements();
         if (pendingLootPlacements != null) nextLootRetry = nanoTime.getAsLong() + LOOT_RETRY_NANOS;
         return next.mobs().size();
+    }
+
+    public record RegionHud(String name, int level) {}
+
+    public RegionHud regionHud(Instance instance, Pos point) {
+        var region = regions.at(instance, point);
+        return new RegionHud(region.name(), region.level());
     }
 
     public List<SpawnerDisplays.Site> displaySites() {
