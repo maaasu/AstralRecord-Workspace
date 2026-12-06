@@ -388,7 +388,12 @@ public final class MailMenus {
             if (!PlainTextComponentSerializer.plainText().serialize(MailText.parse(entry.body())).isBlank()) {
                 lore.add(Component.empty());
                 lore.add(section("body", NamedTextColor.GOLD));
-                lore.addAll(body);
+                for (var line : body) {
+                    if (PlainTextComponentSerializer.plainText().serialize(line).isEmpty()) {
+                        if (!lore.getLast().equals(Component.empty())) lore.add(Component.empty());
+                    } else lore.add(MailText.bodyColor(line));
+                }
+                if (lore.getLast().equals(Component.empty())) lore.removeLast();
             }
             String texture = entry.iconTexture();
             if (entry.protectedAttachment()) {
@@ -399,11 +404,13 @@ public final class MailMenus {
                     String rewardName = master != null && master.get("name") instanceof JsonPrimitive displayName
                             && displayName.isString() ? displayName.getAsString()
                             : messages.text(context.language(), "reward_unknown");
-                    Component line = noItalic(MailText.parse(messages.format(context.language(), "reward",
-                            "name", rewardName, "amount", reward.amount())));
+                    Component line = noItalic(MailText.bodyColor(MailText.parse(messages.format(
+                            context.language(), "reward", "name", rewardName, "amount", "&r&e&l" + reward.amount()))));
                     if (entry.read() && entry.receiveOnRead() && reward.amount() > 0)
-                        line = line.append(label("received").color(NamedTextColor.GRAY));
-                    lore.add(hasJavaPack() ? prepend(rewardGlyph(reward.id()), line) : line);
+                        line = line.append(label("received").color(NamedTextColor.GREEN));
+                    if (hasJavaPack()) lore.add(prepend(rewardGlyph(reward.id()), line));
+                    else lore.add(noItalic(Component.text(" ▸ ", net.kyori.adventure.text.format.TextColor.color(0xc5d0e1))
+                            .append(line)));
                     if ((texture == null || texture.isBlank()) && master != null) {
                         ItemAppearance appearance = ItemAppearance.from(master);
                         if ("PLAYER_HEAD".equalsIgnoreCase(appearance.icon())) texture = appearance.iconTexture();

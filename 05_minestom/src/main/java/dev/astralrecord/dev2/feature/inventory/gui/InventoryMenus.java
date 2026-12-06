@@ -338,7 +338,8 @@ public final class InventoryMenus {
         if (master == null) return;
         ItemStack rendered = ItemAppearance.withTooltip(current, master, stack.itemId(), field(master, "name"),
                 javaGuiPack.test(player), BedrockInventoryBridge.isBedrock(player), instance(state, stack),
-                id -> itemMaster(state, id));
+                id -> itemMaster(state, id),
+                state.data.masters() == null ? null : state.data.masters()::characterClass);
         if (!rendered.equals(current)) player.getInventory().setItemStack(index, rendered);
     }
 
@@ -974,7 +975,8 @@ public final class InventoryMenus {
         JsonObject instance = instance(state, stack);
         ItemStack display = ItemAppearance.displayStack(master, stack.itemId(), name, stack.quantity(), stack.individual(),
                 javaGuiPack.test(player), BedrockInventoryBridge.isBedrock(player), instance,
-                id -> itemMaster(state, id));
+                id -> itemMaster(state, id),
+                state.data.masters() == null ? null : state.data.masters()::characterClass);
         if (!stack.individual() || master == null || !(master.get("equipment") instanceof JsonObject gear)) return display;
         boolean broken = ItemAppearance.broken(instance);
         var denial = state.data.view().equipmentDenial(gear);
