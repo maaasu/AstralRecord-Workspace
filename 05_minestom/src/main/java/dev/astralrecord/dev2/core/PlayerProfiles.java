@@ -400,7 +400,7 @@ final class PlayerProfiles {
                         ? inventory.store.load(id, next.accountId(), snapshot)
                         : null;
         boolean writable = session.updateLease(api, next);
-        if (writable && next != null && bag != null && SkillTreeDisplays.previewEnabled()) {
+        if (writable && next != null && bag != null && SkillTreeDisplays.modifiersEnabled()) {
             try {
                 var tree = api.readSkillTreeModifiers(next, session.leaseId);
                 if (tree.isPresent()) {

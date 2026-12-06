@@ -34,7 +34,7 @@ import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 
-/** Javaのオプトイン表示。ノードはプレイヤーごとの描画だけに使う。 */
+/** スキルツリーのノードはプレイヤーごとの描画だけに使う。 */
 public final class SkillTreeDisplays {
     private static final String PREVIEW = "astralrecord.skilltree.preview";
     private static final String TREE = "skill_tree";
@@ -57,11 +57,10 @@ public final class SkillTreeDisplays {
         final SkillTreeViewRenderer.Scope scope;
         final Key key;
         final SkillTreeViewRenderer.Session renderer;
-        final CompletableFuture<Optional<Evaluated>> load = new CompletableFuture<>();
+        final PreviewLoad load = new PreviewLoad();
         final Map<String, Visual> packets = new HashMap<>();
         final Map<String, Pos> nodePositions = new HashMap<>();
         final Map<EdgeKey, SkillTreeViewPlan.Edge> edges = new HashMap<>();
-        Thread worker;
         long revision;
         Entry(SkillTreeViewRenderer.Scope scope, Key key, SkillTreeViewRenderer.Session renderer) {
             this.scope = scope;
@@ -69,14 +68,56 @@ public final class SkillTreeDisplays {
             this.renderer = renderer;
         }
     }
+    @FunctionalInterface interface PreviewReader { Optional<Evaluated> read() throws IOException; }
+
+    static final class PreviewLoad {
+        private static final long RETRY_TICKS = 200;
+        private CompletableFuture<Optional<Evaluated>> response;
+        private Thread worker;
+        private long retryAt;
+        private boolean closed;
+
+        Optional<Evaluated> poll(long tick, PreviewReader reader) {
+            if (closed) return Optional.empty();
+            var loaded = current();
+            if (loaded.isPresent() || (response != null && !response.isDone()) || tick < retryAt) return loaded;
+            var attempt = new CompletableFuture<Optional<Evaluated>>();
+            response = attempt;
+            retryAt = tick + RETRY_TICKS;
+            worker = Thread.startVirtualThread(() -> {
+                try {
+                    attempt.complete(reader.read());
+                } catch (IOException | RuntimeException unavailable) {
+                    attempt.complete(Optional.empty());
+                }
+            });
+            return Optional.empty();
+        }
+
+        Optional<Evaluated> current() {
+            return closed || response == null ? Optional.empty() : response.getNow(Optional.empty());
+        }
+
+        void close() {
+            closed = true;
+            if (response != null) response.complete(Optional.empty());
+            if (worker != null && worker.isAlive()) worker.interrupt();
+        }
+    }
+
     private final Worlds worlds;
     private final AstralApi api;
     private final Function<Player, Source> sources;
     private final SkillTreeViewRenderer reconciliation = new SkillTreeViewRenderer();
     private final Map<Player, Entry> entries = new HashMap<>();
 
-    public static boolean previewEnabled() { return Boolean.getBoolean(PREVIEW); }
-    public static boolean unlockEnabled() { return previewEnabled() && Boolean.getBoolean("astralrecord.skilltree.unlock"); }
+    public static boolean previewEnabled() { return displayEnabled(false); }
+    static boolean displayEnabled(boolean bedrock) {
+        return Boolean.parseBoolean(System.getProperty(PREVIEW, "true"))
+                && (!bedrock || Boolean.parseBoolean(System.getProperty("astralrecord.skilltree.bedrockPreview", "true")));
+    }
+    public static boolean modifiersEnabled() { return Boolean.getBoolean(PREVIEW); }
+    public static boolean unlockEnabled() { return modifiersEnabled() && Boolean.getBoolean("astralrecord.skilltree.unlock"); }
     public SkillTreeDisplays(Worlds worlds, AstralApi api, Function<Player, Source> sources) {
         this.worlds = worlds;
         this.api = api;
@@ -97,7 +138,7 @@ public final class SkillTreeDisplays {
         var instance = player.getInstance();
         boolean bedrock = BedrockInventoryBridge.isBedrock(player);
         Source source = instance == null || !TREE.equals(worlds.worldId(instance))
-                || !player.isOnline() || bedrock && !Boolean.getBoolean("astralrecord.skilltree.bedrockPreview")
+                || !player.isOnline() || !displayEnabled(bedrock)
                 ? null : sources.apply(player);
         if (source == null || !api.characterRuntimeReady()
                 || !api.hasCharacterRuntime(player.getUuid(), source.character().accountId(), source.lease())) {
@@ -116,17 +157,10 @@ public final class SkillTreeDisplays {
             clear(player);
             entry = new Entry(scope, key, reconciliation.enter(player.getUuid()).session());
             entries.put(player, entry);
-            final var destination = entry;
-            // Entry/new character only. Worker never sends packets or reattaches a retired entry.
-            entry.worker = Thread.startVirtualThread(() -> {
-                try {
-                    destination.load.complete(api.readSkillTreePreview(source.character(), source.lease()));
-                } catch (IOException | RuntimeException unavailable) {
-                    destination.load.complete(Optional.empty());
-                }
-            });
+            player.sendActionBar(Component.text("スキルツリーを読み込み中…", NamedTextColor.YELLOW));
         }
-        var known = entry.load.getNow(Optional.empty());
+        var known = entry.load.poll(player.getAliveTicks(),
+                () -> api.readSkillTreePreview(source.character(), source.lease()));
         if (known.isEmpty()) return;
         var active = known.get();
         var selected = nearest(active, world, player.getPosition(), p -> instance.isChunkLoaded(position(p)));
@@ -170,7 +204,7 @@ public final class SkillTreeDisplays {
         if (source == null || entry == null || !entry.key.equals(source.key()) || instance == null
                 || !TREE.equals(worlds.worldId(instance)) || !entry.scope.instanceId().equals(instance.getUuid()))
             return Optional.empty();
-        var known = entry.load.getNow(Optional.empty());
+        var known = entry.load.current();
         if (known.isEmpty()) return Optional.empty();
         var active = known.get();
         var position = player.getPosition();
@@ -188,7 +222,7 @@ public final class SkillTreeDisplays {
         if (source == null || entry == null || !entry.key.equals(source.key()) || instance == null
                 || !TREE.equals(worlds.worldId(instance)) || !entry.scope.instanceId().equals(instance.getUuid()))
             return Optional.empty();
-        var known = entry.load.getNow(Optional.empty());
+        var known = entry.load.current();
         if (known.isEmpty()) return Optional.empty();
         String selected = null;
         for (var unit : entry.packets.entrySet()) {
@@ -230,8 +264,7 @@ public final class SkillTreeDisplays {
     private synchronized void clear(Player player) {
         var entry = entries.remove(player);
         if (entry == null) return;
-        entry.load.complete(Optional.empty());
-        if (entry.worker != null && entry.worker.isAlive()) entry.worker.interrupt();
+        entry.load.close();
         reconciliation.leave(entry.renderer);
         entry.packets.values().forEach(node -> hide(player, node));
     }
