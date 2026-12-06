@@ -305,6 +305,9 @@ public final class AttackActionsTest {
 
         casting = Component.empty();
         session.guiPackReady = true;
+        new ServerResourcePack(com.google.gson.JsonParser.parseString("""
+                {"url":"https://example.invalid/pack.zip","sha1":"0000000000000000000000000000000000000000","gui_theme":false}
+                """).getAsJsonObject()).markApplied(player, true);
         combatDisplay.tick(player);
         assertTrue(plain(actionBar).endsWith("[DPS 12.6/s]"));
         var dps = actionBar.children().getLast();
@@ -324,6 +327,9 @@ public final class AttackActionsTest {
         combatDisplay(new ServerResourcePack.Features(false, false, false, 0, true, false));
         equip(weapon("SWORD", "IRON_SWORD"));
         session.guiPackReady = true;
+        new ServerResourcePack(com.google.gson.JsonParser.parseString("""
+                {"url":"https://example.invalid/pack.zip","sha1":"0000000000000000000000000000000000000000","gui_theme":false}
+                """).getAsJsonObject()).markApplied(player, true);
         var settings = new PlayerSettings(player.getUuid(), new JsonArray());
         settings.edit(Map.of(PlayerSettingKey.COMBAT_DPS_DISPLAY, "ON", PlayerSettingKey.QUEST_HUD_DISPLAY, "ON"));
         player.setTag(PlayerSettings.TAG, settings);

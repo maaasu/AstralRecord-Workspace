@@ -630,7 +630,7 @@ final class SkillActions {
     List<EquippedSkillHud.Entry> resourcePackSkillEntries(Player player) {
         var state = current(player);
         if (state == null || state.connection.reloading || !PlayerSettings.enabled(player, PlayerSettingKey.EQUIPPED_SKILL_COOLDOWN_DISPLAY)
-                || !state.connection.guiPackReady || BedrockInventoryBridge.isBedrock(player)) return List.of();
+                || !ServerResourcePack.isApplied(player) || BedrockInventoryBridge.isBedrock(player)) return List.of();
         var loadout = state.loadout;
         if (loadout == null || !loadout.selectedPreset().unlocked()) return List.of();
         var build = build(player, state);

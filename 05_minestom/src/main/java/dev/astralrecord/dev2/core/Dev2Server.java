@@ -112,7 +112,7 @@ public final class Dev2Server {
     private StatusHud.Profile fallbackHudProfile(Player player, ServerResourcePack.Features features) {
         var session = sessions.get(player);
         if (session == null || session.character == null) return null;
-        boolean javaProfile = features.profile() && session.guiPackReady
+        boolean javaProfile = features.profile() && ServerResourcePack.isApplied(player)
                 && !dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge.isBedrock(player);
         return javaProfile ? null : hudProfile(session, session.character);
     }

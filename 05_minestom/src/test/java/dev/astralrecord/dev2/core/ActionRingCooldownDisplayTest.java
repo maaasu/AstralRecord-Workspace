@@ -46,27 +46,32 @@ public class ActionRingCooldownDisplayTest {
             connection.character = api.loadCharacter(javaPlayer.getUuid(), StorageTransportFixture.masterData().refresh()).state();
             bedrock.character = connection.character;
             connection.joining = bedrock.joining = false;
-            connection.guiPackReady = bedrock.guiPackReady = true;
+            var pack = new ServerResourcePack(com.google.gson.JsonParser.parseString("""
+                {"url":"https://example.invalid/pack.zip","sha1":"0000000000000000000000000000000000000000","gui_theme":false}
+                """).getAsJsonObject());
+            pack.markApplied(javaPlayer, true);
+            pack.markApplied(bedrockPlayer, true);
             var settings = new PlayerSettings(javaPlayer.getUuid(), new JsonArray());
             javaPlayer.setTag(PlayerSettings.TAG, settings);
             var cast = Component.text("Casting fixture");
-            var features = new ServerResourcePack.Features(false, false, false, 0, false, false, false, true);
+            var dodge = Component.text("Dodge charges fixture");
+            var features = new ServerResourcePack.Features(false, false, false, 0, false, false, true, true);
             var ring = new CombatDisplay.ResourceHud(features, p -> Component.empty(), (p, s) -> Component.empty(),
-                    (p, s, c, details) -> details, p -> cast, p -> Component.empty(), p -> overlay(p.getHeldSlot() == 0));
+                    (p, s, c, details) -> details, p -> cast, p -> dodge, p -> overlay(p.getHeldSlot() == 0));
             var display = new CombatDisplay(sessions, p -> Component.empty(), ring, new CombatDps(() -> 0L));
 
             display.tick(javaPlayer);
-            assertEquals(cast.append(overlay(true)), javaHud.getLast());
+            assertEquals(cast.append(dodge).append(overlay(true)), javaHud.getLast());
             javaPlayer.setHeldItemSlot((byte) 1);
             display.tick(javaPlayer);
-            assertEquals(cast.append(overlay(false)), javaHud.getLast());
+            assertEquals(cast.append(dodge).append(overlay(false)), javaHud.getLast());
             settings.edit(Map.of(PlayerSettingKey.ACTION_RING_COOLDOWN_DISPLAY, "OFF"));
             display.tick(javaPlayer);
-            assertEquals(cast, javaHud.getLast());
+            assertEquals(cast.append(dodge), javaHud.getLast());
             settings.edit(Map.of(PlayerSettingKey.ACTION_RING_COOLDOWN_DISPLAY, "ON"));
             display.tick(javaPlayer);
-            assertEquals(cast.append(overlay(false)), javaHud.getLast());
-            connection.guiPackReady = false;
+            assertEquals(cast.append(dodge).append(overlay(false)), javaHud.getLast());
+            pack.markApplied(javaPlayer, false);
             display.tick(javaPlayer);
             assertEquals(cast, javaHud.getLast());
 

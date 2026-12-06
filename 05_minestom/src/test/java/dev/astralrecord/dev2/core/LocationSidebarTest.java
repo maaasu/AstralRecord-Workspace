@@ -125,7 +125,10 @@ public class LocationSidebarTest {
             bedrock.character = javaSession.character;
             javaSession.joining = bedrock.joining = false;
             javaSession.guiPackReady = false;
-            bedrock.guiPackReady = true; // Java capability is ignored for Floodgate-shaped connections.
+            var pack = new ServerResourcePack(com.google.gson.JsonParser.parseString("""
+                {"url":"https://example.invalid/pack.zip","sha1":"0000000000000000000000000000000000000000","gui_theme":false}
+                """).getAsJsonObject());
+            pack.markApplied(bedrockPlayer, true); // Java capabilities stay excluded for Floodgate connections.
             var features = new ServerResourcePack.Features(false, false, false, 6, false, false);
             var marker = Component.text("Java location overlay");
             var hud = new CombatDisplay.ResourceHud(features, p -> Component.empty(), (p, s) -> marker,
@@ -142,11 +145,17 @@ public class LocationSidebarTest {
                     .anyMatch(text -> text.contains("ミズガルズ 12:00")));
             assertFalse(plain(javaHud.getLast()).contains("Java location"));
             javaWire.clear();
-            javaSession.guiPackReady = true;
+            pack.markApplied(javaPlayer, true);
+            assertFalse(javaSession.guiPackReady); // HUD support is independent of the chest theme.
             display.tick(javaPlayer);
             assertTrue(hasMode(javaWire, 1));
             assertTrue(plain(javaHud.getLast()).contains("Java location"));
             assertTrue(bedrockWire.isEmpty());
+            javaWire.clear();
+            pack.markApplied(javaPlayer, false);
+            display.tick(javaPlayer);
+            assertTrue(hasMode(javaWire, 0));
+            assertFalse(plain(javaHud.getLast()).contains("Java location"));
 
             display.tick(bedrockPlayer);
             assertEquals(5, scores(bedrockWire).size());
