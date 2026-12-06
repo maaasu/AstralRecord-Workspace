@@ -811,6 +811,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     }
 
     public static MasterData masterData() {
+        return masterDataWithItems(List.of());
+    }
+
+    public static MasterData masterDataWithItems(List<JsonObject> extra) {
         String revision = UUID.randomUUID().toString();
         return new MasterData(path -> {
             if (path.equals("master-data/health")) {
@@ -824,8 +828,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
             if (path.equals("Mob?category=NPC")) return new JsonArray();
             if (path.startsWith("Skill/details?")) return detailPage(List.of());
             if (path.startsWith("Item/details?")) {
-                return detailPage(List.of(item(ORE, 64), item(HERB, 16), item(BLADE, 1), item(TOKEN, 64),
+                var items = new java.util.ArrayList<>(List.of(item(ORE, 64), item(HERB, 16), item(BLADE, 1), item(TOKEN, 64),
                         item(COIN, 64), item(PET, 1), item(PET_EGG, 1), item("99a00001", 64), item("99a00002", 64)));
+                items.addAll(extra);
+                return detailPage(items);
             }
             if (path.startsWith("Class/details?")) {
                 return detailPage(List.of(JsonParser.parseString("""

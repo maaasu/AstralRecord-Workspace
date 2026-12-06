@@ -31,6 +31,7 @@ import net.minestom.server.timer.TaskSchedule;
 
 /** Java版・統合版の入力から共通に呼び出す発動スキルの効果。 */
 public final class SkillEffects {
+
     /** RPGの戦闘Mobを登録した際にだけ true を設定する。 */
     public static final Tag<Boolean> HOSTILE = Tag.Transient("astralrecord.skill.hostile");
     /** 戦闘側で管理する感電状態。解除時にはタグも解除する。 */
@@ -56,6 +57,14 @@ public final class SkillEffects {
     private final Predicate<LivingEntity> hostileTarget;
     private final Resources resources;
     private final MagicMigrationEffects magic = new MagicMigrationEffects();
+
+    public double hpRecoveryMultiplier(Player player) {
+        return hpRecoveryMultiplier(magic, player);
+    }
+
+    private static double hpRecoveryMultiplier(MagicMigrationEffects magic, Player player) {
+        return magic.phoenixSnapshot(player).current() > 0 ? 0.5d : 1d;
+    }
 
     /** 稼働中のキャラクターに属するリソースだけを参照・更新する。 */
     public interface Resources {
@@ -575,7 +584,7 @@ public final class SkillEffects {
         double recoverEnergy(Player target, double amount) { return restore(target, Resource.ENERGY, amount); }
 
         double hpRecoveryMultiplier() {
-            return magic.phoenixSnapshot(player).current() > 0 ? 0.5d : 1d;
+            return SkillEffects.hpRecoveryMultiplier(magic, player);
         }
 
         boolean consume(Resolved skill) {

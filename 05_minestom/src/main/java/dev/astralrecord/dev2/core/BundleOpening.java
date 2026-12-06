@@ -103,7 +103,7 @@ final class BundleOpening {
         if (session == null || player.getInstance() == null || player.isDead()) return false;
         Entry entry = held.entry(player);
         if (entry == null || !"bundle".equalsIgnoreCase(entry.category()) || entry.instanceId() != null) return false;
-        if (player.hasTag(PENDING) || session.inventoryOperationPending()) return true;
+        if (pending(player) || PotionUse.pending(player) || session.inventoryOperationPending()) return true;
         var model = definitions.item(session, entry.itemId());
         BundleSettlement.Definition definition;
         try {
@@ -164,6 +164,8 @@ final class BundleOpening {
         return now == pending.session() && now.characterGeneration == pending.generation()
                 && pending.account().equals(now.character.accountId());
     }
+
+    static boolean pending(Player player) { return player.hasTag(PENDING); }
 
     private void clear(Player player) {
         var pending = player.getTag(PENDING);
