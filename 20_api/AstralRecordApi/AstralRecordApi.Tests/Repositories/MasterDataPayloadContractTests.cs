@@ -319,6 +319,28 @@ public class MasterDataPayloadContractTests
         Assert.Equal("SWORD", rune.GetProperty("targetTags")[0].GetString());
     }
 
+    [Theory]
+    [InlineData("{\"gold\":1500}", 1500L)]
+    [InlineData("{}", 0L)]
+    public void Bundle_PreservesGold_ThroughMasterDataApiRoundTrip(string bundle, long expected)
+    {
+        var item = Deserialize<ItemResponse>($$"""
+            {
+              "schemaVersion": 1,
+              "id": "bundle_fixture",
+              "category": "bundle",
+              "name": "bundle fixture",
+              "icon": "CHEST",
+              "rarity": "RARE",
+              "bundle": {{bundle}}
+            }
+            """);
+
+        Assert.Equal(expected, item.Bundle!.Gold);
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(item, MasterDataJsonOptions()));
+        Assert.Equal(expected, document.RootElement.GetProperty("bundle").GetProperty("gold").GetInt64());
+    }
+
     private static T Deserialize<T>(string json)
         => JsonSerializer.Deserialize<T>(json, MasterDataJsonOptions())
             ?? throw new InvalidOperationException($"Failed to deserialize {typeof(T).Name}.");
