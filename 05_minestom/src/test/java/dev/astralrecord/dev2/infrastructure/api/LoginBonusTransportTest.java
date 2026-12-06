@@ -15,7 +15,8 @@ import java.time.YearMonth;
 import java.util.Set;
 import com.google.gson.JsonParser;
 import java.util.List;
-import java.util.Map;
+import dev.astralrecord.dev2.feature.currency.GoldCurrency;
+import dev.astralrecord.dev2.feature.loginbonus.LoginBonusRewards;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Rule;
@@ -51,11 +52,9 @@ public final class LoginBonusTransportTest {
             var view = InventoryStoreFixtures.movement(player, account);
             memory.initialize(view);
             assertTrue(memory.reserveQuestReward());
-            var bag = view.container("BAG");
-            var original = bag.rows().getFirst();
-            var granted = original.at(new InventoryStore.Slot("BAG", 1), 7, original.id());
-            var working = view.withContainers(Map.of("BAG", new InventoryStore.Container(bag.id(), bag.type(),
-                    bag.capacity(), bag.metadata(), bag.version(), List.of(granted))));
+            var working = LoginBonusRewards.prepare(view, date, 1);
+            assertNotNull(working);
+            assertEquals(1_000, GoldCurrency.balance(working));
             assertEquals(Set.of(date), api.loginBonusClaimDates(account, YearMonth.from(date)));
             AtomicInteger applied = new AtomicInteger();
             assertThrows(IOException.class, () -> memory.saveLoginBonus(store, null, working, lease,
@@ -65,7 +64,7 @@ public final class LoginBonusTransportTest {
             assertEquals(0, applied.get());
             assertEquals(LoginBonusSnapshot.section(date, 31), request.get("loginBonusClaims"));
             assertTrue(request.has("inventories"));
-            assertEquals(2, memory.view().container("BAG").rows().getFirst().quantity());
+            assertEquals(0, GoldCurrency.balance(memory.view()));
 
             memory.saveOne(store, lease, null);
             assertFalse(memory.dirty());
@@ -73,7 +72,10 @@ public final class LoginBonusTransportTest {
             assertEquals(1, posts);
             assertEquals(2, probes);
             assertEquals(1, applied.get());
-            assertEquals(7, memory.view().container("BAG").rows().getFirst().quantity());
+            assertEquals(1_000, GoldCurrency.balance(memory.view()));
+            assertEquals(10, memory.view().container("CURRENCY").rows().stream()
+                    .filter(row -> row.itemId().equals("99a00008"))
+                    .mapToLong(InventoryStore.Entry::quantity).sum());
         } finally {
             api.stopCharacterRuntime();
         }
