@@ -43,6 +43,9 @@ public final class SkillMenus {
     private final Consumer<Mutation> mutate;
     private final Consumer<Consumer<List<InventoryStore.Entry>>> materials;
     private final Runnable back;
+    private int activeOffset;
+    private int passiveOffset;
+    private int libraryPage;
 
     public SkillMenus(Player player, SkillLoadout loadout, MasterData.Snapshot masters, Set<String> allowed,
                       Consumer<SkillLoadout> edit, Consumer<Mutation> mutate,
@@ -60,39 +63,81 @@ public final class SkillMenus {
     public void open() { open(loadout.selectedPresetIndex()); }
 
     private void open(int index) {
-        var menu = menu("スキル割り当て");
+        var menu = menu("スキルマネージャー");
         var preset = loadout.presets().get(index - 1);
+        var bottom = new ArrayList<>(java.util.Collections.nCopies(36,
+                ActionMenu.control(button(Material.GRAY_STAINED_GLASS_PANE, " "))));
+        var controls = new java.util.HashMap<Integer, Runnable>();
         for (var option : loadout.presets()) {
             boolean selected = option.index() == loadout.selectedPresetIndex();
-            ItemStack entry = button(option.unlocked() ? selected ? Material.WRITABLE_BOOK : Material.BOOK : Material.GRAY_DYE,
+            var entry = button(option.unlocked() ? selected ? Material.WRITABLE_BOOK : Material.BOOK : Material.GRAY_DYE,
                     "プリセット " + option.index()).withLore(Component.text(
                             option.unlocked() ? selected ? "使用中" : "クリックで編集" : "未解放"));
-            menu.button(option.index() - 1, entry, () -> open(option.index()));
+            overlayButton(bottom, controls, option.index() - 1, entry, () -> open(option.index()));
         }
-        for (int slot = 0; slot < SkillLoadout.ACTIVE_SLOTS; slot++) {
-            int cell = slot < SkillLoadout.RING_SLOTS ? 9 + slot : 18 + slot - SkillLoadout.RING_SLOTS;
-            String label = (slot < SkillLoadout.RING_SLOTS ? "リング " : "アクティブ ") + (slot + 1);
-            bindButton(menu, cell, preset, Slot.ACTIVE, slot, label, preset.active().get(slot), slot < loadout.activeSlotCount());
+        overlayBind(bottom, controls, 9, preset, Slot.LEFT_CLICK, 0, "左クリック", preset.leftClick(), true);
+        overlayButton(bottom, controls, 17, button(Material.IRON_SWORD, "通常攻撃"),
+                () -> picker(preset, Slot.LEFT_CLICK, 0, "左クリック", 0));
+        scroll(bottom, controls, 18, 26, "パッシブ", passiveOffset, SkillLoadout.PASSIVE_SLOTS, delta -> {
+            passiveOffset += delta;
+            open(index);
+        });
+        scroll(bottom, controls, 27, 35, "アクション", activeOffset, SkillLoadout.ACTIVE_SLOTS, delta -> {
+            activeOffset += delta;
+            open(index);
+        });
+        for (int offset = 0; offset < 7; offset++) {
+            int passive = passiveOffset + offset;
+            if (passive < SkillLoadout.PASSIVE_SLOTS) overlayBind(bottom, controls, 19 + offset, preset, Slot.PASSIVE,
+                    passive, "パッシブ " + (passive + 1), preset.passive().get(passive), passive < loadout.passiveSlotCount());
+            int active = activeOffset + offset;
+            if (active < SkillLoadout.ACTIVE_SLOTS) overlayBind(bottom, controls, 28 + offset, preset, Slot.ACTIVE,
+                    active, (active < SkillLoadout.RING_SLOTS ? "リング " : "アクティブ ") + (active + 1),
+                    preset.active().get(active), active < loadout.activeSlotCount());
         }
-        bindButton(menu, 17, preset, Slot.LEFT_CLICK, 0, "左クリック", preset.leftClick(), true);
-        for (int slot = 0; slot < SkillLoadout.PASSIVE_SLOTS; slot++) {
-            bindButton(menu, 27 + slot, preset, Slot.PASSIVE, slot, "パッシブ " + (slot + 1),
-                    preset.passive().get(slot), slot < loadout.passiveSlotCount());
-        }
-        menu.button(45, button(Material.ARROW, "メインメニュー"), back);
-        menu.button(48, button(Material.KNOWLEDGE_BOOK, "習得・強化"), () -> library(0, index));
+        menu.onPlayerInventoryClick((slot, click) -> {
+            if (!(click instanceof net.minestom.server.inventory.click.Click.Left)
+                    && !(click instanceof net.minestom.server.inventory.click.Click.Right)) return;
+            if (!player.getInventory().getCursorItem().isAir()) return;
+            var action = controls.get(slot);
+            if (action != null) action.run();
+        });
+        showLibrary(menu, index);
         if (preset.unlocked() && index != loadout.selectedPresetIndex()) {
             menu.button(50, button(Material.LIME_DYE, "このプリセットを使用"), () -> edit.accept(loadout.select(index)));
         }
-        show(menu);
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu existing
+                && SkillInventoryOverlay.active(player) && existing.refreshFrom(menu)) {
+            BedrockInventoryBridge.refresh(player, existing);
+            SkillInventoryOverlay.show(player, existing, bottom);
+        } else if (BedrockInventoryBridge.open(player, menu) != null) {
+            SkillInventoryOverlay.show(player, menu, bottom);
+        }
     }
 
-    private void bindButton(ActionMenu menu, int cell, SkillLoadout.Preset preset, Slot category, int slot,
-                            String label, String binding, boolean unlocked) {
+    private static void overlayButton(List<ItemStack> bottom, java.util.Map<Integer, Runnable> controls, int cell,
+                                      ItemStack icon, Runnable action) {
+        bottom.set(cell, ActionMenu.control(icon));
+        if (action != null) controls.put(cell, action);
+    }
+
+    private static void scroll(List<ItemStack> bottom, java.util.Map<Integer, Runnable> controls,
+                               int previous, int next, String label, int offset, int total, IntConsumer move) {
+        boolean left = offset > 0;
+        boolean right = offset + 7 < total;
+        overlayButton(bottom, controls, previous,
+                button(left ? Material.ARROW : Material.GRAY_DYE, label + "を左へ"), left ? () -> move.accept(-1) : null);
+        overlayButton(bottom, controls, next,
+                button(right ? Material.ARROW : Material.GRAY_DYE, label + "を右へ"), right ? () -> move.accept(1) : null);
+    }
+
+    private void overlayBind(List<ItemStack> bottom, java.util.Map<Integer, Runnable> controls, int cell,
+                             SkillLoadout.Preset preset, Slot category, int slot, String label, String binding,
+                             boolean unlocked) {
         var item = bindingIcon(binding).withLore(Component.text(label, NamedTextColor.AQUA),
                 Component.text(unlocked && preset.unlocked() ? "クリックで割り当て" : "未解放", NamedTextColor.GRAY));
-        if (preset.unlocked() && unlocked) menu.button(cell, item, () -> picker(preset, category, slot, label, 0));
-        else menu.setItemStack(cell, item);
+        overlayButton(bottom, controls, cell, item, preset.unlocked() && unlocked
+                ? () -> picker(preset, category, slot, label, 0) : null);
     }
 
     private ItemStack bindingIcon(String binding) {
@@ -127,8 +172,7 @@ public final class SkillMenus {
 
     private record Listing(String id, CharacterState.Skill skill) {}
 
-    private void library(int page, int preset) {
-        var menu = menu("スキルの習得・強化");
+    private void showLibrary(ActionMenu menu, int preset) {
         var items = new ArrayList<Listing>();
         var owned = new java.util.HashSet<String>();
         for (var skill : loadout.skills()) {
@@ -138,13 +182,13 @@ public final class SkillMenus {
         allowed.stream().filter(id -> !owned.contains(id) && masters.skill(id) != null)
                 .forEach(id -> items.add(new Listing(id, null)));
         items.sort(Comparator.comparing(Listing::id).thenComparingInt(item -> item.skill() == null ? 0 : item.skill().level()));
+        int page = Math.clamp(libraryPage, 0, Math.max(0, Math.ceilDiv(items.size(), PAGE_SIZE) - 1));
         for (int i = page * PAGE_SIZE; i < Math.min(items.size(), (page + 1) * PAGE_SIZE); i++) {
             Listing row = items.get(i);
             menu.button(i % PAGE_SIZE, skillIcon(row.id(), row.skill() == null ? 0 : row.skill().level()),
-                    () -> details(row, () -> library(page, preset)));
+                    () -> details(row, () -> open(preset)));
         }
-        pages(menu, page, items.size(), next -> library(next, preset), () -> open(preset));
-        show(menu);
+        pages(menu, page, items.size(), next -> { libraryPage = next; open(preset); }, back);
     }
 
     private void details(Listing row, Runnable back) {

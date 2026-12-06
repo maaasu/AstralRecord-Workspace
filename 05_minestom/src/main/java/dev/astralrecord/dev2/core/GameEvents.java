@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.feature.skill.gui.SkillInventoryOverlay;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
@@ -67,6 +68,7 @@ final class GameEvents {
                           Predicate<InventoryPreClickEvent> clickOrb,
                           Predicate<InventoryPreClickEvent> clickEconomy) {
         var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(InventoryCloseEvent.class, e -> SkillInventoryOverlay.closed(e.getPlayer(), e.getInventory()));
         events.addListener(InventoryCloseEvent.class, BedrockInventoryBridge::inventoryClosed);
         events.addListener(InventoryCloseEvent.class, storage.menus::close);
         events.addListener(InventoryCloseEvent.class, closeTrash);
@@ -83,6 +85,10 @@ final class GameEvents {
                     if (event.isCancelled()) return;
                     Player player = event.getPlayer();
                     boolean personal = event.getInventory() == player.getInventory();
+                    if (personal && SkillInventoryOverlay.active(player)) {
+                        ActionMenu.click(event);
+                        return;
+                    }
                     Session session = personal ? sessions.get(player) : null;
                     boolean ready = session != null && session.character != null
                             && !session.joining && !session.reloading && !session.transferring;
