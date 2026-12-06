@@ -541,7 +541,8 @@ public final class Dev2Server {
         sessions.activity.start(api);
         prepareFishingPreview.accept(address);
         server.start(address, port);
-        logStartupTime("待受を開始しました　アドレス " + address + " / ポート " + port, listenerStartedAt);
+        int boundPort = MinecraftServer.getServer().getPort();
+        logStartupTime("待受を開始しました　アドレス " + address + " / ポート " + boundPort, listenerStartedAt);
 
         long servicesStartedAt = System.nanoTime();
         mobs.start();

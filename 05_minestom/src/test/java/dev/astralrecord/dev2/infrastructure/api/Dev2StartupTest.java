@@ -12,18 +12,25 @@ import com.sun.net.httpserver.HttpServer;
 import dev.astralrecord.dev2.Main;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.master.RuntimeFilebaseCategory;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 import net.kyori.adventure.nbt.BinaryTagIO;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
 import net.minestom.server.MinecraftServer;
@@ -37,6 +44,9 @@ import org.junit.rules.TemporaryFolder;
 public final class Dev2StartupTest {
     private static final Gson JSON = new Gson();
     private static final String SHA1 = "0000000000000000000000000000000000000000";
+    private static final Pattern BOUND_PORT = Pattern.compile("待受を開始しました[^\\r\\n]* / ポート ([0-9]{1,5})");
+    private static final Pattern STARTUP_ERROR = Pattern.compile(
+            "(?m)(Exception in thread|\\bERROR\\b|Caused by:|java\\.lang\\.NullPointerException)");
     @Rule public final TemporaryFolder temporary = TemporaryFolder.builder().assureDeletion().build();
 
     @Test(timeout = 90_000)
@@ -97,27 +107,38 @@ public final class Dev2StartupTest {
             String classpath = classes + File.pathSeparator + System.getProperty("surefire.test.class.path",
                     System.getProperty("java.class.path"));
             Path log = root.resolve("startup.log");
+            Path stderr = root.resolve("startup.err.log");
             var launch = new ProcessBuilder(java.toString(), "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                     "-Dastralrecord.fishing.loopbackPreview=" + fishingPreview,
                     "-Dastralrecord.pet.basicCombatPreview=" + fishingPreview, "-cp", classpath, mainClass).directory(root.toFile())
-                    .redirectErrorStream(true).redirectOutput(log.toFile());
+                    .redirectOutput(log.toFile()).redirectError(stderr.toFile());
             launch.environment().put("DEV2_BIND", "127.0.0.1");
             launch.environment().put("DEV2_PORT", "0");
             Process child = launch.start();
             try {
                 try (var console = child.outputWriter(StandardCharsets.UTF_8)) {
+                    int port = awaitListening(child, log, stderr);
+                    var status = status(port);
+                    assertEquals(777, status.getAsJsonObject("version").get("protocol").getAsInt());
+                    assertTrue(status.toString(), status.get("description").toString().contains("AstralRecord Dev2"));
+                    assertEquals(0, status.getAsJsonObject("players").get("online").getAsInt());
+                    awaitLiveSaveSession(child, root.resolve(".minestom-save-session.json"));
                     console.write("stop\n");
                 }
-                boolean stopped = child.waitFor(60, TimeUnit.SECONDS);
+                boolean stopped = child.waitFor(20, TimeUnit.SECONDS);
                 String output = Files.readString(log);
-                assertTrue("Dev2 が停止しませんでした。\n" + output, stopped);
-                assertEquals(output, 0, child.exitValue());
+                String errors = Files.readString(stderr);
+                String diagnostics = output + "\n標準エラー:\n" + errors;
+                assertTrue("Dev2 が停止しませんでした。\n" + diagnostics, stopped);
+                assertEquals(diagnostics, 0, child.exitValue());
+                assertFalse(diagnostics, STARTUP_ERROR.matcher(errors).find());
+                System.out.println("Dev2 の待受・ステータス応答・保存セッション・停止を確認。標準エラー: " + errors.lines().count() + " 行。");
                 assertTrue(output, output.contains("待受を開始しました"));
                 assertTrue(output, output.contains("Dev2 起動完了"));
                 assertTrue(output, runtimeStopped.get());
                 assertEquals(output, fishingPreview ? 3 : 0, fishingReads.get());
-                assertEquals(output, fishingPreview, output.contains("釣りの隔離プレビューを開始"));
-                assertEquals(output, fishingPreview, output.contains("ペット基本戦闘の隔離プレビューを開始"));
+                assertEquals(diagnostics, fishingPreview, diagnostics.contains("釣りの隔離プレビューを開始"));
+                assertEquals(diagnostics, fishingPreview, diagnostics.contains("ペット基本戦闘の隔離プレビューを開始"));
                 assertEquals(output, fishingPreview, Files.isDirectory(root.resolve("data/fishing-preview")));
             } finally {
                 if (child.isAlive()) {
@@ -128,6 +149,89 @@ public final class Dev2StartupTest {
         } finally {
             api.stop(0);
         }
+    }
+
+    private static int awaitListening(Process child, Path output, Path error) throws Exception {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(45);
+        while (child.isAlive() && System.nanoTime() < until) {
+            String contents = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
+            var matcher = BOUND_PORT.matcher(contents);
+            if (contents.contains("Dev2 起動完了") && matcher.find()) {
+                int port = Integer.parseInt(matcher.group(1));
+                if (port > 0) return port;
+                throw new AssertionError("実際の待受ポートを記録していません。\n" + contents);
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Dev2 の起動を確認できません。\n" + Files.readString(output) + "\n" + Files.readString(error));
+    }
+
+    private static void awaitLiveSaveSession(Process child, Path marker) throws Exception {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        while (child.isAlive() && System.nanoTime() < until) {
+            if (Files.isRegularFile(marker)) {
+                var state = JsonParser.parseString(Files.readString(marker)).getAsJsonObject();
+                if ("LIVE".equals(state.get("state").getAsString())) {
+                    assertEquals(child.pid(), state.get("pid").getAsLong());
+                    assertTrue("保存セッションが期限切れ", Instant.parse(state.get("expiresAtUtc").getAsString())
+                            .isAfter(Instant.now()));
+                    return;
+                }
+            }
+            Thread.sleep(40);
+        }
+        throw new AssertionError("起動プロセスの保存セッションがLIVEになりませんでした。");
+    }
+
+    /** 通常のJava Editionステータス照会。外部ネットワークやログインは使わない。 */
+    private static JsonObject status(int port) throws IOException {
+        try (var socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 3000);
+            socket.setSoTimeout(3000);
+            var out = new DataOutputStream(socket.getOutputStream());
+            var handshake = new ByteArrayOutputStream();
+            var contents = new DataOutputStream(handshake);
+            writeVarInt(contents, 0);
+            writeVarInt(contents, 777);
+            byte[] host = "127.0.0.1".getBytes(StandardCharsets.UTF_8);
+            writeVarInt(contents, host.length);
+            contents.write(host);
+            contents.writeShort(port);
+            writeVarInt(contents, 1);
+            writeVarInt(out, handshake.size());
+            handshake.writeTo(out);
+            writeVarInt(out, 1);
+            writeVarInt(out, 0);
+            out.flush();
+
+            var in = new DataInputStream(socket.getInputStream());
+            int length = readVarInt(in);
+            if (length < 3 || length > 1_048_576) throw new IOException("不正なステータス応答長");
+            if (readVarInt(in) != 0) throw new IOException("ステータス応答の種別が不正です");
+            int jsonLength = readVarInt(in);
+            if (jsonLength < 1 || jsonLength >= length) throw new IOException("不正なJSON応答長");
+            byte[] json = in.readNBytes(jsonLength);
+            if (json.length != jsonLength) throw new EOFException("ステータス応答が途中で終了しました");
+            return JsonParser.parseString(new String(json, StandardCharsets.UTF_8)).getAsJsonObject();
+        }
+    }
+
+    private static void writeVarInt(DataOutputStream out, int value) throws IOException {
+        while ((value & ~0x7f) != 0) {
+            out.writeByte((value & 0x7f) | 0x80);
+            value >>>= 7;
+        }
+        out.writeByte(value);
+    }
+
+    private static int readVarInt(DataInputStream in) throws IOException {
+        int value = 0;
+        for (int shift = 0; shift < 35; shift += 7) {
+            int next = in.readUnsignedByte();
+            value |= (next & 0x7f) << shift;
+            if ((next & 0x80) == 0) return value;
+        }
+        throw new IOException("長すぎるステータス値");
     }
 
     private static void writeTerrain(Path worlds, List<String> worldIds) throws Exception {
