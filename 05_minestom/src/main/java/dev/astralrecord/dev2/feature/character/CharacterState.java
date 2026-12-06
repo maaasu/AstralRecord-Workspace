@@ -60,7 +60,8 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
 
         ItemStack stack() {
             ItemStack item = appearance.stack(quantity, instanceId != null)
-                    .withCustomName(COLORS.deserialize(name).decoration(TextDecoration.ITALIC, false))
+                    .withCustomName(ItemAppearance.enhancedTitle(COLORS.deserialize(name), instance)
+                            .decoration(TextDecoration.ITALIC, false))
                     .withTag(ITEM_ID,id);
             return instanceId == null ? item : item.withTag(INSTANCE, instanceId.toString());
         }

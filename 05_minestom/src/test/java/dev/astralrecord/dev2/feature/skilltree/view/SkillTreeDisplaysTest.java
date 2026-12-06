@@ -231,4 +231,34 @@ public class SkillTreeDisplaysTest {
             else System.setProperty(key, prior);
         }
     }
+    @Test public void savedModifiersLoadByDefaultWithoutEnablingUnlockWrites() {
+        var preview = "astralrecord.skilltree.preview";
+        var modifiers = "astralrecord.skilltree.modifiers";
+        var unlock = "astralrecord.skilltree.unlock";
+        var keys = java.util.List.of(preview, modifiers, unlock);
+        var prior = new java.util.HashMap<String, String>();
+        for (var key : keys) prior.put(key, System.clearProperty(key));
+        try {
+            assertTrue(SkillTreeDisplays.modifiersEnabled());
+            assertFalse(SkillTreeDisplays.unlockEnabled());
+            System.setProperty(unlock, "true");
+            assertFalse(SkillTreeDisplays.unlockEnabled());
+            System.setProperty(preview, "false");
+            assertTrue(SkillTreeDisplays.modifiersEnabled());
+            assertFalse(SkillTreeDisplays.previewEnabled());
+            assertFalse(SkillTreeDisplays.unlockEnabled());
+            System.setProperty(preview, "true");
+            assertTrue(SkillTreeDisplays.unlockEnabled());
+            System.setProperty(modifiers, "false");
+            assertFalse(SkillTreeDisplays.modifiersEnabled());
+            assertFalse(SkillTreeDisplays.unlockEnabled());
+        } finally {
+            for (var key : keys) {
+                var value = prior.get(key);
+                if (value == null) System.clearProperty(key);
+                else System.setProperty(key, value);
+            }
+        }
+    }
+
 }
