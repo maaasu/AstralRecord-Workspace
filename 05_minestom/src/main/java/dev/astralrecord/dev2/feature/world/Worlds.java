@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.feature.world;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -35,7 +36,6 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.MobMeta;
 import net.minestom.server.entity.metadata.avatar.MannequinMeta;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta;
-import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
 import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -75,9 +75,9 @@ public final class Worlds {
         }
     }
 
-    private record Npc(JsonObject data, Entity entity, Entity hitbox) {
+    private record Npc(JsonObject data, Entity entity, Entity hitbox, List<Entity> presentation) {
         boolean active() {
-            return visible(entity) && (hitbox == null || visible(hitbox));
+            return visible(entity) && (hitbox == null || visible(hitbox)) && presentation.stream().allMatch(Npc::visible);
         }
 
         private static boolean visible(Entity entity) {
@@ -87,6 +87,7 @@ public final class Worlds {
         void remove() {
             entity.remove();
             if (hitbox != null) hitbox.remove();
+            presentation.forEach(Entity::remove);
         }
     }
 
@@ -646,9 +647,20 @@ public final class Worlds {
                 : UUID.nameUUIDFromBytes(("astralrecord:npc:" + id).getBytes(StandardCharsets.UTF_8));
         Entity entity;
         Entity hitbox = null;
+        List<Entity> presentation = List.of();
         if (blockNpc(type)) {
             pos = pos.withView(pos.yaw(), 0);
-            entity = blockNpcDisplay(type, uuid);
+            boolean chest = type.equals("chest");
+            var marker = NpcBlockModel.marker(chest);
+            if (chest) {
+                entity = blockNpcItemDisplay(true, uuid);
+                presentation = List.of(marker);
+            } else {
+                // 古いGeyser拡張も、溶鉱炉のfallbackにはBlockDisplayを要求する。
+                entity = blockNpcItemDisplay(false, uuid);
+                entity.updateViewableRule(viewer -> !BedrockInventoryBridge.isBedrock(viewer));
+                presentation = List.of(NpcBlockModel.furnaceFallback(), marker);
+            }
             hitbox = npcHitbox(1f, 1f);
         } else {
             EntityType kind = npcEntityType(type);
@@ -678,10 +690,12 @@ public final class Worlds {
         try {
             mount(entity, instance, pos, id);
             if (hitbox != null) mount(hitbox, instance, pos, id);
-            return new Npc(npc.deepCopy(), entity, hitbox);
+            for (var visual : presentation) mount(visual, instance, pos, id);
+            return new Npc(npc.deepCopy(), entity, hitbox, presentation);
         } catch (RuntimeException failure) {
             entity.remove();
             if (hitbox != null) hitbox.remove();
+            presentation.forEach(Entity::remove);
             throw failure;
         }
     }
@@ -698,10 +712,10 @@ public final class Worlds {
         return hitbox;
     }
 
-    private static Entity blockNpcDisplay(String type, UUID uuid) {
-        // ブロック実体が必要な宝箱は BlockDisplay ではなく、旧Paperと同じ中心原点のアイテムモデル。
-        boolean chest = type.equals("chest");
-        var entity = new Entity(chest ? EntityType.ITEM_DISPLAY : EntityType.BLOCK_DISPLAY, uuid);
+    private static Entity blockNpcItemDisplay(boolean chest, UUID uuid) {
+        // Paperの倉庫と溶鉱炉はどちらも足元を中心にしたItemDisplay。
+        var entity = chest ? new NpcBlockModel.WireEntity(EntityType.ITEM_DISPLAY, uuid, 2, false)
+                : new Entity(EntityType.ITEM_DISPLAY, uuid);
         var meta = (AbstractDisplayMeta) entity.getEntityMeta();
         meta.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.FIXED);
         meta.setViewRange(64);
@@ -710,15 +724,11 @@ public final class Worlds {
         meta.setBrightness(15, 15);
         meta.setPosRotInterpolationDuration(1);
         meta.setScale(new Vec(.75));
-        if (meta instanceof ItemDisplayMeta item) {
-            item.setTranslation(new Vec(0, .375, 0));
-            item.setDisplayContext(ItemDisplayMeta.DisplayContext.NONE);
-            item.setItemStack(ItemStack.of(Material.CHEST).withCustomModelData(
-                    List.of(), List.of(), List.of("astralrecord:world/storage"), List.of()));
-        } else if (meta instanceof BlockDisplayMeta block) {
-            block.setTranslation(new Vec(-.375, 0, -.375));
-            block.setBlockState(Block.BLAST_FURNACE);
-        }
+        var item = (ItemDisplayMeta) meta;
+        item.setTranslation(new Vec(0, .375, 0));
+        item.setDisplayContext(ItemDisplayMeta.DisplayContext.NONE);
+        item.setItemStack(ItemStack.of(chest ? Material.CHEST : Material.BLAST_FURNACE).withCustomModelData(
+                List.of(), List.of(), List.of("astralrecord:world/" + (chest ? "storage" : "blast_furnace")), List.of()));
         return entity;
     }
 
