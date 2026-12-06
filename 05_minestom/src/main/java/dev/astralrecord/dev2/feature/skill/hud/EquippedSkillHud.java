@@ -47,10 +47,15 @@ public final class EquippedSkillHud {
         private boolean hasPing() { return showPing && ping >= 0; }
     }
 
-    public record Location(String world, String area, String time) {
+    public record Location(String world, String area, String time, Integer areaLevel) {
+        public Location(String world, String area, String time) { this(world, area, time, null); }
         public static Location of(Worlds.HudLocation source, boolean showWorld, boolean showArea) {
             return new Location(showWorld ? plain(source.world()) : null, showArea ? plain(source.defaultArea()) : null,
                     showWorld && source.time() != null ? formatWorldTime(source.time()) : null);
+        }
+        public Location withRegion(String name, int level) {
+            if (area == null) return this;
+            return new Location(world, name == null || name.isBlank() ? area : plain(name), time, Math.max(0, level));
         }
         int count() { return (world == null ? 0 : 1) + (area == null ? 0 : 1); }
     }
@@ -112,7 +117,8 @@ public final class EquippedSkillHud {
             if (location.world() != null) appendLocation(background, foreground, location.world(),
                     location.time(), 0xeb00, rows, row++, textMarker, parity, version, false);
             if (location.area() != null) appendLocation(background, foreground, location.area(),
-                    null, 0xeb01, rows, row, textMarker, parity, version, true);
+                    location.areaLevel() == null ? null : "Lv." + location.areaLevel(),
+                    0xeb01, rows, row, textMarker, parity, version, true);
         }
         if (showPerformance) appendPerformance(background, foreground, performance, messages, language,
                 rows, textMarker, parity, layoutRows);
@@ -133,7 +139,7 @@ public final class EquippedSkillHud {
         HudGlyphs.appendPixelText(foreground, name, nameRight - nameLeft, nameLeft,
                 textMarker + (secondary ? 2 : 1), encoded, true);
         if (time != null) HudGlyphs.appendPixelText(foreground, time, timeWidth, RIGHT - timeWidth,
-                textMarker + 2, encoded, true);
+                secondary ? textMarker + 6 : textMarker + 2, encoded, true);
         appendBackground(background, rows, row, version == 7 ? LEFT : nameLeft, RIGHT);
     }
 
