@@ -9,9 +9,11 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -162,7 +164,7 @@ public final class MasterData {
 
     private record DetailPage(String generation, Map<String,JsonObject> rows) {}
     private record NpcClick(String template, String click) {}
-    private record NpcMenus(Map<NpcClick, String> receptions, Map<NpcClick, EconomyNpc> economy) {}
+    private record NpcMenus(Map<NpcClick, String> receptions, Map<NpcClick, EconomyNpc> economy, Set<NpcClick> loginBonus) {}
     public enum EconomyNpcType { SELL, SHOP, MARKET, CURRENCY_EXCHANGE }
     public record EconomyNpc(EconomyNpcType type, String shopId) {}
 
@@ -301,7 +303,8 @@ public final class MasterData {
     private NpcMenus loadNpcMenus(Map<String,JsonObject> boards, Map<String,JsonObject> shops) throws IOException {
         Map<NpcClick,String> receptions = new LinkedHashMap<>();
         Map<NpcClick,EconomyNpc> economy = new LinkedHashMap<>();
-        if (boards.isEmpty() && shops.isEmpty()) return new NpcMenus(receptions, economy);
+        Set<NpcClick> loginBonus = new LinkedHashSet<>();
+        if (boards.isEmpty() && shops.isEmpty()) return new NpcMenus(receptions, economy, Set.copyOf(loginBonus));
         for (JsonElement entry : source.get("Mob?category=NPC").getAsJsonArray()) {
             String id = requiredText(entry.getAsJsonObject(), "id");
             JsonObject npc = source.get("Mob/" + encode(id)).getAsJsonObject();
@@ -320,7 +323,9 @@ public final class MasterData {
                     String type = Objects.toString(optionalText(params.get("type")), "").toUpperCase(Locale.ROOT);
                     if (type.equals("EXCHANGE")) type = "CURRENCY_EXCHANGE";
                     var key = new NpcClick(id, click);
-                    if (type.equals("QUEST") && !boards.isEmpty()) {
+                    if (type.equals("LOGIN_BONUS")) {
+                        loginBonus.add(key);
+                    } else if (type.equals("QUEST") && !boards.isEmpty()) {
                         String board = optionalReference(params.get("boardId"));
                         if (board == null) board = reference(params.get("questBoardId"));
                         if (!boards.containsKey(board)) throw new IOException("NPC の受付板が未定義です: " + board);
@@ -336,7 +341,7 @@ public final class MasterData {
                 }
             }
         }
-        return new NpcMenus(receptions, economy);
+        return new NpcMenus(receptions, economy, Set.copyOf(loginBonus));
     }
 
     private static String encode(String text) {
@@ -438,6 +443,10 @@ public final class MasterData {
 
         public EconomyNpc economyForNpc(String template, String click) {
             return menus.economy().get(new NpcClick(template, click));
+        }
+
+        public boolean loginBonusForNpc(String template, String click) {
+            return menus.loginBonus().contains(new NpcClick(template, click));
         }
 
         public String boardForNpc(String template) {

@@ -33,6 +33,8 @@ import java.security.KeyStore;
 import java.security.cert.CertificateFactory;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -1016,6 +1018,27 @@ public final class AstralApi {
         sections.add("adventureRecords", adventure.deepCopy());
         if (progress != null) sections.add("accountProgress", progress.deepCopy());
         return submitSnapshot(player, account, lease, operation, sections);
+    }
+
+    public Set<LocalDate> loginBonusClaimDates(UUID account, YearMonth month) throws IOException {
+        var result = get(api, "login-bonus/claims?account_id=" + account
+                + "&from=" + month.atDay(1) + "&to=" + month.atEndOfMonth(), false);
+        return LoginBonusSnapshot.claimDates(result, account, month);
+    }
+
+    public JsonObject saveLoginBonusSnapshot(UUID player, UUID account, UUID operation, UUID lease,
+                                              JsonObject completedState, LocalDate date, long revision)
+            throws IOException {
+        if (!Set.of("inventories", "equipment").containsAll(completedState.keySet())
+                || !(completedState.get("inventories") instanceof JsonArray rows) || rows.isEmpty() || revision < 0)
+            throw new IOException("ログイン報酬の保存内容が不正です");
+        var sections = completedState.deepCopy();
+        sections.add("loginBonusClaims", LoginBonusSnapshot.section(date, revision));
+        return submitSnapshot(player, account, lease, operation, sections);
+    }
+
+    public static void confirmLoginBonusSnapshot(JsonObject ack, LocalDate date, long revision) throws IOException {
+        LoginBonusSnapshot.confirm(ack, date, revision);
     }
 
     public JsonObject saveMailClaimSnapshot(UUID player, UUID account, UUID operation, UUID lease,
