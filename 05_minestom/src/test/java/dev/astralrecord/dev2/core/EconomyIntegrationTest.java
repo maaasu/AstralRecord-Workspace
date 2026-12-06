@@ -164,8 +164,8 @@ public final class EconomyIntegrationTest {
         var open = player.getOpenInventory();
         assertNotNull(open);
         assertEquals(54, open.getSize());
-        assertTrue(open.getItemStack(0).isAir());
-        assertTrue(open.getItemStack(49).isAir());
+        assertEquals(net.minestom.server.item.Material.GRAY_STAINED_GLASS_PANE, open.getItemStack(0).material());
+        assertEquals(net.minestom.server.item.Material.GOLD_INGOT, open.getItemStack(49).material());
         assertEquals(List.of("minecraft:block.chest.open"), sounds);
 
         sellClick(player.getInventory(), 10);
@@ -183,7 +183,7 @@ public final class EconomyIntegrationTest {
         assertEquals(1, returned.getItemStack(0).amount());
         assertEquals(3, session.inventory.view().row(item).quantity());
         sellClick(returned, 0);
-        assertTrue(returned.getItemStack(0).isAir());
+        assertEquals(net.minestom.server.item.Material.GRAY_STAINED_GLASS_PANE, returned.getItemStack(0).material());
 
         sellClick(player.getInventory(), 10);
         sellClick(returned, 49);
@@ -212,8 +212,8 @@ public final class EconomyIntegrationTest {
         var menu = player.getOpenInventory();
         assertNotNull(menu);
         for (int click = 0; click < 4; click++) sellClick(player.getInventory(), 9);
-        assertFalse(menu.getItemStack(0).isAir());
-        assertFalse(menu.getItemStack(1).isAir()); // 4回目は手前へ詰まった別品に対する操作
+        assertNotEquals(net.minestom.server.item.Material.GRAY_STAINED_GLASS_PANE, menu.getItemStack(0).material());
+        assertNotEquals(net.minestom.server.item.Material.GRAY_STAINED_GLASS_PANE, menu.getItemStack(1).material()); // 4回目は手前へ詰まった別品に対する操作
         assertEquals(3, session.inventory.view().row(item).quantity());
         assertEquals(1, session.inventory.view().row(second).quantity());
         assertEquals(original, player.getInventory().getItemStack(9));

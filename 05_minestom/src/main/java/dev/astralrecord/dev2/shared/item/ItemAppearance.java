@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.shared.item;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
@@ -22,6 +23,7 @@ import net.minestom.server.item.component.TooltipDisplay;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.ResolvableProfile;
 import net.minestom.server.potion.PotionType;
+import net.minestom.server.utils.Unit;
 
 /** マスターが指定する素材・モデル・外観と、表示用ツールチップの入口。 */
 public record ItemAppearance(String icon, String iconTexture, int maxStack, int customModelData, boolean glint,
@@ -84,6 +86,20 @@ public record ItemAppearance(String icon, String iconTexture, int maxStack, int 
         return hideVanillaTooltip(item.withAmount((int) Math.clamp(quantity, 1L, (long)limit)));
     }
 
+    /** 表示コピーの耐久ゲージだけをゲーム内の値に合わせる。保存値は変更しない。 */
+    static ItemStack durabilityVisual(ItemStack item, JsonObject instance) {
+        Integer visualMax = item.get(DataComponents.MAX_DAMAGE);
+        if (visualMax == null || visualMax <= 0 || instance == null
+                || !(instance.get("durabilityMax") instanceof JsonPrimitive maximum) || !maximum.isNumber()
+                || !(instance.get("durabilityValue") instanceof JsonPrimitive current) || !current.isNumber()) return item;
+        double max = maximum.getAsDouble();
+        double value = current.getAsDouble();
+        if (!Double.isFinite(max) || !Double.isFinite(value) || max <= 0) return item;
+        double remaining = Math.clamp(value / max, 0, 1);
+        int damage = Math.clamp((int) Math.round(visualMax * (1 - remaining)), 0, visualMax - 1);
+        return item.with(DataComponents.DAMAGE, damage).with(DataComponents.UNBREAKABLE, Unit.INSTANCE);
+    }
+
     public static ItemStack hideVanillaTooltip(ItemStack item) {
         return item.with(DataComponents.TOOLTIP_DISPLAY, ASTRAL_TOOLTIP);
     }
@@ -91,6 +107,13 @@ public record ItemAppearance(String icon, String iconTexture, int maxStack, int 
     /** コマンド入力に使う、装飾を除いたアイテム表示名を返す。 */
     public static String plainName(JsonObject master, String itemId, String name, JsonObject instance) {
         return ItemTooltip.plainName(master, itemId, name, instance);
+    }
+
+    public static ItemStack shopDisplayStack(JsonObject master, String itemId, String name, long quantity,
+                                             boolean individual, boolean javaPack, boolean bedrock,
+                                             Function<String, JsonObject> itemMaster, Function<String, JsonObject> classMaster) {
+        return ItemTooltip.decorate(ItemAppearance.from(master).stack(quantity, individual), master, itemId, name,
+                javaPack, bedrock, null, itemMaster, classMaster, true);
     }
 
     public static ItemStack displayStack(JsonObject master, String itemId, String name, long quantity,

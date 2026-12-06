@@ -21,7 +21,12 @@ public final class SkillTreeViewPlan {
     public enum Presentation { BLOCKED, CONDITION_BLOCKED, AVAILABLE, UNLOCKED, INACTIVE, INACTIVE_CONDITION }
     public enum Connection { LOCKED, CONNECTED, UNLOCKED }
     public record Position(String world, double x, double y, double z) {}
-    public record Node(String id, String name, String icon, Position position, Presentation presentation) {}
+    public record Node(String id, String name, String icon, Position position, Presentation presentation,
+                       int requiredLevel) {
+        public Node(String id, String name, String icon, Position position, Presentation presentation) {
+            this(id, name, icon, position, presentation, 0);
+        }
+    }
     public record Edge(String sourceId, String targetId, Connection connection) {}
     public record View(List<Node> nodes, List<Edge> edges) {
         public View {
@@ -37,7 +42,7 @@ public final class SkillTreeViewPlan {
         }
     }
 
-    private record Appearance(String name, String icon) {}
+    private record Appearance(String name, String icon, int requiredLevel) {}
     private record Placed(String id, Appearance appearance, Position position) {}
     private record Link(String left, String right) {}
 
@@ -59,7 +64,7 @@ public final class SkillTreeViewPlan {
         for (var raw : array(definition, "nodes")) {
             var node = raw.getAsJsonObject();
             var id = nodeId(string(node, "nodeId"));
-            if (appearances.putIfAbsent(id, new Appearance(string(node, "name"), string(node, "icon"))) != null) {
+            if (appearances.putIfAbsent(id, new Appearance(string(node, "name"), string(node, "icon"), requiredLevel(node))) != null) {
                 throw invalid("duplicate node " + id);
             }
         }
@@ -103,7 +108,7 @@ public final class SkillTreeViewPlan {
             var state = viewer.presentations().get(row.id());
             if (state == null || !withinView.test(row.position())) continue;
             displayed.put(row.id(), new Node(row.id(), row.appearance().name(), row.appearance().icon(),
-                    row.position(), state));
+                    row.position(), state, row.appearance().requiredLevel()));
         }
         var edges = new ArrayList<Edge>();
         for (var link : links) {
@@ -121,6 +126,12 @@ public final class SkillTreeViewPlan {
             edges.add(new Edge(link.left(), link.right(), connection));
         }
         return Optional.of(new View(List.copyOf(displayed.values()), edges));
+    }
+
+    private static int requiredLevel(JsonObject node) {
+        if (!(node.get("unlockCondition") instanceof JsonObject condition)
+                || !(condition.get("playerLevel") instanceof JsonPrimitive level) || !level.isNumber()) return 0;
+        return Math.max(0, level.getAsInt());
     }
 
     private static JsonArray array(JsonObject o, String field) {
