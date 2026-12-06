@@ -3,7 +3,6 @@ package dev.astralrecord.dev2.feature.challenge;
 import dev.astralrecord.dev2.feature.mob.DungeonMobProfile;
 import dev.astralrecord.dev2.feature.world.Worlds;
 
-import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.*;
@@ -40,6 +39,8 @@ public final class ChallengeRuns implements AutoCloseable {
         STOPPED
     }
 
+    public enum Notice { COUNTDOWN_START, DOORS_OPENED, TRANSFER_FAILED }
+
     public interface Hooks {
         boolean isCurrent(Player player);
 
@@ -57,6 +58,8 @@ public final class ChallengeRuns implements AutoCloseable {
         default void countdown(Run run, Player player, int seconds) {}
 
         default void started(Run run) {}
+
+        default void notice(Player player, Notice notice, int value) {}
 
         default void entryExcluded(Run run, Player player) {}
 
@@ -180,9 +183,6 @@ public final class ChallengeRuns implements AutoCloseable {
             return definition.type() == ChallengeType.DEFENSE;
         }
 
-        private void tell(String message) {
-            for (Player player : members()) player.sendMessage(Component.text(message));
-        }
     }
 
     private final Path root;
@@ -380,10 +380,16 @@ public final class ChallengeRuns implements AutoCloseable {
         if (run.pending == 0) {
             run.state = State.COUNTDOWN;
             run.seconds = 10;
-            run.tell("挑戦を10秒後に開始します。");
+            tell(run, Notice.COUNTDOWN_START, run.seconds);
             countdown(run, run.seconds);
             run.ready.complete(run);
         }
+    }
+
+    private void tell(Run run, Notice notice, int value) {
+        for (var player : run.members())
+            if (player.isOnline() && player.getInstance() == run.instance() && sameAccount(run, player))
+                hooks.notice(player, notice, value);
     }
 
     private void countdown(Run run, int seconds) {
@@ -578,7 +584,7 @@ public final class ChallengeRuns implements AutoCloseable {
         for (var edge : opened) rooms.gate(run.instance(), edge.id(), true);
         dungeonMapChanged.accept(run);
         hooks.progressed(run, run.stage());
-        if (!opened.isEmpty()) run.tell("扉が開きました。次の部屋へ進んでください。");
+        if (!opened.isEmpty()) tell(run, Notice.DOORS_OPENED, 0);
     }
 
     public synchronized Pos moved(Player player, Pos position) {
@@ -931,8 +937,7 @@ public final class ChallengeRuns implements AutoCloseable {
                                                     run.transfers.remove(id);
                                                     if (e != null) {
                                                         depart(p, false);
-                                                        p.sendMessage(
-                                                                Component.text("会場への転送に失敗しました。"));
+                                                        hooks.notice(p, Notice.TRANSFER_FAILED, 0);
                                                     } else if (!run.members.containsKey(id)
                                                             && !run.spectators.contains(id))
                                                         evacuate(run, p);
