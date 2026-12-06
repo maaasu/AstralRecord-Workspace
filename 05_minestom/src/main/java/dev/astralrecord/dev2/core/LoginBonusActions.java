@@ -153,8 +153,7 @@ final class LoginBonusActions {
                         if (current.getAsBoolean() && page.getAsBoolean()) open(player);
                     });
                 } else {
-                    feedback(player, session, current, page, month, "reward_pending".equals(unavailable.getMessage())
-                            ? "request_pending" : "P_5074");
+                    feedback(player, session, current, page, month, claimFailureMessage(unavailable.getMessage()));
                 }
             } catch (IOException | RuntimeException failed) {
                 if (!session.inventory.rewardPending(operation)) rejected.run();
@@ -168,6 +167,12 @@ final class LoginBonusActions {
             claiming.remove(account);
             message(player, session, "request_pending");
         }
+    }
+
+    static String claimFailureMessage(String reason) {
+        if ("reward_pending".equals(reason)) return "request_pending";
+        if ("reward_no_space".equals(reason)) return "login_bonus_no_space";
+        return "P_5074";
     }
 
     private void feedback(Player player, PlayerSessions.Session session, BooleanSupplier current, BooleanSupplier page,
