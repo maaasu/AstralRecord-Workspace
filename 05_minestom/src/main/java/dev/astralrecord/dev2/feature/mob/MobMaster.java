@@ -145,7 +145,12 @@ final class MobMaster {
     }
 
     record Offense(NormalAttack.Kind kind, double power, double accuracy, double criticalRate, double criticalMultiplier,
-                   double range, int interval) {}
+                   double range, int interval, double preferredRange) {
+        Offense(NormalAttack.Kind kind, double power, double accuracy, double criticalRate,
+                double criticalMultiplier, double range, int interval) {
+            this(kind, power, accuracy, criticalRate, criticalMultiplier, range, interval, range);
+        }
+    }
 
     private MobMaster() {}
 
@@ -526,7 +531,8 @@ final class MobMaster {
                 accuracy > 0d ? accuracy : 95d, Math.clamp(stats.getOrDefault("CRITICAL_RATE", 0d), 0, 100),
                 criticalDamage > 0d ? criticalDamage / 100 : 1.5d,
                 number(attack, "range", number(combat, "preferredRange", 1)),
-                (int) number(attack, "intervalTicks", number(combat, "attackIntervalTicks", 0)));
+                (int) number(attack, "intervalTicks", number(combat, "attackIntervalTicks", 0)),
+                Math.max(0, number(combat, "preferredRange", 1)));
         return new Definition(id, level, type, name, Math.max(1d, stats.getOrDefault("MAX_HEALTH", 20d)),
                 defense, behavior, offense, Map.copyOf(stats), text(row, "name", id), MobBowSkill.from(combat));
     }
