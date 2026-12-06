@@ -462,6 +462,16 @@ public final class InventoryMenus {
         if (!marked.equals(existing)) p.getInventory().setItemStack(slot, marked);
     }
 
+    /** 現在の下段に映るバッグ枠。ナビゲーションや実物のバニラ枠は対象外。 */
+    public Integer visibleBagSlot(Player player, int slot) {
+        var state = states.get(player);
+        if (state == null || state.pending || slot < 9 || slot > 35) return null;
+        var shown = player.getInventory().getItemStack(slot);
+        if (!shown.isAir() && !Boolean.TRUE.equals(shown.getTag(NATIVE_BAG))) return null;
+        Slot bag = bagAt(slot, state.row, state.data.view().bagCapacity());
+        return bag == null ? null : bag.index();
+    }
+
     /** 倉庫に渡す版付き所持行を、下段の現在の表示と対応させる。 */
     public InventoryStore.Entry storageSource(Player player, int slot) {
         State state = states.get(player);

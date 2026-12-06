@@ -23,6 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.timer.TaskSchedule;
@@ -41,6 +42,7 @@ final class ChallengeProgress {
     private final InventoryActions inventory;
     private final ChallengeJournal journal;
     private final ExecutorService writes = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory());
+    private final Map<UUID, Consumer<Event>> fieldPresentation = new ConcurrentHashMap<>();
     private final Set<UUID> unwritten = ConcurrentHashMap.newKeySet();
     private final Map<Connection, Drain> active = new HashMap<>();
 
@@ -57,14 +59,19 @@ final class ChallengeProgress {
     /** 通常 Mob の討伐報酬もこの入口でジャーナルへ固定し、バッグ満杯時には分割して受領する。 */
     void recordDefeat(Player player, UUID spawnId, String mobId, String category, long exp,
                       List<Reward> drops, long gold) {
+        recordDefeat(player, spawnId, mobId, category, exp, drops, gold, null);
+    }
+
+    void recordDefeat(Player player, UUID spawnId, String mobId, String category, long exp,
+                      List<Reward> drops, long gold, Consumer<Event> presentation) {
         if (category == null) return;
         String normalized = category.strip().toUpperCase(Locale.ROOT);
         if (!normalized.equals("ENEMY") && !normalized.equals("BOSS")) return;
-        record(player, spawnId, mobId, normalized, Math.max(0, exp), drops, Math.max(0, gold));
+        record(player, spawnId, mobId, normalized, Math.max(0, exp), drops, Math.max(0, gold), presentation);
     }
 
     void recordDungeonClear(Player player, UUID runId, String dungeonId) {
-        record(player, runId, dungeonId, null, 0, List.of(), 0);
+        record(player, runId, dungeonId, null, 0, List.of(), 0, null);
     }
 
     void resume(Player player) {
@@ -76,7 +83,7 @@ final class ChallengeProgress {
     }
 
     private void record(Player player, UUID eventId, String subject, String category, long experience,
-                        List<Reward> drops, long gold) {
+                        List<Reward> drops, long gold, Consumer<Event> presentation) {
         if (eventId == null || subject == null || subject.isBlank() || subject.length() > 100) return;
         var session = sessions.get(player);
         var character = session == null ? null : session.character;
@@ -87,6 +94,10 @@ final class ChallengeProgress {
         UUID operation = id("astralrecord:challenge:v1:" + connection.account() + ":" + kind + ":" + eventId);
         var event = new Event(operation, player.getUuid(), connection.account(), System.currentTimeMillis(),
                 subject.strip(), category, experience, drops, gold);
+        // 再接続や遅い回復処理で、以前の討伐地点にプレートを出さない。
+        if (presentation != null && fieldPresentation.putIfAbsent(operation, presentation) == null)
+            MinecraftServer.getSchedulerManager().buildTask(() -> fieldPresentation.remove(operation, presentation))
+                    .delay(TaskSchedule.seconds(8)).schedule();
         enqueue(player, event);
     }
 
@@ -177,6 +188,10 @@ final class ChallengeProgress {
                 submit(player, connection, drain);
                 return;
             }
+            var presentation = fieldPresentation.remove(event.operation());
+            if (presentation != null) sessions.onTick(player, connection.session(), () -> {
+                if (eligible(player, connection)) presentation.accept(event);
+            });
             if (events.size() > 1) submit(player, connection, drain);
             else if (pending.retryRead()) retry(player, connection, drain);
             else finish(player, connection, drain, false);

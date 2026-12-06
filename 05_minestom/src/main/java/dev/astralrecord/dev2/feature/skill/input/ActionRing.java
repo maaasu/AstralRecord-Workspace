@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.skill.input;
 
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
+import dev.astralrecord.dev2.feature.world.NpcAttackTargeting;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.List;
 import java.util.Map;
@@ -10,13 +11,16 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.component.DataComponents;
+import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.Event;
@@ -167,10 +171,12 @@ public final class ActionRing {
     private final Function<Player, Context> current;
     private final BiPredicate<Player, String> cast;
     private final boolean javaRingLabel;
+    private final Predicate<Entity> npc;
     private final Map<Player, Session> sessions = new ConcurrentHashMap<>();
     private final Map<Player, Long> lastBedrockClick = new ConcurrentHashMap<>();
     private final Map<Player, Long> lastRingAttack = new ConcurrentHashMap<>();
     private final Map<Player, Long> lastJavaUse = new ConcurrentHashMap<>();
+    private final Map<Player, Long> lastNpcUse = new ConcurrentHashMap<>();
     private final HotbarProjection projection = new HotbarProjection();
 
     public ActionRing(Function<Player, Context> current, BiPredicate<Player, String> cast) {
@@ -178,9 +184,15 @@ public final class ActionRing {
     }
 
     public ActionRing(Function<Player, Context> current, BiPredicate<Player, String> cast, boolean javaRingLabel) {
+        this(current, cast, javaRingLabel, ignored -> false);
+    }
+
+    public ActionRing(Function<Player, Context> current, BiPredicate<Player, String> cast, boolean javaRingLabel,
+                      Predicate<Entity> npc) {
         this.current = Objects.requireNonNull(current);
         this.cast = Objects.requireNonNull(cast);
         this.javaRingLabel = javaRingLabel;
+        this.npc = Objects.requireNonNull(npc);
     }
 
     /** 配布マニフェストの Java リング互換版と照合する識別子。 */
@@ -198,13 +210,16 @@ public final class ActionRing {
             // 同じサーバーtickで連続したクライアントtickが処理されても、後続の攻撃を独立して受け付ける。
             lastRingAttack.remove(player);
             lastJavaUse.remove(player);
+            lastNpcUse.remove(player);
         });
         events.addListener(PlayerBlockInteractEvent.class, event -> {
             if (event.isCancelled()) return;
             Player player = event.getPlayer();
             boolean selecting = sessions.containsKey(player);
             if (event.isBlockingItemUse() && !selecting) return;
-            boolean consumed = event.getHand() == PlayerHand.MAIN ? use(player, context(player), true) : selecting;
+            Context current = event.getHand() == PlayerHand.MAIN ? context(player) : null;
+            if (preserveNpcUse(player, player.getPosition(), current, selecting)) return;
+            boolean consumed = event.getHand() == PlayerHand.MAIN ? use(player, current, true) : selecting;
             if (consumed) {
                 event.setCancelled(true);
                 event.setBlockingItemUse(true);
@@ -238,6 +253,7 @@ public final class ActionRing {
         lastBedrockClick.remove(player);
         lastRingAttack.remove(player);
         lastJavaUse.remove(player);
+        lastNpcUse.remove(player);
     }
 
     private Context context(Player player) {
@@ -251,14 +267,27 @@ public final class ActionRing {
         Session session = sessions.get(player);
         var packet = event.getPacket();
         if (packet instanceof ClientUseItemPacket use) {
-            if (use.hand() == PlayerHand.MAIN ? use(player) : session != null) {
+            Context current = use.hand() == PlayerHand.MAIN ? context(player) : null;
+            if (preserveNpcUse(player, player.getPosition().withView(use.yaw(), use.pitch()), current,
+                    session != null)) return;
+            if (use.hand() == PlayerHand.MAIN ? use(player, current, false) : session != null) {
                 event.setCancelled(true);
                 acknowledge(player, use.sequence());
             }
-        } else if (packet instanceof ClientInteractEntityPacket interact && session != null) {
-            event.setCancelled(true);
-            if (interact.hand() == PlayerHand.MAIN) use(player);
-        } else if (packet instanceof ClientAttackPacket || packet instanceof ClientPunchPacket) {
+        } else if (packet instanceof ClientInteractEntityPacket interact) {
+            if (npcTarget(player, interact.targetId())) {
+                lastNpcUse.put(player, player.getAliveTicks());
+                closeSelection(player, true);
+                return;
+            }
+            if (session != null) {
+                event.setCancelled(true);
+                if (interact.hand() == PlayerHand.MAIN) use(player);
+            }
+        } else if (packet instanceof ClientAttackPacket hit) {
+            if (session != null && npcTarget(player, hit.targetId())) closeSelection(player, true);
+            else if (attack(player)) event.setCancelled(true);
+        } else if (packet instanceof ClientPunchPacket) {
             if (attack(player)) event.setCancelled(true);
         } else if (packet instanceof ClientPlayerActionPacket action) {
             if (session != null) handleAction(event, action, session);
@@ -281,6 +310,22 @@ public final class ActionRing {
         } else if (packet instanceof ClientCloseWindowPacket && session instanceof BedrockSession) {
             closeSelection(player, true);
         }
+    }
+
+    private boolean preserveNpcUse(Player player, Pos view, Context current, boolean selecting) {
+        if (lastNpcUse.getOrDefault(player, -1L) == player.getAliveTicks()) return true;
+        if (current == null && !selecting) return false;
+        if (NpcAttackTargeting.find(player, view.add(0, player.getEyeHeight(), 0), npc) == null) return false;
+        closeSelection(player, true);
+        return true;
+    }
+
+    private boolean npcTarget(Player player, int targetId) {
+        var instance = player.getInstance();
+        if (instance == null) return false;
+        var target = instance.getEntityById(targetId);
+        return target != null && target.getInstance() == instance && !target.isRemoved()
+                && target.getViewers().contains(player) && npc.test(target);
     }
 
     private void handleAction(PlayerPacketEvent event, ClientPlayerActionPacket action, Session session) {
