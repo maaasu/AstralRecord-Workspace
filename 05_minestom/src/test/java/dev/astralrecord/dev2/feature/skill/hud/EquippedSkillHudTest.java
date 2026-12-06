@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.skill.hud;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import dev.astralrecord.dev2.feature.skill.hud.EquippedSkillHud.Entry;
@@ -38,6 +39,25 @@ public final class EquippedSkillHudTest {
                 List.of(), new Performance(false, true, 7.2, 0), messages, "ja", 7), 0));
         assertEquals("PING0ms", row(EquippedSkillHud.render(
                 List.of(), new Performance(true, true, Double.NaN, 0), messages, "ja", 7), 0));
+    }
+
+    @Test public void restoresLocationRowsBeforePerformanceAndHonorsIndependentSettings() throws Exception {
+        var messages = MessageCatalog.load(Path.of("."), "");
+        var sample = new dev.astralrecord.dev2.feature.world.Worlds.HudLocation("&bNOX", "BASE", 0L);
+        var metrics = new Performance(true, false, 7.2, -1);
+        var shown = EquippedSkillHud.Location.of(sample, true, true);
+        assertEquals("06:00", shown.time());
+        assertEquals("00:00", EquippedSkillHud.formatWorldTime(18000));
+        var hud = EquippedSkillHud.render(List.of(), metrics, messages, "ja", 7, shown);
+        assertEquals("NOX06:00", row(hud, 0));
+        assertEquals("BASE", row(hud, 1));
+        assertEquals("MSPT7.2", row(hud, 2));
+        var areaOnly = EquippedSkillHud.Location.of(sample, false, true);
+        assertNull(areaOnly.world());
+        assertNull(areaOnly.time());
+        assertEquals("BASE", row(EquippedSkillHud.render(List.of(), metrics, messages, "ja", 7, areaOnly), 0));
+        var frozen = new dev.astralrecord.dev2.feature.world.Worlds.HudLocation("NOX", "BASE", null);
+        assertNull(EquippedSkillHud.Location.of(frozen, true, false).time());
     }
 
     @Test

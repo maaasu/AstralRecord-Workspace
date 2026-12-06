@@ -39,13 +39,18 @@ public final class QuestTrackingHud {
 
     record Objective(String label, int current, int required) {}
     record Quest(String title, boolean ready, List<Objective> objectives) {}
-    enum Kind { TITLE, OBJECTIVE, COMPLETE, OVERFLOW }
+    public record Guide(String title, String action, int completed, int total) {}
+    enum Kind { TITLE, OBJECTIVE, COMPLETE, OVERFLOW, GUIDE_TITLE, GUIDE_ACTION }
     record Row(Kind kind, String label, String value, int percent) {}
 
     public static Component render(QuestService.Page page, MessageCatalog messages, String language) {
+        return render(page, messages, language, null);
+    }
+
+    public static Component render(QuestService.Page page, MessageCatalog messages, String language, Guide guide) {
         if (!HudGlyphs.available()) return Component.empty();
         var quests = new ArrayList<Quest>();
-        var activeQuests = page.state().getAsJsonArray("activeQuests").asList().stream()
+        var activeQuests = page == null ? List.<JsonObject>of() : page.state().getAsJsonArray("activeQuests").asList().stream()
                 .map(JsonElement::getAsJsonObject)
                 .sorted(Comparator.comparingLong(QuestTrackingHud::acceptedAt)
                         .thenComparing(active -> active.get("questId").getAsString()))
@@ -57,7 +62,13 @@ public final class QuestTrackingHud {
                     Math.min(QuestService.progress(active, objective.id()), objective.amount()), objective.amount())).toList();
             quests.add(new Quest(plain(quest.name()), active.get("readyToTurnIn").getAsBoolean(), objectives));
         }
-        return glyphs(rows(quests, messages, language));
+        var result = new ArrayList<Row>();
+        if (guide != null) {
+            result.add(new Row(Kind.GUIDE_TITLE, guide.title(), guide.completed() + "/" + guide.total(), -1));
+            result.add(new Row(Kind.GUIDE_ACTION, guide.action(), "", -1));
+        }
+        result.addAll(rows(quests, messages, language, MAX_ROWS - result.size()));
+        return glyphs(result);
     }
 
     private static long acceptedAt(JsonObject quest) {
@@ -67,12 +78,16 @@ public final class QuestTrackingHud {
     }
 
     static List<Row> rows(List<Quest> quests, MessageCatalog messages, String language) {
-        List<Row> rows = new ArrayList<>(MAX_ROWS);
+        return rows(quests, messages, language, MAX_ROWS);
+    }
+
+    private static List<Row> rows(List<Quest> quests, MessageCatalog messages, String language, int maxRows) {
+        List<Row> rows = new ArrayList<>(maxRows);
         int displayed = 0;
         while (displayed < Math.min(MAX_QUESTS, quests.size())) {
             Quest quest = quests.get(displayed);
             List<Objective> objectives = quest.objectives();
-            int available = MAX_ROWS - rows.size() - (displayed + 1 < quests.size() ? 1 : 0);
+            int available = maxRows - rows.size() - (displayed + 1 < quests.size() ? 1 : 0);
             int shown = objectives.size();
             if (shown + 1 > available) {
                 if (displayed > 0) break;
@@ -108,25 +123,29 @@ public final class QuestTrackingHud {
         for (int index = 0; index < rows.size(); index++) {
             Row row = rows.get(index);
             int palette = switch (row.kind()) {
-                case TITLE -> 0;
-                case OBJECTIVE -> 1;
+                case TITLE, GUIDE_TITLE -> 0;
+                case OBJECTIVE, GUIDE_ACTION -> 1;
                 case COMPLETE -> 2;
                 case OVERFLOW -> 3;
             };
             int red = TEXT_MARKER + (rows.size() - 1) * 4 + palette;
             int shapeRow = rows.size() * 16 + index;
-            int labelX = row.percent() >= 0 ? OBJECTIVE_X : LABEL_X;
+            boolean guide = row.kind() == Kind.GUIDE_TITLE || row.kind() == Kind.GUIDE_ACTION;
+            int section = guide ? 16 : 0;
+            int textRow = index | section;
+            int labelX = row.percent() >= 0 || row.kind() == Kind.GUIDE_ACTION ? OBJECTIVE_X : LABEL_X;
             int valueX = TEXT_RIGHT - Math.min(VALUE_MAX_WIDTH, HudGlyphs.pixelWidth(row.value()));
 
             if (row.kind() == Kind.OVERFLOW) {
                 HudGlyphs.appendPixelText(result, "…", LABEL_X - OVERFLOW_X, OVERFLOW_X, red, index, false);
             } else {
-                appendShape(result, SOLID_PIXEL + 1 + palette, ICON_MARKER, shapeRow, palette);
+                int icon = row.kind() == Kind.GUIDE_ACTION ? SOLID_PIXEL + 4 : SOLID_PIXEL + 1 + palette;
+                appendShape(result, icon, ICON_MARKER, shapeRow, palette | section);
             }
             int labelRight = row.value().isEmpty() ? TEXT_RIGHT : valueX - VALUE_GAP;
             if (row.percent() >= 0) appendProgress(result, row, labelX, valueX, shapeRow);
-            HudGlyphs.appendPixelText(result, row.label(), labelRight - labelX, labelX, red, index, true);
-            HudGlyphs.appendPixelText(result, row.value(), TEXT_RIGHT - valueX, valueX, red, index, true);
+            HudGlyphs.appendPixelText(result, row.label(), labelRight - labelX, labelX, red, textRow, true);
+            HudGlyphs.appendPixelText(result, row.value(), TEXT_RIGHT - valueX, valueX, red, textRow, true);
         }
         return result.build();
     }

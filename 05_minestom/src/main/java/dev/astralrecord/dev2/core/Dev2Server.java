@@ -76,16 +76,22 @@ public final class Dev2Server {
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().name("astral-master-refresh").daemon(true).factory());
 
-    private CombatDisplay.ResourceHud resourceHud(ServerResourcePack.Features features, QuestActions quests) {
-        return new CombatDisplay.ResourceHud(features, quests::resourcePackTracking,
+    private CombatDisplay.ResourceHud resourceHud(ServerResourcePack.Features features, QuestActions quests, Worlds worlds) {
+        return new CombatDisplay.ResourceHud(features, player -> quests.resourcePackTracking(player,
+                PlayerSettings.enabled(player, PlayerSettingKey.QUEST_HUD_DISPLAY),
+                worlds.worldId(player.getInstance()) == null ? null : guide.hud(player)),
                 (player, session) -> {
                     int ping = player instanceof HudPlayer hudPlayer ? hudPlayer.measuredLatency() : -1;
                     var performance = new EquippedSkillHud.Performance(
                             PlayerSettings.enabled(player, PlayerSettingKey.MSPT_DISPLAY),
                             PlayerSettings.enabled(player, PlayerSettingKey.PING_DISPLAY),
                             tickMetrics.latestMspt(), ping);
+                    var location = worlds.hudLocation(player.getInstance());
+                    var label = location == null ? null : EquippedSkillHud.Location.of(location,
+                            PlayerSettings.enabled(player, PlayerSettingKey.WORLD_NAME_DISPLAY),
+                            PlayerSettings.enabled(player, PlayerSettingKey.AREA_NAME_DISPLAY));
                     return EquippedSkillHud.render(skills.resourcePackSkillEntries(player), performance,
-                            api.messages(), session.language, features.locationHudVersion());
+                            api.messages(), session.language, features.locationHudVersion(), label);
                 },
                 (player, session, character, details) -> {
                     var vitals = skills.resourcePackVitals(player);
@@ -98,7 +104,7 @@ public final class Dev2Server {
                             masters.snapshot().characterClass(character.classId()), character.classLevel(), character.classExperience());
                     var profile = new StatusHud.Profile(character.level(), character.className(), character.classLevel(), gold, progress);
                     return StatusHud.render(health, mana, energy, profile, details, features.wideCombatMeter(), player.getAliveTicks());
-                }, player -> skills.resourcePackCastProgress(player));
+                }, player -> skills.resourcePackCastProgress(player), player -> skills.resourcePackDodgeCharges(player));
     }
 
     public Dev2Server(Path root) throws Exception {
@@ -225,7 +231,7 @@ public final class Dev2Server {
         var pack = bootstrap.getAsJsonObject("pack");
         var packs = new ServerResourcePack(pack);
         var packFeatures = ServerResourcePack.publishedFeatures(api, pack);
-        var combatDisplay = new CombatDisplay(sessions, quests::tracking, resourceHud(packFeatures, quests), dps);
+        var combatDisplay = new CombatDisplay(sessions, quests::tracking, resourceHud(packFeatures, quests, worlds), dps);
         WorldAdminCommands.register(worlds, api, sessions, adminAccess, worldDefinitions);
         var displays = DisplayCommands.register(root, worlds, api, sessions, adminAccess, api::serverRecords);
         worlds.setTravelGuard(displays::allowTravel);
