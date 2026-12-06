@@ -602,11 +602,16 @@ final class SkillActions {
         var loadout = state.loadout;
         if (loadout == null || !loadout.selectedPreset().unlocked()) return List.of();
         var build = build(player, state);
-        boolean canCast = AttackActions.canFight(player) && player.getOpenInventory() == null
-                && !state.connection.inventory.skillPending() && !weapon(player, build).isAir()
-                && !SkillConditions.has(player, SkillConditions.Type.FROZEN);
+        boolean canCast = canPreviewEquippedSkill(player, state.connection.inventory.skillPending(),
+                !weapon(player, build).isAir());
         return EquippedSkillHud.collect(loadout, (slot, binding) ->
                 equippedSkill(player, state, loadout, build, slot, binding, canCast));
+    }
+
+    // CT表示はGUIから独立。入力側では引き続きGUIを開いている間の発動を遮断する。
+    static boolean canPreviewEquippedSkill(Player player, boolean pending, boolean hasWeapon) {
+        return AttackActions.canFight(player) && !pending && hasWeapon
+                && !SkillConditions.has(player, SkillConditions.Type.FROZEN);
     }
 
     private EquippedSkillHud.Entry equippedSkill(Player player, Runtime state, SkillLoadout loadout, Build build,
