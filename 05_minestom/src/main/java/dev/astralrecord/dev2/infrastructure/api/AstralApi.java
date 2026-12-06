@@ -1931,6 +1931,8 @@ public final class AstralApi {
             var master = entry.getAsJsonObject();
             masters.put(master.get("id").getAsString(), master);
         }
+        // 一覧は配置コマンド用の概要だけ。配置済みの種別だけ詳細を1回ずつ取得する。
+        Map<String, JsonObject> details = new HashMap<>();
         Set<String> loadedWorlds = Set.copyOf(worldIds);
         JsonArray npcs = new JsonArray();
         JsonArray spawners = new JsonArray();
@@ -1944,8 +1946,22 @@ public final class AstralApi {
             }
             if (!"npc".equals(kind)) continue;
             String template = p.get("templateId").getAsString();
-            var master = masters.get(template);
-            if (master == null) throw new IOException("NPCマスターがありません　" + template);
+            if (!template.matches("[a-zA-Z0-9_][a-zA-Z0-9_-]{0,127}") || !masters.containsKey(template))
+                throw new IOException("NPCマスターがありません　" + template);
+            var master = details.get(template);
+            if (master == null) {
+                var payload = get(api, "Mob/" + template, false);
+                if (!(payload instanceof JsonObject detail)
+                        || !(detail.get("id") instanceof com.google.gson.JsonPrimitive id)
+                        || !id.isString() || !template.equals(id.getAsString())
+                        || !(detail.get("category") instanceof com.google.gson.JsonPrimitive category)
+                        || !category.isString() || !"NPC".equalsIgnoreCase(category.getAsString())
+                        || !(detail.get("name") instanceof com.google.gson.JsonPrimitive name) || !name.isString()
+                        || !(detail.get("entityType") instanceof com.google.gson.JsonPrimitive entityType) || !entityType.isString())
+                    throw new IOException("NPC詳細の応答形式が不正です　" + template);
+                master = detail;
+                details.put(template, master);
+            }
             var npc = new JsonObject();
             npc.add("id", p.get("placementId"));
             npc.addProperty("template", template);
