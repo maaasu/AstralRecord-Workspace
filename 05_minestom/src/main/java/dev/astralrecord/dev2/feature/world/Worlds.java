@@ -21,6 +21,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
@@ -384,6 +385,21 @@ public final class Worlds {
             updated.put(resolve(id), new Area(previous.instance(), position));
         });
         layout = worldLayout(updated, definitions);
+    }
+
+    /** 待機中の生きたNPCにだけ、同一インスタンスの最寄りプレイヤーを追わせる。 */
+    public void registerNpcLook(Predicate<Player> gameplay) {
+        var scheduler = MinecraftServer.getSchedulerManager();
+        scheduler.buildTask(() -> {
+            for (var npc : npcs.placements().values()) {
+                if (!(npc.entity() instanceof LivingEntity living) || !npc.active()
+                        || !NpcLook.stationary(npc.data().get("idle_behavior"))) continue;
+                living.scheduleNextTick(entity -> {
+                    if (npc.active() && npcs.interactions().get(entity) == npc.data())
+                        NpcLook.update(living, gameplay);
+                });
+            }
+        }).repeat(net.minestom.server.timer.TaskSchedule.tick(5)).schedule();
     }
 
     public int npcCount() {
