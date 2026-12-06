@@ -408,7 +408,8 @@ final class PlayerProfiles {
                     loaded = new CharacterLoad(loaded.status(), next);
                 }
             } catch (IOException unavailable) {
-                // 試験機能の照合が失敗しても、通常入場は妨げない。
+                // 保存済みの能力補正が取れなくても入場を妨げず、読み込み失敗を記録する。
+                System.err.println("スキルツリーの能力補正を読み込めませんでした。");
             }
         }
         boolean reset = next != null && session.controlsConflict;

@@ -14,7 +14,7 @@ Dev2 の再起動付き配布は[01番](../60_tool/01-deploy-debug/README.md)、
 
 運転先の `99_Dev/config` には API 接続設定、内部 CA、Velocity 転送鍵、パック配信設定を置きます。共有 DB にクエストを保存するには `skilltree-definition.json` に既存 API が配布する定義原文を、`skilltree-runtime.json` にその SHA-256（`generation`）、公開版番号（`publication_revision`）、ゲームサーバー用ランタイムキー（`runtime_key`）を設定します。Dev2 は自身のサーバー ID と起動ごとのセッションを使います。これらの環境固有ファイルとプレイヤーデータはデプロイ先で管理します。
 
-スキルツリーの閲覧と選択画面は既定で表示します。表示を止めるには `-Dastralrecord.skilltree.preview=false`、統合版だけ止めるには `-Dastralrecord.skilltree.bedrockPreview=false` を指定します。既定では閲覧のみです。習得と保存を検証する場合は従来どおり `-Dastralrecord.skilltree.preview=true` と `-Dastralrecord.skilltree.unlock=true` の両方を明示してください。初期ポイントは既存の使用許可と同じ設定を参照し、通信断後は新規保存せず元の操作を照会します。振り直しとWeb編集は未対応です。
+スキルツリーの閲覧と選択画面は既定で表示します。表示を止めるには `-Dastralrecord.skilltree.preview=false`、統合版だけ止めるには `-Dastralrecord.skilltree.bedrockPreview=false` を指定します。既定では閲覧と習得済みの能力補正の反映のみです。能力補正を一時停止する場合は `-Dastralrecord.skilltree.modifiers=false` を指定します。この場合は新規習得も停止します。習得と保存を検証する場合は従来どおり `-Dastralrecord.skilltree.preview=true` と `-Dastralrecord.skilltree.unlock=true` の両方を明示してください。初期ポイントは既存の使用許可と同じ設定を参照し、通信断後は新規保存せず元の操作を照会します。振り直しとWeb編集は未対応です。
 
 ## 参加と確認
 
