@@ -1171,6 +1171,17 @@ public final class AstralApi {
         return submitSnapshot(playerId, accountId, lease, snapshotId, sections);
     }
 
+    /** 転職は汎用PUTではなく、選択中キャラクター・書込リース・進行版を検証する既存保存を使う。 */
+    public void saveClassSelection(UUID player, UUID account, UUID operation, UUID lease, JsonObject progress)
+            throws IOException {
+        if (!new JsonPrimitive(account.toString()).equals(progress.get("accountId")))
+            throw new IOException("職業変更の保存先が一致しません");
+        var sections = new JsonObject();
+        sections.add("accountProgress", progress.deepCopy());
+        var receipt = submitSnapshot(player, account, lease, operation, sections);
+        confirmSection(receipt, "accountProgress", progress, "expectedProgressVersion", "progressVersion");
+    }
+
     public JsonObject saveAdventureSnapshot(UUID player, UUID account, UUID operation, UUID lease,
                                             JsonObject inventories, JsonObject adventure, JsonObject progress)
             throws IOException {

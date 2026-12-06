@@ -16,6 +16,18 @@ public class NavigationNpcActionsTest {
         assertNull(NavigationNpcActions.resolve(npc("menu storage"), "rightClick"));
     }
 
+    @Test public void opensOnlyTheClassGuiInteractionFromMira() {
+        var mira = JsonParser.parseString("""
+            {"interactions":{"leftClick":[{"id":"message","params":{"message":"進みたい道"}}],
+              "rightClick":[{"id":"gui","params":{"type":"CLASS"}}]}}
+            """).getAsJsonObject();
+        assertEquals(NavigationNpcActions.Action.CLASS, NavigationNpcActions.resolve(mira, "rightClick"));
+        assertNull(NavigationNpcActions.resolve(mira, "leftClick"));
+        mira.getAsJsonObject("interactions").getAsJsonArray("rightClick").get(0).getAsJsonObject()
+                .getAsJsonObject("params").addProperty("type", "ADMIN");
+        assertNull(NavigationNpcActions.resolve(mira, "rightClick"));
+    }
+
     private static JsonObject npc(String command) {
         return JsonParser.parseString("""
                 {"interactions":{"rightClick":[{"id":"command","params":{"command":"%s"}}]}}
