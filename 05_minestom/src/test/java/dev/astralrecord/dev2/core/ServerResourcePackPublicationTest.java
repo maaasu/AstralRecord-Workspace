@@ -14,6 +14,7 @@ public class ServerResourcePackPublicationTest {
         // APIを渡さなくても、管理配布で検証済みの情報だけで決まる。
         var features = ServerResourcePack.publishedFeatures(null, pack);
         assertTrue(features.actionRing());
+        assertTrue(features.actionRingCooldown());
         assertTrue(features.profile());
         assertTrue(features.wideCombatMeter());
     }
@@ -23,6 +24,19 @@ public class ServerResourcePackPublicationTest {
                 ServerResourcePack.publishedFeatures(null, managedPack("b".repeat(40))));
     }
 
+    @Test public void cooldownRequiresItsOwnCompatibleMarkerNotTheCentralSelector() {
+        var pack = managedPack(SHA);
+        var publication = pack.getAsJsonObject("published_features");
+        publication.remove("actionRingPanel");
+        var features = ServerResourcePack.publishedFeatures(null, pack);
+        assertTrue(features.actionRingCooldown());
+        assertFalse(features.actionRing());
+        publication.addProperty("actionRingCooldownHud", "1");
+        assertFalse(ServerResourcePack.publishedFeatures(null, pack).actionRingCooldown());
+        publication.remove("actionRingCooldownHud");
+        assertFalse(ServerResourcePack.publishedFeatures(null, pack).actionRingCooldown());
+    }
+
     private static JsonObject managedPack(String publishedSha) {
         var pack = new JsonObject();
         pack.addProperty("sha1", SHA);
@@ -30,6 +44,7 @@ public class ServerResourcePackPublicationTest {
         publication.addProperty("sha1", publishedSha);
         publication.addProperty("actionRingPanel", ActionRing.javaHudRevision());
         publication.addProperty("actionRingLabel", "1");
+        publication.addProperty("actionRingCooldownHud", "2");
         publication.addProperty("profileHud", "6");
         publication.addProperty("wideCombatMeter", "1");
         pack.add("published_features", publication);

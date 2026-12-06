@@ -1,0 +1,105 @@
+package dev.astralrecord.dev2.core;
+
+import static org.junit.Assert.*;
+
+import com.google.gson.JsonArray;
+import dev.astralrecord.dev2.feature.combat.CombatDps;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
+import dev.astralrecord.dev2.feature.skill.hud.ActionRingCooldownGlyphs;
+import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Player;
+import net.minestom.server.network.ConnectionState;
+import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.player.GameProfile;
+import net.minestom.server.network.player.PlayerConnection;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+public class ActionRingCooldownDisplayTest {
+    @Rule public final TemporaryFolder directory = new TemporaryFolder();
+
+    @Test public void actionBarKeepsCastingAndRefreshesOverlayWithWeaponSlotSettingAndPack() throws Exception {
+        MinecraftServer.init();
+        var fixture = new StorageTransportFixture();
+        var api = fixture.connect(directory.getRoot().toPath());
+        var sessions = new PlayerSessions();
+        var instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+        var javaHud = new ArrayList<Component>();
+        var bedrockHud = new ArrayList<Component>();
+        var javaPlayer = player(fixture.playerId(), "RingFixture", instance, javaHud);
+        var bedrockPlayer = player(new UUID(0, 42), ".RingFixture", instance, bedrockHud);
+        var connection = sessions.begin(javaPlayer);
+        var bedrock = sessions.begin(bedrockPlayer);
+        try {
+            api.startCharacterRuntime();
+            connection.character = api.loadCharacter(javaPlayer.getUuid(), StorageTransportFixture.masterData().refresh()).state();
+            bedrock.character = connection.character;
+            connection.joining = bedrock.joining = false;
+            connection.guiPackReady = bedrock.guiPackReady = true;
+            var settings = new PlayerSettings(javaPlayer.getUuid(), new JsonArray());
+            javaPlayer.setTag(PlayerSettings.TAG, settings);
+            var cast = Component.text("Casting fixture");
+            var features = new ServerResourcePack.Features(false, false, false, 0, false, false, false, true);
+            var ring = new CombatDisplay.ResourceHud(features, p -> Component.empty(), (p, s) -> Component.empty(),
+                    (p, s, c, details) -> details, p -> cast, p -> Component.empty(), p -> overlay(p.getHeldSlot() == 0));
+            var display = new CombatDisplay(sessions, p -> Component.empty(), ring, new CombatDps(() -> 0L));
+
+            display.tick(javaPlayer);
+            assertEquals(cast.append(overlay(true)), javaHud.getLast());
+            javaPlayer.setHeldItemSlot((byte) 1);
+            display.tick(javaPlayer);
+            assertEquals(cast.append(overlay(false)), javaHud.getLast());
+            settings.edit(Map.of(PlayerSettingKey.ACTION_RING_COOLDOWN_DISPLAY, "OFF"));
+            display.tick(javaPlayer);
+            assertEquals(cast, javaHud.getLast());
+            settings.edit(Map.of(PlayerSettingKey.ACTION_RING_COOLDOWN_DISPLAY, "ON"));
+            display.tick(javaPlayer);
+            assertEquals(cast.append(overlay(false)), javaHud.getLast());
+            connection.guiPackReady = false;
+            display.tick(javaPlayer);
+            assertEquals(cast, javaHud.getLast());
+
+            display.tick(bedrockPlayer);
+            assertEquals(cast, bedrockHud.getLast());
+        } finally {
+            sessions.shutdown(p -> java.util.concurrent.CompletableFuture.completedFuture(null));
+            api.stopCharacterRuntime();
+            javaPlayer.remove();
+            bedrockPlayer.remove();
+            MinecraftServer.getInstanceManager().unregisterInstance(instance);
+        }
+    }
+
+    private static Component overlay(boolean weaponAvailable) {
+        return ActionRingCooldownGlyphs.render(List.of(
+                new ActionRingCooldownGlyphs.Entry(0, weaponAvailable ? 15 : 0, weaponAvailable ? 30 : 0, weaponAvailable)));
+    }
+
+    private static Player player(UUID id, String name, net.minestom.server.instance.Instance world, List<Component> hud) {
+        var connection = new PlayerConnection() {
+            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
+        };
+        connection.setServerState(ConnectionState.PLAY);
+        connection.setClientState(ConnectionState.PLAY);
+        var player = new Player(connection, new GameProfile(id, name)) {
+            @Override public void sendActionBar(Component message) { hud.add(message); }
+        };
+        connection.setPlayer(player);
+        player.setPendingOptions(world, false);
+        player.setRespawnPoint(new Pos(8, 65, 8));
+        player.UNSAFE_init().join();
+        return player;
+    }
+}

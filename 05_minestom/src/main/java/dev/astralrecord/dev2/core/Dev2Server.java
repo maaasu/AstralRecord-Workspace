@@ -109,7 +109,7 @@ public final class Dev2Server {
                             masters.snapshot().characterClass(character.classId()), character.classLevel(), character.classExperience());
                     var profile = new StatusHud.Profile(character.level(), character.className(), character.classLevel(), gold, progress);
                     return StatusHud.render(health, mana, energy, profile, details, features.wideCombatMeter(), player.getAliveTicks());
-                }, player -> skills.resourcePackCastProgress(player), player -> skills.resourcePackDodgeCharges(player));
+                }, skills::resourcePackCastProgress, skills::resourcePackDodgeCharges, skills::resourcePackRingCooldown);
     }
 
     public Dev2Server(Path root) throws Exception {

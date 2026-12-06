@@ -10,6 +10,7 @@ public final class NormalAttackChain {
     private static final double[] DAMAGE = {1d, .9d, .85d, .85d, .7d, .6d, .5d, .4d, .3d, .2d, .1d, 0d};
 
     private long nextTick;
+    private long cooldownDuration;
     private long lastAttackNanos;
     private long count;
     private int stage;
@@ -28,7 +29,8 @@ public final class NormalAttackChain {
         speed *= 1d - Math.clamp((stage - 3) * .1d, 0d, .5d);
         double shortened = Math.ceil(baseTicks * (1d - cooldown / 100d));
         long duration = Math.max(1L, (long) Math.ceil(shortened * 100d / speed));
-        nextTick = tick + Math.min(duration, Long.MAX_VALUE - tick);
+        cooldownDuration = Math.min(duration, Long.MAX_VALUE - tick);
+        nextTick = tick + cooldownDuration;
         return new Strike(DAMAGE[stage]);
     }
 
@@ -40,8 +42,11 @@ public final class NormalAttackChain {
 
     public long remaining(long tick) { return Math.max(0, nextTick - tick); }
 
+    public long cooldownDuration(long tick) { return remaining(tick) == 0 ? 0 : cooldownDuration; }
+
     public void clear() {
         nextTick = 0;
+        cooldownDuration = 0;
         count = 0;
         stage = 0;
     }

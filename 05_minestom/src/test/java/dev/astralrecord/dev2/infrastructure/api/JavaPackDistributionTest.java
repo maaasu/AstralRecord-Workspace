@@ -39,6 +39,7 @@ public class JavaPackDistributionTest {
         assertEquals(SHA1, publication.get("sha1").getAsString());
         assertEquals(REVISION, publication.get("actionRingPanel").getAsString());
         assertEquals("1", publication.get("actionRingLabel").getAsString());
+        assertEquals("2", publication.get("actionRingCooldownHud").getAsString());
         assertFalse(publication.has("wideCombatMeter")); // JSON number is not a version string.
         assertFalse(publication.has("url"));
         assertFalse(pack.toString().contains("fixture-only"));
@@ -105,7 +106,7 @@ public class JavaPackDistributionTest {
     private static AstralApi.Reply success(String sha1, String revision, String gui, String sounds) {
         return new AstralApi.Reply(200, """
                 {"java":{"sha1":"%s","actionRingPanel":"%s","guiTheme":%s,"gameplaySounds":%s,
-                         "actionRingLabel":"1","wideCombatMeter":1,"url":"https://internal.example.invalid/p.zip"}}
+                         "actionRingLabel":"1","actionRingCooldownHud":"2","wideCombatMeter":1,"url":"https://internal.example.invalid/p.zip"}}
                 """.formatted(sha1, revision, gui, sounds));
     }
 }

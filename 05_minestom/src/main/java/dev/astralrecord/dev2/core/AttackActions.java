@@ -208,6 +208,11 @@ final class AttackActions {
         return session == null ? 0 : session.attackInput.chain.remaining(player.getAliveTicks());
     }
 
+    long cooldownDuration(Player player) {
+        var session = sessions.get(player);
+        return session == null ? 0 : session.attackInput.chain.cooldownDuration(player.getAliveTicks());
+    }
+
     boolean castBound(Player player, int slot) {
         var session = sessions.get(player);
         if (session == null) return false;

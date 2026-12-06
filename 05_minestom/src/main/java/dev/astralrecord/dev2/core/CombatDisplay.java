@@ -50,11 +50,11 @@ final class CombatDisplay {
 
     record ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
                        BiFunction<Player, Session, Component> location, StatusRenderer status,
-                       Function<Player, Component> casting, Function<Player, Component> dodge) {
+                       Function<Player, Component> casting, Function<Player, Component> dodge, Function<Player, Component> ringCooldown) {
         ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
                     BiFunction<Player, Session, Component> location, StatusRenderer status,
                     Function<Player, Component> casting) {
-            this(features, quest, location, status, casting, ignored -> Component.empty());
+            this(features, quest, location, status, casting, ignored -> Component.empty(), ignored -> Component.empty());
         }
     }
 
@@ -83,10 +83,15 @@ final class CombatDisplay {
         boolean pack = session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
         Component casting = resourceHud.casting().apply(player);
         boolean questHud = PlayerSettings.enabled(player, QUEST_HUD_DISPLAY);
+        boolean ringCooldown = pack && resourceHud.features().actionRingCooldown()
+                && PlayerSettings.enabled(player, ACTION_RING_COOLDOWN_DISPLAY);
+        int heldSlot = player.getHeldSlot();
         boolean castingActive = !casting.equals(Component.empty());
         boolean showDps = !castingActive && PlayerSettings.enabled(player, COMBAT_DPS_DISPLAY);
         if (now < state.nextHudTick && pack == state.lastHudUsedPack && casting.equals(state.lastCasting)
-                && questHud == state.lastQuestHud && showDps == state.lastShowDps) return;
+                && questHud == state.lastQuestHud && showDps == state.lastShowDps
+                && ringCooldown == state.lastRingCooldown
+                && (!ringCooldown || heldSlot == state.lastRingHeldSlot)) return;
 
         boolean fixedQuest = pack && resourceHud.features().questTracking();
         boolean fixedLocation = pack && resourceHud.features().locationHudVersion() != 0 && !session.reloading;
@@ -110,11 +115,14 @@ final class CombatDisplay {
         if (fixedQuest) hud = hud.append(resourceHud.quest().apply(player));
         if (fixedLocation) hud = hud.append(resourceHud.location().apply(player, session));
         if (pack && resourceHud.features().dodgeChargesHud()) hud = hud.append(resourceHud.dodge().apply(player));
+        if (ringCooldown) hud = hud.append(resourceHud.ringCooldown().apply(player));
         player.sendActionBar(hud);
         state.lastHudUsedPack = pack;
         state.lastCasting = casting;
         state.lastQuestHud = questHud;
         state.lastShowDps = showDps;
+        state.lastRingCooldown = ringCooldown;
+        state.lastRingHeldSlot = heldSlot;
         state.nextHudTick = now + REFRESH_TICKS;
     }
 
@@ -311,6 +319,8 @@ final class CombatDisplay {
         Component lastCasting = Component.empty();
         boolean lastQuestHud;
         boolean lastShowDps;
+        boolean lastRingCooldown;
+        int lastRingHeldSlot;
         int numberSequence;
         boolean inlineNumber;
 

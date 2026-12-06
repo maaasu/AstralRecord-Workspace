@@ -63,8 +63,10 @@ public class SkillCastingTest {
         cast.tick(player, STATS, null);
         assertEquals(List.of(ACCEPTED), results);
         assertEquals(1, cast.remaining("shared"));
+        assertEquals(new SkillCasting.CooldownProgress(1, 1), cast.cooldownProgress("shared"));
         assertEquals(speed, player.getAttributeValue(Attribute.MOVEMENT_SPEED), 1e-6);
         cast.tick(player, STATS, null);
+        assertEquals(new SkillCasting.CooldownProgress(0, 0), cast.cooldownProgress("shared"));
         assertEquals(NO_MANA, cast.preview("shared", resolved, STATS));
         assertEquals(1, executed.get());
     }
