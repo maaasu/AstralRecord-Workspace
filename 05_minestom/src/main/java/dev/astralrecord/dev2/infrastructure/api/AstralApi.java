@@ -1330,6 +1330,33 @@ public final class AstralApi {
         confirmSection(receipt, "accountProgress", progress, "expectedProgressVersion", "progressVersion");
     }
 
+    /** 管理コマンドが計算した進行だけを、現在のリースと進行版で保存する。 */
+    public void saveAdministrativeProgress(UUID player, UUID account, UUID operation, UUID lease, JsonObject progress,
+            java.util.function.BooleanSupplier current) throws IOException {
+        if (account == null || operation == null || operation.equals(new UUID(0L, 0L)) || progress == null
+                || !new JsonPrimitive(account.toString()).equals(progress.get("accountId")))
+            throw new IOException("管理コマンドの進行保存先が一致しません");
+        if (!current.getAsBoolean() || !hasCharacterRuntime(player, account, lease))
+            throw new SnapshotConflict("現在の参加セッションでは保存できません");
+        inventoryAccount(player, account);
+        var authority = characterRuntime().proof(player, account, lease);
+        if (!current.getAsBoolean()) throw new SnapshotConflict("キャラクターの選択状態が変わりました");
+        var sections = new JsonObject();
+        sections.add("accountProgress", progress.deepCopy());
+        JsonObject receipt;
+        try {
+            receipt = submitSnapshotWithAuthority(player, account, operation, sections, false, authority);
+        } catch (SnapshotConflict | RequestRejected rejected) {
+            throw rejected;
+        } catch (IOException uncertain) {
+            // 応答が不明でも新しい操作や再計算をせず、送った操作の受領書だけを照会する。
+            if (Thread.currentThread().isInterrupted() || !current.getAsBoolean()) throw uncertain;
+            receipt = findInventorySnapshot(account, operation);
+            if (receipt == null) throw uncertain;
+        }
+        confirmSection(receipt, "accountProgress", progress, "expectedProgressVersion", "progressVersion");
+    }
+
     public record ConfirmedFieldDeathExperience(int level, long experience, boolean rebirth) {}
 
     public Optional<ConfirmedFieldDeathExperience> applyFieldDeathExperience(UUID player, UUID account, UUID lease,

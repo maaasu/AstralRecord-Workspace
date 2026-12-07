@@ -2,7 +2,7 @@
 
 `05_minestom/` は AstralRecord ゲームサーバーの主系統です。開発環境では Dev2 として運転します。旧 Paper 版の機能を引き継ぐときは、[Paper 移行台帳](PAPER_MIGRATION.md) で既存実装・前提・未検収の操作を確認します。
 
-Dev2 は Java 25 と Minestom の Minecraft 26.3 開発版（`26_3-20261204.014159-14`、プロトコル 777）で動作します。ゲームサーバー、既存 REST API の参照、言語設定はすべて Java で実装しています。
+Dev2 は Java 25 と Minestom の Minecraft 26.3 正式版（`2026.12.07a-26.3`、プロトコル 777）で動作します。ゲームサーバー、既存 REST API の参照、言語設定はすべて Java で実装しています。
 
 陽冠のサンバードの `-Dastralrecord.boss.sunbird.experimentalMechanics=true` は、隔離環境で専用技4種とバードメテオを試す設定です。既定は無効です。旧版の場外処理・瞬間移動・帰還タックルも検証対象です。専用リソースパック演出と実機検収が済むまでは稼働チャネルで有効にしないでください。
 

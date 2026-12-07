@@ -92,9 +92,9 @@ final class DiagnosticEffectCommands {
         argument.setSuggestionCallback((sender, context, suggestion) -> {
             if (!(sender instanceof Player player) || !access.maySuggest(player)) return;
             String input = suggestion.getInput();
-            String[] tokens = input.split(" +");
+            String[] tokens = input.split(" +", -1);
             if (tokens.length != index + 1) return;
-            // Minestom は末尾の空引数を NUL に置き換えて補完する。
+            // 入力末尾の空引数を残す。旧方式の NUL 付き補完も空引数として扱う。
             String partial = tokens[index].replace("\0", "");
             String prefix = partial.replace('-', '_').toLowerCase(Locale.ROOT);
             suggestion.setLength(partial.length());

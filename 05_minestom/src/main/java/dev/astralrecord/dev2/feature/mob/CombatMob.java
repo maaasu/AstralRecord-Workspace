@@ -16,7 +16,6 @@ import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import java.io.IOException;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -1213,13 +1212,25 @@ public final class CombatMob extends EntityCreature {
     }
 
     private LivingEntity nearestTarget(double range) {
-        Player nearest = getInstance().getPlayers().stream().filter(player -> canTarget(player, range))
-                .min(Comparator.comparingDouble(player -> getPosition().distanceSquared(player.getPosition())))
-                .orElse(null);
-        if (challenge || !getInstance().getTag(PREVIEW_PET_WORLD)) return nearest;
+        var instance = getInstance();
+        var origin = getPosition();
+        double leashSquared = squared(definition.behavior().leash());
+        double nearestDistance = squared(range);
+        Player nearest = null;
+        for (var player : instance.getPlayers()) {
+            var position = player.getPosition();
+            double distance = origin.distanceSquared(position);
+            // Do not look up gameplay sessions for out-of-range or already outranked candidates.
+            // Retain the original encounter order when two eligible players are equally far.
+            if (!(distance <= nearestDistance) || nearest != null && distance == nearestDistance) continue;
+            if (!canTargetWithinLeash(player, position, instance, leashSquared)) continue;
+            nearest = player;
+            nearestDistance = distance;
+        }
+        if (challenge || !instance.getTag(PREVIEW_PET_WORLD)) return nearest;
         var closest = new LivingEntity[]{nearest};
-        var distance = new double[]{nearest == null ? squared(range) : getDistanceSquared(nearest)};
-        getInstance().getEntityTracker().nearbyEntities(getPosition(), range + 1d,
+        var distance = new double[]{nearestDistance};
+        instance.getEntityTracker().nearbyEntities(origin, range + 1d,
                 EntityTracker.Target.ENTITIES, entity -> {
                     if (!(entity instanceof LivingEntity pet) || !canTargetPet(pet, range)) return;
                     double d = getDistanceSquared(pet);
@@ -1251,9 +1262,14 @@ public final class CombatMob extends EntityCreature {
     }
 
     private boolean canTarget(Player player, double range) {
-        return available(player) && eligible.test(player) && player.getInstance() == getInstance()
-                && player.getPosition().distanceSquared(getPosition()) <= squared(range)
-                && player.getPosition().distanceSquared(home) <= squared(definition.behavior().leash());
+        var position = player.getPosition();
+        return position.distanceSquared(getPosition()) <= squared(range)
+                && canTargetWithinLeash(player, position, getInstance(), squared(definition.behavior().leash()));
+    }
+
+    private boolean canTargetWithinLeash(Player player, Pos position, Instance instance, double leashSquared) {
+        return player.getInstance() == instance && position.distanceSquared(home) <= leashSquared
+                && available(player) && eligible.test(player);
     }
 
     public static boolean canReceiveFieldSpell(Player player) { return available(player); }
