@@ -24,7 +24,7 @@ import net.minestom.server.tag.Tag;
 final class MeleeMigrationEffects {
     private static final String SEIJAKU = "swordmaster_seijaku_issen";
     private static final Set<String> ACTIVE = Set.of(
-            "swordmaster_crimson_drive", "swordmaster_flame_lotus", "swordmaster_frost_bloom",
+            "swordmaster_flame_lotus",
             "swordmaster_trinity_edge", "swordmaster_overdrive",
             "swordmaster_riposte", "swordmaster_revenge_accel");
     private static final Tag<Reserve> RIPOSTE = Tag.Transient("astralrecord.skill.riposte");
@@ -129,36 +129,13 @@ final class MeleeMigrationEffects {
 
     static SkillEffects.Execution execute(String id, SkillEffects.Cast cast) {
         return switch (id) {
-            case "swordmaster_crimson_drive" -> crimsonDrive(cast);
             case "swordmaster_flame_lotus" -> flameLotus(cast);
-            case "swordmaster_frost_bloom" -> frostBloom(cast);
             case "swordmaster_trinity_edge" -> trinityEdge(cast);
             case "swordmaster_overdrive" -> overdrive(cast);
             case "swordmaster_riposte" -> riposte(cast, false);
             case "swordmaster_revenge_accel" -> riposte(cast, true);
             default -> SkillEffects.Execution.FAILED;
         };
-    }
-
-    private static SkillEffects.Execution crimsonDrive(SkillEffects.Cast cast) {
-        Vec from = cast.feet().add(0, 0.9, 0);
-        Vec landing = SkillMovement.dash(cast, cast.positive("range", 6));
-        if (landing == null) return SkillEffects.Execution.FAILED;
-        Vec to = landing.add(0, 0.9, 0);
-        Vec line = to.sub(from);
-        Vec direction = line.normalize();
-        boolean killed = false;
-        for (var contact : cast.targeting().line(cast.instance(), from, direction, line.length(),
-                cast.positive("hitRadius", 1.4), true).limit(cast.positiveInt("maxTargets", 6)).toList()) {
-            var target = contact.entity();
-            killed |= hit(cast, target, FIRE, cast.positive("damageRatio", 4), BURNING, 50, 80).killed();
-        }
-        SkillVisuals.line(cast.instance(), from, to, 0.25, Particle.FLAME);
-        slash(cast, to, direction, 2.2, Particle.FLAME, false);
-        if (!killed) return SkillEffects.Execution.ACCEPTED;
-        cast.sound(to, "block.amethyst_block.chime", 0.9f, 1.8f);
-        SkillVisuals.ring(cast.instance(), to, 1.1, 20, Particle.END_ROD);
-        return new SkillEffects.Execution(true, 1);
     }
 
     private static SkillEffects.Execution flameLotus(SkillEffects.Cast cast) {
@@ -176,22 +153,6 @@ final class MeleeMigrationEffects {
                     hit(cast, target, FIRE, cast.positive("damageRatio", 1.6), BURNING, 50, 80);
                 }
             });
-        }
-        return SkillEffects.Execution.ACCEPTED;
-    }
-
-    private static SkillEffects.Execution frostBloom(SkillEffects.Cast cast) {
-        Vec center = cast.feet().add(0, 0.6, 0);
-        double radius = cast.positive("radius", 4.5);
-        SkillVisuals.ring(cast.instance(), center, radius, 36, Particle.SNOWFLAKE);
-        cast.sound(center, "block.glass.break", 0.9f, 0.7f);
-        for (var target : cast.targeting().sphere(cast.instance(), center, radius, cast.positiveInt("maxTargets", 6))) {
-            boolean shocked = cast.hasCondition(target, SHOCKED);
-            var first = hit(cast, target, ICE, cast.positive("damageRatio", 3.2), CHILLED, 100, 60);
-            if (shocked && first.damaged()) {
-                SkillVisuals.ring(cast.instance(), SkillTargeting.center(target), 0.8, 16, Particle.ELECTRIC_SPARK);
-                cast.hit(target, MELEE, ICE, cast.positive("shockBonusRatio", 1.6));
-            }
         }
         return SkillEffects.Execution.ACCEPTED;
     }

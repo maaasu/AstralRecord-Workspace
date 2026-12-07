@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "swordmaster_crimson_drive",
+      "source": "src/skills/swordmaster-crimson-drive.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordmaster_frost_bloom",
+      "source": "src/skills/swordmaster-frost-bloom.ts"
+    },
+    {
+      "kind": "skill",
       "id": "swordmaster_serene_mend",
       "source": "src/skills/swordmaster-serene-mend.ts"
     },

@@ -170,16 +170,19 @@ public final class DefensePilotHotUpdateTest {
                 assertEquals(pair.getValue(), effect.sourceDigest());
             }
 
-            for (var pair : Map.of(AdventurerQuickShotPilot.KEY.id(), "cfd14ce7f240b064ecfdc53bce0eab83bb1ad64b64528e895c5cca0c4f4e0fe9",
-                    AdventurerSmashPilot.KEY.id(), "0211eff313b0d8def771e331d54839c475b1521407247adee0db602d7771ecba",
-                    AdventurerAstralEdgePilot.KEY.id(), "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11",
-                    AdventurerBlastArrowPilot.KEY.id(), "1e4f14f00577c5e805ac3b18ad82c89e2d1602553eab11850c793d4cb215b3f0",
-                    HunterArrowRainPilot.KEY.id(), "c594417ec86f3bea495941c489a62cd7e51c86615a43217a39fc5908857df05e",
-                    PaladinHolySmitePilot.KEY.id(), "f59634c2dd5b93f7dd4f15d503d1e1d4339f9d7cba4e2c118052bf0fce55e407",
-                    HealArrowPilot.ALPHA_KEY.id(), "7ccf5d1e9c097c7bd7421fb842521fcafb100ed7c3187ba7326e67a025aaec65",
-                    HealArrowPilot.NORMAL_KEY.id(), "58d342bbe4abf39927ca9ab28012871c45287ba3b9119fa299d401a101d246ab",
-                    SwordmasterSereneMendPilot.KEY.id(), "c1b074786835146fcbb235ce0204ec69b9d633052f540d8d7cdf0c9ac88f7740",
-                    SwordmasterThunderLinePilot.KEY.id(), "e7c1c57e68d1b4b2f9e2d4af4d862528e0c6026925f57b465ac79e4c1e416ce3").entrySet()) {
+            for (var pair : Map.ofEntries(
+                    Map.entry(AdventurerQuickShotPilot.KEY.id(), "cfd14ce7f240b064ecfdc53bce0eab83bb1ad64b64528e895c5cca0c4f4e0fe9"),
+                    Map.entry(AdventurerSmashPilot.KEY.id(), "0211eff313b0d8def771e331d54839c475b1521407247adee0db602d7771ecba"),
+                    Map.entry(AdventurerAstralEdgePilot.KEY.id(), "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11"),
+                    Map.entry(AdventurerBlastArrowPilot.KEY.id(), "1e4f14f00577c5e805ac3b18ad82c89e2d1602553eab11850c793d4cb215b3f0"),
+                    Map.entry(HunterArrowRainPilot.KEY.id(), "c594417ec86f3bea495941c489a62cd7e51c86615a43217a39fc5908857df05e"),
+                    Map.entry(PaladinHolySmitePilot.KEY.id(), "f59634c2dd5b93f7dd4f15d503d1e1d4339f9d7cba4e2c118052bf0fce55e407"),
+                    Map.entry(HealArrowPilot.ALPHA_KEY.id(), "7ccf5d1e9c097c7bd7421fb842521fcafb100ed7c3187ba7326e67a025aaec65"),
+                    Map.entry(HealArrowPilot.NORMAL_KEY.id(), "58d342bbe4abf39927ca9ab28012871c45287ba3b9119fa299d401a101d246ab"),
+                    Map.entry(SwordmasterSereneMendPilot.KEY.id(), "c1b074786835146fcbb235ce0204ec69b9d633052f540d8d7cdf0c9ac88f7740"),
+                    Map.entry(SwordmasterThunderLinePilot.KEY.id(), "e7c1c57e68d1b4b2f9e2d4af4d862528e0c6026925f57b465ac79e4c1e416ce3"),
+                    Map.entry(SwordmasterCrimsonDrivePilot.KEY.id(), "e1263ab193e269affe8c434eff65c26a81a4c89d1337915bb6f4b5581ab09ddf"),
+                    Map.entry(SwordmasterFrostBloomPilot.KEY.id(), "8c765c7de7c77af55ff905ad04adb3c2261134990941e7cdb999a66b84858fd3")).entrySet()) {
                 var effect = active.resolveCaptured(original, pair.getKey(), firstCapture.active()).requireProgram();
                 assertSame(original, effect.master());
                 assertEquals(first.generation(), effect.generation());
@@ -216,7 +219,7 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id())
+            if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id())
                     .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
@@ -248,7 +251,7 @@ public final class DefensePilotHotUpdateTest {
             writeAtomically(current, "current.json", oldManifest);
             rejected(rejected, "Script capability manifest does not match exactly");
             assertSame(before, deployed.castRules(original));
-            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id(), AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id()))
+            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id(), AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id()))
                 assertEquals(ActivePrograms.Route.SCRIPTED, deployed.activePrograms().resolve(original, id).route());
         }
         try (var old = DefensePilotDeployment.gameplay(Optional.of(
@@ -385,7 +388,7 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 35);
+                skills.addProperty("total", 37);
                 for (String row : List.of(
                         """
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}}
@@ -410,6 +413,12 @@ public final class DefensePilotHotUpdateTest {
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"swordmaster_thunder_line","implementationId":"swordmaster_thunder_line"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"swordmaster_crimson_drive","implementationId":"swordmaster_crimson_drive"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"swordmaster_frost_bloom","implementationId":"swordmaster_frost_bloom"}}
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"adventurer_quick_shot","implementationId":"adventurer_quick_shot"}}
