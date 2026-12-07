@@ -16,6 +16,8 @@ Java の外観は、配布物ハッシュと互換版 `java.seleneaPresentation=
 
 ジャストドッジの専用演出は、Java では対応パックを適用した接続だけに表示します。統合版の専用演出は既定で無効です。非公開の Modern Forwarding、クライアントから内部チャネルを転送しない AstralRecordProxy、対応 Geyser 経路を隔離環境で確認した場合に限り、`astralrecord.skillEffects.verifiedVelocityPackRoute=true` で適用通知を受けます。専用演出が無効でも、標準の音と粒子は残ります。
 
+統合版のボス・ダンジョン開始画像と短音は既定では標準表示です。非公開の Modern Forwarding、内部チャネルをクライアントから転送しない AstralRecordProxy、対応 Geyser パックを検証した環境だけで `astralrecord.challengeCountdown.verifiedVelocityPackRoute=true` を指定します。各接続で既存の適用通知を確認できた場合だけ専用画像と音に切り替えます。
+
 釣りの試験起動は既定で無効です。`astralrecord.fishing.loopbackPreview=true` を指定し、ゲームの待受・共有API・配置APIがすべて数値ループバックの場合に限り、隔離検証用の釣りを組み込みます。釣果の記録先は `data/fishing-preview` です。ここではプレイヤー本人による魚の討伐を検証し、稼働環境への配布やペット攻撃の検証は対象外です。
 
 ペットの基本戦闘の試験起動も既定で無効です。隔離環境でゲームとAPIを数値ループバックに限定したうえで、`astralrecord.pet.basicCombatPreview=true` を指定すると、索敵・追跡・基本攻撃の検証ができます。ペットの支援スキル、被弾・死亡と運用環境の適用は対象外です。

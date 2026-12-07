@@ -10,11 +10,14 @@ import net.minestom.server.entity.Player;
 
 /** 挑戦の既存の秒時計から、プレイヤー本人にだけ色付きタイトルと短音を送る。 */
 final class ChallengeCountdownView {
+    enum Style { FALLBACK, JAVA, BEDROCK }
+
     private ChallengeCountdownView() {}
 
-    static void show(Player player, String name, boolean boss, int seconds, boolean themed) {
+    static void show(Player player, String name, boolean boss, int seconds, Style style) {
         if (seconds < 0 || seconds > 10) return;
-        player.showTitle(title(name, boss, seconds, themed));
+        player.showTitle(title(name, boss, seconds, style));
+        boolean themed = style != Style.FALLBACK;
         var sound = Sound.sound(soundKey(seconds, themed), Sound.Source.PLAYER,
                 themed || seconds > 0 ? .8f : .9f, themed || seconds == 0 ? 1f : 1.2f);
         var pos = player.getPosition();
@@ -22,6 +25,10 @@ final class ChallengeCountdownView {
     }
 
     static Title title(String name, boolean boss, int seconds, boolean themed) {
+        return title(name, boss, seconds, themed ? Style.JAVA : Style.FALLBACK);
+    }
+
+    static Title title(String name, boolean boss, int seconds, Style style) {
         String normalized = name.replaceAll("(?i)[&§]x(?:[&§][0-9a-f]){6}|[&§][0-9a-fk-or]", "")
                 .replaceAll("[\\p{Cc}\\p{Cf}]", "").strip();
         var color = TextColor.color(boss ? 0xF3C970 : 0x71E1DA);
@@ -29,10 +36,12 @@ final class ChallengeCountdownView {
         if (size > 20) normalized = normalized.substring(0, normalized.offsetByCodePoints(0, 19)) + "…";
         var times = Title.Times.times(Duration.ZERO, Duration.ofMillis(seconds == 0 ? 1300 : 850),
                 Duration.ofMillis(150));
-        Component title = themed
-                ? Component.text(Character.toString(0xE900 + (boss ? 0 : 16) + seconds) + "\uE9FF")
-                        .font(Key.key("astralrecord:challenge_countdown"))
-                : Component.text(seconds == 0 ? "挑戦開始！" : Integer.toString(seconds), color);
+        Component title = switch (style) {
+            case JAVA -> Component.text(Character.toString(0xE900 + (boss ? 0 : 16) + seconds) + "\uE9FF")
+                    .font(Key.key("astralrecord:challenge_countdown"));
+            case BEDROCK -> Component.text("arcd1:" + (boss ? "b" : "d") + ":" + seconds);
+            case FALLBACK -> Component.text(seconds == 0 ? "挑戦開始！" : Integer.toString(seconds), color);
+        };
         return Title.title(title, Component.text(normalized, color), times);
     }
     static Key soundKey(int seconds, boolean themed) {

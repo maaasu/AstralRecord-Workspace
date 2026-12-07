@@ -250,9 +250,55 @@ public final class FrontendParityTest {
         assertEquals(List.of("minecraft:block.note_block.hat"), countdownSounds(bedrock, true));
     }
 
+    @Test
+    public void bedrockCountdownUsesTheExistingProxyMarkerOnlyForTheCurrentApprovedSession() throws Exception {
+        var bedrock = client(true);
+        var player = bedrock.player();
+        var wire = player.getPlayerConnection();
+        wire.setClientState(net.minestom.server.network.ConnectionState.PLAY);
+        wire.setServerState(net.minestom.server.network.ConnectionState.PLAY);
+        assertFalse(ChallengeCountdownBedrockReadiness.safeRoute(false, new net.minestom.server.Auth.Velocity("fixture")));
+        assertTrue(ChallengeCountdownBedrockReadiness.safeRoute(true, new net.minestom.server.Auth.Velocity("fixture")));
+        var current = new java.util.concurrent.atomic.AtomicReference<>(player);
+        var readiness = new ChallengeCountdownBedrockReadiness(p -> p == current.get());
+        var payload = new java.io.ByteArrayOutputStream();
+        try (var marker = new java.io.DataOutputStream(payload)) {
+            marker.writeUTF("challenge_countdown_v1_ready");
+        }
+        String channel = "astralrecord:network";
+        assertEquals(List.of("minecraft:block.note_block.hat"), countdownSounds(bedrock, false, readiness::ready));
+        assertFalse(readiness.accept(player, channel, java.util.Arrays.copyOf(payload.toByteArray(), payload.size() + 1)));
+        assertTrue(readiness.accept(player, channel, payload.toByteArray()));
+        assertEquals(List.of("astralrecord:challenge.countdown.three"), countdownSounds(bedrock, false, readiness::ready));
+        var title = bedrock.packets().stream()
+                .filter(net.minestom.server.network.packet.server.play.SetTitleTextPacket.class::isInstance)
+                .map(net.minestom.server.network.packet.server.play.SetTitleTextPacket.class::cast)
+                .findFirst().orElseThrow();
+        assertEquals(Component.text("arcd1:d:3"), title.title());
+        assertEquals(Component.text("arcd1:b:0"),
+                ChallengeCountdownView.title("モルグラス", true, 0, ChallengeCountdownView.Style.BEDROCK).title());
+        var javaPlayer = client(false).player();
+        var javaWire = javaPlayer.getPlayerConnection();
+        javaWire.setClientState(net.minestom.server.network.ConnectionState.PLAY);
+        javaWire.setServerState(net.minestom.server.network.ConnectionState.PLAY);
+        current.set(javaPlayer);
+        assertFalse(readiness.accept(javaPlayer, channel, payload.toByteArray()));
+        current.set(null);
+        assertFalse(readiness.ready(player));
+        assertEquals(List.of("minecraft:block.note_block.hat"), countdownSounds(bedrock, false, readiness::ready));
+        current.set(player);
+        readiness.clear(player);
+        assertFalse(readiness.ready(player));
+    }
+
     private List<String> countdownSounds(Client client, boolean supported) {
+        return countdownSounds(client, supported, p -> false);
+    }
+
+    private List<String> countdownSounds(Client client, boolean supported,
+                                          java.util.function.Predicate<Player> bedrockPack) {
         client.packets().clear();
-        ChallengeActions.showCountdown(client.player(), sessions.get(client.player()), supported, "ノクス", false, 3);
+        ChallengeActions.showCountdown(client.player(), sessions.get(client.player()), supported, bedrockPack, "ノクス", false, 3);
         return client.packets().stream().filter(net.minestom.server.network.packet.server.play.SoundEffectPacket.class::isInstance)
                 .map(net.minestom.server.network.packet.server.play.SoundEffectPacket.class::cast)
                 .map(packet -> packet.soundEvent().key().asString()).toList();

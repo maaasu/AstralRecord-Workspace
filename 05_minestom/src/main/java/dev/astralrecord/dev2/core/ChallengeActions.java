@@ -125,6 +125,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
     private String appliedRevision;
     private volatile boolean challengeCountdownPack;
+    private volatile java.util.function.Predicate<Player> challengeCountdownBedrockPack = player -> false;
     private volatile boolean sunbirdPack;
     private volatile boolean morgrasPack;
     private volatile boolean seleneaPack;
@@ -139,6 +140,9 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     void enableSunbirdPack(boolean available) { sunbirdPack = available; }
 
     void enableChallengeCountdownPack(boolean available) { challengeCountdownPack = available; }
+    void enableChallengeCountdownBedrockPack(java.util.function.Predicate<Player> ready) {
+        challengeCountdownBedrockPack = Objects.requireNonNull(ready);
+    }
 
     ChallengeActions(Path root, AstralApi api, MasterData masters, Worlds worlds, PlayerSessions sessions,
                      InventoryActions inventory, QuestActions quests, PartyFeature parties,
@@ -858,15 +862,21 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public void countdown(Run run, Player player, int seconds) {
-        showCountdown(player, sessions.get(player), challengeCountdownPack, run.definition().name(),
-                run.definition().type() == ChallengeType.BOSS, seconds);
+        showCountdown(player, sessions.get(player), challengeCountdownPack, challengeCountdownBedrockPack,
+                run.definition().name(), run.definition().type() == ChallengeType.BOSS, seconds);
     }
 
     static void showCountdown(Player player, PlayerSessions.Session session, boolean supportsCountdown,
-                              String name, boolean boss, int seconds) {
-        boolean themed = supportsCountdown && session != null && ServerResourcePack.isApplied(player)
-                && !BedrockInventoryBridge.isBedrock(player);
-        ChallengeCountdownView.show(player, name, boss, seconds, themed);
+                              java.util.function.Predicate<Player> bedrockPack, String name, boolean boss, int seconds) {
+        var style = ChallengeCountdownView.Style.FALLBACK;
+        if (session != null) {
+            if (BedrockInventoryBridge.isBedrock(player)) {
+                if (bedrockPack.test(player)) style = ChallengeCountdownView.Style.BEDROCK;
+            } else if (supportsCountdown && ServerResourcePack.isApplied(player)) {
+                style = ChallengeCountdownView.Style.JAVA;
+            }
+        }
+        ChallengeCountdownView.show(player, name, boss, seconds, style);
     }
 
     @Override public void started(Run run) {

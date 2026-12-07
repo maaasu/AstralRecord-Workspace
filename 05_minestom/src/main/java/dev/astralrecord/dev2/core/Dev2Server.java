@@ -455,6 +455,7 @@ public final class Dev2Server {
         challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
                 party, adminAccess, channel.boosts, guide, afk);
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
+        challenges.enableChallengeCountdownBedrockPack(ChallengeCountdownBedrockReadiness.install()::ready);
         challenges.enableSunbirdPack(packFeatures.sunbirdPresentation());
         challenges.enableMorgrasPack(packFeatures.morgrasPresentation());
         challenges.enableSeleneaPack(packFeatures.seleneaPresentation());
