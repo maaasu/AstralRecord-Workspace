@@ -65,6 +65,11 @@ public final class SkillSelfHealGenerationTest {
         verifyPairing("mage_fireball", false);
     }
 
+    @Test(timeout = 35_000) public void markedHealAuraWithoutPinnedProgramCannotUseManaOrStartCooldown() throws Exception {
+        assertFalse(new SkillEffects().supports("mage_heal_aura"));
+        verifyPairing("mage_heal_aura", false);
+    }
+
     @Test(timeout = 35_000) public void sameMasterHotSwapCannotMixActiveAndArcaneAndQueuedCastKeepsOldTiming()
             throws Exception {
         verifyPairing("fixture_new_active_impl", true);

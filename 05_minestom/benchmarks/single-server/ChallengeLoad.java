@@ -6,6 +6,9 @@ import com.google.gson.*;
 import dev.astralrecord.dev2.feature.challenge.*;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
+import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
+import dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import net.minestom.server.entity.attribute.Attribute;
 import java.util.*;
@@ -42,12 +45,59 @@ class ChallengeLoad {
   static final Map<String,Double> support=Map.of("SUPPORT_POWER",0d,"HEALING_INCREASE",0d);
   static final SkillEffects skillEffects=new SkillEffects(p->support);
   static final JsonObject healParams=new JsonObject();
+  static ActivePrograms.Program<SkillEffects.ActiveInvocation,SkillEffects.Execution> heal;
   static volatile boolean activeChallengeLoad;
+  static ActivePrograms.Program<SkillEffects.ActiveInvocation,SkillEffects.Execution> approvedHeal() throws Exception {
+    var path="/dev/astralrecord/dev2/feature/scripting/seed/current.json";
+    JsonArray descriptors;
+    try(var in=ChallengeLoad.class.getResourceAsStream(path)){
+      if(in==null)throw new IllegalStateException("Missing bundled script manifest");
+      try(var reader=new InputStreamReader(in,java.nio.charset.StandardCharsets.UTF_8)){
+        descriptors=JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("entries");
+      }
+    }
+    var fixture=new JsonArray();
+    for(var descriptor:descriptors){
+      var row=descriptor.getAsJsonObject();
+      if(!row.get("kind").getAsString().equals("skill"))continue;
+      var id=row.get("id").getAsString();
+      var skill=new JsonObject();
+      skill.addProperty("schemaVersion",1);skill.addProperty("id",id);skill.addProperty("implementationId",id);
+      if(Set.of("paladin_defense_conversion","swordsman_shield_activate","mage_arcane_flow").contains(id)){
+        var passive=new JsonObject();
+        passive.addProperty("bindRequired",!id.equals("swordsman_shield_activate"));skill.add("passive",passive);
+      }
+      var item=new JsonObject();item.add("master",skill);fixture.add(item);
+    }
+    try(var deployed=DefensePilotDeployment.gameplay(Optional.empty())){
+      MasterData data=deployed.createMasterData(resource->{
+        if(resource.equals("master-data/health"))return JsonParser.parseString("""
+            {"lastSeedRunId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","lastSeedRunStatus":"SUCCEEDED",
+             "lastSucceededAt":"2026-12-07T00:00:00Z"}""");
+        if(resource.startsWith("Skill/details?")){
+          var page=new JsonObject();page.addProperty("generation","benchmark-fixture");page.addProperty("total",fixture.size());
+          page.add("items",fixture.deepCopy());return page;
+        }
+        if(resource.startsWith("Item/details?")||resource.startsWith("Class/details?"))return JsonParser.parseString(
+            "{\"generation\":\"benchmark-fixture\",\"total\":0,\"items\":[]}");
+        if(resource.equals("Mob?category=NPC"))return new JsonArray();
+        if(resource.equals("master-data/runtime-filebase"))return JsonParser.parseString("{\"schemaVersion\":1,\"files\":[]}");
+        throw new IOException("Unexpected benchmark master request");
+      });
+      var master=data.refresh();
+      var rules=Objects.requireNonNull(deployed.castRules(master),"Missing approved benchmark generation");
+      var active=deployed.activePrograms().resolveCaptured(master,"mage_heal_aura",rules.active());
+      if(active.route()!=ActivePrograms.Route.SCRIPTED)throw new IllegalStateException("Build must have scripted mage_heal_aura");
+      return active.requireProgram();
+    }
+  }
+
 
   static final com.sun.management.OperatingSystemMXBean os=(com.sun.management.OperatingSystemMXBean)ManagementFactory.getOperatingSystemMXBean();
   public static void main(String[] args) throws Exception {
     int[] clients=ints(args[0]), mobCounts=ints(args[1]), regions=ints(args[2]);
     int warm=Integer.parseInt(args[3]), seconds=Integer.parseInt(args[4]);
+    if(args.length>5) heal=approvedHeal();
     var server=MinecraftServer.init();
     MinecraftServer.setCompressionThreshold(0);
     var handler=MinecraftServer.getGlobalEventHandler();
@@ -65,7 +115,8 @@ class ChallengeLoad {
     handler.addListener(PlayerTickEvent.class,e->{
       var p=e.getPlayer();
       if(activeChallengeLoad && p.getAliveTicks()%20 == Integer.parseInt(p.getUsername().substring(5))%20){
-        if(skillEffects.execute(p,"mage_heal_aura",healParams,support,Set.of(),ignored->{},p::isOnline))
+        if(skillEffects.executeActive(p,heal,healParams,support,Set.of(),ignored->{},ignored->{},
+            p::isOnline,null,()->true,false,id->null).accepted())
           casts.increment();
       }
     });

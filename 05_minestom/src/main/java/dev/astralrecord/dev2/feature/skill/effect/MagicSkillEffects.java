@@ -1,6 +1,5 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
-import java.util.Comparator;
 import java.util.Map;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Player;
@@ -11,31 +10,6 @@ final class MagicSkillEffects {
     private static final Particle[] LANCE_STRANDS = {Particle.ENCHANT, Particle.ELECTRIC_SPARK, Particle.END_ROD};
 
     private MagicSkillEffects() {}
-
-    static boolean healAura(SkillEffects.Cast cast) {
-        double radius = cast.positive("radius", 4);
-        double height = cast.positive("height", 3);
-        double minimum = cast.positive("healAmount", 5);
-        double percent = cast.positive("healPercent", 1);
-        SkillVisuals.ring(cast.instance(), cast.feet(), radius, 32, Particle.END_ROD);
-        SkillVisuals.point(cast.instance(), cast.feet().add(0, 1, 0), Particle.HEART);
-        cast.instance().getPlayers().stream()
-                .filter(target -> target.isOnline() && !target.isDead())
-                .filter(target -> {
-                    Vec delta = target.getPosition().asVec().sub(cast.feet());
-                    return delta.withY(0).lengthSquared() <= radius * radius && Math.abs(delta.y()) <= height;
-                })
-                .sorted(Comparator.comparing(target -> target.getUuid().toString()))
-                .forEach(target -> {
-                    var stats = target == cast.player() ? cast.stats() : cast.supportTargetStats().apply(target);
-                    if (stats == null) return;
-                    double amount = Math.max(minimum, target.getHealth() * percent / 100);
-                    if (heal(cast, target, amount, stats)) {
-                        SkillVisuals.point(cast.instance(), target.getPosition().asVec().add(0, 1, 0), Particle.HEART);
-                    }
-                });
-        return true;
-    }
 
     static boolean heal(SkillEffects.Cast cast, Player target, double baseAmount, Map<String, Double> targetStats) {
         if (!cast.present() || target.isDead() || SkillConditions.healingBlocked(target)) {

@@ -7,6 +7,11 @@
     },
     {
       "kind": "skill",
+      "id": "mage_heal_aura",
+      "source": "src/skills/mage-heal-aura.ts"
+    },
+    {
+      "kind": "skill",
       "id": "paladin_defense_conversion",
       "source": "src/skills/paladin-defense-conversion.ts"
     },
