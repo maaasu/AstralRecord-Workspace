@@ -322,6 +322,13 @@ final class SkillActions {
         }
         double incoming = SkillBuffs.values(player, Map.of("INCOMING_DAMAGE_MULTIPLIER", 1d))
                 .getOrDefault("INCOMING_DAMAGE_MULTIPLIER", 1d) * DefensiveMigrationEffects.incomingMultiplier(player);
+        if (CombatMob.normalDamageReductionPending(event.getDamage())) {
+            // SkillDamage 等の割合適用済みダメージは、この通常攻撃用の処理を通さない。
+            String rate = "DAMAGE_REDUCTION_RATE";
+            double base = build(player, state).stats().values().getOrDefault(rate, 0d);
+            double reduction = SkillBuffs.values(player, Map.of(rate, base)).getOrDefault(rate, 0d);
+            if (Double.isFinite(reduction)) incoming *= 1d - Math.clamp(reduction, 0d, 100d) / 100d;
+        }
         if (source instanceof LivingEntity && state.casting.currentShield() > 0 && raw * incoming >= state.casting.currentShield()) {
             var build = build(player, state);
             var bastion = passive(state, build, "swordsman_bastion_strike");

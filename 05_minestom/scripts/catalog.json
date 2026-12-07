@@ -62,6 +62,11 @@
     },
     {
       "kind": "skill",
+      "id": "wizard_mana_veil",
+      "source": "src/skills/wizard-mana-veil.ts"
+    },
+    {
+      "kind": "skill",
       "id": "wizard_mana_siphon",
       "source": "src/skills/wizard-mana-siphon.ts"
     },
