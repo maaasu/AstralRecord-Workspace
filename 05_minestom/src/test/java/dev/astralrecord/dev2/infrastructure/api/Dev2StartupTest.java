@@ -316,13 +316,14 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "01937a511038c0a8b5849d778aa110a2514d2410c521ad870b2d74f0337e8734";
+        String seed = "bbfbfcafedb2475036b7484cae02789febf3023bdd03c1ffe31700fc0d783b20";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
             Files.write(current.resolve("current.json"), bytes);
         }
         for (String hash : List.of(
+                "950b408d5a22b621631b856f29a1310d82e9cf2756a3cbd605c11f1dcd886fa8",
                 "27ce76b55ebfa603579d51a002f25dd95dbad12037a5f6e850c2bf82aaafdb94",
                 "d6fdcf24f93140b75c2545d3b9cf3539d5446ae801ede3fa005adb60d4c317c3",
                 "42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06",
@@ -573,7 +574,7 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":67,"items":[
+                        {"generation":"fixture","total":68,"items":[
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_blast_arrow","implementationId":"adventurer_blast_arrow"}},
                         {"master":{"schemaVersion":1,"id":"hunter_arrow_rain","implementationId":"hunter_arrow_rain"}},
@@ -627,6 +628,7 @@ public final class Dev2StartupTest {
                          {"master":{"schemaVersion":1,"id":"wizard_prism_condition","implementationId":"wizard_prism_condition","passive":{"bindRequired":true}}},
                          {"master":{"schemaVersion":1,"id":"archer_air_shift","implementationId":"archer_air_shift","passive":{"bindRequired":false}}},
                          {"master":{"schemaVersion":1,"id":"wizard_spectral_orrery","implementationId":"wizard_spectral_orrery","passive":{"bindRequired":true},"maxLevel":5,"resourceType":"MANA","resourceCost":12,"cooldownTicks":160}},
+                         {"master":{"schemaVersion":1,"id":"archer_starweave_followup","implementationId":"archer_starweave_followup","maxLevel":5,"passive":{"bindRequired":true},"resourceType":"ENERGY","resourceCost":0,"cooldownTicks":120,"params":{"range":30,"flightTicks":6,"followupRatio":0.8,"comboBonusRatio":0.4},"levels":[{"level":2,"paramDeltas":{"followupRatio":0.1}},{"level":3,"paramDeltas":{"followupRatio":0.1}},{"level":4,"paramDeltas":{"followupRatio":0.1}},{"level":5,"paramDeltas":{"followupRatio":0.1}}]}},
                          {"master":{"schemaVersion":1,"id":"melee_dual_crest","implementationId":"melee_dual_crest","maxLevel":5,"passive":{"bindRequired":true},"resourceType":"ENERGY","resourceCost":2,"cooldownTicks":80,"params":{"hitThreshold":3,"hitIntervalTicks":10,"crestDurationTicks":120,"targetRange":7,"damageRatio":0.35},"levels":[{"level":2,"paramDeltas":{"damageRatio":0.05}},{"level":3,"paramDeltas":{"damageRatio":0.05}},{"level":4,"paramDeltas":{"damageRatio":0.05}},{"level":5,"paramDeltas":{"damageRatio":0.05}}]}},
                          {"master":{"schemaVersion":1,"id":"phantom_archer_curse_weaving","implementationId":"phantom_archer_curse_weaving","passive":{"bindRequired":true},"maxLevel":1,"params":{"markBonusRatio":0.25}}},
                          {"master":{"schemaVersion":1,"id":"phantom_archer_wraith_step","implementationId":"phantom_archer_wraith_step","passive":{"bindRequired":true},"params":{"readyDurationTicks":120,"phantomDamageRatio":0.6}}},

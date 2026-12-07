@@ -352,6 +352,7 @@ public final class Dev2Server {
         });
         skills.skillSprites(packFeatures, BedrockSkillSpriteReadiness.install());
         skills.hitListener(ownerHits);
+        skills.starweaveHitListener(hits);
         skills.dodgeListener(pets.feature::ownerCombatDodge);
         skills.sameParty((player, other) -> player == other || party.members(player.getUuid()).contains(other.getUuid()));
         skills.guideSignals(guide::record);

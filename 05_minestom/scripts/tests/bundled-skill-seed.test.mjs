@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "01937a511038c0a8b5849d778aa110a2514d2410c521ad870b2d74f0337e8734";
+const approvedManifest = "bbfbfcafedb2475036b7484cae02789febf3023bdd03c1ffe31700fc0d783b20";
 const palette = [
     ["administrator_shield_recharge", "src/skills/administrator-shield-recharge.ts",
         "d0a6724b6e5041c1cdf20c658a1a4c6e844679ca7a044d4609b45f09e582becb"],
@@ -31,6 +31,8 @@ const palette = [
         "34a5cfbda6f08f2c1d381c446a2a37f725786c0af4d3f9512233d7b555fc7389"],
     ["archer_heal_arrow_alpha", "src/skills/archer-heal-arrow-alpha.ts",
         "7ccf5d1e9c097c7bd7421fb842521fcafb100ed7c3187ba7326e67a025aaec65"],
+    ["archer_starweave_followup", "src/skills/archer-starweave-followup.ts",
+        "950b408d5a22b621631b856f29a1310d82e9cf2756a3cbd605c11f1dcd886fa8"],
     ["hunter_arrow_rain", "src/skills/hunter-arrow-rain.ts",
         "c594417ec86f3bea495941c489a62cd7e51c86615a43217a39fc5908857df05e"],
     ["hunter_build_up", "src/skills/hunter-build-up.ts",
@@ -148,7 +150,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all sixty-seven bundled skills reproduce the exact approved manifest and JavaScript",
+test("all sixty-eight bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

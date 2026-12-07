@@ -23,6 +23,8 @@ import dev.astralrecord.dev2.feature.scripting.AirShiftProgram;
 import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
 import dev.astralrecord.dev2.feature.scripting.MeleeDualCrestProgram;
 import dev.astralrecord.dev2.feature.scripting.BastionStrikeProgram;
+import dev.astralrecord.dev2.feature.scripting.StarweaveFollowupProgram;
+import dev.astralrecord.dev2.feature.skill.effect.RangedNormalBow;
 import dev.astralrecord.dev2.feature.skill.effect.CompiledBastionStrikeEffect;
 import dev.astralrecord.dev2.feature.scripting.MeditationProgram;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
@@ -118,6 +120,7 @@ final class SkillActions {
     private final boolean javaRingArt;
     private java.util.function.BiConsumer<Player, CombatMob> dodged = (player, attacker) -> {};
     private AttackActions.HitListener hits = (player, target, applied, finalDamage, critical, defeated) -> {};
+    private AttackActions.HitListener starweaveHits;
     private BiPredicate<Player, Player> party = (player, other) -> player == other;
     private SkillSignal signal = (player, type, id) -> {};
     private ChallengeActions challenges;
@@ -136,6 +139,7 @@ final class SkillActions {
         final AtomicBoolean busy = new AtomicBoolean();
         final AtomicLong activity = new AtomicLong();
         final AtomicLong weaponActivity = new AtomicLong();
+        final AtomicLong bindingActivity = new AtomicLong();
         volatile SkillLoadout loadout;
         volatile Set<String> treeSkills = Set.of();
         boolean treeSkillsConfirmed;
@@ -226,6 +230,11 @@ final class SkillActions {
     }
 
     void hitListener(AttackActions.HitListener hits) { this.hits = hits; }
+
+    /** 通常攻撃のペット・装備・スキルブック通知を含まない基本戦闘集計だけを接続する。 */
+    void starweaveHitListener(AttackActions.HitListener hits) {
+        this.starweaveHits = Objects.requireNonNull(hits);
+    }
 
     void dodgeListener(java.util.function.BiConsumer<Player, CombatMob> listener) { this.dodged = listener; }
 
@@ -612,6 +621,7 @@ final class SkillActions {
         state.loadout = loadout;
         state.treeSkills = confirmedTree == null ? Set.of() : confirmedTree;
         state.treeSkillsConfirmed = confirmedTree != null;
+        state.bindingActivity.incrementAndGet();
         clearInvalidWraith(player, state);
         clearInvalidDualCrest(player, state);
         if (SkillEffects.orreryInProgress(player)) reconcileOrrery(player, state, build(player, state));
@@ -686,6 +696,8 @@ final class SkillActions {
                 bow.spectralAttunement(launchedRules.spectralAttunement().program(), () -> masters.snapshot() == master);
             }
         }
+        if (bow != null && starweaveHits != null)
+            bindStarweave(bow, player, state, build, captured, active, held, generationAtLaunch);
         var deltas = new HashMap<String, Double>();
         stats.forEach((key, value) -> {
             double delta = value - build.stats().values().getOrDefault(key, 0d);
@@ -695,6 +707,29 @@ final class SkillActions {
             if (hit) effects.normalHit(player, target, eye, stats, build.stats().weaponTag(), weapon.kind() == NormalAttack.Kind.MELEE,
                     sameOwner, held, conditionEvents, passiveLookup);
         }, false, Map.copyOf(deltas));
+    }
+
+    private void bindStarweave(RangedNormalBow bow, Player player, Runtime state, Build build, CastRules rules,
+                               BooleanSupplier active, BooleanSupplier held, long ownerGeneration) {
+        var sink = starweaveHits;
+        long activity = state.activity.get();
+        long binding = state.bindingActivity.get();
+        var loadout = state.loadout;
+        var master = build.masters();
+        var published = rules == null ? null : rules.starweaveFollowup();
+        var passive = published == null || rules.active() == null || !published.matches(master, rules.active().generation())
+                ? null : passive(state, build, StarweaveFollowupProgram.ID);
+        var plan = passive == null || !StarweaveFollowupProgram.ID.equals(passive.definition().implementationId())
+                ? null : published.program().resolve(passive.resolved());
+        // 現在のスクリプト世代は再取得しない。マスター・キャラクター・装備・バインドが変わった時だけ中断。
+        bow.compiledStarweave(plan,
+                () -> active.getAsBoolean() && held.getAsBoolean() && current(player) == state && !player.isDead()
+                        && !state.connection.reloading && state.connection.characterGeneration == ownerGeneration
+                        && state.activity.get() == activity && masters.snapshot() == master
+                        && state.bindingActivity.get() == binding && state.loadout == loadout
+                        && passive(state, state.build(state.connection.character, build.slot(), master),
+                            StarweaveFollowupProgram.ID) == passive,
+                sink::hit);
     }
 
     private static boolean conditionStrikeId(String id) {
@@ -1494,6 +1529,7 @@ final class SkillActions {
         SkillBuffs.clear(player);
         effects.clear(player);
         effects.forgetDualCrest(player);
+        RangedNormalBow.forgetStarweaveCooldown(player);
         disks.forget(player);
         var state = players.remove(player);
         if (state != null) synchronized (state.casting) {
@@ -1626,6 +1662,7 @@ final class SkillActions {
                     || !state.account.equals(state.connection.character.accountId())) return;
             var previous = state.loadout;
             state.loadout = saved;
+            state.bindingActivity.incrementAndGet();
             if (current(player) != state) return;
             clearInvalidWraith(player, state);
             clearInvalidDualCrest(player, state);
