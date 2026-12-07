@@ -84,6 +84,12 @@ public final class ChallengingRoarProgram {
                 ? (int) value : (int) parameter.fallback;
     }
 
+    private static Parameter parameter(JsonObject parent, String field, String key, int upper) throws IOException {
+        var value = object(parent.get(field), "key", "fallback");
+        symbol(value, "key", key);
+        return new Parameter(key, number(value, "fallback", 0.000001, upper));
+    }
+
     private static Parameter integer(JsonObject object, String field, String key, int upper) throws IOException {
         var parameter = parameter(object, field, key, upper);
         if (parameter.fallback < 1 || parameter.fallback != Math.rint(parameter.fallback)) throw invalid(field);
