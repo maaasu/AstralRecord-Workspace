@@ -82,7 +82,7 @@
             </section>
 
             <section class="ar-network-channels" aria-labelledby="network-channels-title">
-                <header><div><h2 id="network-channels-title">接続先</h2><p>接続先識別子は Velocity の登録名です。プレイヤー向けのサーバー選択とは別に、プロキシの接続先を管理します。</p></div><button type="submit" class="btn ar-btn-outline" formaction="?handler=AddChannel">接続先を追加</button></header>
+                <header><div><h2 id="network-channels-title">接続先</h2><p>接続先識別子は Velocity の登録名です。プレイヤー向けのサーバー選択とは別に、プロキシの接続先を管理します。追加した接続先は、明示的に選ぶまでゲームサーバーとして扱いません。</p></div><button type="submit" class="btn ar-btn-outline" formaction="?handler=AddChannel">接続先を追加</button></header>
                 @for (var i = 0; i < Model.Input.Channels.Count; i++)
                 {
                     var channel = Model.Input.Channels[i];
@@ -104,7 +104,8 @@
                             <label><input name="Input.Channels[@i].WhitelistEnabled" type="checkbox" value="true" checked="@channel.WhitelistEnabled" />ホワイトリストを有効にする</label>
                         </div>
                         <label><input name="Input.Channels[@i].DonorOnly" type="checkbox" value="true" checked="@channel.DonorOnly" />VIP限定（DONER / ASTRALDER）</label>
-                        <p class="ar-portal-sub">Webでのサーバーブースト購入には、対象のゲームサーバーでこの設定を有効にしてください。未設定・無効でもゲーム内チケットは使用できます。</p>
+                        <p class="ar-portal-sub">Webショップのブースト対象にする場合は、ゲームサーバーの「ネットワークブースト対象」を有効にします。この設定を無効にしても、ゲーム内チケットの利用条件は変わりません。</p>
+                        <p class="ar-portal-sub">「VIP限定」は入場制限です。Webブースト購入の条件ではありません。</p>
                         <input name="Input.Channels[@i].DonorOnly" type="hidden" value="false" />
                         <div class="ar-network-access-lists">
                             <div><h4>デバッグ利用者</h4><ul class="ar-network-user-list" data-user-list="debug" data-channel-index="@i">

@@ -42,6 +42,38 @@ public sealed class NetworkManagementTests
     }
 
     [Fact]
+    public async Task AddingAProxyDestinationDoesNotCreateAnotherGameServerOrRenameExistingIds()
+    {
+        var api = new ManagementHandler { Admin = true };
+        await using var factory = new ManagementFactory(api);
+        using var client = Client(factory);
+        await Login(client);
+        var html = await client.GetStringAsync("/Admin/Network");
+        var form = SettingsForm(Token(html));
+        form.AddRange([
+            new("Input.Channels[1].ServerId", "SERVER-1"),
+            new("Input.Channels[1].DisplayName", "既存ゲーム"),
+            new("Input.Channels[1].IsGame", "true"),
+            new("Input.Channels[1].NetworkBoostEnabled", "true"),
+            new("Input.Channels[2].ServerId", "channel-3"),
+            new("Input.Channels[2].DisplayName", "既存プロキシ接続"),
+        ]);
+        using var response = await client.PostAsync("/Admin/Network?handler=AddChannel", new FormUrlEncodedContent(form));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.Equal(0, api.SettingsPuts); // Add is a form edit, not an API save.
+        Assert.Contains("name=\"Input.Channels[1].ServerId\" value=\"SERVER-1\"", body);
+        Assert.Contains("name=\"Input.Channels[2].ServerId\" value=\"channel-3\"", body);
+        Assert.Contains("name=\"Input.Channels[3].ServerId\" value=\"server-2\"", body);
+        Assert.Contains("checked", Regex.Match(body, "<input name=\"Input.Channels\\[1\\]\\.IsGame\"[^>]*>").Value);
+        var newGameCheckbox = Regex.Match(body, "<input name=\"Input.Channels\\[3\\]\\.IsGame\"[^>]*>");
+        Assert.True(newGameCheckbox.Success);
+        Assert.DoesNotContain("checked", newGameCheckbox.Value);
+        Assert.Contains("「VIP限定」は入場制限です。Webブースト購入の条件ではありません。", body);
+        Assert.Contains("「ネットワークブースト対象」を有効にします。", body);
+    }
+
+    [Fact]
     public async Task NetworkSettings_RequireRecheckedWebAdmin_AndUseCookieActorWithApiKey()
     {
         var api = new ManagementHandler();
