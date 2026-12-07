@@ -147,7 +147,11 @@ public final class ChallengeCatalog {
     }
 
     public List<ChallengeLoot.Reward> roll(JsonObject drops, double luck, double dropRatePercent, RandomGenerator random) {
-        return loot.roll(drops == null ? new JsonObject() : drops, luck, () -> dropRatePercent, random);
+        return roll(drops, luck, () -> dropRatePercent, random);
+    }
+
+    public List<ChallengeLoot.Reward> roll(JsonObject drops, double luck, DoubleSupplier dropRatePercent, RandomGenerator random) {
+        return loot.roll(drops == null ? new JsonObject() : drops, luck, dropRatePercent, random);
     }
 
     public List<ChallengeLoot.Reward> rewardsFor(Definition definition, RandomGenerator random) {

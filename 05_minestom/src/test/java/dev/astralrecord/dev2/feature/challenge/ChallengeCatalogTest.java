@@ -63,6 +63,23 @@ public final class ChallengeCatalogTest {
     }
 
     @Test
+    public void dungeonMobDropsResolveRecipientRateSeparatelyForEachCandidate() throws Exception {
+        var catalog = ChallengeCatalog.load(ChallengeCatalogTest::fixture, REVISION);
+        var drops = JsonParser.parseString("""
+                {"items":[{"itemId":"10a00001","rate":100,"amount":"2"}],
+                 "lootTable":"loot_table:clear"}
+                """).getAsJsonObject();
+        var calls = new AtomicInteger();
+        assertEquals(java.util.List.of(new ChallengeLoot.Reward("40a00001", 3, 100d)),
+                catalog.roll(drops, 0, () -> calls.getAndIncrement() == 0 ? 0 : 200, new Random(4)));
+        assertEquals(3, calls.get());
+        calls.set(0);
+        assertEquals(java.util.List.of(new ChallengeLoot.Reward("10a00001", 2, 100d)),
+                catalog.roll(drops, 0, () -> calls.getAndIncrement() == 0 ? 200 : 0, new Random(4)));
+        assertEquals(3, calls.get());
+    }
+
+    @Test
     public void rejectsChangedRevisionAndMistypedDefinition() {
         assertThrows(IOException.class, () -> ChallengeCatalog.load(ChallengeCatalogTest::fixture,
                 "733345f5-2136-4daf-b90e-af6f2d19720c"));

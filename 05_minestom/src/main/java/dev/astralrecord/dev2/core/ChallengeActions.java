@@ -460,7 +460,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             long exp = challengeExperience(type, mob.experience(), character.level(), mob.mobLevel(),
                     rolled == null ? rates.exp() * 100d : rolled.expPercent());
             var items = type == ChallengeType.DUNGEON
-                    ? snapshot.roll(drops, rolled.luck(), rates.drop() * 100, random)
+                    ? snapshot.roll(drops, rolled.luck(), rolled.dropPercent(), random)
                     : List.<ChallengeLoot.Reward>of();
             return new ChallengeKillLoot(exp, items, gold);
         });
