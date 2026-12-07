@@ -9,6 +9,8 @@ import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
+import dev.astralrecord.dev2.feature.scripting.FlameLotusProgram;
+import dev.astralrecord.dev2.feature.scripting.TrinityEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.CrimsonDriveProgram;
 import dev.astralrecord.dev2.feature.scripting.FrostBloomProgram;
 import dev.astralrecord.dev2.feature.scripting.HealArrowProgram;
@@ -262,6 +264,16 @@ public final class SkillEffects {
         public Execution executeFrostBloom(FrostBloomProgram program) {
             return FrostBloomProgram.ID.equals(implementationId)
                     ? CompiledFrostBloomEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeFlameLotus(FlameLotusProgram program) {
+            return FlameLotusProgram.ID.equals(implementationId)
+                    ? CompiledFlameLotusEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeTrinityEdge(TrinityEdgeProgram program) {
+            return TrinityEdgeProgram.ID.equals(implementationId)
+                    ? CompiledTrinityEdgeEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
         }
 
         public Execution executeSereneMend(SereneMendProgram program) {

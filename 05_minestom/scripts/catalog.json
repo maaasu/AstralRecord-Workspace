@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "swordmaster_flame_lotus",
+      "source": "src/skills/swordmaster-flame-lotus.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordmaster_trinity_edge",
+      "source": "src/skills/swordmaster-trinity-edge.ts"
+    },
+    {
+      "kind": "skill",
       "id": "swordmaster_crimson_drive",
       "source": "src/skills/swordmaster-crimson-drive.ts"
     },
