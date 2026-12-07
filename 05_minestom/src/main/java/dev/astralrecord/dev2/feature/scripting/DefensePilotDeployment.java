@@ -30,11 +30,11 @@ public final class DefensePilotDeployment implements AutoCloseable {
             "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
     private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
     private static final String GAMEPLAY_SEED_FINGERPRINT =
-            "b3947f3742fff9ad80fbc18abb01bc038ec9d0dfebd0093cf522fb56cbe6e219";
+            "674e8981ba1016cb87d85c09e9ac384902d8d1778bd378f52ab1e95806a71b29";
     private final boolean gameplay;
     private static final Set<String> ACTIVE_MANAGED = Set.of(WizardSelfHealPilot.KEY.id(), MageHealAuraPilot.KEY.id(),
             WizardPrismaticDartPilot.KEY.id(), MageFireballPilot.KEY.id(), WizardManaSiphonPilot.KEY.id(),
-            MageFrostBallPilot.KEY.id(), PaladinHolySmashPilot.KEY.id(), WizardArcaneLancePilot.KEY.id(), HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id(), AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.NORMAL_KEY.id(), HealArrowPilot.ALPHA_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id());
+            MageFrostBallPilot.KEY.id(), PaladinHolySmashPilot.KEY.id(), WizardArcaneLancePilot.KEY.id(), HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id(), AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.NORMAL_KEY.id(), HealArrowPilot.ALPHA_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id());
     /** 命令受付の一回の読み取りで、発動効果と詠唱ポリシーを同じ世代に固定する。 */
     public record CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
             ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert,
@@ -296,6 +296,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
             validateSkill(master, SwordmasterThunderLinePilot.KEY, false);
             validateSkill(master, SwordmasterCrimsonDrivePilot.KEY, false);
             validateSkill(master, SwordmasterFrostBloomPilot.KEY, false);
+            validateSkill(master, SwordmasterFlameLotusPilot.KEY, false);
+            validateSkill(master, SwordmasterTrinityEdgePilot.KEY, false);
             validateSkill(master, ShieldActivationLoader.KEY, true);
             validateSkill(master, MageArcaneFlowPilot.KEY, true);
             validateSkill(master, PaladinGuardConvertPilot.KEY, true);
@@ -308,7 +310,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
         var fixed = gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY, MageArcaneFlowPilot.KEY, MageHealAuraPilot.KEY, WizardPrismaticDartPilot.KEY, PaladinGuardConvertPilot.KEY,
                         MageFireballPilot.KEY, WizardManaSiphonPilot.KEY, HunterSpellStepPilot.KEY,
                         MageFrostBallPilot.KEY, PaladinHolySmashPilot.KEY, WizardArcaneLancePilot.KEY,
-                        HunterBuildUpPilot.KEY, WizardArcaneOverloadPilot.KEY, WizardManaVeilPilot.KEY, HunterCrashArrowPilot.KEY, AdventurerManaBurstPilot.KEY, SwordsmanFlameRushPilot.KEY, WizardRimeNovaPilot.KEY, HunterPiercingLinePilot.KEY, AdventurerLightningBoltPilot.KEY, HunterFadeShotPilot.KEY, WizardStormChainPilot.KEY, SwordsmanChallengingRoarPilot.KEY, AdventurerQuickShotPilot.KEY, AdventurerSmashPilot.KEY, AdventurerAstralEdgePilot.KEY, AdventurerBlastArrowPilot.KEY, HunterArrowRainPilot.KEY, PaladinHolySmitePilot.KEY, HealArrowPilot.NORMAL_KEY, HealArrowPilot.ALPHA_KEY, SwordmasterSereneMendPilot.KEY, SwordmasterThunderLinePilot.KEY, SwordmasterCrimsonDrivePilot.KEY, SwordmasterFrostBloomPilot.KEY) : Set.of(KEY);
+                        HunterBuildUpPilot.KEY, WizardArcaneOverloadPilot.KEY, WizardManaVeilPilot.KEY, HunterCrashArrowPilot.KEY, AdventurerManaBurstPilot.KEY, SwordsmanFlameRushPilot.KEY, WizardRimeNovaPilot.KEY, HunterPiercingLinePilot.KEY, AdventurerLightningBoltPilot.KEY, HunterFadeShotPilot.KEY, WizardStormChainPilot.KEY, SwordsmanChallengingRoarPilot.KEY, AdventurerQuickShotPilot.KEY, AdventurerSmashPilot.KEY, AdventurerAstralEdgePilot.KEY, AdventurerBlastArrowPilot.KEY, HunterArrowRainPilot.KEY, PaladinHolySmitePilot.KEY, HealArrowPilot.NORMAL_KEY, HealArrowPilot.ALPHA_KEY, SwordmasterSereneMendPilot.KEY, SwordmasterThunderLinePilot.KEY, SwordmasterCrimsonDrivePilot.KEY, SwordmasterFrostBloomPilot.KEY, SwordmasterFlameLotusPilot.KEY, SwordmasterTrinityEdgePilot.KEY) : Set.of(KEY);
         var required = new java.util.HashSet<>(fixed);
         var dynamic = dynamic(master);
         if (dynamic != null) for (var candidate : dynamic.healBindings().keySet()) {
@@ -455,6 +457,14 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 ScriptCapabilityCompiler.Capability.inert(SwordmasterFrostBloomPilot.KEY, FrostBloomProgram.class,
                         new SwordmasterFrostBloomPilot(engine, limits, allocated::add));
 
+        private final ScriptCapabilityCompiler.Capability<FlameLotusProgram> flameLotus =
+                ScriptCapabilityCompiler.Capability.inert(SwordmasterFlameLotusPilot.KEY, FlameLotusProgram.class,
+                        new SwordmasterFlameLotusPilot(engine, limits, allocated::add));
+
+        private final ScriptCapabilityCompiler.Capability<TrinityEdgeProgram> trinityEdge =
+                ScriptCapabilityCompiler.Capability.inert(SwordmasterTrinityEdgePilot.KEY, TrinityEdgeProgram.class,
+                        new SwordmasterTrinityEdgePilot(engine, limits, allocated::add));
+
         private final ScriptCapabilityCompiler.Capability<ArrowRainProgram> arrowRain =
                 ScriptCapabilityCompiler.Capability.inert(HunterArrowRainPilot.KEY, ArrowRainProgram.class,
                         new HunterArrowRainPilot(engine, limits, allocated::add));
@@ -480,7 +490,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
         @Override public Loaded load(ScriptBundle bundle) throws Exception {
             List<ScriptCapabilityCompiler.Capability<?>> builtIns = gameplay
                     ? List.of(defense, healing, shield, arcane, healAura, prismaticDart, guardConvert, fireball, manaSiphon, spellStep,
-                            frostBall, holySmash, arcaneLance, hunterBuildUp, arcaneOverload, manaVeil, crashArrow, manaBurst, flameRush, rimeNova, piercingLine, lightningBolt, fadeShot, stormChain, challengingRoar, quickShot, smash, astralEdge, blastArrow, arrowRain, holySmite, healArrow, healArrowAlpha, sereneMend, thunderLine, crimsonDrive, frostBloom)
+                            frostBall, holySmash, arcaneLance, hunterBuildUp, arcaneOverload, manaVeil, crashArrow, manaBurst, flameRush, rimeNova, piercingLine, lightningBolt, fadeShot, stormChain, challengingRoar, quickShot, smash, astralEdge, blastArrow, arrowRain, holySmite, healArrow, healArrowAlpha, sereneMend, thunderLine, crimsonDrive, frostBloom, flameLotus, trinityEdge)
                     : List.of(defense);
             var shared = gameplay ? DynamicSkillBindings.capabilities(dynamic, engine, limits)
                     : List.<ScriptCapabilityCompiler.Capability<DynamicSkillBindings.HealPlan>>of();
@@ -519,7 +529,9 @@ public final class DefensePilotDeployment implements AutoCloseable {
                             bind(version, sereneMend, plan -> invocation -> invocation.executeSereneMend(plan)),
                             bind(version, thunderLine, plan -> invocation -> invocation.executeThunderLine(plan)),
                             bind(version, crimsonDrive, plan -> invocation -> invocation.executeCrimsonDrive(plan)),
-                            bind(version, frostBloom, plan -> invocation -> invocation.executeFrostBloom(plan))) : List.of();
+                            bind(version, frostBloom, plan -> invocation -> invocation.executeFrostBloom(plan)),
+                            bind(version, flameLotus, plan -> invocation -> invocation.executeFlameLotus(plan)),
+                            bind(version, trinityEdge, plan -> invocation -> invocation.executeTrinityEdge(plan))) : List.of();
             var everyActive = new java.util.ArrayList<>(active);
             for (var capability : shared) {
                 String id = capability.key().id();

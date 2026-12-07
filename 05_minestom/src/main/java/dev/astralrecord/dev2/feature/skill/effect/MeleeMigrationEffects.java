@@ -1,17 +1,12 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
 import static dev.astralrecord.dev2.feature.skill.effect.SkillConditions.Type.BURNING;
-import static dev.astralrecord.dev2.feature.skill.effect.SkillConditions.Type.CHILLED;
-import static dev.astralrecord.dev2.feature.skill.effect.SkillConditions.Type.SHOCKED;
 import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack.MELEE;
 import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.FIRE;
-import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.ICE;
-import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.LIGHTNING;
 import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.NONE;
 
 import dev.astralrecord.dev2.feature.scripting.SereneMendProgram;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
@@ -24,8 +19,7 @@ import net.minestom.server.tag.Tag;
 final class MeleeMigrationEffects {
     private static final String SEIJAKU = "swordmaster_seijaku_issen";
     private static final Set<String> ACTIVE = Set.of(
-            "swordmaster_flame_lotus",
-            "swordmaster_trinity_edge", "swordmaster_overdrive",
+            "swordmaster_overdrive",
             "swordmaster_riposte", "swordmaster_revenge_accel");
     private static final Tag<Reserve> RIPOSTE = Tag.Transient("astralrecord.skill.riposte");
     private static final Tag<Counter> COUNTER = Tag.Transient("astralrecord.skill.seijaku_counter");
@@ -129,48 +123,11 @@ final class MeleeMigrationEffects {
 
     static SkillEffects.Execution execute(String id, SkillEffects.Cast cast) {
         return switch (id) {
-            case "swordmaster_flame_lotus" -> flameLotus(cast);
-            case "swordmaster_trinity_edge" -> trinityEdge(cast);
             case "swordmaster_overdrive" -> overdrive(cast);
             case "swordmaster_riposte" -> riposte(cast, false);
             case "swordmaster_revenge_accel" -> riposte(cast, true);
             default -> SkillEffects.Execution.FAILED;
         };
-    }
-
-    private static SkillEffects.Execution flameLotus(SkillEffects.Cast cast) {
-        Vec center = cast.feet().add(0, 0.2, 0);
-        double radius = cast.positive("radius", 4);
-        SkillVisuals.ring(cast.instance(), center, radius, 40, Particle.FLAME);
-        int count = cast.positiveInt("hitCount", 3);
-        int spacing = cast.positiveInt("intervalTicks", 6);
-        for (int frame = 0; frame < count; frame++) {
-            int pulse = frame;
-            cast.later(frame * spacing, () -> {
-                SkillVisuals.ring(cast.instance(), center.add(0, 0.3 + pulse * 0.25, 0), radius, 28, Particle.FLAME);
-                cast.sound(center, "item.firecharge.use", 0.65f, 0.85f + pulse * 0.2f);
-                for (var target : cast.targeting().sphere(cast.instance(), center, radius, cast.positiveInt("maxTargets", 6))) {
-                    hit(cast, target, FIRE, cast.positive("damageRatio", 1.6), BURNING, 50, 80);
-                }
-            });
-        }
-        return SkillEffects.Execution.ACCEPTED;
-    }
-
-    private static SkillEffects.Execution trinityEdge(SkillEffects.Cast cast) {
-        double range = cast.positive("range", 5.5);
-        slash(cast, cast.eye().add(0, -0.35, 0), cast.forward(), range, Particle.FLAME, true);
-        slash(cast, cast.eye(), cast.forward(), range * 0.85, Particle.SNOWFLAKE, false);
-        slash(cast, cast.eye().add(0, 0.35, 0), cast.forward(), range * 0.7, Particle.ELECTRIC_SPARK, true);
-        for (var target : cone(cast, 5.5, 80, 6)) {
-            int count = 0;
-            for (var type : List.of(BURNING, CHILLED, SHOCKED)) if (cast.hasCondition(target, type)) count++;
-            double ratio = cast.positive("damageRatio", 1.6) * (1 + count * cast.positive("conditionBonusRatio", 0.2));
-            cast.strike(target, MELEE, Map.of(FIRE, ratio, ICE, ratio, LIGHTNING, ratio));
-            if (count > 0) SkillVisuals.ring(cast.instance(), SkillTargeting.center(target), 1.2, 20, Particle.END_ROD);
-        }
-        cast.sound(cast.eye(), "block.respawn_anchor.deplete", 0.8f, 1.5f);
-        return SkillEffects.Execution.ACCEPTED;
     }
 
     private static SkillEffects.Execution overdrive(SkillEffects.Cast cast) {
