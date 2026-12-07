@@ -222,10 +222,12 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     private void refreshCatalog() {
+        if (masterReads.isShutdown()) return;
         String revision = masters.snapshot().revision();
         if (!revision.equals(appliedRevision)) {
             try {
                 var next = ChallengeCatalog.load(api, revision);
+                if (masterReads.isShutdown()) return;
                 // 公開時点で利用できる受付地形だけを読み込む。
                 var warnedWorlds = new HashSet<String>();
                 for (var definition : allEntries(next)) {
@@ -233,18 +235,30 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                     try {
                         worlds.prepareChallengeEntrance(entrance.world(), entrance.position());
                     } catch (Exception unavailable) {
+                        if (catalogCancellation(masterReads.isShutdown(), unavailable)) return;
                         if (warnedWorlds.add(entrance.world())) {
                             LOG.log(System.Logger.Level.WARNING, "挑戦受付の地形を読み込めません　"
                                     + entrance.world() + " (" + definition.id() + ")", unavailable);
                         }
                     }
                 }
+                if (masterReads.isShutdown()) return;
                 catalog = next;
                 appliedRevision = revision;
             } catch (Exception unavailable) {
-                LOG.log(System.Logger.Level.WARNING, "挑戦マスターを更新できません　" + unavailable.getMessage());
+                if (!catalogCancellation(masterReads.isShutdown(), unavailable))
+                    LOG.log(System.Logger.Level.WARNING, "挑戦マスターを更新できません　" + unavailable.getMessage());
             }
         }
+    }
+
+    /** 終了時に自分で中断した取得だけは正常な停止。稼働中の中断や通信失敗は警告を残す。 */
+    static boolean catalogCancellation(boolean shuttingDown, Throwable failure) {
+        if (!shuttingDown) return false;
+        for (int depth = 0; depth < 8 && failure != null; depth++, failure = failure.getCause()) {
+            if (failure instanceof InterruptedException) return true;
+        }
+        return false;
     }
 
     private void registerEvents() {
