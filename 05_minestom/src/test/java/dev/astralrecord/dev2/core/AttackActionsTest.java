@@ -17,6 +17,7 @@ import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
+import dev.astralrecord.dev2.feature.scripting.BundledAdventurerSkills;
 import dev.astralrecord.dev2.feature.status.CharacterCombat;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummies;
@@ -142,7 +143,8 @@ public final class AttackActionsTest {
             }
         });
         var stats = Map.of("ATTACK", 4d, "ACCURACY", 100d, "CRITICAL_RATE", -10d);
-        assertTrue(skill.execute(player, "adventurer_smash", new JsonObject(), stats, Set.of(), ignored -> {}, () -> true));
+        assertTrue(skill.executeActive(player, BundledAdventurerSkills.smash(), new JsonObject(), stats, Set.of(),
+                ignored -> {}, ignored -> {}, () -> true, "", () -> true, false, ignored -> null).accepted());
         advanceFlight(mob);
         assertTrue(mob.getHealth() < afterNormal);
         assertEquals(2, hits.size());
@@ -198,7 +200,8 @@ public final class AttackActionsTest {
         params.addProperty("damageRatio", 1d);
         var stats = Map.of("ATTACK", 21d, "STRENGTH", 0d, "ACCURACY", 100d, "CRITICAL_RATE", 0d);
 
-        assertTrue(skill.execute(player, "adventurer_smash", params, stats, Set.of(), ignored -> {}, () -> true));
+        assertTrue(skill.executeActive(player, BundledAdventurerSkills.smash(), params, stats, Set.of(),
+                ignored -> {}, ignored -> {}, () -> true, "", () -> true, false, ignored -> null).accepted());
         advanceFlight(mob);
 
         assertEquals(TARGET_HP - 11f, mob.currentHealth(), 0.001);

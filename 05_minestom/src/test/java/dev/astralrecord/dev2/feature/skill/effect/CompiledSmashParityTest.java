@@ -3,6 +3,12 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.scripting.SmashProgram;
+import dev.astralrecord.dev2.feature.scripting.AdventurerSmashPilot;
+import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
+import dev.astralrecord.dev2.shared.scripts.GraalScriptRuntime;
+import java.time.Duration;
+import java.util.concurrent.Executors;
+import org.graalvm.polyglot.Engine;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
@@ -59,7 +65,7 @@ public class CompiledSmashParityTest {
     }
 
     @Test(timeout=30_000) public void comparesTargetChoiceFixedAnchorDelayedAreaAndMiss() throws Exception {
-        var program = SmashProgram.parse(JSON);
+        var program = loadBundled();
         for (String scenario : List.of("normal","fixed","fallback","ground","wallGround","void","cancel","instant","cap")) {
             var candidate = run(program, scenario);
             assertEquals(scenario, run(null, scenario), candidate);
@@ -76,6 +82,72 @@ public class CompiledSmashParityTest {
             long sounds = scenario.equals("void") || scenario.equals("cancel") ? 1 : 2;
             assertEquals(scenario, sounds, candidate.cues().stream().filter(Sound.class::isInstance).count());
         }
+    }
+
+    private static SmashProgram loadBundled() throws Exception {
+        var bundle = ScriptBundle.readBundled();
+        var entry = bundle.entries().stream().filter(e -> e.id().equals(SmashProgram.ID)).findFirst().orElseThrow();
+        try (var engine = Engine.newBuilder("js").option("engine.WarnInterpreterOnly", "false").build();
+             var worker = Executors.newSingleThreadExecutor()) {
+            var limits = new GraalScriptRuntime.Limits(1, Duration.ofSeconds(8), Duration.ofSeconds(2), 100_000, 4096, 4096);
+            var loader = new AdventurerSmashPilot(engine, limits, ignored -> {});
+            return worker.submit(() -> loader.load(new ScriptBundle(bundle.fingerprint(), List.of(entry))))
+                    .get(15, TimeUnit.SECONDS);
+        }
+    }
+
+    /** 旧ゲーム実装。実運用から切り離した比較専用オラクル。 */
+    private static void oldSmash(SkillEffects.Cast cast) {
+        double primaryRadius = cast.positive("primaryRadius", 6);
+        double impactRadius = cast.positive("impactRadius", 3);
+        double ratio = cast.positive("damageRatio", 3.6);
+        double secondaryRatio = cast.positive("secondaryRatio", 0.576);
+        double knockback = cast.positive("secondaryKnockback", 1);
+        int delay = cast.nonnegativeInt("impactDelayTicks", 8);
+        int limit = cast.positiveInt("maxSecondaryTargets", 8);
+        var candidates = cast.targeting().radius(cast.instance(), cast.eye(), primaryRadius, Integer.MAX_VALUE);
+        LivingEntity primary = candidates.stream()
+                .filter(target -> Double.isFinite(SkillTargeting.rayDistance(target, cast.eye(), cast.forward(), primaryRadius)))
+                .findFirst().orElse(candidates.isEmpty() ? null : candidates.getFirst());
+        Vec impact = primary == null ? groundImpact(cast) : primary.getPosition().asVec().add(0, 0.05, 0);
+        Vec strike = impact == null ? cast.feet() : impact;
+        Vec right = cast.player().getPosition().withPitch(0).direction().cross(new Vec(0, 1, 0)).mul(1.8);
+        SkillVisuals.line(cast.instance(), strike.add(right).add(0, 3, 0), strike, 1.25, Particle.ELECTRIC_SPARK);
+        cast.sound(cast.feet(), "entity.player.attack.sweep", 1, 0.65f);
+        if (impact == null) return;
+        cast.later(delay, () -> {
+            if (primary != null) cast.hit(primary, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, ratio);
+            cast.targeting().radius(cast.instance(), impact, impactRadius, Integer.MAX_VALUE).stream()
+                    .filter(target -> target != primary).limit(limit).forEach(target -> {
+                        if (cast.hit(target, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, secondaryRatio)) {
+                            knockback(cast, target, impact, knockback);
+                        }
+                    });
+            SkillVisuals.point(cast.instance(), impact.add(0, 0.5, 0), Particle.CRIT);
+            cast.repeat(3, frame -> SkillVisuals.ring(cast.instance(), impact, impactRadius * (frame + 1) / 3,
+                    8, Particle.SWEEP_ATTACK));
+            cast.sound(impact, "entity.player.attack.strong", 1.1f, 0.7f);
+        });
+    }
+
+    private static Vec groundImpact(SkillEffects.Cast cast) {
+        Vec direction = cast.player().getPosition().withPitch(0).direction();
+        Vec start = cast.feet().add(0, 0.85, 0);
+        var wall = SkillTargeting.blockHit(cast.instance(), start, direction.mul(3));
+        double clear = wall == null ? 3 : wall.clearDistance();
+        for (double distance = clear; distance > 0; distance -= 0.5) {
+            Vec probe = start.add(direction.mul(distance));
+            var ground = SkillTargeting.blockHit(cast.instance(), probe, new Vec(0, -2.85, 0));
+            if (ground != null) return ground.position().add(0, 0.05, 0);
+        }
+        var ground = SkillTargeting.blockHit(cast.instance(), start, new Vec(0, -8, 0));
+        return ground == null ? null : ground.position().add(0, 0.05, 0);
+    }
+
+    private static void knockback(SkillEffects.Cast cast, LivingEntity target, Vec source, double strength) {
+        Vec away = target.getPosition().asVec().sub(source).withY(0);
+        if (away.lengthSquared() > 1.0E-6) away = away.normalize().mul(strength);
+        SkillMovement.applyMobVelocity(cast, target, away.withY(0.25));
     }
 
     private record Sound(String key, float volume, float pitch) {}
@@ -113,18 +185,13 @@ public class CompiledSmashParityTest {
                 }
             };
             cues.clear();
-            if (program == null) {
-                var effects = new SkillEffects(p -> Map.of(), names::containsKey, resources);
-                assertTrue(effects.executeResult(player,SmashProgram.ID,params,stats,Set.of(),
-                        ignored -> {},ignored -> {},active::get).accepted());
-            } else {
-                var forward = player.getPosition().direction().normalize();
-                var cast = new SkillEffects.Cast(player,world,AT.asVec(),AT.asVec().add(0,player.getEyeHeight(),0),
-                        forward,forward.cross(new Vec(0,1,0)).normalize(),params,stats,ignored -> {},ignored -> {},
-                        active::get,ignored -> Map.of(),new SkillTargeting(names::containsKey),Set.of(),resources,
-                        0,new MagicMigrationEffects(),"",active::get);
-                assertTrue(CompiledSmashEffect.execute(cast,program).accepted());
-            }
+            var forward = player.getPosition().direction().normalize();
+            var cast = new SkillEffects.Cast(player,world,AT.asVec(),AT.asVec().add(0,player.getEyeHeight(),0),
+                    forward,forward.cross(new Vec(0,1,0)).normalize(),params,stats,ignored -> {},ignored -> {},
+                    active::get,ignored -> Map.of(),new SkillTargeting(names::containsKey),Set.of(),resources,
+                    0,new MagicMigrationEffects(),"",active::get);
+            if (program == null) oldSmash(cast);
+            else assertTrue(CompiledSmashEffect.execute(cast,program).accepted());
             int immediateHits = hits.size();
             if (scenario.equals("cancel")) active.set(false);
             if (scenario.equals("fixed")) primary.teleport(AT.add(5.9,0,4)).get(5,TimeUnit.SECONDS);

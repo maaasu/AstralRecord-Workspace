@@ -12,6 +12,16 @@
     },
     {
       "kind": "skill",
+      "id": "adventurer_quick_shot",
+      "source": "src/skills/adventurer-quick-shot.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "adventurer_smash",
+      "source": "src/skills/adventurer-smash.ts"
+    },
+    {
+      "kind": "skill",
       "id": "hunter_build_up",
       "source": "src/skills/hunter-build-up.ts"
     },
@@ -72,6 +82,11 @@
     },
     {
       "kind": "skill",
+      "id": "swordsman_challenging_roar",
+      "source": "src/skills/swordsman-challenging-roar.ts"
+    },
+    {
+      "kind": "skill",
       "id": "swordsman_flame_rush",
       "source": "src/skills/swordsman-flame-rush.ts"
     },
@@ -114,11 +129,6 @@
       "kind": "skill",
       "id": "wizard_self_heal",
       "source": "src/skills/wizard-self-heal.ts"
-    },
-    {
-      "kind": "skill",
-      "id": "swordsman_challenging_roar",
-      "source": "src/skills/swordsman-challenging-roar.ts"
     },
     {
       "kind": "skill",
