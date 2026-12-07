@@ -27,18 +27,40 @@ import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 
-/** 通常版ヒールアローの着弾1点だけを、既存の版別パックで描画する。 */
+/** ヒールアロー通常・αの着弾1点だけを、既存の版別パックで描画する。 */
 final class HealArrowImpactSprite {
     private static final Key FONT = Key.key("astralrecord:skill_effect");
     private static final long BEDROCK_TAG = 0x41535452534b4c31L;
-    private static final int VERIFIED_SLOT = 33;
-    private static final int STYLE = VERIFIED_SLOT * 4 + 2;
     private static final int FRAMES = 6;
     private static final int MAX_ACTIVE = 64;
     private static final int MAX_VIEWERS = 32;
     private static final int RANGE_SQUARED = 32 * 32;
     private static final double WIDTH = 1.125;
-    private static final boolean VERIFIED_STYLE_PRESENT = verifiedStylePresent();
+    private static final List<String> PACK_SLOTS = readPackSlots();
+
+    enum Variant {
+        NORMAL("hunter_heal_arrow", 33),
+        ALPHA("archer_heal_arrow_alpha", 10);
+
+        private final String id;
+        private final int slot;
+
+        Variant(String id, int slot) {
+            this.id = id;
+            this.slot = slot;
+        }
+
+        static Variant fromImplementationId(String id) {
+            for (Variant variant : values()) if (variant.id.equals(id)) return variant;
+            return null;
+        }
+
+        int style() { return slot * 4 + 2; }
+
+        boolean verified() {
+            return PACK_SLOTS.indexOf(id) == slot && PACK_SLOTS.lastIndexOf(id) == slot;
+        }
+    }
 
     private final Predicate<Player> javaReady;
     private final Predicate<Player> bedrockReady;
@@ -51,9 +73,13 @@ final class HealArrowImpactSprite {
     }
 
     /** 専用描画の送信に成功した相手だけ返す。それ以外には呼び出し側が既存粒子を送る。 */
-    synchronized Set<Player> show(Player source, Vec point) {
+    Set<Player> show(Player source, Vec point) {
+        return show(source, point, Variant.NORMAL);
+    }
+
+    synchronized Set<Player> show(Player source, Vec point, Variant variant) {
         Instance world = source.getInstance();
-        if (!VERIFIED_STYLE_PRESENT || world == null || active.size() >= MAX_ACTIVE) return Set.of();
+        if (variant == null || !variant.verified() || world == null || active.size() >= MAX_ACTIVE) return Set.of();
         var position = new Pos(point.x(), point.y(), point.z());
         var candidates = new ArrayList<Player>();
         if (eligible(source, world, position)) candidates.add(source);
@@ -71,11 +97,11 @@ final class HealArrowImpactSprite {
             meta.setBrightness(15, 15);
             meta.setUseDefaultBackground(false);
             meta.setBackgroundColor(0);
-            meta.setText(frame(0));
+            meta.setText(frame(variant, 0));
         });
         var java = spawn(entity, position, UUID.randomUUID());
         long payload = (ThreadLocalRandom.current().nextLong() & ~0x3ffffL)
-                | (Math.round(WIDTH * 16) << 10) | STYLE;
+                | (Math.round(WIDTH * 16) << 10) | variant.style();
         var bedrock = spawn(entity, position, new UUID(BEDROCK_TAG, payload));
         var shown = new ArrayList<Player>();
         for (Player viewer : candidates) {
@@ -91,7 +117,7 @@ final class HealArrowImpactSprite {
             }
         }
         if (shown.isEmpty()) return Set.of();
-        active.add(new Shown(entity, world, position, shown, tick));
+        active.add(new Shown(entity, world, position, shown, tick, variant));
         return Set.copyOf(shown);
     }
 
@@ -105,7 +131,7 @@ final class HealArrowImpactSprite {
                 shown.viewers().forEach(viewer -> destroy(viewer, id));
                 return true;
             }
-            entity.editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(frame(age)));
+            entity.editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(frame(shown.variant(), age)));
             var metadata = entity.getMetadataPacket();
             shown.viewers().removeIf(viewer -> {
                 if (eligible(viewer, shown.world(), shown.position())) {
@@ -144,24 +170,22 @@ final class HealArrowImpactSprite {
         catch (RuntimeException failed) { /* 接続終了時の描画撤去に任せる。 */ }
     }
 
-    private static Component frame(int tick) {
-        int codepoint = 0xe400 + STYLE * FRAMES + tick;
+    private static Component frame(Variant variant, int tick) {
+        int codepoint = 0xe400 + variant.style() * FRAMES + tick;
         return Component.translatable("astralrecord.skill_effect.glyph", " ",
                 Component.text(Character.toString(codepoint)).font(FONT));
     }
 
-    private static boolean verifiedStylePresent() {
+    private static List<String> readPackSlots() {
         try (var resource = HealArrowImpactSprite.class.getResourceAsStream("skill-effect-slots.txt")) {
-            if (resource == null) return false;
+            if (resource == null) return List.of();
             try (var rows = new BufferedReader(new InputStreamReader(resource, StandardCharsets.UTF_8))) {
-                var slots = rows.lines().map(String::strip).filter(row -> !row.isEmpty() && !row.startsWith("#")).toList();
-                return slots.indexOf("hunter_heal_arrow") == VERIFIED_SLOT
-                        && slots.lastIndexOf("hunter_heal_arrow") == VERIFIED_SLOT;
+                return rows.lines().map(String::strip).filter(row -> !row.isEmpty() && !row.startsWith("#")).toList();
             }
         } catch (IOException | RuntimeException invalid) {
-            return false;
+            return List.of();
         }
     }
 
-    private record Shown(Entity entity, Instance world, Pos position, List<Player> viewers, long started) {}
+    private record Shown(Entity entity, Instance world, Pos position, List<Player> viewers, long started, Variant variant) {}
 }

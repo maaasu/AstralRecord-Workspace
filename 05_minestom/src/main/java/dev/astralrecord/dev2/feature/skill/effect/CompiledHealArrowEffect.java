@@ -24,23 +24,23 @@ final class CompiledHealArrowEffect {
         if (plan.receivedBuffTicks() > 0)
             RangedState.of(cast).healReceived = RangedState.until(cast, plan.receivedBuffTicks(), true);
         var flight = plan.flight();
-        boolean specialImpact = HealArrowProgram.NORMAL_ID.equals(program.implementationId());
+        String impactStyle = program.implementationId();
         var shot = new Ballistic(cast.forward().mul(flight.speed()), flight.gravity(), flight.ticks(), flight.range(),
                 flight.padding(), Integer.MAX_VALUE, Particle.HAPPY_VILLAGER, Particle.HEART);
         RangedProjectiles.ballistic(cast, cast.eye(), shot, Double.POSITIVE_INFINITY, (target, impact) -> {
             cast.hit(target, RANGED, NONE, flight.damage());
-            healingArea(cast, impact, plan.area(), plan.landing(), specialImpact);
-        }, (impact, visible) -> healingArea(cast, visible, plan.area(), plan.landing(), specialImpact));
+            healingArea(cast, impact, plan.area(), plan.landing(), impactStyle);
+        }, (impact, visible) -> healingArea(cast, visible, plan.area(), plan.landing(), impactStyle));
         cast.sound(cast.eye(), "entity.arrow.shoot", plan.launch().volume(), plan.launch().pitch());
         return SkillEffects.Execution.ACCEPTED;
     }
 
     private static void healingArea(Cast cast, Vec center, HealArrowProgram.Area area,
-                                    HealArrowProgram.Sound landing, boolean specialImpact) {
+                                    HealArrowProgram.Sound landing, String impactStyle) {
         var healed = new HashSet<UUID>();
         double radius = area.radius();
         cast.sound(center, "block.beacon.power_select", landing.volume(), landing.pitch());
-        Set<Player> dedicated = specialImpact ? cast.resources().showHealArrowImpact(cast.player(), center) : Set.of();
+        Set<Player> dedicated = cast.resources().showHealArrowImpact(cast.player(), center, impactStyle);
         SkillVisuals.point(cast.instance(), center, Particle.HEART, dedicated);
         cast.repeat(area.duration(), tick -> {
             if (tick % area.ringInterval() == 0)

@@ -92,20 +92,21 @@ public class CompiledHealArrowParityTest {
     }
 
     @Test public void onlyMatchedViewerLosesTheStandardLandingHeart() throws Exception {
-        var program = loadProgram(false);
-        var standard = run(program, false, "target", false);
-        var replaced = run(program, false, "target", true);
-        assertEquals(0, standard.packCalls());
-        long oldLandings = standard.sounds().stream()
-                .filter(sound -> sound.id().equals("minecraft:block.beacon.power_select")).count();
-        assertTrue(oldLandings > 0);
-        assertEquals(oldLandings, replaced.packCalls());
-        assertEquals(standard.sourceHearts() - oldLandings, replaced.sourceHearts());
-        assertEquals(standard.allyHearts(), replaced.allyHearts());
-        assertEquals(standard.applied(), replaced.applied());
-        assertEquals(standard.sounds(), replaced.sounds());
-        assertEquals(run(loadProgram(true), true, "target", false),
-                run(loadProgram(true), true, "target", true));
+        for (boolean alpha : List.of(false, true)) {
+            var program = loadProgram(alpha);
+            var standard = run(program, alpha, "target", false);
+            var replaced = run(program, alpha, "target", true);
+            assertEquals(0, standard.packCalls());
+            long oldLandings = standard.sounds().stream()
+                    .filter(sound -> sound.id().equals("minecraft:block.beacon.power_select")).count();
+            assertTrue(oldLandings > 0);
+            assertEquals(oldLandings, replaced.packCalls());
+            assertEquals(standard.sourceHearts() - oldLandings, replaced.sourceHearts());
+            assertEquals(standard.allyHearts(), replaced.allyHearts());
+            assertEquals(standard.applied(), replaced.applied());
+            assertEquals(standard.sounds(), replaced.sounds());
+            assertEquals(standard.receivedTicks(), replaced.receivedTicks());
+        }
     }
 
     private static long hearts(List<Object> packets) {
@@ -151,8 +152,9 @@ public class CompiledHealArrowParityTest {
                     {"healAmount":7,"healPercent":10,"radius":3,"areaDurationTicks":12,"damageRatio":0.1}
                     """).getAsJsonObject();
             var resources = new SkillEffects.Resources() {
-                @Override public Set<Player> showHealArrowImpact(Player caster, Vec center) {
+                @Override public Set<Player> showHealArrowImpact(Player caster, Vec center, String implementationId) {
                     assertSame(source, caster);
+                    assertEquals(alpha ? HealArrowProgram.ALPHA_ID : HealArrowProgram.NORMAL_ID, implementationId);
                     if (!renderDedicated) return Set.of();
                     packCalls.incrementAndGet();
                     return Set.of(source);
