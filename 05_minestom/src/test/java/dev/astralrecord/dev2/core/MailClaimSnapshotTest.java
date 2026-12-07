@@ -110,6 +110,7 @@ public class MailClaimSnapshotTest {
         var masters = StorageTransportFixture.masterData();
         var definitions = masters.refresh();
         var guide = new GuideActions(api, sessions, masters, null, (p, id) -> {});
+        guide.refreshReminderDefinitions(); // 本番のマスターワーカーと同じく、同じ版の定義を先に公開する。
         int unlocked = session.inventory.view().unlockedBagSlots();
         UUID freed = null;
         for (int slot = 2; slot <= unlocked; slot++) freed = fixture.addItem(Kind.BAG, slot, ORE, 64);

@@ -45,8 +45,8 @@ final class GuideActions {
         this.api = api;
         this.sessions = sessions;
         this.worlds = worlds;
-        var service = new GuideService(api::guideRequest);
         reminderDefinitions = new GuideReminderDefinitions(masters, api::guideRequest);
+        var service = new GuideService(api::guideRequest, reminderDefinitions);
         menus = new GuideMenus(service, this::submit, menuAction, this::navigate,
                 api::message, id -> {
                     var item = masters.snapshot().item(id);
