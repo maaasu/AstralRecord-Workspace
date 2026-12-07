@@ -517,10 +517,11 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":2,"items":[
+                        {"generation":"fixture","total":3,"items":[
                          {"master":{"schemaVersion":1,"id":"paladin_defense_conversion","implementationId":"paladin_defense_conversion",
                          "requiredLevel":10,"passive":{"bindRequired":true}}},
-                         {"master":{"schemaVersion":1,"id":"wizard_self_heal","implementationId":"wizard_self_heal","requiredLevel":1}}
+                         {"master":{"schemaVersion":1,"id":"wizard_self_heal","implementationId":"wizard_self_heal","requiredLevel":1}},
+                         {"master":{"schemaVersion":1,"id":"swordsman_shield_activate","implementationId":"swordsman_shield_activate","passive":{"bindRequired":false}}}
                         ]}
                         """;
                 case "Item/details" -> """

@@ -118,7 +118,7 @@ public final class SkillSelfHealGenerationTest {
                     () -> pinnedDefense, new ActivePrograms<>(Set.of(implementationId), master -> {
                         calls.add(master);
                         return published.get();
-                    }));
+                    }), ignored -> null);
             skills.reload(player, session, session.character);
             sessions.finish(session, () -> {}).get(5, TimeUnit.SECONDS);
             MinecraftServer.getSchedulerManager().processTick();

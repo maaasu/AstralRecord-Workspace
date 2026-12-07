@@ -107,9 +107,12 @@ public final class DefensePilotHotUpdateTest {
                 }
                 if (path.startsWith("Skill/details?")) {
                     var skills = source().get(path).getAsJsonObject();
-                    skills.addProperty("total", 2);
+                    skills.addProperty("total", 3);
                     skills.getAsJsonArray("items").add(JsonParser.parseString("""
                             {"master":{"schemaVersion":1,"id":"wizard_self_heal","implementationId":"wizard_self_heal"}}
+                            """));
+                    skills.getAsJsonArray("items").add(JsonParser.parseString("""
+                            {"master":{"schemaVersion":1,"id":"swordsman_shield_activate","implementationId":"swordsman_shield_activate","passive":{"bindRequired":false}}}
                             """));
                     return skills;
                 }
@@ -120,6 +123,7 @@ public final class DefensePilotHotUpdateTest {
             assertEquals(ActivePrograms.Route.UNAVAILABLE, active.resolve(null, id).route());
             var original = masters.refresh();
             var first = active.resolve(original, id).requireProgram();
+            assertSame(original, deployment.shieldActivation(original).masters());
             assertSame(original, first.master());
             assertEquals("8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc", first.sourceDigest());
             assertNotEquals(first.generation(), first.sourceDigest());
@@ -129,6 +133,8 @@ public final class DefensePilotHotUpdateTest {
             var refreshed = masters.refresh();
             var second = active.resolve(refreshed, id).requireProgram();
             assertNotSame(first, second);
+            assertSame(refreshed, deployment.shieldActivation(refreshed).masters());
+            assertNotSame(deployment.shieldActivation(original), deployment.shieldActivation(refreshed));
             assertSame(refreshed, second.master());
             assertEquals(first.sourceDigest(), second.sourceDigest());
             assertSame(first, active.resolve(original, id).requireProgram());

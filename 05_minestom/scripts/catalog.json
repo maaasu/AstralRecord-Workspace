@@ -1,1 +1,19 @@
-{ "entries": [] }
+{
+  "entries": [
+    {
+      "kind": "skill",
+      "id": "paladin_defense_conversion",
+      "source": "src/skills/paladin-defense-conversion.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordsman_shield_activate",
+      "source": "src/skills/swordsman-shield-activate.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "wizard_self_heal",
+      "source": "src/skills/wizard-self-heal.ts"
+    }
+  ]
+}

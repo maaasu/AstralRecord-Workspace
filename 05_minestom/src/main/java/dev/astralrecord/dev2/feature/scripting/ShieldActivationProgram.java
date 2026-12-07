@@ -3,10 +3,12 @@ package dev.astralrecord.dev2.feature.scripting;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.io.StringReader;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /** 通常シールドの上限だけを計算する検証済みの不変プラン。 */
 public final class ShieldActivationProgram {
@@ -17,6 +19,14 @@ public final class ShieldActivationProgram {
     private static final ShieldActivationProgram VALIDATED = new ShieldActivationProgram();
 
     private ShieldActivationProgram() {}
+
+    /** マスターと同時に公開する不変値。ティックごとに作り直さない。 */
+    public record Published(MasterData.Snapshot masters, ShieldActivationProgram program) {
+        public Published {
+            Objects.requireNonNull(masters);
+            Objects.requireNonNull(program);
+        }
+    }
 
     static ShieldActivationProgram parse(String declaration) throws IOException {
         if (declaration.length() > 512) throw new IOException("Shield activation declaration is too large");

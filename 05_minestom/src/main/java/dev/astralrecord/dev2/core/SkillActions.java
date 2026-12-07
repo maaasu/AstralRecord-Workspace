@@ -14,6 +14,8 @@ import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms.Route;
 import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram.Owner;
+import dev.astralrecord.dev2.feature.scripting.ShieldActivationLoader;
+import dev.astralrecord.dev2.feature.scripting.ShieldActivationProgram;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
@@ -39,6 +41,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -47,6 +50,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -80,6 +84,8 @@ final class SkillActions {
     private static final String JUST_DODGE = "administrator_just_dodge";
     private static final String BLINK = "mage_blink";
     private static final String DEFENSE_CONVERSION = "paladin_defense_conversion";
+    private static final String SHIELD_ACTIVATION = ShieldActivationLoader.KEY.id();
+    private static final Double ZERO_SHIELD = 0d;
     private final AstralApi api;
     private final MasterData masters;
     private final PlayerSessions sessions;
@@ -87,6 +93,7 @@ final class SkillActions {
     private final AttackActions attacks;
     private final DefensePrograms defensePrograms;
     private final ActivePrograms<ActiveInvocation, Execution> activePrograms;
+    private final Function<MasterData.Snapshot, ShieldActivationProgram.Published> shieldPrograms;
     private final Predicate<LivingEntity> enemy;
     private final Resources resources = new Resources();
     private final Map<Player, Runtime> players = new ConcurrentHashMap<>();
@@ -157,9 +164,13 @@ final class SkillActions {
         }
     }
 
+    private enum ShieldGate { ENABLED, DISABLED, STALE_CHARACTER }
+
+    /** 指定のマスターに対応する公開プランだけを、I/O や待機なしで取得する。未公開なら null。 */
     SkillActions(AstralApi api, MasterData masters, PlayerSessions sessions, InventoryActions inventory,
                  boolean javaRingArt, boolean javaRingLabel, AttackActions attacks, Predicate<Entity> npc,
-                 DefensePrograms defensePrograms, ActivePrograms<ActiveInvocation, Execution> activePrograms) {
+                 DefensePrograms defensePrograms, ActivePrograms<ActiveInvocation, Execution> activePrograms,
+                 Function<MasterData.Snapshot, ShieldActivationProgram.Published> shieldPrograms) {
         this.api = api;
         this.masters = masters;
         this.sessions = sessions;
@@ -167,6 +178,7 @@ final class SkillActions {
         this.attacks = attacks;
         this.defensePrograms = java.util.Objects.requireNonNull(defensePrograms);
         this.activePrograms = java.util.Objects.requireNonNull(activePrograms);
+        this.shieldPrograms = Objects.requireNonNull(shieldPrograms);
         defenseGeneration().required(DEFENSE_CONVERSION);
         enemy = target -> target instanceof CombatMob && AttackActions.combatTarget(target, npc);
         effects = new SkillEffects(this::supportStats, enemy, resources);
@@ -766,14 +778,16 @@ final class SkillActions {
     void refillAfterLevelUp(Player player) {
         var state = current(player);
         if (state == null || state.connection.reloading || !AttackActions.canFight(player)) return;
+        long generation = state.connection.characterGeneration;
         var build = build(player, state);
         var stats = new HashMap<>(SkillEffects.modifiers(player, build.stats().values()));
         var recharge = passive(state, build, "administrator_shield_recharge");
         var rule = DefensiveMigrationEffects.shieldRecharge(recharge == null ? null : recharge.resolved());
         if (rule != null) stats.merge("MAX_SHIELD", rule.bonusShield(), Double::sum);
-        boolean shieldEnabled = passive(state, build, "swordsman_shield_activate") != null;
+        var shield = normalShield(player, state, build, generation, stats);
+        if (shield == ShieldGate.STALE_CHARACTER || state.connection.reloading || !AttackActions.canFight(player)) return;
         restoreHealth(player, Double.MAX_VALUE, player.getAttributeValue(Attribute.MAX_HEALTH));
-        refillLevelUpResources(state.casting, state.footwork, stats, shieldEnabled);
+        refillLevelUpResources(state.casting, state.footwork, stats, shield == ShieldGate.ENABLED);
     }
 
     static void refillLevelUpResources(SkillCasting casting, SkillFootwork footwork,
@@ -785,10 +799,35 @@ final class SkillActions {
     void refillAfterFieldDeath(Player player) {
         var state = current(player);
         if (state == null || state.connection.reloading || player.isDead()) return;
+        long generation = state.connection.characterGeneration;
         var build = build(player, state);
-        var stats = SkillEffects.modifiers(player, build.stats().values());
-        boolean shieldEnabled = passive(state, build, "swordsman_shield_activate") != null;
-        refillFieldDeathResources(state.casting, state.footwork, stats, shieldEnabled);
+        var stats = new HashMap<>(SkillEffects.modifiers(player, build.stats().values()));
+        var shield = normalShield(player, state, build, generation, stats);
+        if (shield == ShieldGate.STALE_CHARACTER || state.connection.reloading || player.isDead()) return;
+        refillFieldDeathResources(state.casting, state.footwork, stats, shield == ShieldGate.ENABLED);
+    }
+
+    private ShieldGate normalShield(Player player, Runtime state, Build build, long generation, Map<String, Double> stats) {
+        var learned = passive(state, build, SHIELD_ACTIVATION);
+        boolean enabled = learned != null;
+        if (enabled) {
+            // Bind eligibility/conditions stay in the host. An unavailable or mismatched managed plan never
+            // falls back to the old cap, but neither does it stop other resource or footwork processing.
+            if (!SHIELD_ACTIVATION.equals(learned.definition().implementationId())) {
+                enabled = false;
+            } else {
+                var published = shieldPrograms.apply(build.masters());
+                double resolved = stats.getOrDefault("MAX_SHIELD", ZERO_SHIELD);
+                enabled = published != null && published.masters() == build.masters() && Double.isFinite(resolved);
+                if (enabled) {
+                    double maximum = published.program().normalMaximum(true, resolved);
+                    if (maximum != resolved) stats.put("MAX_SHIELD", maximum == 0d ? ZERO_SHIELD : maximum);
+                }
+            }
+        }
+        if (state.connection.characterGeneration != generation || state.connection.character != build.character()
+                || !current(player, state, build.character())) return ShieldGate.STALE_CHARACTER;
+        return enabled ? ShieldGate.ENABLED : ShieldGate.DISABLED;
     }
 
     static void refillFieldDeathResources(SkillCasting casting, SkillFootwork footwork,
@@ -1014,16 +1053,19 @@ final class SkillActions {
                 interrupt(player);
                 return;
             }
+            long generation = state.connection.characterGeneration;
             Build build = build(player, state);
             var guard = passive(state, build, GUARD);
-            state.casting.guardLevel(guard == null ? 0 : guard.level());
             var meditation = player.isSneaking() ? passive(state, build, MEDITATION) : null;
             var stats = new HashMap<>(SkillEffects.modifiers(player, build.stats().values()));
             var recharge = passive(state, build, "administrator_shield_recharge");
             var rule = DefensiveMigrationEffects.shieldRecharge(recharge == null ? null : recharge.resolved());
             if (rule != null) stats.merge("MAX_SHIELD", rule.bonusShield(), Double::sum);
+            var shield = normalShield(player, state, build, generation, stats);
+            if (shield == ShieldGate.STALE_CHARACTER) return;
+            state.casting.guardLevel(guard == null ? 0 : guard.level());
             state.casting.shieldPolicy(rule == null ? 600 : (int) rule.delayTicks(), rule == null ? 0d : rule.percentPerSecond());
-            if (passive(state, build, "swordsman_shield_activate") == null) stats.put("MAX_SHIELD", 0d);
+            if (shield == ShieldGate.DISABLED) stats.put("MAX_SHIELD", ZERO_SHIELD);
             state.casting.tick(player, stats, meditation == null ? null : meditation.resolved());
             footwork(player, state, build, stats);
         });
