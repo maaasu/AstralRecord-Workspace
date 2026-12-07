@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -51,6 +52,7 @@ public final class CombatMobs implements AutoCloseable {
     private static final int OUT_OF_RANGE_MARGIN = 16;
 
     private List<Site> sites;
+    private Map<Instance, List<Site>> sitesByInstance;
     private final Predicate<Player> eligible;
     private final Function<Player, CombatDefense> playerDefense;
     private Function<Player, Map<String, Double>> fieldSpellStats;
@@ -133,7 +135,7 @@ public final class CombatMobs implements AutoCloseable {
 
     CombatMobs(List<MobMaster.Placement> placements, Predicate<Player> eligible,
                Function<Player, CombatDefense> playerDefense, Predicate<Instance> overworld) {
-        this.sites = placements.stream().map(Site::new).toList();
+        replaceSites(placements.stream().map(Site::new).toList());
         this.eligible = eligible;
         this.playerDefense = playerDefense;
         this.overworld = overworld;
@@ -262,7 +264,7 @@ public final class CombatMobs implements AutoCloseable {
         }
         previous.values().forEach(Site::clear);
         firstSite = 0;
-        sites = List.copyOf(updated);
+        replaceSites(updated);
         published = next;
         regions = MobRegions.build(next);
         placementRevision = update.revision();
@@ -420,11 +422,20 @@ public final class CombatMobs implements AutoCloseable {
         return new Spawned(mob, instance, position, registration);
     }
 
+    private void replaceSites(List<Site> updated) {
+        sites = List.copyOf(updated);
+        // 近傍上限は配置の Instance の同一性で判定する。Mob 本体の生死や位置は索引に含めない。
+        Map<Instance, List<Site>> index = new IdentityHashMap<>();
+        for (Site site : sites) {
+            index.computeIfAbsent(site.placement.instance(), ignored -> new ArrayList<>()).add(site);
+        }
+        sitesByInstance = index;
+    }
+
     private long nearby(Site site) {
         double radius = site.placement.spawner().radius();
         var instance = site.placement.instance();
-        var natural = sites.stream().filter(value -> value.placement.instance() == instance)
-                .flatMap(value -> value.mobs.stream());
+        var natural = sitesByInstance.getOrDefault(instance, List.of()).stream().flatMap(value -> value.mobs.stream());
         return Stream.concat(manual.stream().filter(spawn -> spawn.instance() == instance), natural)
                 .filter(Spawned::counted)
                 .filter(spawn -> spawn.position().distanceSquared(site.placement.origin()) <= radius * radius)
