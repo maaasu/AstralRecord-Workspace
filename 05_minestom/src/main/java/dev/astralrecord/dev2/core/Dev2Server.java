@@ -504,6 +504,7 @@ public final class Dev2Server {
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
         GameCommands.menus(inventories.menus, quests.menus, navigation, trash);
         CharacterCommands.register(sessions, api, channel.boosts, navigation);
+        LevelCommand.register(sessions, inventories, profiles, adminAccess, api);
         StatusBuffCommands.register(sessions, api.messages().withPackagedJapaneseFallback(), adminAccess);
         MinecraftServer.getCommandManager().register(party.command(), pets.feature.command());
         GameCommands.registerPlayerCommand("guide", guide::open);
