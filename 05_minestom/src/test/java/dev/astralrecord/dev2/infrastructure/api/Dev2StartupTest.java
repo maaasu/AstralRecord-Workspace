@@ -54,7 +54,7 @@ public final class Dev2StartupTest {
     private static final String DEFENSE_ID = "paladin_defense_conversion";
     private static final String PILOT_ARTIFACT = "astralrecord.test.pilotArtifact";
     private static final String PILOT_SHA256 = "astralrecord.test.pilotSha256";
-    private enum ScriptStart { BUNDLED, APPROVED, MISSING, UNAPPROVED }
+    private enum ScriptStart { BUNDLED, APPROVED, RECOVERED, MISSING, UNAPPROVED }
     @Rule public final TemporaryFolder temporary = TemporaryFolder.builder().assureDeletion().build();
 
     @Test(timeout = 90_000)
@@ -85,6 +85,11 @@ public final class Dev2StartupTest {
     @Test(timeout = 90_000)
     public void unapprovedScriptManifestDoesNotStartListenerOrRegisterSaveSession() throws Exception {
         startAndStop(false, false, false, ScriptStart.UNAPPROVED);
+    }
+
+    @Test(timeout = 90_000)
+    public void approvedCurrentTakesEffectAfterProcessRestartWithoutChangingJvmArguments() throws Exception {
+        startAndStop(false, false, false, ScriptStart.RECOVERED);
     }
 
     @Test public void fishingPreviewEndpointCheckRequiresBothServicesToBeNumericLoopback() throws Exception {
@@ -160,6 +165,10 @@ public final class Dev2StartupTest {
             } else if (scripting != ScriptStart.BUNDLED) {
                 Path artifacts = Files.createDirectory(root.resolve("trusted-scripts"));
                 String reviewedDigest = copyPilot(artifacts);
+                if (scripting == ScriptStart.RECOVERED) {
+                    // Simulate the separate approval persisted before replacing the live artifact.
+                    Files.writeString(artifacts.resolve("approved-current.sha256"), reviewedDigest + "\n");
+                }
                 command.add("-D" + ScriptDeploymentSettings.ROOT + "=" + artifacts);
                 command.add("-D" + ScriptDeploymentSettings.CURRENT + "="
                         + (scripting == ScriptStart.APPROVED ? reviewedDigest : "0".repeat(64)));
