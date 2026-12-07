@@ -6,6 +6,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.scripting.BundledAdventurerSkills;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.CombatDps;
@@ -66,8 +67,8 @@ public class SkillEffectsTest {
         var permitted = mob(5, 10, false);
         var selectedTargets = new SkillEffects(recipient -> null, target -> target != excluded);
 
-        assertTrue(selectedTargets.execute(player, "adventurer_quick_shot", new JsonObject(), STATS,
-                Set.of(), recovery::add, active::get));
+        assertTrue(selectedTargets.executeActive(player, BundledAdventurerSkills.quickShot(), new JsonObject(), STATS,
+                Set.of(), recovery::add, ignored -> {}, active::get, "", active::get, true, ignored -> null).accepted());
         tick(10);
         assertEquals(20, excluded.getHealth(), DELTA);
         assertEquals(20, invulnerable.getHealth(), DELTA);

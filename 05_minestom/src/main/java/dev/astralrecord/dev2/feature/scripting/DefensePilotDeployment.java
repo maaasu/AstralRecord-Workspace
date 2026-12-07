@@ -30,11 +30,11 @@ public final class DefensePilotDeployment implements AutoCloseable {
             "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
     private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
     private static final String GAMEPLAY_SEED_FINGERPRINT =
-            "484873ff2c939ae6962fc7903497c189592d38b060f11db1a951053ee82e101d";
+            "cafb58deee67449b30d6587cca08419e862b70356f0cffbb956161424ded5d0a";
     private final boolean gameplay;
     private static final Set<String> ACTIVE_MANAGED = Set.of(WizardSelfHealPilot.KEY.id(), MageHealAuraPilot.KEY.id(),
             WizardPrismaticDartPilot.KEY.id(), MageFireballPilot.KEY.id(), WizardManaSiphonPilot.KEY.id(),
-            MageFrostBallPilot.KEY.id(), PaladinHolySmashPilot.KEY.id(), WizardArcaneLancePilot.KEY.id(), HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id());
+            MageFrostBallPilot.KEY.id(), PaladinHolySmashPilot.KEY.id(), WizardArcaneLancePilot.KEY.id(), HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id());
     /** 命令受付の一回の読み取りで、発動効果と詠唱ポリシーを同じ世代に固定する。 */
     public record CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
             ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert,
@@ -225,6 +225,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
             validateSkill(master, HunterFadeShotPilot.KEY, false);
             validateSkill(master, WizardStormChainPilot.KEY, false);
             validateSkill(master, SwordsmanChallengingRoarPilot.KEY, false);
+            validateSkill(master, AdventurerQuickShotPilot.KEY, false);
+            validateSkill(master, AdventurerSmashPilot.KEY, false);
             validateSkill(master, ShieldActivationLoader.KEY, true);
             validateSkill(master, MageArcaneFlowPilot.KEY, true);
             validateSkill(master, PaladinGuardConvertPilot.KEY, true);
@@ -238,7 +240,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY, MageArcaneFlowPilot.KEY, MageHealAuraPilot.KEY, WizardPrismaticDartPilot.KEY, PaladinGuardConvertPilot.KEY,
                         MageFireballPilot.KEY, WizardManaSiphonPilot.KEY, HunterSpellStepPilot.KEY,
                         MageFrostBallPilot.KEY, PaladinHolySmashPilot.KEY, WizardArcaneLancePilot.KEY,
-                        HunterBuildUpPilot.KEY, WizardArcaneOverloadPilot.KEY, WizardManaVeilPilot.KEY, HunterCrashArrowPilot.KEY, AdventurerManaBurstPilot.KEY, SwordsmanFlameRushPilot.KEY, WizardRimeNovaPilot.KEY, HunterPiercingLinePilot.KEY, AdventurerLightningBoltPilot.KEY, HunterFadeShotPilot.KEY, WizardStormChainPilot.KEY, SwordsmanChallengingRoarPilot.KEY) : Set.of(KEY));
+                        HunterBuildUpPilot.KEY, WizardArcaneOverloadPilot.KEY, WizardManaVeilPilot.KEY, HunterCrashArrowPilot.KEY, AdventurerManaBurstPilot.KEY, SwordsmanFlameRushPilot.KEY, WizardRimeNovaPilot.KEY, HunterPiercingLinePilot.KEY, AdventurerLightningBoltPilot.KEY, HunterFadeShotPilot.KEY, WizardStormChainPilot.KEY, SwordsmanChallengingRoarPilot.KEY, AdventurerQuickShotPilot.KEY, AdventurerSmashPilot.KEY) : Set.of(KEY));
     }
 
     private static void validateSkill(MasterData.Snapshot master, ScriptRegistry.Key key, boolean passive) throws IOException {
@@ -340,6 +342,12 @@ public final class DefensePilotDeployment implements AutoCloseable {
         private final ScriptCapabilityCompiler.Capability<ChallengingRoarProgram> challengingRoar =
                 ScriptCapabilityCompiler.Capability.inert(SwordsmanChallengingRoarPilot.KEY, ChallengingRoarProgram.class,
                         new SwordsmanChallengingRoarPilot(engine, limits, allocated::add));
+        private final ScriptCapabilityCompiler.Capability<QuickShotProgram> quickShot =
+                ScriptCapabilityCompiler.Capability.inert(AdventurerQuickShotPilot.KEY, QuickShotProgram.class,
+                        new AdventurerQuickShotPilot(engine, limits, allocated::add));
+        private final ScriptCapabilityCompiler.Capability<SmashProgram> smash =
+                ScriptCapabilityCompiler.Capability.inert(AdventurerSmashPilot.KEY, SmashProgram.class,
+                        new AdventurerSmashPilot(engine, limits, allocated::add));
         private final boolean gameplay;
 
         Resources(boolean gameplay) { this.gameplay = gameplay; }
@@ -347,7 +355,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
         @Override public Loaded load(ScriptBundle bundle) throws Exception {
             var compiler = new ScriptCapabilityCompiler(gameplay
                     ? List.of(defense, healing, shield, arcane, healAura, prismaticDart, guardConvert, fireball, manaSiphon, spellStep,
-                            frostBall, holySmash, arcaneLance, hunterBuildUp, arcaneOverload, manaVeil, crashArrow, manaBurst, flameRush, rimeNova, piercingLine, lightningBolt, fadeShot, stormChain, challengingRoar)
+                            frostBall, holySmash, arcaneLance, hunterBuildUp, arcaneOverload, manaVeil, crashArrow, manaBurst, flameRush, rimeNova, piercingLine, lightningBolt, fadeShot, stormChain, challengingRoar, quickShot, smash)
                     : List.of(defense));
             // Bootstrap checks the pinned manifest before entering here; the watcher checks trusted approval.
             var version = compiler.prepare(bundle, bundle.fingerprint());
@@ -371,7 +379,9 @@ public final class DefensePilotDeployment implements AutoCloseable {
                             bind(version, lightningBolt, plan -> invocation -> invocation.executeLightningBolt(plan)),
                             bind(version, fadeShot, plan -> invocation -> invocation.executeFadeShot(plan)),
                             bind(version, stormChain, plan -> invocation -> invocation.executeStormChain(plan)),
-                            bind(version, challengingRoar, plan -> invocation -> invocation.executeChallengingRoar(plan))) : List.of(),
+                            bind(version, challengingRoar, plan -> invocation -> invocation.executeChallengingRoar(plan)),
+                            bind(version, quickShot, plan -> invocation -> invocation.executeQuickShot(plan)),
+                            bind(version, smash, plan -> invocation -> invocation.executeSmash(plan))) : List.of(),
                     gameplay ? version.required(shield) : null,
                     gameplay ? version.required(arcane) : null,
                     gameplay ? version.required(guardConvert) : null,

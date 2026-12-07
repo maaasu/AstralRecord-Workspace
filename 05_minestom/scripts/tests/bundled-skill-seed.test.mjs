@@ -9,12 +9,16 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "484873ff2c939ae6962fc7903497c189592d38b060f11db1a951053ee82e101d";
+const approvedManifest = "cafb58deee67449b30d6587cca08419e862b70356f0cffbb956161424ded5d0a";
 const palette = [
     ["adventurer_lightning_bolt", "src/skills/adventurer-lightning-bolt.ts",
         "793437edafc24085935087782b1b16dee70e853202b26b939e68e4f279f0f55e"],
     ["adventurer_mana_burst", "src/skills/adventurer-mana-burst.ts",
         "d74b7c9a9290ed3a29aeca2e58931c75c620fde732da8dca4a6d66025157eaa5"],
+    ["adventurer_quick_shot", "src/skills/adventurer-quick-shot.ts",
+        "cfd14ce7f240b064ecfdc53bce0eab83bb1ad64b64528e895c5cca0c4f4e0fe9"],
+    ["adventurer_smash", "src/skills/adventurer-smash.ts",
+        "0211eff313b0d8def771e331d54839c475b1521407247adee0db602d7771ecba"],
     ["hunter_build_up", "src/skills/hunter-build-up.ts",
         "9467fc4de22e7f6d6de892a6beadd02723333becaced9e1af494d336716dff04"],
     ["hunter_crash_arrow", "src/skills/hunter-crash-arrow.ts",
@@ -64,7 +68,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all twenty-one bundled skills reproduce the exact approved manifest and JavaScript",
+test("all twenty-seven bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));
