@@ -158,7 +158,9 @@ public final class Dev2StartupTest {
 
             var java = Path.of(System.getProperty("java.home"), "bin", "java");
             var command = new java.util.ArrayList<>(List.of(java.toString(), "-Dstdout.encoding=UTF-8",
-                    "-Dstderr.encoding=UTF-8", "-Dastralrecord.fishing.loopbackPreview=" + fishingPreview,
+                    "-Dstderr.encoding=UTF-8",
+                    "-Dpolyglot.engine.userResourceCache=" + Files.createDirectory(root.resolve("graal-resource-cache")),
+                    "-Dastralrecord.fishing.loopbackPreview=" + fishingPreview,
                     "-Dastralrecord.pet.basicCombatPreview=" + fishingPreview));
             if (scripting == ScriptStart.MISSING) {
                 command.add("-D" + ScriptDeploymentSettings.ROOT + "=" + root.resolve("incomplete-scripts"));
@@ -314,7 +316,7 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "822d159528b9cbe6ddc630b23e99e8acdac03cf85fb741fb4bddedd0183cbdc1";
+        String seed = "407a79295e16fbed8f26e5f76047b0afecf66c682040792c0364cb060ebe185b";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
@@ -366,7 +368,8 @@ public final class Dev2StartupTest {
                 "bcf81f673e9614494a6114ad7cc12c36dd6c182b5b057fd42b008b6ca5290b4f",
                 "4176fecbf7d41dcf86fc83d8ed4f0f46f35623257bb367ab04bbf1bccaf89641",
                 "509966998ab25450941f27483e1ff768020f80f58caf3be1c8f01d04e32a20b0",
-                "1c38383aa9fd5634c302f32d5e5bc4a0a8ced35389db705d5211e8bd02a27dd3")) {
+                "1c38383aa9fd5634c302f32d5e5bc4a0a8ced35389db705d5211e8bd02a27dd3",
+                "a1308d14f3a04d07de3d4e39e8b369772ec54105e459d5906410371f77165b4f", "6ae81c28767112e4309e79eabb09652bab9c5b13d0dd0db9379df8ef2e8fe0d0")) {
             try (var asset = Dev2StartupTest.class.getResourceAsStream(resources + "bundles/" + hash + ".js")) {
                 byte[] bytes = java.util.Objects.requireNonNull(asset).readAllBytes();
                 assertEquals(hash, sha256(bytes));
@@ -384,16 +387,6 @@ public final class Dev2StartupTest {
         // Match whole known notice blocks only. Never hide arbitrary warnings or exceptions.
         var text = errors.replaceAll("(?m)^\\[\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\.\\d{3} JST\\] ", "")
                 .replace("\r\n", "\n");
-        text = text.replace("""
-                [engine] WARNING: The Truffle API JAR is missing the 'truffleattach' resource, likely due to issues when Truffle was repackaged into a fat JAR.
-                As a result, the optimized Truffle runtime is unavailable, and Truffle cannot provide native access to languages and tools.
-                To customize the behavior of this warning, use the 'polyglotimpl.AttachLibraryFailureAction' system property.
-                Allowed values are:
-                  - ignore:    Do not print this warning.
-                  - warn:      Print this warning (default value).
-                  - diagnose:  Print this warning along with the exception cause.
-                  - throw:     Throw an exception instead of printing this warning.
-                """, "");
         text = text.replace("""
                 [To redirect Truffle log output to a file use one of the following options:
                 * '--log.file=<path>' if the option is passed using a guest language launcher.
@@ -561,7 +554,7 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":46,"items":[
+                        {"generation":"fixture","total":48,"items":[
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_blast_arrow","implementationId":"adventurer_blast_arrow"}},
                         {"master":{"schemaVersion":1,"id":"hunter_arrow_rain","implementationId":"hunter_arrow_rain"}},
@@ -581,6 +574,8 @@ public final class Dev2StartupTest {
                         {"master":{"schemaVersion":1,"id":"swordsman_shield_drain","implementationId":"swordsman_shield_drain"}},
                         {"master":{"schemaVersion":1,"id":"swordmaster_gale_reaper","implementationId":"swordmaster_gale_reaper"}},
                         {"master":{"schemaVersion":1,"id":"swordmaster_heartseeker","implementationId":"swordmaster_heartseeker"}},
+                        {"master":{"schemaVersion":1,"id":"swordmaster_crescent_duet","implementationId":"swordmaster_crescent_duet"}},
+                        {"master":{"schemaVersion":1,"id":"swordmaster_mirage_retreat","implementationId":"swordmaster_mirage_retreat"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_quick_shot","implementationId":"adventurer_quick_shot"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_smash","implementationId":"adventurer_smash"}},
                         {"master":{"schemaVersion":1,"id":"swordsman_challenging_roar","implementationId":"swordsman_challenging_roar"}},
