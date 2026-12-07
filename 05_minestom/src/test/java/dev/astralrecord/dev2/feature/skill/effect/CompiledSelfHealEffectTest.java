@@ -25,6 +25,8 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -120,12 +122,24 @@ public final class CompiledSelfHealEffectTest {
         }
     }
 
+    @Test(timeout = 35_000) public void castAlreadyQueuedUsesInitialCompiledPlanAndRecordsAcceptedFlow() throws Exception {
+        var original = compiled();
+        var updated = compile(fixture(DECLARATION.replace("capPercent:100", "capPercent:10")
+                .replace("fallbackPercent:25", "fallbackPercent:10")));
+        assertEquals(17.2, run(original, Scenario.RECOVER, updated).hp(), 1e-4);
+        assertEquals(13.6, run(updated, Scenario.RECOVER, null).hp(), 1e-4);
+    }
+
     private enum Scenario { RECOVER, FULL, BLOCKED, CANCELLED, NO_MANA }
     private record SoundCue(String key, float volume, float pitch) {}
     private record Observation(float hp, double mana, long cooldown, List<Object> events,
                                List<String> calls, List<SkillCasting.Result> results) {}
 
     private static Observation run(SelfHealProgram program, Scenario scenario) throws Exception {
+        return run(program, scenario, null);
+    }
+
+    private static Observation run(SelfHealProgram program, Scenario scenario, SelfHealProgram replacement) throws Exception {
         MinecraftServer.init();
         var manager = MinecraftServer.getInstanceManager();
         var world = manager.createInstanceContainer();
@@ -170,10 +184,23 @@ public final class CompiledSelfHealEffectTest {
                     new Vec(0, 0, 1), new Vec(1, 0, 0), resolved.params(), stats,
                     ignored -> {}, ignored -> {}, alive::get, ignored -> null, new SkillTargeting(ignored -> false),
                     Set.of(), resources, 1d, magic, "", alive::get);
+            var effects = new SkillEffects(ignored -> null, ignored -> false, resources);
+            var published = new AtomicReference<>(program);
+            var captured = published.get();
+            var flow = new SkillDefinition.Resolved(new JsonObject(), Map.of(), Set.of(), 0, 0, Map.of());
             events.clear();
+            if (program != null) {
+                assertTrue(effects.supports(definition.implementationId()));
+                assertFalse("Unpinned public dispatch must not run legacy Java or settle the cast",
+                        effects.execute(player, definition.implementationId(), resolved.params(), stats, resolved.sigils(),
+                                ignored -> {}, alive::get));
+                assertTrue(events.isEmpty());
+            }
             var accepted = casting.start(player, definition, resolved, stats, alive::get,
-                    () -> program == null ? SkillEffects.Execution.of(MagicSkillEffects.selfHeal(cast))
-                            : CompiledSelfHealEffect.execute(cast, program), results::add);
+                    () -> captured == null ? SkillEffects.Execution.of(legacySelfHeal(cast))
+                            : effects.executeSelfHeal(player, captured, resolved.params(), stats, resolved.sigils(),
+                                    alive::get, alive::get, false, id -> id.equals("mage_arcane_flow") ? flow : null), results::add);
+            if (replacement != null) published.set(replacement);
             assertEquals(scenario == Scenario.NO_MANA ? SkillCasting.Result.NO_MANA : SkillCasting.Result.ACCEPTED, accepted);
             for (int tick = 0; tick < 3; tick++) {
                 assertTrue(events.isEmpty());
@@ -187,12 +214,30 @@ public final class CompiledSelfHealEffectTest {
                         .filter(packet -> packet.particle().equals(Particle.HEART)).count());
                 assertTrue(events.stream().filter(ParticlePacket.class::isInstance).count() > 29);
             }
+            if (program != null) {
+                var castWasAccepted = scenario != Scenario.CANCELLED && scenario != Scenario.NO_MANA;
+                assertEquals(castWasAccepted ? 5d : 0d,
+                        MagicArcaneFlow.castTimeReduction(player, "mage_fireball", true, flow), 0d);
+            }
             return new Observation(player.getHealth(), casting.currentMana(), casting.remaining(definition.cooldownId()),
                     List.copyOf(events), List.copyOf(healed), List.copyOf(results));
         } finally {
             player.remove();
             manager.unregisterInstance(world);
         }
+    }
+
+    // テスト内の凍結した比較基準。ゲーム内の発動経路からは到達できない。
+    private static boolean legacySelfHeal(SkillEffects.Cast cast) {
+        double rate = Math.min(100, cast.positive("healPercent", 25)) / 100;
+        SkillVisuals.ring(cast.instance(), cast.feet(), 0.8, 28, Particle.END_ROD);
+        SkillVisuals.point(cast.instance(), cast.feet().add(0, 1, 0), Particle.HEART);
+        if (MagicSkillEffects.heal(cast, cast.player(), cast.player().getAttributeValue(Attribute.MAX_HEALTH) * rate,
+                cast.stats())) {
+            SkillVisuals.line(cast.instance(), cast.feet(), cast.feet().add(0, 1.8, 0), 0.35, Particle.END_ROD);
+            cast.sound(cast.feet(), "block.beacon.activate", 0.40f, 1.45f);
+        }
+        return true;
     }
 
     private static Player join(InstanceContainer world, Pos origin, List<Object> events) throws Exception {
@@ -221,7 +266,10 @@ public final class CompiledSelfHealEffectTest {
 
     private static SelfHealProgram compiled() throws Exception {
         String built = System.getProperty("astralrecord.selfHealArtifact");
-        var bundle = built == null ? fixture(DECLARATION) : ScriptBundle.read(Path.of(built));
+        return compile(built == null ? fixture(DECLARATION) : ScriptBundle.read(Path.of(built)));
+    }
+
+    private static SelfHealProgram compile(ScriptBundle bundle) throws Exception {
         try (var engine = Engine.create(); var stage = Executors.newSingleThreadExecutor()) {
             return stage.submit(() -> loader(engine).load(bundle)).get(15, TimeUnit.SECONDS);
         }

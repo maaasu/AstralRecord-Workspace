@@ -11,6 +11,7 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.item.PotionRecovery;
 import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
+import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram.Owner;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
@@ -82,6 +83,7 @@ final class SkillActions {
     private final SkillEffects effects;
     private final AttackActions attacks;
     private final DefensePrograms defensePrograms;
+    private final SelfHealPrograms selfHealPrograms;
     private final Predicate<LivingEntity> enemy;
     private final Resources resources = new Resources();
     private final Map<Player, Runtime> players = new ConcurrentHashMap<>();
@@ -98,6 +100,12 @@ final class SkillActions {
 
     @FunctionalInterface
     interface SkillSignal { void record(Player player, String type, String id); }
+
+    @FunctionalInterface
+    interface SelfHealPrograms {
+        /** 指定マスターと同じ公開世代の検証済みプログラムのみ。準備中は null。I/O を行わない。 */
+        SelfHealProgram forMaster(MasterData.Snapshot masters);
+    }
 
     private static final class Runtime {
         final Session connection;
@@ -154,13 +162,14 @@ final class SkillActions {
 
     SkillActions(AstralApi api, MasterData masters, PlayerSessions sessions, InventoryActions inventory,
                  boolean javaRingArt, boolean javaRingLabel, AttackActions attacks, Predicate<Entity> npc,
-                 DefensePrograms defensePrograms) {
+                 DefensePrograms defensePrograms, SelfHealPrograms selfHealPrograms) {
         this.api = api;
         this.masters = masters;
         this.sessions = sessions;
         this.javaRingArt = javaRingArt;
         this.attacks = attacks;
         this.defensePrograms = java.util.Objects.requireNonNull(defensePrograms);
+        this.selfHealPrograms = java.util.Objects.requireNonNull(selfHealPrograms);
         defenseGeneration().required(DEFENSE_CONVERSION);
         enemy = target -> target instanceof CombatMob && AttackActions.combatTarget(target, npc);
         effects = new SkillEffects(this::supportStats, enemy, resources);
@@ -876,6 +885,7 @@ final class SkillActions {
         if (state.connection.inventory.skillPending()) return deny(player, state, "request_pending");
         var loadout = state.loadout;
         if (loadout == null || !loadout.selectedPreset().unlocked()) return false;
+        long characterGeneration = state.connection.characterGeneration;
         Build build = state.build(state.connection.character, weaponSlot, masters.snapshot());
         ItemStack weapon = weapon(player, build);
         if (weapon.isAir() || !holding.getAsBoolean()) return false;
@@ -904,16 +914,30 @@ final class SkillActions {
         double currentReduction = Math.clamp(stats.getOrDefault("CAST_TIME_REDUCTION", 0d), 0d, 50d);
         if (additional > 0) stats.put("CAST_TIME_REDUCTION", currentReduction + additional * (1d - currentReduction / 100d));
         if (SkillConditions.has(player, SkillConditions.Type.FROZEN)) return deny(player, state, "skill_cast_failed");
+        boolean scripted = SkillEffects.SCRIPTED_SELF_HEAL.equals(definition.implementationId());
+        var pinnedMaster = scripted ? build.masters() : null;
+        var selfHeal = scripted ? selfHealPrograms.forMaster(pinnedMaster) : null;
+        if (scripted && selfHeal == null) return deny(player, state, "skill_unavailable_effect");
+        BooleanSupplier sameCastOwner = () -> !scripted || state.connection.characterGeneration == characterGeneration;
         long heldGeneration = state.weaponActivity.get();
         BooleanSupplier weaponStillHeld = () -> holding.getAsBoolean() && state.weaponActivity.get() == heldGeneration
-                && weapon.equals(weapon(player, state.build(state.connection.character, weaponSlot, masters.snapshot())));
+                && weapon.equals(weapon(player, state.build(state.connection.character, weaponSlot,
+                        scripted ? pinnedMaster : masters.snapshot())));
         var result = state.casting.start(player, definition, resolved, stats, () -> active.getAsBoolean()
-                        && player.getOpenInventory() == null && !state.connection.reloading && weaponStillHeld.getAsBoolean()
-                        && !SkillConditions.has(player, SkillConditions.Type.FROZEN)
-                        && stillPermitted(player, state, binding, weaponSlot, weapon),
-                () -> effects.executeResult(player, definition.implementationId(), resolved.params(), stats,
-                        resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana, active,
-                        build.stats().weaponTag(), weaponStillHeld, definition.tagged("ranged")),
+                        && sameCastOwner.getAsBoolean() && player.getOpenInventory() == null && !state.connection.reloading
+                        && weaponStillHeld.getAsBoolean() && !SkillConditions.has(player, SkillConditions.Type.FROZEN)
+                        && stillPermitted(player, state, binding, weaponSlot, weapon, pinnedMaster),
+                () -> scripted
+                        ? effects.executeSelfHeal(player, selfHeal, resolved.params(), stats, resolved.sigils(),
+                                () -> active.getAsBoolean() && sameCastOwner.getAsBoolean(), weaponStillHeld,
+                                definition.tagged("ranged"), id -> {
+                                    var latest = state.build(state.connection.character, weaponSlot, pinnedMaster);
+                                    var bound = passive(state, latest, id);
+                                    return bound == null ? null : bound.resolved();
+                                })
+                        : effects.executeResult(player, definition.implementationId(), resolved.params(), stats,
+                                resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana, active,
+                                build.stats().weaponTag(), weaponStillHeld, definition.tagged("ranged")),
                 finished -> {
                     report(player, state, finished);
                     if (finished == SkillCasting.Result.ACCEPTED) signal.record(player, "SKILL_CAST", definition.id());
@@ -928,10 +952,12 @@ final class SkillActions {
                 resolved.castTicks(), (long) Math.ceil(resolved.cooldownTicks() * scale), resolved.costs());
     }
 
-    private boolean stillPermitted(Player player, Runtime state, String binding, int weaponSlot, ItemStack weapon) {
+    private boolean stillPermitted(Player player, Runtime state, String binding, int weaponSlot, ItemStack weapon,
+                                   MasterData.Snapshot pinnedMaster) {
         var loadout = state.loadout;
         var skill = loadout == null ? null : loadout.learned(binding);
-        var build = state.build(state.connection.character, weaponSlot, masters.snapshot());
+        var build = state.build(state.connection.character, weaponSlot,
+                pinnedMaster == null ? masters.snapshot() : pinnedMaster);
         var definition = definition(build.masters(), skill == null ? null : skill.id());
         return definition != null && weapon.equals(weapon(player, build)) && denial(state, build, definition) == null;
     }

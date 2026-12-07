@@ -166,7 +166,7 @@ public class SkillEffectsTest {
         assertEquals(0.6, dps.averageDps(player.getUuid(), account), DELTA);
     }
 
-    @Test public void healingUsesResolvedPercentAndOnlySupportEligiblePlayers() throws Exception {
+    @Test public void healingAuraAffectsOnlySupportEligiblePlayers() throws Exception {
         player.setHealth(10);
         var eligible = playerAt(new Pos(7, 64, 5));
         eligible.setHealth(10);
@@ -174,13 +174,9 @@ public class SkillEffectsTest {
         nonParticipant.setHealth(10);
         var healing = new SkillEffects(target -> target == eligible ? Map.of("HEALING_INCREASE", 20d) : null);
         var support = Map.of("SUPPORT_POWER", 50d, "HEALING_INCREASE", 20d);
-        var params = new JsonObject();
-        params.addProperty("healPercent", 20);
-        assertTrue(healing.execute(player, "wizard_self_heal", params, support, Set.of(), recovery::add, active::get));
-        assertEquals(17.2, player.getHealth(), DELTA);
         assertTrue(healing.execute(player, "mage_heal_aura", new JsonObject(), support,
                 Set.of(), recovery::add, active::get));
-        assertEquals(20, player.getHealth(), DELTA);
+        assertEquals(19, player.getHealth(), DELTA);
         assertEquals(19, eligible.getHealth(), DELTA);
         assertEquals(10, nonParticipant.getHealth(), DELTA);
     }

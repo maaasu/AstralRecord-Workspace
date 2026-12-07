@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
+import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,8 @@ public final class SkillEffects {
     /** RPG状態異常の移動制限と回復阻害を個別の効果から参照する。 */
     public static final Tag<Boolean> MOVEMENT_BLOCKED = Tag.Transient("astralrecord.skill.movement_blocked");
     public static final Tag<Boolean> HEALING_BLOCKED = Tag.Transient("astralrecord.skill.healing_blocked");
+
+    public static final String SCRIPTED_SELF_HEAL = "wizard_self_heal";
 
     private static final String ASTRAL_EDGE = "adventurer_astral_edge";
     private static final String BLAST_ARROW = "adventurer_blast_arrow";
@@ -122,7 +125,7 @@ public final class SkillEffects {
     }
 
     public boolean supports(String implementationId) {
-        return implementationId != null && (IMPLEMENTATIONS.contains(implementationId)
+        return implementationId != null && (SCRIPTED_SELF_HEAL.equals(implementationId) || IMPLEMENTATIONS.contains(implementationId)
                 || ClassSkillEffects.supports(implementationId) || MeleeMigrationEffects.supports(implementationId)
                 || RangedMigrationEffects.supports(implementationId) || MagicMigrationEffects.supports(implementationId)
                 || DefensiveMigrationEffects.supports(implementationId) || SwordsmanMigrationEffects.supports(implementationId));
@@ -163,7 +166,8 @@ public final class SkillEffects {
                                    Set<String> sigils, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
                                    BooleanSupplier active, String weaponTag, BooleanSupplier weaponStillHeld,
                                    boolean rangedAttack) {
-        if (!supports(implementationId) || player.getInstance() == null) return Execution.FAILED;
+        if (SCRIPTED_SELF_HEAL.equals(implementationId) || !supports(implementationId) || player.getInstance() == null)
+            return Execution.FAILED;
         Objects.requireNonNull(sigils);
         var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana,
                 active, weaponTag, weaponStillHeld);
@@ -186,9 +190,25 @@ public final class SkillEffects {
                         ? MeleeMigrationEffects.execute(implementationId, cast) : ClassSkillEffects.execute(implementationId, cast);
             }
         }
+        return recordAccepted(implementationId, cast, rangedAttack, result);
+    }
+
+    /** キュー投入時に取得したプログラムだけを使う。マスターやスクリプトの公開状態は参照しない。 */
+    public Execution executeSelfHeal(Player player, SelfHealProgram program, JsonObject params,
+                                     Map<String, Double> stats, Set<String> sigils, BooleanSupplier active,
+                                     BooleanSupplier weaponStillHeld, boolean rangedAttack,
+                                     Function<String, Resolved> passiveLookup) {
+        Objects.requireNonNull(program);
+        Objects.requireNonNull(passiveLookup);
+        if (player.getInstance() == null) return Execution.FAILED;
+        var cast = snapshot(player, params, stats, sigils, ignored -> {}, null, active, "", weaponStillHeld, passiveLookup);
+        return recordAccepted(SCRIPTED_SELF_HEAL, cast, rangedAttack, CompiledSelfHealEffect.execute(cast, program));
+    }
+
+    private static Execution recordAccepted(String implementationId, Cast cast, boolean rangedAttack, Execution result) {
         if (result.accepted()) {
             RangedMigrationEffects.recordAccepted(implementationId, cast, rangedAttack);
-            MagicArcaneFlow.record(player, implementationId, cast.passive("mage_arcane_flow"));
+            MagicArcaneFlow.record(cast.player(), implementationId, cast.passive("mage_arcane_flow"));
         }
         return result;
     }
@@ -249,6 +269,13 @@ public final class SkillEffects {
     private Cast snapshot(Player player, JsonObject params, Map<String, Double> stats, Set<String> sigils,
                           DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
                           String weaponTag, BooleanSupplier weaponStillHeld) {
+        return snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana, active, weaponTag,
+                weaponStillHeld, id -> resources.passive(player, id));
+    }
+
+    private Cast snapshot(Player player, JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                          DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
+                          String weaponTag, BooleanSupplier weaponStillHeld, Function<String, Resolved> passiveLookup) {
         Vec feet = player.getPosition().asVec();
         Vec eye = feet.add(0, player.getEyeHeight(), 0);
         Vec forward = player.getPosition().direction().normalize();
@@ -258,7 +285,7 @@ public final class SkillEffects {
                 && (!(target instanceof CombatMob mob) || mob.canBeAttackedBy(player)));
         return new Cast(player, player.getInstance(), feet, eye, forward, right,
                 params, Map.copyOf(stats), recoverEnergyRatio, recoverMana, active, supportTargetStats,
-                targeting, Set.copyOf(sigils), resources, resources.manaRatio(player), magic, weaponTag, weaponStillHeld);
+                targeting, Set.copyOf(sigils), resources, resources.manaRatio(player), magic, weaponTag, weaponStillHeld, passiveLookup);
     }
 
     private static void astralEdge(Cast cast) {
@@ -501,14 +528,24 @@ public final class SkillEffects {
                 JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
                 BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
                 Set<String> sigils, Resources resources, double manaRatio, MagicMigrationEffects magic,
-                String weaponTag, BooleanSupplier retainedWeapon) {
+                String weaponTag, BooleanSupplier retainedWeapon, Function<String, Resolved> passiveLookup) {
+        Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
+             JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
+             BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
+             Set<String> sigils, Resources resources, double manaRatio, MagicMigrationEffects magic,
+             String weaponTag, BooleanSupplier retainedWeapon) {
+            this(player, instance, feet, eye, forward, right, params, stats, recoverEnergyRatio, recoverMana,
+                    active, supportTargetStats, targeting, sigils, resources, manaRatio, magic, weaponTag, retainedWeapon,
+                    id -> resources.passive(player, id));
+        }
+
         boolean present() {
             return player.isOnline() && !player.isDead() && player.getInstance() == instance && active.getAsBoolean();
         }
 
         boolean weaponStillHeld() { return present() && retainedWeapon.getAsBoolean(); }
 
-        Resolved passive(String skillId) { return present() ? resources.passive(player, skillId) : null; }
+        Resolved passive(String skillId) { return present() ? passiveLookup.apply(skillId) : null; }
 
         boolean hit(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
             return strike(target, attack, element, ratio).damaged();
