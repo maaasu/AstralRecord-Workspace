@@ -5,7 +5,6 @@ import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
-import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.scripting.ShieldDrainProgram;
 import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
@@ -176,14 +175,11 @@ public final class CompiledShieldDrainParityTest {
             params.addProperty("shieldAbsorbRatio",.25);
         }
         try {
-            var crest = new Resolved(JsonParser.parseString("""
-                    {"hitThreshold":1,"targetRange":10,"hitIntervalTicks":10,"damageRatio":0.35}
-                    """).getAsJsonObject(), Map.of(), Set.of(), 0, 0, Map.of());
+
             var resources = new SkillEffects.Resources() {
-                @Override public Resolved passive(Player owner,String id) {
-                    return mode.equals("crest") && id.equals("melee_dual_crest") ? crest : null;
-                }
+
                 @Override public boolean consume(Player owner,Map<Resource,Double> costs) {
+                    assertEquals(Map.of(Resource.ENERGY, 2d), costs);
                     crestPayments.incrementAndGet();
                     return true;
                 }
@@ -208,7 +204,9 @@ public final class CompiledShieldDrainParityTest {
             var cast = new SkillEffects.Cast(player,world,AT.asVec(),AT.asVec().add(0,1.62,0),
                     new Vec(0,0,1),new Vec(1,0,0),params,stats,ignored -> {},ignored -> {},
                     active::get,ignored -> Map.of(),new SkillTargeting(target -> target == near || target == far),
-                    Set.of(),resources,1,new MagicMigrationEffects(),"SWORD",() -> true);
+                    Set.of(),resources,1,new MagicMigrationEffects(),"SWORD",() -> true,
+                    id -> resources.passive(player, id), null, DualCrestParityFixture.events(player, mode.equals("crest")));
+            DualCrestParityFixture.prime(cast, near);
             packets.clear();
             boolean accepted = program == null ? cast.present() && oldShieldDrain(cast)
                     : CompiledShieldDrainEffect.execute(cast,program).accepted();
@@ -276,7 +274,7 @@ public final class CompiledShieldDrainParityTest {
         return CombatMob.challenge(data,1,at,player -> player == source,ignored -> CombatDefense.NONE,null,1,1,0,0);
     }
 
-    private static Player player(List<Object> packets) {
+    private static DualCrestParityFixture.TimedPlayer player(List<Object> packets) {
         var connection = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {
                 if (packet instanceof ParticlePacket particle) packets.add(particle);
@@ -287,7 +285,7 @@ public final class CompiledShieldDrainParityTest {
         };
         connection.setClientState(ConnectionState.PLAY);
         connection.setServerState(ConnectionState.PLAY);
-        var player = new Player(connection,new GameProfile(UUID.randomUUID(),"DrainTester"));
+        var player = new DualCrestParityFixture.TimedPlayer(connection,new GameProfile(UUID.randomUUID(),"DrainTester"));
         player.setRespawnPoint(AT);
         connection.setPlayer(player);
         return player;

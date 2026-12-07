@@ -21,7 +21,6 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
-import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
@@ -119,9 +118,7 @@ public class CompiledTrinityEdgeParityTest {
         var outside = target(world,AT.add(4,0,1));
         var names = Map.of(near,"near",side,"side",outside,"outside");
         var payments = new AtomicInteger();
-        var crest = new Resolved(JsonParser.parseString("""
-                {"hitThreshold":1,"targetRange":10,"hitIntervalTicks":10,"damageRatio":0.35}
-                """).getAsJsonObject(), Map.of(), Set.of(), 0, 0, Map.of());
+
         try {
             if (scenario.equals("wall")) world.setBlock(9,65,12,Block.STONE);
             var params = new JsonObject();
@@ -145,10 +142,9 @@ public class CompiledTrinityEdgeParityTest {
                     if (scenario.equals("resolved")) return Map.of("FIRE_RESISTANCE", 60d, "ICE_RESISTANCE", 20d);
                     return Map.of();
                 }
-                @Override public Resolved passive(Player owner, String id) {
-                    return scenario.equals("crest") && id.equals("melee_dual_crest") ? crest : null;
-                }
+
                 @Override public boolean consume(Player owner, Map<Resource, Double> costs) {
+                    assertEquals(Map.of(Resource.ENERGY, 2d), costs);
                     payments.incrementAndGet();
                     return true;
                 }
@@ -160,7 +156,9 @@ public class CompiledTrinityEdgeParityTest {
             var cast = new SkillEffects.Cast(player,world,AT.asVec(),AT.asVec().add(0,player.getEyeHeight(),0),
                     forward,forward.cross(new Vec(0,1,0)).normalize(),params,stats,ignored -> {},ignored -> {},
                     active,ignored -> Map.of(),targeting,Set.of(),resources,
-                    0,new MagicMigrationEffects(),"SWORD",() -> !scenario.equals("unheld"));
+                    0,new MagicMigrationEffects(),"SWORD",() -> !scenario.equals("unheld"),
+                    id -> resources.passive(player, id), null, DualCrestParityFixture.events(player, scenario.equals("crest")));
+            DualCrestParityFixture.prime(cast, near);
             int stateCount = switch (scenario) {
                 case "one","immune" -> 1;
                 case "two" -> 2;
@@ -225,7 +223,7 @@ public class CompiledTrinityEdgeParityTest {
         return mob;
     }
 
-    private static Player player(InstanceContainer world,List<Object> cues) throws Exception {
+    private static DualCrestParityFixture.TimedPlayer player(InstanceContainer world,List<Object> cues) throws Exception {
         var connection = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {
                 if (packet instanceof ParticlePacket particle) cues.add(particle);
@@ -236,7 +234,7 @@ public class CompiledTrinityEdgeParityTest {
         };
         connection.setClientState(ConnectionState.PLAY);
         connection.setServerState(ConnectionState.PLAY);
-        var player = new Player(connection,new GameProfile(UUID.randomUUID(),"TrinityTester"));
+        var player = new DualCrestParityFixture.TimedPlayer(connection,new GameProfile(UUID.randomUUID(),"TrinityTester"));
         connection.setPlayer(player);
         player.setInstance(world,AT).get(5,TimeUnit.SECONDS);
         return player;

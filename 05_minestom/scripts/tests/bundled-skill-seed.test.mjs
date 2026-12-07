@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "41a0a6ebe15df72d64b49cc882696cf4e81b22f93cdf0e054e84e9923fcc75d7";
+const approvedManifest = "01937a511038c0a8b5849d778aa110a2514d2410c521ad870b2d74f0337e8734";
 const palette = [
     ["administrator_shield_recharge", "src/skills/administrator-shield-recharge.ts",
         "d0a6724b6e5041c1cdf20c658a1a4c6e844679ca7a044d4609b45f09e582becb"],
@@ -53,6 +53,8 @@ const palette = [
         "fb97a1721f5991b227c0c8753bcbdb46b0b0ede6e388d9a395a361b52f55d765"],
     ["mage_heal_aura", "src/skills/mage-heal-aura.ts",
         "42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06"],
+    ["melee_dual_crest", "src/skills/melee-dual-crest.ts",
+        "bf20edfbd4a6876f6f6c087e06f95aa5d3707fd2f72ce944f6723ed7a060b03f"],
     ["paladin_defense_conversion", "src/skills/paladin-defense-conversion.ts",
         "52f7db823ea3010c575684ff38b577c4fb955425fc16b7dae667645c03d45138"],
     ["paladin_divine_chaser", "src/skills/paladin-divine-chaser.ts",
@@ -146,7 +148,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all sixty-six bundled skills reproduce the exact approved manifest and JavaScript",
+test("all sixty-seven bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

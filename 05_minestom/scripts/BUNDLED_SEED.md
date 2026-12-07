@@ -4,9 +4,9 @@
 
 ## 検証
 
-05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで[catalog.json](catalog.json)の66件を再生成し、同梱マニフェスト、JSの実バイト、承認済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
+05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで[catalog.json](catalog.json)の67件を再生成し、同梱マニフェスト、JSの実バイト、承認済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
 
-- current.json: 41a0a6ebe15df72d64b49cc882696cf4e81b22f93cdf0e054e84e9923fcc75d7
+- current.json: 01937a511038c0a8b5849d778aa110a2514d2410c521ad870b2d74f0337e8734
 - ライトニングボルトモジュール: 793437edafc24085935087782b1b16dee70e853202b26b939e68e4f279f0f55e
 - フェードショットモジュール: 5c4e56550fc2a1f56c6824a9b27767ad86bfc50d015fa7f6006098f384814b50
 - クラッシュアローモジュール: f23a364a3aaeb992947a0482e1073befce34d36a875187d4576fd3a58b6eea19
@@ -33,7 +33,7 @@
 
 ## 外部版を使うサーバーの移行
 
-通常のゲーム用JARでは同梱66件すべてが必須です。外部成果物を使う環境では、[catalog.json](catalog.json) の全成果物と承認済みSHA-256を新JARより前に用意してください。旧65件版以前は必須項目が不足しています。稼働中は不適合候補を公開せず現行のRESTとスクリプトの組を保ち、起動時は同じREST候補に適合する承認済み current または last-known-good が必要です。同梱版や旧Javaへの暗黙のフォールバックはありません。
+通常のゲーム用JARでは同梱67件すべてが必須です。外部成果物を使う環境では、[catalog.json](catalog.json) の全成果物と承認済みSHA-256を新JARより前に用意してください。旧66件版以前は必須項目が不足しています。稼働中は不適合候補を公開せず現行のRESTとスクリプトの組を保ち、起動時は同じREST候補に適合する承認済み current または last-known-good が必要です。同梱版や旧Javaへの暗黙のフォールバックはありません。
 
 `administrator_shield_recharge` はバインド必須で、解決済みRESTから最大シールド増分、待ち秒数、毎秒回復率を取得します。候補のマスター値が不正な場合は公開しません。
 
@@ -96,3 +96,5 @@
 - シールドリチャージモジュール: d0a6724b6e5041c1cdf20c658a1a4c6e844679ca7a044d4609b45f09e582becb
 
 - カースウィービングモジュール: 550b1e62cc1bfe7ec24423acb1b750258666b7c478c485c75013a66fb45d40a0
+
+- melee_dual_crest: bf20edfbd4a6876f6f6c087e06f95aa5d3707fd2f72ce944f6723ed7a060b03f

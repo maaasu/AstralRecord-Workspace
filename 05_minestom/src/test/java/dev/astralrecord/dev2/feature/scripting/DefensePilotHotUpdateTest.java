@@ -133,6 +133,7 @@ public final class DefensePilotHotUpdateTest {
             assertTrue(firstCapture.airShift().matches(original, first.generation()));
             assertTrue(firstCapture.bastionStrike().matches(original, first.generation()));
             assertTrue(firstCapture.wraithStep().matches(original, first.generation()));
+            assertTrue(firstCapture.dualCrest().matches(original, first.generation()));
             assertTrue(firstCapture.shieldRecharge().matches(original, first.generation()));
             assertEquals(new ShieldRechargeProgram.Plan(30, 160, 2), firstCapture.shieldRecharge().program()
                     .resolve(original.skill(ShieldRechargeProgram.ID).getAsJsonObject("params")));
@@ -253,7 +254,7 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.REVENGE_KEY.id(), RipostePilot.NORMAL_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id(), SwordmasterCrescentDuetPilot.KEY.id(), SwordmasterMirageRetreatPilot.KEY.id(), SwordmasterBladeTempestPilot.KEY.id(), SwordmasterStarCleavePilot.KEY.id(), SwordmasterVortexEdgePilot.KEY.id(), MageFrostBlizzardPilot.KEY.id(), PaladinShieldImpactPilot.KEY.id(), SharpshooterRicochetArrowPilot.KEY.id(), AdventurerMeditationPilot.KEY.id(), PaladinDivineChaserPilot.KEY.id(), PhantomArcherSpectralAttunementPilot.KEY.id(), WizardPrismConditionPilot.KEY.id(), ConditionStrikePilot.BURN_METEOR.id(), ConditionStrikePilot.LIGHTNING.id(), ArcherAirShiftPilot.KEY.id(), BastionStrikePilot.KEY.id(), PhantomArcherWraithStepPilot.KEY.id(), WizardSpectralOrreryPilot.KEY.id(), AdministratorShieldRechargePilot.KEY.id(), PhantomArcherCurseWeavingPilot.KEY.id())
+            if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.REVENGE_KEY.id(), RipostePilot.NORMAL_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id(), SwordmasterCrescentDuetPilot.KEY.id(), SwordmasterMirageRetreatPilot.KEY.id(), SwordmasterBladeTempestPilot.KEY.id(), SwordmasterStarCleavePilot.KEY.id(), SwordmasterVortexEdgePilot.KEY.id(), MageFrostBlizzardPilot.KEY.id(), PaladinShieldImpactPilot.KEY.id(), SharpshooterRicochetArrowPilot.KEY.id(), AdventurerMeditationPilot.KEY.id(), PaladinDivineChaserPilot.KEY.id(), PhantomArcherSpectralAttunementPilot.KEY.id(), WizardPrismConditionPilot.KEY.id(), ConditionStrikePilot.BURN_METEOR.id(), ConditionStrikePilot.LIGHTNING.id(), ArcherAirShiftPilot.KEY.id(), BastionStrikePilot.KEY.id(), PhantomArcherWraithStepPilot.KEY.id(), WizardSpectralOrreryPilot.KEY.id(), AdministratorShieldRechargePilot.KEY.id(), PhantomArcherCurseWeavingPilot.KEY.id(), MeleeDualCrestPilot.KEY.id())
                     .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
@@ -842,6 +843,9 @@ public final class DefensePilotHotUpdateTest {
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"wizard_spectral_orrery","implementationId":"wizard_spectral_orrery","passive":{"bindRequired":true},"maxLevel":5,"resourceType":"MANA","resourceCost":12,"cooldownTicks":160}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"melee_dual_crest","implementationId":"melee_dual_crest","maxLevel":5,"passive":{"bindRequired":true},"resourceType":"ENERGY","resourceCost":2,"cooldownTicks":80,"params":{"hitThreshold":3,"hitIntervalTicks":10,"crestDurationTicks":120,"targetRange":7,"damageRatio":0.35},"levels":[{"level":2,"paramDeltas":{"damageRatio":0.05}},{"level":3,"paramDeltas":{"damageRatio":0.05}},{"level":4,"paramDeltas":{"damageRatio":0.05}},{"level":5,"paramDeltas":{"damageRatio":0.05}}]}}
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"phantom_archer_curse_weaving","implementationId":"phantom_archer_curse_weaving","passive":{"bindRequired":true},"maxLevel":1,"params":{"markBonusRatio":0.25}}}

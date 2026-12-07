@@ -16,10 +16,8 @@ final class MeleeMigrationEffects {
     private static final String SEIJAKU = "swordmaster_seijaku_issen";
     private static final Tag<Reserve> RIPOSTE = Tag.Transient("astralrecord.skill.riposte");
     private static final Tag<Counter> COUNTER = Tag.Transient("astralrecord.skill.seijaku_counter");
-    private static final Tag<Crests> CRESTS = Tag.Transient("astralrecord.skill.melee_crests");
     private record Reserve(Instance world, int charges) {}
     private record Counter(SkillEffects.Cast cast, dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved skill, long until) {}
-    private record Crests(Instance world, int hits, long expiry, long next, long cooldown, boolean pending) {}
 
     private MeleeMigrationEffects() {}
 
@@ -65,46 +63,9 @@ final class MeleeMigrationEffects {
         return true;
     }
 
-    static void directMeleeHit(SkillEffects.Cast cast, LivingEntity target) {
-        var passive = cast.passive("melee_dual_crest");
-        if (passive == null || !cast.present() || !cast.targeting().canHit(cast.instance(), target)) return;
-        var params = passive.params();
-        var player = cast.player();
-        long now = player.getAliveTicks();
-        var existing = player.getTag(CRESTS);
-        if (existing != null && existing.world() != cast.instance()) existing = null;
-        if (existing != null && (existing.pending() || now < existing.cooldown() || now < existing.next())) return;
-        double range = value(params, "targetRange", 7);
-        if (player.getPosition().distanceSquared(target.getPosition()) > range * range) return;
-        int hits = existing == null || now >= existing.expiry() ? 1 : existing.hits() + 1;
-        long expires = now + (long) value(params, "crestDurationTicks", 120);
-        long next = now + (long) value(params, "hitIntervalTicks", 10);
-        boolean complete = hits >= (int) value(params, "hitThreshold", 3);
-        var state = new Crests(cast.instance(), hits, expires, next, 0, complete);
-        player.setTag(CRESTS, state);
-        if (!complete) {
-            SkillVisuals.ring(cast.instance(), player.getPosition().asVec().add(0, 0.35, 0), 0.65, 12, Particle.END_ROD);
-            return;
-        }
-        cast.later(1, () -> {
-            if (player.getTag(CRESTS) != state) return;
-            var active = cast.passive("melee_dual_crest");
-            if (active == null || !cast.targeting().canHit(cast.instance(), target)
-                    || player.getPosition().distanceSquared(target.getPosition()) > range * range || !cast.consume(active)) {
-                player.setTag(CRESTS, new Crests(cast.instance(), Math.max(0, hits - 1), expires, next, 0, false));
-                return;
-            }
-            player.setTag(CRESTS, new Crests(cast.instance(), 0, 0, next,
-                    player.getAliveTicks() + active.cooldownTicks(), false));
-            SkillVisuals.line(cast.instance(), cast.eye(), SkillTargeting.center(target), 0.3, Particle.END_ROD);
-            cast.hit(target, MELEE, NONE, value(params, "damageRatio", 0.35));
-        });
-    }
-
     static void clear(Player player) {
         player.removeTag(COUNTER);
         player.removeTag(RIPOSTE);
-        player.removeTag(CRESTS);
     }
 
     private static double value(com.google.gson.JsonObject params, String key, double fallback) {

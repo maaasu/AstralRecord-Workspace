@@ -73,11 +73,14 @@ public final class SkillCasting {
     private double shield;
     private double temporaryShield;
     private long temporaryShieldUntil;
-    private int shieldRechargeTicks = 600;
-    private int shieldBaseRechargeTicks = 600;
+    private static final int SHIELD_BREAK_DELAY_TICKS = 600;
+    private enum ShieldRecharge { NONE, BROKEN, RETAINED }
+    private ShieldRecharge shieldRecharge = ShieldRecharge.NONE;
+    private int shieldBreakDelayTicks = SHIELD_BREAK_DELAY_TICKS;
+    private int shieldRetainedDelayTicks = SHIELD_BREAK_DELAY_TICKS;
+    private int shieldBaseRetainedDelayTicks = SHIELD_BREAK_DELAY_TICKS;
     private double shieldRechargePercent;
     private long shieldRechargeAt;
-    private long shieldLastRecharge;
     private double maxGuard;
     private GuardConvertProgram guardProgram;
     private int guardBoundLevel;
@@ -184,16 +187,32 @@ public final class SkillCasting {
         current.put(ENERGY, Math.min(energy, current.getOrDefault(ENERGY, energy)));
         maxMana = mana;
         maxEnergy = energy;
+        double previousMaxShield = maxShield;
         maxShield = Math.max(0d, stats.getOrDefault("MAX_SHIELD", 0d));
-        shieldRechargeTicks = (int) duration(shieldBaseRechargeTicks, stats.getOrDefault("SHIELD_RECHARGE_REDUCTION", 0d));
+        double reduction = stats.getOrDefault("SHIELD_RECHARGE_REDUCTION", 0d);
+        shieldBreakDelayTicks = (int) duration(SHIELD_BREAK_DELAY_TICKS, reduction);
+        shieldRetainedDelayTicks = (int) duration(shieldBaseRetainedDelayTicks, reduction);
         shield = Math.min(maxShield, shield);
         if (tick >= temporaryShieldUntil) temporaryShield = 0d;
-        if (tick >= shieldRechargeAt && !SkillConditions.healingBlocked(player)) {
-            if (shieldRechargePercent <= 0) shield = maxShield;
-            else if (tick - shieldLastRecharge >= 20) {
-                shield = Math.min(maxShield, shield + maxShield * shieldRechargePercent / 100d);
-                shieldLastRecharge = tick;
+        if (maxShield <= 0d || shield >= maxShield) {
+            shieldRecharge = ShieldRecharge.NONE;
+        } else if (maxShield > previousMaxShield && shieldRecharge != ShieldRecharge.BROKEN) {
+            if (shield <= 0d) {
+                shieldRecharge = ShieldRecharge.BROKEN;
+                shieldRechargeAt = tick + (tick == 1 ? 0 : shieldBreakDelayTicks);
+            } else {
+                startRetainedShieldRecharge();
             }
+        }
+        if (shieldRecharge != ShieldRecharge.NONE && tick >= shieldRechargeAt
+                && !SkillConditions.healingBlocked(player)) {
+            if (shieldRecharge == ShieldRecharge.BROKEN) {
+                shield = maxShield;
+            } else {
+                shield = Math.min(maxShield, shield + maxShield * shieldRechargePercent / 100d);
+                shieldRechargeAt = tick + 20;
+            }
+            if (shield >= maxShield) shieldRecharge = ShieldRecharge.NONE;
         }
         decayGuard();
 
@@ -275,8 +294,10 @@ public final class SkillCasting {
     }
 
     public synchronized void shieldPolicy(int delayTicks, double percent) {
-        shieldBaseRechargeTicks = Math.max(1, delayTicks);
+        shieldBaseRetainedDelayTicks = Math.max(1, delayTicks);
         shieldRechargePercent = Math.max(0d, percent);
+        if (shieldRechargePercent <= 0d && shieldRecharge == ShieldRecharge.RETAINED)
+            shieldRecharge = ShieldRecharge.NONE;
     }
 
     public synchronized double recover(Resource resource, double amount) {
@@ -302,8 +323,7 @@ public final class SkillCasting {
         current.put(MANA, maxMana);
         current.put(ENERGY, maxEnergy);
         shield = maxShield;
-        shieldRechargeAt = tick;
-        shieldLastRecharge = tick;
+        shieldRecharge = ShieldRecharge.NONE;
         return true;
     }
 
@@ -317,8 +337,7 @@ public final class SkillCasting {
         temporaryShield = 0d;
         temporaryShieldUntil = 0L;
         shield = maxShield;
-        shieldRechargeAt = tick;
-        shieldLastRecharge = tick;
+        shieldRecharge = ShieldRecharge.NONE;
     }
 
     /** レベル上昇は戦闘状態を解除せず、現在の上限まで回復する。 */
@@ -332,17 +351,14 @@ public final class SkillCasting {
         temporaryShield = 0d;
         temporaryShieldUntil = 0L;
         shield = maxShield;
-        shieldRechargeAt = tick;
-        shieldLastRecharge = tick;
+        shieldRecharge = ShieldRecharge.NONE;
     }
 
     public synchronized double currentShield() { return shield + temporaryShield; }
 
     public synchronized boolean consumeShield(double amount) {
         if (!Double.isFinite(amount) || amount < 0d || currentShield() + 1.0e-6 < amount) return false;
-        double used = Math.min(temporaryShield, amount);
-        temporaryShield -= used;
-        shield = Math.max(0d, shield - (amount - used));
+        removeShield(amount, false);
         return true;
     }
 
@@ -393,11 +409,35 @@ public final class SkillCasting {
     }
 
     public synchronized double shieldDamage(double incoming) {
-        if (incoming <= 0 || (maxShield <= 0 && temporaryShield <= 0)) return incoming;
+        if (incoming <= 0d || Double.isNaN(incoming)) return incoming;
         double absorbed = Math.min(currentShield(), incoming);
-        consumeShield(absorbed);
-        if (maxShield > 0) shieldRechargeAt = tick + shieldRechargeTicks;
+        removeShield(absorbed, true);
         return incoming - absorbed;
+    }
+
+    /** 一時シールドだけの変化や通常シールド破壊後の追撃では時計を動かさない。 */
+    private void removeShield(double amount, boolean incomingDamage) {
+        double used = Math.min(temporaryShield, amount);
+        temporaryShield -= used;
+        double before = shield;
+        shield = Math.max(0d, shield - (amount - used));
+        if (shield >= before) return;
+        if (shield > 0d) {
+            startRetainedShieldRecharge();
+        } else if (incomingDamage && shieldRecharge != ShieldRecharge.BROKEN) {
+            shieldRecharge = ShieldRecharge.BROKEN;
+            shieldRechargeAt = tick + shieldBreakDelayTicks;
+        } else if (shieldRecharge == ShieldRecharge.RETAINED) {
+            // スキルで全量を使い切っても、被弾による通常破壊として扱わない。
+            shieldRecharge = ShieldRecharge.NONE;
+        }
+    }
+
+    private void startRetainedShieldRecharge() {
+        if (shieldRechargePercent > 0d) {
+            shieldRecharge = ShieldRecharge.RETAINED;
+            shieldRechargeAt = tick + shieldRetainedDelayTicks;
+        }
     }
 
     public synchronized void recordGuardDamage(double raw, double healthDamage, double maxHealth,

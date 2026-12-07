@@ -34,6 +34,7 @@ import dev.astralrecord.dev2.feature.scripting.ThunderLineProgram;
 import dev.astralrecord.dev2.feature.scripting.DynamicSkillBindings;
 import dev.astralrecord.dev2.feature.scripting.DivineChaserProgram;
 import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
+import dev.astralrecord.dev2.feature.scripting.MeleeDualCrestProgram;
 import dev.astralrecord.dev2.feature.scripting.ConditionStrikeProgram;
 import dev.astralrecord.dev2.feature.scripting.PrismConditionProgram;
 import dev.astralrecord.dev2.feature.scripting.HolySmiteProgram;
@@ -653,7 +654,7 @@ public final class SkillEffects {
                           ConditionEvents conditionEvents, Function<String, Resolved> passiveLookup) {
         var cast = normalCast(player, eye, stats, weaponTag, active, held, conditionEvents, passiveLookup);
         if (!cast.present()) return;
-        if (melee) MeleeMigrationEffects.directMeleeHit(cast, target);
+        if (melee) CompiledMeleeDualCrestEffect.directHit(cast, target);
         magic.onDirectMobHit(cast, target, true, () -> resources.maximum("wizard_meteor"));
     }
 
@@ -674,12 +675,19 @@ public final class SkillEffects {
 
     public void clear(Player player) {
         MeleeMigrationEffects.clear(player);
+        clearDualCrestMarks(player);
         DefensiveMigrationEffects.clear(player);
         MagicArcaneFlow.clear(player);
         magic.clear(player);
         RangedMigrationEffects.landed(player);
         clearWraithStep(player);
     }
+
+    public boolean hasDualCrestMarks(Player player) { return CompiledMeleeDualCrestEffect.active(player); }
+
+    public void clearDualCrestMarks(Player player) { CompiledMeleeDualCrestEffect.clearMarks(player); }
+
+    public void forgetDualCrest(Player player) { CompiledMeleeDualCrestEffect.forget(player); }
 
     public boolean hasWraithStepReservation(Player player) {
         var state = RangedState.current(player);
@@ -800,7 +808,12 @@ public final class SkillEffects {
     public record ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
                                   SpectralOrreryProgram orrery, Object orreryPublication,
                                   BooleanSupplier orreryMasterCurrent, BooleanSupplier orreryPublicationCurrent, WraithStepEvents wraithStep,
-                                  CurseWeavingEvents curseWeaving) {
+                                  CurseWeavingEvents curseWeaving, DualCrestEvents dualCrest) {
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                               SpectralOrreryProgram orrery, Object publication, BooleanSupplier masterCurrent,
+                               BooleanSupplier publicationCurrent, WraithStepEvents wraithStep, CurseWeavingEvents curseWeaving) {
+            this(strikes, prism, orrery, publication, masterCurrent, publicationCurrent, wraithStep, curseWeaving, null);
+        }
         public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
                                SpectralOrreryProgram orrery, Object publication, BooleanSupplier masterCurrent,
                                BooleanSupplier publicationCurrent, WraithStepEvents wraithStep) {
@@ -832,6 +845,19 @@ public final class SkillEffects {
 
     public record CurseWeavingEvents(Supplier<CurseWeavingProgram.Plan> current) {
         public CurseWeavingEvents { Objects.requireNonNull(current); }
+    }
+
+    public record DualCrestEvents(Object owner, MeleeDualCrestProgram.Published rules,
+                                  Supplier<MeleeDualCrestProgram.Plan> plan, BooleanSupplier currentGeneration,
+                                  BooleanSupplier bound, java.util.function.DoubleSupplier energyReduction) {
+        public DualCrestEvents {
+            Objects.requireNonNull(owner);
+            Objects.requireNonNull(rules);
+            Objects.requireNonNull(plan);
+            Objects.requireNonNull(currentGeneration);
+            Objects.requireNonNull(bound);
+            Objects.requireNonNull(energyReduction);
+        }
     }
 
     public record WraithStepEvents(Supplier<WraithStepProgram.ArmPlan> armPlan, BooleanSupplier bound) {
@@ -904,7 +930,7 @@ public final class SkillEffects {
             if (hit.damaged() && attack == SkillDamage.Attack.MAGIC)
                 magic.onMagicHit(this, target, ratios, this::consume);
             if (hit.damaged()) {
-                if (attack == SkillDamage.Attack.MELEE) MeleeMigrationEffects.directMeleeHit(this, target);
+                if (attack == SkillDamage.Attack.MELEE) CompiledMeleeDualCrestEffect.directHit(this, target);
                 magic.onDirectMobHit(this, target, false, () -> resources.maximum("wizard_meteor"));
             }
             return hit;
