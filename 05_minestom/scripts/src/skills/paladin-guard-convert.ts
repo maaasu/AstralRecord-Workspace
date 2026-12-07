@@ -52,6 +52,6 @@ export function planGuardDecay(current: number, timing: Timing) {
     return { current: next, delta: next - current, lastDecayTick: tick, decayAmount: perInterval };
 }
 
-// 開発用宣言のみ。戦闘ホスト・本番カタログに接続しない。
+// 状態を持たない宣言。戦闘中に動くゲストフックとしては登録しない。
 const hooks = { compileGuardConvert: () => rules };
 export default defineSkill({ id: "paladin_guard_convert", ...hooks });

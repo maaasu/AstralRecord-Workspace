@@ -15,7 +15,7 @@ const damage = (raw, healthAfterShield, maximumHealth = 100) => Object.freeze({ 
 const timing = (tick, lastGainTick = 100, lastDecayTick = 100, decayAmount = 0) =>
     Object.freeze({ tick, lastGainTick, lastDecayTick, decayAmount });
 
-test("declaration is immutable and inert; no catalog, cast hook, or live state", () => {
+test("declaration is immutable and inert; no cast hook or live state", () => {
     assert.equal(skill.default.id, "paladin_guard_convert");
     assert.equal(skill.default.onCast, undefined);
     const first = skill.default.compileGuardConvert();
