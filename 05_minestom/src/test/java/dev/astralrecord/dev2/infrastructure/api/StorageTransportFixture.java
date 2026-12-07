@@ -465,10 +465,30 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         loginBonusRead = hook;
     }
 
+    private volatile Runnable webMarketRead;
+    private final UUID webMarketOrder = UUID.randomUUID(), webMarketListing = UUID.randomUUID();
+    private final java.util.concurrent.atomic.AtomicInteger webMarketPosts = new java.util.concurrent.atomic.AtomicInteger();
+
+    public void onWebMarketRead(Runnable hook) { webMarketRead = hook; }
+    public int webMarketPosts() { return webMarketPosts.get(); }
+
     @Override
     public AstralApi.Reply send(HttpRequest request) throws IOException, InterruptedException {
         assertEquals("fixture", request.headers().firstValue("X-Api-Key").orElseThrow());
         String path = request.uri().getPath();
+        var webRead = webMarketRead;
+        if (webRead != null && request.method().equals("GET") && path.equals("/api/market/web-purchases/pending/" + account)) {
+            webRead.run();
+            return new AstralApi.Reply(200, """
+                    [{"operationId":"%s","buyerAccountId":"%s","listingId":"%s","quantity":1}]
+                    """.formatted(webMarketOrder, account, webMarketListing));
+        }
+        if (webRead != null && request.method().equals("POST") && path.equals("/api/market/web-purchases/" + webMarketOrder + "/process")) {
+            webMarketPosts.incrementAndGet();
+            return new AstralApi.Reply(200, """
+                    {"transactionId":"%s","listingId":"%s","buyerAccountId":"%s"}
+                    """.formatted(webMarketOrder, webMarketListing, account));
+        }
         var bonusRead = loginBonusRead;
         if (bonusRead != null && request.method().equals("GET") && path.equals("/api/login-bonus/claims")) {
             bonusRead.run();

@@ -360,6 +360,32 @@ public final class EconomyIntegrationTest {
         assertTrue(click.isCancelled());
     }
 
+    @Test
+    public void delayedWebMarketReadNeverPostsInAReopenedGenerationOfTheSameCharacter() throws Exception {
+        var market = new MarketCommands(api, settlement, sessions);
+        var started = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        fixture.onWebMarketRead(() -> {
+            started.complete(null);
+            release.join();
+        });
+        try {
+            market.pollWebPurchases();
+            started.get(5, TimeUnit.SECONDS);
+            session.characterGeneration++;
+            release.complete(null);
+            for (int i = 0; i < 4; i++) finishTick();
+            assertEquals("古い照会は購入を確定しない", 0, fixture.webMarketPosts());
+
+            market.pollWebPurchases();
+            for (int i = 0; i < 4; i++) finishTick();
+            assertEquals("読み直し後の新しい照会では購入できる", 1, fixture.webMarketPosts());
+        } finally {
+            release.complete(null);
+            market.shutdown();
+        }
+    }
+
     private void finishTick() throws Exception {
         sessions.finish(session, () -> {}).get(5, TimeUnit.SECONDS);
         MinecraftServer.getSchedulerManager().processTick();

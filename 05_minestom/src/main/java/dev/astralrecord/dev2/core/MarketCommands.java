@@ -40,7 +40,7 @@ final class MarketCommands {
     private Task webPolling;
     private volatile boolean closing;
 
-    private record Context(Player player, PlayerSessions.Session session, UUID account, String language) {}
+    private record Context(Player player, PlayerSessions.Session session, UUID account, long generation, String language) {}
 
     private static final class Denied extends IOException {
         private final String key;
@@ -96,13 +96,14 @@ final class MarketCommands {
         var character = session == null ? null : session.character;
         if (character == null || !character.gameplay() || session.joining || session.transferring || session.reloading)
             return null;
-        return new Context(player, session, character.accountId(), session.language);
+        return new Context(player, session, character.accountId(), session.characterGeneration, session.language);
     }
 
     private boolean current(Context context) {
         var session = context.session();
         var character = session.character;
         return !closing && sessions.isCurrent(context.player(), session) && context.player().isOnline()
+                && session.characterGeneration == context.generation()
                 && !session.joining && !session.transferring && !session.reloading && character != null
                 && character.gameplay() && context.account().equals(character.accountId());
     }
@@ -447,7 +448,7 @@ final class MarketCommands {
         webInFlight.clear();
     }
 
-    private void pollWebPurchases() {
+    void pollWebPurchases() {
         if (closing) return;
         webInFlight.values().removeIf(context -> !current(context));
         sessions.forEach((player, session) -> {
@@ -458,22 +459,31 @@ final class MarketCommands {
             economy.query(player, () -> market.pending(context.account()), pending -> {
                 var purchase = pending.stream().filter(x -> context.account().equals(x.account()))
                         .findFirst().orElse(null);
-                if (purchase == null || !current(context)) {
-                    webInFlight.remove(player, context);
+                if (purchase == null || !ownsWebPoll(context)) {
+                    clearWebPoll(context);
                     return;
                 }
                 var latest = session.inventory.view();
                 if (latest == null || !context.account().equals(latest.accountId())) {
-                    webInFlight.remove(player, context);
+                    clearWebPoll(context);
                     return;
                 }
                 economy.external(player, latest, (before, operation) -> market.processWeb(purchase, before.playerId()),
                         ignored -> {
-                            webInFlight.remove(player, context);
-                            if (current(context)) send(context, "market_web_purchased");
-                        }, failure -> webInFlight.remove(player, context));
-            }, failure -> webInFlight.remove(player, context));
+                            boolean show = ownsWebPoll(context);
+                            clearWebPoll(context);
+                            if (show) send(context, "market_web_purchased");
+                        }, failure -> clearWebPoll(context));
+            }, failure -> clearWebPoll(context));
         });
+    }
+
+    private boolean ownsWebPoll(Context context) {
+        return current(context) && webInFlight.get(context.player()) == context;
+    }
+
+    private void clearWebPoll(Context context) {
+        webInFlight.computeIfPresent(context.player(), (player, active) -> active == context ? null : active);
     }
 
     private void unavailable(Player player) {
