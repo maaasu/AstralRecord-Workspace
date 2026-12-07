@@ -1,8 +1,10 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import java.util.Set;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.particle.Particle;
@@ -14,9 +16,14 @@ final class SkillVisuals {
     private SkillVisuals() {}
 
     static void point(Instance instance, Vec point, Particle particle) {
+        point(instance, point, particle, Set.of());
+    }
+
+    static void point(Instance instance, Vec point, Particle particle, Set<Player> alreadyShown) {
         var packet = new ParticlePacket(particle, point, Vec.ZERO, 0, 1);
         for (var viewer : instance.getPlayers()) {
-            if (viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) viewer.sendPacket(packet);
+            if (!alreadyShown.contains(viewer) && viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED)
+                viewer.sendPacket(packet);
         }
     }
 

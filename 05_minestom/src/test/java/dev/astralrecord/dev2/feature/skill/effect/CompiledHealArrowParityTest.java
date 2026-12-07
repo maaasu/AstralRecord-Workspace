@@ -91,11 +91,39 @@ public class CompiledHealArrowParityTest {
         }
     }
 
+    @Test public void onlyMatchedViewerLosesTheStandardLandingHeart() throws Exception {
+        var program = loadProgram(false);
+        var standard = run(program, false, "target", false);
+        var replaced = run(program, false, "target", true);
+        assertEquals(0, standard.packCalls());
+        long oldLandings = standard.sounds().stream()
+                .filter(sound -> sound.id().equals("minecraft:block.beacon.power_select")).count();
+        assertTrue(oldLandings > 0);
+        assertEquals(oldLandings, replaced.packCalls());
+        assertEquals(standard.sourceHearts() - oldLandings, replaced.sourceHearts());
+        assertEquals(standard.allyHearts(), replaced.allyHearts());
+        assertEquals(standard.applied(), replaced.applied());
+        assertEquals(standard.sounds(), replaced.sounds());
+        assertEquals(run(loadProgram(true), true, "target", false),
+                run(loadProgram(true), true, "target", true));
+    }
+
+    private static long hearts(List<Object> packets) {
+        return packets.stream().filter(value -> value instanceof ParticlePacket part
+                && part.particle().equals(Particle.HEART)).count();
+    }
+
     private record Sound(String id, float volume, float pitch) {}
     private record Observation(float recipientHealth, float mobHealth, long receivedTicks,
-                               double receivedBonus, List<Float> applied, List<Sound> sounds) {}
+                               double receivedBonus, List<Float> applied, List<Sound> sounds,
+                               long sourceHearts, long allyHearts, int packCalls) {}
 
     private static Observation run(HealArrowProgram program, boolean alpha, String scenario) throws Exception {
+        return run(program, alpha, scenario, false);
+    }
+
+    private static Observation run(HealArrowProgram program, boolean alpha, String scenario,
+                                   boolean renderDedicated) throws Exception {
         MinecraftServer.init();
         var manager = MinecraftServer.getInstanceManager();
         var world = manager.createInstanceContainer();
@@ -106,10 +134,12 @@ public class CompiledHealArrowParityTest {
         world.enableAutoChunkLoad(false);
         var packets = new ArrayList<Object>();
         var source = player(origin, packets);
-        var ally = player(allyPos, new ArrayList<>());
+        var allyPackets = new ArrayList<Object>();
+        var ally = player(allyPos, allyPackets);
         var target = mob(source, mobPos);
         var active = new AtomicBoolean(true);
         var applied = new ArrayList<Float>();
+        var packCalls = new java.util.concurrent.atomic.AtomicInteger();
         try {
             source.setInstance(world, origin).get(5, TimeUnit.SECONDS);
             ally.setInstance(world, allyPos).get(5, TimeUnit.SECONDS);
@@ -121,6 +151,13 @@ public class CompiledHealArrowParityTest {
                     {"healAmount":7,"healPercent":10,"radius":3,"areaDurationTicks":12,"damageRatio":0.1}
                     """).getAsJsonObject();
             var resources = new SkillEffects.Resources() {
+                @Override public Set<Player> showHealArrowImpact(Player caster, Vec center) {
+                    assertSame(source, caster);
+                    if (!renderDedicated) return Set.of();
+                    packCalls.incrementAndGet();
+                    return Set.of(source);
+                }
+
                 @Override public void healed(Player caster, Player target, float amount) {
                     assertSame(source, caster);
                     if (target == ally) applied.add(amount);
@@ -133,6 +170,7 @@ public class CompiledHealArrowParityTest {
                     new SkillTargeting(victim -> victim == target), Set.of(), resources,
                     1, new MagicMigrationEffects(), "BOW", () -> true);
             packets.clear();
+            allyPackets.clear();
             if (program == null) legacy(cast, alpha);
             else assertTrue(CompiledHealArrowEffect.execute(cast, program).accepted());
             var state = RangedState.current(source);
@@ -145,7 +183,8 @@ public class CompiledHealArrowParityTest {
             }
             return new Observation(ally.getHealth(), target.currentHealth(), ticks,
                     modified.getOrDefault("HEALING_INCREASE", 0d), List.copyOf(applied),
-                    packets.stream().filter(Sound.class::isInstance).map(Sound.class::cast).toList());
+                    packets.stream().filter(Sound.class::isInstance).map(Sound.class::cast).toList(),
+                    hearts(packets), hearts(allyPackets), packCalls.get());
         } finally {
             target.remove();
             ally.remove();
