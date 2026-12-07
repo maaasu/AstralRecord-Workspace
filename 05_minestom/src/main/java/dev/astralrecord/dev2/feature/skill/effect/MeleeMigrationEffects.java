@@ -1,26 +1,19 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
-import static dev.astralrecord.dev2.feature.skill.effect.SkillConditions.Type.BURNING;
 import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack.MELEE;
-import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.FIRE;
 import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.NONE;
 
+import dev.astralrecord.dev2.feature.scripting.RiposteProgram;
 import dev.astralrecord.dev2.feature.scripting.SereneMendProgram;
-import java.util.List;
-import java.util.Set;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
-import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.particle.Particle;
 import net.minestom.server.tag.Tag;
 
 final class MeleeMigrationEffects {
     private static final String SEIJAKU = "swordmaster_seijaku_issen";
-    private static final Set<String> ACTIVE = Set.of(
-            "swordmaster_overdrive",
-            "swordmaster_riposte", "swordmaster_revenge_accel");
     private static final Tag<Reserve> RIPOSTE = Tag.Transient("astralrecord.skill.riposte");
     private static final Tag<Counter> COUNTER = Tag.Transient("astralrecord.skill.seijaku_counter");
     private static final Tag<Crests> CRESTS = Tag.Transient("astralrecord.skill.melee_crests");
@@ -29,8 +22,6 @@ final class MeleeMigrationEffects {
     private record Crests(Instance world, int hits, long expiry, long next, long cooldown, boolean pending) {}
 
     private MeleeMigrationEffects() {}
-
-    static boolean supports(String id) { return ACTIVE.contains(id); }
 
     static boolean armCounter(SkillEffects.Cast cast) {
         var player = cast.player();
@@ -121,36 +112,6 @@ final class MeleeMigrationEffects {
         return entry != null && entry.isJsonPrimitive() && entry.getAsJsonPrimitive().isNumber() ? entry.getAsDouble() : fallback;
     }
 
-    static SkillEffects.Execution execute(String id, SkillEffects.Cast cast) {
-        return switch (id) {
-            case "swordmaster_overdrive" -> overdrive(cast);
-            case "swordmaster_riposte" -> riposte(cast, false);
-            case "swordmaster_revenge_accel" -> riposte(cast, true);
-            default -> SkillEffects.Execution.FAILED;
-        };
-    }
-
-    private static SkillEffects.Execution overdrive(SkillEffects.Cast cast) {
-        int duration = cast.positiveInt("durationTicks", 80);
-        boolean applied = cast.buff(cast.player(), "swordmaster_overdrive", duration, List.of(
-                new SkillBuffs.Modifier("FINAL_DAMAGE_MULTIPLIER", SkillBuffs.Operation.FINAL_SCALAR,
-                        cast.positive("outgoingMultiplier", 1.2) - 1),
-                new SkillBuffs.Modifier("INCOMING_DAMAGE_MULTIPLIER", SkillBuffs.Operation.FINAL_SCALAR,
-                        cast.positive("incomingMultiplier", 1.15) - 1)), false);
-        if (!applied) return SkillEffects.Execution.FAILED;
-        cast.sound(cast.feet().add(0, 0.7, 0), "entity.blaze.shoot", 0.6f, 1.3f);
-        for (int offset = 0; offset < duration; offset += 10) {
-            int frame = offset / 10;
-            cast.later(offset, () -> {
-                Vec point = cast.player().getPosition().asVec().add(0, 0.35, 0);
-                SkillVisuals.ring(cast.instance(), point, 0.75, 24, Particle.FLAME);
-                slash(cast, point.add(0, 0.5, 0), cast.forward().rotateAroundY(frame * Math.PI / 2),
-                        1, Particle.END_ROD, true);
-            });
-        }
-        return SkillEffects.Execution.ACCEPTED;
-    }
-
     static SkillEffects.Execution executeSereneMend(SkillEffects.Cast cast, SereneMendProgram program) {
         if (!cast.present()) return SkillEffects.Execution.FAILED;
         return CompiledSereneMendEffect.execute(cast, program, reserve(cast) > 0, () -> {
@@ -160,30 +121,13 @@ final class MeleeMigrationEffects {
         });
     }
 
-    private static SkillEffects.Execution riposte(SkillEffects.Cast cast, boolean revenge) {
-        int charges = reserve(cast);
-        boolean empowered = charges > 0;
-        if (charges == 1) cast.player().removeTag(RIPOSTE);
-        if (charges > 1) cast.player().setTag(RIPOSTE, new Reserve(cast.instance(), charges - 1));
-        double range = cast.positive("range", revenge ? 4.5 : 5.5);
-        var color = empowered ? Particle.END_ROD : Particle.SWEEP_ATTACK;
-        slash(cast, cast.eye(), cast.forward(), range, color, empowered);
-        cast.sound(cast.eye(), "entity.player.attack.sweep", 0.8f, empowered ? 1.6f : 1.1f);
-        double ratio = cast.positive("damageRatio", revenge ? 2.8 : 4)
-                * (empowered ? cast.positive("riposteMultiplier", revenge ? 1.5 : 2) : 1d);
-        boolean landed = false;
-        for (var target : cone(cast, range, revenge ? 65 : 80, revenge ? 5 : 6)) {
-            if (cast.hit(target, MELEE, NONE, ratio) && empowered) {
-                landed = true;
-                var point = SkillTargeting.center(target);
-                SkillVisuals.ring(cast.instance(), point, 0.8, 16, Particle.END_ROD);
-            }
-        }
-        if (revenge && landed) {
-            cast.clearCooldown("swordmaster_gale_reaper");
-            cast.clearCooldown("swordmaster_crimson_drive");
-        }
-        return SkillEffects.Execution.ACCEPTED;
+    static SkillEffects.Execution executeRiposte(SkillEffects.Cast cast, RiposteProgram program) {
+        return CompiledRiposteEffect.execute(cast, program, () -> {
+            int charges = reserve(cast);
+            if (charges == 1) cast.player().removeTag(RIPOSTE);
+            if (charges > 1) cast.player().setTag(RIPOSTE, new Reserve(cast.instance(), charges - 1));
+            return charges > 0;
+        }, (range, particle, rising) -> slash(cast, cast.eye(), cast.forward(), range, particle, rising));
     }
 
     private static int reserve(SkillEffects.Cast cast) {
@@ -195,19 +139,6 @@ final class MeleeMigrationEffects {
         }
         var cap = passive.params().get("maxRiposteStacks");
         return Math.min(value.charges(), cap == null ? 5 : cap.getAsInt());
-    }
-
-    private static List<LivingEntity> cone(SkillEffects.Cast cast, double range, double angle, int limit) {
-        return cast.targeting().cone(cast.instance(), cast.feet(), cast.eye(), cast.forward(),
-                cast.positive("range", range), cast.positive("angle", angle), cast.positiveInt("maxTargets", limit));
-    }
-
-    private static SkillDamage.Hit hit(SkillEffects.Cast cast, LivingEntity target, SkillDamage.Element element,
-                                       double ratio, SkillConditions.Type condition, double chance, long duration) {
-        var hit = cast.strike(target, MELEE, element, ratio);
-        if (hit.damaged()) cast.condition(target, condition, cast.positive("conditionChance", chance),
-                cast.positiveInt("conditionTicks", (int) duration), 1d, MELEE);
-        return hit;
     }
 
     private static void slash(SkillEffects.Cast cast, Vec center, Vec direction, double radius, Particle particle, boolean rising) {
