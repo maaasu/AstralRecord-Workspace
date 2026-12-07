@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.InflaterInputStream;
@@ -20,16 +21,34 @@ import net.jpountz.xxhash.XXHashFactory;
 /** Minestom の AnvilLoader で読めるよう、ステージ内のチャンクの圧縮方式だけを変換する。 */
 public final class AnvilCompatibility {
     private static final int SECTOR = 4096;
+    private static final Pattern REGION_NAME = Pattern.compile("r\\.(0|-?[1-9][0-9]{0,9})\\.(0|-?[1-9][0-9]{0,9})\\.mca");
 
     public static int prepare(Path directory) throws IOException {
         int converted = 0;
         try (var regions = Files.newDirectoryStream(directory, "r.*.*.mca")) {
-            for (Path region : regions) converted += normalize(region);
+            for (Path region : regions) {
+                // Minestom が参照する座標名だけを変換し、同居する退避ファイルには触れない。
+                var coordinates = coordinates(region);
+                if (coordinates != null) converted += normalize(region, coordinates);
+            }
         }
         return converted;
     }
 
-    private static int normalize(Path path) throws IOException {
+    private record RegionCoordinates(int x, int z) {}
+
+    private static RegionCoordinates coordinates(Path region) {
+        var match = REGION_NAME.matcher(region.getFileName().toString());
+        if (!match.matches()) return null;
+        long x = Long.parseLong(match.group(1));
+        long z = Long.parseLong(match.group(2));
+        // 1 リージョンは 32 チャンクで、Minestom のチャンク座標は int。
+        if (x < (Integer.MIN_VALUE >> 5) || x > (Integer.MAX_VALUE >> 5)
+                || z < (Integer.MIN_VALUE >> 5) || z > (Integer.MAX_VALUE >> 5)) return null;
+        return new RegionCoordinates((int) x, (int) z);
+    }
+
+    private static int normalize(Path path, RegionCoordinates coordinates) throws IOException {
         byte[] source = Files.readAllBytes(path);
         if (source.length == 0) return 0; // 未生成領域のプレースホルダー
         if (source.length < 2 * SECTOR) throw new IOException("Anvil ヘッダーが不完全です: " + path);
@@ -65,7 +84,7 @@ public final class AnvilCompatibility {
                     int flag = Byte.toUnsignedInt(source[offset + 4]);
                     byte[] compressed = (flag & 128) == 0
                             ? Arrays.copyOfRange(source, offset + 5, offset + 4 + length)
-                            : Files.readAllBytes(externalChunk(path, slot));
+                            : Files.readAllBytes(externalChunk(path, coordinates, slot));
                     byte[] nbt;
                     try (InputStream input = decode(compressed, flag & 127)) {
                         nbt = input.readAllBytes();
@@ -101,10 +120,9 @@ public final class AnvilCompatibility {
         };
     }
 
-    private static Path externalChunk(Path region, int slot) {
-        String[] coordinates = region.getFileName().toString().split("\\.");
-        int x = Integer.parseInt(coordinates[1]) * 32 + slot % 32;
-        int z = Integer.parseInt(coordinates[2]) * 32 + slot / 32;
+    private static Path externalChunk(Path region, RegionCoordinates coordinates, int slot) {
+        int x = coordinates.x() * 32 + slot % 32;
+        int z = coordinates.z() * 32 + slot / 32;
         return region.resolveSibling("c." + x + "." + z + ".mcc");
     }
 

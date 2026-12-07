@@ -77,6 +77,8 @@ public final class WorldsAnvilTest {
                 .resolve("dimensions/minecraft/overworld/region");
         Path region = regionDir.resolve("r.0.0.mca");
         byte[] expectedNbt = externalizeFirstChunk(region);
+        byte[] backupBytes = Files.readAllBytes(region);
+        Path backup = Files.write(regionDir.resolve("r.backup.0.mca"), backupBytes);
         startup.add("worlds", worldDefs);
         startup.add("npcs", new JsonArray());
 
@@ -107,6 +109,7 @@ public final class WorldsAnvilTest {
             assertArrayEquals(expectedNbt, readInternalZlib(normalized));
             assertEquals(0, AnvilCompatibility.prepare(regionDir));
             assertArrayEquals(normalized, Files.readAllBytes(region));
+            assertArrayEquals("座標名ではない退避ファイルは変更しない", backupBytes, Files.readAllBytes(backup));
         } finally {
             for (String id : worldIds) {
                 var instance = worlds.instance(id);
@@ -114,6 +117,14 @@ public final class WorldsAnvilTest {
                 MinecraftServer.getInstanceManager().unregisterInstance(instance);
             }
         }
+    }
+
+    @Test public void canonicalNegativeRegionNameStillReportsDamagedHeader() throws Exception {
+        var root = temporary.getRoot().toPath();
+        var damaged = Files.write(root.resolve("r.-1.0.mca"), new byte[] {1});
+        var failure = assertThrows(java.io.IOException.class, () -> AnvilCompatibility.prepare(root));
+        assertTrue(failure.getMessage(), failure.getMessage().contains(damaged.getFileName().toString()));
+        assertArrayEquals(new byte[] {1}, Files.readAllBytes(damaged));
     }
 
     @Test public void emptyOptionalSpawnDoesNotCloseOtherWorlds() throws Exception {
