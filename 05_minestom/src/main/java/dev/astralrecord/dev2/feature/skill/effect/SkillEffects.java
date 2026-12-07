@@ -31,6 +31,7 @@ import dev.astralrecord.dev2.feature.scripting.SereneMendProgram;
 import dev.astralrecord.dev2.feature.scripting.ThunderLineProgram;
 import dev.astralrecord.dev2.feature.scripting.DynamicSkillBindings;
 import dev.astralrecord.dev2.feature.scripting.DivineChaserProgram;
+import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
 import dev.astralrecord.dev2.feature.scripting.ConditionStrikeProgram;
 import dev.astralrecord.dev2.feature.scripting.PrismConditionProgram;
 import dev.astralrecord.dev2.feature.scripting.HolySmiteProgram;
@@ -667,7 +668,15 @@ public final class SkillEffects {
         MagicArcaneFlow.clear(player);
         magic.clear(player);
         RangedMigrationEffects.landed(player);
+        clearWraithStep(player);
     }
+
+    public boolean hasWraithStepReservation(Player player) {
+        var state = RangedState.current(player);
+        return state != null && state.phantomArrow.get() != null;
+    }
+
+    public void clearWraithStep(Player player) { RangedState.clearWraith(player); }
 
     public boolean tryAirShift(Player player, AirShiftProgram.Plan plan, Map<String, Double> stats, Vec worldInput,
                                BooleanSupplier active, BooleanSupplier spend, Runnable justDodge) {
@@ -778,8 +787,16 @@ public final class SkillEffects {
     }
 
     /** パッシブを追加しても、発動・通常攻撃・複製に同じ一組の情報だけを渡す。 */
-    public record ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism) {
+    public record ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                                  WraithStepEvents wraithStep) {
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism) {
+            this(strikes, prism, null);
+        }
         public ConditionEvents { Objects.requireNonNull(prism); }
+    }
+
+    public record WraithStepEvents(Supplier<WraithStepProgram.ArmPlan> armPlan, BooleanSupplier bound) {
+        public WraithStepEvents { Objects.requireNonNull(armPlan); Objects.requireNonNull(bound); }
     }
 
     record Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
