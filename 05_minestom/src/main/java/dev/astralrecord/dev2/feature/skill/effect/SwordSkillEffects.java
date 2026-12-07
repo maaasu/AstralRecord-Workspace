@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
 import dev.astralrecord.dev2.feature.scripting.MirageRetreatProgram;
+import dev.astralrecord.dev2.feature.scripting.StarCleaveProgram;
 import java.util.List;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
@@ -15,55 +16,9 @@ final class SwordSkillEffects {
                 (center, direction, radius, particle, rising) -> slash(cast, center, direction, radius, particle, rising));
     }
 
-    static boolean starCleave(SkillEffects.Cast cast) {
-        double range = cast.positive("range", 5);
-        double angle = cast.positive("angle", 70);
-        double ratio = cast.positive("damageRatio", 3.8);
-        double burstRadius = cast.positive("burstRadius", 3);
-        double burstRatio = cast.positive("burstRatio", 1.4);
-        int maximum = cast.positiveInt("maxTargets", 5);
-        slash(cast, cast.eye(), cast.forward(), range, Particle.CRIT, true);
-        Vec center = null;
-        for (var target : cone(cast, cast.feet(), cast.eye(), cast.forward(), range, angle, maximum)) {
-            Vec impact = target.getPosition().asVec().add(0, 0.8, 0);
-            if (melee(cast, target, ratio).critical() && center == null) center = impact;
-        }
-        if (center != null) {
-            Vec burstCenter = center;
-            cast.later(1, () -> {
-                for (int ray = 0; ray < 8; ray++) {
-                    double arm = ray * Math.PI / 4;
-                    Vec tip = burstCenter.add(burstRadius * Math.cos(arm), 0.2, burstRadius * Math.sin(arm));
-                    SkillVisuals.line(cast.instance(), burstCenter, tip, 0.5, Particle.CRIT);
-                }
-                SkillVisuals.ring(cast.instance(), burstCenter, burstRadius, 22, Particle.CRIT);
-                cast.sound(burstCenter, "block.amethyst_block.break", 1, 1.5f);
-                cast.targeting().sphere(cast.instance(), burstCenter, burstRadius, maximum)
-                        .forEach(target -> melee(cast, target, burstRatio));
-            });
-        }
-        return true;
-    }
-
-    static boolean bladeTempest(SkillEffects.Cast cast) {
-        double radius = cast.positive("radius", 4);
-        double ratio = cast.positive("damageRatio", 1.5);
-        int maximum = cast.positiveInt("maxTargets", 6);
-        int hits = cast.positiveInt("hitCount", 4);
-        int interval = cast.positiveInt("intervalTicks", 4);
-        cast.repeat(hits, interval, frame -> {
-            var position = cast.player().getPosition();
-            Vec center = position.asVec().add(0, 0.8, 0);
-            SkillVisuals.ring(cast.instance(), center, radius, 24, Particle.SWEEP_ATTACK);
-            slash(cast, center, position.direction().rotateAroundY(frame * Math.PI / 2), radius,
-                    Particle.PORTAL, frame % 2 == 0);
-            for (var target : cast.targeting().sphere(cast.instance(), center, radius, maximum)) {
-                if (melee(cast, target, ratio).critical()) {
-                    SkillVisuals.ring(cast.instance(), SkillTargeting.center(target), 0.7, 12, Particle.CRIT);
-                }
-            }
-        });
-        return true;
+    static SkillEffects.Execution executeStarCleave(SkillEffects.Cast cast, StarCleaveProgram program) {
+        return CompiledStarCleaveEffect.execute(cast, program,
+                (center, direction, radius, particle, rising) -> slash(cast, center, direction, radius, particle, rising));
     }
 
     static boolean vortexEdge(SkillEffects.Cast cast) {

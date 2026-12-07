@@ -2,7 +2,7 @@ package dev.astralrecord.dev2.core;
 
 import static org.junit.Assert.*;
 
-import dev.astralrecord.dev2.core.HealArrowImpactSprite.Variant;
+import dev.astralrecord.dev2.core.SkillImpactSprite.Variant;
 
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
@@ -39,7 +39,7 @@ public final class HealArrowImpactSpriteTest {
         try {
             for (var view : viewers) view.player.setInstance(world, at).join();
             viewers.forEach(view -> view.packets.clear());
-            var sprite = new HealArrowImpactSprite(
+            var sprite = new SkillImpactSprite(
                     p -> p == java.player || p == wrongBedrock.player || p == failing.player,
                     p -> p == bedrock.player || p == wrongJava.player);
             assertEquals(Set.of(java.player, bedrock.player), sprite.show(java.player, new Vec(8, 64, 8)));

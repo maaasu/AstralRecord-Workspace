@@ -12,6 +12,8 @@ import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
 import dev.astralrecord.dev2.feature.scripting.GaleReaperProgram;
 import dev.astralrecord.dev2.feature.scripting.HeartseekerProgram;
 import dev.astralrecord.dev2.feature.scripting.MirageRetreatProgram;
+import dev.astralrecord.dev2.feature.scripting.StarCleaveProgram;
+import dev.astralrecord.dev2.feature.scripting.BladeTempestProgram;
 import dev.astralrecord.dev2.feature.scripting.CrescentDuetProgram;
 import dev.astralrecord.dev2.feature.scripting.ExeptStampProgram;
 import dev.astralrecord.dev2.feature.scripting.ShieldDrainProgram;
@@ -126,6 +128,8 @@ public final class SkillEffects {
             return stats == null ? Map.of() : stats;
         }
         default Set<Player> showHealArrowImpact(Player source, Vec center, String implementationId) { return Set.of(); }
+
+        default Set<Player> showBlastArrowWallImpact(Player source, Vec center) { return Set.of(); }
         default void healed(Player source, Player target, float amount) {}
         default void hit(Player source, LivingEntity target, float applied, double finalDamage,
                          boolean critical, boolean defeated) {}
@@ -305,6 +309,16 @@ public final class SkillEffects {
         public Execution executeGaleReaper(GaleReaperProgram program) {
             return GaleReaperProgram.ID.equals(implementationId)
                     ? CompiledGaleReaperEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeStarCleave(StarCleaveProgram program) {
+            return StarCleaveProgram.ID.equals(implementationId)
+                    ? SwordSkillEffects.executeStarCleave(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeBladeTempest(BladeTempestProgram program) {
+            return BladeTempestProgram.ID.equals(implementationId)
+                    ? CompiledBladeTempestEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
         }
 
         public Execution executeCrescentDuet(CrescentDuetProgram program) {

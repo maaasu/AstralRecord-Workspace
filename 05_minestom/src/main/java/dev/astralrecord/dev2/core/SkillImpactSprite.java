@@ -27,8 +27,8 @@ import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 
-/** ヒールアロー通常・αの着弾1点だけを、既存の版別パックで描画する。 */
-final class HealArrowImpactSprite {
+/** 検証済みスキルの単一着弾点だけを、既存の版別パックで描画する。 */
+final class SkillImpactSprite {
     private static final Key FONT = Key.key("astralrecord:skill_effect");
     private static final long BEDROCK_TAG = 0x41535452534b4c31L;
     private static final int FRAMES = 6;
@@ -40,7 +40,8 @@ final class HealArrowImpactSprite {
 
     enum Variant {
         NORMAL("hunter_heal_arrow", 33),
-        ALPHA("archer_heal_arrow_alpha", 10);
+        ALPHA("archer_heal_arrow_alpha", 10),
+        BLAST_ARROW("adventurer_blast_arrow", 3);
 
         private final String id;
         private final int slot;
@@ -67,7 +68,7 @@ final class HealArrowImpactSprite {
     private final List<Shown> active = new ArrayList<>();
     private long tick;
 
-    HealArrowImpactSprite(Predicate<Player> javaReady, Predicate<Player> bedrockReady) {
+    SkillImpactSprite(Predicate<Player> javaReady, Predicate<Player> bedrockReady) {
         this.javaReady = javaReady;
         this.bedrockReady = bedrockReady;
     }
@@ -177,7 +178,7 @@ final class HealArrowImpactSprite {
     }
 
     private static List<String> readPackSlots() {
-        try (var resource = HealArrowImpactSprite.class.getResourceAsStream("skill-effect-slots.txt")) {
+        try (var resource = SkillImpactSprite.class.getResourceAsStream("skill-effect-slots.txt")) {
             if (resource == null) return List.of();
             try (var rows = new BufferedReader(new InputStreamReader(resource, StandardCharsets.UTF_8))) {
                 return rows.lines().map(String::strip).filter(row -> !row.isEmpty() && !row.startsWith("#")).toList();

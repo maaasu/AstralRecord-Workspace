@@ -15,8 +15,6 @@ final class ClassSkillEffects {
     private static final Map<String, Function<SkillEffects.Cast, SkillEffects.Execution>> HANDLERS = Map.ofEntries(
             entry("mage_frost_blizzard", effect(FrostBlizzard::cast)),
             entry("sharpshooter_ricochet_arrow", effect(ClassSkillEffects::ricochetArrow)),
-            entry("swordmaster_star_cleave", effect(SwordSkillEffects::starCleave)),
-            entry("swordmaster_blade_tempest", effect(SwordSkillEffects::bladeTempest)),
             entry("swordmaster_vortex_edge", effect(SwordSkillEffects::vortexEdge)),
             entry("paladin_shield_impact", effect(SwordSkillEffects::shieldImpact)));
 
