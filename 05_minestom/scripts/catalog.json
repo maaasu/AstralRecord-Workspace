@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "adventurer_astral_edge",
+      "source": "src/skills/adventurer-astral-edge.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "adventurer_blast_arrow",
+      "source": "src/skills/adventurer-blast-arrow.ts"
+    },
+    {
+      "kind": "skill",
       "id": "adventurer_lightning_bolt",
       "source": "src/skills/adventurer-lightning-bolt.ts"
     },

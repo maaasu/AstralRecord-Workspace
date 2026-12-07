@@ -7,6 +7,8 @@ import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
+import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
+import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
@@ -65,11 +67,6 @@ public final class SkillEffects {
     public static final Tag<Boolean> MOVEMENT_BLOCKED = Tag.Transient("astralrecord.skill.movement_blocked");
     public static final Tag<Boolean> HEALING_BLOCKED = Tag.Transient("astralrecord.skill.healing_blocked");
 
-    private static final String ASTRAL_EDGE = "adventurer_astral_edge";
-    private static final String BLAST_ARROW = "adventurer_blast_arrow";
-
-    private static final Set<String> IMPLEMENTATIONS = Set.of(
-            ASTRAL_EDGE, BLAST_ARROW);
     private static final Vec UP = new Vec(0, 1, 0);
     private static final double EPSILON = 1.0E-6;
     private final Function<Player, Map<String, Double>> supportTargetStats;
@@ -141,8 +138,7 @@ public final class SkillEffects {
     }
 
     public boolean supports(String implementationId) {
-        return implementationId != null && (IMPLEMENTATIONS.contains(implementationId)
-                || ClassSkillEffects.supports(implementationId) || MeleeMigrationEffects.supports(implementationId)
+        return implementationId != null && (ClassSkillEffects.supports(implementationId) || MeleeMigrationEffects.supports(implementationId)
                 || RangedMigrationEffects.supports(implementationId) || MagicMigrationEffects.supports(implementationId)
                 || DefensiveMigrationEffects.supports(implementationId) || SwordsmanMigrationEffects.supports(implementationId));
     }
@@ -187,20 +183,14 @@ public final class SkillEffects {
         var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana,
                 active, weaponTag, weaponStillHeld);
         if (!cast.present()) return Execution.FAILED;
-        Execution result = Execution.ACCEPTED;
-        switch (implementationId) {
-            case ASTRAL_EDGE -> astralEdge(cast);
-            case BLAST_ARROW -> blastArrow(cast);
-            default -> {
-                if (RangedMigrationEffects.supports(implementationId))
-                    result = Execution.of(RangedMigrationEffects.execute(implementationId, cast));
-                else if (MagicMigrationEffects.supports(implementationId)) result = magic.execute(implementationId, cast);
-                else if (DefensiveMigrationEffects.supports(implementationId)) result = DefensiveMigrationEffects.execute(implementationId, cast);
-                else if (SwordsmanMigrationEffects.supports(implementationId)) result = Execution.of(SwordsmanMigrationEffects.execute(implementationId, cast));
-                else result = MeleeMigrationEffects.supports(implementationId)
-                        ? MeleeMigrationEffects.execute(implementationId, cast) : ClassSkillEffects.execute(implementationId, cast);
-            }
-        }
+        Execution result;
+        if (RangedMigrationEffects.supports(implementationId))
+            result = Execution.of(RangedMigrationEffects.execute(implementationId, cast));
+        else if (MagicMigrationEffects.supports(implementationId)) result = magic.execute(implementationId, cast);
+        else if (DefensiveMigrationEffects.supports(implementationId)) result = DefensiveMigrationEffects.execute(implementationId, cast);
+        else if (SwordsmanMigrationEffects.supports(implementationId)) result = Execution.of(SwordsmanMigrationEffects.execute(implementationId, cast));
+        else result = MeleeMigrationEffects.supports(implementationId)
+                ? MeleeMigrationEffects.execute(implementationId, cast) : ClassSkillEffects.execute(implementationId, cast);
         return recordAccepted(implementationId, cast, result);
     }
 
@@ -211,6 +201,7 @@ public final class SkillEffects {
         private final String implementationId;
         private CrashArrowProgram.Values crashArrowPlan;
         private PiercingLineProgram.LaunchPlan piercingLinePlan;
+        private BlastArrowProgram.InheritedPlan blastArrowPlan;
 
         private ActiveInvocation(Cast cast, boolean prismTagged, String implementationId) {
             this.cast = cast;
@@ -234,6 +225,15 @@ public final class SkillEffects {
             var resolved = Objects.requireNonNull(program).launchPlan(cast.params());
             var result = CompiledPiercingLineEffect.execute(cast, program, resolved);
             if (result.accepted()) piercingLinePlan = resolved;
+            return result;
+        }
+
+        public Execution executeBlastArrow(BlastArrowProgram program) {
+            if (!BlastArrowProgram.ID.equals(implementationId) || blastArrowPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            var result = CompiledBlastArrowEffect.execute(cast, plan.direct());
+            if (result.accepted()) blastArrowPlan = plan.inherited();
             return result;
         }
 
@@ -306,6 +306,11 @@ public final class SkillEffects {
             return CompiledQuickShotEffect.execute(cast, Objects.requireNonNull(program));
         }
 
+        public Execution executeAstralEdge(AstralEdgeProgram program) {
+            if (!AstralEdgeProgram.ID.equals(implementationId)) return Execution.FAILED;
+            return CompiledAstralEdgeEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
         public Execution executeSmash(SmashProgram program) {
             if (!SmashProgram.ID.equals(implementationId)) return Execution.FAILED;
             return CompiledSmashEffect.execute(cast, Objects.requireNonNull(program));
@@ -354,24 +359,29 @@ public final class SkillEffects {
             return Execution.FAILED;
         if (result.accepted() && PiercingLineProgram.ID.equals(program.implementationId()) && invocation.piercingLinePlan == null)
             return Execution.FAILED;
-        return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan, invocation.piercingLinePlan);
+        if (result.accepted() && BlastArrowProgram.ID.equals(program.implementationId()) && invocation.blastArrowPlan == null)
+            return Execution.FAILED;
+        return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan,
+                invocation.piercingLinePlan, invocation.blastArrowPlan);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result) {
-        return recordAccepted(implementationId, cast, result, null, null);
+        return recordAccepted(implementationId, cast, result, null, null, null);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result,
                                             CrashArrowProgram.Values crashArrowPlan) {
-        return recordAccepted(implementationId, cast, result, crashArrowPlan, null);
+        return recordAccepted(implementationId, cast, result, crashArrowPlan, null, null);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result,
                                             CrashArrowProgram.Values crashArrowPlan,
-                                            PiercingLineProgram.LaunchPlan piercingLinePlan) {
+                                            PiercingLineProgram.LaunchPlan piercingLinePlan,
+                                            BlastArrowProgram.InheritedPlan blastArrowPlan) {
         if (result.accepted()) {
             if (crashArrowPlan != null) RangedNormalBow.grant(implementationId, cast, crashArrowPlan);
             else if (piercingLinePlan != null) RangedNormalBow.grantPiercingLine(implementationId, cast, piercingLinePlan.inherited());
+            else if (blastArrowPlan != null) RangedNormalBow.grantBlastArrow(implementationId, cast, blastArrowPlan);
             else RangedMigrationEffects.recordAccepted(implementationId, cast);
             MagicArcaneFlow.record(cast.player(), implementationId, cast.passive("mage_arcane_flow"));
         }
@@ -452,71 +462,6 @@ public final class SkillEffects {
                 params, Map.copyOf(stats), recoverEnergyRatio, recoverMana, active, supportTargetStats,
                 targeting, Set.copyOf(sigils), resources, resources.manaRatio(player), magic, weaponTag, weaponStillHeld, passiveLookup);
     }
-
-    private static void astralEdge(Cast cast) {
-        double reach = cast.positive("reach", 5.5);
-        int limit = cast.positiveInt("maxTargets", 5);
-        double sweepDamage = cast.ratioAt("damageRatios", 0, 1.2);
-        double thrustDamage = cast.ratioAt("damageRatios", 1, 0.6);
-        double energyRecovery = Math.min(1, cast.positive("energyRecoveryRatio", 0.05));
-        Set<UUID> hitIds = new HashSet<>();
-        int frames = 6;
-        double[] sweepRadii = {2.4, 3.9, 5.4};
-        cast.repeat(frames, frame -> {
-            double start = 55 - 110.0 * frame / frames;
-            double end = 55 - 110.0 * (frame + 1) / frames;
-            for (double radius : sweepRadii) {
-                SkillVisuals.arc(cast.instance, cast.eye, cast.forward, cast.right, radius * reach / 5.5,
-                        start, end, 5, Particle.CRIT);
-            }
-            List<LivingEntity> targets = cast.targeting.arc(cast.instance, cast.eye, cast.forward, cast.right,
-                    reach, start, end, limit);
-            for (LivingEntity target : targets) {
-                if (hitIds.size() >= limit) break;
-                if (!hitIds.add(target.getUuid())) continue;
-                if (cast.hit(target, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, sweepDamage)) {
-                    cast.recoverEnergyRatio.accept(energyRecovery);
-                }
-                cast.sound(SkillTargeting.center(target), "entity.player.attack.crit", 0.85f, 1.2f);
-                cast.later(4, () -> thrust(cast, target, thrustDamage, energyRecovery));
-            }
-        });
-        cast.sound(cast.eye, "entity.player.attack.sweep", 1, 1.05f);
-    }
-
-    private static void thrust(Cast cast, LivingEntity target, double ratio, double energyRecovery) {
-        if (!cast.targeting.canHit(cast.instance, target)) return;
-        Vec eye = cast.player.getPosition().asVec().add(0, cast.player.getEyeHeight(), 0);
-        Vec impact = SkillTargeting.center(target);
-        SkillVisuals.line(cast.instance, eye, impact, 0.38, Particle.SWEEP_ATTACK);
-        if (cast.hit(target, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, ratio)) {
-            cast.recoverEnergyRatio.accept(energyRecovery);
-        }
-        cast.sound(impact, "entity.player.attack.crit", 0.85f, 1.2f);
-    }
-
-    private static void blastArrow(Cast cast) {
-        double range = cast.positive("range", 14);
-        double radius = cast.positive("radius", 4.5);
-        double ratio = cast.positive("damageRatio", 1.74);
-        int limit = cast.positiveInt("maxTargets", 6);
-        double speed = cast.positive("projectileSpeed", 1.35);
-        double padding = cast.positive("projectileHitRadius", 0.45);
-        projectile(cast, range, speed, padding, Particle.FLAME, Particle.EXPLOSION,
-                (target, impact) -> detonate(cast, impact, impact, radius, ratio, limit),
-                (impact, inside) -> detonate(cast, impact, inside, radius, ratio, limit));
-        cast.sound(cast.eye, "entity.arrow.shoot", 1.15f, 0.90f);
-    }
-
-    private static void detonate(Cast cast, Vec display, Vec center, double radius, double ratio, int limit) {
-        SkillVisuals.point(cast.instance, display, Particle.EXPLOSION);
-        SkillVisuals.ring(cast.instance, display, radius, 18, Particle.FLAME);
-        cast.targeting.radius(cast.instance, center, radius, limit).forEach(target ->
-                cast.hit(target, SkillDamage.Attack.RANGED, SkillDamage.Element.NONE, ratio));
-        cast.sound(display, "entity.arrow.hit", 0.9f, 0.85f);
-        cast.sound(display, "entity.generic.explode", 0.55f, 1.65f);
-    }
-
 
     static void projectile(Cast cast, double range, double speed, double padding,
                            Particle trail, Particle impactParticle, BiConsumer<LivingEntity, Vec> hit,
