@@ -6,5 +6,5 @@ authors: [ "AstralRecord" ]
 softdepend: [ DiscordSRV ]
 commands:
   server:
-    description: サーバー選択GUIを開きます。
+    description: ゲーム参加画面を開きます。
     usage: /server

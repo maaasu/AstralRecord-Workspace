@@ -166,7 +166,7 @@ class NetworkApiClientTest {
                 "lobby", List.of("dev"), Map.of(), Map.of(), 30L, 2L, 10L,
                 "http://127.0.0.1:" + server.getAddress().getPort(), "common-key", "sync-key",
                 3000, 500L, 5L, false, "mc.astralrecord.com", List.of(), java.util.Set.of(),
-                "proxy");
+                "proxy", "");
             NetworkApiClient api = new NetworkApiClient(config);
             UUID boot = UUID.randomUUID();
             UUID player = UUID.randomUUID();
@@ -219,7 +219,7 @@ class NetworkApiClientTest {
                 "lobby", List.of("dev"), Map.of(), Map.of(), 30L, 2L, 10L,
                 "http://127.0.0.1:" + server.getAddress().getPort(), "common-key", "sync-key",
                 3000, 500L, 5L, false, "mc.astralrecord.com", List.of(), java.util.Set.of(),
-                "proxy");
+                "proxy", "");
             NetworkApiClient api = new NetworkApiClient(config);
             UUID boot = UUID.randomUUID();
             for (String serverId : List.of("database", "other", "malformed", "offline")) {

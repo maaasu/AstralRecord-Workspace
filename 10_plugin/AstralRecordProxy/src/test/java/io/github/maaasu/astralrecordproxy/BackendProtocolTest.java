@@ -101,19 +101,6 @@ class BackendProtocolTest {
         return bytes.toByteArray();
     }
 
-    /**
-     * 検証契約: Proxyの/server要求は保存準備メッセージとして接続先をRPG backendへ渡す。
-     */
-    @Test
-    void encodesPrepareConnectTargetForBackend() throws Exception {
-        try (DataInputStream input = new DataInputStream(
-            new ByteArrayInputStream(BackendProtocol.prepareConnect("ch2")))) {
-            assertEquals(BackendProtocol.PREPARE_CONNECT, input.readUTF());
-            assertEquals("ch2", input.readUTF());
-            assertEquals(0, input.available());
-        }
-    }
-
     @Test
     void ignoresRetiredBedrockProfileHudPacketsFromOlderBackends() throws Exception {
         for (String messageType : new String[] {"bedrock_profile_hud", "bedrock_profile_hud_images"}) {

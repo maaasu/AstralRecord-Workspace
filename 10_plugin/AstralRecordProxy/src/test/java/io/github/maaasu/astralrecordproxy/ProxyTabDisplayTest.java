@@ -57,7 +57,7 @@ class ProxyTabDisplayTest {
 
         assertEquals("✦  A S T R A L   R E C O R D  ✦\n[ mc.astralrecord.com ]",
             PLAIN.serialize(display.header()));
-        assertEquals("[ CHANNEL: 第一チャンネル ]\n[ ONLINE: 12  |  TOTAL: 83 ]"
+        assertEquals("[ SERVER: 第一チャンネル ]\n[ ONLINE: 12  |  TOTAL: 83 ]"
                 + "\n[ MSPT: 12.3  |  PING: 48ms ]",
             PLAIN.serialize(display.footer()));
     }
@@ -67,7 +67,7 @@ class ProxyTabDisplayTest {
         ProxyTabDisplay.HeaderFooter display = ProxyTabDisplay.render("", null, -1, -1L, null, -1);
 
         assertEquals("✦  A S T R A L   R E C O R D  ✦", PLAIN.serialize(display.header()));
-        assertEquals("[ CHANNEL: CONNECTING ]\n[ ONLINE: 0  |  TOTAL: 0 ]"
+        assertEquals("[ SERVER: CONNECTING ]\n[ ONLINE: 0  |  TOTAL: 0 ]"
                 + "\n[ MSPT: MEASURING  |  PING: 0ms ]",
             PLAIN.serialize(display.footer()));
     }
