@@ -388,6 +388,10 @@ final class SkillActions {
             return packedImpact(source, center, SkillImpactSprite.Variant.BLAST_ARROW);
         }
 
+        @Override public void showSpectralAttunementImpact(Player source, Vec center) {
+            packedImpact(source, center, SkillImpactSprite.Variant.SPECTRAL_ATTUNEMENT);
+        }
+
         private Set<Player> packedImpact(Player source, Vec center, SkillImpactSprite.Variant variant) {
             try {
                 return healArrowImpact.show(source, center, variant);
@@ -618,6 +622,13 @@ final class SkillActions {
         if (weapon == NormalAttack.HAMMER) DefensiveMigrationEffects.onHammerAttack(player);
         var bow = weapon.kind() == NormalAttack.Kind.RANGED ? effects.prepareNormalBow(player, eye, stats,
                 build.stats().weaponTag(), active, held, id -> consumeInherited(player, state, id, stats)) : null;
+        if (bow != null && castRules != null) {
+            var master = build.masters();
+            var launchedRules = castRules.apply(master);
+            if (launchedRules != null && launchedRules.spectralAttunement() != null) {
+                bow.spectralAttunement(launchedRules.spectralAttunement().program(), () -> masters.snapshot() == master);
+            }
+        }
         var deltas = new HashMap<String, Double>();
         stats.forEach((key, value) -> {
             double delta = value - build.stats().values().getOrDefault(key, 0d);

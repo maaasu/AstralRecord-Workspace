@@ -20,8 +20,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
@@ -139,6 +142,12 @@ public final class CombatMob extends EntityCreature {
     private GroveCast groveCast;
     private boolean preferGrove;
     private SunbirdArenaFight sunbirdFight;
+    private ManagedMobFight managedFight;
+    private volatile ManagedMobRetirement managedFightRetirement;
+    private Consumer<RuntimeException> managedFightFailure;
+    private enum ManagedFightState { UNMANAGED, RUNNING, STOPPED }
+    // Normal attacks queued before opt-in can be evaluated on the victim's owner.
+    private volatile ManagedFightState managedFightState = ManagedFightState.UNMANAGED;
     private SeleneaChallengeFight seleneaFight;
     private boolean seleneaSupportAnchor;
     private boolean seleneaSupportRemnant;
@@ -226,22 +235,118 @@ public final class CombatMob extends EntityCreature {
     }
 
     public void attachMorgrasSlam(MorgrasSlamFight fight) {
-        if (!challenge || morgrasSlam != null) throw new IllegalStateException("同じボスに複数の専用戦闘を接続できません");
+        if (!challenge || morgrasSlam != null || managedFightState != ManagedFightState.UNMANAGED) throw new IllegalStateException("同じボスに複数の専用戦闘を接続できません");
         morgrasSlam = java.util.Objects.requireNonNull(fight);
     }
 
     public void attachSunbirdFight(SunbirdArenaFight fight) {
-        if (!challenge || sunbirdFight != null) throw new IllegalStateException("同じボスに複数の専用戦闘を接続できません");
+        if (!challenge || sunbirdFight != null || managedFightState != ManagedFightState.UNMANAGED)
+            throw new IllegalStateException("同じボスに複数の専用戦闘を接続できません");
         sunbirdFight = java.util.Objects.requireNonNull(fight);
     }
 
+    /**
+     * Explicit owner-thread content controller. Callers select approved content before attaching.
+     * The owner applies actions and visuals; closing or reporting failure must not record a defeat.
+     */
+    public interface ManagedMobFight {
+        void tick(long tick);
+        void close();
+    }
+
+    /** Trusted content registration only, before the entity is exposed to any instance. */
+    public void attachManagedFight(ManagedMobFight fight, Consumer<RuntimeException> onFailure) {
+        if (!challenge || getInstance() != null || isDead() || isRemoved() || sunbirdFight != null
+                || morgrasSlam != null || morgrasRitual != null || seleneaFight != null
+                || managedFightState != ManagedFightState.UNMANAGED)
+            throw new IllegalStateException("管理戦闘を接続できません");
+        java.util.Objects.requireNonNull(fight);
+        java.util.Objects.requireNonNull(onFailure);
+        stopManagedFightMovement();
+        managedFightFailure = onFailure;
+        managedFight = fight;
+        managedFightRetirement = new ManagedMobRetirement();
+        managedFightState = ManagedFightState.RUNNING;
+    }
+
+    /** Nonblocking owner dispatch. A completed receipt is still usable after the entity scheduler stops. */
+    public CompletionStage<Void> retireManagedFightOnOwner() {
+        var retirement = managedFightRetirement;
+        if (retirement == null)
+            return CompletableFuture.failedStage(new IllegalStateException("管理戦闘の撤収証跡が未登録です"));
+        return retirement.request(this::hasManagedFightOwner, scheduler()::scheduleNextTick, this::ownsManagedFightTick, this::remove);
+    }
+
+    private boolean hasManagedFightOwner() {
+        return getInstance() != null && acquirable().assignedThread() != null;
+    }
+
+    private boolean ownsManagedFightTick() {
+        // isLocal() treats an unassigned entity's creating thread as local; that isn't a tick owner.
+        return Thread.currentThread() == acquirable().assignedThread();
+    }
+
+    private void stopManagedFightMovement() {
+        clearPath();
+        setTarget(null);
+        pathTarget = null;
+        tauntedBy = null;
+        setVelocity(Vec.ZERO);
+    }
+
+    private boolean tickManagedFight(long tick) {
+        if (managedFightState == ManagedFightState.STOPPED) return true;
+        var fight = managedFight;
+        if (fight == null) return false;
+        var retirement = managedFightRetirement;
+        if (retirement != null && (retirement.rejectedWithoutOwner() || !ownsManagedFightTick())) return true;
+        try {
+            fight.tick(tick);
+        } catch (RuntimeException failed) {
+            var report = managedFightFailure;
+            // Retire before callbacks. Failure is not a kill: the run owns its outcome and reclamation.
+            closeManagedFight(failed);
+            stopManagedFightMovement();
+            setNoGravity(true);
+            System.getLogger(CombatMob.class.getName()).log(System.Logger.Level.WARNING,
+                    "管理戦闘を安全停止しました", failed);
+            if (report != null) {
+                try {
+                    report.accept(failed);
+                } catch (RuntimeException reporting) {
+                    System.getLogger(CombatMob.class.getName()).log(System.Logger.Level.WARNING,
+                            "管理戦闘停止を通知できませんでした", reporting);
+                }
+            }
+        }
+        return true;
+    }
+
+    private void closeManagedFight(RuntimeException failure) {
+        var fight = managedFight;
+        if (fight == null) return;
+        managedFightState = ManagedFightState.STOPPED;
+        managedFight = null;
+        managedFightFailure = null;
+        var retirement = managedFightRetirement;
+        try {
+            fight.close();
+            if (retirement != null) retirement.controllerClosed();
+        } catch (RuntimeException closing) {
+            if (retirement != null) retirement.controllerFailed(closing);
+            if (failure != null && failure != closing) failure.addSuppressed(closing);
+            else if (failure == null) System.getLogger(CombatMob.class.getName()).log(
+                    System.Logger.Level.WARNING, "管理戦闘を解放できませんでした", closing);
+        }
+    }
+
     public void attachMorgrasRitual(MorgrasRitualFight ritual) {
-        if (!challenge || morgrasRitual != null) throw new IllegalStateException("duplicate Morgras ritual");
+        if (!challenge || morgrasRitual != null || managedFightState != ManagedFightState.UNMANAGED) throw new IllegalStateException("duplicate Morgras ritual");
         morgrasRitual = java.util.Objects.requireNonNull(ritual);
     }
 
     public void attachSeleneaFight(SeleneaChallengeFight fight) {
-        if (!challenge || seleneaFight != null) throw new IllegalStateException("duplicate Selenea fight");
+        if (!challenge || seleneaFight != null || managedFightState != ManagedFightState.UNMANAGED) throw new IllegalStateException("duplicate Selenea fight");
         seleneaFight = java.util.Objects.requireNonNull(fight);
     }
 
@@ -297,18 +402,29 @@ public final class CombatMob extends EntityCreature {
     }
 
     private boolean phaseImmune() {
-        return sunbirdFight != null && sunbirdFight.immune() || morgrasRitual != null && morgrasRitual.protectedNow()
+        var retirement = managedFightRetirement;
+        return managedFightState == ManagedFightState.STOPPED || (retirement != null && retirement.rejectedWithoutOwner())
+                || sunbirdFight != null && sunbirdFight.immune() || morgrasRitual != null && morgrasRitual.protectedNow()
                 || seleneaSupportRemnant || seleneaIncomingFactor() == 0;
     }
 
     @Override
     public void kill() {
+        var retirement = managedFightRetirement;
+        if (retirement != null) {
+            if (retirement.rejectedWithoutOwner() || isDead() || isRemoved()) return;
+            if (!ownsManagedFightTick()) {
+                scheduler().scheduleNextTick(this::kill);
+                return;
+            }
+        }
         if (bedrockBossBody != null) bedrockBossBody.close();
         if (sunbirdJavaBody != null) sunbirdJavaBody.close(this);
         if (morgrasJavaBody != null) morgrasJavaBody.close(this);
         if (morgrasSlam != null) morgrasSlam.close();
         if (morgrasRitual != null) morgrasRitual.close();
         if (sunbirdFight != null) sunbirdFight.close();
+        closeManagedFight(null);
         if (seleneaFight != null) seleneaFight.close();
         if (challenge) {
             super.kill();
@@ -328,12 +444,34 @@ public final class CombatMob extends EntityCreature {
 
     @Override
     protected void remove(boolean permanent) {
+        var retirement = managedFightRetirement;
+        if (retirement == null) {
+            removeMob(permanent);
+            return;
+        }
+        if (isRemoved()) return;
+        if (!ownsManagedFightTick()) {
+            retirement.request(this::hasManagedFightOwner, scheduler()::scheduleNextTick, this::ownsManagedFightTick, () -> remove(permanent));
+            return;
+        }
+        retirement.beginPhysicalRemoval();
+        try {
+            removeMob(permanent);
+            retirement.physicalRemoval(isRemoved() && getInstance() == null);
+        } catch (RuntimeException failure) {
+            retirement.failed(failure);
+            throw failure;
+        }
+    }
+
+    private void removeMob(boolean permanent) {
         if (bedrockBossBody != null) bedrockBossBody.close();
         if (sunbirdJavaBody != null) sunbirdJavaBody.close(this);
         if (morgrasJavaBody != null) morgrasJavaBody.close(this);
         if (morgrasSlam != null) morgrasSlam.close();
         if (morgrasRitual != null) morgrasRitual.close();
         if (sunbirdFight != null) sunbirdFight.close();
+        closeManagedFight(null);
         if (seleneaFight != null) seleneaFight.close();
         if (overhead != null) overhead.close();
         super.remove(permanent);
@@ -574,6 +712,7 @@ public final class CombatMob extends EntityCreature {
             updatingNativeMovement = false;
         }
         if (isDead() || getInstance() == null || fishingCombat != null) return;
+        if (tickManagedFight(getAliveTicks())) return;
         if (seleneaSupportAnchor) {
             clearPath();
             if (getVelocity().lengthSquared()>1e-8) setVelocity(Vec.ZERO);
@@ -620,7 +759,7 @@ public final class CombatMob extends EntityCreature {
                 sunbirdFight = null;
                 failedFight.close();
                 System.getLogger(CombatMob.class.getName()).log(System.Logger.Level.WARNING,
-                        "サンバードの専用戦闘を終了しました", failed);
+                        "管理戦闘の専用戦闘を終了しました", failed);
             }
         }
         boolean heldByRitual = false;
@@ -1192,6 +1331,7 @@ public final class CombatMob extends EntityCreature {
     }
 
     private void attack(LivingEntity target, MobMaster.Offense attack) {
+        if (managedFightState != ManagedFightState.UNMANAGED) return;
         if (isDead() || isRemoved() || fieldLeashed || getTarget() != target
                 || !canReachTarget(target) || !hasLineOfSight(target)
                 || getPosition().distanceSquared(target.getPosition()) > squared(attack.range())) return;

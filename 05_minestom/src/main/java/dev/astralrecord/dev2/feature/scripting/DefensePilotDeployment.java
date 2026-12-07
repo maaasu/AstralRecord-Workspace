@@ -31,7 +31,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
             "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
     private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
     private static final String GAMEPLAY_SEED_FINGERPRINT =
-            "d018bbe80a5b06fc1c3591ef86a927a5d91fbbde0915ad5873b8b829c12a2b5a";
+            "e89a65c838dd063e565a86f34ca3c32a059c528dc9fb8122e316f99c80137961";
     private final boolean gameplay;
     private static final String REUSE_CONTRACT = "declaration-host-v1";
     private static final Map<String, String> AUDITED_REUSE = auditedReuse();
@@ -56,7 +56,13 @@ public final class DefensePilotDeployment implements AutoCloseable {
     public record CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
             ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert,
             HunterSpellStepPublication spellStep, MeditationProgram.Published meditation,
-            DivineChaserProgram.Published divineChaser) {
+            DivineChaserProgram.Published divineChaser, SpectralAttunementProgram.Published spectralAttunement) {
+        public CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
+                         ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert,
+                         HunterSpellStepPublication spellStep, MeditationProgram.Published meditation,
+                         DivineChaserProgram.Published divineChaser) {
+            this(active, arcaneFlow, guardConvert, spellStep, meditation, divineChaser, null);
+        }
         public CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
                          ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert,
                          HunterSpellStepPublication spellStep) {
@@ -83,6 +89,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 throw new IllegalArgumentException("Meditation and active effect generation do not match");
             if (divineChaser != null && !divineChaser.matches(active.master(), active.generation()))
                 throw new IllegalArgumentException("Divine Chaser and active effect generation do not match");
+            if (spectralAttunement != null && !spectralAttunement.matches(active.master(), active.generation()))
+                throw new IllegalArgumentException("Spectral Attunement and active effect generation do not match");
         }
     }
     private record Rules(DefensePrograms.Snapshot defense, CastRules casts,
@@ -360,7 +368,9 @@ public final class DefensePilotDeployment implements AutoCloseable {
                         pair.meditation() == null ? null
                                 : new MeditationProgram.Published(master, prepared.version(), pair.meditation()),
                         pair.divineChaser() == null ? null
-                                : new DivineChaserProgram.Published(master, prepared.version(), pair.divineChaser())),
+                                : new DivineChaserProgram.Published(master, prepared.version(), pair.divineChaser()),
+                        pair.spectralAttunement() == null ? null
+                                : new SpectralAttunementProgram.Published(master, prepared.version(), pair.spectralAttunement())),
                 pair.shieldActivation() == null ? null : new ShieldActivationProgram.Published(master, pair.shieldActivation()), null, false, null, pair.compiled());
     }
 
@@ -424,6 +434,10 @@ public final class DefensePilotDeployment implements AutoCloseable {
             validateSkill(master, HunterSpellStepPilot.KEY, true);
             validateSkill(master, AdventurerMeditationPilot.KEY, true);
             validateSkill(master, PaladinDivineChaserPilot.KEY, true);
+            validateSkill(master, PhantomArcherSpectralAttunementPilot.KEY, true);
+            var attunement = new SkillDefinition(master.skill(SpectralAttunementProgram.ID));
+            if (!attunement.bindRequired() || attunement.maxLevel() != 1 || attunement.sigilSlots(1) != 0)
+                throw new IOException("Spectral Attunement requires a bound passive without sigil slots");
             if (!new SkillDefinition(master.skill(AdventurerMeditationPilot.KEY.id())).bindRequired()
                     || !new SkillDefinition(master.skill(PaladinDivineChaserPilot.KEY.id())).bindRequired())
                 throw new IOException("Meditation and Divine Chaser require bound passives in the REST master");
@@ -431,7 +445,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 throw new IOException("Spell Step requires a bound passive in the REST master");
         }
         var fixed = gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY, MageArcaneFlowPilot.KEY, MageHealAuraPilot.KEY, WizardPrismaticDartPilot.KEY, PaladinGuardConvertPilot.KEY,
-                        MageFireballPilot.KEY, WizardManaSiphonPilot.KEY, HunterSpellStepPilot.KEY, AdventurerMeditationPilot.KEY, PaladinDivineChaserPilot.KEY,
+                        MageFireballPilot.KEY, WizardManaSiphonPilot.KEY, HunterSpellStepPilot.KEY, AdventurerMeditationPilot.KEY, PaladinDivineChaserPilot.KEY, PhantomArcherSpectralAttunementPilot.KEY,
                         MageFrostBallPilot.KEY, PaladinHolySmashPilot.KEY, WizardArcaneLancePilot.KEY,
                         HunterBuildUpPilot.KEY, WizardArcaneOverloadPilot.KEY, WizardManaVeilPilot.KEY, HunterCrashArrowPilot.KEY, AdventurerManaBurstPilot.KEY, SwordsmanFlameRushPilot.KEY, WizardRimeNovaPilot.KEY, HunterPiercingLinePilot.KEY, AdventurerLightningBoltPilot.KEY, HunterFadeShotPilot.KEY, WizardStormChainPilot.KEY, SwordsmanChallengingRoarPilot.KEY, AdventurerQuickShotPilot.KEY, AdventurerSmashPilot.KEY, AdventurerAstralEdgePilot.KEY, AdventurerBlastArrowPilot.KEY, HunterArrowRainPilot.KEY, PaladinHolySmitePilot.KEY, HealArrowPilot.NORMAL_KEY, HealArrowPilot.ALPHA_KEY, SwordmasterSereneMendPilot.KEY, SwordmasterThunderLinePilot.KEY, SwordmasterCrimsonDrivePilot.KEY, SwordmasterFrostBloomPilot.KEY, SwordmasterFlameLotusPilot.KEY, SwordmasterTrinityEdgePilot.KEY, SwordmasterOverdrivePilot.KEY, RipostePilot.NORMAL_KEY, RipostePilot.REVENGE_KEY, SwordsmanExeptStampPilot.KEY, SwordsmanShieldDrainPilot.KEY, SwordmasterGaleReaperPilot.KEY, SwordmasterHeartseekerPilot.KEY, SwordmasterMirageRetreatPilot.KEY, SwordmasterCrescentDuetPilot.KEY, SwordmasterStarCleavePilot.KEY, SwordmasterBladeTempestPilot.KEY, SwordmasterVortexEdgePilot.KEY, PaladinShieldImpactPilot.KEY, SharpshooterRicochetArrowPilot.KEY, MageFrostBlizzardPilot.KEY) : Set.of(KEY);
         var required = new java.util.HashSet<>(fixed);
@@ -465,6 +479,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
     private record Loaded(PassiveDefenseProgram defense, List<LoadedActive> active,
             ShieldActivationProgram shieldActivation, ArcaneFlowProgram arcaneFlow, GuardConvertProgram guardConvert,
             HunterSpellStepProgram spellStep, MeditationProgram meditation, DivineChaserProgram divineChaser,
+            SpectralAttunementProgram spectralAttunement,
             ScriptCapabilityCompiler.Generation compiled) {}
 
     private static final class Resources implements ScriptEngineBootstrap.Resources<Loaded> {
@@ -649,6 +664,10 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 ScriptCapabilityCompiler.Capability.inert(PaladinDivineChaserPilot.KEY, DivineChaserProgram.class,
                         new PaladinDivineChaserPilot(engine, limits, allocated::add));
 
+        private final ScriptCapabilityCompiler.Capability<SpectralAttunementProgram> spectralAttunement =
+                ScriptCapabilityCompiler.Capability.inert(PhantomArcherSpectralAttunementPilot.KEY, SpectralAttunementProgram.class,
+                        new PhantomArcherSpectralAttunementPilot(engine, limits, allocated::add));
+
         private final ScriptCapabilityCompiler.Capability<HeartseekerProgram> heartseeker =
                 ScriptCapabilityCompiler.Capability.inert(SwordmasterHeartseekerPilot.KEY, HeartseekerProgram.class,
                         new SwordmasterHeartseekerPilot(engine, limits, allocated::add));
@@ -676,7 +695,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
 
         @Override public Loaded load(ScriptBundle bundle) throws Exception {
             List<ScriptCapabilityCompiler.Capability<?>> builtIns = gameplay
-                    ? List.of(defense, healing, shield, arcane, healAura, prismaticDart, guardConvert, fireball, manaSiphon, spellStep, meditation, divineChaser,
+                    ? List.of(defense, healing, shield, arcane, healAura, prismaticDart, guardConvert, fireball, manaSiphon, spellStep, meditation, divineChaser, spectralAttunement,
                             frostBall, holySmash, arcaneLance, hunterBuildUp, arcaneOverload, manaVeil, crashArrow, manaBurst, flameRush, rimeNova, piercingLine, lightningBolt, fadeShot, stormChain, challengingRoar, quickShot, smash, astralEdge, blastArrow, arrowRain, holySmite, healArrow, healArrowAlpha, sereneMend, thunderLine, crimsonDrive, frostBloom, flameLotus, trinityEdge, overdrive, riposte, revengeAccel, exeptStamp, shieldDrain, galeReaper, heartseeker, mirageRetreat, crescentDuet, starCleave, bladeTempest, vortexEdge, shieldImpact, ricochetArrow, frostBlizzard)
                     : List.of(defense);
             var shared = gameplay ? DynamicSkillBindings.capabilities(dynamic, engine, limits)
@@ -760,7 +779,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
                     gameplay ? version.required(guardConvert) : null,
                     gameplay ? version.required(spellStep) : null,
                     gameplay ? version.required(meditation) : null,
-                    gameplay ? version.required(divineChaser) : null, version);
+                    gameplay ? version.required(divineChaser) : null,
+                    gameplay ? version.required(spectralAttunement) : null, version);
             retainSource.accept(bundle);
             return loaded;
         }

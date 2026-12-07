@@ -35,13 +35,13 @@ final class SkillImpactSprite {
     private static final int MAX_ACTIVE = 64;
     private static final int MAX_VIEWERS = 32;
     private static final int RANGE_SQUARED = 32 * 32;
-    private static final double WIDTH = 1.125;
     private static final List<String> PACK_SLOTS = readPackSlots();
 
     enum Variant {
         NORMAL("hunter_heal_arrow", 33),
         ALPHA("archer_heal_arrow_alpha", 10),
-        BLAST_ARROW("adventurer_blast_arrow", 3);
+        BLAST_ARROW("adventurer_blast_arrow", 3),
+        SPECTRAL_ATTUNEMENT("phantom_archer_spectral_attunement", 67);
 
         private final String id;
         private final int slot;
@@ -55,6 +55,8 @@ final class SkillImpactSprite {
             for (Variant variant : values()) if (variant.id.equals(id)) return variant;
             return null;
         }
+
+        double width() { return this == SPECTRAL_ATTUNEMENT ? 1.3 : 1.125; }
 
         int style() { return slot * 4 + 2; }
 
@@ -91,9 +93,10 @@ final class SkillImpactSprite {
         if (candidates.isEmpty()) return Set.of();
         var entity = new Entity(EntityType.TEXT_DISPLAY);
         entity.setNoGravity(true);
+        double width = variant.width();
         entity.editEntityMeta(TextDisplayMeta.class, meta -> {
-            meta.setTranslation(new Vec(0, -WIDTH / 2, 0));
-            meta.setScale(new Vec(WIDTH / .4));
+            meta.setTranslation(new Vec(0, -width / 2, 0));
+            meta.setScale(new Vec(width / .4));
             meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
             meta.setBrightness(15, 15);
             meta.setUseDefaultBackground(false);
@@ -102,7 +105,7 @@ final class SkillImpactSprite {
         });
         var java = spawn(entity, position, UUID.randomUUID());
         long payload = (ThreadLocalRandom.current().nextLong() & ~0x3ffffL)
-                | (Math.round(WIDTH * 16) << 10) | variant.style();
+                | (Math.round(width * 16) << 10) | variant.style();
         var bedrock = spawn(entity, position, new UUID(BEDROCK_TAG, payload));
         var shown = new ArrayList<Player>();
         for (Player viewer : candidates) {
