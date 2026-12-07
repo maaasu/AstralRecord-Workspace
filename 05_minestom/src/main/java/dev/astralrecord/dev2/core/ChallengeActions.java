@@ -448,18 +448,32 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private void settleDefeat(Run run, ChallengeCatalog snapshot, CombatMob mob, Player recipient) {
         quests.recordKill(recipient, mob.getUuid(), mob.mobId(), mob.mobLevel());
         guide.defeated(recipient, mob.mobId(), mob.mobLevel());
-        var rates = boosts.rates();
-        var character = sessions.get(recipient).character;
-        long exp = challengeExperience(mob.experience(), character.level(), mob.mobLevel(), rates.exp());
-        JsonObject drops = mob.drops();
-        var random = ThreadLocalRandom.current();
-        long gold = rollGold(drops, random);
-        var items = run.definition().type() == ChallengeType.DUNGEON
-                ? snapshot.roll(drops, FieldDefeatRewards.luck(recipient, character.combat(), random), rates.drop() * 100, random)
-                : List.<ChallengeLoot.Reward>of();
+        var type = run.definition().type();
+        var loot = challengeKillLoot(type, afk.isAfk(recipient), () -> {
+            var rates = boosts.rates();
+            var character = sessions.get(recipient).character;
+            long exp = challengeExperience(mob.experience(), character.level(), mob.mobLevel(), rates.exp());
+            JsonObject drops = mob.drops();
+            var random = ThreadLocalRandom.current();
+            long gold = rollGold(drops, random);
+            var items = type == ChallengeType.DUNGEON
+                    ? snapshot.roll(drops, FieldDefeatRewards.luck(recipient, character.combat(), random), rates.drop() * 100, random)
+                    : List.<ChallengeLoot.Reward>of();
+            return new ChallengeKillLoot(exp, items, gold);
+        });
         var defeated = mob.getUuid();
-        progress.recordDefeat(recipient, defeated, mob.mobId(), mob.mobCategory(), exp, items, gold,
+        // 離席中でも討伐記録は渡す。クリア報酬の判定はこの経路とは別。
+        progress.recordDefeat(recipient, defeated, mob.mobId(), mob.mobCategory(), loot.experience(), loot.items(), loot.gold(),
                 run.finalRewardCandidate(defeated) ? event -> settledChallengeDefeat(run, defeated, recipient, event) : null);
+    }
+
+    record ChallengeKillLoot(long experience, List<ChallengeLoot.Reward> items, long gold) {}
+
+    static ChallengeKillLoot challengeKillLoot(ChallengeType type, boolean afk,
+                                               java.util.function.Supplier<ChallengeKillLoot> roll) {
+        if (afk && (type == ChallengeType.BOSS || type == ChallengeType.DUNGEON))
+            return new ChallengeKillLoot(0, List.of(), 0);
+        return roll.get();
     }
 
     private void settledChallengeDefeat(Run run, UUID defeated, Player recipient, ChallengeJournal.Event event) {

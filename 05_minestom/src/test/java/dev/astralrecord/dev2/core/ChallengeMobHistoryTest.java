@@ -50,6 +50,19 @@ public final class ChallengeMobHistoryTest {
         assertEquals(0L, ChallengeActions.challengeExperience(0, 10, 10, 2));
     }
 
+    @Test public void idleChallengeMobKillsKeepProgressWithoutRollingEconomicRewards() {
+        var active = new ChallengeActions.ChallengeKillLoot(10,
+                List.of(new dev.astralrecord.dev2.feature.challenge.ChallengeLoot.Reward("fixture", 2)), 25);
+        for (var type : List.of(ChallengeType.BOSS, ChallengeType.DUNGEON)) {
+            assertSame(active, ChallengeActions.challengeKillLoot(type, false, () -> active));
+            assertEquals(new ChallengeActions.ChallengeKillLoot(0, List.of(), 0),
+                    ChallengeActions.challengeKillLoot(type, true, () -> {
+                        throw new AssertionError("idle recipients must not roll items or gold");
+                    }));
+        }
+        assertSame(active, ChallengeActions.challengeKillLoot(ChallengeType.DEFENSE, true, () -> active));
+    }
+
     @Test public void cancelledLethalHitRecordsRemainingHealthAndDeathOnlyOnce() throws Exception {
         var process = MinecraftServer.updateProcess();
         process.dispatcher().start();
