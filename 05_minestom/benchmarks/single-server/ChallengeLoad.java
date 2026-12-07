@@ -63,7 +63,8 @@ class ChallengeLoad {
       var id=row.get("id").getAsString();
       var skill=new JsonObject();
       skill.addProperty("schemaVersion",1);skill.addProperty("id",id);skill.addProperty("implementationId",id);
-      if(Set.of("paladin_defense_conversion","swordsman_shield_activate","mage_arcane_flow","paladin_guard_convert","hunter_spell_step").contains(id)){
+      if(Set.of("paladin_defense_conversion","swordsman_shield_activate","mage_arcane_flow","paladin_guard_convert","hunter_spell_step",
+          "adventurer_meditation","paladin_divine_chaser").contains(id)){
         var passive=new JsonObject();
         passive.addProperty("bindRequired",!id.equals("swordsman_shield_activate"));skill.add("passive",passive);
       }
