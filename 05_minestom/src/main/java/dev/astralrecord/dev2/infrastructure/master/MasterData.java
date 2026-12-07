@@ -43,7 +43,21 @@ public final class MasterData {
         T prepare(Snapshot candidate) throws IOException;
     }
 
+    /**
+     * REST の最終世代照合後、公開直前に準備済みの不変値を再検証する。
+     * 短い承認確認に限り、値・外部状態の変更や再読込を行わない。例外時は候補を公開しない。
+     */
+    @FunctionalInterface
+    public interface AttachmentValidation<T> {
+        void validate(Snapshot candidate, T prepared) throws IOException;
+    }
+
     private record Attachment<T>(AttachmentKey<T> key, T value) {}
+    private record PreparedAttachment<T>(Attachment<T> attachment, AttachmentValidation<? super T> validation) {
+        void validate(Snapshot candidate) throws IOException {
+            validation.validate(candidate, attachment.value());
+        }
+    }
 
     public static String seedRevision(Source source) throws IOException {
         try {
@@ -89,9 +103,9 @@ public final class MasterData {
     private static final Consumer<LoadStage> IGNORE_PROGRESS = stage -> {};
     private static final Gson GSON = new Gson();
     private final Source source;
-    private final AttachmentPreparation<Attachment<?>> prepareAttachment;
+    private final AttachmentPreparation<PreparedAttachment<?>> prepareAttachment;
     private volatile Snapshot current;
-    // refresh のモニターで保護される。準備コールバックからの再帰的な版更新を拒否する。
+    // refresh のモニターで保護される。添付コールバックからの再帰的な版更新を拒否する。
     private boolean preparingAttachment;
 
     public MasterData(Source source) {
@@ -101,13 +115,19 @@ public final class MasterData {
 
     /** 全ての版に必要な追加データがある場合の起動入口。処理は既存の非同期読込側で行う。 */
     public <T> MasterData(Source source, AttachmentKey<T> key, AttachmentPreparation<? extends T> preparation) {
+        this(source, key, preparation, (candidate, value) -> {});
+    }
+
+    public <T> MasterData(Source source, AttachmentKey<T> key, AttachmentPreparation<? extends T> preparation,
+                          AttachmentValidation<? super T> validation) {
         this.source = Objects.requireNonNull(source);
         Objects.requireNonNull(key);
         Objects.requireNonNull(preparation);
+        Objects.requireNonNull(validation);
         this.prepareAttachment = snapshot -> {
             T value = key.type.cast(preparation.prepare(snapshot));
             if (value == null) throw new IOException("マスターの追加データを準備できません");
-            return new Attachment<>(key, value);
+            return new PreparedAttachment<>(new Attachment<>(key, value), validation);
         };
     }
 
@@ -162,11 +182,20 @@ public final class MasterData {
         if (preparingAttachment) throw new IOException("マスターの追加データ準備中に再読込できません");
     }
 
-    private Attachment<?> prepareCandidate(Snapshot candidate) throws IOException {
+    private PreparedAttachment<?> prepareCandidate(Snapshot candidate) throws IOException {
         if (prepareAttachment == null) return null;
         preparingAttachment = true;
         try {
             return prepareAttachment.prepare(candidate);
+        } finally {
+            preparingAttachment = false;
+        }
+    }
+
+    private void validateCandidate(Snapshot candidate, PreparedAttachment<?> prepared) throws IOException {
+        preparingAttachment = true;
+        try {
+            prepared.validate(candidate);
         } finally {
             preparingAttachment = false;
         }
@@ -207,7 +236,10 @@ public final class MasterData {
             if (!generation.equals(requiredText(tail, "generation")) || !revision.equals(successfulSeed())) {
                 throw new IOException("読み込み中にマスターの版が変わりました");
             }
-            if (attached != null) ready.install(attached);
+            if (attached != null) {
+                validateCandidate(ready, attached);
+                ready.install(attached.attachment());
+            }
             // JSON と追加データを一度の volatile 書込で公開する。候補と公開版は同じオブジェクト。
             current = ready;
             return ready;

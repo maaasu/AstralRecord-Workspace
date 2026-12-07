@@ -126,6 +126,84 @@ public final class ActiveProgramsTest {
         assertEquals(ActivePrograms.Route.UNAVAILABLE, catalog.resolve(master, SECOND_MANAGED).route());
     }
 
+    @Test public void dynamicDeclarationWaitsForApprovedSameMasterAndCapturedRouteDoesNotReread() throws Exception {
+        var master = master(20);
+        var other = master(20);
+        String dynamic = "new_restore";
+        var approved = new AtomicReference<ActivePrograms.Snapshot<String, String>>();
+        var reads = new AtomicInteger();
+        var routes = new ActivePrograms<>(MANAGED, requested -> {
+            reads.incrementAndGet();
+            return approved.get();
+        }, requested -> new ActivePrograms.Declarations(requested, Set.of(dynamic), Set.of()));
+
+        assertEquals(ActivePrograms.Route.UNAVAILABLE, routes.resolve(master, dynamic).route());
+        assertEquals(ActivePrograms.Route.UNAVAILABLE, routes.resolveCaptured(master, dynamic, null).route());
+        approved.set(dynamicSnapshot(other, dynamic, "other"));
+        assertEquals(ActivePrograms.Route.UNAVAILABLE, routes.resolve(master, dynamic).route());
+        assertEquals(ActivePrograms.Route.UNAVAILABLE, routes.resolveCaptured(master, dynamic, approved.get()).route());
+
+        var exact = dynamicSnapshot(master, dynamic, "exact");
+        approved.set(exact);
+        var preview = routes.resolve(master, dynamic);
+        assertEquals(ActivePrograms.Route.SCRIPTED, preview.route());
+        int beforeCapture = reads.get();
+        approved.set(null);
+        var cast = routes.resolveCaptured(master, dynamic, exact);
+        assertSame(preview, cast);
+        assertSame(master, cast.requireProgram().master());
+        assertEquals("exact", cast.requireProgram().handler().execute("invoke"));
+        assertEquals(beforeCapture, reads.get());
+        assertEquals(ActivePrograms.Route.UNAVAILABLE, routes.resolve(master, dynamic).route());
+    }
+
+    @Test public void invalidDeclarationAndStaleUndeclaredScriptCannotFallBackToLegacy() throws Exception {
+        var master = master(20);
+        var other = master(30);
+        String dynamic = "new_restore";
+        var provenOther = dynamicSnapshot(other, dynamic, "other");
+        var declarations = new AtomicReference<>(new ActivePrograms.Declarations(master, Set.of(), Set.of(dynamic)));
+        var approved = new AtomicReference<>(dynamicSnapshot(master, dynamic, "not eligible"));
+        var routes = new ActivePrograms<>(MANAGED, ignored -> approved.get(), ignored -> declarations.get());
+
+        assertEquals(ActivePrograms.Route.UNAVAILABLE, routes.resolve(master, dynamic).route());
+        assertEquals(ActivePrograms.Route.UNAVAILABLE, routes.resolveCaptured(master, dynamic, approved.get()).route());
+        assertEquals(ActivePrograms.Route.LEGACY, routes.resolve(master, "paper_only").route());
+        assertEquals(ActivePrograms.Route.LEGACY, routes.resolveCaptured(master, "paper_only", null).route());
+
+        declarations.set(new ActivePrograms.Declarations(master, Set.of(), Set.of()));
+        approved.set(provenOther);
+        assertEquals(ActivePrograms.Route.UNAVAILABLE, routes.resolve(master, dynamic).route());
+        assertEquals(ActivePrograms.Route.UNAVAILABLE, routes.resolveCaptured(master, dynamic, provenOther).route());
+        approved.set(null);
+        assertEquals(ActivePrograms.Route.LEGACY, routes.resolve(master, "paper_only").route());
+    }
+
+    @Test public void missingOrWrongDeclarationIndexFailsClosedButDoesNotChangeFixedPrograms() throws Exception {
+        var master = master(20);
+        var other = master(30);
+        var fixed = snapshot(master, "fixed", "kept");
+        var declarations = new AtomicReference<ActivePrograms.Declarations>();
+        var routes = new ActivePrograms<>(MANAGED, ignored -> fixed, ignored -> declarations.get());
+
+        assertEquals(ActivePrograms.Route.UNAVAILABLE, routes.resolve(master, "unknown_until_indexed").route());
+        assertEquals("kept", routes.resolve(master, HEAL).requireProgram().handler().execute("cast"));
+        assertEquals(ActivePrograms.Route.UNAVAILABLE, routes.resolve(master, SECOND_MANAGED).route());
+        declarations.set(new ActivePrograms.Declarations(other, Set.of(), Set.of()));
+        assertEquals(ActivePrograms.Route.UNAVAILABLE, routes.resolve(master, "unknown_until_indexed").route());
+        assertEquals(ActivePrograms.Route.UNAVAILABLE, routes.resolveCaptured(master, "unknown_until_indexed", fixed).route());
+        declarations.set(new ActivePrograms.Declarations(master, Set.of(), Set.of()));
+        assertEquals(ActivePrograms.Route.LEGACY, routes.resolve(master, "unknown_until_indexed").route());
+        assertEquals(ActivePrograms.Route.SCRIPTED, routes.resolve(master, HEAL).route());
+    }
+
+    private static ActivePrograms.Snapshot<String, String> dynamicSnapshot(MasterData.Snapshot master,
+            String implementation, String result) {
+        var value = new ActivePrograms.Program<String, String>(master, "external", implementation, DIGEST, ignored -> result);
+        return new ActivePrograms.Snapshot<>(master, "external", Set.of(implementation),
+                Map.of(implementation, DIGEST), Map.of(implementation, value));
+    }
+
     private static ActivePrograms.Snapshot<String, String> snapshot(MasterData.Snapshot master, String version, String result) {
         var value = new ActivePrograms.Program<String, String>(master, version, HEAL, DIGEST, ignored -> result);
         return new ActivePrograms.Snapshot<>(master, version, MANAGED, Map.of(HEAL, DIGEST), Map.of(HEAL, value));

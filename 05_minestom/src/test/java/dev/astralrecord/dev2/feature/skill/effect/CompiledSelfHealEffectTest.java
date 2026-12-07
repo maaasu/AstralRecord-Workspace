@@ -271,6 +271,36 @@ public final class CompiledSelfHealEffectTest {
             events.add(new SoundCue(key, volume, pitch));
     }
 
+    public record SharedReceipt(float health, double mana, long cooldown) {}
+
+    public static SharedReceipt runPublishedSharedHeal(
+            ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> program,
+            SkillDefinition definition) throws Exception {
+        MinecraftServer.init();
+        var manager = MinecraftServer.getInstanceManager();
+        var world = manager.createInstanceContainer();
+        var origin = new Pos(5, 64, 5);
+        world.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
+        world.enableAutoChunkLoad(false);
+        var player = join(world, origin, new ArrayList<>());
+        try {
+            player.setHealth(5);
+            var effects = new SkillEffects(ignored -> null, ignored -> false);
+            var stats = Map.of("MAX_MANA", 100d, "MAX_ENERGY", 100d);
+            var cast = new SkillCasting();
+            cast.tick(player, stats, null);
+            var resolved = definition.resolve(new CharacterState.Skill(definition.id(), 1, UUID.randomUUID(), 0,
+                    List.of()), ignored -> null);
+            assertEquals(SkillCasting.Result.ACCEPTED, cast.start(player, definition, resolved, stats, () -> true,
+                    () -> effects.executeActive(player, program, resolved.params(), stats, resolved.sigils(),
+                            ignored -> {}, ignored -> {}, () -> true, "", () -> true, false, ignored -> null), ignored -> {}));
+            return new SharedReceipt(player.getHealth(), cast.currentMana(), cast.remaining(definition.cooldownId()));
+        } finally {
+            player.remove();
+            manager.unregisterInstance(world);
+        }
+    }
+
     private static JsonElement fixtureMaster(String path) {
         if (path.equals("master-data/health")) return JsonParser.parseString("""
                 {"lastSeedRunId":"32495651-c10f-4170-a96f-76e201426b43","lastSeedRunStatus":"SUCCEEDED","lastSucceededAt":"2026-12-07T00:00:00Z"}

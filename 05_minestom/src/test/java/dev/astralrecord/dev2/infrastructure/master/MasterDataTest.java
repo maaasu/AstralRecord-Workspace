@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** ネットワーク不要の差し替え試験。引数にサーバールートを指定したときだけ実 API の GET も検証する。 */
@@ -156,6 +157,113 @@ public final class MasterDataTest {
         var nullPreparation = new MasterData(new Fixture(), key, candidate -> null);
         assertThrows(IOException.class, nullPreparation::refresh);
         assertThrows(IllegalStateException.class, nullPreparation::snapshot);
+    }
+
+    private enum ApprovalChange { NONE, PREPARE, REST_TAIL, SEED_TAIL }
+    private record Approved(MasterData.Snapshot owner, String hash) {}
+
+    @org.junit.Test public void validatesApprovalAfterBothRestChecksAndRetainsPublishedPairOnRejection() throws Exception {
+        var events = new ArrayList<String>();
+        var change = new AtomicReference<>(ApprovalChange.NONE);
+        var approval = new AtomicReference<>("a".repeat(64));
+        var prepared = new AtomicBoolean();
+        var owner = new AtomicReference<MasterData>();
+        var previous = new AtomicReference<MasterData.Snapshot>();
+        var candidate = new AtomicReference<MasterData.Snapshot>();
+        var data = new Fixture() {
+            @Override public JsonElement get(String path) throws IOException {
+                if (prepared.get() && path.startsWith("Class/details?offset=0&limit=1&generation=")) {
+                    events.add("rest-tail");
+                    if (change.get() == ApprovalChange.REST_TAIL) approval.set("b".repeat(64));
+                }
+                if (prepared.get() && path.equals("master-data/health")) {
+                    events.add("seed-tail");
+                    if (change.get() == ApprovalChange.SEED_TAIL) approval.set("b".repeat(64));
+                }
+                return super.get(path);
+            }
+        };
+        var key = new MasterData.AttachmentKey<>(Approved.class);
+        var master = new MasterData(data, key, ready -> {
+            events.add("prepare");
+            var value = new Approved(ready, approval.get());
+            candidate.set(ready);
+            if (change.get() == ApprovalChange.PREPARE) approval.set("b".repeat(64));
+            prepared.set(true);
+            return value;
+        }, (ready, value) -> {
+            events.add("validate");
+            check(Thread.holdsLock(owner.get()), "公開側と同じrefreshモニター");
+            check(ready == value.owner() && ready == candidate.get(), "準備した値・候補を同じ組で再検証");
+            check(ready.attachment(key).isEmpty(), "再検証中も未インストール");
+            if (previous.get() != null)
+                check(owner.get().snapshot() == previous.get(), "再検証中は旧版だけ公開");
+            if (!value.hash().equals(approval.get())) throw new IOException("承認ハッシュが変更されました");
+        });
+        owner.set(master);
+        var initial = master.refresh(stage -> {
+            if (stage == MasterData.LoadStage.PUBLISHED) events.add("published");
+        });
+        previous.set(initial);
+        check(events.equals(List.of("prepare", "rest-tail", "seed-tail", "validate", "published")),
+                "準備→REST最終照合→Seeder最終照合→承認再検証→公開");
+        check(initial.attachment(key).orElseThrow().hash().equals("a".repeat(64)), "初期承認済み添付");
+        data.itemName = "next";
+
+        for (var at : List.of(ApprovalChange.PREPARE, ApprovalChange.REST_TAIL, ApprovalChange.SEED_TAIL)) {
+            events.clear();
+            prepared.set(false);
+            approval.set("a".repeat(64));
+            change.set(at);
+            data.revision = UUID.randomUUID().toString();
+            var error = assertThrows(IOException.class, () -> master.refresh(stage -> {
+                if (stage == MasterData.LoadStage.PUBLISHED) events.add("published");
+            }));
+            check(error.getMessage().equals("承認ハッシュが変更されました"), "拒否理由を保持");
+            check(events.equals(List.of("prepare", "rest-tail", "seed-tail", "validate")), "拒否候補は公開しない");
+            check(master.snapshot() == initial && initial.attachment(key).orElseThrow().owner() == initial,
+                    "承認変更で公開ペアを変更しない");
+            check(initial.item("100").get("fixtureName").getAsString().equals("old"), "旧版REST定義を維持");
+            check(candidate.get() != initial && candidate.get().attachment(key).isEmpty(), "拒否した候補は添付しない");
+        }
+
+        events.clear();
+        prepared.set(false);
+        change.set(ApprovalChange.NONE);
+        check(master.refreshIfChanged(), "新しい承認で再試行できる");
+        check(events.equals(List.of("prepare", "rest-tail", "seed-tail", "validate")), "再試行も同じ順序");
+        var published = master.snapshot();
+        check(published == candidate.get() && published.attachment(key).orElseThrow().owner() == published,
+                "新しい添付とREST定義を一括公開");
+        check(published.attachment(key).orElseThrow().hash().equals("b".repeat(64))
+                && published.item("100").get("fixtureName").getAsString().equals("next"), "再承認の版を公開");
+        check(events.equals(List.of("prepare", "rest-tail", "seed-tail", "validate")), "getterでは再検証しない");
+    }
+
+    @org.junit.Test public void finalValidatorCannotReenterAndIsSkippedWhenRestRevisionFails() throws Exception {
+        var data = new Fixture();
+        var key = new MasterData.AttachmentKey<>(Prepared.class);
+        var owner = new AtomicReference<MasterData>();
+        var checks = new AtomicInteger();
+        var rejectFirst = new AtomicBoolean(true);
+        var master = new MasterData(data, key, ready -> new Prepared(ready, "data"), (ready, value) -> {
+            checks.incrementAndGet();
+            assertThrows(IOException.class, owner.get()::refresh);
+            assertThrows(IOException.class, owner.get()::refreshIfChanged);
+            if (rejectFirst.get()) throw new IOException("初回承認なし");
+        });
+        owner.set(master);
+        assertThrows(IOException.class, master::refresh);
+        assertThrows(IllegalStateException.class, master::snapshot);
+        check(checks.get() == 1, "初回失敗でも再帰しない");
+
+        rejectFirst.set(false);
+        var initial = master.refresh();
+        check(checks.get() == 2, "再試行時だけ承認を確認");
+        data.revision = UUID.randomUUID().toString();
+        data.changeSeedAtEnd = true;
+        unchangedAfterFailure(master, initial);
+        check(checks.get() == 2, "RESTの末尾Seeder版が不一致なら承認検証前に拒否");
     }
 
     private static final String QUEST = """
