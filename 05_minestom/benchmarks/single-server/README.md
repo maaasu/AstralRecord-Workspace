@@ -6,11 +6,11 @@
 
 - `MobOnlyBaseline.java`：プレイヤー0、無AIのMinestom Zombieを500・1,000・2,000・3,000体、1または10のメモリ上インスタンスに配置。2.2秒準備、4.5秒測定。8件合格。
 - `TcpMobMatrix.java`：ログイン・構成・PLAYを実際にTCPで通過するヘッドレスJava接続が20・40・80・100・200。無AIのMinestom Zombieが500・1,000・2,000・3,000体。1または10インスタンス、移動要求1接続あたり約4回/秒、可視エンティティ、測定中の接続数、ネットワークフレーム数を検査。圧縮を無効化。3秒準備、5秒測定。40ケース完了。
-- `ChallengeLoad.java`：20 TCP接続、実際の `ChallengeRuns` を4件同時実行（生成ダンジョン2、生成Observatoryボス会場2）。個別インスタンスと参加者、終了時の4件解放を確認。出現した14体はテストマスタの `CombatMob`。 `mage_heal_aura` をJava処理へ直接160回渡したもので、入力・詠唱・消費の通し試験や実際のボス固有ギミックではありません。8.057秒測定。
+- `ChallengeLoad.java`：20 TCP接続、実際の `ChallengeRuns` を4件同時実行（生成ダンジョン2、生成Observatoryボス会場2）。個別インスタンスと参加者、終了時の4件解放を確認。出現した14体はテストマスタの `CombatMob`。 `mage_heal_aura` をJava処理へ直接160回渡したもので、入力・詠唱・消費の通し試験や実際のボス固有ギミックではありません。8.057秒測定。これは履歴CSVの旧Java版。現在の試験コードはサーバー開始前にJAR内の承認済みTypeScriptと模擬マスタを検証し、固定したヒールオーラを渡します。詠唱・消費・クライアント入力を通すものではありません。
 
 ## 再現
 
-Java 25とMinestom 26.3を含む隔離用JARを用意し、現在のディレクトリをこのフォルダーにします。統計は標準出力に出ます。複数試験を同時に走らせないでください。設定例は計測時と同じです。
+Java 25とMinestom 26.3、TypeScript版のヒールオーラを含む隔離用JARを用意し、現在のディレクトリをこのフォルダーにします。統計は標準出力に出ます。複数試験を同時に走らせないでください。設定例は計測時と同じです。
 
 ```sh
 java -XX:-UsePerfData -Xms384m -Xmx768m  --class-path "$JAR" --source 25 MobOnlyBaseline.java
@@ -19,6 +19,8 @@ java -XX:-UsePerfData -Xms384m -Xmx1024m --class-path "$JAR" --source 25 TcpMobM
 java -XX:-UsePerfData -Xms384m -Xmx1024m --class-path "$JAR" --source 25 TcpMobMatrix.java 80,100,200 500,1000,2000,3000 1,10 3 5
 java -XX:-UsePerfData -Xms384m -Xmx1024m --class-path "$JAR" --source 25 ChallengeLoad.java 20 1 1 3 8 4
 ```
+
+履歴CSVを再現する場合は、CSV記載の基点における同時点の試験コードとJARを使います。現在の試験は旧Java版のヒールオーラへフォールバックしません。
 
 TCP試験の引数は接続数リスト、モブ数リスト、インスタンス数リスト、準備秒、測定秒。挑戦モードは末尾に挑戦件数を足します（モブ数は未使用、インスタンス数1は出発ロビーです）。TCPクライアントは同じJVMの仮想スレッドにあり、CPU・GC・ヒープは**クライアントを含むプロセス全体**です。TCP試験は公式クライアント、Geyser、Velocityは使用しません。ネットワーク量は圧縮なしの下りフレーム原文です。
 
