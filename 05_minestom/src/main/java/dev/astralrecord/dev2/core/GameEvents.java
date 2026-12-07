@@ -313,7 +313,9 @@ final class GameEvents {
                         event.setStatus(
                                 Status.builder()
                                         .description(
-                                                Component.text("AstralRecord Dev2 | Minestom 26.3"))
+                                                Component.text(saveReady.getAsBoolean()
+                                                        ? "AstralRecord Dev2 | Minestom 26.3"
+                                                        : "AstralRecord Dev2 | 参加受付準備中"))
                                         .playerInfo(
                                                 new Status.PlayerInfo(
                                                         MinecraftServer.getConnectionManager()

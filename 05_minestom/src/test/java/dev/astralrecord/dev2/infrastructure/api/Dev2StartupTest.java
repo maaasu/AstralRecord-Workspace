@@ -135,7 +135,9 @@ public final class Dev2StartupTest {
                     int port = awaitListening(child, log, stderr, registrationUnavailable);
                     var status = status(port);
                     assertEquals(777, status.getAsJsonObject("version").get("protocol").getAsInt());
-                    assertTrue(status.toString(), status.get("description").toString().contains("AstralRecord Dev2"));
+                    String description = status.get("description").toString();
+                    assertTrue(description, description.contains("AstralRecord Dev2"));
+                    assertEquals(description, registrationUnavailable, description.contains("参加受付準備中"));
                     assertEquals(0, status.getAsJsonObject("players").get("online").getAsInt());
                     var sessionFile = root.resolve(".minestom-save-session.json");
                     if (registrationUnavailable) {
@@ -145,6 +147,11 @@ public final class Dev2StartupTest {
                         rejectRegistration.set(false);
                     }
                     awaitLiveSaveSession(child, sessionFile, registrationUnavailable ? 25 : 8);
+                    if (registrationUnavailable) {
+                        String recovered = status(port).get("description").toString();
+                        assertTrue(recovered, recovered.contains("AstralRecord Dev2 | Minestom 26.3"));
+                        assertFalse(recovered, recovered.contains("参加受付準備中"));
+                    }
                     console.write("stop\n");
                 }
                 boolean stopped = child.waitFor(20, TimeUnit.SECONDS);
