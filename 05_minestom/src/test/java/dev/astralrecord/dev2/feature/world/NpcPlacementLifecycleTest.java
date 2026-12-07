@@ -93,6 +93,7 @@ public final class NpcPlacementLifecycleTest {
             assertEquals(new Vec(0, .375, 0), display.getTranslation());
             assertEquals(java.util.List.of("astralrecord:world/storage"),
                     display.getItemStack().get(DataComponents.CUSTOM_MODEL_DATA).strings());
+            verifyStorageViews(instance);
             assertEquals(1, loaded.removeNpcEntities("storage"));
             assertEquals(1, loaded.npcPlacementCount());
             assertEquals(0, loaded.npcCount());
@@ -271,6 +272,31 @@ public final class NpcPlacementLifecycleTest {
             player.remove();
             loaded.replaceNpcs(new JsonArray());
             for (String id : loaded.names()) manager.unregisterInstance(loaded.instance(id));
+        }
+    }
+
+    private static void verifyStorageViews(net.minestom.server.instance.Instance instance) {
+        var javaPlayer = viewer(instance, "JavaStorage");
+        var bedrockPlayer = viewer(instance, ".BedrockStorage");
+        try {
+            var marked = instance.getEntities().stream().filter(NpcBlockModel.WireEntity.class::isInstance)
+                    .map(NpcBlockModel.WireEntity.class::cast).toList();
+            assertEquals(2, marked.size());
+            for (var display : marked) {
+                var packet = display.markerPacket();
+                boolean dedicated = packet.type() == EntityType.TEXT_DISPLAY;
+                assertEquals(dedicated ? EntityType.TEXT_DISPLAY : EntityType.ITEM_DISPLAY, packet.type());
+                assertEquals(dedicated ? 0x415354574d4f444cL : 0x4153545746414c4cL,
+                        packet.uuid().getMostSignificantBits());
+                assertEquals(2, packet.uuid().getLeastSignificantBits() >>> 32);
+                assertEquals(display.getEntityId(), (int) packet.uuid().getLeastSignificantBits());
+                assertEquals(!dedicated, display.getViewers().contains(javaPlayer));
+                assertEquals(true, display.getViewers().contains(bedrockPlayer));
+            }
+            assertEquals(1, marked.stream().filter(display -> display.getEntityType() == EntityType.TEXT_DISPLAY).count());
+        } finally {
+            javaPlayer.remove();
+            bedrockPlayer.remove();
         }
     }
 
