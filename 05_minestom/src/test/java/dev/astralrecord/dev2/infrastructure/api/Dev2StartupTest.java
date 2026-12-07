@@ -163,6 +163,9 @@ public final class Dev2StartupTest {
                 assertTrue("Dev2 が停止しませんでした。\n" + diagnostics, stopped);
                 assertEquals(diagnostics, 0, child.exitValue());
                 assertFalse(diagnostics, STARTUP_ERROR.matcher(errors).find());
+                if (!registrationUnavailable) assertEquals(diagnostics, "", errors);
+                assertTrue(diagnostics, output.contains("Running in Velocity mode with modern IP forwarding."));
+                assertTrue(diagnostics, output.contains("AstralRecord Dev2 server started successfully."));
                 assertFalse(diagnostics, errors.contains("ワールド選択に arneria_island を表示できません"));
                 assertFalse(diagnostics, errors.contains("ワールド選択に eriva_supercontinent を表示できません"));
                 assertTrue(diagnostics, output.contains("ワールドの読み込みが完了しました　" + worldIds.size() + " ワールド"));
