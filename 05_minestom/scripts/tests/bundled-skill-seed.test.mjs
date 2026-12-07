@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "cccbc456a4dabb264339318884ffca6fcc3a74e643ac54883eca5fdfdac6e1de";
+const approvedManifest = "41a0a6ebe15df72d64b49cc882696cf4e81b22f93cdf0e054e84e9923fcc75d7";
 const palette = [
     ["administrator_shield_recharge", "src/skills/administrator-shield-recharge.ts",
         "d0a6724b6e5041c1cdf20c658a1a4c6e844679ca7a044d4609b45f09e582becb"],
@@ -65,6 +65,8 @@ const palette = [
         "f59634c2dd5b93f7dd4f15d503d1e1d4339f9d7cba4e2c118052bf0fce55e407"],
     ["paladin_shield_impact", "src/skills/paladin-shield-impact.ts",
         "a702a2b952fb3f021c2ec61b767dd62529ed3f29c4ac545bd25b9e8f5ca087fb"],
+    ["phantom_archer_curse_weaving", "src/skills/phantom-archer-curse-weaving.ts",
+        "550b1e62cc1bfe7ec24423acb1b750258666b7c478c485c75013a66fb45d40a0"],
     ["phantom_archer_spectral_attunement", "src/skills/phantom-archer-spectral-attunement.ts",
         "17569e3f78c8b6af608db7c1201013a66690f8750e2afe04f9d38c552d3d8614"],
     ["phantom_archer_wraith_step", "src/skills/phantom-archer-wraith-step.ts",
@@ -144,7 +146,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all sixty-five bundled skills reproduce the exact approved manifest and JavaScript",
+test("all sixty-six bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

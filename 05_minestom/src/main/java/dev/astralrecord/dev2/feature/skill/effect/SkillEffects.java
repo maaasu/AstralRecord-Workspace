@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
+import dev.astralrecord.dev2.feature.scripting.CurseWeavingProgram;
 import dev.astralrecord.dev2.feature.scripting.SpectralOrreryProgram;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
@@ -798,7 +799,17 @@ public final class SkillEffects {
     /** パッシブを追加しても、発動・通常攻撃・複製に同じ一組の情報だけを渡す。 */
     public record ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
                                   SpectralOrreryProgram orrery, Object orreryPublication,
-                                  BooleanSupplier orreryMasterCurrent, BooleanSupplier orreryPublicationCurrent, WraithStepEvents wraithStep) {
+                                  BooleanSupplier orreryMasterCurrent, BooleanSupplier orreryPublicationCurrent, WraithStepEvents wraithStep,
+                                  CurseWeavingEvents curseWeaving) {
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                               SpectralOrreryProgram orrery, Object publication, BooleanSupplier masterCurrent,
+                               BooleanSupplier publicationCurrent, WraithStepEvents wraithStep) {
+            this(strikes, prism, orrery, publication, masterCurrent, publicationCurrent, wraithStep, null);
+        }
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                               WraithStepEvents wraithStep, CurseWeavingEvents curseWeaving) {
+            this(strikes, prism, null, null, () -> false, () -> false, wraithStep, curseWeaving);
+        }
         public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism) {
             this(strikes, prism, null, null, () -> false, () -> false, null);
         }
@@ -817,6 +828,10 @@ public final class SkillEffects {
             Objects.requireNonNull(orreryMasterCurrent);
             Objects.requireNonNull(orreryPublicationCurrent);
         }
+    }
+
+    public record CurseWeavingEvents(Supplier<CurseWeavingProgram.Plan> current) {
+        public CurseWeavingEvents { Objects.requireNonNull(current); }
     }
 
     public record WraithStepEvents(Supplier<WraithStepProgram.ArmPlan> armPlan, BooleanSupplier bound) {

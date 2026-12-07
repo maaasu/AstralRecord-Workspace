@@ -18,7 +18,6 @@ import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.NON
 
 final class PhantomArcherMigrationEffects {
     static final String ATTUNEMENT = "phantom_archer_spectral_attunement";
-    private static final String CURSE = "phantom_archer_curse_weaving";
 
     private PhantomArcherMigrationEffects() {}
 
@@ -189,8 +188,10 @@ final class PhantomArcherMigrationEffects {
         double perMark = cast.nonnegative("markDamageRatio", eclipse ? 1.2 : 0.65);
         int marks = state.marks(cast, target);
         if (!eclipse && marks > 0) {
-            var curse = cast.passive(CURSE);
-            if (curse != null) perMark += RangedMigrationEffects.number(curse.params(), "markBonusRatio", 0.25);
+            var events = cast.conditionEvents();
+            var curse = events == null ? null : events.curseWeaving();
+            var plan = curse == null ? null : curse.current().get();
+            if (plan != null) perMark += plan.perMark(marks);
         }
         ratio += marks * perMark;
         if (!eclipse && (cast.hasCondition(target, Type.WEAKNESS) || cast.hasCondition(target, Type.BLINDNESS))) {

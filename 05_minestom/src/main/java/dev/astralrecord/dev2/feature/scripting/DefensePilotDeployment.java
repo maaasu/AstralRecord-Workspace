@@ -31,7 +31,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
             "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
     private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
     private static final String GAMEPLAY_SEED_FINGERPRINT =
-            "cccbc456a4dabb264339318884ffca6fcc3a74e643ac54883eca5fdfdac6e1de";
+            "41a0a6ebe15df72d64b49cc882696cf4e81b22f93cdf0e054e84e9923fcc75d7";
     private final boolean gameplay;
     private static final String REUSE_CONTRACT = "declaration-host-v1";
     private static final Map<String, String> AUDITED_REUSE = auditedReuse();
@@ -60,7 +60,18 @@ public final class DefensePilotDeployment implements AutoCloseable {
             PrismConditionProgram.Published prismCondition, ConditionStrikeProgram.Published conditionStrikes,
             AirShiftProgram.Published airShift, BastionStrikeProgram.Published bastionStrike,
             SpectralOrreryProgram.Published spectralOrrery, WraithStepProgram.Published wraithStep,
-            ShieldRechargeProgram.Published shieldRecharge) {
+            ShieldRechargeProgram.Published shieldRecharge, CurseWeavingProgram.Published curseWeaving) {
+        public CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
+                         ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert,
+                         HunterSpellStepPublication spellStep, MeditationProgram.Published meditation,
+                         DivineChaserProgram.Published divineChaser, SpectralAttunementProgram.Published spectralAttunement,
+                         PrismConditionProgram.Published prismCondition, ConditionStrikeProgram.Published conditionStrikes,
+                         AirShiftProgram.Published airShift, BastionStrikeProgram.Published bastionStrike,
+                         SpectralOrreryProgram.Published spectralOrrery, WraithStepProgram.Published wraithStep,
+                         ShieldRechargeProgram.Published shieldRecharge) {
+            this(active, arcaneFlow, guardConvert, spellStep, meditation, divineChaser, spectralAttunement,
+                    prismCondition, conditionStrikes, airShift, bastionStrike, spectralOrrery, wraithStep, shieldRecharge, null);
+        }
         public CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
                          ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert,
                          HunterSpellStepPublication spellStep, MeditationProgram.Published meditation,
@@ -138,6 +149,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 throw new IllegalArgumentException("Air Shift and active effect generation do not match");
             if (bastionStrike != null && !bastionStrike.matches(active.master(), active.generation()))
                 throw new IllegalArgumentException("Bastion Strike and active effect generation do not match");
+            if (curseWeaving != null && !curseWeaving.matches(active.master(), active.generation()))
+                throw new IllegalArgumentException("Curse Weaving and active effect generation do not match");
             if (wraithStep != null && !wraithStep.matches(active.master(), active.generation()))
                 throw new IllegalArgumentException("Wraith Step and active effect generation do not match");
             if (shieldRecharge != null && !shieldRecharge.matches(active.master(), active.generation()))
@@ -433,7 +446,9 @@ public final class DefensePilotDeployment implements AutoCloseable {
                                 : new SpectralOrreryProgram.Published(master, prepared.version(), pair.spectralOrrery()),
                         pair.wraithStep() == null ? null : new WraithStepProgram.Published(master, prepared.version(), pair.wraithStep()),
                         pair.shieldRecharge() == null ? null
-                                : new ShieldRechargeProgram.Published(master, prepared.version(), pair.shieldRecharge())),
+                                : new ShieldRechargeProgram.Published(master, prepared.version(), pair.shieldRecharge()),
+                        pair.curseWeaving() == null ? null
+                                : new CurseWeavingProgram.Published(master, prepared.version(), pair.curseWeaving())),
                 pair.shieldActivation() == null ? null : new ShieldActivationProgram.Published(master, pair.shieldActivation()), null, false, null, pair.compiled());
     }
 
@@ -503,6 +518,9 @@ public final class DefensePilotDeployment implements AutoCloseable {
             validateSkill(master, AdministratorShieldRechargePilot.KEY, true);
             if (!new SkillDefinition(master.skill(ShieldRechargeProgram.ID)).bindRequired())
                 throw new IOException("Shield Recharge requires a bound passive in the REST master");
+            validateSkill(master, PhantomArcherCurseWeavingPilot.KEY, true);
+            if (!CurseWeavingProgram.validMaster(master.skill(CurseWeavingProgram.ID)))
+                throw new IOException("Curse Weaving requires a bound level-one passive and positive finite markBonusRatio");
             validateSkill(master, PhantomArcherWraithStepPilot.KEY, true);
             var wraithMaster = master.skill(WraithStepProgram.ID);
             if (!new SkillDefinition(wraithMaster).bindRequired() || !WraithStepProgram.validMaster(wraithMaster))
@@ -527,7 +545,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 throw new IOException("Spell Step requires a bound passive in the REST master");
         }
         var fixed = gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY, MageArcaneFlowPilot.KEY, MageHealAuraPilot.KEY, WizardPrismaticDartPilot.KEY, PaladinGuardConvertPilot.KEY,
-                        MageFireballPilot.KEY, WizardManaSiphonPilot.KEY, HunterSpellStepPilot.KEY, AdventurerMeditationPilot.KEY, PaladinDivineChaserPilot.KEY, PhantomArcherSpectralAttunementPilot.KEY, WizardPrismConditionPilot.KEY, ConditionStrikePilot.BURN_METEOR, ConditionStrikePilot.LIGHTNING, ArcherAirShiftPilot.KEY, BastionStrikePilot.KEY, WizardSpectralOrreryPilot.KEY, PhantomArcherWraithStepPilot.KEY, AdministratorShieldRechargePilot.KEY,
+                        MageFireballPilot.KEY, WizardManaSiphonPilot.KEY, HunterSpellStepPilot.KEY, AdventurerMeditationPilot.KEY, PaladinDivineChaserPilot.KEY, PhantomArcherSpectralAttunementPilot.KEY, WizardPrismConditionPilot.KEY, ConditionStrikePilot.BURN_METEOR, ConditionStrikePilot.LIGHTNING, ArcherAirShiftPilot.KEY, BastionStrikePilot.KEY, WizardSpectralOrreryPilot.KEY, PhantomArcherWraithStepPilot.KEY, AdministratorShieldRechargePilot.KEY, PhantomArcherCurseWeavingPilot.KEY,
                         MageFrostBallPilot.KEY, PaladinHolySmashPilot.KEY, WizardArcaneLancePilot.KEY,
                         HunterBuildUpPilot.KEY, WizardArcaneOverloadPilot.KEY, WizardManaVeilPilot.KEY, HunterCrashArrowPilot.KEY, AdventurerManaBurstPilot.KEY, SwordsmanFlameRushPilot.KEY, WizardRimeNovaPilot.KEY, HunterPiercingLinePilot.KEY, AdventurerLightningBoltPilot.KEY, HunterFadeShotPilot.KEY, WizardStormChainPilot.KEY, SwordsmanChallengingRoarPilot.KEY, AdventurerQuickShotPilot.KEY, AdventurerSmashPilot.KEY, AdventurerAstralEdgePilot.KEY, AdventurerBlastArrowPilot.KEY, HunterArrowRainPilot.KEY, PaladinHolySmitePilot.KEY, HealArrowPilot.NORMAL_KEY, HealArrowPilot.ALPHA_KEY, SwordmasterSereneMendPilot.KEY, SwordmasterThunderLinePilot.KEY, SwordmasterCrimsonDrivePilot.KEY, SwordmasterFrostBloomPilot.KEY, SwordmasterFlameLotusPilot.KEY, SwordmasterTrinityEdgePilot.KEY, SwordmasterOverdrivePilot.KEY, RipostePilot.NORMAL_KEY, RipostePilot.REVENGE_KEY, SwordsmanExeptStampPilot.KEY, SwordsmanShieldDrainPilot.KEY, SwordmasterGaleReaperPilot.KEY, SwordmasterHeartseekerPilot.KEY, SwordmasterMirageRetreatPilot.KEY, SwordmasterCrescentDuetPilot.KEY, SwordmasterStarCleavePilot.KEY, SwordmasterBladeTempestPilot.KEY, SwordmasterVortexEdgePilot.KEY, PaladinShieldImpactPilot.KEY, SharpshooterRicochetArrowPilot.KEY, MageFrostBlizzardPilot.KEY) : Set.of(KEY);
         var required = new java.util.HashSet<>(fixed);
@@ -564,7 +582,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
             SpectralAttunementProgram spectralAttunement, PrismConditionProgram prismCondition,
             ConditionStrikeProgram.Pair conditionStrikes, AirShiftProgram airShift, BastionStrikeProgram bastionStrike,
             SpectralOrreryProgram spectralOrrery,
-            WraithStepProgram wraithStep, ShieldRechargeProgram shieldRecharge, ScriptCapabilityCompiler.Generation compiled) {}
+            WraithStepProgram wraithStep, ShieldRechargeProgram shieldRecharge, CurseWeavingProgram curseWeaving,
+            ScriptCapabilityCompiler.Generation compiled) {}
 
     private static final class Resources implements ScriptEngineBootstrap.Resources<Loaded> {
         private final Engine engine = Engine.create();
@@ -778,6 +797,9 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 ScriptCapabilityCompiler.Capability.inert(BastionStrikePilot.KEY, BastionStrikeProgram.class,
                         new BastionStrikePilot(engine, limits, allocated::add));
 
+        private final ScriptCapabilityCompiler.Capability<CurseWeavingProgram> curseWeaving =
+                ScriptCapabilityCompiler.Capability.inert(PhantomArcherCurseWeavingPilot.KEY, CurseWeavingProgram.class,
+                        new PhantomArcherCurseWeavingPilot(engine, limits, allocated::add));
         private final ScriptCapabilityCompiler.Capability<WraithStepProgram> wraithStep =
                 ScriptCapabilityCompiler.Capability.inert(PhantomArcherWraithStepPilot.KEY, WraithStepProgram.class,
                         new PhantomArcherWraithStepPilot(engine, limits, allocated::add));
@@ -812,7 +834,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
 
         @Override public Loaded load(ScriptBundle bundle) throws Exception {
             List<ScriptCapabilityCompiler.Capability<?>> builtIns = gameplay
-                    ? List.of(defense, healing, shield, arcane, healAura, prismaticDart, guardConvert, fireball, manaSiphon, spellStep, meditation, divineChaser, spectralAttunement, prismCondition, burnMeteor, lightningStrike, airShift, bastionStrike, spectralOrrery, wraithStep, shieldRecharge,
+                    ? List.of(defense, healing, shield, arcane, healAura, prismaticDart, guardConvert, fireball, manaSiphon, spellStep, meditation, divineChaser, spectralAttunement, prismCondition, burnMeteor, lightningStrike, airShift, bastionStrike, spectralOrrery, wraithStep, shieldRecharge, curseWeaving,
                             frostBall, holySmash, arcaneLance, hunterBuildUp, arcaneOverload, manaVeil, crashArrow, manaBurst, flameRush, rimeNova, piercingLine, lightningBolt, fadeShot, stormChain, challengingRoar, quickShot, smash, astralEdge, blastArrow, arrowRain, holySmite, healArrow, healArrowAlpha, sereneMend, thunderLine, crimsonDrive, frostBloom, flameLotus, trinityEdge, overdrive, riposte, revengeAccel, exeptStamp, shieldDrain, galeReaper, heartseeker, mirageRetreat, crescentDuet, starCleave, bladeTempest, vortexEdge, shieldImpact, ricochetArrow, frostBlizzard)
                     : List.of(defense);
             var shared = gameplay ? DynamicSkillBindings.capabilities(dynamic, engine, limits)
@@ -906,7 +928,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
                     gameplay ? version.required(airShift) : null,
                     gameplay ? version.required(bastionStrike) : null,
                     gameplay ? version.required(spectralOrrery) : null,
-                    gameplay ? version.required(wraithStep) : null, recharge, version);
+                    gameplay ? version.required(wraithStep) : null, recharge,
+                    gameplay ? version.required(curseWeaving) : null, version);
             retainSource.accept(bundle);
             return loaded;
         }

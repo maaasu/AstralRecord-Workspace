@@ -37,7 +37,7 @@
 | `paladin_defense_conversion` | 被ダメージ計算で使う一般防御値の組み立て時。永続・一時状態なし |
 | `paladin_divine_chaser` | 対応する聖技が命中した後の[遅延追撃](../src/main/java/dev/astralrecord/dev2/feature/skill/effect/DefensiveMigrationEffects.java) |
 | `paladin_guard_convert` | 戦闘tickと被弾。ガード上限・獲得値・減衰タイミング |
-| `phantom_archer_curse_weaving` | [マーク付き対象への対応スキル命中](../src/main/java/dev/astralrecord/dev2/feature/skill/effect/PhantomArcherMigrationEffects.java)。マーク数による追加補正 |
+| `phantom_archer_curse_weaving` | [マーク付き対象への対応スキル命中](../src/main/java/dev/astralrecord/dev2/feature/skill/effect/PhantomArcherMigrationEffects.java)。承認済み宣言でソウルピアースにだけ層数分の補正を追加。エクリプスは対象外 |
 | `phantom_archer_spectral_attunement` | [通常弓の命中](../src/main/java/dev/astralrecord/dev2/feature/skill/effect/RangedNormalBow.java)。武器を維持している場合に対象へマークを付与 |
 | `phantom_archer_wraith_step` | ミストリトリートで特殊矢を予約し、対応遠距離スキルで消費。期限とバインドを参照 |
 | `sharpshooter_inheritance_mastery` | 対応スキル発動後、通常弓の準備・着弾、および一部のクールタイム算出。継承元・使用状態 |
