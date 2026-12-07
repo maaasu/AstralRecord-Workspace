@@ -9,54 +9,6 @@ import net.minestom.server.particle.Particle;
 final class SwordSkillEffects {
     private SwordSkillEffects() {}
 
-    static SkillEffects.Execution galeReaper(SkillEffects.Cast cast) {
-        double range = cast.positive("range", 7);
-        double padding = cast.positive("hitRadius", 1.25);
-        double ratio = cast.positive("damageRatio", 3.4);
-        int maximum = cast.positiveInt("maxTargets", 6);
-        Vec destination = SkillMovement.dash(cast, range);
-        if (destination == null) return SkillEffects.Execution.FAILED;
-        Vec start = cast.feet().add(0, 0.9, 0);
-        Vec end = destination.add(0, 0.9, 0);
-        Vec direction = end.sub(start).normalize();
-        boolean defeated = false;
-        for (var hit : cast.targeting().line(cast.instance(), start, direction, start.distance(end), padding, false)
-                .limit(maximum).toList()) {
-            defeated |= melee(cast, hit.entity(), ratio).killed();
-        }
-        SkillVisuals.line(cast.instance(), start, end, 0.23, Particle.SWEEP_ATTACK);
-        cast.sound(end, "entity.player.attack.strong", 0.85f, 1.3f);
-        slash(cast, end, direction, 2.2, Particle.SWEEP_ATTACK, false);
-        if (defeated) {
-            SkillVisuals.ring(cast.instance(), end, 1.1, 24, Particle.CRIT);
-            cast.sound(end, "block.amethyst_block.chime", 0.9f, 1.8f);
-        }
-        return defeated ? new SkillEffects.Execution(true, 1) : SkillEffects.Execution.ACCEPTED;
-    }
-
-    static boolean heartseeker(SkillEffects.Cast cast) {
-        double range = cast.positive("range", 6);
-        double padding = cast.positive("hitRadius", 0.8);
-        var wall = SkillTargeting.blockHit(cast.instance(), cast.eye(), cast.forward().mul(range));
-        double distance = wall == null ? range : wall.clearDistance();
-        var candidate = cast.targeting().firstHit(cast.instance(), cast.eye(), cast.forward(), distance, padding, wall != null);
-        if (candidate == null) return false;
-        var target = candidate.entity();
-        double threshold = Math.min(1, cast.positive("executeThreshold", 0.35));
-        double ratio = cast.positive("damageRatio", 5.2);
-        double targetHealthRatio = target.getHealth() / Math.max(1, target.getAttributeValue(Attribute.MAX_HEALTH));
-        if (targetHealthRatio <= threshold) ratio *= cast.positive("executeMultiplier", 1.5);
-        Vec impact = target.getPosition().asVec().add(0, 0.9, 0);
-        SkillVisuals.line(cast.instance(), cast.eye(), impact, 0.23, Particle.CRIT);
-        cast.sound(impact, "entity.player.attack.strong", 0.85f, 1.3f);
-        if (melee(cast, target, ratio).killed()) {
-            double maximum = cast.player().getAttributeValue(Attribute.MAX_HEALTH);
-            double recovery = Math.min(1, cast.positive("healHpRatio", 0.04));
-            MagicSkillEffects.heal(cast, cast.player(), maximum * recovery, cast.stats());
-        }
-        return true;
-    }
-
     static boolean mirageRetreat(SkillEffects.Cast cast) {
         double range = cast.positive("range", 4);
         double radius = cast.positive("radius", 2.8);

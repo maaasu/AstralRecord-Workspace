@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "swordmaster_gale_reaper",
+      "source": "src/skills/swordmaster-gale-reaper.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordmaster_heartseeker",
+      "source": "src/skills/swordmaster-heartseeker.ts"
+    },
+    {
+      "kind": "skill",
       "id": "swordsman_exept_stamp",
       "source": "src/skills/swordsman-exept-stamp.ts"
     },
