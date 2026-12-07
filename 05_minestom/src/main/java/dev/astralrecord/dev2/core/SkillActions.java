@@ -111,6 +111,7 @@ final class SkillActions {
     private SkillSignal signal = (player, type, id) -> {};
     private ChallengeActions challenges;
     private JustDodgeSprite justDodgeSprite = new JustDodgeSprite(player -> false);
+    private HealArrowImpactSprite healArrowImpact = new HealArrowImpactSprite(player -> false, player -> false);
     private Predicate<Player> campfireSoundReady = player -> false;
 
     @FunctionalInterface
@@ -209,6 +210,7 @@ final class SkillActions {
         campfireSoundReady = player -> ServerResourcePack.javaCampfireRecoveryReady(player, features);
         justDodgeSprite = new JustDodgeSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features),
                 bedrock::ready);
+        healArrowImpact = new HealArrowImpactSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features), bedrock::ready);
     }
 
     void hitListener(AttackActions.HitListener hits) { this.hits = hits; }
@@ -375,6 +377,16 @@ final class SkillActions {
     }
 
     private final class Resources implements SkillEffects.Resources {
+        @Override public Set<Player> showHealArrowImpact(Player source, Vec center) {
+            try {
+                return healArrowImpact.show(source, center);
+            } catch (RuntimeException failed) {
+                System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
+                        "ヒールアローの専用着弾表示に失敗しました。標準表示を続けます。", failed);
+                return Set.of();
+            }
+        }
+
         private SkillCasting caster(Player player) {
             var state = current(player);
             return state != null && AttackActions.canFight(player) ? state.casting : null;
@@ -1118,6 +1130,7 @@ final class SkillActions {
 
     private void tick() {
         justDodgeSprite.tick();
+        healArrowImpact.tick();
         players.forEach((player, state) -> {
             if (!current(player, state, state.connection.character)) return;
             if (!AttackActions.canFight(player)) {

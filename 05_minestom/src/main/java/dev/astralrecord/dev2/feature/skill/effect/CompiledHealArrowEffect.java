@@ -4,8 +4,10 @@ import dev.astralrecord.dev2.feature.scripting.HealArrowProgram;
 import dev.astralrecord.dev2.feature.skill.effect.RangedProjectiles.Ballistic;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.particle.Particle;
 
@@ -22,21 +24,24 @@ final class CompiledHealArrowEffect {
         if (plan.receivedBuffTicks() > 0)
             RangedState.of(cast).healReceived = RangedState.until(cast, plan.receivedBuffTicks(), true);
         var flight = plan.flight();
+        boolean specialImpact = HealArrowProgram.NORMAL_ID.equals(program.implementationId());
         var shot = new Ballistic(cast.forward().mul(flight.speed()), flight.gravity(), flight.ticks(), flight.range(),
                 flight.padding(), Integer.MAX_VALUE, Particle.HAPPY_VILLAGER, Particle.HEART);
         RangedProjectiles.ballistic(cast, cast.eye(), shot, Double.POSITIVE_INFINITY, (target, impact) -> {
             cast.hit(target, RANGED, NONE, flight.damage());
-            healingArea(cast, impact, plan.area(), plan.landing());
-        }, (impact, visible) -> healingArea(cast, visible, plan.area(), plan.landing()));
+            healingArea(cast, impact, plan.area(), plan.landing(), specialImpact);
+        }, (impact, visible) -> healingArea(cast, visible, plan.area(), plan.landing(), specialImpact));
         cast.sound(cast.eye(), "entity.arrow.shoot", plan.launch().volume(), plan.launch().pitch());
         return SkillEffects.Execution.ACCEPTED;
     }
 
-    private static void healingArea(Cast cast, Vec center, HealArrowProgram.Area area, HealArrowProgram.Sound landing) {
+    private static void healingArea(Cast cast, Vec center, HealArrowProgram.Area area,
+                                    HealArrowProgram.Sound landing, boolean specialImpact) {
         var healed = new HashSet<UUID>();
         double radius = area.radius();
         cast.sound(center, "block.beacon.power_select", landing.volume(), landing.pitch());
-        SkillVisuals.point(cast.instance(), center, Particle.HEART);
+        Set<Player> dedicated = specialImpact ? cast.resources().showHealArrowImpact(cast.player(), center) : Set.of();
+        SkillVisuals.point(cast.instance(), center, Particle.HEART, dedicated);
         cast.repeat(area.duration(), tick -> {
             if (tick % area.ringInterval() == 0)
                 SkillVisuals.ring(cast.instance(), center, radius, area.ringPoints(), Particle.HAPPY_VILLAGER);
