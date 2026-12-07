@@ -60,7 +60,7 @@ public final class Dev2StartupTest {
     }
 
     @Test(timeout = 90_000)
-    public void boundServerDoesNotReportStartupCompleteWhenSaveRegistrationFails() throws Exception {
+    public void boundServerWaitsForSaveRegistrationAndRecoversAfterTheApiReturns() throws Exception {
         startAndStop(false, true);
     }
 
@@ -92,11 +92,14 @@ public final class Dev2StartupTest {
 
         var api = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var runtimeStopped = new AtomicBoolean();
+        var rejectRegistration = new AtomicBoolean(registrationUnavailable);
         var fishingReads = new java.util.concurrent.atomic.AtomicInteger();
+        var boostReads = new java.util.concurrent.atomic.AtomicInteger();
         try {
             api.createContext("/api/", exchange -> {
                 if (exchange.getRequestURI().getPath().startsWith("/api/fishing/")) fishingReads.incrementAndGet();
-                if (registrationUnavailable && exchange.getRequestURI().getPath()
+                if (exchange.getRequestURI().getPath().equals("/api/channel-boosts/events")) boostReads.incrementAndGet();
+                if (rejectRegistration.get() && exchange.getRequestURI().getPath()
                         .equals("/api/" + CharacterRuntimeFixtureTest.DEFAULT_ROOT)) {
                     try (exchange) { exchange.sendResponseHeaders(503, -1); }
                     return;
@@ -134,7 +137,14 @@ public final class Dev2StartupTest {
                     assertEquals(777, status.getAsJsonObject("version").get("protocol").getAsInt());
                     assertTrue(status.toString(), status.get("description").toString().contains("AstralRecord Dev2"));
                     assertEquals(0, status.getAsJsonObject("players").get("online").getAsInt());
-                    if (!registrationUnavailable) awaitLiveSaveSession(child, root.resolve(".minestom-save-session.json"));
+                    var sessionFile = root.resolve(".minestom-save-session.json");
+                    if (registrationUnavailable) {
+                        var pending = JsonParser.parseString(Files.readString(sessionFile)).getAsJsonObject();
+                        assertEquals("PENDING", pending.get("state").getAsString());
+                        assertEquals(child.pid(), pending.get("pid").getAsLong());
+                        rejectRegistration.set(false);
+                    }
+                    awaitLiveSaveSession(child, sessionFile, registrationUnavailable ? 25 : 8);
                     console.write("stop\n");
                 }
                 boolean stopped = child.waitFor(20, TimeUnit.SECONDS);
@@ -149,7 +159,7 @@ public final class Dev2StartupTest {
                 assertFalse(diagnostics, errors.contains("ワールド選択に arneria_island を表示できません"));
                 assertFalse(diagnostics, errors.contains("ワールド選択に eriva_supercontinent を表示できません"));
                 assertTrue(diagnostics, output.contains("ワールドの読み込みが完了しました　" + worldIds.size() + " ワールド"));
-                System.out.println((registrationUnavailable ? "登録不可時の待受・準備中表示・停止"
+                System.out.println((registrationUnavailable ? "登録不可時の準備中表示・再登録・停止"
                         : "Dev2 の待受・ステータス応答・保存セッション・停止") + "を確認。標準エラー: "
                         + errors.lines().count() + " 行。");
                 assertTrue(output, output.contains("待受を開始しました"));
@@ -157,7 +167,12 @@ public final class Dev2StartupTest {
                 if (registrationUnavailable) {
                     assertTrue(diagnostics, output.contains("Dev2 の参加受付は準備中です。保存セッションは未確立です"));
                     assertTrue(diagnostics, errors.contains("共有APIにDev2の保存セッションを登録できませんでした"));
-                } else assertTrue(output, runtimeStopped.get());
+                    assertTrue(diagnostics, output.contains("再試行でDev2の保存セッションを登録しました"));
+                    assertFalse(diagnostics, errors.contains("再試行でDev2の保存セッションを登録しました"));
+                    assertTrue("再登録待ちの間にイベントAPIも確認する", boostReads.get() > 0);
+                    assertFalse(diagnostics, errors.contains("チャンネルブーストの更新結果を取得できませんでした"));
+                }
+                assertTrue(output, runtimeStopped.get());
                 assertEquals(output, fishingPreview ? 3 : 0, fishingReads.get());
                 assertEquals(diagnostics, fishingPreview, diagnostics.contains("釣りの隔離プレビューを開始"));
                 assertEquals(diagnostics, fishingPreview, diagnostics.contains("ペット基本戦闘の隔離プレビューを開始"));
@@ -189,8 +204,8 @@ public final class Dev2StartupTest {
         throw new AssertionError("Dev2 の起動を確認できません。\n" + Files.readString(output) + "\n" + Files.readString(error));
     }
 
-    private static void awaitLiveSaveSession(Process child, Path marker) throws Exception {
-        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+    private static void awaitLiveSaveSession(Process child, Path marker, int timeoutSeconds) throws Exception {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
         while (child.isAlive() && System.nanoTime() < until) {
             if (Files.isRegularFile(marker)) {
                 var state = JsonParser.parseString(Files.readString(marker)).getAsJsonObject();
@@ -344,6 +359,9 @@ public final class Dev2StartupTest {
                         """.formatted(SHA1);
                 case "channel-boosts" -> """
                         {"eventCursor":0,"channels":[]}
+                        """;
+                case "channel-boosts/events" -> """
+                        {"eventCursor":0,"events":[]}
                         """;
                 case CharacterRuntimeFixtureTest.DEFAULT_ROOT, CharacterRuntimeFixtureTest.DEFAULT_ROOT + "/heartbeat" -> {
                     String request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
