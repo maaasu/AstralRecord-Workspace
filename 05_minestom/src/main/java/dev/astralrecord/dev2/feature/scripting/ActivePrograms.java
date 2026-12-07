@@ -1,9 +1,11 @@
 package dev.astralrecord.dev2.feature.scripting;
 
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -82,35 +84,90 @@ public final class ActivePrograms<C, R> {
         public String generation() { return generation; }
     }
 
+    /** REST マスターごとに公開成果物とは別に準備する宣言の索引。発動時は JSON を解析しない。 */
+    public record Declarations(MasterData.Snapshot master, Set<String> declared, Set<String> invalid) {
+        public Declarations {
+            Objects.requireNonNull(master);
+            declared = Set.copyOf(declared);
+            invalid = Set.copyOf(invalid);
+            declared.forEach(ActivePrograms::requireText);
+            invalid.forEach(ActivePrograms::requireText);
+            if (!Collections.disjoint(declared, invalid))
+                throw new IllegalArgumentException("Conflicting active script declarations");
+        }
+    }
+
+    private enum Intent { LEGACY, MANAGED, UNAVAILABLE }
+
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private final Set<String> managed;
     private final Function<MasterData.Snapshot, Snapshot<C, R>> currentForMaster;
+    private final Function<MasterData.Snapshot, Declarations> declarationsForMaster;
     private final Resolution<C, R> legacy = new Resolution<>(Route.LEGACY, null);
     private final Resolution<C, R> unavailable = new Resolution<>(Route.UNAVAILABLE, null);
 
     /**
-     * currentForMaster は指定マスターに紐づく公開済みアタッチメントを参照するだけの関数。
-     * 従来実装へ回せるのはまだ移行管理されていない ID のみ。移行済み ID の欠落は不許可。
+     * 既存の固定移行集合を使う入口。従来実装へ回せるのは移行管理されていない ID のみ。
      */
     public ActivePrograms(Set<String> managed, Function<MasterData.Snapshot, Snapshot<C, R>> currentForMaster) {
+        this(managed, currentForMaster, Optional.empty());
+    }
+
+    /**
+     * 宣言索引と公開済みルールはどちらも指定マスターのアタッチメント等から参照する。
+     * 指定版について宣言がないことを確認済みなら空の索引を返す。未準備を空とみなさない。
+     * 宣言索引は成果物が無い場合も用意できるものとし、取得時に I/O や JSON 全件走査をしない。
+     */
+    public ActivePrograms(Set<String> managed, Function<MasterData.Snapshot, Snapshot<C, R>> currentForMaster,
+                          Function<MasterData.Snapshot, Declarations> declarationsForMaster) {
+        this(managed, currentForMaster, Optional.of(declarationsForMaster));
+    }
+
+    private ActivePrograms(Set<String> managed, Function<MasterData.Snapshot, Snapshot<C, R>> currentForMaster,
+                           Optional<Function<MasterData.Snapshot, Declarations>> declarationsForMaster) {
         this.managed = Set.copyOf(managed);
         this.managed.forEach(ActivePrograms::requireText);
         this.currentForMaster = Objects.requireNonNull(currentForMaster);
+        this.declarationsForMaster = declarationsForMaster.orElse(null);
     }
 
     /** プレビューと発動入口で同じ決定を使う。実際の発動は admission で得たプログラムを固定する。 */
     public Resolution<C, R> resolve(MasterData.Snapshot master, String implementationId) {
-        if (implementationId == null || implementationId.isBlank()) return unavailable;
-        if (!managed.contains(implementationId)) return legacy;
-        if (master == null) return unavailable;
-        return resolveCaptured(master, implementationId, currentForMaster.apply(master));
+        var intent = intent(master, implementationId);
+        if (intent == Intent.UNAVAILABLE) return unavailable;
+        if (intent == Intent.LEGACY && declarationsForMaster == null) return legacy;
+        return resolve(master, implementationId, currentForMaster.apply(master), intent);
     }
 
     /** 同一公開時点から取得したスナップショットを使い、通常の供給元は再参照しない。 */
     public Resolution<C, R> resolveCaptured(MasterData.Snapshot master, String implementationId, Snapshot<C, R> snapshot) {
-        if (implementationId == null || implementationId.isBlank()) return unavailable;
-        if (!managed.contains(implementationId)) return legacy;
-        if (master == null || snapshot == null || snapshot.master != master || !snapshot.managed.contains(implementationId))
+        return resolve(master, implementationId, snapshot, intent(master, implementationId));
+    }
+
+    private Intent intent(MasterData.Snapshot master, String implementationId) {
+        if (implementationId == null || implementationId.isBlank()) return Intent.UNAVAILABLE;
+        boolean fixed = managed.contains(implementationId);
+        if (declarationsForMaster == null) {
+            if (!fixed) return Intent.LEGACY;
+            return master == null ? Intent.UNAVAILABLE : Intent.MANAGED;
+        }
+        if (master == null) return Intent.UNAVAILABLE;
+        var declarations = declarationsForMaster.apply(master);
+        if (declarations == null || declarations.master() != master)
+            return fixed ? Intent.MANAGED : Intent.UNAVAILABLE;
+        if (declarations.invalid().contains(implementationId)) return Intent.UNAVAILABLE;
+        return fixed || declarations.declared().contains(implementationId) ? Intent.MANAGED : Intent.LEGACY;
+    }
+
+    private Resolution<C, R> resolve(MasterData.Snapshot master, String implementationId, Snapshot<C, R> snapshot,
+                                     Intent intent) {
+        if (intent == Intent.UNAVAILABLE) return unavailable;
+        if (intent == Intent.LEGACY) {
+            // 古い/不整合な公開版が現マスターで非宣言の実装を知っていても、旧経路へは落とさない。
+            return declarationsForMaster != null && snapshot != null && snapshot.managed.contains(implementationId)
+                    ? unavailable : legacy;
+        }
+        if (snapshot == null || snapshot.master != master || !snapshot.managed.contains(implementationId))
             return unavailable;
         return snapshot.routes.getOrDefault(implementationId, unavailable);
     }

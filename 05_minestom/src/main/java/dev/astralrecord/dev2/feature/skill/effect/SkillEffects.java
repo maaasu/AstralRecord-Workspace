@@ -14,6 +14,7 @@ import dev.astralrecord.dev2.feature.scripting.FrostBloomProgram;
 import dev.astralrecord.dev2.feature.scripting.HealArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.SereneMendProgram;
 import dev.astralrecord.dev2.feature.scripting.ThunderLineProgram;
+import dev.astralrecord.dev2.feature.scripting.DynamicSkillBindings;
 import dev.astralrecord.dev2.feature.scripting.HolySmiteProgram;
 import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
@@ -56,6 +57,7 @@ import net.minestom.server.coordinate.Vec;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.particle.Particle;
 import net.minestom.server.tag.Tag;
@@ -270,6 +272,18 @@ public final class SkillEffects {
         public Execution executeThunderLine(ThunderLineProgram program) {
             return ThunderLineProgram.ID.equals(implementationId)
                     ? CompiledThunderLineEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        /** 共有回復能力はマスター解決値だけを使い、不正値では発動しない。 */
+        public Execution executeSharedHeal(String authorizedId, DynamicSkillBindings.HealPlan plan) {
+            if (!implementationId.equals(authorizedId) || !cast.present()) return Execution.FAILED;
+            var percent = Objects.requireNonNull(plan).resolvedPercent(cast.params());
+            if (percent.isEmpty()) return Execution.FAILED;
+            var player = cast.player();
+            double maximum = player.getAttributeValue(Attribute.MAX_HEALTH);
+            if (!Double.isFinite(maximum) || maximum <= 0d) return Execution.FAILED;
+            MagicSkillEffects.heal(cast, player, maximum * percent.getAsDouble() / 100d, cast.stats());
+            return Execution.ACCEPTED;
         }
 
         public Execution executeHealArrow(HealArrowProgram program) {

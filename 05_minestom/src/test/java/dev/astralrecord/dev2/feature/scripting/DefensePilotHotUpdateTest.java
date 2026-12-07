@@ -379,6 +379,173 @@ public final class DefensePilotHotUpdateTest {
         }
     }
 
+    @Test(timeout = 30_000) public void coldBootRegistersTwoExternalIdsAndSettlesRealCastsWithoutJavaIdEntries()
+            throws Exception {
+        var trusted = temporary.newFolder().toPath();
+        String a = "fixture_runtime_heal_a", b = "fixture_runtime_heal_b";
+        var receipts = DynamicSkillBindingsTest.external(trusted, Map.of(
+                a, DynamicSkillBindingsTest.script(a, "warmthPercent"),
+                b, DynamicSkillBindingsTest.script(b, "reliefPercent")));
+        String digest = Files.readString(trusted.resolve("approved-current.sha256")).trim();
+        var source = gameplaySource(new java.util.concurrent.atomic.AtomicReference<>(UUID.randomUUID().toString()));
+        MasterData.Source additional = path -> {
+            var response = source.get(path);
+            if (!path.startsWith("Skill/details?")) return response;
+            var page = response.getAsJsonObject();
+            var items = page.getAsJsonArray("items");
+            for (var row : List.of(DynamicSkillBindingsTest.row(a, a, "warmthPercent", "20"),
+                    DynamicSkillBindingsTest.row(b, b, "reliefPercent", "45"))) {
+                row.addProperty("schemaVersion", 1);
+                row.addProperty("resourceType", "MANA");
+                row.addProperty("resourceCost", 7);
+                row.addProperty("cooldownTicks", 25);
+                row.add("passive", com.google.gson.JsonNull.INSTANCE);
+                var entry = new com.google.gson.JsonObject();
+                entry.add("master", row);
+                items.add(entry);
+            }
+            page.addProperty("total", items.size());
+            return page;
+        };
+        try (var deployment = DefensePilotDeployment.gameplay(Optional.of(
+                new ScriptEngineBootstrap.TestDeployment(trusted, digest, Optional.empty())))) {
+            var master = deployment.createMasterData(additional).refresh();
+            var active = deployment.activePrograms();
+            for (var entry : Map.of(a, 9f, b, 14f).entrySet()) {
+                var id = entry.getKey();
+                var program = active.resolve(master, id).requireProgram();
+                assertEquals(receipts.get(id), program.sourceDigest());
+                assertSame(master, program.master());
+                var definition = new dev.astralrecord.dev2.feature.skill.SkillDefinition(master.skill(id));
+                var result = dev.astralrecord.dev2.feature.skill.effect.CompiledSelfHealEffectTest
+                        .runPublishedSharedHeal(program, definition);
+                assertEquals(entry.getValue(), result.health(), .0001f);
+                assertEquals(93, result.mana(), .0001);
+                assertEquals(25, result.cooldown());
+            }
+            assertEquals(ActivePrograms.Route.LEGACY, active.resolve(master, "unmanaged_legacy").route());
+        }
+        try (var unapproved = DefensePilotDeployment.gameplay(Optional.of(
+                new ScriptEngineBootstrap.TestDeployment(trusted, ScriptBundle.readBundled().fingerprint(),
+                        Optional.empty())))) {
+            assertThrows(IOException.class, () -> unapproved.createMasterData(additional).refresh());
+        }
+    }
+
+    @Test(timeout = 40_000) public void approvedExternalIdsJoinAtomicallyEvenWhenMasterAndBundleArriveInEitherOrder() throws Exception {
+        for (boolean masterFirst : List.of(true, false)) {
+            String id = "fixture_live_shared_heal";
+            var trusted = temporary.newFolder().toPath();
+            DynamicSkillBindingsTest.external(trusted, Map.of());
+            String oldDigest = Files.readString(trusted.resolve("approved-current.sha256")).trim();
+            var revision = new java.util.concurrent.atomic.AtomicReference<>(UUID.randomUUID().toString());
+            var include = new java.util.concurrent.atomic.AtomicBoolean();
+            var calls = new java.util.concurrent.atomic.AtomicInteger();
+            var fixture = gameplaySource(revision);
+            MasterData.Source source = path -> {
+                if (path.equals("master-data/health")) calls.incrementAndGet();
+                var result = fixture.get(path);
+                if (!include.get() || !path.startsWith("Skill/details?")) return result;
+                var page = result.getAsJsonObject();
+                var items = page.getAsJsonArray("items");
+                var entry = new com.google.gson.JsonObject();
+                var row = DynamicSkillBindingsTest.row(id, id, "healValue", "20");
+                row.addProperty("schemaVersion", 1);
+                entry.add("master", row);
+                items.add(entry);
+                page.addProperty("total", items.size());
+                return page;
+            };
+            var errors = new LinkedBlockingQueue<Exception>();
+            try (var deployment = DefensePilotDeployment.gameplay(Optional.of(
+                    new ScriptEngineBootstrap.TestDeployment(trusted, oldDigest, Optional.empty())))) {
+                var masters = deployment.createMasterData(source);
+                var old = masters.refresh();
+                var active = deployment.activePrograms();
+                deployment.watch(masters, errors::add);
+                if (masterFirst) {
+                    include.set(true);
+                    revision.set(UUID.randomUUID().toString());
+                    assertThrows(IOException.class, masters::refreshIfChanged);
+                    assertSame(old, masters.snapshot());
+                }
+                int before = calls.get();
+                DynamicSkillBindingsTest.external(trusted, Map.of(id,
+                        DynamicSkillBindingsTest.script(id, "healValue")));
+                if (!masterFirst) {
+                    long wait = System.nanoTime() + TimeUnit.SECONDS.toNanos(7);
+                    while (calls.get() == before && System.nanoTime() < wait) Thread.sleep(10);
+                    assertTrue("watcher must observe the package even without a new master", calls.get() > before);
+                    assertSame(old, masters.snapshot());
+                    assertEquals(ActivePrograms.Route.LEGACY, active.resolve(old, id).route());
+                    include.set(true);
+                    revision.set(UUID.randomUUID().toString());
+                    masters.refreshIfChanged();
+                }
+                long wait = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+                while (masters.snapshot() == old && System.nanoTime() < wait) Thread.sleep(10);
+                var live = masters.snapshot();
+                if (old == live && !errors.isEmpty())
+                    throw new AssertionError("masterFirst=" + masterFirst + " watcher did not publish", errors.poll());
+                assertNotSame("masterFirst=" + masterFirst, old, live);
+                assertSame(live, active.resolve(live, id).requireProgram().master());
+                assertEquals(ActivePrograms.Route.LEGACY, active.resolve(old, id).route());
+                assertTrue(errors.toString(), errors.isEmpty());
+            }
+        }
+    }
+
+    @Test(timeout = 35_000) public void replacingApprovalDuringRestTailKeepsTheOldPair() throws Exception {
+        var trusted = temporary.newFolder().toPath();
+        DynamicSkillBindingsTest.external(trusted, Map.of());
+        var receipt = trusted.resolve("approved-current.sha256");
+        var priorDigest = Files.readString(receipt).trim();
+        var revision = new java.util.concurrent.atomic.AtomicReference<>(UUID.randomUUID().toString());
+        var switching = new java.util.concurrent.atomic.AtomicBoolean();
+        var revoked = new java.util.concurrent.atomic.AtomicBoolean();
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var fixture = gameplaySource(revision);
+        String id = "fixture_revoked_heal";
+        MasterData.Source source = path -> {
+            if (path.equals("master-data/health")) calls.incrementAndGet();
+            var value = fixture.get(path);
+            if (switching.get() && path.startsWith("Skill/details?")) {
+                var row = DynamicSkillBindingsTest.row(id, id, "fraction", "20");
+                row.addProperty("schemaVersion", 1);
+                var entry = new com.google.gson.JsonObject();
+                entry.add("master", row);
+                var page = value.getAsJsonObject();
+                var items = page.getAsJsonArray("items");
+                items.add(entry);
+                page.addProperty("total", items.size());
+            }
+            if (switching.get() && path.startsWith("Class/details?offset=0&limit=1&generation=")
+                    && revoked.compareAndSet(false, true))
+                Files.writeString(receipt, priorDigest + "\n");
+            return value;
+        };
+        var errors = new LinkedBlockingQueue<Exception>();
+        try (var runtime = DefensePilotDeployment.gameplay(Optional.of(
+                new ScriptEngineBootstrap.TestDeployment(trusted, priorDigest, Optional.empty())))) {
+            var master = runtime.createMasterData(source);
+            var prior = master.refresh();
+            runtime.watch(master, errors::add);
+            int before = calls.get();
+            DynamicSkillBindingsTest.external(trusted, Map.of(id, DynamicSkillBindingsTest.script(id, "fraction")));
+            long wait = System.nanoTime() + TimeUnit.SECONDS.toNanos(7);
+            while (calls.get() == before && System.nanoTime() < wait) Thread.sleep(10);
+            assertTrue(calls.get() > before);
+            switching.set(true);
+            revision.set(UUID.randomUUID().toString());
+            var failure = assertThrows(IOException.class, master::refreshIfChanged);
+            assertTrue(failure.toString(), failure.getMessage().contains("approval changed before publication"));
+            assertTrue(revoked.get());
+            assertSame(prior, master.snapshot());
+            assertEquals(ActivePrograms.Route.LEGACY, runtime.activePrograms().resolve(prior, id).route());
+            assertTrue(errors.toString(), errors.isEmpty());
+        }
+    }
+
     private static MasterData.Source gameplaySource(java.util.concurrent.atomic.AtomicReference<String> revision) {
         return path -> {
             if (path.equals("master-data/health")) {
