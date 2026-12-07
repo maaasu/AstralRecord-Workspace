@@ -5,6 +5,7 @@ using System.Text.Json;
 using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
+using AstralRecordApi.Options;
 using AstralRecordApi.Services;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,7 +14,7 @@ namespace AstralRecordApi.Repositories;
 /// <summary>ManagementDBに開催と報酬を保存し、ゲームDBのメールへ冪等に配送します。</summary>
 public sealed class DefenseRepository(
     ManagementDbContext management, AstralRecordDbContext game, INetworkManagementRepository network,
-    IMobRepository mobs, IItemRepository items, TimeProvider clock) : IDefenseRepository
+    IMobRepository mobs, IItemRepository items, TimeProvider clock, ServerBoostScope? serverScope = null) : IDefenseRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly TimeZoneInfo Japan = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo");
@@ -31,7 +32,7 @@ public sealed class DefenseRepository(
             && channel.LastRuntimePollAtUtc is DateTime poll && poll >= Now().AddSeconds(-30);
         return new DefenseChannelResponse(serverId, channel?.Revision ?? 0, channel?.DailyEnabled ?? false,
             channel?.DailyStartTimeJst, configuration, Missing(configuration),
-            NextSchedule(channel, runs), runs.FirstOrDefault(x => ActiveStatuses.Contains(x.Status)) is { } active ? Map(active) : null,
+            CreatesNewDaily(serverId) ? NextSchedule(channel, runs) : null, runs.FirstOrDefault(x => ActiveStatuses.Contains(x.Status)) is { } active ? Map(active) : null,
             runs.FirstOrDefault() is { } latest ? Map(latest) : null,
             registrationCurrent ? channel!.RegistrationStatus ?? "UNKNOWN" : "UNKNOWN",
             registrationCurrent ? channel!.RegisteredCount : null);
@@ -438,8 +439,12 @@ public sealed class DefenseRepository(
         }
     }
 
+    private bool CreatesNewDaily(string serverId) => (serverScope ?? ServerBoostScope.Legacy).IsNewTarget(serverId);
+
     private async Task MaterializeDailyAsync(string serverId)
     {
+        // ポーリングと定期処理の共通入口。既存開催の期限切れ・報告・報酬は対象外。
+        if (!CreatesNewDaily(serverId)) return;
         var channel = await management.DefenseChannels.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == serverId);
         if (channel is null || !channel.DailyEnabled) return;
         var today = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Japan).Date;
