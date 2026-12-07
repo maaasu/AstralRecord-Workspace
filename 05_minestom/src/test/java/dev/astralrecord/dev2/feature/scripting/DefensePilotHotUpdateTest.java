@@ -1,0 +1,173 @@
+package dev.astralrecord.dev2.feature.scripting;
+
+import static org.junit.Assert.*;
+
+import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram.Owner;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+public final class DefensePilotHotUpdateTest {
+    private static final String ID = PaladinDefensePilot.KEY.id();
+    private static final Owner OWNER = new Owner(UUID.randomUUID(), UUID.randomUUID(), 1);
+    @Rule public final TemporaryFolder temporary = new TemporaryFolder();
+
+    @Test(timeout = 65_000) public void approvedManifestChangesRulesInPlaceAndRejectedUpdatesLeaveLastGood()
+            throws Exception {
+        Path trusted = temporary.newFolder().toPath();
+        Path current = Files.createDirectory(trusted.resolve("current"));
+        Files.createDirectory(current.resolve("bundles"));
+        var initial = artifact(current, ID, "0.2");
+        switchManifest(trusted, initial, true);
+        var errors = new LinkedBlockingQueue<Exception>();
+        try (var deployment = new DefensePilotDeployment(new ScriptEngineBootstrap.TestDeployment(trusted,
+                    initial.digest(), Optional.empty()));
+             var reads = Executors.newSingleThreadExecutor()) {
+            var masters = deployment.createMasterData(source());
+            var master = masters.refresh();
+            var programs = deployment.programs(masters);
+            var initialRule = programs.current();
+            assertEquals(20, points(initialRule), 0d);
+            assertSame(master, initialRule.masters());
+            deployment.watch(masters, errors::add);
+
+            var captured = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            var inFlight = reads.submit(() -> {
+                var pinned = programs.current();
+                captured.countDown();
+                if (!release.await(12, TimeUnit.SECONDS)) throw new AssertionError("Test did not release in-flight read");
+                return points(pinned);
+            });
+            try {
+                assertTrue(captured.await(5, TimeUnit.SECONDS));
+                var valid = artifact(current, ID, "0.45");
+                switchManifest(trusted, valid, true);
+                var accepted = awaitChange(programs, initialRule);
+                assertEquals(45, points(accepted), 0d);
+                assertSame(master, accepted.masters());
+                release.countDown();
+                assertEquals(20, inFlight.get(5, TimeUnit.SECONDS), 0d);
+                assertEquals(20, points(initialRule), 0d);
+
+                var unauthorized = artifact(current, ID, "0.8");
+                switchManifest(trusted, unauthorized, false);
+                rejected(errors, "Unapproved defense script update");
+                assertSame(accepted, programs.current());
+
+                var wrong = artifact(current, "wrong_skill", "0.65");
+                switchManifest(trusted, wrong, true);
+                rejected(errors, "Defense pilot entry is absent");
+                assertSame(accepted, programs.current());
+
+                var corrupt = artifact(current, ID, "0.9");
+                Files.writeString(corrupt.body(), "broken artifact digest");
+                switchManifest(trusted, corrupt, true);
+                rejected(errors, "invalid script bytes");
+                assertSame(accepted, programs.current());
+                assertEquals(45, points(programs.current()), 0d);
+
+                // A rejection must not stop the same live watcher or force another bootstrap.
+                switchManifest(trusted, artifact(current, ID, "0.6"), true);
+                var recovered = awaitChange(programs, accepted);
+                assertSame(master, recovered.masters());
+                assertEquals(60, points(recovered), 0d);
+                assertEquals(45, points(accepted), 0d);
+                assertEquals(20, points(initialRule), 0d);
+                assertTrue(errors.isEmpty());
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+
+    private static DefensePrograms.Snapshot awaitChange(DefensePrograms programs, DefensePrograms.Snapshot previous)
+            throws Exception {
+        try (var observer = Executors.newSingleThreadScheduledExecutor()) {
+            var fresh = new CompletableFuture<DefensePrograms.Snapshot>();
+            var polling = observer.scheduleWithFixedDelay(() -> {
+                try {
+                    var candidate = programs.current();
+                    if (candidate != previous) fresh.complete(candidate);
+                } catch (RuntimeException failure) {
+                    fresh.completeExceptionally(failure);
+                }
+            }, 0, 10, TimeUnit.MILLISECONDS);
+            try {
+                return fresh.get(10, TimeUnit.SECONDS);
+            } finally {
+                polling.cancel(false);
+            }
+        }
+    }
+
+    private static void rejected(LinkedBlockingQueue<Exception> errors, String reason) throws InterruptedException {
+        var error = errors.poll(8, TimeUnit.SECONDS);
+        assertNotNull("Watcher did not report: " + reason, error);
+        assertTrue(error.toString(), error.getMessage().contains(reason));
+    }
+
+    private static double points(DefensePrograms.Snapshot snapshot) {
+        return snapshot.required(ID).additionForSnapshot(snapshot.masters(), OWNER, OWNER, 100);
+    }
+
+    private record Artifact(Path body, String manifest, String digest) {}
+
+    private static Artifact artifact(Path current, String id, String multiplier) throws IOException {
+        String source = """
+                ({id:'%s',compileDefense(){return {
+                    schemaVersion:1,phase:'incomingDefenseBeforeModifiers',sourceStat:'ATTACK',
+                    targetStat:'DEFENSE',operation:'add_nonnegative_scaled',multiplier:%s
+                };}})
+                """.formatted(id, multiplier);
+        String bodyDigest = ScriptBundleTest.script(current, source);
+        String manifest = "{\"schemaVersion\":1,\"apiVersion\":1,\"entries\":["
+                + ScriptBundleTest.entry("skill", id, bodyDigest) + "]}";
+        return new Artifact(current.resolve("bundles").resolve(bodyDigest + ".js"), manifest,
+                ScriptBundle.sha256(manifest.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static void switchManifest(Path trusted, Artifact artifact, boolean approve) throws IOException {
+        if (approve) writeAtomically(trusted, "approved-current.sha256", artifact.digest() + "\n");
+        writeAtomically(trusted.resolve("current"), "current.json", artifact.manifest());
+    }
+
+    private static void writeAtomically(Path directory, String name, String body) throws IOException {
+        var staged = directory.resolve(name + ".tmp");
+        Files.writeString(staged, body, StandardCharsets.UTF_8);
+        Files.move(staged, directory.resolve(name), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static MasterData.Source source() {
+        return path -> {
+            if (path.equals("master-data/health")) return JsonParser.parseString("""
+                    {"lastSeedRunId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","lastSeedRunStatus":"SUCCEEDED",
+                    "lastSucceededAt":"2026-12-07T00:00:00Z"}
+                    """);
+            if (path.startsWith("Skill/details?")) return JsonParser.parseString("""
+                    {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,
+                    "id":"paladin_defense_conversion","implementationId":"paladin_defense_conversion","passive":{"bindRequired":true}}}]}
+                    """);
+            if (path.startsWith("Class/details?") || path.startsWith("Item/details?"))
+                return JsonParser.parseString("{\"generation\":\"fixture\",\"total\":0,\"items\":[]}");
+            if (path.equals("Mob?category=NPC")) return JsonParser.parseString("[]");
+            if (path.equals("master-data/runtime-filebase"))
+                return JsonParser.parseString("{\"schemaVersion\":1,\"files\":[]}");
+            throw new AssertionError(path);
+        };
+    }
+}

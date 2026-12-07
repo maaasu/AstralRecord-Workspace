@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.Source;
 
@@ -16,13 +17,21 @@ public final class GraalBundleLoader implements ScriptGenerationPublisher.Loader
     private final Engine engine;
     private final GraalScriptRuntime.Limits limits;
     private final Map<ScriptRegistry.Kind, Set<String>> hooks;
+    private final Consumer<GraalScriptRuntime> allocated;
 
     public GraalBundleLoader(Engine owner, GraalScriptRuntime.Limits limits, Map<ScriptRegistry.Kind, Set<String>> hooks) {
+        this(owner, limits, hooks, ignored -> {});
+    }
+
+    /** Observe allocations before preparation, including runtimes that do not successfully load. */
+    public GraalBundleLoader(Engine owner, GraalScriptRuntime.Limits limits, Map<ScriptRegistry.Kind, Set<String>> hooks,
+                            Consumer<GraalScriptRuntime> allocated) {
         this.engine = Objects.requireNonNull(owner);
         this.limits = Objects.requireNonNull(limits);
         var copy = new EnumMap<ScriptRegistry.Kind, Set<String>>(ScriptRegistry.Kind.class);
         hooks.forEach((kind, names) -> copy.put(kind, Set.copyOf(names)));
         this.hooks = Map.copyOf(copy);
+        this.allocated = Objects.requireNonNull(allocated);
     }
 
     @Override
@@ -35,13 +44,14 @@ public final class GraalBundleLoader implements ScriptGenerationPublisher.Loader
         }
         var runtime = new GraalScriptRuntime(engine, limits);
         try {
+            allocated.accept(runtime);
             runtime.prepare(sources, hooks).toCompletableFuture().get();
             return runtime;
         } catch (ExecutionException e) {
             runtime.close();
             if (e.getCause() instanceof Exception cause) throw cause;
             throw e;
-        } catch (InterruptedException | RuntimeException e) {
+        } catch (InterruptedException | RuntimeException | Error e) {
             runtime.close();
             throw e;
         }

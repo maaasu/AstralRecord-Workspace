@@ -4,6 +4,7 @@ import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.StringReader;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
@@ -33,6 +34,10 @@ public record ScriptBundle(String fingerprint, List<Entry> entries) {
     private static final int MAX_BUNDLE = 512 * 1024;
     private static final int MAX_GENERATION = 32 * 1024 * 1024;
     private static final int MAX_ENTRIES = 1024;
+    private static final String BUNDLED_ROOT = "/dev/astralrecord/dev2/feature/scripting/seed/";
+
+    @FunctionalInterface interface BundledResources { InputStream open(String name) throws IOException; }
+    @FunctionalInterface private interface ArtifactBytes { byte[] read(String name, int limit) throws IOException; }
 
     public ScriptBundle { entries = List.copyOf(entries); }
 
@@ -43,12 +48,30 @@ public record ScriptBundle(String fingerprint, List<Entry> entries) {
                 || !Files.isDirectory(bundles, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("script artifact directory missing or symbolic");
         }
-        byte[] manifest = bytes(root.resolve("current.json"), MAX_MANIFEST);
+        return readArtifacts((name, limit) -> bytes(root.resolve(name), limit));
+    }
+
+    /** The application owns this fixed resource namespace; no filesystem extraction or root from a manifest. */
+    public static ScriptBundle readBundled() throws IOException {
+        return readBundled(ScriptBundle.class::getResourceAsStream);
+    }
+
+    static ScriptBundle readBundled(BundledResources resources) throws IOException {
+        return readArtifacts((name, limit) -> {
+            try (var input = resources.open(BUNDLED_ROOT + name)) {
+                if (input == null) throw new IOException("missing bundled script artifact: " + name);
+                return boundedBytes(input, limit);
+            }
+        });
+    }
+
+    private static ScriptBundle readArtifacts(ArtifactBytes artifacts) throws IOException {
+        byte[] manifest = artifacts.read("current.json", MAX_MANIFEST);
         var references = parse(utf8(manifest));
         var result = new ArrayList<Entry>();
         int remaining = MAX_GENERATION;
         for (var ref : references) {
-            byte[] content = bytes(root.resolve(ref.file()), Math.min(remaining, MAX_BUNDLE));
+            byte[] content = artifacts.read(ref.file(), Math.min(remaining, MAX_BUNDLE));
             remaining -= content.length;
             if (content.length == 0 || !sha256(content).equals(ref.hash())) {
                 throw new IOException("invalid script bytes: " + ref.kind() + "/" + ref.id());
@@ -137,10 +160,14 @@ public record ScriptBundle(String fingerprint, List<Entry> entries) {
         try (SeekableByteChannel channel = Files.newByteChannel(path,
                 Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
              var input = java.nio.channels.Channels.newInputStream(channel)) {
-            var bytes = input.readNBytes(limit + 1);
-            if (bytes.length > limit) throw new IOException("script artifact exceeds size limit");
-            return bytes;
+            return boundedBytes(input, limit);
         }
+    }
+
+    private static byte[] boundedBytes(InputStream input, int limit) throws IOException {
+        var bytes = input.readNBytes(limit + 1);
+        if (bytes.length > limit) throw new IOException("script artifact exceeds size limit");
+        return bytes;
     }
 
     private static String utf8(byte[] bytes) throws IOException {

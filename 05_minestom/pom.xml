@@ -7,9 +7,9 @@
     <project.build.outputTimestamp>2026-12-04T01:41:59Z</project.build.outputTimestamp>
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <!-- Default game packaging is unchanged until script-backed gameplay is explicitly enabled. -->
-    <astralrecord.polyglot.scope>provided</astralrecord.polyglot.scope>
-    <astralrecord.graaljs.scope>test</astralrecord.graaljs.scope>
+    <!-- The first cutover packages both GraalJS and the reviewed initial TypeScript artifact. -->
+    <astralrecord.polyglot.scope>compile</astralrecord.polyglot.scope>
+    <astralrecord.graaljs.scope>runtime</astralrecord.graaljs.scope>
   </properties>
   <dependencies>
     <dependency><groupId>net.minestom</groupId><artifactId>minestom</artifactId><version>2026.12.07a-26.3</version></dependency>

@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -26,6 +27,23 @@ public final class MasterData {
     public interface Source {
         JsonElement get(String path) throws IOException;
     }
+
+    /** 起動時に作成し、準備側と読取側で同じインスタンスを共有する。 */
+    public static final class AttachmentKey<T> {
+        private final Class<T> type;
+
+        public AttachmentKey(Class<T> type) {
+            this.type = Objects.requireNonNull(type);
+        }
+    }
+
+    /** 検証済みの候補から不変値を準備する。準備中の候補を公開・登録せず、その場で外部の状態を変更しない。 */
+    @FunctionalInterface
+    public interface AttachmentPreparation<T> {
+        T prepare(Snapshot candidate) throws IOException;
+    }
+
+    private record Attachment<T>(AttachmentKey<T> key, T value) {}
 
     public static String seedRevision(Source source) throws IOException {
         try {
@@ -71,10 +89,26 @@ public final class MasterData {
     private static final Consumer<LoadStage> IGNORE_PROGRESS = stage -> {};
     private static final Gson GSON = new Gson();
     private final Source source;
+    private final AttachmentPreparation<Attachment<?>> prepareAttachment;
     private volatile Snapshot current;
+    // refresh のモニターで保護される。準備コールバックからの再帰的な版更新を拒否する。
+    private boolean preparingAttachment;
 
     public MasterData(Source source) {
         this.source = Objects.requireNonNull(source);
+        this.prepareAttachment = null;
+    }
+
+    /** 全ての版に必要な追加データがある場合の起動入口。処理は既存の非同期読込側で行う。 */
+    public <T> MasterData(Source source, AttachmentKey<T> key, AttachmentPreparation<? extends T> preparation) {
+        this.source = Objects.requireNonNull(source);
+        Objects.requireNonNull(key);
+        Objects.requireNonNull(preparation);
+        this.prepareAttachment = snapshot -> {
+            T value = key.type.cast(preparation.prepare(snapshot));
+            if (value == null) throw new IOException("マスターの追加データを準備できません");
+            return new Attachment<>(key, value);
+        };
     }
 
     public Snapshot snapshot() {
@@ -89,6 +123,7 @@ public final class MasterData {
 
     /** 工程の進捗を呼び出し元のスレッドで通知しながら、成功済みの版を読み込む。 */
     public synchronized Snapshot refresh(Consumer<LoadStage> progress) throws IOException {
+        checkAttachmentReentry();
         progress.accept(LoadStage.STARTED);
         String revision = successfulSeed();
         if (revision == null) throw new IOException("成功済みのマスター版を確認できません");
@@ -99,6 +134,7 @@ public final class MasterData {
     }
 
     public synchronized boolean refreshIfChanged() throws IOException {
+        checkAttachmentReentry();
         String revision = successfulSeed();
         if (revision == null || (current != null && revision.equals(current.revision()))) return false;
         publish(revision, IGNORE_PROGRESS);
@@ -119,6 +155,20 @@ public final class MasterData {
             return id == null ? null : UUID.fromString(id).toString();
         } catch (RuntimeException failure) {
             throw new IOException("マスター監視の応答が不正です", failure);
+        }
+    }
+
+    private void checkAttachmentReentry() throws IOException {
+        if (preparingAttachment) throw new IOException("マスターの追加データ準備中に再読込できません");
+    }
+
+    private Attachment<?> prepareCandidate(Snapshot candidate) throws IOException {
+        if (prepareAttachment == null) return null;
+        preparingAttachment = true;
+        try {
+            return prepareAttachment.prepare(candidate);
+        } finally {
+            preparingAttachment = false;
         }
     }
 
@@ -148,13 +198,17 @@ public final class MasterData {
             progress.accept(LoadStage.FILEBASE_LOADED);
             checkReferences(quests, boards, items.rows());
             NpcMenus menus = loadNpcMenus(boards, shops);
+            Snapshot ready = new Snapshot(revision, generation, classes.rows(), items.rows(), skills.rows(),
+                    quests, boards, enchants, shops, recipes, menus, gathering, gatheringSpawners, sets);
+            var attached = prepareCandidate(ready);
+            // 追加データ準備中にも切り替わり得るため、最後に共有側の版を照合する。
             // Seeder と API 内の詳細キャッシュは別の版を持つ。両方が最後まで一定だった場合のみ公開する。
             JsonObject tail = source.get("Class/details?offset=0&limit=1&generation=" + encode(generation)).getAsJsonObject();
             if (!generation.equals(requiredText(tail, "generation")) || !revision.equals(successfulSeed())) {
                 throw new IOException("読み込み中にマスターの版が変わりました");
             }
-            Snapshot ready = new Snapshot(revision, generation, classes.rows(), items.rows(), skills.rows(),
-                    quests, boards, enchants, shops, recipes, menus, gathering, gatheringSpawners, sets);
+            if (attached != null) ready.install(attached);
+            // JSON と追加データを一度の volatile 書込で公開する。候補と公開版は同じオブジェクト。
             current = ready;
             return ready;
         } catch (RuntimeException failure) {
@@ -390,6 +444,8 @@ public final class MasterData {
         private final Map<String,JsonObject> classes, items, skills, quests, boards, enchants, shops, recipes, sets;
         private final NpcMenus menus;
         private final Map<String, JsonObject> gathering, gatheringSpawners;
+        // 候補の準備中は未設定。公開前にだけ書込でき、利用側は MasterData.snapshot() から取得する。
+        private Attachment<?> attachment;
 
         private Snapshot(String revision, String generation, Map<String,JsonObject> classes, Map<String,JsonObject> items,
                          Map<String,JsonObject> skills, Map<String,JsonObject> quests, Map<String,JsonObject> boards,
@@ -411,6 +467,18 @@ public final class MasterData {
             this.gathering = gathering;
             this.gatheringSpawners = gatheringSpawners;
             this.sets = sets;
+        }
+
+        private void install(Attachment<?> prepared) {
+            if (attachment != null) throw new IllegalStateException("マスターの追加データは取替できません");
+            attachment = Objects.requireNonNull(prepared);
+        }
+
+        public <T> Optional<T> attachment(AttachmentKey<T> key) {
+            Objects.requireNonNull(key);
+            var prepared = attachment;
+            return prepared != null && prepared.key() == key
+                    ? Optional.of(key.type.cast(prepared.value())) : Optional.empty();
         }
 
         public String revision() { return revision; }

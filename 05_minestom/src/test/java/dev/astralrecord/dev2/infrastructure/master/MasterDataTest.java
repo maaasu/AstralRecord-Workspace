@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** ネットワーク不要の差し替え試験。引数にサーバールートを指定したときだけ実 API の GET も検証する。 */
@@ -46,6 +47,117 @@ public final class MasterDataTest {
         check(master.snapshot().equipmentSet(data.setId).toString().contains("\"25\""), "新しい効果");
     }
 
+    private record Prepared(MasterData.Snapshot owner, String itemName) {}
+
+    @org.junit.Test public void attachmentAndRestDefinitionsPublishAsOneIdentity() throws Exception {
+        var data = new Fixture();
+        var key = new MasterData.AttachmentKey<>(Prepared.class);
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var preparing = new AtomicReference<MasterData.Snapshot>();
+        var pause = new AtomicBoolean(false);
+        var master = new MasterData(data, key, candidate -> {
+            preparing.set(candidate);
+            check(candidate.attachment(key).isEmpty(), "公開前に添付は見えない");
+            var item = candidate.item("100");
+            String name = item.get("fixtureName").getAsString();
+            item.remove("fixtureName");
+            if (pause.get()) {
+                entered.countDown();
+                try {
+                    if (!release.await(5, TimeUnit.SECONDS)) throw new IOException("試験待機がタイムアウト");
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException(error);
+                }
+            }
+            return new Prepared(candidate, name);
+        });
+        var original = master.refresh();
+        check(original == preparing.get(), "最初の候補と公開オブジェクトが同一");
+        check(original.attachment(key).orElseThrow().owner() == original, "添付に結び付いた世代が同一");
+        check(original.attachment(new MasterData.AttachmentKey<>(Prepared.class)).isEmpty(), "キーの同一性を検証");
+        check(original.item("100").get("fixtureName").getAsString().equals("old"), "候補から読んだJSONはコピー");
+
+        data.itemName = "next";
+        data.revision = UUID.randomUUID().toString();
+        pause.set(true);
+        var failed = new AtomicReference<Throwable>();
+        Thread task = Thread.ofVirtual().start(() -> {
+            try { check(master.refreshIfChanged(), "変更の実行"); }
+            catch (Throwable error) { failed.set(error); }
+        });
+        try {
+            check(entered.await(5, TimeUnit.SECONDS), "新しい追加データを準備中");
+            check(master.snapshot() == original && preparing.get() != original, "準備が終わるまで旧版のみ公開");
+            check(master.snapshot().attachment(key).orElseThrow().itemName().equals("old"), "旧版の添付も維持");
+            check(master.snapshot().item("100").get("fixtureName").getAsString().equals("old"), "旧版のREST定義も維持");
+        } finally {
+            release.countDown();
+            task.join(5000);
+        }
+        check(!task.isAlive() && failed.get() == null, "準備の完了");
+        var published = master.snapshot();
+        check(published == preparing.get() && published != original, "次の公開版も候補そのもの");
+        check(published.attachment(key).orElseThrow().owner() == published, "次の添付とRESTは同じ版");
+        check(published.attachment(key).orElseThrow().itemName().equals("next") &&
+                published.item("100").get("fixtureName").getAsString().equals("next"), "新しい定義を一括更新");
+    }
+
+    @org.junit.Test public void rejectsIncompleteAttachmentAndSeedChangeWhilePreparing() throws Exception {
+        var data = new Fixture();
+        var key = new MasterData.AttachmentKey<>(Prepared.class);
+        var reject = new AtomicBoolean(true);
+        var switchRevision = new AtomicBoolean(false);
+        var master = new MasterData(data, key, candidate -> {
+            if (reject.get()) throw new IOException("準備したスキル定義が不正です");
+            if (switchRevision.get()) data.revision = UUID.randomUUID().toString();
+            return new Prepared(candidate, candidate.item("0").get("fixtureName").getAsString());
+        });
+        var stages = new ArrayList<MasterData.LoadStage>();
+        assertThrows(IOException.class, () -> master.refresh(stages::add));
+        assertThrows(IllegalStateException.class, master::snapshot);
+        check(!stages.contains(MasterData.LoadStage.PUBLISHED), "初回の準備に失敗した版は公開しない");
+
+        reject.set(false);
+        var original = master.refresh();
+        data.revision = UUID.randomUUID().toString();
+        data.itemName = "next";
+        reject.set(true);
+        unchangedAfterFailure(master, original);
+        reject.set(false);
+        switchRevision.set(true);
+        unchangedAfterFailure(master, original);
+        check(original.attachment(key).orElseThrow().itemName().equals("old"), "失敗した版は旧版の添付を変えない");
+
+        switchRevision.set(false);
+        check(master.refreshIfChanged(), "準備が成功した版だけ公開");
+        check(master.snapshot().attachment(key).orElseThrow().itemName().equals("next"), "再試行時の添付を公開");
+    }
+
+    @org.junit.Test public void omittedAttachmentPreservesRestFetchesAndPreparationCannotReenterRefresh() throws Exception {
+        var plainData = new Fixture();
+        var key = new MasterData.AttachmentKey<>(Prepared.class);
+        var plain = new MasterData(plainData).refresh();
+        check(plain.attachment(key).isEmpty() && plain.itemCount() == 101, "添付のない通常ロード");
+
+        var attachedData = new Fixture();
+        var owner = new AtomicReference<MasterData>();
+        var nestedGuard = new MasterData(attachedData, key, candidate -> {
+            assertThrows(IOException.class, owner.get()::refresh);
+            assertThrows(IOException.class, owner.get()::refreshIfChanged);
+            return new Prepared(candidate, "typed");
+        });
+        owner.set(nestedGuard);
+        check(nestedGuard.refresh().attachment(key).isPresent(), "再帰更新を防いだあと通常公開");
+        check(attachedData.requests.equals(plainData.requests), "添付を準備してもREST取得は同じ");
+        check(!nestedGuard.refreshIfChanged(), "同じ成功版は準備し直さない");
+
+        var nullPreparation = new MasterData(new Fixture(), key, candidate -> null);
+        assertThrows(IOException.class, nullPreparation::refresh);
+        assertThrows(IllegalStateException.class, nullPreparation::snapshot);
+    }
+
     private static final String QUEST = """
         schemaVersion: 1
         id: q
@@ -69,10 +181,13 @@ public final class MasterDataTest {
         boolean mixedGeneration, failItems, changeSeedAtEnd;
         int healthReads, pinnedSecondPage, setRequests;
         String setId, set;
+        String itemName = "old";
+        final List<String> requests = new ArrayList<>();
         CountDownLatch blocked;
         CountDownLatch release;
 
         public JsonElement get(String path) throws IOException {
+            requests.add(path);
             if (path.equals("master-data/health")) {
                 JsonObject h = new JsonObject();
                 h.addProperty("lastSeedRunId", changeSeedAtEnd && ++healthReads > 1 ? UUID.randomUUID().toString() : revision);
@@ -99,6 +214,7 @@ public final class MasterDataTest {
                 for (int i = 0; i < n; i++) {
                     JsonObject row = new JsonObject(), wrapper = new JsonObject();
                     row.addProperty("schemaVersion", 1); row.addProperty("id", String.valueOf((second ? 100 : 0) + i));
+                    if (item) row.addProperty("fixtureName", itemName);
                     if (item && setId != null && i < 2) {
                         JsonObject equipment = new JsonObject();
                         equipment.addProperty("setId", setId);

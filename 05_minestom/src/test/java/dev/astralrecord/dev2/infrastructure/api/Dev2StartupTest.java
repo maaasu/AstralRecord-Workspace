@@ -10,6 +10,7 @@ import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import dev.astralrecord.dev2.Main;
+import dev.astralrecord.dev2.feature.scripting.ScriptDeploymentSettings;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.master.RuntimeFilebaseCategory;
 import java.io.ByteArrayOutputStream;
@@ -24,12 +25,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import net.kyori.adventure.nbt.BinaryTagIO;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
@@ -47,11 +51,15 @@ public final class Dev2StartupTest {
     private static final Pattern BOUND_PORT = Pattern.compile("待受を開始しました[^\\r\\n]* / ポート ([0-9]{1,5})");
     private static final Pattern STARTUP_ERROR = Pattern.compile(
             "(?m)(Exception in thread|\\bERROR\\b|Caused by:|java\\.lang\\.NullPointerException)");
+    private static final String DEFENSE_ID = "paladin_defense_conversion";
+    private static final String PILOT_ARTIFACT = "astralrecord.test.pilotArtifact";
+    private static final String PILOT_SHA256 = "astralrecord.test.pilotSha256";
+    private enum ScriptStart { BUNDLED, APPROVED, RECOVERED, MISSING, UNAPPROVED }
     @Rule public final TemporaryFolder temporary = TemporaryFolder.builder().assureDeletion().build();
 
     @Test(timeout = 90_000)
     public void startsListeningAndStopsThroughTheConsole() throws Exception {
-        startAndStop(false, false);
+        startAndStop(false, false, false, ScriptStart.BUNDLED);
     }
 
     @Test(timeout = 90_000)
@@ -67,6 +75,21 @@ public final class Dev2StartupTest {
     @Test(timeout = 90_000)
     public void invalidDisplaySettingsStillAllowStartupWithoutImportingFromAnUnverifiedLocation() throws Exception {
         startAndStop(false, false, true);
+    }
+
+    @Test(timeout = 90_000)
+    public void incompleteExternalDeploymentDoesNotStartListenerOrRegisterSaveSession() throws Exception {
+        startAndStop(false, false, false, ScriptStart.MISSING);
+    }
+
+    @Test(timeout = 90_000)
+    public void unapprovedScriptManifestDoesNotStartListenerOrRegisterSaveSession() throws Exception {
+        startAndStop(false, false, false, ScriptStart.UNAPPROVED);
+    }
+
+    @Test(timeout = 90_000)
+    public void approvedCurrentTakesEffectAfterProcessRestartWithoutChangingJvmArguments() throws Exception {
+        startAndStop(false, false, false, ScriptStart.RECOVERED);
     }
 
     @Test public void fishingPreviewEndpointCheckRequiresBothServicesToBeNumericLoopback() throws Exception {
@@ -93,6 +116,11 @@ public final class Dev2StartupTest {
 
     private void startAndStop(boolean fishingPreview, boolean registrationUnavailable, boolean badDisplaySettings)
             throws Exception {
+        startAndStop(fishingPreview, registrationUnavailable, badDisplaySettings, ScriptStart.APPROVED);
+    }
+
+    private void startAndStop(boolean fishingPreview, boolean registrationUnavailable, boolean badDisplaySettings,
+                              ScriptStart scripting) throws Exception {
         Path root = temporary.getRoot().toPath();
         Path worlds = root.resolve("worlds");
         // 本番と同じ通常移動先を含め、欠落を意図したテストと通常起動を混同しない。
@@ -105,12 +133,14 @@ public final class Dev2StartupTest {
         var rejectRegistration = new AtomicBoolean(registrationUnavailable);
         var fishingReads = new java.util.concurrent.atomic.AtomicInteger();
         var boostReads = new java.util.concurrent.atomic.AtomicInteger();
+        var runtimeRegistrations = new AtomicInteger();
         try {
             api.createContext("/api/", exchange -> {
                 if (exchange.getRequestURI().getPath().startsWith("/api/fishing/")) fishingReads.incrementAndGet();
                 if (exchange.getRequestURI().getPath().equals("/api/channel-boosts/events")) boostReads.incrementAndGet();
-                if (rejectRegistration.get() && exchange.getRequestURI().getPath()
-                        .equals("/api/" + CharacterRuntimeFixtureTest.DEFAULT_ROOT)) {
+                boolean registering = exchange.getRequestURI().getPath().equals("/api/" + CharacterRuntimeFixtureTest.DEFAULT_ROOT);
+                if (registering) runtimeRegistrations.incrementAndGet();
+                if (rejectRegistration.get() && registering) {
                     try (exchange) { exchange.sendResponseHeaders(503, -1); }
                     return;
                 }
@@ -130,6 +160,19 @@ public final class Dev2StartupTest {
             var command = new java.util.ArrayList<>(List.of(java.toString(), "-Dstdout.encoding=UTF-8",
                     "-Dstderr.encoding=UTF-8", "-Dastralrecord.fishing.loopbackPreview=" + fishingPreview,
                     "-Dastralrecord.pet.basicCombatPreview=" + fishingPreview));
+            if (scripting == ScriptStart.MISSING) {
+                command.add("-D" + ScriptDeploymentSettings.ROOT + "=" + root.resolve("incomplete-scripts"));
+            } else if (scripting != ScriptStart.BUNDLED) {
+                Path artifacts = Files.createDirectory(root.resolve("trusted-scripts"));
+                String reviewedDigest = copyPilot(artifacts);
+                if (scripting == ScriptStart.RECOVERED) {
+                    // Simulate the separate approval persisted before replacing the live artifact.
+                    Files.writeString(artifacts.resolve("approved-current.sha256"), reviewedDigest + "\n");
+                }
+                command.add("-D" + ScriptDeploymentSettings.ROOT + "=" + artifacts);
+                command.add("-D" + ScriptDeploymentSettings.CURRENT + "="
+                        + (scripting == ScriptStart.APPROVED ? reviewedDigest : "0".repeat(64)));
+            }
             String packagedServer = System.getProperty("astralrecord.test.packagedServer");
             if (packagedServer != null) {
                 // 配布時と同じく、起動専用コピーにホットスワップエージェントを付ける。
@@ -160,6 +203,22 @@ public final class Dev2StartupTest {
             launch.environment().put("DEV2_PORT", "0");
             Process child = launch.start();
             try {
+                if (scripting == ScriptStart.MISSING || scripting == ScriptStart.UNAPPROVED) {
+                    assertTrue("Dev2 が起動を拒否して終了しませんでした", child.waitFor(45, TimeUnit.SECONDS));
+                    var output = Files.readString(log);
+                    var errors = Files.readString(stderr);
+                    var diagnostics = output + "\n標準エラー:\n" + errors;
+                    assertTrue(diagnostics, child.exitValue() != 0);
+                    String expected = scripting == ScriptStart.MISSING
+                            ? "Isolated scripting requires a root and approved SHA-256 manifest hashes"
+                            : "Script manifest does not match its approved deployment fingerprint";
+                    assertTrue(diagnostics, diagnostics.contains(expected));
+                    assertFalse(diagnostics, BOUND_PORT.matcher(output).find());
+                    assertFalse(diagnostics, output.contains("AstralRecord Dev2 server started successfully."));
+                    assertEquals(diagnostics, 0, runtimeRegistrations.get());
+                    assertFalse(diagnostics, Files.exists(root.resolve(".minestom-save-session.json")));
+                    return;
+                }
                 try (var console = child.outputWriter(StandardCharsets.UTF_8)) {
                     int port = awaitListening(child, log, stderr, registrationUnavailable);
                     var status = status(port);
@@ -192,7 +251,11 @@ public final class Dev2StartupTest {
                 assertTrue("Dev2 が停止しませんでした。\n" + diagnostics, stopped);
                 assertEquals(diagnostics, 0, child.exitValue());
                 assertFalse(diagnostics, STARTUP_ERROR.matcher(errors).find());
-                if (!registrationUnavailable && !badDisplaySettings) assertEquals(diagnostics, "", errors);
+                var withoutNotices = withoutExpectedGraalNotices(errors).strip();
+                if (!registrationUnavailable && !badDisplaySettings) assertEquals(diagnostics, "", withoutNotices);
+                if (!withoutNotices.equals(errors)) {
+                    System.out.println("Graal の実行環境に関する既知の通知を確認（エラー検査とは別）。");
+                }
                 if (badDisplaySettings) {
                     assertTrue(diagnostics, errors.contains("server-displays.yml の内容を読み込めません"));
                     assertTrue(diagnostics, output.contains("サーバーレコードの表示の配置を0件読み込みました。取込元: Dev2"));
@@ -232,6 +295,83 @@ public final class Dev2StartupTest {
         } finally {
             api.stop(0);
         }
+    }
+
+    private static String copyPilot(Path artifacts) throws Exception {
+        String path = System.getProperty(PILOT_ARTIFACT);
+        String approved = System.getProperty(PILOT_SHA256);
+        Path current = Files.createDirectory(artifacts.resolve("current"));
+        Path bundles = Files.createDirectory(current.resolve("bundles"));
+        if (path != null || approved != null) {
+            if (path == null || approved == null || !approved.matches("[a-f0-9]{64}"))
+                throw new IllegalArgumentException("実ビルド成果物には承認済み SHA-256 を別に指定");
+            Path source = Path.of(path).toAbsolutePath().resolve("current");
+            Files.copy(source.resolve("current.json"), current.resolve("current.json"));
+            try (var files = Files.newDirectoryStream(source.resolve("bundles"), "*.js")) {
+                for (Path file : files) Files.copy(file, bundles.resolve(file.getFileName()));
+            }
+            return approved; // 呼び出し側が別に渡す承認値。
+        }
+        byte[] script = ("""
+                (() => ({
+                    id: "%s",
+                    compileDefense() {
+                        return {schemaVersion: 1, phase: "incomingDefenseBeforeModifiers",
+                            sourceStat: "ATTACK", targetStat: "DEFENSE",
+                            operation: "add_nonnegative_scaled", multiplier: 0.2};
+                    }
+                }))()
+                """.formatted(DEFENSE_ID)).getBytes(StandardCharsets.UTF_8);
+        String hash = sha256(script);
+        Files.write(bundles.resolve(hash + ".js"), script);
+        byte[] manifest = ("""
+                {"schemaVersion":1,"apiVersion":1,"entries":[{"kind":"skill","id":"%s",
+                  "file":"bundles/%s.js","sha256":"%s"}]}
+                """.formatted(DEFENSE_ID, hash, hash)).getBytes(StandardCharsets.UTF_8);
+        Files.write(current.resolve("current.json"), manifest);
+        return sha256(manifest); // ここで作った固定 fixture のみ。
+    }
+
+    private static String sha256(byte[] bytes) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    }
+
+    private static String withoutExpectedGraalNotices(String errors) {
+        // Match whole known notice blocks only. Never hide arbitrary warnings or exceptions.
+        var text = errors.replaceAll("(?m)^\\[\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\.\\d{3} JST\\] ", "")
+                .replace("\r\n", "\n");
+        text = text.replace("""
+                [engine] WARNING: The Truffle API JAR is missing the 'truffleattach' resource, likely due to issues when Truffle was repackaged into a fat JAR.
+                As a result, the optimized Truffle runtime is unavailable, and Truffle cannot provide native access to languages and tools.
+                To customize the behavior of this warning, use the 'polyglotimpl.AttachLibraryFailureAction' system property.
+                Allowed values are:
+                  - ignore:    Do not print this warning.
+                  - warn:      Print this warning (default value).
+                  - diagnose:  Print this warning along with the exception cause.
+                  - throw:     Throw an exception instead of printing this warning.
+                """, "");
+        text = text.replace("""
+                [To redirect Truffle log output to a file use one of the following options:
+                * '--log.file=<path>' if the option is passed using a guest language launcher.
+                * '-Dpolyglot.log.file=<path>' if the option is passed using the host Java launcher.
+                * Configure logging using the polyglot embedding API.]
+                [engine] WARNING: The polyglot engine uses a fallback runtime that does not support runtime compilation to native code.
+                Execution without runtime compilation will negatively impact the guest application performance.
+                The following cause was found: JVMCI is not enabled for this JVM. Enable JVMCI using -XX:+EnableJVMCI.
+                For more information see: https://www.graalvm.org/latest/reference-manual/embed-languages/#runtime-optimization-support.
+                To disable this warning use the '--engine.WarnInterpreterOnly=false' option or the '-Dpolyglot.engine.WarnInterpreterOnly=false' system property.
+                """, "");
+        text = text.replaceAll("(?m)^WARNING: A restricted method in java\\.lang\\.System has been called\\n"
+                + "WARNING: java\\.lang\\.System::load has been called by com\\.oracle\\.truffle\\.polyglot\\.JDKSupport"
+                + " in an unnamed module \\(file:[^\\r\\n]+\\.jar\\)\\n"
+                + "WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module\\n"
+                + "WARNING: Restricted methods will be blocked in a future release unless native access is enabled\\n", "");
+        return text.replaceAll("(?m)^WARNING: A terminally deprecated method in sun\\.misc\\.Unsafe has been called\\n"
+                + "WARNING: sun\\.misc\\.Unsafe::objectFieldOffset has been called by "
+                + "com\\.oracle\\.truffle\\.api\\.strings\\.TStringUnsafe \\(file:[^\\r\\n]+\\.jar\\)\\n"
+                + "WARNING: Please consider reporting this to the maintainers of class "
+                + "com\\.oracle\\.truffle\\.api\\.strings\\.TStringUnsafe\\n"
+                + "WARNING: sun\\.misc\\.Unsafe::objectFieldOffset will be removed in a future release\\n", "");
     }
 
     private static int awaitListening(Process child, Path output, Path error, boolean registrationUnavailable) throws Exception {
@@ -372,8 +512,14 @@ public final class Dev2StartupTest {
                         {"lastSeedRunStatus":"SUCCEEDED","lastSucceededAt":"2026-01-01T00:00:00Z",
                          "lastSeedRunId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}
                         """;
-                case "Class/details", "Skill/details" -> """
-                        {"generation":"fixture","total":0,"items":[]}
+                case "Class/details" -> """
+                        {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,"id":"paladin",
+                         "usableSkills":["paladin_defense_conversion"]}}]}
+                        """;
+                case "Skill/details" -> """
+                        {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,
+                         "id":"paladin_defense_conversion","implementationId":"paladin_defense_conversion",
+                         "requiredLevel":10,"passive":{"bindRequired":true}}}]}
                         """;
                 case "Item/details" -> """
                         {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,
