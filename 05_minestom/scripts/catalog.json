@@ -57,6 +57,11 @@
     },
     {
       "kind": "skill",
+      "id": "sharpshooter_piercing_line",
+      "source": "src/skills/sharpshooter-piercing-line.ts"
+    },
+    {
+      "kind": "skill",
       "id": "swordsman_flame_rush",
       "source": "src/skills/swordsman-flame-rush.ts"
     },
@@ -77,18 +82,23 @@
     },
     {
       "kind": "skill",
-      "id": "wizard_mana_veil",
-      "source": "src/skills/wizard-mana-veil.ts"
-    },
-    {
-      "kind": "skill",
       "id": "wizard_mana_siphon",
       "source": "src/skills/wizard-mana-siphon.ts"
     },
     {
       "kind": "skill",
+      "id": "wizard_mana_veil",
+      "source": "src/skills/wizard-mana-veil.ts"
+    },
+    {
+      "kind": "skill",
       "id": "wizard_prismatic_dart",
       "source": "src/skills/wizard-prismatic-dart.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "wizard_rime_nova",
+      "source": "src/skills/wizard-rime-nova.ts"
     },
     {
       "kind": "skill",

@@ -12,7 +12,7 @@ import net.minestom.server.entity.Player;
 final class MagicMigrationEffects {
     private static final Set<String> ACTIVE = Set.of(
             "mage_blink", "mage_sparking", "wizard_cinder_lance", "wizard_elemental_ball",
-            "wizard_elemental_prism", "wizard_emulate_spark", "wizard_meteor", "wizard_rime_nova", "wizard_storm_chain",
+            "wizard_elemental_prism", "wizard_emulate_spark", "wizard_meteor", "wizard_storm_chain",
             "wizard_triad_convergence", "archmage_starfall", "archmage_astral_spear", "archmage_gravity_nova",
             "archmage_orbital_volley", "archmage_astral_ray", "archmage_aegis_circle", "archmage_renewal_circle",
             "archmage_vigor_circle", "archmage_stasis_circle", "archmage_repulsion_circle", "archmage_meteor_circle",
@@ -43,7 +43,6 @@ final class MagicMigrationEffects {
             case "wizard_elemental_prism" -> prisms.place(cast);
             case "wizard_emulate_spark" -> MagicSparks.emulateSpark(cast);
             case "wizard_meteor" -> meteors.meteor(cast);
-            case "wizard_rime_nova" -> WizardMigrationSpells.rimeNova(cast);
             case "wizard_storm_chain" -> WizardMigrationSpells.stormChain(cast);
             case "wizard_triad_convergence" -> WizardMigrationSpells.triadConvergence(cast);
             case "archmage_starfall" -> strikes.starfall(cast);

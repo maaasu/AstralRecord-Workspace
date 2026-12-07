@@ -16,7 +16,6 @@ final class ClassSkillEffects {
             entry("mage_frost_blizzard", effect(FrostBlizzard::cast)),
             entry("hunter_fade_shot", effect(ClassSkillEffects::fadeShot)),
             entry("sharpshooter_ricochet_arrow", effect(ClassSkillEffects::ricochetArrow)),
-            entry("sharpshooter_piercing_line", effect(ClassSkillEffects::piercingLine)),
             entry("swordmaster_heartseeker", effect(SwordSkillEffects::heartseeker)),
             entry("swordmaster_mirage_retreat", effect(SwordSkillEffects::mirageRetreat)),
             entry("swordmaster_crescent_duet", effect(SwordSkillEffects::crescentDuet)),
@@ -65,7 +64,8 @@ final class ClassSkillEffects {
         return true;
     }
 
-    private static boolean piercingLine(SkillEffects.Cast cast) {
+    /** 旧仕様との比較専用。実発動には登録しない。 */
+    static boolean piercingLine(SkillEffects.Cast cast) {
         double range = cast.positive("range", 23);
         double ratio = cast.positive("damageRatio", 1.5);
         double decay = Math.min(1, cast.positive("pierceDecay", 0.8));
