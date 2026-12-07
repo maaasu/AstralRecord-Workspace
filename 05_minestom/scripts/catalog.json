@@ -2,6 +2,11 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "archer_starweave_followup",
+      "source": "src/skills/archer-starweave-followup.ts"
+    },
+    {
+      "kind": "skill",
       "id": "swordmaster_vortex_edge",
       "source": "src/skills/swordmaster-vortex-edge.ts"
     },
