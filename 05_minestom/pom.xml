@@ -15,6 +15,8 @@
     <dependency><groupId>org.yaml</groupId><artifactId>snakeyaml</artifactId><version>2.5</version></dependency>
     <dependency><groupId>ch.qos.logback</groupId><artifactId>logback-classic</artifactId><version>1.6.8</version><scope>runtime</scope></dependency>
     <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><scope>test</scope></dependency>
+    <dependency><groupId>org.graalvm.polyglot</groupId><artifactId>polyglot</artifactId><version>25.0.5</version></dependency>
+    <dependency><groupId>org.graalvm.polyglot</groupId><artifactId>js-community</artifactId><version>25.0.5</version><type>pom</type><scope>runtime</scope></dependency>
   </dependencies>
   <build>
     <finalName>server</finalName>
