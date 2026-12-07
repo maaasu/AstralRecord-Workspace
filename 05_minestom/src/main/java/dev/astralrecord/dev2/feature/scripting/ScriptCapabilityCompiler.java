@@ -3,16 +3,20 @@ package dev.astralrecord.dev2.feature.scripting;
 import dev.astralrecord.dev2.shared.scripts.ScriptRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import org.graalvm.polyglot.Value;
 
 /** 承認済みのスクリプト世代を、戦闘側が参照できる不変のプログラム群へ変換する。 */
 public final class ScriptCapabilityCompiler {
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
+    private static final Pattern REUSE_CONTRACT = Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,95}");
     private final List<Capability<?>> capabilities;
 
     public ScriptCapabilityCompiler(List<Capability<?>> capabilities) {
@@ -33,11 +37,26 @@ public final class ScriptCapabilityCompiler {
         Compiled<T> compile(Partition partition) throws Exception;
     }
 
-    public record Capability<T>(ScriptRegistry.Key key, Class<T> type, Compiler<T> compiler) {
+    public record Capability<T>(ScriptRegistry.Key key, Class<T> type, Compiler<T> compiler, String reuseContract) {
+        public Capability(ScriptRegistry.Key key, Class<T> type, Compiler<T> compiler) {
+            this(key, type, compiler, null);
+        }
+
         public Capability {
             Objects.requireNonNull(key);
             Objects.requireNonNull(type);
             Objects.requireNonNull(compiler);
+            if (reuseContract != null && !REUSE_CONTRACT.matcher(reuseContract).matches())
+                throw new IllegalArgumentException("Invalid script plan reuse contract");
+        }
+
+        /**
+         * コンパイラの結果がソース・key・type・この固定契約だけに依存する能力に限定する。
+         * schema/安全制限/ホスト実装が変わる場合は契約を変える。manifestやREST masterに依存する能力は使用しない。
+         * 戻り値の推移的な不変性、ゲストや外部リソースを含まないことは呼出側が監査する。
+         */
+        public Capability<T> reusable(String contract) {
+            return new Capability<>(key, type, compiler, Objects.requireNonNull(contract));
         }
 
         /** 単一エントリを検証し不変値を返す既存ローダー用。 */
@@ -75,7 +94,39 @@ public final class ScriptCapabilityCompiler {
         }
     }
 
-    private record Program(Compiled<?> compiled, Class<?> type) {}
+    private record CacheKey(ScriptRegistry.Key key, Class<?> type, String sourceDigest, String contract) {}
+    private record Program(Compiled<?> compiled, Class<?> type, CacheKey cacheKey) {}
+
+    /**
+     * 配備単位の準備専用キャッシュ。公開済みの直近1世代から最大 limit 件のplan値だけを保持する。
+     * prepareによる更新・参照時の並び替えはしない。tick経路はこの型に依存しない。
+     */
+    public static final class PlanCache {
+        private static final int MAX_PLANS = 128;
+        private final int limit;
+        private volatile Map<CacheKey, Object> published = Map.of();
+
+        public PlanCache(int limit) {
+            if (limit < 1 || limit > MAX_PLANS) throw new IllegalArgumentException("Invalid script plan cache limit");
+            this.limit = limit;
+        }
+
+        /**
+         * 呼出側が master/artifact の実際の原子的公開を確定した後、同じ公開順でのみ呼ぶ。
+         * 準備完了・承認保留・破棄された世代を渡さない。
+         */
+        public void acceptPublished(Generation generation) {
+            Objects.requireNonNull(generation);
+            var accepted = new HashMap<CacheKey, Object>();
+            for (var program : generation.programs.values()) {
+                if (program.cacheKey() != null) {
+                    accepted.put(program.cacheKey(), program.compiled().value());
+                    if (accepted.size() == limit) break;
+                }
+            }
+            published = Map.copyOf(accepted);
+        }
+    }
 
     /** 全プログラムの検証に成功した場合だけ生成される。ScriptRegistry の単一世代として公開する。 */
     public static final class Generation {
@@ -84,7 +135,7 @@ public final class ScriptCapabilityCompiler {
 
         private Generation(String manifestFingerprint, Map<ScriptRegistry.Key, Program> programs) {
             this.manifestFingerprint = manifestFingerprint;
-            this.programs = Map.copyOf(programs);
+            this.programs = Collections.unmodifiableMap(new LinkedHashMap<>(programs));
         }
 
         public String manifestFingerprint() { return manifestFingerprint; }
@@ -111,6 +162,16 @@ public final class ScriptCapabilityCompiler {
      * マスターと払い出し世代の原子的な結合は ScriptGenerationPublisher が担当する。
      */
     public Generation prepare(ScriptBundle verifiedBundle, String expectedFingerprint) throws Exception {
+        return prepareInternal(verifiedBundle, expectedFingerprint, Map.of());
+    }
+
+    /** キャッシュを使う場合も、manifest・ID・全ソースを最初に照合する。ここでは何もキャッシュへ登録しない。 */
+    public Generation prepare(ScriptBundle verifiedBundle, String expectedFingerprint, PlanCache cache) throws Exception {
+        return prepareInternal(verifiedBundle, expectedFingerprint, Objects.requireNonNull(cache).published);
+    }
+
+    private Generation prepareInternal(ScriptBundle verifiedBundle, String expectedFingerprint,
+                                       Map<CacheKey, Object> cached) throws Exception {
         Objects.requireNonNull(verifiedBundle);
         requireFingerprint(expectedFingerprint);
         if (!expectedFingerprint.equals(verifiedBundle.fingerprint()))
@@ -127,15 +188,21 @@ public final class ScriptCapabilityCompiler {
         for (var capability : capabilities) {
             if (!entries.containsKey(capability.key())) throw new IOException("Required script capability is missing: " + capability.key());
         }
-        var programs = new HashMap<ScriptRegistry.Key, Program>();
+        var programs = new LinkedHashMap<ScriptRegistry.Key, Program>();
         for (var capability : capabilities) {
             var key = capability.key();
             var partition = new Partition(key, expectedFingerprint, entries.get(key));
-            var result = capability.compiler().compile(partition);
+            var cacheKey = capability.reuseContract() == null ? null
+                    : new CacheKey(key, capability.type(), partition.entry().sha256(), capability.reuseContract());
+            var value = cacheKey == null ? null : cached.get(cacheKey);
+            // 過去のmanifest identityを借りず、現候補の検証済みpartitionに値だけを結びつける。
+            var result = value == null ? capability.compiler().compile(partition) : partition.result(value);
             if (result == null || !key.equals(result.key()) || !expectedFingerprint.equals(result.manifestFingerprint())
                     || !partition.entry().sha256().equals(result.sourceDigest()) || !capability.type().isInstance(result.value()))
                 throw new IOException("Compiled script capability identity does not match: " + key);
-            programs.put(key, new Program(result, capability.type()));
+            if (cacheKey != null && (result.value() instanceof Value || result.value() instanceof AutoCloseable))
+                throw new IOException("Reusable script capability returned a resource: " + key);
+            programs.put(key, new Program(result, capability.type(), cacheKey));
         }
         return new Generation(expectedFingerprint, programs);
     }

@@ -204,13 +204,15 @@ public final class DefensePilotHotUpdateTest {
             assertNotSame(first, second);
             assertSame(refreshed, deployment.shieldActivation(refreshed).masters());
             assertNotSame(deployment.shieldActivation(original), deployment.shieldActivation(refreshed));
+            assertSame(deployment.shieldActivation(original).program(), deployment.shieldActivation(refreshed).program());
             assertSame(refreshed, second.master());
             var refreshedCapture = deployment.castRules(refreshed);
             assertSame(second, active.resolveCaptured(refreshed, id, refreshedCapture.active()).requireProgram());
             assertSame(refreshed, refreshedCapture.arcaneFlow().master());
+            assertSame(firstCapture.arcaneFlow().program(), refreshedCapture.arcaneFlow().program());
             assertTrue(refreshedCapture.guardConvert().matches(refreshed, second.generation()));
             assertFalse(refreshedCapture.guardConvert().matches(original, first.generation()));
-            assertNotSame(firstCapture.guardConvert().program(), refreshedCapture.guardConvert().program());
+            assertSame(firstCapture.guardConvert().program(), refreshedCapture.guardConvert().program());
             assertSame(firstCapture, deployment.castRules(original));
             assertEquals(first.sourceDigest(), second.sourceDigest());
             assertSame(first, active.resolve(original, id).requireProgram());

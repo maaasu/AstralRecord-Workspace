@@ -33,6 +33,22 @@ public final class DefensePilotDeployment implements AutoCloseable {
     private static final String GAMEPLAY_SEED_FINGERPRINT =
             "822d159528b9cbe6ddc630b23e99e8acdac03cf85fb741fb4bddedd0183cbdc1";
     private final boolean gameplay;
+    private static final String REUSE_CONTRACT = "declaration-host-v1";
+    private static final Map<String, String> AUDITED_REUSE = auditedReuse();
+    private final ScriptCapabilityCompiler.PlanCache planCache = new ScriptCapabilityCompiler.PlanCache(64);
+
+    private static Map<String, String> auditedReuse() {
+        var values = new java.util.Properties();
+        try (var stream = DefensePilotDeployment.class.getResourceAsStream("audited-plan-reuse-v1.properties")) {
+            if (stream == null) return Map.of();
+            values.load(stream);
+        } catch (IOException | IllegalArgumentException invalid) {
+            return Map.of(); // キャッシュが無効でも検証と承認には影響しない。
+        }
+        return values.stringPropertyNames().stream()
+                .filter(id -> id.matches("[a-z0-9_]+") && values.getProperty(id).matches("[a-f0-9]{64}"))
+                .collect(Collectors.toUnmodifiableMap(Function.identity(), values::getProperty));
+    }
     private static final Set<String> ACTIVE_MANAGED = Set.of(WizardSelfHealPilot.KEY.id(), MageHealAuraPilot.KEY.id(),
             WizardPrismaticDartPilot.KEY.id(), MageFireballPilot.KEY.id(), WizardManaSiphonPilot.KEY.id(),
             MageFrostBallPilot.KEY.id(), PaladinHolySmashPilot.KEY.id(), WizardArcaneLancePilot.KEY.id(), HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id(), AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.NORMAL_KEY.id(), HealArrowPilot.ALPHA_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.NORMAL_KEY.id(), RipostePilot.REVENGE_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id());
@@ -60,11 +76,11 @@ public final class DefensePilotDeployment implements AutoCloseable {
     }
     private record Rules(DefensePrograms.Snapshot defense, CastRules casts,
             ShieldActivationProgram.Published shieldActivation, ScriptBundle source, boolean requireLiveReceipt,
-            ScriptDeploymentStatus.Source origin) {
+            ScriptDeploymentStatus.Source origin, ScriptCapabilityCompiler.Generation compiled) {
         Rules withSource(ScriptBundle bundle, ScriptDeploymentStatus.Source from) {
-            return new Rules(defense, casts, shieldActivation, bundle, false, from);
+            return new Rules(defense, casts, shieldActivation, bundle, false, from, compiled);
         }
-        Rules recheckReceipt() { return new Rules(defense, casts, shieldActivation, source, true, origin); }
+        Rules recheckReceipt() { return new Rules(defense, casts, shieldActivation, source, true, origin, compiled); }
     }
     private record LoadedActive(String implementationId, String sourceDigest,
             ActivePrograms.Handler<SkillEffects.ActiveInvocation, SkillEffects.Execution> handler) {}
@@ -93,6 +109,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
     }
 
     private void observePublished(MasterData.Snapshot master, Rules rules) {
+        // 実公開が成立した後にだけ準備用キャッシュを入れ替える。
+        planCache.acceptPublished(rules.compiled());
         var version = new ScriptDeploymentStatus.Version(rules.source().fingerprint(),
                 new ScriptDeploymentStatus.RestVersion(master.revision(), master.generation()));
         recordStatus(before -> before.published(Instant.now(), version, rules.origin()));
@@ -277,7 +295,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
 
     private Rules compile(MasterData.Snapshot master, ScriptBundle next) throws Exception {
         var identity = identity(master);
-        try (var resources = new Resources(gameplay, dynamic(master))) {
+        try (var resources = new Resources(gameplay, dynamic(master), planCache, ignored -> {})) {
             var program = resources.load(next);
             var entries = identity.required().stream().collect(Collectors.toUnmodifiableMap(Function.identity(), ignored -> next.fingerprint()));
             var prepared = new ScriptRegistry.Prepared<>(next.fingerprint(), identity, entries, program);
@@ -290,7 +308,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
         var selectedSource = new AtomicReference<ScriptBundle>();
         var bootstrap = ScriptEngineBootstrap.startEnabled(deployment,
                 gameplay ? GAMEPLAY_SEED_FINGERPRINT : SEED_FINGERPRINT, identity(master),
-                () -> new Resources(gameplay, declarations, selectedSource::set));
+                () -> new Resources(gameplay, declarations, planCache, selectedSource::set));
         try (bootstrap; var lease = bootstrap.acquire(KEY).orElseThrow()) {
             var source = selectedSource.get();
             if (source == null || !source.entries().stream().collect(Collectors.toUnmodifiableMap(
@@ -328,7 +346,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
         return new Rules(new DefensePrograms.Snapshot(master, Map.of(KEY.id(), new PassiveDefenseProgram.Published<>(defense))),
                 new CastRules(active, arcane, guard, pair.spellStep() == null ? null
                         : new HunterSpellStepPublication(master, prepared.version(), pair.spellStep())),
-                pair.shieldActivation() == null ? null : new ShieldActivationProgram.Published(master, pair.shieldActivation()), null, false, null);
+                pair.shieldActivation() == null ? null : new ShieldActivationProgram.Published(master, pair.shieldActivation()), null, false, null, pair.compiled());
     }
 
     private ScriptRegistry.Master<MasterData.Snapshot> identity(MasterData.Snapshot master) throws IOException {
@@ -418,7 +436,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
 
     private record Loaded(PassiveDefenseProgram defense, List<LoadedActive> active,
             ShieldActivationProgram shieldActivation, ArcaneFlowProgram arcaneFlow, GuardConvertProgram guardConvert,
-            HunterSpellStepProgram spellStep) {}
+            HunterSpellStepProgram spellStep, ScriptCapabilityCompiler.Generation compiled) {}
 
     private static final class Resources implements ScriptEngineBootstrap.Resources<Loaded> {
         private final Engine engine = Engine.create();
@@ -578,14 +596,13 @@ public final class DefensePilotDeployment implements AutoCloseable {
 
         private final DynamicSkillBindings.MasterCandidate dynamic;
         private final Consumer<ScriptBundle> retainSource;
+        private final ScriptCapabilityCompiler.PlanCache cache;
 
-        Resources(boolean gameplay, DynamicSkillBindings.MasterCandidate dynamic) {
-            this(gameplay, dynamic, ignored -> {});
-        }
-
-        Resources(boolean gameplay, DynamicSkillBindings.MasterCandidate dynamic, Consumer<ScriptBundle> retainSource) {
+        Resources(boolean gameplay, DynamicSkillBindings.MasterCandidate dynamic,
+                  ScriptCapabilityCompiler.PlanCache cache, Consumer<ScriptBundle> retainSource) {
             this.gameplay = gameplay;
             this.dynamic = dynamic;
+            this.cache = cache;
             this.retainSource = retainSource;
         }
 
@@ -596,10 +613,20 @@ public final class DefensePilotDeployment implements AutoCloseable {
                     : List.of(defense);
             var shared = gameplay ? DynamicSkillBindings.capabilities(dynamic, engine, limits)
                     : List.<ScriptCapabilityCompiler.Capability<DynamicSkillBindings.HealPlan>>of();
-            var capabilities = new java.util.ArrayList<ScriptCapabilityCompiler.Capability<?>>(builtIns);
+            var incoming = bundle.entries().stream().collect(Collectors.toUnmodifiableMap(
+                    e -> new ScriptRegistry.Key(ScriptRegistry.Kind.valueOf(e.kind().name()), e.id()),
+                    ScriptBundle.Entry::sha256));
+            var capabilities = new java.util.ArrayList<ScriptCapabilityCompiler.Capability<?>>();
+            for (var builtIn : builtIns) {
+                var candidate = incoming.get(builtIn.key());
+                String audited = AUDITED_REUSE.get(builtIn.key().id());
+                capabilities.add(candidate != null && candidate.equals(audited)
+                        ? builtIn.reusable(REUSE_CONTRACT) : builtIn);
+            }
+            // RESTの宣言に依存する能力は、固定成果物の再利用対象にはしない。
             capabilities.addAll(shared);
             // Bootstrap checks the pinned manifest before entering here; the watcher checks trusted approval.
-            var version = new ScriptCapabilityCompiler(capabilities).prepare(bundle, bundle.fingerprint());
+            var version = new ScriptCapabilityCompiler(capabilities).prepare(bundle, bundle.fingerprint(), cache);
             List<LoadedActive> active = gameplay ? List.of(bind(version, healing, plan -> invocation -> invocation.executeSelfHeal(plan)),
                             bind(version, healAura, plan -> invocation -> invocation.executeHealAura(plan)),
                             bind(version, prismaticDart, plan -> invocation -> invocation.executePrismaticDart(plan)),
@@ -650,7 +677,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
                     gameplay ? version.required(shield) : null,
                     gameplay ? version.required(arcane) : null,
                     gameplay ? version.required(guardConvert) : null,
-                    gameplay ? version.required(spellStep) : null);
+                    gameplay ? version.required(spellStep) : null, version);
             retainSource.accept(bundle);
             return loaded;
         }
