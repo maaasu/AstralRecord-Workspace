@@ -27,6 +27,14 @@ final class EconomySettlement {
         T apply(View sender, View receiver, UUID operation) throws IOException;
     }
 
+    @FunctionalInterface interface Reconcile<T> { void accept(T result, View fresh) throws IOException; }
+    record ObservedExternal<T>(java.util.function.BooleanSupplier current, Reconcile<T> reconcile,
+                               java.util.function.BiConsumer<T, Exception> completed) {}
+
+    private static final class ObserverDetached extends IOException {
+        ObserverDetached() { super("購入元の参加世代が変更されました"); }
+    }
+
     private record Participant(Player player, Session session, View expected) {}
 
     private final AstralApi api;
@@ -94,6 +102,36 @@ final class EconomySettlement {
         start(player, expected, null, null, null, (one, two, id) -> change.apply(one, id), success, failure);
     }
 
+    /** 応答は保存laneから通知し、離席後もUI用コールバックとは独立に終点を返す。 */
+    <T> void externalObserved(Player player, View expected, ExternalChange<T> change,
+                              ObservedExternal<T> observer) {
+        synchronized (sessions) {
+            var owned = false;
+            try {
+                Participant first = participant(player, expected);
+                synchronized (first.session) {
+                    ensureAvailable(first);
+                    if (!observer.current().getAsBoolean()) throw new IOException("購入元の参加世代が変更されました");
+                    var settlement = new Settlement<T>(first, null, null, (one, two, id) -> change.apply(one, id),
+                            ignored -> {}, ignored -> {}, observer);
+                    first.session.economyBusy = true;
+                    pending.add(settlement);
+                    owned = true;
+                    try {
+                        settlement.enqueue();
+                    } catch (RuntimeException error) {
+                        pending.remove(settlement);
+                        first.session.economyBusy = false;
+                        throw error;
+                    }
+                }
+            } catch (IOException | RuntimeException failure) {
+                observer.completed().accept(null, owned && failure instanceof RuntimeException
+                    ? new AstralApi.CommerceUncertain("購入laneの開始を確認できません") : failure);
+            }
+        }
+    }
+
     <T> void bilateral(Player sender, View expectedSender, Player receiver, View expectedReceiver,
                        BilateralChange<T> change, Consumer<T> success, Consumer<Exception> failure) {
         start(sender, expectedSender, receiver, expectedReceiver, null, change, success, failure);
@@ -126,7 +164,7 @@ final class EconomySettlement {
 
     private <T> void reserve(Participant first, Participant second, LocalChange local, BilateralChange<T> external,
                              Consumer<T> success, Consumer<Exception> failure) {
-        var settlement = new Settlement<>(first, second, local, external, success, failure);
+        var settlement = new Settlement<>(first, second, local, external, success, failure, null);
         first.session.economyBusy = true;
         if (second != null) second.session.economyBusy = true;
         pending.add(settlement);
@@ -181,6 +219,7 @@ final class EconomySettlement {
         private final BilateralChange<T> external;
         private final Consumer<T> success;
         private final Consumer<Exception> failure;
+        private final ObservedExternal<T> observer;
         private final UUID operation = UUID.randomUUID();
         private final List<Participant> participants;
         private final Set<Participant> synchronizedInventories = new HashSet<>();
@@ -192,13 +231,14 @@ final class EconomySettlement {
         private boolean retry, decided, queued;
 
         Settlement(Participant first, Participant second, LocalChange local, BilateralChange<T> external,
-                   Consumer<T> success, Consumer<Exception> failure) {
+                   Consumer<T> success, Consumer<Exception> failure, ObservedExternal<T> observer) {
             this.first = first;
             this.second = second;
             this.local = local;
             this.external = external;
             this.success = success;
             this.failure = failure;
+            this.observer = observer;
             participants = second == null ? List.of(first) : List.of(first, second);
         }
 
@@ -228,15 +268,21 @@ final class EconomySettlement {
         void advance() {
             boolean recover = false;
             try {
+                ensureObserverCurrent();
                 if (!retry && !decided) prepare();
                 if (!decided) commit();
+                ensureObserverCurrent();
                 if (confirmed != null && !prepared.reloadAfterCommit()) install(first, confirmed);
                 else if (confirmed != null) reload();
                 else if (external != null && (rejected == null || retry || rejected instanceof AstralApi.CommerceRejected)
                         || rejected instanceof AstralApi.SnapshotConflict
                         || rejected instanceof AstralApi.CommerceUncertain) reload();
+                if (observer != null && rejected == null) {
+                    ensureObserverCurrent();
+                    observer.reconcile().accept(result, first.session.inventory.view());
+                }
             } catch (IOException | RuntimeException error) {
-                recover = decided || error instanceof AstralApi.CommerceUncertain;
+                recover = !(error instanceof ObserverDetached) && (decided || error instanceof AstralApi.CommerceUncertain);
                 if (recover) {
                     if (!retry) sessions.onTick(first.player, first.session,
                             () -> api.messages().sendSystem(first.player, first.session.language, "economy_pending"));
@@ -252,6 +298,10 @@ final class EconomySettlement {
                 }
             }
             if (!recover) {
+                if (observer != null) {
+                    observer.completed().accept(result, rejected);
+                    return;
+                }
                 for (var participant : participants) {
                     if (participant.session.inventory.view() == null)
                         sessions.onTick(participant.player, participant.session, () -> {
@@ -268,6 +318,10 @@ final class EconomySettlement {
                     else failure.accept(rejected);
                 });
             }
+        }
+
+        private void ensureObserverCurrent() throws ObserverDetached {
+            if (observer != null && !observer.current().getAsBoolean()) throw new ObserverDetached();
         }
 
         private void prepare() throws IOException {
@@ -308,7 +362,7 @@ final class EconomySettlement {
                         session.updateLease(api, character);
                     confirmed = prepared.commit(session.leaseId, retry);
                 } else {
-                    if (retry) checkRetryAuthority();
+                    if (retry && observer == null) checkRetryAuthority();
                     else for (var participant : participants) requireCurrentAuthority(participant);
                     result = external.apply(firstView, secondView, operation);
                 }
@@ -337,6 +391,7 @@ final class EconomySettlement {
         }
 
         private void synchronize(Participant participant, View before) throws IOException {
+            ensureObserverCurrent();
             if (synchronizedInventories.contains(participant)) return;
             var session = participant.session;
             var loaded = load(participant);
@@ -346,9 +401,10 @@ final class EconomySettlement {
                 loaded = load(participant);
             }
             if (loaded != null) {
+                ensureObserverCurrent();
                 boolean writable = api.hasCharacterRuntime(loaded.playerId(), loaded.accountId(), session.leaseId);
                 session.inventory.initialize(loaded, writable);
-                if (writable && external != null && rejected == null) {
+                if (writable && external != null && rejected == null && observer == null) {
                     var current = session.inventory.view();
                     session.inventory.replace(current, InventoryReceivedStacks.split(before, current, operation));
                     inventories.flushLocal(session);
@@ -361,6 +417,7 @@ final class EconomySettlement {
 
         private View load(Participant participant) throws IOException {
             if (!sessions.isCurrent(participant.player, participant.session) || !participant.player.isOnline()) {
+                ensureObserverCurrent();
                 // 決済は確定済み。切断した接続の表示用の整形は次回の読込に任せる。
                 participant.session.inventory.initialize(null, false);
                 participant.session.uncertainInventory = false;
@@ -371,6 +428,7 @@ final class EconomySettlement {
                         inventories.definitions(participant.session));
             } catch (AstralApi.SnapshotConflict changed) {
                 if (!changed.selectionChanged()) throw changed;
+                ensureObserverCurrent();
                 participant.session.inventory.initialize(null, false);
                 participant.session.uncertainInventory = false;
                 return null;

@@ -20,7 +20,6 @@ final class BackendProtocol {
     static final String PRIVATE_CHAT = "private_chat";
     static final String DIRECT_MESSAGE = "direct_message";
     static final String OPEN_MENU = "open_menu";
-    static final String PREPARE_CONNECT = "prepare_connect";
     static final String CHANNEL_CONNECTION = "channel_connection";
     static final String CHALLENGE_COUNTDOWN_READY = "challenge_countdown_v1_ready";
     static final String DUNGEON_CLEAR_SOUND_READY = "dungeon_clear_sound_v1_ready";
@@ -262,11 +261,6 @@ final class BackendProtocol {
             throw new IOException("Private chat payload has trailing data");
         }
         return Set.copyOf(participantIds);
-    }
-
-    /** RPG backendへ保存完了後のチャンネル接続要求を指示する。 */
-    static byte[] prepareConnect(String targetServer) {
-        return outgoing(PREPARE_CONNECT, targetServer);
     }
 
     /**

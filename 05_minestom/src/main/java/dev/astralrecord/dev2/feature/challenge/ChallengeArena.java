@@ -14,10 +14,25 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 
 /** Anvil は書込み可能なため、各挑戦が専有する一時コピーだけを渡す。 */
 record ChallengeArena(InstanceContainer instance, Path copy, DungeonRooms rooms) {
+    private static final ThreadPoolExecutor COPY_RECLAIMER = copyReclaimer();
+
+    private static ThreadPoolExecutor copyReclaimer() {
+        var executor = new ThreadPoolExecutor(1, 1, 15, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(16),
+                Thread.ofPlatform().daemon().name("astral-challenge-reclaim-", 0).factory(),
+                new ThreadPoolExecutor.AbortPolicy());
+        executor.allowCoreThreadTimeOut(true);
+        return executor;
+    }
+
     static ChallengeArena open(Path root, ChallengeCatalog.Definition definition, UUID id) throws IOException {
         return open(root, definition, id, DungeonMobProfile::standard, () -> {});
     }
@@ -81,15 +96,25 @@ record ChallengeArena(InstanceContainer instance, Path copy, DungeonRooms rooms)
         }
     }
 
-    void release() {
+    void unregister() {
         var manager = MinecraftServer.getInstanceManager();
         if (manager.getInstances().contains(instance)) manager.unregisterInstance(instance);
-        if (copy != null && Files.exists(copy))
-            try {
-                delete(copy);
-            } catch (IOException e) {
-                throw new java.io.UncheckedIOException("挑戦会場の一時データを削除できません: " + copy, e);
-            }
+    }
+
+    CompletableFuture<Void> removeCopyAsync() {
+        if (copy == null) return CompletableFuture.completedFuture(null);
+        // 作業キューに Minestom のインスタンスや Run を渡さない。
+        Path privateCopy = copy;
+        return CompletableFuture.runAsync(() -> deleteCopy(privateCopy), COPY_RECLAIMER);
+    }
+
+    private static void deleteCopy(Path privateCopy) {
+        try {
+            // 存在未確認（権限不足等）は成功と見なさない。部分削除済みは次回も処理できる。
+            if (!Files.notExists(privateCopy, LinkOption.NOFOLLOW_LINKS)) delete(privateCopy);
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException("挑戦会場の一時データを削除できません: " + privateCopy, e);
+        }
     }
 
     private static void delete(Path path) throws IOException {

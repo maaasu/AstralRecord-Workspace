@@ -197,7 +197,8 @@ public sealed class SkillTreeEditorTests
         using var client = Client(factory);
         client.DefaultRequestHeaders.Add("X-Editor-Test-Identity", "yes");
         var html = WebUtility.HtmlDecode(await client.GetStringAsync("/MyPage"));
-        Assert.Contains("冒険チャンネル 1", html);
+        Assert.Contains("ログイン中", html);
+        Assert.DoesNotContain("冒険チャンネル 1", html);
         Assert.Contains("はじまりの街", html);
         Assert.Contains("src=\"/MyPage?handler=Avatar\"", html);
         Assert.Contains("data-player-avatar", html);

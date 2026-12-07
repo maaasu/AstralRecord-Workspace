@@ -393,7 +393,7 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
     private async Task<SkillTreeServerRuntimeEntity?> CurrentRuntimeAsync(string serverId)
     {
         var runtime = await dbContext.SkillTreeServerRuntimes.SingleOrDefaultAsync(x => x.ServerId == serverId);
-        return runtime is { Ready: true } && (runtime.CompatibilityVersion == SupportedCompatibility || runtime.CompatibilityVersion == BatchCompatibility) && IsLive(runtime) ? runtime : null;
+        return IsReadyAndCurrent(runtime, DateTime.UtcNow) ? runtime : null;
     }
     private async Task<SkillTreeServerRuntimeEntity?> VerifyRuntimeAsync(string serverId, Guid sessionId)
     {
@@ -408,7 +408,9 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
         await dbContext.SkillTreeOperations.Where(x => x.AccountId == accountId && x.Status == SkillTreeOperationStatuses.Claimed && x.LeaseExpiresAtUtc <= now)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, SkillTreeOperationStatuses.ReconfirmationRequired).SetProperty(x => x.CompletedAtUtc, now).SetProperty(x => x.LeaseTokenHash, (string?)null));
     }
-    private static bool IsLive(SkillTreeServerRuntimeEntity value) => value.LastSeenUtc >= DateTime.UtcNow - RuntimeTtl;
+    internal static bool IsReadyAndCurrent(SkillTreeServerRuntimeEntity? runtime, DateTime nowUtc) =>
+        runtime is { Ready: true } && (runtime.CompatibilityVersion == SupportedCompatibility
+            || runtime.CompatibilityVersion == BatchCompatibility) && runtime.LastSeenUtc >= nowUtc - RuntimeTtl;
     private static bool ValidServer(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 64 && value == value.Trim();
     private static bool ValidHash(string? value) => value?.Length == 64 && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
     private static bool MatchesGeneration(string id, string json)

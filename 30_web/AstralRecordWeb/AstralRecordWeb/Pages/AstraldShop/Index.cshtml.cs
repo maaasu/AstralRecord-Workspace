@@ -27,20 +27,20 @@ public sealed class IndexModel(PaidServicesApiClient paid, PlayerProfileApiClien
         ["ボス・ダンジョンのインスタンスで待機が発生した際、リーダー本人の回数を1回消費して優先予約します。",
          "通常枠ですぐに入れる場合は回数を消費しません。購入した回数は現在のアカウントに加算されます。"],
         "VIP_DONER" =>
-        ["有効期間中、各チャンネルのVIP追加接続枠とDONER専用チャンネルを利用でき、アカウント名が水色になります。",
+        ["有効期間中、ゲームサーバーのVIP追加接続枠を利用でき、アカウント名が水色になります。",
          "期間は現在のアカウントに加算されます。ASTRALDERも有効な場合はそちらが優先され、DONER期間はその後に適用されます。"],
         "VIP_ASTRALDER" =>
-        ["有効期間中、各チャンネルのVIP追加接続枠とDONER専用チャンネルを利用でき、アカウント名が金色・太字になります。",
+        ["有効期間中、ゲームサーバーのVIP追加接続枠を利用でき、アカウント名が金色・太字になります。",
          "期間は現在のアカウントに加算されます。ログインした日は優先接続回数を1回、日本時間で1日1回加算します。未ログイン日の分は繰り越されません。"],
         "CHANNEL_EXP_BOOST" =>
-        ["選んだチャンネル内の全プレイヤーのEXP獲得量増加率の最終値に表示倍率を掛けます。効果は1時間です。",
-         "同じチャンネルでEXPブーストが有効な間は購入できません。ドロップブーストとは併用できます。"],
+        ["ゲームサーバーの全プレイヤーのEXP獲得量増加率の最終値に表示倍率を掛けます。効果は1時間です。",
+         "ゲームサーバーでEXPブーストが有効な間は購入できません。ドロップブーストとは併用できます。"],
         "CHANNEL_DROP_BOOST" =>
-        ["選んだチャンネル内の全プレイヤーのドロップ増加率の最終値に表示倍率を掛けます。効果は1時間です。",
-         "同じチャンネルでドロップブーストが有効な間は購入できません。EXPブーストとは併用できます。"],
+        ["ゲームサーバーの全プレイヤーのドロップ増加率の最終値に表示倍率を掛けます。効果は1時間です。",
+         "ゲームサーバーでドロップブーストが有効な間は購入できません。EXPブーストとは併用できます。"],
         "CHANNEL_SPECIAL_BOOST" =>
-        ["選んだチャンネル内の全プレイヤーのEXP獲得量増加率とドロップ増加率の最終値の両方に表示倍率を掛けます。効果は1時間です。",
-         "同じチャンネルでEXP・ドロップのどちらかが有効な間は購入できません。"],
+        ["ゲームサーバーの全プレイヤーのEXP獲得量増加率とドロップ増加率の最終値の両方に表示倍率を掛けます。効果は1時間です。",
+         "ゲームサーバーでEXP・ドロップのどちらかが有効な間は購入できません。"],
         _ => [],
     };
 
@@ -48,6 +48,9 @@ public sealed class IndexModel(PaidServicesApiClient paid, PlayerProfileApiClien
     public WebPlayerAccountProfileResponse? Account { get; private set; }
     public AccountBenefits? Benefits { get; private set; }
     public ChannelBoostSnapshot? Boosts { get; private set; }
+    // この環境の対象をAPIが一意に返した場合だけブーストを購入できる。
+    public AstraldShopChannel? BoostServer => Catalog?.Channels is [var server]
+        && !string.IsNullOrWhiteSpace(server.ChannelId) ? server : null;
     public AstraldPurchase? PurchaseResult { get; private set; }
     public string? ErrorMessage { get; private set; }
     [BindProperty] public Guid AccountId { get; set; }
@@ -80,14 +83,15 @@ public sealed class IndexModel(PaidServicesApiClient paid, PlayerProfileApiClien
             return Page();
         }
         var item = Catalog.Items.FirstOrDefault(x => x.ItemId == ItemId);
+        var boostServer = BoostServer;
         if (OperationId == Guid.Empty || AccountId != Account.AccountId || item is null || ExpectedPricePaidAstrald <= 0
-            || (item.RequiresChannel && !Catalog.Channels.Any(channel => channel.ChannelId == ChannelId))
+            || (item.RequiresChannel && (boostServer is null || boostServer.ChannelId != ChannelId))
             || (!item.RequiresChannel && !string.IsNullOrEmpty(ChannelId)))
         {
             ErrorMessage = "購入内容または現在のアカウントが変わりました。ページを再読み込みしてください。";
             return Page();
         }
-        var result = await paid.PurchaseAsync(actor, OperationId, Account.AccountId, ItemId, ChannelId, ExpectedPricePaidAstrald, ct);
+        var result = await paid.PurchaseAsync(actor, OperationId, Account.AccountId, ItemId, item.RequiresChannel ? boostServer!.ChannelId : null, ExpectedPricePaidAstrald, ct);
         if (result.Succeeded || result.Status == System.Net.HttpStatusCode.ServiceUnavailable)
             return RedirectToPage(new { PurchaseId = OperationId });
         if (result.Value is { Status: "REJECTED" } rejected)
@@ -99,7 +103,7 @@ public sealed class IndexModel(PaidServicesApiClient paid, PlayerProfileApiClien
         {
             System.Net.HttpStatusCode.Forbidden => "現在のアカウントで購入できません。再ログインして確認してください。",
             System.Net.HttpStatusCode.Conflict => "購入できませんでした。残高や効果の重複を確認してください。",
-            _ => "購入できませんでした。商品と対象チャンネルを確認してください。",
+            _ => "購入できませんでした。商品とサーバーの状態を確認してください。",
         };
         return Page();
     }
@@ -111,10 +115,10 @@ public sealed class IndexModel(PaidServicesApiClient paid, PlayerProfileApiClien
         "REJECTED" => purchase.Reason switch
         {
             "insufficient_paid_astrald" => "有償アストラルドの残高が不足しています。購入は成立していません。",
-            "boost_already_active" => "対象チャンネルには同種のブーストが有効です。購入は成立していません。",
-            "network_boost_disabled" => "対象チャンネルはWebからのブースト発動を許可していません。購入は成立していません。",
+            "boost_already_active" => "サーバーでは同種のブーストが有効です。購入は成立していません。",
+            "network_boost_disabled" => "このサーバーではWebからブーストを発動できません。購入は成立していません。",
             "account_not_current" => "ゲーム内で選択中のアカウントが変わりました。購入は成立していません。ページを更新してください。",
-            "unknown_channel" or "channel_not_allowed" => "対象チャンネルを選択し直してください。購入は成立していません。",
+            "unknown_channel" or "channel_not_allowed" => "対象サーバーの設定が変わりました。ページを再読み込みしてください。購入は成立していません。",
             "price_changed" or "offer_changed" => "商品価格または内容が変わりました。購入は成立していません。ページを更新してください。",
             "currency_inventory_missing" => "有償アストラルドの残高を確認できませんでした。購入は成立していません。",
             "item_unavailable" => "この商品は現在購入できません。購入は成立していません。",
@@ -124,9 +128,9 @@ public sealed class IndexModel(PaidServicesApiClient paid, PlayerProfileApiClien
         _ => "購入状態を確認できません。時間をおいて更新してください。",
     };
 
-    public bool IsChannelBlocked(AstraldShopItem item, string channelId)
+    public bool IsServerBoostBlocked(AstraldShopItem item, string serverId)
     {
-        var state = Boosts?.Channels.FirstOrDefault(channel => channel.ChannelId == channelId);
+        var state = Boosts?.Channels.FirstOrDefault(channel => channel.ChannelId == serverId);
         if (state is null) return false;
         var now = DateTimeOffset.UtcNow;
         var expActive = state.Exp?.ExpiresAt > now;

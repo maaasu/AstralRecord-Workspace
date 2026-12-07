@@ -20,7 +20,7 @@ final class ChannelBoostActions {
         this.api = api;
         this.sessions = sessions;
         this.inventories = inventories;
-        boosts = new ChannelBoosts(api, api.channelName(), events -> MinecraftServer.getSchedulerManager().scheduleNextTick(
+        boosts = new ChannelBoosts(api, api.serverId(), events -> MinecraftServer.getSchedulerManager().scheduleNextTick(
                 () -> sessions.forEach((player, session) -> {
                     if (player.isOnline() && !session.transferring)
                         events.forEach(event -> player.sendMessage(event.message(api.messages(), session.language)));
@@ -49,7 +49,7 @@ final class ChannelBoostActions {
             var row = saved.row(entry.id());
             if (row == null || !entry.itemId().equals(row.itemId()) || row.updatedAt() == null
                     || !("BAG".equals(row.container()) || "HOTBAR".equals(row.container())))
-                throw new IOException("チャンネルブースト券を確認できません");
+                throw new IOException("サーバーブースト券を確認できません");
             var body = new JsonObject();
             body.addProperty("operationId", operation.toString());
             body.addProperty("accountId", account.toString());
@@ -58,7 +58,7 @@ final class ChannelBoostActions {
             return () -> {
                 JsonObject reply = api.activateChannelBoost(boosts.channelId(), body);
                 if (!operation.toString().equalsIgnoreCase(reply.get("operationId").getAsString()))
-                    throw new IOException("チャンネルブースト券の確定結果が一致しません");
+                    throw new IOException("サーバーブースト券の確定結果が一致しません");
                 boosts.applyActivation(reply);
                 return reply;
             };

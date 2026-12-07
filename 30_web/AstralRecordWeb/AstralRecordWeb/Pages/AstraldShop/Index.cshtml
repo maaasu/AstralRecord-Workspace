@@ -9,7 +9,7 @@
         <div>
             <p class="ar-kicker">ASTRALD SHOP</p>
             <h1>有償アストラルドショップ</h1>
-            <p class="ar-portal-sub">優先接続回数、VIP特典、チャンネルブーストを購入できます。効果は現在のアカウントまたは対象チャンネルへ直接適用され、ゲーム内メールでの受取操作はありません。</p>
+            <p class="ar-portal-sub">優先接続回数、VIP特典、サーバーブーストを購入できます。効果は現在のアカウントまたはゲームサーバー全体に直接適用され、ゲーム内メールでの受取操作はありません。</p>
         </div>
         <a asp-page="/AstraldShop/Index" class="ar-btn-stone">最新の情報に更新</a>
     </header>
@@ -39,9 +39,9 @@
             {
                 new { Id = "priority", Label = "インスタンス優先接続", Description = "ボス・ダンジョンの待機時に使う優先予約の回数を追加します。", Items = catalog.Items.Where(x => x.EffectType == "INSTANCE_PRIORITY").OrderBy(x => x.EffectValue).ToArray() },
                 new { Id = "vip", Label = "VIP特典", Description = "期間中の追加接続枠など、アカウントに適用する特典です。", Items = catalog.Items.Where(x => x.EffectType is "VIP_DONER" or "VIP_ASTRALDER").OrderBy(x => x.PricePaidAstrald).ToArray() },
-                new { Id = "special", Label = "EXP・ドロップ同時ブースト", Description = "対象チャンネルのEXPとドロップを同時に強化します。", Items = catalog.Items.Where(x => x.EffectType == "CHANNEL_SPECIAL_BOOST").OrderBy(x => x.EffectValue).ToArray() },
-                new { Id = "exp", Label = "EXPブースト", Description = "対象チャンネルのEXP獲得量増加率を強化します。倍率ごとに比較できます。", Items = catalog.Items.Where(x => x.EffectType == "CHANNEL_EXP_BOOST").OrderBy(x => x.EffectValue).ToArray() },
-                new { Id = "drop", Label = "ドロップブースト", Description = "対象チャンネルのドロップ増加率を強化します。倍率ごとに比較できます。", Items = catalog.Items.Where(x => x.EffectType == "CHANNEL_DROP_BOOST").OrderBy(x => x.EffectValue).ToArray() },
+                new { Id = "special", Label = "EXP・ドロップ同時ブースト", Description = "サーバー全体のEXPとドロップを同時に強化します。", Items = catalog.Items.Where(x => x.EffectType == "CHANNEL_SPECIAL_BOOST").OrderBy(x => x.EffectValue).ToArray() },
+                new { Id = "exp", Label = "EXPブースト", Description = "サーバー全体のEXP獲得量増加率を強化します。倍率ごとに比較できます。", Items = catalog.Items.Where(x => x.EffectType == "CHANNEL_EXP_BOOST").OrderBy(x => x.EffectValue).ToArray() },
+                new { Id = "drop", Label = "ドロップブースト", Description = "サーバー全体のドロップ増加率を強化します。倍率ごとに比較できます。", Items = catalog.Items.Where(x => x.EffectType == "CHANNEL_DROP_BOOST").OrderBy(x => x.EffectValue).ToArray() },
             };
             <nav class="ar-shop-nav" aria-label="商品カテゴリ">
                 @foreach (var group in groups.Where(x => x.Items.Length > 0))
@@ -56,9 +56,11 @@
                     <div class="ar-shop-grid">
                         @foreach (var item in group.Items)
                         {
-                            var singleChannel = item.RequiresChannel && catalog.Channels.Count == 1 ? catalog.Channels[0] : null;
-                            var channelBlocked = singleChannel is not null && Model.IsChannelBlocked(item, singleChannel.ChannelId);
-                            var allChannelsBlocked = item.RequiresChannel && catalog.Channels.Count > 0 && catalog.Channels.All(x => Model.IsChannelBlocked(item, x.ChannelId));
+                            var boostServer = item.RequiresChannel ? Model.BoostServer : null;
+                            var boostBlocked = boostServer is not null && Model.IsServerBoostBlocked(item, boostServer.ChannelId);
+                            var scope = boostServer is not null
+                                ? $"ゲームサーバー全体（購入元：{selectedAccount.AccountName} / スロット {selectedAccount.SlotIndex}）"
+                                : $"{selectedAccount.AccountName}（スロット {selectedAccount.SlotIndex}）";
                             var kind = item.EffectType switch
                             {
                                 "INSTANCE_PRIORITY" => "priority",
@@ -86,32 +88,26 @@
                                 @if (item.DurationSeconds is > 0) { <p class="ar-shop-duration">有効時間 @TimeSpan.FromSeconds(item.DurationSeconds.Value).TotalHours.ToString("0.#") 時間</p> }
                                 <div class="ar-shop-purchase">
                                     <p class="ar-shop-price"><span>消費</span><strong>@item.PricePaidAstrald.ToString("N0")</strong><span>有償アストラルド</span></p>
-                                    @if (item.RequiresChannel && catalog.Channels.Count == 0)
+                                    @if (item.RequiresChannel && boostServer is null)
                                     {
-                                        <p class="ar-shop-unavailable">対象チャンネルを取得できないため、現在購入できません。</p>
+                                        <p class="ar-shop-unavailable">対象サーバーを確認できないため、このブーストは現在購入できません。</p>
                                     }
                                     else
                                     {
                                         <form method="post" asp-page-handler="Purchase" data-single-submit
                                               data-confirm-title="特典を購入しますか？" data-confirm-accept="購入して直接適用"
-                                              data-confirm-message="@item.Name / @item.PricePaidAstrald.ToString("N0") 有償アストラルドを消費します。適用先：@selectedAccount.AccountName（スロット @selectedAccount.SlotIndex）。購入後すぐに効果が適用されます。">
+                                              data-confirm-message="@item.Name / @item.PricePaidAstrald.ToString("N0") 有償アストラルドを消費します。適用先：@scope。購入後すぐに効果が適用されます。">
                                             <input type="hidden" name="AccountId" value="@selectedAccount.AccountId" />
                                             <input type="hidden" name="OperationId" value="@Guid.NewGuid()" />
                                             <input type="hidden" name="ItemId" value="@item.ItemId" />
                                             <input type="hidden" name="ExpectedPricePaidAstrald" value="@item.PricePaidAstrald" />
-                                            @if (singleChannel is not null)
+                                            @if (boostServer is not null)
                                             {
-                                                <input type="hidden" name="ChannelId" value="@singleChannel.ChannelId" />
-                                                <p class="ar-shop-account-note" data-confirm-label="発動するチャンネル">@singleChannel.DisplayName</p>
-                                                @if (channelBlocked) { <p class="ar-shop-unavailable">同種ブーストが発動中です。終了後に購入できます。</p> }
+                                                <input type="hidden" name="ChannelId" value="@boostServer.ChannelId" />
+                                                <p class="ar-shop-account-note">ゲームサーバー全体に適用</p>
+                                                @if (boostBlocked) { <p class="ar-shop-unavailable">同種ブーストが発動中です。終了後に購入できます。</p> }
                                             }
-                                            else if (item.RequiresChannel)
-                                            {
-                                                <label class="form-label" for="channel-@item.ItemId">発動するチャンネル</label>
-                                                <select class="form-select" id="channel-@item.ItemId" name="ChannelId" data-confirm-label="発動するチャンネル" required><option value="">選択してください</option>@foreach (var channel in catalog.Channels) { <option value="@channel.ChannelId" disabled="@Model.IsChannelBlocked(item, channel.ChannelId)">@channel.DisplayName@(Model.IsChannelBlocked(item, channel.ChannelId) ? "（同種ブースト中）" : "")</option> }</select>
-                                                @if (allChannelsBlocked) { <p class="ar-shop-unavailable">すべての対象チャンネルで同種ブーストが発動中です。</p> }
-                                            }
-                                            <button class="btn ar-btn-primary" type="submit" disabled="@(Model.Benefits?.PaidAstraldBalance is null || channelBlocked || allChannelsBlocked)">購入して直接適用</button>
+                                            <button class="btn ar-btn-primary" type="submit" disabled="@(Model.Benefits?.PaidAstraldBalance is null || boostBlocked)">購入して直接適用</button>
                                         </form>
                                     }
                                 </div>

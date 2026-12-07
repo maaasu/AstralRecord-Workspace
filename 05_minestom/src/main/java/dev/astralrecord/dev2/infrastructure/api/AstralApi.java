@@ -331,6 +331,11 @@ public final class AstralApi {
                 null, true));
     }
 
+    /** アカウントの確定済みVIP期間を照会する。日次付与や残高変更は行わない。 */
+    public JsonObject loadAccountBenefits(UUID accountId) throws IOException {
+        return responseObject(get(api, "account/" + java.util.Objects.requireNonNull(accountId) + "/benefits", false));
+    }
+
     public JsonObject channelBoostSnapshot() throws IOException {
         return responseObject(get(api, "channel-boosts", false));
     }
@@ -1298,6 +1303,41 @@ public final class AstralApi {
         return runtime;
     }
 
+    /**
+     * 保存キューから使用する Web 有償購入トランスポート。設定済みの実 runtime ID に結び付ける。
+     * このファクトリーではポーリングや購入を開始しない。
+     */
+    public WebAstrald webAstrald(String canonicalServerId) throws IOException {
+        if (!serverId.equalsIgnoreCase(canonicalServerId))
+            throw new IOException("Web購入の対象サーバーが一致しません");
+        return new WebAstrald(serverId, new WebAstrald.Authority() {
+            @Override public JsonObject proof(UUID owner, UUID account, UUID lease) throws IOException {
+                return characterRuntime().proof(owner, account, lease);
+            }
+            @Override public boolean current(UUID owner, UUID account, UUID lease) {
+                return hasCharacterRuntime(owner, account, lease);
+            }
+        }, this::webAstraldRequest);
+    }
+
+    /** このプロセスの起動世代のみ。保存リースや秘密値は公開しない。 */
+    public UUID webAstraldBootId() throws IOException {
+        return characterRuntime().bootId();
+    }
+
+    private Reply webAstraldRequest(String method, String path, JsonObject payload) throws IOException {
+        var request = HttpRequest.newBuilder(api.resolve(path)).timeout(Duration.ofSeconds(8))
+                .header("X-Api-Key", apiKey);
+        if (payload != null) request.header("Content-Type", "application/json");
+        try {
+            return transport.send(request.method(method, payload == null ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(payload.toString())).build());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Web購入の通信が中断されました");
+        }
+    }
+
     public void saveQuestSnapshot(UUID playerId, UUID accountId, UUID snapshotId, JsonObject section, UUID lease) throws IOException {
         var ack = saveQuestSnapshot(playerId, accountId, snapshotId, section, lease, new JsonObject(), null);
         confirmQuestSnapshot(ack, section, null);
@@ -1714,7 +1754,7 @@ public final class AstralApi {
         var payload = new JsonObject();
         payload.addProperty("userUuid", userId.toString());
         payload.addProperty("mcid", mcid);
-        payload.addProperty("serverId", "Dev2");
+        payload.addProperty("serverId", serverId);
         payload.addProperty("requestedAt", Instant.now().toString());
         var request = HttpRequest.newBuilder(api.resolve("web-auth/challenges"))
                 .header("X-Api-Key", apiKey)

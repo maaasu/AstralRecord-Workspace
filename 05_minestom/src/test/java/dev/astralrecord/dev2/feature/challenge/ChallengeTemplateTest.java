@@ -76,11 +76,13 @@ public class ChallengeTemplateTest {
                     assertEquals(changed, a.instance().getBlock(floor));
                     assertEquals(original, b.instance().getBlock(floor));
                 } finally {
-                    b.release();
+                    b.unregister();
+                    b.removeCopyAsync().join();
                 }
                 assertFalse(Files.exists(b.copy()));
             } finally {
-                a.release();
+                a.unregister();
+                a.removeCopyAsync().join();
             }
             assertFalse(Files.exists(a.copy()));
             assertEquals(before, hashes(source));

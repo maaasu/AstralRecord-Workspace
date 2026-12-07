@@ -47,7 +47,6 @@ public final class PartyFeature {
     private final Predicate<Player> ready;
     private final Predicate<Player> javaGuiPack;
     private final Function<Player, MemberDetails> memberDetails;
-    private final String channelName;
     private final PublicChatRelay publicChatRelay;
     private final Supplier<? extends Collection<Player>> publicAudience;
 
@@ -83,7 +82,6 @@ public final class PartyFeature {
         this.publicChatRelay = Objects.requireNonNull(publicChatRelay);
         this.publicAudience = Objects.requireNonNull(publicAudience);
         this.messages = api.messages().withPackagedJapaneseFallback();
-        this.channelName = api.channelName();
         this.language = language;
         this.ready = ready;
         this.javaGuiPack = javaGuiPack;
@@ -111,7 +109,6 @@ public final class PartyFeature {
         if (profile == null) {
             label.append(Component.text(sender.getUsername(), NamedTextColor.WHITE));
         } else {
-            if (!channelName.isBlank()) label.append(Component.text("[" + channelName + "] ", NamedTextColor.GRAY));
             if (!profile.accountOnly()) {
                 var level = Component.text("Lv.", NamedTextColor.GRAY).append(profile.maximum()
                         ? Component.text("max", NamedTextColor.RED, TextDecoration.BOLD)

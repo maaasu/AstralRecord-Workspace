@@ -46,6 +46,20 @@ public sealed class AstraldShopController(IAstraldShopRepository repository, ICo
         return result is null ? NotFound() : result.Status == "REJECTED" ? Conflict(result) : Ok(result);
     }
 
+    /// <summary>単一ゲームサーバーで確定可能な保留ブーストだけを列挙します。</summary>
+    [HttpGet("server-boost/purchases/pending/{accountId:guid}")]
+    public async Task<IActionResult> PendingServerBoost(Guid accountId)
+        => await repository.PendingServerBoostAsync(accountId) is { } result ? Ok(result) : NotFound();
+
+    /// <summary>単一ゲームサーバーの現行保存権限で、対象内のブーストだけを確定します。</summary>
+    [HttpPost("server-boost/purchases/{operationId:guid}/process")]
+    public async Task<IActionResult> ProcessServerBoost(Guid operationId, AstraldShopProcessRequest request)
+    {
+        if (!request.PreparedOnline) return BadRequest();
+        var result = await repository.ProcessServerBoostAsync(operationId, request);
+        return result is null ? NotFound() : result.Status == "REJECTED" ? Conflict(result) : Ok(result);
+    }
+
     private bool TrustedWeb(Guid actor)
     {
         Response.Headers.CacheControl = "no-store";

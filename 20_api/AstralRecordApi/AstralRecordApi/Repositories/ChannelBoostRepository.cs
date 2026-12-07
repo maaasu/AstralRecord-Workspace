@@ -4,6 +4,7 @@ using System.Text;
 using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
+using AstralRecordApi.Options;
 using AstralRecordApi.Utilities;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,19 +12,31 @@ namespace AstralRecordApi.Repositories;
 
 public sealed class ChannelBoostRepository(
     AstralRecordDbContext db, INetworkManagementRepository network,
-    IItemRepository items, TimeProvider clock) : IChannelBoostRepository
+    IItemRepository items, TimeProvider clock, ServerBoostScope? scope = null) : IChannelBoostRepository
 {
+    private readonly ServerBoostScope boostScope = scope ?? ServerBoostScope.Legacy;
+
     public async Task<ChannelBoostSnapshotResponse> GetSnapshotAsync()
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var cursor = await LatestCursorAsync();
-        var configured = ((await network.GetSettingsAsync())?.Channels ?? [])
-            .Where(c => c.IsGame).ToDictionary(c => c.ServerId.Trim().ToLowerInvariant(),
-                StringComparer.OrdinalIgnoreCase);
+        var configured = boostScope.GameChannels(await network.GetSettingsAsync())
+            .ToDictionary(c => c.ServerId.Trim().ToLowerInvariant(), StringComparer.OrdinalIgnoreCase);
+        if (boostScope.CanonicalId is { } canonical)
+        {
+            if (!configured.TryGetValue(canonical, out var channel)) return new(cursor, []);
+            var sourceIds = boostScope.SourceIds;
+            var sources = await db.ChannelBoosts.AsNoTracking().Where(x => sourceIds.Contains(x.ChannelId)).ToArrayAsync();
+            return new(cursor, [ChannelBoostState.Effective(canonical, sources, now) with
+            {
+                NetworkBoostEnabled = channel.NetworkBoostEnabled,
+                DisplayName = channel.DisplayName,
+            }]);
+        }
         var rows = await db.ChannelBoosts.AsNoTracking().ToDictionaryAsync(x => x.ChannelId);
         var channels = configured.Keys.Concat(rows.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
-            .Select(x => Describe(rows.GetValueOrDefault(x) ?? new ChannelBoostEntity { ChannelId = x }, now) with
+            .Select(x => ChannelBoostState.Describe(rows.GetValueOrDefault(x) ?? new ChannelBoostEntity { ChannelId = x }, now) with
             {
                 NetworkBoostEnabled = configured.GetValueOrDefault(x)?.NetworkBoostEnabled == true,
                 DisplayName = configured.GetValueOrDefault(x)?.DisplayName ?? x,
@@ -33,8 +46,13 @@ public sealed class ChannelBoostRepository(
 
     public async Task<ChannelBoostEventsResponse> GetEventsAsync(long after)
     {
-        var rows = await db.ChannelBoostEvents.AsNoTracking().Where(x => x.EventCursor > after)
-            .OrderBy(x => x.EventCursor).Take(100).ToArrayAsync();
+        var query = db.ChannelBoostEvents.AsNoTracking().Where(x => x.EventCursor > after);
+        if (boostScope.CanonicalId is not null)
+        {
+            var sourceIds = boostScope.SourceIds;
+            query = query.Where(x => sourceIds.Contains(x.ChannelId));
+        }
+        var rows = await query.OrderBy(x => x.EventCursor).Take(100).ToArrayAsync();
         // A bounded page advances only to its final event; callers poll until empty.
         var cursor = rows.Length == 0 ? after : rows[^1].EventCursor;
         return new(cursor, rows.Select(x => new ChannelBoostEventResponse(x.EventCursor, x.ChannelId,
@@ -47,6 +65,8 @@ public sealed class ChannelBoostRepository(
         if (channelId.Length is < 1 or > 64 || request.OperationId == Guid.Empty || request.AccountId == Guid.Empty
             || request.InventoryEntryId == Guid.Empty || request.ExpectedUpdatedAt == default)
             return new(request.OperationId, "REJECTED", "invalid_request", null, null);
+        if (boostScope.ResolveQueuedTarget(channelId) is null)
+            return new(request.OperationId, "REJECTED", "unknown_channel", null, null);
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             $"{request.AccountId:D}|{channelId}|{request.InventoryEntryId:D}|{request.ExpectedUpdatedAt.Ticks}")));
         return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
@@ -65,19 +85,22 @@ public sealed class ChannelBoostRepository(
                 : await db.ChannelBoostOperations.SingleOrDefaultAsync(x => x.OperationId == request.OperationId);
             if (operation is not null && operation.RequestHash != hash)
                 return new ChannelBoostActivateResponse(request.OperationId, "REJECTED", "operation_conflict", null, null);
-            var boost = db.Database.IsSqlServer()
-                ? await db.ChannelBoosts.FromSqlInterpolated($"SELECT * FROM [dbo].[channel_boost] WITH (UPDLOCK, HOLDLOCK) WHERE [channel_id] = {channelId}").SingleOrDefaultAsync()
-                : await db.ChannelBoosts.SingleOrDefaultAsync(x => x.ChannelId == channelId);
+            if (operation is null && !boostScope.IsNewTarget(channelId))
+                return new ChannelBoostActivateResponse(request.OperationId, "REJECTED", "unknown_channel", null, null);
+            var boost = operation is null
+                ? await ChannelBoostState.LockAsync(db, channelId)
+                : await db.ChannelBoosts.AsNoTracking().SingleOrDefaultAsync(x => x.ChannelId == channelId);
             var newBoost = boost is null;
             boost ??= new ChannelBoostEntity { ChannelId = channelId };
+            var effective = await ChannelBoostState.EffectiveAsync(db, boostScope, boost, now);
             if (operation is not null)
                 return new ChannelBoostActivateResponse(request.OperationId, operation.Status, operation.Reason,
-                    Describe(boost, now), operation.EventCursor,
+                    effective, operation.EventCursor,
                     operation.Status == "COMPLETED" && operation.InventoryEntryId is Guid id
                         ? await InventoryOperationSnapshotReader.ReadAsync(db, request.AccountId, [id]) : null);
-            var channels = (await network.GetSettingsAsync())?.Channels;
-            if (channels is null || !channels.Any(x => x.IsGame && string.Equals(x.ServerId, channelId, StringComparison.OrdinalIgnoreCase)))
-                return new ChannelBoostActivateResponse(request.OperationId, "REJECTED", "unknown_channel", Describe(boost, now), null);
+            if (!boostScope.GameChannels(await network.GetSettingsAsync())
+                    .Any(x => string.Equals(x.ServerId, channelId, StringComparison.OrdinalIgnoreCase)))
+                return new ChannelBoostActivateResponse(request.OperationId, "REJECTED", "unknown_channel", effective, null);
             operation = new ChannelBoostOperationEntity
             {
                 OperationId = request.OperationId, AccountId = request.AccountId, ChannelId = channelId,
@@ -96,35 +119,27 @@ public sealed class ChannelBoostRepository(
                 : await db.InventoryEntries.SingleOrDefaultAsync(x => x.InventoryEntryId == request.InventoryEntryId);
             var item = entry?.ItemId is { } itemId ? items.GetById(itemId) : null;
             var effect = item?.Consumable?.Effects.Count == 1 ? item.Consumable.Effects[0] : null;
-            var kind = effect?.Type switch
-            {
-                "CHANNEL_EXP_BOOST" => "EXP", "CHANNEL_DROP_BOOST" => "DROP",
-                "CHANNEL_SPECIAL_BOOST" => "SPECIAL", _ => null,
-            };
+            var terms = effect is null ? null : ChannelBoostState.ReadTerms(effect.Type, effect.Value, effect.DurationSeconds);
             if (entry is null || entry.IsDeleted || entry.Quantity <= 0 || entry.InstanceId is not null
                 || entry.ItemCategory != "consumable" || entry.UpdatedAt != request.ExpectedUpdatedAt)
                 operation.Reason = "inventory_conflict";
-            else if (kind is null || item is null || !item.UnTradeable || !item.UnSellable
-                || item.Consumable?.OnUse?.Amount != 1 || effect!.Rate != 100 || effect.IsPercent
-                || effect.DurationSeconds != 3600 || effect.Value is not double multiplier
-                || !double.IsFinite(multiplier) || multiplier < 1.1 || multiplier > 2.0
-                || kind == "SPECIAL" && multiplier != 2.0)
+            else if (terms is null || item is null || !item.UnTradeable || !item.UnSellable
+                || item.Consumable?.OnUse?.Amount != 1 || effect!.Rate != 100 || effect.IsPercent)
                 operation.Reason = "invalid_boost_item";
-            else if (kind is "EXP" or "SPECIAL" && boost.ExpExpiresAt > now
-                || kind is "DROP" or "SPECIAL" && boost.DropExpiresAt > now)
+            else if (ChannelBoostState.Occupied(boostScope, boost, effective, terms, now))
                 operation.Reason = "boost_already_active";
             else
             {
                 if (newBoost) db.ChannelBoosts.Add(boost);
-                var expiry = now.AddSeconds(effect.DurationSeconds.Value);
-                if (kind is "EXP" or "SPECIAL")
+                var expiry = now.AddSeconds(terms.DurationSeconds);
+                if (terms.Exp)
                 {
-                    boost.ExpMultiplier = multiplier; boost.ExpExpiresAt = expiry;
+                    boost.ExpMultiplier = terms.Multiplier; boost.ExpExpiresAt = expiry;
                     boost.ExpOperationId = request.OperationId; boost.ExpActivatorName = account.AccountName;
                 }
-                if (kind is "DROP" or "SPECIAL")
+                if (terms.Drop)
                 {
-                    boost.DropMultiplier = multiplier; boost.DropExpiresAt = expiry;
+                    boost.DropMultiplier = terms.Multiplier; boost.DropExpiresAt = expiry;
                     boost.DropOperationId = request.OperationId; boost.DropActivatorName = account.AccountName;
                 }
                 entry.Quantity--;
@@ -133,8 +148,8 @@ public sealed class ChannelBoostRepository(
                 entry.UpdatedAt = now;
                 entry.UpdatedBy = request.AccountId;
                 operation.Status = "COMPLETED";
-                operation.BoostKind = kind;
-                operation.Multiplier = multiplier;
+                operation.BoostKind = terms.Kind;
+                operation.Multiplier = terms.Multiplier;
                 operation.ExpiresAt = expiry;
                 // A single row serializes event sequence allocation through commit.
                 var sequence = db.Database.IsSqlServer()
@@ -151,18 +166,19 @@ public sealed class ChannelBoostRepository(
                     VipTier = await db.AccountBenefits.Where(x => x.AccountId == request.AccountId)
                         .Select(x => x.AstralderExpiresAt > now ? "ASTRALDER" : x.DonerExpiresAt > now ? "DONER" : "NONE")
                         .SingleOrDefaultAsync() ?? "NONE",
-                    BoostKind = kind, Multiplier = multiplier, ExpiresAt = expiry, CreatedAt = now,
+                    BoostKind = terms.Kind, Multiplier = terms.Multiplier, ExpiresAt = expiry, CreatedAt = now,
                 };
                 db.ChannelBoostEvents.Add(eventRow);
                 await db.SaveChangesAsync();
                 operation.EventCursor = eventRow.EventCursor;
+                effective = await ChannelBoostState.EffectiveAsync(db, boostScope, boost, now);
             }
             await db.SaveChangesAsync();
             var snapshot = operation.Status == "COMPLETED"
                 ? await InventoryOperationSnapshotReader.ReadAsync(db, request.AccountId, [request.InventoryEntryId]) : null;
             await transaction.CommitAsync();
             return new ChannelBoostActivateResponse(request.OperationId, operation.Status, operation.Reason,
-                Describe(boost, now), operation.EventCursor, snapshot);
+                effective, operation.EventCursor, snapshot);
         });
     }
 
@@ -170,9 +186,4 @@ public sealed class ChannelBoostRepository(
         await db.ChannelBoostCursors.AsNoTracking().Where(x => x.Id == 1)
             .Select(x => (long?)x.LastEventCursor).SingleOrDefaultAsync() ?? 0L;
     private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
-    private static ChannelBoostResponse Describe(ChannelBoostEntity row, DateTime now) => new(row.ChannelId,
-        row.ExpExpiresAt > now && row.ExpMultiplier is double exp && row.ExpOperationId is Guid expId
-            ? new(exp, Utc(row.ExpExpiresAt.Value), row.ExpActivatorName ?? "", expId) : null,
-        row.DropExpiresAt > now && row.DropMultiplier is double drop && row.DropOperationId is Guid dropId
-            ? new(drop, Utc(row.DropExpiresAt.Value), row.DropActivatorName ?? "", dropId) : null);
 }

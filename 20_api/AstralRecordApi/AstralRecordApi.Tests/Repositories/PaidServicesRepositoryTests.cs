@@ -1,13 +1,19 @@
+using AstralRecordApi.Controllers;
 using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
+using AstralRecordApi.Options;
 using AstralRecordApi.Repositories;
+using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace AstralRecordApi.Tests.Repositories;
@@ -378,12 +384,460 @@ public sealed class PaidServicesRepositoryTests
         }
     }
 
+
+    [Fact]
+    public async Task ConsolidatedSnapshotUsesEachActiveWindowAndNeverReadsUnrelatedEnvironment()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Network.ExtraChannels = [
+            new() { ServerId = "game.one", DisplayName = "Game", IsGame = true, NetworkBoostEnabled = true },
+            new() { ServerId = "dev", DisplayName = "Dev", IsGame = true, NetworkBoostEnabled = true },
+        ];
+        var now = new DateTime(2026, 12, 7, 16, 0, 0, DateTimeKind.Utc);
+        var clock = new FixedClock(now);
+        var strong = Guid.NewGuid();
+        var weak = Guid.NewGuid();
+        var longest = Guid.NewGuid();
+        f.Db.ChannelBoosts.AddRange(
+            new() { ChannelId = "ch1", ExpMultiplier = 2, ExpExpiresAt = now.AddMinutes(5), ExpOperationId = strong,
+                DropMultiplier = 1.5, DropExpiresAt = now.AddMinutes(20), DropOperationId = strong },
+            new() { ChannelId = "ch2", ExpMultiplier = 1.2, ExpExpiresAt = now.AddMinutes(30), ExpOperationId = longest },
+            new() { ChannelId = "ch3", ExpMultiplier = 1.2, ExpExpiresAt = now.AddMinutes(25), ExpOperationId = weak },
+            new() { ChannelId = "ch4", ExpMultiplier = 3, ExpExpiresAt = now.AddMinutes(50), ExpOperationId = Guid.NewGuid() },
+            new() { ChannelId = "dev", ExpMultiplier = 2, ExpExpiresAt = now.AddMinutes(60), ExpOperationId = Guid.NewGuid() });
+        var eventSequence = await f.Db.ChannelBoostCursors.SingleAsync();
+        eventSequence.LastEventCursor = 2;
+        f.Db.ChannelBoostEvents.AddRange(
+            new() { EventCursor = 1, ChannelId = "ch1", OperationId = strong, AccountId = f.AccountId,
+                BoostKind = "EXP", Multiplier = 2, CreatedAt = now, ExpiresAt = now.AddMinutes(5) },
+            new() { EventCursor = 2, ChannelId = "dev", OperationId = Guid.NewGuid(), AccountId = f.AccountId,
+                BoostKind = "EXP", Multiplier = 2, CreatedAt = now, ExpiresAt = now.AddMinutes(60) });
+        await f.Db.SaveChangesAsync();
+        var repo = new ChannelBoostRepository(f.Db, f.Network, f.Items, clock,
+            new ServerBoostScope("GAME.ONE", ["ch1", "ch2", "ch3", "ch4"]));
+
+        var initial = await repo.GetSnapshotAsync();
+        Assert.Equal(2, initial.EventCursor);
+        var active = Assert.Single(initial.Channels);
+        Assert.Equal("game.one", active.ChannelId);
+        Assert.Equal("Game", active.DisplayName);
+        Assert.True(active.NetworkBoostEnabled);
+        Assert.Equal(strong, active.Exp!.OperationId);
+        Assert.Equal(2, active.Exp.Multiplier);
+        Assert.Equal(now.AddMinutes(5), active.Exp.ExpiresAt);
+        Assert.Equal(1.5, active.Drop!.Multiplier);
+
+        clock.UtcNow = now.AddMinutes(5);
+        active = Assert.Single((await repo.GetSnapshotAsync()).Channels);
+        Assert.Equal(longest, active.Exp!.OperationId);
+        Assert.Equal(1.2, active.Exp.Multiplier);
+        Assert.Equal(now.AddMinutes(30), active.Exp.ExpiresAt);
+        clock.UtcNow = now.AddMinutes(30);
+        active = Assert.Single((await repo.GetSnapshotAsync()).Channels);
+        Assert.Null(active.Exp);
+        Assert.Null(active.Drop);
+
+        var events = await repo.GetEventsAsync(0);
+        Assert.Equal("ch1", Assert.Single(events.Events).ChannelId);
+        Assert.Equal(1, events.EventCursor);
+        Assert.Empty((await repo.GetEventsAsync(1)).Events);
+        Assert.Equal(5, await f.Db.ChannelBoosts.CountAsync()); // Projection never creates or rewrites rows.
+        Assert.Equal(2, await f.Db.ChannelBoostEvents.CountAsync()); // Raw history remains intact.
+    }
+
+    [Fact]
+    public async Task ConsolidatedTicketReplaysOldReceiptButCannotCreateAnOldOrDevTarget()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Network.ExtraChannels = [
+            new() { ServerId = "game.one", IsGame = true, DisplayName = "Game" },
+            new() { ServerId = "dev", IsGame = true, DisplayName = "Dev" },
+        ];
+        var now = new DateTime(2026, 12, 7, 16, 0, 0, DateTimeKind.Utc);
+        var clock = new FixedClock(now);
+        var originalId = f.AddTicket("30a00014", "CHANNEL_EXP_BOOST", 1.1, now);
+        f.Db.InventoryEntries.Local.Single(x => x.InventoryEntryId == originalId).Quantity = 2;
+        var secondId = originalId; // One stack per item/container.
+        await f.Db.SaveChangesAsync();
+        var request = new ChannelBoostActivateRequest(Guid.NewGuid(), f.AccountId, originalId, now);
+        var legacy = new ChannelBoostRepository(f.Db, f.Network, f.Items, clock);
+        var first = await legacy.ActivateAsync("ch1", request);
+        Assert.Equal("COMPLETED", first.Status);
+
+        var repo = new ChannelBoostRepository(f.Db, f.Network, f.Items, clock,
+            new ServerBoostScope("game.one", ["ch1"]));
+        var replay = await repo.ActivateAsync("ch1", request);
+        Assert.Equal("COMPLETED", replay.Status);
+        Assert.Equal("ch1", replay.Boost!.ChannelId);
+        Assert.Equal(first.EventCursor, replay.EventCursor);
+        Assert.Equal("operation_conflict", (await repo.ActivateAsync("game.one", request)).Reason);
+
+        foreach (var old in new[] { "ch1", "dev" })
+            Assert.Equal("unknown_channel", (await repo.ActivateAsync(old, new(Guid.NewGuid(), f.AccountId, secondId, now))).Reason);
+        Assert.Equal("boost_already_active", (await repo.ActivateAsync(
+            "game.one", new(Guid.NewGuid(), f.AccountId, secondId, now))).Reason);
+        Assert.Equal(1, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.InventoryEntryId == secondId)).Quantity);
+        Assert.Single(await f.Db.ChannelBoostEvents.ToArrayAsync());
+
+        clock.UtcNow = now.AddHours(1);
+        var laterRequest = new ChannelBoostActivateRequest(Guid.NewGuid(), f.AccountId, secondId, now);
+        var later = await repo.ActivateAsync("game.one", laterRequest);
+        Assert.Equal("COMPLETED", later.Status);
+        Assert.Equal("game.one", later.Boost!.ChannelId);
+        Assert.Equal(now.AddHours(2), later.Boost.Exp!.ExpiresAt);
+        Assert.Equal(later.EventCursor, (await repo.ActivateAsync("game.one", laterRequest)).EventCursor);
+        Assert.Equal(new[] { "ch1", "game.one" }, await f.Db.ChannelBoostEvents.AsNoTracking()
+            .OrderBy(x => x.EventCursor).Select(x => x.ChannelId).ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task ConsolidatedQueueKeepsOriginalPurchaseReceiptAndBlocksSecondPathWithoutDebit()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Network.BoostEnabled = true;
+        f.Network.ExtraChannels = [
+            new() { ServerId = "game.one", IsGame = true, DisplayName = "Game", NetworkBoostEnabled = true },
+            new() { ServerId = "dev", IsGame = true, DisplayName = "Dev", NetworkBoostEnabled = true },
+        ];
+        var now = new DateTime(2026, 12, 7, 16, 0, 0, DateTimeKind.Utc);
+        var clock = new FixedClock(now);
+        f.SeedOffer("30a00014", 500, "CHANNEL_EXP_BOOST", 1.1);
+        await f.Master.SaveChangesAsync();
+        var ticketId = f.AddTicket("30a00014", "CHANNEL_EXP_BOOST", 1.1, now);
+        var caller = await f.AddRuntimeSessionAsync("game.one", now);
+        var request = new AstraldShopPurchaseRequest(Guid.NewGuid(), f.AccountId, "30a00014", 500, "ch1");
+        var legacy = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, clock);
+        Assert.Equal("PENDING", (await legacy.CreateAsync(f.UserId, request)).Status);
+        string oldHash = (await f.Db.AstraldShopPurchases.AsNoTracking().SingleAsync()).RequestHash;
+
+        var scope = new ServerBoostScope("game.one", ["ch1"]);
+        var shop = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, clock, scope);
+        Assert.Equal("game.one", Assert.Single((await shop.GetCatalogAsync()).Channels).ChannelId);
+        foreach (var old in new[] { "ch1", "dev" })
+            Assert.Equal("network_boost_disabled", (await shop.CreateAsync(f.UserId,
+                request with { OperationId = Guid.NewGuid(), ChannelId = old })).Reason);
+        var controller = new AstraldShopController(shop, new ConfigurationBuilder().Build());
+        foreach (var invalid in new[]
+        {
+            caller with { ServerId = "dev" },
+            caller with { ServerId = "ch1" },
+            caller with { ServerSessionId = Guid.NewGuid() },
+            caller with { AccountSessionId = Guid.NewGuid() },
+            caller with { AccountLeaseToken = new string('b', 64) },
+        })
+            Assert.IsType<NotFoundResult>(await controller.Process(request.OperationId, invalid));
+        Assert.Equal("PENDING", (await shop.GetAsync(f.UserId, request.OperationId))!.Status);
+        Assert.Empty(await f.Db.ChannelBoostEvents.ToArrayAsync());
+        Assert.Equal(1000, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+        var completed = Assert.IsType<AstraldShopPurchaseResponse>(
+            Assert.IsType<OkObjectResult>(await controller.Process(request.OperationId, caller)).Value);
+        Assert.Equal("COMPLETED", completed.Status);
+        Assert.Equal("ch1", completed.ChannelId);
+        Assert.Equal("game.one", completed.Boost!.ChannelId);
+        Assert.Equal(oldHash, (await f.Db.AstraldShopPurchases.AsNoTracking().SingleAsync()).RequestHash);
+        Assert.Equal("COMPLETED", (await shop.CreateAsync(f.UserId, request)).Status);
+        Assert.Equal("operation_conflict", (await shop.CreateAsync(f.UserId, request with { ChannelId = "game.one" })).Reason);
+        Assert.Equal(completed.EventCursor, (await shop.ProcessAsync(request.OperationId, caller))!.EventCursor);
+
+        var tickets = new ChannelBoostRepository(f.Db, f.Network, f.Items, clock, scope);
+        var blocked = await tickets.ActivateAsync("game.one", new(Guid.NewGuid(), f.AccountId, ticketId, now));
+        Assert.Equal("boost_already_active", blocked.Reason);
+        Assert.Equal(1, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.InventoryEntryId == ticketId)).Quantity);
+        Assert.Equal(500, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+        Assert.Equal("game.one", Assert.Single(await f.Db.ChannelBoostEvents.ToArrayAsync()).ChannelId);
+        Assert.Equal("game.one", Assert.Single(await f.Db.ChannelBoosts.ToArrayAsync()).ChannelId);
+        var devPurchase = request with { OperationId = Guid.NewGuid(), ChannelId = "dev" };
+        Assert.Equal("PENDING", (await legacy.CreateAsync(f.UserId, devPurchase)).Status);
+        Assert.Empty(await shop.PendingAsync(f.AccountId));
+        Assert.Null(await shop.ProcessAsync(devPurchase.OperationId, caller));
+        Assert.Equal("PENDING", (await legacy.GetAsync(f.UserId, devPurchase.OperationId))!.Status);
+        clock.UtcNow = now.AddMinutes(1);
+        Assert.Null(await shop.ProcessAsync(request.OperationId, caller)); // A completed retry still needs the current owner.
+        Assert.Equal("COMPLETED", (await shop.GetAsync(f.UserId, request.OperationId))!.Status);
+    }
+
+
+    [Theory]
+    [InlineData(45000, "skilltree-operation-v1", true, true)]
+    [InlineData(45001, "skilltree-operation-v1", true, false)]
+    [InlineData(1000, "skilltree-operation-v2", true, true)]
+    [InlineData(1000, "unsupported", true, false)]
+    [InlineData(1000, "skilltree-operation-v2", false, false)]
+    public async Task ConsolidatedOnlinePurchaseRequiresFreshCompatibleRuntimeAndPreservesPendingOnRejection(
+        int runtimeAgeMs, string compatibility, bool ready, bool maySettle)
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Network.ExtraChannels = [
+            new() { ServerId = "game.one", IsGame = true, DisplayName = "Game", NetworkBoostEnabled = true },
+        ];
+        var now = new DateTime(2026, 12, 7, 16, 0, 0, DateTimeKind.Utc);
+        var clock = new FixedClock(now);
+        f.SeedOffer("30a00014", 500, "CHANNEL_EXP_BOOST", 1.1);
+        await f.Master.SaveChangesAsync();
+        var caller = await f.AddRuntimeSessionAsync("game.one", now);
+        var runtime = await f.Db.SkillTreeServerRuntimes.SingleAsync();
+        runtime.LastSeenUtc = now.AddMilliseconds(-runtimeAgeMs);
+        runtime.CompatibilityVersion = compatibility;
+        runtime.Ready = ready;
+        await f.Db.SaveChangesAsync();
+        // A fresh account lease does not make an expired runtime heartbeat current.
+        Assert.True((await f.Db.SkillTreeAccountSessions.AsNoTracking().SingleAsync()).ExpiresAtUtc > now);
+        var shop = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, clock,
+            new ServerBoostScope("game.one", []));
+        var request = new AstraldShopPurchaseRequest(Guid.NewGuid(), f.AccountId, "30a00014", 500, "game.one");
+        Assert.Equal("PENDING", (await shop.CreateAsync(f.UserId, request)).Status);
+        var originalHash = (await f.Db.AstraldShopPurchases.AsNoTracking().SingleAsync()).RequestHash;
+
+        var settlement = await shop.ProcessAsync(request.OperationId, caller);
+        if (!maySettle)
+        {
+            Assert.Null(settlement);
+            Assert.Equal("PENDING", (await shop.GetAsync(f.UserId, request.OperationId))!.Status);
+            Assert.Empty(await f.Db.ChannelBoostEvents.ToArrayAsync());
+            Assert.Equal(1000, (await f.Db.InventoryEntries.AsNoTracking()
+                .SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+            runtime = await f.Db.SkillTreeServerRuntimes.SingleAsync();
+            runtime.LastSeenUtc = now;
+            runtime.Ready = true;
+            runtime.CompatibilityVersion = "skilltree-operation-v2";
+            await f.Db.SaveChangesAsync();
+            settlement = await shop.ProcessAsync(request.OperationId, caller);
+        }
+        Assert.Equal("COMPLETED", settlement?.Status);
+        Assert.Equal(settlement!.EventCursor, (await shop.ProcessAsync(request.OperationId, caller))!.EventCursor);
+        Assert.Equal(originalHash, (await f.Db.AstraldShopPurchases.AsNoTracking().SingleAsync()).RequestHash);
+        Assert.Single(await f.Db.ChannelBoostEvents.ToArrayAsync());
+        Assert.Equal(500, (await f.Db.InventoryEntries.AsNoTracking()
+            .SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConsolidatedOnlinePurchaseChecksBothExpiryWindowsAfterReadingFencedRows(bool expireRuntime)
+    {
+        var simulatedReadWait = new LeaseReadClockAdvance();
+        await using var f = await Fixture.CreateAsync(interceptor: simulatedReadWait);
+        f.Network.ExtraChannels = [
+            new() { ServerId = "game.one", IsGame = true, DisplayName = "Game", NetworkBoostEnabled = true },
+        ];
+        var now = new DateTime(2026, 12, 7, 16, 0, 0, DateTimeKind.Utc);
+        var clock = new FixedClock(now);
+        f.SeedOffer("30a00014", 500, "CHANNEL_EXP_BOOST", 1.1);
+        await f.Master.SaveChangesAsync();
+        var caller = await f.AddRuntimeSessionAsync("game.one", now);
+        if (expireRuntime)
+        {
+            var lease = await f.Db.SkillTreeAccountSessions.SingleAsync();
+            lease.ExpiresAtUtc = now.AddSeconds(80);
+            await f.Db.SaveChangesAsync();
+        }
+        var shop = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, clock,
+            new ServerBoostScope("game.one", []));
+        var request = new AstraldShopPurchaseRequest(Guid.NewGuid(), f.AccountId, "30a00014", 500, "game.one");
+        Assert.Equal("PENDING", (await shop.CreateAsync(f.UserId, request)).Status);
+        simulatedReadWait.OnNextLeaseRead = () => clock.UtcNow = now.AddSeconds(expireRuntime ? 46 : 40);
+
+        Assert.Null(await shop.ProcessAsync(request.OperationId, caller));
+        Assert.Null(simulatedReadWait.OnNextLeaseRead);
+        Assert.Equal("PENDING", (await shop.GetAsync(f.UserId, request.OperationId))!.Status);
+        Assert.Empty(await f.Db.ChannelBoostEvents.ToArrayAsync());
+        Assert.Equal(1000, (await f.Db.InventoryEntries.AsNoTracking()
+            .SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+    }
+
+    [Fact]
+    public async Task ConsolidatedSameScopeConcurrentTicketAndPurchaseHaveOnlyOneCommitAndDebit()
+    {
+        await using var f = await Fixture.CreateAsync(sharedGameDatabase: true);
+        f.Network.ExtraChannels = [
+            new() { ServerId = "game.one", IsGame = true, NetworkBoostEnabled = true },
+        ];
+        f.SeedOffer("30a00014", 500, "CHANNEL_EXP_BOOST", 1.1);
+        await f.Master.SaveChangesAsync();
+        var now = new DateTime(2026, 12, 7, 16, 0, 0, DateTimeKind.Utc);
+        var clock = new FixedClock(now);
+        var scope = new ServerBoostScope("game.one", ["ch1"]);
+        var ticketId = f.AddTicket("30a00014", "CHANNEL_EXP_BOOST", 1.1, now);
+        await f.Db.SaveChangesAsync();
+
+        var options = new DbContextOptionsBuilder<AstralRecordDbContext>()
+            .UseSqlite(f.Db.Database.GetConnectionString()!).Options;
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = Task.Run(async () =>
+        {
+            await release.Task;
+            await using var ticketDb = new AstralRecordDbContext(options);
+            var ticket = new ChannelBoostRepository(ticketDb, f.Network, f.Items, clock, scope);
+            return await ticket.ActivateAsync("game.one", new(Guid.NewGuid(), f.AccountId, ticketId, now));
+        });
+        var second = Task.Run(async () =>
+        {
+            await release.Task;
+            await using var shopDb = new AstralRecordDbContext(options);
+            var shop = new AstraldShopRepository(shopDb, f.Master, f.Network, f.Items, clock, scope);
+            return await shop.CreateAsync(f.UserId, new(Guid.NewGuid(), f.AccountId, "30a00014", 500, "game.one"));
+        });
+        release.SetResult();
+        await Task.WhenAll(first, second);
+        var ticketResult = await first;
+        var shopResult = await second;
+        Assert.Single(new[] { ticketResult.Status, shopResult.Status }, status => status == "COMPLETED");
+        Assert.Single(new[] { ticketResult.Reason, shopResult.Reason }, reason => reason == "boost_already_active");
+        Assert.Equal(1, (await f.Db.ChannelBoostCursors.AsNoTracking().SingleAsync()).LastEventCursor);
+        Assert.Single(await f.Db.ChannelBoostEvents.AsNoTracking().ToArrayAsync());
+        Assert.Equal(ticketResult.Status == "COMPLETED" ? 0 : 1,
+            (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.InventoryEntryId == ticketId)).Quantity);
+        Assert.Equal(shopResult.Status == "COMPLETED" ? 500 : 1000,
+            (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+    }
+
+
+    [Fact]
+    public async Task DedicatedServerBoostRoutesDoNotProcessOrProjectNonboostPurchases()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Network.ExtraChannels = [
+            new() { ServerId = "game.one", IsGame = true, DisplayName = "Game", NetworkBoostEnabled = true },
+            new() { ServerId = "dev", IsGame = true, DisplayName = "Dev", NetworkBoostEnabled = true },
+        ];
+        var now = new DateTime(2026, 12, 7, 16, 0, 0, DateTimeKind.Utc);
+        var clock = new FixedClock(now);
+        var proof = await f.AddRuntimeSessionAsync("game.one", now);
+        var first = Row("CHANNEL_EXP_BOOST", "game.one", 1.1, 3600, now);
+        var migrated = Row("CHANNEL_DROP_BOOST", "ch1", 1.2, 3600, now.AddSeconds(1));
+        var priority = Row("INSTANCE_PRIORITY", null, 1, null, now.AddSeconds(2));
+        var doner = Row("VIP_DONER", null, 7, null, now.AddSeconds(3));
+        var astralder = Row("VIP_ASTRALDER", null, 7, null, now.AddSeconds(4), "COMPLETED");
+        var otherRealm = Row("CHANNEL_EXP_BOOST", "dev", 1.1, 3600, now.AddSeconds(5));
+        var invalidTerms = Row("CHANNEL_SPECIAL_BOOST", "game.one", 1.5, 3600, now.AddSeconds(6));
+        var invalidTarget = Row("CHANNEL_EXP_BOOST", null, 1.1, 3600, now.AddSeconds(7));
+        var wrongEffectWithTarget = Row("VIP_ASTRALDER", "game.one", 7, null, now.AddSeconds(8));
+        f.Db.AstraldShopPurchases.AddRange(first, migrated, priority, doner, astralder, otherRealm,
+            invalidTerms, invalidTarget, wrongEffectWithTarget);
+        await f.Db.SaveChangesAsync();
+
+        var scope = new ServerBoostScope("game.one", ["ch1"]);
+        var shop = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, clock, scope);
+        var controller = new AstraldShopController(shop, new ConfigurationBuilder().Build());
+        var unconfigured = new AstraldShopController(new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, clock),
+            new ConfigurationBuilder().Build());
+
+        Assert.IsType<NotFoundResult>(await unconfigured.PendingServerBoost(f.AccountId));
+        Assert.IsType<NotFoundResult>(await unconfigured.ProcessServerBoost(first.OperationId, proof));
+        var broad = Assert.IsAssignableFrom<IReadOnlyList<AstraldShopPendingResponse>>(
+            Assert.IsType<OkObjectResult>(await controller.Pending(f.AccountId)).Value);
+        Assert.Contains(broad, x => x.OperationId == priority.OperationId);
+        Assert.Contains(broad, x => x.OperationId == doner.OperationId);
+        var onlyBoosts = Assert.IsAssignableFrom<IReadOnlyList<AstraldShopPendingResponse>>(
+            Assert.IsType<OkObjectResult>(await controller.PendingServerBoost(f.AccountId)).Value);
+        Assert.Equal(new[] { first.OperationId, migrated.OperationId }, onlyBoosts.Select(x => x.OperationId));
+
+        foreach (var row in new[] { priority, doner, astralder, otherRealm, invalidTerms, invalidTarget, wrongEffectWithTarget })
+            Assert.IsType<NotFoundResult>(await controller.ProcessServerBoost(row.OperationId, proof));
+        Assert.IsType<NotFoundResult>(await controller.ProcessServerBoost(first.OperationId,
+            proof with { AccountLeaseToken = new string('b', 64) }));
+        Assert.Equal(1000, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+        Assert.Empty(await f.Db.ChannelBoostEvents.ToArrayAsync());
+        Assert.Empty(await f.Db.AccountBenefits.ToArrayAsync());
+        Assert.Equal(8, await f.Db.AstraldShopPurchases.AsNoTracking().CountAsync(x => x.Status == "PENDING"));
+        Assert.Equal("COMPLETED", (await shop.GetAsync(f.UserId, astralder.OperationId))!.Status);
+
+        var completed = Assert.IsType<AstraldShopPurchaseResponse>(Assert.IsType<OkObjectResult>(
+            await controller.ProcessServerBoost(migrated.OperationId, proof)).Value);
+        Assert.Equal("ch1", completed.ChannelId); // Original purchase and receipt identity are retained.
+        Assert.Equal("game.one", completed.Boost!.ChannelId);
+        Assert.Equal("COMPLETED", completed.Status);
+        Assert.IsType<NotFoundResult>(await controller.ProcessServerBoost(migrated.OperationId,
+            proof with { ServerSessionId = Guid.NewGuid() }));
+        var replay = Assert.IsType<AstraldShopPurchaseResponse>(Assert.IsType<OkObjectResult>(
+            await controller.ProcessServerBoost(migrated.OperationId, proof)).Value);
+        Assert.Equal(completed.EventCursor, replay.EventCursor);
+        Assert.Equal(500, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+        Assert.Single(await f.Db.ChannelBoostEvents.ToArrayAsync());
+
+        AstraldShopPurchaseEntity Row(string effect, string? channel, double value, int? seconds,
+            DateTime created, string status = "PENDING") => new()
+        {
+            OperationId = Guid.NewGuid(), ActorUserUuid = f.UserId, AccountId = f.AccountId,
+            ItemId = "fixture", ChannelId = channel, RequestHash = new string('a', 64),
+            PricePaidAstrald = 500, Status = status, EffectType = effect, EffectValue = value,
+            DurationSeconds = seconds, CreatedAt = created, UpdatedAt = created,
+        };
+    }
+
+    [Fact]
+    public void ConsolidationRequiresExplicitValidEnvironmentScopedIdentifiers()
+    {
+        Assert.Throws<ArgumentException>(() => new ServerBoostScope(null, ["ch1"]));
+        Assert.Throws<ArgumentException>(() => new ServerBoostScope("game.one", ["GAME.ONE"]));
+        Assert.Throws<ArgumentException>(() => new ServerBoostScope("game.one", ["old", "Old"]));
+        Assert.Throws<ArgumentException>(() => new ServerBoostScope(" dev ", []));
+        Assert.Throws<ArgumentException>(() => new ServerBoostScope("game.one", ["*"]));
+    }
+
+    [Fact]
+    public async Task MinestomBoostOnlySalesHideUnusableNewOffersAndKeepExistingReceipt()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Network.BoostEnabled = true;
+        f.SeedOffer("30a00007", 500, "INSTANCE_PRIORITY", 5);
+        var shopMaster = f.Master.Entries.Local.Single(x => x.MasterType == "shop");
+        var shopItems = System.Text.Json.Nodes.JsonNode.Parse(shopMaster.PayloadJson)!.AsObject();
+        var boostItems = System.Text.Json.Nodes.JsonNode.Parse(f.ShopPayload("30a00014", 500))!["items"]!.AsArray();
+        shopItems["items"]!.AsArray().Add(boostItems[0]!.DeepClone());
+        shopMaster.PayloadJson = shopItems.ToJsonString();
+        await f.Master.SaveChangesAsync();
+        var legacy = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, TimeProvider.System);
+        var old = new AstraldShopPurchaseRequest(Guid.NewGuid(), f.AccountId, "30a00007", 500, null);
+        var confirmed = await legacy.CreateAsync(f.UserId, old);
+        Assert.Equal("COMPLETED", confirmed.Status);
+        Assert.Throws<ArgumentException>(() => new ServerBoostScope(null, [], restrictNewWebOffersToBoosts: true));
+        var restricted = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, TimeProvider.System,
+            new ServerBoostScope("ch1", [], restrictNewWebOffersToBoosts: true));
+        Assert.Equal("30a00014", Assert.Single((await restricted.GetCatalogAsync()).Items).ItemId);
+        var denied = await restricted.CreateAsync(f.UserId, old with { OperationId = Guid.NewGuid() });
+        Assert.Equal("item_unavailable", denied.Reason);
+        Assert.Single(await f.Db.AstraldShopPurchases.AsNoTracking().ToArrayAsync());
+        Assert.Equal(500, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+        Assert.Equal(confirmed.OperationId, (await restricted.CreateAsync(f.UserId, old)).OperationId);
+        Assert.Equal("COMPLETED", (await restricted.GetAsync(f.UserId, old.OperationId))!.Status);
+        var boost = await restricted.CreateAsync(f.UserId, new(Guid.NewGuid(), f.AccountId, "30a00014", 500, "ch1"));
+        Assert.Equal("COMPLETED", boost.Status);
+        Assert.Equal(1.1, boost.Boost!.Exp!.Multiplier);
+        Assert.Equal(5, (await f.Db.AccountBenefits.AsNoTracking().SingleAsync()).InstancePriorityUses);
+    }
+
+    private sealed class LeaseReadClockAdvance : DbCommandInterceptor
+    {
+        internal Action? OnNextLeaseRead { get; set; }
+
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
+            DbDataReader result, CancellationToken cancellationToken = default)
+        {
+            if (OnNextLeaseRead is { } advance
+                && command.CommandText.Contains("skilltree_account_session", StringComparison.Ordinal))
+            {
+                OnNextLeaseRead = null;
+                advance();
+            }
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    private sealed class FixedClock(DateTimeOffset initial) : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = initial;
+        public override DateTimeOffset GetUtcNow() => UtcNow;
+    }
+
     private sealed class FakeNetwork : INetworkManagementRepository
     {
         public bool BoostEnabled { get; set; }
+        public ManagedNetworkChannel[] ExtraChannels { get; set; } = [];
         public Task<ManagedNetworkSettings?> GetSettingsAsync(bool includePlayers = false) =>
             Task.FromResult<ManagedNetworkSettings?>(new() { Channels = [new() { ServerId = "ch1", IsGame = true,
-                DisplayName = "CH1", NetworkBoostEnabled = BoostEnabled }] });
+                DisplayName = "CH1", NetworkBoostEnabled = BoostEnabled }, .. ExtraChannels] });
         public Task<(ManagedNetworkSettings Settings, bool Created)> BootstrapAsync(ManagedNetworkSettings request) => throw new NotSupportedException();
         public Task<ManagedNetworkSettings> UpdateSettingsAsync(ManagedNetworkSettings request, Guid actorUuid) => throw new NotSupportedException();
         public Task<IReadOnlyList<NetworkManagedPlayer>> SearchPlayersAsync(string? query) => throw new NotSupportedException();
@@ -429,18 +883,24 @@ public sealed class PaidServicesRepositoryTests
         private Guid bootId;
         private Guid accountSessionId;
         private const string LeaseToken = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        public async Task<AstraldShopProcessRequest> AddRuntimeSessionAsync()
+        public async Task<AstraldShopProcessRequest> AddRuntimeSessionAsync(string serverId = "rpg-1", DateTime? liveAt = null)
         {
             bootId = Guid.NewGuid(); accountSessionId = Guid.NewGuid();
-            var now = DateTime.UtcNow.AddMinutes(-1);
-            Db.PlayerAdminServerRuntimes.Add(new() { ServerId = "rpg-1", ServerSessionId = bootId,
+            var now = liveAt ?? DateTime.UtcNow.AddMinutes(-1);
+            Db.PlayerAdminServerRuntimes.Add(new() { ServerId = serverId, ServerSessionId = bootId,
                 Role = "RPG", Enabled = true, RegisteredAtUtc = now, LastSeenUtc = now });
+            if (liveAt is not null)
+            {
+                Db.SkillTreeDefinitionGenerations.Add(new() { DefinitionGenerationId = "g", CanonicalSnapshotJson = "{}", CreatedAtUtc = now });
+                Db.SkillTreeServerRuntimes.Add(new() { ServerId = serverId, ServerSessionId = bootId,
+                    Ready = true, LastSeenUtc = now, DefinitionGenerationId = "g", CompatibilityVersion = "skilltree-operation-v1" });
+            }
             Db.SkillTreeAccountSessions.Add(new() { AccountSessionId = accountSessionId, AccountId = AccountId,
-                ServerId = "rpg-1", ServerSessionId = bootId, DefinitionGenerationId = "g",
+                ServerId = serverId, ServerSessionId = bootId, DefinitionGenerationId = "g",
                 LeaseTokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(LeaseToken))).ToLowerInvariant(),
-                CreatedAtUtc = now, ExpiresAtUtc = now.AddSeconds(1) });
+                CreatedAtUtc = now, ExpiresAtUtc = now.AddSeconds(liveAt is null ? 1 : 40) });
             await Db.SaveChangesAsync();
-            return new(AccountId, true, "rpg-1", bootId, accountSessionId, LeaseToken);
+            return new(AccountId, true, serverId, bootId, accountSessionId, LeaseToken);
         }
         public async Task<PlayerAdminEditSessionEntity> StartEditAsync()
         {
@@ -454,12 +914,22 @@ public sealed class PaidServicesRepositoryTests
             await Db.SaveChangesAsync();
             return edit;
         }
-        public static async Task<Fixture> CreateAsync()
+        public static async Task<Fixture> CreateAsync(bool sharedGameDatabase = false, DbCommandInterceptor? interceptor = null)
         {
-            var gameConnection = new SqliteConnection("Data Source=:memory:");
+            var configuration = sharedGameDatabase ? new SqliteConnectionStringBuilder
+            {
+                DataSource = "AstralRecordBoostTest_" + Guid.NewGuid().ToString("N"),
+                Cache = SqliteCacheMode.Shared,
+                Mode = SqliteOpenMode.Memory,
+                Pooling = false,
+                DefaultTimeout = 10,
+            }.ToString() : "Data Source=:memory:";
+            var gameConnection = new SqliteConnection(configuration);
             var masterConnection = new SqliteConnection("Data Source=:memory:");
             await gameConnection.OpenAsync(); await masterConnection.OpenAsync();
-            var db = new AstralRecordDbContext(new DbContextOptionsBuilder<AstralRecordDbContext>().UseSqlite(gameConnection).Options);
+            var gameOptions = new DbContextOptionsBuilder<AstralRecordDbContext>().UseSqlite(gameConnection);
+            if (interceptor is not null) gameOptions.AddInterceptors(interceptor);
+            var db = new AstralRecordDbContext(gameOptions.Options);
             var master = new MasterDataDbContext(new DbContextOptionsBuilder<MasterDataDbContext>().UseSqlite(masterConnection).Options);
             await db.Database.EnsureCreatedAsync(); await master.Database.EnsureCreatedAsync();
             var f = new Fixture(gameConnection, masterConnection, db, master);

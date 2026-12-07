@@ -1,30 +1,20 @@
-# api.settingsRefreshSeconds 以外の以下の旧設定は、Management DBが未初期化の初回bootstrapだけに送信します。
-# bootstrap完了後はWebAdminが更新するManagement DBの設定だけを定常運用で使用します。
+# 環境ごとに既存のVelocity登録名・管理DBのゲームID・Lobbyのselector.gameServerと揃える。
+routing:
+  gameServer: game
+# 以下の旧ネットワーク設定は、Management DB未初期化時の初回bootstrapにだけ使います。
 lobbyServer: lobby
 gameServers:
-  - ch1
-  - ch2
-  - dev
+  - game
 channelNames:
   lobby: "ロビー"
-  ch1: "ch1"
-  ch2: "ch2"
-  dev: "dev"
+  game: "AstralRecord"
 serverCapacities:
   lobby:
     maxPlayers: 100
     donorExtraPlayers: 0
     adminExtraPlayers: 0
-  ch1:
+  game:
     maxPlayers: 30
-    donorExtraPlayers: 5
-    adminExtraPlayers: 1
-  ch2:
-    maxPlayers: 30
-    donorExtraPlayers: 5
-    adminExtraPlayers: 1
-  dev:
-    maxPlayers: 20
     donorExtraPlayers: 5
     adminExtraPlayers: 1
 transferCooldownSeconds: 30

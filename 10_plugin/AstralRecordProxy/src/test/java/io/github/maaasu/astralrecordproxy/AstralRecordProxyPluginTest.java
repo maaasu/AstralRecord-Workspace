@@ -8,15 +8,22 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import com.velocitypowered.api.event.player.KickedFromServerEvent;
+import com.velocitypowered.api.event.player.ServerPreConnectEvent;
 import com.velocitypowered.api.proxy.Player;
+import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
+import com.velocitypowered.api.proxy.server.ServerInfo;
 import java.lang.reflect.Proxy;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.UUID;
 
 import net.kyori.adventure.text.Component;
@@ -31,39 +38,57 @@ class AstralRecordProxyPluginTest {
     @TempDir
     Path dataDirectory;
 
-    /**
-     * 検証契約: RPG間の接続要求はProxy最高権限UUIDだけに許可する。
-     */
     @Test
-    void onlyServerAuthorityCanRequestGameServerFromAnotherGameServer() throws Exception {
-        UUID authority = UUID.fromString("7c72cb6c-8cfd-4d74-8c67-6f39a4b4b9ca");
-        ProxyConfig config = loadConfig("serverAuthorityUsers:\n  - " + authority + "\n");
+    void realVelocityEventRejectsLegacyAndDirectUnreservedGameRoutesBeforeAdmission() throws Exception {
+        ProxyConfig config = loadConfig("gameServers: [ch1, dev2]\nrouting: {gameServer: dev2}\n");
+        var plugin = configuredPlugin(config);
+        var playerId = UUID.randomUUID();
+        var lobbyInfo = new ServerInfo("lobby", new InetSocketAddress("127.0.0.1", 25566));
+        var lobby = namedStub(ServerConnection.class, "getServerInfo", ignored -> lobbyInfo);
+        var player = stub(Player.class, name -> switch (name) {
+            case "getUniqueId" -> playerId;
+            case "getCurrentServer" -> Optional.of(lobby);
+            default -> throw new AssertionError(name);
+        });
 
-        assertEquals(true,
-            AstralRecordProxyPlugin.canRequestGameServerFrom("ch1", config, authority, true));
-        assertEquals(false,
-            AstralRecordProxyPlugin.canRequestGameServerFrom("ch1", config, authority, false));
-        assertEquals(false,
-            AstralRecordProxyPlugin.canRequestGameServerFrom("ch1", config, UUID.randomUUID(), true));
-        assertEquals(true,
-            AstralRecordProxyPlugin.canRequestGameServerFrom("lobby", config, UUID.randomUUID(), false));
-        assertEquals(false, AstralRecordProxyPlugin.shouldRejectCurrentGameConnection(true, true));
-        assertEquals(true, AstralRecordProxyPlugin.shouldRejectCurrentGameConnection(true, false));
+        for (String target : List.of("ch1", "dev2")) {
+            var event = new ServerPreConnectEvent(player, registered(target), null);
+            plugin.onServerPreConnect(event);
+            assertFalse(event.getResult().isAllowed(), target);
+        }
+        var redirected = new ServerPreConnectEvent(player, registered("lobby"), null);
+        redirected.setResult(ServerPreConnectEvent.ServerResult.allowed(registered("ch1")));
+        plugin.onRequiredBedrockPack(redirected);
+        assertFalse(redirected.getResult().isAllowed());
     }
 
-    /**
-     * 検証契約: Proxy最高権限の/server候補も現在地を除くRPG channelだけに限定する。
-     */
-    @Test
-    void serverCommandSuggestionsAreRestrictedToAuthorityGameServers() throws Exception {
-        UUID authority = UUID.fromString("7c72cb6c-8cfd-4d74-8c67-6f39a4b4b9ca");
-        ProxyConfig config = loadConfig(
-            "gameServers:\n  - ch1\n  - ch2\n  - dev\nserverAuthorityUsers:\n  - " + authority + "\n");
+    @SuppressWarnings("unchecked")
+    private AstralRecordProxyPlugin configuredPlugin(ProxyConfig config) throws Exception {
+        var plugin = new AstralRecordProxyPlugin(null, null, dataDirectory);
+        var local = AstralRecordProxyPlugin.class.getDeclaredField("config");
+        local.setAccessible(true);
+        local.set(plugin, config);
+        var managed = AstralRecordProxyPlugin.class.getDeclaredField("managedSettings");
+        managed.setAccessible(true);
+        ((AtomicReference<ManagedNetworkSettings>) managed.get(plugin)).set(config.legacySettings());
+        return plugin;
+    }
 
-        assertEquals(List.of("ch2"),
-            AstralRecordProxyPlugin.serverCommandSuggestions(config, authority, "ch1", "ch"));
-        assertEquals(List.of(),
-            AstralRecordProxyPlugin.serverCommandSuggestions(config, UUID.randomUUID(), "ch1", "ch"));
+    private static RegisteredServer registered(String id) {
+        var info = new ServerInfo(id, new InetSocketAddress("127.0.0.1", 25567));
+        return namedStub(RegisteredServer.class, "getServerInfo", ignored -> info);
+    }
+
+    private static <T> T namedStub(Class<T> type, String required, Function<String, Object> answer) {
+        return stub(type, name -> {
+            if (!required.equals(name)) throw new AssertionError(name);
+            return answer.apply(name);
+        });
+    }
+
+    private static <T> T stub(Class<T> type, Function<String, Object> answer) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type },
+            (ignored, method, arguments) -> answer.apply(method.getName())));
     }
 
     /**
@@ -75,22 +100,6 @@ class AstralRecordProxyPluginTest {
         assertEquals(1L, AstralRecordProxyPlugin.cooldownRemainingSeconds(1_000L, 30_001L, 30L));
         assertEquals(0L, AstralRecordProxyPlugin.cooldownRemainingSeconds(1_000L, 31_000L, 30L));
     }
-
-    /**
-     * 検証契約: RPG間転送準備は接続元・接続先・10秒の有効期限が一致する場合だけ利用できる。
-     */
-    @Test
-    void authorityTransferPreparationRequiresMatchingRouteAndLifetime() {
-        var preparation = new AstralRecordProxyPlugin.AuthorityTransferPreparation("ch1", "ch2", 11_000L);
-
-        assertEquals(true, AstralRecordProxyPlugin.matchesAuthorityTransferPreparation(
-            preparation, "CH1", "CH2", 11_000L));
-        assertEquals(false, AstralRecordProxyPlugin.matchesAuthorityTransferPreparation(
-            preparation, "ch1", "dev", 11_000L));
-        assertEquals(false, AstralRecordProxyPlugin.matchesAuthorityTransferPreparation(
-            preparation, "ch1", "ch2", 11_001L));
-    }
-
 
     /**
      * 検証契約: 除外backendのチャットもProxy内へ配信し、Discord中継用APIへは登録しない。

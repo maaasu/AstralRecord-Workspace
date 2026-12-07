@@ -29,6 +29,8 @@ public sealed class PaidServicesTests
         Assert.Contains("type=\"hidden\" name=\"ChannelId\" value=\"channel-1\"", html);
         Assert.DoesNotContain("<select", html);
         Assert.Contains("詳しい説明", html);
+        Assert.Contains("ゲームサーバー全体に適用", html);
+        Assert.DoesNotContain("チャンネル1", html);
         Assert.DoesNotContain("商品一覧を取得できません", html);
         Assert.DoesNotContain("古いアカウント", html);
         var operationId = Guid.NewGuid();
@@ -97,7 +99,7 @@ public sealed class PaidServicesTests
     }
 
     [Fact]
-    public async Task SingleChannel_HidesSelector_AndBlocksPurchaseWhileSameKindBoostIsActive()
+    public async Task CanonicalServer_HidesSelector_AndBlocksPurchaseWhileSameKindBoostIsActive()
     {
         var api = new PaidHandler { ActiveExpBoost = true };
         await using var factory = new PaidFactory(api);
@@ -111,17 +113,54 @@ public sealed class PaidServicesTests
     }
 
     [Fact]
-    public async Task MultipleChannels_ShowSelector_AndDisableOnlyActiveChannel()
+    public async Task LegacyMultipleTargets_FailClosedForBoostButAccountPurchaseStillWorks()
     {
-        var api = new PaidHandler { MultipleChannels = true, ActiveExpBoost = true };
+        var api = new PaidHandler { MultipleChannels = true, ActiveExpBoost = true, AccountOffer = true };
         await using var factory = new PaidFactory(api);
         using var client = Client(factory);
         await Login(client);
         var html = WebUtility.HtmlDecode(await client.GetStringAsync("/AstraldShop"));
-        Assert.Contains("<select", html);
-        Assert.Matches("<option[^>]*value=\"channel-1\"[^>]*disabled", html);
-        Assert.Contains("value=\"channel-2\"", html);
-        Assert.DoesNotContain("type=\"hidden\" name=\"ChannelId\"", html);
+        Assert.DoesNotContain("<select", html);
+        Assert.Contains("対象サーバーを確認できないため、このブーストは現在購入できません", html);
+        Assert.DoesNotContain("value=\"30a00014\"", html);
+        Assert.DoesNotContain("name=\"ChannelId\"", html);
+        Assert.Contains("value=\"priority-test\"", html);
+
+        var fields = ShopForm(Token(html), Guid.NewGuid(), PaidHandler.CurrentAccount);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/AstraldShop?handler=Purchase",
+            new FormUrlEncodedContent(fields))).StatusCode);
+        Assert.Equal(0, api.Purchases);
+        fields["ItemId"] = "priority-test";
+        fields.Remove("ChannelId");
+        Assert.Equal(HttpStatusCode.Found, (await client.PostAsync("/AstraldShop?handler=Purchase",
+            new FormUrlEncodedContent(fields))).StatusCode);
+        Assert.Equal(1, api.Purchases);
+        Assert.Null(api.LastServerId);
+    }
+
+    [Fact]
+    public async Task ServerChangedAfterRendering_RejectsOldSelection_AndKeepsHistoricalReceipt()
+    {
+        var api = new PaidHandler();
+        await using var factory = new PaidFactory(api);
+        using var client = Client(factory);
+        await Login(client);
+        var html = await client.GetStringAsync("/AstraldShop");
+        var fields = ShopForm(Token(html), Guid.NewGuid(), PaidHandler.CurrentAccount);
+        api.CanonicalServerId = "environment-specific";
+        var response = await client.PostAsync("/AstraldShop?handler=Purchase", new FormUrlEncodedContent(fields));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(0, api.Purchases);
+        Assert.Contains("value=\"environment-specific\"", await response.Content.ReadAsStringAsync());
+        fields["ChannelId"] = "environment-specific";
+        Assert.Equal(HttpStatusCode.Found, (await client.PostAsync("/AstraldShop?handler=Purchase",
+            new FormUrlEncodedContent(fields))).StatusCode);
+        Assert.Equal("environment-specific", api.LastServerId);
+
+        var receipt = WebUtility.HtmlDecode(await client.GetStringAsync($"/AstraldShop?PurchaseId={PaidHandler.LegacyReceipt}"));
+        Assert.Contains("購入が完了", receipt);
+        Assert.DoesNotContain("old-persisted-id", receipt);
+        Assert.Equal(1, api.Purchases);
     }
 
     [Fact]
@@ -132,7 +171,7 @@ public sealed class PaidServicesTests
         using var client = Client(factory);
         await Login(client);
         var html = WebUtility.HtmlDecode(await client.GetStringAsync("/AstraldShop"));
-        Assert.Contains("対象チャンネルを取得できないため、現在購入できません", html);
+        Assert.Contains("対象サーバーを確認できないため、このブーストは現在購入できません", html);
         Assert.DoesNotContain("name=\"ItemId\"", html);
     }
 
@@ -213,6 +252,10 @@ public sealed class PaidServicesTests
         public bool MultipleChannels { get; set; }
         public bool NoChannels { get; set; }
         public bool SpecialOffer { get; set; }
+        public bool AccountOffer { get; set; }
+        public string CanonicalServerId { get; set; } = "channel-1";
+        public string? LastServerId { get; private set; }
+        public static readonly Guid LegacyReceipt = Guid.Parse("a9c15c75-8493-412c-8d1e-6d62811026f4");
         public string? RejectionReason { get; set; }
         public int Purchases { get; private set; }
         public int Claims { get; private set; }
@@ -243,14 +286,26 @@ public sealed class PaidServicesTests
             {
                 var channels = NoChannels ? Array.Empty<object>() : MultipleChannels
                     ? new object[] { new { channelId = "channel-1", displayName = "チャンネル1" }, new { channelId = "channel-2", displayName = "チャンネル2" } }
-                    : new object[] { new { channelId = "channel-1", displayName = "チャンネル1" } };
-                return SpecialOffer
-                    ? Json(new { items = new[] { new { itemId = "30a00024", name = "スペシャルブーストチケット", pricePaidAstrald = 10000, effectType = "CHANNEL_SPECIAL_BOOST", effectValue = 2.0, durationSeconds = 3600, requiresChannel = true } }, channels })
-                    : Json(new { items = new[] { new { itemId = "30a00014", name = "経験値ブースト", pricePaidAstrald = 500, effectType = "CHANNEL_EXP_BOOST", effectValue = 1.1, durationSeconds = 3600, requiresChannel = true } }, channels });
+                    : new object[] { new { channelId = CanonicalServerId, displayName = "チャンネル1" } };
+                var items = new List<object>
+                {
+                    SpecialOffer
+                        ? new { itemId = "30a00024", name = "スペシャルブーストチケット", pricePaidAstrald = 10000, effectType = "CHANNEL_SPECIAL_BOOST", effectValue = 2.0, durationSeconds = 3600, requiresChannel = true }
+                        : new { itemId = "30a00014", name = "経験値ブースト", pricePaidAstrald = 500, effectType = "CHANNEL_EXP_BOOST", effectValue = 1.1, durationSeconds = 3600, requiresChannel = true },
+                };
+                if (AccountOffer) items.Add(new
+                {
+                    itemId = "priority-test", name = "優先予約", pricePaidAstrald = 500,
+                    effectType = "INSTANCE_PRIORITY", effectValue = 1.0, requiresChannel = false,
+                });
+                return Json(new { items, channels });
             }
+            if (path == $"/api/web/astrald-shop/purchases/{LegacyReceipt}" && request.Method == HttpMethod.Get)
+                return Json(new { operationId = LegacyReceipt, status = "COMPLETED", accountId = CurrentAccount,
+                    itemId = "30a00014", channelId = "old-persisted-id" });
             if (path == "/api/item") return Json(new[] { new { id = "99a00021", category = "currency", name = "&b有償アストラルド" }, new { id = "material", category = "material", name = "&a旅の素材" } });
             if (path == "/api/channel-boosts") return Json(new { eventCursor = 1, channels = ActiveExpBoost || ActiveDropBoost
-                ? new object[] { new { channelId = "channel-1", exp = ActiveExpBoost ? new { multiplier = 1.5, expiresAt = DateTimeOffset.UtcNow.AddHours(1) } : null,
+                ? new object[] { new { channelId = CanonicalServerId, exp = ActiveExpBoost ? new { multiplier = 1.5, expiresAt = DateTimeOffset.UtcNow.AddHours(1) } : null,
                     drop = ActiveDropBoost ? new { multiplier = 1.5, expiresAt = DateTimeOffset.UtcNow.AddHours(1) } : null } }
                 : Array.Empty<object>() });
             if (path == "/api/web/astrald-shop/purchases" && request.Method == HttpMethod.Post)
@@ -259,6 +314,7 @@ public sealed class PaidServicesTests
                 var body = await request.Content!.ReadFromJsonAsync<JsonElement>(ct);
                 LastAccount = body.GetProperty("accountId").GetGuid();
                 LastOperationId = body.GetProperty("operationId").GetGuid();
+                LastServerId = body.GetProperty("channelId").GetString();
                 Assert.Equal(500, body.GetProperty("expectedPricePaidAstrald").GetInt64());
                 if (RejectionReason is { } reason)
                     return new(HttpStatusCode.Conflict) { Content = JsonContent.Create(new { operationId = LastOperationId, status = "REJECTED", reason, accountId = LastAccount, itemId = "30a00014" }) };

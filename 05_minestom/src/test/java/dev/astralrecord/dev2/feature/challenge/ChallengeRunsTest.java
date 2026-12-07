@@ -838,7 +838,100 @@ public class ChallengeRunsTest {
         }
     }
 
+    @Test public void wholeServerSlotStaysReservedUntilCancelledPreparationReclaimsIt() throws Exception {
+        var process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        var resume = new CompletableFuture<Void>();
+        try {
+            var firstArea = process.instance().createInstanceContainer();
+            var secondArea = process.instance().createInstanceContainer();
+            var first = player("CapacityOne");
+            var second = player("CapacityTwo");
+            first.setInstance(firstArea, Pos.ZERO).join();
+            second.setInstance(secondArea, Pos.ZERO).join();
+            var runs = testRuns(ChallengeRuns.Limits.fromEnvironment(Map.of("ASTRAL_DUNGEON_RUN_LIMIT", "1")));
+            var preparing = new CompletableFuture<Void>();
+            var def = definition();
+            runs.start(def, UUID.randomUUID(), List.of(first), first, (id, level) -> {
+                preparing.complete(null);
+                resume.join();
+                return DungeonMobProfile.standard(id, level);
+            });
+            await(process, preparing::isDone);
+            var occupied = runs.find(first).orElseThrow();
+            var nextId = UUID.randomUUID();
+            var before = assertThrows(java.util.concurrent.CompletionException.class,
+                    () -> runs.start(def, nextId, List.of(second), second).join());
+            assertTrue(before.getCause() instanceof ChallengeRuns.CapacityReached);
+            runs.stop(occupied);
+            assertEquals(ChallengeRuns.State.CLOSING, occupied.state());
+            var closing = assertThrows(java.util.concurrent.CompletionException.class,
+                    () -> runs.start(def, nextId, List.of(second), second).join());
+            assertTrue(closing.getCause() instanceof ChallengeRuns.CapacityReached);
+            assertTrue(runs.find(second).isEmpty());
+            resume.complete(null);
+            await(process, () -> occupied.state() == ChallengeRuns.State.CLOSED);
+            var next = runs.start(def, nextId, List.of(second), second);
+            await(process, next::isDone);
+            assertEquals(nextId, next.join().id());
+            var stop = runs.shutdown();
+            await(process, stop::isDone);
+        } finally {
+            resume.complete(null);
+            process.stop();
+        }
+    }
+
+    @Test public void capacitySettingsAreOptionalAndRejectUnsafeValues() {
+        assertTrue(ChallengeRuns.Limits.fromEnvironment(Map.of()).bosses().isEmpty());
+        var configured = ChallengeRuns.Limits.fromEnvironment(Map.of(
+                "ASTRAL_BOSS_RUN_LIMIT", "0", "ASTRAL_DUNGEON_RUN_LIMIT", " 10 "));
+        assertEquals(0, configured.bosses().orElseThrow());
+        assertEquals(10, configured.dungeons().orElseThrow());
+        for (String bad : List.of("-1", "2.5", "", "2147483648")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> ChallengeRuns.Limits.fromEnvironment(Map.of("ASTRAL_BOSS_RUN_LIMIT", bad)));
+        }
+    }
+
+    @Test public void synchronousPreparationRejectionRollsBackReservation() throws Exception {
+        var process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        try {
+            var world = process.instance().createInstanceContainer();
+            var member = player("RetryCapacity");
+            member.setInstance(world, Pos.ZERO).join();
+            var reject = new java.util.concurrent.atomic.AtomicBoolean(true);
+            var runs = testRuns(ChallengeRuns.Limits.fromEnvironment(Map.of("ASTRAL_DUNGEON_RUN_LIMIT", "1")), work -> {
+                if (reject.getAndSet(false)) throw new java.util.concurrent.RejectedExecutionException("fixture");
+                return CompletableFuture.supplyAsync(work);
+            });
+            var id = UUID.randomUUID();
+            var error = assertThrows(java.util.concurrent.CompletionException.class,
+                    () -> runs.start(definition(), id, List.of(member), member).join());
+            assertTrue(error.getCause() instanceof java.util.concurrent.RejectedExecutionException);
+            assertTrue(runs.active().isEmpty());
+            assertTrue(runs.find(member).isEmpty());
+            var retried = runs.start(definition(), id, List.of(member), member);
+            await(process, retried::isDone);
+            assertEquals(ChallengeRuns.State.COUNTDOWN, retried.join().state());
+            var stop = runs.shutdown();
+            await(process, stop::isDone);
+        } finally {
+            process.stop();
+        }
+    }
+
     private static ChallengeRuns testRuns() {
+        return testRuns(ChallengeRuns.Limits.fromEnvironment(Map.of()));
+    }
+
+    private static ChallengeRuns testRuns(ChallengeRuns.Limits limits) {
+        return testRuns(limits, CompletableFuture::supplyAsync);
+    }
+
+    private static ChallengeRuns testRuns(ChallengeRuns.Limits limits,
+            java.util.function.Function<java.util.function.Supplier<ChallengeArena>, CompletableFuture<ChallengeArena>> prepareArena) {
         return new ChallengeRuns(Path.of("."), null, new ChallengeRuns.Hooks() {
             public boolean isCurrent(Player p) { return true; }
             public CompletableFuture<Entity> spawn(Instance instance, String id, int level, Pos pos) {
@@ -846,7 +939,7 @@ public class ChallengeRunsTest {
                 return mob.setInstance(instance, pos).thenApply(ignored -> mob);
             }
             public void resolved(ChallengeRuns.Run run, ChallengeRuns.Outcome outcome, List<Player> eligible) {}
-        });
+        }, limits, prepareArena);
     }
 
     private record GateFixture(Pos visual, Pos barrier, Vec forward) {

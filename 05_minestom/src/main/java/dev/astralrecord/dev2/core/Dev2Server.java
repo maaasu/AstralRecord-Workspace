@@ -69,6 +69,7 @@ public final class Dev2Server {
     private final PetActions pets;
     private final LobbyTransfers transfers;
     private final MarketCommands market;
+    private final EconomySettlement economy;
     private final OperationalCommands operations;
     private final ChallengeActions challenges;
     private final SkillActions skills;
@@ -247,7 +248,7 @@ public final class Dev2Server {
                     readySkills(player);
                     adminAccess.syncClient(player, sessions.get(player));
                 });
-        var economy = new EconomySettlement(api, sessions, inventories,
+        economy = new EconomySettlement(api, sessions, inventories,
                 player -> profiles.load(player, sessions.get(player), false));
         var currency = new CurrencyCommands(api, economy, sessions, inventories.menus);
         inventories.menus.currencyDetails(currency::summary);
@@ -463,7 +464,8 @@ public final class Dev2Server {
         GameEvents.connections(sessions, profiles, transfers, packs, adminAccess, userAccess);
         adminAccess.start();
         var afk = new FieldAfk(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
-        new TabProfiles(sessions, masters, api.channelName(), afk).register();
+        new TabProfiles(sessions, masters, api.channelName(), afk,
+                new TabAccountBenefits(api::loadAccountBenefits)).register();
         party.chatProfiles(player -> {
             var session = sessions.get(player);
             var character = session == null || session.joining || session.reloading || session.transferring
@@ -616,6 +618,7 @@ public final class Dev2Server {
         }
         sessions.startPlayTime();
         market.startWebPurchasePolling();
+        startWebServerBoostPurchases();
         challenges.start();
         masterUpdates.execute(guide::refreshReminderDefinitions);
         masterUpdates.scheduleWithFixedDelay(() -> {
@@ -628,6 +631,29 @@ public final class Dev2Server {
         logStartupTime(api.characterRuntimeReady() ? "Dev2 起動完了　所要時間"
                 : "Dev2 の参加受付は準備中です。保存セッションは未確立です　起動処理の所要時間", startupStartedAt);
         readConsole();
+    }
+
+    private void startWebServerBoostPurchases() {
+        // 配布だけでは決済を開始しない。各環境の登録済みゲームサーバーIDを別途指定する。
+        String canonical = System.getProperty("astralrecord.webServerBoostPurchases.serverId");
+        if (canonical == null || canonical.isBlank()) return;
+        WebPaidPurchaseActions worker = null;
+        try {
+            worker = new WebPaidPurchaseActions(root, api, canonical, api.webAstraldBootId(), sessions,
+                    economy, channel.boosts, 4, 4096);
+            var purchases = worker;
+            var scheduler = MinecraftServer.getSchedulerManager();
+            var schedule = scheduler.buildTask(() -> {
+                if (!sessions.draining()) purchases.poll();
+            }).delay(TaskSchedule.seconds(5)).repeat(TaskSchedule.seconds(5)).schedule();
+            scheduler.buildShutdownTask(() -> {
+                schedule.cancel();
+                purchases.close();
+            });
+        } catch (IOException | RuntimeException unavailable) {
+            if (worker != null) worker.close();
+            System.err.println("Webサーバーブースト購入の保留処理を開始できません。決済は実行しません。");
+        }
     }
 
     private static void logStartupTime(String message, long startedAt) {

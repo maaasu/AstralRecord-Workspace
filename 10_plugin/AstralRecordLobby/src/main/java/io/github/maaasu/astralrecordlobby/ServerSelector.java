@@ -5,7 +5,6 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -17,7 +16,6 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,7 +37,7 @@ final class ServerSelector {
 
     ServerSelector(AstralRecordLobbyPlugin plugin) {
         this.plugin = plugin;
-        this.npc = new LobbyNpc(plugin, "selector.npc", "server_selector", "サーバー選択", true);
+        this.npc = new LobbyNpc(plugin, "selector.npc", "server_selector", "冒険の受付", true);
     }
 
     void spawnNpc() { npc.start(); }
@@ -48,7 +46,7 @@ final class ServerSelector {
     double raycastDistance() { return npc.raycastDistance(); }
 
     /**
-     * サーバー選択GUIを即時表示し、APIから取得した人数情報で非同期更新する。
+     * ゲーム参加画面を即時表示し、APIから取得した人数情報で非同期更新する。
      *
      * @param player GUIを開くプレイヤー
      */
@@ -57,11 +55,12 @@ final class ServerSelector {
         int size = Math.max(9, Math.min(54, ((configuredSize + 8) / 9) * 9));
         SelectorHolder holder = new SelectorHolder();
         Inventory inventory = Bukkit.createInventory(
-            holder, size, Component.text(plugin.getConfig().getString("selector.title", "サーバー選択")));
+            holder, size, Component.text(plugin.getConfig().getString("selector.title", "ゲームに参加")));
         holder.inventory = inventory;
         populateEntries(holder, player, Map.of(), StatusLoadState.LOADING);
         player.openInventory(inventory);
 
+        if (LobbyGameTarget.gameServer(plugin.getConfig(), plugin.serverId()).isEmpty()) return;
         UUID playerId = player.getUniqueId();
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             Map<String, LobbyApiClient.ServerPresence> presences;
@@ -100,34 +99,38 @@ final class ServerSelector {
         Map<String, LobbyApiClient.ServerPresence> presences,
         StatusLoadState loadState
     ) {
-        holder.serversBySlot.clear();
-        ConfigurationSection entries = plugin.getConfig().getConfigurationSection("selector.entries");
-        if (entries != null) {
-            for (String key : entries.getKeys(false)) {
-                ConfigurationSection entry = entries.getConfigurationSection(key);
-                if (entry == null) continue;
-                int slot = entry.getInt("slot", -1);
-                String server = entry.getString("server", key).trim();
-                if (slot < 0 || slot >= holder.inventory.getSize() || server.isBlank()) continue;
-                Material material = Material.matchMaterial(entry.getString("material", "COMPASS"));
-                if (material == null || material.isAir()) material = Material.COMPASS;
-                ItemStack item = new ItemStack(material);
-                ItemMeta meta = item.getItemMeta();
-                meta.displayName(createEntryDisplayName(entry.getString("name", server)));
-                List<Component> lore = createEntryLore(entry.getStringList("lore"));
-                LobbyApiClient.ServerPresence presence = presences.get(server.toLowerCase(Locale.ROOT));
-                lore.add(Component.text("❖ 接続情報", NamedTextColor.AQUA, TextDecoration.BOLD));
-                boolean connectable = appendServerStatus(
-                    lore, presence, plugin.permissionOf(player.getUniqueId()), plugin.hasActiveVip(player.getUniqueId()), loadState);
-                lore.add(Component.empty());
-                lore.add(sectionSeparator());
-                meta.lore(lore);
-                applyVanillaHideFlags(meta);
-                item.setItemMeta(meta);
-                holder.inventory.setItem(slot, item);
-                if (connectable) holder.serversBySlot.put(slot, server);
+        holder.slot = -1;
+        holder.target = "";
+        holder.inventory.clear();
+        var config = plugin.getConfig();
+        String server = LobbyGameTarget.gameServer(config, plugin.serverId());
+        int center = holder.inventory.getSize() / 2;
+        int configuredSlot = config.getInt("selector.entry.slot", center);
+        int slot = configuredSlot >= 0 && configuredSlot < holder.inventory.getSize() ? configuredSlot : center;
+        Material material = Material.matchMaterial(config.getString("selector.entry.material", "COMPASS"));
+        if (material == null || material.isAir()) material = Material.COMPASS;
+        ItemStack item = new ItemStack(server.isEmpty() ? Material.BARRIER : material);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(createEntryDisplayName(config.getString("selector.entry.name", "冒険へ出発")));
+        List<Component> lore = createEntryLore(config.getStringList("selector.entry.lore"));
+        lore.add(Component.text("❖ 接続情報", NamedTextColor.AQUA, TextDecoration.BOLD));
+        if (server.isEmpty()) {
+            lore.add(detailLine("ゲームへの接続は準備中です", NamedTextColor.RED));
+        } else {
+            var presence = presences.get(server.toLowerCase(Locale.ROOT));
+            boolean connectable = appendServerStatus(lore, presence, plugin.permissionOf(player.getUniqueId()),
+                plugin.hasActiveVip(player.getUniqueId()), loadState);
+            if (connectable) {
+                holder.slot = slot;
+                holder.target = server;
             }
         }
+        lore.add(Component.empty());
+        lore.add(sectionSeparator());
+        meta.lore(lore);
+        applyVanillaHideFlags(meta);
+        item.setItemMeta(meta);
+        holder.inventory.setItem(slot, item);
     }
 
     /**
@@ -268,17 +271,17 @@ final class ServerSelector {
     }
 
     /**
-     * サーバー選択GUIのクリックを処理する。
+     * ゲーム参加画面のクリックを処理する。
      *
      * @param event インベントリクリックイベント
-     * @return サーバー選択GUI内の操作だった場合true
+     * @return ゲーム参加画面内の操作だった場合true
      */
     boolean handleClick(InventoryClickEvent event) {
         if (!(event.getView().getTopInventory().getHolder() instanceof SelectorHolder holder)) return false;
         event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player player)) return true;
-        String server = holder.serversBySlot.get(event.getRawSlot());
-        if (server != null) {
+        String server = LobbyGameTarget.gameServer(plugin.getConfig(), plugin.serverId());
+        if (!server.isEmpty() && server.equals(holder.target) && event.getRawSlot() == holder.slot) {
             player.closeInventory();
             BackendProtocol.sendConnect(plugin, player, server, plugin.permissionOf(player.getUniqueId()));
         }
@@ -286,7 +289,8 @@ final class ServerSelector {
     }
 
     private static final class SelectorHolder implements InventoryHolder {
-        private final Map<Integer, String> serversBySlot = new HashMap<>();
+        private int slot = -1;
+        private String target = "";
         private Inventory inventory;
         @Override public Inventory getInventory() { return inventory; }
     }

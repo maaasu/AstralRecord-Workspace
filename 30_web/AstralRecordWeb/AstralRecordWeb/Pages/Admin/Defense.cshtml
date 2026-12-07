@@ -9,7 +9,7 @@
     <div class="ar-section-overlay"></div>
     <div class="container position-relative">
         <h1 class="ar-page-hero-title">防衛戦管理</h1>
-        <p class="ar-page-hero-sub">チャンネルごとの予定と戦況を確認し、防衛戦の開催設定を管理します。</p>
+        <p class="ar-page-hero-sub">ゲームサーバーの予定と戦況を確認し、防衛戦の開催設定を管理します。</p>
     </div>
 </section>
 
@@ -17,20 +17,32 @@
     <div class="container">
         @if (Model.StatusMessage is not null) { <div class="alert alert-success" role="status">@Model.StatusMessage</div> }
         @if (Model.ErrorMessage is not null) { <div class="ar-alert" role="alert">@Model.ErrorMessage</div> }
-        <form method="get" class="ar-panel ar-defense-selector">
-            <label for="serverId">対象チャンネル</label>
-            <select id="serverId" name="serverId">
-                @foreach (var channel in Model.Channels)
-                {
-                    <option value="@channel.ServerId" selected="@(channel.ServerId == Model.ServerId)">@channel.DisplayName（@channel.ServerId）</option>
-                }
-            </select>
-            <button type="submit" class="btn ar-btn-outline">表示する</button>
-            <a asp-page="/Admin/Network">ネットワーク設定</a>
-        </form>
-        @if (Model.Channels.Count == 0 && Model.ErrorMessage is null)
+        @if (Model.Channels.Count > 1)
         {
-            <div class="ar-panel">ゲームチャンネルがありません。ネットワーク設定でチャンネルを追加してください。</div>
+            <form method="get" class="ar-panel ar-defense-selector">
+                <label for="serverId">管理する接続先</label>
+                <select id="serverId" name="serverId" required>
+                    <option value="" selected="@(Model.ServerId is null)">接続先を選択</option>
+                    @foreach (var candidate in Model.Channels)
+                    {
+                        <option value="@candidate.ServerId" selected="@(candidate.ServerId == Model.ServerId)">@candidate.DisplayName（@candidate.ServerId）</option>
+                    }
+                </select>
+                <button type="submit" class="btn ar-btn-outline">表示する</button>
+                <a asp-page="/Admin/Network">ネットワーク設定</a>
+            </form>
+        }
+        else if (Model.Channels.Count == 1)
+        {
+            var server = Model.Channels[0];
+            <div class="ar-panel ar-defense-selector">
+                <span>対象サーバー：@server.DisplayName（@server.ServerId）</span>
+                <a asp-page="/Admin/Network">ネットワーク設定</a>
+            </div>
+        }
+        else if (Model.ErrorMessage is null)
+        {
+            <div class="ar-panel">ゲームサーバーが設定されていません。<a asp-page="/Admin/Network">ネットワーク設定を確認</a></div>
         }
         @if (Model.State is not null)
         {
@@ -65,7 +77,7 @@
 
             <section class="ar-panel" aria-labelledby="defense-readiness-title">
                 <h2 id="defense-readiness-title">開始準備</h2>
-                <p class="ar-portal-sub">防衛Lvは全チャンネル共通でLv.1から30秒ごとに+1。開始時参加人数は最大30人で固定します。個人の1・2回目の死亡は蘇生が成立しなければ15秒後に復活します。3回目も15秒の蘇生猶予があり、成立すれば今回の死亡を取り消し、成立しなければ脱落します。</p>
+                <p class="ar-portal-sub">防衛LvはLv.1から30秒ごとに+1。開始時参加人数は最大30人で固定します。個人の1・2回目の死亡は蘇生が成立しなければ15秒後に復活します。3回目も15秒の蘇生猶予があり、成立すれば今回の死亡を取り消し、成立しなければ脱落します。</p>
                 @if (Model.State.MissingSettings.Count == 0)
                 {
                     <p class="ar-defense-ready">必須設定は揃っています。ゲームサーバー側の受付と参加者も開始時に確認されます。</p>

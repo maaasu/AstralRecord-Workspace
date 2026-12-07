@@ -169,7 +169,7 @@ public sealed class ManagedNetworkChannelInput
     public static ManagedNetworkChannelInput Create(int index) => new()
     {
         ServerId = $"channel-{index}",
-        DisplayName = "新しいチャンネル",
+        DisplayName = "新しい接続先",
         IsGame = true,
     };
 

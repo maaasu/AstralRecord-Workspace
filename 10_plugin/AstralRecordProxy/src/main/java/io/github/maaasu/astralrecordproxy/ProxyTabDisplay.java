@@ -21,13 +21,13 @@ final class ProxyTabDisplay {
     private ProxyTabDisplay() {
     }
 
-    /** 公開接続先、現在チャンネル、人数、MSPT、通信遅延を表示する。 */
+    /** 公開接続先、現在サーバー、人数、MSPT、通信遅延を表示する。 */
     static HeaderFooter render(String serverAddress, String channelName, int channelPlayers,
                                long ping, Double mspt, int totalPlayers) {
         return render(serverAddress, channelName, channelPlayers, ping, mspt, totalPlayers, List.of(), 0);
     }
 
-    /** 銀白の見出しと、現在チャンネル・人数・通信状態を描画する。 */
+    /** 銀白の見出しと、現在サーバー・人数・通信状態を描画する。 */
     static HeaderFooter render(String serverAddress, String channelName, int channelPlayers,
                                long ping, Double mspt, int totalPlayers, List<Component> boostRows, int frame) {
         Component header = Component.text("✦  ", SILVER)
@@ -40,7 +40,7 @@ final class ProxyTabDisplay {
                 .append(Component.text(" ]", MUTED));
         }
 
-        Component footer = Component.text("[ CHANNEL: ", MUTED)
+        Component footer = Component.text("[ SERVER: ", MUTED)
             .append(Component.text(channelName == null || channelName.isBlank() ? "CONNECTING" : channelName, WHITE))
             .append(Component.text(" ]", MUTED))
             .append(Component.newline())
