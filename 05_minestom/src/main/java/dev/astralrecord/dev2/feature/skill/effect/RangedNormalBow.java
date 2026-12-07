@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.skill.effect;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions.Type;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
@@ -27,7 +28,7 @@ public final class RangedNormalBow {
     private static final String ICE_ARROW = "sharpshooter_ice_arrow";
     private static final String SPREAD = "sharpshooter_spreading_ambition";
     private static final Set<String> SOURCES = Set.of(QUICK_SHOT, FIRE_ARROW, ICE_ARROW, SPREAD,
-            "adventurer_blast_arrow", "hunter_arrow_rain", "hunter_crash_arrow", "sharpshooter_phantom_shot",
+            "adventurer_blast_arrow", "hunter_arrow_rain", CrashArrowProgram.ID, "sharpshooter_phantom_shot",
             "sharpshooter_piercing_line", "sharpshooter_thermal_break", "sharpshooter_ricochet_arrow",
             "sharpshooter_glacial_trap");
 
@@ -55,11 +56,16 @@ public final class RangedNormalBow {
     }
 
     static void grant(String id, Cast cast) {
+        grant(id, cast, null);
+    }
+
+    static void grant(String id, Cast cast, CrashArrowProgram.Values crashArrowPlan) {
+        if (CrashArrowProgram.ID.equals(id) != (crashArrowPlan != null)) return;
         if (!SOURCES.contains(id) || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         int fallback = id.startsWith("sharpshooter_") ? 2980 : 600;
         int duration = cast.positiveInt("inheritanceDurationTicks", fallback);
         var state = RangedState.of(cast);
-        state.inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration));
+        state.inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration, crashArrowPlan));
     }
 
     static RangedNormalBow prepare(Cast cast, Predicate<String> spend) {
@@ -131,9 +137,14 @@ public final class RangedNormalBow {
         for (var effect : inherited) {
             if (!eligible(effect.source, target, effective)) continue;
             var grant = effect.grant;
+            if (grant.crashArrowPlan != null && !grant.source.targeting().canHit(grant.source.instance(), target)) continue;
             if (!wasAvailable(state, effect.source, grant, now, effect.duration,
                     () -> !effect.resource || spend.test(effect.source))) continue;
-            inherit(effect.source, grant.source, target, point, direction, effective);
+            if (grant.crashArrowPlan != null) {
+                CompiledCrashArrowEffect.hit(grant.source, target, grant.crashArrowPlan, inheritedMultiplier);
+            } else {
+                inherit(effect.source, grant.source, target, point, direction, effective);
+            }
         }
     }
 
@@ -157,7 +168,7 @@ public final class RangedNormalBow {
 
     private static boolean eligible(String source, LivingEntity target, boolean effective) {
         return switch (source) {
-            case "hunter_crash_arrow" -> target != null && !target.isDead();
+            case CrashArrowProgram.ID -> target != null && !target.isDead();
             case "sharpshooter_piercing_line", "sharpshooter_thermal_break", "sharpshooter_ricochet_arrow",
                  "sharpshooter_glacial_trap" -> target != null && !target.isDead() && effective;
             default -> true;
@@ -174,7 +185,6 @@ public final class RangedNormalBow {
                         source.positiveInt("conditionDurationTicks", fire ? 100 : 40), 0, RANGED);
             }
             case "hunter_arrow_rain" -> HunterMigrationEffects.rain(source, point, point.y(), inheritedMultiplier);
-            case "hunter_crash_arrow" -> HunterMigrationEffects.crashHit(source, target, inheritedMultiplier);
             case "adventurer_blast_arrow" -> {
                 double radius = source.positive("radius", 4.5);
                 SkillVisuals.ring(source.instance(), point, radius, 24, Particle.FLAME);

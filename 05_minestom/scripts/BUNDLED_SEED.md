@@ -1,12 +1,13 @@
 # スキルの同梱初期版
 
-この成果物の正本は src/skills/hunter-build-up.ts、src/skills/hunter-spell-step.ts、src/skills/mage-arcane-flow.ts、src/skills/mage-fireball.ts、src/skills/mage-frost-ball.ts、src/skills/mage-heal-aura.ts、src/skills/paladin-defense-conversion.ts、src/skills/paladin-guard-convert.ts、src/skills/paladin-holy-smash.ts、src/skills/swordsman-shield-activate.ts、src/skills/wizard-arcane-lance.ts、src/skills/wizard-arcane-overload.ts、src/skills/wizard-mana-siphon.ts、src/skills/wizard-prismatic-dart.ts、src/skills/wizard-self-heal.ts と、そこから読み込む既存Script APIです。サーバー同梱用の current.json と bundles/*.js は生成物なので、直接編集しません。初期版の生成には TypeScript 5.9.3 と esbuild 0.28.2（既存 npm lockfile）を使用します。ゲームサーバーの通常運転に Node.js は不要です。
+この成果物の正本は [catalog.json](catalog.json) に列挙したソースと、そこから読み込む既存Script APIです。サーバー同梱用の current.json と bundles/*.js は生成物なので、直接編集しません。初期版の生成には TypeScript 5.9.3 と esbuild 0.28.2（既存 npm lockfile）を使用します。ゲームサーバーの通常運転に Node.js は不要です。
 
 ## 検証
 
-05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで、ビルドアップ・スペルステップ・アーケインフロー・ファイアボール・フロストボール・ヒールオーラ・防御変換・ガードコンバート・ホーリースマッシュ・盾起動・アーケインランス・アーケインオーバーロード・マナヴェール・マナサイフォン・プリズマティックダート・セルフヒールの16件をビルドし、同梱先のマニフェストとJSの原文、およびレビュー済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
+05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで、ビルドアップ・クラッシュアロー・スペルステップ・アーケインフロー・ファイアボール・フロストボール・ヒールオーラ・防御変換・ガードコンバート・ホーリースマッシュ・盾起動・アーケインランス・アーケインオーバーロード・マナヴェール・マナサイフォン・プリズマティックダート・セルフヒールの17件をビルドし、同梱先のマニフェストとJSの原文、およびレビュー済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
 
-- current.json: 3ccdab915413d3c1814a0f5f434f0125bb1699c40ec54fa06a249bd47cc00a17
+- current.json: 685c133902d671d7f9f7e15c3573a1c03013421d4a1620522580ff0d7c0a1bd4
+- クラッシュアローモジュール: f23a364a3aaeb992947a0482e1073befce34d36a875187d4576fd3a58b6eea19
 - ビルドアップモジュール: 9467fc4de22e7f6d6de892a6beadd02723333becaced9e1af494d336716dff04
 - スペルステップモジュール: 27ce76b55ebfa603579d51a002f25dd95dbad12037a5f6e850c2bf82aaafdb94
 - アーケインフローモジュール: d6fdcf24f93140b75c2545d3b9cf3539d5446ae801ede3fa005adb60d4c317c3
@@ -28,7 +29,7 @@
 
 ## 外部版を使うサーバーの移行
 
-通常のゲーム用JARでは16件すべてが必須です。外部成果物を利用する環境は、マナヴェールを含む16件の成果物と対応する承認済みSHA-256を新JARより前に用意してください。RESTマスターでは `hunter_spell_step` と `paladin_guard_convert` がバインド必須です。旧15件だけの成果物は欠落として扱います。稼働中は採用せず現在の有効な世代を保ち、起動時は承認済み current と last-known-good のどちらにも16件揃っていなければ停止します。同梱版への暗黙の切り替えや、旧Java実装へのフォールバックはありません。
+通常のゲーム用JARでは17件すべてが必須です。外部成果物を利用する環境は、クラッシュアローを含む17件の成果物と対応する承認済みSHA-256を新JARより前に用意してください。RESTマスターでは `hunter_spell_step` と `paladin_guard_convert` がバインド必須です。旧16件だけの成果物は欠落として扱います。稼働中は採用せず現在の有効な世代を保ち、起動時は承認済み current と last-known-good のどちらにも17件揃っていなければ停止します。同梱版への暗黙の切り替えや、旧Java実装へのフォールバックはありません。
 
 ## 確認事項
 

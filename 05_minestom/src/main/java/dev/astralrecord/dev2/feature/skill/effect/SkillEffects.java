@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
+import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
 import dev.astralrecord.dev2.feature.scripting.FireballProgram;
@@ -205,10 +206,22 @@ public final class SkillEffects {
     public static final class ActiveInvocation {
         private final Cast cast;
         private final boolean prismTagged;
+        private final String implementationId;
+        private CrashArrowProgram.Values crashArrowPlan;
 
-        private ActiveInvocation(Cast cast, boolean prismTagged) {
+        private ActiveInvocation(Cast cast, boolean prismTagged, String implementationId) {
             this.cast = cast;
             this.prismTagged = prismTagged;
+            this.implementationId = implementationId;
+        }
+
+        public Execution executeCrashArrow(CrashArrowProgram program) {
+            if (!CrashArrowProgram.ID.equals(implementationId) || crashArrowPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            var result = CompiledCrashArrowEffect.execute(cast, plan, program.launch());
+            if (result.accepted()) crashArrowPlan = plan;
+            return result;
         }
 
         public Execution executeSelfHeal(SelfHealProgram program) {
@@ -254,6 +267,7 @@ public final class SkillEffects {
         public Execution executeArcaneOverload(ArcaneOverloadProgram program) {
             return CompiledArcaneOverloadEffect.execute(cast, Objects.requireNonNull(program));
         }
+
     }
 
     /** キュー投入時に取得した型付きプログラムだけを使い、共通の発動成立処理を同じ順序で行う。 */
@@ -277,13 +291,23 @@ public final class SkillEffects {
         var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana, active,
                 weaponTag, weaponStillHeld, passiveLookup);
         if (!cast.present()) return Execution.FAILED;
-        var result = Objects.requireNonNull(program.handler().execute(new ActiveInvocation(cast, prismTagged)));
-        return recordAccepted(program.implementationId(), cast, result);
+        var invocation = new ActiveInvocation(cast, prismTagged, program.implementationId());
+        var result = Objects.requireNonNull(program.handler().execute(invocation));
+        // 承認済みの射撃で固定値を得られなければ、従来の継承効果だけを発行しない。
+        if (result.accepted() && CrashArrowProgram.ID.equals(program.implementationId()) && invocation.crashArrowPlan == null)
+            return Execution.FAILED;
+        return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result) {
+        return recordAccepted(implementationId, cast, result, null);
+    }
+
+    private static Execution recordAccepted(String implementationId, Cast cast, Execution result,
+                                            CrashArrowProgram.Values crashArrowPlan) {
         if (result.accepted()) {
-            RangedMigrationEffects.recordAccepted(implementationId, cast);
+            if (crashArrowPlan != null) RangedNormalBow.grant(implementationId, cast, crashArrowPlan);
+            else RangedMigrationEffects.recordAccepted(implementationId, cast);
             MagicArcaneFlow.record(cast.player(), implementationId, cast.passive("mage_arcane_flow"));
         }
         return result;

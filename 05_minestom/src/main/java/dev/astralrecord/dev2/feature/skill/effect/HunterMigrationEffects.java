@@ -58,7 +58,7 @@ final class HunterMigrationEffects {
                 cast.positive("range", 18), cast.positive("openingHitRadius", 0.45), 1,
                 Particle.CRIT, Particle.ENCHANTED_HIT);
         RangedProjectiles.ballistic(cast, cast.eye(), shot, Double.POSITIVE_INFINITY, (target, impact) -> {
-            shieldHit(cast, target, cast.ratioAt("damageRatios", 0, 0.84), 0.1, null);
+            shieldHit(cast, target, cast.ratioAt("damageRatios", 0, 0.84), 0.1);
             rain(cast, impact, impact.y(), 1);
         }, (impact, visible) -> rain(cast, visible, impact.y(), 1));
         cast.sound(cast.eye(), "entity.arrow.shoot", 1f, 0.8f);
@@ -84,7 +84,7 @@ final class HunterMigrationEffects {
                 var shot = new Ballistic(RangedProjectiles.velocity(origin, destination, ticks, 0.14),
                         0.14, ticks, Double.POSITIVE_INFINITY, hitRadius, 1, Particle.CRIT, Particle.ENCHANTED_HIT);
                 RangedProjectiles.ballistic(cast, origin, shot, openingHeight,
-                        (victim, ignored) -> shieldHit(cast, victim, ratio, 0.1, null), (block, visible) -> {});
+                        (victim, ignored) -> shieldHit(cast, victim, ratio, 0.1), (block, visible) -> {});
             }
         });
     }
@@ -95,23 +95,9 @@ final class HunterMigrationEffects {
         return new Vec(Math.cos(angle) * length, 0, Math.sin(angle) * length);
     }
 
-    static boolean crashArrow(Cast cast) {
-        var shot = RangedProjectiles.shot(cast, 14, 1.35, 0.45, Particle.ELECTRIC_SPARK, Particle.CRIT);
-        SkillEffects.projectile(cast, cast.eye(), cast.forward(), shot, 1,
-                (target, ignored) -> crashHit(cast, target, 1), (block, visible) -> {});
-        cast.sound(cast.eye(), "entity.arrow.shoot", 1.15f, 0.75f);
-        return true;
-    }
-
-    static void crashHit(Cast cast, LivingEntity target, double multiplier) {
-        shieldHit(cast, target, cast.positive("damageRatio", 0.45) * multiplier,
-                cast.positive("shieldBreakMultiplier", 3), cast.nonnegative("superStarCriticalChance", 50));
-    }
-
-    private static void shieldHit(Cast cast, LivingEntity target, double ratio, double shield, Double superCritical) {
+    private static void shieldHit(Cast cast, LivingEntity target, double ratio, double shield) {
         var stats = new HashMap<>(cast.stats());
         stats.put("SHIELD_DAMAGE_MULTIPLIER", shield);
-        if (superCritical != null) stats.put("SUPER_CRITICAL_RATE", superCritical);
         RangedProjectiles.withStats(cast, stats).hit(target, RANGED, NONE, ratio);
     }
 }
