@@ -96,6 +96,13 @@ public final class ScriptCapabilityCompiler {
                 throw new IllegalStateException("Required script capability is unavailable: " + capability.key());
             return capability.type().cast(program.compiled().value());
         }
+
+        /** マニフェストではなく、検証した個別ソースの SHA-256。 */
+        public String requiredSourceDigest(ScriptRegistry.Key key) {
+            var program = programs.get(key);
+            if (program == null) throw new IllegalStateException("Required script capability is unavailable: " + key);
+            return program.compiled().sourceDigest();
+        }
     }
 
     /**

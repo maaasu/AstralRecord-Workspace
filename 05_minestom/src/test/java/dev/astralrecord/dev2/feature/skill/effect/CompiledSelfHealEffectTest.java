@@ -2,15 +2,18 @@ package dev.astralrecord.dev2.feature.skill.effect;
 
 import static org.junit.Assert.*;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
 import dev.astralrecord.dev2.feature.scripting.ScriptGenerationPublisher;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.WizardSelfHealPilot;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.scripts.GraalScriptRuntime;
 import dev.astralrecord.dev2.shared.scripts.ScriptRegistry;
 import java.net.InetSocketAddress;
@@ -187,10 +190,13 @@ public final class CompiledSelfHealEffectTest {
             var effects = new SkillEffects(ignored -> null, ignored -> false, resources);
             var published = new AtomicReference<>(program);
             var captured = published.get();
+            var prepared = captured == null ? null : new ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution>(
+                    new MasterData(CompiledSelfHealEffectTest::fixtureMaster).refresh(), "fixture", KEY.id(), "c".repeat(64),
+                    invocation -> invocation.executeSelfHeal(captured));
             var flow = new SkillDefinition.Resolved(new JsonObject(), Map.of(), Set.of(), 0, 0, Map.of());
             events.clear();
             if (program != null) {
-                assertTrue(effects.supports(definition.implementationId()));
+                assertFalse(effects.supports(definition.implementationId()));
                 assertFalse("Unpinned public dispatch must not run legacy Java or settle the cast",
                         effects.execute(player, definition.implementationId(), resolved.params(), stats, resolved.sigils(),
                                 ignored -> {}, alive::get));
@@ -198,8 +204,9 @@ public final class CompiledSelfHealEffectTest {
             }
             var accepted = casting.start(player, definition, resolved, stats, alive::get,
                     () -> captured == null ? SkillEffects.Execution.of(legacySelfHeal(cast))
-                            : effects.executeSelfHeal(player, captured, resolved.params(), stats, resolved.sigils(),
-                                    alive::get, alive::get, false, id -> id.equals("mage_arcane_flow") ? flow : null), results::add);
+                            : effects.executeActive(player, prepared, resolved.params(), stats, resolved.sigils(),
+                                    ignored -> {}, ignored -> {}, alive::get, "", alive::get, false,
+                                    id -> id.equals("mage_arcane_flow") ? flow : null), results::add);
             if (replacement != null) published.set(replacement);
             assertEquals(scenario == Scenario.NO_MANA ? SkillCasting.Result.NO_MANA : SkillCasting.Result.ACCEPTED, accepted);
             for (int tick = 0; tick < 3; tick++) {
@@ -262,6 +269,18 @@ public final class CompiledSelfHealEffectTest {
     private static void cue(List<Object> events, String key, float volume, float pitch) {
         if (key.equals("minecraft:block.beacon.activate") || key.equals("minecraft:block.beacon.power_select"))
             events.add(new SoundCue(key, volume, pitch));
+    }
+
+    private static JsonElement fixtureMaster(String path) {
+        if (path.equals("master-data/health")) return JsonParser.parseString("""
+                {"lastSeedRunId":"32495651-c10f-4170-a96f-76e201426b43","lastSeedRunStatus":"SUCCEEDED","lastSucceededAt":"2026-12-07T00:00:00Z"}
+                """);
+        if (path.startsWith("Skill/details?") || path.startsWith("Class/details?") || path.startsWith("Item/details?"))
+            return JsonParser.parseString("{\"generation\":\"fixture\",\"total\":0,\"items\":[]}");
+        if (path.equals("master-data/runtime-filebase"))
+            return JsonParser.parseString("{\"schemaVersion\":1,\"files\":[]}");
+        if (path.equals("Mob?category=NPC")) return JsonParser.parseString("[]");
+        throw new AssertionError(path);
     }
 
     private static SelfHealProgram compiled() throws Exception {

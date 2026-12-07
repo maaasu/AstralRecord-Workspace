@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.scripting;
 
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
+import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import dev.astralrecord.dev2.shared.scripts.GraalScriptRuntime;
 import dev.astralrecord.dev2.shared.scripts.ScriptRegistry;
 import java.io.IOException;
@@ -31,7 +32,11 @@ public final class DefensePilotDeployment implements AutoCloseable {
     private static final String TWO_SKILL_SEED_FINGERPRINT =
             "bd595cb8c533fb89b263585872fed4c96d491efe03c909f26ad0f7ed69e738da";
     private final boolean withSelfHeal;
-    private record Rules(DefensePrograms.Snapshot defense, SelfHealProgram selfHeal) {}
+    private static final Set<String> ACTIVE_MANAGED = Set.of(WizardSelfHealPilot.KEY.id());
+    private record Rules(DefensePrograms.Snapshot defense,
+            ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active) {}
+    private record LoadedActive(String implementationId, String sourceDigest,
+            ActivePrograms.Handler<SkillEffects.ActiveInvocation, SkillEffects.Execution> handler) {}
     private record Active(AtomicReference<Rules> rules) {}
     private final MasterData.AttachmentKey<Active> key = new MasterData.AttachmentKey<>(Active.class);
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -66,8 +71,9 @@ public final class DefensePilotDeployment implements AutoCloseable {
         return () -> active(masters.snapshot()).rules().get().defense();
     }
 
-    public SelfHealProgram selfHeal(MasterData.Snapshot master) {
-        return master.attachment(key).map(a -> a.rules().get().selfHeal()).orElse(null);
+    public ActivePrograms<SkillEffects.ActiveInvocation, SkillEffects.Execution> activePrograms() {
+        return new ActivePrograms<>(withSelfHeal ? ACTIVE_MANAGED : Set.of(),
+                master -> master.attachment(key).map(a -> a.rules().get().active()).orElse(null));
     }
 
     private Active active(MasterData.Snapshot master) {
@@ -145,8 +151,13 @@ public final class DefensePilotDeployment implements AutoCloseable {
             ScriptRegistry.Prepared<MasterData.Snapshot, Loaded> prepared) {
         var pair = prepared.environment();
         var defense = new ScriptRegistry.Prepared<>(prepared.version(), prepared.master(), prepared.entries(), pair.defense());
+        var sourceDigests = pair.active().stream().collect(Collectors.toUnmodifiableMap(
+                LoadedActive::implementationId, LoadedActive::sourceDigest));
+        var programs = pair.active().stream().collect(Collectors.toUnmodifiableMap(LoadedActive::implementationId,
+                entry -> new ActivePrograms.Program<>(master, prepared.version(), entry.implementationId(),
+                        entry.sourceDigest(), entry.handler())));
         return new Rules(new DefensePrograms.Snapshot(master, Map.of(KEY.id(), new PassiveDefenseProgram.Published<>(defense))),
-                pair.selfHeal());
+                new ActivePrograms.Snapshot<>(master, prepared.version(), sourceDigests.keySet(), sourceDigests, programs));
     }
 
     private ScriptRegistry.Master<MasterData.Snapshot> identity(MasterData.Snapshot master) throws IOException {
@@ -172,7 +183,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
         if (watcher != null) watcher.close();
     }
 
-    private record Loaded(PassiveDefenseProgram defense, SelfHealProgram selfHeal) {}
+    private record Loaded(PassiveDefenseProgram defense, List<LoadedActive> active) {}
 
     private static final class Resources implements ScriptEngineBootstrap.Resources<Loaded> {
         private final Engine engine = Engine.create();
@@ -193,7 +204,15 @@ public final class DefensePilotDeployment implements AutoCloseable {
             var compiler = new ScriptCapabilityCompiler(withSelfHeal ? List.of(defense, healing) : List.of(defense));
             // Bootstrap checks the pinned manifest before entering here; the watcher checks trusted approval.
             var version = compiler.prepare(bundle, bundle.fingerprint());
-            return new Loaded(version.required(defense), withSelfHeal ? version.required(healing) : null);
+            return new Loaded(version.required(defense),
+                    withSelfHeal ? List.of(bind(version, healing, plan -> invocation -> invocation.executeSelfHeal(plan))) : List.of());
+        }
+
+        private static <T> LoadedActive bind(ScriptCapabilityCompiler.Generation version,
+                ScriptCapabilityCompiler.Capability<T> capability,
+                Function<T, ActivePrograms.Handler<SkillEffects.ActiveInvocation, SkillEffects.Execution>> bind) {
+            var key = capability.key();
+            return new LoadedActive(key.id(), version.requiredSourceDigest(key), bind.apply(version.required(capability)));
         }
 
         @Override public java.util.concurrent.CompletionStage<Void> retire(Loaded program) {

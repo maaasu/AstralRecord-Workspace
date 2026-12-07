@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
 import dev.astralrecord.dev2.feature.scripting.PaladinDefensePilot;
 import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram;
@@ -12,6 +13,10 @@ import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.WizardSelfHealPilot;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
+import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
+import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.ActiveInvocation;
+import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Execution;
+import dev.astralrecord.dev2.feature.skill.input.ActionRing;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import dev.astralrecord.dev2.infrastructure.api.SelfHealPilotTransport;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
@@ -46,6 +51,15 @@ public final class SkillSelfHealGenerationTest {
     @Rule public final TemporaryFolder temp = new TemporaryFolder();
 
     @Test(timeout = 35_000) public void actualDiskCastUsesOldPairedMasterAndPlanAcrossRefreshThenNewPair() throws Exception {
+        verifyPairing("fixture_new_active_impl");
+    }
+
+    @Test(timeout = 35_000) public void managedImplementationCannotUseExistingJavaFallbackWhenMissing() throws Exception {
+        assertTrue(new SkillEffects().supports("mage_fireball"));
+        verifyPairing("mage_fireball");
+    }
+
+    private void verifyPairing(String implementationId) throws Exception {
         MinecraftServer.init();
         var world = MinecraftServer.getInstanceManager().createInstanceContainer();
         world.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
@@ -77,7 +91,7 @@ public final class SkillSelfHealGenerationTest {
 
         try (var engine = Engine.create(); var stage = Executors.newSingleThreadExecutor()) {
             var revision = new AtomicReference<>(new Revision(UUID.randomUUID(), 25));
-            var masters = new MasterData(path -> masterReply(path, revision.get()));
+            var masters = new MasterData(path -> masterReply(path, revision.get(), implementationId));
             var original = masters.refresh();
             var limits = new GraalScriptRuntime.Limits(1, Duration.ofSeconds(5), Duration.ofSeconds(2), 100_000, 4096, 4096);
             var defense = new PaladinDefensePilot(engine, limits);
@@ -96,16 +110,15 @@ public final class SkillSelfHealGenerationTest {
             var heal = new WizardSelfHealPilot(engine, limits, ignored -> {});
             var first = stage.submit(() -> heal.load(healBundle(100))).get(10, TimeUnit.SECONDS);
             var second = stage.submit(() -> heal.load(healBundle(40))).get(10, TimeUnit.SECONDS);
-            var published = new AtomicReference<Pair>();
+            var published = new AtomicReference<ActivePrograms.Snapshot<ActiveInvocation, Execution>>();
             var calls = new ArrayList<MasterData.Snapshot>();
             var api = SelfHealPilotTransport.connect(temp.newFolder().toPath(), account);
             var attacks = new AttackActions(sessions, ignored -> false, (p, target) -> {}, api.messages());
             var skills = new SkillActions(api, masters, sessions, null, false, false, attacks, ignored -> false,
-                    () -> pinnedDefense, master -> {
+                    () -> pinnedDefense, new ActivePrograms<>(Set.of(implementationId), master -> {
                         calls.add(master);
-                        var pair = published.get();
-                        return pair != null && pair.master() == master ? pair.program() : null;
-                    });
+                        return published.get();
+                    }));
             skills.reload(player, session, session.character);
             sessions.finish(session, () -> {}).get(5, TimeUnit.SECONDS);
             MinecraftServer.getSchedulerManager().processTick();
@@ -114,18 +127,22 @@ public final class SkillSelfHealGenerationTest {
             var tick = SkillActions.class.getDeclaredMethod("tick");
             tick.setAccessible(true);
             tick.invoke(skills);
+            var preview = SkillActions.class.getDeclaredMethod("ringContext", Player.class);
+            preview.setAccessible(true);
+            assertFalse(((ActionRing.Context) preview.invoke(skills, player)).slots().getFirst().available());
             assertFalse(skills.castFromDisk(player, 0, 0, () -> true, results::add));
             assertFalse(skills.isCasting(player));
             assertTrue(results.isEmpty());
             double maximum = player.getAttributeValue(Attribute.MAX_HEALTH);
 
-            published.set(new Pair(original, first));
+            published.set(pair(original, implementationId, "first", first));
+            assertTrue(((ActionRing.Context) preview.invoke(skills, player)).slots().getFirst().available());
             assertTrue(skills.castFromDisk(player, 0, 0, () -> true, results::add));
             assertTrue(skills.isCasting(player));
             revision.set(new Revision(UUID.randomUUID(), 80));
             var refreshed = masters.refresh();
             assertNotSame(original, refreshed);
-            published.set(new Pair(refreshed, second));
+            published.set(pair(refreshed, implementationId, "next", second));
             for (int i = 0; i < 3; i++) tick.invoke(skills);
             assertEquals(5, player.getHealth(), 0d);
             tick.invoke(skills);
@@ -137,7 +154,7 @@ public final class SkillSelfHealGenerationTest {
             for (int i = 0; i < 4; i++) tick.invoke(skills);
             assertEquals(List.of(SkillCasting.Result.ACCEPTED, SkillCasting.Result.ACCEPTED), results);
             assertEquals(5 + maximum * .40, player.getHealth(), .0001);
-            assertEquals(List.of(original, original, refreshed), calls);
+            assertEquals(List.of(original, original, original, original, refreshed), calls);
         } finally {
             sessions.shutdown(p -> CompletableFuture.completedFuture(null));
             player.remove();
@@ -145,7 +162,14 @@ public final class SkillSelfHealGenerationTest {
         }
     }
 
-    private record Pair(MasterData.Snapshot master, SelfHealProgram program) {}
+    private static ActivePrograms.Snapshot<ActiveInvocation, Execution> pair(MasterData.Snapshot master,
+            String implementationId, String generation, SelfHealProgram plan) {
+        String digest = "a".repeat(64);
+        var program = new ActivePrograms.Program<ActiveInvocation, Execution>(master, generation, implementationId,
+                digest, invocation -> invocation.executeSelfHeal(plan));
+        return new ActivePrograms.Snapshot<>(master, generation, Set.of(implementationId),
+                Map.of(implementationId, digest), Map.of(implementationId, program));
+    }
     private record Revision(UUID id, int percent) {}
 
     private static JsonObject wand() {
@@ -154,7 +178,7 @@ public final class SkillSelfHealGenerationTest {
                 """).getAsJsonObject();
     }
 
-    private static com.google.gson.JsonElement masterReply(String path, Revision revision) {
+    private static com.google.gson.JsonElement masterReply(String path, Revision revision, String implementationId) {
         if (path.equals("master-data/health")) return JsonParser.parseString("""
                 {"lastSeedRunId":"%s","lastSeedRunStatus":"SUCCEEDED","lastSucceededAt":"2026-12-07T00:00:00Z"}
                 """.formatted(revision.id()));
@@ -163,8 +187,8 @@ public final class SkillSelfHealGenerationTest {
                 """);
         if (path.startsWith("Skill/details?")) return JsonParser.parseString("""
                 {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,"id":"wizard_self_heal",
-                "implementationId":"wizard_self_heal","castTimeTicks":4,"params":{"healPercent":%d}}}]}
-                """.formatted(revision.percent()));
+                "implementationId":"%s","castTimeTicks":4,"params":{"healPercent":%d}}}]}
+                """.formatted(implementationId, revision.percent()));
         if (path.startsWith("Item/details?")) return JsonParser.parseString("""
                 {"generation":"fixture","total":1,"items":[{"master":%s}]}
                 """.formatted(wand()));

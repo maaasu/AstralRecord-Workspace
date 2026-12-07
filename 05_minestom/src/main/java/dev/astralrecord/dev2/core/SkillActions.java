@@ -11,7 +11,8 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.item.PotionRecovery;
 import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
-import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
+import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
+import dev.astralrecord.dev2.feature.scripting.ActivePrograms.Route;
 import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram.Owner;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
@@ -22,6 +23,8 @@ import dev.astralrecord.dev2.feature.skill.effect.MagicArcaneFlow;
 import dev.astralrecord.dev2.feature.skill.effect.DefensiveMigrationEffects;
 import dev.astralrecord.dev2.feature.skill.effect.RangedMigrationEffects;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
+import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.ActiveInvocation;
+import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Execution;
 import dev.astralrecord.dev2.feature.skill.gui.SkillMenus;
 import dev.astralrecord.dev2.feature.skill.hud.EquippedSkillHud;
 import dev.astralrecord.dev2.feature.skill.hud.ActionRingCooldownGlyphs;
@@ -83,7 +86,7 @@ final class SkillActions {
     private final SkillEffects effects;
     private final AttackActions attacks;
     private final DefensePrograms defensePrograms;
-    private final SelfHealPrograms selfHealPrograms;
+    private final ActivePrograms<ActiveInvocation, Execution> activePrograms;
     private final Predicate<LivingEntity> enemy;
     private final Resources resources = new Resources();
     private final Map<Player, Runtime> players = new ConcurrentHashMap<>();
@@ -100,12 +103,6 @@ final class SkillActions {
 
     @FunctionalInterface
     interface SkillSignal { void record(Player player, String type, String id); }
-
-    @FunctionalInterface
-    interface SelfHealPrograms {
-        /** 指定マスターと同じ公開世代の検証済みプログラムのみ。準備中は null。I/O を行わない。 */
-        SelfHealProgram forMaster(MasterData.Snapshot masters);
-    }
 
     private static final class Runtime {
         final Session connection;
@@ -162,14 +159,14 @@ final class SkillActions {
 
     SkillActions(AstralApi api, MasterData masters, PlayerSessions sessions, InventoryActions inventory,
                  boolean javaRingArt, boolean javaRingLabel, AttackActions attacks, Predicate<Entity> npc,
-                 DefensePrograms defensePrograms, SelfHealPrograms selfHealPrograms) {
+                 DefensePrograms defensePrograms, ActivePrograms<ActiveInvocation, Execution> activePrograms) {
         this.api = api;
         this.masters = masters;
         this.sessions = sessions;
         this.javaRingArt = javaRingArt;
         this.attacks = attacks;
         this.defensePrograms = java.util.Objects.requireNonNull(defensePrograms);
-        this.selfHealPrograms = java.util.Objects.requireNonNull(selfHealPrograms);
+        this.activePrograms = java.util.Objects.requireNonNull(activePrograms);
         defenseGeneration().required(DEFENSE_CONVERSION);
         enemy = target -> target instanceof CombatMob && AttackActions.combatTarget(target, npc);
         effects = new SkillEffects(this::supportStats, enemy, resources);
@@ -657,7 +654,8 @@ final class SkillActions {
             } else {
                 var skill = state.prepare(build.masters(), loadout, loadout.learned(binding));
                 boolean available = skill != null && !skill.definition().passive()
-                        && permitted(state, build, skill.definition().id());
+                        && permitted(state, build, skill.definition().id())
+                        && activePrograms.resolve(build.masters(), skill.definition().implementationId()).route() != Route.UNAVAILABLE;
                 var progress = available ? state.casting.cooldownProgress(skill.definition().cooldownId()) : null;
                 entries.add(new ActionRingCooldownGlyphs.Entry(index, progress == null ? 0 : progress.remaining(),
                         progress == null ? 0 : progress.duration(), available));
@@ -904,8 +902,12 @@ final class SkillActions {
         var prepared = state.prepare(build.masters(), loadout, skill);
         if (prepared == null) return deny(player, state, "skill_missing");
         var definition = prepared.definition();
-        String denial = denial(state, build, definition);
+        String denial = eligibilityDenial(state, build, definition);
         if (denial != null) return deny(player, state, denial);
+        String implementation = definition.implementationId();
+        var route = activePrograms.resolve(build.masters(), implementation);
+        if (!effectAvailable(route.route(), implementation)) return deny(player, state, "skill_unavailable_effect");
+        var program = route.route() == Route.SCRIPTED ? route.requireProgram() : null;
         var resolved = withCooldown(player, definition, prepared.resolved());
         var stats = new HashMap<>(SkillEffects.modifiers(player, castStats(build, resolved)));
         var flow = passive(state, build, "mage_arcane_flow");
@@ -914,23 +916,22 @@ final class SkillActions {
         double currentReduction = Math.clamp(stats.getOrDefault("CAST_TIME_REDUCTION", 0d), 0d, 50d);
         if (additional > 0) stats.put("CAST_TIME_REDUCTION", currentReduction + additional * (1d - currentReduction / 100d));
         if (SkillConditions.has(player, SkillConditions.Type.FROZEN)) return deny(player, state, "skill_cast_failed");
-        boolean scripted = SkillEffects.SCRIPTED_SELF_HEAL.equals(definition.implementationId());
-        var pinnedMaster = scripted ? build.masters() : null;
-        var selfHeal = scripted ? selfHealPrograms.forMaster(pinnedMaster) : null;
-        if (scripted && selfHeal == null) return deny(player, state, "skill_unavailable_effect");
-        BooleanSupplier sameCastOwner = () -> !scripted || state.connection.characterGeneration == characterGeneration;
+        // 発動待機に入る時点で固定する。完了時に別世代のプログラムを引き直さない。
+        var pinnedMaster = program == null ? null : program.master();
+        BooleanSupplier sameCastOwner = () -> program == null || state.connection.characterGeneration == characterGeneration;
         long heldGeneration = state.weaponActivity.get();
         BooleanSupplier weaponStillHeld = () -> holding.getAsBoolean() && state.weaponActivity.get() == heldGeneration
                 && weapon.equals(weapon(player, state.build(state.connection.character, weaponSlot,
-                        scripted ? pinnedMaster : masters.snapshot())));
+                        program == null ? masters.snapshot() : pinnedMaster)));
         var result = state.casting.start(player, definition, resolved, stats, () -> active.getAsBoolean()
                         && sameCastOwner.getAsBoolean() && player.getOpenInventory() == null && !state.connection.reloading
                         && weaponStillHeld.getAsBoolean() && !SkillConditions.has(player, SkillConditions.Type.FROZEN)
-                        && stillPermitted(player, state, binding, weaponSlot, weapon, pinnedMaster),
-                () -> scripted
-                        ? effects.executeSelfHeal(player, selfHeal, resolved.params(), stats, resolved.sigils(),
-                                () -> active.getAsBoolean() && sameCastOwner.getAsBoolean(), weaponStillHeld,
-                                definition.tagged("ranged"), id -> {
+                        && stillPermitted(player, state, binding, weaponSlot, weapon, program),
+                () -> program != null
+                        ? effects.executeActive(player, program, resolved.params(), stats, resolved.sigils(),
+                                state.casting::recoverEnergy, state.casting::recoverMana,
+                                () -> active.getAsBoolean() && sameCastOwner.getAsBoolean(), build.stats().weaponTag(),
+                                weaponStillHeld, definition.tagged("ranged"), id -> {
                                     var latest = state.build(state.connection.character, weaponSlot, pinnedMaster);
                                     var bound = passive(state, latest, id);
                                     return bound == null ? null : bound.resolved();
@@ -953,21 +954,41 @@ final class SkillActions {
     }
 
     private boolean stillPermitted(Player player, Runtime state, String binding, int weaponSlot, ItemStack weapon,
-                                   MasterData.Snapshot pinnedMaster) {
+                                   ActivePrograms.Program<ActiveInvocation, Execution> program) {
         var loadout = state.loadout;
         var skill = loadout == null ? null : loadout.learned(binding);
         var build = state.build(state.connection.character, weaponSlot,
-                pinnedMaster == null ? masters.snapshot() : pinnedMaster);
+                program == null ? masters.snapshot() : program.master());
         var definition = definition(build.masters(), skill == null ? null : skill.id());
-        return definition != null && weapon.equals(weapon(player, build)) && denial(state, build, definition) == null;
+        if (definition == null || !weapon.equals(weapon(player, build)) || eligibilityDenial(state, build, definition) != null)
+            return false;
+        String implementation = definition.implementationId();
+        return program != null ? program.implementationId().equals(implementation)
+                : activePrograms.resolve(build.masters(), implementation).route() == Route.LEGACY
+                        && effects.supports(implementation);
     }
 
     private String denial(Runtime state, Build build, SkillDefinition definition) {
+        String denial = eligibilityDenial(state, build, definition);
+        if (denial != null) return denial;
+        String implementation = definition.implementationId();
+        return effectAvailable(activePrograms.resolve(build.masters(), implementation).route(), implementation)
+                ? null : "skill_unavailable_effect";
+    }
+
+    private boolean effectAvailable(Route route, String implementation) {
+        return switch (route) {
+            case SCRIPTED -> true;
+            case LEGACY -> effects.supports(implementation);
+            case UNAVAILABLE -> false;
+        };
+    }
+
+    private String eligibilityDenial(Runtime state, Build build, SkillDefinition definition) {
         if (!permitted(state, build, definition.id())) return "skill_forbidden";
         if (build.character().level() < definition.requiredLevel()) return "skill_level_required";
         if (!definition.meetsStatuses(build.stats().values())) return "skill_status_required";
-        if (definition.passive() || !effects.supports(definition.implementationId())) return "skill_unavailable_effect";
-        return null;
+        return definition.passive() ? "skill_unavailable_effect" : null;
     }
 
     private boolean permitted(Runtime state, Build build, String id) {
