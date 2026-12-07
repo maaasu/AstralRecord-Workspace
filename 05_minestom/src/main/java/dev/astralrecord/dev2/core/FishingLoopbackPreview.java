@@ -84,10 +84,8 @@ final class FishingLoopbackPreview {
                     failure -> MinecraftServer.getExceptionManager().handleException(failure));
             var feedback = new FishingFeedback(root, sessions::language, visuals);
             var source = new FishingSessionView(sessions::get, worlds::worldId, generation::get);
-            var contexts = new FishingPlayerContexts(player -> {
-                var candidate = source.apply(player);
-                return candidate != null && !recovery.pendingFor(candidate.character().accountId()) ? candidate : null;
-            }, () -> java.util.concurrent.ThreadLocalRandom.current().nextDouble());
+            var contexts = new FishingPlayerContexts(source,
+                    () -> java.util.concurrent.ThreadLocalRandom.current().nextDouble(), recovery::pendingFor);
 
             var binding = new FishingInventoryBinding(inventories.external, lane, outbox,
                     (player, session, proof, result) -> {
@@ -110,7 +108,8 @@ final class FishingLoopbackPreview {
             var awards = new FishingRewardQueue(sessions, outbox, worker, binding);
             var runtime = new FishingRuntime(events, contexts, new NativeFishingCombat(companionOwner), awards,
                     (player, failure) -> LOG.log(System.Logger.Level.WARNING, "釣果を所持品キューに渡せませんでした"),
-                    feedback, npcPriority(isNpc), RandomGenerator.getDefault());
+                    feedback, npcPriority(isNpc), RandomGenerator.getDefault(),
+                    new FishingPacketGate.RecoveryNotice(contexts::blockedByRecovery, feedback::restartPending));
             started = runtime;
             var scheduler = MinecraftServer.getSchedulerManager();
             var busy = new AtomicBoolean();

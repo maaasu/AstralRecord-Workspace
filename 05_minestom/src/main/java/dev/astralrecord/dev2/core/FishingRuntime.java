@@ -20,7 +20,8 @@ final class FishingRuntime implements AutoCloseable {
     /** 保存先を組み込んだ検証起動。未確定の配送は成功通知に変換しない。 */
     FishingRuntime(EventNode<Event> parent, FishingService.Contexts contexts, MinestomFishingScene.Combat combat,
                    FishingRewardQueue rewards, BiConsumer<Player, Throwable> failures, FishingEffects effects,
-                   Predicate<Player> priorityInteraction, RandomGenerator random) {
+                   Predicate<Player> priorityInteraction, RandomGenerator random,
+                   FishingPacketGate.RecoveryNotice recovery) {
         this(parent, contexts, combat, (player, caught) -> {
             try {
                 rewards.enqueue(player, caught).whenComplete((result, failure) -> {
@@ -29,17 +30,24 @@ final class FishingRuntime implements AutoCloseable {
             } catch (RuntimeException failure) {
                 failures.accept(player, failure);
             }
-        }, effects, priorityInteraction, random);
+        }, effects, priorityInteraction, random, recovery);
     }
 
     FishingRuntime(EventNode<Event> parent, FishingService.Contexts contexts, MinestomFishingScene.Combat combat,
                    BiConsumer<Player, FishingSession.Catch> catches, FishingEffects effects,
                    Predicate<Player> priorityInteraction, RandomGenerator random) {
+        this(parent, contexts, combat, catches, effects, priorityInteraction, random, FishingPacketGate.RecoveryNotice.NONE);
+    }
+
+    private FishingRuntime(EventNode<Event> parent, FishingService.Contexts contexts, MinestomFishingScene.Combat combat,
+                           BiConsumer<Player, FishingSession.Catch> catches, FishingEffects effects,
+                           Predicate<Player> priorityInteraction, RandomGenerator random,
+                           FishingPacketGate.RecoveryNotice recovery) {
         var service = new FishingService(contexts, (player, context) -> {
             throw new IllegalStateException("釣り場は着水したキャストから作成します");
         }, catches);
         casts = new FishingCastController(service, combat, random, effects);
-        packets = new FishingPacketGate(casts, priorityInteraction);
+        packets = new FishingPacketGate(casts, priorityInteraction, recovery);
         try {
             service.register(parent);
         } catch (RuntimeException failure) {

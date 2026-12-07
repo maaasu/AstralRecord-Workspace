@@ -26,7 +26,7 @@ public final class FishingFeedback implements FishingEffects {
     public FishingFeedback(Path root,Function<Player,String> language) throws IOException {this(root,language,new FishingPresentation());}
     public FishingFeedback(Path root,Function<Player,String> language,FishingPresentation visuals) throws IOException {
         this.visuals=Objects.requireNonNull(visuals);
-        this.language=language;messages=MessageCatalog.load(root,"fishing","P_9700","P_9707","P_9715","save_pending");
+        this.language=language;messages=MessageCatalog.load(root,"fishing","P_9700","P_9707","P_9715","save_pending","restart_pending");
     }
     public Component text(Player player,String key,Object...values) {
         Component[] arguments=Arrays.stream(values).map(value->COLORS.deserialize(String.valueOf(value))).toArray(Component[]::new);
@@ -101,4 +101,5 @@ public final class FishingFeedback implements FishingEffects {
     public void refreshFailed(Player player){message(player,"refresh_failed");}
     public void rejected(Player player){message(player,"save_rejected");}
     public void pending(Player player){message(player,"save_pending");}
+    public void restartPending(Player player){message(player,"restart_pending");}
 }
