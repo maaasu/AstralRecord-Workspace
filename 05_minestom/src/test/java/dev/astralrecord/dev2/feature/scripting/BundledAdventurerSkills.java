@@ -15,18 +15,24 @@ public final class BundledAdventurerSkills {
 
     private static final class Smash {
         private static final ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> PROGRAM =
-                load(SmashProgram.ID, (engine, limits, bundle) -> {
-                    var plan = new AdventurerSmashPilot(engine, limits, ignored -> {}).load(bundle);
-                    return invocation -> invocation.executeSmash(plan);
-                });
+                load(SmashProgram.ID, BundledAdventurerSkills::smashHandler);
     }
 
     private static final class QuickShot {
         private static final ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> PROGRAM =
-                load(QuickShotProgram.ID, (engine, limits, bundle) -> {
-                    var plan = new AdventurerQuickShotPilot(engine, limits, ignored -> {}).load(bundle);
-                    return invocation -> invocation.executeQuickShot(plan);
-                });
+                load(QuickShotProgram.ID, BundledAdventurerSkills::quickShotHandler);
+    }
+
+    private static ActivePrograms.Handler<SkillEffects.ActiveInvocation, SkillEffects.Execution> smashHandler(
+            Engine engine, GraalScriptRuntime.Limits limits, ScriptBundle bundle) throws Exception {
+        var plan = new AdventurerSmashPilot(engine, limits, ignored -> {}).load(bundle);
+        return invocation -> invocation.executeSmash(plan);
+    }
+
+    private static ActivePrograms.Handler<SkillEffects.ActiveInvocation, SkillEffects.Execution> quickShotHandler(
+            Engine engine, GraalScriptRuntime.Limits limits, ScriptBundle bundle) throws Exception {
+        var plan = new AdventurerQuickShotPilot(engine, limits, ignored -> {}).load(bundle);
+        return invocation -> invocation.executeQuickShot(plan);
     }
 
     public static ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> smash() {
