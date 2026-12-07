@@ -512,6 +512,7 @@ public final class Dev2Server {
         var classSelection = new ClassSelectionActions(sessions, api, inventories,
                 player -> profiles.load(player, sessions.get(player), false),
                 player -> adminAccess.permissionError(player, "P_5061", "P_5062") == null);
+        ClassChangeCommands.register(sessions, api.messages().withPackagedJapaneseFallback(), adminAccess, classSelection);
         NavigationNpcActions.register(worlds, sessions, skillTreeTravel, guide::open, displays::visitRecordWorld,
                 classSelection::open, skills::restoreFromNpc);
         GameCommands.registerPlayerCommand("server-info", channel::show);

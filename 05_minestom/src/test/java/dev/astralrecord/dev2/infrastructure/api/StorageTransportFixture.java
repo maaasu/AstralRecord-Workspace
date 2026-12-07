@@ -803,8 +803,16 @@ public final class StorageTransportFixture implements AstralApi.Transport {
                     != progress.get("expectedProgressVersion").getAsInt()) return conflict();
             for (var key : Set.of("classId", "classLevel", "classExperience", "level", "totalExperience", "highestLevel"))
                 accountProgress.add(key, progress.get(key).deepCopy());
-            if (progress.get("classProgresses") instanceof JsonArray appended)
-                accountProgress.getAsJsonArray("classProgresses").addAll(appended.deepCopy());
+            if (progress.get("classProgresses") instanceof JsonArray entries) {
+                var saved = accountProgress.getAsJsonArray("classProgresses");
+                for (var entry : entries) {
+                    var id = text(entry.getAsJsonObject(), "classId");
+                    for (int index = saved.size() - 1; index >= 0; index--) {
+                        if (id.equalsIgnoreCase(text(saved.get(index).getAsJsonObject(), "classId"))) saved.remove(index);
+                    }
+                    saved.add(entry.deepCopy());
+                }
+            }
             accountProgress.addProperty("progressVersion", progress.get("expectedProgressVersion").getAsInt() + 1);
             ack.add("accountProgress", acceptedSection("progressVersion", accountProgress, progress));
         }
