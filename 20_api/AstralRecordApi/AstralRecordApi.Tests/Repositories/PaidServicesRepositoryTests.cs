@@ -777,6 +777,77 @@ public sealed class PaidServicesRepositoryTests
     }
 
     [Fact]
+    public async Task WebBoostPauseBlocksNewOrdersButPreservesExistingQueueAndReceipts()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Network.BoostEnabled = true;
+        f.SeedOffer("30a00014", 500, "CHANNEL_EXP_BOOST", 1.1);
+        await f.Master.SaveChangesAsync();
+        var now = new DateTime(2026, 12, 7, 16, 0, 0, DateTimeKind.Utc);
+        var clock = new FixedClock(now);
+        var scope = new ServerBoostScope("ch1", []);
+        var open = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, clock, scope);
+        var proof = await f.AddRuntimeSessionAsync("ch1", now);
+        var original = new AstraldShopPurchaseRequest(Guid.NewGuid(), f.AccountId, "30a00014", 500, "ch1");
+        var pending = await open.CreateAsync(f.UserId, original);
+        Assert.Equal("PENDING", pending.Status);
+        Assert.Single((await open.GetCatalogAsync()).Channels);
+        var activeOperation = Guid.NewGuid();
+        f.Db.ChannelBoosts.Add(new() { ChannelId = "ch1", DropMultiplier = 1.3,
+            DropExpiresAt = now.AddMinutes(8), DropOperationId = activeOperation });
+        await f.Db.SaveChangesAsync();
+
+        var paused = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, clock,
+            new ServerBoostScope("ch1", [], pauseNewWebServerBoostPurchases: true));
+        var catalog = await paused.GetCatalogAsync();
+        Assert.Empty(catalog.Items);
+        Assert.Empty(catalog.Channels);
+        var denied = await paused.CreateAsync(f.UserId, original with { OperationId = Guid.NewGuid() });
+        Assert.Equal("REJECTED", denied.Status);
+        Assert.Equal("item_unavailable", denied.Reason);
+        Assert.Single(await f.Db.AstraldShopPurchases.AsNoTracking().ToArrayAsync());
+        Assert.Empty(await f.Db.ChannelBoostEvents.AsNoTracking().ToArrayAsync());
+        Assert.Equal(1000, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+        Assert.Equal(activeOperation, (await f.Db.ChannelBoosts.AsNoTracking().SingleAsync()).DropOperationId);
+
+        Assert.Equal(pending, await paused.GetAsync(f.UserId, original.OperationId));
+        Assert.Equal(pending, await paused.CreateAsync(f.UserId, original));
+        Assert.Equal(original.OperationId, Assert.Single((await paused.PendingServerBoostAsync(f.AccountId))!).OperationId);
+        Assert.Null(await paused.ProcessServerBoostAsync(original.OperationId,
+            proof with { AccountSessionId = Guid.NewGuid() }));
+        var completed = await paused.ProcessServerBoostAsync(original.OperationId, proof);
+        Assert.NotNull(completed);
+        Assert.Equal("COMPLETED", completed.Status);
+        Assert.Equal(500, completed.PaidAstraldBalance);
+        Assert.Equal(activeOperation, completed.Boost!.Drop!.OperationId);
+        Assert.Equal("COMPLETED", (await paused.CreateAsync(f.UserId, original)).Status);
+        Assert.Equal("COMPLETED", (await paused.ProcessServerBoostAsync(original.OperationId, proof))!.Status);
+        Assert.Single(await f.Db.AstraldShopPurchases.AsNoTracking().ToArrayAsync());
+        Assert.Single(await f.Db.ChannelBoostEvents.AsNoTracking().ToArrayAsync());
+        Assert.Equal(500, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+    }
+
+    [Fact]
+    public async Task WebBoostPauseDoesNotChangeLegacyNonboostSalesUnlessAlreadyRestricted()
+    {
+        Assert.Throws<ArgumentException>(() => new ServerBoostScope(null, [], pauseNewWebServerBoostPurchases: true));
+        await using var f = await Fixture.CreateAsync();
+        f.Network.BoostEnabled = true;
+        f.SeedOffer("30a00007", 500, "INSTANCE_PRIORITY", 5);
+        await f.Master.SaveChangesAsync();
+        var paused = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, TimeProvider.System,
+            new ServerBoostScope("ch1", [], pauseNewWebServerBoostPurchases: true));
+        var catalog = await paused.GetCatalogAsync();
+        Assert.Equal("30a00007", Assert.Single(catalog.Items).ItemId);
+        Assert.Empty(catalog.Channels);
+        var confirmed = await paused.CreateAsync(f.UserId, new(Guid.NewGuid(), f.AccountId, "30a00007", 500, null));
+        Assert.Equal("COMPLETED", confirmed.Status);
+        var restricted = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, TimeProvider.System,
+            new ServerBoostScope("ch1", [], restrictNewWebOffersToBoosts: true, pauseNewWebServerBoostPurchases: true));
+        Assert.Empty((await restricted.GetCatalogAsync()).Items);
+    }
+
+    [Fact]
     public async Task MinestomBoostOnlySalesHideUnusableNewOffersAndKeepExistingReceipt()
     {
         await using var f = await Fixture.CreateAsync();
