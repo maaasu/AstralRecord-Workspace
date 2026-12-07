@@ -71,6 +71,19 @@ public final class GuideReminderTest {
         assertTrue(fixture.player.chat.subList(1, 3).stream().noneMatch(GuideReminderTest::runsGuide));
     }
 
+    @Test public void starterChapterDoesNotDuplicateJavaHudInChatButRetainsTheGuideLink() throws Exception {
+        var fixture = new Fixture(TUTORIAL, List.of());
+        fixture.load();
+
+        fixture.menus.sendReminder(fixture.player, ACCOUNT, "ja", fixture.reminderDefinitions, true);
+        assertEquals(List.of(LINK), fixture.messages());
+        assertTrue(runsGuide(fixture.player.chat.getFirst()));
+
+        fixture.player.chat.clear();
+        fixture.remind(); // No compatible HUD: the fallback returns without a reconnect.
+        assertEquals(List.of(LINK, CHAPTER, HINT), fixture.messages());
+    }
+
     @Test public void loginNextStepUsesOneSystemPrefixAndStillOpensGuideWhenClicked() throws Exception {
         var fixture = new Fixture(TUTORIAL, List.of());
         fixture.menus.record(fixture.player, new Signal("PLAYER_LOGGED_IN", null));

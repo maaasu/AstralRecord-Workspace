@@ -60,6 +60,7 @@ public final class Dev2Server {
     private final AstralApi api;
     private final MasterData masters;
     private final Worlds worlds;
+    private final Predicate<Player> guideHasPackHud;
     private final CombatMobs mobs;
     private final SpawnerDisplays spawnerDisplays;
     private final PlayerSessions sessions = new PlayerSessions();
@@ -281,6 +282,10 @@ public final class Dev2Server {
         var pack = bootstrap.getAsJsonObject("pack");
         var packs = new ServerResourcePack(pack);
         var packFeatures = ServerResourcePack.publishedFeatures(api, pack);
+        guideHasPackHud = player -> packFeatures.questTracking() && ServerResourcePack.isApplied(player)
+                && player.isActive() && !player.isDead() && player.getGameMode() != net.minestom.server.entity.GameMode.SPECTATOR
+                && !dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge.isBedrock(player)
+                && worlds.worldId(player.getInstance()) != null;
         var bedrockLocationClock = BedrockLocationClockReadiness.install();
         var bedrockQuestPanel = new BedrockQuestPanel(bedrockLocationClock::ready,
                 player -> hideBedrockQuest(player, worlds)
@@ -555,7 +560,7 @@ public final class Dev2Server {
         scheduler.buildShutdownTask(mobs::close);
         scheduler.buildShutdownTask(channel.boosts::close);
         var reminderInterval = TaskSchedule.tick(GUIDE_REMINDER_TICKS);
-        var reminders = scheduler.buildTask(guide::sendReminders)
+        var reminders = scheduler.buildTask(() -> guide.sendReminders(guideHasPackHud))
                 .delay(reminderInterval).repeat(reminderInterval).schedule();
         scheduler.buildShutdownTask(reminders::cancel);
         var follow = scheduler.buildTask(pets.feature::tick)

@@ -160,6 +160,11 @@ public final class GuideMenus {
 
     /** 1回分の定期通知を、ガイド進行を読み込んだ現在の接続へ送る。 */
     public void sendReminder(Player player, UUID accountId, String language, GuideReminderDefinitions definitions) {
+        sendReminder(player, accountId, language, definitions, false);
+    }
+
+    public void sendReminder(Player player, UUID accountId, String language, GuideReminderDefinitions definitions,
+                             boolean javaGuideHud) {
         if (!PlayerSettings.enabled(player, GUIDE_REMINDER) || !PlayerSettings.enabled(player, GUIDE_DISPLAY)) return;
         State state = players.get(player);
         if (state == null) return;
@@ -175,9 +180,9 @@ public final class GuideMenus {
             Component link = label(language, "P_5600").clickEvent(ClickEvent.runCommand(GUIDE_COMMAND));
             messages.add(systemMessage(language, link));
         }
-        // Dev2 は Java 版のガイド専用 HUD が未実装なので、次手順はチャットで案内する。
+        // Paperと同じく、Javaの専用HUDで表示する番号付きの章だけ重複するチャットを省く。
         ChapterView chapter = reminder.nextChapter();
-        if (chapter != null) {
+        if (chapter != null && !(javaGuideHud && chapter.chapter().number() > 0)) {
             messages.add(systemMessage(language, label(language, "P_5185", masterText(chapter.chapter().title()))));
             messages.add(systemMessage(language, label(language, "P_5186", masterText(chapter.next().text()))));
         }

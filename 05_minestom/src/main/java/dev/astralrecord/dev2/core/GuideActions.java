@@ -68,12 +68,13 @@ final class GuideActions {
                 : menus.hud(player, session.character.accountId(), reminderDefinitions);
     }
 
-    void sendReminders() {
+    void sendReminders(java.util.function.Predicate<Player> guideHasPackHud) {
         for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
             var session = sessions.gameplay(player);
             var character = session == null ? null : session.character;
             if (character != null)
-                menus.sendReminder(player, character.accountId(), session.language, reminderDefinitions);
+                menus.sendReminder(player, character.accountId(), session.language, reminderDefinitions,
+                        guideHasPackHud.test(player));
         }
     }
 
