@@ -1,12 +1,13 @@
 # スキルの同梱初期版
 
-この成果物の正本は src/skills/mage-arcane-flow.ts、src/skills/mage-fireball.ts、src/skills/mage-heal-aura.ts、src/skills/paladin-defense-conversion.ts、src/skills/paladin-guard-convert.ts、src/skills/swordsman-shield-activate.ts、src/skills/wizard-mana-siphon.ts、src/skills/wizard-prismatic-dart.ts、src/skills/wizard-self-heal.ts と、そこから読み込む既存Script APIです。サーバー同梱用の current.json と bundles/*.js は生成物なので、直接編集しません。初期版の生成には TypeScript 5.9.3 と esbuild 0.28.2（既存 npm lockfile）を使用します。ゲームサーバーの通常運転に Node.js は不要です。
+この成果物の正本は src/skills/hunter-spell-step.ts、src/skills/mage-arcane-flow.ts、src/skills/mage-fireball.ts、src/skills/mage-heal-aura.ts、src/skills/paladin-defense-conversion.ts、src/skills/paladin-guard-convert.ts、src/skills/swordsman-shield-activate.ts、src/skills/wizard-mana-siphon.ts、src/skills/wizard-prismatic-dart.ts、src/skills/wizard-self-heal.ts と、そこから読み込む既存Script APIです。サーバー同梱用の current.json と bundles/*.js は生成物なので、直接編集しません。初期版の生成には TypeScript 5.9.3 と esbuild 0.28.2（既存 npm lockfile）を使用します。ゲームサーバーの通常運転に Node.js は不要です。
 
 ## 検証
 
-05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで、アーケインフロー・ファイアボール・ヒールオーラ・防御変換・ガードコンバート・盾起動・マナサイフォン・プリズマティックダート・セルフヒールの9件をビルドし、同梱先のマニフェストとJSの原文、およびレビュー済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
+05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで、スペルステップ・アーケインフロー・ファイアボール・ヒールオーラ・防御変換・ガードコンバート・盾起動・マナサイフォン・プリズマティックダート・セルフヒールの10件をビルドし、同梱先のマニフェストとJSの原文、およびレビュー済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
 
-- current.json: f7fce59ecd376225017fb9aa958831506a1f644145aad9fadf75b6c8ca5d8c01
+- current.json: eaf7fef16f20ff4b64bcdc23eb678785f798ac00be1e990e3e21e583ccaee885
+- スペルステップモジュール: 27ce76b55ebfa603579d51a002f25dd95dbad12037a5f6e850c2bf82aaafdb94
 - アーケインフローモジュール: d6fdcf24f93140b75c2545d3b9cf3539d5446ae801ede3fa005adb60d4c317c3
 - ファイアボールモジュール: 46a819544668d60752926cbfdeb286236b8d9ff0edd452ca8a8c3b50916ad25b
 - ヒールオーラモジュール: 42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06
@@ -21,7 +22,7 @@
 
 ## 外部版を使うサーバーの移行
 
-通常のゲーム用JARでは9件すべてが必須です。外部成果物の `current` と `last-known-good` を使う環境は、ファイアボールとマナサイフォンを含む9件の成果物と対応する承認済みSHA-256を新JARより前に用意してください。RESTマスターもバインド必須の `paladin_guard_convert` を配信している必要があります。旧7件だけの承認済み成果物は欠落と判断されます。稼働中の更新では採用せず既存の有効な世代を保ち、起動時に9件揃った承認済み外部版がなければ停止します。同梱版への暗黙の切り替えや、個別の旧Java実装へのフォールバックはありません。
+通常のゲーム用JARでは10件すべてが必須です。外部成果物を利用する環境は、スペルステップを含む10件の成果物と対応する承認済みSHA-256を新JARより前に用意してください。RESTマスターでは `hunter_spell_step` と `paladin_guard_convert` がバインド必須です。旧9件だけの成果物は欠落として扱います。稼働中は採用せず現在の有効な世代を保ち、起動時は承認済み current と last-known-good のどちらにも10件揃っていなければ停止します。同梱版への暗黙の切り替えや、旧Java実装へのフォールバックはありません。
 
 ## 確認事項
 
