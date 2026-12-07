@@ -8,6 +8,7 @@ import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
+import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -199,6 +200,10 @@ public final class SkillEffects {
 
         public Execution executeSelfHeal(SelfHealProgram program) {
             return CompiledSelfHealEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeHealAura(HealAuraProgram program) {
+            return CompiledHealAuraEffect.execute(cast, Objects.requireNonNull(program));
         }
     }
 

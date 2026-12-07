@@ -13,7 +13,6 @@ import net.minestom.server.particle.Particle;
 
 final class ClassSkillEffects {
     private static final Map<String, Function<SkillEffects.Cast, SkillEffects.Execution>> HANDLERS = Map.ofEntries(
-            entry("mage_heal_aura", effect(MagicSkillEffects::healAura)),
             entry("mage_fireball", effect(MagicSkillEffects::fireball)),
             entry("mage_frost_blizzard", effect(FrostBlizzard::cast)),
             entry("wizard_prismatic_dart", effect(MagicSkillEffects::prismaticDart)),

@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
@@ -166,19 +167,11 @@ public class SkillEffectsTest {
         assertEquals(0.6, dps.averageDps(player.getUuid(), account), DELTA);
     }
 
-    @Test public void healingAuraAffectsOnlySupportEligiblePlayers() throws Exception {
+    @Test public void healAuraCannotHealWithoutAnApprovedActiveProgram() {
         player.setHealth(10);
-        var eligible = playerAt(new Pos(7, 64, 5));
-        eligible.setHealth(10);
-        var nonParticipant = playerAt(new Pos(4, 64, 5));
-        nonParticipant.setHealth(10);
-        var healing = new SkillEffects(target -> target == eligible ? Map.of("HEALING_INCREASE", 20d) : null);
-        var support = Map.of("SUPPORT_POWER", 50d, "HEALING_INCREASE", 20d);
-        assertTrue(healing.execute(player, "mage_heal_aura", new JsonObject(), support,
-                Set.of(), recovery::add, active::get));
-        assertEquals(19, player.getHealth(), DELTA);
-        assertEquals(19, eligible.getHealth(), DELTA);
-        assertEquals(10, nonParticipant.getHealth(), DELTA);
+        assertFalse(new SkillEffects().supports("mage_heal_aura"));
+        assertFalse(cast("mage_heal_aura"));
+        assertEquals(10, player.getHealth(), DELTA);
     }
 
     private boolean cast(String id) {

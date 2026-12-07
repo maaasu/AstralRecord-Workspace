@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
+import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.MageHealAuraPilot;
 import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
@@ -150,9 +151,14 @@ public class CompiledHealAuraEffectTest {
                     new SkillTargeting(ignored -> false), Set.of(), resources, 1d, new MagicMigrationEffects(),
                     "", () -> true);
             wire.clear();
+            var effects = new SkillEffects(cast.supportTargetStats(), ignored -> false, resources);
+            var prepared = program == null ? null : new ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution>(
+                    dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture.masterData().refresh(),
+                    "fixture-generation", "mage_heal_aura", "a".repeat(64), invocation -> invocation.executeHealAura(program));
             var result = casting.start(player, definition, resolved, stats, () -> true,
-                    () -> program == null ? SkillEffects.Execution.of(MagicSkillEffects.healAura(cast))
-                            : CompiledHealAuraEffect.execute(cast, program), ignored -> {});
+                    () -> prepared == null ? SkillEffects.Execution.of(legacyHealAura(cast))
+                            : effects.executeActive(player, prepared, resolved.params(), stats, Set.of(), ignored -> {},
+                                    ignored -> {}, () -> true, "", () -> true, false, ignored -> null), ignored -> {});
             assertEquals(SkillCasting.Result.ACCEPTED, result);
             return new Observation(List.of(player, edge, full, blocked, noStats, beyond).stream().map(Player::getHealth).toList(),
                     List.copyOf(healed), List.copyOf(applied), List.copyOf(wire), casting.currentMana(),
@@ -161,6 +167,25 @@ public class CompiledHealAuraEffectTest {
             players.forEach(Player::remove);
             manager.unregisterInstance(world);
         }
+    }
+
+    /** 比較専用の旧版スナップショット。通常発動の経路から呼ばない。 */
+    private static boolean legacyHealAura(SkillEffects.Cast cast) {
+        double radius = cast.positive("radius", 4), height = cast.positive("height", 3);
+        double minimum = cast.positive("healAmount", 5), percent = cast.positive("healPercent", 1);
+        SkillVisuals.ring(cast.instance(), cast.feet(), radius, 32, Particle.END_ROD);
+        SkillVisuals.point(cast.instance(), cast.feet().add(0, 1, 0), Particle.HEART);
+        cast.instance().getPlayers().stream().filter(target -> target.isOnline() && !target.isDead())
+                .filter(target -> {
+                    var delta = target.getPosition().asVec().sub(cast.feet());
+                    return delta.withY(0).lengthSquared() <= radius * radius && Math.abs(delta.y()) <= height;
+                }).sorted(java.util.Comparator.comparing(target -> target.getUuid().toString())).forEach(target -> {
+                    var stats = target == cast.player() ? cast.stats() : cast.supportTargetStats().apply(target);
+                    if (stats == null) return;
+                    if (MagicSkillEffects.heal(cast, target, Math.max(minimum, target.getHealth() * percent / 100), stats))
+                        SkillVisuals.point(cast.instance(), target.getPosition().asVec().add(0, 1, 0), Particle.HEART);
+                });
+        return true;
     }
 
     private static Player join(InstanceContainer world, Pos position, long id, List<Object> wire, List<Player> players) throws Exception {

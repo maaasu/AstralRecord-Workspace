@@ -314,7 +314,7 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "a0bae85e4db8bfc61d164c8c71d34d9ee84442e316476f297d3b4a1a23ab628f";
+        String seed = "7b8ca0dca24895a040ae172eadba61e280ab618b6215cc5c2802825b193c99c7";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
@@ -322,6 +322,7 @@ public final class Dev2StartupTest {
         }
         for (String hash : List.of(
                 "d6fdcf24f93140b75c2545d3b9cf3539d5446ae801ede3fa005adb60d4c317c3",
+                "42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06",
                 "52f7db823ea3010c575684ff38b577c4fb955425fc16b7dae667645c03d45138",
                 "4bdf91c5474a5f767f573be1e8c613a95b86e38c8e22fd66bd8723aab1da53b0",
                 "8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc")) {
@@ -519,7 +520,8 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":4,"items":[
+                        {"generation":"fixture","total":5,"items":[
+                         {"master":{"schemaVersion":1,"id":"mage_heal_aura","implementationId":"mage_heal_aura","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"mage_arcane_flow","implementationId":"mage_arcane_flow","passive":{"bindRequired":true}}},
                          {"master":{"schemaVersion":1,"id":"paladin_defense_conversion","implementationId":"paladin_defense_conversion",
                          "requiredLevel":10,"passive":{"bindRequired":true}}},

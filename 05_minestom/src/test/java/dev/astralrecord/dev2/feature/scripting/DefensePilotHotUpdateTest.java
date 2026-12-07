@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -99,28 +100,7 @@ public final class DefensePilotHotUpdateTest {
             throws Exception {
         var revision = new java.util.concurrent.atomic.AtomicReference<>(UUID.randomUUID().toString());
         try (var deployment = DefensePilotDeployment.gameplay(Optional.empty())) {
-            var masters = deployment.createMasterData(path -> {
-                if (path.equals("master-data/health")) {
-                    var health = source().get(path).getAsJsonObject();
-                    health.addProperty("lastSeedRunId", revision.get());
-                    return health;
-                }
-                if (path.startsWith("Skill/details?")) {
-                    var skills = source().get(path).getAsJsonObject();
-                    skills.addProperty("total", 4);
-                    skills.getAsJsonArray("items").add(JsonParser.parseString("""
-                            {"master":{"schemaVersion":1,"id":"wizard_self_heal","implementationId":"wizard_self_heal"}}
-                            """));
-                    skills.getAsJsonArray("items").add(JsonParser.parseString("""
-                            {"master":{"schemaVersion":1,"id":"swordsman_shield_activate","implementationId":"swordsman_shield_activate","passive":{"bindRequired":false}}}
-                            """));
-                    skills.getAsJsonArray("items").add(JsonParser.parseString("""
-                            {"master":{"schemaVersion":1,"id":"mage_arcane_flow","implementationId":"mage_arcane_flow","passive":{"bindRequired":true}}}
-                            """));
-                    return skills;
-                }
-                return source().get(path);
-            });
+            var masters = deployment.createMasterData(gameplaySource(revision));
             var active = deployment.activePrograms();
             var id = WizardSelfHealPilot.KEY.id();
             assertEquals(ActivePrograms.Route.UNAVAILABLE, active.resolve(null, id).route());
@@ -129,6 +109,10 @@ public final class DefensePilotHotUpdateTest {
             assertSame(original, deployment.shieldActivation(original).masters());
             assertSame(original, first.master());
             var firstCapture = deployment.castRules(original);
+            var aura = active.resolveCaptured(original, MageHealAuraPilot.KEY.id(), firstCapture.active()).requireProgram();
+            assertSame(original, aura.master());
+            assertEquals(first.generation(), aura.generation());
+            assertEquals("42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06", aura.sourceDigest());
             assertSame(first, active.resolveCaptured(original, id, firstCapture.active()).requireProgram());
             assertSame(original, firstCapture.arcaneFlow().master());
             assertEquals(first.generation(), firstCapture.arcaneFlow().generation());
@@ -150,6 +134,84 @@ public final class DefensePilotHotUpdateTest {
             assertEquals(first.sourceDigest(), second.sourceDigest());
             assertSame(first, active.resolve(original, id).requireProgram());
         }
+    }
+
+    @Test(timeout = 35_000) public void legacyFourEntryExternalCurrentAndLastGoodAreNotAcceptedForGameplay()
+            throws Exception {
+        Path trusted = temporary.newFolder().toPath();
+        String seed = "/dev/astralrecord/dev2/feature/scripting/seed/";
+        String newManifest;
+        try (var input = getClass().getResourceAsStream(seed + "current.json")) {
+            newManifest = new String(java.util.Objects.requireNonNull(input).readAllBytes(), StandardCharsets.UTF_8);
+        }
+        var root = JsonParser.parseString(newManifest).getAsJsonObject();
+        var legacy = new com.google.gson.JsonArray();
+        for (var row : root.getAsJsonArray("entries"))
+            if (!"mage_heal_aura".equals(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
+        root.add("entries", legacy);
+        String oldManifest = root + "\n";
+        var oldDigest = ScriptBundle.sha256(oldManifest.getBytes(StandardCharsets.UTF_8));
+        assertEquals("a0bae85e4db8bfc61d164c8c71d34d9ee84442e316476f297d3b4a1a23ab628f", oldDigest);
+        var newDigest = ScriptBundle.sha256(newManifest.getBytes(StandardCharsets.UTF_8));
+        var current = Files.createDirectory(trusted.resolve("current"));
+        var lastGood = Files.createDirectory(trusted.resolve("last-known-good"));
+        for (var slot : List.of(current, lastGood)) {
+            Files.createDirectory(slot.resolve("bundles"));
+            for (var entry : ScriptBundle.readBundled().entries()) {
+                var file = "bundles/" + entry.sha256() + ".js";
+                try (var input = getClass().getResourceAsStream(seed + file)) {
+                    Files.copy(java.util.Objects.requireNonNull(input), slot.resolve(file));
+                }
+            }
+        }
+        writeAtomically(current, "current.json", newManifest);
+        writeAtomically(lastGood, "current.json", oldManifest);
+        var revision = new java.util.concurrent.atomic.AtomicReference<>(UUID.randomUUID().toString());
+        var rejected = new LinkedBlockingQueue<Exception>();
+        try (var deployed = DefensePilotDeployment.gameplay(Optional.of(
+                new ScriptEngineBootstrap.TestDeployment(trusted, newDigest, Optional.of(oldDigest))))) {
+            var masters = deployed.createMasterData(gameplaySource(revision));
+            var original = masters.refresh();
+            var before = deployed.castRules(original);
+            deployed.watch(masters, rejected::add);
+            writeAtomically(trusted, "approved-current.sha256", oldDigest + "\n");
+            writeAtomically(current, "current.json", oldManifest);
+            rejected(rejected, "Script capability manifest does not match exactly");
+            assertSame(before, deployed.castRules(original));
+            assertEquals(ActivePrograms.Route.SCRIPTED, deployed.activePrograms().resolve(original, "mage_heal_aura").route());
+        }
+        try (var old = DefensePilotDeployment.gameplay(Optional.of(
+                new ScriptEngineBootstrap.TestDeployment(trusted, oldDigest, Optional.of(oldDigest))))) {
+            var cold = old.createMasterData(gameplaySource(revision));
+            IOException failure = assertThrows(IOException.class, cold::refresh);
+            assertTrue(failure.getCause().getMessage().contains("cannot boot either authorized package"));
+        }
+    }
+
+    private static MasterData.Source gameplaySource(java.util.concurrent.atomic.AtomicReference<String> revision) {
+        return path -> {
+            if (path.equals("master-data/health")) {
+                var health = source().get(path).getAsJsonObject();
+                health.addProperty("lastSeedRunId", revision.get());
+                return health;
+            }
+            if (path.startsWith("Skill/details?")) {
+                var skills = source().get(path).getAsJsonObject();
+                skills.addProperty("total", 5);
+                for (String row : List.of(
+                        """
+                        {"master":{"schemaVersion":1,"id":"mage_heal_aura","implementationId":"mage_heal_aura"}}
+                        """, """
+                        {"master":{"schemaVersion":1,"id":"wizard_self_heal","implementationId":"wizard_self_heal"}}
+                        """, """
+                        {"master":{"schemaVersion":1,"id":"swordsman_shield_activate","implementationId":"swordsman_shield_activate","passive":{"bindRequired":false}}}
+                        """, """
+                        {"master":{"schemaVersion":1,"id":"mage_arcane_flow","implementationId":"mage_arcane_flow","passive":{"bindRequired":true}}}
+                        """)) skills.getAsJsonArray("items").add(JsonParser.parseString(row));
+                return skills;
+            }
+            return source().get(path);
+        };
     }
 
     private static DefensePrograms.Snapshot awaitChange(DefensePrograms programs, DefensePrograms.Snapshot previous)
