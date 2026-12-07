@@ -198,8 +198,12 @@ public final class SkillEffects {
     /** 検証済みのプログラムが使える、戦闘スレッド内の操作。プレイヤーやレジストリは公開しない。 */
     public static final class ActiveInvocation {
         private final Cast cast;
+        private final boolean prismTagged;
 
-        private ActiveInvocation(Cast cast) { this.cast = cast; }
+        private ActiveInvocation(Cast cast, boolean prismTagged) {
+            this.cast = cast;
+            this.prismTagged = prismTagged;
+        }
 
         public Execution executeSelfHeal(SelfHealProgram program) {
             return CompiledSelfHealEffect.execute(cast, Objects.requireNonNull(program));
@@ -210,11 +214,11 @@ public final class SkillEffects {
         }
 
         public Execution executePrismaticDart(PrismaticDartProgram program) {
-            return CompiledPrismaticDartEffect.execute(cast, Objects.requireNonNull(program));
+            return CompiledPrismaticDartEffect.execute(cast, Objects.requireNonNull(program), prismTagged);
         }
 
         public Execution executeFireball(FireballProgram program) {
-            return CompiledFireballEffect.execute(cast, Objects.requireNonNull(program));
+            return CompiledFireballEffect.execute(cast, Objects.requireNonNull(program), prismTagged);
         }
 
         public Execution executeManaSiphon(ManaSiphonProgram program) {
@@ -228,13 +232,22 @@ public final class SkillEffects {
                                    DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
                                    String weaponTag, BooleanSupplier weaponStillHeld, boolean rangedAttack,
                                    Function<String, Resolved> passiveLookup) {
+        return executeActive(player, program, params, stats, sigils, recoverEnergyRatio, recoverMana,
+                active, weaponTag, weaponStillHeld, rangedAttack, false, passiveLookup);
+    }
+
+    public Execution executeActive(Player player, ActivePrograms.Program<ActiveInvocation, Execution> program,
+                                   JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                                   DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
+                                   String weaponTag, BooleanSupplier weaponStillHeld, boolean rangedAttack,
+                                   boolean prismTagged, Function<String, Resolved> passiveLookup) {
         Objects.requireNonNull(program);
         Objects.requireNonNull(passiveLookup);
         if (player.getInstance() == null) return Execution.FAILED;
         var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana, active,
                 weaponTag, weaponStillHeld, passiveLookup);
         if (!cast.present()) return Execution.FAILED;
-        var result = Objects.requireNonNull(program.handler().execute(new ActiveInvocation(cast)));
+        var result = Objects.requireNonNull(program.handler().execute(new ActiveInvocation(cast,prismTagged)));
         return recordAccepted(program.implementationId(), cast, rangedAttack, result);
     }
 

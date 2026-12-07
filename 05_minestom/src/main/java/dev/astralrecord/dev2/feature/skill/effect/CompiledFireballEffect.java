@@ -9,10 +9,17 @@ final class CompiledFireballEffect {
     private CompiledFireballEffect() {}
 
     static SkillEffects.Execution execute(SkillEffects.Cast cast, FireballProgram program) {
+        return execute(cast, program, false);
+    }
+
+    /** prismTagged はゲストやシジルでなく、受付時点のスキル定義だけから渡す。 */
+    static SkillEffects.Execution execute(SkillEffects.Cast cast, FireballProgram program, boolean prismTagged) {
         if (!cast.present()) return SkillEffects.Execution.FAILED;
         var plan = program.resolve(cast.params());
         var launch = program.launch();
-        SkillEffects.projectile(cast, plan.range(), plan.speed(), plan.padding(), Particle.FLAME, Particle.FLAME,
+        var shot = new SkillEffects.Projectile(plan.range(), plan.speed(), plan.padding(), Particle.FLAME,
+                Particle.FLAME, prismTagged ? SkillDamage.Element.FIRE : null);
+        SkillEffects.projectile(cast, cast.eye(), cast.forward(), shot, 1,
                 (target, impact) -> splash(cast, impact, impact, plan, program),
                 (impact, visible) -> splash(cast, impact, visible, plan, program));
         cast.sound(cast.eye(), "entity.blaze.shoot", launch.volume(), launch.pitch());
