@@ -32,47 +32,6 @@ final class MagicSkillEffects {
         return applied > 0;
     }
 
-    static boolean fireball(SkillEffects.Cast cast) {
-        double range = cast.positive("range", 16);
-        double radius = cast.positive("radius", 2.25);
-        double ratio = cast.positive("damageRatio", 1.32);
-        int maxTargets = cast.positiveInt("maxTargets", 4);
-        double speed = cast.positive("projectileSpeed", 1.45);
-        double padding = cast.positive("projectileHitRadius", 0.45);
-        SkillEffects.projectile(cast, range, speed, padding, Particle.FLAME, Particle.FLAME,
-                (target, impact) -> fireballImpact(cast, impact, impact, radius, ratio, maxTargets),
-                (impact, visible) -> fireballImpact(cast, impact, visible, radius, ratio, maxTargets));
-        cast.sound(cast.eye(), "entity.blaze.shoot", 1, 1.05f);
-        return true;
-    }
-
-    private static void fireballImpact(SkillEffects.Cast cast, Vec display, Vec center, double radius,
-                                       double ratio, int maxTargets) {
-        SkillVisuals.point(cast.instance(), display, Particle.EXPLOSION);
-        SkillVisuals.ring(cast.instance(), display, radius, 18, Particle.FLAME);
-        cast.targeting().radius(cast.instance(), center, radius, maxTargets).forEach(target ->
-                cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.FIRE, ratio));
-        cast.sound(display, "entity.generic.explode", 0.50f, 1.55f);
-    }
-
-    static boolean manaSiphon(SkillEffects.Cast cast) {
-        if (cast.recoverMana() == null) return false;
-        double range = cast.positive("range", 14);
-        double ratio = cast.positive("damageRatio", 1.2);
-        double speed = cast.positive("projectileSpeed", 1.2);
-        double padding = cast.positive("hitRadius", 0.35);
-        double recovered = cast.positive("manaRecovery", 20);
-        normalRing(cast, cast.eye(), 0.45, Particle.SNOWFLAKE);
-        SkillEffects.projectile(cast, range, speed, padding, Particle.SNOWFLAKE, Particle.ENCHANTED_HIT,
-                (target, impact) -> {
-                    if (cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, ratio)) {
-                        cast.sound(impact, "block.enchantment_table.use", 0.55f, 0.80f);
-                        cast.recoverMana().accept(recovered);
-                    }
-                }, null);
-        return true;
-    }
-
     static boolean arcaneLance(SkillEffects.Cast cast) {
         double range = cast.positive("range", 20);
         double ratio = cast.positive("damageRatio", 3.2);

@@ -9,6 +9,8 @@ import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
+import dev.astralrecord.dev2.feature.scripting.FireballProgram;
+import dev.astralrecord.dev2.feature.scripting.ManaSiphonProgram;
 import dev.astralrecord.dev2.feature.scripting.PrismaticDartProgram;
 import java.util.HashSet;
 import java.util.List;
@@ -209,6 +211,14 @@ public final class SkillEffects {
 
         public Execution executePrismaticDart(PrismaticDartProgram program) {
             return CompiledPrismaticDartEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeFireball(FireballProgram program) {
+            return CompiledFireballEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeManaSiphon(ManaSiphonProgram program) {
+            return CompiledManaSiphonEffect.execute(cast, Objects.requireNonNull(program));
         }
     }
 
