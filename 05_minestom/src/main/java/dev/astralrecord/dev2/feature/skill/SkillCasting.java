@@ -175,9 +175,16 @@ public final class SkillCasting {
         double regenMultiplier = meditationMultiplier(player, meditation);
         if (tick % 20 == 0) {
             if (!SkillConditions.healingBlocked(player)) {
-                restoreNaturalHealth(player, stats);
+                double healthRecovery = stats.getOrDefault("HP_REGEN", 0d) / 5d;
+                double energyRecovery = stats.getOrDefault("ENERGY_REGEN", 0d) / 5d * regenMultiplier;
+                boolean needsHealth = healthRecovery > 0d && player.getHealth() > 0d && !player.isDead()
+                        && player.getHealth() < player.getAttributeValue(Attribute.MAX_HEALTH);
+                boolean needsEnergy = energyRecovery > 0d && available(ENERGY) < energy;
+                double campfire = (needsHealth || needsEnergy)
+                        && CampfireRecovery.litNearby(player.getInstance(), player.getPosition()) ? 5d : 1d;
+                if (needsHealth) restoreNaturalHealth(player, stats, healthRecovery * campfire);
                 restore(MANA, stats.getOrDefault("MP_REGEN", 0d) / 5d * regenMultiplier, mana);
-                restore(ENERGY, stats.getOrDefault("ENERGY_REGEN", 0d) / 5d * regenMultiplier, energy);
+                restore(ENERGY, energyRecovery * campfire, energy);
             }
             cooldowns.values().removeIf(value -> value.ends() <= tick);
         }
@@ -196,12 +203,9 @@ public final class SkillCasting {
         }
     }
 
-    private void restoreNaturalHealth(Player player, Map<String, Double> stats) {
-        double recovery = stats.getOrDefault("HP_REGEN", 0d) / 5d;
+    private void restoreNaturalHealth(Player player, Map<String, Double> stats, double recovery) {
         double before = player.getHealth();
-        if (!(recovery > 0d) || before <= 0d || player.isDead()) return;
         double maximum = player.getAttributeValue(Attribute.MAX_HEALTH);
-        if (before >= maximum) return;
         double amount = recovery * (1d + Math.max(0d, stats.getOrDefault("SUPPORT_POWER", 0d)) / 100d)
                 * (1d + Math.max(0d, stats.getOrDefault("HEALING_INCREASE", 0d)) / 100d)
                 * hpRecoveryMultiplier.applyAsDouble(player);

@@ -81,6 +81,56 @@ public class SkillCastingTest {
         assertEquals(maxHp, player.getHealth(), 1e-5);
     }
 
+    @Test public void litCampfireBoostsHealthAndEnergyButNotMana() {
+        var player = player();
+        var manager = MinecraftServer.getInstanceManager();
+        var world = manager.createInstanceContainer();
+        var origin = new net.minestom.server.coordinate.Pos(0.5, 40.5, 0.5);
+        var campfire = net.minestom.server.instance.block.Block.CAMPFIRE.withProperty("lit", "true");
+        world.loadChunk(origin).join();
+        player.setInstance(world, origin).join();
+        world.setBlock(6, 40, 0, campfire);
+        try {
+            var cast = new SkillCasting();
+            var stats = Map.of("MAX_MANA", 10d, "MAX_ENERGY", 100d,
+                    "HP_REGEN", 5d, "MP_REGEN", 5d, "ENERGY_REGEN", 5d);
+            player.setHealth(10f);
+            cast.tick(player, stats, null);
+            cast.consume(Map.of(Resource.MANA, 8d, Resource.ENERGY, 20d));
+            for (int i = 0; i < 19; i++) cast.tick(player, stats, null);
+            assertEquals(15d, player.getHealth(), 1e-5);
+            assertEquals(new SkillCasting.Vitals(3, 10, 85, 100), cast.vitals());
+        } finally {
+            player.remove();
+            manager.unregisterInstance(world);
+        }
+    }
+
+    @Test public void campfireSearchRequiresLitStateAndDoesNotLoadNearbyChunks() {
+        MinecraftServer.init();
+        var manager = MinecraftServer.getInstanceManager();
+        var world = manager.createInstanceContainer();
+        var origin = new net.minestom.server.coordinate.Pos(0.5, 40.5, 0.5);
+        world.loadChunk(origin).join();
+        try {
+            var campfire = net.minestom.server.instance.block.Block.CAMPFIRE;
+            var soul = net.minestom.server.instance.block.Block.SOUL_CAMPFIRE;
+            world.setBlock(6, 40, 0, campfire.withProperty("lit", "false"));
+            world.setBlock(7, 40, 0, soul.withProperty("lit", "true"));
+            assertNull(world.getChunk(-1, 0));
+            org.junit.Assert.assertFalse(CampfireRecovery.litNearby(world, origin));
+            assertNull(world.getChunk(-1, 0));
+            world.setBlock(6, 40, 0, soul.withProperty("lit", "true"));
+            org.junit.Assert.assertTrue(CampfireRecovery.litNearby(world, origin));
+            org.junit.Assert.assertFalse(CampfireRecovery.litNearby(world, origin.withY(41.5)));
+            world.loadChunk(-1, 0).join();
+            world.setBlock(-1, 40, 0, campfire.withProperty("lit", "true"));
+            org.junit.Assert.assertTrue(CampfireRecovery.litNearby(world, origin));
+        } finally {
+            manager.unregisterInstance(world);
+        }
+    }
+
     @Test public void delayedCastSpendsOnceAndUsesExecutorCooldown() {
         Player player = player();
         var cast = new SkillCasting();
