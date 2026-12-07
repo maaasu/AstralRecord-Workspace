@@ -214,15 +214,30 @@ final class PlayerSettingActions {
     }
 
     CompletableFuture<Void> publish(Player player, Session session, Map<PlayerSettingKey, String> changes, boolean announce) {
+        // 画面更新や通知は、保存キューが登録された後に行う。
+        var saved = sessions.scheduleSettingsSave(session, api, () -> {
+            if (announce) sessions.onTick(player, session, () ->
+                    settingNotice(player, "設定の保存を確認できませんでした。", () -> send(player, "P_5326")));
+        });
         player.setTag(PlayerSettings.TAG, session.settings);
         if (changes.containsKey(NIGHT_VISION)) nightVision(player);
         if (changes.containsKey(ARMOR_DISPLAY) || changes.containsKey(RANDOM_STATUS_RANGE_DISPLAY))
             PlayerSettingPresentation.refreshEquipment(player);
         if (announce && changes.containsKey(SPAWNER_VISUAL_MODE)) displays.settingsUpdated(player);
-        if (announce) changes.forEach((key, value) ->
-                send(player, "P_5321", name(player, key), Component.text(key.label(value))));
-        return sessions.scheduleSettingsSave(session, api,
-                () -> { if (announce) sessions.onTick(player, session, () -> send(player, "P_5326")); });
+        if (announce) changes.forEach((key, value) -> settingNotice(player,
+                "設定を変更しました（" + key.label(value) + "）。",
+                () -> send(player, "P_5321", name(player, key), Component.text(key.label(value)))));
+        return saved;
+    }
+
+    private static void settingNotice(Player player, String fallback, Runnable notify) {
+        if (!player.isOnline()) return;
+        try {
+            notify.run();
+        } catch (IllegalArgumentException missing) {
+            player.sendMessage(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand()
+                    .deserialize("&8[&6AstralRecord&8]&r " + fallback));
+        }
     }
 
     Component name(Player player, PlayerSettingKey key) {
