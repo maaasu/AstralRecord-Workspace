@@ -2,10 +2,29 @@ package dev.astralrecord.dev2.core;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.UUID;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.world.Worlds;
+import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import java.nio.file.Files;
+import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.minestom.server.event.EventDispatcher;
+import net.minestom.server.instance.anvil.AnvilLoader;
+import net.minestom.server.instance.block.Block;
+import net.minestom.server.network.ConnectionState;
+import net.minestom.server.world.DimensionType;
+import org.junit.Rule;
+import org.junit.rules.TemporaryFolder;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.player.PlayerInputEvent;
@@ -15,6 +34,94 @@ import net.minestom.server.network.player.PlayerConnection;
 import org.junit.Test;
 
 public final class SpawnWorldInputTest {
+    @Rule public final TemporaryFolder directory = new TemporaryFolder();
+
+    @Test public void spawnPressOpensTheSelectionOnlyForTheReadyPlayerInsideTheBaseRadius() throws Exception {
+        MinecraftServer.init();
+        var root = directory.getRoot().toPath();
+        var fixture = new StorageTransportFixture();
+        var api = fixture.connect(root);
+        var worldRoot = Files.createDirectories(root.resolve("worlds"));
+        var spawns = new JsonArray();
+        var definitions = new JsonArray();
+        var manager = MinecraftServer.getInstanceManager();
+        for (String id : Worlds.availableWorlds(worldRoot)) {
+            var folder = Files.createDirectories(worldRoot.resolve(id));
+            var original = manager.createInstanceContainer(new AnvilLoader(folder, DimensionType.OVERWORLD.key()));
+            try {
+                original.setTag(net.minestom.server.tag.Tag.String("fixture"), id);
+                original.loadChunk(0, 0).join();
+                original.setBlock(1, 63, 1, Block.STONE);
+                original.saveChunksToStorage().join();
+                original.saveInstance().join();
+            } finally {
+                manager.unregisterInstance(original);
+            }
+            var spawn = new JsonObject();
+            spawn.addProperty("id", id);
+            spawn.addProperty("x", 1.5);
+            spawn.addProperty("y", 64);
+            spawn.addProperty("z", 1.5);
+            spawn.addProperty("yaw", 0);
+            spawn.addProperty("pitch", 0);
+            spawns.add(spawn);
+            var definition = new JsonObject();
+            definition.addProperty("id", id);
+            definition.addProperty("baseWorldPath", id);
+            definition.addProperty("worldType", id.equals(Worlds.FIRST_WORLD) ? "BASE" : "HUB");
+            definition.addProperty("displayName", id);
+            definitions.add(definition);
+        }
+        var bootstrap = new JsonObject();
+        bootstrap.add("worlds", spawns);
+        bootstrap.add("npcs", new JsonArray());
+        var worlds = new Worlds(worldRoot, bootstrap, definitions);
+        var sessions = new PlayerSessions();
+        var player = player("SpawnRoute", fixture.playerId());
+        try {
+            api.startCharacterRuntime();
+            var home = worlds.instance(Worlds.FIRST_WORLD);
+            var spawn = worlds.spawn(Worlds.FIRST_WORLD);
+            var session = sessions.begin(player);
+            session.character = api.loadCharacter(player.getUuid(), StorageTransportFixture.masterData().refresh()).state();
+            player.setInstance(home, spawn.add(3, 0, 0)).join();
+            new SpawnWorldMenus(worlds, sessions).register();
+
+            key(player, false, false, false, true);
+            assertNull(player.getOpenInventory());
+
+            player.teleport(spawn).join();
+            session.joining = false;
+            key(player, false, false, false, true);
+            var menu = BedrockInventoryBridge.page(player.getOpenInventory());
+            assertTrue(menu instanceof dev.astralrecord.dev2.shared.gui.ActionMenu);
+            assertEquals("オーバーワールド転送", PlainTextComponentSerializer.plainText().serialize(((dev.astralrecord.dev2.shared.gui.ActionMenu) menu).getTitle()));
+
+            player.closeInventory();
+            key(player, false, true, true, true);
+            assertNull(player.getOpenInventory());
+            key(player, true, true, true, false);
+            player.teleport(spawn.add(3, 0, 0)).join();
+            key(player, true, false, true, true);
+            assertNull(player.getOpenInventory());
+            key(player, true, true, true, false);
+            player.teleport(spawn).join();
+            key(player, true, false, true, true);
+            assertNotNull(player.getOpenInventory());
+            assertSame(home, player.getInstance());
+        } finally {
+            player.remove();
+            sessions.shutdown(p -> CompletableFuture.completedFuture(null));
+            api.stopCharacterRuntime();
+            for (String id : worlds.names()) manager.unregisterInstance(worlds.instance(id));
+        }
+    }
+
+    private static void key(Player player, boolean oldForward, boolean oldShift, boolean forward, boolean shift) {
+        player.inputs().refresh(forward, false, false, false, false, shift, false);
+        EventDispatcher.call(input(player, oldForward, oldShift));
+    }
+
     @Test public void worldMenuInputOnlyTriggersOnTheActualShiftPressEdge() {
         MinecraftServer.init();
         Player player = player("SpawnInputA");
@@ -35,11 +142,17 @@ public final class SpawnWorldInputTest {
         return new PlayerInputEvent(player, previousForward, false, false, false, false, previousShift, false);
     }
 
-    private static Player player(String name) {
+    private static Player player(String name) { return player(name, UUID.randomUUID()); }
+
+    private static Player player(String name, UUID id) {
         var connection = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {}
             @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
         };
-        return new Player(connection, new GameProfile(UUID.randomUUID(), name));
+        var player = new Player(connection, new GameProfile(id, name));
+        connection.setPlayer(player);
+        connection.setClientState(ConnectionState.PLAY);
+        connection.setServerState(ConnectionState.PLAY);
+        return player;
     }
 }
