@@ -268,7 +268,7 @@ public final class CompiledFrostBallEffectTest {
     }
 
     private static void cast(FrostBallProgram compiled, SkillEffects.Cast cast) {
-        assertTrue(compiled == null ? MagicProjectileSpells.frostBall(cast)
+        assertTrue(compiled == null ? legacyFrostBall(cast)
                 : CompiledFrostBallEffect.execute(cast, compiled).accepted());
     }
 
@@ -339,4 +339,35 @@ public final class CompiledFrostBallEffectTest {
                 java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
                         .digest(source.getBytes(java.nio.charset.StandardCharsets.UTF_8))), source)));
     }
+    /** 比較専用の旧実装。通常発動経路からは呼ばない。 */
+    private static boolean legacyFrostBall(SkillEffects.Cast cast) {
+        double range = cast.positive("range", 16);
+        double radius = cast.positive("radius", 2.25);
+        double speed = cast.positive("projectileSpeed", 1.45);
+        double padding = cast.positive("projectileHitRadius", 0.45);
+        double ratio = cast.positive("damageRatio", 0.45);
+        double chance = cast.nonnegative("freezeChance", 75);
+        int duration = cast.positiveInt("freezeDurationTicks", 40);
+        int limit = cast.positiveInt("maxTargets", 4);
+        var shot = new SkillEffects.Projectile(range, speed, padding, Particle.SNOWFLAKE, Particle.SNOWFLAKE, SkillDamage.Element.ICE);
+        SkillEffects.projectile(cast, cast.eye(), cast.forward(), shot, 1,
+                (target, impact) -> freeze(cast, impact, impact, radius, ratio, chance, duration, limit),
+                (impact, safe) -> freeze(cast, impact, safe, radius, ratio, chance, duration, limit));
+        cast.sound(cast.eye(), "block.glass.break", 0.8f, 1.25f);
+        return true;
+    }
+
+    private static void freeze(SkillEffects.Cast cast, Vec display, Vec center, double radius,
+                               double ratio, double chance, int duration, int limit) {
+        SkillVisuals.point(cast.instance(), display, Particle.SNOWFLAKE);
+        SkillVisuals.ring(cast.instance(), display, radius, 24, Particle.SNOWFLAKE);
+        cast.sound(display, "block.glass.break", 0.75f, 0.85f);
+        for (var target : cast.targeting().radius(cast.instance(), center, radius, limit)) {
+            if (cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.ICE, ratio)) {
+                cast.condition(target, SkillConditions.Type.FROZEN, chance, duration, 1);
+            }
+        }
+    }
+
+
 }

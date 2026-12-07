@@ -10,6 +10,9 @@ import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
 import dev.astralrecord.dev2.feature.scripting.FireballProgram;
+import dev.astralrecord.dev2.feature.scripting.FrostBallProgram;
+import dev.astralrecord.dev2.feature.scripting.HolySmashProgram;
+import dev.astralrecord.dev2.feature.scripting.ArcaneLanceProgram;
 import dev.astralrecord.dev2.feature.scripting.ManaSiphonProgram;
 import dev.astralrecord.dev2.feature.scripting.PrismaticDartProgram;
 import java.util.HashSet;
@@ -223,6 +226,18 @@ public final class SkillEffects {
 
         public Execution executeManaSiphon(ManaSiphonProgram program) {
             return CompiledManaSiphonEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeFrostBall(FrostBallProgram program) {
+            return CompiledFrostBallEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeHolySmash(HolySmashProgram program) {
+            return CompiledHolySmashEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeArcaneLance(ArcaneLanceProgram program) {
+            return CompiledArcaneLanceEffect.execute(cast, Objects.requireNonNull(program));
         }
     }
 

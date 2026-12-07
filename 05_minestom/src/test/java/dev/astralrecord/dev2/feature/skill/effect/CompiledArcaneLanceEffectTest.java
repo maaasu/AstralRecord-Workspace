@@ -42,6 +42,7 @@ import org.graalvm.polyglot.Engine;
 import org.junit.Test;
 
 public class CompiledArcaneLanceEffectTest {
+    private static final Particle[] LANCE_STRANDS = {Particle.ENCHANT, Particle.ELECTRIC_SPARK, Particle.END_ROD};
     private static final String DECLARATION = """
         {version:1,operation:'neutralMagicLineBeforeVisuals',
          parameters:{range:{key:'range',fallback:20},ratio:{key:'damageRatio',fallback:3.2},
@@ -55,7 +56,10 @@ public class CompiledArcaneLanceEffectTest {
 
     @Test(timeout = 35_000) public void matchesClippedImmediateHitsAndEveryLegacyVisualFrame() throws Exception {
         var path = System.getProperty("astralrecord.arcaneLanceGuest");
-        var program = compile(bundle(path == null ? guest(DECLARATION) : Files.readString(Path.of(path))));
+        var bundled = ScriptBundle.readBundled();
+        var artifact = bundled.entries().stream().filter(x -> x.id().equals(WizardArcaneLancePilot.KEY.id())).findFirst().orElseThrow();
+        var program = compile(path == null ? new ScriptBundle(bundled.fingerprint(), List.of(artifact))
+                : bundle(Files.readString(Path.of(path))));
         for (var scenario : List.of("open", "wall", "short", "ownerChanged", "instanceChanged", "weaponChanged")) {
             var legacy = run(null, scenario);
             var viewed = run(program, scenario);
@@ -145,7 +149,7 @@ public class CompiledArcaneLanceEffectTest {
                     new SkillTargeting(target -> target != friendly), Set.of(), resources, 1,
                     new MagicMigrationEffects(), "", held::get);
             wire.clear();
-            assertTrue(program == null ? MagicSkillEffects.arcaneLance(cast)
+            assertTrue(program == null ? legacyArcaneLance(cast)
                     : CompiledArcaneLanceEffect.execute(cast, program).accepted());
             params.addProperty("range", 999); // 遅延演出は発動時の射線を変えない。
             var frames = new ArrayList<List<Object>>();
@@ -211,4 +215,46 @@ public class CompiledArcaneLanceEffectTest {
         return new ScriptBundle("fixture", List.of(new ScriptBundle.Entry(ScriptBundle.Kind.SKILL, "wizard_arcane_lance",
                 "a".repeat(64), source)));
     }
+    /** 比較専用の旧実装。通常発動経路からは呼ばない。 */
+    private static boolean legacyArcaneLance(SkillEffects.Cast cast) {
+        double range = cast.positive("range", 20);
+        double ratio = cast.positive("damageRatio", 3.2);
+        double padding = cast.positive("hitRadius", 0.3);
+        int limit = cast.positiveInt("maxTargets", 3);
+        var wall = SkillTargeting.blockHit(cast.instance(), cast.eye(), cast.forward().mul(range));
+        double distance = wall == null ? range : wall.clearDistance();
+        var end = cast.eye().add(cast.forward().mul(distance));
+        cast.targeting().line(cast.instance(), cast.eye(), cast.forward(), distance, padding, wall != null)
+                .limit(limit).forEach(hit -> cast.hit(hit.entity(), SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, ratio));
+        MagicSkillEffects.normalRing(cast, cast.eye().add(cast.forward().mul(Math.min(distance, 0.5))), 0.48, Particle.ENCHANT);
+        cast.repeat(9, 2, frame -> {
+            if (frame < 6) {
+                lanceTrail(cast, distance * (frame + 1) / 6);
+            } else {
+                MagicSkillEffects.normalRing(cast, end.sub(cast.forward().mul(Math.min(distance, 0.12))),
+                        0.24 + (frame - 6) * 0.18, Particle.END_ROD);
+            }
+        });
+        return true;
+    }
+
+    private static void lanceTrail(SkillEffects.Cast cast, double front) {
+        double start = Math.max(1, front - 5);
+        if (front < start) return;
+        Vec up = cast.right().cross(cast.forward()).normalize();
+        for (int strand = 0; strand < LANCE_STRANDS.length; strand++) {
+            int points = 8;
+            for (int index = 0; index <= points; index++) {
+                double distance = start + (front - start) * index / points;
+                double taper = Math.min(1, (front - distance) / 0.85);
+                double radius = 0.46 * Math.sin(Math.PI * distance / 3) * taper;
+                double angle = Math.PI * 2 * (distance + strand) / 3;
+                Vec point = cast.eye().add(cast.forward().mul(distance))
+                        .add(cast.right().mul(radius * Math.cos(angle))).add(up.mul(radius * Math.sin(angle)));
+                SkillVisuals.point(cast.instance(), point, LANCE_STRANDS[strand]);
+            }
+        }
+    }
+
+
 }

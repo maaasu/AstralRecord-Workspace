@@ -314,7 +314,7 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "eaf7fef16f20ff4b64bcdc23eb678785f798ac00be1e990e3e21e583ccaee885";
+        String seed = "cf335643f956f26db3680dddfb18ab50b44174b1b0d238b59e5c9535c9e01fe9";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
@@ -330,6 +330,9 @@ public final class Dev2StartupTest {
                 "89d335b53e96e0af77a1091e1ce707b953819d966f596c3e840867985aef68bb",
                 "46a819544668d60752926cbfdeb286236b8d9ff0edd452ca8a8c3b50916ad25b",
                 "5fc8faf0ef21ca7c7d89ea10ed3d1d3d7f6077404f770ed5d38c7edfb5eec831",
+                "85f67b33ef986f60dd3d9ddd0f6c40c181d424cd47872fcd25d99f9bfc4318da",
+                "e19bbb3bddb554fd1dc11429c90b7e119400911473cf24c12ed392d29e6daa28",
+                "65427a0690cb6fa71488b7e57d399ba5bae402026950fce7afc49dc7db28ddf9",
                 "8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc")) {
             try (var asset = Dev2StartupTest.class.getResourceAsStream(resources + "bundles/" + hash + ".js")) {
                 byte[] bytes = java.util.Objects.requireNonNull(asset).readAllBytes();
@@ -525,7 +528,10 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":10,"items":[
+                        {"generation":"fixture","total":13,"items":[
+                         {"master":{"schemaVersion":1,"id":"mage_frost_ball","implementationId":"mage_frost_ball","requiredLevel":1}},
+                         {"master":{"schemaVersion":1,"id":"paladin_holy_smash","implementationId":"paladin_holy_smash","requiredLevel":1}},
+                         {"master":{"schemaVersion":1,"id":"wizard_arcane_lance","implementationId":"wizard_arcane_lance","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"hunter_spell_step","implementationId":"hunter_spell_step","passive":{"bindRequired":true},"params":{"windowTicks":20}}},
                          {"master":{"schemaVersion":1,"id":"mage_fireball","implementationId":"mage_fireball","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"wizard_mana_siphon","implementationId":"wizard_mana_siphon","requiredLevel":1}},

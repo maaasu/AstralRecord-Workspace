@@ -208,7 +208,7 @@ public final class CompiledHolySmashParityTest {
             var stats = mode == Mode.ZERO_DAMAGE ? withZeroDamage() : STATS;
             var invocation = cast(player, world, params, stats, active, targeting, resources, magic);
             particles.clear();
-            var result = program == null ? DefensiveMigrationEffects.execute(ID, invocation)
+            var result = program == null ? legacyHolySmash(invocation)
                     : CompiledHolySmashEffect.execute(invocation, program);
             long slash = particles.stream().filter(x -> x == Particle.END_ROD).count();
             long smoke = particles.stream().filter(x -> x == Particle.SMOKE).count();
@@ -275,7 +275,7 @@ public final class CompiledHolySmashParityTest {
         return mob;
     }
 
-    private static HolySmashProgram artifact() throws Exception {
+    static HolySmashProgram artifact() throws Exception {
         String path = System.getProperty("astralrecord.holySmashArtifact");
         var source = path == null ? bundle(PLAN) : ScriptBundle.read(Path.of(path));
         String expected = path == null ? fingerprint() : System.getProperty("astralrecord.holySmashFingerprint");
@@ -302,4 +302,33 @@ public final class CompiledHolySmashParityTest {
         return new ScriptBundle(fingerprint(), List.of(new ScriptBundle.Entry(ScriptBundle.Kind.SKILL, ID,
                 HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(guest.getBytes(StandardCharsets.UTF_8))), guest)));
     }
+    /** 比較専用の旧実装。通常発動経路からは呼ばない。 */
+    private static SkillEffects.Execution legacyHolySmash(SkillEffects.Cast cast) {
+        double range = cast.positive("range", 6);
+        double angle = cast.positive("targetAngle", 60);
+        double ratio = cast.positive("damageRatio", 0.025);
+        boolean field = PaladinFields.withinOwnField(cast.player());
+        boolean rewarded = false;
+        SkillVisuals.arc(cast.instance(), cast.eye().add(0, -0.25, 0), cast.forward(), cast.right(),
+                range * 0.9, -angle * 0.42, angle * 0.42, 22, Particle.END_ROD);
+        for (var target : cast.targeting().cone(cast.instance(), cast.feet(), cast.eye(), cast.forward(), range,
+                angle, cast.positiveInt("maxTargets", 5))) {
+            var hit = cast.strike(target, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, ratio);
+            if (hit.damaged()) DefensiveMigrationEffects.chaseHolyHit(cast, target);
+            if (!field || hit.evaded()) continue;
+            SkillDamage.shieldImpactDefenseDown(target, cast.positive("defenseReductionRatio", 30),
+                    cast.positiveInt("defenseDebuffDurationTicks", 20));
+            SkillVisuals.ring(cast.instance(), SkillTargeting.center(target), 0.7, 16, Particle.SMOKE);
+            if (!rewarded) {
+                cast.recoverEnergy(cast.player(), cast.positive("energyRecoveryAmount", 35));
+                rewarded = true;
+            }
+        }
+        if (!rewarded) return SkillEffects.Execution.ACCEPTED;
+        long reduced = cast.positiveInt("reducedCooldownTicks", 60);
+        double reduction = Math.clamp(SkillDamage.value(cast.stats(), "COOLDOWN_REDUCTION", 0), 0, 50);
+        return new SkillEffects.Execution(true, (long) Math.ceil(reduced * (1 - reduction / 100)));
+    }
+
+
 }
