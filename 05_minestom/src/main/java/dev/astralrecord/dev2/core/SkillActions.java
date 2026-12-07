@@ -97,7 +97,7 @@ final class SkillActions {
     private static final class Runtime {
         final Session connection;
         final UUID account;
-        final SkillCasting casting = new SkillCasting();
+        final SkillCasting casting;
         final AtomicBoolean busy = new AtomicBoolean();
         final AtomicLong activity = new AtomicLong();
         final AtomicLong weaponActivity = new AtomicLong();
@@ -111,9 +111,10 @@ final class SkillActions {
         private SkillLoadout definitionLoadout;
         private final Map<String, PreparedSkill> prepared = new HashMap<>();
 
-        Runtime(Session connection, UUID account) {
+        Runtime(Session connection, UUID account, SkillCasting casting) {
             this.connection = connection;
             this.account = account;
+            this.casting = casting;
         }
 
         synchronized Build build(CharacterState character, int slot, MasterData.Snapshot masters) {
@@ -443,7 +444,7 @@ final class SkillActions {
         Runtime state = players.get(player);
         if (state == null || state.connection != connection || !character.accountId().equals(state.account)) {
             forget(player);
-            state = new Runtime(connection, character.accountId());
+            state = new Runtime(connection, character.accountId(), new SkillCasting(effects::hpRecoveryMultiplier));
             players.put(player, state);
         }
         reload(player, state);

@@ -59,6 +59,28 @@ public class SkillCastingTest {
         assertEquals(0d, withoutShield.currentShield(), 0d);
     }
 
+    @Test public void naturalHealthRegenUsesThePaperPeriodMultipliersAndHealingBlock() {
+        var player = player();
+        player.setHealth(10f);
+        var cast = new SkillCasting();
+        var stats = Map.of("MAX_MANA", 10d, "MAX_ENERGY", 100d, "HP_REGEN", 5d,
+                "SUPPORT_POWER", 10d, "HEALING_INCREASE", 20d);
+        for (int i = 0; i < 19; i++) cast.tick(player, stats, null);
+        assertEquals(10d, player.getHealth(), 1e-5);
+        cast.tick(player, stats, null);
+        assertEquals(11.32d, player.getHealth(), 1e-5);
+
+        player.setTag(dev.astralrecord.dev2.feature.skill.effect.SkillEffects.HEALING_BLOCKED, true);
+        for (int i = 0; i < 20; i++) cast.tick(player, stats, null);
+        assertEquals(11.32d, player.getHealth(), 1e-5);
+
+        player.removeTag(dev.astralrecord.dev2.feature.skill.effect.SkillEffects.HEALING_BLOCKED);
+        double maxHp = player.getAttributeValue(Attribute.MAX_HEALTH);
+        player.setHealth((float) (maxHp - 0.1d));
+        for (int i = 0; i < 20; i++) cast.tick(player, stats, null);
+        assertEquals(maxHp, player.getHealth(), 1e-5);
+    }
+
     @Test public void delayedCastSpendsOnceAndUsesExecutorCooldown() {
         Player player = player();
         var cast = new SkillCasting();

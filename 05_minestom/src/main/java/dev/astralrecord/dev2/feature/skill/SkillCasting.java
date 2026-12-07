@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.ToDoubleFunction;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
@@ -28,6 +29,14 @@ import net.minestom.server.entity.attribute.AttributeOperation;
 public final class SkillCasting {
     public enum Result { ACCEPTED, BUSY, COOLDOWN, NO_MANA, NO_ENERGY, NO_GUARD, CANCELLED, FAILED }
     public record Vitals(double mana, double maxMana, double energy, double maxEnergy) {}
+
+    private final ToDoubleFunction<Player> hpRecoveryMultiplier;
+
+    public SkillCasting() { this(player -> 1d); }
+
+    public SkillCasting(ToDoubleFunction<Player> hpRecoveryMultiplier) {
+        this.hpRecoveryMultiplier = hpRecoveryMultiplier;
+    }
 
     private static final Key CAST_SLOW = Key.key("astralrecord", "skill_cast_slow");
     private static final Key MEDITATION_SPEED = Key.key("astralrecord", "meditation_speed");
@@ -166,6 +175,7 @@ public final class SkillCasting {
         double regenMultiplier = meditationMultiplier(player, meditation);
         if (tick % 20 == 0) {
             if (!SkillConditions.healingBlocked(player)) {
+                restoreNaturalHealth(player, stats);
                 restore(MANA, stats.getOrDefault("MP_REGEN", 0d) / 5d * regenMultiplier, mana);
                 restore(ENERGY, stats.getOrDefault("ENERGY_REGEN", 0d) / 5d * regenMultiplier, energy);
             }
@@ -184,6 +194,18 @@ public final class SkillCasting {
         } else if ((attempt.ends() - tick) % 2 == attempt.duration() % 2) {
             showProgress(player, attempt);
         }
+    }
+
+    private void restoreNaturalHealth(Player player, Map<String, Double> stats) {
+        double recovery = stats.getOrDefault("HP_REGEN", 0d) / 5d;
+        double before = player.getHealth();
+        if (!(recovery > 0d) || before <= 0d || player.isDead()) return;
+        double maximum = player.getAttributeValue(Attribute.MAX_HEALTH);
+        if (before >= maximum) return;
+        double amount = recovery * (1d + Math.max(0d, stats.getOrDefault("SUPPORT_POWER", 0d)) / 100d)
+                * (1d + Math.max(0d, stats.getOrDefault("HEALING_INCREASE", 0d)) / 100d)
+                * hpRecoveryMultiplier.applyAsDouble(player);
+        if (amount > 0d && Double.isFinite(amount)) player.setHealth((float) Math.min(maximum, before + amount));
     }
 
     public synchronized void recoverEnergy(double ratio) { restore(ENERGY, maxEnergy * ratio, maxEnergy); }
