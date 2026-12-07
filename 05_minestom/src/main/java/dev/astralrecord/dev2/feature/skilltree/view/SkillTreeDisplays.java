@@ -333,6 +333,30 @@ public final class SkillTreeDisplays {
                 });
     }
 
+    public enum DiagnosticState { OUTSIDE, WAITING, READY }
+    public record Diagnostic(DiagnosticState state, int nodes, int labels, int candidateEdges,
+                             int javaDisplays, int beacons, boolean bedrock) {}
+
+    /** ビューアの現在の表示状態を読むだけ。読み込みや再描画は開始しない。 */
+    public synchronized Diagnostic diagnose(Player player) {
+        boolean bedrock = BedrockInventoryBridge.isBedrock(player);
+        var instance = player.getInstance();
+        if (instance == null || !TREE.equals(worlds.worldId(instance))) {
+            return new Diagnostic(DiagnosticState.OUTSIDE, 0, 0, 0, 0, 0, bedrock);
+        }
+        var entry = entries.get(player);
+        var source = sources.apply(player);
+        if (entry == null || source == null || !entry.key.equals(source.key())
+                || !entry.scope.instanceId().equals(instance.getUuid()) || entry.load.current().isEmpty()) {
+            return new Diagnostic(DiagnosticState.WAITING, 0, 0, 0, 0, 0, bedrock);
+        }
+        int labels = (int) entry.packets.values().stream().filter(visual -> visual.label() != null).count();
+        int edges = (int) entry.edges.keySet().stream().filter(edge ->
+                entry.packets.containsKey(edge.first()) && entry.packets.containsKey(edge.second())).count();
+        return new Diagnostic(DiagnosticState.READY, entry.packets.size(), labels, edges,
+                entry.javaEdges.size(), entry.beacons.size(), bedrock);
+    }
+
     /** 表示済みのビームのみ、遮蔽物と同一インスタンスを確認したうえで移動先にする。 */
     public synchronized Optional<Pos> targetBeacon(Player player, Source source) {
         var entry = entries.get(player);

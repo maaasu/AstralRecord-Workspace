@@ -365,6 +365,9 @@ public final class Dev2Server {
             tree.register();
             SkillTreePreviewControls.register(api, sessions, inventories, tree, sourceOf, profiles, guide,
                     this::readySkills, relockDialog::get);
+            SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), tree::diagnose);
+        } else {
+            SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), null);
         }
         skills.register();
         GameEvents.channelBoosts(channel, inventories.menus);
