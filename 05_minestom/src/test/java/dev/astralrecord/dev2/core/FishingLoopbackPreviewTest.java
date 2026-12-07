@@ -37,6 +37,25 @@ public final class FishingLoopbackPreviewTest {
         }
     }
 
+    @Test public void slowSaveNotifiesOnceOnlyWhileTheSameConnectionIsCurrent() {
+        var result = new java.util.concurrent.CompletableFuture<Object>();
+        var current = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var notices = new java.util.concurrent.atomic.AtomicInteger();
+        var action = FishingLoopbackPreview.pendingNotice(result, current::get, notices::incrementAndGet);
+        action.run();
+        assertEquals(0, notices.get());
+        current.set(true);
+        action.run();
+        action.run();
+        assertEquals(1, notices.get());
+
+        var done = new java.util.concurrent.CompletableFuture<Object>();
+        var staleAction = FishingLoopbackPreview.pendingNotice(done, current::get, notices::incrementAndGet);
+        done.completeExceptionally(new java.io.IOException("fixture"));
+        staleAction.run();
+        assertEquals(1, notices.get());
+    }
+
     @Test public void defaultOffAndWildcardBindCannotActivateThePreview() throws Exception {
         var api = new StorageTransportFixture().connect(temporary.getRoot().toPath());
         assertFalse(FishingLoopbackPreview.allowed(false, api, "127.0.0.1"));

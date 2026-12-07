@@ -21,6 +21,7 @@ import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -28,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.random.RandomGenerator;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minestom.server.MinecraftServer;
@@ -88,18 +90,23 @@ final class FishingLoopbackPreview {
             }, () -> java.util.concurrent.ThreadLocalRandom.current().nextDouble());
 
             var binding = new FishingInventoryBinding(inventories.external, lane, outbox,
-                    (player, session, proof, result) -> result.whenComplete((receipt, failure) ->
-                            sessions.onTick(player, session, () -> {
-                                var selected = session.character;
-                                if (selected == null || !selected.accountId().equals(proof.identity().character())
-                                        || !session.connectionIdentity().equals(proof.identity().connection())) return;
-                                if (failure != null || receipt == null || !receipt.has("fishingReceipt")) {
-                                    feedback.rejected(player);
-                                    return;
-                                }
-                                var decoded = JSON.fromJson(receipt.get("fishingReceipt"), FishingReceipt.class);
-                                if (decoded != null && proof.operation().equals(decoded.operation())) feedback.saved(player, decoded);
-                            })));
+                    (player, session, proof, result) -> {
+                        BooleanSupplier current = () -> sameCatchConnection(session, proof);
+                        if (!result.isDone()) {
+                            var pending = pendingNotice(result, current, () -> feedback.pending(player));
+                            MinecraftServer.getSchedulerManager().buildTask(() -> sessions.onTick(player, session, pending))
+                                    .delay(TaskSchedule.seconds(3)).schedule();
+                        }
+                        result.whenComplete((receipt, failure) -> sessions.onTick(player, session, () -> {
+                            if (!current.getAsBoolean()) return;
+                            if (failure != null || receipt == null || !receipt.has("fishingReceipt")) {
+                                feedback.rejected(player);
+                                return;
+                            }
+                            var decoded = JSON.fromJson(receipt.get("fishingReceipt"), FishingReceipt.class);
+                            if (decoded != null && proof.operation().equals(decoded.operation())) feedback.saved(player, decoded);
+                        }));
+                    });
             var awards = new FishingRewardQueue(sessions, outbox, worker, binding);
             var runtime = new FishingRuntime(events, contexts, new NativeFishingCombat(companionOwner), awards,
                     (player, failure) -> LOG.log(System.Logger.Level.WARNING, "釣果を所持品キューに渡せませんでした"),
@@ -145,6 +152,20 @@ final class FishingLoopbackPreview {
             LOG.log(System.Logger.Level.WARNING, "釣りの検証条件を満たさないため無効のまま起動します");
             return null;
         }
+    }
+
+    private static boolean sameCatchConnection(PlayerSessions.Session session, FishingCatchOutbox.CatchProof proof) {
+        var selected = session.character;
+        return selected != null && selected.accountId().equals(proof.identity().character())
+                && session.connectionIdentity().equals(proof.identity().connection());
+    }
+
+    /** 釣果の再照会・再送ではなく、未確定であることを本人へ一度だけ知らせる。 */
+    static Runnable pendingNotice(CompletableFuture<?> result, BooleanSupplier current, Runnable show) {
+        var sent = new AtomicBoolean();
+        return () -> {
+            if (!result.isDone() && current.getAsBoolean() && sent.compareAndSet(false, true)) show.run();
+        };
     }
 
     private static FishingGeneration readGeneration(MasterData.Snapshot snapshot, AstralApi api) throws IOException {
