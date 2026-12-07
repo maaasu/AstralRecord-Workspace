@@ -59,7 +59,7 @@
             </div>
         </section>
 
-        <section class="ar-home-connect" aria-label="サーバー状況と接続先" data-server-status
+        <section class="ar-home-connect" aria-label="接続先とJava版の入口の応答" data-server-status
                  data-status-url="@Url.Page("/Index", "ServerStatus")" data-state="@Model.ServerStatus.State">
             <div class="container">
                 <div class="ar-panel-block ar-home-connect__inner">
@@ -75,11 +75,9 @@
                     <div class="ar-home-connect__status">
                         <div class="ar-home-connect__presence">
                             <span class="ar-home-connect__beacon" aria-hidden="true"></span>
-                            <strong data-server-state>@Model.ServerStatus.Label</strong>
+                            <strong data-server-state>@Model.ServerStatus.EntranceLabel</strong>
                         </div>
-                        <span class="ar-home-connect__population">
-                            <span class="visually-hidden">参加人数：</span><span data-server-players>@(Model.ServerStatus.Players?.ToString("N0") ?? "—")</span> / <span data-server-maximum>@(Model.ServerStatus.MaximumPlayers?.ToString("N0") ?? "—")</span> 人
-                        </span>
+                        <span class="ar-home-connect__note">ゲームへの参加可否は未確認です。</span>
                     </div>
                     <div class="ar-home-connect__info">
                         <a class="ar-home-link ar-home-connect__link" href="#join">Java版・統合版の接続情報</a>
@@ -266,7 +264,7 @@
             <div class="ar-home-heading" data-home-reveal>
                 <p class="ar-kicker">HOW TO JOIN</p>
                 <h2 id="join-title">サーバーへの参加方法</h2>
-                <p>Java版・統合版のどちらからでも同じゲームサーバーに参加できます。お使いの版の接続情報を確認してください。Webログインは不要です。</p>
+                <p>お使いの版（Java版・統合版）の接続情報を確認してください。Webログインは不要です。</p>
             </div>
 
             <div class="ar-home-join__layout">
@@ -291,7 +289,6 @@
 
                         <dl class="ar-home-connection__meta ar-home-edition__java">
                             <div><dt>Java版ポート</dt><dd>@site.JavaServerPort</dd></div>
-                            <div><dt>推奨バージョン</dt><dd>1.21.11</dd></div>
                         </dl>
                         <dl class="ar-home-connection__meta ar-home-edition__bedrock">
                             <div><dt>統合版ポート</dt><dd>@site.BedrockServerPort</dd></div>
@@ -300,7 +297,7 @@
 
                     <div class="ar-home-steps ar-home-edition__java">
                         <h3>Java版で接続する</h3>
-                        <p>Java版は 1.21.11 以上に対応しています。</p>
+                        <p>接続できない場合は、<a class="ar-home-link" href="#discord">公式Discord</a>で対応状況をご確認ください。</p>
                         <ol role="list">
                             <li>「マルチプレイ」を開き、「サーバーを追加」を選びます。</li>
                             @if (site.JavaServerPort != 25565)

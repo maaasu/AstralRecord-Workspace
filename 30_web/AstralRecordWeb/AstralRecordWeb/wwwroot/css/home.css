@@ -179,7 +179,7 @@ video.ar-home-media[data-video-ready="true"] { opacity: 1; }
 .ar-home-connect[data-state="offline"] .ar-home-connect__beacon { background: var(--ar-redstone); }
 [data-motion-state="running"] .ar-home-connect[data-state="online"] .ar-home-connect__beacon { animation: ar-beacon 2.5s ease-in-out infinite; }
 @keyframes ar-beacon { 50% { box-shadow: 0 0 12px 2px #62c48c55; } }
-.ar-home-connect__population { color: var(--ar-text); font: 400 18px/1.35 var(--ar-pixel); }
+.ar-home-connect__note { color: var(--ar-text-muted); font-size: 14px; }
 .ar-home-connect__info { justify-self: end; }
 .ar-home-connect__link { font-size: 14px; }
 .ar-home-connect__checked { display: block; color: var(--ar-text-muted); font-size: 12px; }

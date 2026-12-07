@@ -14,7 +14,21 @@ namespace AstralRecordWeb.Pages
     {
         public PublicSiteOptions PublicSite { get; } = publicSiteOptions.Value;
 
-        public MinecraftServerStatus ServerStatus { get; private set; } = new("unknown", null, null, DateTimeOffset.MinValue);
+        public EntranceStatus ServerStatus { get; private set; } = new("unknown", DateTimeOffset.MinValue);
+
+        // The public Java list ping describes the entry point, not game admission or player counts.
+        public sealed record EntranceStatus(string State, DateTimeOffset CheckedAt)
+        {
+            public string EntranceLabel => State switch
+            {
+                "online" => "入口が応答しています",
+                "offline" => "入口から応答がありません",
+                _ => "入口の応答を確認できません",
+            };
+
+            internal static EntranceStatus From(MinecraftServerStatus ping)
+                => new(ping.State is "online" or "offline" ? ping.State : "unknown", ping.CheckedAt);
+        }
 
         public ReleaseNoteDocument? LatestRelease { get; private set; }
 
@@ -24,14 +38,14 @@ namespace AstralRecordWeb.Pages
             var releasesTask = releaseNoteCatalog.GetPublishedAsync(ct);
             await Task.WhenAll(statusTask, releasesTask);
 
-            ServerStatus = await statusTask;
+            ServerStatus = EntranceStatus.From(await statusTask);
             LatestRelease = (await releasesTask).FirstOrDefault();
         }
 
         public async Task<JsonResult> OnGetServerStatusAsync(CancellationToken ct)
         {
             Response.Headers.CacheControl = "no-store";
-            return new JsonResult(await statusService.GetAsync(ct));
+            return new JsonResult(EntranceStatus.From(await statusService.GetAsync(ct)));
         }
     }
 }
