@@ -668,8 +668,12 @@ public final class DefensePilotHotUpdateTest {
                         {"master":{"schemaVersion":1,"id":"swordmaster_gale_reaper","implementationId":"swordmaster_gale_reaper"}}
                         """,
                         """
-                        {"master":{"schemaVersion":1,"id":"swordmaster_heartseeker","implementationId":"swordmaster_heartseeker"}},
-                        {"master":{"schemaVersion":1,"id":"swordmaster_crescent_duet","implementationId":"swordmaster_crescent_duet"}},
+                        {"master":{"schemaVersion":1,"id":"swordmaster_heartseeker","implementationId":"swordmaster_heartseeker"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"swordmaster_crescent_duet","implementationId":"swordmaster_crescent_duet"}}
+                        """,
+                        """
                         {"master":{"schemaVersion":1,"id":"swordmaster_mirage_retreat","implementationId":"swordmaster_mirage_retreat"}}
                         """,
                         """
