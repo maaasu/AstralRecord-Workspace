@@ -331,6 +331,11 @@ public final class AstralApi {
                 null, true));
     }
 
+    /** アカウントの確定済みVIP期間を照会する。日次付与や残高変更は行わない。 */
+    public JsonObject loadAccountBenefits(UUID accountId) throws IOException {
+        return responseObject(get(api, "account/" + java.util.Objects.requireNonNull(accountId) + "/benefits", false));
+    }
+
     public JsonObject channelBoostSnapshot() throws IOException {
         return responseObject(get(api, "channel-boosts", false));
     }

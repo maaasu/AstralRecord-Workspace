@@ -464,7 +464,8 @@ public final class Dev2Server {
         GameEvents.connections(sessions, profiles, transfers, packs, adminAccess, userAccess);
         adminAccess.start();
         var afk = new FieldAfk(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
-        new TabProfiles(sessions, masters, api.channelName(), afk).register();
+        new TabProfiles(sessions, masters, api.channelName(), afk,
+                new TabAccountBenefits(api::loadAccountBenefits)).register();
         party.chatProfiles(player -> {
             var session = sessions.get(player);
             var character = session == null || session.joining || session.reloading || session.transferring

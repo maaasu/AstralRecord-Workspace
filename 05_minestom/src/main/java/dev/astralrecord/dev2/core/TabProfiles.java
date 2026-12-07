@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -25,20 +26,29 @@ final class TabProfiles {
     private final MasterData masters;
     private final String channelName;
     private final FieldAfk afk;
+    private final TabAccountBenefits benefits;
     private final Map<Player, Sent> sent = new HashMap<>();
     private long cycle;
 
     TabProfiles(PlayerSessions sessions, MasterData masters, String channelName, FieldAfk afk) {
+        this(sessions, masters, channelName, afk, null);
+    }
+
+    TabProfiles(PlayerSessions sessions, MasterData masters, String channelName, FieldAfk afk, TabAccountBenefits benefits) {
         this.sessions = sessions;
         this.masters = masters;
         this.channelName = channelName;
         this.afk = afk;
+        this.benefits = benefits;
     }
 
     void register() {
         var scheduler = MinecraftServer.getSchedulerManager();
         var task = scheduler.scheduleTask(this::publish, TaskSchedule.tick(20), TaskSchedule.tick(20));
-        scheduler.buildShutdownTask(task::cancel);
+        scheduler.buildShutdownTask(() -> {
+            task.cancel();
+            if (benefits != null) benefits.close();
+        });
     }
 
     private void publish() {
@@ -47,34 +57,56 @@ final class TabProfiles {
         sent.keySet().retainAll(players);
         var master = masters.snapshot();
         var jobs = new HashMap<String, JsonObject>();
+        var benefitConnections = benefits == null ? null : new HashSet<UUID>();
+        var now = benefits == null ? null : Instant.now();
         for (var player : players) {
             var connection = player.getPlayerConnection();
             if (!player.isOnline() || connection.getServerState() != ConnectionState.PLAY
                     || connection.getClientState() != ConnectionState.PLAY) continue;
             var session = sessions.get(player);
             if (session == null || session.joining || session.reloading || session.transferring) continue;
+            long generation = session.characterGeneration;
             var character = session.character;
             var previous = sent.get(player);
             if (character != null && !player.getUuid().equals(character.playerId())) continue;
             if (character == null && previous == null) continue;
+            var tier = TabAccountBenefits.Tier.NONE;
+            if (benefits != null && character != null) {
+                var owner = new TabAccountBenefits.Owner(session.connectionIdentity(), character.accountId(), generation);
+                benefits.refresh(owner, now);
+                benefitConnections.add(owner.connection());
+                tier = benefits.currentTier(owner, now);
+            }
             var info = character == null ? PublicProfile.unselected(player.getUsername())
                     : PublicProfile.from(character, jobs.computeIfAbsent(character.classId(), master::characterClass),
-                            afk.isAfk(player));
+                            afk.isAfk(player), tier);
+            if (!sessions.isCurrent(player, session) || !player.isOnline() || session.joining || session.reloading
+                    || session.transferring || session.characterGeneration != generation || session.character != character) continue;
             if (previous == null || !previous.profile().equals(info) || cycle - previous.cycle() >= REFRESH_INTERVAL) {
                 player.sendPluginMessage(CHANNEL, encode(player.getUuid(), player.getUsername(), channelName, info));
                 sent.put(player, new Sent(info, cycle));
             }
         }
+        if (benefits != null) benefits.retainConnections(benefitConnections);
     }
 
     private record Sent(PublicProfile profile, long cycle) {}
 
     record PublicProfile(String name, int classLevel, String job, boolean afk, boolean classLevelMax,
-                         boolean accountNameOnly, Integer playerLevel) {
+                         boolean accountNameOnly, Integer playerLevel, TabAccountBenefits.Tier vipTier) {
+        PublicProfile(String name, int classLevel, String job, boolean afk, boolean classLevelMax,
+                      boolean accountNameOnly, Integer playerLevel) {
+            this(name, classLevel, job, afk, classLevelMax, accountNameOnly, playerLevel, TabAccountBenefits.Tier.NONE);
+        }
+
         static PublicProfile from(CharacterState character, JsonObject master, boolean afk) {
+            return from(character, master, afk, TabAccountBenefits.Tier.NONE);
+        }
+
+        static PublicProfile from(CharacterState character, JsonObject master, boolean afk, TabAccountBenefits.Tier tier) {
             String name = character.name() + "#" + character.slotIndex();
             if (character.mode() == ADMIN_MODE)
-                return new PublicProfile(name, 0, "", false, false, true, character.level());
+                return new PublicProfile(name, 0, "", false, false, true, character.level(), tier);
             var shortName = master == null ? null : master.get("shortName");
             String job = shortName == null || shortName.isJsonNull() || shortName.getAsString().isBlank()
                     ? character.className() : shortName.getAsString();
@@ -82,7 +114,7 @@ final class TabProfiles {
             boolean max = maxLevel != null && !maxLevel.isJsonNull()
                     && character.classLevel() >= maxLevel.getAsInt();
             return new PublicProfile(name, character.classLevel(), job.replaceAll("(?i)&([0-9a-fk-or])", "§$1"),
-                    afk, max, false, character.level());
+                    afk, max, false, character.level(), tier);
         }
 
         static PublicProfile unselected(String mcid) {
@@ -105,7 +137,7 @@ final class TabProfiles {
             output.writeInt(0);
             output.writeBoolean(profile.classLevelMax());
             output.writeBoolean(profile.accountNameOnly());
-            output.writeUTF("NONE");
+            output.writeUTF(profile.vipTier().name());
             if (profile.playerLevel() != null) output.writeInt(profile.playerLevel());
         } catch (IOException impossible) {
             throw new IllegalStateException(impossible);
