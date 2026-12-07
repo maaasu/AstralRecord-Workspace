@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
+import dev.astralrecord.dev2.infrastructure.api.WebLoginTransportFixture;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.ArrayList;
@@ -54,6 +55,86 @@ public final class CommunicationCommandsTest {
                 assertTrue(other.stream().noneMatch(line -> line.contains(body)));
             }
         } finally {
+            process.stop();
+        }
+    }
+
+    @Test public void repeatedWebLoginOnlyIssuesOneChallengeUntilTheFirstIsShown() throws Exception {
+        var process = MinecraftServer.updateProcess();
+        var fixture = new WebLoginTransportFixture();
+        try {
+            var sessions = new PlayerSessions();
+            var instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+            instance.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
+            instance.enableAutoChunkLoad(false);
+            var ownLines = new ArrayList<String>();
+            var otherLines = new ArrayList<String>();
+            var requester = join(sessions, instance, "Fixture", ownLines);
+            join(sessions, instance, "Observer", otherLines);
+            var manager = MinecraftServer.getCommandManager();
+            CommunicationCommands.register(sessions, fixture.connect(folder.newFolder().toPath(), requester.getUuid()));
+            var session = sessions.get(requester);
+
+            manager.execute(requester, "web login");
+            assertTrue(fixture.requested.await(5, TimeUnit.SECONDS));
+            manager.execute(requester, "web login");
+            manager.execute(requester, "web login");
+            fixture.release.countDown();
+            sessions.finish(session, () -> {}).get(5, TimeUnit.SECONDS);
+            // API response exists, but the output has not been delivered on the game tick yet.
+            manager.execute(requester, "web login");
+            sessions.finish(session, () -> {}).get(5, TimeUnit.SECONDS);
+            MinecraftServer.getSchedulerManager().processTick();
+
+            assertEquals(1, fixture.requests.get());
+            assertEquals(1, ownLines.stream().filter(line -> line.contains("FIXTURE-CODE-1")).count());
+            assertFalse(otherLines.stream().anyMatch(line -> line.contains("FIXTURE-CODE")));
+
+            manager.execute(requester, "web login");
+            sessions.finish(session, () -> {}).get(5, TimeUnit.SECONDS);
+            MinecraftServer.getSchedulerManager().processTick();
+            assertEquals(2, fixture.requests.get());
+            assertEquals(1, ownLines.stream().filter(line -> line.contains("FIXTURE-CODE-2")).count());
+        } finally {
+            fixture.release.countDown();
+            process.stop();
+        }
+    }
+
+    @Test public void lateWebLoginCodeIsNotDeliveredAfterTheSessionIsReplaced() throws Exception {
+        var process = MinecraftServer.updateProcess();
+        var fixture = new WebLoginTransportFixture();
+        try {
+            var sessions = new PlayerSessions();
+            var instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+            instance.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
+            instance.enableAutoChunkLoad(false);
+            var lines = new ArrayList<String>();
+            var requester = join(sessions, instance, "Fixture", lines);
+            var manager = MinecraftServer.getCommandManager();
+            CommunicationCommands.register(sessions, fixture.connect(folder.newFolder().toPath(), requester.getUuid()));
+            var first = sessions.get(requester);
+
+            manager.execute(requester, "web login");
+            assertTrue(fixture.requested.await(5, TimeUnit.SECONDS));
+            assertSame(first, sessions.remove(requester));
+            var replacement = sessions.begin(requester);
+            replacement.joining = false;
+            manager.execute(requester, "web login");
+            fixture.release.countDown();
+            sessions.finish(first, () -> {}).get(5, TimeUnit.SECONDS);
+            sessions.finish(replacement, () -> {}).get(5, TimeUnit.SECONDS);
+            MinecraftServer.getSchedulerManager().processTick();
+            assertEquals(1, fixture.requests.get());
+            assertTrue(lines.stream().noneMatch(line -> line.contains("FIXTURE-CODE-")));
+
+            manager.execute(requester, "web login");
+            sessions.finish(replacement, () -> {}).get(5, TimeUnit.SECONDS);
+            MinecraftServer.getSchedulerManager().processTick();
+            assertEquals(2, fixture.requests.get());
+            assertEquals(1, lines.stream().filter(line -> line.contains("FIXTURE-CODE-2")).count());
+        } finally {
+            fixture.release.countDown();
             process.stop();
         }
     }
