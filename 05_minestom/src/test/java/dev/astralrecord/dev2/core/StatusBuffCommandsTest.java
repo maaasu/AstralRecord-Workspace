@@ -79,7 +79,7 @@ public final class StatusBuffCommandsTest {
 
     @Test public void rejectsUnauthorizedAndInvalidInputsOrAChangedCharacter() throws Exception {
         assertFalse(MinecraftServer.getCommandManager().createDeclareCommandsPacket(target.player())
-                .nodes().stream().anyMatch(node -> "statusbuff".equals(node.name)));
+                .nodes().stream().anyMatch(node -> "statusbuff".equals(node.name())));
         execute(target, "statusbuff HP_REGEN 300 120");
         for (String invalid : List.of("statusbuff HP_REGEN NaN 120 BuffTarget", "statusbuff HP_REGEN Infinity 120 BuffTarget",
                 "statusbuff HP_REGEN 1001 120 BuffTarget", "statusbuff DEFENSE -1 120 BuffTarget",

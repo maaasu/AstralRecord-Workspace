@@ -8,16 +8,8 @@
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
-  <repositories>
-    <repository>
-      <id>minestom-pr-snapshots</id>
-      <url>https://central.sonatype.com/repository/maven-snapshots/</url>
-      <releases><enabled>false</enabled></releases>
-      <snapshots><enabled>true</enabled></snapshots>
-    </repository>
-  </repositories>
   <dependencies>
-    <dependency><groupId>net.minestom</groupId><artifactId>minestom</artifactId><version>26_3-20261204.014159-14</version></dependency>
+    <dependency><groupId>net.minestom</groupId><artifactId>minestom</artifactId><version>2026.12.07a-26.3</version></dependency>
     <dependency><groupId>at.yawk.lz4</groupId><artifactId>lz4-java</artifactId><version>1.15.0</version></dependency>
     <dependency><groupId>com.google.code.gson</groupId><artifactId>gson</artifactId><version>2.15.0</version></dependency>
     <dependency><groupId>org.yaml</groupId><artifactId>snakeyaml</artifactId><version>2.5</version></dependency>
