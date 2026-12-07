@@ -23,6 +23,8 @@ import dev.astralrecord.dev2.feature.scripting.FlameRushProgram;
 import dev.astralrecord.dev2.feature.scripting.ManaSiphonProgram;
 import dev.astralrecord.dev2.feature.scripting.PrismaticDartProgram;
 import dev.astralrecord.dev2.feature.scripting.RimeNovaProgram;
+import dev.astralrecord.dev2.feature.scripting.LightningBoltProgram;
+import dev.astralrecord.dev2.feature.scripting.FadeShotProgram;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -61,12 +63,11 @@ public final class SkillEffects {
 
     private static final String ASTRAL_EDGE = "adventurer_astral_edge";
     private static final String BLAST_ARROW = "adventurer_blast_arrow";
-    private static final String LIGHTNING_BOLT = "adventurer_lightning_bolt";
     private static final String QUICK_SHOT = "adventurer_quick_shot";
     private static final String SMASH = "adventurer_smash";
 
     private static final Set<String> IMPLEMENTATIONS = Set.of(
-            ASTRAL_EDGE, BLAST_ARROW, LIGHTNING_BOLT, QUICK_SHOT, SMASH);
+            ASTRAL_EDGE, BLAST_ARROW, QUICK_SHOT, SMASH);
     private static final Vec UP = new Vec(0, 1, 0);
     private static final double EPSILON = 1.0E-6;
     private final Function<Player, Map<String, Double>> supportTargetStats;
@@ -188,7 +189,6 @@ public final class SkillEffects {
         switch (implementationId) {
             case ASTRAL_EDGE -> astralEdge(cast);
             case BLAST_ARROW -> blastArrow(cast);
-            case LIGHTNING_BOLT -> lightningBolt(cast);
             case QUICK_SHOT -> quickShot(cast);
             case SMASH -> smash(cast);
             default -> {
@@ -284,6 +284,16 @@ public final class SkillEffects {
         public Execution executeRimeNova(RimeNovaProgram program) {
             if (!"wizard_rime_nova".equals(implementationId)) return Execution.FAILED;
             return CompiledRimeNovaEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeLightningBolt(LightningBoltProgram program) {
+            if (!LightningBoltProgram.ID.equals(implementationId)) return Execution.FAILED;
+            return CompiledLightningBoltEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeFadeShot(FadeShotProgram program) {
+            if (!FadeShotProgram.ID.equals(implementationId)) return Execution.FAILED;
+            return CompiledFadeShotEffect.execute(cast, Objects.requireNonNull(program));
         }
 
         public Execution executeManaVeil(ManaVeilProgram program) {
@@ -487,29 +497,6 @@ public final class SkillEffects {
         cast.sound(display, "entity.generic.explode", 0.55f, 1.65f);
     }
 
-    private static void lightningBolt(Cast cast) {
-        double range = cast.positive("range", 14);
-        double ratio = cast.positive("damageRatio", 1.74);
-        double radius = cast.positive("chainRadius", 5);
-        double chainRatio = cast.positive("chainDamageRatio", 0.48);
-        int limit = cast.positiveInt("maxChainTargets", 2);
-        double speed = cast.positive("projectileSpeed", 2.8);
-        double padding = cast.positive("projectileHitRadius", 0.45);
-        projectile(cast, range, speed, padding, Particle.ELECTRIC_SPARK, Particle.ELECTRIC_SPARK,
-                (primary, impact) -> {
-                    cast.hit(primary, SkillDamage.Attack.MAGIC, SkillDamage.Element.LIGHTNING, ratio);
-                    cast.sound(impact, "entity.lightning_bolt.impact", 0.75f, 1.15f);
-                    cast.targeting.radius(cast.instance, impact, radius, Integer.MAX_VALUE).stream()
-                            .filter(target -> target != primary && Boolean.TRUE.equals(target.getTag(SHOCKED)))
-                            .limit(limit)
-                            .forEach(target -> {
-                                Vec center = SkillTargeting.center(target);
-                                SkillVisuals.line(cast.instance, impact, center, 0.22, Particle.ELECTRIC_SPARK);
-                                cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.LIGHTNING, chainRatio);
-                                cast.sound(center, "entity.lightning_bolt.impact", 0.55f, 1.55f);
-                            });
-                }, null);
-    }
 
     private static void quickShot(Cast cast) {
         // Paperのクイックショットは、直接射撃の射程と威力をレベル補正から独立させる。

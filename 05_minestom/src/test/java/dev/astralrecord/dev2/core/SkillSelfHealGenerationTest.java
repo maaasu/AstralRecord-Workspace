@@ -96,7 +96,7 @@ public final class SkillSelfHealGenerationTest {
             verifyPairing(id, false);
         }
         // These skills require their own typed plan; a heal stand-in must not be accepted.
-        for (String id : List.of("hunter_crash_arrow", "wizard_rime_nova", "sharpshooter_piercing_line")) {
+        for (String id : List.of("hunter_crash_arrow", "wizard_rime_nova", "sharpshooter_piercing_line", "adventurer_lightning_bolt", "hunter_fade_shot")) {
             assertFalse(new SkillEffects().supports(id));
             verifyPairing(id, false, true);
         }

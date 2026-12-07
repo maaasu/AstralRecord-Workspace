@@ -151,7 +151,7 @@ public class CompiledFadeShotParityTest {
                     ignored -> {}, ignored -> {}, active::get, ignored -> Map.of(), new SkillTargeting(victim -> victim == target),
                     Set.of(), resources, 1, new MagicMigrationEffects(), "BOW", () -> true);
             packets.clear();
-            var result = program == null ? ClassSkillEffects.execute(FadeShotProgram.ID, cast)
+            var result = program == null ? SkillEffects.Execution.of(fadeShot(cast))
                     : CompiledFadeShotEffect.execute(cast, program);
             assertTrue(result.accepted());
             var velocity = source.getVelocity();
@@ -200,4 +200,28 @@ public class CompiledFadeShotParityTest {
             return new HunterFadeShotPilot(engine, limits, ignored -> {}).load(bundle);
         }
     }
+    private static boolean fadeShot(SkillEffects.Cast cast) {
+        double range = cast.positive("range", 9);
+        double ratio = cast.positive("damageRatio", 0.384);
+        double spread = Math.min(60, cast.positive("spreadAngle", 30));
+        double speed = cast.positive("projectileSpeed", 1.8);
+        double padding = cast.positive("projectileHitRadius", 0.30);
+        int configured = cast.positiveInt("pelletCount", 9);
+        int pellets = configured >= 3 && configured <= 9 && (configured & 1) == 1 ? configured : 9;
+        var shot = new SkillEffects.Projectile(range, speed, padding, Particle.CRIT, Particle.ENCHANTED_HIT);
+        for (int index = 0; index < pellets; index++) {
+            double angle = Math.toRadians(-spread / 2 + spread * index / (pellets - 1));
+            Vec aim = cast.forward().mul(Math.cos(angle)).add(cast.right().mul(Math.sin(angle))).normalize();
+            SkillEffects.projectile(cast, cast.eye(), aim, shot, 1,
+                    (target, impact) -> cast.hit(target, SkillDamage.Attack.RANGED, SkillDamage.Element.NONE, ratio), null);
+        }
+        Vec step = SkillMovement.backstepVelocity(cast, cast.positive("backstepVelocity", 1.35));
+        if (step != null) {
+            Vec start = cast.eye().add(0, -1.47, 0);
+            SkillVisuals.line(cast.instance(), start, start.add(step), 0.35, Particle.CLOUD);
+        }
+        cast.sound(cast.eye(), "entity.arrow.shoot", 1, 0.85f);
+        return true;
+    }
+
 }

@@ -14,7 +14,6 @@ import net.minestom.server.particle.Particle;
 final class ClassSkillEffects {
     private static final Map<String, Function<SkillEffects.Cast, SkillEffects.Execution>> HANDLERS = Map.ofEntries(
             entry("mage_frost_blizzard", effect(FrostBlizzard::cast)),
-            entry("hunter_fade_shot", effect(ClassSkillEffects::fadeShot)),
             entry("sharpshooter_ricochet_arrow", effect(ClassSkillEffects::ricochetArrow)),
             entry("swordmaster_heartseeker", effect(SwordSkillEffects::heartseeker)),
             entry("swordmaster_mirage_retreat", effect(SwordSkillEffects::mirageRetreat)),
@@ -40,29 +39,6 @@ final class ClassSkillEffects {
         return cast -> SkillEffects.Execution.of(action.test(cast));
     }
 
-    private static boolean fadeShot(SkillEffects.Cast cast) {
-        double range = cast.positive("range", 9);
-        double ratio = cast.positive("damageRatio", 0.384);
-        double spread = Math.min(60, cast.positive("spreadAngle", 30));
-        double speed = cast.positive("projectileSpeed", 1.8);
-        double padding = cast.positive("projectileHitRadius", 0.30);
-        int configured = cast.positiveInt("pelletCount", 9);
-        int pellets = configured >= 3 && configured <= 9 && (configured & 1) == 1 ? configured : 9;
-        var shot = new SkillEffects.Projectile(range, speed, padding, Particle.CRIT, Particle.ENCHANTED_HIT);
-        for (int index = 0; index < pellets; index++) {
-            double angle = Math.toRadians(-spread / 2 + spread * index / (pellets - 1));
-            Vec aim = cast.forward().mul(Math.cos(angle)).add(cast.right().mul(Math.sin(angle))).normalize();
-            SkillEffects.projectile(cast, cast.eye(), aim, shot, 1,
-                    (target, impact) -> cast.hit(target, SkillDamage.Attack.RANGED, SkillDamage.Element.NONE, ratio), null);
-        }
-        Vec step = SkillMovement.backstepVelocity(cast, cast.positive("backstepVelocity", 1.35));
-        if (step != null) {
-            Vec start = cast.eye().add(0, -1.47, 0);
-            SkillVisuals.line(cast.instance(), start, start.add(step), 0.35, Particle.CLOUD);
-        }
-        cast.sound(cast.eye(), "entity.arrow.shoot", 1, 0.85f);
-        return true;
-    }
 
     /** 旧仕様との比較専用。実発動には登録しない。 */
     static boolean piercingLine(SkillEffects.Cast cast) {

@@ -3,6 +3,11 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.scripting.LightningBoltProgram;
+import dev.astralrecord.dev2.feature.scripting.AdventurerLightningBoltPilot;
+import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
+import dev.astralrecord.dev2.shared.scripts.GraalScriptRuntime;
+import java.time.Duration;
+import org.graalvm.polyglot.Engine;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
@@ -27,6 +32,7 @@ import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.network.packet.server.play.SoundEffectPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
+import net.minestom.server.particle.Particle;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -54,7 +60,14 @@ public class CompiledLightningBoltParityTest {
     }
 
     @Test(timeout=30_000) public void comparesChainFilteringAndProjectileLifecycleToCurrentJava() throws Exception {
-        var program = LightningBoltProgram.parse(JSON);
+        var bundle = ScriptBundle.readBundled();
+        var entry = bundle.entries().stream().filter(e -> e.id().equals(LightningBoltProgram.ID)).findFirst().orElseThrow();
+        LightningBoltProgram program;
+        try (var engine = Engine.create()) {
+            var limits = new GraalScriptRuntime.Limits(1, Duration.ofSeconds(8), Duration.ofSeconds(2), 100_000, 4096, 4096);
+            program = new AdventurerLightningBoltPilot(engine, limits, ignored -> {})
+                    .load(new ScriptBundle(bundle.fingerprint(), List.of(entry)));
+        }
         for (String scenario : List.of("chain","one","noShock","wall","range","cancel","blockedChain")) {
             var candidate = run(program, scenario);
             assertEquals(scenario, run(null, scenario), candidate);
@@ -107,18 +120,13 @@ public class CompiledLightningBoltParityTest {
                 }
             };
             cues.clear();
-            if (program == null) {
-                var effects = new SkillEffects(p -> Map.of(), names::containsKey, resources);
-                assertTrue(effects.executeResult(player,LightningBoltProgram.ID,params,stats,Set.of(),
-                        ignored -> {},ignored -> {},active::get).accepted());
-            } else {
-                var forward = player.getPosition().direction().normalize();
-                var cast = new SkillEffects.Cast(player,world,AT.asVec(),AT.asVec().add(0,player.getEyeHeight(),0),
-                        forward,forward.cross(new Vec(0,1,0)).normalize(),params,stats,ignored -> {},ignored -> {},
-                        active::get,ignored -> Map.of(),new SkillTargeting(names::containsKey),Set.of(),resources,
-                        0,new MagicMigrationEffects(),"",active::get);
-                assertTrue(CompiledLightningBoltEffect.execute(cast,program).accepted());
-            }
+            var forward = player.getPosition().direction().normalize();
+            var cast = new SkillEffects.Cast(player,world,AT.asVec(),AT.asVec().add(0,player.getEyeHeight(),0),
+                    forward,forward.cross(new Vec(0,1,0)).normalize(),params,stats,ignored -> {},ignored -> {},
+                    active::get,ignored -> Map.of(),new SkillTargeting(names::containsKey),Set.of(),resources,
+                    0,new MagicMigrationEffects(),"",active::get);
+            if (program == null) lightningBolt(cast);
+            else assertTrue(CompiledLightningBoltEffect.execute(cast,program).accepted());
             if (scenario.equals("cancel")) active.set(false);
             for (int i=0;i<12;i++) world.scheduler().processTick();
             return new Observation(List.copyOf(hits), List.copyOf(cues),
@@ -128,6 +136,30 @@ public class CompiledLightningBoltParityTest {
             player.remove();
             manager.unregisterInstance(world);
         }
+    }
+
+    private static void lightningBolt(Cast cast) {
+        double range = cast.positive("range", 14);
+        double ratio = cast.positive("damageRatio", 1.74);
+        double radius = cast.positive("chainRadius", 5);
+        double chainRatio = cast.positive("chainDamageRatio", 0.48);
+        int limit = cast.positiveInt("maxChainTargets", 2);
+        double speed = cast.positive("projectileSpeed", 2.8);
+        double padding = cast.positive("projectileHitRadius", 0.45);
+        SkillEffects.projectile(cast, range, speed, padding, Particle.ELECTRIC_SPARK, Particle.ELECTRIC_SPARK,
+                (primary, impact) -> {
+                    cast.hit(primary, SkillDamage.Attack.MAGIC, SkillDamage.Element.LIGHTNING, ratio);
+                    cast.sound(impact, "entity.lightning_bolt.impact", 0.75f, 1.15f);
+                    cast.targeting().radius(cast.instance(), impact, radius, Integer.MAX_VALUE).stream()
+                            .filter(target -> target != primary && Boolean.TRUE.equals(target.getTag(SkillEffects.SHOCKED)))
+                            .limit(limit)
+                            .forEach(target -> {
+                                Vec center = SkillTargeting.center(target);
+                                SkillVisuals.line(cast.instance(), impact, center, 0.22, Particle.ELECTRIC_SPARK);
+                                cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.LIGHTNING, chainRatio);
+                                cast.sound(center, "entity.lightning_bolt.impact", 0.55f, 1.55f);
+                            });
+                }, null);
     }
 
     private static LivingEntity target(InstanceContainer world, Pos at, boolean shocked) throws Exception {

@@ -2,6 +2,11 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "adventurer_lightning_bolt",
+      "source": "src/skills/adventurer-lightning-bolt.ts"
+    },
+    {
+      "kind": "skill",
       "id": "adventurer_mana_burst",
       "source": "src/skills/adventurer-mana-burst.ts"
     },
@@ -14,6 +19,11 @@
       "kind": "skill",
       "id": "hunter_crash_arrow",
       "source": "src/skills/hunter-crash-arrow.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "hunter_fade_shot",
+      "source": "src/skills/hunter-fade-shot.ts"
     },
     {
       "kind": "skill",

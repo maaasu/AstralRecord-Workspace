@@ -9,14 +9,18 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "05f5ed08c27d687fee385260aceb2038a9859884035a267838035d7e7c66209c";
+const approvedManifest = "4ece2c1fba78e269c8b8a6200c8db0b69823bbe7662955fe97de93735acb7199";
 const palette = [
+    ["adventurer_lightning_bolt", "src/skills/adventurer-lightning-bolt.ts",
+        "793437edafc24085935087782b1b16dee70e853202b26b939e68e4f279f0f55e"],
     ["adventurer_mana_burst", "src/skills/adventurer-mana-burst.ts",
         "d74b7c9a9290ed3a29aeca2e58931c75c620fde732da8dca4a6d66025157eaa5"],
     ["hunter_build_up", "src/skills/hunter-build-up.ts",
         "9467fc4de22e7f6d6de892a6beadd02723333becaced9e1af494d336716dff04"],
     ["hunter_crash_arrow", "src/skills/hunter-crash-arrow.ts",
         "f23a364a3aaeb992947a0482e1073befce34d36a875187d4576fd3a58b6eea19"],
+    ["hunter_fade_shot", "src/skills/hunter-fade-shot.ts",
+        "5c4e56550fc2a1f56c6824a9b27767ad86bfc50d015fa7f6006098f384814b50"],
     ["hunter_spell_step", "src/skills/hunter-spell-step.ts",
         "27ce76b55ebfa603579d51a002f25dd95dbad12037a5f6e850c2bf82aaafdb94"],
     ["mage_arcane_flow", "src/skills/mage-arcane-flow.ts",
