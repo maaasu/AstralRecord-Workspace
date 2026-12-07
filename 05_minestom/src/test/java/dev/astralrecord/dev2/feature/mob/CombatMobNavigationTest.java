@@ -11,8 +11,11 @@ import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
@@ -29,6 +32,47 @@ import net.minestom.server.network.player.PlayerConnection;
 import org.junit.Test;
 
 public final class CombatMobNavigationTest {
+    @Test
+    public void aggroDoesNotCheckSessionsForPlayersOutsideTheSearchRadius() {
+        var checked = new AtomicInteger();
+        try (var fixture = new Fixture(null, 6, 8, 1.6, 16, player -> {
+            checked.incrementAndGet();
+            return true;
+        })) {
+            // (8, 6, 0) is exactly 10 blocks away. Same X/Z as the mob but too high is out of range.
+            fixture.addPlayer("above", fixture.origin.add(0, 11, 0));
+            for (int i = 0; i < 32; i++) fixture.addPlayer("distant" + i, fixture.origin.add(64, 0, 0));
+            fixture.mob.setTarget(null);
+
+            findAggro(fixture.mob);
+
+            assertSame(fixture.target, fixture.mob.getTarget());
+            assertEquals("範囲外の33人のセッションを確認しない", 1, checked.get());
+        }
+    }
+
+    @Test
+    public void aggroRetainsSourceOrderOnTiesAndSkipsIneligiblePlayers() {
+        try (var fixture = new Fixture(null, 0, 4, 1.6, 16, player -> !player.getUsername().equals("blocked"))) {
+            var tied = fixture.addPlayer("tied", fixture.origin.add(0, 0, 4));
+            var spectator = fixture.addPlayer("spectator", fixture.origin.add(1, 0, 0));
+            spectator.setGameMode(GameMode.SPECTATOR);
+            fixture.addPlayer("blocked", fixture.origin.add(0, 0, 1));
+            var first = fixture.world.getPlayers().stream()
+                    .filter(player -> player == tied || player == fixture.target).findFirst().orElseThrow();
+            fixture.mob.setTarget(null);
+
+            findAggro(fixture.mob);
+
+            assertSame(first, fixture.mob.getTarget());
+        }
+    }
+
+    private static void findAggro(CombatMob mob) {
+        long now = System.currentTimeMillis();
+        for (int tick = 0; tick < 10 && mob.getTarget() == null; tick++) mob.tick(now + tick * 50L);
+    }
+
     @Test
     public void resumesPursuitWithinFourTicksWhenTargetStepsOutsideAttackRange() {
         try (var fixture = new Fixture(null, 0, 3)) {
@@ -190,6 +234,7 @@ public final class CombatMobNavigationTest {
         final Instance world;
         final Player target;
         final CombatMob mob;
+        final List<Player> players = new ArrayList<>();
 
         Fixture(Block obstacle, double rise, double targetX) {
             this(obstacle, rise, targetX, 1.6);
@@ -200,6 +245,10 @@ public final class CombatMobNavigationTest {
         }
 
         Fixture(Block obstacle, double rise, double targetX, double range, double leash) {
+            this(obstacle, rise, targetX, range, leash, ignored -> true);
+        }
+
+        Fixture(Block obstacle, double rise, double targetX, double range, double leash, Predicate<Player> eligibility) {
             MinecraftServer.init();
             world = MinecraftServer.getInstanceManager().createInstanceContainer();
             world.loadChunk(origin).join();
@@ -209,30 +258,36 @@ public final class CombatMobNavigationTest {
                     if (x >= 8 && obstacle != null) world.setBlock(x, 70, z, obstacle);
                 }
             }
-            var connection = new PlayerConnection() {
-                @Override public void sendPacket(SendablePacket packet) {}
-                @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
-            };
-            target = new Player(connection, new GameProfile(UUID.randomUUID(), "fixture"));
-            connection.setPlayer(target);
-            connection.setClientState(ConnectionState.PLAY);
-            connection.setServerState(ConnectionState.PLAY);
-            target.setInstance(world, origin.add(targetX, rise, 0)).join();
-            target.setGameMode(GameMode.ADVENTURE);
+            target = addPlayer("fixture", origin.add(targetX, rise, 0));
             var definition = new MobMaster.Definition("fixture", 1, EntityType.PIG, Component.text("fixture"), 20,
                     CombatDefense.NONE, new MobMaster.Behavior(10, 14, leash, false, 100),
                     new MobMaster.Offense(NormalAttack.Kind.MELEE, 0, 0, 0, 1, range, 0));
             var field = new MobMaster.FieldDefinition(definition, "ENEMY", 0, new JsonObject(),
                     new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false);
-            mob = new CombatMob(field, origin, ignored -> true, ignored -> CombatDefense.NONE);
+            mob = new CombatMob(field, origin, eligibility, ignored -> CombatDefense.NONE);
             mob.setInstance(world, origin).join();
             mob.setTarget(target);
+        }
+
+        Player addPlayer(String username, Pos position) {
+            var connection = new PlayerConnection() {
+                @Override public void sendPacket(SendablePacket packet) {}
+                @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
+            };
+            var player = new Player(connection, new GameProfile(UUID.randomUUID(), username));
+            connection.setPlayer(player);
+            connection.setClientState(ConnectionState.PLAY);
+            connection.setServerState(ConnectionState.PLAY);
+            player.setInstance(world, position).join();
+            player.setGameMode(GameMode.ADVENTURE);
+            players.add(player);
+            return player;
         }
 
         @Override
         public void close() {
             mob.remove();
-            target.remove();
+            players.forEach(Player::remove);
             MinecraftServer.getInstanceManager().unregisterInstance(world);
         }
     }
