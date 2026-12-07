@@ -18,17 +18,14 @@ import net.minestom.server.tag.Tag;
 import net.minestom.server.timer.TaskSchedule;
 
 import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack.MELEE;
-import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.FIRE;
 import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.NONE;
 
 /** 剣士の発動技を、Mobの対象選択と共有の戦闘・移動処理へ接続する。 */
 final class SwordsmanMigrationEffects {
     private static final Tag<Flight> STAMP = Tag.Transient("astralrecord.skill.exept_stamp");
     private static final Tag<Object> ROAR = Tag.Transient("astralrecord.skill.challenging_roar");
-    private static final double[] FLAME_SWEEP_RADII = {1.6, 2.7, 3.8};
     private static final double[] FAN_RADII = {0.25, 0.5, 0.75, 1};
     private static final Map<String, Predicate<Cast>> EFFECTS = Map.of(
-            "swordsman_flame_rush", SwordsmanMigrationEffects::flameRush,
             "swordsman_exept_stamp", SwordsmanMigrationEffects::exeptStamp,
             "swordsman_challenging_roar", SwordsmanMigrationEffects::challengingRoar,
             "swordsman_shield_drain", SwordsmanMigrationEffects::shieldDrain);
@@ -39,42 +36,6 @@ final class SwordsmanMigrationEffects {
 
     static boolean execute(String id, Cast cast) {
         return supports(id) && cast.present() && EFFECTS.get(id).test(cast);
-    }
-
-    private static boolean flameRush(Cast cast) {
-        double range = cast.positive("range", 6);
-        double angle = cast.positive("targetAngle", 60);
-        var targets = cast.targeting().cone(cast.instance(), cast.feet(), cast.eye(), cast.forward(),
-                range, angle, cast.positiveInt("maxTargets", 5));
-        Vec origin = cast.eye().add(cast.forward().mul(0.4)).add(0, -0.3, 0);
-        double visualScale = Math.min(range, 6) / 6;
-        cast.sound(origin, "entity.player.attack.sweep", 1.1f, 1.2f);
-        cast.repeat(6, frame -> {
-            double start = 55 - frame * (110d / 6);
-            double end = 55 - (frame + 1) * (110d / 6);
-            for (double radius : FLAME_SWEEP_RADII) {
-                SkillVisuals.arc(cast.instance(), origin, cast.forward(), cast.right(), radius * visualScale,
-                        start, end, 6, Particle.FLAME);
-            }
-        });
-        double first = cast.ratioAt("damageRatios", 0, 0.78);
-        targets.forEach(target -> cast.hit(target, MELEE, FIRE, first));
-        int delay = cast.nonnegativeInt("secondHitDelayTicks", 4);
-        cast.later(delay, () -> {
-            double second = cast.ratioAt("damageRatios", 1, 0.9);
-            double burning = cast.nonnegative("burningChance", 0);
-            for (var target : targets) {
-                if (!cast.targeting().canHit(cast.instance(), target)) continue;
-                Vec impact = SkillTargeting.center(target);
-                SkillVisuals.line(cast.instance(), impact.add(0, -1.2, 0), impact.add(0, 1.8, 0), 0.2, Particle.FLAME);
-                cast.sound(impact, "entity.player.attack.strong", 1f, 1.35f);
-                if (cast.hit(target, MELEE, FIRE, second) && burning > 0) {
-                    cast.condition(target, SkillConditions.Type.BURNING, burning,
-                            cast.positiveInt("burningDurationTicks", 100), 0, MELEE);
-                }
-            }
-        });
-        return true;
     }
 
     private static final class Flight implements Supplier<TaskSchedule> {

@@ -314,7 +314,7 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "685c133902d671d7f9f7e15c3573a1c03013421d4a1620522580ff0d7c0a1bd4";
+        String seed = "7644fc1d2f9c6406cc15bec750b6b76c43c4bcc8eece78e373961d3679d84f9a";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
@@ -337,6 +337,8 @@ public final class Dev2StartupTest {
                 "60d5a2895d1a718fd5843ac479d2fdd2952feebee7c1a8dee02a2c071bd59366",
                 "f557aed688c0fe5dd6fd5be86bd3a1fa71d4f9fb4bfff1d40b963c60674587dc",
                 "f23a364a3aaeb992947a0482e1073befce34d36a875187d4576fd3a58b6eea19",
+                "d74b7c9a9290ed3a29aeca2e58931c75c620fde732da8dca4a6d66025157eaa5",
+                "7e0cf2e0515498972e6cdbd2eaa17f6b6f075fb96288fae69943042fa1a542ac",
                 "8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc")) {
             try (var asset = Dev2StartupTest.class.getResourceAsStream(resources + "bundles/" + hash + ".js")) {
                 byte[] bytes = java.util.Objects.requireNonNull(asset).readAllBytes();
@@ -532,7 +534,9 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":17,"items":[
+                        {"generation":"fixture","total":19,"items":[
+                         {"master":{"schemaVersion":1,"id":"adventurer_mana_burst","implementationId":"adventurer_mana_burst","requiredLevel":1}},
+                         {"master":{"schemaVersion":1,"id":"swordsman_flame_rush","implementationId":"swordsman_flame_rush","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"hunter_crash_arrow","implementationId":"hunter_crash_arrow","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"hunter_build_up","implementationId":"hunter_build_up","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"wizard_mana_veil","implementationId":"wizard_mana_veil","requiredLevel":1}},

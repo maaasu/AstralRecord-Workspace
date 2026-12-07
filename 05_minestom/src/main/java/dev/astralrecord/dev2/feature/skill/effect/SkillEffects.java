@@ -17,6 +17,8 @@ import dev.astralrecord.dev2.feature.scripting.ArcaneLanceProgram;
 import dev.astralrecord.dev2.feature.scripting.HunterBuildUpProgram;
 import dev.astralrecord.dev2.feature.scripting.ArcaneOverloadProgram;
 import dev.astralrecord.dev2.feature.scripting.ManaVeilProgram;
+import dev.astralrecord.dev2.feature.scripting.ManaBurstProgram;
+import dev.astralrecord.dev2.feature.scripting.FlameRushProgram;
 import dev.astralrecord.dev2.feature.scripting.ManaSiphonProgram;
 import dev.astralrecord.dev2.feature.scripting.PrismaticDartProgram;
 import java.util.HashSet;
@@ -58,12 +60,11 @@ public final class SkillEffects {
     private static final String ASTRAL_EDGE = "adventurer_astral_edge";
     private static final String BLAST_ARROW = "adventurer_blast_arrow";
     private static final String LIGHTNING_BOLT = "adventurer_lightning_bolt";
-    private static final String MANA_BURST = "adventurer_mana_burst";
     private static final String QUICK_SHOT = "adventurer_quick_shot";
     private static final String SMASH = "adventurer_smash";
 
     private static final Set<String> IMPLEMENTATIONS = Set.of(
-            ASTRAL_EDGE, BLAST_ARROW, LIGHTNING_BOLT, MANA_BURST, QUICK_SHOT, SMASH);
+            ASTRAL_EDGE, BLAST_ARROW, LIGHTNING_BOLT, QUICK_SHOT, SMASH);
     private static final Vec UP = new Vec(0, 1, 0);
     private static final double EPSILON = 1.0E-6;
     private final Function<Player, Map<String, Double>> supportTargetStats;
@@ -186,7 +187,6 @@ public final class SkillEffects {
             case ASTRAL_EDGE -> astralEdge(cast);
             case BLAST_ARROW -> blastArrow(cast);
             case LIGHTNING_BOLT -> lightningBolt(cast);
-            case MANA_BURST -> manaBurst(cast);
             case QUICK_SHOT -> quickShot(cast);
             case SMASH -> smash(cast);
             default -> {
@@ -258,6 +258,14 @@ public final class SkillEffects {
 
         public Execution executeHunterBuildUp(HunterBuildUpProgram program) {
             return CompiledHunterBuildUpEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeManaBurst(ManaBurstProgram program) {
+            return CompiledManaBurstEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeFlameRush(FlameRushProgram program) {
+            return CompiledFlameRushEffect.execute(cast, Objects.requireNonNull(program));
         }
 
         public Execution executeManaVeil(ManaVeilProgram program) {
@@ -474,30 +482,6 @@ public final class SkillEffects {
                                 cast.sound(center, "entity.lightning_bolt.impact", 0.55f, 1.55f);
                             });
                 }, null);
-    }
-
-    private static void manaBurst(Cast cast) {
-        double range = cast.positive("range", 7);
-        double angle = Math.min(180, cast.positive("angle", 60));
-        double ratio = cast.positive("damageRatio", 1.32);
-        int limit = cast.positiveInt("maxTargets", 6);
-        Vec origin = cast.eye.add(cast.forward.mul(0.35)).add(0, -0.25, 0);
-        var block = SkillTargeting.blockHit(cast.instance, cast.eye, cast.forward.mul(range));
-        Vec end = block == null ? cast.eye.add(cast.forward.mul(range)) : block.position();
-        double extent = Math.max(0.5, origin.distance(end));
-        double last = 0;
-        for (double radius : new double[]{Math.min(1.8, extent), Math.min(3.6, extent), extent}) {
-            if (radius <= last + EPSILON) continue;
-            SkillVisuals.arc(cast.instance, origin, cast.forward, cast.right, radius,
-                    -angle / 2, angle / 2, 12, Particle.ENCHANT);
-            last = radius;
-        }
-        for (LivingEntity target : cast.targeting.cone(cast.instance, cast.feet, cast.eye, cast.forward,
-                range, angle, limit)) {
-            cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, ratio);
-            SkillVisuals.point(cast.instance, SkillTargeting.center(target), Particle.ENCHANTED_HIT);
-        }
-        cast.sound(origin, "block.amethyst_block.chime", 0.9f, 1.35f);
     }
 
     private static void quickShot(Cast cast) {
