@@ -455,6 +455,18 @@ public final class Dev2Server {
         adminAccess.start();
         var afk = new FieldAfk(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
         new TabProfiles(sessions, masters, api.channelName(), afk).register();
+        party.chatProfiles(player -> {
+            var session = sessions.get(player);
+            var character = session == null || session.joining || session.reloading || session.transferring
+                    ? null : session.character;
+            if (character == null) return null;
+            var job = masters.snapshot().characterClass(character.classId());
+            var tab = TabProfiles.PublicProfile.from(character, job, afk.isAfk(player));
+            var display = job == null ? null
+                    : LegacyComponentSerializer.legacyAmpersand().deserialize(tab.job().replace('§', '&'));
+            return new PartyFeature.ChatProfile(character.name(), character.slotIndex(), display, tab.classLevel(),
+                    tab.classLevelMax(), tab.afk(), tab.accountNameOnly());
+        });
         challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
                 party, adminAccess, channel.boosts, guide, afk);
         party.challengePartyGuard(challenges::partyMutationBlocked);

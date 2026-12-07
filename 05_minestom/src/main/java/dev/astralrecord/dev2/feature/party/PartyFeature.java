@@ -10,11 +10,13 @@ import dev.astralrecord.dev2.feature.party.PartyRoster.Result;
 import dev.astralrecord.dev2.feature.party.PartyRoster.View;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
@@ -25,6 +27,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.CommandContext;
@@ -41,20 +44,23 @@ public final class PartyFeature {
     private final Predicate<Player> ready;
     private final Predicate<Player> javaGuiPack;
     private final Function<Player, MemberDetails> memberDetails;
+    private final String channelName;
+    private volatile Function<Player, ChatProfile> chatProfiles = player -> null;
     private final PartyRoster roster = new PartyRoster();
     private final PartyMenus menus = new PartyMenus(this, roster);
     private final Map<UUID, Player> listRequests = new ConcurrentHashMap<>();
 
     public PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready,
-                        Predicate<Player> administrator) {
+                        Predicate<Player> administrator) throws IOException {
         this(api, language, ready, administrator, player -> false, player -> null);
     }
 
     public PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready,
                         Predicate<Player> administrator, Predicate<Player> javaGuiPack,
-                        Function<Player, MemberDetails> memberDetails) {
+                        Function<Player, MemberDetails> memberDetails) throws IOException {
         this.administrator = administrator;
-        this.messages = api.messages();
+        this.messages = api.messages().withPackagedJapaneseFallback();
+        this.channelName = api.channelName();
         this.language = language;
         this.ready = ready;
         this.javaGuiPack = javaGuiPack;
@@ -63,6 +69,36 @@ public final class PartyFeature {
 
     public void challengePartyGuard(Predicate<UUID> guard) {
         roster.challengePartyGuard(guard);
+    }
+
+    public record ChatProfile(String name, int slot, Component job, int level, boolean maximum, boolean afk,
+                              boolean accountOnly) {}
+
+    public void chatProfiles(Function<Player, ChatProfile> profiles) {
+        chatProfiles = Objects.requireNonNull(profiles);
+    }
+
+    Component chatLine(Player sender, Player recipient, String body) {
+        ChatProfile profile = chatProfiles.apply(sender);
+        var label = Component.text();
+        if (profile == null) {
+            label.append(Component.text(sender.getUsername(), NamedTextColor.WHITE));
+        } else {
+            if (!channelName.isBlank()) label.append(Component.text("[" + channelName + "] ", NamedTextColor.GRAY));
+            if (!profile.accountOnly()) {
+                var level = Component.text("Lv.", NamedTextColor.GRAY).append(profile.maximum()
+                        ? Component.text("max", NamedTextColor.RED, TextDecoration.BOLD)
+                        : Component.text(Math.max(1, profile.level()), NamedTextColor.YELLOW));
+                label.append(text(recipient, "P_5948", profile.job() == null
+                        ? text(recipient, "P_7122") : profile.job(), level)).append(Component.space());
+                if (profile.afk()) label.append(text(recipient, "P_7121")).append(Component.space());
+            }
+            label.append(Component.text(profile.name(), NamedTextColor.WHITE))
+                    .append(Component.text("#" + profile.slot(), NamedTextColor.GRAY));
+        }
+        return text(recipient, "P_5942").append(Component.space()).append(label.build())
+                .append(Component.text(": ", NamedTextColor.WHITE))
+                .append(Component.text(body, NamedTextColor.WHITE).decoration(TextDecoration.ITALIC, false));
     }
 
     public record MemberDetails(Component className, int classLevel, int playerLevel) {}
@@ -227,9 +263,7 @@ public final class PartyFeature {
             return;
         }
         for (Player recipient : players(party.members())) {
-            recipient.sendMessage(text(recipient, "P_5942").append(Component.space())
-                    .append(Component.text(player.getUsername() + ": ", NamedTextColor.GRAY))
-                    .append(Component.text(body)));
+            recipient.sendMessage(chatLine(player, recipient, body));
         }
     }
 

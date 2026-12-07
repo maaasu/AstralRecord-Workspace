@@ -33,6 +33,29 @@ import static org.junit.Assert.*;
 public final class PartyRecruitmentGuiTest {
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
 
+    @Test public void partyChatUsesTheCurrentCharacterLabelInsteadOfTheMinecraftLogin() throws Exception {
+        MinecraftServer.init();
+        var api = new StorageTransportFixture().connect(folder.newFolder().toPath());
+        var feature = new PartyFeature(api, player -> "ja", player -> true, player -> false);
+        var sender = player("MinecraftLogin");
+        var recipient = player(".BedrockViewer");
+        var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+
+        feature.chatProfiles(p -> new PartyFeature.ChatProfile("星の旅人", 2,
+                Component.text("剣士"), 14, true, true, false));
+        assertEquals("[パーティー] [Dev2] [剣士 Lv.max] [AFK] 星の旅人#2: 集合 &a",
+                plain.serialize(feature.chatLine(sender, recipient, "集合 &a")));
+
+        feature.chatProfiles(p -> new PartyFeature.ChatProfile("管理用", 1,
+                Component.text("管理"), 1, false, true, true));
+        assertEquals("[パーティー] [Dev2] 管理用#1: 確認",
+                plain.serialize(feature.chatLine(sender, recipient, "確認")));
+
+        feature.chatProfiles(p -> null);
+        assertEquals("[パーティー] MinecraftLogin: 確認",
+                plain.serialize(feature.chatLine(sender, recipient, "確認")));
+    }
+
     @Test public void invalidDraftStaysOpenAndCorrectionReturnsToSettingsInBothEditions() throws Exception {
         MinecraftServer.init();
         var api = new StorageTransportFixture().connect(folder.newFolder().toPath());
