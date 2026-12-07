@@ -50,11 +50,12 @@ final class CombatDisplay {
 
     record ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
                        BiFunction<Player, Session, Component> location, StatusRenderer status,
-                       Function<Player, Component> casting, Function<Player, Component> dodge, Function<Player, Component> ringCooldown) {
+                       Function<Player, Component> casting, Function<Player, DodgeChargeHud.Display> dodge,
+                       BiFunction<Player, Integer, Component> ringCooldown) {
         ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
                     BiFunction<Player, Session, Component> location, StatusRenderer status,
                     Function<Player, Component> casting) {
-            this(features, quest, location, status, casting, ignored -> Component.empty(), ignored -> Component.empty());
+            this(features, quest, location, status, casting, ignored -> DodgeChargeHud.Display.EMPTY, (ignored, layout) -> Component.empty());
         }
     }
 
@@ -136,8 +137,10 @@ final class CombatDisplay {
         }
         if (fixedQuest) hud = hud.append(resourceHud.quest().apply(player));
         if (fixedLocation) hud = hud.append(resourceHud.location().apply(player, session));
-        if (hudPack && resourceHud.features().dodgeChargesHud()) hud = hud.append(resourceHud.dodge().apply(player));
-        if (ringCooldown) hud = hud.append(resourceHud.ringCooldown().apply(player));
+        var dodge = hudPack && resourceHud.features().dodgeChargesHud()
+                ? resourceHud.dodge().apply(player) : DodgeChargeHud.Display.EMPTY;
+        if (ringCooldown) hud = hud.append(resourceHud.ringCooldown().apply(player, dodge.layout()));
+        hud = hud.append(dodge.glyphs());
         player.sendActionBar(hud);
         state.lastHudUsedPack = pack;
         state.lastFeatureHudPack = hudPack;

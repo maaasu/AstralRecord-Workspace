@@ -1081,14 +1081,72 @@ public final class InventoryStore {
         return InventoryStoreSnapshot.acknowledge(baseline, working, inventories, ack);
     }
 
-    View saveMailClaim(View baseline, View working, UUID lease, UUID operation, JsonObject mailClaim, boolean retry)
+    /** メールの既存個体を空きバッグ枠へ仮配置する。保存・公開はまだ行わない。 */
+    public InventoryItemGrant.Result stageExistingMailIndividual(View view, String item, UUID id, String category)
             throws IOException {
-        var inventories = InventoryStoreSnapshot.payload(baseline, working);
+        String type = switch (category) {
+            case "equipment" -> "EQUIPMENT";
+            case "pet" -> "PET";
+            case "pet_egg" -> "PET_EGG";
+            default -> throw new InvalidMove("添付個体の種別を確認できません");
+        };
+        if (new UUID(0, 0).equals(id) || view.equipmentInstances.containsKey(id)
+                || view.containers.values().stream().flatMap(container -> container.rows().stream())
+                        .anyMatch(row -> id.equals(row.instanceId()))
+                || view.loadouts.values().stream().anyMatch(loadout -> loadout.slots().containsValue(id)))
+            throw new InvalidMove("添付個体はすでに所持しています");
+        var bag = view.container("BAG");
+        if (bag != null && !bag.enabled()) return new InventoryItemGrant.Result(view, 0);
+        bag = InventoryItemGrant.container(view, "BAG");
+        var used = new HashSet<Integer>();
+        bag.rows().forEach(row -> used.add(row.slot()));
+        int slot = 1;
+        while (slot <= view.unlockedBagSlots() && used.contains(slot)) slot++;
+        if (slot > view.unlockedBagSlots()) return new InventoryItemGrant.Result(view, 0);
+
+        var instances = new HashMap<>(view.equipmentInstances);
+        if ("EQUIPMENT".equals(type)) {
+            var existing = readInstances(view.account, Set.of(id)).get(id);
+            if (!item.equalsIgnoreCase(text(existing, "itemId")) || text(existing, "updatedAt") == null
+                    || text(existing, "updatedAt").isBlank())
+                throw new InvalidMove("添付装備の種類または保存版が一致しません");
+            instances.put(id, existing);
+        } else {
+            var pet = api.loadOwnedPetInstance(view.account, id);
+            try {
+                owned(pet, view.account);
+                if (!id.equals(uuid(pet, "instanceId")) || !item.equalsIgnoreCase(text(pet, "itemId"))
+                        || !"WILD".equals(text(pet, "origin"))
+                        || !(pet.get("isEgg") instanceof com.google.gson.JsonPrimitive egg) || !egg.isBoolean()
+                        || egg.getAsBoolean() != "PET_EGG".equals(type))
+                    throw new InvalidMove("添付ペットの所有者・種類を確認できません");
+            } catch (RuntimeException invalid) {
+                throw new InvalidMove("添付ペットの照会結果を確認できません", invalid);
+            }
+        }
+        var rows = new ArrayList<>(bag.rows());
+        rows.add(new Entry(UUID.randomUUID(), "BAG", slot, item, category, id, type,
+                1, null, null, java.time.Instant.now().toString()));
+        return new InventoryItemGrant.Result(view.withContainers(Map.of("BAG", bag.withRows(rows)))
+                .withInstances(instances), 1);
+    }
+
+    View saveMailClaim(View baseline, View working, UUID lease, UUID operation, JsonObject mailClaim,
+                       Set<UUID> existingMailEquipment, boolean retry) throws IOException {
+        // 読み込んだ既存装備は、新規作成や更新ではなくバッグの参照だけを保存する。
+        var normallyLoaded = new HashMap<>(baseline.equipmentInstances);
+        for (UUID id : existingMailEquipment) {
+            var instance = working.equipmentInstances.get(id);
+            if (instance == null || normallyLoaded.putIfAbsent(id, instance) != null)
+                throw new IOException("既存の添付装備を確定できません");
+        }
+        var before = baseline.withInstances(normallyLoaded);
+        var inventories = InventoryStoreSnapshot.payload(before, working);
         var ack = retry ? api.findInventorySnapshot(baseline.account, operation) : null;
         if (ack == null)
             ack = api.saveMailClaimSnapshot(baseline.player, baseline.account, operation, lease, inventories, mailClaim);
         AstralApi.confirmMailClaimSnapshot(ack, mailClaim);
-        return InventoryStoreSnapshot.acknowledge(baseline, working, inventories, ack);
+        return InventoryStoreSnapshot.acknowledge(before, working, inventories, ack);
     }
 
     View saveLoginBonus(View baseline, View working, UUID lease, UUID operation,

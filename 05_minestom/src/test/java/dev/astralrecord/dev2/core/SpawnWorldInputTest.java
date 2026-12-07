@@ -37,14 +37,32 @@ public final class SpawnWorldInputTest {
     @Rule public final TemporaryFolder directory = new TemporaryFolder();
 
     @Test public void spawnPressOpensTheSelectionOnlyForTheReadyPlayerInsideTheBaseRadius() throws Exception {
-        verifySpawnMenu(true);
+        verifySpawnMenu(true, TravelInterruption.NONE);
     }
 
     @Test public void noDestinationsExplainsWhyInsteadOfOpeningAnEmptyMenu() throws Exception {
-        verifySpawnMenu(false);
+        verifySpawnMenu(false, TravelInterruption.NONE);
     }
 
-    private void verifySpawnMenu(boolean includeDestination) throws Exception {
+    @Test public void aCharacterReloadDuringSpawnTravelCannotMoveTheReplacementCharacter() throws Exception {
+        verifySpawnMenu(true, TravelInterruption.CHARACTER_RELOAD);
+    }
+
+    @Test public void refusedWorldTravelUsesStandardRetryMessageAndAllowsAnotherAttempt() throws Exception {
+        verifySpawnMenu(true, TravelInterruption.DESTINATION_DENIED);
+    }
+
+    @Test public void worldCommandChecksTheCharacterAgainBeforeMoving() throws Exception {
+        verifySpawnMenu(true, TravelInterruption.COMMAND_CHARACTER_RELOAD);
+    }
+
+    @Test public void tradeFollowsMasterBaseTypeAndStillRejectsFields() throws Exception {
+        verifySpawnMenu(true, TravelInterruption.TRADE_ZONES);
+    }
+
+    private enum TravelInterruption { NONE, CHARACTER_RELOAD, DESTINATION_DENIED, COMMAND_CHARACTER_RELOAD, TRADE_ZONES }
+
+    private void verifySpawnMenu(boolean includeDestination, TravelInterruption interruption) throws Exception {
         MinecraftServer.init();
         var root = directory.getRoot().toPath();
         var fixture = new StorageTransportFixture();
@@ -55,6 +73,7 @@ public final class SpawnWorldInputTest {
         var manager = MinecraftServer.getInstanceManager();
         var ids = new java.util.ArrayList<>(Worlds.availableWorlds(worldRoot));
         if (includeDestination) ids.add("arneria_island");
+        if (interruption == TravelInterruption.TRADE_ZONES) ids.add("server_record");
         for (String id : ids) {
             var folder = Files.createDirectories(worldRoot.resolve(id));
             var original = manager.createInstanceContainer(new AnvilLoader(folder, DimensionType.OVERWORLD.key()));
@@ -79,12 +98,18 @@ public final class SpawnWorldInputTest {
             definition.addProperty("id", id);
             definition.addProperty("baseWorldPath", id);
             boolean field = id.equals("arneria_island");
-            definition.addProperty("worldType", id.equals(Worlds.FIRST_WORLD) ? "BASE" : field ? "OVERWORLD" : "HUB");
+            boolean base = id.equals(Worlds.FIRST_WORLD) || id.equals("server_record");
+            definition.addProperty("worldType", base ? "BASE" : field ? "OVERWORLD" : "HUB");
             definition.addProperty("displayName", field ? "アルネリア" : id);
             if (field) {
                 var icon = new JsonObject();
                 icon.addProperty("slot", 0);
                 definition.add("overworldTeleportGui", icon);
+                definition.add("adventureGuide", com.google.gson.JsonParser.parseString("""
+                        {"recommendedLevelMin":1,"recommendedLevelMax":15,
+                         "recommendedPartySizeMin":1,"recommendedPartySizeMax":6,
+                         "notes":["海岸線を起点に島を巡る"]}
+                        """));
             }
             definitions.add(definition);
         }
@@ -103,6 +128,19 @@ public final class SpawnWorldInputTest {
         bootstrap.add("worlds", spawns);
         bootstrap.add("npcs", new JsonArray());
         var worlds = new Worlds(worldRoot, bootstrap, definitions);
+        if (interruption == TravelInterruption.TRADE_ZONES) {
+            try {
+                assertTrue(TradeCommands.allowedWorld(worlds, worlds.instance(Worlds.FIRST_WORLD)));
+                assertTrue(TradeCommands.allowedWorld(worlds, worlds.instance("server_record")));
+                assertTrue(TradeCommands.allowedWorld(worlds, worlds.instance("skill_tree")));
+                assertFalse(TradeCommands.allowedWorld(worlds, worlds.instance("skyhaven_isle")));
+                assertFalse(TradeCommands.allowedWorld(worlds, worlds.instance("arneria_island")));
+                assertFalse(TradeCommands.allowedWorld(worlds, null));
+            } finally {
+                for (String id : worlds.names()) manager.unregisterInstance(worlds.instance(id));
+            }
+            return;
+        }
         var sessions = new PlayerSessions();
         var notices = new java.util.ArrayList<net.kyori.adventure.text.Component>();
         var audio = new java.util.ArrayList<net.minestom.server.network.packet.server.play.SoundEffectPacket>();
@@ -121,6 +159,37 @@ public final class SpawnWorldInputTest {
 
             player.teleport(spawn).join();
             session.joining = false;
+            if (interruption == TravelInterruption.COMMAND_CHARACTER_RELOAD) {
+                GameCommands.astral(sessions, null, null, worlds, api, ignored -> "");
+                var commands = MinecraftServer.getCommandManager();
+                var first = new java.util.concurrent.atomic.AtomicBoolean(true);
+                worlds.setTravelGuard((who, destination) -> {
+                    if (first.compareAndSet(true, false)) session.characterGeneration++;
+                    return true;
+                });
+                try {
+                    commands.execute(player, "astral world arneria_island");
+                    long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+                    while (System.nanoTime() < deadline && player.getInstance() == home) {
+                        MinecraftServer.getSchedulerManager().processTick();
+                        Thread.sleep(10);
+                    }
+                    assertFalse("コマンドで移動を要求したことを確認", first.get());
+                    assertSame("再読込前のコマンドで移動しない", home, player.getInstance());
+                    worlds.setTravelGuard((who, destination) -> true);
+                    commands.execute(player, "astral world arneria_island");
+                    var field = worlds.instance("arneria_island");
+                    deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+                    while (System.nanoTime() < deadline && player.getInstance() != field) {
+                        MinecraftServer.getSchedulerManager().processTick();
+                        Thread.sleep(10);
+                    }
+                    assertSame("再読込後の普通のコマンドは移動できる", field, player.getInstance());
+                } finally {
+                    commands.unregister(commands.getCommand("astral"));
+                }
+                return;
+            }
             key(player, false, false, false, true);
             var menu = BedrockInventoryBridge.page(player.getOpenInventory());
             if (!includeDestination) {
@@ -132,6 +201,10 @@ public final class SpawnWorldInputTest {
             assertTrue(menu instanceof dev.astralrecord.dev2.shared.gui.ActionMenu);
             assertEquals("オーバーワールド転送", PlainTextComponentSerializer.plainText().serialize(((dev.astralrecord.dev2.shared.gui.ActionMenu) menu).getTitle()));
             assertFalse(menu.getItemStack(0).isAir());
+            var lore = menu.getItemStack(0).get(net.minestom.server.component.DataComponents.LORE).stream()
+                    .map(PlainTextComponentSerializer.plainText()::serialize).toList();
+            assertEquals(java.util.List.of("推奨レベル: Lv.1-15", "推奨人数: 1-6人", "・海岸線を起点に島を巡る",
+                    "クリックで移動"), lore);
 
             player.closeInventory();
             key(player, false, true, true, true);
@@ -153,6 +226,18 @@ public final class SpawnWorldInputTest {
             assertEquals(java.util.List.of("minecraft:block.note_block.bass"),
                     audio.stream().map(packet -> packet.soundEvent().key().asString()).toList());
 
+            if (interruption == TravelInterruption.CHARACTER_RELOAD) {
+                var first = new java.util.concurrent.atomic.AtomicBoolean(true);
+                worlds.setTravelGuard((who, destination) -> {
+                    if (first.compareAndSet(true, false)) session.characterGeneration++;
+                    return true;
+                });
+                notices.clear();
+            }
+            if (interruption == TravelInterruption.DESTINATION_DENIED) {
+                worlds.setTravelGuard((who, destination) -> false);
+                notices.clear();
+            }
             audio.clear();
             dev.astralrecord.dev2.shared.gui.ActionMenu.click(new net.minestom.server.event.inventory.InventoryPreClickEvent(
                     displayed, player, new net.minestom.server.inventory.click.Click.Left(0)));
@@ -161,6 +246,28 @@ public final class SpawnWorldInputTest {
                     audio.stream().map(packet -> packet.soundEvent().key().asString()).toList());
 
             var field = worlds.instance("arneria_island");
+            if (interruption == TravelInterruption.CHARACTER_RELOAD) {
+                long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+                while (System.nanoTime() < deadline && player.getInstance() == home) {
+                    MinecraftServer.getSchedulerManager().processTick();
+                    Thread.sleep(10);
+                }
+                assertSame("古い操作で新しいキャラクターを転送しない", home, player.getInstance());
+                return;
+            }
+            if (interruption == TravelInterruption.DESTINATION_DENIED) {
+                MinecraftServer.getSchedulerManager().processTick();
+                var text = notices.stream().map(PlainTextComponentSerializer.plainText()::serialize).toList();
+                assertTrue(text.toString(), text.contains("[AstralRecord] 移動できませんでした。時間をおいてもう一度お試しください。"));
+                assertSame(home, player.getInstance());
+                worlds.setTravelGuard((who, destination) -> true);
+                key(player, true, true, true, false);
+                key(player, true, false, true, true);
+                assertNotNull(player.getOpenInventory());
+                dev.astralrecord.dev2.shared.gui.ActionMenu.click(
+                        new net.minestom.server.event.inventory.InventoryPreClickEvent(
+                                player.getOpenInventory(), player, new net.minestom.server.inventory.click.Click.Left(0)));
+            }
             awaitWorld(player, field, worlds.spawn("arneria_island"));
             key(player, true, true, true, false);
             key(player, true, false, true, true);
@@ -208,6 +315,22 @@ public final class SpawnWorldInputTest {
 
         player.inputs().refresh(true, false, false, false, false, true, false);
         assertTrue(input(player, true, false).hasPressedShiftKey());
+    }
+
+    @Test public void worldEntryExplainsMissingWaystoneAndUnloadedWorldSeparately() throws Exception {
+        var messages = dev.astralrecord.dev2.shared.text.MessageCatalog.load(java.nio.file.Path.of(""), "");
+        var destination = new dev.astralrecord.dev2.feature.world.SpawnWorldNavigation.Destination(
+                "eriva_supercontinent", 40, "エリヴァ", "FILLED_MAP", "広大な探索域", "99a00015", false, null);
+        var key = net.kyori.adventure.text.Component.text("エリヴァの道標");
+        var plain = PlainTextComponentSerializer.plainText();
+        var missing = SpawnWorldMenus.destinationLore(messages, "ja", destination, true, 0, key)
+                .stream().map(plain::serialize).toList();
+        assertEquals(java.util.List.of("広大な探索域", "", "必要: エリヴァの道標 ×1 （所持: 0）",
+                "所持のみで移動できます。消費しません。", "必要なアイテムを所持していません。"), missing);
+        assertEquals("このワールドは現在読み込まれていません。",
+                plain.serialize(SpawnWorldMenus.destinationLore(messages, "ja", destination, false, 1, key).getLast()));
+        assertEquals("クリックで移動",
+                plain.serialize(SpawnWorldMenus.destinationLore(messages, "ja", destination, true, 1, key).getLast()));
     }
 
     private static PlayerInputEvent input(Player player, boolean previousForward, boolean previousShift) {

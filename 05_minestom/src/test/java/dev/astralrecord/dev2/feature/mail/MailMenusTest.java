@@ -104,6 +104,35 @@ public class MailMenusTest {
     }
 
     @Test
+    public void builtInCurrencyAndBlankMasterRewardsReadCorrectlyInListAndBody() throws Exception {
+        var player = player(user, "Java", ignored -> {});
+        var row = api.deliver(account, "通貨報酬", true);
+        row.add("rewards", JsonParser.parseString("""
+                [{"itemId":"99a00001","category":"currency","amount":3000},
+                 {"itemId":"ast_gold","category":"currency","amount":25},
+                 {"itemId":"99a00008","category":"currency","amount":5},
+                 {"itemId":"ore","category":"consumable","amount":2}]
+                """));
+        var ore = JsonParser.parseString("{\"name\":\"  \"}").getAsJsonObject();
+        var menus = new MailMenus(Path.of("."), new MailService(api), (recipient, work) -> requests.offer(work),
+                id -> id.equals("ore") ? ore : null);
+        menus.openList(player, context(), null);
+        finish();
+        assertCurrencyLore(lore(player, 0));
+        click(player, 0);
+        finish();
+        assertCurrencyLore(lore(player, 22));
+        assertTrue(api.writes.isEmpty());
+    }
+
+    private static void assertCurrencyLore(List<String> rows) {
+        assertTrue(rows.contains(" ▸ ゴールド ×3000"));
+        assertTrue(rows.contains(" ▸ ゴールド ×25"));
+        assertTrue(rows.contains(" ▸ アストラルド ×5"));
+        assertTrue(rows.contains(" ▸ 不明な報酬 ×2"));
+    }
+
+    @Test
     public void rejectedClaimsShowTheReasonAndLeaveTheBodyUnread() throws Exception {
         var messages = new ArrayList<Component>();
         var player = player(user, "Java", messages::add);

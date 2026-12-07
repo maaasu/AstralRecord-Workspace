@@ -65,6 +65,29 @@ public final class CombatMobRangedSpacingTest {
         }
     }
 
+    @Test public void archerKeepsItsDistanceFromARegisteredCombatPet() {
+        try (var fixture = new Fixture(NormalAttack.Kind.RANGED, 5.5, 2.5, null, 8)) {
+            var pet = new net.minestom.server.entity.LivingEntity(EntityType.WOLF);
+            pet.setInstance(fixture.world, fixture.origin.add(1, 0, 0)).join();
+            fixture.world.setTag(CombatMob.PREVIEW_PET_WORLD, true);
+            pet.setTag(CombatMob.PREVIEW_PET_TARGET, new CombatMob.PreviewPetTarget() {
+                @Override public Player owner() { return fixture.target; }
+                @Override public CombatDefense defense() { return CombatDefense.NONE; }
+                @Override public void hit(CombatMob source, double damage) { }
+            });
+            try {
+                fixture.mob.setTarget(pet);
+                fixture.tick(0, 40);
+                org.junit.Assert.assertSame(pet, fixture.mob.getTarget());
+                assertEquals("spacing from a combat pet", 2.5,
+                        Math.hypot(fixture.mob.getPosition().x() - pet.getPosition().x(),
+                                fixture.mob.getPosition().z() - pet.getPosition().z()), .4);
+            } finally {
+                pet.remove();
+            }
+        }
+    }
+
     @Test public void lateralMovementDoesNotDriveTheMobOffANarrowWalkway() {
         try (var fixture = new Fixture(NormalAttack.Kind.RANGED, 7, 4, null, 4)) {
             for (int x = 1; x <= 23; x++) {

@@ -227,8 +227,17 @@ final class PlayerMenus {
     private Runnable returnToPrevious(Player player, Session session) {
         if (!(BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu previous)) return null;
         Runnable redraw = inventories == null ? null : inventories.returnToCurrent(player);
+        // 倉庫などの訪問単位で終了する画面は、元のボタンを再利用せず閉じる。
+        if (redraw == null && BedrockInventoryBridge.ownsReplaceLifecycle(previous)) return null;
+        long generation = session.characterGeneration;
+        var account = session.character == null ? null : session.character.accountId();
         return () -> {
             if (!sessions.isCurrent(player, session) || session.transferring) return;
+            var currentAccount = session.character == null ? null : session.character.accountId();
+            if (session.reloading || session.characterGeneration != generation || !Objects.equals(account, currentAccount)) {
+                player.closeInventory();
+                return;
+            }
             if (redraw == null) BedrockInventoryBridge.open(player, previous);
             else redraw.run();
         };

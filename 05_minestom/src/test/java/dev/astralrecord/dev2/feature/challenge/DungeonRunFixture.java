@@ -8,7 +8,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.ServerProcess;
 import net.minestom.server.coordinate.Pos;
@@ -41,11 +43,20 @@ public final class DungeonRunFixture implements AutoCloseable {
     }
 
     public Player join(String name, UUID id) {
+        return join(name, id, ignored -> {});
+    }
+
+    public Player join(String name, UUID id, Consumer<SendablePacket> packets) {
+        return join(name, id, packets, Player::new);
+    }
+
+    public Player join(String name, UUID id, Consumer<SendablePacket> packets,
+                       BiFunction<PlayerConnection, GameProfile, Player> makePlayer) {
         var connection = new PlayerConnection() {
-            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public void sendPacket(SendablePacket packet) { packets.accept(packet); }
             @Override public InetSocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
         };
-        var player = new Player(connection, new GameProfile(id, name));
+        var player = makePlayer.apply(connection, new GameProfile(id, name));
         connection.setPlayer(player);
         connection.setClientState(ConnectionState.PLAY);
         connection.setServerState(ConnectionState.PLAY);
@@ -77,10 +88,12 @@ public final class DungeonRunFixture implements AutoCloseable {
         long deadline = System.nanoTime() + 20_000_000_000L;
         while (!done.getAsBoolean()) {
             assertTrue("処理が期限までに完了しませんでした", System.nanoTime() < deadline);
-            process.ticker().tick(System.nanoTime());
+            pulse();
             Thread.sleep(2);
         }
     }
+
+    public void pulse() { process.ticker().tick(System.nanoTime()); }
 
     @Override public void close() throws InterruptedException {
         try {

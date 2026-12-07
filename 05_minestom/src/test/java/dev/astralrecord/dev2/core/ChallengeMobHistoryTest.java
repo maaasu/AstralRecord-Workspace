@@ -64,6 +64,8 @@ public final class ChallengeMobHistoryTest {
             var player = player(storage.playerId());
             var lobby = process.instance().createInstanceContainer();
             player.setInstance(lobby, new Pos(1, 64, 1)).join();
+            // このケースでは穴への落下でなく、挑戦中の死亡時だけフィールドの脅威が消えることを確認する。
+            lobby.setBlock(2, 63, 1, net.minestom.server.instance.block.Block.STONE);
             var fieldMob = FieldMobFixture.spawn(lobby, new Pos(2, 64, 1));
             fieldMob.recordAttacker(player.getUuid(), 20);
             var session = sessions.begin(player);

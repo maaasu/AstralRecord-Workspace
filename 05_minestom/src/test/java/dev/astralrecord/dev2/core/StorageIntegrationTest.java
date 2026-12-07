@@ -870,6 +870,53 @@ public final class StorageIntegrationTest {
     }
 
     @Test
+    public void oldVaultClosesAfterSameCharacterReloadAndReopensWithCurrentInventory() throws Exception {
+        openVault();
+        var session = sessions.get(player);
+        var originalAccount = session.character.accountId();
+        var profiles = new PlayerProfiles(api, definitions, inventory, sessions, null, transfers(),
+                new TrashActions(api, sessions, inventory), p -> {}, p -> {});
+        var initialSlot = player.getOpenInventory().getItemStack(0);
+        fixture.addItem(Kind.STORAGE, 1, StorageTransportFixture.ORE, 2);
+        profiles.load(player, session, false);
+        awaitSave();
+        assertFalse(session.reloading);
+        assertEquals(originalAccount, session.character.accountId());
+        var old = player.getOpenInventory();
+        assertNotNull(old);
+        assertEquals(initialSlot, old.getItemStack(0));
+        click(old, 48);
+        assertNull(player.getOpenInventory());
+        openVault();
+        assertNotSame(old, player.getOpenInventory());
+        var newSlot = player.getOpenInventory().getItemStack(0);
+        assertNotEquals(initialSlot, newSlot);
+        assertEquals(2, newSlot.amount());
+    }
+
+    @Test
+    public void sameCharacterReloadInvalidatesPendingMenuEvenWhenSourceWindowStaysOpen() throws Exception {
+        var session = sessions.get(player);
+        var account = session.character.accountId();
+        var source = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("元の画面"));
+        var physical = BedrockInventoryBridge.open(player, source);
+        var delayed = BedrockInventoryBridge.watchPageRequest(player);
+        assertTrue(delayed.getAsBoolean());
+
+        var profiles = new PlayerProfiles(api, definitions, inventory, sessions, null, transfers(),
+                new TrashActions(api, sessions, inventory), p -> {}, p -> {});
+        profiles.load(player, session, false);
+        awaitSave();
+
+        assertEquals(account, session.character.accountId());
+        assertSame(physical, player.getOpenInventory());
+        assertFalse("再読込前の要求は同じ画面が開いたままでも無効", delayed.getAsBoolean());
+        var fresh = BedrockInventoryBridge.watchPageRequest(player);
+        assertTrue(fresh.getAsBoolean());
+        assertFalse(delayed.getAsBoolean());
+    }
+
+    @Test
     public void reloadWithNoSelectedCharacterKeepsTheOpenDraftForTheNextSelection() throws Exception {
         var session = sessions.get(player);
         session.settings = api.loadPlayerSettings(player.getUuid());
@@ -1102,6 +1149,29 @@ public final class StorageIntegrationTest {
         assertNotNull(source);
         assertEquals(equipment, source.instanceId());
         assertEquals(2, fixture.commitCount());
+    }
+
+    @Test
+    public void sharedInventoryReadFromBeforeCharacterReloadCannotHydrateTheNewView() throws Exception {
+        var session = sessions.get(player);
+        assertNull(session.inventory.view());
+        var loaded = new java.util.concurrent.atomic.AtomicInteger();
+        var failures = new java.util.concurrent.atomic.AtomicInteger();
+        inventory.readLocal(player, view -> loaded.incrementAndGet(), error -> failures.incrementAndGet());
+        drainRequests();
+        session.characterGeneration++;
+        nextTick();
+
+        assertNull("a scheduled result must not hydrate the inventory for a new character generation",
+                session.inventory.view());
+        assertEquals(0, loaded.get());
+        assertEquals(0, failures.get());
+
+        inventory.readLocal(player, view -> loaded.incrementAndGet(), error -> failures.incrementAndGet());
+        awaitSave();
+        assertNotNull(session.inventory.view());
+        assertEquals(1, loaded.get());
+        assertEquals(0, failures.get());
     }
 
     private void join() throws Exception {

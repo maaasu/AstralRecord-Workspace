@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.core;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import dev.astralrecord.dev2.feature.challenge.ChallengeType;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
@@ -106,6 +107,18 @@ public final class FieldAfkTest {
         assertTrue(afk.isAfk(player));
         EventDispatcher.call(new PlayerDisconnectEvent(player));
         assertFalse(afk.isAfk(player));
+    }
+
+    @Test
+    public void onlyDungeonClearRewardsRequireActivityAndMovementRestoresEligibility() {
+        var rewards = new ChallengeRewards(null, null, null, afk);
+        assertTrue(rewards.activeRecipient(ChallengeType.DUNGEON, player));
+        now = FIVE_MINUTES;
+        assertFalse(rewards.activeRecipient(ChallengeType.DUNGEON, player));
+        assertTrue(rewards.activeRecipient(ChallengeType.BOSS, player));
+        player.refreshInput(true, false, false, false, false, false, false);
+        move(ORIGIN.add(1, 0, 0));
+        assertTrue(rewards.activeRecipient(ChallengeType.DUNGEON, player));
     }
 
     private void move(Pos destination) {

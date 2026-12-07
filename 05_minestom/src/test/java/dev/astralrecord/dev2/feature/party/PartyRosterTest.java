@@ -81,6 +81,49 @@ public class PartyRosterTest {
         assertEquals(List.of(member, pendingRequest), roster.party(member).members());
     }
 
+    @Test public void activeChallengeBlocksNewInvitesAndAcceptanceWithoutConsumingTheInvite() {
+        var enrolled = new java.util.HashSet<UUID>();
+        roster.challengePartyGuard(enrolled::contains);
+        enrolled.add(member);
+        assertEquals("P_7024", roster.invite(leader, member).key());
+        assertNull(roster.party(leader));
+        assertTrue(roster.invitations(member).isEmpty());
+
+        enrolled.clear();
+        assertEquals("P_5907", roster.invite(leader, member).key());
+        enrolled.add(leader);
+        assertEquals("P_7024", roster.accept(member, leader).key());
+        assertEquals(List.of(leader), roster.invitations(member));
+        assertNull(roster.party(member));
+
+        enrolled.clear();
+        assertEquals("P_5912", roster.accept(member, leader).key());
+        assertEquals(List.of(leader, member), roster.party(member).members());
+    }
+
+    @Test public void activeChallengeBlocksRecruitmentAndApprovalForEitherParticipant() {
+        var enrolled = new java.util.HashSet<UUID>();
+        roster.challengePartyGuard(enrolled::contains);
+        roster.create(leader);
+        var party = roster.party(leader).id();
+        roster.setRecruitmentMessage(leader, "探索");
+        roster.setRecruitmentPublished(leader, true);
+        enrolled.add(leader);
+        assertEquals("P_7024", roster.request(member, party, leader).key());
+        assertTrue(roster.requests(leader).isEmpty());
+
+        enrolled.clear();
+        assertEquals("P_5978", roster.request(member, party, leader).key());
+        enrolled.add(member);
+        assertEquals("P_7024", roster.approve(leader, member).key());
+        assertEquals(List.of(member), roster.requests(leader));
+        assertNull(roster.party(member));
+
+        enrolled.clear();
+        assertEquals("P_5981", roster.approve(leader, member).key());
+        assertEquals(List.of(leader, member), roster.party(member).members());
+    }
+
     @Test
     public void staleMenuCannotDisbandNewParty() {
         roster.create(leader);

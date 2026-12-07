@@ -34,14 +34,20 @@ public class SkillTreePreviewControlsTest {
                 SkillTreePreviewControls.nodeInput(new ClientInteractEntityPacket(17,PlayerHand.MAIN,Vec.ZERO,false)));
     }
 
-    @Test public void rightClickPreviewDoesNotUseDigAcknowledgementsOrClaimToHaveSaved() {
+    @Test public void rightClickPreviewDoesNotUseDigAcknowledgementsOrClaimToHaveSaved() throws Exception {
         assertFalse(SkillTreePreviewControls.relockRequest(action(ClientPlayerActionPacket.Status.FINISHED_DIGGING,7)));
         assertFalse(SkillTreePreviewControls.relockRequest(new ClientUseItemPacket(PlayerHand.OFF,9,0,0)));
         assertTrue(SkillTreePreviewControls.relockRequest(new ClientUseItemPacket(PlayerHand.MAIN,9,0,0)));
-        var allowed = SkillTreePreviewControls.relockReply(
-                dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation.RelockCheck.ALLOWED);
-        assertTrue(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
-                .serialize(allowed).contains("解除の保存はまだできません"));
+        var catalog = dev.astralrecord.dev2.shared.text.MessageCatalog.load(java.nio.file.Path.of("."), "");
+        var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+        var localized = java.util.EnumSet.allOf(
+                dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation.RelockCheck.class).stream()
+                .map(SkillTreePreviewControls::relockReplyKey)
+                .map(key -> plain.serialize(catalog.system("ja", key))).toList();
+        assertTrue(localized.stream().allMatch(line -> line.startsWith("[AstralRecord] ")));
+        assertEquals(4, new java.util.HashSet<>(localized).size());
+        assertTrue(localized.stream().anyMatch(line -> line.contains("解除の保存はまだできません")));
+        assertTrue(localized.stream().anyMatch(line -> line.contains("接続が切れます")));
     }
 
     @Test public void offerFailureIsShownOnlyWhileTheSamePageAndCharacterAreActive() throws Exception {

@@ -40,8 +40,7 @@ final class StorageActions {
         Session session = sessions.get(player);
         CharacterState character = session == null ? null : session.character;
         if (character == null || !canDisplay(player, session, character.accountId())) return;
-        menus.open(player, session.guiPackReady,
-                () -> canDisplay(player, session, character.accountId()) && canReach(player, target));
+        open(player, session, character.accountId(), () -> canReach(player, target));
     }
 
     void hintNpc(Player player, Entity target) {
@@ -62,11 +61,16 @@ final class StorageActions {
                     api.messages().sendSystem(player, session.language, "inventory_loading");
                     return;
                 }
-                menus.open(player, session.guiPackReady,
-                        () -> canDisplay(player, session, character.accountId()));
+                open(player, session, character.accountId(), () -> true);
             });
         });
         MinecraftServer.getCommandManager().register(command);
+    }
+
+    private void open(Player player, Session session, UUID account, java.util.function.BooleanSupplier reach) {
+        long generation = session.characterGeneration;
+        menus.open(player, session.guiPackReady, () -> canDisplay(player, session, account) && reach.getAsBoolean(),
+                () -> session.characterGeneration == generation && ownsCharacter(player, session, account));
     }
 
     private static boolean canReach(Player player, Entity target) {

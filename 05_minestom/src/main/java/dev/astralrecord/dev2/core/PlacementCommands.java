@@ -90,7 +90,7 @@ final class PlacementCommands implements AutoCloseable {
 
     private record ViewKey(Session session, UUID account, long generation) {}
 
-    private record WaystoneVisit(Player player, Session session, UUID account, WaystoneDefinition source) {}
+    private record WaystoneVisit(Player player, Session session, UUID account, long generation, WaystoneDefinition source) {}
 
     private PlacementCommands(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess admins, InventoryActions inventories,
                               RuntimeLoader runtimeLoader) {
@@ -429,7 +429,7 @@ final class PlacementCommands implements AutoCloseable {
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             Session session = sessions.get(player);
             if (session == null || session.character == null) return;
-            var visit = new WaystoneVisit(player, session, session.character.accountId(), source);
+            var visit = new WaystoneVisit(player, session, session.character.accountId(), session.characterGeneration, source);
             if (!canVisit(visit) || !entities.reaches(player, source, true) || !interacting.add(player)) return;
             if (!sessions.submit(session, () -> readUnlocks(visit, rightClick))) {
                 interacting.remove(player);
@@ -549,7 +549,8 @@ final class PlacementCommands implements AutoCloseable {
         var character = session.character;
         return !closed && visit.player().isOnline() && sessions.isCurrent(visit.player(), session)
                 && !session.joining && !session.transferring && !session.reloading && character != null
-                && character.gameplay() && visit.account().equals(character.accountId());
+                && character.gameplay() && visit.account().equals(character.accountId())
+                && session.characterGeneration == visit.generation();
     }
 
     private boolean sourceCurrent(WaystoneVisit visit) {
@@ -585,7 +586,9 @@ final class PlacementCommands implements AutoCloseable {
             return;
         }
         player.closeInventory();
-        worlds.travel(player, world, target.position().withView(player.getPosition())).whenComplete((unused, failure) ->
+        worlds.moveWithinWorldGuarded(player, world, target.position().withView(player.getPosition()),
+                () -> canVisit(visit) && target.enabled() && target.equals(state.waystones().get(target.lookupId())))
+                .whenComplete((unused, failure) ->
                 sessions.onTick(player, visit.session(), () -> {
                     if (!currentCharacter(visit)) return;
                     if (failure == null) send(player, visit.session(), "P_5953", target.name());

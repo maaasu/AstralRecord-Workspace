@@ -57,6 +57,11 @@ final class HudPlayer extends Player {
         if (rendered != null) super.sendPacket(PlayerSettingPresentation.particleCap(rendered, maximum));
     }
 
+    /** 送信側で地点全体に密度を適用済みのため、点ごとの間引きは行わない。 */
+    void sendSampledParticle(ParticlePacket packet) {
+        super.sendPacket(packet);
+    }
+
     private SendablePacket render(SendablePacket packet) {
         // Minestom 26.3の初期化・属性更新・HP同期はいずれも本人へこの経路で送る。
         if (packet instanceof UpdateHealthPacket health && !BedrockInventoryBridge.isBedrock(this)) {

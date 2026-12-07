@@ -76,6 +76,7 @@ public final class CombatMob extends EntityCreature {
             Tag.<Boolean>Transient("astralrecord.pet.preview.world").defaultValue(false);
 
     private static final int PATH_INTERVAL = 20;
+    private static final double MAX_SPAWN_VERTICAL_DISTANCE = 8d;
     private static final int PATH_RESUME_INTERVAL = 3;
     private static final double RANGED_RETREAT_BUFFER = .25;
     private static final double RANGED_VERTICAL_LIMIT = 1.25;
@@ -106,6 +107,8 @@ public final class CombatMob extends EntityCreature {
     private final MobMaster.FieldDrops fieldLoot;
     private final Map<UUID, Double> attackers = new LinkedHashMap<>();
     private boolean returningHome;
+    private boolean fieldLeashed;
+    private java.util.concurrent.CompletableFuture<Void> verticalReturn;
     private boolean defeatClaimed;
     private boolean suppressNativeDeath;
     private long nextPath;
@@ -567,6 +570,22 @@ public final class CombatMob extends EntityCreature {
         }
         var behavior = definition.behavior();
         long tick = getAliveTicks();
+        if (!challenge && Math.abs(getPosition().y() - home.y()) > MAX_SPAWN_VERTICAL_DISTANCE
+                && !SkillConditions.movementBlocked(this)) {
+            if (wandering) endWander(tick);
+            clearPath();
+            setTarget(null);
+            pathTarget = null;
+            tauntedBy = null;
+            bowCast = null;
+            groveCast = null;
+            returningHome = true;
+            setVelocity(Vec.ZERO);
+            // 旧版の高低差帰還。待機中のモブのために出現チャンクを新規ロードしない。
+            if (getInstance().isChunkLoaded(home) && (verticalReturn == null || verticalReturn.isDone()))
+                verticalReturn = teleport(home.withView(getPosition()));
+            return;
+        }
         boolean heldBySelenea = false;
         if (seleneaFight != null) {
             try {
@@ -658,6 +677,29 @@ public final class CombatMob extends EntityCreature {
             if (wandering) endWander(tick);
             return;
         }
+        if (!challenge && (fieldLeashed || getPosition().distanceSquared(home) > squared(behavior.leash()))) {
+            if (!fieldLeashed) {
+                if (wandering) endWander(tick);
+                clearPath();
+                pathTarget = null;
+                bowCast = null;
+                groveCast = null;
+                fieldLeashed = true;
+                nextPath = tick;
+            }
+            setTarget(null);
+            tauntedBy = null;
+            orient(before, null);
+            if (getPosition().distanceSquared(home) <= 1d) {
+                clearAttackers();
+                clearPath();
+                fieldLeashed = false;
+                returningHome = false;
+            } else if (shouldRefreshHomePath(tick)) {
+                follow(home, .5d, tick);
+            }
+            return;
+        }
         Player forced = tauntedBy;
         if (forced != null && (tauntedUntil <= tick || !canTarget(forced, behavior.deaggro()))) {
             tauntedBy = null;
@@ -703,7 +745,9 @@ public final class CombatMob extends EntityCreature {
         }
         if (target == null) {
             if (wanders) idleWander(tick, behavior);
-            else if (tick >= nextPath && !atHome) follow(home, .5d, tick);
+            else if (!atHome && shouldRefreshHomePath(tick)) {
+                follow(home, .5d, tick);
+            }
             return;
         }
         if (wandering) {
@@ -725,7 +769,9 @@ public final class CombatMob extends EntityCreature {
                         ? definition.web().activationRange() : spacingRange + RANGED_RETREAT_BUFFER;
         boolean canHold = fieldRanged && distanceSquared <= squared(holdRange);
         boolean visible = (closeEnough || canHold) && hasLineOfSight(target);
-        Pos retreat = target instanceof Player && (fieldRanged || closeEnough && visible)
+        // 旧版では標的がプレイヤーでも有効な戦闘ペットでも、同じ間合いを取る。
+        boolean canSpace = target instanceof Player || fieldRanged && canProjectileHit(target, getInstance());
+        Pos retreat = canSpace && (fieldRanged || closeEnough && visible)
                 ? rangedRetreat(targetPosition, attack, spacingRange) : null;
         if (retreat != null) {
             if (lastPathDestination != null && !retreating) stopCurrentPath(tick);
@@ -736,13 +782,16 @@ public final class CombatMob extends EntityCreature {
             }
         } else if (visible && (fieldRanged ? canHold : closeEnough)) {
             if (lastPathDestination != null) stopCurrentPath(tick);
-            if (fieldRanged && target instanceof Player) strafeAtRange(targetPosition, spacingRange, tick);
+            if (fieldRanged && canSpace) strafeAtRange(targetPosition, spacingRange, tick);
         } else {
             if (retreating) stopCurrentPath(tick);
             if (tick >= nextPath && (lastPathDestination == null
                     || targetPosition.distanceSquared(lastPathDestination) >= 1
                     || getNavigator().isComplete() || tick >= pathStaleAt)) {
-                follow(targetPosition, Math.max(.5d, holdRange * .75d), tick);
+                // 壁越しに攻撃距離へ入っても到着扱いにせず、視線が通るまで経路を探す。
+                double stopDistance = !challenge && (closeEnough || canHold) && !visible
+                        ? .5d : Math.max(.5d, holdRange * .75d);
+                follow(targetPosition, stopDistance, tick);
             }
         }
         if (closeEnough && visible && tick >= nextAttack && attack.interval() > 0 && attack.power() > 0) {
@@ -1087,6 +1136,11 @@ public final class CombatMob extends EntityCreature {
         wanderAt = tick + ThreadLocalRandom.current().nextInt(20, 61);
     }
 
+    private boolean shouldRefreshHomePath(long tick) {
+        return tick >= nextPath && (challenge || lastPathDestination == null
+                || !home.samePoint(lastPathDestination) || getNavigator().isComplete() || tick >= pathStaleAt);
+    }
+
     private void follow(Pos destination, double distance, long tick) {
         nextPath = tick + PATH_INTERVAL;
         pathStaleAt = tick + PATH_STALE_TICKS;
@@ -1096,7 +1150,8 @@ public final class CombatMob extends EntityCreature {
     }
 
     private void attack(LivingEntity target, MobMaster.Offense attack) {
-        if (isDead() || isRemoved() || !canReachTarget(target) || !hasLineOfSight(target)
+        if (isDead() || isRemoved() || fieldLeashed || getTarget() != target
+                || !canReachTarget(target) || !hasLineOfSight(target)
                 || getPosition().distanceSquared(target.getPosition()) > squared(attack.range())) return;
         if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) return;
         applyAttack(target, attack, 1d);

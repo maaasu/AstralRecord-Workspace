@@ -248,6 +248,46 @@ public class WorldsPlacementTest {
         }
     }
 
+    @Test public void commonDaylightClockRealignsWorldsWithoutChangingFixedTimeWorlds() throws Exception {
+        Path root = temporary.newFolder("shared-time-worlds").toPath();
+        var definitions = new JsonArray();
+        var spawns = new JsonArray();
+        for (String id : new String[]{"starlit_nox", "skyhaven_isle", "skill_tree", "arneria_island"}) {
+            var definition = worldDefinition(id);
+            definition.addProperty("maxPlayers", 20);
+            definition.addProperty("daylightCycleEnabled", id.equals("starlit_nox") || id.equals("arneria_island"));
+            definition.add("spawnLocation", position(SPAWN));
+            definitions.add(definition);
+            createTerrain(Files.createDirectory(root.resolve(id)), false);
+            var spawn = position(SPAWN);
+            spawn.addProperty("id", id);
+            spawns.add(spawn);
+        }
+        var bootstrap = new JsonObject();
+        bootstrap.add("worlds", spawns);
+        bootstrap.add("npcs", new JsonArray());
+        var worlds = new Worlds(root, bootstrap, definitions);
+        try {
+            var clock = new WorldAdministration(worlds, definitions, () -> {});
+            assertTrue(clock.usesCommonClock("starlit_nox"));
+            assertTrue(clock.usesCommonClock("arneria_island"));
+            assertFalse(clock.usesCommonClock("skyhaven_isle"));
+            clock.setTime("starlit_nox", 12_000);
+            var base = worlds.instance("starlit_nox");
+            var field = worlds.instance("arneria_island");
+            var fixed = worlds.instance("skyhaven_isle");
+            long expected = base.getTime() + 20;
+            fixed.setTime(3500);
+            field.setTime(base.getTime() + 135);
+            clock.tickCommonClock();
+            assertEquals("同じ共有時計で進む", expected, base.getTime());
+            assertEquals(expected, field.getTime());
+            assertEquals(3500L, fixed.getTime());
+        } finally {
+            for (String id : worlds.names()) MinecraftServer.getInstanceManager().unregisterInstance(worlds.instance(id));
+        }
+    }
+
     private static JsonObject worldDefinition(String id) {
         return worldDefinition(id, "base/" + id, "BASE");
     }

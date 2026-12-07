@@ -61,21 +61,45 @@ public final class SkillBuffs {
         }
         if (modifiers.isEmpty()) return base;
         var stats = new HashMap<>(base);
+        // Paper は通常の INT 補正で MP 派生値を作った後、各ステータスの最終倍率を掛ける。
+        // 既に派生を含む値には INT の差分だけを足し、部分的な能力値の照会には新しい項目を追加しない。
+        double intDelta = 0d;
+        if (base.containsKey("INTELLIGENCE") && modifiers.containsKey("INTELLIGENCE")) {
+            double raw = base.get("INTELLIGENCE");
+            double delta = ordinaryValue(raw, modifiers.get("INTELLIGENCE")) - raw;
+            if (Double.isFinite(delta)) intDelta = delta;
+        }
+        if (intDelta != 0d) {
+            if (base.containsKey("MAX_MANA")) stats.merge("MAX_MANA", intDelta, Double::sum);
+            if (base.containsKey("MP_REGEN")) stats.merge("MP_REGEN", intDelta * .1d, Double::sum);
+        }
+        final double manaDelta = intDelta;
         modifiers.forEach((status, changes) -> {
-            double value = base.getOrDefault(status, 0d);
-            double flat = 0d;
-            double scale = 1d;
-            double finalScale = 1d;
-            for (var change : changes) {
-                switch (change.operation()) {
-                    case FLAT -> flat += change.value();
-                    case SCALAR -> scale += change.value();
-                    case FINAL_SCALAR -> finalScale *= Math.max(0d, 1d + change.value());
-                }
+            double value = ordinaryValue(base.getOrDefault(status, 0d), changes);
+            if (base.containsKey(status)) {
+                if ("MAX_MANA".equals(status)) value += manaDelta;
+                else if ("MP_REGEN".equals(status)) value += manaDelta * .1d;
             }
-            stats.put(status, (value * Math.max(0d, scale) + flat) * finalScale);
+            double finalScale = 1d;
+            for (var change : changes)
+                if (change.operation() == Operation.FINAL_SCALAR)
+                    finalScale *= Math.max(0d, 1d + change.value());
+            stats.put(status, value * finalScale);
         });
         return stats;
+    }
+
+    private static double ordinaryValue(double baseline, List<Modifier> changes) {
+        double flat = 0d;
+        double scale = 1d;
+        for (var change : changes) {
+            switch (change.operation()) {
+                case FLAT -> flat += change.value();
+                case SCALAR -> scale += change.value();
+                case FINAL_SCALAR -> { }
+            }
+        }
+        return baseline * Math.max(0d, scale) + flat;
     }
 
     public static boolean has(LivingEntity target, String id) {

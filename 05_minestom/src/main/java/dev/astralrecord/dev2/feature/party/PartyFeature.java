@@ -61,6 +61,10 @@ public final class PartyFeature {
         this.memberDetails = memberDetails;
     }
 
+    public void challengePartyGuard(Predicate<UUID> guard) {
+        roster.challengePartyGuard(guard);
+    }
+
     public record MemberDetails(Component className, int classLevel, int playerLevel) {}
 
     boolean javaGuiPack(Player player) {

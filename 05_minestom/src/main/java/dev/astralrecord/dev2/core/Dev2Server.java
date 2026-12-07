@@ -98,7 +98,7 @@ public final class Dev2Server {
                 // SkillActions は戦闘 HUD の構築後に初期化されるため、描画時に参照する。
                 player -> skills.resourcePackCastProgress(player),
                 player -> skills.resourcePackDodgeCharges(player),
-                player -> skills.resourcePackRingCooldown(player));
+                (player, layout) -> skills.resourcePackRingCooldown(player, layout));
     }
 
     private StatusHud.Profile hudProfile(PlayerSessions.Session session,
@@ -241,7 +241,6 @@ public final class Dev2Server {
                     readySkills(player);
                     adminAccess.syncClient(player, sessions.get(player));
                 });
-        profiles.initialLogin(loginBonus::open);
         var economy = new EconomySettlement(api, sessions, inventories,
                 player -> profiles.load(player, sessions.get(player), false));
         var currency = new CurrencyCommands(api, economy, sessions, inventories.menus);
@@ -338,6 +337,10 @@ public final class Dev2Server {
         }, api.messages(), dummies, ownerHits);
         skills = new SkillActions(api, masters, sessions, inventories,
                 packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc);
+        inventories.onLevelUp((player, level, rebirth, classLevel) -> {
+            skills.refillAfterLevelUp(player);
+            LevelUpCues.play(player, level, rebirth, classLevel, packFeatures);
+        });
         skills.skillSprites(packFeatures, BedrockSkillSpriteReadiness.install());
         skills.hitListener(ownerHits);
         skills.dodgeListener(pets.feature::ownerCombatDodge);
@@ -454,6 +457,7 @@ public final class Dev2Server {
         new TabProfiles(sessions, masters, api.channelName(), afk).register();
         challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
                 party, adminAccess, channel.boosts, guide, afk);
+        party.challengePartyGuard(challenges::partyMutationBlocked);
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
         var challengeBedrockPack = ChallengeBedrockReadiness.install();
         challenges.enableChallengeCountdownBedrockPack(challengeBedrockPack::ready);
@@ -466,7 +470,12 @@ public final class Dev2Server {
         skills.connectChallenges(challenges);
         bundles.registerBlockInteraction();
         potions.registerBlockInteraction();
-        new FieldDeathCountdown(sessions, worlds, challenges::inChallenge, api.messages(), System::nanoTime).register();
+        var fieldDeaths = new FieldDeathCountdown(sessions, worlds, challenges::inChallenge, api.messages(), System::nanoTime,
+                skills::refillAfterFieldDeath)
+                .onAcceptedDeath(new FieldDeathExperienceActions(sessions, api::applyFieldDeathExperience)::start);
+        fieldDeaths.register();
+        profiles.profileReloadStarted(fieldDeaths::preserveOnCharacterReload);
+        profiles.initialLogin(player -> fieldDeaths.rejoin(player, () -> loginBonus.open(player)));
         GameEvents.doubleJump(sessions, skills);
         GameEvents.fieldCombat(afk);
         inventories.scheduleSaves();

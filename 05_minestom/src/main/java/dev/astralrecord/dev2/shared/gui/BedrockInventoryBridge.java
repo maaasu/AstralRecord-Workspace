@@ -48,6 +48,11 @@ public final class BedrockInventoryBridge {
         return () -> player.getTag(PAGE_REQUEST) == request && page(player.getOpenInventory()) == source;
     }
 
+    /** 見えている画面が同じでも、前のキャラクター状態で始めた遷移要求は破棄する。 */
+    public static void discardPageRequest(Player player) {
+        player.removeTag(PAGE_REQUEST);
+    }
+
     public static void inventoryClosed(InventoryCloseEvent event) {
         var player = event.getPlayer();
         var open = player.getOpenInventory();

@@ -25,6 +25,7 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import dev.astralrecord.dev2.feature.challenge.selenea.SeleneaChallengeFight;
 import java.nio.file.Path;
@@ -167,7 +168,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         this.guide = guide;
         this.afk = afk;
         admission = new ChallengeAdmission(this);
-        rewards = new ChallengeRewards(sessions, inventory, api);
+        rewards = new ChallengeRewards(sessions, inventory, api, afk);
         progress = new ChallengeProgress(root, sessions, inventory);
         cartograph = new DungeonCartograph(inventory, sessions, masters, runs, api.messages());
         runs.onDungeonMapChanged(this::refreshDungeonGuides);
@@ -197,6 +198,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     boolean inChallenge(Player player) { return runs.find(player).isPresent(); }
+
+    boolean partyMutationBlocked(UUID id) { return runs.partyMutationBlocked(id); }
 
     boolean skillRevivePending(Player player) {
         var run = runs.find(player).orElse(null);
@@ -609,6 +612,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             case RETURNED -> sendChallengeSystem(player, "P_7015");
             case RETURN_FAILED -> sendChallengeSystem(player, "P_7017");
             case GATE_REJOINED -> sendChallengeSystem(player, "P_7025");
+            case EMERGENCY_JOIN_FAILED -> sendChallengeSystem(player, "challenge_emergency_failed");
         }
     }
 
@@ -970,7 +974,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 }
             }
             sessions.activity.cleared(run);
-            rewards.cleared(run, eligible, runMasters.getOrDefault(run.id(), catalog), boosts.rates().drop() * 100);
+            rewards.cleared(run, eligible, runMasters.getOrDefault(run.id(), catalog), boosts.rates().drop());
             if (result != null) for (var player : eligible) {
                 if (player.getInstance() != run.instance()) continue;
                 var owner = account(player);
@@ -1101,6 +1105,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         boolean boss = run.definition().type() == ChallengeType.BOSS;
         if (run.leader() != player) {
             sendChallengeSystem(player, boss ? "P_6526" : "P_7028");
+            GuiSound.DENY.play(player);
             return true;
         }
         UUID account = account(player);
@@ -1117,9 +1122,20 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             }
             player.closeInventory();
             runs.stop(run);
-            if (!ending) sendChallengeSystem(player, boss ? "P_6528" : "P_7030");
+            String feedback = boss ? (ending ? "P_7727" : "P_6528") : (ending ? "P_7730" : "P_7030");
+            sendChallengeSystem(player, feedback);
+            if (boss) GuiSound.SUCCESS.play(player);
         });
-        BedrockInventoryBridge.open(player, menu);
+        if (!boss) {
+            var snapshot = runs.dungeonMap(player, run);
+            var button = ItemStack.of(Material.ENDER_PEARL).withCustomName(legacyChallengeMessage(player, "P_7092"))
+                    .withLore(List.of(legacyChallengeMessage(player, "P_7096"), legacyChallengeMessage(player, "P_7097"),
+                            legacyChallengeMessage(player, snapshot != null && snapshot.cooldown() > 0 ? "P_7095" : "P_7098")));
+            menu.button(26, button, () -> cartograph.openEmergencyFromCancel(player, run,
+                    sessions.language(player), 0, () -> account != null && account.equals(account(player))
+                            && runs.find(player).orElse(null) == run && run.leader() == player && canOpenCancel(player, run)));
+        }
+        if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
         return true;
     }
 

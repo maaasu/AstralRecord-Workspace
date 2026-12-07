@@ -94,8 +94,13 @@ public final class StorageMenus {
     private record Contents(Listing listing, Slice<Row> rows) {}
 
     private static final class Visit {
+        final BooleanSupplier currentCharacter;
         boolean ended;
         boolean changingPage;
+
+        Visit(BooleanSupplier currentCharacter) {
+            this.currentCharacter = currentCharacter;
+        }
     }
 
     private static final class Screen {
@@ -116,7 +121,7 @@ public final class StorageMenus {
 
     private record OpenPage(ActionMenu physical, ActionMenu logical, Screen screen) {
         boolean current() {
-            return screen.player.isOnline()
+            return !screen.visit.ended && screen.visit.currentCharacter.getAsBoolean() && screen.player.isOnline()
                     && screen.player.getOpenInventory() == physical
                     && BedrockInventoryBridge.logical(physical) == logical
                     && logical.getTag(SCREEN) == screen;
@@ -125,7 +130,17 @@ public final class StorageMenus {
 
     /** 所持品を非同期で読み込む場合だけロード画面を開く。 */
     public void open(Player player, boolean packReady, BooleanSupplier stillNear) {
-        if (!player.isOnline() || openPage(player) != null || !stillNear.getAsBoolean()) return;
+        open(player, packReady, stillNear, () -> true);
+    }
+
+    public void open(Player player, boolean packReady, BooleanSupplier stillNear, BooleanSupplier currentCharacter) {
+        if (!player.isOnline() || !currentCharacter.getAsBoolean() || !stillNear.getAsBoolean()) return;
+        var old = openPage(player);
+        if (old != null) {
+            if (old.screen().visit.currentCharacter.getAsBoolean()) return;
+            player.closeInventory();
+            if (player.getOpenInventory() != null) return;
+        }
         AbstractInventory origin = BedrockInventoryBridge.page(player.getOpenInventory());
         class Opening {
             OpenPage loadingPage;
@@ -134,13 +149,13 @@ public final class StorageMenus {
             boolean acceptReply() {
                 if (finished) return false;
                 finished = true;
-                return player.isOnline() && (loadingPage == null
+                return player.isOnline() && currentCharacter.getAsBoolean() && (loadingPage == null
                         ? BedrockInventoryBridge.page(player.getOpenInventory()) == origin
                         : loadingPage.current());
             }
         }
         var opening = new Opening();
-        var visit = new Visit();
+        var visit = new Visit(currentCharacter);
         dispatch.submit(player, null, result -> {
             if (!opening.acceptReply()) return;
             if (!stillNear.getAsBoolean()) {
@@ -174,6 +189,10 @@ public final class StorageMenus {
         boolean cancelled = event.isCancelled();
         event.setCancelled(true);
         Screen screen = open.screen();
+        if (!screen.visit.currentCharacter.getAsBoolean()) {
+            screen.player.closeInventory();
+            return true;
+        }
         if (cancelled || screen.pending.get() || !open.current()) return true;
 
         Amount amount = amount(event.getClick());

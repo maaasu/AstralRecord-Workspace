@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
 import dev.astralrecord.dev2.feature.quest.service.QuestService;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -84,11 +85,13 @@ public final class QuestMenus {
     }
     private void open(Player p, Visit visit) {
         var old = View.capture(p);
+        var request = BedrockInventoryBridge.watchPageRequest(p);
         dispatch.submit(p,(owner,account,lease,limit,lang) -> {
             var page = quests.load(account,limit);
             pageChanged.accept(p, page);
             return () -> {
-                if (old.isCurrent(p) && near(p,visit.board(),lang)) overview(p,page,lang,visit,1);
+                if (old.isCurrent(p) && request.getAsBoolean() && near(p, visit.board(), lang))
+                    overview(p, page, lang, visit, 1, GuiSound.OPEN);
             };
         });
     }
@@ -100,6 +103,10 @@ public final class QuestMenus {
     }
 
     private void overview(Player p, QuestService.Page page, String lang, Visit visit, int index) {
+        overview(p, page, lang, visit, index, null);
+    }
+
+    private void overview(Player p, QuestService.Page page, String lang, Visit visit, int index, GuiSound cue) {
         var context = visit.board();
         var board = context == null ? null : page.catalog().board(context.board());
         if (context != null && board == null) {
@@ -141,15 +148,15 @@ public final class QuestMenus {
             }
         }
         if (board != null || max > 1) {
-            pageButton(menu, PREVIOUS, lang, "previous", shown > 1, () -> overview(p, page, lang, visit, shown - 1));
-            pageButton(menu, NEXT, lang, "next", shown < max, () -> overview(p, page, lang, visit, shown + 1));
+            pageButton(menu, PREVIOUS, lang, "previous", shown > 1, () -> overview(p, page, lang, visit, shown - 1, GuiSound.PAGE));
+            pageButton(menu, NEXT, lang, "next", shown < max, () -> overview(p, page, lang, visit, shown + 1, GuiSound.PAGE));
         }
         if (visit.back() == null) {
             menu.button(BACK, close(lang), p::closeInventory);
         } else {
             menu.button(BACK, back(lang, "back_main", Material.PLAYER_HEAD), visit.back());
         }
-        BedrockInventoryBridge.open(p, menu);
+        if (BedrockInventoryBridge.open(p, menu) != null && cue != null) cue.play(p);
     }
 
     private static List<QuestCatalog.Entry> activeEntries(QuestService.Page page) {
@@ -255,7 +262,14 @@ public final class QuestMenus {
             };
             pageChanged.accept(p, result);
             return () -> {
-                if (result.notice()!=null) p.sendMessage(component(msg(lang,result.notice())));
+                String notice = result.notice();
+                if (notice != null) {
+                    p.sendMessage(component(msg(lang, notice)));
+                    switch (notice) {
+                        case "accepted", "completed", "abandoned" -> GuiSound.SELECT.play(p);
+                        default -> GuiSound.DENY.play(p);
+                    }
+                }
                 if (inventory.isCurrent(p) && near(p, board, lang)) overview(p, result, lang, visit, index);
             };
         });

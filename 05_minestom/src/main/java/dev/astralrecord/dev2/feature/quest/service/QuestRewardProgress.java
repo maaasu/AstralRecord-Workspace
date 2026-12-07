@@ -97,7 +97,7 @@ public record QuestRewardProgress(JsonObject snapshot, int level, long experienc
         return level;
     }
 
-    private static long playerThreshold(UUID account, int level, boolean rebirth) {
+    public static long playerThreshold(UUID account, int level, boolean rebirth) {
         long total = 0;
         for (int n = 1; n < level; n++) total += playerCost(account, n, rebirth);
         return total;

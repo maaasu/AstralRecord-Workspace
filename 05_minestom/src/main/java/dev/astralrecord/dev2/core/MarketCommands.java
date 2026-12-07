@@ -51,12 +51,12 @@ final class MarketCommands {
         }
     }
 
-    MarketCommands(AstralApi api, EconomySettlement economy, PlayerSessions sessions) {
+    MarketCommands(AstralApi api, EconomySettlement economy, PlayerSessions sessions) throws IOException {
         this.api = api;
         this.economy = economy;
         this.sessions = sessions;
         market = new MarketService(api);
-        menus = new MarketMenus(api.messages());
+        menus = new MarketMenus(api.messages().withPackagedJapaneseFallback());
     }
 
     void register(AdminCommandAccess access) {
@@ -130,7 +130,7 @@ final class MarketCommands {
 
     private void renderListings(Context context, View view, boolean own, int page, MarketService.Page result) {
         String lang = context.language();
-        var menu = menus.menu(lang, own ? "market_own_title" : "market_title", true, themed(context));
+        var menu = menus.listingPage(lang, own, themed(context), page, result);
         if (own) control(context, menu, 4, Material.CHEST, "market_create", () -> selectSource(context, page, 1));
         else control(context, menu, 4, Material.CLOCK, "market_refresh", () -> browse(context, false, page));
         var definitions = economy.definitions(context.player());
@@ -139,13 +139,11 @@ final class MarketCommands {
             menu.button(9 + i, menus.listing(context.player(), lang, definitions, context.session().guiPackReady,
                     listing, own), () -> chooseListing(context, listing, own, page, menu));
         }
-        if (result.listings().isEmpty())
-            menu.setItemStack(22, menus.icon(lang, Material.PAPER, "market_empty"));
-        if (page > 1) control(context, menu, 45, Material.ARROW, "market_previous", () -> browse(context, own, page - 1));
+        if (page > 1) pageButton(context, menu, 45, true, page - 1, () -> browse(context, own, page - 1));
         control(context, menu, 46, Material.COMPASS, "market_browse", () -> browse(context, false, 1));
         control(context, menu, 47, Material.WRITABLE_BOOK, "market_own", () -> browse(context, true, 1));
         menu.setItemStack(50, menus.summary(lang, GoldCurrency.balance(view), result));
-        if (result.hasNext()) control(context, menu, 53, Material.ARROW, "market_next", () -> browse(context, own, page + 1));
+        if (result.hasNext()) pageButton(context, menu, 53, false, page + 1, () -> browse(context, own, page + 1));
         open(context, menu);
     }
 
@@ -182,9 +180,9 @@ final class MarketCommands {
                 menu.button(9 + i - start, icon, () -> quote(context, view, row.id(), ownPage, page));
             }
             if (available.isEmpty()) menu.setItemStack(22, menus.icon(context.language(), Material.PAPER, "market_no_items"));
-            if (page > 1) control(context, menu, 45, Material.ARROW, "market_previous",
+            if (page > 1) pageButton(context, menu, 45, true, page - 1,
                     () -> selectSource(context, ownPage, page - 1));
-            if (end < available.size()) control(context, menu, 53, Material.ARROW, "market_next",
+            if (end < available.size()) pageButton(context, menu, 53, false, page + 1,
                     () -> selectSource(context, ownPage, page + 1));
             back(context, menu, 49, BackDestination.OWN_LISTINGS, () -> browse(context, true, ownPage));
             open(context, menu);
@@ -374,9 +372,7 @@ final class MarketCommands {
 
     private void quantityControl(Context context, ActionMenu menu, int slot, boolean increase, long quantity, long max,
                                  LongConsumer change) {
-        String lang = context.language();
-        var button = menus.icon(lang, increase ? Material.LIME_CONCRETE : Material.RED_CONCRETE,
-                increase ? "market_add" : "market_subtract", number(1)).withLore(menus.text(lang, "market_quantity_multiplier"));
+        var button = menus.quantityButton(context.language(), increase);
         menu.buttonClick(slot, button, click -> {
             if (!shown(context, menu)) return;
             long delta = shift(click) ? 16 : 1;
@@ -396,6 +392,14 @@ final class MarketCommands {
         menu.button(slot, menus.back(context.language(), destination), () -> {
             if (!shown(context, menu)) return;
             GuiSound.SELECT.play(context.player());
+            action.run();
+        });
+    }
+
+    private void pageButton(Context context, ActionMenu menu, int slot, boolean previous, int page, Runnable action) {
+        menu.button(slot, menus.pageButton(context.language(), previous, page), () -> {
+            if (!shown(context, menu)) return;
+            GuiSound.PAGE.play(context.player());
             action.run();
         });
     }

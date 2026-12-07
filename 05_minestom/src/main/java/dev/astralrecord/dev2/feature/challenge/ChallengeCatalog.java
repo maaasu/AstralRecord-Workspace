@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.DoubleSupplier;
 import java.util.random.RandomGenerator;
 
 import static dev.astralrecord.dev2.feature.challenge.ChallengeMasterValues.*;
@@ -146,18 +147,18 @@ public final class ChallengeCatalog {
     }
 
     public List<ChallengeLoot.Reward> roll(JsonObject drops, double luck, double dropRatePercent, RandomGenerator random) {
-        return loot.roll(drops == null ? new JsonObject() : drops, luck, dropRatePercent, random);
+        return loot.roll(drops == null ? new JsonObject() : drops, luck, () -> dropRatePercent, random);
     }
 
     public List<ChallengeLoot.Reward> rewardsFor(Definition definition, RandomGenerator random) {
-        return rewardsFor(definition, 0, 100, random);
+        return rewardsFor(definition, 0, () -> 100, random);
     }
 
-    public List<ChallengeLoot.Reward> rewardsFor(Definition definition, double luck, double dropRatePercent,
+    public List<ChallengeLoot.Reward> rewardsFor(Definition definition, double luck, DoubleSupplier dropRatePercent,
                                                   RandomGenerator random) {
         return switch (definition.type()) {
-            case BOSS -> roll(object(definition.raw, "drops"), luck, dropRatePercent, random);
-            case DUNGEON -> roll(object(definition.raw, "clearRewards"), luck, dropRatePercent, random);
+            case BOSS -> loot.roll(object(definition.raw, "drops"), luck, dropRatePercent, random);
+            case DUNGEON -> loot.roll(object(definition.raw, "clearRewards"), luck, dropRatePercent, random);
             case DEFENSE -> List.of();
         };
     }

@@ -144,11 +144,11 @@ public final class ChallengeLoot {
         requiredTable(drops);
     }
 
-    List<Reward> roll(JsonObject drops, double luck, double dropRatePercent, RandomGenerator random) {
+    List<Reward> roll(JsonObject drops, double luck, DoubleSupplier dropRatePercent, RandomGenerator random) {
         var rewards = new ArrayList<Reward>();
-        rollDirect(entries(drops, "items", "", false), luck, () -> dropRatePercent, random, rewards);
+        rollDirect(entries(drops, "items", "", false), luck, dropRatePercent, random, rewards);
         Table table = requiredTable(drops);
-        if (table != null) rollTable(table, () -> dropRatePercent, random, rewards);
+        if (table != null) rollTable(table, dropRatePercent, random, rewards);
         return List.copyOf(rewards);
     }
 

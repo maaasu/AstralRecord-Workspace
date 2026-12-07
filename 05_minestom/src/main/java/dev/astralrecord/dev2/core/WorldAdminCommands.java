@@ -30,6 +30,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.player.PlayerBlockInteractEvent;
 import net.minestom.server.event.player.PlayerUseItemEvent;
+import net.minestom.server.timer.TaskSchedule;
 
 /** ワールド管理コマンドと管理アイテムのゲーム内入口。 */
 final class WorldAdminCommands {
@@ -56,6 +57,8 @@ final class WorldAdminCommands {
 
     static void register(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access, JsonArray initial, Runnable refreshWorldDisplays) {
         var actions = new WorldAdminCommands(worlds, api, sessions, access, initial, refreshWorldDisplays);
+        var clockPeriod = TaskSchedule.tick(WorldAdministration.COMMON_CLOCK_PERIOD);
+        MinecraftServer.getSchedulerManager().scheduleTask(actions.administration::tickCommonClock, clockPeriod, clockPeriod);
         MinecraftServer.getCommandManager().register(actions.worldCommand(), actions.teleportCommand(),
                 actions.itemCommand());
         var events = MinecraftServer.getGlobalEventHandler();

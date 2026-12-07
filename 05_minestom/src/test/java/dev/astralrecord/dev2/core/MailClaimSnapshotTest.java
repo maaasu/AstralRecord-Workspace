@@ -1,8 +1,11 @@
 package dev.astralrecord.dev2.core;
 
 import static dev.astralrecord.dev2.feature.mail.MailMenus.ClaimResult.*;
+import static dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture.BLADE;
 import static dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture.COIN;
 import static dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture.ORE;
+import static dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture.PET;
+import static dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture.PET_EGG;
 import static org.junit.Assert.*;
 
 import com.google.gson.JsonObject;
@@ -196,6 +199,113 @@ public class MailClaimSnapshotTest {
         assertFalse(section.get("currencyAlreadyClaimed").getAsBoolean());
         assertTrue(guideSignals.isEmpty());
         assertGuideSignals(new GuideSignal(player, "MAIL_RECEIVED", MAIL));
+    }
+
+    @Test
+    public void builtInGoldOutsideTheItemMasterClaimsMixedMailExactlyOnce() throws Exception {
+        session.inventoryDefinitions = StorageTransportFixture.masterDataWithoutBuiltInCurrencies().refresh();
+        assertNull(session.inventoryDefinitions.item("99a00001"));
+        loadInventory();
+        var invalidCategory = new ClaimReward("99a00001", "consumable", 3000, null);
+        assertEquals(UNSUPPORTED, claim(unread(ITEM_REWARD, invalidCategory)));
+        var identifiedCurrency = new ClaimReward("99a00001", "currency", 3000, UUID.randomUUID());
+        assertEquals(UNSUPPORTED, claim(unread(ITEM_REWARD, identifiedCurrency)));
+        assertEquals(0, fixture.postCount());
+        assertFalse(fixture.mailRead(MAIL));
+        assertQuantities(3, 10);
+
+        var entry = unread(ITEM_REWARD, new ClaimReward("99a00001", "currency", 3000, null));
+        assertEquals(CLAIMED, claim(entry));
+        assertEquals(READ, claim(entry));
+        assertTrue(fixture.mailRead(MAIL));
+        assertEquals(5, totalBagOre());
+        var currency = session.inventory.view().container("CURRENCY").rows().stream()
+                .filter(row -> row.itemId().equals("99a00001")).findFirst().orElseThrow();
+        assertEquals(3000, currency.quantity());
+        assertNull(currency.instanceId());
+        assertEquals(1, fixture.postCount());
+    }
+
+    @Test
+    public void existingMailGearIsMovedWithoutRecreatingItAfterLostReceipt() throws IOException {
+        UUID id = UUID.randomUUID();
+        fixture.deliveredEquipment(id, fixture.accountId(), BLADE);
+        var entry = unread(ITEM_REWARD, new ClaimReward(BLADE, "equipment", 1, id));
+        fixture.loseNextAcknowledgementAndLookup();
+        assertEquals(CONFIRMING, claim(entry));
+        assertNull(session.inventory.view().equipmentInstance(id));
+        assertTrue(session.inventory.blocked());
+        mail.inventories.saveOne(session);
+        assertFalse(session.inventory.blocked());
+        assertEquals(READ, claim(entry));
+        assertTrue(fixture.mailRead(MAIL));
+        assertEquals(1, fixture.commitCount());
+        assertEquals(1, fixture.postCount());
+        assertFalse(fixture.lastPostedSnapshot().has("equipment"));
+        assertEquals(67, session.inventory.view().equipmentInstance(id).get("durabilityValue").getAsInt());
+        assertEquals(1, session.inventory.view().container("BAG").rows().stream()
+                .filter(row -> id.equals(row.instanceId()) && "EQUIPMENT".equals(row.instanceType())).count());
+        assertEquals(5, totalBagOre());
+    }
+
+    @Test
+    public void existingMailGearCannotUseLockedBagSlots() throws IOException {
+        UUID id = UUID.randomUUID();
+        fixture.deliveredEquipment(id, fixture.accountId(), BLADE);
+        for (int slot = 2; slot <= session.inventory.view().unlockedBagSlots(); slot++)
+            fixture.addItem(Kind.BAG, slot, ORE, 64);
+        loadInventory();
+        assertEquals(NO_SPACE, claim(unread(new ClaimReward(BLADE, "equipment", 1, id))));
+        assertEquals(0, fixture.postCount());
+        assertFalse(fixture.mailRead(MAIL));
+        assertNull(session.inventory.view().equipmentInstance(id));
+    }
+
+    @Test
+    public void existingMailGearFromAnotherAccountNeverWrites() {
+        UUID id = UUID.randomUUID();
+        fixture.deliveredEquipment(id, UUID.randomUUID(), BLADE);
+        var reward = new ClaimReward(BLADE, "equipment", 1, id);
+        assertEquals(UNSUPPORTED, claim(unread(reward, reward)));
+        assertEquals(FAILED, claim(unread(ITEM_REWARD, reward)));
+        assertEquals(0, fixture.postCount());
+        assertFalse(fixture.mailRead(MAIL));
+        assertQuantities(3, 10);
+    }
+
+    @Test
+    public void wildPetAndEggAreReceivedWithOriginalIdsOnce() {
+        UUID pet = UUID.randomUUID(), egg = UUID.randomUUID();
+        fixture.deliveredPet(pet, fixture.accountId(), false, "WILD");
+        fixture.deliveredPet(egg, fixture.accountId(), true, "WILD");
+        var entry = unread(new ClaimReward(PET, "pet", 1, pet), new ClaimReward(PET_EGG, "pet_egg", 1, egg));
+        fixture.loseNextAcknowledgementAndHideFirstReceipt();
+        assertEquals(CLAIMED, claim(entry));
+        assertEquals(READ, claim(entry));
+        assertEquals(1, fixture.commitCount());
+        assertEquals(2, fixture.postCount());
+        assertEquals(fixture.postedSnapshotIds().getFirst(), fixture.postedSnapshotIds().getLast());
+        assertFalse(fixture.lastPostedSnapshot().has("equipment"));
+        var rows = session.inventory.view().container("BAG").rows();
+        assertEquals(1, rows.stream().filter(row -> pet.equals(row.instanceId())
+                && "PET".equals(row.instanceType()) && PET.equals(row.itemId())).count());
+        assertEquals(1, rows.stream().filter(row -> egg.equals(row.instanceId())
+                && "PET_EGG".equals(row.instanceType()) && PET_EGG.equals(row.itemId())).count());
+    }
+
+    @Test
+    public void invalidMailPetNeverMovesAnyAttachment() {
+        UUID bred = UUID.randomUUID(), foreign = UUID.randomUUID(), egg = UUID.randomUUID();
+        fixture.deliveredPet(bred, fixture.accountId(), false, "BRED");
+        fixture.deliveredPet(foreign, UUID.randomUUID(), false, "WILD");
+        fixture.deliveredPet(egg, fixture.accountId(), true, "WILD");
+        assertEquals(FAILED, claim(unread(ITEM_REWARD, new ClaimReward(PET, "pet", 1, bred))));
+        assertEquals(FAILED, claim(unread(ITEM_REWARD, new ClaimReward(PET, "pet", 1, foreign))));
+        assertEquals(FAILED, claim(unread(ITEM_REWARD, new ClaimReward(PET, "pet", 1, egg))));
+        assertEquals(UNSUPPORTED, claim(unread(new ClaimReward(PET_EGG, "pet_egg", 2, egg))));
+        assertEquals(0, fixture.postCount());
+        assertFalse(fixture.mailRead(MAIL));
+        assertQuantities(3, 10);
     }
 
     @Test

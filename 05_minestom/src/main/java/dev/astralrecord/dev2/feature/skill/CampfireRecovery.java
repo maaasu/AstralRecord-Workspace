@@ -1,8 +1,15 @@
 package dev.astralrecord.dev2.feature.skill;
 
+import java.util.ArrayList;
+import java.util.function.Predicate;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
+import net.minestom.server.network.ConnectionState;
+import net.minestom.server.network.packet.server.play.ParticlePacket;
+import net.minestom.server.particle.Particle;
 
 /** Paperと同じ、足元から半径6ブロック内の点火中の焚き火だけを利用する。 */
 final class CampfireRecovery {
@@ -10,6 +17,34 @@ final class CampfireRecovery {
     private static final int RADIUS_SQUARED = RADIUS * RADIUS;
 
     private CampfireRecovery() {}
+
+    static void present(Player source, Predicate<Player> packReady) {
+        var feet = source.getPosition();
+        var world = source.getInstance();
+        if (world == null) return;
+        double yaw = Math.toRadians(feet.yaw());
+        var center = feet.add(-.45d * Math.sin(yaw), 1.05d, .45d * Math.cos(yaw));
+        var packet = new ParticlePacket(Particle.HEART, center, new Vec(.18d, .14d, .18d), 0f, 3);
+        // HudPlayer applies each receiver's density exactly once.
+        var nearby = new ArrayList<Player>();
+        nearby.add(source);
+        sendHeart(source, packet);
+        int candidates = 0;
+        for (var viewer : source.getViewers()) {
+            if (viewer == source || viewer.getInstance() != world
+                    || viewer.getPosition().distanceSquared(center) > 144d) continue;
+            if (candidates++ >= 32) break;
+            nearby.add(viewer);
+            sendHeart(viewer, packet);
+        }
+        CampfireSpark.show(source, world, center, nearby, packReady);
+    }
+
+    private static void sendHeart(Player viewer, ParticlePacket packet) {
+        if (viewer.isOnline() && viewer.getPlayerConnection().getServerState() == ConnectionState.PLAY) {
+            viewer.sendPacket(packet);
+        }
+    }
 
     static boolean litNearby(Instance instance, Pos feet) {
         if (instance == null) return false;

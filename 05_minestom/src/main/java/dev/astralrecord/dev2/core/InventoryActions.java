@@ -23,6 +23,7 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryItemGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryQuestRewards;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryRewardGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.dev2.feature.item.AdminItemCatalog;
 import dev.astralrecord.dev2.feature.loginbonus.LoginBonusRewards;
 import dev.astralrecord.dev2.feature.mail.MailMenus;
 import dev.astralrecord.dev2.feature.mail.MailService;
@@ -36,6 +37,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -57,6 +59,7 @@ final class InventoryActions {
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final MasterData masters;
+    private ConfirmedLevelUp levelUp = (player, level, rebirth, classLevel) -> {};
 
     InventoryActions(
             Path root,
@@ -80,6 +83,15 @@ final class InventoryActions {
                             return session != null && session.guiPackReady;
                         },
                         navigation::navigateMenu, navigation::mainOpened, navigation::equippedPet);
+    }
+
+    @FunctionalInterface
+    interface ConfirmedLevelUp {
+        void apply(Player player, int level, boolean rebirth, int classLevel);
+    }
+
+    void onLevelUp(ConfirmedLevelUp handler) {
+        levelUp = java.util.Objects.requireNonNull(handler);
     }
 
     @FunctionalInterface
@@ -150,17 +162,19 @@ final class InventoryActions {
     void readLocal(Player player, Consumer<InventoryStore.View> success, Consumer<Exception> failure) {
         Session session = sessions.get(player);
         var character = session == null ? null : session.character;
-        if (character == null || !character.gameplay() || session.transferring) {
+        if (character == null || !character.gameplay() || session.joining || session.reloading || session.transferring) {
             failure.accept(new IOException("所持品を表示できません"));
             return;
         }
+        long generation = session.characterGeneration;
+        var account = character.accountId();
         var cached = session.inventory.view();
         if (cached != null && character.accountId().equals(cached.accountId())) {
             success.accept(cached);
             return;
         }
         boolean queued = sessions.submit(session, () -> {
-            if (!sessions.isCurrent(player, session) || session.transferring) return;
+            if (!currentInventoryRead(player, session, account, generation)) return;
             try {
                 var definitions = masters.snapshot();
                 var loaded = store.load(player.getUuid(), character.accountId(), definitions);
@@ -168,9 +182,7 @@ final class InventoryActions {
                     InventoryStore.View view;
                     try {
                         synchronized (session) {
-                            if (session.character == null || session.transferring
-                                    || !session.character.accountId().equals(character.accountId()))
-                                throw new IOException("選択キャラクターが変わりました");
+                            if (!currentInventoryRead(player, session, account, generation)) return;
                             if (session.inventory.view() == null) {
                                 boolean writable = api.hasCharacterRuntime(player.getUuid(), character.accountId(),
                                         session.leaseId);
@@ -189,10 +201,19 @@ final class InventoryActions {
                     success.accept(view);
                 });
             } catch (IOException | RuntimeException unavailable) {
-                sessions.onTick(player, session, () -> failure.accept(unavailable));
+                sessions.onTick(player, session, () -> {
+                    if (currentInventoryRead(player, session, account, generation)) failure.accept(unavailable);
+                });
             }
         });
         if (!queued) failure.accept(new IOException("所持品の読み込みを開始できません"));
+    }
+
+    private boolean currentInventoryRead(Player player, Session session, UUID account, long generation) {
+        var selected = session.character;
+        return sessions.isCurrent(player, session) && player.isOnline() && session.characterGeneration == generation
+                && !session.joining && !session.reloading && !session.transferring
+                && selected != null && selected.gameplay() && account.equals(selected.accountId());
     }
 
     InventoryStore.View mutateLocal(Player player, InventoryStore.View expected, LocalMutation action)
@@ -444,10 +465,25 @@ final class InventoryActions {
         var grants = mail.receiveOnRead()
                 ? rewards.stream().filter(reward -> reward.amount() > 0).toList()
                 : List.<MailService.ClaimReward>of();
+        var existingEquipment = new HashSet<UUID>();
+        var existingIndividuals = new HashSet<UUID>();
         for (var reward : grants) {
             var item = masters.item(reward.itemId());
-            if (reward.instanceId() != null || petReward(reward.category()) || item == null
-                    || !(item.get("category") instanceof JsonPrimitive category) || !category.isString()
+            if (reward.instanceId() != null) {
+                boolean equipment = "equipment".equalsIgnoreCase(reward.category());
+                if (reward.amount() != 1 || !equipment && !petReward(reward.category())
+                        || item == null || !(item.get("category") instanceof JsonPrimitive kind) || !kind.isString()
+                        || !reward.category().equalsIgnoreCase(kind.getAsString())
+                        || !existingIndividuals.add(reward.instanceId()))
+                    throw new RewardUnavailable("claim_unsupported");
+                if (equipment) existingEquipment.add(reward.instanceId());
+                continue;
+            }
+            if (petReward(reward.category())) throw new RewardUnavailable("claim_unsupported");
+            // 標準通貨はマスター外にも存在し、受取時は InventoryRewardGrant が正規IDに解決する。
+            if (item == null && "currency".equalsIgnoreCase(reward.category())
+                    && AdminItemCatalog.isBuiltInCurrency(reward.itemId())) continue;
+            if (item == null || !(item.get("category") instanceof JsonPrimitive category) || !category.isString()
                     || category.getAsString().isBlank() || petReward(category.getAsString()))
                 throw new RewardUnavailable("claim_unsupported");
         }
@@ -464,7 +500,10 @@ final class InventoryActions {
             var working = session.inventory.questRewardBaseline();
             if (!account.equals(working.accountId())) throw new RewardUnavailable("read_only");
             for (var reward : grants) {
-                var placement = InventoryRewardGrant.addWithinUnlockedBag(working, reward.itemId(), reward.amount());
+                var placement = reward.instanceId() != null
+                        ? store.stageExistingMailIndividual(working, reward.itemId(), reward.instanceId(),
+                                reward.category().toLowerCase(java.util.Locale.ROOT))
+                        : InventoryRewardGrant.addWithinUnlockedBag(working, reward.itemId(), reward.amount());
                 if (placement.amount() < reward.amount()) throw new RewardUnavailable("reward_no_space");
                 working = placement.view();
             }
@@ -475,7 +514,7 @@ final class InventoryActions {
             section.addProperty("clientRevision", UUID.randomUUID().toString());
             section.addProperty("mailId", mail.id());
             section.addProperty("currencyAlreadyClaimed", mail.currencyClaimed());
-            session.inventory.saveMailClaim(store, masters, working, session.leaseId, operation, section, confirmed -> {
+            session.inventory.saveMailClaim(store, masters, working, session.leaseId, operation, section, existingEquipment, confirmed -> {
                 if (!grants.isEmpty()) showQuestReward(player, session, confirmed, null, () -> {});
                 applied.accept(!grants.isEmpty());
             }, rejected);
@@ -602,8 +641,15 @@ final class InventoryActions {
                         || !character.accountId().equals(confirmed.accountId())) return;
                 try {
                     var updated = current.project(character, progress);
-                    if (projectInventory(player, session, updated, null))
+                    if (projectInventory(player, session, updated, null)) {
+                        if (progress != null && !session.joining && !session.reloading) {
+                            int level = updated.level() > character.level() ? updated.level() : 0;
+                            int classLevel = updated.classLevel() > character.classLevel() ? updated.classLevel() : 0;
+                            if (level > 0 || classLevel > 0)
+                                levelUp.apply(player, level, character.rebirth(), classLevel);
+                        }
                         menus.projectBag(player, inventoryData(current, definitions(session), session, updated));
+                    }
                 } catch (IOException | RuntimeException invalid) {
                     menus.invalidate(player);
                     message(player, session, "inventory_retry");

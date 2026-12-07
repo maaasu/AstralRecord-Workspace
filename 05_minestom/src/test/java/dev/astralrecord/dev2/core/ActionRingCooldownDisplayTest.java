@@ -59,23 +59,29 @@ public class ActionRingCooldownDisplayTest {
             var settings = new PlayerSettings(javaPlayer.getUuid(), new JsonArray());
             javaPlayer.setTag(PlayerSettings.TAG, settings);
             var cast = Component.text("Casting fixture");
-            var dodge = Component.text("Dodge charges fixture");
+            var dodge = DodgeChargeHud.display(new DodgeChargeHud.State(1, 3, 4), false, true);
+            assertEquals(27, dodge.layout());
             var features = new ServerResourcePack.Features(false, false, false, 0, false, false, true, true);
             var ring = new CombatDisplay.ResourceHud(features, p -> Component.empty(), (p, s) -> Component.empty(),
-                    (p, s, c, details) -> details, p -> cast, p -> dodge, p -> overlay(p.getHeldSlot() == 0));
+                    (p, s, c, details) -> details, p -> cast, p -> dodge, (p, layout) -> {
+                        assertEquals(dodge.layout(), layout.intValue());
+                        var overlay = overlay(p.getHeldSlot() == 0, layout);
+                        assertEquals(layout << 3, ((net.kyori.adventure.text.TextComponent) overlay.children().getFirst()).color().blue());
+                        return overlay;
+                    });
             var display = new CombatDisplay(sessions, p -> Component.empty(), ring, new CombatDps(() -> 0L));
 
             display.tick(javaPlayer);
-            assertEquals(cast.append(dodge).append(overlay(true)), javaHud.getLast());
+            assertEquals(cast.append(overlay(true, dodge.layout())).append(dodge.glyphs()), javaHud.getLast());
             javaPlayer.setHeldItemSlot((byte) 1);
             display.tick(javaPlayer);
-            assertEquals(cast.append(dodge).append(overlay(false)), javaHud.getLast());
+            assertEquals(cast.append(overlay(false, dodge.layout())).append(dodge.glyphs()), javaHud.getLast());
             settings.edit(Map.of(PlayerSettingKey.ACTION_RING_COOLDOWN_DISPLAY, "OFF"));
             display.tick(javaPlayer);
-            assertEquals(cast.append(dodge), javaHud.getLast());
+            assertEquals(cast.append(dodge.glyphs()), javaHud.getLast());
             settings.edit(Map.of(PlayerSettingKey.ACTION_RING_COOLDOWN_DISPLAY, "ON"));
             display.tick(javaPlayer);
-            assertEquals(cast.append(dodge).append(overlay(false)), javaHud.getLast());
+            assertEquals(cast.append(overlay(false, dodge.layout())).append(dodge.glyphs()), javaHud.getLast());
             pack.markApplied(javaPlayer, false);
             assertFalse(SkillActions.javaRingReady(javaPlayer, true));
             display.tick(javaPlayer);
@@ -148,9 +154,9 @@ public class ActionRingCooldownDisplayTest {
         }
     }
 
-    private static Component overlay(boolean weaponAvailable) {
+    private static Component overlay(boolean weaponAvailable, int layout) {
         return ActionRingCooldownGlyphs.render(List.of(
-                new ActionRingCooldownGlyphs.Entry(0, weaponAvailable ? 15 : 0, weaponAvailable ? 30 : 0, weaponAvailable)));
+                new ActionRingCooldownGlyphs.Entry(0, weaponAvailable ? 15 : 0, weaponAvailable ? 30 : 0, weaponAvailable)), layout);
     }
 
     private static Player player(UUID id, String name, net.minestom.server.instance.Instance world, List<Component> hud) {

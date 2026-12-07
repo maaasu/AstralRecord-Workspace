@@ -98,12 +98,15 @@ public class ChallengeRunsTest {
             var ready = runs.start(definition(0, minimum), UUID.randomUUID(), List.of(leader, member), leader);
             var run = runs.find(member).orElseThrow();
             assertEquals(ChallengeRuns.State.PREPARING, run.state());
+            assertTrue(runs.partyMutationBlocked(leader.getUuid()));
+            assertTrue(runs.partyMutationBlocked(member.getUuid()));
             member.setInstance(other, destination).join();
             await(process, ready::isDone);
 
             assertSame(other, member.getInstance());
             assertTrue(destination.samePoint(member.getPosition()));
             assertTrue(runs.find(member).isEmpty());
+            assertFalse(runs.partyMutationBlocked(member.getUuid()));
             if (minimum == 2) {
                 assertTrue("必要人数を満たさなければ開始しない", ready.isCompletedExceptionally());
                 await(process, () -> run.state() == ChallengeRuns.State.CLOSED);
@@ -118,6 +121,7 @@ public class ChallengeRunsTest {
                 assertEquals(List.of(leader), run.members());
                 assertEquals(List.of(member), excluded);
                 assertEquals(ChallengeRuns.State.COUNTDOWN, run.state());
+                assertTrue(runs.partyMutationBlocked(leader.getUuid()));
                 assertTrue(countdowns.contains("Stays:10"));
                 assertEquals(List.of("Stays:COUNTDOWN_START:10"), notices);
                 assertTrue(countdowns.stream().allMatch(e -> e.startsWith("Stays:")));
@@ -127,6 +131,7 @@ public class ChallengeRunsTest {
             }
             assertSame(other, member.getInstance());
             assertTrue(runs.find(leader).isEmpty());
+            assertFalse(runs.partyMutationBlocked(leader.getUuid()));
             assertFalse(process.instance().getInstances().contains(run.instance()));
 
             member.remove();

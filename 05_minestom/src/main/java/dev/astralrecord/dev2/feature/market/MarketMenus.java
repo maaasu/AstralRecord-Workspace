@@ -28,6 +28,9 @@ import net.minestom.server.item.Material;
 public final class MarketMenus {
     private static final ItemStack FILLER =
             ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space());
+    private static final ItemStack HEADER =
+            ItemStack.of(Material.BLACK_STAINED_GLASS_PANE).withCustomName(Component.space());
+    private static final int LISTING_START_SLOT = 9;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm", Locale.JAPAN)
             .withZone(ZoneId.of("Asia/Tokyo"));
     private final MessageCatalog messages;
@@ -44,6 +47,24 @@ public final class MarketMenus {
         var menu = ChestGuiTitle.menu(wide ? InventoryType.CHEST_6_ROW : InventoryType.CHEST_3_ROW,
                 wide ? 6 : 3, text(lang, title), themed);
         for (int i = 0; i < menu.getSize(); i++) menu.setItemStack(i, FILLER);
+        return menu;
+    }
+
+    public ActionMenu listingPage(String lang, boolean own, boolean themed, int page, MarketService.Page data) {
+        var menu = menu(lang, own ? "market_own_title" : "market_title", true, themed);
+        for (int slot = 0; slot < LISTING_START_SLOT; slot++) menu.setItemStack(slot, HEADER);
+        if (own) {
+            long start = Math.max(0L, (long) page - 1) * MarketService.PAGE_SIZE;
+            for (int index = data.listings().size(); index < MarketService.PAGE_SIZE; index++) {
+                long slot = start + index;
+                String state = slot < data.usedSlots() ? "used" : slot < data.maxSlots() ? "available" : "locked";
+                Material material = "available".equals(state) ? Material.LIGHT_GRAY_STAINED_GLASS_PANE : Material.IRON_BARS;
+                menu.setItemStack(LISTING_START_SLOT + index,
+                        icon(lang, material, "market_slot_" + state).withLore(text(lang, "market_slot_" + state + "_help")));
+            }
+        } else if (data.listings().isEmpty()) {
+            menu.setItemStack(22, icon(lang, Material.PAPER, "market_empty"));
+        }
         return menu;
     }
 
@@ -175,6 +196,19 @@ public final class MarketMenus {
             this.icon = icon;
             this.label = label;
         }
+    }
+
+    public ItemStack quantityButton(String lang, boolean increase) {
+        var button = icon(lang, increase ? Material.LIME_CONCRETE : Material.RED_CONCRETE,
+                increase ? "market_add" : "market_subtract", number(1))
+                .withLore(text(lang, "market_quantity_multiplier"));
+        return InventoryMenusPaperArt.icon(increase ? "increase" : "decrease", button);
+    }
+
+    public ItemStack pageButton(String lang, boolean previous, int destinationPage) {
+        var button = icon(lang, Material.PLAYER_HEAD, previous ? "market_previous" : "market_next")
+                .withLore(text(lang, "market_page_destination", number(Math.max(1, destinationPage))));
+        return InventoryMenusPaperArt.navigation(previous ? "previous" : "next", button);
     }
 
     public ItemStack back(String lang, BackDestination destination) {
