@@ -12,17 +12,6 @@ final class MagicSkillEffects {
 
     private MagicSkillEffects() {}
 
-    static boolean selfHeal(SkillEffects.Cast cast) {
-        double rate = Math.min(100, cast.positive("healPercent", 25)) / 100;
-        SkillVisuals.ring(cast.instance(), cast.feet(), 0.8, 28, Particle.END_ROD);
-        SkillVisuals.point(cast.instance(), cast.feet().add(0, 1, 0), Particle.HEART);
-        if (heal(cast, cast.player(), cast.player().getAttributeValue(Attribute.MAX_HEALTH) * rate, cast.stats())) {
-            SkillVisuals.line(cast.instance(), cast.feet(), cast.feet().add(0, 1.8, 0), 0.35, Particle.END_ROD);
-            cast.sound(cast.feet(), "block.beacon.activate", 0.40f, 1.45f);
-        }
-        return true;
-    }
-
     static boolean healAura(SkillEffects.Cast cast) {
         double radius = cast.positive("radius", 4);
         double height = cast.positive("height", 3);

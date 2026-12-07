@@ -71,7 +71,7 @@ public final class DefensePilotHotUpdateTest {
 
                 var wrong = artifact(current, "wrong_skill", "0.65");
                 switchManifest(trusted, wrong, true);
-                rejected(errors, "Defense pilot entry is absent");
+                rejected(errors, "Required script capability is missing");
                 assertSame(accepted, programs.current());
 
                 var corrupt = artifact(current, ID, "0.9");

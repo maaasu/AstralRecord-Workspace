@@ -312,24 +312,24 @@ public final class Dev2StartupTest {
             }
             return approved; // 呼び出し側が別に渡す承認値。
         }
-        byte[] script = ("""
-                (() => ({
-                    id: "%s",
-                    compileDefense() {
-                        return {schemaVersion: 1, phase: "incomingDefenseBeforeModifiers",
-                            sourceStat: "ATTACK", targetStat: "DEFENSE",
-                            operation: "add_nonnegative_scaled", multiplier: 0.2};
-                    }
-                }))()
-                """.formatted(DEFENSE_ID)).getBytes(StandardCharsets.UTF_8);
-        String hash = sha256(script);
-        Files.write(bundles.resolve(hash + ".js"), script);
-        byte[] manifest = ("""
-                {"schemaVersion":1,"apiVersion":1,"entries":[{"kind":"skill","id":"%s",
-                  "file":"bundles/%s.js","sha256":"%s"}]}
-                """.formatted(DEFENSE_ID, hash, hash)).getBytes(StandardCharsets.UTF_8);
-        Files.write(current.resolve("current.json"), manifest);
-        return sha256(manifest); // ここで作った固定 fixture のみ。
+        // Test the same bytes as the default release instead of inventing a separate startup script.
+        String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
+        String seed = "bd595cb8c533fb89b263585872fed4c96d491efe03c909f26ad0f7ed69e738da";
+        try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
+            byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
+            assertEquals(seed, sha256(bytes));
+            Files.write(current.resolve("current.json"), bytes);
+        }
+        for (String hash : List.of(
+                "52f7db823ea3010c575684ff38b577c4fb955425fc16b7dae667645c03d45138",
+                "8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc")) {
+            try (var asset = Dev2StartupTest.class.getResourceAsStream(resources + "bundles/" + hash + ".js")) {
+                byte[] bytes = java.util.Objects.requireNonNull(asset).readAllBytes();
+                assertEquals(hash, sha256(bytes));
+                Files.write(bundles.resolve(hash + ".js"), bytes);
+            }
+        }
+        return seed;
     }
 
     private static String sha256(byte[] bytes) throws Exception {
@@ -517,9 +517,11 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,
-                         "id":"paladin_defense_conversion","implementationId":"paladin_defense_conversion",
-                         "requiredLevel":10,"passive":{"bindRequired":true}}}]}
+                        {"generation":"fixture","total":2,"items":[
+                         {"master":{"schemaVersion":1,"id":"paladin_defense_conversion","implementationId":"paladin_defense_conversion",
+                         "requiredLevel":10,"passive":{"bindRequired":true}}},
+                         {"master":{"schemaVersion":1,"id":"wizard_self_heal","implementationId":"wizard_self_heal","requiredLevel":1}}
+                        ]}
                         """;
                 case "Item/details" -> """
                         {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,
