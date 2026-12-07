@@ -17,6 +17,9 @@ import dev.astralrecord.dev2.feature.scripting.PrismConditionProgram;
 import dev.astralrecord.dev2.feature.scripting.HunterSpellStepProgram;
 import dev.astralrecord.dev2.feature.scripting.HunterSpellStepPublication;
 import dev.astralrecord.dev2.feature.scripting.GuardConvertProgram;
+import dev.astralrecord.dev2.feature.scripting.AirShiftProgram;
+import dev.astralrecord.dev2.feature.scripting.BastionStrikeProgram;
+import dev.astralrecord.dev2.feature.skill.effect.CompiledBastionStrikeEffect;
 import dev.astralrecord.dev2.feature.scripting.MeditationProgram;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms.Route;
@@ -334,12 +337,17 @@ final class SkillActions {
             double reduction = SkillBuffs.values(player, Map.of(rate, base)).getOrDefault(rate, 0d);
             if (Double.isFinite(reduction)) incoming *= 1d - Math.clamp(reduction, 0d, 100d) / 100d;
         }
-        if (source instanceof LivingEntity && state.casting.currentShield() > 0 && raw * incoming >= state.casting.currentShield()) {
+        if (BastionStrikeProgram.shieldBreaking(source instanceof LivingEntity,
+                state.casting.currentShield(), raw * incoming)) {
             var build = build(player, state);
-            var bastion = passive(state, build, "swordsman_bastion_strike");
+            var rules = castRules == null ? null : castRules.apply(build.masters());
+            var published = rules == null ? null : rules.bastionStrike();
+            var bastion = published == null || !published.matches(build.masters(), rules.active().generation())
+                    ? null : passive(state, build, BastionStrikeProgram.ID);
             if (bastion != null && state.casting.remaining(bastion.definition().cooldownId()) == 0
-                    && DefensiveMigrationEffects.tryBastionStrike(player, bastion.resolved(), bastion.level(),
-                    state.casting.currentMana(), SkillEffects.modifiers(player, build.stats().values()), resources, enemy)) {
+                    && CompiledBastionStrikeEffect.tryNegate(player,
+                    published.program().resolve(bastion.resolved(), bastion.level()), state.casting.currentMana(),
+                    SkillEffects.modifiers(player, build.stats().values()), resources, enemy)) {
                 state.casting.startCooldown(bastion.definition().cooldownId(), bastion.resolved().cooldownTicks());
                 event.setCancelled(true);
                 return;
@@ -1285,14 +1293,19 @@ final class SkillActions {
                             state.casting::recoverEnergy, state.casting::recoverMana, active), ignored -> {});
             if (result == SkillCasting.Result.ACCEPTED) return;
         }
-        var airShift = passive(state, build, "archer_air_shift");
-        if (airShift == null) return;
+        var airShift = passive(state, build, AirShiftProgram.ID);
+        if (airShift == null || !AirShiftProgram.ID.equals(airShift.definition().implementationId())) return;
+        var rules = castRules == null ? null : castRules.apply(build.masters());
+        var published = rules == null ? null : rules.airShift();
+        if (published == null || !published.matches(build.masters(), rules.active().generation())) return;
+        var plan = published.program().resolve(airShift.resolved().params());
         var input = player.inputs();
         Vec forward = player.getPosition().withPitch(0).direction();
         Vec right = forward.cross(new Vec(0, 1, 0));
         Vec direction = forward.mul((input.forward() ? 1 : 0) - (input.backward() ? 1 : 0))
                 .add(right.mul((input.right() ? 1 : 0) - (input.left() ? 1 : 0)));
-        effects.tryAirShift(player, airShift.resolved().params(), stats, direction, active,
+        effects.tryAirShift(player, plan, stats, direction,
+                () -> active.getAsBoolean() && state.connection.characterGeneration == dodgeGeneration,
                 () -> state.casting.consume(SkillCasting.costs(airShift.resolved(), stats)), () -> justDodge(player, state, build));
     }
 

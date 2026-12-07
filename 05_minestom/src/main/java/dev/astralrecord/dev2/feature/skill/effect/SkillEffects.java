@@ -52,6 +52,7 @@ import dev.astralrecord.dev2.feature.scripting.ManaBurstProgram;
 import dev.astralrecord.dev2.feature.scripting.FlameRushProgram;
 import dev.astralrecord.dev2.feature.scripting.ManaSiphonProgram;
 import dev.astralrecord.dev2.feature.scripting.PrismaticDartProgram;
+import dev.astralrecord.dev2.feature.scripting.AirShiftProgram;
 import dev.astralrecord.dev2.feature.scripting.RimeNovaProgram;
 import dev.astralrecord.dev2.feature.scripting.LightningBoltProgram;
 import dev.astralrecord.dev2.feature.scripting.FadeShotProgram;
@@ -668,10 +669,10 @@ public final class SkillEffects {
         RangedMigrationEffects.landed(player);
     }
 
-    public boolean tryAirShift(Player player, JsonObject params, Map<String, Double> stats, Vec worldInput,
+    public boolean tryAirShift(Player player, AirShiftProgram.Plan plan, Map<String, Double> stats, Vec worldInput,
                                BooleanSupplier active, BooleanSupplier spend, Runnable justDodge) {
-        return RangedMigrationEffects.tryAirShift(snapshot(player, params, stats, Set.of(), ignored -> {}, null,
-                active, "", active), worldInput, spend, justDodge);
+        return CompiledAirShiftEffect.apply(snapshot(player, new JsonObject(), stats, Set.of(), ignored -> {}, null,
+                active, "", active), plan, worldInput, spend, justDodge);
     }
 
     public static Map<String, Double> modifiers(Player player, Map<String, Double> base) {

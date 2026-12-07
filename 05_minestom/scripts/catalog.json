@@ -299,6 +299,16 @@
       "kind": "skill",
       "id": "wizard_lightning_strike",
       "source": "src/skills/wizard-lightning-strike.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "archer_air_shift",
+      "source": "src/skills/archer-air-shift.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordsman_bastion_strike",
+      "source": "src/skills/swordsman-bastion-strike.ts"
     }
   ]
 }
