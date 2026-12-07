@@ -17,6 +17,8 @@ import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.event.player.PlayerAnvilInputEvent;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.client.play.ClientCloseWindowPacket;
 import net.minestom.server.network.packet.server.SendablePacket;
@@ -126,6 +128,49 @@ public final class PartyRecruitmentGuiTest {
         assertSame(destination, player.getOpenInventory());
         closeFromClient(player, destination.getWindowId());
         assertNull(player.getOpenInventory());
+    }
+
+    @Test public void bedrockRecruitmentWithOccupiedCursorPreservesStackAcrossPhysicalWindows() throws Exception {
+        MinecraftServer.init();
+        var api = new StorageTransportFixture().connect(folder.newFolder().toPath());
+        var feature = new PartyFeature(api, player -> "ja", player -> true, player -> false);
+        var sent = new ArrayList<SendablePacket>();
+        var player = player(".PartyCursor", sent);
+        var roster = new PartyRoster();
+        roster.create(player.getUuid());
+        var menu = new PartyMenus(feature, roster);
+        menu.openSettings(player, null);
+        var settings = player.getOpenInventory();
+        var cursor = ItemStack.of(Material.COBBLESTONE, 3).withCustomName(Component.text("fixture"));
+        var below = ItemStack.of(Material.STICK, 2);
+        player.getInventory().setCursorItem(cursor);
+        player.getInventory().setItemStack(12, below);
+
+        sent.clear();
+        click(player, 11);
+        var anvil = (ActionMenu) player.getOpenInventory();
+        assertEquals(InventoryType.ANVIL, anvil.getInventoryType());
+        assertCloseThenOpen(sent, settings.getWindowId(), anvil.getWindowId());
+        closeFromClient(player, settings.getWindowId());
+        assertSame(anvil, player.getOpenInventory());
+        assertEquals(cursor, player.getInventory().getCursorItem());
+
+        sent.clear();
+        menu.anvilInput(new PlayerAnvilInputEvent(player, anvil, "フィールド周回"));
+        click(player, 0);
+        var returned = player.getOpenInventory();
+        assertEquals(InventoryType.CHEST_6_ROW, ((ActionMenu) returned).getInventoryType());
+        assertCloseThenOpen(sent, anvil.getWindowId(), returned.getWindowId());
+        closeFromClient(player, anvil.getWindowId());
+        assertSame(returned, player.getOpenInventory());
+        assertEquals(InventoryType.CHEST_3_ROW,
+                BedrockInventoryBridge.logical((ActionMenu) returned).getInventoryType());
+        assertEquals("フィールド周回", roster.party(player.getUuid()).recruitmentMessage());
+        assertEquals(cursor, player.getInventory().getCursorItem());
+        assertEquals(below, player.getInventory().getItemStack(12));
+        for (int i = 0; i < player.getInventory().getSize(); i++) {
+            assertNotEquals(Material.COBBLESTONE, player.getInventory().getItemStack(i).material());
+        }
     }
 
     @Test public void recruitmentSettingsPlayOutcomeAndBackSoundsWithoutClosingBedrockChest() throws Exception {
