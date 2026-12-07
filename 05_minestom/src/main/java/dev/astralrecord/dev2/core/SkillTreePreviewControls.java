@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation;
 import dev.astralrecord.dev2.feature.status.CharacterSkillStats;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Optional;
@@ -246,6 +247,7 @@ final class SkillTreePreviewControls {
                             () -> api.readSkillTreeModifiers(source.character(), source.lease()),
                             bonuses -> sessions.onTick(player, session, () -> {
                                 if (!active(player, sourceOf, source, instance)) return;
+                                GuiSound.SKILL_LEARN.play(player);
                                 var selected = choice.offer().options();
                                 guide.record(player, "SKILLTREE_NODE_UNLOCKED", selected.nodeId());
                                 if (selected.cost() > 0) guide.record(player,
