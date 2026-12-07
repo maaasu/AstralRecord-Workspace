@@ -25,6 +25,8 @@ import dev.astralrecord.dev2.feature.scripting.PrismaticDartProgram;
 import dev.astralrecord.dev2.feature.scripting.RimeNovaProgram;
 import dev.astralrecord.dev2.feature.scripting.LightningBoltProgram;
 import dev.astralrecord.dev2.feature.scripting.FadeShotProgram;
+import dev.astralrecord.dev2.feature.scripting.StormChainProgram;
+import dev.astralrecord.dev2.feature.scripting.ChallengingRoarProgram;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -289,6 +291,16 @@ public final class SkillEffects {
         public Execution executeLightningBolt(LightningBoltProgram program) {
             if (!LightningBoltProgram.ID.equals(implementationId)) return Execution.FAILED;
             return CompiledLightningBoltEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeStormChain(StormChainProgram program) {
+            if (!StormChainProgram.ID.equals(implementationId)) return Execution.FAILED;
+            return CompiledStormChainEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeChallengingRoar(ChallengingRoarProgram program) {
+            if (!ChallengingRoarProgram.ID.equals(implementationId)) return Execution.FAILED;
+            return CompiledChallengingRoarEffect.execute(cast, Objects.requireNonNull(program));
         }
 
         public Execution executeFadeShot(FadeShotProgram program) {

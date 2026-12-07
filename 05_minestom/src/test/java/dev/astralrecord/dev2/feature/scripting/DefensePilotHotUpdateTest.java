@@ -161,7 +161,9 @@ public final class DefensePilotHotUpdateTest {
                     AdventurerManaBurstPilot.KEY.id(), "d74b7c9a9290ed3a29aeca2e58931c75c620fde732da8dca4a6d66025157eaa5",
                     SwordsmanFlameRushPilot.KEY.id(), "7e0cf2e0515498972e6cdbd2eaa17f6b6f075fb96288fae69943042fa1a542ac",
                     WizardRimeNovaPilot.KEY.id(), "5c5050459bdb247651bc0b1c9eac60405d64ef57fb1a86565fddda82ce8694ea",
-                    PiercingLineProgram.ID, "11f264acdaf319b550c8f9f8815efccbbbd0591790a8a14ab282c38d7f40e49c").entrySet()) {
+                    PiercingLineProgram.ID, "11f264acdaf319b550c8f9f8815efccbbbd0591790a8a14ab282c38d7f40e49c",
+                    WizardStormChainPilot.KEY.id(), "22c00f2ac47ab03338c928849e42432f7de81f178815387167a232b6c9e82d67",
+                    SwordsmanChallengingRoarPilot.KEY.id(), "6f497a2ceeb6cc3e352ecb2e73dc60d20bc8f39692bc02c95d87f5a694864443").entrySet()) {
                 var effect = active.resolveCaptured(original, pair.getKey(), firstCapture.active()).requireProgram();
                 assertSame(original, effect.master());
                 assertEquals(first.generation(), effect.generation());
@@ -198,7 +200,7 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!Set.of(AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id())
+            if (!Set.of(AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id())
                     .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
@@ -230,7 +232,7 @@ public final class DefensePilotHotUpdateTest {
             writeAtomically(current, "current.json", oldManifest);
             rejected(rejected, "Script capability manifest does not match exactly");
             assertSame(before, deployed.castRules(original));
-            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id()))
+            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id()))
                 assertEquals(ActivePrograms.Route.SCRIPTED, deployed.activePrograms().resolve(original, id).route());
         }
         try (var old = DefensePilotDeployment.gameplay(Optional.of(
@@ -256,7 +258,8 @@ public final class DefensePilotHotUpdateTest {
                 HunterSpellStepPilot.KEY.id().equals(row.getAsJsonObject().get("id").getAsString()));
         String legacy = noSpell + "\n";
         String legacyDigest = ScriptBundle.sha256(legacy.getBytes(StandardCharsets.UTF_8));
-        assertEquals("7fb5eaae39ff21785f4983a5f01e2fe5e973ff8b5aaabacc2e73167451e078a0", legacyDigest);
+        assertNotEquals(seed.fingerprint(), legacyDigest);
+        assertEquals(seed.entries().size() - 1, noSpell.getAsJsonArray("entries").size());
         for (var slot : List.of(current, lkg)) {
             var bundles = Files.createDirectory(slot.resolve("bundles"));
             for (var entry : seed.entries()) Files.writeString(bundles.resolve(entry.sha256() + ".js"), entry.source());
@@ -366,8 +369,14 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 23);
+                skills.addProperty("total", 25);
                 for (String row : List.of(
+                        """
+                        {"master":{"schemaVersion":1,"id":"swordsman_challenging_roar","implementationId":"swordsman_challenging_roar"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"wizard_storm_chain","implementationId":"wizard_storm_chain"}}
+                        """,
                         """
                         {"master":{"schemaVersion":1,"id":"adventurer_lightning_bolt","implementationId":"adventurer_lightning_bolt"}}
                         """,

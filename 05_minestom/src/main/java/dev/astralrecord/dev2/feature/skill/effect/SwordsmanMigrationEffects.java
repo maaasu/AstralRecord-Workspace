@@ -27,7 +27,6 @@ final class SwordsmanMigrationEffects {
     private static final double[] FAN_RADII = {0.25, 0.5, 0.75, 1};
     private static final Map<String, Predicate<Cast>> EFFECTS = Map.of(
             "swordsman_exept_stamp", SwordsmanMigrationEffects::exeptStamp,
-            "swordsman_challenging_roar", SwordsmanMigrationEffects::challengingRoar,
             "swordsman_shield_drain", SwordsmanMigrationEffects::shieldDrain);
 
     private SwordsmanMigrationEffects() {}
@@ -114,7 +113,8 @@ final class SwordsmanMigrationEffects {
         cast.sound(impact, "entity.generic.explode", 0.9f, 0.67f);
     }
 
-    private static boolean challengingRoar(Cast cast) {
+    /** 旧動作との比較専用。実発動の一覧には登録しない。 */
+    static boolean challengingRoar(Cast cast) {
         Player player = cast.player();
         Object scope = new Object();
         player.setTag(ROAR, scope);

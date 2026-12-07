@@ -43,6 +43,7 @@ final class WizardMigrationSpells {
         return true;
     }
 
+    /** 旧動作との比較専用。実発動の一覧には登録しない。 */
     static boolean stormChain(SkillEffects.Cast cast) {
         double range = cast.positive("range", 16);
         double radius = cast.positive("hitRadius", 0.5);

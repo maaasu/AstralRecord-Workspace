@@ -314,7 +314,7 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "4ece2c1fba78e269c8b8a6200c8db0b69823bbe7662955fe97de93735acb7199";
+        String seed = "484873ff2c939ae6962fc7903497c189592d38b060f11db1a951053ee82e101d";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
@@ -343,7 +343,9 @@ public final class Dev2StartupTest {
                 "5c5050459bdb247651bc0b1c9eac60405d64ef57fb1a86565fddda82ce8694ea",
                 "11f264acdaf319b550c8f9f8815efccbbbd0591790a8a14ab282c38d7f40e49c",
                 "793437edafc24085935087782b1b16dee70e853202b26b939e68e4f279f0f55e",
-                "5c4e56550fc2a1f56c6824a9b27767ad86bfc50d015fa7f6006098f384814b50")) {
+                "5c4e56550fc2a1f56c6824a9b27767ad86bfc50d015fa7f6006098f384814b50",
+                "6f497a2ceeb6cc3e352ecb2e73dc60d20bc8f39692bc02c95d87f5a694864443",
+                "22c00f2ac47ab03338c928849e42432f7de81f178815387167a232b6c9e82d67")) {
             try (var asset = Dev2StartupTest.class.getResourceAsStream(resources + "bundles/" + hash + ".js")) {
                 byte[] bytes = java.util.Objects.requireNonNull(asset).readAllBytes();
                 assertEquals(hash, sha256(bytes));
@@ -538,7 +540,9 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":23,"items":[
+                        {"generation":"fixture","total":25,"items":[
+                        {"master":{"schemaVersion":1,"id":"swordsman_challenging_roar","implementationId":"swordsman_challenging_roar"}},
+                        {"master":{"schemaVersion":1,"id":"wizard_storm_chain","implementationId":"wizard_storm_chain"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_lightning_bolt","implementationId":"adventurer_lightning_bolt"}},
                         {"master":{"schemaVersion":1,"id":"hunter_fade_shot","implementationId":"hunter_fade_shot"}},
                          {"master":{"schemaVersion":1,"id":"wizard_rime_nova","implementationId":"wizard_rime_nova"}},
