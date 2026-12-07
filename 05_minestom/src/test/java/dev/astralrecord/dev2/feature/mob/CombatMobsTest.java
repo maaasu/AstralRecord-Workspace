@@ -1095,6 +1095,32 @@ public final class CombatMobsTest {
         }
     }
 
+    @Test public void ordinaryNonlethalHitSendsPaperParticlesOnceWithoutDuplicatingNativeDamage() throws Exception {
+        var world = world();
+        var wire = new ArrayList<SendablePacket>();
+        var attacker = player(world, ORIGIN.add(1, 0, 0), wire);
+        var elsewhere = new ArrayList<SendablePacket>();
+        player(world(), ORIGIN, elsewhere);
+        var mob = new CombatMob(boar(), ORIGIN, p -> true, ignored -> CombatDefense.NONE);
+        try {
+            mob.setInstance(world, ORIGIN).join();
+            mob.addViewer(attacker);
+            wire.clear();
+            elsewhere.clear();
+            assertTrue(mob.damage(Damage.fromPlayer(attacker, 5f)));
+            assertFalse(mob.isDead());
+            assertEquals(1L, damagePackets(wire, mob));
+            var cue = wire.stream().filter(ParticlePacket.class::isInstance).map(ParticlePacket.class::cast).toList();
+            assertEquals(1, cue.size());
+            assertEquals(Particle.DAMAGE_INDICATOR, cue.getFirst().particle());
+            assertEquals(6, cue.getFirst().particleCount());
+            assertEquals(ORIGIN.y() + Math.max(.6, mob.getBoundingBox().height() * .5), cue.getFirst().y(), .00001);
+            assertTrue(elsewhere.stream().noneMatch(ParticlePacket.class::isInstance));
+        } finally {
+            mob.remove();
+        }
+    }
+
     @Test
     public void lethalFieldHitPreservesDeathEventAndPlaysPaperCueWithoutNativeDeathPose() throws Exception {
         var world = world();
