@@ -140,6 +140,18 @@ public final class RangedNormalBow {
                 RangedMigrationEffects.number(mastery.params(), "inheritedSkillDamageMultiplier", 0.5), extraCount, interval);
     }
 
+    private dev.astralrecord.dev2.feature.scripting.SpectralAttunementProgram spectralAttunement;
+    private java.util.function.BooleanSupplier spectralMasterStillCurrent;
+
+    /** Pins the approved plan at launch; only replacement of its source master invalidates it. */
+    public void spectralAttunement(
+            dev.astralrecord.dev2.feature.scripting.SpectralAttunementProgram approved,
+            java.util.function.BooleanSupplier sameMaster) {
+        if (spectralAttunement != null) throw new IllegalStateException("Spectral Attunement is already pinned");
+        spectralMasterStillCurrent = java.util.Objects.requireNonNull(sameMaster);
+        spectralAttunement = java.util.Objects.requireNonNull(approved);
+    }
+
     public double damageMultiplier() { return normalMultiplier; }
     public int extraCount() { return extraCount; }
     public int extraInterval() { return extraInterval; }
@@ -166,8 +178,9 @@ public final class RangedNormalBow {
     public void impact(LivingEntity target, Vec point, Vec direction, boolean effective) {
         if (!cast.present()) return;
         if (effective && target != null && PhantomArcherMigrationEffects.bow(cast)) {
-            if (cast.weaponStillHeld() && cast.passive(PhantomArcherMigrationEffects.ATTUNEMENT) != null) {
-                state.mark(cast, target);
+            if (spectralAttunement != null && spectralMasterStillCurrent.getAsBoolean()) {
+                CompiledSpectralAttunementEffect.hit(spectralAttunement, cast, state, target, true,
+                        (owner, center) -> owner.resources().showSpectralAttunementImpact(owner.player(), center));
             }
             followup(target);
         }

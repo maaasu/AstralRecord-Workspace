@@ -279,6 +279,11 @@
       "kind": "skill",
       "id": "paladin_divine_chaser",
       "source": "src/skills/paladin-divine-chaser.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "phantom_archer_spectral_attunement",
+      "source": "src/skills/phantom-archer-spectral-attunement.ts"
     }
   ]
 }
