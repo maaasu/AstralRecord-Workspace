@@ -53,7 +53,7 @@ public final class WorldPlacementTransportTest {
                         {"id":"merchant","category":"NPC","name":"商人","entityType":"PLAYER",
                          "skin":{"texture":"fixture-texture","signature":"fixture-signature"},
                          "interactions":{"rightClick":[{"id":"command","params":{"command":"menu guide"}}]},
-                         "ai":{"idle":{"behavior":"STATIONARY"}}}
+                         "ai":{"idle":{"behavior":"WANDER","wanderRadius":8,"speed":0.6}}}
                         """);
                 }
                 default -> throw new AssertionError(request.uri());
@@ -65,7 +65,9 @@ public final class WorldPlacementTransportTest {
         assertEquals(2, bootstrap.getAsJsonArray("npcs").size());
         var npc = bootstrap.getAsJsonArray("npcs").get(0).getAsJsonObject();
         assertEquals("fixture-texture", npc.getAsJsonObject("skin").get("texture").getAsString());
-        assertEquals("STATIONARY", npc.get("idle_behavior").getAsString());
+        assertEquals("WANDER", npc.get("idle_behavior").getAsString());
+        assertEquals(8d, npc.get("idle_wander_radius").getAsDouble(), 0d);
+        assertEquals(.6d, npc.get("idle_wander_speed").getAsDouble(), 0d);
         assertEquals("menu guide", npc.getAsJsonObject("interactions").getAsJsonArray("rightClick").get(0)
                 .getAsJsonObject().getAsJsonObject("params").get("command").getAsString());
         assertEquals(1, detailsRead.get());

@@ -8,6 +8,10 @@ import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.textdisplay.DisplayDataFile;
+import dev.astralrecord.dev2.feature.textdisplay.DisplayLocation;
+import dev.astralrecord.dev2.feature.textdisplay.DisplayPlacements;
+import dev.astralrecord.dev2.feature.world.admin.WorldAdministration;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -149,6 +153,96 @@ public class WorldsPlacementTest {
             assertEquals(1, worlds.npcCount());
             worlds.replaceNpcs(new JsonArray());
             assertTrue(record.getEntities().isEmpty());
+        } finally {
+            for (String id : worlds.names()) MinecraftServer.getInstanceManager().unregisterInstance(worlds.instance(id));
+        }
+    }
+
+    @Test
+    public void emptyNpcChunkInAdditionalWorldDoesNotStopStartup() throws Exception {
+        Path root = temporary.newFolder("npc-worlds").toPath();
+        var definitions = new JsonArray();
+        var spawns = new JsonArray();
+        for (String id : new String[]{"starlit_nox", "skyhaven_isle", "skill_tree", "arneria_island"}) {
+            definitions.add(id.equals("arneria_island")
+                    ? worldDefinition(id, "overworld/" + id, "OVERWORLD") : worldDefinition(id));
+            createTerrain(Files.createDirectory(root.resolve(id)), false);
+            var spawn = position(SPAWN);
+            spawn.addProperty("id", id);
+            spawns.add(spawn);
+        }
+        var good = npc("correct_npc", "chest", SPAWN);
+        var bad = npc("empty_terrain_npc", "chest", SPAWN.add(32, 0, 0));
+        good.addProperty("world_id", "arneria_island");
+        bad.addProperty("world_id", "arneria_island");
+        var bootstrap = new JsonObject();
+        bootstrap.add("worlds", spawns);
+        bootstrap.add("npcs", npcs(good, bad));
+        var snapshot = new JsonObject();
+        snapshot.addProperty("revision", 9);
+        bootstrap.add("placementSnapshot", snapshot);
+        var manager = MinecraftServer.getInstanceManager();
+        var original = Set.copyOf(manager.getInstances());
+        try {
+            var worlds = new Worlds(root, bootstrap, definitions);
+            assertTrue(worlds.contains("arneria_island"));
+            assertEquals(1, worlds.npcCount());
+            assertThrows(IllegalStateException.class, () -> worlds.prepareNpcs(npcs(good, bad)));
+            assertEquals(1, worlds.npcCount());
+            worlds.instance("arneria_island").setBlock(SPAWN.add(32, -1, 0), Block.STONE);
+            worlds.prepareNpcs(npcs(good, bad));
+            worlds.replaceNpcs(9, npcs(good, bad));
+            assertEquals(2, worlds.npcCount());
+        } finally {
+            for (var instance : java.util.List.copyOf(manager.getInstances())) {
+                if (!original.contains(instance)) manager.unregisterInstance(instance);
+            }
+        }
+    }
+
+    @Test
+    public void worldMasterReloadRefreshesFixedDisplaysInAlreadyLoadedChunks() throws Exception {
+        Path root = temporary.newFolder("display-worlds").toPath();
+        var definitions = new JsonArray();
+        var spawns = new JsonArray();
+        for (String id : new String[]{"starlit_nox", "skyhaven_isle", "skill_tree", "arneria_island"}) {
+            var definition = id.equals("arneria_island")
+                    ? worldDefinition(id, "overworld/old_entrance", "OVERWORLD") : worldDefinition(id);
+            definition.addProperty("maxPlayers", 20);
+            definition.add("spawnLocation", position(SPAWN));
+            definitions.add(definition);
+            createTerrain(Files.createDirectory(root.resolve(id)), false);
+            var spawn = position(SPAWN);
+            spawn.addProperty("id", id);
+            spawns.add(spawn);
+        }
+        var bootstrap = new JsonObject();
+        bootstrap.add("worlds", spawns);
+        bootstrap.add("npcs", new JsonArray());
+        var worlds = new Worlds(root, bootstrap, definitions);
+        var instance = worlds.instance("arneria_island");
+        var placementFile = new DisplayDataFile(root, root.resolve("previous"), "text_displays.yml");
+        try (var displays = new DisplayPlacements(worlds::findInstance, placementFile, false,
+                value -> true, DisplayPlacements::displayText)) {
+            displays.reload();
+            displays.place("old", "textdisplay", new DisplayLocation("old_entrance", SPAWN), "旧案内");
+            displays.place("new", "textdisplay", new DisplayLocation("new_entrance", SPAWN), "新案内");
+            assertEquals(1, instance.getEntities().size());
+            var original = instance.getEntities().iterator().next();
+
+            var administration = new WorldAdministration(worlds, definitions, displays::showLoaded);
+            var update = definitions.deepCopy();
+            update.get(3).getAsJsonObject().addProperty("baseWorldPath",
+                    "plugins/AstralRecord/worlds/overworld/new_entrance");
+            administration.apply(administration.prepare(update));
+            assertEquals(1, displays.list().stream().filter(row -> worlds.resolve(row.location().world()) != null).count());
+            assertTrue("旧名に紐づく表示は消える", original.isRemoved());
+            assertEquals(1, instance.getEntities().size());
+            var replacement = instance.getEntities().iterator().next();
+            var metadata = (net.minestom.server.entity.metadata.display.TextDisplayMeta) replacement.getEntityMeta();
+            assertEquals(net.kyori.adventure.text.Component.text("新案内"), metadata.getText());
+            administration.apply(administration.prepare(update));
+            assertEquals(Set.of(replacement), Set.copyOf(instance.getEntities()));
         } finally {
             for (String id : worlds.names()) MinecraftServer.getInstanceManager().unregisterInstance(worlds.instance(id));
         }

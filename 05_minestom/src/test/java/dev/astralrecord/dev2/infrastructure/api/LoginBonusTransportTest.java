@@ -28,10 +28,22 @@ public final class LoginBonusTransportTest {
     private final UUID player = UUID.randomUUID(), account = UUID.randomUUID(), operation = UUID.randomUUID();
     private final CharacterRuntimeFixtureTest.Server runtime = new CharacterRuntimeFixtureTest.Server();
     private int posts, probes;
-    private final LocalDate date = LocalDate.of(2026, 12, 6);
+    private LocalDate date = LocalDate.of(2026, 12, 6);
+    private UUID storedOrbEntry;
     private JsonObject request, ack;
 
     @Test public void rewardAndReceiptCommitOnceAfterLostReply() throws Exception {
+        verifyRewardAndReceipt(null);
+    }
+
+    @Test public void fridayStorageMergeAndReceiptCommitOnceAfterLostReply() throws Exception {
+        date = LocalDate.of(2026, 12, 4);
+        storedOrbEntry = UUID.randomUUID();
+        var initial = InventoryStoreFixtures.fridayLoginReward(player, account, storedOrbEntry);
+        verifyRewardAndReceipt(initial);
+    }
+
+    private void verifyRewardAndReceipt(InventoryStore.View initial) throws Exception {
         var root = folder.getRoot().toPath();
         var config = Files.createDirectories(root.resolve("config"));
         Files.createDirectories(config.resolve("lang"));
@@ -49,7 +61,7 @@ public final class LoginBonusTransportTest {
             UUID lease = api.openCharacterRuntime(player, account);
             var store = new InventoryStore(api);
             var memory = new InventoryMemory();
-            var view = InventoryStoreFixtures.movement(player, account);
+            var view = initial == null ? InventoryStoreFixtures.movement(player, account) : initial;
             memory.initialize(view);
             assertTrue(memory.reserveQuestReward());
             var working = LoginBonusRewards.prepare(view, date, 1);
@@ -65,6 +77,15 @@ public final class LoginBonusTransportTest {
             assertEquals(LoginBonusSnapshot.section(date, 31), request.get("loginBonusClaims"));
             assertTrue(request.has("inventories"));
             assertEquals(0, GoldCurrency.balance(memory.view()));
+            if (storedOrbEntry != null) {
+                assertEquals(69, memory.view().container("STORAGE").rows().getFirst().quantity());
+                var sent = request.getAsJsonArray("inventories").asList().stream()
+                        .flatMap(section -> section.getAsJsonObject().getAsJsonArray("entries").asList().stream())
+                        .map(row -> row.getAsJsonObject())
+                        .filter(row -> row.get("inventoryEntryId").getAsString().equals(storedOrbEntry.toString()))
+                        .findFirst().orElseThrow();
+                assertEquals(70, sent.get("quantity").getAsInt());
+            }
 
             memory.saveOne(store, lease, null);
             assertFalse(memory.dirty());
@@ -73,9 +94,15 @@ public final class LoginBonusTransportTest {
             assertEquals(2, probes);
             assertEquals(1, applied.get());
             assertEquals(1_000, GoldCurrency.balance(memory.view()));
-            assertEquals(10, memory.view().container("CURRENCY").rows().stream()
-                    .filter(row -> row.itemId().equals("99a00008"))
-                    .mapToLong(InventoryStore.Entry::quantity).sum());
+            if (storedOrbEntry == null) {
+                assertEquals(10, memory.view().container("CURRENCY").rows().stream()
+                        .filter(row -> row.itemId().equals("99a00008"))
+                        .mapToLong(InventoryStore.Entry::quantity).sum());
+            } else {
+                var stored = memory.view().container("STORAGE").rows().getFirst();
+                assertEquals(storedOrbEntry, stored.id());
+                assertEquals(70, stored.quantity());
+            }
         } finally {
             api.stopCharacterRuntime();
         }

@@ -13,10 +13,12 @@ import net.minestom.server.instance.Instance;
 /** 管理コマンドが参照するワールドマスター、スポーン、共通の昼夜サイクルを扱う。 */
 public final class WorldAdministration {
     private final Worlds worlds;
+    private final Runnable refreshWorldDisplays;
     private volatile Map<String, WorldDefinition> catalog;
 
-    public WorldAdministration(Worlds worlds, JsonArray initial) {
+    public WorldAdministration(Worlds worlds, JsonArray initial, Runnable refreshWorldDisplays) {
         this.worlds = worlds;
+        this.refreshWorldDisplays = java.util.Objects.requireNonNull(refreshWorldDisplays);
         catalog = WorldDefinition.catalog(initial);
         applyClocks();
     }
@@ -76,6 +78,7 @@ public final class WorldAdministration {
         worlds.replaceDefinitions(next.spawns(), next.definitions());
         catalog = next.catalog();
         applyClocks();
+        refreshWorldDisplays.run();
     }
 
     public boolean usesCommonClock(String id) {

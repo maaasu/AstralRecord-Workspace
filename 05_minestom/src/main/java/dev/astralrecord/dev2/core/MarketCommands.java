@@ -7,18 +7,18 @@ import dev.astralrecord.dev2.feature.currency.GoldCurrency;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.feature.market.MarketInventory;
 import dev.astralrecord.dev2.feature.market.MarketMenus;
-import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
+import dev.astralrecord.dev2.feature.market.MarketMenus.BackDestination;
 import dev.astralrecord.dev2.feature.market.MarketService;
 import dev.astralrecord.dev2.feature.market.MarketService.Listing;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongConsumer;
-import net.kyori.adventure.key.Key;
-import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
@@ -88,7 +88,7 @@ final class MarketCommands {
 
     private void openMarket(Context context) {
         browse(context, false, 1);
-        sound(context, "open", "block.chest.open", 0.6f, 1.28f);
+        GuiSound.OPEN.play(context.player());
     }
 
     private Context context(Player player) {
@@ -186,7 +186,7 @@ final class MarketCommands {
                     () -> selectSource(context, ownPage, page - 1));
             if (end < available.size()) control(context, menu, 53, Material.ARROW, "market_next",
                     () -> selectSource(context, ownPage, page + 1));
-            control(context, menu, 49, Material.BARRIER, "market_back", () -> browse(context, true, ownPage));
+            back(context, menu, 49, BackDestination.OWN_LISTINGS, () -> browse(context, true, ownPage));
             open(context, menu);
         }, failure -> closeOnFailure(context, loading, failure));
     }
@@ -236,7 +236,7 @@ final class MarketCommands {
         var price = menus.draftPrice(lang, draft.price(), draft.quantity(), draft.selection().minPrice(),
                 draft.maximumPrice(), draft.quote(), true);
         menu.button(15, price, () -> editPrice(context, view, draft, 0));
-        control(context, menu, 21, Material.BARRIER, "market_back",
+        back(context, menu, 21, BackDestination.ITEM_SELECTION,
                 () -> selectSource(context, draft.ownPage(), draft.sourcePage()));
         control(context, menu, 23, Material.EMERALD_BLOCK, "market_create_confirm", () -> submit(context, view,
                 (before, operation) -> {
@@ -313,7 +313,7 @@ final class MarketCommands {
                         menus.text(lang, "market_balance", number(GoldCurrency.balance(view)))));
         quantityControls(context, menu, quantity, max,
                 amount -> purchaseConfirmation(context, view, listing, page, amount));
-        control(context, menu, 21, Material.BARRIER, "market_back", () -> browse(context, false, page));
+        back(context, menu, 21, BackDestination.BROWSE, () -> browse(context, false, page));
         control(context, menu, 23, Material.EMERALD_BLOCK, "market_purchase_confirm", () -> submit(context, view,
                 (before, operation) -> {
                     if (GoldCurrency.balance(before) < total) throw new Denied("market_insufficient_gold");
@@ -329,20 +329,26 @@ final class MarketCommands {
         var definitions = economy.definitions(context.player());
         var menu = menus.menu(context.language(), expired ? "market_expired_title" : "market_cancel_title", false, themed(context));
         showListing(context, menu, listing, true);
-        control(context, menu, 21, Material.BARRIER, "market_back", () -> browse(context, true, page));
+        back(context, menu, 21, BackDestination.OWN_LISTINGS, () -> browse(context, true, page));
         control(context, menu, 23, Material.ORANGE_CONCRETE, expired ? "market_return_confirm" : "market_cancel_confirm",
-                () -> submit(context, view, (before, operation) -> {
-                    if (!MarketInventory.canReceive(before, definitions, listing, listing.remaining(), false))
-                        throw new Denied("market_full");
-                    return market.cancel(listing, before.accountId(), expired);
-                }, expired ? "market_returned" : "market_cancelled", true, page));
+                () -> {
+                    if (listing.needsExpiryReconfirmation(expired, Instant.now())) {
+                        cancelConfirmation(context, view, listing, page);
+                        return;
+                    }
+                    submit(context, view, (before, operation) -> {
+                        if (!MarketInventory.canReceive(before, definitions, listing, listing.remaining(), false))
+                            throw new Denied("market_full");
+                        return market.cancel(listing, before.accountId(), expired);
+                    }, expired ? "market_returned" : "market_cancelled", true, page);
+                });
         open(context, menu);
     }
 
     private void claimConfirmation(Context context, View view, Listing listing, int page) {
         var menu = menus.menu(context.language(), "market_claim_title", false, themed(context));
         showListing(context, menu, listing, true);
-        control(context, menu, 21, Material.BARRIER, "market_back", () -> browse(context, true, page));
+        back(context, menu, 21, BackDestination.OWN_LISTINGS, () -> browse(context, true, page));
         control(context, menu, 23, Material.EMERALD_BLOCK, "market_claim_confirm", () -> submit(context, view,
                 (before, operation) -> market.claim(listing, before.accountId()), "market_claimed", true, page),
                 number(listing.proceeds()));
@@ -386,16 +392,22 @@ final class MarketCommands {
         return context.session().guiPackReady && !BedrockInventoryBridge.isBedrock(context.player());
     }
 
+    private void back(Context context, ActionMenu menu, int slot, BackDestination destination, Runnable action) {
+        menu.button(slot, menus.back(context.language(), destination), () -> {
+            if (!shown(context, menu)) return;
+            GuiSound.SELECT.play(context.player());
+            action.run();
+        });
+    }
+
     private void control(Context context, ActionMenu menu, int slot, Material type, String label, Runnable action,
                          Component... args) {
-        var icon = "market_back".equals(label)
-                ? InventoryMenusPaperArt.navigation("back", menus.icon(context.language(), Material.EMERALD, label, args))
-                : menus.icon(context.language(), type, label, args);
+        var icon = menus.icon(context.language(), type, label, args);
         menu.button(slot, icon, () -> {
             if (shown(context, menu)) {
                 if ("market_previous".equals(label) || "market_next".equals(label))
-                    sound(context, "page", "item.book.page_turn", 0.55f, 1.3f);
-                else sound(context, "select", "ui.button.click", 0.6f, 1.4f);
+                    GuiSound.PAGE.play(context.player());
+                else GuiSound.SELECT.play(context.player());
                 action.run();
             }
         });
@@ -409,10 +421,8 @@ final class MarketCommands {
             if (!current(context)) return;
             send(context, success);
             if ("market_purchased".equals(success)) {
-                sound(context, "purchase", "entity.villager.trade", 0.75f, 1.1f);
-                if (!context.session().guiPackReady)
-                    sound(context, "purchase", "block.note_block.chime", 0.85f, 1.5f);
-            } else sound(context, "success", "entity.player.levelup", 0.65f, 1.15f);
+                GuiSound.PURCHASE.play(context.player());
+            } else GuiSound.SUCCESS.play(context.player());
             if (shown(context, loading)) browse(context, own, page);
         }, failure -> {
             if (!current(context)) return;
@@ -473,7 +483,7 @@ final class MarketCommands {
     }
 
     private void failed(Context context, Exception failure) {
-        sound(context, "deny", "block.note_block.bass", 0.5f, 0.7f);
+        GuiSound.DENY.play(context.player());
         if (failure instanceof Denied denied) send(context, denied.key);
         else if (failure instanceof AstralApi.CommerceRejected rejected) {
             String key = switch (rejected.code() == null ? "" : rejected.code()) {
@@ -487,12 +497,6 @@ final class MarketCommands {
             };
             send(context, key);
         } else send(context, "market_unavailable");
-    }
-
-    private static void sound(Context context, String packed, String fallback, float volume, float pitch) {
-        boolean pack = context.session().guiPackReady;
-        var key = pack ? Key.key("astralrecord", "gui." + packed) : Key.key("minecraft", fallback);
-        context.player().playSound(Sound.sound(key, Sound.Source.PLAYER, volume, pack ? 1.0f : pitch));
     }
 
     private void send(Context context, String key) {

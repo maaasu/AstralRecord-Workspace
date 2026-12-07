@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.infrastructure.api;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.Gson;
@@ -11,18 +12,25 @@ import com.sun.net.httpserver.HttpServer;
 import dev.astralrecord.dev2.Main;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.master.RuntimeFilebaseCategory;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 import net.kyori.adventure.nbt.BinaryTagIO;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
 import net.minestom.server.MinecraftServer;
@@ -36,52 +44,185 @@ import org.junit.rules.TemporaryFolder;
 public final class Dev2StartupTest {
     private static final Gson JSON = new Gson();
     private static final String SHA1 = "0000000000000000000000000000000000000000";
+    private static final Pattern BOUND_PORT = Pattern.compile("待受を開始しました[^\\r\\n]* / ポート ([0-9]{1,5})");
+    private static final Pattern STARTUP_ERROR = Pattern.compile(
+            "(?m)(Exception in thread|\\bERROR\\b|Caused by:|java\\.lang\\.NullPointerException)");
     @Rule public final TemporaryFolder temporary = TemporaryFolder.builder().assureDeletion().build();
 
     @Test(timeout = 90_000)
     public void startsListeningAndStopsThroughTheConsole() throws Exception {
+        startAndStop(false, false);
+    }
+
+    @Test(timeout = 90_000)
+    public void explicitFishingPreviewStartsOnlyAgainstTheLoopbackFixture() throws Exception {
+        startAndStop(true, false);
+    }
+
+    @Test(timeout = 90_000)
+    public void boundServerWaitsForSaveRegistrationAndRecoversAfterTheApiReturns() throws Exception {
+        startAndStop(false, true);
+    }
+
+    @Test(timeout = 90_000)
+    public void invalidDisplaySettingsStillAllowStartupWithoutImportingFromAnUnverifiedLocation() throws Exception {
+        startAndStop(false, false, true);
+    }
+
+    @Test public void fishingPreviewEndpointCheckRequiresBothServicesToBeNumericLoopback() throws Exception {
+        var root = temporary.getRoot().toPath();
+        writeConfig(root, 12345);
+        AstralApi.Transport prohibited = ignored -> { throw new AssertionError("起動条件の確認では通信しない"); };
+        assertTrue(new AstralApi(root, prohibited).usesNumericLoopbackEndpoints());
+
+        Path file = root.resolve("config/api.json");
+        var config = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        config.addProperty("placement_base", "https://fixture.example.invalid/api");
+        Files.writeString(file, config.toString());
+        assertFalse(new AstralApi(root, prohibited).usesNumericLoopbackEndpoints());
+
+        config.addProperty("api_base", "http://[::1]:12345/api");
+        config.addProperty("placement_base", "http://[::1]:12346/api");
+        Files.writeString(file, config.toString());
+        assertTrue(new AstralApi(root, prohibited).usesNumericLoopbackEndpoints());
+    }
+
+    private void startAndStop(boolean fishingPreview, boolean registrationUnavailable) throws Exception {
+        startAndStop(fishingPreview, registrationUnavailable, false);
+    }
+
+    private void startAndStop(boolean fishingPreview, boolean registrationUnavailable, boolean badDisplaySettings)
+            throws Exception {
         Path root = temporary.getRoot().toPath();
         Path worlds = root.resolve("worlds");
-        List<String> worldIds = Worlds.availableWorlds(worlds);
+        // 本番と同じ通常移動先を含め、欠落を意図したテストと通常起動を混同しない。
+        List<String> worldIds = java.util.stream.Stream.concat(Worlds.availableWorlds(worlds).stream(),
+                java.util.stream.Stream.of("arneria_island", "eriva_supercontinent")).distinct().toList();
         writeTerrain(worlds, worldIds);
 
         var api = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var runtimeStopped = new AtomicBoolean();
+        var rejectRegistration = new AtomicBoolean(registrationUnavailable);
+        var fishingReads = new java.util.concurrent.atomic.AtomicInteger();
+        var boostReads = new java.util.concurrent.atomic.AtomicInteger();
         try {
-            api.createContext("/api/", exchange -> reply(exchange, worldIds, runtimeStopped));
+            api.createContext("/api/", exchange -> {
+                if (exchange.getRequestURI().getPath().startsWith("/api/fishing/")) fishingReads.incrementAndGet();
+                if (exchange.getRequestURI().getPath().equals("/api/channel-boosts/events")) boostReads.incrementAndGet();
+                if (rejectRegistration.get() && exchange.getRequestURI().getPath()
+                        .equals("/api/" + CharacterRuntimeFixtureTest.DEFAULT_ROOT)) {
+                    try (exchange) { exchange.sendResponseHeaders(503, -1); }
+                    return;
+                }
+                reply(exchange, worldIds, runtimeStopped);
+            });
             api.start();
             writeConfig(root, api.getAddress().getPort());
-
-            // Main がコードの配置先を実行ルートとして使うため、同じ Main.class を一時ルートに置く。
-            Path classes = root.resolve("classes");
-            String mainClass = Main.class.getName();
-            String mainFile = mainClass.replace('.', '/') + ".class";
-            Path mainCopy = classes.resolve(mainFile);
-            Files.createDirectories(mainCopy.getParent());
-            try (var main = Main.class.getResourceAsStream("/" + mainFile)) {
-                Files.copy(main, mainCopy);
+            if (badDisplaySettings) {
+                Files.writeString(root.resolve("config/server-displays.yml"), "legacyDirectory: [");
+                Path legacy = Files.createDirectories(root.resolve("plugins/AstralRecord"));
+                Files.writeString(legacy.resolve("text_displays.yml"), "textDisplays: []");
+                Path data = Files.createDirectories(root.resolve("data"));
+                Files.writeString(data.resolve("server_records.yml"), "placements: []");
             }
-            Path java = Path.of(System.getProperty("java.home"), "bin", "java");
-            String classpath = classes + File.pathSeparator + System.getProperty("surefire.test.class.path",
-                    System.getProperty("java.class.path"));
+
+            var java = Path.of(System.getProperty("java.home"), "bin", "java");
+            var command = new java.util.ArrayList<>(List.of(java.toString(), "-Dstdout.encoding=UTF-8",
+                    "-Dstderr.encoding=UTF-8", "-Dastralrecord.fishing.loopbackPreview=" + fishingPreview,
+                    "-Dastralrecord.pet.basicCombatPreview=" + fishingPreview));
+            String packagedServer = System.getProperty("astralrecord.test.packagedServer");
+            if (packagedServer != null) {
+                // 配布時と同じく、起動専用コピーにホットスワップエージェントを付ける。
+                Path jar = root.resolve("server-running-fixture.jar");
+                Files.copy(Path.of(packagedServer).toAbsolutePath(), root.resolve("server.jar"));
+                Files.copy(root.resolve("server.jar"), jar);
+                command.addAll(List.of("-Dfile.encoding=UTF-8", "-Xms256m", "-Xmx2g",
+                        "-javaagent:" + jar, "-jar", jar.toString()));
+            } else {
+                // Main がコードの配置先を実行ルートとして使うため、一時ルートに置く。
+                Path classes = root.resolve("classes");
+                String mainClass = Main.class.getName();
+                String mainFile = mainClass.replace('.', '/') + ".class";
+                Path mainCopy = classes.resolve(mainFile);
+                Files.createDirectories(mainCopy.getParent());
+                try (var main = Main.class.getResourceAsStream("/" + mainFile)) {
+                    Files.copy(main, mainCopy);
+                }
+                String classpath = classes + File.pathSeparator + System.getProperty("surefire.test.class.path",
+                        System.getProperty("java.class.path"));
+                command.addAll(List.of("-cp", classpath, mainClass));
+            }
             Path log = root.resolve("startup.log");
-            var launch = new ProcessBuilder(java.toString(), "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
-                    "-cp", classpath, mainClass).directory(root.toFile())
-                    .redirectErrorStream(true).redirectOutput(log.toFile());
+            Path stderr = root.resolve("startup.err.log");
+            var launch = new ProcessBuilder(command).directory(root.toFile())
+                    .redirectOutput(log.toFile()).redirectError(stderr.toFile());
             launch.environment().put("DEV2_BIND", "127.0.0.1");
             launch.environment().put("DEV2_PORT", "0");
             Process child = launch.start();
             try {
                 try (var console = child.outputWriter(StandardCharsets.UTF_8)) {
+                    int port = awaitListening(child, log, stderr, registrationUnavailable);
+                    var status = status(port);
+                    assertEquals(777, status.getAsJsonObject("version").get("protocol").getAsInt());
+                    String description = status.get("description").toString();
+                    assertTrue(description, description.contains("AstralRecord Dev2"));
+                    assertEquals(description, registrationUnavailable, description.contains("参加受付準備中"));
+                    assertEquals(0, status.getAsJsonObject("players").get("online").getAsInt());
+                    var sessionFile = root.resolve(".minestom-save-session.json");
+                    if (registrationUnavailable) {
+                        var pending = JsonParser.parseString(Files.readString(sessionFile)).getAsJsonObject();
+                        assertEquals("PENDING", pending.get("state").getAsString());
+                        assertEquals(child.pid(), pending.get("pid").getAsLong());
+                        rejectRegistration.set(false);
+                    }
+                    awaitLiveSaveSession(child, sessionFile, registrationUnavailable ? 25 : 8);
+                    if (registrationUnavailable) {
+                        String recovered = status(port).get("description").toString();
+                        assertTrue(recovered, recovered.contains("AstralRecord Dev2 | Minestom 26.3"));
+                        assertFalse(recovered, recovered.contains("参加受付準備中"));
+                    }
                     console.write("stop\n");
                 }
-                boolean stopped = child.waitFor(60, TimeUnit.SECONDS);
+                boolean stopped = child.waitFor(20, TimeUnit.SECONDS);
                 String output = Files.readString(log);
-                assertTrue("Dev2 が停止しませんでした。\n" + output, stopped);
-                assertEquals(output, 0, child.exitValue());
+                String errors = Files.readString(stderr);
+                String diagnostics = output + "\n標準エラー:\n" + errors;
+                if (Boolean.getBoolean("astralrecord.test.echoStartupDiagnostics") && !errors.isBlank())
+                    System.out.println("起動検証の標準エラー詳細:\n" + errors);
+                assertTrue("Dev2 が停止しませんでした。\n" + diagnostics, stopped);
+                assertEquals(diagnostics, 0, child.exitValue());
+                assertFalse(diagnostics, STARTUP_ERROR.matcher(errors).find());
+                if (!registrationUnavailable && !badDisplaySettings) assertEquals(diagnostics, "", errors);
+                if (badDisplaySettings) {
+                    assertTrue(diagnostics, errors.contains("server-displays.yml の内容を読み込めません"));
+                    assertTrue(diagnostics, output.contains("サーバーレコードの表示の配置を0件読み込みました。取込元: Dev2"));
+                    assertFalse(Files.exists(root.resolve("data/text_displays.yml")));
+                    assertEquals("placements: []", Files.readString(root.resolve("data/server_records.yml")));
+                    assertEquals("legacyDirectory: [", Files.readString(root.resolve("config/server-displays.yml")));
+                }
+                assertTrue(diagnostics, output.contains("Running in Velocity mode with modern IP forwarding."));
+                assertTrue(diagnostics, output.contains("AstralRecord Dev2 server started successfully."));
+                assertFalse(diagnostics, errors.contains("ワールド選択に arneria_island を表示できません"));
+                assertFalse(diagnostics, errors.contains("ワールド選択に eriva_supercontinent を表示できません"));
+                assertTrue(diagnostics, output.contains("ワールドの読み込みが完了しました　" + worldIds.size() + " ワールド"));
+                System.out.println((registrationUnavailable ? "登録不可時の準備中表示・再登録・停止"
+                        : "Dev2 の待受・ステータス応答・保存セッション・停止") + "を確認。標準エラー: "
+                        + errors.lines().count() + " 行。");
                 assertTrue(output, output.contains("待受を開始しました"));
-                assertTrue(output, output.contains("Dev2 起動完了"));
+                assertEquals(diagnostics, !registrationUnavailable, output.contains("Dev2 起動完了"));
+                if (registrationUnavailable) {
+                    assertTrue(diagnostics, output.contains("Dev2 の参加受付は準備中です。保存セッションは未確立です"));
+                    assertTrue(diagnostics, errors.contains("共有APIにDev2の保存セッションを登録できませんでした"));
+                    assertTrue(diagnostics, output.contains("再試行でDev2の保存セッションを登録しました"));
+                    assertFalse(diagnostics, errors.contains("再試行でDev2の保存セッションを登録しました"));
+                    assertTrue("再登録待ちの間にイベントAPIも確認する", boostReads.get() > 0);
+                    assertFalse(diagnostics, errors.contains("チャンネルブーストの更新結果を取得できませんでした"));
+                }
                 assertTrue(output, runtimeStopped.get());
+                assertEquals(output, fishingPreview ? 3 : 0, fishingReads.get());
+                assertEquals(diagnostics, fishingPreview, diagnostics.contains("釣りの隔離プレビューを開始"));
+                assertEquals(diagnostics, fishingPreview, diagnostics.contains("ペット基本戦闘の隔離プレビューを開始"));
+                assertEquals(output, fishingPreview, Files.isDirectory(root.resolve("data/fishing-preview")));
             } finally {
                 if (child.isAlive()) {
                     child.destroyForcibly();
@@ -91,6 +232,90 @@ public final class Dev2StartupTest {
         } finally {
             api.stop(0);
         }
+    }
+
+    private static int awaitListening(Process child, Path output, Path error, boolean registrationUnavailable) throws Exception {
+        String milestone = registrationUnavailable ? "Dev2 の参加受付は準備中です" : "Dev2 起動完了";
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(45);
+        while (child.isAlive() && System.nanoTime() < until) {
+            String contents = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
+            var matcher = BOUND_PORT.matcher(contents);
+            if (contents.contains(milestone) && matcher.find()) {
+                int port = Integer.parseInt(matcher.group(1));
+                if (port > 0) return port;
+                throw new AssertionError("実際の待受ポートを記録していません。\n" + contents);
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Dev2 の起動を確認できません。\n" + Files.readString(output) + "\n" + Files.readString(error));
+    }
+
+    private static void awaitLiveSaveSession(Process child, Path marker, int timeoutSeconds) throws Exception {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+        while (child.isAlive() && System.nanoTime() < until) {
+            if (Files.isRegularFile(marker)) {
+                var state = JsonParser.parseString(Files.readString(marker)).getAsJsonObject();
+                if ("LIVE".equals(state.get("state").getAsString())) {
+                    assertEquals(child.pid(), state.get("pid").getAsLong());
+                    assertTrue("保存セッションが期限切れ", Instant.parse(state.get("expiresAtUtc").getAsString())
+                            .isAfter(Instant.now()));
+                    return;
+                }
+            }
+            Thread.sleep(40);
+        }
+        throw new AssertionError("起動プロセスの保存セッションがLIVEになりませんでした。");
+    }
+
+    /** 通常のJava Editionステータス照会。外部ネットワークやログインは使わない。 */
+    private static JsonObject status(int port) throws IOException {
+        try (var socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 3000);
+            socket.setSoTimeout(3000);
+            var out = new DataOutputStream(socket.getOutputStream());
+            var handshake = new ByteArrayOutputStream();
+            var contents = new DataOutputStream(handshake);
+            writeVarInt(contents, 0);
+            writeVarInt(contents, 777);
+            byte[] host = "127.0.0.1".getBytes(StandardCharsets.UTF_8);
+            writeVarInt(contents, host.length);
+            contents.write(host);
+            contents.writeShort(port);
+            writeVarInt(contents, 1);
+            writeVarInt(out, handshake.size());
+            handshake.writeTo(out);
+            writeVarInt(out, 1);
+            writeVarInt(out, 0);
+            out.flush();
+
+            var in = new DataInputStream(socket.getInputStream());
+            int length = readVarInt(in);
+            if (length < 3 || length > 1_048_576) throw new IOException("不正なステータス応答長");
+            if (readVarInt(in) != 0) throw new IOException("ステータス応答の種別が不正です");
+            int jsonLength = readVarInt(in);
+            if (jsonLength < 1 || jsonLength >= length) throw new IOException("不正なJSON応答長");
+            byte[] json = in.readNBytes(jsonLength);
+            if (json.length != jsonLength) throw new EOFException("ステータス応答が途中で終了しました");
+            return JsonParser.parseString(new String(json, StandardCharsets.UTF_8)).getAsJsonObject();
+        }
+    }
+
+    private static void writeVarInt(DataOutputStream out, int value) throws IOException {
+        while ((value & ~0x7f) != 0) {
+            out.writeByte((value & 0x7f) | 0x80);
+            value >>>= 7;
+        }
+        out.writeByte(value);
+    }
+
+    private static int readVarInt(DataInputStream in) throws IOException {
+        int value = 0;
+        for (int shift = 0; shift < 35; shift += 7) {
+            int next = in.readUnsignedByte();
+            value |= (next & 0x7f) << shift;
+            if ((next & 0x80) == 0) return value;
+        }
+        throw new IOException("長すぎるステータス値");
     }
 
     private static void writeTerrain(Path worlds, List<String> worldIds) throws Exception {
@@ -147,8 +372,12 @@ public final class Dev2StartupTest {
                         {"lastSeedRunStatus":"SUCCEEDED","lastSucceededAt":"2026-01-01T00:00:00Z",
                          "lastSeedRunId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}
                         """;
-                case "Class/details", "Item/details", "Skill/details" -> """
+                case "Class/details", "Skill/details" -> """
                         {"generation":"fixture","total":0,"items":[]}
+                        """;
+                case "Item/details" -> """
+                        {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,
+                         "id":"preview_catch","name":"試験魚素材","category":"material","icon":"COD","maxStack":64}}]}
                         """;
                 case "master-data/runtime-filebase" -> """
                         {"schemaVersion":1,"categories":%s,"files":[]}
@@ -159,11 +388,26 @@ public final class Dev2StartupTest {
                         {"schemaVersion":1,"revision":"1","placements":[]}
                         """;
                 case "Mob", "Loot/pool", "Loot/table", "guide" -> "[]";
+                case "fishing/fish" -> """
+                        [{"schemaVersion":1,"id":"preview_cod","name":"試験魚","entityType":"COD","maxHealth":20,
+                          "swimSpeed":0.13,"fleeSpeed":0.26,"pullPerTick":0.008,"biteChancePercent":45,
+                          "landFleeSpeed":0.16,"hopSpeed":0.32,"caughtItemId":"preview_catch","caughtAmount":1}]
+                        """;
+                case "fishing/rules" -> JSON.toJson(List.of(
+                        dev.astralrecord.dev2.feature.fishing.service.FishingFixtures.rules()));
+                case "fishing/areas" -> """
+                        [{"schemaVersion":1,"id":"preview_river","name":"試験の水辺","worldId":"%s",
+                          "rulesId":"fixture_rules","enabled":true,"levelRanges":[
+                            {"minLevel":1,"maxLevel":1,"fish":[{"fishId":"preview_cod","chancePercent":100}]}]}]
+                        """.formatted(Worlds.FIRST_WORLD);
                 case "resource-packs/manifest" -> """
                         {"java":{"sha1":"%s","dodgeChargesHud":"2","actionRingCooldownHud":"2"}}
                         """.formatted(SHA1);
                 case "channel-boosts" -> """
                         {"eventCursor":0,"channels":[]}
+                        """;
+                case "channel-boosts/events" -> """
+                        {"eventCursor":0,"events":[]}
                         """;
                 case CharacterRuntimeFixtureTest.DEFAULT_ROOT, CharacterRuntimeFixtureTest.DEFAULT_ROOT + "/heartbeat" -> {
                     String request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
@@ -188,6 +432,7 @@ public final class Dev2StartupTest {
         return """
                 {"id":"%s","baseWorldPath":"%s","worldType":"%s","maxPlayers":10,
                  "spawnLocation":{"x":0,"y":64,"z":0,"yaw":0,"pitch":0}}
-                """.formatted(id, id, id.equals(Worlds.FIRST_WORLD) ? "BASE" : "HUB");
+                """.formatted(id, id, id.equals(Worlds.FIRST_WORLD) ? "BASE"
+                        : id.equals("arneria_island") || id.equals("eriva_supercontinent") ? "OVERWORLD" : "HUB");
     }
 }

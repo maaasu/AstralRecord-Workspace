@@ -494,6 +494,19 @@ public final class ItemTooltip {
         return "&f&l" + (scalar ? "×" : value.signum() < 0 ? "" : "+") + number + (percent ? "%" : "");
     }
 
+    /** アイテムとスキルツリーで同じステータス名・単位を使う。 */
+    public static Component skillTreeEffect(String code, double amount, boolean scalar, boolean active) {
+        var known = STATUSES.get(code.toUpperCase(Locale.ROOT));
+        if (known == null || !Double.isFinite(amount) || amount == 0) return Component.empty();
+        BigDecimal display = BigDecimal.valueOf(amount);
+        if (scalar) display = display.movePointRight(2);
+        var rounded = display.setScale(2, RoundingMode.DOWN);
+        String number = (rounded.signum() == 0 ? display : rounded).stripTrailingZeros().toPlainString();
+        return Component.text("- " + known.label() + " ", active ? NamedTextColor.WHITE : NamedTextColor.GRAY)
+                .append(Component.text((amount > 0 ? "+" : "") + number + (scalar || known.percent() ? "%" : ""),
+                        active ? NamedTextColor.GREEN : NamedTextColor.GRAY));
+    }
+
     private static Status status(String code) {
         return STATUSES.getOrDefault(code.toUpperCase(Locale.ROOT), new Status(code, "", false));
     }

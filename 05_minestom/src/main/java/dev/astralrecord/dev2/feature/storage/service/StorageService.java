@@ -188,6 +188,20 @@ public final class StorageService {
         return snapshot.apply();
     }
 
+    /** 一部の報酬は、遠隔トークンがなくても既にある同じオーブに合算できる。 */
+    public static InventoryStore.View mergeRewardOrbIntoExistingStack(
+            InventoryStore.View inventory, String itemId, int amount) throws IOException {
+        if (amount <= 0) return inventory;
+        var existing = entries(inventory, Kind.STORAGE).stream()
+                .filter(row -> row.stack() && itemId.equalsIgnoreCase(row.itemId())
+                        && "orb".equalsIgnoreCase(row.category())).findFirst().orElse(null);
+        if (existing == null) return inventory;
+        if (amount > Long.MAX_VALUE - existing.quantity()) throw new IOException("オーブの収納数が上限です");
+        var snapshot = new StorageSnapshot(inventory, UUID.randomUUID());
+        snapshot.edit(Kind.STORAGE).put(existing.withQuantity(existing.quantity() + amount));
+        return snapshot.apply();
+    }
+
     public static TransferResult transfer(View shown, UUID operation, Kind source, UUID entry, Amount amount)
             throws IOException {
         if (source == null || source == Kind.CURRENCY || entry == null || amount == null)

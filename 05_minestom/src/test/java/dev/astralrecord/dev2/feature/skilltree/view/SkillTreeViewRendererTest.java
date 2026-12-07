@@ -98,4 +98,18 @@ public class SkillTreeViewRendererTest {
         assertTrue(oldRefresh.isEmpty());
         assertTrue(renderer.leave(next).orElseThrow().changes().isEmpty());
     }
+
+    @Test public void movingExistingNodeRetiresItsOldInteractionBeforeRecreatingIt() {
+        var renderer = new SkillTreeViewRenderer();
+        var session = renderer.enter(UUID.randomUUID()).session();
+        var scope = new SkillTreeViewRenderer.Scope(UUID.randomUUID(),"tree");
+        var shown = viewer(GENERATION, AVAILABLE);
+        renderer.refresh(session,1,scope,plan(GENERATION,3),p -> true,shown).orElseThrow();
+        var result = renderer.refresh(session,2,scope,plan(GENERATION,5),p -> true,shown).orElseThrow();
+        assertEquals(new SkillTreeViewRenderer.RemoveNode("2"),result.changes().get(0));
+        var created = (SkillTreeViewRenderer.PutNode) result.changes().get(1);
+        assertEquals("2",created.node().id());
+        assertEquals(5,created.node().position().x(),0);
+        assertTrue(result.changes().get(2) instanceof SkillTreeViewRenderer.PutEdge);
+    }
 }

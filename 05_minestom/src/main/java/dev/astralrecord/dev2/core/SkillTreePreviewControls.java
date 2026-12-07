@@ -1,17 +1,23 @@
 package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeDisplays;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeRelockInteraction;
 import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeUnlockInteraction;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation;
 import dev.astralrecord.dev2.feature.status.CharacterSkillStats;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.io.IOException;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.player.PlayerPacketEvent;
 import net.minestom.server.network.packet.client.play.ClientPunchPacket;
 import net.minestom.server.network.packet.client.play.ClientAttackPacket;
@@ -33,9 +39,9 @@ final class SkillTreePreviewControls {
         return switch (packet) {
             case ClientPunchPacket ignored -> new NodeInput(-1, true, -1);
             case ClientAttackPacket attack -> new NodeInput(attack.targetId(), true, -1);
-            case ClientInteractEntityPacket use -> new NodeInput(use.targetId(), false, -1);
-            case ClientUseItemPacket use -> new NodeInput(-1, false, use.sequence());
-            case ClientPlayerBlockPlacementPacket place -> new NodeInput(-1, false, place.sequence());
+            case ClientInteractEntityPacket use when use.hand() == PlayerHand.MAIN -> new NodeInput(use.targetId(), false, -1);
+            case ClientUseItemPacket use when use.hand() == PlayerHand.MAIN -> new NodeInput(-1, false, use.sequence());
+            case ClientPlayerBlockPlacementPacket place when place.hand() == PlayerHand.MAIN -> new NodeInput(-1, false, place.sequence());
             case ClientPlayerActionPacket action -> switch (action.status()) {
                 case STARTED_DIGGING -> new NodeInput(-1, true, action.sequence());
                 case CHANGED_DIGGING_DIRECTION, CANCELLED_DIGGING, FINISHED_DIGGING ->
@@ -46,13 +52,37 @@ final class SkillTreePreviewControls {
         };
     }
 
+    static boolean relockRequest(ClientPacket packet) {
+        return switch (packet) {
+            case ClientInteractEntityPacket use -> use.hand() == PlayerHand.MAIN;
+            case ClientUseItemPacket use -> use.hand() == PlayerHand.MAIN;
+            case ClientPlayerBlockPlacementPacket place -> place.hand() == PlayerHand.MAIN;
+            default -> false;
+        };
+    }
+
+    static Component relockReply(SkillTreeViewEvaluation.RelockCheck check) {
+        return Component.text(switch (check) {
+            case ALLOWED -> "ほかのノードへの接続は残ります。解除の保存はまだできません。";
+            case LOCKED_ALREADY -> "このノードはまだ解放されていません。";
+            case CONDITION_NOT_MET -> "解除に必要な条件を満たしていません。";
+            case WOULD_DISCONNECT -> "解除すると、ほかの習得済みノードへの接続が切れます。";
+        });
+    }
+
     static void register(AstralApi api, PlayerSessions sessions, InventoryActions inventories,
                          SkillTreeDisplays view, Function<Player, SkillTreeDisplays.Source> sourceOf,
-                         PlayerProfiles profiles, GuideActions guide, Consumer<Player> refreshSkills) {
+                         PlayerProfiles profiles, GuideActions guide, Consumer<Player> refreshSkills,
+                         BooleanSupplier relockDialog) {
         var events = MinecraftServer.getGlobalEventHandler();
         var recent = new java.util.concurrent.ConcurrentHashMap<Player, Long>();
-        events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class,
-                event -> recent.remove(event.getPlayer()));
+        var relockRecent = new java.util.concurrent.ConcurrentHashMap<Player, Long>();
+        var relockQueries = java.util.concurrent.ConcurrentHashMap.<Player>newKeySet();
+        events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
+            recent.remove(event.getPlayer());
+            relockRecent.remove(event.getPlayer());
+            relockQueries.remove(event.getPlayer());
+        });
         events.addListener(PlayerPacketEvent.class, event -> {
             if (event.isCancelled()) return;
             var player = event.getPlayer();
@@ -62,9 +92,15 @@ final class SkillTreePreviewControls {
             var session = sessions.get(player);
             var source = sourceOf.apply(player);
             if (session == null || source == null) return;
-            var node = input.targetId() < 0 ? view.targetNode(player, source)
-                    : view.tappedNode(player, source, input.targetId());
-            if (node.isEmpty()) return;
+            var beacon = input.unlock() && input.targetId() < 0 ? view.targetBeacon(player,source)
+                    : java.util.Optional.<net.minestom.server.coordinate.Pos>empty();
+            var node = beacon.isPresent() ? java.util.Optional.<dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewPlan.Node>empty()
+                    : input.targetId() < 0 ? view.targetNode(player,source) : view.tappedNode(player,source,input.targetId());
+            if (node.isEmpty() && beacon.isEmpty()) {
+                if (input.targetId() >= 0 && view.ownsDisplayedTarget(player,source,input.targetId()))
+                    event.setCancelled(true);
+                return;
+            }
             event.setCancelled(true);
             var instance = player.getInstance();
             if (packet instanceof ClientPlayerActionPacket digging) {
@@ -80,14 +116,61 @@ final class SkillTreePreviewControls {
                 }
             }
             if (input.sequence() >= 0) player.sendPacket(new AcknowledgeBlockChangePacket(input.sequence()));
-            // Paper の右クリックは再ロック。未移植の操作を習得に結び付けず、下流の戦闘入力にも渡さない。
-            if (!input.unlock()) return;
+            if (beacon.isPresent()) {
+                long tick = player.getAliveTicks();
+                var previous = recent.get(player);
+                if (previous == null || tick - previous > 1) {
+                    recent.put(player,tick);
+                    player.teleport(beacon.get());
+                }
+                return;
+            }
+            if (!input.unlock()) {
+                if (!relockRequest(packet)) return;
+                long tick = player.getAliveTicks();
+                var previous = relockRecent.get(player);
+                if ((previous != null && tick - previous < 10) || !relockQueries.add(player)) return;
+                relockRecent.put(player,tick);
+                var page = BedrockInventoryBridge.watchPageRequest(player);
+                if (!sessions.submit(session, () -> {
+                    try {
+                        var target = node.orElseThrow();
+                        var quote = relockDialog.getAsBoolean()
+                                ? api.readSkillTreeRelockPreview(source.character(), source.lease(), target.id())
+                                : Optional.<SkillTreeViewEvaluation.RelockDraft>empty();
+                        var reply = quote.isPresent() ? Component.empty()
+                                : api.readSkillTreeRelockCheck(source.character(), source.lease(), target.id())
+                                        .map(SkillTreePreviewControls::relockReply)
+                                        .orElseGet(() -> Component.text("最新の解除条件を確認できませんでした。時間をおいてお試しください。"));
+                        sessions.onTick(player, session, () -> {
+                            if (!page.getAsBoolean() || !active(player, sourceOf, source, instance)) return;
+                            if (quote.isPresent() && relockDialog.getAsBoolean()) {
+                                SkillTreeRelockInteraction.open(player, quote.orElseThrow(), Component.text(target.name()),
+                                        () -> relockDialog.getAsBoolean() && active(player, sourceOf, source, instance),
+                                        confirmed -> player.sendMessage(Component.text(
+                                                "プレビューです。ゴールドやノード、確認設定は変更していません。")));
+                            } else if (quote.isEmpty()) player.sendMessage(reply);
+                        });
+                    } catch (IOException failure) {
+                        sessions.onTick(player,session,() -> {
+                            if (page.getAsBoolean() && active(player,sourceOf,source,instance))
+                                player.sendMessage(Component.text("解除条件を確認できませんでした。時間をおいてお試しください。"));
+                        });
+                    } finally {
+                        relockQueries.remove(player);
+                    }
+                })) relockQueries.remove(player);
+                return;
+            }
             long tick = player.getAliveTicks();
             var previous = recent.get(player);
             if (previous != null && tick - previous <= 1) return;
             recent.put(player, tick);
             var page = BedrockInventoryBridge.watchPageRequest(player);
-            sessions.submit(session, () -> {
+            BooleanSupplier stillHere = () -> active(player, sourceOf, source, instance);
+            Runnable offerUnavailable = () -> showIfCurrent(page, stillHere,
+                    () -> api.messages().sendSystem(player, sessions.language(player), "skilltree_offer_unavailable"));
+            if (!sessions.submit(session, () -> {
                 try {
                     if (SkillTreeDisplays.unlockEnabled()) {
                         var old = api.recheckSkillTreeSelection(source.character().accountId());
@@ -95,7 +178,7 @@ final class SkillTreePreviewControls {
                             sessions.onTick(player, session, () -> {
                                 if (!active(player, sourceOf, source, instance)) return;
                                 if (old == AstralApi.SkillTreeUnlockResult.SETTLING)
-                                    player.sendMessage(Component.text("習得の保存を確認中です。時間をおいて再度操作してください。"));
+                                    api.messages().sendSystem(player, sessions.language(player), "skilltree_save_pending");
                                 else {
                                     profiles.load(player, session, false);
                                     view.refresh(player);
@@ -105,7 +188,10 @@ final class SkillTreePreviewControls {
                         }
                     }
                     var offer = api.readSkillTreeOffer(source.character(), source.lease(), node.get().id());
-                    if (offer.isEmpty()) return;
+                    if (offer.isEmpty()) {
+                        sessions.onTick(player, session, offerUnavailable);
+                        return;
+                    }
                     sessions.onTick(player, session, () -> {
                         if (!page.getAsBoolean() || !active(player, sourceOf, source, instance)) return;
                         var definitions = inventories.definitions(session);
@@ -119,7 +205,7 @@ final class SkillTreePreviewControls {
                                 }, id -> displayed.values().getOrDefault(id.toUpperCase(java.util.Locale.ROOT), 0d),
                                 choice -> {
                                     if (!SkillTreeDisplays.unlockEnabled()) {
-                                        player.sendMessage(Component.text("プレビューではスキルを習得しません。"));
+                                        api.messages().sendSystem(player, sessions.language(player), "skilltree_preview_read_only");
                                         return;
                                     }
                                     save(api, sessions, inventories, view, sourceOf, profiles, guide,
@@ -127,10 +213,15 @@ final class SkillTreePreviewControls {
                                 });
                     });
                 } catch (IOException | RuntimeException unavailable) {
-                    // 読み込み中に別画面を開いたりキャラを変えたりした場合は何も表示しない。
+                    sessions.onTick(player, session, offerUnavailable);
                 }
-            });
+            })) showIfCurrent(page, stillHere,
+                    () -> api.messages().sendSystem(player, sessions.language(player), "request_pending"));
         });
+    }
+
+    static void showIfCurrent(BooleanSupplier page, BooleanSupplier active, Runnable feedback) {
+        if (page.getAsBoolean() && active.getAsBoolean()) feedback.run();
     }
 
     private static void save(AstralApi api, PlayerSessions sessions, InventoryActions inventories,
@@ -151,31 +242,32 @@ final class SkillTreePreviewControls {
                         : restored == AstralApi.SkillTreeUnlockResult.APPLIED
                             ? AstralApi.SkillTreeUnlockResult.RELOAD_REQUIRED : restored;
                 if (result == AstralApi.SkillTreeUnlockResult.APPLIED) {
-                    var bonuses = api.readSkillTreeModifiers(source.character(), source.lease());
-                    sessions.onTick(player, session, () -> {
-                        if (!active(player, sourceOf, source, instance)) return;
-                        var selected = choice.offer().options();
-                        guide.record(player, "SKILLTREE_NODE_UNLOCKED", selected.nodeId());
-                        if (selected.cost() > 0) guide.record(player,
-                                selected.classPoint() ? "SKILLTREE_CP_NODE_UNLOCKED" : "SKILLTREE_PP_NODE_UNLOCKED", selected.nodeId());
-                        if (selected.grantsSkill()) guide.record(player, "SKILLTREE_SKILL_NODE_UNLOCKED", selected.nodeId());
-                        var inventory = session.inventory.view();
-                        if (bonuses.isEmpty() || inventory == null) {
-                            profiles.load(player, session, false);
-                            return;
-                        }
-                        try {
-                            var updated = inventory.project(session.character.withTreeBonuses(bonuses.get()));
-                            if (InventoryActions.projectInventory(player, session, updated, null)) {
-                                inventories.menus.projectBag(player, InventoryActions.inventoryData(inventory,
-                                        inventories.definitions(session), session, updated));
-                                refreshSkills.accept(player);
-                                view.refresh(player);
-                            }
-                        } catch (IOException | RuntimeException failure) {
-                            profiles.load(player, session, false);
-                        }
-                    });
+                    afterConfirmedUnlock(
+                            () -> api.readSkillTreeModifiers(source.character(), source.lease()),
+                            bonuses -> sessions.onTick(player, session, () -> {
+                                if (!active(player, sourceOf, source, instance)) return;
+                                var selected = choice.offer().options();
+                                guide.record(player, "SKILLTREE_NODE_UNLOCKED", selected.nodeId());
+                                if (selected.cost() > 0) guide.record(player,
+                                        selected.classPoint() ? "SKILLTREE_CP_NODE_UNLOCKED" : "SKILLTREE_PP_NODE_UNLOCKED", selected.nodeId());
+                                if (selected.grantsSkill()) guide.record(player, "SKILLTREE_SKILL_NODE_UNLOCKED", selected.nodeId());
+                                var inventory = session.inventory.view();
+                                if (bonuses.isEmpty() || inventory == null) {
+                                    profiles.load(player, session, false);
+                                    return;
+                                }
+                                try {
+                                    var updated = inventory.project(session.character.withTreeBonuses(bonuses.get()));
+                                    if (InventoryActions.projectInventory(player, session, updated, null)) {
+                                        inventories.menus.projectBag(player, InventoryActions.inventoryData(inventory,
+                                                inventories.definitions(session), session, updated));
+                                        refreshSkills.accept(player);
+                                        view.refresh(player);
+                                    }
+                                } catch (IOException | RuntimeException failure) {
+                                    profiles.load(player, session, false);
+                                }
+                            }));
                 } else {
                     sessions.onTick(player, session, () -> {
                         if (!active(player, sourceOf, source, instance)) return;
@@ -183,18 +275,39 @@ final class SkillTreePreviewControls {
                             profiles.load(player, session, false);
                             view.refresh(player);
                         } else if (result == AstralApi.SkillTreeUnlockResult.SETTLING) {
-                            player.sendMessage(Component.text("習得の保存を確認中です。時間をおいて再度操作してください。"));
-                        } else player.sendMessage(Component.text("このノードを習得できません。残りポイントや習得条件を確認してください。"));
+                            api.messages().sendSystem(player, sessions.language(player), "skilltree_save_pending");
+                        } else api.messages().sendSystem(player, sessions.language(player), "skilltree_save_rejected");
                     });
                 }
             } catch (IOException | RuntimeException unavailable) {
                 sessions.onTick(player, session, () -> {
                     if (active(player, sourceOf, source, instance))
-                        player.sendMessage(Component.text("習得を確認できませんでした。時間をおいて再確認してください。"));
+                        api.messages().sendSystem(player, sessions.language(player), "skilltree_save_unavailable");
                 });
             }
         });
-        if (!submitted) player.sendMessage(Component.text("処理中です。少し待ってからもう一度操作してください。"));
+        if (!submitted) api.messages().sendSystem(player, sessions.language(player), "request_pending");
+    }
+
+    @FunctionalInterface
+    interface ModifierReader {
+        Optional<Map<String, SkillTreeViewEvaluation.Modifier>> read() throws IOException;
+    }
+
+    static void afterConfirmedUnlock(ModifierReader reader,
+            Consumer<Optional<Map<String, SkillTreeViewEvaluation.Modifier>>> finish) {
+        Optional<Map<String, SkillTreeViewEvaluation.Modifier>> bonuses;
+        try {
+            bonuses = reader.read();
+        } catch (IOException | RuntimeException readFailure) {
+            // 習得は確定済み。表示用の読み取り失敗では捨てず、既存の再読み込み経路へ進む。
+            String message = readFailure.getMessage();
+            String safeReason = message != null && message.matches("APIがHTTP [0-9]{3}を返しました")
+                    ? message : readFailure.getClass().getSimpleName();
+            System.err.println("スキルツリー習得後の能力補正を取得できませんでした。再読み込みします。 " + safeReason);
+            bonuses = Optional.empty();
+        }
+        finish.accept(bonuses);
     }
 
     private static boolean active(Player player, Function<Player, SkillTreeDisplays.Source> sourceOf,

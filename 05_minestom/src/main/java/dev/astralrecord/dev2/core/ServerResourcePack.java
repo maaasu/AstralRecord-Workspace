@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.fishing.gui.FishingViewCapabilities;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.dev2.feature.skill.input.ActionRing;
@@ -28,12 +29,42 @@ final class ServerResourcePack {
     private static final Tag<Boolean> CONFIGURED_GUI_THEME = Tag.Boolean("astralrecord:configured_gui_theme")
             .defaultValue(false);
 
+    private static final Tag<Boolean> PACK_APPLIED = Tag.Boolean("astralrecord:server_pack_applied").defaultValue(false);
+
+    private static final Tag<String> APPLIED_SHA1 = Tag.String("astralrecord:server_pack_applied_sha1").defaultValue("");
+
+    static boolean isApplied(Player player) { return player.getTag(PACK_APPLIED); }
+
+    void markApplied(Player player, boolean success) {
+        player.setTag(PACK_APPLIED, success);
+        player.setTag(APPLIED_SHA1, success ? hash : "");
+    }
+
+    /** 専用スキル演出は、この接続が対応版を適用済みの場合だけ選ぶ。 */
+    static boolean javaSkillEffectsReady(Player player, Features features) {
+        return !BedrockInventoryBridge.isBedrock(player) && !features.skillEffectsSha1().isEmpty()
+                && features.skillEffectsSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
+    }
+
+    FishingViewCapabilities fishingCapabilities(Player player, Features features) {
+        return fishingCapabilities(player, features, null);
+    }
+
+    FishingViewCapabilities fishingCapabilities(Player player, Features features, FishingBedrockReadiness bedrock) {
+        var baseline = FishingViewCapabilities.fallback(player);
+        if (baseline.client() != FishingViewCapabilities.Client.JAVA)
+            return bedrock == null ? baseline : bedrock.capabilities(player);
+        boolean loaded = hash.equalsIgnoreCase(player.getTag(APPLIED_SHA1));
+        boolean rodTip = loaded && hash.equalsIgnoreCase(features.fishingRodTipSha1());
+        return new FishingViewCapabilities(baseline.client(),rodTip,false,loaded && guiSounds);
+    }
+
     record Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
-                    boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown, boolean challengeCountdown) {
+                    boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation, boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1, boolean dungeonClearSound) {
         Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
             this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
-                    dodgeChargesHud, actionRingCooldown, false);
+                    dodgeChargesHud, actionRingCooldown, false, false, false, false, "", "", false);
         }
         Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter) {
@@ -85,9 +116,12 @@ final class ServerResourcePack {
                             || !applying.compareAndSet(true, false)) return;
                     if (status == ResourcePackStatus.SUCCESSFULLY_LOADED) {
                         player.setTag(CONFIGURED_GUI_THEME, guiTheme);
+                        markApplied(player, true);
                         GuiSound.applied(player, guiSounds);
                     } else if (player.isOnline()) {
-                        logFailure(player, status);
+                        if (status == ResourcePackStatus.DECLINED)
+                            System.out.printf("Javaリソースパックが辞退されました。%s%n", player.getUsername());
+                        else logFailure(player, status);
                         player.kick(notice(api, language, status == ResourcePackStatus.DECLINED
                                 ? "pack_required_declined" : "pack_required_failed"));
                     }
@@ -139,6 +173,9 @@ final class ServerResourcePack {
         String location = property(published, "locationHud");
         int locationVersion = pixelGlyphs && "7".equals(location) ? 7 : pixelGlyphs && "6".equals(location) ? 6 : 0;
         boolean actionRing = ActionRing.javaHudRevision().equals(property(published, "actionRingPanel"));
+        var selenea=published.get("seleneaPresentation");
+        var fishing=published.get("fishingRodTip");
+        var skillEffects = published.get("skillEffects");
         return new Features(
                 actionRing,
                 actionRing && "1".equals(property(published, "actionRingLabel")),
@@ -148,7 +185,17 @@ final class ServerResourcePack {
                 "1".equals(property(published, "wideCombatMeter")),
                 "2".equals(property(published, "dodgeChargesHud")),
                 "2".equals(property(published, "actionRingCooldownHud")),
-                "1".equals(property(published, "challengeCountdown")));
+                "1".equals(property(published, "challengeCountdown")),
+                "2".equals(property(published, "sunbirdPresentation")),
+                "3".equals(property(published, "mossZombiePresentation")),
+                selenea!=null && selenea.isJsonPrimitive() && selenea.getAsJsonPrimitive().isString()
+                        && "1".equals(selenea.getAsString()),
+                fishing!=null && fishing.isJsonPrimitive() && fishing.getAsJsonPrimitive().isString()
+                        && "1".equals(fishing.getAsString()) ? sha1 : "",
+                skillEffects != null && skillEffects.isJsonPrimitive() && skillEffects.getAsJsonPrimitive().isString()
+                        && "1".equals(skillEffects.getAsString()) ? sha1 : "",
+                published.get("dungeonClearSound") instanceof com.google.gson.JsonPrimitive clear
+                        && clear.isString() && "1".equals(clear.getAsString()));
     }
 
     private static String property(JsonObject published, String key) {
@@ -180,11 +227,16 @@ final class ServerResourcePack {
     }
 
     private static Component notice(AstralApi api, String language, String key) {
+        return notice(api, language, key,
+                "リソースパックの適用が必要です。サーバーリソースパックを有効にして、もう一度接続してください。");
+    }
+
+    private static Component notice(AstralApi api, String language, String key, String fallback) {
         try {
             return Component.text(api.message(language, key));
         } catch (IllegalArgumentException missing) {
-            // 更新前の辞書でも、構成を止めずに再参加方法を案内する。
-            return Component.text("リソースパックの適用が必要です。サーバーリソースパックを有効にして、もう一度接続してください。");
+            // 辞書が更新前でも、パック応答を処理して結果を案内する。
+            return Component.text(fallback);
         }
     }
 
@@ -201,18 +253,17 @@ final class ServerResourcePack {
                 || BedrockInventoryBridge.isBedrock(player)) return;
         boolean requested = session.waitingForPack.getAndSet(false);
         boolean loaded = status == ResourcePackStatus.SUCCESSFULLY_LOADED;
-        if (!requested && (loaded || !session.guiPackReady && !GuiSound.isApplied(player))) return;
+        if (!requested && (loaded || !isApplied(player))) return;
+        markApplied(player, loaded);
         session.guiPackReady = loaded && guiTheme;
         GuiSound.applied(player, loaded && guiSounds);
         inventories.themeChanged(player);
-        String key =
-                switch (status) {
-                    case SUCCESSFULLY_LOADED -> "pack_loaded";
-                    case DECLINED -> "pack_declined";
-                    default -> "pack_failed";
-                };
-        player.sendMessage(Component.text(api.message(session.language, key)));
         if (!loaded && status != ResourcePackStatus.DECLINED) logFailure(player, status);
+        player.sendMessage(switch (status) {
+            case SUCCESSFULLY_LOADED -> notice(api, session.language, "pack_loaded", "リソースパックを適用しました。");
+            case DECLINED -> notice(api, session.language, "pack_declined", "リソースパックの適用を辞退しました。");
+            default -> notice(api, session.language, "pack_failed", "リソースパックを適用できませんでした。");
+        });
     }
 
     private static void logFailure(Player player, ResourcePackStatus status) {

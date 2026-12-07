@@ -129,8 +129,12 @@ public final class SkillTreeViewRenderer {
         for (var key : oldEdges.keySet()) {
             if (reset || !nextEdges.containsKey(key)) changes.add(new RemoveEdge(key.source(), key.target()));
         }
-        for (var id : oldNodes.keySet()) {
-            if (reset || !nextNodes.containsKey(id)) changes.add(new RemoveNode(id));
+        for (var entry : oldNodes.entrySet()) {
+            var before = entry.getValue();
+            var after = nextNodes.get(entry.getKey());
+            // パケットだけで出したアイコンとタップ対象の位置・素材は再配置する。
+            if (reset || after == null || moved(before, after) || !before.icon().equals(after.icon()))
+                changes.add(new RemoveNode(entry.getKey()));
         }
         for (var node : nextNodes.values()) {
             if (reset || !node.equals(oldNodes.get(node.id()))) changes.add(new PutNode(node));

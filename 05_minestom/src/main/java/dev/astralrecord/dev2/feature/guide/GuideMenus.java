@@ -17,6 +17,7 @@ import dev.astralrecord.dev2.feature.guide.GuideService.Step;
 import dev.astralrecord.dev2.feature.guide.GuideService.Update;
 import dev.astralrecord.dev2.feature.guide.GuideService.View;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -159,6 +160,11 @@ public final class GuideMenus {
 
     /** 1回分の定期通知を、ガイド進行を読み込んだ現在の接続へ送る。 */
     public void sendReminder(Player player, UUID accountId, String language, GuideReminderDefinitions definitions) {
+        sendReminder(player, accountId, language, definitions, false);
+    }
+
+    public void sendReminder(Player player, UUID accountId, String language, GuideReminderDefinitions definitions,
+                             boolean javaGuideHud) {
         if (!PlayerSettings.enabled(player, GUIDE_REMINDER) || !PlayerSettings.enabled(player, GUIDE_DISPLAY)) return;
         State state = players.get(player);
         if (state == null) return;
@@ -174,9 +180,9 @@ public final class GuideMenus {
             Component link = label(language, "P_5600").clickEvent(ClickEvent.runCommand(GUIDE_COMMAND));
             messages.add(systemMessage(language, link));
         }
-        // Dev2 は Java 版のガイド専用 HUD が未実装なので、次手順はチャットで案内する。
+        // Paperと同じく、Javaの専用HUDで表示する番号付きの章だけ重複するチャットを省く。
         ChapterView chapter = reminder.nextChapter();
-        if (chapter != null) {
+        if (chapter != null && !(javaGuideHud && chapter.chapter().number() > 0)) {
             messages.add(systemMessage(language, label(language, "P_5185", masterText(chapter.chapter().title()))));
             messages.add(systemMessage(language, label(language, "P_5186", masterText(chapter.next().text()))));
         }
@@ -207,9 +213,25 @@ public final class GuideMenus {
                 if (!state.progress.accountId.equals(context.accountId())) return null;
                 remaining = List.copyOf(state.pending);
             }
-            service.update(context, state.progress, remaining, false, () -> true);
+            try {
+                saveDetached(context, state.progress, remaining, false);
+            } catch (IOException firstFailure) {
+                // 退出時は通常の画面から再試行できない。確定済み進行を読み直して一度だけ再試行する。
+                try {
+                    saveDetached(context, state.progress, remaining, true);
+                } catch (IOException retryFailure) {
+                    if (retryFailure != firstFailure) retryFailure.addSuppressed(firstFailure);
+                    throw retryFailure;
+                }
+            }
             return null;
         };
+    }
+
+    private void saveDetached(Context context, Progress progress, List<Signal> remaining, boolean refresh)
+            throws IOException {
+        var update = service.update(context, progress, remaining, refresh, () -> true);
+        if (update.rewardFailure() != null) throw update.rewardFailure();
     }
 
     private void flush(Player player, State state) {
@@ -257,7 +279,8 @@ public final class GuideMenus {
             }
             return () -> {
                 if (!current(player, state)) return;
-                if (opening != null) player.sendMessage(label(context.language(), "guide_unavailable"));
+                if (opening != null) player.sendMessage(systemMessage(context.language(),
+                        label(context.language(), "guide_unavailable")));
                 retry(player, state);
             };
         }
@@ -285,8 +308,10 @@ public final class GuideMenus {
             boolean guideVisible = PlayerSettings.enabled(player, GUIDE_DISPLAY);
             if (guideVisible && !loggedIn) {
                 for (Step step : updated.newlyCompleted()) {
-                    player.sendMessage(label(state.language, "guide_step_notice", masterText(step.text()))
-                            .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND)));
+                    player.sendMessage(systemMessage(state.language,
+                            label(state.language, "guide_step_notice", masterText(step.text()))
+                                    .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND))));
+                    GuiSound.GUIDE_STEP.play(player);
                 }
             }
             Step next = state.view.next();
@@ -295,7 +320,8 @@ public final class GuideMenus {
                 sendNextStepHint(player, state.language, next);
             }
             for (Chapter chapter : updated.rewardsSent()) {
-                player.sendMessage(label(state.language, "guide_reward_sent", masterText(chapter.title())));
+                player.sendMessage(systemMessage(state.language,
+                        label(state.language, "guide_reward_sent", masterText(chapter.title()))));
             }
             synchronized (state) {
                 if (state.open == null && state.pending.isEmpty()) {
@@ -336,8 +362,8 @@ public final class GuideMenus {
     }
 
     private void sendNextStepHint(Player player, String language, Step next) {
-        player.sendMessage(label(language, "guide_next_step", masterText(next.text()))
-                .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND)));
+        player.sendMessage(systemMessage(language, label(language, "guide_next_step", masterText(next.text()))
+                .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND))));
     }
 
     private boolean current(Player player, State state) {

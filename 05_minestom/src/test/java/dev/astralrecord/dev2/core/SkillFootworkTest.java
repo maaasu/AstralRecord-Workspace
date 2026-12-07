@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -26,10 +27,10 @@ public class SkillFootworkTest {
     @Test public void directHitsAreNegatedOnlyDuringTheArmedWindow() {
         var footwork = new SkillFootwork();
         var cast = new SkillCasting();
-        assertFalse(footwork.evade(6, cast));
+        assertEquals(SkillFootwork.Evade.NONE, footwork.evade(6, cast));
         footwork.dodged(7, 8, 30);
-        assertTrue(footwork.evade(7, cast));
-        assertTrue(footwork.evade(14, cast));
-        assertFalse(footwork.evade(15, cast));
+        assertEquals(SkillFootwork.Evade.FIRST, footwork.evade(7, cast));
+        assertEquals(SkillFootwork.Evade.REPEAT, footwork.evade(14, cast));
+        assertEquals(SkillFootwork.Evade.NONE, footwork.evade(15, cast));
     }
 }

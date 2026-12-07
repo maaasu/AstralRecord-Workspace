@@ -83,9 +83,9 @@ public final class ServerRecords implements AutoCloseable {
 
     public ServerRecords(
             Function<String, Instance> resolveInstance, DisplayDataFile file, RecordsReader reader,
-            MessageCatalog messages, int interval, int limit) {
+            MessageCatalog messages, int interval, int limit) throws IOException {
         this.reader = reader;
-        this.messages = messages;
+        this.messages = messages.withPackagedJapaneseFallback();
         this.interval = interval;
         this.limit = limit;
         this.placements = new DisplayPlacements(resolveInstance, file, true, value -> Type.parse(value) != null,

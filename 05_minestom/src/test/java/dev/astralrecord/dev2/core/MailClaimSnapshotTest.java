@@ -68,6 +68,11 @@ public class MailClaimSnapshotTest {
         mail = new MailActions(root, api, sessions, masters);
         mail.guideSignals((recipient, type, id) -> guideSignals.add(new GuideSignal(recipient, type, id)));
         mail.inventories = new InventoryActions(root, api, masters, sessions, new PlayerMenus(api, sessions, null, mail));
+        connectFixturePlayer(definitions);
+    }
+
+    private void connectFixturePlayer(dev.astralrecord.dev2.infrastructure.master.MasterData.Snapshot definitions)
+            throws Exception {
         var connection = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {}
             @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
@@ -93,6 +98,82 @@ public class MailClaimSnapshotTest {
         });
         if (api != null) api.stopCharacterRuntime();
         if (player != null) player.remove();
+    }
+
+    @Test
+    public void guideRewardMailSurvivesLostResponseReconnectAndAFullBagThenGrantsOnce() throws Exception {
+        String guideMail = "fixture-guide-reward";
+        fixture.guideRewardMailFixture(guideMail);
+        var masters = StorageTransportFixture.masterData();
+        var definitions = masters.refresh();
+        var guide = new GuideActions(api, sessions, masters, null, (p, id) -> {});
+        int unlocked = session.inventory.view().unlockedBagSlots();
+        UUID freed = null;
+        for (int slot = 2; slot <= unlocked; slot++) freed = fixture.addItem(Kind.BAG, slot, ORE, 64);
+        assertNotNull(freed);
+        loadInventory();
+
+        guide.record(player, "MAIN_MENU_OPENED", null);
+        guide.finish(player);
+        awaitMailWork();
+        assertEquals(1, fixture.guideRewardPosts());
+        assertFalse(fixture.mailRead(guideMail));
+        assertEquals(0, fixture.postCount());
+
+        var priorPlayer = player;
+        assertSame(session, sessions.remove(player));
+        session.closeLease(api);
+        priorPlayer.remove();
+        connectFixturePlayer(definitions);
+        assertNotSame(priorPlayer, player);
+        guide.record(player, "MAIN_MENU_OPENED", null);
+        awaitMailWork();
+        assertEquals(1, fixture.guideRewardPosts());
+
+        openGuideRewardMail();
+        assertFalse(fixture.mailRead(guideMail));
+        assertEquals(0, fixture.postCount());
+        assertEquals(unlocked, session.inventory.view().container("BAG").rows().size());
+
+        fixture.removeBagFixtureItem(freed);
+        loadInventory();
+        long before = totalBagOre();
+        openGuideRewardMail();
+        assertTrue(fixture.mailRead(guideMail));
+        assertEquals(before + 62, totalBagOre());
+        assertEquals(1, fixture.postCount());
+
+        openGuideRewardMail();
+        assertEquals(before + 62, totalBagOre());
+        assertEquals(1, fixture.guideRewardPosts());
+        assertEquals(1, fixture.postCount());
+    }
+
+    private void openGuideRewardMail() throws Exception {
+        player.closeInventory();
+        mail.open(player);
+        awaitMailWork();
+        var inventory = player.getOpenInventory();
+        assertNotNull(inventory);
+        var title = inventory.getItemStack(0).get(net.minestom.server.component.DataComponents.CUSTOM_NAME);
+        assertNotNull(title);
+        assertTrue(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(title).contains("ガイド章報酬"));
+        dev.astralrecord.dev2.shared.gui.ActionMenu.click(new net.minestom.server.event.inventory.InventoryPreClickEvent(
+                inventory, player, new net.minestom.server.inventory.click.Click.Left(0)));
+        awaitMailWork();
+    }
+
+    private void awaitMailWork() throws Exception {
+        for (int tick = 0; tick < 4; tick++) {
+            sessions.finish(session, () -> {}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            MinecraftServer.getSchedulerManager().processTick();
+        }
+    }
+
+    private long totalBagOre() {
+        return session.inventory.view().container("BAG").rows().stream().filter(row -> ORE.equals(row.itemId()))
+                .mapToLong(row -> row.quantity()).sum();
     }
 
     @Test

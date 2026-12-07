@@ -12,22 +12,23 @@ final class FieldMobOverhead {
     private Entity display;
     private Components last;
 
-    private record Components(double health, double maxHealth, double shield, double maxShield, int castProgress) {}
+    private record Components(double health, double maxHealth, double shield, double maxShield, int castProgress, String castName) {}
 
     /** テキストだけを更新し、頭への追従はパッセンジャーに任せる。 */
-    synchronized void update(CombatMob mob, double health, double maximumHealth, double shield, double maximumShield, int castProgress) {
+    synchronized void update(CombatMob mob, double health, double maximumHealth, double shield, double maximumShield, int castProgress, String castName) {
         var instance = mob.getInstance();
         if (instance == null || mob.isDead() || mob.isRemoved()) return;
         if (display != null && (display.isRemoved() || display.getInstance() != null && display.getInstance() != instance)) close();
         if (display != null && last != null && last.health() == health && last.maxHealth() == maximumHealth
-                && last.shield() == shield && last.maxShield() == maximumShield && last.castProgress() == castProgress) return;
-        last = new Components(health, maximumHealth, shield, maximumShield, castProgress);
+                && last.shield() == shield && last.maxShield() == maximumShield && last.castProgress() == castProgress
+                && java.util.Objects.equals(last.castName(), castName)) return;
+        last = new Components(health, maximumHealth, shield, maximumShield, castProgress, castName);
         var values = text(mob.mobLevel(), mob.displayName(), health, maximumHealth, shield, maximumShield);
         final var text = castProgress < 0 ? values : values.append(Component.newline())
                 .append(Component.text("CAST [" + "|".repeat(castProgress), NamedTextColor.YELLOW))
                 .append(Component.text("|".repeat(12 - castProgress), NamedTextColor.DARK_GRAY))
                 .append(Component.text("] ", NamedTextColor.YELLOW))
-                .append(Component.text(mob.projectileCastName(), NamedTextColor.WHITE));
+                .append(Component.text(castName, NamedTextColor.WHITE));
         if (display != null) {
             display.editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(text));
             return;

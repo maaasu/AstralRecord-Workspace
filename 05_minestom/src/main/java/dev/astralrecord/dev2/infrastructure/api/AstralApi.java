@@ -10,6 +10,7 @@ import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.dev2.feature.inventory.persistence.SkillTreeRelockSettlement;
 import dev.astralrecord.dev2.feature.mail.MailService;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.feature.playersetting.PlayerPreferences;
@@ -73,7 +74,19 @@ public final class AstralApi {
     private final JsonObject pack;
     private final Path configDirectory;
     private final SkillTreeCommitJournal skillTreeJournal;
+    private final SkillTreeRelockJournal skillTreeRelockJournal;
+    private final Object skillTreeJournalGate = new Object();
     private volatile CharacterRuntime runtime;
+
+    /** 明示された隔離プレビューが、外部の共有データに接続しないための前提。 */
+    public boolean usesNumericLoopbackEndpoints() {
+        return numericLoopback(api) && numericLoopback(placements);
+    }
+
+    private static boolean numericLoopback(URI address) {
+        String host = address.getHost();
+        return "127.0.0.1".equals(host) || "[::1]".equals(host);
+    }
 
     public AstralApi(Path serverRoot) throws IOException {
         this(serverRoot, null);
@@ -83,6 +96,7 @@ public final class AstralApi {
         Path config = serverRoot.resolve("config");
         configDirectory = config;
         skillTreeJournal = new SkillTreeCommitJournal(serverRoot);
+        skillTreeRelockJournal = new SkillTreeRelockJournal(serverRoot);
         JsonObject settings = readObject(config.resolve("api.json"));
         api = endpoint(settings.get("api_base").getAsString());
         placements = endpoint(settings.get("placement_base").getAsString());
@@ -175,7 +189,7 @@ public final class AstralApi {
         return send(request, allowMissing, false);
     }
 
-    private enum RejectionMode { SNAPSHOT, HTTP, OPERATION }
+    private enum RejectionMode { SNAPSHOT, HTTP, OPERATION, SKILL_READ }
 
     private JsonElement send(HttpRequest request, boolean allowMissing, boolean allowCreated) throws IOException {
         return send(request, allowMissing, allowCreated, RejectionMode.SNAPSHOT);
@@ -185,8 +199,14 @@ public final class AstralApi {
                              RejectionMode mode) throws IOException {
         try {
             var result = transport.send(request);
+            // スキル設定・習得済み能力補正用の参照だけ、一時的なゲートウェイ応答から一度復旧を試みる。
+            if (mode == RejectionMode.SKILL_READ && "GET".equals(request.method())
+                    && (result.status() == 502 || result.status() == 503 || result.status() == 504)
+                    && !Thread.currentThread().isInterrupted()) {
+                result = transport.send(request);
+            }
             if (allowMissing && result.status() == 404) return null;
-            if (result.status() == 409 && mode == RejectionMode.SNAPSHOT) {
+            if (result.status() == 409 && (mode == RejectionMode.SNAPSHOT || mode == RejectionMode.SKILL_READ)) {
                 String body = result.body();
                 boolean lost = body.contains("Player session no longer owns state persistence") ||
                         body.contains("Player admin edit blocks gameplay snapshots") ||
@@ -205,7 +225,7 @@ public final class AstralApi {
                 var rejected = petMissingReceipt(result.body());
                 if (rejected != null) return rejected;
             }
-            if (mode == RejectionMode.SNAPSHOT && retryableStatus(result.status()))
+            if ((mode == RejectionMode.SNAPSHOT || mode == RejectionMode.SKILL_READ) && retryableStatus(result.status()))
                 throw new IOException("APIがHTTP " + result.status() + "を返しました");
             if (result.status() >= 400 && result.status() < 500) throw new RequestRejected(result.status());
             if (result.status() != 200 && !(allowCreated && result.status() == 201))
@@ -414,7 +434,7 @@ public final class AstralApi {
         URI uri = URI.create(relativePath);
         if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getFragment() != null ||
                 !uri.getRawPath().matches("master-data/(health|runtime-filebase)|(?:Class|Item|Skill)/details|"
-                        + "Mob(?:/[a-zA-Z0-9_-]+)?|Loot/(?:pool|table)|(?:enchant|seteffect)/[a-zA-Z0-9_-]+")) {
+                        + "fishing/(?:fish|rules|areas)|Mob(?:/[a-zA-Z0-9_-]+)?|Loot/(?:pool|table)|(?:enchant|seteffect)/[a-zA-Z0-9_-]+")) {
             throw new IOException("不明なマスターデータ要求です");
         }
         if (!RUNTIME_FILEBASE.equals(uri.getRawPath())) return get(api, relativePath, false);
@@ -564,7 +584,8 @@ public final class AstralApi {
         if (pendingSkillTree.putIfAbsent(account, pending) != null) return SkillTreeUnlockResult.SETTLING;
         synchronized (pending) {
             try {
-                if (skillTreeJournal.read(account).isPresent()) return SkillTreeUnlockResult.SETTLING;
+                if (skillTreeJournal.read(account).isPresent() || skillTreeRelockJournal.read(account).isPresent())
+                    return SkillTreeUnlockResult.SETTLING;
                 var progress = readSkillTreeProgress(character);
                 if (runtime != source || progress.isEmpty()) return SkillTreeUnlockResult.REJECTED;
                 var validated = source.validateSkillTreeUnlock(character.playerId(), account, leaseId, progress.get(),
@@ -574,7 +595,10 @@ public final class AstralApi {
                 pending.revision = (long) validated.get().version() + 1;
                 var entry = new SkillTreeCommitJournal.Entry(1, account, pending.operation,
                         validated.get().version() + 1, pending.revision);
-                skillTreeJournal.writeNew(entry);
+                synchronized (skillTreeJournalGate) {
+                    if (skillTreeRelockJournal.read(account).isPresent()) return SkillTreeUnlockResult.SETTLING;
+                    skillTreeJournal.writeNew(entry);
+                }
                 pending.journal = entry;
                 pending.validated = validated.get();
             } finally {
@@ -598,6 +622,7 @@ public final class AstralApi {
     }
 
     public SkillTreeUnlockResult recheckSkillTreeSelection(UUID account) throws IOException {
+        if (skillTreeRelockJournal.read(account).isPresent()) return SkillTreeUnlockResult.SETTLING;
         var pending = pendingSkillTree.get(account);
         if (pending == null) {
             var saved = skillTreeJournal.read(account);
@@ -640,12 +665,93 @@ public final class AstralApi {
                 : Optional.empty();
     }
 
+    /** 解除できるかを現在の保存内容で照合する。更新、ポイント返却、スキル削除は行わない。 */
+    public Optional<SkillTreeViewEvaluation.RelockCheck> readSkillTreeRelockCheck(
+            CharacterState character, UUID leaseId, String node) throws IOException {
+        var source = runtime;
+        if (source == null || !character.gameplay() || !characterRuntimeReady()
+                || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
+        var progress = readSkillTreeProgress(character);
+        return runtime == source && progress.isPresent()
+                ? source.inspectSkillTreeRelock(character.playerId(), character.accountId(), leaseId, progress.get(), node)
+                : Optional.empty();
+    }
+
+    /** Read-only quote for an opt-in local preview. No write authority is returned to the caller. */
+    public Optional<SkillTreeViewEvaluation.RelockDraft> readSkillTreeRelockPreview(
+            CharacterState character, UUID leaseId, String node) throws IOException {
+        return prepareSkillTreeRelock(character, leaseId, node).map(CharacterRuntime.PreparedSkillTreeRelock::draft);
+    }
+
+    Optional<CharacterRuntime.PreparedSkillTreeRelock> prepareSkillTreeRelock(
+            CharacterState character, UUID leaseId, String node) throws IOException {
+        var source = runtime;
+        if (source == null || !character.gameplay() || !characterRuntimeReady()
+                || !source.valid(character.playerId(),character.accountId(),leaseId)) return Optional.empty();
+        var progress = readSkillTreeProgress(character);
+        return runtime == source && progress.isPresent()
+                ? source.prepareSkillTreeRelock(character.playerId(),character.accountId(),leaseId,progress.get(),node)
+                : Optional.empty();
+    }
+
+    /** 解除と費用の変更を同じスナップショットで一度だけ送る。応答不明時の再送は行わない。 */
+    InventoryStore.View submitSkillTreeRelock(CharacterRuntime.PreparedSkillTreeRelock prepared,
+                                               SkillTreeRelockSettlement.Plan plan) throws IOException {
+        var draft = prepared.draft();
+        if (!hasCharacterRuntime(prepared.owner(),prepared.account(),prepared.lease())
+                || !prepared.account().equals(plan.baseline().accountId()))
+            throw new SnapshotConflict("現在の参加セッションではスキルツリーを解除できません");
+        inventoryAccount(prepared.owner(),prepared.account());
+        var basis = characterRuntime().skillTreeWriteBasis(prepared.owner(),prepared.account(),prepared.lease(),
+                draft.generation(),draft.expectedVersion(),null);
+        var kept = new com.google.gson.JsonArray();
+        int matches = 0;
+        for (var row : basis.nodes()) {
+            if (draft.nodeId().equals(row.getAsJsonObject().get("nodeId").getAsString())) matches++;
+            else kept.add(row.deepCopy());
+        }
+        if (matches != 1 || !draft.remaining().equals(kept) || !prepared.authority().equals(basis.authority()))
+            throw new SnapshotConflict("スキルツリー解除の保存元が変更されました");
+        var sections = plan.sections();
+        long revision;
+        try {
+            revision = sections.getAsJsonObject("skillTree").get("clientRevision").getAsBigDecimal().longValueExact();
+        } catch (RuntimeException invalid) {
+            throw new IOException("スキルツリー解除の変更番号が不正です",invalid);
+        }
+        var expected = SkillTreeRelockSettlement.prepare(plan.baseline(),draft,basis.authority(),plan.operation(),revision);
+        if (!sections.equals(expected.sections()))
+            throw new SnapshotConflict("ゴールドまたはスキルツリー解除の保存案が一致しません");
+        synchronized (skillTreeJournalGate) {
+            if (pendingSkillTree.containsKey(prepared.account()) || skillTreeJournal.read(prepared.account()).isPresent())
+                throw new SnapshotConflict("前の習得の保存確認が残っています");
+            skillTreeRelockJournal.writeNew(SkillTreeRelockReceipt.from(expected));
+        }
+        var ack = submitSnapshotWithAuthority(prepared.owner(),prepared.account(),plan.operation(),sections,
+                false,basis.authority());
+        return plan.confirm(ack);
+    }
+
+    /** 成否不明の解除は保存せず照会だけを行う。読み直すまで保留記録を消さない。 */
+    Optional<SkillTreeRelockReceipt> recheckRecordedSkillTreeRelock(UUID account) throws IOException {
+        var tracked = skillTreeRelockJournal.read(account);
+        if (tracked.isEmpty()) return Optional.empty();
+        var expected = tracked.get();
+        var response = findInventorySnapshot(account,expected.operation());
+        return response != null && expected.matches(response) ? tracked : Optional.empty();
+    }
+
+    Optional<InventoryStore.View> findSkillTreeRelockResult(SkillTreeRelockSettlement.Plan plan) throws IOException {
+        var ack = findInventorySnapshot(plan.baseline().accountId(),plan.operation());
+        return ack == null ? Optional.empty() : Optional.of(plan.confirm(ack));
+    }
+
     public Optional<Map<String, SkillTreeViewEvaluation.Modifier>> readSkillTreeModifiers(
             CharacterState character, UUID leaseId) throws IOException {
         var source = runtime;
         if (source == null || !character.gameplay() || !characterRuntimeReady()
                 || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
-        var selected = readSkillTreeProgress(character);
+        var selected = readSkillTreeProgress(character, this::getSkillData);
         return runtime == source && selected.isPresent()
                 ? source.skillTreeModifiers(character.playerId(), character.accountId(), leaseId, selected.get())
                 : Optional.empty();
@@ -653,7 +759,12 @@ public final class AstralApi {
 
     private Optional<SkillTreeViewEvaluation.Progress> readSkillTreeProgress(CharacterState character)
             throws IOException {
-        var progress = inventoryAccount(character.playerId(), character.accountId());
+        return readSkillTreeProgress(character, (path, missing) -> get(api, path, missing));
+    }
+
+    private Optional<SkillTreeViewEvaluation.Progress> readSkillTreeProgress(CharacterState character,
+            CharacterLoader.Reader reader) throws IOException {
+        var progress = gameplayAccount(selectAccount(character.playerId(), character.accountId(), reader));
         try {
             if (!character.classId().equalsIgnoreCase(previewClassId(progress))
                     || character.level() != previewLevel(progress, "level")
@@ -697,8 +808,8 @@ public final class AstralApi {
         if (!character.gameplay()) throw new IOException("通常プレイ用のキャラクターではありません");
         UUID accountId = character.accountId();
         try {
-            var skills = CharacterLoader.readSkills((path, missing) -> get(api, path, missing), accountId);
-            var response = get(api, "skill-bind-presets?account_id=" + accountId, false).getAsJsonArray();
+            var skills = CharacterLoader.readSkills(this::getSkillData, accountId);
+            var response = getSkillData("skill-bind-presets?account_id=" + accountId, false).getAsJsonArray();
             var ordered = new ArrayList<JsonObject>();
             for (var element : response) ordered.add(element.getAsJsonObject());
             ordered.sort(Comparator.comparingInt(row -> row.get("presetIndex").getAsInt()));
@@ -734,6 +845,12 @@ public final class AstralApi {
         } catch (RuntimeException invalid) {
             throw new IOException("スキルの読込データが不正です", invalid);
         }
+    }
+
+    private JsonElement getSkillData(String path, boolean allowMissing) throws IOException {
+        var request = HttpRequest.newBuilder(api.resolve(path)).header("X-Api-Key", apiKey)
+                .timeout(Duration.ofSeconds(20)).GET().build();
+        return send(request, allowMissing, false, RejectionMode.SKILL_READ);
     }
 
     private static int tokens(CharacterState character, String itemId, int limit) {
@@ -1200,6 +1317,52 @@ public final class AstralApi {
         return LoginBonusSnapshot.claimDates(result, account, month);
     }
 
+    /** Isolated gathering transport: uses the normal character snapshot transaction without auto-resubmission.
+     * Gameplay does not call this path until gathering's award and lease handoff are validated together. */
+    public JsonObject savePreparedGatheringSnapshot(UUID player, UUID account, UUID operation, UUID lease,
+                                               JsonObject inventory, JsonObject quest, JsonObject progress)
+            throws IOException {
+        java.util.Objects.requireNonNull(inventory);
+        if (operation == null || operation.equals(new UUID(0L, 0L))
+                || !Set.of("inventories", "equipment").containsAll(inventory.keySet()))
+            throw new IOException("採集の保存対象が不正です");
+        var sections = inventory.deepCopy();
+        if (quest != null) {
+            gatheringState(account, quest, "expectedVersion");
+            if (!List.of("activeQuests", "completions", "cooldowns").stream()
+                    .allMatch(name -> quest.has(name) && quest.get(name).isJsonArray()))
+                throw new IOException("採集クエストの保存内容が不正です");
+            sections.add("questState", quest.deepCopy());
+        }
+        if (progress != null) {
+            gatheringState(account, progress, "expectedProgressVersion");
+            sections.add("accountProgress", progress.deepCopy());
+        }
+        if (sections.isEmpty()) throw new IOException("採集の保存対象がありません");
+        var result = submitSnapshot(player, account, lease, operation, sections, false);
+        confirmPreparedGatheringSnapshot(result, quest, progress);
+        return result;
+    }
+
+    public static void confirmPreparedGatheringSnapshot(JsonObject ack, JsonObject quest, JsonObject progress) throws IOException {
+        if (ack == null) throw new IOException("採集の保存結果がありません");
+        if (quest != null) confirmSection(ack, "questState", quest, "expectedVersion", "version");
+        if (progress != null)
+            confirmSection(ack, "accountProgress", progress, "expectedProgressVersion", "progressVersion");
+    }
+
+    private static void gatheringState(UUID account, JsonObject state, String version) throws IOException {
+        try {
+            if (new JsonPrimitive(account.toString()).equals(state.get("accountId"))
+                    && state.get(version).getAsBigDecimal().longValueExact() >= 0L
+                    && state.get(version).getAsBigDecimal().longValueExact() < Long.MAX_VALUE
+                    && state.get("clientRevision").getAsLong() >= 0L) return;
+        } catch (RuntimeException invalid) {
+            throw new IOException("採集の保存対象が不正です", invalid);
+        }
+        throw new IOException("採集の保存先または版番号が一致しません");
+    }
+
     public JsonObject saveLoginBonusSnapshot(UUID player, UUID account, UUID operation, UUID lease,
                                               JsonObject completedState, LocalDate date, long revision)
             throws IOException {
@@ -1268,14 +1431,22 @@ public final class AstralApi {
     }
 
     public JsonObject inventoryAccount(UUID playerId, UUID accountId) throws IOException {
-        var account = selectedAccount(playerId, accountId);
+        return gameplayAccount(selectedAccount(playerId, accountId));
+    }
+
+    private static JsonObject gameplayAccount(JsonObject account) throws IOException {
         if (account.get("mode").getAsInt() != 0)
             throw new SnapshotConflict("通常プレイ用のキャラクターではありません", false, false, true, false);
         return account;
     }
 
     private JsonObject selectedAccount(UUID playerId, UUID accountId) throws IOException {
-        var selected = new CharacterLoader((path, missing) -> get(api, path, missing), null).select(playerId);
+        return selectAccount(playerId, accountId, (path, missing) -> get(api, path, missing));
+    }
+
+    private static JsonObject selectAccount(UUID playerId, UUID accountId, CharacterLoader.Reader reader)
+            throws IOException {
+        var selected = new CharacterLoader(reader, null).select(playerId);
         if (selected.account() == null || !accountId.toString().equalsIgnoreCase(selected.account().get("uuid").getAsString()))
             throw new SnapshotConflict("選択中のプレイ用キャラクターが一致しません", false, false, true, false);
         return selected.account();
@@ -1983,6 +2154,13 @@ public final class AstralApi {
             if (master.get("ai") instanceof JsonObject ai && ai.get("idle") instanceof JsonObject idle) {
                 var behavior = idle.get("behavior");
                 if (behavior != null && behavior.isJsonPrimitive()) npc.add("idle_behavior", behavior.deepCopy());
+                if (behavior instanceof com.google.gson.JsonPrimitive idleKind && idleKind.isString()
+                        && "WANDER".equalsIgnoreCase(idleKind.getAsString())) {
+                    if (idle.get("wanderRadius") instanceof com.google.gson.JsonPrimitive radius && radius.isNumber())
+                        npc.add("idle_wander_radius", radius.deepCopy());
+                    if (idle.get("speed") instanceof com.google.gson.JsonPrimitive speed && speed.isNumber())
+                        npc.add("idle_wander_speed", speed.deepCopy());
+                }
             }
             npc.add("world", p.get("worldName"));
             npc.add("world_id", p.get("worldId"));

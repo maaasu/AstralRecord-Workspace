@@ -8,6 +8,7 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -638,8 +639,11 @@ public final class InventoryMenus {
 
     private void show(Player p, State s, ActionMenu page) {
         if ((s.screen == Screen.MAIN || s.screen == Screen.EQUIPMENT)
-                && displaying(p, s) && s.menu == s.logicalMenu && !BedrockInventoryBridge.isBedrock(p)
-                && s.menu.refreshFrom(page)) return;
+                && displaying(p, s) && s.logicalMenu.refreshFrom(page)) {
+            // 同じ画面の再描画では、統合版でもカーソル付きの物理ウィンドウを開き直さない。
+            if (s.menu != s.logicalMenu) BedrockInventoryBridge.refresh(p, s.logicalMenu);
+            return;
+        }
         s.logicalMenu = page;
         s.menu = BedrockInventoryBridge.open(p, page);
     }
@@ -801,7 +805,10 @@ public final class InventoryMenus {
         boolean mainHand = "WEAPON".equalsIgnoreCase(type) || "TOOL".equalsIgnoreCase(type);
         if (denyEquipment(p, s, equipment)) return;
         if (mainHand && "HOTBAR".equals(cell.type()) && cell.index() <= 9) {
-            if (selectHeldSlot.select(p, (byte) (cell.index() - 1))) refreshMainHand(p);
+            if (selectHeldSlot.select(p, (byte) (cell.index() - 1))) {
+                refreshMainHand(p);
+                GuiSound.EQUIP.play(p);
+            } else GuiSound.DENY.play(p);
             return;
         }
         Slot target =
@@ -865,6 +872,7 @@ public final class InventoryMenus {
     private boolean denyEquipment(Player player, State state, JsonObject gear) {
         var denial = state.data.view().equipmentDenial(gear);
         if (denial == null) return false;
+        GuiSound.DENY.play(player);
         messages.sendSystem(player, state.data.language(), denial.key(),
                 denial.arguments().stream().map(Component::text).toArray(Component[]::new));
         return true;

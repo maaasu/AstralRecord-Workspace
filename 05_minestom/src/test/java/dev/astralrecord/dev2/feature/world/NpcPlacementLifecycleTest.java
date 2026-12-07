@@ -93,6 +93,7 @@ public final class NpcPlacementLifecycleTest {
             assertEquals(new Vec(0, .375, 0), display.getTranslation());
             assertEquals(java.util.List.of("astralrecord:world/storage"),
                     display.getItemStack().get(DataComponents.CUSTOM_MODEL_DATA).strings());
+            verifyStorageViews(instance);
             assertEquals(1, loaded.removeNpcEntities("storage"));
             assertEquals(1, loaded.npcPlacementCount());
             assertEquals(0, loaded.npcCount());
@@ -170,11 +171,132 @@ public final class NpcPlacementLifecycleTest {
                     "{\"textures\":{\"SKIN\":{\"url\":\"https://example.invalid/texture/abcd\"}}}"
                             .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
             assertEquals(java.util.Optional.empty(), NpcSkin.profile(mannequin.getUuid(), outside));
+            // 同じスキン・配置のNPCが巡回設定になった場合にも、押せる実体を同じNPCとして保持する。
+            var wander = avatar.deepCopy();
+            wander.addProperty("idle_behavior", "WANDER");
+            wander.addProperty("idle_wander_radius", 8);
+            wander.addProperty("idle_wander_speed", .6);
+            var walkingPlacements = new JsonArray();
+            walkingPlacements.add(wander);
+            for (int x = 0; x <= 7; x++) {
+                for (int z = 0; z <= 5; z++) instance.setBlock(x, 63, z, Block.STONE);
+            }
+            loaded.replaceNpcs(walkingPlacements);
+            var walker = instance.getEntities().stream().filter(WanderingNpc.class::isInstance)
+                    .map(WanderingNpc.class::cast).findFirst().orElseThrow();
+            var click = instance.getEntities().stream().filter(e -> e.getEntityType() == EntityType.INTERACTION)
+                    .findFirst().orElseThrow();
+            var nameplate = instance.getEntities().stream().filter(e -> e.getEntityType() == EntityType.TEXT_DISPLAY)
+                    .findFirst().orElseThrow();
+            var participant = viewer(instance, "WanderPlace");
+            try {
+                walker.addViewer(participant);
+                assertEquals(NpcSkin.profile(walker.getUuid(), skin).orElseThrow(),
+                        ((net.minestom.server.entity.metadata.avatar.MannequinMeta) walker.getEntityMeta()).getProfile());
+                var origin = walker.getPosition();
+                org.junit.Assert.assertTrue(walker.startPath(origin.add(4, 0, 0), 0));
+                for (int tick = 0; tick < 70; tick++) {
+                    walker.update(tick * 50L);
+                    org.junit.Assert.assertTrue(click.getPosition().samePoint(walker.getPosition()));
+                    org.junit.Assert.assertTrue(nameplate.getPosition().samePoint(walker.getPosition().add(0, 2, 0)));
+                }
+                org.junit.Assert.assertTrue(walker.getPosition().x() > origin.x() + 1);
+                assertEquals(wander, loaded.npc(click));
+            } finally {
+                participant.remove();
+            }
             assertEquals(1, loaded.removeNpcEntities("storage"));
             assertEquals(0, instance.getEntities().size());
         } finally {
             loaded.replaceNpcs(new JsonArray());
             for (String id : loaded.names()) manager.unregisterInstance(loaded.instance(id));
+        }
+    }
+
+    @Test public void guideUsesLocalNpcAndNamesOnlyEligibleOtherWorlds() throws Exception {
+        MinecraftServer.init();
+        var manager = MinecraftServer.getInstanceManager();
+        Path root = temp.getRoot().toPath();
+        var bootstrap = new JsonObject();
+        var spawns = new JsonArray();
+        var definitions = new JsonArray();
+        for (String id : Worlds.availableWorlds(root)) {
+            Path folder = Files.createDirectories(root.resolve(id));
+            var original = manager.createInstanceContainer(new AnvilLoader(folder, DimensionType.OVERWORLD.key()));
+            try {
+                original.setTag(Tag.String("fixture"), id);
+                original.loadChunk(0, 0).join();
+                original.setBlock(1, 63, 1, Block.STONE);
+                original.saveChunksToStorage().join();
+                original.saveInstance().join();
+            } finally {
+                manager.unregisterInstance(original);
+            }
+            var spawn = coordinates();
+            spawn.addProperty("id", id);
+            spawns.add(spawn);
+            var definition = new JsonObject();
+            definition.addProperty("id", id);
+            definition.addProperty("baseWorldPath", id);
+            definition.addProperty("worldType", id.equals("skill_tree") ? "TEMP" : "HUB");
+            definition.addProperty("displayName", id.equals("skyhaven_isle") ? "&b天空の島" : id);
+            definitions.add(definition);
+        }
+        var placements = new JsonArray();
+        var local = npc("local-guide", "villager");
+        placements.add(local);
+        var remote = npc("b-remote-guide", "villager");
+        remote.addProperty("world_id", "skyhaven_isle");
+        remote.addProperty("name", "島の倉庫係");
+        placements.add(remote);
+        var temporary = npc("a-temporary-guide", "villager");
+        temporary.addProperty("world_id", "skill_tree");
+        placements.add(temporary);
+        bootstrap.add("worlds", spawns);
+        bootstrap.add("npcs", placements);
+        var loaded = new Worlds(root, bootstrap, definitions);
+        var home = loaded.instance(Worlds.FIRST_WORLD);
+        var player = viewer(home, "GuideFixture");
+        try {
+            var nearest = loaded.locateNpc(player, "STORAGE");
+            assertNotNull(nearest);
+            assertSame(home, nearest.getInstance());
+            assertEquals(local, loaded.npc(nearest));
+            assertEquals(null, loaded.locateNpc(player, "b-remote-guide"));
+            assertEquals(new Worlds.GuideNpcWorld("島の倉庫係", "天空の島"),
+                    loaded.locateNpcWorld(home, "storage"));
+            assertEquals(null, loaded.locateNpcWorld(home, "a-temporary-guide"));
+            assertEquals(null, loaded.locateNpcWorld(home, "does-not-exist"));
+            assertSame(home, player.getInstance());
+        } finally {
+            player.remove();
+            loaded.replaceNpcs(new JsonArray());
+            for (String id : loaded.names()) manager.unregisterInstance(loaded.instance(id));
+        }
+    }
+
+    private static void verifyStorageViews(net.minestom.server.instance.Instance instance) {
+        var javaPlayer = viewer(instance, "JavaStorage");
+        var bedrockPlayer = viewer(instance, ".BedrockStorage");
+        try {
+            var marked = instance.getEntities().stream().filter(NpcBlockModel.WireEntity.class::isInstance)
+                    .map(NpcBlockModel.WireEntity.class::cast).toList();
+            assertEquals(2, marked.size());
+            for (var display : marked) {
+                var packet = display.markerPacket();
+                boolean dedicated = packet.type() == EntityType.TEXT_DISPLAY;
+                assertEquals(dedicated ? EntityType.TEXT_DISPLAY : EntityType.ITEM_DISPLAY, packet.type());
+                assertEquals(dedicated ? 0x415354574d4f444cL : 0x4153545746414c4cL,
+                        packet.uuid().getMostSignificantBits());
+                assertEquals(2, packet.uuid().getLeastSignificantBits() >>> 32);
+                assertEquals(display.getEntityId(), (int) packet.uuid().getLeastSignificantBits());
+                assertEquals(!dedicated, display.getViewers().contains(javaPlayer));
+                assertEquals(true, display.getViewers().contains(bedrockPlayer));
+            }
+            assertEquals(1, marked.stream().filter(display -> display.getEntityType() == EntityType.TEXT_DISPLAY).count());
+        } finally {
+            javaPlayer.remove();
+            bedrockPlayer.remove();
         }
     }
 

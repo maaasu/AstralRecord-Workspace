@@ -4,11 +4,29 @@
 
 Dev2 は Java 25 と Minestom の Minecraft 26.3 開発版（`26_3-20261204.014159-14`、プロトコル 777）で動作します。ゲームサーバー、既存 REST API の参照、言語設定はすべて Java で実装しています。
 
+陽冠のサンバードの `-Dastralrecord.boss.sunbird.experimentalMechanics=true` は、隔離環境で専用技4種とバードメテオを試す設定です。既定は無効です。旧版の場外処理・瞬間移動・帰還タックルも検証対象です。専用リソースパック演出と実機検収が済むまでは稼働チャネルで有効にしないでください。
+
+セレネアの試験用設定は既定で無効です。隔離環境でのみ確認します。
+
+- `astralrecord.boss.selenea.experimentalMechanics`: 専用会場の通常技・大技、月影渡り、跳躍床。
+- `astralrecord.boss.selenea.experimentalSupport`: 上記と併用し、写本守・転送門・残像・爆発を試験。
+- `astralrecord.boss.selenea.verifiedVelocityPackRoute`: 内部チャネルをクライアントから転送しない AstralRecordProxy と非公開の Modern Forwarding 経路を確認した環境でのみ、統合版の適用通知を受ける。
+
+Java の外観は、配布物ハッシュと互換版 `java.seleneaPresentation="1"` が一致し、同じ接続でパック適用に成功した場合だけ切り替えます。統合版は対応 Geyser/Velocity の適用通知が必要です。未適用時は標準ウィッチと粒子を使います。両版で画面・音・跳躍の高さ・遅延適用を確認するまでは稼働環境に広げません。
+
+ジャストドッジの専用演出は、Java では対応パックを適用した接続だけに表示します。統合版の専用演出は既定で無効です。非公開の Modern Forwarding、クライアントから内部チャネルを転送しない AstralRecordProxy、対応 Geyser 経路を隔離環境で確認した場合に限り、`astralrecord.skillEffects.verifiedVelocityPackRoute=true` で適用通知を受けます。専用演出が無効でも、標準の音と粒子は残ります。
+
+統合版のボス・ダンジョン開始画像と短音は既定では標準表示です。非公開の Modern Forwarding、内部チャネルをクライアントから転送しない AstralRecordProxy、対応 Geyser パックを検証した環境だけで `astralrecord.challengeCountdown.verifiedVelocityPackRoute=true` を指定します。各接続で既存の適用通知を確認できた場合だけ専用画像と音に切り替えます。 ダンジョンクリア音も同じ検証済み経路で `astralrecord.dungeonClearSound.verifiedVelocityPackRoute=true` を指定し、クリア音パックの通知を受けた接続だけ専用音に切り替えます。
+
+釣りの試験起動は既定で無効です。`astralrecord.fishing.loopbackPreview=true` を指定し、ゲームの待受・共有API・配置APIがすべて数値ループバックの場合に限り、隔離検証用の釣りを組み込みます。釣果の記録先は `data/fishing-preview` です。ここではプレイヤー本人による魚の討伐を検証し、稼働環境への配布やペット攻撃の検証は対象外です。
+
+ペットの基本戦闘の試験起動も既定で無効です。隔離環境でゲームとAPIを数値ループバックに限定したうえで、`astralrecord.pet.basicCombatPreview=true` を指定すると、索敵・追跡・基本攻撃の検証ができます。ペットの支援スキル、被弾・死亡と運用環境の適用は対象外です。
+
 ## 開発と検証
 
 Java の正本は `05_minestom/src/main/java/dev/astralrecord/dev2`、テストは `05_minestom/src/test/java`、日本語辞書は `05_minestom/config/lang` に置きます。起動、ゲーム機能、共有 API 連携の責務は[設計目次](docs/ARCHITECTURE.md)を参照してください。
 
-作業ツリーのルートから `60_tool\01-deploy-debug.bat -BuildOnly` を実行すると、ビルド・テストと配布 JAR の確認ができます。ローカルの JDK 25 と Maven を使う場合は `mvn -f 05_minestom/pom.xml clean verify` で検証します。
+作業ツリーのルートから `60_tool\01-deploy-debug.bat -BuildOnly` を実行すると、ビルド・テストと配布 JAR の確認ができます。ローカルの JDK 25 と Maven を使う場合は `mvn -f 05_minestom/pom.xml clean verify` で検証します。 配布 JAR の起動ログも確認する場合は、ビルド後に `mvn -f 05_minestom/pom.xml -Dtest=Dev2StartupTest "-Dastralrecord.test.packagedServer=target/server.jar" test` を実行します。既存のサーバーやデータには接続しません。
 
 Dev2 の再起動付き配布は[01番](../60_tool/01-deploy-debug/README.md)、稼働中のメソッド本体のホットスワップは[02番](../60_tool/02-deploy-debug-plugin-only/README.md)、配布の復旧は `01-deploy-debug.bat -RecoverOnly` を使います。[配布・復旧の詳細](../60_tool/19-minestom-dev2-deploy/README.md)
 
@@ -126,7 +144,7 @@ Paper の既存配置を引き継ぐ場合は、採集スポナーの `gathering
 - 地形は Paper を停止してから、ワールドマスターの `baseWorldPath` にある `plugins/AstralRecord/worlds/` 以下の階層を保って Dev2 の `worlds/` にコピーします。記録ワールドは `worlds/base/server_record/`、建築用の平地は `worlds/overworld/super_flat/` です。各ワールドには `level.dat` と、`region/` または `dimensions/minecraft/overworld/region/` が必要です。Dev2 は配置済みの通常ワールドを起動時にロードし、分類別の地形がない場合は従来の `worlds/<ワールドマスターID>/` を参照します。`worlds/boss_field/` の会場テンプレートは挑戦開始時に読み込みます。
 - NPC、スポナー、ウェイストーンは [配置移行ツール](../60_tool/world-placement/README.md) で旧データを Dev の配置 API へ取り込みます。既に Dev 配置 API を使用している場合は、Dev2 の `config/api.json` に同じ `placement_base` を設定します。ゲーム内でウェイストーンを保存・削除する場合は、同ファイルの `placement_write_key` に Dev 配置専用の書込キーを設定します。
 - `config/api.json` の `server_id`（既定 `Dev2`、Paper の `api.serverId`）はスキルツリーの実行時登録と参加可否・BAN 更新に使います。`channel_name`（既定 `Dev2`、Paper の `network.channelName`）はチャンネルブーストの発動先に使います。`placement_environment`（既定 `dev`、Paper の `worldPlacements.environment`）は `dev` または `channels` で、配置の書き込みには `dev` と `placement_write_key` が必要です。`channels` の場合は `placement_base` を `ConnectionStrings:WorldPlacement` が設定された通常の共有 API に向けてください。Dev 専用配置 API では `channels` の取得が 404 になります。
-- 固定テキストとランキング表示・帰還先は `data/text_displays.yml`、`data/server_records.yml`、`data/server_record_returns.yml` に保存します。初回取込元は `config/server-displays.yml` の `legacyDirectory` で指定でき、既定は `plugins/AstralRecord` です。Dev2 の `data/` に同名のファイルがあれば、そのファイルを使用します。
+- 固定テキストとランキング表示・帰還先は `data/text_displays.yml`、`data/server_records.yml`、`data/server_record_returns.yml` に保存します。初回取込元は `config/server-displays.yml` の `legacyDirectory` で指定でき、既定は `plugins/AstralRecord` です。Dev2 の `data/` に同名のファイルがあれば、そのファイルを使用します。 表示設定が読めない場合は旧版の自動取込を保留し、Dev2の既存データで起動します。設定を直して再起動すると取込を再試行します。
 - 建築ファイルの Web 登録を使う場合は、`config/api.json` の `builder_dev_key` と `config/builder.json` の `web_base_url` を設定します。建築操作の `max_blocks` は既定で100,000です。読み込める建築ファイルは、Dev2 にあるブロック状態を使う Sponge Schematic v3 です。
 
 ## 運転

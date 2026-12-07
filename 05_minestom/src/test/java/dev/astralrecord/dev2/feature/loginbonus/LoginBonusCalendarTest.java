@@ -51,8 +51,15 @@ public class LoginBonusCalendarTest {
                 ((net.kyori.adventure.text.TextComponent) title.children().getLast()).content());
         var dateItem = menu.getItemStack(LoginBonusCalendar.daySlot(day));
         var lore = dateItem.get(DataComponents.LORE);
-        assertTrue(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(lore.get(1))
-                .contains("ルーンの金片"));
+        var line = lore.get(1);
+        assertEquals("報酬: ルーンの金片 ×1000",
+                net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(line));
+        var count = line.children().getLast();
+        assertEquals(net.kyori.adventure.text.format.NamedTextColor.YELLOW, count.color());
+        assertEquals(net.kyori.adventure.text.format.TextDecoration.State.TRUE,
+                count.decoration(net.kyori.adventure.text.format.TextDecoration.BOLD));
+        assertEquals(net.kyori.adventure.text.format.TextDecoration.State.FALSE,
+                line.decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC));
         assertTrue(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(lore.get(2))
                 .contains("アストラルド"));
         assertNotNull(dateItem.get(DataComponents.TOOLTIP_DISPLAY));
@@ -60,5 +67,77 @@ public class LoginBonusCalendarTest {
                 Component::text, next -> {}, date -> {}, false);
         assertTrue(plain.getTitle().children().isEmpty());
         assertEquals(net.kyori.adventure.text.format.NamedTextColor.DARK_GRAY, plain.getTitle().color());
+    }
+    @Test public void unavailableDaysRespondWithoutCallingClaim() {
+        MinecraftServer.init();
+        var month = YearMonth.of(2026, 12);
+        var clicked = new java.util.ArrayList<LocalDate>();
+        var claims = new java.util.ArrayList<LocalDate>();
+        var pages = new java.util.ArrayList<YearMonth>();
+        var connection = new net.minestom.server.network.player.PlayerConnection() {
+            @Override public void sendPacket(net.minestom.server.network.packet.server.SendablePacket packet) {}
+            @Override public java.net.SocketAddress getRemoteAddress() {
+                return new java.net.InetSocketAddress("127.0.0.1", 0);
+            }
+        };
+        var player = new net.minestom.server.entity.Player(connection,
+                new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), "LoginCalendar"));
+        var today = month.atDay(5);
+        var calendar = LoginBonusCalendar.render(month, today, Set.of(today), 1, Component::text,
+                pages::add, claims::add, clicked::add, false);
+        player.openInventory(calendar);
+        for (var date : java.util.List.of(month.atDay(4), today, month.atDay(6)))
+            click(player, LoginBonusCalendar.daySlot(date));
+        click(player, 45);
+        click(player, 53);
+        assertEquals(java.util.List.of(month.atDay(4), today, month.atDay(6)), clicked);
+        assertEquals(java.util.List.of(month.minusMonths(1), month.plusMonths(1)), pages);
+        assertTrue(claims.isEmpty());
+
+        var fresh = LoginBonusCalendar.render(month, today, Set.of(), 1, Component::text,
+                pages::add, claims::add, clicked::add, false);
+        player.openInventory(fresh);
+        click(player, LoginBonusCalendar.daySlot(today));
+        assertEquals(java.util.List.of(today), claims);
+        player.closeInventory();
+    }
+
+    @Test public void staleLoginRewardPageRefreshesToCurrentMonthWithoutSubmittingOldClaim() {
+        MinecraftServer.init();
+        var oldDate = LocalDate.of(2026, 12, 31);
+        var current = new java.util.concurrent.atomic.AtomicReference<>(oldDate);
+        var claims = new java.util.ArrayList<LocalDate>();
+        var pages = new java.util.ArrayList<YearMonth>();
+        var disabled = new java.util.ArrayList<LocalDate>();
+        var connection = new net.minestom.server.network.player.PlayerConnection() {
+            @Override public void sendPacket(net.minestom.server.network.packet.server.SendablePacket packet) {}
+            @Override public java.net.SocketAddress getRemoteAddress() {
+                return new java.net.InetSocketAddress("127.0.0.1", 0);
+            }
+        };
+        var player = new net.minestom.server.entity.Player(connection,
+                new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), "LoginDayChange"));
+        var oldPage = LoginBonusCalendar.render(YearMonth.from(oldDate), oldDate, Set.of(), 1,
+                Component::text, pages::add, claims::add, disabled::add, false, current::get);
+        player.openInventory(oldPage);
+        var newDate = oldDate.plusDays(1);
+        current.set(newDate);
+        click(player, LoginBonusCalendar.daySlot(oldDate));
+        assertEquals(java.util.List.of(YearMonth.from(newDate)), pages);
+        assertTrue(claims.isEmpty());
+        assertTrue(disabled.isEmpty());
+        var newPage = LoginBonusCalendar.render(YearMonth.from(newDate), newDate, Set.of(), 1,
+                Component::text, pages::add, claims::add, disabled::add, false, current::get);
+        player.openInventory(newPage);
+        click(player, LoginBonusCalendar.daySlot(newDate));
+        assertEquals(java.util.List.of(newDate), claims);
+        player.closeInventory();
+    }
+
+    private static void click(net.minestom.server.entity.Player player, int slot) {
+        var event = new net.minestom.server.event.inventory.InventoryPreClickEvent(player.getOpenInventory(),
+                player, new net.minestom.server.inventory.click.Click.Left(slot));
+        dev.astralrecord.dev2.shared.gui.ActionMenu.click(event);
+        assertTrue(event.isCancelled());
     }
 }

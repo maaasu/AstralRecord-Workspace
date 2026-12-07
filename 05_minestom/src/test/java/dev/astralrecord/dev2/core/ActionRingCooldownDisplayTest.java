@@ -46,27 +46,38 @@ public class ActionRingCooldownDisplayTest {
             connection.character = api.loadCharacter(javaPlayer.getUuid(), StorageTransportFixture.masterData().refresh()).state();
             bedrock.character = connection.character;
             connection.joining = bedrock.joining = false;
-            connection.guiPackReady = bedrock.guiPackReady = true;
+            var pack = new ServerResourcePack(com.google.gson.JsonParser.parseString("""
+                {"url":"https://example.invalid/pack.zip","sha1":"0000000000000000000000000000000000000000","gui_theme":false}
+                """).getAsJsonObject());
+            assertFalse(SkillActions.javaRingReady(javaPlayer, true));
+            pack.markApplied(javaPlayer, true);
+            pack.markApplied(bedrockPlayer, true);
+            assertFalse(connection.guiPackReady);
+            assertTrue(SkillActions.javaRingReady(javaPlayer, true));
+            assertFalse(SkillActions.javaRingReady(javaPlayer, false));
+            assertFalse(SkillActions.javaRingReady(bedrockPlayer, true));
             var settings = new PlayerSettings(javaPlayer.getUuid(), new JsonArray());
             javaPlayer.setTag(PlayerSettings.TAG, settings);
             var cast = Component.text("Casting fixture");
-            var features = new ServerResourcePack.Features(false, false, false, 0, false, false, false, true);
+            var dodge = Component.text("Dodge charges fixture");
+            var features = new ServerResourcePack.Features(false, false, false, 0, false, false, true, true);
             var ring = new CombatDisplay.ResourceHud(features, p -> Component.empty(), (p, s) -> Component.empty(),
-                    (p, s, c, details) -> details, p -> cast, p -> Component.empty(), p -> overlay(p.getHeldSlot() == 0));
+                    (p, s, c, details) -> details, p -> cast, p -> dodge, p -> overlay(p.getHeldSlot() == 0));
             var display = new CombatDisplay(sessions, p -> Component.empty(), ring, new CombatDps(() -> 0L));
 
             display.tick(javaPlayer);
-            assertEquals(cast.append(overlay(true)), javaHud.getLast());
+            assertEquals(cast.append(dodge).append(overlay(true)), javaHud.getLast());
             javaPlayer.setHeldItemSlot((byte) 1);
             display.tick(javaPlayer);
-            assertEquals(cast.append(overlay(false)), javaHud.getLast());
+            assertEquals(cast.append(dodge).append(overlay(false)), javaHud.getLast());
             settings.edit(Map.of(PlayerSettingKey.ACTION_RING_COOLDOWN_DISPLAY, "OFF"));
             display.tick(javaPlayer);
-            assertEquals(cast, javaHud.getLast());
+            assertEquals(cast.append(dodge), javaHud.getLast());
             settings.edit(Map.of(PlayerSettingKey.ACTION_RING_COOLDOWN_DISPLAY, "ON"));
             display.tick(javaPlayer);
-            assertEquals(cast.append(overlay(false)), javaHud.getLast());
-            connection.guiPackReady = false;
+            assertEquals(cast.append(dodge).append(overlay(false)), javaHud.getLast());
+            pack.markApplied(javaPlayer, false);
+            assertFalse(SkillActions.javaRingReady(javaPlayer, true));
             display.tick(javaPlayer);
             assertEquals(cast, javaHud.getLast());
 
@@ -77,6 +88,62 @@ public class ActionRingCooldownDisplayTest {
             api.stopCharacterRuntime();
             javaPlayer.remove();
             bedrockPlayer.remove();
+            MinecraftServer.getInstanceManager().unregisterInstance(instance);
+        }
+    }
+
+    @Test public void delayedBedrockQuestPanelKeepsFallbackUntilSentAndClearsOnDisableOrTransfer() throws Exception {
+        MinecraftServer.init();
+        var fixture = new StorageTransportFixture();
+        var api = fixture.connect(directory.getRoot().toPath());
+        var sessions = new PlayerSessions();
+        var instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+        var hud = new ArrayList<Component>();
+        var bedrock = player(new UUID(0, 44), ".QuestFixture", instance, hud);
+        var session = sessions.begin(bedrock);
+        try {
+            api.startCharacterRuntime();
+            session.character = api.loadCharacter(fixture.playerId(), StorageTransportFixture.masterData().refresh()).state();
+            session.joining = false;
+            var settings = new PlayerSettings(bedrock.getUuid(), new JsonArray());
+            bedrock.setTag(PlayerSettings.TAG, settings);
+            var ready = new java.util.concurrent.atomic.AtomicBoolean();
+            var network = new java.util.concurrent.atomic.AtomicBoolean();
+            var received = new ArrayList<String>();
+            var pane = new BedrockQuestPanel(p -> p == bedrock && ready.get(), p -> "§6森の調査", (p, wire) -> {
+                if (!network.get()) return false;
+                received.add(BedrockQuestPanelTest.decode(wire));
+                return true;
+            }, () -> 1);
+            var resource = new CombatDisplay.ResourceHud(ServerResourcePack.Features.NONE, p -> Component.empty(),
+                    (p, s) -> Component.empty(), (p, s, c, details) -> details, p -> Component.empty());
+            var fallback = Component.text("Quest fallback");
+            var display = new CombatDisplay(sessions, p -> fallback, resource, new CombatDps(() -> 0L),
+                    p -> Map.of(), pane);
+            var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+            display.tick(bedrock);
+            assertTrue(plain.serialize(hud.getLast()).contains("Quest fallback"));
+            assertTrue(received.isEmpty());
+            ready.set(true);
+            display.tick(bedrock);
+            assertTrue(plain.serialize(hud.getLast()).contains("Quest fallback"));
+            assertTrue(received.isEmpty());
+            network.set(true);
+            display.leaveInstance(bedrock);
+            display.tick(bedrock);
+            assertEquals(List.of("§6森の調査"), received);
+            assertFalse(plain.serialize(hud.getLast()).contains("Quest fallback"));
+            settings.edit(Map.of(PlayerSettingKey.QUEST_HUD_DISPLAY, "OFF"));
+            display.tick(bedrock);
+            assertEquals(List.of("§6森の調査", " "), received);
+            settings.edit(Map.of(PlayerSettingKey.QUEST_HUD_DISPLAY, "ON"));
+            display.tick(bedrock);
+            display.leaveInstance(bedrock);
+            assertEquals(List.of("§6森の調査", " ", "§6森の調査", " "), received);
+        } finally {
+            sessions.shutdown(p -> java.util.concurrent.CompletableFuture.completedFuture(null));
+            api.stopCharacterRuntime();
+            bedrock.remove();
             MinecraftServer.getInstanceManager().unregisterInstance(instance);
         }
     }

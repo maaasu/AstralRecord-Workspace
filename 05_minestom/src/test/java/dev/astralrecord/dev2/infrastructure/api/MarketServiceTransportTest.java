@@ -61,6 +61,54 @@ public final class MarketServiceTransportTest {
     }
 
     @Test
+    public void marketBackUsesPaperDestinationIconAndText() throws IOException {
+        MinecraftServer.init();
+        var menus = new MarketMenus(MessageCatalog.load(Path.of("."), ""));
+        assertMarketBack(menus, MarketMenus.BackDestination.BROWSE, Material.EMERALD, 910056f, "マーケット画面へ戻る");
+        assertMarketBack(menus, MarketMenus.BackDestination.OWN_LISTINGS, Material.CHEST, 910043f, "自分の出品一覧画面へ戻る");
+        assertMarketBack(menus, MarketMenus.BackDestination.ITEM_SELECTION, Material.CHEST, 910043f, "出品アイテム選択画面へ戻る");
+    }
+
+    private static void assertMarketBack(MarketMenus menus, MarketMenus.BackDestination destination,
+                                         Material material, float model, String label) {
+        var item = menus.back("ja", destination);
+        var plain = PlainTextComponentSerializer.plainText();
+        assertEquals(material, item.material());
+        assertEquals(List.of(model), item.get(DataComponents.CUSTOM_MODEL_DATA).floats());
+        assertEquals(label, plain.serialize(item.get(DataComponents.CUSTOM_NAME)));
+        assertEquals("クリックして戻ります", plain.serialize(item.get(DataComponents.LORE).getFirst()));
+    }
+
+    @Test
+    public void listingExpiryMatchesPaperStateAndExactTimeBoundary() {
+        var deadline = Instant.parse("2026-12-06T16:00:00Z");
+        var active = listingAt("ACTIVE", deadline);
+        assertFalse(active.expiredAt(deadline.minusNanos(1)));
+        assertTrue(active.expiredAt(deadline));
+        assertTrue(active.expiredAt(deadline.plusNanos(1)));
+        assertFalse(listingAt("SUSPENDED", deadline).expiredAt(deadline.plusSeconds(1)));
+        assertFalse(listingAt("SOLD", deadline).expiredAt(deadline.plusSeconds(1)));
+        assertFalse(listingAt("CANCELED", deadline).expiredAt(deadline.plusSeconds(1)));
+        assertFalse(listingAt("ACTIVE", null).expiredAt(deadline));
+        assertTrue(listingAt("EXPIRED", null).expiredAt(deadline));
+    }
+
+    @Test
+    public void ordinaryCancellationMustShowNewConfirmationWhenDeadlinePasses() {
+        var deadline = Instant.parse("2026-12-06T16:00:00Z");
+        var active = listingAt("ACTIVE", deadline);
+        assertFalse(active.needsExpiryReconfirmation(false, deadline.minusNanos(1)));
+        assertTrue(active.needsExpiryReconfirmation(false, deadline));
+        assertFalse(active.needsExpiryReconfirmation(true, deadline));
+        assertFalse(listingAt("SUSPENDED", deadline).needsExpiryReconfirmation(false, deadline));
+    }
+
+    private MarketService.Listing listingAt(String status, Instant expiry) {
+        return new MarketService.Listing(listing, account, "fixture", "consumable", ORE, null, null,
+                1, 10, status, expiry, 0, 1, null, null, 0);
+    }
+
+    @Test
     public void listingRetryUsesSameOperationAndEscrowSources() throws IOException {
         var entryId = UUID.randomUUID();
         var entry = new InventoryStore.Entry(entryId, "BAG", 1, ORE, "consumable", null, null, 9, null, null);

@@ -353,6 +353,12 @@ final class PetMenus {
         List<Component> lore = new ArrayList<>();
         if (!pet.egg()) {
             lore.add(label(player, "pet_profile_level", "level", pet.level()));
+            var progress = master.experience().progress(pet.level(), pet.experience(), master.maxLevel());
+            if (progress != null) {
+                if (progress.maxed()) lore.add(label(player, "pet_profile_exp_max").color(NamedTextColor.GOLD));
+                else lore.add(label(player, "pet_profile_exp", "current", progress.current(),
+                        "required", progress.required()).color(NamedTextColor.AQUA));
+            }
             if (pet.dead()) lore.add(label(player, "pet_profile_dead").color(NamedTextColor.RED));
             else lore.add(label(player, "pet_profile_hp", "hp", Math.round(pet.health() * 100)));
             if ("MALE".equals(pet.sex())) lore.add(label(player, "pet_profile_male"));

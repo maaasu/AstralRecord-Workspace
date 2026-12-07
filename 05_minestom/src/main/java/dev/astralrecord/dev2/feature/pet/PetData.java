@@ -19,11 +19,37 @@ import net.minestom.server.item.Material;
 final class PetData {
     record Cost(String itemId, long amount) {}
 
-    record Species(String id, String name, EntityType entityType, Material icon, List<Cost> hatchMaterials) {}
+    record BasicAttack(double damageRatio, long cooldownMillis, double range) {
+        static BasicAttack parse(JsonObject value) {
+            double damage = number(value, "damageRatio", 0);
+            double seconds = number(value, "cooldownSeconds", 3);
+            double range = number(value, "range", 3);
+            if (damage <= 0 || seconds <= 0 || seconds >= Long.MAX_VALUE / 1000d || range <= 0) return null;
+            return new BasicAttack(damage, Math.max(250L, (long) (seconds * 1000d)), range);
+        }
+    }
+
+    record PowerInheritance(double minimum, double maximum, double scale) {
+        static PowerInheritance parse(JsonObject data) {
+            double minimum = number(data, "inheritanceMin", 0);
+            return new PowerInheritance(minimum, number(data, "inheritanceMax", minimum), number(data, "scale", 20));
+        }
+
+        double coefficient(double stat) {
+            double positive = Math.max(0, stat);
+            return minimum + (maximum - minimum) * positive / (Math.max(.001, scale) + positive);
+        }
+    }
+
+    record Species(String id, String name, EntityType entityType, Material icon, List<Cost> hatchMaterials,
+                   BasicAttack basicAttack, PowerInheritance power, Map<String, PetStrikeTriggers.Skill> strikes,
+                   PowerInheritance support, Map<String, PetPeriodicHealing.Skill> healing,
+                   PowerInheritance vitality, PowerInheritance defense, PowerInheritance evasion) {}
 
     record Master(Map<String, Species> species, String facilityId, List<Cost> breedMaterials,
                   List<Cost> reviveMaterials, int maxLevel, int breedMinLevel, String reviveOrbItemId,
-                  double initialScale, double matureScale, int matureLevel) {
+                  double initialScale, double matureScale, int matureLevel, double autonomousAttackRange,
+                  PetExperienceRules experience) {
         static Master parse(JsonObject data) {
             var types = new LinkedHashMap<String, Species>();
             for (JsonElement element : array(data, "species")) {
@@ -34,7 +60,13 @@ final class PetData {
                 if (id.isBlank() || type == null) continue;
                 Material icon = Material.fromKey(type.key().asString() + "_spawn_egg");
                 types.put(id, new Species(id, text(record, "displayName", id), type,
-                        icon == null ? Material.SADDLE : icon, costs(record, "hatchMaterials")));
+                        icon == null ? Material.SADDLE : icon, costs(record, "hatchMaterials"),
+                        BasicAttack.parse(object(record, "basicAttack")),
+                        PowerInheritance.parse(object(object(record, "stats"), "POWER")),
+                        PetStrikeTriggers.parseSkills(record.get("skills")),
+                        PowerInheritance.parse(object(object(record, "stats"), "SUPPORT")),
+                        PetPeriodicHealing.parse(record.get("skills")),
+                        inheritance(record, "VITALITY"), inheritance(record, "DEFENSE"), inheritance(record, "EVASION")));
             }
             JsonObject rules = object(data, "rules");
             JsonObject size = object(rules, "sizeGrowth");
@@ -42,7 +74,13 @@ final class PetData {
                     costs(rules, "breedMaterials"), costs(rules, "reviveMaterials"),
                     (int) integer(rules, "maxLevel", 100), (int) integer(rules, "breedMinLevel", 20),
                     normalizeItemId(text(rules, "reviveOrbItemId", "")), number(size, "initialScale", 0.5),
-                    number(size, "matureScale", 1), (int) integer(size, "matureLevel", 20));
+                    number(size, "matureScale", 1), (int) integer(size, "matureLevel", 20),
+                    Math.clamp(number(rules, "autonomousAttackRange", 8), 1d, 32d),
+                    PetExperienceRules.parse(object(data, "experience")));
+        }
+
+        private static PowerInheritance inheritance(JsonObject species, String stat) {
+            return PowerInheritance.parse(object(object(species, "stats"), stat));
         }
 
         double size(Pet pet) {
@@ -53,7 +91,15 @@ final class PetData {
 
     record Pet(UUID id, String species, String itemId, boolean egg, long version, String name,
                String sex, int level, double size, double health, boolean dead, String collarColor,
-               String catType) {
+               String catType, double currentPower, double currentSupport, List<String> learnedSkills,
+               Map<String, Long> savedCooldowns, double currentVitality,
+               double currentDefense, double currentEvasion, long experience) {
+        Pet(UUID id, String species, String itemId, boolean egg, long version, String name, String sex,
+            int level, double size, double health, boolean dead, String collarColor, String catType, double currentPower) {
+            this(id, species, itemId, egg, version, name, sex, level, size, health, dead, collarColor, catType,
+                    currentPower, 0d, List.of(), Map.of(), 0d, 0d, 0d, 0L);
+        }
+
         private static Pet parse(JsonObject data) {
             UUID id = uuid(data, "instanceId");
             if (id == null) return null;
@@ -66,7 +112,15 @@ final class PetData {
                     integer(data, "version", 0), text(details, "name", ""), text(details, "sex", ""),
                     egg ? 0 : (int) integer(details, "level", 1), number(details, "size", 1),
                     hp, !egg && (flag(details, "isDead") || hp <= 0), text(appearance, "collarColor", ""),
-                    text(appearance, "catType", ""));
+                    text(appearance, "catType", ""), number(object(object(details, "stats"), "POWER"), "currentValue", 0),
+                    number(object(object(details, "stats"), "SUPPORT"), "currentValue", 0),
+                    PetStrikeTriggers.learned(details.get("skills")), PetCooldownClock.parse(details.get("cooldowns")),
+                    currentStat(details, "VITALITY"), currentStat(details, "DEFENSE"), currentStat(details, "EVASION"),
+                    egg ? 0 : Math.max(0L, integer(details, "experience", 0L)));
+        }
+
+        private static double currentStat(JsonObject details, String stat) {
+            return number(object(object(details, "stats"), stat), "currentValue", 0d);
         }
 
         String title(Master master) {
@@ -144,7 +198,7 @@ final class PetData {
         return value != null && value.isJsonObject() ? value.getAsJsonObject() : new JsonObject();
     }
 
-    private static JsonArray array(JsonObject data, String key) {
+    static JsonArray array(JsonObject data, String key) {
         JsonElement value = data.get(key);
         return value != null && value.isJsonArray() ? value.getAsJsonArray() : new JsonArray();
     }

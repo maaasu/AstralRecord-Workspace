@@ -109,6 +109,16 @@ record EquipmentHealth(UUID instanceId, boolean subweapon, boolean disablesSubwe
             if (multiplier != null && optionalFlat(definition)) range = range.multiply(multiplier);
             totals.computeIfAbsent(stat, ignored -> new Amounts()).add(isScalar(definition), range);
         }
+        if (supported.contains("FISHING_LEVEL") && !totals.containsKey("FISHING_LEVEL")) {
+            // Paper は旧個体にレベルの roll がない場合だけ、マスターのレベルを補う。
+            for (var raw : definitions) {
+                if (!(raw instanceof JsonObject definition)
+                        || !"FISHING_LEVEL".equals(statusName(text(definition, "status")))) continue;
+                Range range = definitionRange(definition);
+                if (range != null)
+                    totals.computeIfAbsent("FISHING_LEVEL", ignored -> new Amounts()).add(isScalar(definition), range);
+            }
+        }
         enhancements.forEach((stat, amount) -> {
             Amounts total = totals.computeIfAbsent(stat, ignored -> new Amounts());
             if (amount.flat != null) total.add(false, amount.flat);

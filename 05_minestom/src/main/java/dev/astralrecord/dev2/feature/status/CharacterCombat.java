@@ -27,25 +27,36 @@ public final class CharacterCombat {
             "NORMAL_ATTACK_CRITICAL_RATE_RELATIVE_INCREASE", "CRITICAL_DAMAGE", "CRITICAL_DAMAGE_RELATIVE_INCREASE",
             "DEFENSE_PENETRATION_RATE", "MELEE_DEFENSE_PENETRATION_RATE", "RANGED_DEFENSE_PENETRATION_RATE",
             "MAGIC_DEFENSE_PENETRATION_RATE", "VITALITY", "EVASION", "DEFENSE", "MELEE_DEFENSE",
-            "RANGED_DEFENSE", "MAGIC_DEFENSE", "EXPERIENCE_GAIN_RATE", "DROP_RATE_INCREASE");
+            "RANGED_DEFENSE", "MAGIC_DEFENSE", "EXPERIENCE_GAIN_RATE", "DROP_RATE_INCREASE",
+            "CAST_DISTANCE", "FISHING_LEVEL", "GATHERING_LEVEL", "MINING_SPEED");
 
     public static final CharacterCombat EMPTY = new CharacterCombat(Map.of(), CombatDefense.NONE, Map.of(),
-            stats(Map.of(), Map.of(), Map.of()), Map.of());
+            stats(Map.of(), Map.of(), Map.of()), Map.of(), Map.of(), Map.of());
 
     private final Map<Integer, Weapon> weaponsByHeldSlot;
     private final CombatDefense defenseWithoutMainHand;
     private final Map<Integer, CombatDefense> defenseByHeldSlot;
     private final Map<String, Range> statsWithoutMainHand;
     private final Map<Integer, Map<String, Range>> rewardStatsByHeldSlot;
+    private final Map<Integer, Rod> rodsByHeldSlot;
+    private final Map<Integer, GatheringTool> gatheringByHeldSlot;
+
+    private record Rod(UUID instance, Range level, Range distance, Range attack) {}
+    private record GatheringTool(UUID instance, String tag, Range level, Range speed) {}
+    public record GatheringStats(String tag, int level, int miningDamage) {}
+    public record FishingStats(int level, double castDistance, double rodAttack) {}
 
     private CharacterCombat(Map<Integer, Weapon> weaponsByHeldSlot, CombatDefense defenseWithoutMainHand,
                             Map<Integer, CombatDefense> defenseByHeldSlot, Map<String, Range> statsWithoutMainHand,
-                            Map<Integer, Map<String, Range>> rewardStatsByHeldSlot) {
+                            Map<Integer, Map<String, Range>> rewardStatsByHeldSlot, Map<Integer, Rod> rodsByHeldSlot,
+                            Map<Integer, GatheringTool> gatheringByHeldSlot) {
         this.weaponsByHeldSlot = Map.copyOf(weaponsByHeldSlot);
         this.defenseWithoutMainHand = defenseWithoutMainHand;
         this.defenseByHeldSlot = Map.copyOf(defenseByHeldSlot);
         this.statsWithoutMainHand = statsWithoutMainHand;
         this.rewardStatsByHeldSlot = Map.copyOf(rewardStatsByHeldSlot);
+        this.rodsByHeldSlot = Map.copyOf(rodsByHeldSlot);
+        this.gatheringByHeldSlot = Map.copyOf(gatheringByHeldSlot);
     }
 
     public static CharacterCombat calculate(int mode, int level, String classId, int classLevel,
@@ -74,6 +85,8 @@ public final class CharacterCombat {
         var weapons = new HashMap<Integer, Weapon>();
         var defenseBySlot = new HashMap<Integer, CombatDefense>();
         var rewardsBySlot = new HashMap<Integer, Map<String, Range>>();
+        var rods = new HashMap<Integer, Rod>();
+        var gathering = new HashMap<Integer, GatheringTool>();
         for (var entry : hotbar.entrySet()) {
             int dbSlot = entry.getKey();
             if (dbSlot < 1 || dbSlot > 9) continue;
@@ -90,15 +103,51 @@ public final class CharacterCombat {
             Map<String, Range> slotStats = stats(classBonuses, bonuses, tree);
             defenseBySlot.put(dbSlot - 1, defense(slotStats));
             if (weapon) rewardsBySlot.put(dbSlot - 1, slotStats);
+            if ("TOOL".equals(main.slot()) && "FISHING_ROD".equalsIgnoreCase(EquipmentHealth.text(main.definition(), "tag")))
+                rods.put(dbSlot - 1, new Rod(main.id(), main.bonus().getOrDefault("FISHING_LEVEL", Range.ZERO),
+                        slotStats.get("CAST_DISTANCE"), main.bonus().getOrDefault("ATTACK", Range.ZERO)));
+            if ("TOOL".equals(main.slot())) {
+                gathering.put(dbSlot - 1, new GatheringTool(main.id(), EquipmentHealth.text(main.definition(), "tag"),
+                        main.bonus().getOrDefault("GATHERING_LEVEL", Range.ZERO),
+                        slotStats.getOrDefault("MINING_SPEED", Range.ZERO)));
+            }
             NormalAttack attack = weapon ? NormalAttack.fromTag(EquipmentHealth.text(main.definition(), "tag")) : null;
             if (attack != null) weapons.put(dbSlot - 1, new Weapon(main.id(), attack, slotStats));
         }
-        return new CharacterCombat(weapons, baseDefense, defenseBySlot, baseStats, rewardsBySlot);
+        return new CharacterCombat(weapons, baseDefense, defenseBySlot, baseStats, rewardsBySlot, rods, gathering);
     }
 
     /** Minestomの選択中ホットバー枠は0から8。 */
     public Weapon weapon(int heldSlot) {
         return weaponsByHeldSlot.get(heldSlot);
+    }
+
+    public boolean canHoldFishingRod(int heldSlot, UUID instance) {
+        var rod = rodsByHeldSlot.get(heldSlot);
+        return rod != null && rod.instance().equals(instance) && rod.distance().max() > 0;
+    }
+
+    /** 距離は全装備、攻撃と釣りレベルは選択した竿だけから取る。 */
+    public FishingStats fishingRod(int heldSlot, UUID instance, DoubleSupplier random) {
+        var rod = rodsByHeldSlot.get(heldSlot);
+        if (rod == null || !rod.instance().equals(instance)) return null;
+        double distance = roll(rod.distance(), random);
+        if (!Double.isFinite(distance) || distance <= 0) return null;
+        double attack = roll(rod.attack(), random);
+        double max = rod.level().max();
+        int level = Double.isFinite(max) ? (int)Math.max(0, Math.min(Integer.MAX_VALUE, Math.floor(max))) : 0;
+        return new FishingStats(level, distance, Double.isFinite(attack) && attack > 0 ? attack : 10d);
+    }
+
+    /** 検証済みの選択装備から採集レベルと採集速度を読む。装備が差し替わっていれば無効。 */
+    public GatheringStats gatheringTool(int heldSlot, UUID instance, DoubleSupplier random) {
+        var tool = gatheringByHeldSlot.get(heldSlot);
+        if (tool == null || !tool.instance().equals(instance)) return null;
+        double level = roll(tool.level(), random);
+        double speed = roll(tool.speed(), random);
+        return new GatheringStats(tool.tag(),
+                Double.isFinite(level) ? (int) Math.clamp(Math.floor(level), 0d, Integer.MAX_VALUE) : 0,
+                Double.isFinite(speed) ? (int) Math.clamp(Math.round(speed), 1L, Integer.MAX_VALUE) : 1);
     }
 
     public CombatDefense defense(int heldSlot) {
@@ -114,6 +163,12 @@ public final class CharacterCombat {
 
     public double rollDropRate(int heldSlot, DoubleSupplier random) {
         return roll(rewardStats(heldSlot).get("DROP_RATE_INCREASE"), random);
+    }
+
+    /** 装備条件と選択枠を反映した最大値。主人の統計を読むペット戦闘で使用する。 */
+    public double maximumEquipmentStat(int heldSlot, String stat) {
+        var value = rewardStats(heldSlot).get(stat);
+        return value == null ? 0d : value.max();
     }
 
     private Map<String, Range> rewardStats(int heldSlot) {

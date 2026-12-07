@@ -190,8 +190,16 @@ public final class QuestServiceFixture {
         check(current.count()==1 && "village_elder".equals(current.active("gather").get("acceptedNpcId").getAsString()));
         check(restore.load(OTHER,3).count()==0);
         UUID first = UUID.randomUUID();
-        check(restore.recordGathering(PLAYER,ACCOUNT,LEASE,3,first,"herb").version()==2);
-        check("stale".equals(restore.recordGathering(PLAYER,ACCOUNT,LEASE,3,first,"herb").notice()));
+        long acceptedAt = current.active("gather").get("acceptedAtEpochMillis").getAsLong();
+        check(restore.recordGathering(PLAYER,ACCOUNT,LEASE,3,UUID.randomUUID(),"herb",acceptedAt-1).version()==1);
+        check(restore.prepareGatheringSnapshot(ACCOUNT,3,first,"herb",acceptedAt-1)==null);
+        var staged = restore.prepareGatheringSnapshot(ACCOUNT,3,first,"herb",acceptedAt);
+        check(staged != null && staged.get("expectedVersion").getAsInt()==1 && !db.writes.containsKey(first));
+        check(restore.load(ACCOUNT,3).version()==1);
+        check(restore.recordGathering(PLAYER,ACCOUNT,LEASE,3,first,"herb",acceptedAt).version()==2);
+        check(restore.prepareGatheringSnapshot(ACCOUNT,3,first,"herb",acceptedAt)==null);
+        check(restore.recordGathering(PLAYER,ACCOUNT,LEASE,3,first,"herb",acceptedAt).version()==2);
+        check(!restore.load(ACCOUNT,3).active("gather").get("readyToTurnIn").getAsBoolean());
         check("not_ready".equals(restore.report(PLAYER,ACCOUNT,LEASE,3,2,BOARD,NPC,"gather").notice()));
         check(restore.recordGathering(PLAYER,ACCOUNT,LEASE,3,UUID.randomUUID(),"herb").active("gather").get("readyToTurnIn").getAsBoolean());
         check("completed".equals(restore.report(PLAYER,ACCOUNT,LEASE,3,3,BOARD,NPC,"gather").notice()));

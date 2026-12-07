@@ -27,12 +27,21 @@ public class ChallengeTemplateTest {
     public void originalTemplateSurvivesConcurrentArenas() throws Exception {
         String fixture = System.getProperty("astral.challenge.templateRoot");
         Path root = fixture == null ? temporary.getRoot().toPath() : Path.of(fixture);
-        Path source = root.resolve("boss_field/umbral_orrery");
+        checkSeparateCopies(root, root.resolve("boss_field/umbral_orrery"), fixture == null);
+    }
+
+    @Test
+    public void originalFlatTemplateSurvivesConcurrentArenas() throws Exception {
+        Path root = temporary.getRoot().toPath();
+        checkSeparateCopies(root, root.resolve("umbral_orrery"), true);
+    }
+
+    private void checkSeparateCopies(Path root, Path source, boolean generateFixture) throws Exception {
         var process = MinecraftServer.updateProcess();
         try {
             var entry = new Pos(10.5, -42, -41.5);
             var floor = entry.sub(0, 1, 0);
-            if (fixture == null) createTerrain(source, floor);
+            if (generateFixture) createTerrain(source, floor);
             Map<String, String> before = hashes(source);
             var def =
                     new ChallengeCatalog.Definition(

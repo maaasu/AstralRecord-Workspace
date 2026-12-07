@@ -32,7 +32,16 @@ public final class MarketService {
                           Instant expiry, long proceeds, long quantity, Instant listedAt,
                           String statusReason, int sellerSlot) {
         public boolean expired() {
-            return "EXPIRED".equals(status) || !Instant.now().isBefore(expiry);
+            return expiredAt(Instant.now());
+        }
+
+        public boolean expiredAt(Instant now) {
+            return "EXPIRED".equalsIgnoreCase(status)
+                    || ("ACTIVE".equalsIgnoreCase(status) && expiry != null && !expiry.isAfter(now));
+        }
+
+        public boolean needsExpiryReconfirmation(boolean shownAsExpired, Instant now) {
+            return !shownAsExpired && expiredAt(now);
         }
 
         public boolean returnable() {

@@ -43,6 +43,7 @@ final class ChallengeRewards {
     private static final class Rewards {
         final Session session;
         final UUID account;
+        final List<Reward> allocated;
         final Map<Integer, Reward> pending;
         boolean busy;
         ActionMenu menu;
@@ -50,6 +51,7 @@ final class ChallengeRewards {
         Rewards(Session session, UUID account, Map<Integer, Reward> pending) {
             this.session = session;
             this.account = account;
+            this.allocated = List.copyOf(pending.values());
             this.pending = pending;
         }
     }
@@ -86,6 +88,38 @@ final class ChallengeRewards {
         } else {
             claims.keySet().forEach(player -> open(player, run));
         }
+    }
+
+    /** 受取処理の成否に関係なく、当初確定した本人の報酬を再抽選せず表示する。 */
+    List<Component> resultRewardLines(Run run, Player player) {
+        var rewards = rewards(run, player);
+        if (rewards == null || !eligible(run, player, rewards) || rewards.allocated.isEmpty()) return List.of();
+        var definitions = inventory.definitions(rewards.session);
+        return rewards.allocated.stream().map(reward -> resultRewardLine(rewards.session, reward,
+                definitions.item(reward.itemId()))).toList();
+    }
+
+    List<Component> settledDefeatLines(Player player, ChallengeJournal.Event event) {
+        var session = sessions.get(player);
+        var character = session == null ? null : session.character;
+        if (character == null || !player.getUuid().equals(event.owner())
+                || !event.account().equals(character.accountId()) || !sessions.isCurrent(player, session)) return List.of();
+        var definitions = inventory.definitions(session);
+        List<Component> rows = new ArrayList<>();
+        if (event.experience() > 0)
+            rows.add(message(session, "challenge_result_defeat_exp", Component.text(event.experience())));
+        if (event.gold() > 0)
+            rows.add(message(session, "challenge_result_defeat_gold", Component.text(event.gold())));
+        event.drops().forEach(reward -> rows.add(resultRewardLine(session, reward, definitions.item(reward.itemId()))));
+        return List.copyOf(rows);
+    }
+
+    private Component resultRewardLine(Session session, Reward reward, JsonObject master) {
+        String label = master == null || !master.has("name") || master.get("name").isJsonNull()
+                ? reward.itemId() : master.get("name").getAsString();
+        var name = net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand()
+                .deserialize(label.replace('§', '&').replace('\r', ' ').replace('\n', ' '));
+        return message(session, "challenge_result_reward_row", name, Component.text(reward.amount()));
     }
 
     boolean open(Player player, Run run) {

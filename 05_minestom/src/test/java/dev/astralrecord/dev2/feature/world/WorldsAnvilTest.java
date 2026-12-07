@@ -77,6 +77,8 @@ public final class WorldsAnvilTest {
                 .resolve("dimensions/minecraft/overworld/region");
         Path region = regionDir.resolve("r.0.0.mca");
         byte[] expectedNbt = externalizeFirstChunk(region);
+        byte[] backupBytes = Files.readAllBytes(region);
+        Path backup = Files.write(regionDir.resolve("r.backup.0.mca"), backupBytes);
         startup.add("worlds", worldDefs);
         startup.add("npcs", new JsonArray());
 
@@ -107,12 +109,87 @@ public final class WorldsAnvilTest {
             assertArrayEquals(expectedNbt, readInternalZlib(normalized));
             assertEquals(0, AnvilCompatibility.prepare(regionDir));
             assertArrayEquals(normalized, Files.readAllBytes(region));
+            assertArrayEquals("座標名ではない退避ファイルは変更しない", backupBytes, Files.readAllBytes(backup));
         } finally {
             for (String id : worldIds) {
                 var instance = worlds.instance(id);
                 instance.unloadChunk(0, 0);
                 MinecraftServer.getInstanceManager().unregisterInstance(instance);
             }
+        }
+    }
+
+    @Test public void canonicalNegativeRegionNameStillReportsDamagedHeader() throws Exception {
+        var root = temporary.getRoot().toPath();
+        var damaged = Files.write(root.resolve("r.-1.0.mca"), new byte[] {1});
+        var failure = assertThrows(java.io.IOException.class, () -> AnvilCompatibility.prepare(root));
+        assertTrue(failure.getMessage(), failure.getMessage().contains(damaged.getFileName().toString()));
+        assertArrayEquals(new byte[] {1}, Files.readAllBytes(damaged));
+    }
+
+    @Test public void emptyOptionalSpawnDoesNotCloseOtherWorlds() throws Exception {
+        checkMissingSpawn("arneria_island");
+    }
+
+    @Test public void emptyRequiredSpawnStillFailsStartupAndReleasesLoadedWorlds() throws Exception {
+        checkMissingSpawn("skill_tree");
+    }
+
+    private void checkMissingSpawn(String empty) throws Exception {
+        MinecraftServer.init();
+        Path root = temporary.getRoot().toPath();
+        var startup = new JsonObject();
+        var definitions = new JsonArray();
+        for (String id : java.util.List.of(Worlds.FIRST_WORLD, "skill_tree", "skyhaven_isle", "arneria_island")) {
+            Path terrain = Files.createDirectories(root.resolve(id));
+            BinaryTagIO.writer().write(CompoundBinaryTag.empty(), terrain.resolve("level.dat"),
+                    BinaryTagIO.Compression.GZIP);
+            Files.createDirectories(terrain.resolve("dimensions/minecraft/overworld/region"));
+            if (!id.equals(empty)) writeSpawn(terrain);
+            JsonObject row = new JsonObject();
+            row.addProperty("id", id);
+            row.addProperty("baseWorldPath", id);
+            row.addProperty("worldType", id.equals("arneria_island") ? "OVERWORLD" : "HUB");
+            row.addProperty("x", 0);
+            row.addProperty("y", 64);
+            row.addProperty("z", 0);
+            row.addProperty("yaw", 90);
+            row.addProperty("pitch", 0);
+            definitions.add(row);
+        }
+        startup.add("worlds", definitions);
+        startup.add("npcs", new JsonArray());
+        var manager = MinecraftServer.getInstanceManager();
+        var original = java.util.Set.copyOf(manager.getInstances());
+        try {
+            if (empty.equals("skill_tree")) {
+                var failure = assertThrows(IllegalStateException.class,
+                        () -> new Worlds(root, startup, definitions));
+                assertTrue(failure.getMessage().contains("skill_tree"));
+                assertEquals(original.size(), manager.getInstances().size());
+            } else {
+                var worlds = new Worlds(root, startup, definitions);
+                assertFalse(worlds.contains("arneria_island"));
+                assertEquals(3, worlds.names().size());
+                assertEquals(original.size() + 3, manager.getInstances().size());
+            }
+        } finally {
+            for (var instance : java.util.List.copyOf(manager.getInstances())) {
+                if (!original.contains(instance)) manager.unregisterInstance(instance);
+            }
+        }
+    }
+
+    private static void writeSpawn(Path folder) throws Exception {
+        var manager = MinecraftServer.getInstanceManager();
+        var instance = manager.createInstanceContainer(new AnvilLoader(folder, DimensionType.OVERWORLD.key()));
+        try {
+            var chunk = instance.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
+            instance.setBlock(0, 64, 0, Block.STONE);
+            instance.saveChunkToStorage(chunk).get(5, TimeUnit.SECONDS);
+        } finally {
+            instance.unloadChunk(0, 0);
+            manager.unregisterInstance(instance);
         }
     }
 

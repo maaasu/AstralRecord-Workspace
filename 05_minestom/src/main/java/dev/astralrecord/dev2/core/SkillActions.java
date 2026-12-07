@@ -84,10 +84,12 @@ final class SkillActions {
     private final ActionRing ring;
     private final SkillDisks disks;
     private final boolean javaRingArt;
+    private java.util.function.BiConsumer<Player, CombatMob> dodged = (player, attacker) -> {};
     private AttackActions.HitListener hits = (player, target, applied, finalDamage, critical, defeated) -> {};
     private BiPredicate<Player, Player> party = (player, other) -> player == other;
     private SkillSignal signal = (player, type, id) -> {};
     private ChallengeActions challenges;
+    private JustDodgeSprite justDodgeSprite = new JustDodgeSprite(player -> false);
 
     @FunctionalInterface
     interface SkillSignal { void record(Player player, String type, String id); }
@@ -95,7 +97,7 @@ final class SkillActions {
     private static final class Runtime {
         final Session connection;
         final UUID account;
-        final SkillCasting casting = new SkillCasting();
+        final SkillCasting casting;
         final AtomicBoolean busy = new AtomicBoolean();
         final AtomicLong activity = new AtomicLong();
         final AtomicLong weaponActivity = new AtomicLong();
@@ -109,9 +111,10 @@ final class SkillActions {
         private SkillLoadout definitionLoadout;
         private final Map<String, PreparedSkill> prepared = new HashMap<>();
 
-        Runtime(Session connection, UUID account) {
+        Runtime(Session connection, UUID account, SkillCasting casting) {
             this.connection = connection;
             this.account = account;
+            this.casting = casting;
         }
 
         synchronized Build build(CharacterState character, int slot, MasterData.Snapshot masters) {
@@ -159,7 +162,15 @@ final class SkillActions {
         attacks.prepareSkill(this::prepareWeaponSkill);
     }
 
+    void skillSprites(ServerResourcePack.Features features, BedrockSkillSpriteReadiness bedrock) {
+        justDodgeSprite = new JustDodgeSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features),
+                bedrock::ready);
+    }
+
     void hitListener(AttackActions.HitListener hits) { this.hits = hits; }
+
+    void dodgeListener(java.util.function.BiConsumer<Player, CombatMob> listener) { this.dodged = listener; }
+
 
     void sameParty(BiPredicate<Player, Player> sameParty) { party = sameParty; }
 
@@ -226,15 +237,26 @@ final class SkillActions {
 
     private void receiveDamage(EntityDamageEvent event) {
         if (event.isCancelled() || !(event.getEntity() instanceof Player player)) return;
+        if (challenges != null && challenges.blocksIncomingDamage(player)) {
+            event.setCancelled(true);
+            return;
+        }
         var state = current(player);
         if (state == null) return;
         state.casting.interruptMeditation(player);
         double raw = event.getDamage().getAmount();
         var source = event.getDamage().getAttacker();
         if (source instanceof LivingEntity attacker && attacker != player && raw > 0) {
-            if (effects.counter(player, attacker) || state.footwork.evade(player.getAliveTicks(), state.casting)) {
+            boolean countered = effects.counter(player, attacker);
+            var dodge = countered ? SkillFootwork.Evade.NONE : state.footwork.evade(player.getAliveTicks(), state.casting);
+            if (countered || dodge != SkillFootwork.Evade.NONE) {
                 event.getDamage().getTag(CombatLog.ATTACK.defaultValue(CombatLog.UNKNOWN)).miss(player, false);
                 event.setCancelled(true);
+                if (dodge != SkillFootwork.Evade.NONE) {
+                    DodgeEffects.negated(player, dodge == SkillFootwork.Evade.FIRST);
+                    justDodgeSprite.show(player);
+                    if (attacker instanceof CombatMob mob) dodged.accept(player, mob);
+                }
                 return;
             }
         }
@@ -253,7 +275,10 @@ final class SkillActions {
         }
         double health = state.casting.shieldDamage(raw * incoming);
         double absorbed = Math.max(0, raw * incoming - health);
-        if (absorbed > 0) event.getDamage().setTag(CombatLog.ABSORBED, absorbed);
+        if (absorbed > 0) {
+            event.getDamage().setTag(CombatLog.ABSORBED, absorbed);
+            if (challenges != null) challenges.recordEncounterTaken(player, absorbed);
+        }
         state.casting.recordGuardDamage(raw, health, player.getAttributeValue(Attribute.MAX_HEALTH));
         var share = DefensiveMigrationEffects.redirect(player, health);
         if (share != null && current(share.protector()) != null && AttackActions.canFight(share.protector())) {
@@ -264,8 +289,10 @@ final class SkillActions {
                     double before = CombatLog.health(protector);
                     protector.setHealth((float) Math.max(0d, before - share.protectorDamage()));
                     double after = CombatLog.health(protector);
-                    if (after < before)
+                    if (after < before) {
+                        if (challenges != null) challenges.recordEncounterTaken(protector, before - after);
                         log.hit(protector, false, before - after, false, before, after, CombatLog.maximum(protector));
+                    }
                 }
             });
             health = share.targetDamage();
@@ -357,6 +384,7 @@ final class SkillActions {
         }
 
         @Override public void healed(Player source, Player target, float amount) {
+            if (challenges != null) challenges.recordEncounterHealing(source, target, amount);
             var actual = Component.text(CombatDisplay.amount(amount));
             var recovery = Component.text("HP回復");
             if (source == target) {
@@ -416,7 +444,7 @@ final class SkillActions {
         Runtime state = players.get(player);
         if (state == null || state.connection != connection || !character.accountId().equals(state.account)) {
             forget(player);
-            state = new Runtime(connection, character.accountId());
+            state = new Runtime(connection, character.accountId(), new SkillCasting(effects::hpRecoveryMultiplier));
             players.put(player, state);
         }
         reload(player, state);
@@ -437,7 +465,7 @@ final class SkillActions {
                 });
             } catch (IOException | RuntimeException unavailable) {
                 System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
-                        "スキルの保存状態を確認できませんでした。");
+                        "スキルの保存状態を確認できませんでした。", unavailable);
             } finally {
                 release(player, state);
             }
@@ -472,14 +500,14 @@ final class SkillActions {
         return state.build(state.connection.character, player.getHeldSlot(), masters.snapshot());
     }
 
-    Map<String, Double> conditionStats(Player player) {
-        var stats = supportStats(player);
-        return stats == null ? Map.of() : stats;
-    }
-
     private Map<String, Double> supportStats(Player player) {
         var state = current(player);
         return state == null || !AttackActions.canFight(player) ? null : SkillEffects.modifiers(player, build(player, state).stats().values());
+    }
+
+    Map<String, Double> conditionStats(Player player) {
+        var stats = supportStats(player);
+        return stats == null ? Map.of() : stats;
     }
 
     private AttackActions.AttackSkill prepareWeaponSkill(Player player, NormalAttack weapon, int slot, Pos eye,
@@ -541,7 +569,11 @@ final class SkillActions {
             slots.add(slot(player, state, build, loadout, loadout.selectedPreset().active().get(index)));
         }
         return new ActionRing.Context(player, state.account, weapon, slots,
-                javaRingArt && state.connection.guiPackReady);
+                javaRingReady(player, javaRingArt));
+    }
+
+    static boolean javaRingReady(Player player, boolean hasRingArt) {
+        return hasRingArt && !BedrockInventoryBridge.isBedrock(player) && ServerResourcePack.isApplied(player);
     }
 
     private ActionRing.Slot slot(Player player, Runtime state, Build build, SkillLoadout loadout, String binding) {
@@ -603,7 +635,7 @@ final class SkillActions {
     List<EquippedSkillHud.Entry> resourcePackSkillEntries(Player player) {
         var state = current(player);
         if (state == null || state.connection.reloading || !PlayerSettings.enabled(player, PlayerSettingKey.EQUIPPED_SKILL_COOLDOWN_DISPLAY)
-                || !state.connection.guiPackReady || BedrockInventoryBridge.isBedrock(player)) return List.of();
+                || !ServerResourcePack.isApplied(player) || BedrockInventoryBridge.isBedrock(player)) return List.of();
         var loadout = state.loadout;
         if (loadout == null || !loadout.selectedPreset().unlocked()) return List.of();
         var build = build(player, state);
@@ -670,15 +702,61 @@ final class SkillActions {
         for (var effect : recovery) {
             switch (effect.pool()) {
                 case HP -> {
-                    float before = player.getHealth();
                     double amount = effect.amount(maxHp) * support * received * effects.hpRecoveryMultiplier(player);
-                    player.setHealth((float) Math.min(maxHp, before + amount));
-                    if (player.getHealth() > before) resources.healed(player, player, player.getHealth() - before);
+                    float restored = restoreHealth(player, amount, maxHp);
+                    if (restored > 0) resources.healed(player, player, restored);
                 }
                 case MP -> state.casting.recover(SkillDefinition.Resource.MANA, effect.amount(vitals.maxMana()) * support);
                 case ENERGY -> state.casting.recover(SkillDefinition.Resource.ENERGY, effect.amount(vitals.maxEnergy()) * support);
             }
         }
+    }
+
+    void recoverFromPet(Player player, double healthRatio, double manaRatio, double energyRatio, String skillName) {
+        var state = current(player);
+        if (state == null || !AttackActions.canFight(player)) return;
+        var vitals = state.casting.vitals();
+        if (vitals == null) return;
+        if (healthRatio > 0 && !SkillConditions.healingBlocked(player)) {
+            double maxHp = player.getAttributeValue(Attribute.MAX_HEALTH);
+            var stats = supportStats(player);
+            double received = stats == null ? 1d : 1d + Math.max(0, stats.getOrDefault("HEALING_INCREASE", 0d)) / 100;
+            double amount = maxHp * healthRatio * received * effects.hpRecoveryMultiplier(player);
+            float restored = restoreHealth(player, amount, maxHp);
+            if (restored > 0 && PlayerSettings.enabled(player, PlayerSettingKey.DAMAGE_LOG_MESSAGE))
+                api.messages().sendSystem(player, sessions.language(player), "P_5356",
+                        Component.text(CombatDisplay.amount(restored)), Component.text(skillName));
+        }
+        state.casting.recover(SkillDefinition.Resource.MANA, vitals.maxMana() * manaRatio);
+        state.casting.recover(SkillDefinition.Resource.ENERGY, vitals.maxEnergy() * energyRatio);
+    }
+
+    void restoreFromNpc(Player player, String source) {
+        var state = current(player);
+        if (state == null || !AttackActions.canFight(player) || !state.casting.refillFromNpc()) return;
+        float restored = refillNpcHealth(player, effects.hpRecoveryMultiplier(player));
+        if (restored > 0 && PlayerSettings.enabled(player, PlayerSettingKey.DAMAGE_LOG_MESSAGE)) {
+            var plain = PlainTextComponentSerializer.plainText().serialize(
+                    net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand()
+                            .deserialize(source.replace('§', '&')));
+            api.messages().sendSystem(player, sessions.language(player), "P_5356",
+                    Component.text(CombatDisplay.amount(restored)), Component.text(plain.isBlank() ? "NPC" : plain));
+        }
+        api.messages().sendSystem(player, sessions.language(player), "P_5114");
+        dev.astralrecord.dev2.shared.gui.GuiSound.SUCCESS.play(player);
+    }
+
+    static float refillNpcHealth(Player player, double multiplier) {
+        double maxHp = player.getAttributeValue(Attribute.MAX_HEALTH);
+        return restoreHealth(player, (maxHp - player.getHealth()) * multiplier, maxHp);
+    }
+
+    private static float restoreHealth(Player player, double amount, double maximum) {
+        if (!(amount > 0) || !Double.isFinite(amount)) return 0;
+        float before = player.getHealth();
+        if (before >= maximum) return 0;
+        player.setHealth((float) Math.min(maximum, before + amount));
+        return Math.max(0, player.getHealth() - before);
     }
 
     Component resourcePackCastProgress(Player player) {
@@ -818,6 +896,7 @@ final class SkillActions {
     }
 
     private void tick() {
+        justDodgeSprite.tick();
         players.forEach((player, state) -> {
             if (!current(player, state, state.connection.character)) return;
             if (!AttackActions.canFight(player)) {

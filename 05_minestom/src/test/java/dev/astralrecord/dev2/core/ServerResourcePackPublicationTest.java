@@ -37,6 +37,32 @@ public class ServerResourcePackPublicationTest {
         assertFalse(ServerResourcePack.publishedFeatures(null, pack).actionRingCooldown());
     }
 
+    @Test public void sunbirdRequiresTheExactPublishedBodyRevisionAndArchive() {
+        var pack = managedPack(SHA);
+        var publish = pack.getAsJsonObject("published_features");
+        assertFalse(ServerResourcePack.publishedFeatures(null, pack).sunbirdPresentation());
+        publish.addProperty("sunbirdPresentation", "1");
+        assertFalse(ServerResourcePack.publishedFeatures(null, pack).sunbirdPresentation());
+        publish.addProperty("sunbirdPresentation", "2");
+        assertTrue(ServerResourcePack.publishedFeatures(null, pack).sunbirdPresentation());
+        publish.addProperty("sha1", "b".repeat(40));
+        assertFalse(ServerResourcePack.publishedFeatures(null, pack).sunbirdPresentation());
+    }
+
+    @Test public void skillSpritesRequireTheExactStringRevisionAndTheSameArchive() {
+        var pack = managedPack(SHA);
+        var publish = pack.getAsJsonObject("published_features");
+        assertEquals("", ServerResourcePack.publishedFeatures(null, pack).skillEffectsSha1());
+        publish.addProperty("skillEffects", 1);
+        assertEquals("", ServerResourcePack.publishedFeatures(null, pack).skillEffectsSha1());
+        publish.addProperty("skillEffects", "2");
+        assertEquals("", ServerResourcePack.publishedFeatures(null, pack).skillEffectsSha1());
+        publish.addProperty("skillEffects", "1");
+        assertEquals(SHA, ServerResourcePack.publishedFeatures(null, pack).skillEffectsSha1());
+        publish.addProperty("sha1", "b".repeat(40));
+        assertEquals("", ServerResourcePack.publishedFeatures(null, pack).skillEffectsSha1());
+    }
+
     private static JsonObject managedPack(String publishedSha) {
         var pack = new JsonObject();
         pack.addProperty("sha1", SHA);

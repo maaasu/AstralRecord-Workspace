@@ -236,8 +236,31 @@ final class GameEvents {
     }
 
     static void combat(AttackActions attacks) {
+        combat(attacks, null);
+    }
+
+    static void combat(AttackActions attacks, FishingPacketGate fishing) {
+        combatListeners(attacks, () -> fishing, fishing != null);
+    }
+
+    static void combatDynamic(AttackActions attacks, java.util.function.Supplier<FishingPacketGate> fishing) {
+        combatListeners(attacks, fishing, true);
+    }
+
+    private static void combatListeners(AttackActions attacks, java.util.function.Supplier<FishingPacketGate> fishing,
+                                        boolean manageFishing) {
         var events = MinecraftServer.getGlobalEventHandler();
-        events.addListener(PlayerPacketEvent.class, attacks::packet);
+        if (manageFishing) {
+            events.addListener(PlayerPacketEvent.class, event -> {
+                var gate = fishing.get();
+                if (gate == null || !gate.intercept(event)) attacks.packet(event);
+            });
+            events.addListener(PlayerDisconnectEvent.class, event -> resetFishing(fishing.get(), event.getPlayer()));
+            events.addListener(PlayerDeathEvent.class, event -> resetFishing(fishing.get(), event.getPlayer()));
+            events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
+                if (event.getEntity() instanceof Player player) resetFishing(fishing.get(), player);
+            });
+        } else events.addListener(PlayerPacketEvent.class, attacks::packet);
         events.addListener(EntityAttackEvent.class, event -> {
             if (event.getEntity() instanceof Player player) attacks.attackEntity(player, event.getTarget());
         });
@@ -246,6 +269,10 @@ final class GameEvents {
         events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
             if (event.getEntity() instanceof Player player) attacks.leaveInstance(player);
         });
+    }
+
+    private static void resetFishing(FishingPacketGate gate, Player player) {
+        if (gate != null) gate.reset(player);
     }
 
     static void combatDisplay(CombatDisplay display) {
@@ -286,7 +313,9 @@ final class GameEvents {
                         event.setStatus(
                                 Status.builder()
                                         .description(
-                                                Component.text("AstralRecord Dev2 | Minestom 26.3"))
+                                                Component.text(saveReady.getAsBoolean()
+                                                        ? "AstralRecord Dev2 | Minestom 26.3"
+                                                        : "AstralRecord Dev2 | 参加受付準備中"))
                                         .playerInfo(
                                                 new Status.PlayerInfo(
                                                         MinecraftServer.getConnectionManager()

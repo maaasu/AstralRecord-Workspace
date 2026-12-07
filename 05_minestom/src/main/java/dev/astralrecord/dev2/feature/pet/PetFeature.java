@@ -5,6 +5,7 @@ import static net.minestom.server.command.builder.arguments.ArgumentType.StringA
 
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.feature.pet.PetData.Account;
@@ -28,11 +29,14 @@ import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.condition.CommandCondition;
+import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.item.ItemStack;
 
@@ -79,8 +83,38 @@ public final class PetFeature implements AutoCloseable {
         this.adminPermissionError = adminPermissionError;
         this.access = access;
         this.mutate = mutate;
-        this.followers = new PetFollowers(onPetFollow);
+        this.followers = new PetFollowers(onPetFollow,
+                (player, name) -> tell(player, "P_9627", Component.text(name)));
         this.menus = new PetMenus(this, returnToEquipment);
+    }
+
+    @FunctionalInterface
+    public interface BasicCombatHit {
+        void accept(Player owner, CombatMob target, double applied, double healthDamage, boolean critical, boolean defeated);
+    }
+
+    @FunctionalInterface
+    public interface PreviewRecovery {
+        void accept(Player player, double healthRatio, double manaRatio, double energyRatio, String skillName);
+    }
+
+    public void enableBasicCombatPreview(Function<Player, ToDoubleFunction<String>> stats,
+                                         Predicate<CombatMob> targets, BasicCombatHit hit, PreviewRecovery healing) {
+        followers.enableCombat(new PetBasicCombatPreview(stats, targets, hit, followers::ownerOf, healing));
+    }
+
+    public void ownerCombatHit(Player player, CombatMob target) {
+        followers.prefer(player, target);
+        followers.signal(player, target, PetStrikeTriggers.Trigger.OWNER_HIT);
+    }
+
+    public void ownerCombatDodge(Player player, CombatMob target) {
+        followers.signal(player, target, PetStrikeTriggers.Trigger.OWNER_DODGE);
+    }
+
+    /** 攻撃や討伐は、現在同じ世界にいる召喚個体だけを主人へ帰属させる。 */
+    public Player ownerOf(Entity companion) {
+        return followers.ownerOf(companion);
     }
 
     public Command command() {

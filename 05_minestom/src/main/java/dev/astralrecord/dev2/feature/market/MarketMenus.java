@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.market;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
@@ -160,6 +161,26 @@ public final class MarketMenus {
     private static long total(long unitPrice, long quantity) {
         if (unitPrice <= 0 || quantity <= 0) return 0;
         return unitPrice > Long.MAX_VALUE / quantity ? Long.MAX_VALUE : unitPrice * quantity;
+    }
+
+    public enum BackDestination {
+        BROWSE(Material.EMERALD, "market_title"),
+        OWN_LISTINGS(Material.CHEST, "market_destination_own"),
+        ITEM_SELECTION(Material.CHEST, "market_destination_items");
+
+        final Material icon;
+        final String label;
+
+        BackDestination(Material icon, String label) {
+            this.icon = icon;
+            this.label = label;
+        }
+    }
+
+    public ItemStack back(String lang, BackDestination destination) {
+        var button = icon(lang, destination.icon, "gui_back_to", text(lang, destination.label))
+                .withLore(text(lang, "gui_back_help"));
+        return InventoryMenusPaperArt.navigation("back", button);
     }
 
     public ItemStack icon(String lang, Material material, String label, Component... args) {

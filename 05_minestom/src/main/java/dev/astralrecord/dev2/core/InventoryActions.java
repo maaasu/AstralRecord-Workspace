@@ -9,6 +9,7 @@ import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import dev.astralrecord.dev2.shared.item.ItemTooltip;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import net.minestom.server.component.DataComponents;
 import java.math.BigDecimal;
 
@@ -109,11 +110,16 @@ final class InventoryActions {
         }
         try {
             UUID operation = UUID.randomUUID();
-            applyLocal(player, session, shown, current -> switch (change) {
+            var applied = applyLocal(player, session, shown, current -> switch (change) {
                 case InventoryMenus.Move move -> InventoryStore.moveLocal(current, move.from(), move.to(), operation);
                 case InventoryMenus.ApplyPreset preset -> InventoryStore.applyPresetLocal(current, preset.id(), operation);
             }, heldSlotAfterSave, render);
+            if (applied != shown && change instanceof InventoryMenus.Move move) {
+                var cue = equipmentMoveCue(move, heldSlotAfterSave != null && player.getHeldSlot() == heldSlotAfterSave.targetSlot());
+                if (cue != null) cue.play(player);
+            }
         } catch (InventoryStore.InvalidMove denied) {
+            GuiSound.DENY.play(player);
             var reason = denied.denial();
             message(player, session, reason.key(), reason.arguments().stream().map(Component::text)
                     .toArray(Component[]::new));
@@ -122,6 +128,15 @@ final class InventoryActions {
             if (!session.inventory.blocked()) message(player, session, "inventory_retry");
             redraw(player, expected, session, render);
         }
+    }
+
+    static GuiSound equipmentMoveCue(InventoryMenus.Move move, boolean mainHandSelected) {
+        if (soundEquipmentSlot(move.to()) || mainHandSelected) return GuiSound.EQUIP;
+        return soundEquipmentSlot(move.from()) ? GuiSound.UNEQUIP : null;
+    }
+
+    private static boolean soundEquipmentSlot(InventoryStore.Slot slot) {
+        return slot.gear() || ("HOTBAR".equals(slot.type()) && slot.index() == 10);
     }
 
     private void redraw(Player player, AbstractInventory expected, Session session,
@@ -475,7 +490,7 @@ final class InventoryActions {
     }
 
     void saveLoginBonus(Player player, Session session, UUID account, UUID operation,
-                        LocalDate date, Clock clock, BooleanSupplier current, Consumer<InventoryStore.View> applied,
+                        LocalDate date, Clock clock, BooleanSupplier current, java.util.function.IntConsumer applied,
                         Runnable rejected) throws IOException {
         if (!current.getAsBoolean() || !canWriteInventory(player, session, account))
             throw new RewardUnavailable("read_only");
@@ -494,16 +509,16 @@ final class InventoryActions {
                     || !canWriteInventory(player, session, account))
                 throw new RewardUnavailable("read_only");
             if (!date.equals(LoginBonusRewards.today(clock))) throw new RewardUnavailable("login_date_changed");
-            var working = LoginBonusRewards.prepare(baseline, date, session.character.level());
-            if (working == null) throw new RewardUnavailable("reward_no_space");
+            var prepared = LoginBonusRewards.prepareWithDestination(baseline, date, session.character.level());
+            if (prepared == null) throw new RewardUnavailable("reward_no_space");
             if (!date.equals(LoginBonusRewards.today(clock))) throw new RewardUnavailable("login_date_changed");
             if (!current.getAsBoolean() || !canWriteInventory(player, session, account))
                 throw new RewardUnavailable("read_only");
             // 日付は account 内で一意。同じ送信の再確認は operation (snapshotId) で行う。
-            session.inventory.saveLoginBonus(store, definitions(session), working, session.leaseId, operation,
+            session.inventory.saveLoginBonus(store, definitions(session), prepared.view(), session.leaseId, operation,
                     date, date.toEpochDay(), confirmed -> {
                         showQuestReward(player, session, confirmed, null, () -> {});
-                        applied.accept(confirmed);
+                        applied.accept(prepared.storedFreya());
                     }, rejected);
             session.uncertainInventory = false;
         } catch (IOException failure) {
