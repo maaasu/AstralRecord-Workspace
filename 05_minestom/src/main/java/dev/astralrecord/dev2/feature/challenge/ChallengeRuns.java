@@ -20,6 +20,8 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 public final class ChallengeRuns implements AutoCloseable {
     public enum State {
@@ -244,8 +246,48 @@ public final class ChallengeRuns implements AutoCloseable {
 
     }
 
+    /** 実測後に指定するゲームプロセス全体の同時実行上限。未指定は従来どおり。 */
+    public record Limits(OptionalInt bosses, OptionalInt dungeons) {
+        public Limits {
+            Objects.requireNonNull(bosses);
+            Objects.requireNonNull(dungeons);
+            if (bosses.orElse(0) < 0 || dungeons.orElse(0) < 0)
+                throw new IllegalArgumentException("挑戦上限は0以上で指定してください。");
+        }
+
+        public static Limits fromEnvironment(Map<String, String> environment) {
+            return new Limits(parse(environment, "ASTRAL_BOSS_RUN_LIMIT"), parse(environment, "ASTRAL_DUNGEON_RUN_LIMIT"));
+        }
+
+        private static OptionalInt parse(Map<String, String> input, String key) {
+            String value = input.get(key);
+            if (value == null) return OptionalInt.empty();
+            try {
+                int parsed = Integer.parseInt(value.strip());
+                if (parsed < 0) throw new NumberFormatException();
+                return OptionalInt.of(parsed);
+            } catch (NumberFormatException invalid) {
+                throw new IllegalArgumentException(key + " は0以上の整数で指定してください。", invalid);
+            }
+        }
+
+        private OptionalInt forType(ChallengeType type) {
+            return switch (type) {
+                case BOSS -> bosses;
+                case DUNGEON -> dungeons;
+                case DEFENSE -> OptionalInt.empty();
+            };
+        }
+    }
+
+    public static final class CapacityReached extends IllegalStateException {
+        private CapacityReached() { super("サーバーの挑戦会場が満員です。"); }
+    }
+
     private final Path root;
     private final Worlds worlds;
+    private final Limits limits;
+    private final Function<Supplier<ChallengeArena>, CompletableFuture<ChallengeArena>> prepareArena;
     private final Hooks hooks;
     private final Map<UUID, Run> runs = new LinkedHashMap<>();
     private final Map<UUID, Run> participants = new ConcurrentHashMap<>();
@@ -255,9 +297,32 @@ public final class ChallengeRuns implements AutoCloseable {
     private CompletableFuture<Void> stopped = new CompletableFuture<>();
 
     public ChallengeRuns(Path root, Worlds worlds, Hooks hooks) {
+        this(root, worlds, hooks, new Limits(OptionalInt.empty(), OptionalInt.empty()));
+    }
+
+    public ChallengeRuns(Path root, Worlds worlds, Hooks hooks, Limits limits) {
+        this(root, worlds, hooks, limits, CompletableFuture::supplyAsync);
+    }
+
+    ChallengeRuns(Path root, Worlds worlds, Hooks hooks, Limits limits,
+                  Function<Supplier<ChallengeArena>, CompletableFuture<ChallengeArena>> prepareArena) {
         this.root = root;
         this.worlds = worlds;
         this.hooks = hooks;
+        this.limits = Objects.requireNonNull(limits);
+        this.prepareArena = Objects.requireNonNull(prepareArena);
+    }
+
+    // start のロック内で予約する。準備中・撤収中も数え、reclaim 完了時に初めて空ける。
+    private boolean atCapacity(ChallengeType type) {
+        var limit = limits.forType(type);
+        if (limit.isEmpty()) return false;
+        int remaining = limit.getAsInt();
+        if (remaining == 0) return true;
+        for (Run run : runs.values()) {
+            if (run.definition().type() == type && --remaining == 0) return true;
+        }
+        return false;
     }
 
     public synchronized Collection<Run> active() {
@@ -297,6 +362,7 @@ public final class ChallengeRuns implements AutoCloseable {
                                 p -> !hooks.isCurrent(p) || participants.containsKey(p.getUuid())))
             return CompletableFuture.failedFuture(
                     new IllegalStateException("参加条件を満たさないか、別の挑戦に参加中です。"));
+        if (atCapacity(def.type())) return CompletableFuture.failedFuture(new CapacityReached());
         Run run = new Run(id, def, leader, players);
         for (Player p : players) {
             UUID account = hooks.accountId(p);
@@ -307,24 +373,30 @@ public final class ChallengeRuns implements AutoCloseable {
         }
         runs.put(id, run);
         players.forEach(p -> participants.put(p.getUuid(), run));
-        run.timer =
-                MinecraftServer.getSchedulerManager()
+        try {
+            run.timer = MinecraftServer.getSchedulerManager()
                         .buildTask(() -> tick(run))
                         .delay(TaskSchedule.seconds(1))
                         .repeat(TaskSchedule.seconds(1))
                         .schedule();
-        CompletableFuture.supplyAsync(
-                        () -> {
-                            try {
-                                return ChallengeArena.open(root, def, id, profiles, () -> {
-                                    if (run.state != State.PREPARING)
-                                        throw new java.util.concurrent.CancellationException();
-                                });
-                            } catch (Exception e) {
-                                throw new CompletionException(e);
-                            }
-                        })
-                .whenComplete((arena, error) -> main(() -> prepared(run, arena, error)));
+            prepareArena.apply(() -> {
+                try {
+                    return ChallengeArena.open(root, def, id, profiles, () -> {
+                        if (run.state != State.PREPARING)
+                            throw new java.util.concurrent.CancellationException();
+                    });
+                } catch (Exception e) {
+                    throw new CompletionException(e);
+                }
+            }).whenComplete((arena, error) -> main(() -> prepared(run, arena, error)));
+        } catch (RuntimeException rejected) {
+            // 非同期準備を開始できなければ、予約だけが残らないよう同じロックで戻す。
+            if (run.timer != null) run.timer.cancel();
+            runs.remove(id, run);
+            players.forEach(player -> participants.remove(player.getUuid(), run));
+            run.state = State.CLOSED;
+            run.ready.completeExceptionally(rejected);
+        }
         return run.ready;
     }
 

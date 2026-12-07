@@ -160,7 +160,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         this.masters = masters;
         this.worlds = worlds;
         this.sessions = sessions;
-        runs = new ChallengeRuns(root.resolve("worlds"), worlds, this);
+        runs = new ChallengeRuns(root.resolve("worlds"), worlds, this, ChallengeRuns.Limits.fromEnvironment(System.getenv()));
         this.quests = quests;
         this.parties = parties;
         this.adminAccess = adminAccess;
@@ -773,7 +773,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             runParties.remove(id);
             players.forEach(member -> {
                 enrolledAccounts.remove(member);
-                message(member, "challenge_start_failed");
+                message(member, failure instanceof ChallengeRuns.CapacityReached
+                        ? "challenge_server_capacity_full" : "challenge_start_failed");
             });
         });
     }
