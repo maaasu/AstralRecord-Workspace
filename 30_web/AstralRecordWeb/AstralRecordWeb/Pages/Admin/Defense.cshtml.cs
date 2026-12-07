@@ -55,7 +55,19 @@ public sealed class DefenseModel(NetworkManagementApiClient networkApi, DefenseM
             ErrorMessage = "入力値を確認してください。数値は半角数字で入力します。";
             return Page();
         }
-        if (Input.DailyEnabled && !TimeOnly.TryParseExact(Input.DailyStartTimeJst, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        if (State is { CanEditDailySchedule: false } previous)
+        {
+            if ((ModelState.ContainsKey("Input.DailyEnabled") && Input.DailyEnabled != previous.DailyEnabled)
+                || (ModelState.ContainsKey("Input.DailyStartTimeJst")
+                    && !string.Equals(Input.DailyStartTimeJst, previous.DailyStartTimeJst, StringComparison.Ordinal)))
+            {
+                ErrorMessage = "日次開催の設定は現在のゲームサーバーでのみ変更できます。";
+                return Page();
+            }
+            Input.DailyEnabled = previous.DailyEnabled;
+            Input.DailyStartTimeJst = previous.DailyStartTimeJst;
+        }
+        else if (Input.DailyEnabled && !TimeOnly.TryParseExact(Input.DailyStartTimeJst, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
         {
             ErrorMessage = "日次開催を有効にする場合は、日本時間の開始時刻を入力してください。";
             return Page();

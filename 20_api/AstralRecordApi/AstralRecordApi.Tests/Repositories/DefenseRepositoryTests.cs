@@ -158,7 +158,6 @@ public sealed class DefenseRepositoryTests
     public async Task CanonicalScopeRestrictsBothRuntimeAndReconciliationFromCreatingLegacyDailyRows()
     {
         await using var f = await Fixture.Create();
-        f.UseScope(new ServerBoostScope(CanonicalId, [ServerId]));
         foreach (var id in new[] { ServerId, CanonicalId, OtherId })
         {
             await f.Repository.UpdateChannelAsync(id, new()
@@ -168,6 +167,7 @@ public sealed class DefenseRepositoryTests
             }, f.UserId);
         }
 
+        f.UseScope(new ServerBoostScope(CanonicalId, [ServerId]));
         var legacyRuntime = await f.Repository.RuntimeAsync(ServerId, Guid.NewGuid());
         Assert.Null(legacyRuntime.PendingRun);
         Assert.Null((await f.Repository.RuntimeAsync(OtherId, Guid.NewGuid())).PendingRun);
@@ -178,6 +178,8 @@ public sealed class DefenseRepositoryTests
         Assert.Single(await f.Management.DefenseRuns.ToListAsync());
         var legacySettings = await f.Repository.GetChannelAsync(ServerId);
         Assert.True(legacySettings.DailyEnabled);
+        Assert.False(legacySettings.CanEditDailySchedule);
+        Assert.True((await f.Repository.GetChannelAsync(CanonicalId)).CanEditDailySchedule);
         Assert.Null(legacySettings.NextScheduledAtUtc);
 
         f.Clock.UtcNow = f.Clock.UtcNow.AddMinutes(1);
@@ -187,6 +189,38 @@ public sealed class DefenseRepositoryTests
         Assert.Equal("SKIPPED", existing.Status); // Normal expiry of the previously created canonical run.
         Assert.Empty(await f.Repository.RunsAsync(ServerId, 30));
         Assert.Empty(await f.Repository.RunsAsync(OtherId, 30));
+    }
+
+    [Fact]
+    public async Task OnlyCanonicalCanChangeDailySettingsWithoutFreezingOtherLegacyOperations()
+    {
+        await using var f = await Fixture.Create();
+        var old = await f.Repository.UpdateChannelAsync(ServerId, Request(0, true, "09:00"), f.UserId);
+        Assert.True(old.CanEditDailySchedule);
+        f.UseScope(new ServerBoostScope(CanonicalId, [ServerId]));
+
+        var wrongTime = await Assert.ThrowsAsync<ArgumentException>(
+            () => f.Repository.UpdateChannelAsync(ServerId, Request(old.Revision, true, "10:00"), f.UserId));
+        Assert.Contains("現在のゲームサーバー", wrongTime.Message);
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => f.Repository.UpdateChannelAsync(ServerId, Request(old.Revision, false, "09:00"), f.UserId));
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => f.Repository.UpdateChannelAsync(OtherId, Request(0, true, "09:00"), f.UserId));
+        Assert.Equal(old.Revision, (await f.Repository.GetChannelAsync(ServerId)).Revision);
+        Assert.Equal("09:00", (await f.Repository.GetChannelAsync(ServerId)).DailyStartTimeJst);
+
+        var unchanged = await f.Repository.UpdateChannelAsync(ServerId, Request(old.Revision, true, "09:00"), f.UserId);
+        Assert.False(unchanged.CanEditDailySchedule);
+        Assert.Equal(old.Revision + 1, unchanged.Revision);
+        var canonical = await f.Repository.UpdateChannelAsync(CanonicalId, Request(0, true, "10:00"), f.UserId);
+        Assert.True(canonical.CanEditDailySchedule);
+        Assert.Equal("10:00", canonical.DailyStartTimeJst);
+
+        static DefenseChannelUpdateRequest Request(int revision, bool enabled, string time) => new()
+        {
+            ExpectedRevision = revision, DailyEnabled = enabled, DailyStartTimeJst = time,
+            Configuration = Configuration(),
+        };
     }
 
     [Fact]

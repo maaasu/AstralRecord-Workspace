@@ -108,6 +108,44 @@ public sealed class DefenseManagementTests
     }
 
     [Fact]
+    public async Task RetainedLegacyTargetShowsHistoryAndDoesNotOfferDailyScheduleChanges()
+    {
+        var api = new DefenseHandler { Admin = true, MultipleTargets = true };
+        await using var factory = new DefenseFactory(api);
+        using var client = Client(factory);
+        await Login(client);
+        const string legacyPage = "/Admin/Defense?serverId=old";
+        var html = await client.GetStringAsync(legacyPage);
+        var decoded = WebUtility.HtmlDecode(html);
+        Assert.Contains("この接続先では新規開催されません", decoded);
+        Assert.Contains("保存済みの旧時刻", decoded);
+        Assert.Contains("09:00 JST", decoded);
+        Assert.DoesNotContain("name=\"Input.DailyEnabled\"", html);
+        Assert.DoesNotContain("name=\"Input.DailyStartTimeJst\"", html);
+        Assert.Equal(1, api.LegacyHistoryGets);
+
+        using var rejected = await client.PostAsync(legacyPage + "&handler=Save", Form(
+            new("__RequestVerificationToken", Token(html)), new("Input.Revision", "7"),
+            new("Input.DailyStartTimeJst", "10:00")));
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        Assert.Contains("日次開催の設定は現在のゲームサーバーでのみ変更できます",
+            WebUtility.HtmlDecode(await rejected.Content.ReadAsStringAsync()));
+        Assert.Equal(0, api.Saves);
+
+        using var preserving = await client.PostAsync(legacyPage + "&handler=Save", Form(
+            new("__RequestVerificationToken", Token(html)), new("Input.Revision", "7"), new("Input.WorldName", "other")));
+        Assert.Equal(HttpStatusCode.Redirect, preserving.StatusCode);
+        Assert.Equal(1, api.Saves);
+        using var saved = JsonDocument.Parse(api.LastSaveBody!);
+        Assert.True(saved.RootElement.GetProperty("dailyEnabled").GetBoolean());
+        Assert.Equal("09:00", saved.RootElement.GetProperty("dailyStartTimeJst").GetString());
+        Assert.Equal("other", saved.RootElement.GetProperty("configuration").GetProperty("worldName").GetString());
+        var canonical = await client.GetStringAsync(PagePath);
+        Assert.Contains("name=\"Input.DailyEnabled\"", canonical);
+        Assert.Contains("name=\"Input.DailyStartTimeJst\"", canonical);
+    }
+
+    [Fact]
     public async Task SaveConflictKeepsInputAndRequiresReload()
     {
         var api = new DefenseHandler { Admin = true, SaveConflict = true };
@@ -198,6 +236,7 @@ public sealed class DefenseManagementTests
         public int DefenseGets { get; private set; }
         public int Starts { get; private set; }
         public int Saves { get; private set; }
+        public int LegacyHistoryGets { get; private set; }
         public Guid? LastActor { get; private set; }
         public string? LastApiKey { get; private set; }
         public string? LastDefenseWebKey { get; private set; }
@@ -220,6 +259,24 @@ public sealed class DefenseManagementTests
                     ? new[] { new { serverId = "old", displayName = "Old", isGame = true }, new { serverId = "game", displayName = "Game", isGame = true } }
                     : new[] { new { serverId = "game", displayName = "Game", isGame = true } },
             });
+            if (path == "/api/defense/admin/channels/old")
+            {
+                if (request.Method == HttpMethod.Put)
+                {
+                    Saves++;
+                    LastSaveBody = await request.Content!.ReadAsStringAsync(ct);
+                }
+                return Json(new
+                {
+                    serverId = "old", revision = 7, canEditDailySchedule = false,
+                    dailyEnabled = true, dailyStartTimeJst = "09:00",
+                });
+            }
+            if (path == "/api/defense/admin/channels/old/runs")
+            {
+                LegacyHistoryGets++;
+                return Json(Array.Empty<object>());
+            }
             if (path == "/api/defense/admin/channels/game")
             {
                 if (request.Method == HttpMethod.Put)

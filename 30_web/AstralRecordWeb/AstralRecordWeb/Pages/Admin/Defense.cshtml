@@ -50,9 +50,17 @@
                 <section class="ar-panel">
                     <h2>開催予定</h2>
                     <dl class="ar-defense-facts">
-                        <div><dt>日次開催</dt><dd>@(Model.State.DailyEnabled ? "有効" : "無効")</dd></div>
-                        <div><dt>毎日の開始時刻</dt><dd>@(Model.State.DailyStartTimeJst is null ? "未設定" : Model.State.DailyStartTimeJst + " JST")</dd></div>
-                        <div><dt>次回予定</dt><dd>@Model.Jst(Model.State.NextScheduledAtUtc)</dd></div>
+                        @if (Model.State.CanEditDailySchedule)
+                        {
+                            <div><dt>日次開催</dt><dd>@(Model.State.DailyEnabled ? "有効" : "無効")</dd></div>
+                            <div><dt>毎日の開始時刻</dt><dd>@(Model.State.DailyStartTimeJst is null ? "未設定" : Model.State.DailyStartTimeJst + " JST")</dd></div>
+                            <div><dt>次回予定</dt><dd>@Model.Jst(Model.State.NextScheduledAtUtc)</dd></div>
+                        }
+                        else
+                        {
+                            <div><dt>日次開催</dt><dd>この接続先では新規開催されません</dd></div>
+                            <div><dt>保存済みの旧時刻</dt><dd>@(Model.State.DailyStartTimeJst is null ? "未設定" : Model.State.DailyStartTimeJst + " JST")</dd></div>
+                        }
                         <div><dt>受付状態</dt><dd>@Model.RegistrationLabel(Model.State.RegistrationStatus) @if (Model.State.RegisteredCount is not null) { <span>（@Model.State.RegisteredCount 人）</span> }</dd></div>
                     </dl>
                     <p class="ar-portal-sub">予定時刻は日本時間です。開始準備を経て、ゲームサーバーが開始を報告した時点で防衛中になります。</p>
@@ -118,11 +126,18 @@
                 <input type="hidden" asp-for="Input.Revision" />
                 <section class="ar-panel">
                     <h2>開催予定</h2>
-                    <div class="ar-network-grid">
-                        <label>日次開催<select asp-for="Input.DailyEnabled"><option value="false">無効</option><option value="true">有効</option></select></label>
-                        <label>毎日の開始時刻（日本時間）<input asp-for="Input.DailyStartTimeJst" type="time" /></label>
-                    </div>
-                    <p class="ar-portal-sub">時刻は戦闘開始予定です。受付は設定した先行秒数だけ前に開始します。</p>
+                    @if (Model.State.CanEditDailySchedule)
+                    {
+                        <div class="ar-network-grid">
+                            <label>日次開催<select asp-for="Input.DailyEnabled"><option value="false">無効</option><option value="true">有効</option></select></label>
+                            <label>毎日の開始時刻（日本時間）<input asp-for="Input.DailyStartTimeJst" type="time" /></label>
+                        </div>
+                        <p class="ar-portal-sub">時刻は戦闘開始予定です。受付は設定した先行秒数だけ前に開始します。</p>
+                    }
+                    else
+                    {
+                        <p class="ar-portal-sub">日次開催の設定は現在のゲームサーバーでのみ変更できます。旧設定は切り戻し用に保持します。</p>
+                    }
                 </section>
 
                 <section class="ar-panel">
