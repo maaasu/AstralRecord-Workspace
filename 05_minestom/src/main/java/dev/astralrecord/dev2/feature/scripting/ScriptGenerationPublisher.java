@@ -34,6 +34,9 @@ public final class ScriptGenerationPublisher<M, E> {
         var staged = master.get();
         var version = versionOf(bundle, staged);
         if (version.equals(observed.version())) return;
+        // An explicit artifact rollback can reuse a retained generation with the same master.
+        if (observed.rollbackVersions().contains(version)
+                && registry.rollback(observed.publication(), version, staged.revision())) return;
         var keys = new HashMap<ScriptRegistry.Key, String>();
         for (var script : bundle.entries()) {
             var key = new ScriptRegistry.Key(ScriptRegistry.Kind.valueOf(script.kind().name()), script.id());
@@ -54,7 +57,15 @@ public final class ScriptGenerationPublisher<M, E> {
     }
 
     private static String versionOf(ScriptBundle bundle, ScriptRegistry.Master<?> master) {
-        return ScriptBundle.sha256((bundle.fingerprint() + "\n" + master.revision())
-                .getBytes(StandardCharsets.UTF_8));
+        var key = new StringBuilder();
+        append(key, bundle.fingerprint());
+        append(key, master.revision());
+        master.required().stream().map(entry -> entry.kind() + ":" + entry.id()).sorted()
+                .forEach(required -> append(key, required));
+        return ScriptBundle.sha256(key.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void append(StringBuilder key, String value) {
+        key.append(value.length()).append(':').append(value);
     }
 }
