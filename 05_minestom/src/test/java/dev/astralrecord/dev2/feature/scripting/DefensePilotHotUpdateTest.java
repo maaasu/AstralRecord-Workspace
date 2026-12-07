@@ -125,6 +125,12 @@ public final class DefensePilotHotUpdateTest {
             assertTrue(firstCapture.guardConvert().matches(original, first.generation()));
             assertEquals(50, firstCapture.guardConvert().program().maximum(5, 0).maximum(), 0);
             assertTrue(firstCapture.spellStep().matches(original, first.generation()));
+            assertTrue(firstCapture.meditation().matches(original, first.generation()));
+            assertTrue(firstCapture.divineChaser().matches(original, first.generation()));
+            assertThrows(IllegalArgumentException.class, () -> new DefensePilotDeployment.CastRules(firstCapture.active(),
+                    firstCapture.arcaneFlow(), firstCapture.guardConvert(), firstCapture.spellStep(),
+                    new MeditationProgram.Published(original, "unrelated", firstCapture.meditation().program()),
+                    firstCapture.divineChaser()));
             assertThrows(IllegalArgumentException.class, () -> new DefensePilotDeployment.CastRules(
                     firstCapture.active(), firstCapture.arcaneFlow(), firstCapture.guardConvert(),
                     new HunterSpellStepPublication(original, "unrelated", firstCapture.spellStep().program())));
@@ -666,7 +672,7 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 54);
+                skills.addProperty("total", 56);
                 for (String row : List.of(
                         """
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}}
@@ -802,6 +808,12 @@ public final class DefensePilotHotUpdateTest {
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"hunter_spell_step","implementationId":"hunter_spell_step","passive":{"bindRequired":true},"params":{"windowTicks":20}}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"adventurer_meditation","implementationId":"adventurer_meditation","passive":{"bindRequired":true}}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"paladin_divine_chaser","implementationId":"paladin_divine_chaser","passive":{"bindRequired":true}}}
                         """, """
                         {"master":{"schemaVersion":1,"id":"mage_fireball","implementationId":"mage_fireball"}}
                         """, """

@@ -30,6 +30,7 @@ import dev.astralrecord.dev2.feature.scripting.HealArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.SereneMendProgram;
 import dev.astralrecord.dev2.feature.scripting.ThunderLineProgram;
 import dev.astralrecord.dev2.feature.scripting.DynamicSkillBindings;
+import dev.astralrecord.dev2.feature.scripting.DivineChaserProgram;
 import dev.astralrecord.dev2.feature.scripting.HolySmiteProgram;
 import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.AllyRecoveryCircleProgram;
@@ -207,10 +208,19 @@ public final class SkillEffects {
                                    Set<String> sigils, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
                                    BooleanSupplier active, String weaponTag, BooleanSupplier weaponStillHeld,
                                    boolean rangedAttack) {
+        return executeResult(player, implementationId, params, stats, sigils, recoverEnergyRatio, recoverMana,
+                active, weaponTag, weaponStillHeld, rangedAttack, null, () -> null);
+    }
+
+    public Execution executeResult(Player player, String implementationId, JsonObject params, Map<String, Double> stats,
+                                   Set<String> sigils, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
+                                   BooleanSupplier active, String weaponTag, BooleanSupplier weaponStillHeld,
+                                   boolean rangedAttack, DivineChaserProgram chaser, Supplier<Resolved> chaserBinding) {
         if (!supports(implementationId) || player.getInstance() == null) return Execution.FAILED;
         Objects.requireNonNull(sigils);
         var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana,
-                active, weaponTag, weaponStillHeld);
+                active, weaponTag, weaponStillHeld, id -> chaser != null && DivineChaserProgram.ID.equals(id)
+                        ? chaserBinding.get() : resources.passive(player, id), chaser);
         if (!cast.present()) return Execution.FAILED;
         Execution result;
         if (RangedMigrationEffects.supports(implementationId))
@@ -516,11 +526,21 @@ public final class SkillEffects {
                                    DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
                                    String weaponTag, BooleanSupplier weaponStillHeld, boolean rangedAttack,
                                    boolean prismTagged, Function<String, Resolved> passiveLookup) {
+        return executeActive(player, program, params, stats, sigils, recoverEnergyRatio, recoverMana, active,
+                weaponTag, weaponStillHeld, rangedAttack, prismTagged, passiveLookup, null);
+    }
+
+    public Execution executeActive(Player player, ActivePrograms.Program<ActiveInvocation, Execution> program,
+                                   JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                                   DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
+                                   String weaponTag, BooleanSupplier weaponStillHeld, boolean rangedAttack,
+                                   boolean prismTagged, Function<String, Resolved> passiveLookup,
+                                   DivineChaserProgram chaser) {
         Objects.requireNonNull(program);
         Objects.requireNonNull(passiveLookup);
         if (player.getInstance() == null) return Execution.FAILED;
         var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana, active,
-                weaponTag, weaponStillHeld, passiveLookup);
+                weaponTag, weaponStillHeld, passiveLookup, chaser);
         if (!cast.present()) return Execution.FAILED;
         var invocation = new ActiveInvocation(cast, prismTagged, program.implementationId());
         var result = Objects.requireNonNull(program.handler().execute(invocation));
@@ -629,6 +649,14 @@ public final class SkillEffects {
     private Cast snapshot(Player player, JsonObject params, Map<String, Double> stats, Set<String> sigils,
                           DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
                           String weaponTag, BooleanSupplier weaponStillHeld, Function<String, Resolved> passiveLookup) {
+        return snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana, active, weaponTag,
+                weaponStillHeld, passiveLookup, null);
+    }
+
+    private Cast snapshot(Player player, JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                          DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
+                          String weaponTag, BooleanSupplier weaponStillHeld, Function<String, Resolved> passiveLookup,
+                          DivineChaserProgram chaser) {
         Vec feet = player.getPosition().asVec();
         Vec eye = feet.add(0, player.getEyeHeight(), 0);
         Vec forward = player.getPosition().direction().normalize();
@@ -638,7 +666,7 @@ public final class SkillEffects {
                 && (!(target instanceof CombatMob mob) || mob.canBeAttackedBy(player)));
         return new Cast(player, player.getInstance(), feet, eye, forward, right,
                 params, Map.copyOf(stats), recoverEnergyRatio, recoverMana, active, supportTargetStats,
-                targeting, Set.copyOf(sigils), resources, resources.manaRatio(player), magic, weaponTag, weaponStillHeld, passiveLookup);
+                targeting, Set.copyOf(sigils), resources, resources.manaRatio(player), magic, weaponTag, weaponStillHeld, passiveLookup, chaser);
     }
 
     static void projectile(Cast cast, double range, double speed, double padding,
@@ -709,7 +737,18 @@ public final class SkillEffects {
                 JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
                 BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
                 Set<String> sigils, Resources resources, double manaRatio, MagicMigrationEffects magic,
-                String weaponTag, BooleanSupplier retainedWeapon, Function<String, Resolved> passiveLookup) {
+                String weaponTag, BooleanSupplier retainedWeapon, Function<String, Resolved> passiveLookup,
+                DivineChaserProgram divineChaser) {
+        Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
+             JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
+             BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
+             Set<String> sigils, Resources resources, double manaRatio, MagicMigrationEffects magic,
+             String weaponTag, BooleanSupplier retainedWeapon, Function<String, Resolved> passiveLookup) {
+            this(player, instance, feet, eye, forward, right, params, stats, recoverEnergyRatio, recoverMana,
+                    active, supportTargetStats, targeting, sigils, resources, manaRatio, magic, weaponTag, retainedWeapon,
+                    passiveLookup, null);
+        }
+
         Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
              JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
              BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
@@ -727,6 +766,12 @@ public final class SkillEffects {
         boolean weaponStillHeld() { return present() && retainedWeapon.getAsBoolean(); }
 
         Resolved passive(String skillId) { return present() ? passiveLookup.apply(skillId) : null; }
+
+        Cast withDivineChaser(DivineChaserProgram policy) {
+            return new Cast(player, instance, feet, eye, forward, right, params, stats, recoverEnergyRatio, recoverMana,
+                    active, supportTargetStats, targeting, sigils, resources, manaRatio, magic, weaponTag, retainedWeapon,
+                    passiveLookup, policy);
+        }
 
         boolean hit(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
             return strike(target, attack, element, ratio).damaged();

@@ -5,6 +5,7 @@ import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack;
 import dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
+import dev.astralrecord.dev2.feature.scripting.DivineChaserProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Execution;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -398,8 +399,9 @@ public final class DefensiveMigrationEffects {
     }
 
     static void chaseHolyHit(Cast cast, LivingEntity target) {
-        var skill = cast.passive("paladin_divine_chaser");
-        if (skill != null) cast.later(1, () -> PaladinFields.divineChaser(cast, target, skill));
+        var skill = cast.passive(DivineChaserProgram.ID);
+        var program = cast.divineChaser();
+        if (skill != null && program != null) CompiledDivineChaserEffect.schedule(cast, target, program.resolve(skill));
     }
 
     private static double number(com.google.gson.JsonObject source, String key, double fallback) {

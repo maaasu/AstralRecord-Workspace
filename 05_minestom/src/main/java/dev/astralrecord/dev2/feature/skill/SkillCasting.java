@@ -5,6 +5,7 @@ import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.GUARD
 import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.MANA;
 
 import dev.astralrecord.dev2.feature.scripting.GuardConvertProgram;
+import dev.astralrecord.dev2.feature.scripting.MeditationProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
@@ -86,7 +87,8 @@ public final class SkillCasting {
     private Map<Resource, Double> reserved = Map.of();
     private long sneakedAt = -1;
     private boolean meditationCompleted;
-    private long meditationSpeedUntil;
+    private boolean meditationSpeedApplied;
+    private MeditationProgram.Plan meditationPlan;
 
     public synchronized long remaining(String key) {
         var cooldown = cooldowns.get(key);
@@ -165,7 +167,16 @@ public final class SkillCasting {
         return Result.ACCEPTED;
     }
 
-    public synchronized void tick(Player player, Map<String, Double> stats, Resolved meditation) {
+    /** 結合済み見本や外部呼び出し用。通常のオーナーtickでは組の割り当てを行わない。 */
+    public record BoundMeditation(Resolved resolved, MeditationProgram program) {}
+
+    public synchronized void tick(Player player, Map<String, Double> stats, BoundMeditation meditation) {
+        tick(player, stats, meditation == null ? null : meditation.resolved(),
+                meditation == null ? null : meditation.program());
+    }
+
+    public synchronized void tick(Player player, Map<String, Double> stats,
+                                  Resolved meditation, MeditationProgram meditationProgram) {
         tick++;
         double mana = Math.max(0d, stats.getOrDefault("MAX_MANA", 0d));
         double energy = Math.max(0d, stats.getOrDefault("MAX_ENERGY", 0d));
@@ -186,7 +197,7 @@ public final class SkillCasting {
         }
         decayGuard();
 
-        double regenMultiplier = meditationMultiplier(player, meditation);
+        double regenMultiplier = meditationMultiplier(player, meditation, meditationProgram);
         if (tick % 20 == 0) {
             if (!SkillConditions.healingBlocked(player)) {
                 double healthRecovery = stats.getOrDefault("HP_REGEN", 0d) / 5d;
@@ -420,33 +431,36 @@ public final class SkillCasting {
         clearMeditationSpeed(player);
         sneakedAt = -1;
         meditationCompleted = false;
+        meditationPlan = null;
     }
 
-    private double meditationMultiplier(Player player, Resolved meditation) {
-        if (meditation == null || !player.isSneaking() || pending != null) {
+    private double meditationMultiplier(Player player, Resolved meditation, MeditationProgram program) {
+        if (meditation == null || program == null || !player.isSneaking() || pending != null) {
             interruptMeditation(player);
             return 1d;
         }
         if (meditationCompleted) return 1d;
-        if (sneakedAt < 0) sneakedAt = tick;
-        var params = meditation.params();
-        long elapsed = tick - sneakedAt - (long) SkillDefinition.number(params, "chargeTicks", 60);
-        if (elapsed < 0) return 1d;
-        long duration = (long) SkillDefinition.number(params, "activeDurationTicks", 140);
-        if (elapsed == 0) {
-            meditationSpeedUntil = tick + duration;
-            player.getAttribute(Attribute.MOVEMENT_SPEED).addModifier(
-                    new AttributeModifier(MEDITATION_SPEED, 1.2d, AttributeOperation.ADD_MULTIPLIED_TOTAL));
+        if (sneakedAt < 0) {
+            meditationPlan = program.resolve(meditation.params());
+            sneakedAt = tick;
         }
-        if (elapsed >= duration) {
+        var plan = meditationPlan;
+        long elapsed = tick - sneakedAt - plan.chargeTicks();
+        if (elapsed < 0) return 1d;
+        if (elapsed == 0) {
+            player.getAttribute(Attribute.MOVEMENT_SPEED).addModifier(new AttributeModifier(
+                    MEDITATION_SPEED, plan.movementBonus(), AttributeOperation.ADD_MULTIPLIED_TOTAL));
+            meditationSpeedApplied = true;
+        }
+        if (elapsed >= plan.durationTicks()) {
             clearMeditationSpeed(player);
-            current.put(MANA, maxMana);
-            current.put(ENERGY, maxEnergy);
+            if (plan.refillMana()) current.put(MANA, maxMana);
+            if (plan.refillEnergy()) current.put(ENERGY, maxEnergy);
             meditationCompleted = true;
+            meditationPlan = null;
             return 1d;
         }
-        return SkillDefinition.number(params, "initialRegenMultiplier", 2d)
-                + elapsed / 20 * SkillDefinition.number(params, "regenMultiplierIncrement", 0.5d);
+        return plan.multiplier(elapsed);
     }
 
     public synchronized void cancel(Player player) {
@@ -467,9 +481,9 @@ public final class SkillCasting {
     }
 
     private void clearMeditationSpeed(Player player) {
-        if (meditationSpeedUntil == 0) return;
+        if (!meditationSpeedApplied) return;
         player.getAttribute(Attribute.MOVEMENT_SPEED).removeModifier(MEDITATION_SPEED);
-        meditationSpeedUntil = 0;
+        meditationSpeedApplied = false;
     }
 
     private void clearCast(Player player) {

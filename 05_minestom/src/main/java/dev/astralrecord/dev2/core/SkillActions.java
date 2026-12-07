@@ -15,6 +15,7 @@ import dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment.CastRules;
 import dev.astralrecord.dev2.feature.scripting.HunterSpellStepProgram;
 import dev.astralrecord.dev2.feature.scripting.HunterSpellStepPublication;
 import dev.astralrecord.dev2.feature.scripting.GuardConvertProgram;
+import dev.astralrecord.dev2.feature.scripting.MeditationProgram;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms.Route;
 import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram.Owner;
@@ -82,7 +83,7 @@ import net.minestom.server.timer.TaskSchedule;
 
 /** 接続の保存キューとサーバーのスキル入力・画面を結ぶ。 */
 final class SkillActions {
-    private static final String MEDITATION = "adventurer_meditation";
+    private static final String MEDITATION = MeditationProgram.ID;
     private static final String NORMAL = SkillLoadout.NORMAL_ATTACK;
     private static final String GUARD = "paladin_guard_convert";
     private static final String JUST_DODGE = "administrator_just_dodge";
@@ -996,6 +997,8 @@ final class SkillActions {
                 : activePrograms.resolveCaptured(build.masters(), implementation, capturedRules == null ? null : capturedRules.active());
         if (!effectAvailable(route.route(), implementation)) return deny(player, state, "skill_unavailable_effect");
         var program = route.route() == Route.SCRIPTED ? route.requireProgram() : null;
+        var chaser = capturedRules == null || capturedRules.divineChaser() == null
+                ? null : capturedRules.divineChaser().program();
         var resolved = withCooldown(player, definition, prepared.resolved());
         var stats = new HashMap<>(SkillEffects.modifiers(player, castStats(build, resolved)));
         var flow = passive(state, build, "mage_arcane_flow");
@@ -1008,7 +1011,8 @@ final class SkillActions {
         // 発動待機に入る時点で固定する。完了時に別世代のプログラムを引き直さない。
         var pinnedMaster = program == null ? null : program.master();
         boolean prismTagged = program != null && definition.tagged("prism");
-        BooleanSupplier sameCastOwner = () -> program == null || state.connection.characterGeneration == characterGeneration;
+        BooleanSupplier sameCastOwner = () -> (program == null && chaser == null)
+                || state.connection.characterGeneration == characterGeneration;
         long heldGeneration = state.weaponActivity.get();
         BooleanSupplier weaponStillHeld = () -> holding.getAsBoolean() && state.weaponActivity.get() == heldGeneration
                 && weapon.equals(weapon(player, state.build(state.connection.character, weaponSlot,
@@ -1033,10 +1037,15 @@ final class SkillActions {
                                     var latest = state.build(state.connection.character, weaponSlot, pinnedMaster);
                                     var bound = passive(state, latest, id);
                                     return bound == null ? null : bound.resolved();
-                                })
+                                }, chaser)
                         : effects.executeResult(player, definition.implementationId(), resolved.params(), stats,
-                                resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana, active,
-                                build.stats().weaponTag(), weaponStillHeld, ranged);
+                                resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana,
+                                () -> active.getAsBoolean() && sameCastOwner.getAsBoolean(),
+                                build.stats().weaponTag(), weaponStillHeld, ranged, chaser, () -> {
+                                    var latest = state.build(state.connection.character, weaponSlot, build.masters());
+                                    var bound = passive(state, latest, dev.astralrecord.dev2.feature.scripting.DivineChaserProgram.ID);
+                                    return bound == null ? null : bound.resolved();
+                                });
                     if (resultEffects.accepted() && spellStep != null) receiveSpellStep(player, state, spellStep, weaponSlot);
                     return resultEffects;
                 },
@@ -1138,6 +1147,12 @@ final class SkillActions {
         return published == null || !published.matches(master, rules.active().generation()) ? null : published.program();
     }
 
+    private MeditationProgram meditationProgram(MasterData.Snapshot master) {
+        var rules = castRules == null ? null : castRules.apply(master);
+        var published = rules == null ? null : rules.meditation();
+        return published == null || !published.matches(master, rules.active().generation()) ? null : published.program();
+    }
+
     private void tick() {
         justDodgeSprite.tick();
         healArrowImpact.tick();
@@ -1161,7 +1176,9 @@ final class SkillActions {
             state.casting.guardLevel(guardBound ? guard.level() : 0, guardBound ? guardProgram(build.masters()) : null);
             state.casting.shieldPolicy(rule == null ? 600 : (int) rule.delayTicks(), rule == null ? 0d : rule.percentPerSecond());
             if (shield == ShieldGate.DISABLED) stats.put("MAX_SHIELD", ZERO_SHIELD);
-            state.casting.tick(player, stats, meditation == null ? null : meditation.resolved());
+            boolean meditationBound = meditation != null && MEDITATION.equals(meditation.definition().implementationId());
+            state.casting.tick(player, stats, meditationBound ? meditation.resolved() : null,
+                    meditationBound ? meditationProgram(build.masters()) : null);
             footwork(player, state, build, stats);
         });
     }

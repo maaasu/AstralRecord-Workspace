@@ -269,6 +269,16 @@
       "kind": "skill",
       "id": "mage_frost_blizzard",
       "source": "src/skills/mage-frost-blizzard.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "adventurer_meditation",
+      "source": "src/skills/adventurer-meditation.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "paladin_divine_chaser",
+      "source": "src/skills/paladin-divine-chaser.ts"
     }
   ]
 }

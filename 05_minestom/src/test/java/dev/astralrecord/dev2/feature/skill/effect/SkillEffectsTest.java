@@ -166,8 +166,9 @@ public class SkillEffectsTest {
                 "fixture-generation", "paladin_holy_smash", "a".repeat(64), invocation -> invocation.executeHolySmash(plan));
         var chaser = new Resolved(new JsonObject(), Map.of(), Set.of(), 0, 0, Map.of());
         assertTrue(paladin.executeActive(player, pinned, params, stats, Set.of(), recovery::add,
-                ignored -> {}, active::get, "", () -> true, false,
-                id -> id.equals("paladin_divine_chaser") ? chaser : null).accepted());
+                ignored -> {}, active::get, "", () -> true, false, false,
+                id -> id.equals("paladin_divine_chaser") ? chaser : null,
+                CompiledDivineChaserParityTest.fixtureProgram()).accepted());
         assertEquals(List.of(4d), damage);
         assertEquals(0.4, dps.averageDps(player.getUuid(), account), DELTA);
 
