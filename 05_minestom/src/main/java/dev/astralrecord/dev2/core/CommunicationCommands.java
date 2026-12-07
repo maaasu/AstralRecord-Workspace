@@ -87,7 +87,7 @@ final class CommunicationCommands {
     }
 
     private Command messageCommand() {
-        Command command = new Command("message");
+        Command command = new Command("message", "msg", "tell", "w", "whisper");
         command.setCondition((sender, input) -> sender instanceof Player);
         command.setDefaultExecutor((sender, context) -> send(sender, "command_message_usage"));
         var target = onlinePlayerArgument(true);
