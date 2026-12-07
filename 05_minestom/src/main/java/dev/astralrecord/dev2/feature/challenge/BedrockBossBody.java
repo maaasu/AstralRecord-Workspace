@@ -22,6 +22,7 @@ public final class BedrockBossBody {
         private final UUID uuid;
         private final Definition definition;
         private final ConcurrentHashMap<Player, Boolean> initialCarrier = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<Player, Object> standardSpawn = new ConcurrentHashMap<>();
         private volatile Predicate<Player> ready;
         Registered(UUID uuid,Definition definition) { this.uuid=uuid; this.definition=definition; }
         UUID uuid() { return uuid; }
@@ -36,7 +37,7 @@ public final class BedrockBossBody {
     private final int sourceId;
     private final Registered registration;
 
-    private record Sent(long pose, boolean repeat) {}
+    private record Sent(long pose, boolean repeat, Object spawn) {}
     private final HashMap<Player, Sent> delivery = new HashMap<>();
     private final Entity motion = new Entity(EntityType.TEXT_DISPLAY);
     private final HashMap<Player, SeleneaBedrockRetrack> verifiedDelivery = new HashMap<>();
@@ -80,15 +81,18 @@ public final class BedrockBossBody {
                 });
                 continue;
             }
+            var spawn = registration.standardSpawn.get(viewer);
             var sent = delivery.get(viewer);
-            if (sent != null && sent.pose() == pose && !sent.repeat()) continue;
+            boolean firstOfTracking = sent == null || sent.spawn() != spawn;
+            if (!firstOfTracking && sent.pose() == pose && !sent.repeat()) continue;
             sendMotion(viewer,source,pose);
-            // 本体の初回追跡に通知が先行しても、次tickに再送する。
-            delivery.put(viewer, new Sent(pose, sent == null));
+            // AIの更新間に本体を追跡し直した場合も、同じ姿勢のままで初期値を送り直す。
+            delivery.put(viewer, new Sent(pose, firstOfTracking, spawn));
         }
         delivery.keySet().retainAll(current);
         verifiedDelivery.keySet().retainAll(current);
         registration.initialCarrier.keySet().retainAll(current);
+        registration.standardSpawn.keySet().retainAll(current);
     }
 
     private void sendMotion(Player viewer,Entity source,long pose) {
@@ -120,6 +124,7 @@ public final class BedrockBossBody {
         delivery.clear();
         verifiedDelivery.clear();
         registration.initialCarrier.clear();
+        registration.standardSpawn.clear();
     }
 
     public static ServerPacket project(Player viewer, ServerPacket packet) {
@@ -132,6 +137,8 @@ public final class BedrockBossBody {
             boolean packed = ready.test(viewer);
             registered.initialCarrier.put(viewer, packed);
             if (!packed) return packet;
+        } else {
+            registered.standardSpawn.put(viewer, new Object());
         }
         return new SpawnEntityPacket(spawn.entityId(),
                 new UUID(registered.definition().body(), registered.uuid().getLeastSignificantBits()),
