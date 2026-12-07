@@ -235,8 +235,9 @@ public class CompiledBlastArrowParityTest {
 
     private static BlastArrowProgram loadProgram() throws Exception {
         var guest = System.getProperty("astralrecord.blastArrowGuest");
-        if (guest == null) return BlastArrowProgram.parse(JSON);
-        var source = Files.readString(Path.of(guest));
+        var source = guest == null ? ScriptBundle.readBundled().entries().stream()
+                .filter(entry -> entry.id().equals(BlastArrowProgram.ID)).findFirst().orElseThrow().source()
+                : Files.readString(Path.of(guest));
         var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(source.getBytes(StandardCharsets.UTF_8)));
         var bundle = new ScriptBundle("blast-arrow-fixture", List.of(

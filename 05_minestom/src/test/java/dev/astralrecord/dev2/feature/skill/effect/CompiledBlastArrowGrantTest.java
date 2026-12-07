@@ -137,7 +137,8 @@ public class CompiledBlastArrowGrantTest {
             assertEquals(fullDuration - 600, grant.expires);
             assertEquals(90f, target.currentHealth(), .01f);
             assertEquals(24, particles(packets));
-            assertEquals(new Sound("minecraft:entity.generic.explode", .9f, 1f), packets.getLast());
+            assertEquals(List.of(new Sound("minecraft:entity.generic.explode", .9f, 1f)),
+                    packets.stream().filter(it -> it instanceof Sound sound && sound.id().equals("minecraft:entity.generic.explode")).toList());
 
             var oldArrow = prepare.apply("BOW");
             assertTrue(effects.executeActive(source, v2, n, stats, Set.of(), ignored -> {}, ignored -> {},
@@ -153,7 +154,8 @@ public class CompiledBlastArrowGrantTest {
             assertEquals(3, payments.get());
             assertEquals(60f, target.currentHealth(), .01f);
             assertEquals(12, particles(packets));
-            assertEquals(new Sound("minecraft:entity.generic.explode", 1f, 1f), packets.getLast());
+            assertEquals(List.of(new Sound("minecraft:entity.generic.explode", 1f, 1f)),
+                    packets.stream().filter(it -> it instanceof Sound sound && sound.id().equals("minecraft:entity.generic.explode")).toList());
 
             var expired = prepare.apply("BOW");
             refreshed.expires = source.getAliveTicks();
