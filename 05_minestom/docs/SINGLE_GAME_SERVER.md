@@ -15,6 +15,13 @@
 
 準備開始前に枠を確保し、準備・開始待ち・戦闘・結果・撤収を通して占有する。退避とチャンク/Entity/タスクの解放が終わってから次の挑戦に枠を渡す。上限超過では別会場を準備せず、空き待ちの案内を表示する。解放が連続で失敗する場合は枠を再利用せず、運用者が残ったプレイヤーと一時会場を調べる。
 
+## データ移行と切り戻し
+
+1. 環境ごとに Velocity の `routing.gameServer`、ロビーの `selector.gameServer`、Minestomの `server_id`、管理DBの登録を照合する。APIの `ServerBoost:CanonicalGameServerId` もこのゲームサーバーを指す。`ServerBoost:LegacyChannelIds` には、その環境内の旧ゲームIDのみを明示する。
+2. 購入・発動・通貨の履歴は書き換えない。EXP・DROP別に元の期限を維持し、重複時はその時点で最も強い有効な効果だけを選ぶ。強い効果の終了時にまだ弱い効果が有効なら、その場で切り替える。
+3. オンライン購入の保留処理は、専用APIを配置し Minestom に `-Dastralrecord.webServerBoostPurchases.serverId=<登録済みID>` を明示した環境だけで動く。旧APIへのフォールバックは行わない。VIP・優先予約といった非ブースト購入をこの処理では確定しない。対応前に切り替える場合は、APIの `ServerBoost:RestrictNewWebOffersToBoosts` を有効にして、未対応商品の新規販売を確定側でも止める。既存の伝票・権利はそのまま残す。
+4. 旧書込経路を止めてから、切替境界の倍率と保留購入の同一ID再試行を検収する。障害時は新規書込みを停止し、保留の操作IDと確定結果を照合したうえでルートを戻す。詳しくは [配置と復旧手順](../../60_tool/control-deploy/SINGLE-GAME-CUTOVER.md) を参照。
+
 ## 検収
 
 - 通常ワールドの合流後、移動によるHP/MP/ENG・バフ・クールタイム・装備・ペット・保存リースへの副作用を照合する。
