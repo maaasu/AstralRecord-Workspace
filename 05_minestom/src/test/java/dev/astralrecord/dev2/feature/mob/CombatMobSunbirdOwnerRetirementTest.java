@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -24,6 +25,23 @@ import org.junit.Test;
 
 public class CombatMobSunbirdOwnerRetirementTest {
     private static final Pos POS = new Pos(8, 70, 8);
+
+    @Test(timeout = 20_000) public void managedPhaseDoesNotConsumeShieldOrApplyNativeDamage() throws Exception {
+        try (var fixture = new Fixture(false, true, "fixture_managed_phase")) {
+            var mob = fixture.mob;
+            assertTrue(mob.canBeAttackedBy(null));
+            float before = mob.getHealth();
+            fixture.immune.set(true);
+            assertFalse(mob.canBeAttackedBy(null));
+            assertEquals(new CombatMob.ShieldPortion(0d, 0d), mob.absorbShield(20d, 1d));
+            assertFalse(mob.damage(Damage.fromEntity(mob, 20f)));
+            assertEquals(before, mob.getHealth(), 0f);
+
+            fixture.immune.set(false);
+            assertTrue(mob.canBeAttackedBy(null));
+            assertEquals(new CombatMob.ShieldPortion(10d, 10d), mob.absorbShield(20d, 1d));
+        }
+    }
 
     @Test(timeout = 20_000) public void externalRetirementDispatchesToTheOwnerAndNeverRecordsANativeDefeat() throws Exception {
         try (var fixture = new Fixture(false, true)) {
@@ -188,6 +206,7 @@ public class CombatMobSunbirdOwnerRetirementTest {
         final ServerProcess process = MinecraftServer.updateProcess();
         final CombatMob mob;
         final InstanceContainer world;
+        final AtomicBoolean immune = new AtomicBoolean();
         final AtomicInteger closes = new AtomicInteger(), deaths = new AtomicInteger(), thinks = new AtomicInteger();
         final AtomicReference<Thread> closedBy = new AtomicReference<>();
         final AtomicReference<RuntimeException> tickFailure = new AtomicReference<>(), reported = new AtomicReference<>();
@@ -206,11 +225,12 @@ public class CombatMobSunbirdOwnerRetirementTest {
             world = process.instance().createInstanceContainer();
             world.loadChunk(POS).join();
             world.enableAutoChunkLoad(false);
+            boolean phaseFixture = "fixture_managed_phase".equals(bossId);
             var master = JsonParser.parseString("""
                     {"id":"%s","category":"BOSS","entityType":"PIG","level":1,
-                     "baseStats":[{"status":"MAX_HEALTH","value":100}]}
-                    """.formatted(bossId)).getAsJsonObject();
-            mob = CombatMob.challenge(master, 1, POS, ignored -> false, ignored -> CombatDefense.NONE, null, 1, 1, 0, 0);
+                     "baseStats":[{"status":"MAX_HEALTH","value":100},{"status":"MAX_SHIELD","value":%d}]}
+                    """.formatted(bossId, phaseFixture ? 10 : 0)).getAsJsonObject();
+            mob = CombatMob.challenge(master, 1, POS, player -> phaseFixture, ignored -> CombatDefense.NONE, null, 1, 1, 0, 0);
             mob.eventNode().addListener(EntityDeathEvent.class, event -> deaths.incrementAndGet());
             if (install) mob.attachManagedFight(new CombatMob.ManagedMobFight() {
                 @Override public void tick(long tick) {
@@ -218,6 +238,7 @@ public class CombatMobSunbirdOwnerRetirementTest {
                     var failure = tickFailure.get();
                     if (failure != null) throw failure;
                 }
+                @Override public boolean immune() { return immune.get(); }
                 @Override public void close() {
                     if (!mob.acquirable().isLocal()) throw new IllegalStateException("cleanup escaped owner");
                     closes.incrementAndGet();
