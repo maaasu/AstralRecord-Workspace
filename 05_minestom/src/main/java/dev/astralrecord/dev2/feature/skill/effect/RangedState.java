@@ -22,7 +22,6 @@ final class RangedState {
     volatile Timed<Double> rangedPower;
     volatile Timed<Double> evasion;
     volatile Timed<Boolean> healReceived;
-    volatile Timed<Boolean> spellStep;
     volatile Timed<Double> phantomArrow;
     volatile boolean airShiftUsed;
     volatile long starweaveUntil;
@@ -92,8 +91,6 @@ final class RangedState {
     }
 
     boolean masteryBound() { return owner.passive(RangedMigrationEffects.MASTERY) != null; }
-
-    boolean spellStepBound() { return owner.passive("hunter_spell_step") != null; }
 
     static Map<String, Double> modified(Player player, Map<String, Double> base) {
         RangedState state = current(player);

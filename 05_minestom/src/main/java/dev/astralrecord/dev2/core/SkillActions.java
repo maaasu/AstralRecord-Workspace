@@ -12,6 +12,8 @@ import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.item.PotionRecovery;
 import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
 import dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment.CastRules;
+import dev.astralrecord.dev2.feature.scripting.HunterSpellStepProgram;
+import dev.astralrecord.dev2.feature.scripting.HunterSpellStepPublication;
 import dev.astralrecord.dev2.feature.scripting.GuardConvertProgram;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms.Route;
@@ -118,6 +120,7 @@ final class SkillActions {
         final Session connection;
         final UUID account;
         final SkillCasting casting;
+        final HunterSpellStepBinding spellStep;
         final AtomicBoolean busy = new AtomicBoolean();
         final AtomicLong activity = new AtomicLong();
         final AtomicLong weaponActivity = new AtomicLong();
@@ -135,6 +138,7 @@ final class SkillActions {
             this.connection = connection;
             this.account = account;
             this.casting = casting;
+            this.spellStep = new HunterSpellStepBinding(() -> Thread.holdsLock(casting), 20);
         }
 
         synchronized Build build(CharacterState character, int slot, MasterData.Snapshot masters) {
@@ -980,28 +984,64 @@ final class SkillActions {
         BooleanSupplier weaponStillHeld = () -> holding.getAsBoolean() && state.weaponActivity.get() == heldGeneration
                 && weapon.equals(weapon(player, state.build(state.connection.character, weaponSlot,
                         program == null ? masters.snapshot() : pinnedMaster)));
+        boolean ranged = definition.tagged("ranged");
+        HunterSpellStepBinding.Admission spellStep;
+        synchronized (state.casting) {
+            var owner = world == null ? null : new HunterSpellStepBinding.Owner(player, world, state, characterGeneration, activity);
+            spellStep = ranged && capturedRules != null && active.getAsBoolean() && !state.connection.reloading
+                    ? state.spellStep.admit(owner, capturedRules.spellStep(), active) : null;
+        }
         var result = state.casting.start(player, definition, resolved, stats, () -> active.getAsBoolean()
                         && sameCastOwner.getAsBoolean() && player.getOpenInventory() == null && !state.connection.reloading
                         && weaponStillHeld.getAsBoolean() && !SkillConditions.has(player, SkillConditions.Type.FROZEN)
                         && stillPermitted(player, state, binding, weaponSlot, weapon, program),
-                () -> program != null
+                () -> {
+                    var resultEffects = program != null
                         ? effects.executeActive(player, program, resolved.params(), stats, resolved.sigils(),
                                 state.casting::recoverEnergy, state.casting::recoverMana,
                                 () -> active.getAsBoolean() && sameCastOwner.getAsBoolean(), build.stats().weaponTag(),
-                                weaponStillHeld, definition.tagged("ranged"), prismTagged, id -> {
+                                weaponStillHeld, ranged, prismTagged, id -> {
                                     var latest = state.build(state.connection.character, weaponSlot, pinnedMaster);
                                     var bound = passive(state, latest, id);
                                     return bound == null ? null : bound.resolved();
                                 })
                         : effects.executeResult(player, definition.implementationId(), resolved.params(), stats,
                                 resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana, active,
-                                build.stats().weaponTag(), weaponStillHeld, definition.tagged("ranged")),
+                                build.stats().weaponTag(), weaponStillHeld, ranged);
+                    if (resultEffects.accepted() && spellStep != null) receiveSpellStep(player, state, spellStep, weaponSlot);
+                    return resultEffects;
+                },
                 finished -> {
                     report(player, state, finished);
                     if (finished == SkillCasting.Result.ACCEPTED) signal.record(player, "SKILL_CAST", definition.id());
                     completion.accept(finished);
                 });
         return report(player, state, result);
+    }
+
+    private void receiveSpellStep(Player player, Runtime state, HunterSpellStepBinding.Admission captured, int weaponSlot) {
+        // SkillCasting.start / tick invokes the effect while holding the exact per-character casting monitor.
+        var owner = spellStepOwner(player, state);
+        if (owner == null) return;
+        var master = masters.snapshot();
+        var publication = spellStepPublication(master);
+        if (publication != captured.publication()) return;
+        var bound = passive(state, state.build(state.connection.character, weaponSlot, master), HunterSpellStepProgram.ID);
+        state.spellStep.accept(captured, spellStepOwner(player, state), publication,
+                bound == null ? null : bound.resolved().params(), true, true, player.getAliveTicks());
+    }
+
+    private HunterSpellStepBinding.Owner spellStepOwner(Player player, Runtime state) {
+        var world = player.getInstance();
+        return world == null || current(player) != state || state.connection.reloading
+                || !AttackActions.canFight(player) ? null : new HunterSpellStepBinding.Owner(player, world, state,
+                        state.connection.characterGeneration, state.activity.get());
+    }
+
+    private HunterSpellStepPublication spellStepPublication(MasterData.Snapshot master) {
+        var rules = castRules == null ? null : castRules.apply(master);
+        var approved = rules == null ? null : rules.spellStep();
+        return approved != null && approved.matches(master, rules.active().generation()) ? approved : null;
     }
 
     private static SkillDefinition.Resolved withCooldown(Player player, SkillDefinition definition, SkillDefinition.Resolved resolved) {
@@ -1099,6 +1139,9 @@ final class SkillActions {
     private void footwork(Player player, Runtime state, Build build, Map<String, Double> stats) {
         long now = player.getAliveTicks();
         var movement = state.footwork;
+        Instance dodgeWorld = player.getInstance();
+        long dodgeActivity = state.activity.get();
+        long dodgeGeneration = state.connection.characterGeneration;
         movement.recharge(now, stats.getOrDefault("DODGE_COUNT", 0d));
         if (player.isOnGround()) RangedMigrationEffects.landed(player);
         boolean sneaking = player.isSneaking();
@@ -1109,8 +1152,24 @@ final class SkillActions {
         if (!sneaking) {
             var start = movement.release();
             if (start == null || now - start.tick() >= SkillFootwork.SNEAK_DODGE_WINDOW_TICKS || !player.isOnGround() || weapon(player, build).isAir()) return;
-            GroundDodge.execute(player, movement, state.casting, start.point(), now,
-                    () -> justDodge(player, state, build));
+            // The same cast monitor owns pending effects and the grant; profile reload uses the
+            // session monitor for its admission. The nested section does not render or send messages.
+            synchronized (state.casting) {
+                var owner = spellStepOwner(player, state);
+                if (owner == null || owner.instance() != dodgeWorld || owner.activity() != dodgeActivity
+                        || owner.characterGeneration() != dodgeGeneration) return;
+                var master = masters.snapshot();
+                var publication = spellStepPublication(master);
+                var bound = publication == null ? null : passive(state,
+                        state.build(state.connection.character, player.getHeldSlot(), master), HunterSpellStepProgram.ID);
+                GroundDodge.execute(player, start.point(), () -> {
+                    synchronized (state.connection) {
+                        if (!owner.same(spellStepOwner(player, state))) return HunterSpellStepBinding.Dodge.DENIED;
+                        return state.spellStep.groundDodge(owner, publication, bound != null,
+                                now, 15d, energy -> movement.spend(now, state.casting, energy));
+                    }
+                }, () -> justDodge(player, state, build));
+            }
             return;
         }
         if (player.isOnGround()) {
@@ -1177,8 +1236,9 @@ final class SkillActions {
         SkillBuffs.clear(player);
         effects.clear(player);
         var state = players.get(player);
-        if (state != null) {
+        if (state != null) synchronized (state.casting) {
             state.activity.incrementAndGet();
+            state.spellStep.clear();
             state.footwork.clear();
             state.casting.close(player);
         }
@@ -1192,7 +1252,10 @@ final class SkillActions {
         effects.clear(player);
         disks.forget(player);
         var state = players.remove(player);
-        if (state != null) state.casting.close(player);
+        if (state != null) synchronized (state.casting) {
+            state.spellStep.clear();
+            state.casting.close(player);
+        }
     }
 
     void open(Player player, InventoryActions inventory) {

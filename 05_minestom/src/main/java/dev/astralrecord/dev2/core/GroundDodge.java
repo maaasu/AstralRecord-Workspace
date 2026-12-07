@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.core;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.skill.effect.RangedMigrationEffects;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 import net.kyori.adventure.sound.Sound;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Player;
@@ -15,12 +16,18 @@ final class GroundDodge {
 
     static void execute(Player player, SkillFootwork movement, SkillCasting casting, Vec start, long now,
                         Runnable onSuccess) {
-        boolean free = RangedMigrationEffects.hasSpellStep(player);
-        if (!movement.spend(now, casting, free ? 0d : 15d)) {
+        execute(player, start, () -> movement.spend(now, casting, 15d)
+                ? HunterSpellStepBinding.Dodge.STANDARD : HunterSpellStepBinding.Dodge.DENIED, onSuccess);
+    }
+
+    static void execute(Player player, Vec start, Supplier<HunterSpellStepBinding.Dodge> spend,
+                        Runnable onSuccess) {
+        var result = spend.get();
+        if (result == HunterSpellStepBinding.Dodge.DENIED) {
             denied(player);
             return;
         }
-        if (free) RangedMigrationEffects.consumeSpellStep(player);
+        if (result == HunterSpellStepBinding.Dodge.FREE) RangedMigrationEffects.showSpellStepConsumed(player);
         Vec direction = player.getPosition().asVec().sub(start).withY(0);
         if (direction.lengthSquared() < 1.0e-4) direction = player.getPosition().withPitch(0).direction().neg();
         player.setVelocity(direction.normalize().withY(0.15).mul(20d));

@@ -192,7 +192,7 @@ public final class SkillEffects {
                         ? MeleeMigrationEffects.execute(implementationId, cast) : ClassSkillEffects.execute(implementationId, cast);
             }
         }
-        return recordAccepted(implementationId, cast, rangedAttack, result);
+        return recordAccepted(implementationId, cast, result);
     }
 
     /** 検証済みのプログラムが使える、戦闘スレッド内の操作。プレイヤーやレジストリは公開しない。 */
@@ -247,13 +247,13 @@ public final class SkillEffects {
         var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana, active,
                 weaponTag, weaponStillHeld, passiveLookup);
         if (!cast.present()) return Execution.FAILED;
-        var result = Objects.requireNonNull(program.handler().execute(new ActiveInvocation(cast,prismTagged)));
-        return recordAccepted(program.implementationId(), cast, rangedAttack, result);
+        var result = Objects.requireNonNull(program.handler().execute(new ActiveInvocation(cast, prismTagged)));
+        return recordAccepted(program.implementationId(), cast, result);
     }
 
-    private static Execution recordAccepted(String implementationId, Cast cast, boolean rangedAttack, Execution result) {
+    private static Execution recordAccepted(String implementationId, Cast cast, Execution result) {
         if (result.accepted()) {
-            RangedMigrationEffects.recordAccepted(implementationId, cast, rangedAttack);
+            RangedMigrationEffects.recordAccepted(implementationId, cast);
             MagicArcaneFlow.record(cast.player(), implementationId, cast.passive("mage_arcane_flow"));
         }
         return result;
