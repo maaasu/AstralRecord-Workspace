@@ -314,7 +314,7 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "cafb58deee67449b30d6587cca08419e862b70356f0cffbb956161424ded5d0a";
+        String seed = "5bf14c5f12e4bc2f62ea73280a1ca40ab851d1c2593466066503949490f04b09";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
@@ -347,7 +347,9 @@ public final class Dev2StartupTest {
                 "6f497a2ceeb6cc3e352ecb2e73dc60d20bc8f39692bc02c95d87f5a694864443",
                 "22c00f2ac47ab03338c928849e42432f7de81f178815387167a232b6c9e82d67",
                 "cfd14ce7f240b064ecfdc53bce0eab83bb1ad64b64528e895c5cca0c4f4e0fe9",
-                "0211eff313b0d8def771e331d54839c475b1521407247adee0db602d7771ecba")) {
+                "0211eff313b0d8def771e331d54839c475b1521407247adee0db602d7771ecba",
+                "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11",
+                "1e4f14f00577c5e805ac3b18ad82c89e2d1602553eab11850c793d4cb215b3f0")) {
             try (var asset = Dev2StartupTest.class.getResourceAsStream(resources + "bundles/" + hash + ".js")) {
                 byte[] bytes = java.util.Objects.requireNonNull(asset).readAllBytes();
                 assertEquals(hash, sha256(bytes));
@@ -542,7 +544,9 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":27,"items":[
+                        {"generation":"fixture","total":29,"items":[
+                        {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}},
+                        {"master":{"schemaVersion":1,"id":"adventurer_blast_arrow","implementationId":"adventurer_blast_arrow"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_quick_shot","implementationId":"adventurer_quick_shot"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_smash","implementationId":"adventurer_smash"}},
                         {"master":{"schemaVersion":1,"id":"swordsman_challenging_roar","implementationId":"swordsman_challenging_roar"}},

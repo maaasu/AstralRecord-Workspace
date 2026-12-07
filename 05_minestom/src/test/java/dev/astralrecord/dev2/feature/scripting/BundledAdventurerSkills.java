@@ -18,6 +18,11 @@ public final class BundledAdventurerSkills {
                 load(SmashProgram.ID, BundledAdventurerSkills::smashHandler);
     }
 
+    private static final class AstralEdge {
+        private static final ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> PROGRAM =
+                load(AstralEdgeProgram.ID, BundledAdventurerSkills::astralEdgeHandler);
+    }
+
     private static final class QuickShot {
         private static final ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> PROGRAM =
                 load(QuickShotProgram.ID, BundledAdventurerSkills::quickShotHandler);
@@ -37,6 +42,16 @@ public final class BundledAdventurerSkills {
 
     public static ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> smash() {
         return Smash.PROGRAM;
+    }
+
+    private static ActivePrograms.Handler<SkillEffects.ActiveInvocation, SkillEffects.Execution> astralEdgeHandler(
+            Engine engine, GraalScriptRuntime.Limits limits, ScriptBundle bundle) throws Exception {
+        var plan = new AdventurerAstralEdgePilot(engine, limits, ignored -> {}).load(bundle);
+        return invocation -> invocation.executeAstralEdge(plan);
+    }
+
+    public static ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> astralEdge() {
+        return AstralEdge.PROGRAM;
     }
 
     public static ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> quickShot() {

@@ -3,6 +3,12 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
+import dev.astralrecord.dev2.feature.scripting.AdventurerAstralEdgePilot;
+import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
+import dev.astralrecord.dev2.shared.scripts.GraalScriptRuntime;
+import java.time.Duration;
+import java.util.concurrent.Executors;
+import org.graalvm.polyglot.Engine;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
@@ -57,7 +63,7 @@ public class CompiledAstralEdgeParityTest {
     }
 
     @Test(timeout=30_000) public void comparesSweepBudgetAndDelayedThrust() throws Exception {
-        var program = AstralEdgeProgram.parse(JSON);
+        var program = loadBundled();
         for (String scenario : List.of("normal","cap","wall","policy","invulnerable","movedCaster","cancel","resolved")) {
             var candidate = run(program, scenario);
             assertEquals(scenario, run(null, scenario), candidate);
@@ -71,6 +77,18 @@ public class CompiledAstralEdgeParityTest {
             assertEquals(scenario, expected, candidate.recovered().size());
             if (scenario.equals("resolved")) assertEquals(List.of(1d,1d,1d,1d), candidate.recovered());
             if (scenario.equals("normal")) assertEquals(List.of("other","primary","other","primary"), candidate.hits());
+        }
+    }
+
+    private static AstralEdgeProgram loadBundled() throws Exception {
+        var bundle = ScriptBundle.readBundled();
+        var entry = bundle.entries().stream().filter(e -> e.id().equals(AstralEdgeProgram.ID)).findFirst().orElseThrow();
+        try (var engine = Engine.newBuilder("js").option("engine.WarnInterpreterOnly", "false").build();
+             var worker = Executors.newSingleThreadExecutor()) {
+            var limits = new GraalScriptRuntime.Limits(1, Duration.ofSeconds(8), Duration.ofSeconds(2), 100_000, 4096, 4096);
+            var loader = new AdventurerAstralEdgePilot(engine, limits, ignored -> {});
+            return worker.submit(() -> loader.load(new ScriptBundle(bundle.fingerprint(), List.of(entry))))
+                    .get(15, TimeUnit.SECONDS);
         }
     }
 

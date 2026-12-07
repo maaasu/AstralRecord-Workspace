@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
+import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
@@ -66,10 +67,6 @@ public final class SkillEffects {
     public static final Tag<Boolean> MOVEMENT_BLOCKED = Tag.Transient("astralrecord.skill.movement_blocked");
     public static final Tag<Boolean> HEALING_BLOCKED = Tag.Transient("astralrecord.skill.healing_blocked");
 
-    private static final String ASTRAL_EDGE = "adventurer_astral_edge";
-
-    private static final Set<String> IMPLEMENTATIONS = Set.of(
-            ASTRAL_EDGE);
     private static final Vec UP = new Vec(0, 1, 0);
     private static final double EPSILON = 1.0E-6;
     private final Function<Player, Map<String, Double>> supportTargetStats;
@@ -141,8 +138,7 @@ public final class SkillEffects {
     }
 
     public boolean supports(String implementationId) {
-        return implementationId != null && (IMPLEMENTATIONS.contains(implementationId)
-                || ClassSkillEffects.supports(implementationId) || MeleeMigrationEffects.supports(implementationId)
+        return implementationId != null && (ClassSkillEffects.supports(implementationId) || MeleeMigrationEffects.supports(implementationId)
                 || RangedMigrationEffects.supports(implementationId) || MagicMigrationEffects.supports(implementationId)
                 || DefensiveMigrationEffects.supports(implementationId) || SwordsmanMigrationEffects.supports(implementationId));
     }
@@ -187,19 +183,14 @@ public final class SkillEffects {
         var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana,
                 active, weaponTag, weaponStillHeld);
         if (!cast.present()) return Execution.FAILED;
-        Execution result = Execution.ACCEPTED;
-        switch (implementationId) {
-            case ASTRAL_EDGE -> astralEdge(cast);
-            default -> {
-                if (RangedMigrationEffects.supports(implementationId))
-                    result = Execution.of(RangedMigrationEffects.execute(implementationId, cast));
-                else if (MagicMigrationEffects.supports(implementationId)) result = magic.execute(implementationId, cast);
-                else if (DefensiveMigrationEffects.supports(implementationId)) result = DefensiveMigrationEffects.execute(implementationId, cast);
-                else if (SwordsmanMigrationEffects.supports(implementationId)) result = Execution.of(SwordsmanMigrationEffects.execute(implementationId, cast));
-                else result = MeleeMigrationEffects.supports(implementationId)
-                        ? MeleeMigrationEffects.execute(implementationId, cast) : ClassSkillEffects.execute(implementationId, cast);
-            }
-        }
+        Execution result;
+        if (RangedMigrationEffects.supports(implementationId))
+            result = Execution.of(RangedMigrationEffects.execute(implementationId, cast));
+        else if (MagicMigrationEffects.supports(implementationId)) result = magic.execute(implementationId, cast);
+        else if (DefensiveMigrationEffects.supports(implementationId)) result = DefensiveMigrationEffects.execute(implementationId, cast);
+        else if (SwordsmanMigrationEffects.supports(implementationId)) result = Execution.of(SwordsmanMigrationEffects.execute(implementationId, cast));
+        else result = MeleeMigrationEffects.supports(implementationId)
+                ? MeleeMigrationEffects.execute(implementationId, cast) : ClassSkillEffects.execute(implementationId, cast);
         return recordAccepted(implementationId, cast, result);
     }
 
@@ -313,6 +304,11 @@ public final class SkillEffects {
         public Execution executeQuickShot(QuickShotProgram program) {
             if (!QuickShotProgram.ID.equals(implementationId)) return Execution.FAILED;
             return CompiledQuickShotEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeAstralEdge(AstralEdgeProgram program) {
+            if (!AstralEdgeProgram.ID.equals(implementationId)) return Execution.FAILED;
+            return CompiledAstralEdgeEffect.execute(cast, Objects.requireNonNull(program));
         }
 
         public Execution executeSmash(SmashProgram program) {
@@ -465,48 +461,6 @@ public final class SkillEffects {
         return new Cast(player, player.getInstance(), feet, eye, forward, right,
                 params, Map.copyOf(stats), recoverEnergyRatio, recoverMana, active, supportTargetStats,
                 targeting, Set.copyOf(sigils), resources, resources.manaRatio(player), magic, weaponTag, weaponStillHeld, passiveLookup);
-    }
-
-    private static void astralEdge(Cast cast) {
-        double reach = cast.positive("reach", 5.5);
-        int limit = cast.positiveInt("maxTargets", 5);
-        double sweepDamage = cast.ratioAt("damageRatios", 0, 1.2);
-        double thrustDamage = cast.ratioAt("damageRatios", 1, 0.6);
-        double energyRecovery = Math.min(1, cast.positive("energyRecoveryRatio", 0.05));
-        Set<UUID> hitIds = new HashSet<>();
-        int frames = 6;
-        double[] sweepRadii = {2.4, 3.9, 5.4};
-        cast.repeat(frames, frame -> {
-            double start = 55 - 110.0 * frame / frames;
-            double end = 55 - 110.0 * (frame + 1) / frames;
-            for (double radius : sweepRadii) {
-                SkillVisuals.arc(cast.instance, cast.eye, cast.forward, cast.right, radius * reach / 5.5,
-                        start, end, 5, Particle.CRIT);
-            }
-            List<LivingEntity> targets = cast.targeting.arc(cast.instance, cast.eye, cast.forward, cast.right,
-                    reach, start, end, limit);
-            for (LivingEntity target : targets) {
-                if (hitIds.size() >= limit) break;
-                if (!hitIds.add(target.getUuid())) continue;
-                if (cast.hit(target, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, sweepDamage)) {
-                    cast.recoverEnergyRatio.accept(energyRecovery);
-                }
-                cast.sound(SkillTargeting.center(target), "entity.player.attack.crit", 0.85f, 1.2f);
-                cast.later(4, () -> thrust(cast, target, thrustDamage, energyRecovery));
-            }
-        });
-        cast.sound(cast.eye, "entity.player.attack.sweep", 1, 1.05f);
-    }
-
-    private static void thrust(Cast cast, LivingEntity target, double ratio, double energyRecovery) {
-        if (!cast.targeting.canHit(cast.instance, target)) return;
-        Vec eye = cast.player.getPosition().asVec().add(0, cast.player.getEyeHeight(), 0);
-        Vec impact = SkillTargeting.center(target);
-        SkillVisuals.line(cast.instance, eye, impact, 0.38, Particle.SWEEP_ATTACK);
-        if (cast.hit(target, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, ratio)) {
-            cast.recoverEnergyRatio.accept(energyRecovery);
-        }
-        cast.sound(impact, "entity.player.attack.crit", 0.85f, 1.2f);
     }
 
     static void projectile(Cast cast, double range, double speed, double padding,

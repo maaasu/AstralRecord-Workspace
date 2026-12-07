@@ -81,8 +81,8 @@ public class SkillEffectsTest {
         var enemy = mob(5, 8, false);
         var allowed = new AtomicBoolean(true);
         var selectedTargets = new SkillEffects(recipient -> null, target -> target == enemy && allowed.get());
-        assertTrue(selectedTargets.execute(player, "adventurer_astral_edge", new JsonObject(), STATS,
-                Set.of(), recovery::add, active::get));
+        assertTrue(selectedTargets.executeActive(player, BundledAdventurerSkills.astralEdge(), new JsonObject(), STATS,
+                Set.of(), recovery::add, ignored -> {}, active::get, "", active::get, false, ignored -> null).accepted());
         tick(4);
         assertEquals(15.2, enemy.getHealth(), DELTA);
         allowed.set(false);
@@ -94,7 +94,8 @@ public class SkillEffectsTest {
     @Test public void delayedThrustStopsWhenATargetChangesInstanceOrBecomesInvulnerable() throws Exception {
         var moved = mob(5, 8, true);
         var protectedMob = mob(5.5, 8, true);
-        assertTrue(cast("adventurer_astral_edge"));
+        assertTrue(effects.executeActive(player, BundledAdventurerSkills.astralEdge(), new JsonObject(), STATS,
+                Set.of(), recovery::add, ignored -> {}, active::get, "", active::get, false, ignored -> null).accepted());
         tick(4);
         assertEquals(15.2, moved.getHealth(), DELTA);
         assertEquals(15.2, protectedMob.getHealth(), DELTA);
