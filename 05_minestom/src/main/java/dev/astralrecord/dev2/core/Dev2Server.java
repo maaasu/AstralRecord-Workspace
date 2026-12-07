@@ -151,6 +151,7 @@ public final class Dev2Server {
     public Dev2Server(Path root) throws Exception {
         this.root = root;
         MinecraftServer.getConnectionManager().setPlayerProvider(HudPlayer::new);
+        dev.astralrecord.dev2.feature.skill.effect.PaladinDefenseDebuffs.install(MinecraftServer.getGlobalEventHandler());
         long apiStartedAt = System.nanoTime();
         api = new AstralApi(root);
         sessions.playTime = new PlayerPlayTimeService(api, root);

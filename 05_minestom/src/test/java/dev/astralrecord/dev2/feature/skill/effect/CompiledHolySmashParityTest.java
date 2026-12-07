@@ -147,6 +147,48 @@ public final class CompiledHolySmashParityTest {
         }
     }
 
+    @Test(timeout = 20_000) public void actualHolyAndShieldAppearTogetherAndExpireSeparately() throws Exception {
+        MinecraftServer.init();
+        var compiled = artifact();
+        var manager = MinecraftServer.getInstanceManager();
+        var world = manager.createInstanceContainer();
+        world.loadChunk(0,0).get(5,TimeUnit.SECONDS);
+        world.enableAutoChunkLoad(false);
+        var events = net.minestom.server.event.EventNode.all("holy-shield-composition");
+        PaladinDefenseDebuffs.install(events);
+        MinecraftServer.getGlobalEventHandler().addChild(events);
+        var player = join(world,new ArrayList<>());
+        var target = mob(world,ORIGIN.add(0,0,2));
+        var active = new AtomicBoolean(true);
+        var targeting = new SkillTargeting(entity -> entity == target);
+        var magic = new MagicMigrationEffects();
+        var resources = new SkillEffects.Resources() {
+            @Override public Map<String,Double> targetStats(LivingEntity mob) { return ENEMY; }
+        };
+        try {
+            var field = JsonParser.parseString("{\"durationTicks\":200}").getAsJsonObject();
+            assertTrue(PaladinFields.holyField(cast(player,world,field,STATS,active,targeting,resources,magic)));
+            var shield = JsonParser.parseString("{\"defenseReductionRatio\":30,\"defenseDebuffDurationTicks\":16}").getAsJsonObject();
+            assertTrue(SwordSkillEffects.shieldImpact(cast(player,world,shield,STATS,active,targeting,resources,magic)));
+            assertEquals(.7,PaladinDefenseDebuffs.multiplier(target),1e-12);
+            var holy = JsonParser.parseString("{\"defenseReductionRatio\":30,\"defenseDebuffDurationTicks\":6}").getAsJsonObject();
+            assertTrue(CompiledHolySmashEffect.execute(cast(player,world,holy,STATS,active,targeting,resources,magic),compiled).accepted());
+            assertEquals(.49,PaladinDefenseDebuffs.multiplier(target),1e-12);
+            for(int i=0;i<9;i++)world.scheduler().processTick();
+            assertEquals(.7,PaladinDefenseDebuffs.multiplier(target),1e-12);
+            for(int i=0;i<12;i++)world.scheduler().processTick();
+            assertEquals(1d,PaladinDefenseDebuffs.multiplier(target),1e-12);
+        } finally {
+            active.set(false);
+            PaladinFields.clear(player);
+            world.scheduler().processTick();
+            target.remove();
+            player.remove();
+            manager.unregisterInstance(world);
+            MinecraftServer.getGlobalEventHandler().removeChild(events);
+        }
+    }
+
     private static Outcome run(HolySmashProgram program, Mode mode) throws Exception {
         var world = MinecraftServer.getInstanceManager().createInstanceContainer();
         world.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
@@ -154,6 +196,9 @@ public final class CompiledHolySmashParityTest {
         var particles = new ArrayList<Particle>();
         var player = join(world, particles);
         var fieldOwner = mode == Mode.FOREIGN ? join(world, new ArrayList<>()) : player;
+        var visits = net.minestom.server.event.EventNode.all("holy-smash-debuff-visits");
+        PaladinDefenseDebuffs.install(visits);
+        MinecraftServer.getGlobalEventHandler().addChild(visits);
         var enemies = List.of(mob(world, ORIGIN.add(0, 0, 2)), mob(world, ORIGIN.add(.7, 0, 2.4)),
                 mob(world, ORIGIN.add(0, 0, 4.25)), mob(world, ORIGIN.add(4, 0, 1)),
                 mob(world, ORIGIN.add(0, 0, -2)));
@@ -227,6 +272,7 @@ public final class CompiledHolySmashParityTest {
             PaladinFields.clear(fieldOwner);
             world.scheduler().processTick();
             enemies.forEach(LivingEntity::remove);
+            MinecraftServer.getGlobalEventHandler().removeChild(visits);
             if (fieldOwner != player) fieldOwner.remove();
             player.remove();
             MinecraftServer.getInstanceManager().unregisterInstance(world);

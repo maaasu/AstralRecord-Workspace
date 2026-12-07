@@ -203,8 +203,10 @@ final class SwordSkillEffects {
         }
         SkillVisuals.point(cast.instance(), center, Particle.EXPLOSION);
         for (var target : cast.targeting().radius(cast.instance(), center, radius, radius, Integer.MAX_VALUE, false)) {
-            if (melee(cast, target, ratio).evaded()) continue;
-            SkillDamage.shieldImpactDefenseDown(target, reduction, duration);
+            var visit = PaladinDefenseDebuffs.capture(target, cast.instance());
+            var hit = melee(cast, target, ratio);
+            if (hit.evaded()) continue;
+            PaladinDefenseDebuffs.apply(cast, target, visit, hit, PaladinDefenseDebuffs.Source.SHIELD_IMPACT, reduction, duration);
             Vec point = SkillTargeting.center(target);
             SkillVisuals.line(cast.instance(), point.add(0, 0.9, 0), point.add(0, -0.4, 0), 0.2, Particle.SMOKE);
         }
