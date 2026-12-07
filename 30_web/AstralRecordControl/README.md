@@ -33,7 +33,7 @@ CLIの`login`にはControl管理画面と同じ管理者アカウントを使い
 | `tests` | 一時SQLite/HTTP/IPCを使う境界・状態・永続化検証 |
 | `../../60_tool/control-deploy` | Windows向けpublish / 登録 / 配布前検査 / Web・Agent・停止確認後Runner更新 |
 
-DevのHostは開発PC、チャンネルのHostはMC用PCです。どちらもAgentとRunnerを各1サービス置きます。管理Webはその2台と別PCでも構いません。各Host内のServer IDを別々に登録し、共有API/masterの境界はEnvironmentで明示します。
+開発用と本番用は台帳の Environment で分け、各 Host に Agent と Runner を各1サービス置きます。単一 Minestom 構成では、環境ごとに公開導線が指すゲームサーバーを1件にします。Proxy・ロビーは別の役割として維持し、旧チャンネルの台帳行は切り戻し用に保全します。公開導線の切替は [ゲームバックエンド1本化の配布・切り戻し](../../60_tool/control-deploy/SINGLE-GAME-CUTOVER.md) を参照してください。
 
 ## ビルドとテスト
 
