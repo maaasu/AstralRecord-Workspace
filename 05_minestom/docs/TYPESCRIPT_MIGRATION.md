@@ -23,7 +23,7 @@
 |項目|採用・見送り理由と検証|
 |---|---|
 |Java WatchService|標準機能。原子的なポインタ更新を監視する。ファイル本体・旧世代は直接消さない。|
-|GraalVM Polyglot API / GraalJS Community|`25.0.5`（GraalJS Community の Maven POM は MIT/UPL 1.0。推移依存と配布時の告知は本番配布前に再確認）。隔離実行基盤にのみ追加。Java 25 の Shade JAR から言語を検出・実行できることを確認。現在の Temurin 環境では最適化コンパイラが有効でないため、実ゲームへの接続前に別計測が必要。任意ユーザーコードを受け付けるセキュリティ境界ではない。|
+|GraalVM Polyglot API / GraalJS Community|`25.0.5`（GraalJS Community の Maven POM は MIT/UPL 1.0。推移依存と配布時の告知は本番配布前に再確認）。隔離実行基盤にのみ追加。既定の配布JARにGraalJSを追加せず、検証配布だけ `mvn -Pscript-engine clean verify` を使う。Java 25 の検証用 Shade JAR から言語を検出・実行できることを確認。現在の Temurin 環境では最適化コンパイラが有効でないため、実ゲームへの接続前に別計測が必要。任意ユーザーコードを受け付けるセキュリティ境界ではない。|
 |TypeScript / esbuild|開発ビルド専用。Node.js >=22（Linux 24.22.3）・npm 11.19.1、TypeScript 5.9.3（Apache-2.0）、esbuild 0.28.2（MIT）でCLI試験7件（うち移植用フィクスチャ4件）。型チェックし、依存を含む変更対象のみバンドル。本番ノードはこのツールを必要としない設計。詳細は [開発ビルド](../scripts/README.md)。|
 |fastutil|Minestom の推移依存で `8.5.19` を確認。計測で有益な箇所のない段階では追加しない。|
 |Caffeine・JOML|現行のシェーディング成果物には含まれない。キャッシュ寿命や演算負荷を計測し、導入の価値が確認できるまで見送る。|

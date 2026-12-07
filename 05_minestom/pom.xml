@@ -7,6 +7,9 @@
     <project.build.outputTimestamp>2026-12-04T01:41:59Z</project.build.outputTimestamp>
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- Default game packaging is unchanged until script-backed gameplay is explicitly enabled. -->
+    <astralrecord.polyglot.scope>provided</astralrecord.polyglot.scope>
+    <astralrecord.graaljs.scope>test</astralrecord.graaljs.scope>
   </properties>
   <dependencies>
     <dependency><groupId>net.minestom</groupId><artifactId>minestom</artifactId><version>2026.12.07a-26.3</version></dependency>
@@ -15,8 +18,8 @@
     <dependency><groupId>org.yaml</groupId><artifactId>snakeyaml</artifactId><version>2.5</version></dependency>
     <dependency><groupId>ch.qos.logback</groupId><artifactId>logback-classic</artifactId><version>1.6.8</version><scope>runtime</scope></dependency>
     <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><scope>test</scope></dependency>
-    <dependency><groupId>org.graalvm.polyglot</groupId><artifactId>polyglot</artifactId><version>25.0.5</version></dependency>
-    <dependency><groupId>org.graalvm.polyglot</groupId><artifactId>js-community</artifactId><version>25.0.5</version><type>pom</type><scope>runtime</scope></dependency>
+    <dependency><groupId>org.graalvm.polyglot</groupId><artifactId>polyglot</artifactId><version>25.0.5</version><scope>${astralrecord.polyglot.scope}</scope></dependency>
+    <dependency><groupId>org.graalvm.polyglot</groupId><artifactId>js-community</artifactId><version>25.0.5</version><type>pom</type><scope>${astralrecord.graaljs.scope}</scope></dependency>
   </dependencies>
   <build>
     <finalName>server</finalName>
@@ -84,4 +87,13 @@
       </plugin>
     </plugins>
   </build>
+  <profiles>
+    <profile>
+      <id>script-engine</id>
+      <properties>
+        <astralrecord.polyglot.scope>compile</astralrecord.polyglot.scope>
+        <astralrecord.graaljs.scope>runtime</astralrecord.graaljs.scope>
+      </properties>
+    </profile>
+  </profiles>
 </project>
