@@ -156,7 +156,7 @@ public final class Dev2Server {
         logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
 
         long masterStartedAt = System.nanoTime();
-        defenseDeployment = new dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment(
+        defenseDeployment = dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment.gameplay(
                 dev.astralrecord.dev2.feature.scripting.ScriptDeploymentSettings.loadOptional(System::getProperty));
         masters = defenseDeployment.createMasterData(api::readMaster);
         masters.refresh(stage -> System.out.printf(
@@ -342,7 +342,7 @@ public final class Dev2Server {
             GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
         }, api.messages(), dummies, ownerHits);
         skills = new SkillActions(api, masters, sessions, inventories,
-                packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc, defenseDeployment.programs(masters));
+                packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc, defenseDeployment.programs(masters), defenseDeployment::selfHeal);
         inventories.onLevelUp((player, level, rebirth, classLevel) -> {
             skills.refillAfterLevelUp(player);
             LevelUpCues.play(player, level, rebirth, classLevel, packFeatures);
