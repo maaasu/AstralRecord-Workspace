@@ -173,7 +173,8 @@ public final class DefensePilotHotUpdateTest {
             for (var pair : Map.of(AdventurerQuickShotPilot.KEY.id(), "cfd14ce7f240b064ecfdc53bce0eab83bb1ad64b64528e895c5cca0c4f4e0fe9",
                     AdventurerSmashPilot.KEY.id(), "0211eff313b0d8def771e331d54839c475b1521407247adee0db602d7771ecba",
                     AdventurerAstralEdgePilot.KEY.id(), "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11",
-                    AdventurerBlastArrowPilot.KEY.id(), "1e4f14f00577c5e805ac3b18ad82c89e2d1602553eab11850c793d4cb215b3f0").entrySet()) {
+                    AdventurerBlastArrowPilot.KEY.id(), "1e4f14f00577c5e805ac3b18ad82c89e2d1602553eab11850c793d4cb215b3f0",
+                    HunterArrowRainPilot.KEY.id(), "c594417ec86f3bea495941c489a62cd7e51c86615a43217a39fc5908857df05e").entrySet()) {
                 var effect = active.resolveCaptured(original, pair.getKey(), firstCapture.active()).requireProgram();
                 assertSame(original, effect.master());
                 assertEquals(first.generation(), effect.generation());
@@ -210,7 +211,7 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id())
+            if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id())
                     .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
@@ -242,7 +243,7 @@ public final class DefensePilotHotUpdateTest {
             writeAtomically(current, "current.json", oldManifest);
             rejected(rejected, "Script capability manifest does not match exactly");
             assertSame(before, deployed.castRules(original));
-            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id(), AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id()))
+            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id(), AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id()))
                 assertEquals(ActivePrograms.Route.SCRIPTED, deployed.activePrograms().resolve(original, id).route());
         }
         try (var old = DefensePilotDeployment.gameplay(Optional.of(
@@ -379,13 +380,16 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 29);
+                skills.addProperty("total", 30);
                 for (String row : List.of(
                         """
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}}
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"adventurer_blast_arrow","implementationId":"adventurer_blast_arrow"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"hunter_arrow_rain","implementationId":"hunter_arrow_rain"}}
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"adventurer_quick_shot","implementationId":"adventurer_quick_shot"}}

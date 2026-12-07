@@ -8,6 +8,7 @@ import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
+import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
 import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
@@ -202,6 +203,7 @@ public final class SkillEffects {
         private CrashArrowProgram.Values crashArrowPlan;
         private PiercingLineProgram.LaunchPlan piercingLinePlan;
         private BlastArrowProgram.InheritedPlan blastArrowPlan;
+        private ArrowRainProgram.RainPlan arrowRainPlan;
 
         private ActiveInvocation(Cast cast, boolean prismTagged, String implementationId) {
             this.cast = cast;
@@ -234,6 +236,15 @@ public final class SkillEffects {
             var plan = Objects.requireNonNull(program).resolve(cast.params());
             var result = CompiledBlastArrowEffect.execute(cast, plan.direct());
             if (result.accepted()) blastArrowPlan = plan.inherited();
+            return result;
+        }
+
+        public Execution executeArrowRain(ArrowRainProgram program) {
+            if (!ArrowRainProgram.ID.equals(implementationId) || arrowRainPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            var result = CompiledArrowRainEffect.execute(cast, plan);
+            if (result.accepted()) arrowRainPlan = plan.rain();
             return result;
         }
 
@@ -361,27 +372,31 @@ public final class SkillEffects {
             return Execution.FAILED;
         if (result.accepted() && BlastArrowProgram.ID.equals(program.implementationId()) && invocation.blastArrowPlan == null)
             return Execution.FAILED;
+        if (result.accepted() && ArrowRainProgram.ID.equals(program.implementationId()) && invocation.arrowRainPlan == null)
+            return Execution.FAILED;
         return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan,
-                invocation.piercingLinePlan, invocation.blastArrowPlan);
+                invocation.piercingLinePlan, invocation.blastArrowPlan, invocation.arrowRainPlan);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result) {
-        return recordAccepted(implementationId, cast, result, null, null, null);
+        return recordAccepted(implementationId, cast, result, null, null, null, null);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result,
                                             CrashArrowProgram.Values crashArrowPlan) {
-        return recordAccepted(implementationId, cast, result, crashArrowPlan, null, null);
+        return recordAccepted(implementationId, cast, result, crashArrowPlan, null, null, null);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result,
                                             CrashArrowProgram.Values crashArrowPlan,
                                             PiercingLineProgram.LaunchPlan piercingLinePlan,
-                                            BlastArrowProgram.InheritedPlan blastArrowPlan) {
+                                            BlastArrowProgram.InheritedPlan blastArrowPlan,
+                                            ArrowRainProgram.RainPlan arrowRainPlan) {
         if (result.accepted()) {
             if (crashArrowPlan != null) RangedNormalBow.grant(implementationId, cast, crashArrowPlan);
             else if (piercingLinePlan != null) RangedNormalBow.grantPiercingLine(implementationId, cast, piercingLinePlan.inherited());
             else if (blastArrowPlan != null) RangedNormalBow.grantBlastArrow(implementationId, cast, blastArrowPlan);
+            else if (arrowRainPlan != null) RangedNormalBow.grantArrowRain(implementationId, cast, arrowRainPlan);
             else RangedMigrationEffects.recordAccepted(implementationId, cast);
             MagicArcaneFlow.record(cast.player(), implementationId, cast.passive("mage_arcane_flow"));
         }
