@@ -17,7 +17,9 @@ final class CompiledManaSiphonEffect {
                 (target, impact) -> {
                     if (cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, plan.ratio())) {
                         cast.sound(impact, "block.enchantment_table.use", impactSound.volume(), impactSound.pitch());
-                        cast.recoverMana().accept(plan.mana());
+                        // 回収する瞬間の発動者を判定する。着弾のダメージと音は回復阻害で取り消さない。
+                        if (!SkillConditions.healingBlocked(cast.player()))
+                            cast.recoverMana().accept(plan.mana());
                     }
                 }, null);
         return SkillEffects.Execution.ACCEPTED;
