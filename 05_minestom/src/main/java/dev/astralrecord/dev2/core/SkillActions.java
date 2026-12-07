@@ -10,6 +10,8 @@ import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.item.PotionRecovery;
+import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
+import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram.Owner;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
@@ -73,11 +75,13 @@ final class SkillActions {
     private static final String GUARD = "paladin_guard_convert";
     private static final String JUST_DODGE = "administrator_just_dodge";
     private static final String BLINK = "mage_blink";
+    private static final String DEFENSE_CONVERSION = "paladin_defense_conversion";
     private final AstralApi api;
     private final MasterData masters;
     private final PlayerSessions sessions;
     private final SkillEffects effects;
     private final AttackActions attacks;
+    private final DefensePrograms defensePrograms;
     private final Predicate<LivingEntity> enemy;
     private final Resources resources = new Resources();
     private final Map<Player, Runtime> players = new ConcurrentHashMap<>();
@@ -149,12 +153,15 @@ final class SkillActions {
     }
 
     SkillActions(AstralApi api, MasterData masters, PlayerSessions sessions, InventoryActions inventory,
-                 boolean javaRingArt, boolean javaRingLabel, AttackActions attacks, Predicate<Entity> npc) {
+                 boolean javaRingArt, boolean javaRingLabel, AttackActions attacks, Predicate<Entity> npc,
+                 DefensePrograms defensePrograms) {
         this.api = api;
         this.masters = masters;
         this.sessions = sessions;
         this.javaRingArt = javaRingArt;
         this.attacks = attacks;
+        this.defensePrograms = java.util.Objects.requireNonNull(defensePrograms);
+        defenseGeneration().required(DEFENSE_CONVERSION);
         enemy = target -> target instanceof CombatMob && AttackActions.combatTarget(target, npc);
         effects = new SkillEffects(this::supportStats, enemy, resources);
         disks = new SkillDisks(api, masters, sessions, inventory, this);
@@ -195,13 +202,27 @@ final class SkillActions {
     CombatDefense defense(Player player, CombatDefense base) {
         var state = current(player);
         if (state == null) return base;
-        var build = build(player, state);
-        double attack = Math.max(0d, build.stats().values().getOrDefault("ATTACK", 0d));
-        double addition = passive(state, build, "paladin_defense_conversion") == null ? 0d : attack * 0.2d;
+        var rules = defenseGeneration();
+        // 公開済みのスクリプトと同じマスターで、対象キャラクターの発動条件を解決する。
+        long ownerGeneration = state.connection.characterGeneration;
+        var character = state.connection.character;
+        if (!current(player, state, character)) return base;
+        var build = state.build(character, player.getHeldSlot(), rules.masters());
+        var bound = passive(state, build, DEFENSE_CONVERSION);
+        var owner = new Owner(state.connection.connectionIdentity(), state.account, ownerGeneration);
+        boolean eligible = bound != null && state.connection.characterGeneration == ownerGeneration
+                && state.connection.character == character && current(player, state, character);
+        String implementation = eligible ? bound.definition().implementationId() : DEFENSE_CONVERSION;
+        double addition = rules.required(implementation).additionForSnapshot(build.masters(), owner, eligible ? owner : null,
+                build.stats().values().getOrDefault("ATTACK", 0d));
         var values = SkillEffects.modifiers(player, Map.of("EVASION", base.evasion(), "DEFENSE", base.general() + addition,
                 "MELEE_DEFENSE", base.melee(), "RANGED_DEFENSE", base.ranged(), "MAGIC_DEFENSE", base.magic()));
         return new CombatDefense(values.get("EVASION"), values.get("DEFENSE"), values.get("MELEE_DEFENSE"),
                 values.get("RANGED_DEFENSE"), values.get("MAGIC_DEFENSE"));
+    }
+
+    private DefensePrograms.Snapshot defenseGeneration() {
+        return java.util.Objects.requireNonNull(defensePrograms.current(), "Incoming defense script generation is not ready");
     }
 
     void register() {
