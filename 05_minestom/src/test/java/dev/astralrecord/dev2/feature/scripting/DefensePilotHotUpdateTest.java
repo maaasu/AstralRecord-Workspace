@@ -155,7 +155,8 @@ public final class DefensePilotHotUpdateTest {
 
             for (var pair : Map.of(
                     HunterBuildUpPilot.KEY.id(), "9467fc4de22e7f6d6de892a6beadd02723333becaced9e1af494d336716dff04",
-                    WizardArcaneOverloadPilot.KEY.id(), "60d5a2895d1a718fd5843ac479d2fdd2952feebee7c1a8dee02a2c071bd59366").entrySet()) {
+                    WizardArcaneOverloadPilot.KEY.id(), "60d5a2895d1a718fd5843ac479d2fdd2952feebee7c1a8dee02a2c071bd59366",
+                    WizardManaVeilPilot.KEY.id(), "f557aed688c0fe5dd6fd5be86bd3a1fa71d4f9fb4bfff1d40b963c60674587dc").entrySet()) {
                 var effect = active.resolveCaptured(original, pair.getKey(), firstCapture.active()).requireProgram();
                 assertSame(original, effect.master());
                 assertEquals(first.generation(), effect.generation());
@@ -181,7 +182,7 @@ public final class DefensePilotHotUpdateTest {
         }
     }
 
-    @Test(timeout = 35_000) public void legacyThirteenEntryExternalCurrentAndLastGoodAreNotAcceptedForGameplay()
+    @Test(timeout = 35_000) public void legacyFifteenEntryExternalCurrentAndLastGoodAreNotAcceptedForGameplay()
             throws Exception {
         Path trusted = temporary.newFolder().toPath();
         String seed = "/dev/astralrecord/dev2/feature/scripting/seed/";
@@ -192,12 +193,11 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id())
-                    .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
+            if (!WizardManaVeilPilot.KEY.id().equals(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
         var oldDigest = ScriptBundle.sha256(oldManifest.getBytes(StandardCharsets.UTF_8));
-        assertEquals("cf335643f956f26db3680dddfb18ab50b44174b1b0d238b59e5c9535c9e01fe9", oldDigest);
+        assertEquals("a6cfcfe5d1356d521b7cfeede382d7d69e35745480f8c0776d4833371ec5f6d1", oldDigest);
         var newDigest = ScriptBundle.sha256(newManifest.getBytes(StandardCharsets.UTF_8));
         var current = Files.createDirectory(trusted.resolve("current"));
         var lastGood = Files.createDirectory(trusted.resolve("last-known-good"));
@@ -224,7 +224,7 @@ public final class DefensePilotHotUpdateTest {
             writeAtomically(current, "current.json", oldManifest);
             rejected(rejected, "Script capability manifest does not match exactly");
             assertSame(before, deployed.castRules(original));
-            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id()))
+            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id()))
                 assertEquals(ActivePrograms.Route.SCRIPTED, deployed.activePrograms().resolve(original, id).route());
         }
         try (var old = DefensePilotDeployment.gameplay(Optional.of(
@@ -250,7 +250,7 @@ public final class DefensePilotHotUpdateTest {
                 HunterSpellStepPilot.KEY.id().equals(row.getAsJsonObject().get("id").getAsString()));
         String legacy = noSpell + "\n";
         String legacyDigest = ScriptBundle.sha256(legacy.getBytes(StandardCharsets.UTF_8));
-        assertEquals("d870f7ace3dbdff147a4541d253f371f53470bce8315f23a44a644ef800f2507", legacyDigest);
+        assertEquals("f7f3eec5c5909782b4e368498a0b4c6e0f6228d80a7031f3cf824ab3a5800230", legacyDigest);
         for (var slot : List.of(current, lkg)) {
             var bundles = Files.createDirectory(slot.resolve("bundles"));
             for (var entry : seed.entries()) Files.writeString(bundles.resolve(entry.sha256() + ".js"), entry.source());
@@ -360,8 +360,11 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 15);
+                skills.addProperty("total", 16);
                 for (String row : List.of(
+                        """
+                        {"master":{"schemaVersion":1,"id":"wizard_mana_veil","implementationId":"wizard_mana_veil"}}
+                        """,
                         """
                         {"master":{"schemaVersion":1,"id":"hunter_build_up","implementationId":"hunter_build_up"}}
                         """,

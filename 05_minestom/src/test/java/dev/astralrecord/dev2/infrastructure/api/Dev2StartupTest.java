@@ -314,7 +314,7 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "a6cfcfe5d1356d521b7cfeede382d7d69e35745480f8c0776d4833371ec5f6d1";
+        String seed = "3ccdab915413d3c1814a0f5f434f0125bb1699c40ec54fa06a249bd47cc00a17";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
@@ -335,6 +335,7 @@ public final class Dev2StartupTest {
                 "65427a0690cb6fa71488b7e57d399ba5bae402026950fce7afc49dc7db28ddf9",
                 "9467fc4de22e7f6d6de892a6beadd02723333becaced9e1af494d336716dff04",
                 "60d5a2895d1a718fd5843ac479d2fdd2952feebee7c1a8dee02a2c071bd59366",
+                "f557aed688c0fe5dd6fd5be86bd3a1fa71d4f9fb4bfff1d40b963c60674587dc",
                 "8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc")) {
             try (var asset = Dev2StartupTest.class.getResourceAsStream(resources + "bundles/" + hash + ".js")) {
                 byte[] bytes = java.util.Objects.requireNonNull(asset).readAllBytes();
@@ -530,8 +531,9 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":15,"items":[
+                        {"generation":"fixture","total":16,"items":[
                          {"master":{"schemaVersion":1,"id":"hunter_build_up","implementationId":"hunter_build_up","requiredLevel":1}},
+                         {"master":{"schemaVersion":1,"id":"wizard_mana_veil","implementationId":"wizard_mana_veil","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"wizard_arcane_overload","implementationId":"wizard_arcane_overload","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"mage_frost_ball","implementationId":"mage_frost_ball","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"paladin_holy_smash","implementationId":"paladin_holy_smash","requiredLevel":1}},

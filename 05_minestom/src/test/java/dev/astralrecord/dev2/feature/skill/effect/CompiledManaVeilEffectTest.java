@@ -9,6 +9,9 @@ import dev.astralrecord.dev2.feature.scripting.WizardManaVeilPilot;
 import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
 import dev.astralrecord.dev2.shared.scripts.GraalScriptRuntime;
 import java.net.InetSocketAddress;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import net.minestom.server.particle.Particle;
 import java.nio.file.Path;
 import java.nio.file.Files;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -51,7 +54,9 @@ public class CompiledManaVeilEffectTest {
 
     @Test(timeout = 35_000) public void exactGuestMatchesLegacyBuffReplacementAndEveryVisualPacket() throws Exception {
         var path = System.getProperty("astralrecord.manaVeilGuest");
-        var plan = compile(bundle(path == null ? guest(DECLARATION) : Files.readString(Path.of(path))));
+        var plan = compile(path == null ? bundle(ScriptBundle.readBundled().entries().stream()
+                .filter(entry -> ID.equals(entry.id())).findFirst().orElseThrow().source())
+                : bundle(Files.readString(Path.of(path))));
         for (String mode : List.of("natural", "blocked", "replacement", "removed", "otherWorld", "ownerChanged")) {
             var old = run(null, mode);
             var current = run(plan, mode);
@@ -137,7 +142,38 @@ public class CompiledManaVeilEffectTest {
                 new Vec(0, 0, 1), new Vec(1, 0, 0), params, BASE, ignored -> {}, ignored -> {}, active::get,
                 ignored -> Map.of(), new SkillTargeting(ignored -> false), Set.of(), SkillEffects.Resources.NONE,
                 1, new MagicMigrationEffects(), "", () -> true);
-        return p == null ? WizardVeilEffects.cast(cast) : CompiledManaVeilEffect.execute(cast, p).accepted();
+        return p == null ? legacyManaVeil(cast) : CompiledManaVeilEffect.execute(cast, p).accepted();
+    }
+
+    private static boolean legacyManaVeil(SkillEffects.Cast cast) {
+        int duration = cast.positiveInt("durationTicks", 100);
+        double incoming = Math.min(1, cast.positive("incomingMultiplier", 0.8));
+        double outgoing = Math.min(1, cast.positive("outgoingMultiplier", 0.8));
+        double regeneration = cast.positive("manaRegenBonus", 40);
+        double reduction = BigDecimal.ONE.subtract(BigDecimal.valueOf(incoming)).movePointRight(2)
+                .setScale(8, RoundingMode.HALF_UP).doubleValue();
+        var modifiers = List.of(
+                new SkillBuffs.Modifier("DAMAGE_REDUCTION_RATE", SkillBuffs.Operation.FLAT, reduction),
+                new SkillBuffs.Modifier("FINAL_DAMAGE_MULTIPLIER", SkillBuffs.Operation.FINAL_SCALAR, outgoing - 1),
+                new SkillBuffs.Modifier("MP_REGEN", SkillBuffs.Operation.FLAT, regeneration));
+        if (!cast.buff(cast.player(), ID, duration, modifiers, false)) return false;
+        draw(cast, 0);
+        cast.sound(cast.feet(), "block.amethyst_block.resonate", 0.65f, 1.5f);
+        if (duration > 5) cast.later(4, () -> cast.repeat((duration - 1) / 5, 5, frame -> {
+            if (SkillBuffs.has(cast.player(), ID)) draw(cast, frame + 1);
+        }));
+        return true;
+    }
+
+    private static void draw(SkillEffects.Cast cast, int frame) {
+        Vec center = cast.player().getPosition().asVec().add(0, 0.32, 0);
+        for (int index = 0; index < 30; index++) {
+            double progress = index / 29.0;
+            double angle = Math.PI * 2 * progress + frame * 0.35;
+            double radius = 0.75 + Math.sin(progress * Math.PI) * 0.24;
+            SkillVisuals.point(cast.instance(), center.add(Math.cos(angle) * radius, progress * 1.5,
+                    Math.sin(angle) * radius), index % 3 == 0 ? Particle.END_ROD : Particle.ENCHANT);
+        }
     }
 
     private static Player join(InstanceContainer world, Pos position, long id, List<Object> wire, List<Player> players) throws Exception {
