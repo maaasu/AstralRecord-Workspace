@@ -21,6 +21,7 @@ import dev.astralrecord.dev2.feature.scripting.GuardConvertProgram;
 import dev.astralrecord.dev2.feature.scripting.ShieldRechargeProgram;
 import dev.astralrecord.dev2.feature.scripting.AirShiftProgram;
 import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
+import dev.astralrecord.dev2.feature.scripting.MeleeDualCrestProgram;
 import dev.astralrecord.dev2.feature.scripting.BastionStrikeProgram;
 import dev.astralrecord.dev2.feature.skill.effect.CompiledBastionStrikeEffect;
 import dev.astralrecord.dev2.feature.scripting.MeditationProgram;
@@ -606,6 +607,7 @@ final class SkillActions {
         state.treeSkills = confirmedTree == null ? Set.of() : confirmedTree;
         state.treeSkillsConfirmed = confirmedTree != null;
         clearInvalidWraith(player, state);
+        clearInvalidDualCrest(player, state);
         if (SkillEffects.orreryInProgress(player)) reconcileOrrery(player, state, build(player, state));
     }
 
@@ -654,7 +656,8 @@ final class SkillActions {
         var captured = castRules == null ? null : castRules.apply(build.masters());
         var conditionEvents = conditionEvents(captured,
                 () -> prismConditionPlan(state, state.build(state.connection.character, slot, build.masters()), captured),
-                build.masters(), null, null);
+                build.masters(), null, null,
+                weapon.kind() == NormalAttack.Kind.MELEE ? dualCrestEvents(player, state, build, captured) : null);
         long generationAtLaunch = state.connection.characterGeneration;
         BooleanSupplier sameOwner = () -> active.getAsBoolean()
                 && (conditionEvents == null || state.connection.characterGeneration == generationAtLaunch);
@@ -1067,7 +1070,7 @@ final class SkillActions {
                 ? curseWeavingEvents(player, state, build, capturedRules) : null;
         var conditionEvents = conditionEvents(capturedRules,
                 () -> prismConditionPlan(state, state.build(state.connection.character, weaponSlot, build.masters()), capturedRules),
-                build.masters(), wraith, curse);
+                build.masters(), wraith, curse, dualCrestEvents(player, state, build, capturedRules));
         var resolved = withCooldown(player, definition, prepared.resolved());
         var stats = new HashMap<>(SkillEffects.modifiers(player, castStats(build, resolved)));
         var flow = passive(state, build, "mage_arcane_flow");
@@ -1214,9 +1217,9 @@ final class SkillActions {
 
     private SkillEffects.ConditionEvents conditionEvents(CastRules rules,
             java.util.function.Supplier<PrismConditionProgram.Plan> prism, MasterData.Snapshot capturedMaster,
-            SkillEffects.WraithStepEvents wraith, SkillEffects.CurseWeavingEvents curse) {
+            SkillEffects.WraithStepEvents wraith, SkillEffects.CurseWeavingEvents curse, SkillEffects.DualCrestEvents crest) {
         if (rules == null || rules.prismCondition() == null && rules.conditionStrikes() == null
-                && rules.spectralOrrery() == null && wraith == null && curse == null) return null;
+                && rules.spectralOrrery() == null && wraith == null && curse == null && crest == null) return null;
         var orrery = rules.spectralOrrery();
         return new SkillEffects.ConditionEvents(rules.conditionStrikes() == null ? null : rules.conditionStrikes().programs(),
                 prism, orrery == null ? null : orrery.program(), orrery,
@@ -1224,7 +1227,37 @@ final class SkillActions {
                     if (orrery == null || masters.snapshot() != capturedMaster) return false;
                     var current = castRules.apply(capturedMaster);
                     return current != null && current.spectralOrrery() == orrery;
-                }, wraith, curse);
+                }, wraith, curse, crest);
+    }
+
+    private SkillEffects.DualCrestEvents dualCrestEvents(Player player, Runtime state, Build build, CastRules rules) {
+        var published = rules == null ? null : rules.dualCrest();
+        if (published == null || !published.matches(build.masters(), rules.active().generation())) return null;
+        long ownerGeneration = state.connection.characterGeneration;
+        return new SkillEffects.DualCrestEvents(state, published, () -> {
+            var bound = confirmedPassive(state, build, MeleeDualCrestProgram.ID, false);
+            return bound == null || !MeleeDualCrestProgram.ID.equals(bound.definition().implementationId())
+                    ? null : published.program().resolve(bound.resolved());
+        }, () -> {
+            var master = masters.snapshot();
+            if (master != build.masters()) return false;
+            var live = castRules.apply(master);
+            return live != null && live.dualCrest() == published;
+        }, () -> current(player) == state && state.connection.characterGeneration == ownerGeneration
+                && dualCrestBound(player, state, false),
+                () -> SkillEffects.modifiers(player, build(player, state).stats().values())
+                        .getOrDefault("ENERGY_COST_REDUCTION", 0d));
+    }
+
+    private boolean dualCrestBound(Player player, Runtime state, boolean unknownTree) {
+        var bound = confirmedPassive(state, build(player, state), MeleeDualCrestProgram.ID, unknownTree);
+        return bound != null && MeleeDualCrestProgram.ID.equals(bound.definition().implementationId());
+    }
+
+    private void clearInvalidDualCrest(Player player, Runtime state) {
+        if (state.loadout != null && effects.hasDualCrestMarks(player)
+                && !dualCrestBound(player, state, !state.treeSkillsConfirmed))
+            effects.clearDualCrestMarks(player);
     }
 
     private SkillEffects.CurseWeavingEvents curseWeavingEvents(Player player, Runtime state, Build build, CastRules rules) {
@@ -1454,6 +1487,7 @@ final class SkillActions {
         SkillConditions.clear(player);
         SkillBuffs.clear(player);
         effects.clear(player);
+        effects.forgetDualCrest(player);
         disks.forget(player);
         var state = players.remove(player);
         if (state != null) synchronized (state.casting) {
@@ -1588,6 +1622,7 @@ final class SkillActions {
             state.loadout = saved;
             if (current(player) != state) return;
             clearInvalidWraith(player, state);
+            clearInvalidDualCrest(player, state);
             if (saved != null && SkillEffects.orreryInProgress(player)) reconcileOrrery(player, state, build(player, state));
             if (saved != null && previous != null) recordChanges(player, previous, saved);
             if (retryMessage) deny(player, state, "skill_save_failed");

@@ -65,9 +65,22 @@ class ChallengeLoad {
       skill.addProperty("schemaVersion",1);skill.addProperty("id",id);skill.addProperty("implementationId",id);
       if(Set.of("paladin_defense_conversion","swordsman_shield_activate","mage_arcane_flow","paladin_guard_convert","hunter_spell_step",
           "adventurer_meditation","paladin_divine_chaser","phantom_archer_spectral_attunement",
-          "wizard_prism_condition","wizard_burn_meteor_strike","wizard_lightning_strike","archer_air_shift","swordsman_bastion_strike","phantom_archer_wraith_step","phantom_archer_curse_weaving","wizard_spectral_orrery","administrator_shield_recharge").contains(id)){
+          "wizard_prism_condition","wizard_burn_meteor_strike","wizard_lightning_strike","archer_air_shift","swordsman_bastion_strike","phantom_archer_wraith_step","phantom_archer_curse_weaving","wizard_spectral_orrery","administrator_shield_recharge","melee_dual_crest").contains(id)){
         var passive=new JsonObject();
         passive.addProperty("bindRequired",!id.equals("swordsman_shield_activate")&&!id.equals("archer_air_shift"));skill.add("passive",passive);
+      }
+      if(id.equals("melee_dual_crest")){
+        skill.addProperty("resourceType","ENERGY");skill.addProperty("resourceCost",2);
+        skill.addProperty("cooldownTicks",80);skill.addProperty("maxLevel",5);
+        var params = new JsonObject();params.addProperty("hitThreshold",3);params.addProperty("hitIntervalTicks",10);
+        params.addProperty("crestDurationTicks",120);params.addProperty("targetRange",7);params.addProperty("damageRatio",0.35);
+        skill.add("params",params);
+        var levels = new JsonArray();
+        for(int level=2;level<=5;level++){
+          var rowLevel=new JsonObject();rowLevel.addProperty("level",level);
+          var deltas=new JsonObject();deltas.addProperty("damageRatio",0.05);rowLevel.add("paramDeltas",deltas);levels.add(rowLevel);
+        }
+        skill.add("levels",levels);
       }
       if(id.equals("administrator_shield_recharge")){
         var params=new JsonObject();params.addProperty("maxShield",30);

@@ -297,6 +297,11 @@
     },
     {
       "kind": "skill",
+      "id": "melee_dual_crest",
+      "source": "src/skills/melee-dual-crest.ts"
+    },
+    {
+      "kind": "skill",
       "id": "phantom_archer_curse_weaving",
       "source": "src/skills/phantom-archer-curse-weaving.ts"
     },
