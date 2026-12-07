@@ -235,7 +235,10 @@ public final class DefensePilotDeployment implements AutoCloseable {
                     entry -> new ScriptRegistry.Key(ScriptRegistry.Kind.valueOf(entry.kind().name()), entry.id()),
                     ScriptBundle.Entry::sha256)).equals(lease.prepared().entries()))
                 throw new IOException("Validated script package source was not retained");
-            return snapshot(master, lease.prepared()).withSource(source);
+            var ready = snapshot(master, lease.prepared()).withSource(source);
+            boolean currentReceipt = bootstrap.bootedFrom() == ScriptEngineBootstrap.Slot.CURRENT
+                    && deployment.filter(ScriptEngineBootstrap.TestDeployment::currentFromReceipt).isPresent();
+            return currentReceipt ? ready.recheckReceipt() : ready;
         } finally {
             bootstrap.termination().toCompletableFuture().get(15, TimeUnit.SECONDS);
         }

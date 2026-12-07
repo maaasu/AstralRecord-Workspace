@@ -27,7 +27,11 @@ public final class ScriptEngineBootstrap<M, E> implements AutoCloseable {
      * by the artifact itself is not authorization. Both slots are prebuilt, read-only deployment inputs.
      */
     public record TestDeployment(Path trustedRoot, String currentFingerprint,
-                                 Optional<String> lastKnownGoodFingerprint) {
+                                 Optional<String> lastKnownGoodFingerprint, boolean currentFromReceipt) {
+        public TestDeployment(Path trustedRoot, String currentFingerprint, Optional<String> lastKnownGoodFingerprint) {
+            this(trustedRoot, currentFingerprint, lastKnownGoodFingerprint, false);
+        }
+
         public TestDeployment {
             Objects.requireNonNull(trustedRoot);
             requireFingerprint(currentFingerprint);
