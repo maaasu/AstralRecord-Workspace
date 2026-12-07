@@ -277,6 +277,11 @@
     },
     {
       "kind": "skill",
+      "id": "administrator_shield_recharge",
+      "source": "src/skills/administrator-shield-recharge.ts"
+    },
+    {
+      "kind": "skill",
       "id": "adventurer_meditation",
       "source": "src/skills/adventurer-meditation.ts"
     },

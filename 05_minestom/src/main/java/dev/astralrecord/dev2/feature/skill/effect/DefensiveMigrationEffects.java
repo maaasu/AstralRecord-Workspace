@@ -1,6 +1,5 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
-import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack;
 import dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
@@ -25,7 +24,6 @@ import net.minestom.server.timer.TaskSchedule;
 /** パラディンの攻撃、支援と一時的なダメージ保護。 */
 public final class DefensiveMigrationEffects {
     public record DamageShare(Player protector, double targetDamage, double protectorDamage) {}
-    public record ShieldRecharge(double bonusShield, long delayTicks, double percentPerSecond) {}
 
     private static final Set<String> ACTIVE = Set.of(
             "paladin_blessed_lance", "paladin_shield_bash", "paladin_fortress",
@@ -90,16 +88,6 @@ public final class DefensiveMigrationEffects {
 
     public static void onHammerAttack(Player player) {
         PaladinFields.onHammerAttack(player);
-    }
-
-    public static ShieldRecharge shieldRecharge(Resolved passive) {
-        if (passive == null) return null;
-        var params = passive.params();
-        double shield = number(params, "maxShield", 0);
-        double delay = number(params, "rechargeDelaySeconds", 0);
-        double recovery = number(params, "rechargePercentPerSecond", 0);
-        return shield > 0 && delay > 0 && recovery > 0
-                ? new ShieldRecharge(shield, Math.max(1, (long) Math.ceil(delay * 20)), recovery) : null;
     }
 
     private static boolean blessedLance(Cast cast) {
