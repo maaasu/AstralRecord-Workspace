@@ -3,16 +3,13 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
 import java.util.Map;
-import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
-import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Player;
 import net.minestom.server.particle.Particle;
 
 /** 弓職の発動効果と、通常攻撃や移動入力から始まる効果を結ぶ。 */
 public final class RangedMigrationEffects {
     static final String MASTERY = "sharpshooter_inheritance_mastery";
-    private static final String AIR_SHIFT = "archer_air_shift";
 
     private static final Map<String, Predicate<Cast>> HANDLERS = Map.ofEntries(
             Map.entry("sharpshooter_fire_arrow", cast -> SharpshooterMigrationEffects.elemental(cast, true)),
@@ -66,32 +63,6 @@ public final class RangedMigrationEffects {
 
     static RangedNormalBow prepareNormalBow(Cast cast, Predicate<String> spendInherited) {
         return RangedNormalBow.prepare(cast, spendInherited);
-    }
-
-    static boolean tryAirShift(Cast cast, Vec worldMoveInput, BooleanSupplier spendEnergy, Runnable justDodge) {
-        var config = cast.passive(AIR_SHIFT);
-        Player player = cast.player();
-        if (config == null || !cast.present() || player.isOnGround() || player.isFlying()
-                || player.isFlyingWithElytra() || player.getVehicle() != null
-                || Boolean.TRUE.equals(player.getTag(SkillEffects.MOVEMENT_BLOCKED))) {
-            return false;
-        }
-        var state = RangedState.of(cast);
-        if (state.airShiftUsed) return true;
-        if (!spendEnergy.getAsBoolean()) {
-            cast.sound(cast.feet(), "block.note_block.bass", 0.5f, 0.7f);
-            return true;
-        }
-        Vec horizontal = worldMoveInput.withY(0);
-        if (horizontal.lengthSquared() <= 1e-8) horizontal = player.getPosition().withPitch(0).direction().neg();
-        Vec shift = horizontal.normalize().mul(number(config.params(), "horizontalStrength", 1.45))
-                .withY(number(config.params(), "verticalStrength", 0.25));
-        player.setVelocity(shift.mul(20));
-        state.airShiftUsed = true;
-        justDodge.run();
-        cast.sound(cast.feet(), "entity.wind_charge.wind_burst", 0.85f, 1.15f);
-        SkillVisuals.line(cast.instance(), cast.feet(), cast.feet().add(shift), 0.28, Particle.CLOUD);
-        return true;
     }
 
     static double number(JsonObject params, String key, double fallback) {

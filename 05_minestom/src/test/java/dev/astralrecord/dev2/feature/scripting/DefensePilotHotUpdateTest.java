@@ -130,6 +130,8 @@ public final class DefensePilotHotUpdateTest {
             assertTrue(firstCapture.spectralAttunement().matches(original, first.generation()));
             assertTrue(firstCapture.prismCondition().matches(original, first.generation()));
             assertTrue(firstCapture.conditionStrikes().matches(original, first.generation()));
+            assertTrue(firstCapture.airShift().matches(original, first.generation()));
+            assertTrue(firstCapture.bastionStrike().matches(original, first.generation()));
             assertThrows(IllegalArgumentException.class, () -> new DefensePilotDeployment.CastRules(firstCapture.active(),
                     firstCapture.arcaneFlow(), firstCapture.guardConvert(), firstCapture.spellStep(),
                     new MeditationProgram.Published(original, "unrelated", firstCapture.meditation().program()),
@@ -247,7 +249,7 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.REVENGE_KEY.id(), RipostePilot.NORMAL_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id(), SwordmasterCrescentDuetPilot.KEY.id(), SwordmasterMirageRetreatPilot.KEY.id(), SwordmasterBladeTempestPilot.KEY.id(), SwordmasterStarCleavePilot.KEY.id(), SwordmasterVortexEdgePilot.KEY.id(), MageFrostBlizzardPilot.KEY.id(), PaladinShieldImpactPilot.KEY.id(), SharpshooterRicochetArrowPilot.KEY.id(), AdventurerMeditationPilot.KEY.id(), PaladinDivineChaserPilot.KEY.id(), PhantomArcherSpectralAttunementPilot.KEY.id(), WizardPrismConditionPilot.KEY.id(), ConditionStrikePilot.BURN_METEOR.id(), ConditionStrikePilot.LIGHTNING.id())
+            if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.REVENGE_KEY.id(), RipostePilot.NORMAL_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id(), SwordmasterCrescentDuetPilot.KEY.id(), SwordmasterMirageRetreatPilot.KEY.id(), SwordmasterBladeTempestPilot.KEY.id(), SwordmasterStarCleavePilot.KEY.id(), SwordmasterVortexEdgePilot.KEY.id(), MageFrostBlizzardPilot.KEY.id(), PaladinShieldImpactPilot.KEY.id(), SharpshooterRicochetArrowPilot.KEY.id(), AdventurerMeditationPilot.KEY.id(), PaladinDivineChaserPilot.KEY.id(), PhantomArcherSpectralAttunementPilot.KEY.id(), WizardPrismConditionPilot.KEY.id(), ConditionStrikePilot.BURN_METEOR.id(), ConditionStrikePilot.LIGHTNING.id(), ArcherAirShiftPilot.KEY.id(), BastionStrikePilot.KEY.id())
                     .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
@@ -675,7 +677,7 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 60);
+                skills.addProperty("total", 62);
                 for (String row : List.of(
                         """
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}}
@@ -829,6 +831,12 @@ public final class DefensePilotHotUpdateTest {
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"wizard_prism_condition","implementationId":"wizard_prism_condition","passive":{"bindRequired":true}}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"archer_air_shift","implementationId":"archer_air_shift","passive":{"bindRequired":false}}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"swordsman_bastion_strike","implementationId":"swordsman_bastion_strike","passive":{"bindRequired":true}}}
                         """, """
                         {"master":{"schemaVersion":1,"id":"mage_fireball","implementationId":"mage_fireball"}}
                         """, """

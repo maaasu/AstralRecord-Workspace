@@ -1,7 +1,6 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
-import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack;
 import dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
@@ -101,45 +100,6 @@ public final class DefensiveMigrationEffects {
         double recovery = number(params, "rechargePercentPerSecond", 0);
         return shield > 0 && delay > 0 && recovery > 0
                 ? new ShieldRecharge(shield, Math.max(1, (long) Math.ceil(delay * 20)), recovery) : null;
-    }
-
-    /**
-     * シールドを破壊する直接被弾の直前に呼び出す。成功時だけ呼出側で元のダメージを止め、
-     * 解決済みのバスティオンストライクへクールダウンを設定する。
-     */
-    public static boolean tryBastionStrike(Player player, Resolved passive, int learnedLevel, double currentMana,
-            Map<String, Double> stats, SkillEffects.Resources resources, Predicate<LivingEntity> hostile) {
-        Instance world = player.getInstance();
-        double maxMana = SkillDamage.value(stats, "MAX_MANA", 0);
-        if (passive == null || world == null || !player.isOnline() || player.isDead() || maxMana <= 0
-                || !Double.isFinite(currentMana)) return false;
-        var params = passive.params();
-        double threshold = learnedLevel < 5 ? 1 : Math.clamp(number(params, "levelFiveRequiredManaRatio", 0.80), 0, 1);
-        if (currentMana + 1.0e-6 < maxMana * threshold) return false;
-        double range = number(params, "range", 6);
-        double ratio = number(params, "damageRatio", 1.875);
-        Vec eye = player.getPosition().asVec().add(0, player.getEyeHeight(), 0);
-        Vec direction = player.getPosition().direction().normalize();
-        var targeting = new SkillTargeting(hostile);
-        var victim = targeting.firstHit(world, eye, direction, range, 0, false);
-        if (victim == null) return false;
-        var target = victim.entity();
-        var consume = params.get("consumeAllCurrentMana");
-        double spent = currentMana > 0 && consume instanceof com.google.gson.JsonPrimitive flag && flag.isBoolean()
-                && flag.getAsBoolean() ? currentMana : 0;
-        if (spent > 0 && !resources.consume(player, Map.of(Resource.MANA, spent))) return false;
-        var hit = SkillDamage.hit(targeting, player, target, stats, Attack.MELEE,
-                Map.of(Element.NONE, ratio), resources.targetStats(target));
-        if (!hit.damaged()) {
-            if (spent > 0) resources.recover(player, Resource.MANA, spent);
-            return false;
-        }
-        resources.recoverShield(player, Math.max(0, SkillDamage.value(stats, "MAX_SHIELD", 0)
-                - resources.currentShield(player)));
-        resources.hit(player, target, hit.applied(), hit.finalDamage(), hit.critical(), hit.killed());
-        SkillVisuals.line(world, eye, SkillTargeting.center(target), 0.20, Particle.SOUL_FIRE_FLAME);
-        SkillVisuals.sound(world, eye, "item.shield.block", 0.9f, 0.85f);
-        return true;
     }
 
     private static boolean blessedLance(Cast cast) {

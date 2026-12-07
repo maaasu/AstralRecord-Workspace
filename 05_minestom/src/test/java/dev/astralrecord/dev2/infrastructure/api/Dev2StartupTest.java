@@ -316,7 +316,7 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "25bf84f33f1de2496531a5e934c0a6bd0ef9e3400a240414c32175b05acc8e46";
+        String seed = "8f45e4424791bd3dfc6d35e8e645a59e3dc26cbba30d6ffb60c567d63d093e6e";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
@@ -381,7 +381,9 @@ public final class Dev2StartupTest {
                 "17569e3f78c8b6af608db7c1201013a66690f8750e2afe04f9d38c552d3d8614",
                 "6c874f47d5587fc7dd1967de5d8d6ff41bb11ac169791e38b9c5e427ff15f136",
                 "95e986d47fc51c0f4a2928100fb5d0f5ea2a5b07a2aaadf33e9c0b22b075f152",
-                "ab47bdabd94d02e3d559f362967d54ab07a4fb8a1227cf744b5615ccff23fe32")) {
+                "ab47bdabd94d02e3d559f362967d54ab07a4fb8a1227cf744b5615ccff23fe32",
+                "34a5cfbda6f08f2c1d381c446a2a37f725786c0af4d3f9512233d7b555fc7389",
+                "d4a5bf6fa28690cedb72214586c3e9bc3090ad67858d038536cd8ccdad2407cd")) {
             try (var asset = Dev2StartupTest.class.getResourceAsStream(resources + "bundles/" + hash + ".js")) {
                 byte[] bytes = java.util.Objects.requireNonNull(asset).readAllBytes();
                 assertEquals(hash, sha256(bytes));
@@ -566,7 +568,7 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":60,"items":[
+                        {"generation":"fixture","total":62,"items":[
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_blast_arrow","implementationId":"adventurer_blast_arrow"}},
                         {"master":{"schemaVersion":1,"id":"hunter_arrow_rain","implementationId":"hunter_arrow_rain"}},
@@ -618,6 +620,8 @@ public final class Dev2StartupTest {
                          {"master":{"schemaVersion":1,"id":"wizard_burn_meteor_strike","implementationId":"wizard_burn_meteor_strike","passive":{"bindRequired":true}}},
                          {"master":{"schemaVersion":1,"id":"wizard_lightning_strike","implementationId":"wizard_lightning_strike","passive":{"bindRequired":true}}},
                          {"master":{"schemaVersion":1,"id":"wizard_prism_condition","implementationId":"wizard_prism_condition","passive":{"bindRequired":true}}},
+                         {"master":{"schemaVersion":1,"id":"archer_air_shift","implementationId":"archer_air_shift","passive":{"bindRequired":false}}},
+                         {"master":{"schemaVersion":1,"id":"swordsman_bastion_strike","implementationId":"swordsman_bastion_strike","passive":{"bindRequired":true}}},
                          {"master":{"schemaVersion":1,"id":"mage_fireball","implementationId":"mage_fireball","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"wizard_mana_siphon","implementationId":"wizard_mana_siphon","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"wizard_prismatic_dart","implementationId":"wizard_prismatic_dart","requiredLevel":1}},
