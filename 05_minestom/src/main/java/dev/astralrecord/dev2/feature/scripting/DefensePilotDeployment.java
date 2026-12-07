@@ -142,7 +142,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
         var owner = new AtomicReference<MasterData>();
         var loader = new MasterData(source, key, master -> {
             var dynamic = dynamic(master);
-            var declared = dynamic == null ? Set.<String>of() : dynamic.healBindings().keySet().stream()
+            var declared = dynamic == null ? Set.<String>of() : dynamic.keys().stream()
                     .map(ScriptRegistry.Key::id).collect(Collectors.toUnmodifiableSet());
             try {
                 return new Active(new AtomicReference<>(prepare(master, previousRules(owner.get()))),
@@ -232,7 +232,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
             var received = keys(next);
             if (gameplay && !received.equals(required)) {
                 var fixed = new java.util.HashSet<>(required);
-                fixed.removeAll(dynamic(master).healBindings().keySet());
+                fixed.removeAll(dynamic(master).keys());
                 if (!received.containsAll(fixed)) {
                     rejection(ScriptDeploymentStatus.Reason.INCOMPATIBLE_PAIR, attempt);
                     throw new IOException("Script capability manifest does not match exactly");
@@ -412,7 +412,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
                         HunterBuildUpPilot.KEY, WizardArcaneOverloadPilot.KEY, WizardManaVeilPilot.KEY, HunterCrashArrowPilot.KEY, AdventurerManaBurstPilot.KEY, SwordsmanFlameRushPilot.KEY, WizardRimeNovaPilot.KEY, HunterPiercingLinePilot.KEY, AdventurerLightningBoltPilot.KEY, HunterFadeShotPilot.KEY, WizardStormChainPilot.KEY, SwordsmanChallengingRoarPilot.KEY, AdventurerQuickShotPilot.KEY, AdventurerSmashPilot.KEY, AdventurerAstralEdgePilot.KEY, AdventurerBlastArrowPilot.KEY, HunterArrowRainPilot.KEY, PaladinHolySmitePilot.KEY, HealArrowPilot.NORMAL_KEY, HealArrowPilot.ALPHA_KEY, SwordmasterSereneMendPilot.KEY, SwordmasterThunderLinePilot.KEY, SwordmasterCrimsonDrivePilot.KEY, SwordmasterFrostBloomPilot.KEY, SwordmasterFlameLotusPilot.KEY, SwordmasterTrinityEdgePilot.KEY, SwordmasterOverdrivePilot.KEY, RipostePilot.NORMAL_KEY, RipostePilot.REVENGE_KEY, SwordsmanExeptStampPilot.KEY, SwordsmanShieldDrainPilot.KEY, SwordmasterGaleReaperPilot.KEY, SwordmasterHeartseekerPilot.KEY, SwordmasterMirageRetreatPilot.KEY, SwordmasterCrescentDuetPilot.KEY, SwordmasterStarCleavePilot.KEY, SwordmasterBladeTempestPilot.KEY) : Set.of(KEY);
         var required = new java.util.HashSet<>(fixed);
         var dynamic = dynamic(master);
-        if (dynamic != null) for (var candidate : dynamic.healBindings().keySet()) {
+        if (dynamic != null) for (var candidate : dynamic.keys()) {
             if (!required.add(candidate)) throw new IOException("Duplicate active script capability: " + candidate.id());
         }
         return new ScriptRegistry.Master<>(master.revision() + ":" + master.generation(), master, Set.copyOf(required));
@@ -633,6 +633,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
                     : List.of(defense);
             var shared = gameplay ? DynamicSkillBindings.capabilities(dynamic, engine, limits)
                     : List.<ScriptCapabilityCompiler.Capability<DynamicSkillBindings.HealPlan>>of();
+            var circles = gameplay ? DynamicSkillBindings.circleCapabilities(dynamic, engine, limits)
+                    : List.<ScriptCapabilityCompiler.Capability<AllyRecoveryCircleProgram.Approved>>of();
             var incoming = bundle.entries().stream().collect(Collectors.toUnmodifiableMap(
                     e -> new ScriptRegistry.Key(ScriptRegistry.Kind.valueOf(e.kind().name()), e.id()),
                     ScriptBundle.Entry::sha256));
@@ -645,6 +647,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
             }
             // RESTの宣言に依存する能力は、固定成果物の再利用対象にはしない。
             capabilities.addAll(shared);
+            capabilities.addAll(circles);
             // Bootstrap checks the pinned manifest before entering here; the watcher checks trusted approval.
             var version = new ScriptCapabilityCompiler(capabilities).prepare(bundle, bundle.fingerprint(), cache);
             List<LoadedActive> active = gameplay ? List.of(bind(version, healing, plan -> invocation -> invocation.executeSelfHeal(plan)),
@@ -697,6 +700,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 String id = capability.key().id();
                 everyActive.add(bind(version, capability, plan -> invocation -> invocation.executeSharedHeal(id, plan)));
             }
+            for (var capability : circles)
+                everyActive.add(bind(version, capability, plan -> invocation -> invocation.executeAllyRecoveryCircle(plan)));
             var loaded = new Loaded(version.required(defense), List.copyOf(everyActive),
                     gameplay ? version.required(shield) : null,
                     gameplay ? version.required(arcane) : null,

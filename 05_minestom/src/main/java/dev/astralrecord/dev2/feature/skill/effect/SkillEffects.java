@@ -29,6 +29,7 @@ import dev.astralrecord.dev2.feature.scripting.ThunderLineProgram;
 import dev.astralrecord.dev2.feature.scripting.DynamicSkillBindings;
 import dev.astralrecord.dev2.feature.scripting.HolySmiteProgram;
 import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.AllyRecoveryCircleProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
@@ -230,6 +231,11 @@ public final class SkillEffects {
             this.cast = cast;
             this.prismTagged = prismTagged;
             this.implementationId = implementationId;
+        }
+
+        public Execution executeAllyRecoveryCircle(AllyRecoveryCircleProgram.Approved plan) {
+            return Objects.requireNonNull(plan).binding().implementationId().equals(implementationId)
+                    ? cast.magic().executeAllyRecoveryCircle(cast, plan) : Execution.FAILED;
         }
 
         public Execution executeCrashArrow(CrashArrowProgram program) {
