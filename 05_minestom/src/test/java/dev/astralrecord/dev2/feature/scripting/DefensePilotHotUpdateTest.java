@@ -548,6 +548,33 @@ public final class DefensePilotHotUpdateTest {
         }
     }
 
+    @Test(timeout = 25_000) public void receiptBackedExternalBootIsRejectedIfReceiptChangesBeforeMasterPublication()
+            throws Exception {
+        var trusted = temporary.newFolder().toPath();
+        DynamicSkillBindingsTest.external(trusted, Map.of());
+        var receipt = trusted.resolve("approved-current.sha256");
+        String initial = Files.readString(receipt).trim();
+        var settings = ScriptDeploymentSettings.loadRequired(Map.of(
+                ScriptDeploymentSettings.ROOT, trusted.toString(),
+                ScriptDeploymentSettings.CURRENT, initial)::get);
+        assertTrue(settings.currentFromReceipt());
+        var source = gameplaySource(new java.util.concurrent.atomic.AtomicReference<>(UUID.randomUUID().toString()));
+        var revoked = new java.util.concurrent.atomic.AtomicBoolean();
+        try (var deployment = DefensePilotDeployment.gameplay(Optional.of(settings))) {
+            var masters = deployment.createMasterData(path -> {
+                var result = source.get(path);
+                if (path.startsWith("Class/details?offset=0&limit=1&generation=")
+                        && revoked.compareAndSet(false, true))
+                    Files.writeString(receipt, "0".repeat(64) + "\n");
+                return result;
+            });
+            var failure = assertThrows(IOException.class, masters::refresh);
+            assertTrue(failure.toString(), failure.getMessage().contains("approval changed before publication"));
+            assertTrue(revoked.get());
+            assertThrows(IllegalStateException.class, masters::snapshot);
+        }
+    }
+
     private static MasterData.Source gameplaySource(java.util.concurrent.atomic.AtomicReference<String> revision) {
         return path -> {
             if (path.equals("master-data/health")) {

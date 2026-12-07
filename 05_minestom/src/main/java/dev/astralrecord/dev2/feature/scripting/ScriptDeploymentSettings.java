@@ -40,8 +40,9 @@ public final class ScriptDeploymentSettings {
             Path path = Path.of(root);
             if (!path.isAbsolute()) throw new IOException("Isolated script deployment root must be an absolute path");
             path = path.normalize();
-            String approvedCurrent = readApprovedCurrent(path.resolve("approved-current.sha256")).orElse(current);
-            return new ScriptEngineBootstrap.TestDeployment(path, approvedCurrent, Optional.ofNullable(lastGood));
+            var receipt = readApprovedCurrent(path.resolve("approved-current.sha256"));
+            return new ScriptEngineBootstrap.TestDeployment(path, receipt.orElse(current), Optional.ofNullable(lastGood),
+                    receipt.isPresent());
         } catch (InvalidPathException malformed) {
             throw new IOException("Invalid isolated script deployment root", malformed);
         }
