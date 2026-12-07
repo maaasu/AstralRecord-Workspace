@@ -9,8 +9,10 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "f7fce59ecd376225017fb9aa958831506a1f644145aad9fadf75b6c8ca5d8c01";
+const approvedManifest = "eaf7fef16f20ff4b64bcdc23eb678785f798ac00be1e990e3e21e583ccaee885";
 const palette = [
+    ["hunter_spell_step", "src/skills/hunter-spell-step.ts",
+        "27ce76b55ebfa603579d51a002f25dd95dbad12037a5f6e850c2bf82aaafdb94"],
     ["mage_arcane_flow", "src/skills/mage-arcane-flow.ts",
         "d6fdcf24f93140b75c2545d3b9cf3539d5446ae801ede3fa005adb60d4c317c3"],
     ["mage_fireball", "src/skills/mage-fireball.ts",
@@ -32,7 +34,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all nine bundled skills reproduce the exact approved manifest and JavaScript",
+test("all ten bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

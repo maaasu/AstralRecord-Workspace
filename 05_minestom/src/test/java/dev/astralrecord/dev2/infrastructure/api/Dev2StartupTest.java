@@ -314,13 +314,14 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "f7fce59ecd376225017fb9aa958831506a1f644145aad9fadf75b6c8ca5d8c01";
+        String seed = "eaf7fef16f20ff4b64bcdc23eb678785f798ac00be1e990e3e21e583ccaee885";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
             Files.write(current.resolve("current.json"), bytes);
         }
         for (String hash : List.of(
+                "27ce76b55ebfa603579d51a002f25dd95dbad12037a5f6e850c2bf82aaafdb94",
                 "d6fdcf24f93140b75c2545d3b9cf3539d5446ae801ede3fa005adb60d4c317c3",
                 "42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06",
                 "52f7db823ea3010c575684ff38b577c4fb955425fc16b7dae667645c03d45138",
@@ -524,7 +525,8 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":9,"items":[
+                        {"generation":"fixture","total":10,"items":[
+                         {"master":{"schemaVersion":1,"id":"hunter_spell_step","implementationId":"hunter_spell_step","passive":{"bindRequired":true},"params":{"windowTicks":20}}},
                          {"master":{"schemaVersion":1,"id":"mage_fireball","implementationId":"mage_fireball","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"wizard_mana_siphon","implementationId":"wizard_mana_siphon","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"wizard_prismatic_dart","implementationId":"wizard_prismatic_dart","requiredLevel":1}},

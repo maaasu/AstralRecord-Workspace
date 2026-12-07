@@ -124,6 +124,10 @@ public final class DefensePilotHotUpdateTest {
             assertSame(original, firstCapture.arcaneFlow().master());
             assertTrue(firstCapture.guardConvert().matches(original, first.generation()));
             assertEquals(50, firstCapture.guardConvert().program().maximum(5, 0).maximum(), 0);
+            assertTrue(firstCapture.spellStep().matches(original, first.generation()));
+            assertThrows(IllegalArgumentException.class, () -> new DefensePilotDeployment.CastRules(
+                    firstCapture.active(), firstCapture.arcaneFlow(), firstCapture.guardConvert(),
+                    new HunterSpellStepPublication(original, "unrelated", firstCapture.spellStep().program())));
             assertThrows(IllegalArgumentException.class, () -> new DefensePilotDeployment.CastRules(
                     firstCapture.active(), firstCapture.arcaneFlow(),
                     new GuardConvertProgram.Published(original, "unrelated", firstCapture.guardConvert().program())));
@@ -169,7 +173,8 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!Set.of(MageFireballPilot.KEY.id(), WizardManaSiphonPilot.KEY.id()).contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
+            if (!Set.of(MageFireballPilot.KEY.id(), WizardManaSiphonPilot.KEY.id(), HunterSpellStepPilot.KEY.id())
+                    .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
         var oldDigest = ScriptBundle.sha256(oldManifest.getBytes(StandardCharsets.UTF_8));
@@ -207,6 +212,58 @@ public final class DefensePilotHotUpdateTest {
                 new ScriptEngineBootstrap.TestDeployment(trusted, oldDigest, Optional.of(oldDigest))))) {
             var cold = old.createMasterData(gameplaySource(revision));
             IOException failure = assertThrows(IOException.class, cold::refresh);
+            assertTrue(failure.getCause().getMessage().contains("cannot boot either authorized package"));
+        }
+    }
+
+    @Test(timeout = 45_000) public void spellStepMissingManifestKeepsTenEntryLiveAndFallsBackOnlyToApprovedCompleteLkg()
+            throws Exception {
+        var trusted = temporary.newFolder().toPath();
+        var current = Files.createDirectory(trusted.resolve("current"));
+        var lkg = Files.createDirectory(trusted.resolve("last-known-good"));
+        var seed = ScriptBundle.readBundled();
+        String approved;
+        try (var stream = getClass().getResourceAsStream("/dev/astralrecord/dev2/feature/scripting/seed/current.json")) {
+            approved = new String(java.util.Objects.requireNonNull(stream).readAllBytes(), StandardCharsets.UTF_8);
+        }
+        var noSpell = JsonParser.parseString(approved).getAsJsonObject();
+        noSpell.getAsJsonArray("entries").asList().removeIf(row ->
+                HunterSpellStepPilot.KEY.id().equals(row.getAsJsonObject().get("id").getAsString()));
+        String legacy = noSpell + "\n";
+        String legacyDigest = ScriptBundle.sha256(legacy.getBytes(StandardCharsets.UTF_8));
+        assertEquals("f7fce59ecd376225017fb9aa958831506a1f644145aad9fadf75b6c8ca5d8c01", legacyDigest);
+        for (var slot : List.of(current, lkg)) {
+            var bundles = Files.createDirectory(slot.resolve("bundles"));
+            for (var entry : seed.entries()) Files.writeString(bundles.resolve(entry.sha256() + ".js"), entry.source());
+        }
+        writeAtomically(current, "current.json", approved);
+        writeAtomically(lkg, "current.json", approved);
+        var revision = new java.util.concurrent.atomic.AtomicReference<>(UUID.randomUUID().toString());
+        var errors = new LinkedBlockingQueue<Exception>();
+        try (var live = DefensePilotDeployment.gameplay(Optional.of(
+                new ScriptEngineBootstrap.TestDeployment(trusted, seed.fingerprint(), Optional.of(seed.fingerprint()))))) {
+            var masters = live.createMasterData(gameplaySource(revision));
+            var master = masters.refresh();
+            var initial = live.castRules(master);
+            assertTrue(initial.spellStep().matches(master, initial.active().generation()));
+            assertNotEquals(seed.fingerprint(), initial.active().generation());
+            live.watch(masters, errors::add);
+            writeAtomically(trusted, "approved-current.sha256", legacyDigest + "\n");
+            writeAtomically(current, "current.json", legacy);
+            rejected(errors, "Script capability manifest does not match exactly");
+            assertSame(initial, live.castRules(master));
+        }
+        try (var fallback = DefensePilotDeployment.gameplay(Optional.of(
+                new ScriptEngineBootstrap.TestDeployment(trusted, legacyDigest, Optional.of(seed.fingerprint()))))) {
+            var master = fallback.createMasterData(gameplaySource(revision)).refresh();
+            var restored = fallback.castRules(master);
+            assertTrue(restored.spellStep().matches(master, restored.active().generation()));
+            assertNotEquals(seed.fingerprint(), restored.active().generation());
+        }
+        writeAtomically(lkg, "current.json", legacy);
+        try (var missing = DefensePilotDeployment.gameplay(Optional.of(
+                new ScriptEngineBootstrap.TestDeployment(trusted, legacyDigest, Optional.of(legacyDigest))))) {
+            var failure = assertThrows(IOException.class, () -> missing.createMasterData(gameplaySource(revision)).refresh());
             assertTrue(failure.getCause().getMessage().contains("cannot boot either authorized package"));
         }
     }
@@ -284,9 +341,11 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 9);
+                skills.addProperty("total", 10);
                 for (String row : List.of(
                         """
+                        {"master":{"schemaVersion":1,"id":"hunter_spell_step","implementationId":"hunter_spell_step","passive":{"bindRequired":true},"params":{"windowTicks":20}}}
+                        """, """
                         {"master":{"schemaVersion":1,"id":"mage_fireball","implementationId":"mage_fireball"}}
                         """, """
                         {"master":{"schemaVersion":1,"id":"wizard_mana_siphon","implementationId":"wizard_mana_siphon"}}

@@ -12,7 +12,6 @@ import net.minestom.server.particle.Particle;
 /** 弓職の発動効果と、通常攻撃や移動入力から始まる効果を結ぶ。 */
 public final class RangedMigrationEffects {
     static final String MASTERY = "sharpshooter_inheritance_mastery";
-    private static final String SPELL_STEP = "hunter_spell_step";
     private static final String AIR_SHIFT = "archer_air_shift";
 
     private static final Map<String, Predicate<Cast>> HANDLERS = Map.ofEntries(
@@ -51,31 +50,14 @@ public final class RangedMigrationEffects {
         return handler.test(cast);
     }
 
-    static void recordAccepted(String id, Cast cast, boolean rangedAttack) {
+    static void recordAccepted(String id, Cast cast) {
         RangedNormalBow.grant(id, cast);
-        if (rangedAttack) afterRangedSkill(cast);
     }
 
-    static void afterRangedSkill(Cast cast) {
-        var passive = cast.passive(SPELL_STEP);
-        if (passive == null) return;
-        var state = RangedState.of(cast);
-        long window = (long) number(passive.params(), "windowTicks", 20);
-        state.spellStep = RangedState.until(cast, window, true);
-    }
-
-    public static boolean consumeSpellStep(Player player) {
-        var state = RangedState.current(player);
-        if (state == null || !RangedState.active(state.spellStep, player.getAliveTicks()) || !state.spellStepBound()) return false;
-        state.spellStep = null;
+    /** 待機権を確定消費した後も、以前と同じ位置・音量・粒子で一度だけ演出する。 */
+    public static void showSpellStepConsumed(Player player) {
         SkillVisuals.point(player.getInstance(), player.getPosition().asVec().add(0, 0.2, 0), Particle.ELECTRIC_SPARK);
         SkillVisuals.sound(player.getInstance(), player.getPosition().asVec(), "block.beacon.power_select", 0.8f, 1.3f);
-        return true;
-    }
-
-    public static boolean hasSpellStep(Player player) {
-        var state = RangedState.current(player);
-        return state != null && state.spellStepBound() && RangedState.active(state.spellStep, player.getAliveTicks());
     }
 
     public static Map<String, Double> modifyStats(Player player, Map<String, Double> base) {

@@ -2,6 +2,11 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "hunter_spell_step",
+      "source": "src/skills/hunter-spell-step.ts"
+    },
+    {
+      "kind": "skill",
       "id": "mage_arcane_flow",
       "source": "src/skills/mage-arcane-flow.ts"
     },

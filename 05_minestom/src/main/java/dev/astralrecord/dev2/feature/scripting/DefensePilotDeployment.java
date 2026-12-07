@@ -30,13 +30,18 @@ public final class DefensePilotDeployment implements AutoCloseable {
             "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
     private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
     private static final String GAMEPLAY_SEED_FINGERPRINT =
-            "f7fce59ecd376225017fb9aa958831506a1f644145aad9fadf75b6c8ca5d8c01";
+            "eaf7fef16f20ff4b64bcdc23eb678785f798ac00be1e990e3e21e583ccaee885";
     private final boolean gameplay;
     private static final Set<String> ACTIVE_MANAGED = Set.of(WizardSelfHealPilot.KEY.id(), MageHealAuraPilot.KEY.id(),
             WizardPrismaticDartPilot.KEY.id(), MageFireballPilot.KEY.id(), WizardManaSiphonPilot.KEY.id());
     /** 命令受付の一回の読み取りで、発動効果と詠唱ポリシーを同じ世代に固定する。 */
     public record CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
-            ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert) {
+            ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert,
+            HunterSpellStepPublication spellStep) {
+        public CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
+                         ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert) {
+            this(active, arcaneFlow, guardConvert, null);
+        }
         public CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
                          ArcaneFlowProgram.Published arcaneFlow) {
             this(active, arcaneFlow, null);
@@ -47,6 +52,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 throw new IllegalArgumentException("Arcane Flow and active effect generation do not match");
             if (guardConvert != null && !guardConvert.matches(active.master(), active.generation()))
                 throw new IllegalArgumentException("Guard Convert and active effect generation do not match");
+            if (spellStep != null && !spellStep.matches(active.master(), active.generation()))
+                throw new IllegalArgumentException("Spell Step and active effect generation do not match");
         }
     }
     private record Rules(DefensePrograms.Snapshot defense, CastRules casts,
@@ -189,7 +196,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
         var guard = pair.guardConvert() == null ? null
                 : new GuardConvertProgram.Published(master, prepared.version(), pair.guardConvert());
         return new Rules(new DefensePrograms.Snapshot(master, Map.of(KEY.id(), new PassiveDefenseProgram.Published<>(defense))),
-                new CastRules(active, arcane, guard),
+                new CastRules(active, arcane, guard, pair.spellStep() == null ? null
+                        : new HunterSpellStepPublication(master, prepared.version(), pair.spellStep())),
                 pair.shieldActivation() == null ? null : new ShieldActivationProgram.Published(master, pair.shieldActivation()));
     }
 
@@ -206,10 +214,13 @@ public final class DefensePilotDeployment implements AutoCloseable {
             validateSkill(master, PaladinGuardConvertPilot.KEY, true);
             if (!new SkillDefinition(master.skill(PaladinGuardConvertPilot.KEY.id())).bindRequired())
                 throw new IOException("Guard Convert requires a bound passive in the REST master");
+            validateSkill(master, HunterSpellStepPilot.KEY, true);
+            if (!new SkillDefinition(master.skill(HunterSpellStepPilot.KEY.id())).bindRequired())
+                throw new IOException("Spell Step requires a bound passive in the REST master");
         }
         return new ScriptRegistry.Master<>(master.revision() + ":" + master.generation(), master,
                 gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY, MageArcaneFlowPilot.KEY, MageHealAuraPilot.KEY, WizardPrismaticDartPilot.KEY, PaladinGuardConvertPilot.KEY,
-                        MageFireballPilot.KEY, WizardManaSiphonPilot.KEY) : Set.of(KEY));
+                        MageFireballPilot.KEY, WizardManaSiphonPilot.KEY, HunterSpellStepPilot.KEY) : Set.of(KEY));
     }
 
     private static void validateSkill(MasterData.Snapshot master, ScriptRegistry.Key key, boolean passive) throws IOException {
@@ -229,7 +240,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
     }
 
     private record Loaded(PassiveDefenseProgram defense, List<LoadedActive> active,
-            ShieldActivationProgram shieldActivation, ArcaneFlowProgram arcaneFlow, GuardConvertProgram guardConvert) {}
+            ShieldActivationProgram shieldActivation, ArcaneFlowProgram arcaneFlow, GuardConvertProgram guardConvert,
+            HunterSpellStepProgram spellStep) {}
 
     private static final class Resources implements ScriptEngineBootstrap.Resources<Loaded> {
         private final Engine engine = Engine.create();
@@ -262,13 +274,16 @@ public final class DefensePilotDeployment implements AutoCloseable {
         private final ScriptCapabilityCompiler.Capability<GuardConvertProgram> guardConvert =
                 ScriptCapabilityCompiler.Capability.inert(PaladinGuardConvertPilot.KEY, GuardConvertProgram.class,
                         new PaladinGuardConvertPilot(engine, limits, allocated::add));
+        private final ScriptCapabilityCompiler.Capability<HunterSpellStepProgram> spellStep =
+                ScriptCapabilityCompiler.Capability.inert(HunterSpellStepPilot.KEY, HunterSpellStepProgram.class,
+                        new HunterSpellStepPilot(engine, limits, allocated::add));
         private final boolean gameplay;
 
         Resources(boolean gameplay) { this.gameplay = gameplay; }
 
         @Override public Loaded load(ScriptBundle bundle) throws Exception {
             var compiler = new ScriptCapabilityCompiler(gameplay
-                    ? List.of(defense, healing, shield, arcane, healAura, prismaticDart, guardConvert, fireball, manaSiphon)
+                    ? List.of(defense, healing, shield, arcane, healAura, prismaticDart, guardConvert, fireball, manaSiphon, spellStep)
                     : List.of(defense));
             // Bootstrap checks the pinned manifest before entering here; the watcher checks trusted approval.
             var version = compiler.prepare(bundle, bundle.fingerprint());
@@ -280,7 +295,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
                             bind(version, manaSiphon, plan -> invocation -> invocation.executeManaSiphon(plan))) : List.of(),
                     gameplay ? version.required(shield) : null,
                     gameplay ? version.required(arcane) : null,
-                    gameplay ? version.required(guardConvert) : null);
+                    gameplay ? version.required(guardConvert) : null,
+                    gameplay ? version.required(spellStep) : null);
         }
 
         private static <T> LoadedActive bind(ScriptCapabilityCompiler.Generation version,
