@@ -110,7 +110,7 @@ final class ClassChangeCommands {
                 return;
             }
         }
-        selection.changeAsAdmin(target, input[2], requested, () -> current(actor), () -> permissionError(actor), (key, values) -> {
+        selection.changeAsAdmin(target, input[2], requested, messages, () -> current(actor), () -> permissionError(actor), (key, values) -> {
             if (!current(actor)) return;
             // 保存成功時は対象者へ既に通知済み（自己変更では二重送信しない）。
             if (target.player() == sender && ("P_5812".equals(key) || "P_5850".equals(key))) return;

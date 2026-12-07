@@ -12,6 +12,7 @@ import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -41,7 +42,7 @@ final class ClassSelectionActions {
 
     record Owner(Player player, Session session, UUID account, UUID lease, long generation) {}
 
-    private record AdminChange(AdministrativeProgress.LevelArgument levels, BooleanSupplier requesterCurrent,
+    private record AdminChange(AdministrativeProgress.LevelArgument levels, MessageCatalog messages, BooleanSupplier requesterCurrent,
                                Supplier<String> permissionError, BiConsumer<String, Component[]> reply) {
         void send(String key, Component... values) { reply.accept(key, values); }
     }
@@ -141,9 +142,9 @@ final class ClassSelectionActions {
         return current(owner) ? owner : null;
     }
 
-    void changeAsAdmin(Owner owner, String input, AdministrativeProgress.LevelArgument levels,
+    void changeAsAdmin(Owner owner, String input, AdministrativeProgress.LevelArgument levels, MessageCatalog messages,
                        BooleanSupplier requesterCurrent, Supplier<String> permissionError, BiConsumer<String, Component[]> reply) {
-        var request = new AdminChange(levels, requesterCurrent, permissionError, reply);
+        var request = new AdminChange(levels, messages, requesterCurrent, permissionError, reply);
         if (!current(owner)) {
             request.send("P_5814", Component.text(owner.player().getUsername()));
             return;
@@ -269,7 +270,7 @@ final class ClassSelectionActions {
                 }
                 if (updatedLevel != null) {
                     var values = levelMessage(snapshot, classId, updatedLevel);
-                    api.messages().sendSystem(player, session.language, "P_5850", values);
+                    command.messages().sendSystem(player, session.language, "P_5850", values);
                     command.send("P_5850", values);
                 } else if (fromClass != null) {
                     var from = className(snapshot, fromClass);

@@ -43,7 +43,10 @@ public final class ClassChangeCommandsTest {
         MinecraftServer.init();
         var fixture = new StorageTransportFixture();
         var root = temporary.getRoot().toPath();
-        var api = fixture.connect(root);
+        // 配布先の外部辞書が旧版でも、パック同梱辞書へのフォールバックで保存後の通知を出す。
+        var dictionary = JsonParser.parseString(Files.readString(Path.of("config/lang/ja.json"))).getAsJsonObject();
+        dictionary.remove("P_5850");
+        var api = fixture.connect(root, dictionary.toString());
         Files.copy(Path.of("config/lang/inventory-ja.json"), root.resolve("config/lang/inventory-ja.json"));
         Files.copy(Path.of("config/lang/user-management-ja.json"), root.resolve("config/lang/user-management-ja.json"));
         var masters = StorageTransportFixture.masterDataWithItemsAndClasses(List.of(), List.of(JsonParser.parseString("""
