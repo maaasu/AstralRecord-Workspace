@@ -177,7 +177,7 @@ final class SkillTreePreviewControls {
                             sessions.onTick(player, session, () -> {
                                 if (!active(player, sourceOf, source, instance)) return;
                                 if (old == AstralApi.SkillTreeUnlockResult.SETTLING)
-                                    player.sendMessage(Component.text("習得の保存を確認中です。時間をおいて再度操作してください。"));
+                                    api.messages().sendSystem(player, sessions.language(player), "skilltree_save_pending");
                                 else {
                                     profiles.load(player, session, false);
                                     view.refresh(player);
@@ -204,7 +204,7 @@ final class SkillTreePreviewControls {
                                 }, id -> displayed.values().getOrDefault(id.toUpperCase(java.util.Locale.ROOT), 0d),
                                 choice -> {
                                     if (!SkillTreeDisplays.unlockEnabled()) {
-                                        player.sendMessage(Component.text("プレビューではスキルを習得しません。"));
+                                        api.messages().sendSystem(player, sessions.language(player), "skilltree_preview_read_only");
                                         return;
                                     }
                                     save(api, sessions, inventories, view, sourceOf, profiles, guide,
@@ -273,18 +273,18 @@ final class SkillTreePreviewControls {
                             profiles.load(player, session, false);
                             view.refresh(player);
                         } else if (result == AstralApi.SkillTreeUnlockResult.SETTLING) {
-                            player.sendMessage(Component.text("習得の保存を確認中です。時間をおいて再度操作してください。"));
-                        } else player.sendMessage(Component.text("このノードを習得できません。残りポイントや習得条件を確認してください。"));
+                            api.messages().sendSystem(player, sessions.language(player), "skilltree_save_pending");
+                        } else api.messages().sendSystem(player, sessions.language(player), "skilltree_save_rejected");
                     });
                 }
             } catch (IOException | RuntimeException unavailable) {
                 sessions.onTick(player, session, () -> {
                     if (active(player, sourceOf, source, instance))
-                        player.sendMessage(Component.text("習得を確認できませんでした。時間をおいて再確認してください。"));
+                        api.messages().sendSystem(player, sessions.language(player), "skilltree_save_unavailable");
                 });
             }
         });
-        if (!submitted) player.sendMessage(Component.text("処理中です。少し待ってからもう一度操作してください。"));
+        if (!submitted) api.messages().sendSystem(player, sessions.language(player), "request_pending");
     }
 
     private static boolean active(Player player, Function<Player, SkillTreeDisplays.Source> sourceOf,

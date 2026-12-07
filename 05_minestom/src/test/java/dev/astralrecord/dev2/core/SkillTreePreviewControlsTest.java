@@ -57,6 +57,16 @@ public class SkillTreePreviewControlsTest {
                 net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(shown.getFirst()));
     }
 
+    @Test public void skillTreeSaveNoticesUseTheSharedPrefixAndDistinctMessages() throws Exception {
+        var messages = dev.astralrecord.dev2.shared.text.MessageCatalog.load(java.nio.file.Path.of("."), "");
+        var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+        var keys = java.util.List.of("skilltree_preview_read_only", "skilltree_save_pending",
+                "skilltree_save_rejected", "skilltree_save_unavailable", "request_pending");
+        var text = keys.stream().map(key -> plain.serialize(messages.system("ja", key))).toList();
+        assertTrue(text.stream().allMatch(line -> line.startsWith("[AstralRecord] ")));
+        assertEquals(keys.size(), new java.util.HashSet<>(text).size());
+    }
+
     private static ClientPlayerActionPacket action(ClientPlayerActionPacket.Status status, int sequence) {
         return new ClientPlayerActionPacket(status, Vec.ZERO, BlockFace.TOP, sequence);
     }
