@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "4ece2c1fba78e269c8b8a6200c8db0b69823bbe7662955fe97de93735acb7199";
+const approvedManifest = "484873ff2c939ae6962fc7903497c189592d38b060f11db1a951053ee82e101d";
 const palette = [
     ["adventurer_lightning_bolt", "src/skills/adventurer-lightning-bolt.ts",
         "793437edafc24085935087782b1b16dee70e853202b26b939e68e4f279f0f55e"],
@@ -39,6 +39,8 @@ const palette = [
         "e19bbb3bddb554fd1dc11429c90b7e119400911473cf24c12ed392d29e6daa28"],
     ["sharpshooter_piercing_line", "src/skills/sharpshooter-piercing-line.ts",
         "11f264acdaf319b550c8f9f8815efccbbbd0591790a8a14ab282c38d7f40e49c"],
+    ["swordsman_challenging_roar", "src/skills/swordsman-challenging-roar.ts",
+        "6f497a2ceeb6cc3e352ecb2e73dc60d20bc8f39692bc02c95d87f5a694864443"],
     ["swordsman_flame_rush", "src/skills/swordsman-flame-rush.ts",
         "7e0cf2e0515498972e6cdbd2eaa17f6b6f075fb96288fae69943042fa1a542ac"],
     ["swordsman_shield_activate", "src/skills/swordsman-shield-activate.ts",
@@ -56,7 +58,9 @@ const palette = [
     ["wizard_rime_nova", "src/skills/wizard-rime-nova.ts",
         "5c5050459bdb247651bc0b1c9eac60405d64ef57fb1a86565fddda82ce8694ea"],
     ["wizard_self_heal", "src/skills/wizard-self-heal.ts",
-        "8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc"]
+        "8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc"],
+    ["wizard_storm_chain", "src/skills/wizard-storm-chain.ts",
+        "22c00f2ac47ab03338c928849e42432f7de81f178815387167a232b6c9e82d67"]
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 

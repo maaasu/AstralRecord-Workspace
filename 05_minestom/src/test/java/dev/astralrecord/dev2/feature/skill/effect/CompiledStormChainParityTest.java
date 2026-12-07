@@ -3,6 +3,12 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.scripting.StormChainProgram;
+import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
+import dev.astralrecord.dev2.feature.scripting.WizardStormChainPilot;
+import dev.astralrecord.dev2.shared.scripts.GraalScriptRuntime;
+import java.time.Duration;
+import java.util.concurrent.Executors;
+import org.graalvm.polyglot.Engine;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
@@ -56,7 +62,7 @@ public class CompiledStormChainParityTest {
     }
 
     @Test(timeout=30_000) public void comparesDelayedChainAndMissToCurrentJava() throws Exception {
-        var program = StormChainProgram.parse(JSON);
+        var program = loadBundled();
         for (String scenario : List.of("chain","cap","zeroChance","wall","range","cancel","primaryGone","retainedAim")) {
             var candidate = run(program, scenario);
             assertEquals(scenario, run(null, scenario), candidate);
@@ -71,6 +77,18 @@ public class CompiledStormChainParityTest {
             assertEquals(scenario, scenario.equals("zeroChance") ? List.of() : expected, candidate.shocks());
             if (scenario.equals("wall") || scenario.equals("range")) assertFalse(candidate.cues().isEmpty());
             if (scenario.equals("cancel") || scenario.equals("primaryGone")) assertTrue(candidate.cues().isEmpty());
+        }
+    }
+
+    private static StormChainProgram loadBundled() throws Exception {
+        var bundle = ScriptBundle.readBundled();
+        var entry = bundle.entries().stream().filter(e -> e.id().equals(StormChainProgram.ID)).findFirst().orElseThrow();
+        try (var engine = Engine.newBuilder("js").option("engine.WarnInterpreterOnly", "false").build();
+             var worker = Executors.newSingleThreadExecutor()) {
+            var limits = new GraalScriptRuntime.Limits(1, Duration.ofSeconds(8), Duration.ofSeconds(2), 100_000, 4096, 4096);
+            var load = new WizardStormChainPilot(engine, limits, ignored -> {});
+            return worker.submit(() -> load.load(new ScriptBundle(bundle.fingerprint(), List.of(entry))))
+                    .get(15, TimeUnit.SECONDS);
         }
     }
 

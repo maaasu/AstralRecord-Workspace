@@ -114,6 +114,16 @@
       "kind": "skill",
       "id": "wizard_self_heal",
       "source": "src/skills/wizard-self-heal.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordsman_challenging_roar",
+      "source": "src/skills/swordsman-challenging-roar.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "wizard_storm_chain",
+      "source": "src/skills/wizard-storm-chain.ts"
     }
   ]
 }

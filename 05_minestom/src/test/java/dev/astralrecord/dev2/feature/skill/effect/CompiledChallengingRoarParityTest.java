@@ -188,7 +188,7 @@ public class CompiledChallengingRoarParityTest {
     }
 
     private static boolean execute(ChallengingRoarProgram program, SkillEffects.Cast cast) {
-        return program == null ? SwordsmanMigrationEffects.execute(ChallengingRoarProgram.ID, cast)
+        return program == null ? SwordsmanMigrationEffects.challengingRoar(cast)
                 : CompiledChallengingRoarEffect.execute(cast, program).accepted();
     }
 
@@ -227,8 +227,9 @@ public class CompiledChallengingRoarParityTest {
 
     private static ChallengingRoarProgram loadProgram() throws Exception {
         var guest = System.getProperty("astralrecord.challengingRoarGuest");
-        if (guest == null) return ChallengingRoarProgram.parse(JSON);
-        var source = Files.readString(Path.of(guest));
+        var source = guest == null ? ScriptBundle.readBundled().entries().stream()
+                .filter(entry -> entry.id().equals(ChallengingRoarProgram.ID)).findFirst().orElseThrow().source()
+                : Files.readString(Path.of(guest));
         var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(source.getBytes(StandardCharsets.UTF_8)));
         var bundle = new ScriptBundle("challenging-roar-fixture", List.of(
