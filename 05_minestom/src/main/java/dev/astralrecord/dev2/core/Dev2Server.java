@@ -343,7 +343,8 @@ public final class Dev2Server {
             GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
         }, api.messages(), dummies, ownerHits);
         skills = new SkillActions(api, masters, sessions, inventories,
-                packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc, defenseDeployment.programs(masters), defenseDeployment.activePrograms(), defenseDeployment::shieldActivation);
+                packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc, defenseDeployment.programs(masters), defenseDeployment.activePrograms(),
+                defenseDeployment::shieldActivation, defenseDeployment::castRules);
         inventories.onLevelUp((player, level, rebirth, classLevel) -> {
             skills.refillAfterLevelUp(player);
             LevelUpCues.play(player, level, rebirth, classLevel, packFeatures);

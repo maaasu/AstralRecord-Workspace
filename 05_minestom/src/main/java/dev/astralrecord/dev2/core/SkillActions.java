@@ -11,6 +11,7 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.item.PotionRecovery;
 import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
+import dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment.CastRules;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms.Route;
 import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram.Owner;
@@ -94,6 +95,7 @@ final class SkillActions {
     private final DefensePrograms defensePrograms;
     private final ActivePrograms<ActiveInvocation, Execution> activePrograms;
     private final Function<MasterData.Snapshot, ShieldActivationProgram.Published> shieldPrograms;
+    private final Function<MasterData.Snapshot, CastRules> castRules;
     private final Predicate<LivingEntity> enemy;
     private final Resources resources = new Resources();
     private final Map<Player, Runtime> players = new ConcurrentHashMap<>();
@@ -171,6 +173,15 @@ final class SkillActions {
                  boolean javaRingArt, boolean javaRingLabel, AttackActions attacks, Predicate<Entity> npc,
                  DefensePrograms defensePrograms, ActivePrograms<ActiveInvocation, Execution> activePrograms,
                  Function<MasterData.Snapshot, ShieldActivationProgram.Published> shieldPrograms) {
+        this(api, masters, sessions, inventory, javaRingArt, javaRingLabel, attacks, npc, defensePrograms,
+                activePrograms, shieldPrograms, null);
+    }
+
+    SkillActions(AstralApi api, MasterData masters, PlayerSessions sessions, InventoryActions inventory,
+                 boolean javaRingArt, boolean javaRingLabel, AttackActions attacks, Predicate<Entity> npc,
+                 DefensePrograms defensePrograms, ActivePrograms<ActiveInvocation, Execution> activePrograms,
+                 Function<MasterData.Snapshot, ShieldActivationProgram.Published> shieldPrograms,
+                 Function<MasterData.Snapshot, CastRules> castRules) {
         this.api = api;
         this.masters = masters;
         this.sessions = sessions;
@@ -179,6 +190,7 @@ final class SkillActions {
         this.defensePrograms = java.util.Objects.requireNonNull(defensePrograms);
         this.activePrograms = java.util.Objects.requireNonNull(activePrograms);
         this.shieldPrograms = Objects.requireNonNull(shieldPrograms);
+        this.castRules = castRules;
         defenseGeneration().required(DEFENSE_CONVERSION);
         enemy = target -> target instanceof CombatMob && AttackActions.combatTarget(target, npc);
         effects = new SkillEffects(this::supportStats, enemy, resources);
@@ -944,14 +956,17 @@ final class SkillActions {
         String denial = eligibilityDenial(state, build, definition);
         if (denial != null) return deny(player, state, denial);
         String implementation = definition.implementationId();
-        var route = activePrograms.resolve(build.masters(), implementation);
+        var capturedRules = castRules == null ? null : castRules.apply(build.masters());
+        var route = castRules == null ? activePrograms.resolve(build.masters(), implementation)
+                : activePrograms.resolveCaptured(build.masters(), implementation, capturedRules == null ? null : capturedRules.active());
         if (!effectAvailable(route.route(), implementation)) return deny(player, state, "skill_unavailable_effect");
         var program = route.route() == Route.SCRIPTED ? route.requireProgram() : null;
         var resolved = withCooldown(player, definition, prepared.resolved());
         var stats = new HashMap<>(SkillEffects.modifiers(player, castStats(build, resolved)));
         var flow = passive(state, build, "mage_arcane_flow");
-        double additional = MagicArcaneFlow.castTimeReduction(player, definition.implementationId(), definition.tagged("magic"),
-                flow == null ? null : flow.resolved());
+        double additional = capturedRules == null ? 0d
+                : MagicArcaneFlow.pinnedCastTimeReduction(player, implementation, definition.tagged("magic"),
+                        flow == null ? null : flow.resolved(), build.masters(), capturedRules.active().generation(), capturedRules.arcaneFlow());
         double currentReduction = Math.clamp(stats.getOrDefault("CAST_TIME_REDUCTION", 0d), 0d, 50d);
         if (additional > 0) stats.put("CAST_TIME_REDUCTION", currentReduction + additional * (1d - currentReduction / 100d));
         if (SkillConditions.has(player, SkillConditions.Type.FROZEN)) return deny(player, state, "skill_cast_failed");

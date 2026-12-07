@@ -6,6 +6,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
+import dev.astralrecord.dev2.feature.scripting.ArcaneFlowProgram;
+import dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment.CastRules;
+import dev.astralrecord.dev2.feature.scripting.MageArcaneFlowPilot;
 import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
 import dev.astralrecord.dev2.feature.scripting.PaladinDefensePilot;
 import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram;
@@ -13,6 +16,8 @@ import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.WizardSelfHealPilot;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition;
+import dev.astralrecord.dev2.feature.skill.effect.MagicArcaneFlow;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.ActiveInvocation;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Execution;
@@ -34,6 +39,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
@@ -51,15 +57,20 @@ public final class SkillSelfHealGenerationTest {
     @Rule public final TemporaryFolder temp = new TemporaryFolder();
 
     @Test(timeout = 35_000) public void actualDiskCastUsesOldPairedMasterAndPlanAcrossRefreshThenNewPair() throws Exception {
-        verifyPairing("fixture_new_active_impl");
+        verifyPairing("fixture_new_active_impl", false);
     }
 
     @Test(timeout = 35_000) public void managedImplementationCannotUseExistingJavaFallbackWhenMissing() throws Exception {
         assertTrue(new SkillEffects().supports("mage_fireball"));
-        verifyPairing("mage_fireball");
+        verifyPairing("mage_fireball", false);
     }
 
-    private void verifyPairing(String implementationId) throws Exception {
+    @Test(timeout = 35_000) public void sameMasterHotSwapCannotMixActiveAndArcaneAndQueuedCastKeepsOldTiming()
+            throws Exception {
+        verifyPairing("fixture_new_active_impl", true);
+    }
+
+    private void verifyPairing(String implementationId, boolean arcane) throws Exception {
         MinecraftServer.init();
         var world = MinecraftServer.getInstanceManager().createInstanceContainer();
         world.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
@@ -84,14 +95,14 @@ public final class SkillSelfHealGenerationTest {
         var weapon = new CharacterState.Item("fixture_wand", "Fixture", 1, ItemAppearance.from(wand()), itemId, entry, null);
         var account = UUID.randomUUID();
         session.character = new CharacterState(player.getUuid(), account, "fixture", 0, 0, 25, 0,
-                "wizard", "Fixture", 1, 0, 0, 0, 0, 0, false, Map.of(), List.of(), Map.of(1, weapon),
+                "wizard", "Fixture", 1, 0, 0, 0, 0, 0, false, arcane ? Map.of("HP_REGEN", -2d) : Map.of(), List.of(), Map.of(1, weapon),
                 List.of(), List.of(), new CharacterHealth(20, Map.of()));
         session.character.apply(player, true);
         session.joining = false;
 
         try (var engine = Engine.create(); var stage = Executors.newSingleThreadExecutor()) {
-            var revision = new AtomicReference<>(new Revision(UUID.randomUUID(), 25));
-            var masters = new MasterData(path -> masterReply(path, revision.get(), implementationId));
+            var revision = new AtomicReference<>(new Revision(UUID.randomUUID(), arcane ? 80 : 25));
+            var masters = new MasterData(path -> masterReply(path, revision.get(), implementationId, arcane));
             var original = masters.refresh();
             var limits = new GraalScriptRuntime.Limits(1, Duration.ofSeconds(5), Duration.ofSeconds(2), 100_000, 4096, 4096);
             var defense = new PaladinDefensePilot(engine, limits);
@@ -112,8 +123,13 @@ public final class SkillSelfHealGenerationTest {
             var second = stage.submit(() -> heal.load(healBundle(40))).get(10, TimeUnit.SECONDS);
             var published = new AtomicReference<ActivePrograms.Snapshot<ActiveInvocation, Execution>>();
             var calls = new ArrayList<MasterData.Snapshot>();
-            var api = SelfHealPilotTransport.connect(temp.newFolder().toPath(), account);
+            var api = SelfHealPilotTransport.connect(temp.newFolder().toPath(), account, arcane);
             var attacks = new AttackActions(sessions, ignored -> false, (p, target) -> {}, api.messages());
+            if (arcane) {
+                verifyArcaneCapture(player, api, attacks, masters, sessions, session, pinnedDefense, original,
+                        implementationId, engine, stage, limits, first, second);
+                return;
+            }
             var skills = new SkillActions(api, masters, sessions, null, false, false, attacks, ignored -> false,
                     () -> pinnedDefense, new ActivePrograms<>(Set.of(implementationId), master -> {
                         calls.add(master);
@@ -162,6 +178,73 @@ public final class SkillSelfHealGenerationTest {
         }
     }
 
+    private static void verifyArcaneCapture(Player player, dev.astralrecord.dev2.infrastructure.api.AstralApi api,
+            AttackActions attacks, MasterData masters, PlayerSessions sessions, PlayerSessions.Session session,
+            DefensePrograms.Snapshot defense, MasterData.Snapshot exactMaster, String implementationId,
+            Engine engine, java.util.concurrent.ExecutorService stage, GraalScriptRuntime.Limits limits,
+            SelfHealProgram first, SelfHealProgram second) throws Exception {
+        var loader = new MageArcaneFlowPilot(engine, limits, ignored -> {});
+        var source = bundle(MageArcaneFlowPilot.KEY, """
+                ({id:'mage_arcane_flow',compileArcaneFlow(){return {schemaVersion:1,phase:'beforeMagicCastTiming',
+                  history:'lastAcceptedImplementation',condition:'differentImplementation',percentKey:'castTimeReductionPercent',
+                  missingOrNonNumeric:'legacyDefault',nonFinite:'noReduction',range:'legacyClamp'};}})
+                """);
+        var before = new ArcaneFlowProgram.Published(exactMaster, "before", stage.submit(() -> loader.load(source)).get(10, TimeUnit.SECONDS));
+        var after = new ArcaneFlowProgram.Published(exactMaster, "after", stage.submit(() -> loader.load(source)).get(10, TimeUnit.SECONDS));
+        var firstActive = pair(exactMaster, implementationId, "before", first);
+        var secondActive = pair(exactMaster, implementationId, "after", second);
+        assertThrows(IllegalArgumentException.class, () -> new CastRules(firstActive, after));
+        var firstRules = new CastRules(firstActive, before);
+        var secondRules = new CastRules(secondActive, after);
+        var published = new AtomicReference<>(firstRules);
+        var swap = new AtomicBoolean(true);
+        var readGenerations = new ArrayList<String>();
+        var programs = new ActivePrograms<ActiveInvocation, Execution>(Set.of(implementationId),
+                ignored -> { throw new AssertionError("Effect looked up outside the atomic cast generation"); });
+        var skills = new SkillActions(api, masters, sessions, null, false, false, attacks, ignored -> false,
+                () -> defense, programs, ignored -> null, master -> {
+                    assertSame(exactMaster, master);
+                    var taken = swap.getAndSet(false) ? published.getAndSet(secondRules) : published.get();
+                    readGenerations.add(taken.active().generation());
+                    return taken;
+                });
+        skills.reload(player, session, session.character);
+        sessions.finish(session, () -> {}).get(5, TimeUnit.SECONDS);
+        MinecraftServer.getSchedulerManager().processTick();
+        var tick = SkillActions.class.getDeclaredMethod("tick");
+        tick.setAccessible(true);
+        tick.invoke(skills);
+        var remembered = new SkillDefinition.Resolved(new JsonObject(), Map.of(), Set.of(), 0, 0, Map.of());
+        MagicArcaneFlow.record(player, "a_different_physical_skill", remembered);
+        double maximum = player.getAttributeValue(Attribute.MAX_HEALTH);
+        var results = new ArrayList<SkillCasting.Result>();
+        player.setHealth(0.5f);
+        assertTrue(skills.castFromDisk(player, 0, 0, () -> true, results::add));
+        for (int i = 0; i < 17; i++) tick.invoke(skills);
+        assertTrue(results.isEmpty());
+        tick.invoke(skills); // 20 ticks → 18 with 10% Arcane Flow; uses the old active rule despite the swap.
+        assertEquals(List.of(SkillCasting.Result.ACCEPTED), results);
+        assertEquals(0.5 + maximum * .8, player.getHealth(), .0001);
+
+        player.setHealth(0.5f);
+        assertTrue(skills.castFromDisk(player, 0, 0, () -> true, results::add));
+        for (int i = 0; i < 19; i++) tick.invoke(skills);
+        assertEquals(1, results.size()); // Same implementation gets no reduction; history recorded only on acceptance.
+        tick.invoke(skills);
+        assertEquals(List.of(SkillCasting.Result.ACCEPTED, SkillCasting.Result.ACCEPTED), results);
+        assertEquals(0.5 + maximum * .4, player.getHealth(), .0001);
+
+        published.set(new CastRules(secondActive, null));
+        MagicArcaneFlow.record(player, "a_different_physical_skill", remembered);
+        player.setHealth(0.5f);
+        assertTrue(skills.castFromDisk(player, 0, 0, () -> true, results::add));
+        for (int i = 0; i < 19; i++) tick.invoke(skills);
+        assertEquals(2, results.size()); // Missing managed timing must not call the old Java rule.
+        tick.invoke(skills);
+        assertEquals(3, results.size());
+        assertEquals(List.of("before", "after", "after"), readGenerations);
+    }
+
     private static ActivePrograms.Snapshot<ActiveInvocation, Execution> pair(MasterData.Snapshot master,
             String implementationId, String generation, SelfHealProgram plan) {
         String digest = "a".repeat(64);
@@ -178,17 +261,26 @@ public final class SkillSelfHealGenerationTest {
                 """).getAsJsonObject();
     }
 
-    private static com.google.gson.JsonElement masterReply(String path, Revision revision, String implementationId) {
+    private static com.google.gson.JsonElement masterReply(String path, Revision revision, String implementationId, boolean arcane) {
         if (path.equals("master-data/health")) return JsonParser.parseString("""
                 {"lastSeedRunId":"%s","lastSeedRunStatus":"SUCCEEDED","lastSucceededAt":"2026-12-07T00:00:00Z"}
                 """.formatted(revision.id()));
         if (path.startsWith("Class/details?")) return JsonParser.parseString("""
-                {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,"id":"wizard","usableSkills":["wizard_self_heal"]}}]}
-                """);
-        if (path.startsWith("Skill/details?")) return JsonParser.parseString("""
-                {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,"id":"wizard_self_heal",
-                "implementationId":"%s","castTimeTicks":4,"params":{"healPercent":%d}}}]}
-                """.formatted(implementationId, revision.percent()));
+                {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,"id":"wizard","usableSkills":["wizard_self_heal"%s]}}]}
+                """.formatted(arcane ? ",\"mage_arcane_flow\"" : ""));
+        if (path.startsWith("Skill/details?")) {
+            var active = """
+                    {"master":{"schemaVersion":1,"id":"wizard_self_heal",
+                    "implementationId":"%s","castTimeTicks":%d,"tags":["magic"],"params":{"healPercent":%d}}}
+                    """.formatted(implementationId, arcane ? 20 : 4, revision.percent());
+            var timing = """
+                    {"master":{"schemaVersion":1,"id":"mage_arcane_flow","implementationId":"mage_arcane_flow",
+                    "passive":{"bindRequired":true},"params":{"castTimeReductionPercent":10}}}
+                    """;
+            return JsonParser.parseString("""
+                    {"generation":"fixture","total":%d,"items":[%s]}
+                    """.formatted(arcane ? 2 : 1, arcane ? active + "," + timing : active));
+        }
         if (path.startsWith("Item/details?")) return JsonParser.parseString("""
                 {"generation":"fixture","total":1,"items":[{"master":%s}]}
                 """.formatted(wand()));

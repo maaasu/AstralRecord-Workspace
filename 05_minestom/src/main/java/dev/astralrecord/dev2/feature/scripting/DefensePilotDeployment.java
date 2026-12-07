@@ -30,11 +30,19 @@ public final class DefensePilotDeployment implements AutoCloseable {
             "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
     private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
     private static final String GAMEPLAY_SEED_FINGERPRINT =
-            "3ab34b1eadcc4d6cce7e7e85b2edaa668a9f6aa7edf235e5536f179d1050e990";
+            "a0bae85e4db8bfc61d164c8c71d34d9ee84442e316476f297d3b4a1a23ab628f";
     private final boolean gameplay;
     private static final Set<String> ACTIVE_MANAGED = Set.of(WizardSelfHealPilot.KEY.id());
-    private record Rules(DefensePrograms.Snapshot defense,
-            ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
+    /** 命令受付の一回の読み取りで、発動効果と詠唱ポリシーを同じ世代に固定する。 */
+    public record CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
+            ArcaneFlowProgram.Published arcaneFlow) {
+        public CastRules {
+            Objects.requireNonNull(active);
+            if (arcaneFlow != null && !arcaneFlow.matches(active.master(), active.generation()))
+                throw new IllegalArgumentException("Arcane Flow and active effect generation do not match");
+        }
+    }
+    private record Rules(DefensePrograms.Snapshot defense, CastRules casts,
             ShieldActivationProgram.Published shieldActivation) {}
     private record LoadedActive(String implementationId, String sourceDigest,
             ActivePrograms.Handler<SkillEffects.ActiveInvocation, SkillEffects.Execution> handler) {}
@@ -74,7 +82,14 @@ public final class DefensePilotDeployment implements AutoCloseable {
 
     public ActivePrograms<SkillEffects.ActiveInvocation, SkillEffects.Execution> activePrograms() {
         return new ActivePrograms<>(gameplay ? ACTIVE_MANAGED : Set.of(),
-                master -> master.attachment(key).map(a -> a.rules().get().active()).orElse(null));
+                master -> {
+                    var rules = castRules(master);
+                    return rules == null ? null : rules.active();
+                });
+    }
+
+    public CastRules castRules(MasterData.Snapshot master) {
+        return master.attachment(key).map(a -> a.rules().get().casts()).orElse(null);
     }
 
     public ShieldActivationProgram.Published shieldActivation(MasterData.Snapshot master) {
@@ -161,8 +176,11 @@ public final class DefensePilotDeployment implements AutoCloseable {
         var programs = pair.active().stream().collect(Collectors.toUnmodifiableMap(LoadedActive::implementationId,
                 entry -> new ActivePrograms.Program<>(master, prepared.version(), entry.implementationId(),
                         entry.sourceDigest(), entry.handler())));
+        var active = new ActivePrograms.Snapshot<>(master, prepared.version(), sourceDigests.keySet(), sourceDigests, programs);
+        var arcane = pair.arcaneFlow() == null ? null
+                : new ArcaneFlowProgram.Published(master, prepared.version(), pair.arcaneFlow());
         return new Rules(new DefensePrograms.Snapshot(master, Map.of(KEY.id(), new PassiveDefenseProgram.Published<>(defense))),
-                new ActivePrograms.Snapshot<>(master, prepared.version(), sourceDigests.keySet(), sourceDigests, programs),
+                new CastRules(active, arcane),
                 pair.shieldActivation() == null ? null : new ShieldActivationProgram.Published(master, pair.shieldActivation()));
     }
 
@@ -171,9 +189,10 @@ public final class DefensePilotDeployment implements AutoCloseable {
         if (gameplay) {
             validateSkill(master, WizardSelfHealPilot.KEY, false);
             validateSkill(master, ShieldActivationLoader.KEY, true);
+            validateSkill(master, MageArcaneFlowPilot.KEY, true);
         }
         return new ScriptRegistry.Master<>(master.revision() + ":" + master.generation(), master,
-                gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY) : Set.of(KEY));
+                gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY, MageArcaneFlowPilot.KEY) : Set.of(KEY));
     }
 
     private static void validateSkill(MasterData.Snapshot master, ScriptRegistry.Key key, boolean passive) throws IOException {
@@ -193,7 +212,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
     }
 
     private record Loaded(PassiveDefenseProgram defense, List<LoadedActive> active,
-            ShieldActivationProgram shieldActivation) {}
+            ShieldActivationProgram shieldActivation, ArcaneFlowProgram arcaneFlow) {}
 
     private static final class Resources implements ScriptEngineBootstrap.Resources<Loaded> {
         private final Engine engine = Engine.create();
@@ -208,17 +227,21 @@ public final class DefensePilotDeployment implements AutoCloseable {
                         new WizardSelfHealPilot(engine, limits, allocated::add));
         private final ScriptCapabilityCompiler.Capability<ShieldActivationProgram> shield =
                 new ShieldActivationLoader(engine, limits, allocated::add).capability();
+        private final ScriptCapabilityCompiler.Capability<ArcaneFlowProgram> arcane =
+                ScriptCapabilityCompiler.Capability.inert(MageArcaneFlowPilot.KEY, ArcaneFlowProgram.class,
+                        new MageArcaneFlowPilot(engine, limits, allocated::add));
         private final boolean gameplay;
 
         Resources(boolean gameplay) { this.gameplay = gameplay; }
 
         @Override public Loaded load(ScriptBundle bundle) throws Exception {
-            var compiler = new ScriptCapabilityCompiler(gameplay ? List.of(defense, healing, shield) : List.of(defense));
+            var compiler = new ScriptCapabilityCompiler(gameplay ? List.of(defense, healing, shield, arcane) : List.of(defense));
             // Bootstrap checks the pinned manifest before entering here; the watcher checks trusted approval.
             var version = compiler.prepare(bundle, bundle.fingerprint());
             return new Loaded(version.required(defense),
                     gameplay ? List.of(bind(version, healing, plan -> invocation -> invocation.executeSelfHeal(plan))) : List.of(),
-                    gameplay ? version.required(shield) : null);
+                    gameplay ? version.required(shield) : null,
+                    gameplay ? version.required(arcane) : null);
         }
 
         private static <T> LoadedActive bind(ScriptCapabilityCompiler.Generation version,

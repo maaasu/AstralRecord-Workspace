@@ -2,6 +2,11 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "mage_arcane_flow",
+      "source": "src/skills/mage-arcane-flow.ts"
+    },
+    {
+      "kind": "skill",
       "id": "paladin_defense_conversion",
       "source": "src/skills/paladin-defense-conversion.ts"
     },
