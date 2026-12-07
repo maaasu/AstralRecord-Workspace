@@ -137,7 +137,7 @@ Start-Service AstralRecordControl.Runner
 Start-Service AstralRecordControl.Agent
 ```
 
-Hello→Reconcile後にHostがOnlineになり、登録root/executableが表示されます。`/Servers`から開発PCへ`dev`、MC用PCへ`channel1`/`channel2`を登録します。希望版と適用版が一致することを確認します。設定適用に失敗した場合は適用版が進まず、既存の設定が維持されます。
+Hello→Reconcile後にHostがOnlineになり、登録root/executableが表示されます。単一 Minestom 構成の新規登録では、`/Servers` で環境ごとのゲームサーバー1件と、役割が異なる既存のProxy・ロビーを照合します。`channel1`/`channel2` は旧構成の登録例です。切り戻し用の行として保全し、新規の公開参加先には追加しません。登録名と切替条件は [ゲームバックエンド1本化の配布・切り戻し](SINGLE-GAME-CUTOVER.md) を参照してください。希望版と適用版が一致することを確認します。設定適用に失敗した場合は適用版が進まず、既存の設定が維持されます。
 
 ## 更新
 
