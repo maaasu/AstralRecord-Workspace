@@ -314,7 +314,7 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "05f5ed08c27d687fee385260aceb2038a9859884035a267838035d7e7c66209c";
+        String seed = "4ece2c1fba78e269c8b8a6200c8db0b69823bbe7662955fe97de93735acb7199";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
@@ -341,7 +341,9 @@ public final class Dev2StartupTest {
                 "7e0cf2e0515498972e6cdbd2eaa17f6b6f075fb96288fae69943042fa1a542ac",
                 "8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc",
                 "5c5050459bdb247651bc0b1c9eac60405d64ef57fb1a86565fddda82ce8694ea",
-                "11f264acdaf319b550c8f9f8815efccbbbd0591790a8a14ab282c38d7f40e49c")) {
+                "11f264acdaf319b550c8f9f8815efccbbbd0591790a8a14ab282c38d7f40e49c",
+                "793437edafc24085935087782b1b16dee70e853202b26b939e68e4f279f0f55e",
+                "5c4e56550fc2a1f56c6824a9b27767ad86bfc50d015fa7f6006098f384814b50")) {
             try (var asset = Dev2StartupTest.class.getResourceAsStream(resources + "bundles/" + hash + ".js")) {
                 byte[] bytes = java.util.Objects.requireNonNull(asset).readAllBytes();
                 assertEquals(hash, sha256(bytes));
@@ -536,7 +538,9 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":21,"items":[
+                        {"generation":"fixture","total":23,"items":[
+                        {"master":{"schemaVersion":1,"id":"adventurer_lightning_bolt","implementationId":"adventurer_lightning_bolt"}},
+                        {"master":{"schemaVersion":1,"id":"hunter_fade_shot","implementationId":"hunter_fade_shot"}},
                          {"master":{"schemaVersion":1,"id":"wizard_rime_nova","implementationId":"wizard_rime_nova"}},
                          {"master":{"schemaVersion":1,"id":"sharpshooter_piercing_line","implementationId":"sharpshooter_piercing_line"}},
                          {"master":{"schemaVersion":1,"id":"adventurer_mana_burst","implementationId":"adventurer_mana_burst","requiredLevel":1}},
