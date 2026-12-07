@@ -1,19 +1,22 @@
 # スキルの同梱初期版
 
-この成果物の正本は src/skills/hunter-spell-step.ts、src/skills/mage-arcane-flow.ts、src/skills/mage-fireball.ts、src/skills/mage-heal-aura.ts、src/skills/paladin-defense-conversion.ts、src/skills/paladin-guard-convert.ts、src/skills/swordsman-shield-activate.ts、src/skills/wizard-mana-siphon.ts、src/skills/wizard-prismatic-dart.ts、src/skills/wizard-self-heal.ts と、そこから読み込む既存Script APIです。サーバー同梱用の current.json と bundles/*.js は生成物なので、直接編集しません。初期版の生成には TypeScript 5.9.3 と esbuild 0.28.2（既存 npm lockfile）を使用します。ゲームサーバーの通常運転に Node.js は不要です。
+この成果物の正本は src/skills/hunter-spell-step.ts、src/skills/mage-arcane-flow.ts、src/skills/mage-fireball.ts、src/skills/mage-frost-ball.ts、src/skills/mage-heal-aura.ts、src/skills/paladin-defense-conversion.ts、src/skills/paladin-guard-convert.ts、src/skills/paladin-holy-smash.ts、src/skills/swordsman-shield-activate.ts、src/skills/wizard-arcane-lance.ts、src/skills/wizard-mana-siphon.ts、src/skills/wizard-prismatic-dart.ts、src/skills/wizard-self-heal.ts と、そこから読み込む既存Script APIです。サーバー同梱用の current.json と bundles/*.js は生成物なので、直接編集しません。初期版の生成には TypeScript 5.9.3 と esbuild 0.28.2（既存 npm lockfile）を使用します。ゲームサーバーの通常運転に Node.js は不要です。
 
 ## 検証
 
-05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで、スペルステップ・アーケインフロー・ファイアボール・ヒールオーラ・防御変換・ガードコンバート・盾起動・マナサイフォン・プリズマティックダート・セルフヒールの10件をビルドし、同梱先のマニフェストとJSの原文、およびレビュー済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
+05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで、スペルステップ・アーケインフロー・ファイアボール・フロストボール・ヒールオーラ・防御変換・ガードコンバート・ホーリースマッシュ・盾起動・アーケインランス・マナサイフォン・プリズマティックダート・セルフヒールの13件をビルドし、同梱先のマニフェストとJSの原文、およびレビュー済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
 
-- current.json: eaf7fef16f20ff4b64bcdc23eb678785f798ac00be1e990e3e21e583ccaee885
+- current.json: cf335643f956f26db3680dddfb18ab50b44174b1b0d238b59e5c9535c9e01fe9
 - スペルステップモジュール: 27ce76b55ebfa603579d51a002f25dd95dbad12037a5f6e850c2bf82aaafdb94
 - アーケインフローモジュール: d6fdcf24f93140b75c2545d3b9cf3539d5446ae801ede3fa005adb60d4c317c3
 - ファイアボールモジュール: 46a819544668d60752926cbfdeb286236b8d9ff0edd452ca8a8c3b50916ad25b
+- フロストボールモジュール: 85f67b33ef986f60dd3d9ddd0f6c40c181d424cd47872fcd25d99f9bfc4318da
 - ヒールオーラモジュール: 42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06
 - 防御変換モジュール: 52f7db823ea3010c575684ff38b577c4fb955425fc16b7dae667645c03d45138
 - ガードコンバートモジュール: 60ac9e24fcf76d3f0b273d18135f972c9d5b80d21d79e91a65eb000e7dfc639e
+- ホーリースマッシュモジュール: e19bbb3bddb554fd1dc11429c90b7e119400911473cf24c12ed392d29e6daa28
 - 盾起動モジュール: 4bdf91c5474a5f767f573be1e8c613a95b86e38c8e22fd66bd8723aab1da53b0
+- アーケインランスモジュール: 65427a0690cb6fa71488b7e57d399ba5bae402026950fce7afc49dc7db28ddf9
 - マナサイフォンモジュール: 5fc8faf0ef21ca7c7d89ea10ed3d1d3d7f6077404f770ed5d38c7edfb5eec831
 - プリズマティックダートモジュール: 89d335b53e96e0af77a1091e1ce707b953819d966f596c3e840867985aef68bb
 - セルフヒールモジュール: 8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc
@@ -22,7 +25,7 @@
 
 ## 外部版を使うサーバーの移行
 
-通常のゲーム用JARでは10件すべてが必須です。外部成果物を利用する環境は、スペルステップを含む10件の成果物と対応する承認済みSHA-256を新JARより前に用意してください。RESTマスターでは `hunter_spell_step` と `paladin_guard_convert` がバインド必須です。旧9件だけの成果物は欠落として扱います。稼働中は採用せず現在の有効な世代を保ち、起動時は承認済み current と last-known-good のどちらにも10件揃っていなければ停止します。同梱版への暗黙の切り替えや、旧Java実装へのフォールバックはありません。
+通常のゲーム用JARでは13件すべてが必須です。外部成果物を利用する環境は、フロストボール・ホーリースマッシュ・アーケインランスを含む13件の成果物と対応する承認済みSHA-256を新JARより前に用意してください。RESTマスターでは `hunter_spell_step` と `paladin_guard_convert` がバインド必須です。旧10件だけの成果物は欠落として扱います。稼働中は採用せず現在の有効な世代を保ち、起動時は承認済み current と last-known-good のどちらにも13件揃っていなければ停止します。同梱版への暗黙の切り替えや、旧Java実装へのフォールバックはありません。
 
 ## 確認事項
 

@@ -28,7 +28,7 @@ public final class DefensiveMigrationEffects {
     public record ShieldRecharge(double bonusShield, long delayTicks, double percentPerSecond) {}
 
     private static final Set<String> ACTIVE = Set.of(
-            "paladin_blessed_lance", "paladin_holy_smash", "paladin_shield_bash", "paladin_fortress",
+            "paladin_blessed_lance", "paladin_shield_bash", "paladin_fortress",
             "paladin_guardian_chain", "paladin_guardian_bulwark", "paladin_guardian_renewal",
             "paladin_holy_reprieve", "paladin_guardian_protect", "paladin_holy_field", "paladin_holy_smite",
             "paladin_holy_control", "paladin_shield");
@@ -49,7 +49,6 @@ public final class DefensiveMigrationEffects {
         if (!cast.present()) return Execution.FAILED;
         return switch (id) {
             case "paladin_blessed_lance" -> Execution.of(blessedLance(cast));
-            case "paladin_holy_smash" -> holySmash(cast);
             case "paladin_shield_bash" -> Execution.of(shieldBash(cast));
             case "paladin_fortress" -> Execution.of(fortress(cast));
             case "paladin_guardian_chain" -> Execution.of(guardianChain(cast));
@@ -160,32 +159,6 @@ public final class DefensiveMigrationEffects {
                     .limit(maxTargets).forEach(target -> strike(cast, target.entity(), ratio, "paladin_blessed_lance"));
         });
         return true;
-    }
-
-    private static Execution holySmash(Cast cast) {
-        double range = cast.positive("range", 6);
-        double angle = cast.positive("targetAngle", 60);
-        double ratio = cast.positive("damageRatio", 0.025);
-        boolean field = PaladinFields.withinOwnField(cast.player());
-        boolean rewarded = false;
-        SkillVisuals.arc(cast.instance(), cast.eye().add(0, -0.25, 0), cast.forward(), cast.right(),
-                range * 0.9, -angle * 0.42, angle * 0.42, 22, Particle.END_ROD);
-        for (var target : cast.targeting().cone(cast.instance(), cast.feet(), cast.eye(), cast.forward(), range,
-                angle, cast.positiveInt("maxTargets", 5))) {
-            var hit = strike(cast, target, ratio, "paladin_holy_smash");
-            if (!field || hit.evaded()) continue;
-            SkillDamage.shieldImpactDefenseDown(target, cast.positive("defenseReductionRatio", 30),
-                    cast.positiveInt("defenseDebuffDurationTicks", 20));
-            SkillVisuals.ring(cast.instance(), SkillTargeting.center(target), 0.7, 16, Particle.SMOKE);
-            if (!rewarded) {
-                cast.recoverEnergy(cast.player(), cast.positive("energyRecoveryAmount", 35));
-                rewarded = true;
-            }
-        }
-        if (!rewarded) return Execution.ACCEPTED;
-        long reduced = cast.positiveInt("reducedCooldownTicks", 60);
-        double reduction = Math.clamp(SkillDamage.value(cast.stats(), "COOLDOWN_REDUCTION", 0), 0, 50);
-        return new Execution(true, (long) Math.ceil(reduced * (1 - reduction / 100)));
     }
 
     private static boolean shieldBash(Cast cast) {
@@ -420,7 +393,7 @@ public final class DefensiveMigrationEffects {
 
     private static SkillDamage.Hit strike(Cast cast, LivingEntity target, double ratio, String source) {
         var hit = cast.strike(target, Attack.MELEE, Element.NONE, ratio);
-        if (hit.damaged() && ("paladin_blessed_lance".equals(source) || "paladin_holy_smash".equals(source)))
+        if (hit.damaged() && ("paladin_blessed_lance".equals(source)))
             chaseHolyHit(cast, target);
         return hit;
     }

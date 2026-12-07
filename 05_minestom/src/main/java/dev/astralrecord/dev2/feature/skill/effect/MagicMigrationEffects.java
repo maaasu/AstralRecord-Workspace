@@ -11,7 +11,7 @@ import net.minestom.server.entity.Player;
 /** 魔法系追加スキルの登録と、そのサーバー内の魔法陣ライフサイクルを所有する。 */
 final class MagicMigrationEffects {
     private static final Set<String> ACTIVE = Set.of(
-            "mage_blink", "mage_frost_ball", "mage_sparking", "wizard_arcane_overload", "wizard_cinder_lance", "wizard_elemental_ball",
+            "mage_blink", "mage_sparking", "wizard_arcane_overload", "wizard_cinder_lance", "wizard_elemental_ball",
             "wizard_elemental_prism", "wizard_emulate_spark", "wizard_meteor", "wizard_mana_veil", "wizard_rime_nova", "wizard_storm_chain",
             "wizard_triad_convergence", "archmage_starfall", "archmage_astral_spear", "archmage_gravity_nova",
             "archmage_orbital_volley", "archmage_astral_ray", "archmage_aegis_circle", "archmage_renewal_circle",
@@ -37,7 +37,6 @@ final class MagicMigrationEffects {
         if (!supports(implementationId) || !cast.present()) return SkillEffects.Execution.FAILED;
         return SkillEffects.Execution.of(switch (implementationId) {
             case "mage_blink" -> MageBlinkEffects.blink(cast);
-            case "mage_frost_ball" -> MagicProjectileSpells.frostBall(cast);
             case "mage_sparking" -> MagicSparks.sparking(cast);
             case "wizard_arcane_overload" -> WizardMigrationSpells.arcaneOverload(cast);
             case "wizard_cinder_lance" -> WizardMigrationSpells.cinderLance(cast);

@@ -82,6 +82,13 @@ public final class SkillSelfHealGenerationTest {
         }
     }
 
+    @Test(timeout = 35_000) public void allNewManagedAttacksRejectUnavailableProgramBeforeCosts() throws Exception {
+        for (String id : List.of("mage_frost_ball", "paladin_holy_smash", "wizard_arcane_lance")) {
+            assertFalse(new SkillEffects().supports(id));
+            verifyPairing(id, false);
+        }
+    }
+
     @Test(timeout = 35_000) public void sameMasterHotSwapCannotMixActiveAndArcaneAndQueuedCastKeepsOldTiming()
             throws Exception {
         verifyPairing("fixture_new_active_impl", true);

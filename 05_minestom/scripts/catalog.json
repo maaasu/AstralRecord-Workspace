@@ -17,6 +17,11 @@
     },
     {
       "kind": "skill",
+      "id": "mage_frost_ball",
+      "source": "src/skills/mage-frost-ball.ts"
+    },
+    {
+      "kind": "skill",
       "id": "mage_heal_aura",
       "source": "src/skills/mage-heal-aura.ts"
     },
@@ -32,8 +37,18 @@
     },
     {
       "kind": "skill",
+      "id": "paladin_holy_smash",
+      "source": "src/skills/paladin-holy-smash.ts"
+    },
+    {
+      "kind": "skill",
       "id": "swordsman_shield_activate",
       "source": "src/skills/swordsman-shield-activate.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "wizard_arcane_lance",
+      "source": "src/skills/wizard-arcane-lance.ts"
     },
     {
       "kind": "skill",

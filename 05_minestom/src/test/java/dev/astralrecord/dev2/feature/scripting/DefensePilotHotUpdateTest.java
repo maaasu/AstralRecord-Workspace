@@ -143,6 +143,16 @@ public final class DefensePilotHotUpdateTest {
                 assertEquals(pair.getValue(), projectile.sourceDigest());
             }
 
+            for (var pair : Map.of(
+                    MageFrostBallPilot.KEY.id(), "85f67b33ef986f60dd3d9ddd0f6c40c181d424cd47872fcd25d99f9bfc4318da",
+                    PaladinHolySmashPilot.KEY.id(), "e19bbb3bddb554fd1dc11429c90b7e119400911473cf24c12ed392d29e6daa28",
+                    WizardArcaneLancePilot.KEY.id(), "65427a0690cb6fa71488b7e57d399ba5bae402026950fce7afc49dc7db28ddf9").entrySet()) {
+                var attack = active.resolveCaptured(original, pair.getKey(), firstCapture.active()).requireProgram();
+                assertSame(original, attack.master());
+                assertEquals(first.generation(), attack.generation());
+                assertEquals(pair.getValue(), attack.sourceDigest());
+            }
+
             revision.set(UUID.randomUUID().toString());
             var refreshed = masters.refresh();
             var second = active.resolve(refreshed, id).requireProgram();
@@ -162,7 +172,7 @@ public final class DefensePilotHotUpdateTest {
         }
     }
 
-    @Test(timeout = 35_000) public void legacySevenEntryExternalCurrentAndLastGoodAreNotAcceptedForGameplay()
+    @Test(timeout = 35_000) public void legacyTenEntryExternalCurrentAndLastGoodAreNotAcceptedForGameplay()
             throws Exception {
         Path trusted = temporary.newFolder().toPath();
         String seed = "/dev/astralrecord/dev2/feature/scripting/seed/";
@@ -173,12 +183,12 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!Set.of(MageFireballPilot.KEY.id(), WizardManaSiphonPilot.KEY.id(), HunterSpellStepPilot.KEY.id())
+            if (!Set.of(MageFrostBallPilot.KEY.id(), PaladinHolySmashPilot.KEY.id(), WizardArcaneLancePilot.KEY.id())
                     .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
         var oldDigest = ScriptBundle.sha256(oldManifest.getBytes(StandardCharsets.UTF_8));
-        assertEquals("58c6103e584541e33a1e6d124d1389d301a0bd225cda5e188e6a12ffaa1edd41", oldDigest);
+        assertEquals("eaf7fef16f20ff4b64bcdc23eb678785f798ac00be1e990e3e21e583ccaee885", oldDigest);
         var newDigest = ScriptBundle.sha256(newManifest.getBytes(StandardCharsets.UTF_8));
         var current = Files.createDirectory(trusted.resolve("current"));
         var lastGood = Files.createDirectory(trusted.resolve("last-known-good"));
@@ -205,7 +215,7 @@ public final class DefensePilotHotUpdateTest {
             writeAtomically(current, "current.json", oldManifest);
             rejected(rejected, "Script capability manifest does not match exactly");
             assertSame(before, deployed.castRules(original));
-            for (var id : Set.of(MageFireballPilot.KEY.id(), WizardManaSiphonPilot.KEY.id()))
+            for (var id : Set.of(MageFrostBallPilot.KEY.id(), PaladinHolySmashPilot.KEY.id(), WizardArcaneLancePilot.KEY.id()))
                 assertEquals(ActivePrograms.Route.SCRIPTED, deployed.activePrograms().resolve(original, id).route());
         }
         try (var old = DefensePilotDeployment.gameplay(Optional.of(
@@ -216,7 +226,7 @@ public final class DefensePilotHotUpdateTest {
         }
     }
 
-    @Test(timeout = 45_000) public void spellStepMissingManifestKeepsTenEntryLiveAndFallsBackOnlyToApprovedCompleteLkg()
+    @Test(timeout = 45_000) public void spellStepMissingManifestKeepsCompleteEntryLiveAndFallsBackOnlyToApprovedCompleteLkg()
             throws Exception {
         var trusted = temporary.newFolder().toPath();
         var current = Files.createDirectory(trusted.resolve("current"));
@@ -231,7 +241,7 @@ public final class DefensePilotHotUpdateTest {
                 HunterSpellStepPilot.KEY.id().equals(row.getAsJsonObject().get("id").getAsString()));
         String legacy = noSpell + "\n";
         String legacyDigest = ScriptBundle.sha256(legacy.getBytes(StandardCharsets.UTF_8));
-        assertEquals("f7fce59ecd376225017fb9aa958831506a1f644145aad9fadf75b6c8ca5d8c01", legacyDigest);
+        assertEquals("892b84658d1e5788d3a598622acdeef6a086b9848c1d7c6f02b4e84526a60c71", legacyDigest);
         for (var slot : List.of(current, lkg)) {
             var bundles = Files.createDirectory(slot.resolve("bundles"));
             for (var entry : seed.entries()) Files.writeString(bundles.resolve(entry.sha256() + ".js"), entry.source());
@@ -341,8 +351,17 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 10);
+                skills.addProperty("total", 13);
                 for (String row : List.of(
+                        """
+                        {"master":{"schemaVersion":1,"id":"mage_frost_ball","implementationId":"mage_frost_ball"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"paladin_holy_smash","implementationId":"paladin_holy_smash"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"wizard_arcane_lance","implementationId":"wizard_arcane_lance"}}
+                        """,
                         """
                         {"master":{"schemaVersion":1,"id":"hunter_spell_step","implementationId":"hunter_spell_step","passive":{"bindRequired":true},"params":{"windowTicks":20}}}
                         """, """

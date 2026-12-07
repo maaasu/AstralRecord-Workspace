@@ -14,7 +14,6 @@ import net.minestom.server.particle.Particle;
 final class ClassSkillEffects {
     private static final Map<String, Function<SkillEffects.Cast, SkillEffects.Execution>> HANDLERS = Map.ofEntries(
             entry("mage_frost_blizzard", effect(FrostBlizzard::cast)),
-            entry("wizard_arcane_lance", effect(MagicSkillEffects::arcaneLance)),
             entry("hunter_fade_shot", effect(ClassSkillEffects::fadeShot)),
             entry("sharpshooter_ricochet_arrow", effect(ClassSkillEffects::ricochetArrow)),
             entry("sharpshooter_piercing_line", effect(ClassSkillEffects::piercingLine)),

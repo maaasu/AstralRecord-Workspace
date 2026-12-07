@@ -157,7 +157,15 @@ public class SkillEffectsTest {
         var params = new JsonObject();
         params.addProperty("damageRatio", 1d);
 
-        assertTrue(paladin.execute(player, "paladin_holy_smash", params, stats, Set.of(), recovery::add, active::get));
+        var plan = CompiledHolySmashParityTest.artifact();
+        var pinned = new dev.astralrecord.dev2.feature.scripting.ActivePrograms.Program<
+                SkillEffects.ActiveInvocation, SkillEffects.Execution>(
+                dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture.masterData().refresh(),
+                "fixture-generation", "paladin_holy_smash", "a".repeat(64), invocation -> invocation.executeHolySmash(plan));
+        var chaser = new Resolved(new JsonObject(), Map.of(), Set.of(), 0, 0, Map.of());
+        assertTrue(paladin.executeActive(player, pinned, params, stats, Set.of(), recovery::add,
+                ignored -> {}, active::get, "", () -> true, false,
+                id -> id.equals("paladin_divine_chaser") ? chaser : null).accepted());
         assertEquals(List.of(4d), damage);
         assertEquals(0.4, dps.averageDps(player.getUuid(), account), DELTA);
 

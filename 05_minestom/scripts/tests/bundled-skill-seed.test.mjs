@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "eaf7fef16f20ff4b64bcdc23eb678785f798ac00be1e990e3e21e583ccaee885";
+const approvedManifest = "cf335643f956f26db3680dddfb18ab50b44174b1b0d238b59e5c9535c9e01fe9";
 const palette = [
     ["hunter_spell_step", "src/skills/hunter-spell-step.ts",
         "27ce76b55ebfa603579d51a002f25dd95dbad12037a5f6e850c2bf82aaafdb94"],
@@ -17,14 +17,20 @@ const palette = [
         "d6fdcf24f93140b75c2545d3b9cf3539d5446ae801ede3fa005adb60d4c317c3"],
     ["mage_fireball", "src/skills/mage-fireball.ts",
         "46a819544668d60752926cbfdeb286236b8d9ff0edd452ca8a8c3b50916ad25b"],
+    ["mage_frost_ball", "src/skills/mage-frost-ball.ts",
+        "85f67b33ef986f60dd3d9ddd0f6c40c181d424cd47872fcd25d99f9bfc4318da"],
     ["mage_heal_aura", "src/skills/mage-heal-aura.ts",
         "42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06"],
     ["paladin_defense_conversion", "src/skills/paladin-defense-conversion.ts",
         "52f7db823ea3010c575684ff38b577c4fb955425fc16b7dae667645c03d45138"],
     ["paladin_guard_convert", "src/skills/paladin-guard-convert.ts",
         "60ac9e24fcf76d3f0b273d18135f972c9d5b80d21d79e91a65eb000e7dfc639e"],
+    ["paladin_holy_smash", "src/skills/paladin-holy-smash.ts",
+        "e19bbb3bddb554fd1dc11429c90b7e119400911473cf24c12ed392d29e6daa28"],
     ["swordsman_shield_activate", "src/skills/swordsman-shield-activate.ts",
         "4bdf91c5474a5f767f573be1e8c613a95b86e38c8e22fd66bd8723aab1da53b0"],
+    ["wizard_arcane_lance", "src/skills/wizard-arcane-lance.ts",
+        "65427a0690cb6fa71488b7e57d399ba5bae402026950fce7afc49dc7db28ddf9"],
     ["wizard_mana_siphon", "src/skills/wizard-mana-siphon.ts",
         "5fc8faf0ef21ca7c7d89ea10ed3d1d3d7f6077404f770ed5d38c7edfb5eec831"],
     ["wizard_prismatic_dart", "src/skills/wizard-prismatic-dart.ts",
@@ -34,7 +40,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all ten bundled skills reproduce the exact approved manifest and JavaScript",
+test("all thirteen bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));
