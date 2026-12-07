@@ -447,6 +447,55 @@ public final class DefensePilotHotUpdateTest {
         }
     }
 
+    @Test(timeout = 35_000) public void approvesArbitraryCircleIdOnlyForMatchingRestAndGuest() throws Exception {
+        var root = temporary.newFolder().toPath();
+        String id = "fixture_recovery_circle_without_java_id";
+        String guest = """
+                ({id: "%s", declareAllyRecoveryCircle() {
+                  return {capability: "shared-ally-recovery-circle-v1", pool: "SHIELD", art: "ENCHANTED_HIT"};
+                }})
+                """.formatted(id);
+        var digests = DynamicSkillBindingsTest.external(root, Map.of(id, guest));
+        String digest = Files.readString(root.resolve("approved-current.sha256")).trim();
+        for (String pool : List.of("SHIELD", "HP", "NONE")) {
+            var fixture = gameplaySource(new java.util.concurrent.atomic.AtomicReference<>(UUID.randomUUID().toString()));
+            MasterData.Source source = path -> {
+                var response = fixture.get(path);
+                if (!path.startsWith("Skill/details?")) return response;
+                var page = response.getAsJsonObject();
+                var row = com.google.gson.JsonParser.parseString("""
+                      {"master":{"schemaVersion":1,"id":"%s","implementationId":"%s","type":"SKILL","params":{
+                          "range":16,"radius":3,"power":0.08,"durationTicks":160,"pulseTicks":20
+                      }}}
+                      """.formatted(id,id)).getAsJsonObject();
+                if (!pool.equals("NONE")) {
+                    var v2 = new com.google.gson.JsonObject();
+                    var circle = new com.google.gson.JsonObject();
+                    circle.addProperty("capability", "shared-ally-recovery-circle-v1");
+                    circle.addProperty("pool", pool);
+                    circle.addProperty("art", pool.equals("SHIELD") ? "ENCHANTED_HIT" : "HEART");
+                    v2.add("allyRecoveryCircle", circle);
+                    row.getAsJsonObject("master").getAsJsonObject("params").add("scriptBindingsV2", v2);
+                }
+                var items = page.getAsJsonArray("items");
+                items.add(row);
+                page.addProperty("total", items.size());
+                return page;
+            };
+            try (var deployment = DefensePilotDeployment.gameplay(Optional.of(
+                    new ScriptEngineBootstrap.TestDeployment(root, digest, Optional.empty())))) {
+                if (pool.equals("SHIELD")) {
+                    var master = deployment.createMasterData(source).refresh();
+                    var active = deployment.activePrograms().resolve(master, id).requireProgram();
+                    assertSame(master, active.master());
+                    assertEquals(digests.get(id), active.sourceDigest());
+                } else {
+                    assertThrows(IOException.class, () -> deployment.createMasterData(source).refresh());
+                }
+            }
+        }
+    }
+
     @Test(timeout = 40_000) public void approvedExternalIdsJoinAtomicallyEvenWhenMasterAndBundleArriveInEitherOrder() throws Exception {
         for (boolean masterFirst : List.of(true, false)) {
             String id = "fixture_live_shared_heal";

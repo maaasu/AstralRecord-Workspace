@@ -25,8 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /**
- * Isolated registration candidate. The REST transport, ordinary publication, and cast handler
- * are deliberately not connected here. Call the preparation methods on the deployment worker.
+ * REST宣言からスクリプトのパラメータと能力を確定する。準備は配備側で行い、戦闘tickには持ち込まない。
  */
 public final class DynamicSkillBindings {
     private static final String CAPABILITY = "shared-heal-v1";
@@ -41,10 +40,18 @@ public final class DynamicSkillBindings {
         }
     }
 
-    record MasterCandidate(MasterVersion version, Map<ScriptRegistry.Key, String> healBindings) {
+    record MasterCandidate(MasterVersion version, Map<ScriptRegistry.Key, String> healBindings,
+                           Map<ScriptRegistry.Key, AllyRecoveryCircleProgram.Binding> circleBindings) {
         MasterCandidate {
             Objects.requireNonNull(version);
             healBindings = Map.copyOf(healBindings);
+            circleBindings = Map.copyOf(circleBindings);
+        }
+
+        Set<ScriptRegistry.Key> keys() {
+            var keys = new java.util.HashSet<>(healBindings.keySet());
+            keys.addAll(circleBindings.keySet());
+            return Set.copyOf(keys);
         }
 
         static MasterCandidate fromRest(MasterData.Snapshot master) throws IOException {
@@ -53,11 +60,26 @@ public final class DynamicSkillBindings {
 
         static MasterCandidate fromRest(MasterVersion version, Map<String, JsonObject> rows) throws IOException {
             var bindings = new HashMap<ScriptRegistry.Key, String>();
+            var circles = new HashMap<ScriptRegistry.Key, AllyRecoveryCircleProgram.Binding>();
             for (var entry : rows.entrySet()) {
                 var row = entry.getValue();
                 if (row.has("scriptBinding"))
                     throw new IOException("Use params.scriptBinding for REST skill: " + entry.getKey());
-                if (!(row.get("params") instanceof JsonObject values) || !values.has("scriptBinding")) continue;
+                if (row.has(AllyRecoveryCircleProgram.BINDINGS))
+                    throw new IOException("Use params.scriptBindingsV2 for REST skill: " + entry.getKey());
+                if (!(row.get("params") instanceof JsonObject values)) continue;
+                if (values.has(AllyRecoveryCircleProgram.BINDINGS)) {
+                    if (!(values.get(AllyRecoveryCircleProgram.BINDINGS) instanceof JsonObject next))
+                        throw new IOException("Invalid REST scriptBindingsV2: " + entry.getKey());
+                    if (next.has(AllyRecoveryCircleProgram.FAMILY)) {
+                        var circle = AllyRecoveryCircleProgram.masterBinding(entry.getKey(), row);
+                        var key = new ScriptRegistry.Key(ScriptRegistry.Kind.SKILL, circle.implementationId());
+                        if (circles.putIfAbsent(key, circle) != null || bindings.containsKey(key))
+                            throw new IOException("Duplicate REST script implementation: " + key.id());
+                        continue;
+                    }
+                }
+                if (!values.has("scriptBinding")) continue;
                 var declaration = values.get("scriptBinding");
                 var passive = row.get("passive");
                 if (!(declaration instanceof JsonObject fields)
@@ -72,10 +94,10 @@ public final class DynamicSkillBindings {
                         || boundedPercent(values, parameter).isEmpty())
                     throw new IOException("Invalid REST shared heal parameter: " + entry.getKey());
                 var key = new ScriptRegistry.Key(ScriptRegistry.Kind.SKILL, implementation);
-                if (bindings.putIfAbsent(key, parameter) != null)
+                if (bindings.putIfAbsent(key, parameter) != null || circles.containsKey(key))
                     throw new IOException("Duplicate REST script implementation: " + implementation);
             }
-            return new MasterCandidate(version, bindings);
+            return new MasterCandidate(version, bindings, circles);
         }
     }
 
@@ -93,8 +115,12 @@ public final class DynamicSkillBindings {
     }
 
     record Published(MasterVersion master, ScriptCapabilityCompiler.Generation generation,
-                     Map<ScriptRegistry.Key, HealPlan> heals) {
-        Published { heals = Map.copyOf(heals); }
+                     Map<ScriptRegistry.Key, HealPlan> heals,
+                     Map<ScriptRegistry.Key, AllyRecoveryCircleProgram.Approved> circles) {
+        Published {
+            heals = Map.copyOf(heals);
+            circles = Map.copyOf(circles);
+        }
 
         Optional<HealPlan> heal(MasterVersion version, String implementationId) {
             if (!master.equals(version) || implementationId == null || !ID.matcher(implementationId).matches())
@@ -146,12 +172,16 @@ public final class DynamicSkillBindings {
         var dynamic = capabilities(master, engine, limits);
         var all = new ArrayList<ScriptCapabilityCompiler.Capability<?>>(existingCapabilities);
         all.addAll(dynamic);
+        var circles = circleCapabilities(master, engine, limits);
+        all.addAll(circles);
         // This compiler checks the original manifest against the entire union, including existing capabilities.
         var generation = new ScriptCapabilityCompiler(all).prepare(external.bundle(), expected);
         var heals = new HashMap<ScriptRegistry.Key, HealPlan>();
         for (var declaration : dynamic) heals.put(declaration.key(), generation.required(declaration));
+        var preparedCircles = new HashMap<ScriptRegistry.Key, AllyRecoveryCircleProgram.Approved>();
+        for (var declaration : circles) preparedCircles.put(declaration.key(), generation.required(declaration));
         checkApproval(expected);
-        current = new Published(master.version(), generation, heals);
+        current = new Published(master.version(), generation, heals, preparedCircles);
         return true;
     }
 
@@ -171,6 +201,19 @@ public final class DynamicSkillBindings {
             var parameter = entry.getValue();
             result.add(new ScriptCapabilityCompiler.Capability<>(key, HealPlan.class,
                     input -> input.result(compileHeal(input, parameter, engine, limits))));
+        }
+        return List.copyOf(result);
+    }
+
+    static List<ScriptCapabilityCompiler.Capability<AllyRecoveryCircleProgram.Approved>> circleCapabilities(
+            MasterCandidate master, Engine engine, GraalScriptRuntime.Limits limits) {
+        var result = new ArrayList<ScriptCapabilityCompiler.Capability<AllyRecoveryCircleProgram.Approved>>();
+        for (var entry : master.circleBindings().entrySet()) {
+            var key = entry.getKey();
+            var binding = entry.getValue();
+            var pilot = new AllyRecoveryCirclePilot(key, engine, limits, ignored -> {});
+            result.add(new ScriptCapabilityCompiler.Capability<>(key, AllyRecoveryCircleProgram.Approved.class,
+                    input -> input.result(pilot.load(input.singleEntryBundle()).approve(binding))));
         }
         return List.copyOf(result);
     }

@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import dev.astralrecord.dev2.feature.scripting.AllyRecoveryCircleProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -62,6 +63,10 @@ final class MagicMigrationEffects {
             case "archmage_reborn_protect_circle" -> reborn.cast(cast);
             default -> false;
         });
+    }
+
+    SkillEffects.Execution executeAllyRecoveryCircle(SkillEffects.Cast cast, AllyRecoveryCircleProgram.Approved plan) {
+        return AllyRecoveryCircleEffect.execute(cast, circles, plan);
     }
 
     void onConditionApplied(SkillEffects.Cast cast, LivingEntity target, SkillConditions.Type condition,
