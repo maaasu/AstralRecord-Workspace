@@ -17,6 +17,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
@@ -68,14 +69,16 @@ public final class CombatMobs implements AutoCloseable {
     private Task task;
     private volatile boolean closed;
     private long tick;
+    private final AtomicLong placementReads = new AtomicLong();
     private long placementRevision = Long.MIN_VALUE;
+    private long publishedPlacementRead;
     private JsonObject pendingLootPlacements;
     private long nextLootRetry;
     private int firstSite;
 
     private record SpawnContext(List<Player> players, long time, boolean overworld) {}
 
-    private record PlacementUpdate(long revision, MobMaster.Snapshot masters, JsonObject pendingLootPlacements) {}
+    private record PlacementUpdate(long revision, long readOrder, MobMaster.Snapshot masters, JsonObject pendingLootPlacements) {}
 
     public CombatMobs(Worlds worlds, JsonObject placements, MasterData.Source source) throws IOException {
         this(worlds, placements, source, player -> true, player -> CombatDefense.NONE);
@@ -229,14 +232,18 @@ public final class CombatMobs implements AutoCloseable {
     }
 
     private PlacementUpdate preparePlacementUpdate(JsonObject snapshot) throws IOException {
+        // 同じ配置版でも、後から読んだ戦利品表で先に公開される場合がある。
+        long readOrder = placementReads.incrementAndGet();
         var masters = MobMaster.load(snapshot.getAsJsonArray("placements"), worldLookup, source);
-        return new PlacementUpdate(snapshot.get("revision").getAsLong(), masters,
+        return new PlacementUpdate(snapshot.get("revision").getAsLong(), readOrder, masters,
                 masters.awaitingLoot() ? snapshot.deepCopy() : null);
     }
 
     private synchronized int publish(PlacementUpdate update, JsonObject retryOf) {
         if (closed) throw new IllegalStateException("Mobサービスが終了しています");
-        if (update.revision() < placementRevision || retryOf != null && retryOf != pendingLootPlacements) {
+        if (update.revision() < placementRevision
+                || update.revision() == placementRevision && update.readOrder() < publishedPlacementRead
+                || retryOf != null && retryOf != pendingLootPlacements) {
             return published.mobs().size();
         }
         var next = update.masters();
@@ -259,6 +266,7 @@ public final class CombatMobs implements AutoCloseable {
         published = next;
         regions = MobRegions.build(next);
         placementRevision = update.revision();
+        publishedPlacementRead = update.readOrder();
         pendingLootPlacements = update.pendingLootPlacements();
         if (pendingLootPlacements != null) nextLootRetry = nanoTime.getAsLong() + LOOT_RETRY_NANOS;
         return next.mobs().size();

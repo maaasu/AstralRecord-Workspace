@@ -698,6 +698,35 @@ public final class CombatMobsTest {
     }
 
     @Test
+    public void stalePreparedPlacementDoesNotUndoLootRecoveryForTheSameRevision() throws Exception {
+        var instance = world();
+        player(instance, ORIGIN);
+        var now = new AtomicLong();
+        var outage = new AtomicBoolean(true);
+        var placements = fieldPlacements();
+        MasterData.Source source = path -> {
+            if (path.equals("Loot/table") && outage.get()) throw new IOException("一時的な配信停止");
+            return spawnerSource(path);
+        };
+        try (var mobs = new CombatMobs(id -> instance, placements, source, p -> true, p -> CombatDefense.NONE, now::get)) {
+            var preparedDuringOutage = mobs.preparePlacementReload(placements);
+            outage.set(false);
+            now.set(TimeUnit.SECONDS.toNanos(30));
+            awaitPopulation(mobs, instance, 2);
+            preparedDuringOutage.run();
+            fieldMobs(instance, "boar").getFirst().remove();
+            awaitPopulation(mobs, instance, 2);
+
+            // A fresh request after recovery must still apply, even on the same placement revision.
+            outage.set(true);
+            mobs.preparePlacementReload(placements).run();
+            fieldMobs(instance, "boar").getFirst().remove();
+            for (int step = 0; step < 20; step++) mobs.update();
+            assertEquals(1, population(instance));
+        }
+    }
+
+    @Test
     public void aNewPlacementPublicationSupersedesAnInFlightLootRetry() throws Exception {
         var instance = world();
         var reads = new AtomicInteger();
