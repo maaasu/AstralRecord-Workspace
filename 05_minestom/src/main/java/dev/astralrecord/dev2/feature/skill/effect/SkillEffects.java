@@ -9,6 +9,7 @@ import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
+import dev.astralrecord.dev2.feature.scripting.HealArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.HolySmiteProgram;
 import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
@@ -244,6 +245,11 @@ public final class SkillEffects {
             return HolySmiteProgram.ID.equals(implementationId)
                     ? CompiledHolySmiteEffect.execute(cast, Objects.requireNonNull(program), PaladinFields::startCompiledHolySmite)
                     : Execution.FAILED;
+        }
+
+        public Execution executeHealArrow(HealArrowProgram program) {
+            return implementationId.equals(Objects.requireNonNull(program).implementationId())
+                    ? CompiledHealArrowEffect.execute(cast, program) : Execution.FAILED;
         }
 
         public Execution executeArrowRain(ArrowRainProgram program) {

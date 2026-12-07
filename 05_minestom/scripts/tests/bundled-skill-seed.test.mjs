@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "c1c72b57f7f2776a37d23da5d058b3752654e8a81d5d2d371a32e399584b67a1";
+const approvedManifest = "8c0c39f451e0e5e1860528f1a42c7539416da84dd2b9a31f0ecea5a7938b07a2";
 const palette = [
     ["adventurer_astral_edge", "src/skills/adventurer-astral-edge.ts",
         "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11"],
@@ -23,6 +23,8 @@ const palette = [
         "cfd14ce7f240b064ecfdc53bce0eab83bb1ad64b64528e895c5cca0c4f4e0fe9"],
     ["adventurer_smash", "src/skills/adventurer-smash.ts",
         "0211eff313b0d8def771e331d54839c475b1521407247adee0db602d7771ecba"],
+    ["archer_heal_arrow_alpha", "src/skills/archer-heal-arrow-alpha.ts",
+        "7ccf5d1e9c097c7bd7421fb842521fcafb100ed7c3187ba7326e67a025aaec65"],
     ["hunter_arrow_rain", "src/skills/hunter-arrow-rain.ts",
         "c594417ec86f3bea495941c489a62cd7e51c86615a43217a39fc5908857df05e"],
     ["hunter_build_up", "src/skills/hunter-build-up.ts",
@@ -31,6 +33,8 @@ const palette = [
         "f23a364a3aaeb992947a0482e1073befce34d36a875187d4576fd3a58b6eea19"],
     ["hunter_fade_shot", "src/skills/hunter-fade-shot.ts",
         "5c4e56550fc2a1f56c6824a9b27767ad86bfc50d015fa7f6006098f384814b50"],
+    ["hunter_heal_arrow", "src/skills/hunter-heal-arrow.ts",
+        "58d342bbe4abf39927ca9ab28012871c45287ba3b9119fa299d401a101d246ab"],
     ["hunter_spell_step", "src/skills/hunter-spell-step.ts",
         "27ce76b55ebfa603579d51a002f25dd95dbad12037a5f6e850c2bf82aaafdb94"],
     ["mage_arcane_flow", "src/skills/mage-arcane-flow.ts",
@@ -76,7 +80,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all thirty-one bundled skills reproduce the exact approved manifest and JavaScript",
+test("all thirty-three bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

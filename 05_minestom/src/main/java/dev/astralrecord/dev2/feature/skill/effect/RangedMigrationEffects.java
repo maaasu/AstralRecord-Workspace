@@ -15,8 +15,6 @@ public final class RangedMigrationEffects {
     private static final String AIR_SHIFT = "archer_air_shift";
 
     private static final Map<String, Predicate<Cast>> HANDLERS = Map.ofEntries(
-            Map.entry("archer_heal_arrow_alpha", cast -> HunterMigrationEffects.healArrow(cast, true)),
-            Map.entry("hunter_heal_arrow", cast -> HunterMigrationEffects.healArrow(cast, false)),
             Map.entry("sharpshooter_fire_arrow", cast -> SharpshooterMigrationEffects.elemental(cast, true)),
             Map.entry("sharpshooter_ice_arrow", cast -> SharpshooterMigrationEffects.elemental(cast, false)),
             Map.entry("sharpshooter_glacial_trap", SharpshooterMigrationEffects::glacialTrap),
