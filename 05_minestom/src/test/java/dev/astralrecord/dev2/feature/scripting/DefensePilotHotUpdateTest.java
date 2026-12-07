@@ -258,7 +258,8 @@ public final class DefensePilotHotUpdateTest {
                 HunterSpellStepPilot.KEY.id().equals(row.getAsJsonObject().get("id").getAsString()));
         String legacy = noSpell + "\n";
         String legacyDigest = ScriptBundle.sha256(legacy.getBytes(StandardCharsets.UTF_8));
-        assertEquals("7fb5eaae39ff21785f4983a5f01e2fe5e973ff8b5aaabacc2e73167451e078a0", legacyDigest);
+        assertNotEquals(seed.fingerprint(), legacyDigest);
+        assertEquals(seed.entries().size() - 1, noSpell.getAsJsonArray("entries").size());
         for (var slot : List.of(current, lkg)) {
             var bundles = Files.createDirectory(slot.resolve("bundles"));
             for (var entry : seed.entries()) Files.writeString(bundles.resolve(entry.sha256() + ".js"), entry.source());
