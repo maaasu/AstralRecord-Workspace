@@ -59,6 +59,7 @@ public final class Dev2Server {
     private final Path root;
     private final AstralApi api;
     private final MasterData masters;
+    private final dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment defenseDeployment;
     private final Worlds worlds;
     private final Predicate<Player> guideHasPackHud;
     private final CombatMobs mobs;
@@ -155,10 +156,15 @@ public final class Dev2Server {
         logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
 
         long masterStartedAt = System.nanoTime();
-        masters = new MasterData(api::readMaster);
+        defenseDeployment = new dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment(
+                dev.astralrecord.dev2.feature.scripting.ScriptDeploymentSettings.loadRequired(System::getProperty));
+        masters = defenseDeployment.createMasterData(api::readMaster);
         masters.refresh(stage -> System.out.printf(
                 "[起動] マスターデータ %d%%　%s%n", stage.percent(), stage.description()));
         logStartupTime("マスターデータの読み込みが完了しました", masterStartedAt);
+        defenseDeployment.watch(masters, failure ->
+                System.err.println("防御スクリプト更新を拒否しました。直前の有効な版を維持します: "
+                        + failure.getClass().getSimpleName()));
 
         long playerFeaturesStartedAt = System.nanoTime();
         operations = new OperationalCommands(masters, masterUpdates, this::masterStatus);
@@ -336,7 +342,7 @@ public final class Dev2Server {
             GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
         }, api.messages(), dummies, ownerHits);
         skills = new SkillActions(api, masters, sessions, inventories,
-                packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc);
+                packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc, defenseDeployment.programs(masters));
         inventories.onLevelUp((player, level, rebirth, classLevel) -> {
             skills.refillAfterLevelUp(player);
             LevelUpCues.play(player, level, rebirth, classLevel, packFeatures);
@@ -707,6 +713,7 @@ public final class Dev2Server {
                         System.err.println("所持品の保存が未確定のため停止を保留しました。保存結果を再確認しています。挑戦の受付を再開しました。");
                         continue;
                     }
+                    defenseDeployment.close();
                     operations.close();
                     market.shutdown();
                     masterUpdates.shutdownNow();
