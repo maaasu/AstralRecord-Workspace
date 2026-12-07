@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 /** Explicit, isolated script deployment boot owner. This slice does not connect game routes or watch files. */
 public final class ScriptEngineBootstrap<M, E> implements AutoCloseable {
     public enum Slot {
-        CURRENT("current"), LAST_KNOWN_GOOD("last-known-good");
+        CURRENT("current"), LAST_KNOWN_GOOD("last-known-good"), BUNDLED("seed");
 
         private final String directory;
         Slot(String directory) { this.directory = directory; }
@@ -89,6 +89,39 @@ public final class ScriptEngineBootstrap<M, E> implements AutoCloseable {
         }
     }
 
+    /**
+     * Start enabled scripting with a release-pinned bundled seed, or an explicitly configured external
+     * deployment. A bad external deployment is never replaced by the bundled seed.
+     */
+    public static <M, E> ScriptEngineBootstrap<M, E> startEnabled(
+            Optional<TestDeployment> external, String bundledFingerprint, ScriptRegistry.Master<M> master,
+            ResourceFactory<E> factory) throws Exception {
+        return startEnabled(external, bundledFingerprint, master, factory, ScriptBundle.class::getResourceAsStream);
+    }
+
+    static <M, E> ScriptEngineBootstrap<M, E> startEnabled(
+            Optional<TestDeployment> external, String bundledFingerprint, ScriptRegistry.Master<M> master,
+            ResourceFactory<E> factory, ScriptBundle.BundledResources bundledResources) throws Exception {
+        if (external.isPresent()) return start(external, master, factory).orElseThrow();
+        requireFingerprint(bundledFingerprint);
+        Objects.requireNonNull(master);
+        var bundle = ScriptBundle.readBundled(bundledResources);
+        validatePackage(bundle, bundledFingerprint);
+        var owner = new ScriptEngineBootstrap<M, E>(factory.open());
+        try {
+            owner.publisher(master).publish(bundle);
+            owner.bootedFrom = Slot.BUNDLED;
+            return owner;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            owner.close();
+            throw interrupted;
+        } catch (Exception | Error failure) {
+            owner.close();
+            throw failure;
+        }
+    }
+
     public Slot bootedFrom() { return bootedFrom; }
 
     public ScriptRegistry.State state() { return registry.state(); }
@@ -116,7 +149,7 @@ public final class ScriptEngineBootstrap<M, E> implements AutoCloseable {
     public CompletionStage<Void> termination() { return termination.minimalCompletionStage(); }
 
     private void boot(TestDeployment config, Path root, ScriptRegistry.Master<M> master) throws Exception {
-        var publisher = new ScriptGenerationPublisher<>(registry, () -> master, this::load, this::retire);
+        var publisher = publisher(master);
         try {
             publish(publisher, root, Slot.CURRENT, config.currentFingerprint());
             bootedFrom = Slot.CURRENT;
@@ -145,10 +178,18 @@ public final class ScriptEngineBootstrap<M, E> implements AutoCloseable {
     private static <M, E> void publish(ScriptGenerationPublisher<M, E> publisher, Path root, Slot slot,
                                        String expectedFingerprint) throws Exception {
         var bundle = ScriptBundle.read(root.resolve(slot.directory));
+        validatePackage(bundle, expectedFingerprint);
+        publisher.publish(bundle);
+    }
+
+    private ScriptGenerationPublisher<M, E> publisher(ScriptRegistry.Master<M> master) {
+        return new ScriptGenerationPublisher<>(registry, () -> master, this::load, this::retire);
+    }
+
+    private static void validatePackage(ScriptBundle bundle, String expectedFingerprint) throws IOException {
         if (!bundle.fingerprint().equals(expectedFingerprint))
             throw new IOException("Script manifest does not match its approved deployment fingerprint");
         if (bundle.entries().isEmpty()) throw new IOException("Script bundle is empty");
-        publisher.publish(bundle);
     }
 
     private E load(ScriptBundle bundle) throws Exception {
