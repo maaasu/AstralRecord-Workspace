@@ -90,10 +90,13 @@ public final class SkillSelfHealGenerationTest {
     }
 
     @Test(timeout = 35_000) public void newActiveProgramsRejectUnavailableBeforeCosts() throws Exception {
-        for (String id : List.of("hunter_build_up", "wizard_arcane_overload", "wizard_mana_veil", "hunter_crash_arrow")) {
+        for (String id : List.of("hunter_build_up", "wizard_arcane_overload", "wizard_mana_veil")) {
             assertFalse(new SkillEffects().supports(id));
             verifyPairing(id, false);
         }
+        assertFalse(new SkillEffects().supports("hunter_crash_arrow"));
+        // Crash Arrow only accepts its own typed plan; the heal stand-in below is not a valid cast.
+        verifyPairing("hunter_crash_arrow", false, true);
     }
 
     @Test(timeout = 35_000) public void sameMasterHotSwapCannotMixActiveAndArcaneAndQueuedCastKeepsOldTiming()
@@ -102,6 +105,10 @@ public final class SkillSelfHealGenerationTest {
     }
 
     private void verifyPairing(String implementationId, boolean arcane) throws Exception {
+        verifyPairing(implementationId, arcane, false);
+    }
+
+    private void verifyPairing(String implementationId, boolean arcane, boolean missingOnly) throws Exception {
         MinecraftServer.init();
         var world = MinecraftServer.getInstanceManager().createInstanceContainer();
         world.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
@@ -180,6 +187,7 @@ public final class SkillSelfHealGenerationTest {
             assertFalse(skills.castFromDisk(player, 0, 0, () -> true, results::add));
             assertFalse(skills.isCasting(player));
             assertTrue(results.isEmpty());
+            if (missingOnly) return;
             double maximum = player.getAttributeValue(Attribute.MAX_HEALTH);
 
             published.set(pair(original, implementationId, "first", first));
