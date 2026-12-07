@@ -15,6 +15,7 @@ import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.event.player.PlayerAnvilInputEvent;
+import net.minestom.server.event.player.PlayerChatEvent;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.ItemStack;
@@ -56,6 +57,32 @@ public final class PartyRecruitmentGuiTest {
         feature.chatProfiles(p -> null);
         assertEquals("[パーティー] MinecraftLogin: 確認",
                 plain.serialize(feature.chatLine(sender, recipient, "確認")));
+    }
+
+    @Test public void globalChatKeepsTheExistingAudienceAndUsesTheCharacterLabel() throws Exception {
+        MinecraftServer.init();
+        var api = new StorageTransportFixture().connect(folder.newFolder().toPath());
+        var feature = new PartyFeature(api, player -> "ja", player -> true, player -> false);
+        var sender = player("MinecraftLogin");
+        var audience = List.of(sender, player(".BedrockViewer"));
+        var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+        feature.chatProfiles(p -> new PartyFeature.ChatProfile("星の旅人", 2,
+                Component.text("剣士"), 14, false, false, false));
+
+        var event = new PlayerChatEvent(sender, audience, "  集合\t&a  ");
+        feature.chat(event);
+        assertFalse(event.isCancelled());
+        assertEquals(audience, event.getRecipients());
+        assertEquals("[全体] [Dev2] [剣士 Lv.14] 星の旅人#2: 集合 &a", plain.serialize(event.getFormattedMessage()));
+
+        var cancelled = new PlayerChatEvent(sender, audience, "出さない");
+        cancelled.setFormattedMessage(Component.text("existing"));
+        cancelled.setCancelled(true);
+        feature.chat(cancelled);
+        assertEquals(Component.text("existing"), cancelled.getFormattedMessage());
+        var blank = new PlayerChatEvent(sender, audience, "   ");
+        feature.chat(blank);
+        assertTrue(blank.isCancelled());
     }
 
     @Test public void invalidDraftStaysOpenAndCorrectionReturnsToSettingsInBothEditions() throws Exception {

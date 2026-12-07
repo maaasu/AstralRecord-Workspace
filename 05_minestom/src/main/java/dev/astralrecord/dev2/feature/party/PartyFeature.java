@@ -79,6 +79,10 @@ public final class PartyFeature {
     }
 
     Component chatLine(Player sender, Player recipient, String body) {
+        return chatLine(sender, recipient, "P_5942", body);
+    }
+
+    private Component chatLine(Player sender, Player recipient, String prefix, String body) {
         ChatProfile profile = chatProfiles.apply(sender);
         var label = Component.text();
         if (profile == null) {
@@ -96,7 +100,7 @@ public final class PartyFeature {
             label.append(Component.text(profile.name(), NamedTextColor.WHITE))
                     .append(Component.text("#" + profile.slot(), NamedTextColor.GRAY));
         }
-        return text(recipient, "P_5942").append(Component.space()).append(label.build())
+        return text(recipient, prefix).append(Component.space()).append(label.build())
                 .append(Component.text(": ", NamedTextColor.WHITE))
                 .append(Component.text(body, NamedTextColor.WHITE).decoration(TextDecoration.ITALIC, false));
     }
@@ -243,11 +247,17 @@ public final class PartyFeature {
         return party == null ? List.of() : party.members();
     }
 
-    /** パーティーチャット有効時は公開チャットへの配信を止め、現在のメンバーへ送る。 */
+    /** パーティー有効時は公開配信を止め、それ以外は既存の配信先のまま全体表示を整える。 */
     public void chat(PlayerChatEvent event) {
+        if (event.isCancelled()) return;
         Player player = event.getPlayer();
         View party = roster.chatParty(player.getUuid());
-        if (party == null || event.isCancelled()) return;
+        if (party == null) {
+            String body = chatBody(event.getRawMessage());
+            if (body.isBlank()) event.setCancelled(true);
+            else event.setFormattedMessage(chatLine(player, player, "P_5941", body));
+            return;
+        }
         event.setCancelled(true);
         if (canUse(player)) publishChat(player, party, event.getRawMessage());
     }
@@ -257,7 +267,7 @@ public final class PartyFeature {
             send(player, "P_5902");
             return;
         }
-        String body = input.replaceAll("\\p{Cc}", " ").strip();
+        String body = chatBody(input);
         if (body.isEmpty()) {
             send(player, "P_5946");
             return;
@@ -265,6 +275,10 @@ public final class PartyFeature {
         for (Player recipient : players(party.members())) {
             recipient.sendMessage(chatLine(player, recipient, body));
         }
+    }
+
+    private static String chatBody(String input) {
+        return input.replaceAll("\\p{Cc}", " ").strip();
     }
 
     private void showList(Player player) {
