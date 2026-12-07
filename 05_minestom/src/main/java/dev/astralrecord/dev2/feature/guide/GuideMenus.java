@@ -213,7 +213,17 @@ public final class GuideMenus {
                 if (!state.progress.accountId.equals(context.accountId())) return null;
                 remaining = List.copyOf(state.pending);
             }
-            service.update(context, state.progress, remaining, false, () -> true);
+            try {
+                service.update(context, state.progress, remaining, false, () -> true);
+            } catch (IOException firstFailure) {
+                // 退出時は通常の画面から再試行できない。確定済み進行を読み直して一度だけ再試行する。
+                try {
+                    service.update(context, state.progress, remaining, true, () -> true);
+                } catch (IOException retryFailure) {
+                    if (retryFailure != firstFailure) retryFailure.addSuppressed(firstFailure);
+                    throw retryFailure;
+                }
+            }
             return null;
         };
     }

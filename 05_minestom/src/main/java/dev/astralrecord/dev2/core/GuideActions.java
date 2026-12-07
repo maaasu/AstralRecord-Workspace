@@ -154,7 +154,8 @@ final class GuideActions {
         sessions.finish(session, () -> {
             try { work.run(context); }
             catch (IOException | RuntimeException unavailable) {
-                System.err.println("キャラクター切替・退出前にガイド進行を保存できませんでした。");
+                System.getLogger(GuideActions.class.getName()).log(System.Logger.Level.WARNING,
+                        "キャラクター切替・退出前にガイド進行を保存できませんでした。", unavailable);
             }
         });
     }
