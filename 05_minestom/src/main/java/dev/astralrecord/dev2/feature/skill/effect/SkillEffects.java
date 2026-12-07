@@ -128,6 +128,8 @@ public final class SkillEffects {
             return stats == null ? Map.of() : stats;
         }
         default Set<Player> showHealArrowImpact(Player source, Vec center, String implementationId) { return Set.of(); }
+
+        default Set<Player> showBlastArrowWallImpact(Player source, Vec center) { return Set.of(); }
         default void healed(Player source, Player target, float amount) {}
         default void hit(Player source, LivingEntity target, float applied, double finalDamage,
                          boolean critical, boolean defeated) {}

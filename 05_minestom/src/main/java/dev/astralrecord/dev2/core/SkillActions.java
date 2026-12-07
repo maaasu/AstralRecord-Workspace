@@ -111,7 +111,7 @@ final class SkillActions {
     private SkillSignal signal = (player, type, id) -> {};
     private ChallengeActions challenges;
     private JustDodgeSprite justDodgeSprite = new JustDodgeSprite(player -> false);
-    private HealArrowImpactSprite healArrowImpact = new HealArrowImpactSprite(player -> false, player -> false);
+    private SkillImpactSprite healArrowImpact = new SkillImpactSprite(player -> false, player -> false);
     private Predicate<Player> campfireSoundReady = player -> false;
 
     @FunctionalInterface
@@ -210,7 +210,7 @@ final class SkillActions {
         campfireSoundReady = player -> ServerResourcePack.javaCampfireRecoveryReady(player, features);
         justDodgeSprite = new JustDodgeSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features),
                 bedrock::ready);
-        healArrowImpact = new HealArrowImpactSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features), bedrock::ready);
+        healArrowImpact = new SkillImpactSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features), bedrock::ready);
     }
 
     void hitListener(AttackActions.HitListener hits) { this.hits = hits; }
@@ -378,11 +378,21 @@ final class SkillActions {
 
     private final class Resources implements SkillEffects.Resources {
         @Override public Set<Player> showHealArrowImpact(Player source, Vec center, String implementationId) {
+            var variant = SkillImpactSprite.Variant.fromImplementationId(implementationId);
+            return variant == SkillImpactSprite.Variant.NORMAL || variant == SkillImpactSprite.Variant.ALPHA
+                    ? packedImpact(source, center, variant) : Set.of();
+        }
+
+        @Override public Set<Player> showBlastArrowWallImpact(Player source, Vec center) {
+            return packedImpact(source, center, SkillImpactSprite.Variant.BLAST_ARROW);
+        }
+
+        private Set<Player> packedImpact(Player source, Vec center, SkillImpactSprite.Variant variant) {
             try {
-                return healArrowImpact.show(source, center, HealArrowImpactSprite.Variant.fromImplementationId(implementationId));
+                return healArrowImpact.show(source, center, variant);
             } catch (RuntimeException failed) {
                 System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
-                        "ヒールアローの専用着弾表示に失敗しました。標準表示を続けます。", failed);
+                        "スキルの専用着弾表示に失敗しました。標準表示を続けます。", failed);
                 return Set.of();
             }
         }
