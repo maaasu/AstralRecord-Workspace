@@ -46,12 +46,12 @@ public final class PartyRecruitmentGuiTest {
 
         feature.chatProfiles(p -> new PartyFeature.ChatProfile("星の旅人", 2,
                 Component.text("剣士"), 14, true, true, false));
-        assertEquals("[パーティー] [Dev2] [剣士 Lv.max] [AFK] 星の旅人#2: 集合 &a",
+        assertEquals("[パーティー] [剣士 Lv.max] [AFK] 星の旅人#2: 集合 &a",
                 plain.serialize(feature.chatLine(sender, recipient, "集合 &a")));
 
         feature.chatProfiles(p -> new PartyFeature.ChatProfile("管理用", 1,
                 Component.text("管理"), 1, false, true, true));
-        assertEquals("[パーティー] [Dev2] 管理用#1: 確認",
+        assertEquals("[パーティー] 管理用#1: 確認",
                 plain.serialize(feature.chatLine(sender, recipient, "確認")));
 
         feature.chatProfiles(p -> null);
@@ -73,7 +73,7 @@ public final class PartyRecruitmentGuiTest {
         feature.chat(event);
         assertFalse(event.isCancelled());
         assertEquals(audience, event.getRecipients());
-        assertEquals("[全体] [Dev2] [剣士 Lv.14] 星の旅人#2: 集合 &a", plain.serialize(event.getFormattedMessage()));
+        assertEquals("[全体] [剣士 Lv.14] 星の旅人#2: 集合 &a", plain.serialize(event.getFormattedMessage()));
 
         var cancelled = new PlayerChatEvent(sender, audience, "出さない");
         cancelled.setFormattedMessage(Component.text("existing"));

@@ -29,7 +29,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.entity.Player;
 
-/** APIの全チャンネル状態と発動イベントを取得し、実時間で効果の期限を判定する。 */
+/** サーバー全体のブースト状態と発動イベントを取得し、実時間で効果の期限を判定する。 */
 public final class ChannelBoosts implements AutoCloseable {
     private static final System.Logger LOG = System.getLogger(ChannelBoosts.class.getName());
     private static final ZoneId JAPAN = ZoneId.of("Asia/Tokyo");
@@ -81,15 +81,15 @@ public final class ChannelBoosts implements AutoCloseable {
         MessageCatalog messages = api.messages();
         messages.sendSystem(player, language, "P_7611");
         Snapshot current = state;
-        if (current.channels().isEmpty()) {
-            messages.sendSystem(player, language, current.cursor() < 0 ? "channel_boost_loading" : "channel_boost_empty");
+        if (current.cursor() < 0) {
+            messages.sendSystem(player, language, "channel_boost_loading");
             return;
         }
+        var server = current.channels().get(channelId);
         Instant now = clock.instant();
-        current.channels().values().stream().sorted(Comparator.comparing(Channel::id)).forEach(channel ->
-                messages.sendSystem(player, language, "P_7612", Component.text(channel.id() + " EXP "
-                        + describe(messages, language, channel.exp(), now) + " / DROP "
-                        + describe(messages, language, channel.drop(), now))));
+        messages.sendSystem(player, language, "P_7612", Component.text("EXP "
+                + describe(messages, language, server == null ? null : server.exp(), now) + " / DROP "
+                + describe(messages, language, server == null ? null : server.drop(), now)));
     }
 
     private static String describe(MessageCatalog messages, String language, Effect effect, Instant now) {
@@ -111,13 +111,19 @@ public final class ChannelBoosts implements AutoCloseable {
             JsonObject page = api.channelBoostEvents(deliveredCursor);
             List<Activation> events = activations(page, deliveredCursor);
             if (!events.isEmpty()) {
-                announce.accept(events);
+                var serverEvents = forServer(events, channelId);
+                if (!serverEvents.isEmpty()) announce.accept(serverEvents);
+                // 対象外の旧履歴も再取得しない。
                 deliveredCursor = events.getLast().cursor();
             }
         } catch (IOException | RuntimeException unavailable) {
             if (!poller.isShutdown())
                 LOG.log(System.Logger.Level.WARNING, "チャンネルブーストの更新結果を取得できませんでした。", unavailable);
         }
+    }
+
+    static List<Activation> forServer(List<Activation> entries, String serverId) {
+        return entries.stream().filter(event -> serverId.equalsIgnoreCase(event.channel())).toList();
     }
 
     private synchronized void publish(Snapshot snapshot) {
@@ -157,7 +163,7 @@ public final class ChannelBoosts implements AutoCloseable {
                 case "DONER" -> NamedTextColor.AQUA;
                 default -> NamedTextColor.WHITE;
             };
-            return messages.system(language, "P_7610", Component.text(name, color), Component.text(channel),
+            return messages.system(language, "P_7610", Component.text(name, color), Component.text("サーバー全体"),
                     Component.text(label), Component.text(decimal(multiplier)),
                     Component.text(EXPIRATION.format(expires)));
         }

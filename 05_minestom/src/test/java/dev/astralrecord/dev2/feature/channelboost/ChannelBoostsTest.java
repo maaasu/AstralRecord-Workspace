@@ -39,4 +39,15 @@ public class ChannelBoostsTest {
         assertEquals(List.of(5L, 6L), ChannelBoosts.activations(page, 4).stream()
                 .map(ChannelBoosts.Activation::cursor).toList());
     }
+    @Test public void newAnnouncementsOnlyMatchTheConfiguredServerIdentity() {
+        var page = JsonParser.parseString("""
+                {"events":[
+                  {"eventCursor":5,"channelId":"DEV2","boostKind":"EXP","multiplier":1.5,"expiresAt":"2026-12-05T12:00:00Z"},
+                  {"eventCursor":6,"channelId":"obsolete","boostKind":"DROP","multiplier":5,"expiresAt":"2026-12-05T12:00:00Z"},
+                  {"eventCursor":7,"channelId":"dEv2","boostKind":"EXP","multiplier":2,"expiresAt":"2026-12-05T12:00:00Z"}
+                ]}
+                """).getAsJsonObject();
+        assertEquals(List.of(5L, 7L), ChannelBoosts.forServer(ChannelBoosts.activations(page, 4), "dev2")
+                .stream().map(ChannelBoosts.Activation::cursor).toList());
+    }
 }
