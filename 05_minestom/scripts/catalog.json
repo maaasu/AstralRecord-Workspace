@@ -2,6 +2,11 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "swordmaster_vortex_edge",
+      "source": "src/skills/swordmaster-vortex-edge.ts"
+    },
+    {
+      "kind": "skill",
       "id": "swordmaster_crescent_duet",
       "source": "src/skills/swordmaster-crescent-duet.ts"
     },

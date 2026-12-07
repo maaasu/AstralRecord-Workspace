@@ -21,38 +21,6 @@ final class SwordSkillEffects {
                 (center, direction, radius, particle, rising) -> slash(cast, center, direction, radius, particle, rising));
     }
 
-    static boolean vortexEdge(SkillEffects.Cast cast) {
-        double radius = cast.positive("radius", 5);
-        double ratio = cast.positive("damageRatio", 3.2);
-        double strength = Math.min(1.5, cast.positive("pullStrength", 0.85));
-        double stop = cast.positive("stopDistance", 1.6);
-        int maximum = cast.positiveInt("maxTargets", 6);
-        Vec center = cast.feet().add(0, 0.8, 0);
-        for (int arm = 0; arm < 3; arm++) {
-            for (int point = 0; point <= 12; point++) {
-                double progress = point / 12.0;
-                double angle = arm * Math.PI * 2 / 3 + progress * Math.PI * 1.5;
-                double sweepRadius = radius * (1 - progress * 0.85);
-                SkillVisuals.point(cast.instance(), center.add(Math.cos(angle) * sweepRadius,
-                        Math.sin(progress * Math.PI) * 0.45, Math.sin(angle) * sweepRadius), Particle.PORTAL);
-            }
-        }
-        SkillVisuals.ring(cast.instance(), center, radius, 24, Particle.SWEEP_ATTACK);
-        cast.sound(center, "entity.player.attack.sweep", 1, 0.65f);
-        for (var target : cast.targeting().sphere(cast.instance(), center, radius, maximum)) {
-            var hit = melee(cast, target, ratio);
-            if (!hit.damaged() || hit.killed()) continue;
-            Vec toward = center.sub(target.getPosition()).withY(0);
-            double distance = toward.length();
-            if (distance <= stop) continue;
-            double speed = Math.min(strength, (distance - stop) * 0.5);
-            SkillMovement.applyMobVelocity(cast, target, toward.mul(speed / distance).withY(0.08));
-            SkillVisuals.line(cast.instance(), target.getPosition().asVec().add(0, 0.8, 0),
-                    center, 0.3, Particle.PORTAL);
-        }
-        return true;
-    }
-
     static boolean shieldImpact(SkillEffects.Cast cast) {
         double radius = cast.positive("radius", 6);
         double ratio = cast.positive("damageRatio", 0.55);

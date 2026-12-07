@@ -195,7 +195,8 @@ public final class DefensePilotHotUpdateTest {
                     Map.entry(SwordmasterCrescentDuetPilot.KEY.id(), "a1308d14f3a04d07de3d4e39e8b369772ec54105e459d5906410371f77165b4f"),
                     Map.entry(SwordmasterMirageRetreatPilot.KEY.id(), "6ae81c28767112e4309e79eabb09652bab9c5b13d0dd0db9379df8ef2e8fe0d0"),
                     Map.entry(SwordmasterBladeTempestPilot.KEY.id(), "0e0f716eca867a9898e470c85beb49e98c9c53921655382d0029ce0bc50f90f7"),
-                    Map.entry(SwordmasterStarCleavePilot.KEY.id(), "d98ca619cf496820e441e5aa3b22809051279e1dcc66f4afb1710f11e746e5cd")).entrySet()) {
+                    Map.entry(SwordmasterStarCleavePilot.KEY.id(), "d98ca619cf496820e441e5aa3b22809051279e1dcc66f4afb1710f11e746e5cd"),
+                    Map.entry(SwordmasterVortexEdgePilot.KEY.id(), "37838aadf27c9920f4b69dd99ade206962a4c6ef866bfac612a98c873521d0bb")).entrySet()) {
                 var effect = active.resolveCaptured(original, pair.getKey(), firstCapture.active()).requireProgram();
                 assertSame(original, effect.master());
                 assertEquals(first.generation(), effect.generation());
@@ -234,7 +235,7 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.REVENGE_KEY.id(), RipostePilot.NORMAL_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id(), SwordmasterCrescentDuetPilot.KEY.id(), SwordmasterMirageRetreatPilot.KEY.id(), SwordmasterBladeTempestPilot.KEY.id(), SwordmasterStarCleavePilot.KEY.id())
+            if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.REVENGE_KEY.id(), RipostePilot.NORMAL_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id(), SwordmasterCrescentDuetPilot.KEY.id(), SwordmasterMirageRetreatPilot.KEY.id(), SwordmasterBladeTempestPilot.KEY.id(), SwordmasterStarCleavePilot.KEY.id(), SwordmasterVortexEdgePilot.KEY.id())
                     .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
@@ -266,7 +267,7 @@ public final class DefensePilotHotUpdateTest {
             writeAtomically(current, "current.json", oldManifest);
             rejected(rejected, "Script capability manifest does not match exactly");
             assertSame(before, deployed.castRules(original));
-            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id(), AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.REVENGE_KEY.id(), RipostePilot.NORMAL_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id(), SwordmasterCrescentDuetPilot.KEY.id(), SwordmasterMirageRetreatPilot.KEY.id(), SwordmasterBladeTempestPilot.KEY.id(), SwordmasterStarCleavePilot.KEY.id()))
+            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id(), AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.REVENGE_KEY.id(), RipostePilot.NORMAL_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id(), SwordmasterCrescentDuetPilot.KEY.id(), SwordmasterMirageRetreatPilot.KEY.id(), SwordmasterBladeTempestPilot.KEY.id(), SwordmasterStarCleavePilot.KEY.id(), SwordmasterVortexEdgePilot.KEY.id()))
                 assertEquals(ActivePrograms.Route.SCRIPTED, deployed.activePrograms().resolve(original, id).route());
         }
         try (var old = DefensePilotDeployment.gameplay(Optional.of(
@@ -662,7 +663,7 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 50);
+                skills.addProperty("total", 51);
                 for (String row : List.of(
                         """
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}}
@@ -732,6 +733,9 @@ public final class DefensePilotHotUpdateTest {
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"swordmaster_star_cleave","implementationId":"swordmaster_star_cleave"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"swordmaster_vortex_edge","implementationId":"swordmaster_vortex_edge"}}
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"adventurer_quick_shot","implementationId":"adventurer_quick_shot"}}
