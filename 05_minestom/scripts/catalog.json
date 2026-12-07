@@ -239,6 +239,16 @@
       "kind": "skill",
       "id": "wizard_storm_chain",
       "source": "src/skills/wizard-storm-chain.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordmaster_star_cleave",
+      "source": "src/skills/swordmaster-star-cleave.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordmaster_blade_tempest",
+      "source": "src/skills/swordmaster-blade-tempest.ts"
     }
   ]
 }
