@@ -89,6 +89,13 @@ public final class SkillSelfHealGenerationTest {
         }
     }
 
+    @Test(timeout = 35_000) public void bothNewActiveProgramsRejectUnavailableBeforeCosts() throws Exception {
+        for (String id : List.of("hunter_build_up", "wizard_arcane_overload")) {
+            assertFalse(new SkillEffects().supports(id));
+            verifyPairing(id, false);
+        }
+    }
+
     @Test(timeout = 35_000) public void sameMasterHotSwapCannotMixActiveAndArcaneAndQueuedCastKeepsOldTiming()
             throws Exception {
         verifyPairing("fixture_new_active_impl", true);

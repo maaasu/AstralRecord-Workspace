@@ -46,7 +46,8 @@ import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import net.minestom.server.particle.Particle;
 import org.graalvm.polyglot.Engine;
-import org.junit.Assume;
+import java.util.function.Supplier;
+import net.minestom.server.timer.TaskSchedule;
 import org.junit.Test;
 
 public final class CompiledHunterBuildUpParityTest {
@@ -68,8 +69,9 @@ public final class CompiledHunterBuildUpParityTest {
 
     @Test(timeout = 35_000) public void actualBuiltDescriptorMatchesJavaResourceOwnershipAndLifetime() throws Exception {
         var file = System.getenv("ASTRALRECORD_HUNTER_BUILD_UP_JS");
-        Assume.assumeNotNull(file);
-        String source = Files.readString(Path.of(file));
+        String source = file == null ? ScriptBundle.readBundled().entries().stream()
+                .filter(x -> x.id().equals(HunterBuildUpPilot.KEY.id())).findFirst().orElseThrow().source()
+                : Files.readString(Path.of(file));
         compare(compile(source));
     }
 
@@ -225,14 +227,12 @@ public final class CompiledHunterBuildUpParityTest {
 
     private static boolean cast(HunterBuildUpProgram plan, SkillEffects effects, Player player, JsonObject params,
                                 AtomicBoolean active, AtomicBoolean holding, SkillEffects.Resources resources) {
-        if (plan == null) return effects.executeResult(player, "hunter_build_up", params, STATS, Set.of("fixture-sigil"),
-                ignored -> {}, ignored -> {}, active::get, "BOW", holding::get, true).accepted();
         var feet = player.getPosition().asVec();
         var cast = new SkillEffects.Cast(player, player.getInstance(), feet, feet.add(0, player.getEyeHeight(), 0),
                 new Vec(0, 0, 1), new Vec(1, 0, 0), params, STATS, ignored -> {}, ignored -> {}, active::get,
                 ignored -> null, new SkillTargeting(ignored -> false), Set.of("fixture-sigil"), resources, 1,
                 new MagicMigrationEffects(), "BOW", holding::get);
-        return CompiledHunterBuildUpEffect.execute(cast, plan).accepted();
+        return plan == null ? legacyBuildUp(cast) : CompiledHunterBuildUpEffect.execute(cast, plan).accepted();
     }
 
     private static Frame observe(long tick, Player player, List<Object> packets) {
@@ -284,4 +284,31 @@ public final class CompiledHunterBuildUpParityTest {
     private static String guest(String declaration) {
         return "({id:'hunter_build_up',compileHunterBuildUp(){return " + declaration + ";}})";
     }
+    /** 比較専用。通常の発動経路では使用しない。 */
+    private static boolean legacyBuildUp(SkillEffects.Cast cast) {
+        if (!cast.present()) return false;
+        int duration = cast.positiveInt("buffDurationTicks", 200);
+        var state = RangedState.of(cast);
+        var buff = RangedState.until(cast, duration, cast.positive("rangedAttackIncreaseRatio", 0.11));
+        state.rangedPower = buff;
+        cast.sound(cast.feet(), "block.beacon.power_select", 0.8f, 1.2f);
+        SkillVisuals.ring(cast.instance(), cast.feet(), 0.85, 16, Particle.ENCHANT);
+        double recovery = cast.positive("energyRecoveryRatio", 0.01);
+        cast.instance().scheduler().scheduleTask(new Supplier<>() {
+            private long nextRecovery = 20;
+
+            @Override public TaskSchedule get() {
+                if (!cast.present() || state.rangedPower != buff || nextRecovery > duration) return TaskSchedule.stop();
+                double maximum = SkillDamage.value(cast.stats(), "MAX_ENERGY", 0);
+                if (cast.recoverEnergy(cast.player(), maximum * recovery) > 0) {
+                    SkillVisuals.point(cast.instance(), cast.player().getPosition().asVec().add(0, 1, 0),
+                            Particle.HAPPY_VILLAGER);
+                }
+                nextRecovery += 20;
+                return nextRecovery <= duration ? TaskSchedule.tick(20) : TaskSchedule.stop();
+            }
+        }, TaskSchedule.tick(20));
+        return true;
+    }
+
 }

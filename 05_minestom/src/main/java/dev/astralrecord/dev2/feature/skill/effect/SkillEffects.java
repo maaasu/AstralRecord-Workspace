@@ -13,6 +13,8 @@ import dev.astralrecord.dev2.feature.scripting.FireballProgram;
 import dev.astralrecord.dev2.feature.scripting.FrostBallProgram;
 import dev.astralrecord.dev2.feature.scripting.HolySmashProgram;
 import dev.astralrecord.dev2.feature.scripting.ArcaneLanceProgram;
+import dev.astralrecord.dev2.feature.scripting.HunterBuildUpProgram;
+import dev.astralrecord.dev2.feature.scripting.ArcaneOverloadProgram;
 import dev.astralrecord.dev2.feature.scripting.ManaSiphonProgram;
 import dev.astralrecord.dev2.feature.scripting.PrismaticDartProgram;
 import java.util.HashSet;
@@ -238,6 +240,14 @@ public final class SkillEffects {
 
         public Execution executeArcaneLance(ArcaneLanceProgram program) {
             return CompiledArcaneLanceEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeHunterBuildUp(HunterBuildUpProgram program) {
+            return CompiledHunterBuildUpEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeArcaneOverload(ArcaneOverloadProgram program) {
+            return CompiledArcaneOverloadEffect.execute(cast, Objects.requireNonNull(program));
         }
     }
 

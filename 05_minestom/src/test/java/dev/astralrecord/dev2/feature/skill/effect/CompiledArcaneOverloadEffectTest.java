@@ -56,7 +56,10 @@ public class CompiledArcaneOverloadEffectTest {
 
     @Test(timeout = 35_000) public void comparesActualGuestAtReleaseBeforeCostAndMatchesEveryWave() throws Exception {
         var path = System.getProperty("astralrecord.arcaneOverloadGuest");
-        var plan = compile(bundle(path == null ? guest(DECLARATION) : Files.readString(Path.of(path))));
+        var bundled = ScriptBundle.readBundled();
+        var entry = bundled.entries().stream().filter(x -> x.id().equals(WizardArcaneOverloadPilot.KEY.id())).findFirst().orElseThrow();
+        var plan = compile(path == null ? new ScriptBundle(bundled.fingerprint(), List.of(entry))
+                : bundle(Files.readString(Path.of(path))));
         for (String scenario : List.of("threshold", "below", "crossed", "interrupted", "ownerChanged", "instanceChanged")) {
             var old = run(null, scenario);
             var migrated = run(plan, scenario);
@@ -148,7 +151,7 @@ public class CompiledArcaneOverloadEffectTest {
                         ignored -> {}, ignored -> {}, active::get, ignored -> Map.of(),
                         new SkillTargeting(target -> target != friendly), Set.of(), resources, casting.manaRatio(),
                         new MagicMigrationEffects(), "", () -> true);
-                return program == null ? SkillEffects.Execution.of(WizardMigrationSpells.arcaneOverload(cast))
+                return program == null ? SkillEffects.Execution.of(legacyArcaneOverload(cast))
                         : CompiledArcaneOverloadEffect.execute(cast, program);
             }, ignored -> {}));
             casting.tick(player, stats, null);
@@ -219,4 +222,24 @@ public class CompiledArcaneOverloadEffectTest {
         return new ScriptBundle("fixture", List.of(new ScriptBundle.Entry(ScriptBundle.Kind.SKILL, "wizard_arcane_overload",
                 "a".repeat(64), source)));
     }
+    /** 比較専用。通常の発動経路では使用しない。 */
+    private static boolean legacyArcaneOverload(SkillEffects.Cast cast) {
+        double threshold = cast.positive("manaThreshold", 0.6);
+        boolean empowered = cast.manaRatio() >= threshold;
+        double ratio = cast.positive("damageRatio", 3.8) * (empowered ? cast.positive("empoweredMultiplier", 1.4) : 1);
+        double radius = cast.positive("radius", 3.5);
+        int maximum = cast.positiveInt("maxTargets", 5);
+        Vec center = WizardMigrationSpells.groundTarget(cast, cast.positive("range", 16));
+        SkillVisuals.point(cast.instance(), center.add(0, 0.45, 0), Particle.EXPLOSION);
+        cast.sound(center, "block.amethyst_block.resonate", 1.1f, empowered ? 1.3f : 0.8f);
+        cast.targeting().sphere(cast.instance(), center, radius, maximum)
+                .forEach(target -> cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, ratio));
+        cast.repeat(4, 2, frame -> {
+            double wave = radius * (frame + 1) / 4;
+            SkillVisuals.ring(cast.instance(), center, wave, 24, empowered ? Particle.END_ROD : Particle.ENCHANT);
+            SkillVisuals.ring(cast.instance(), center.add(0, 0.24, 0), wave * 0.78, 18, Particle.ENCHANTED_HIT);
+        });
+        return true;
+    }
+
 }

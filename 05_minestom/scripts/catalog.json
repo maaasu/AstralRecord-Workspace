@@ -2,6 +2,11 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "hunter_build_up",
+      "source": "src/skills/hunter-build-up.ts"
+    },
+    {
+      "kind": "skill",
       "id": "hunter_spell_step",
       "source": "src/skills/hunter-spell-step.ts"
     },
@@ -49,6 +54,11 @@
       "kind": "skill",
       "id": "wizard_arcane_lance",
       "source": "src/skills/wizard-arcane-lance.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "wizard_arcane_overload",
+      "source": "src/skills/wizard-arcane-overload.ts"
     },
     {
       "kind": "skill",

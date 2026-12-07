@@ -6,12 +6,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.Supplier;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.particle.Particle;
-import net.minestom.server.timer.TaskSchedule;
 
 import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack.RANGED;
 import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.NONE;
@@ -95,31 +93,6 @@ final class HunterMigrationEffects {
         double angle = random.nextDouble(2 * Math.PI);
         double length = Math.sqrt(random.nextDouble()) * radius;
         return new Vec(Math.cos(angle) * length, 0, Math.sin(angle) * length);
-    }
-
-    static boolean buildUp(Cast cast) {
-        int duration = cast.positiveInt("buffDurationTicks", 200);
-        var state = RangedState.of(cast);
-        var buff = RangedState.until(cast, duration, cast.positive("rangedAttackIncreaseRatio", 0.11));
-        state.rangedPower = buff;
-        cast.sound(cast.feet(), "block.beacon.power_select", 0.8f, 1.2f);
-        SkillVisuals.ring(cast.instance(), cast.feet(), 0.85, 16, Particle.ENCHANT);
-        double recovery = cast.positive("energyRecoveryRatio", 0.01);
-        cast.instance().scheduler().scheduleTask(new Supplier<>() {
-            private long nextRecovery = 20;
-
-            @Override public TaskSchedule get() {
-                if (!cast.present() || state.rangedPower != buff || nextRecovery > duration) return TaskSchedule.stop();
-                double maximum = SkillDamage.value(cast.stats(), "MAX_ENERGY", 0);
-                if (cast.recoverEnergy(cast.player(), maximum * recovery) > 0) {
-                    SkillVisuals.point(cast.instance(), cast.player().getPosition().asVec().add(0, 1, 0),
-                            Particle.HAPPY_VILLAGER);
-                }
-                nextRecovery += 20;
-                return nextRecovery <= duration ? TaskSchedule.tick(20) : TaskSchedule.stop();
-            }
-        }, TaskSchedule.tick(20));
-        return true;
     }
 
     static boolean crashArrow(Cast cast) {

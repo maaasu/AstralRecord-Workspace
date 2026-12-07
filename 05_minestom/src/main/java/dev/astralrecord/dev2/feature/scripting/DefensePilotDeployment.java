@@ -30,11 +30,11 @@ public final class DefensePilotDeployment implements AutoCloseable {
             "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
     private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
     private static final String GAMEPLAY_SEED_FINGERPRINT =
-            "cf335643f956f26db3680dddfb18ab50b44174b1b0d238b59e5c9535c9e01fe9";
+            "a6cfcfe5d1356d521b7cfeede382d7d69e35745480f8c0776d4833371ec5f6d1";
     private final boolean gameplay;
     private static final Set<String> ACTIVE_MANAGED = Set.of(WizardSelfHealPilot.KEY.id(), MageHealAuraPilot.KEY.id(),
             WizardPrismaticDartPilot.KEY.id(), MageFireballPilot.KEY.id(), WizardManaSiphonPilot.KEY.id(),
-            MageFrostBallPilot.KEY.id(), PaladinHolySmashPilot.KEY.id(), WizardArcaneLancePilot.KEY.id());
+            MageFrostBallPilot.KEY.id(), PaladinHolySmashPilot.KEY.id(), WizardArcaneLancePilot.KEY.id(), HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id());
     /** 命令受付の一回の読み取りで、発動効果と詠唱ポリシーを同じ世代に固定する。 */
     public record CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
             ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert,
@@ -213,6 +213,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
             validateSkill(master, MageFrostBallPilot.KEY, false);
             validateSkill(master, PaladinHolySmashPilot.KEY, false);
             validateSkill(master, WizardArcaneLancePilot.KEY, false);
+            validateSkill(master, HunterBuildUpPilot.KEY, false);
+            validateSkill(master, WizardArcaneOverloadPilot.KEY, false);
             validateSkill(master, ShieldActivationLoader.KEY, true);
             validateSkill(master, MageArcaneFlowPilot.KEY, true);
             validateSkill(master, PaladinGuardConvertPilot.KEY, true);
@@ -225,7 +227,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
         return new ScriptRegistry.Master<>(master.revision() + ":" + master.generation(), master,
                 gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY, MageArcaneFlowPilot.KEY, MageHealAuraPilot.KEY, WizardPrismaticDartPilot.KEY, PaladinGuardConvertPilot.KEY,
                         MageFireballPilot.KEY, WizardManaSiphonPilot.KEY, HunterSpellStepPilot.KEY,
-                        MageFrostBallPilot.KEY, PaladinHolySmashPilot.KEY, WizardArcaneLancePilot.KEY) : Set.of(KEY));
+                        MageFrostBallPilot.KEY, PaladinHolySmashPilot.KEY, WizardArcaneLancePilot.KEY,
+                        HunterBuildUpPilot.KEY, WizardArcaneOverloadPilot.KEY) : Set.of(KEY));
     }
 
     private static void validateSkill(MasterData.Snapshot master, ScriptRegistry.Key key, boolean passive) throws IOException {
@@ -291,6 +294,12 @@ public final class DefensePilotDeployment implements AutoCloseable {
         private final ScriptCapabilityCompiler.Capability<ArcaneLanceProgram> arcaneLance =
                 ScriptCapabilityCompiler.Capability.inert(WizardArcaneLancePilot.KEY, ArcaneLanceProgram.class,
                         new WizardArcaneLancePilot(engine, limits, allocated::add));
+        private final ScriptCapabilityCompiler.Capability<HunterBuildUpProgram> hunterBuildUp =
+                ScriptCapabilityCompiler.Capability.inert(HunterBuildUpPilot.KEY, HunterBuildUpProgram.class,
+                        new HunterBuildUpPilot(engine, limits, allocated::add));
+        private final ScriptCapabilityCompiler.Capability<ArcaneOverloadProgram> arcaneOverload =
+                ScriptCapabilityCompiler.Capability.inert(WizardArcaneOverloadPilot.KEY, ArcaneOverloadProgram.class,
+                        new WizardArcaneOverloadPilot(engine, limits, allocated::add));
         private final boolean gameplay;
 
         Resources(boolean gameplay) { this.gameplay = gameplay; }
@@ -298,7 +307,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
         @Override public Loaded load(ScriptBundle bundle) throws Exception {
             var compiler = new ScriptCapabilityCompiler(gameplay
                     ? List.of(defense, healing, shield, arcane, healAura, prismaticDart, guardConvert, fireball, manaSiphon, spellStep,
-                            frostBall, holySmash, arcaneLance)
+                            frostBall, holySmash, arcaneLance, hunterBuildUp, arcaneOverload)
                     : List.of(defense));
             // Bootstrap checks the pinned manifest before entering here; the watcher checks trusted approval.
             var version = compiler.prepare(bundle, bundle.fingerprint());
@@ -310,7 +319,9 @@ public final class DefensePilotDeployment implements AutoCloseable {
                             bind(version, manaSiphon, plan -> invocation -> invocation.executeManaSiphon(plan)),
                             bind(version, frostBall, plan -> invocation -> invocation.executeFrostBall(plan)),
                             bind(version, holySmash, plan -> invocation -> invocation.executeHolySmash(plan)),
-                            bind(version, arcaneLance, plan -> invocation -> invocation.executeArcaneLance(plan))) : List.of(),
+                            bind(version, arcaneLance, plan -> invocation -> invocation.executeArcaneLance(plan)),
+                            bind(version, hunterBuildUp, plan -> invocation -> invocation.executeHunterBuildUp(plan)),
+                            bind(version, arcaneOverload, plan -> invocation -> invocation.executeArcaneOverload(plan))) : List.of(),
                     gameplay ? version.required(shield) : null,
                     gameplay ? version.required(arcane) : null,
                     gameplay ? version.required(guardConvert) : null,
