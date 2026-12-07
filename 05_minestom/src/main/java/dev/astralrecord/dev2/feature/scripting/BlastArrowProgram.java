@@ -84,6 +84,12 @@ public final class BlastArrowProgram {
                 launch, impact, explosion, direct), new InheritedPlan(explosion, inherited));
     }
 
+    private static Parameter parameter(JsonObject parent, String field, String key, int upper) throws IOException {
+        var value = object(parent.get(field), "key", "fallback");
+        symbol(value, "key", key);
+        return new Parameter(key, number(value, "fallback", 0.000001, upper));
+    }
+
     private static Sound sound(JsonObject object, String volume, String pitch) throws IOException {
         return new Sound((float) number(object, volume, 0, 2), (float) number(object, pitch, .5, 2));
     }
