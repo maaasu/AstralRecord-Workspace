@@ -339,6 +339,32 @@ public class SkillTreeDisplaysTest {
         assertTrue(neighbor.packets.isEmpty());
     }
 
+    @Test public void loadingCueUsesItsOwnBossBarAndDoesNotRepeatOrHideOtherBars() {
+        net.minestom.server.MinecraftServer.init();
+        var actions = new java.util.ArrayList<net.minestom.server.network.packet.server.play.BossBarPacket.Action>();
+        var connection = new net.minestom.server.network.player.PlayerConnection() {
+            @Override public void sendPacket(net.minestom.server.network.packet.server.SendablePacket packet) {
+                if (net.minestom.server.network.packet.server.SendablePacket.extractServerPacket(getServerState(), packet)
+                        instanceof net.minestom.server.network.packet.server.play.BossBarPacket bar) actions.add(bar.action());
+            }
+            @Override public java.net.SocketAddress getRemoteAddress() {
+                return new java.net.InetSocketAddress("127.0.0.1", 0);
+            }
+        };
+        connection.setServerState(net.minestom.server.network.ConnectionState.PLAY);
+        var player = new net.minestom.server.entity.Player(connection,
+                new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), "TreeLoading"));
+        var cue = new SkillTreeDisplays.LoadingCue();
+        var label = net.kyori.adventure.text.Component.text("スキルツリーを読み込み中…");
+        cue.show(player, label);
+        cue.show(player, label);
+        cue.hide(player);
+        cue.hide(player);
+        assertEquals(2, actions.size());
+        assertTrue(actions.get(0) instanceof net.minestom.server.network.packet.server.play.BossBarPacket.AddAction);
+        assertTrue(actions.get(1) instanceof net.minestom.server.network.packet.server.play.BossBarPacket.RemoveAction);
+    }
+
     @Test public void retryNoticeIsOneShotAndOnlyAfterAnEmptyRead() throws Exception {
         var load = new SkillTreeDisplays.PreviewLoad();
         var expected = fixture("loaded", Map.of("1", UNLOCKED));

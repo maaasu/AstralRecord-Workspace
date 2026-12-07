@@ -18,7 +18,8 @@ import java.util.function.Consumer;
 public final class InventoryMemory {
     private record LoginBonus(LocalDate date, long revision) {}
     private record ConfirmedReward(JsonObject quest, JsonObject adventure, JsonObject progress, JsonObject mailClaim,
-                                   LoginBonus loginBonus, Consumer<View> applied, Runnable rejected) {}
+                                   LoginBonus loginBonus, Set<UUID> existingMailEquipment,
+                                   Consumer<View> applied, Runnable rejected) {}
     private record SkillBatch(AstralApi.SkillWrite change, CompletableFuture<SkillLoadout> applied) {}
 
     private record Batch(View baseline, View contents, UUID id, ConfirmedReward confirmedReward,
@@ -161,35 +162,35 @@ public final class InventoryMemory {
                                 UUID lease, UUID operation, JsonObject quest, JsonObject progress,
                                 Consumer<View> applied) throws IOException {
         saveConfirmedReward(store, masters, working, lease, operation,
-                new ConfirmedReward(quest, null, progress, null, null, applied, () -> {}));
+                new ConfirmedReward(quest, null, progress, null, null, Set.of(), applied, () -> {}));
     }
 
     public void saveAdventureReward(InventoryStore store, MasterData.Snapshot masters, View working,
                                     UUID lease, UUID operation, JsonObject adventure, JsonObject progress,
                                     Consumer<View> applied) throws IOException {
         saveConfirmedReward(store, masters, working, lease, operation,
-                new ConfirmedReward(null, adventure, progress, null, null, applied, () -> {}));
+                new ConfirmedReward(null, adventure, progress, null, null, Set.of(), applied, () -> {}));
     }
 
     public void saveMailClaim(InventoryStore store, MasterData.Snapshot masters, View working,
-                              UUID lease, UUID operation, JsonObject mailClaim,
+                              UUID lease, UUID operation, JsonObject mailClaim, Set<UUID> existingMailEquipment,
                               Consumer<View> applied, Runnable rejected) throws IOException {
         saveConfirmedReward(store, masters, working, lease, operation,
-                new ConfirmedReward(null, null, null, mailClaim.deepCopy(), null, applied, rejected));
+                new ConfirmedReward(null, null, null, mailClaim.deepCopy(), null, Set.copyOf(existingMailEquipment), applied, rejected));
     }
 
     public void saveLoginBonus(InventoryStore store, MasterData.Snapshot masters, View working,
                                UUID lease, UUID operation, LocalDate date, long revision,
                                Consumer<View> applied, Runnable rejected) throws IOException {
         saveConfirmedReward(store, masters, working, lease, operation,
-                new ConfirmedReward(null, null, null, null, new LoginBonus(date, revision), applied, rejected));
+                new ConfirmedReward(null, null, null, null, new LoginBonus(date, revision), Set.of(), applied, rejected));
     }
 
     public void saveChallengeLoot(InventoryStore store, MasterData.Snapshot masters, View working,
                                   UUID lease, UUID operation, Consumer<View> applied, Runnable rejected)
             throws IOException {
         saveConfirmedReward(store, masters, working, lease, operation,
-                new ConfirmedReward(null, null, null, null, null, applied, rejected));
+                new ConfirmedReward(null, null, null, null, null, Set.of(), applied, rejected));
     }
 
     public synchronized boolean rewardPending(UUID operation) {
@@ -331,7 +332,7 @@ public final class InventoryMemory {
                         reward.adventure(), reward.progress(), retry);
             } else if (reward.mailClaim() != null) {
                 confirmed = store.saveMailClaim(batch.baseline(), batch.contents(), lease, batch.id(),
-                        reward.mailClaim(), retry);
+                        reward.mailClaim(), reward.existingMailEquipment(), retry);
             } else if (reward.loginBonus() != null) {
                 confirmed = store.saveLoginBonus(batch.baseline(), batch.contents(), lease, batch.id(),
                         reward.loginBonus().date(), reward.loginBonus().revision(), retry);

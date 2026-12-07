@@ -48,6 +48,11 @@ public final class BedrockInventoryBridge {
         return () -> player.getTag(PAGE_REQUEST) == request && page(player.getOpenInventory()) == source;
     }
 
+    /** 見えている画面が同じでも、前のキャラクター状態で始めた遷移要求は破棄する。 */
+    public static void discardPageRequest(Player player) {
+        player.removeTag(PAGE_REQUEST);
+    }
+
     public static void inventoryClosed(InventoryCloseEvent event) {
         var player = event.getPlayer();
         var open = player.getOpenInventory();
@@ -85,15 +90,23 @@ public final class BedrockInventoryBridge {
                 return display;
             }
         }
-        // 別コンテナへの遷移は明示的に閉じ、Geyserのコンテナ終了処理を通す。
-        if (current != null) {
-            player.closeInventory();
-            if (!player.isOnline() || player.getOpenInventory() != null) return null;
+        // 読み取り専用メニュー間の移動は、カーソルを処分する通常の終了とは別。
+        // 物理ウィンドウはGeyser向けに閉じ、新しい表示を開いてから同じアイテムを戻す。
+        var inventory = player.getInventory();
+        ItemStack cursor = current instanceof ActionMenu ? inventory.getCursorItem() : ItemStack.AIR;
+        if (!cursor.isAir()) inventory.setCursorItem(ItemStack.AIR);
+        try {
+            if (current != null) {
+                player.closeInventory();
+                if (!player.isOnline() || player.getOpenInventory() != null) return null;
+            }
+            if (!shared) return openWindow(player, target);
+            var display = new ActionMenu(InventoryType.CHEST_6_ROW, TITLE);
+            displayPage(display, target);
+            return openWindow(player, display);
+        } finally {
+            if (!cursor.isAir()) inventory.setCursorItem(cursor);
         }
-        if (!shared) return openWindow(player, target);
-        var display = new ActionMenu(InventoryType.CHEST_6_ROW, TITLE);
-        displayPage(display, target);
-        return openWindow(player, display);
     }
 
     public static ActionMenu openWindow(Player player, ActionMenu menu) {

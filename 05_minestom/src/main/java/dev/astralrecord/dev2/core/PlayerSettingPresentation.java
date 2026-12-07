@@ -88,8 +88,8 @@ final class PlayerSettingPresentation {
         }
     }
 
-    static ParticlePacket particles(Player player, ParticlePacket packet) {
-        double scale = switch (PlayerSettings.value(player, PARTICLE_DENSITY)) {
+    static double particleDensity(Player player) {
+        return switch (PlayerSettings.value(player, PARTICLE_DENSITY)) {
             case "OFF" -> 0;
             case "VERY_LOW" -> .25;
             case "LOW" -> .5;
@@ -97,6 +97,10 @@ final class PlayerSettingPresentation {
             case "VERY_HIGH" -> 2;
             default -> 1;
         };
+    }
+
+    static ParticlePacket particles(Player player, ParticlePacket packet) {
+        double scale = particleDensity(player);
         if (scale == 1) return packet;
         if (scale == 0) return null;
         double scaled = Math.max(1, packet.particleCount()) * scale;

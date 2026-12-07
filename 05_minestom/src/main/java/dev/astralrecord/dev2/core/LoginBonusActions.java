@@ -9,6 +9,7 @@ import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.gui.GuiSound;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -48,10 +49,19 @@ final class LoginBonusActions {
         var npc = worlds.npc(entity);
         if (npc != null && npc.has("template") && GameEvents.economyNpcInRange(player, entity)
                 && masters.snapshot().loginBonusForNpc(npc.get("template").getAsString(), click))
-            open(player);
+            openFromNpc(player, () -> worlds.npc(entity) == npc && GameEvents.economyNpcInRange(player, entity));
+    }
+
+    void openFromNpc(Player player, BooleanSupplier reachable) {
+        open(player, YearMonth.from(LoginBonusRewards.today(clock)), reachable);
     }
 
     private void open(Player player, YearMonth month) {
+        open(player, month, () -> true);
+    }
+
+    private void open(Player player, YearMonth month, BooleanSupplier reachable) {
+        if (!reachable.getAsBoolean()) return;
         var session = sessions.get(player);
         if (session == null || session.character == null) return;
         var account = session.character.accountId();
@@ -63,7 +73,7 @@ final class LoginBonusActions {
             try {
                 var dates = api.loginBonusClaimDates(account, month);
                 sessions.onTick(player, session, () -> {
-                    if (!current.getAsBoolean() || !page.getAsBoolean()) return;
+                    if (!current.getAsBoolean() || !page.getAsBoolean() || !reachable.getAsBoolean()) return;
                     var source = new ActionMenu[1];
                     var names = inventories.definitions(session);
                     var rendered = LoginBonusCalendar.render(month, LoginBonusRewards.today(clock), dates,
@@ -90,7 +100,8 @@ final class LoginBonusActions {
                 });
             } catch (IOException | RuntimeException failure) {
                 sessions.onTick(player, session, () -> {
-                    if (current.getAsBoolean() && page.getAsBoolean()) message(player, session, "P_5074");
+                    if (current.getAsBoolean() && page.getAsBoolean() && reachable.getAsBoolean())
+                        message(player, session, "P_5074");
                 });
             }
         })) message(player, session, "request_pending");
@@ -106,6 +117,25 @@ final class LoginBonusActions {
             case LoginBonusRewards.FREYA_ORB -> translate.apply("login_bonus_freya");
             default -> Component.text(id);
         };
+    }
+
+    static Component fridayStorageNotice(MessageCatalog messages, String language,
+                                        com.google.gson.JsonElement masterName, int amount) {
+        Component name = rewardLabel(LoginBonusRewards.FREYA_ORB, masterName, key -> {
+            try {
+                return messages.component(language, key);
+            } catch (IllegalArgumentException missing) {
+                return Component.text("フレイヤのオーブ");
+            }
+        });
+        try {
+            return messages.system(language, "P_5078", name, Component.text(amount));
+        } catch (IllegalArgumentException missing) {
+            // 報酬は確定済み。旧辞書で表示だけに失敗しても案内とカレンダー更新を止めない。
+            var colors = LegacyComponentSerializer.legacyAmpersand();
+            return colors.deserialize("&8[&6AstralRecord&8]&r &aログインボーナスの").append(name)
+                    .append(colors.deserialize("&aを&f" + amount + "個&aストレージに送りました。"));
+        }
     }
 
     private void claim(Player player, PlayerSessions.Session session, UUID account, BooleanSupplier current,
@@ -139,9 +169,8 @@ final class LoginBonusActions {
                             if (!current.getAsBoolean()) return;
                             if (storedFreya > 0) {
                                 var item = inventories.definitions(session).item(LoginBonusRewards.FREYA_ORB);
-                                var name = rewardLabel(LoginBonusRewards.FREYA_ORB, item == null ? null : item.get("name"),
-                                        key -> api.messages().component(session.language, key));
-                                api.messages().sendSystem(player, session.language, "P_5078", name, Component.text(storedFreya));
+                                player.sendMessage(fridayStorageNotice(api.messages(), session.language,
+                                        item == null ? null : item.get("name"), storedFreya));
                             }
                             guide.record(player, "LOGIN_BONUS_CLAIMED", null);
                             player.playSound(Sound.sound(SoundEvent.ENTITY_PLAYER_LEVELUP, Sound.Source.PLAYER, 0.65f, 1.0f));
@@ -177,13 +206,16 @@ final class LoginBonusActions {
 
     private void feedback(Player player, PlayerSessions.Session session, BooleanSupplier current, BooleanSupplier page,
                           YearMonth month, String key) {
-        sessions.onTick(player, session, () -> {
-            if (current.getAsBoolean() && page.getAsBoolean()) {
-                GuiSound.DENY.play(player);
-                if (key != null) message(player, session, key);
-                open(player, month);
-            }
-        });
+        sessions.onTick(player, session, () -> deliverClaimFailure(current, page, () -> {
+            GuiSound.DENY.play(player);
+            if (key != null) message(player, session, key);
+        }, () -> open(player, month)));
+    }
+
+    static void deliverClaimFailure(BooleanSupplier current, BooleanSupplier page, Runnable feedback, Runnable refresh) {
+        if (!current.getAsBoolean()) return;
+        feedback.run();
+        if (page.getAsBoolean()) refresh.run();
     }
 
     private static boolean menuCurrent(Player player, BooleanSupplier current, ActionMenu source) {

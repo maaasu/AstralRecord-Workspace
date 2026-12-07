@@ -98,7 +98,7 @@ public final class Dev2Server {
                 // SkillActions は戦闘 HUD の構築後に初期化されるため、描画時に参照する。
                 player -> skills.resourcePackCastProgress(player),
                 player -> skills.resourcePackDodgeCharges(player),
-                player -> skills.resourcePackRingCooldown(player));
+                (player, layout) -> skills.resourcePackRingCooldown(player, layout));
     }
 
     private StatusHud.Profile hudProfile(PlayerSessions.Session session,
@@ -241,7 +241,6 @@ public final class Dev2Server {
                     readySkills(player);
                     adminAccess.syncClient(player, sessions.get(player));
                 });
-        profiles.initialLogin(loginBonus::open);
         var economy = new EconomySettlement(api, sessions, inventories,
                 player -> profiles.load(player, sessions.get(player), false));
         var currency = new CurrencyCommands(api, economy, sessions, inventories.menus);
@@ -338,6 +337,10 @@ public final class Dev2Server {
         }, api.messages(), dummies, ownerHits);
         skills = new SkillActions(api, masters, sessions, inventories,
                 packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc);
+        inventories.onLevelUp((player, level, rebirth, classLevel) -> {
+            skills.refillAfterLevelUp(player);
+            LevelUpCues.play(player, level, rebirth, classLevel, packFeatures);
+        });
         skills.skillSprites(packFeatures, BedrockSkillSpriteReadiness.install());
         skills.hitListener(ownerHits);
         skills.dodgeListener(pets.feature::ownerCombatDodge);
@@ -362,6 +365,9 @@ public final class Dev2Server {
             tree.register();
             SkillTreePreviewControls.register(api, sessions, inventories, tree, sourceOf, profiles, guide,
                     this::readySkills, relockDialog::get);
+            SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), tree::diagnose);
+        } else {
+            SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), null);
         }
         skills.register();
         GameEvents.channelBoosts(channel, inventories.menus);
@@ -396,7 +402,7 @@ public final class Dev2Server {
             var fishing = new java.util.concurrent.atomic.AtomicReference<FishingPacketGate>();
             GameEvents.combatDynamic(attacks, fishing::get);
             prepareFishingPreview = bind -> fishing.set(FishingLoopbackPreview.start(root, api, masters,
-                    sessions, worlds, inventories, packs, packFeatures, bind, pets.feature::ownerOf));
+                    sessions, worlds, inventories, packs, packFeatures, bind, pets.feature::ownerOf, isNpc));
         } else GameEvents.combat(attacks);
         if (Boolean.getBoolean("astralrecord.pet.basicCombatPreview")) {
             prepareFishingPreview = prepareFishingPreview.andThen(bind -> {
@@ -452,8 +458,21 @@ public final class Dev2Server {
         adminAccess.start();
         var afk = new FieldAfk(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
         new TabProfiles(sessions, masters, api.channelName(), afk).register();
+        party.chatProfiles(player -> {
+            var session = sessions.get(player);
+            var character = session == null || session.joining || session.reloading || session.transferring
+                    ? null : session.character;
+            if (character == null) return null;
+            var job = masters.snapshot().characterClass(character.classId());
+            var tab = TabProfiles.PublicProfile.from(character, job, afk.isAfk(player));
+            var display = job == null ? null
+                    : LegacyComponentSerializer.legacyAmpersand().deserialize(tab.job().replace('§', '&'));
+            return new PartyFeature.ChatProfile(character.name(), character.slotIndex(), display, tab.classLevel(),
+                    tab.classLevelMax(), tab.afk(), tab.accountNameOnly());
+        });
         challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
                 party, adminAccess, channel.boosts, guide, afk);
+        party.challengePartyGuard(challenges::partyMutationBlocked);
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
         var challengeBedrockPack = ChallengeBedrockReadiness.install();
         challenges.enableChallengeCountdownBedrockPack(challengeBedrockPack::ready);
@@ -466,9 +485,18 @@ public final class Dev2Server {
         skills.connectChallenges(challenges);
         bundles.registerBlockInteraction();
         potions.registerBlockInteraction();
-        new FieldDeathCountdown(sessions, worlds, challenges::inChallenge, api.messages(), System::nanoTime).register();
+        var fieldDeaths = new FieldDeathCountdown(sessions, worlds, challenges::inChallenge, api.messages(), System::nanoTime,
+                skills::refillAfterFieldDeath)
+                .onAcceptedDeath(new FieldDeathExperienceActions(sessions, api::applyFieldDeathExperience)::start);
+        fieldDeaths.register();
+        profiles.profileReloadStarted(fieldDeaths::preserveOnCharacterReload);
+        profiles.initialLogin(player -> fieldDeaths.rejoin(player, () -> loginBonus.open(player)));
         GameEvents.doubleJump(sessions, skills);
         GameEvents.fieldCombat(afk);
+        afk.registerNotices(player -> {
+            var session = sessions.gameplay(player);
+            return session == null ? null : session.language;
+        }, api.messages().withPackagedJapaneseFallback());
         inventories.scheduleSaves();
         transfers.restoreDepartures();
         transfers.retryDepartures();
@@ -476,6 +504,7 @@ public final class Dev2Server {
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
         GameCommands.menus(inventories.menus, quests.menus, navigation, trash);
         CharacterCommands.register(sessions, api, channel.boosts, navigation);
+        StatusBuffCommands.register(sessions, api.messages().withPackagedJapaneseFallback(), adminAccess);
         MinecraftServer.getCommandManager().register(party.command(), pets.feature.command());
         GameCommands.registerPlayerCommand("guide", guide::open);
         var skillTreeTravel = SkillTreeRoute.register(worlds, sessions, api.messages());

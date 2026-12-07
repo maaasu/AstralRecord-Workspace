@@ -30,6 +30,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -40,7 +41,6 @@ import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
-import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -71,7 +71,7 @@ public final class GuideMenus {
         Runnable run(Context context) throws IOException;
     }
 
-    private record OpenRequest(AbstractInventory previous) {}
+    private record OpenRequest(BooleanSupplier currentVisit) {}
     private record HudCache(GuideReminderDefinitions.Loaded catalogue, Set<Key> completed, boolean opened,
                             dev.astralrecord.dev2.feature.quest.hud.QuestTrackingHud.Guide display) {}
     private static final class State {
@@ -112,7 +112,7 @@ public final class GuideMenus {
     public void open(Player player) {
         State state = players.computeIfAbsent(player, ignored -> new State());
         synchronized (state) {
-            state.open = new OpenRequest(BedrockInventoryBridge.page(player.getOpenInventory()));
+            state.open = new OpenRequest(BedrockInventoryBridge.watchPageRequest(player));
         }
         flush(player, state);
     }
@@ -279,7 +279,7 @@ public final class GuideMenus {
             }
             return () -> {
                 if (!current(player, state)) return;
-                if (opening != null) player.sendMessage(systemMessage(context.language(),
+                if (opening != null && opening.currentVisit().getAsBoolean()) player.sendMessage(systemMessage(context.language(),
                         label(context.language(), "guide_unavailable")));
                 retry(player, state);
             };
@@ -295,7 +295,7 @@ public final class GuideMenus {
             View previous = state.view;
             state.view = updated.view();
             state.language = context.language();
-            if (opening != null && BedrockInventoryBridge.page(player.getOpenInventory()) == opening.previous()) {
+            if (opening != null && opening.currentVisit().getAsBoolean()) {
                 if (showList(player, state) && !state.view.chapters().isEmpty()) {
                     record(player, new Signal("GUIDE_OPENED", null));
                 }

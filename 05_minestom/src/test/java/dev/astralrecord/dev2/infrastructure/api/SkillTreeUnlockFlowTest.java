@@ -115,13 +115,27 @@ public class SkillTreeUnlockFlowTest {
             assertEquals(1, posts);
 
             var unchanged = saved.deepCopy();
+            int beforeRelockRead = progressReads;
+            progressFailureStatus = 503;
+            pendingProgressFailures = 1;
             assertEquals(SkillTreeViewEvaluation.RelockCheck.ALLOWED,
                     api.readSkillTreeRelockCheck(character,lease,"1").orElseThrow());
+            assertEquals(beforeRelockRead + 2, progressReads);
             assertTrue(api.prepareSkillTreeRelock(character,UUID.randomUUID(),"1").isEmpty());
             var draft = api.prepareSkillTreeRelock(character,lease,"1").orElseThrow();
+            pendingProgressFailures = 1;
             var readOnly = api.readSkillTreeRelockPreview(character,lease,"1").orElseThrow();
+            assertEquals(beforeRelockRead + 5, progressReads);
             assertEquals(draft.draft(),readOnly);
             assertTrue(api.readSkillTreeRelockPreview(character,UUID.randomUUID(),"1").isEmpty());
+            progressFailureStatus = 403;
+            pendingProgressFailures = 2;
+            assertThrows(IOException.class, () -> api.readSkillTreeRelockCheck(character,lease,"1"));
+            assertEquals(beforeRelockRead + 6, progressReads);
+            assertEquals(1, pendingProgressFailures);
+            pendingProgressFailures = 0;
+            assertEquals(1, posts);
+            assertEquals(unchanged, saved);
             assertEquals(123,draft.draft().goldCost());
             assertEquals(1,draft.draft().expectedVersion());
             assertEquals(account,draft.draft().account());
@@ -142,7 +156,7 @@ public class SkillTreeUnlockFlowTest {
             var control = SkillTreeRelockInteraction.open(viewer, readOnly, Component.text("Start"),
                     () -> api.hasCharacterRuntime(player, account, lease), choices::add);
             assertNotNull(control);
-            assertEquals("123ゴールドを消費して", PlainTextComponentSerializer.plainText().serialize(
+            assertEquals("解除に必要なゴールド: 123", PlainTextComponentSerializer.plainText().serialize(
                     control.getItemStack(11).get(DataComponents.LORE).getFirst()));
             var confirmClick = new InventoryPreClickEvent(control, viewer, new Click.Left(11));
             ActionMenu.click(confirmClick);

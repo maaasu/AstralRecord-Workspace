@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.skilltree.view;
 
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -28,10 +29,13 @@ public final class SkillTreeUnlockInteraction {
         var page = new net.minestom.server.inventory.AbstractInventory[1];
         var menu = SkillTreeUnlockMenus.chooseClass(options, className, picked -> {
             if (page[0] != null && Objects.equals(BedrockInventoryBridge.page(player.getOpenInventory()), page[0])
-                    && active.getAsBoolean()) status(player, offer, picked, active, statusNow, completed);
+                    && active.getAsBoolean()) {
+                GuiSound.CONFIRM.play(player);
+                status(player, offer, picked, active, statusNow, completed);
+            }
         });
         page[0] = menu;
-        BedrockInventoryBridge.open(player, menu);
+        if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
     }
 
     private static void status(Player player, AstralApi.SkillTreeOffer offer, String source,
@@ -47,9 +51,12 @@ public final class SkillTreeUnlockInteraction {
         };
         var menu = SkillTreeUnlockMenus.chooseStatus(options, statusNow, picked -> {
             if (page[0] != null && BedrockInventoryBridge.page(player.getOpenInventory()) == page[0]
-                    && active.getAsBoolean()) completed.accept(new Chosen(offer, source, picked));
+                    && active.getAsBoolean()) {
+                GuiSound.CONFIRM.play(player);
+                completed.accept(new Chosen(offer, source, picked));
+            }
         }, cancel);
         page[0] = menu;
-        BedrockInventoryBridge.open(player, menu);
+        if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
     }
 }

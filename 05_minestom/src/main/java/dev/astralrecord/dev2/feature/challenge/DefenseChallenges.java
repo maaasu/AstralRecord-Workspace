@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import static dev.astralrecord.dev2.feature.challenge.ChallengeMasterValues.*;
@@ -41,6 +42,7 @@ public final class DefenseChallenges implements AutoCloseable {
     public interface Hooks {
         UUID account(Player player);
         CombatDefense defense(Player player);
+        boolean isAfk(Player player);
         void message(Player player, String key, Object... args);
     }
 
@@ -49,7 +51,6 @@ public final class DefenseChallenges implements AutoCloseable {
     private static final long SECOND = 1_000_000_000L;
     private static final int DEATH_LIMIT = 3;
     private static final int REVIVE_SECONDS = 15;
-    private static final long AFK_NANOS = 300 * SECOND;
     private static final String MESSAGE = "challenge.defense.";
     private final UUID instanceId = UUID.randomUUID();
     private final AstralApi api;
@@ -128,7 +129,7 @@ public final class DefenseChallenges implements AutoCloseable {
             tell(player, "full");
             return;
         }
-        waiting.put(player.getUuid(), new Member(player, account, System.nanoTime()));
+        waiting.put(player.getUuid(), new Member(player, account));
         tell(player, "joined");
     }
 
@@ -144,7 +145,7 @@ public final class DefenseChallenges implements AutoCloseable {
     }
 
     public synchronized void status(Player player) {
-        tell(player, "status", session == null ? 0 : session.level, count());
+        tell(player, "status", session == null ? 0 : session.level, count(), session == null ? 0 : session.initialCount);
     }
 
     public synchronized void disconnected(Player player) {
@@ -156,13 +157,6 @@ public final class DefenseChallenges implements AutoCloseable {
         if (session.bar != null) player.hideBossBar(session.bar);
     }
 
-    public synchronized void moved(Player player, Pos position) {
-        if (session == null || !session.launched || position.distanceSquared(player.getPosition()) == 0
-                && position.yaw() == player.getPosition().yaw() && position.pitch() == player.getPosition().pitch()) return;
-        Member member = session.members.get(player.getUuid());
-        if (member != null && member.player == player) member.lastActivity = System.nanoTime();
-    }
-
     public synchronized boolean death(Player player) {
         Member member = session == null ? null : session.members.get(player.getUuid());
         if (member == null || member.player != player || session.began == 0 || !active(session, member)) return false;
@@ -171,6 +165,7 @@ public final class DefenseChallenges implements AutoCloseable {
         long reviveAt = System.nanoTime() + REVIVE_SECONDS * SECOND;
         if (++member.deaths >= DEATH_LIMIT) member.eliminateAt = reviveAt;
         else member.protectedUntil = reviveAt + session.settings.reviveProtection() * SECOND;
+        tell(player, "death", member.deaths, DEATH_LIMIT, REVIVE_SECONDS);
         return true;
     }
 
@@ -183,8 +178,7 @@ public final class DefenseChallenges implements AutoCloseable {
         if (member == null) return false;
         Session current = session;
         if (!runs.reviveWithSkill(player, position)) return false;
-        member.deaths--;
-        member.protectedUntil = System.nanoTime() + current.settings.reviveProtection() * SECOND;
+        member.skillRevived(System.nanoTime() + current.settings.reviveProtection() * SECOND);
         return true;
     }
 
@@ -194,8 +188,7 @@ public final class DefenseChallenges implements AutoCloseable {
                 || runs.find(player).orElse(null) != current.run) return null;
         Member member = current.members.get(player.getUuid());
         return member != null && member.player == player && member.account.equals(hooks.account(player))
-                && member.disconnectedAt == 0 && member.deaths > 0 && !member.eliminated
-                && member.eliminateAt == 0 ? member : null;
+                && member.disconnectedAt == 0 && member.skillReviveAllowed(System.nanoTime()) ? member : null;
     }
 
     public synchronized boolean protectedFromDamage(Player player) {
@@ -232,9 +225,9 @@ public final class DefenseChallenges implements AutoCloseable {
         long now = System.nanoTime();
         current.began = now;
         current.sampledSecond = 0;
-        current.bar = BossBar.bossBar(Component.text("防衛核"), 1, BossBar.Color.PURPLE, BossBar.Overlay.PROGRESS);
+        current.bar = BossBar.bossBar(coreBarText(current.level, current.core), (float) current.core.healthRatio(),
+                BossBar.Color.PURPLE, BossBar.Overlay.PROGRESS);
         for (Member member : current.members.values()) {
-            member.lastActivity = now;
             member.player.showBossBar(current.bar);
             tell(member.player, "started");
         }
@@ -339,24 +332,31 @@ public final class DefenseChallenges implements AutoCloseable {
         var online = current.run.members();
         for (Member member : current.members.values()) {
             if (member.disconnectedAt != 0) reconnect(current, member, online, now);
-            if (member.eliminateAt != 0 && now >= member.eliminateAt && !member.eliminated) {
+            if (member.eliminateAt != 0 && now - member.eliminateAt >= 0 && !member.eliminated) {
                 member.eliminated = true;
                 if (member.player.isOnline() && runs.find(member.player).orElse(null) == current.run) {
                     member.player.hideBossBar(current.bar);
+                    tell(member.player, "eliminated");
                     runs.leave(member.player);
                     if (session != current) return;
                 }
             }
-            if (active(current, member) && !afk(member, now)) member.activeSeconds++;
+            if (active(current, member) && !inactive(member, hooks::isAfk)) member.activeSeconds++;
         }
         if (seconds >= current.nextWave) {
             current.pending = current.settings.waveSize(current.initialCount, current.enemies.size());
             current.waveLevel = current.level;
             current.nextWave = seconds + current.settings.interval();
         }
-        current.bar.name(Component.text("防衛Lv" + current.level + " | 防衛核"));
+        current.bar.name(coreBarText(current.level, current.core));
         current.bar.progress((float) current.core.healthRatio());
-        advanceRewards(current, now);
+        advanceRewards(current);
+    }
+
+    /** Paperと同じ戦闘尺度のHPを表示し、内部のMinestom用HP縮尺は使わない。 */
+    static Component coreBarText(int level, CombatMob core) {
+        return Component.text("防衛Lv" + level + " | 防衛核 "
+                + (long) Math.ceil(core.currentHealth()) + " / " + (long) Math.ceil(core.maximumHealth()));
     }
 
     private static JsonObject runSettings(DefenseSettings settings) {
@@ -373,8 +373,8 @@ public final class DefenseChallenges implements AutoCloseable {
         if (returned != null) {
             member.player = returned;
             member.disconnectedAt = 0;
-            member.lastActivity = now;
             returned.showBossBar(current.bar);
+            tell(returned, "rejoined");
         } else if (now - member.disconnectedAt > current.settings.reconnectGrace() * SECOND) {
             member.eliminated = true;
         }
@@ -416,11 +416,11 @@ public final class DefenseChallenges implements AutoCloseable {
                 && player.getInstance() == current.run.instance() && player.getGameMode() != GameMode.SPECTATOR;
     }
 
-    private static boolean afk(Member member, long now) {
-        return !member.player.isOnline() || member.disconnectedAt != 0 || now - member.lastActivity >= AFK_NANOS;
+    static boolean inactive(Member member, Predicate<Player> isAfk) {
+        return !member.player.isOnline() || member.disconnectedAt != 0 || isAfk.test(member.player);
     }
 
-    private void advanceRewards(Session current, long now) {
+    private void advanceRewards(Session current) {
         int milestone = current.level / current.settings.rewardInterval() * current.settings.rewardInterval();
         boolean newMilestone = milestone > current.rewardedLevel;
         boolean heartbeat = current.sampledSecond % 5 == 0 && !journal.pendingHeartbeat(current.id);
@@ -432,10 +432,10 @@ public final class DefenseChallenges implements AutoCloseable {
         if (newMilestone && milestone >= current.settings.firstRewardLevel()) {
             JsonArray rewards = new JsonArray();
             for (Member member : current.members.values()) {
-                if (!active(current, member) || afk(member, now) || member.activeSeconds < current.settings.minimumActiveSeconds()) {
+                if (!active(current, member) || inactive(member, hooks::isAfk) || member.activeSeconds < current.settings.minimumActiveSeconds()) {
                     continue;
                 }
-                JsonObject reward = memberData(member, now);
+                JsonObject reward = memberData(member);
                 reward.remove("eliminated");
                 reward.addProperty("requiredDefenseLevel", milestone);
                 rewards.add(reward);
@@ -558,8 +558,7 @@ public final class DefenseChallenges implements AutoCloseable {
         if (reason != null) body.addProperty("reason", reason);
         body.addProperty("defenseLevel", value.level);
         JsonArray participants = new JsonArray();
-        long now = System.nanoTime();
-        value.members.values().forEach(member -> participants.add(memberData(member, now)));
+        value.members.values().forEach(member -> participants.add(memberData(member)));
         body.add("participants", participants);
         return new DefenseJournal.Delivery(value.id, "report", body);
     }
@@ -571,13 +570,13 @@ public final class DefenseChallenges implements AutoCloseable {
         return value;
     }
 
-    private static JsonObject memberData(Member member, long now) {
+    private JsonObject memberData(Member member) {
         JsonObject value = new JsonObject();
         value.addProperty("userUuid", member.player.getUuid().toString());
         value.addProperty("accountId", member.account.toString());
         value.addProperty("activeSeconds", member.activeSeconds);
         value.addProperty("eliminated", member.eliminated);
-        value.addProperty("isAfk", afk(member, now));
+        value.addProperty("isAfk", inactive(member, hooks::isAfk));
         return value;
     }
 
@@ -679,10 +678,9 @@ public final class DefenseChallenges implements AutoCloseable {
 
     record Candidate(JsonObject raw, int level) {}
 
-    private static final class Member {
+    static final class Member {
         Player player;
         final UUID account;
-        long lastActivity;
         long disconnectedAt;
         int activeSeconds;
         int deaths;
@@ -690,10 +688,20 @@ public final class DefenseChallenges implements AutoCloseable {
         long eliminateAt;
         boolean eliminated;
 
-        Member(Player player, UUID account, long now) {
+        Member(Player player, UUID account) {
             this.player = player;
             this.account = account;
-            this.lastActivity = now;
+        }
+
+        boolean skillReviveAllowed(long now) {
+            return deaths > 0 && !eliminated && (eliminateAt == 0 || now - eliminateAt < 0);
+        }
+
+        /** 共有の蘇生が成立した場合だけ、今回の死亡と脱落予約を取り消す。 */
+        void skillRevived(long protectionEnd) {
+            deaths--;
+            eliminateAt = 0;
+            protectedUntil = protectionEnd;
         }
     }
 

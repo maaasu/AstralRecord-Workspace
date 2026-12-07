@@ -23,7 +23,7 @@ public final class SkillTreeRelockInteraction {
                                   BooleanSupplier current, Consumer<Confirmed> confirmed) {
         if (!current.getAsBoolean()) return null;
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW,
-                Component.text("スキルノード解除の確認", NamedTextColor.DARK_RED));
+                Component.text("ノード解除プレビュー", NamedTextColor.DARK_RED));
         BooleanSupplier showing = () -> BedrockInventoryBridge.page(player.getOpenInventory()) == menu;
         var noAsk = new java.util.concurrent.atomic.AtomicBoolean();
         var selected = new java.util.concurrent.atomic.AtomicBoolean();
@@ -34,9 +34,9 @@ public final class SkillTreeRelockInteraction {
             BedrockInventoryBridge.refresh(player, menu);
             GuiSound.TOGGLE.play(player);
         });
-        menu.button(11, item(Material.GREEN_CONCRETE, "解除する", NamedTextColor.GREEN,
-                        Component.text(draft.goldCost() + "ゴールドを消費して", NamedTextColor.YELLOW),
-                        Component.text("このノードを解除します", NamedTextColor.YELLOW),
+        menu.button(11, item(Material.GREEN_CONCRETE, "プレビューを確定", NamedTextColor.GREEN,
+                        Component.text("解除に必要なゴールド: " + draft.goldCost(), NamedTextColor.YELLOW),
+                        Component.text("プレビューでは消費・解除されません", NamedTextColor.GRAY),
                         node.colorIfAbsent(NamedTextColor.GRAY)),
                 () -> {
                     if (!showing.getAsBoolean() || !current.getAsBoolean() || !selected.compareAndSet(false, true)) return;
@@ -44,7 +44,7 @@ public final class SkillTreeRelockInteraction {
                     if (current.getAsBoolean()) confirmed.accept(new Confirmed(draft, noAsk.get()));
                 });
         menu.button(15, item(Material.RED_CONCRETE, "キャンセル", NamedTextColor.RED,
-                        Component.text("解除せずに戻る", NamedTextColor.GRAY)),
+                        Component.text("プレビューを閉じる", NamedTextColor.GRAY)),
                 () -> {
                     if (!showing.getAsBoolean() || !selected.compareAndSet(false, true)) return;
                     player.closeInventory();
@@ -59,7 +59,7 @@ public final class SkillTreeRelockInteraction {
         return item(noAsk ? Material.LIME_DYE : Material.GRAY_DYE,
                 noAsk ? "確認GUIを表示しない: ON" : "確認GUIを表示しない: OFF",
                 noAsk ? NamedTextColor.GREEN : NamedTextColor.GRAY,
-                Component.text("このスキルツリーワールドを離れるまで有効", NamedTextColor.DARK_GRAY));
+                Component.text("試し操作です。設定は保存されません", NamedTextColor.DARK_GRAY));
     }
 
     private static ItemStack item(Material material, String name, NamedTextColor color, Component... lore) {

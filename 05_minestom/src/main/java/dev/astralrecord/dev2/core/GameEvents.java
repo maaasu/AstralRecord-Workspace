@@ -182,11 +182,12 @@ final class GameEvents {
         if (npc == null || !npc.has("template") || !economyNpcInRange(player, target)) return;
         var action = masters.snapshot().economyForNpc(npc.get("template").getAsString(), click);
         if (action == null) return;
+        java.util.function.BooleanSupplier reachable = () -> economyNpcInRange(player, target)
+                && worlds.npc(target) == npc;
         switch (action.type()) {
-            case CURRENCY_EXCHANGE -> currency.exchange(player);
-            case SELL -> sell.open(player);
-            case SHOP -> shops.openFromNpc(player, action.shopId(),
-                    () -> economyNpcInRange(player, target) && worlds.npc(target) == npc);
+            case CURRENCY_EXCHANGE -> currency.exchangeFromNpc(player, reachable);
+            case SELL -> sell.openFromNpc(player, reachable);
+            case SHOP -> shops.openFromNpc(player, action.shopId(), reachable);
             case MARKET -> market.openFromNpc(player);
         }
     }

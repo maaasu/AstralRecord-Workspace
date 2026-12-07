@@ -46,6 +46,52 @@ public class BedrockBossBodyWireTest {
         }
     }
 
+    @Test public void retrackingBetweenSyncsResendsTheCurrentBodyYawOnlyToThatViewer() {
+        MinecraftServer.init();
+        var manager = MinecraftServer.getInstanceManager();
+        var world = manager.createInstanceContainer();
+        var bedrock = new Viewer(".retracking");
+        var other = new Viewer(".observer");
+        var source = new Entity(EntityType.ZOMBIE);
+        var runtime = BedrockBossBody.attach("morgras", source);
+        var pos = new Pos(6.5, 70, 6.5, -.1f, 50);
+        long motion = 0x4153544D4F534D31L;
+        try {
+            assertNotNull(runtime);
+            world.loadChunk(pos).join();
+            bedrock.player.setInstance(world, pos.add(0, 0, 3)).join();
+            other.player.setInstance(world, pos.add(1, 0, 3)).join();
+            source.setInstance(world, pos).join();
+            runtime.sync(source, 2, true);
+            runtime.sync(source, 2, true);
+            assertEquals(3600L, bedrock.motion(motion).getLast().uuid().getLeastSignificantBits() >>> 41);
+
+            source.teleport(pos.withView(.1f, -50f)).join();
+            runtime.sync(source, 2, true);
+            var previousYaw = bedrock.motion(motion).getLast().uuid().getLeastSignificantBits();
+            assertEquals(2L, previousYaw >>> 41);
+            int tracked = bedrock.motion(motion).size();
+            int unchanged = other.motion(motion).size();
+
+            // The same viewer can lose/re-acquire the native carrier between two boss AI ticks.
+            source.updateOldViewer(bedrock.player);
+            source.updateNewViewer(bedrock.player);
+            runtime.sync(source, 2, true);
+            runtime.sync(source, 2, true);
+            runtime.sync(source, 2, true);
+            var replayed = bedrock.motion(motion);
+            assertEquals(tracked + 2, replayed.size());
+            assertEquals(previousYaw, replayed.getLast().uuid().getLeastSignificantBits());
+            assertEquals(unchanged, other.motion(motion).size());
+        } finally {
+            if (runtime != null) runtime.close();
+            source.remove();
+            bedrock.player.remove();
+            other.player.remove();
+            manager.unregisterInstance(world);
+        }
+    }
+
     private static void verify(net.minestom.server.instance.Instance world, Pos pos, Viewer java, Viewer bedrock,
                                String master, EntityType carrier, long body, long motion) {
         var source = new Entity(carrier);

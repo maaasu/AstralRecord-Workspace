@@ -9,12 +9,16 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Invali
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 /** 選択した所持行の売却価格を計算し、消費とゴールドの付与をまとめる。 */
 public final class SellSettlement {
     public record Total(long quantity, long gold) {}
+    public record PreviewLine(Entry representative, long quantity, long gold) {}
+    private record PreviewKey(String itemId, UUID individualRow) {}
 
     public static final class Rejected extends IOException {
         private static final long serialVersionUID = 1L;
@@ -64,6 +68,23 @@ public final class SellSettlement {
         } catch (ArithmeticException invalid) {
             throw new IOException("売却数量または金額が上限を超えています", invalid);
         }
+    }
+
+    /** 確認画面では同一の素材をまとめ、個体のある装備などは区別する。 */
+    public static List<PreviewLine> previewLines(View inventory, MasterData.Snapshot masters,
+                                                  Map<UUID, Long> selected) throws IOException {
+        // 合計を先に検証するため、各グループの数量・金額も long の範囲内に収まる。
+        total(inventory, masters, selected);
+        var grouped = new LinkedHashMap<PreviewKey, PreviewLine>();
+        for (var choice : selected.entrySet()) {
+            var row = inventory.row(choice.getKey());
+            var key = new PreviewKey(row.itemId(), row.instanceId() == null ? null : row.id());
+            var subtotal = total(inventory, masters, Map.of(choice.getKey(), choice.getValue()));
+            grouped.merge(key, new PreviewLine(row, subtotal.quantity(), subtotal.gold()),
+                    (first, next) -> new PreviewLine(first.representative(),
+                            first.quantity() + next.quantity(), first.gold() + next.gold()));
+        }
+        return List.copyOf(grouped.values());
     }
 
     public static View sell(View inventory, MasterData.Snapshot masters, Map<UUID, Long> selected, UUID operation)

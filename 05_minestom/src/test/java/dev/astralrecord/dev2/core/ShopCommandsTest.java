@@ -20,10 +20,12 @@ import java.util.concurrent.TimeUnit;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.item.Material;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.player.GameProfile;
@@ -122,9 +124,42 @@ public final class ShopCommandsTest {
         use(53);
         use(11);
         sounds.clear();
-        use(22);
+        var confirmation = player.getOpenInventory();
+        assertSame(confirmation, use(22));
+        var pending = confirmation.getItemStack(22);
+        assertEquals(Material.CLOCK, pending.material());
+        assertEquals(910002f, pending.get(DataComponents.CUSTOM_MODEL_DATA).floats().getFirst(), 0f);
+        assertEquals("処理中...", PlainTextComponentSerializer.plainText()
+                .serialize(pending.get(DataComponents.CUSTOM_NAME)));
+        assertSame(confirmation, use(22));
         finishTick();
         assertEquals(List.of("astralrecord:gui.purchase"), sounds);
+        assertNotEquals(Material.CLOCK, player.getOpenInventory().getItemStack(22).material());
+    }
+
+    @Test public void refusedPurchaseRestoresBuyButtonOnTheSameBedrockChest() throws Exception {
+        setup(".Bedrock");
+        commands.openFromNpc(player, "audio_sample", () -> true);
+        finishTick();
+        use(53);
+        use(11);
+        var confirmation = player.getOpenInventory();
+        var original = confirmation.getItemStack(22);
+        assertEquals(Material.GREEN_TERRACOTTA, original.material());
+        int writes = fixture.postCount();
+
+        session.economyBusy = true;
+        try {
+            assertSame(confirmation, use(22));
+            assertEquals(original, confirmation.getItemStack(22));
+            assertEquals(writes, fixture.postCount());
+        } finally {
+            session.economyBusy = false;
+        }
+        assertSame(confirmation, use(22));
+        assertEquals(Material.CLOCK, confirmation.getItemStack(22).material());
+        finishTick();
+        assertNotEquals(Material.CLOCK, confirmation.getItemStack(22).material());
     }
 
     private net.minestom.server.inventory.AbstractInventory use(int slot) {

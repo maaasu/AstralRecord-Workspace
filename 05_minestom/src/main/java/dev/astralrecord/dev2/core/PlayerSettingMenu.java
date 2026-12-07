@@ -52,6 +52,7 @@ final class PlayerSettingMenu {
     private static final Tag<PlayerSettingMenu> PAGE = Tag.Transient("astralrecord.settings_page");
     private final Player player;
     private final Session session;
+    private final long generation;
     private final PlayerSettingActions settings;
     private final PlayerMenus navigation;
     private final boolean hud;
@@ -63,6 +64,7 @@ final class PlayerSettingMenu {
     PlayerSettingMenu(Player player, Session session, PlayerSettingActions settings, PlayerMenus navigation, boolean hud, Runnable returnAction) {
         this.player = player;
         this.session = session;
+        this.generation = session.characterGeneration;
         this.settings = settings;
         this.navigation = navigation;
         this.hud = hud;
@@ -94,8 +96,10 @@ final class PlayerSettingMenu {
     }
 
     static Runnable returnAction(Player player) {
-        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE))
-            return page.getTag(PAGE).returnAction;
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE)) {
+            var menu = page.getTag(PAGE);
+            if (menu.currentGeneration()) return menu.returnAction;
+        }
         return null;
     }
 
@@ -125,6 +129,10 @@ final class PlayerSettingMenu {
 
     private void commit(boolean notify) {
         synchronized (session) {
+            if (!currentGeneration()) {
+                draft.clear();
+                return;
+            }
             if (draft.isEmpty() || session.settings == null) return;
             var changes = new EnumMap<>(draft);
             session.settings.edit(changes);
@@ -134,11 +142,19 @@ final class PlayerSettingMenu {
         }
     }
 
+    private boolean currentGeneration() {
+        return session.characterGeneration == generation;
+    }
+
     private void button(int slot, ItemStack item, Runnable click) {
         menu.button(slot, item, () -> {
             synchronized (session) {
-                if (!session.transferring && !session.reloading
-                        && BedrockInventoryBridge.page(player.getOpenInventory()) == menu) click.run();
+                if (BedrockInventoryBridge.page(player.getOpenInventory()) != menu) return;
+                if (!currentGeneration()) {
+                    player.closeInventory();
+                    return;
+                }
+                if (!session.transferring && !session.reloading) click.run();
             }
         });
     }

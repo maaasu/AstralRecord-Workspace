@@ -87,6 +87,38 @@ public class WorldTransferTest {
         }
     }
 
+    @Test public void guardedMoveInTheSameWorldUsesTeleportInsteadOfSetInstance() throws Exception {
+        try (var fixture = new Fixture(5_000)) {
+            var target = new Pos(2.5, 65, 2.5, 45, 10);
+            var move = fixture.transfer.move(fixture.player, fixture.source, target, RESPAWN, () -> true);
+            fixture.tickContinuation();
+            move.get(2, TimeUnit.SECONDS);
+            assertSame(fixture.source, fixture.player.getInstance());
+            assertTrue(target.samePoint(fixture.player.getPosition()));
+            assertEquals(RESPAWN, fixture.player.getRespawnPoint());
+        }
+    }
+
+    @Test public void waystoneRechecksPermissionAndPreservesRespawnPoint() throws Exception {
+        try (var fixture = new Fixture(5_000)) {
+            var target = new Pos(2.5, 65, 2.5, 45, 10);
+            var allowed = new java.util.concurrent.atomic.AtomicBoolean(true);
+            var old = fixture.transfer.move(fixture.player, fixture.source, target, null, allowed::get);
+            allowed.set(false);
+            fixture.tickContinuation();
+            assertThrows(CancellationException.class, old::join);
+            assertTrue(SPAWN.samePoint(fixture.player.getPosition()));
+            assertEquals(SPAWN, fixture.player.getRespawnPoint());
+
+            allowed.set(true);
+            var current = fixture.transfer.move(fixture.player, fixture.source, target, null, allowed::get);
+            fixture.tickContinuation();
+            current.get(2, TimeUnit.SECONDS);
+            assertTrue(target.samePoint(fixture.player.getPosition()));
+            assertEquals(SPAWN, fixture.player.getRespawnPoint());
+        }
+    }
+
     @Test public void delayedNeighborFailureCompletesInsteadOfHanging() throws Exception {
         try (var fixture = new Fixture(5_000)) {
             var result = fixture.move();

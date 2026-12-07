@@ -111,7 +111,7 @@ final class WorldTransfer {
                     }
                     Pos landing = request.groundSpawn() ? builderLanding(destination, request.at()) : request.at();
                     spawn = request.groundSpawn() ? landing : request.respawn();
-                    moved = request.groundSpawn() && player.getInstance() == destination ? player.teleport(landing)
+                    moved = player.getInstance() == destination ? player.teleport(landing)
                             : player.setInstance(destination, landing);
                     if (moved == null) {
                         cancel(request);
@@ -146,7 +146,7 @@ final class WorldTransfer {
     private void completeMove(Request request, Pos spawn, Throwable failure) {
         if (pending.get(request.player().getUuid()) != request) return;
         if (failure == null && request.player().getInstance() == request.destination()) {
-            request.player().setRespawnPoint(spawn);
+            if (spawn != null) request.player().setRespawnPoint(spawn);
             finish(request, null);
         } else {
             finish(request, failure != null ? failure : new CancellationException("ワールドの移動が取り消されました"));

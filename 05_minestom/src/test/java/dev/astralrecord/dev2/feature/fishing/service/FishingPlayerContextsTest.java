@@ -104,6 +104,28 @@ public class FishingPlayerContextsTest {
         assertEquals(2,rolls.get());
     }
 
+    @Test public void recoveryOnlyBlocksTheMatchingReadyCharacterWithTheirUsableRod() {
+        var pending = new java.util.concurrent.atomic.AtomicReference<>(UUID.randomUUID());
+        var gated = new FishingPlayerContexts(p -> active, () -> { rolls.incrementAndGet(); return .5; },
+                id -> id.equals(pending.get()));
+        assertNotNull(gated.current(player));
+        assertFalse(gated.blockedByRecovery(player));
+
+        pending.set(account);
+        assertNull(gated.current(player));
+        assertTrue(gated.blockedByRecovery(player));
+        assertEquals(2, rolls.get());
+        equip(UUID.randomUUID());
+        assertFalse(gated.blockedByRecovery(player));
+        equip(rod);
+        active = view(lease, "old", generation, false);
+        assertFalse(gated.blockedByRecovery(player));
+        active = view(lease, "old", generation, true);
+        pending.set(null);
+        assertFalse(gated.blockedByRecovery(player));
+        assertNotNull(gated.current(player));
+    }
+
     @Test public void wrongHeldItemLeaseOrReadinessCannotTransferTheOriginalCast() {
         var first=service.capture(player);
         var otherRod=UUID.randomUUID();

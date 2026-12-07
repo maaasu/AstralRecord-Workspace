@@ -43,11 +43,28 @@ import org.junit.rules.TemporaryFolder;
 public final class ChallengeMobHistoryTest {
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
-    @Test public void challengeExperienceRoundsOnceAfterTheChannelMultiplier() {
-        assertEquals(16L, ChallengeActions.challengeExperience(16, 12, 10, 1.1));
-        assertEquals(15L, ChallengeActions.challengeExperience(100, 80, 10, 1.5));
-        assertEquals(1L, ChallengeActions.challengeExperience(1, 80, 10, .49));
-        assertEquals(0L, ChallengeActions.challengeExperience(0, 10, 10, 2));
+    @Test public void bossAndDungeonExperienceUseTheNormalMobRoundingAndRate() {
+        for (var type : List.of(ChallengeType.BOSS, ChallengeType.DUNGEON)) {
+            assertEquals(15, ChallengeActions.challengeExperience(type, 16, 12, 10, 110));
+            assertEquals(18, ChallengeActions.challengeExperience(type, 16, 12, 10, 130));
+            assertEquals(15, ChallengeActions.challengeExperience(type, 100, 80, 10, 150));
+            assertEquals(0, ChallengeActions.challengeExperience(type, 1, 80, 10, 49));
+            assertEquals(0, ChallengeActions.challengeExperience(type, 0, 10, 10, 200));
+        }
+        assertEquals(16, ChallengeActions.challengeExperience(ChallengeType.DEFENSE, 16, 12, 10, 110));
+    }
+
+    @Test public void idleChallengeMobKillsKeepProgressWithoutRollingEconomicRewards() {
+        var active = new ChallengeActions.ChallengeKillLoot(10,
+                List.of(new dev.astralrecord.dev2.feature.challenge.ChallengeLoot.Reward("fixture", 2)), 25);
+        for (var type : List.of(ChallengeType.BOSS, ChallengeType.DUNGEON)) {
+            assertSame(active, ChallengeActions.challengeKillLoot(type, false, () -> active));
+            assertEquals(new ChallengeActions.ChallengeKillLoot(0, List.of(), 0),
+                    ChallengeActions.challengeKillLoot(type, true, () -> {
+                        throw new AssertionError("idle recipients must not roll items or gold");
+                    }));
+        }
+        assertSame(active, ChallengeActions.challengeKillLoot(ChallengeType.DEFENSE, true, () -> active));
     }
 
     @Test public void cancelledLethalHitRecordsRemainingHealthAndDeathOnlyOnce() throws Exception {
@@ -64,6 +81,8 @@ public final class ChallengeMobHistoryTest {
             var player = player(storage.playerId());
             var lobby = process.instance().createInstanceContainer();
             player.setInstance(lobby, new Pos(1, 64, 1)).join();
+            // このケースでは穴への落下でなく、挑戦中の死亡時だけフィールドの脅威が消えることを確認する。
+            lobby.setBlock(2, 63, 1, net.minestom.server.instance.block.Block.STONE);
             var fieldMob = FieldMobFixture.spawn(lobby, new Pos(2, 64, 1));
             fieldMob.recordAttacker(player.getUuid(), 20);
             var session = sessions.begin(player);

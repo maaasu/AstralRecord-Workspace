@@ -239,9 +239,9 @@ final class QuestActions {
                 && player.getDistanceSquared(entity) <= 36.0;
     }
 
-    private void submitQuest(Player player, QuestMenus.Work work) {
+    void submitQuest(Player player, QuestMenus.Work work) {
         Session session = sessions.get(player);
-        if (session == null || session.reloading || session.transferring) return;
+        if (session == null || session.joining || session.reloading || session.transferring) return;
         CharacterState character = session.character;
         if (character == null || !character.gameplay()) {
             player.sendMessage(
@@ -253,7 +253,7 @@ final class QuestActions {
                 sessions.submit(
                         session,
                         () -> {
-                            if (!sameCharacter(player, session, character.accountId()) || session.transferring) return;
+                            if (!currentQuestRequest(player, session, character.accountId(), generation)) return;
                             try {
                                 UUID lease =
                                         api.hasCharacterRuntime(
@@ -273,8 +273,8 @@ final class QuestActions {
                                         player,
                                         session,
                                         () -> {
-                                            if (display != null && sameCharacter(player, session, character.accountId())
-                                                    && !session.reloading && !session.transferring) display.run();
+                                            if (display != null && currentQuestRequest(player, session, character.accountId(), generation))
+                                                display.run();
                                         });
                             } catch (Exception error) {
                                 reportUnavailable(player, session, character.accountId(), generation, error);
@@ -284,12 +284,16 @@ final class QuestActions {
             player.sendMessage(Component.text(api.message(session.language, "request_pending")));
     }
 
+    private boolean currentQuestRequest(Player player, Session session, UUID account, long generation) {
+        return sameCharacter(player, session, account) && session.characterGeneration == generation
+                && !session.joining && !session.reloading && !session.transferring;
+    }
+
     private void reportUnavailable(Player player, Session session, UUID account, long generation, Exception error) {
         System.getLogger(QuestActions.class.getName()).log(System.Logger.Level.WARNING,
                 "クエスト操作を完了できませんでした。", error);
         sessions.onTick(player, session, () -> {
-            if (!sameCharacter(player, session, account) || session.characterGeneration != generation
-                    || session.reloading || session.transferring) return;
+            if (!currentQuestRequest(player, session, account, generation)) return;
             Component notice;
             try {
                 notice = api.messages().system(session.language, "quest_unavailable");

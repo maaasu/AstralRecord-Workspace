@@ -74,6 +74,7 @@ public final class AstralApi {
     private final JsonObject pack;
     private final Path configDirectory;
     private final SkillTreeCommitJournal skillTreeJournal;
+    private final FieldDeathExperienceSave fieldDeathExperience;
     private final SkillTreeRelockJournal skillTreeRelockJournal;
     private final Object skillTreeJournalGate = new Object();
     private volatile CharacterRuntime runtime;
@@ -96,6 +97,7 @@ public final class AstralApi {
         Path config = serverRoot.resolve("config");
         configDirectory = config;
         skillTreeJournal = new SkillTreeCommitJournal(serverRoot);
+        fieldDeathExperience = new FieldDeathExperienceSave(this, new FieldDeathExperienceJournal(serverRoot));
         skillTreeRelockJournal = new SkillTreeRelockJournal(serverRoot);
         JsonObject settings = readObject(config.resolve("api.json"));
         api = endpoint(settings.get("api_base").getAsString());
@@ -189,7 +191,7 @@ public final class AstralApi {
         return send(request, allowMissing, false);
     }
 
-    private enum RejectionMode { SNAPSHOT, HTTP, OPERATION, SKILL_READ }
+    private enum RejectionMode { SNAPSHOT, HTTP, OPERATION, RETRYABLE_READ }
 
     private JsonElement send(HttpRequest request, boolean allowMissing, boolean allowCreated) throws IOException {
         return send(request, allowMissing, allowCreated, RejectionMode.SNAPSHOT);
@@ -199,14 +201,14 @@ public final class AstralApi {
                              RejectionMode mode) throws IOException {
         try {
             var result = transport.send(request);
-            // スキル設定・習得済み能力補正用の参照だけ、一時的なゲートウェイ応答から一度復旧を試みる。
-            if (mode == RejectionMode.SKILL_READ && "GET".equals(request.method())
+            // 明示的に選んだ参加必須の読み取りだけ、一時的なゲートウェイ応答から一度復旧を試みる。
+            if (mode == RejectionMode.RETRYABLE_READ && "GET".equals(request.method())
                     && (result.status() == 502 || result.status() == 503 || result.status() == 504)
                     && !Thread.currentThread().isInterrupted()) {
                 result = transport.send(request);
             }
             if (allowMissing && result.status() == 404) return null;
-            if (result.status() == 409 && (mode == RejectionMode.SNAPSHOT || mode == RejectionMode.SKILL_READ)) {
+            if (result.status() == 409 && (mode == RejectionMode.SNAPSHOT || mode == RejectionMode.RETRYABLE_READ)) {
                 String body = result.body();
                 boolean lost = body.contains("Player session no longer owns state persistence") ||
                         body.contains("Player admin edit blocks gameplay snapshots") ||
@@ -215,7 +217,8 @@ public final class AstralApi {
                         body.contains("Inventory metadata snapshot is stale.") ||
                         body.contains("Inventory entry snapshot is stale.");
                 boolean staleControls = body.contains("accountControls section conflicts with current state.");
-                throw new SnapshotConflict("保存対象の版または保存権限が変更されました", lost, staleInventory, false, staleControls);
+                throw new SnapshotConflict("保存対象の版または保存権限が変更されました", lost, staleInventory,
+                        false, staleControls, rejectedAccountProgress(body));
             }
             if (result.status() == 409 && mode == RejectionMode.OPERATION)
                 return JsonParser.parseString(result.body());
@@ -225,7 +228,7 @@ public final class AstralApi {
                 var rejected = petMissingReceipt(result.body());
                 if (rejected != null) return rejected;
             }
-            if ((mode == RejectionMode.SNAPSHOT || mode == RejectionMode.SKILL_READ) && retryableStatus(result.status()))
+            if ((mode == RejectionMode.SNAPSHOT || mode == RejectionMode.RETRYABLE_READ) && retryableStatus(result.status()))
                 throw new IOException("APIがHTTP " + result.status() + "を返しました");
             if (result.status() >= 400 && result.status() < 500) throw new RequestRejected(result.status());
             if (result.status() != 200 && !(allowCreated && result.status() == 201))
@@ -250,21 +253,39 @@ public final class AstralApi {
         }
     }
 
+    private static boolean rejectedAccountProgress(String body) {
+        try {
+            var problem = JsonParser.parseString(body).getAsJsonObject();
+            return new JsonPrimitive(409).equals(problem.get("status"))
+                    && new JsonPrimitive("Player state snapshot conflict").equals(problem.get("title"))
+                    && new JsonPrimitive("accountProgress section conflicts with current state.").equals(problem.get("detail"));
+        } catch (RuntimeException invalid) {
+            return false;
+        }
+    }
+
     public static final class SnapshotConflict extends IOException {
         private final boolean authorityLost;
         private final boolean staleInventory;
         private final boolean selectionChanged;
         private final boolean staleControls;
+        private final boolean rejectedProgress;
 
         public SnapshotConflict(String message) { this(message, false, false, false, false); }
 
         private SnapshotConflict(String message, boolean authorityLost, boolean staleInventory, boolean selectionChanged,
                                  boolean staleControls) {
+            this(message, authorityLost, staleInventory, selectionChanged, staleControls, false);
+        }
+
+        private SnapshotConflict(String message, boolean authorityLost, boolean staleInventory, boolean selectionChanged,
+                                 boolean staleControls, boolean rejectedProgress) {
             super(message);
             this.authorityLost = authorityLost;
             this.staleInventory = staleInventory;
             this.selectionChanged = selectionChanged;
             this.staleControls = staleControls;
+            this.rejectedProgress = rejectedProgress;
         }
 
         public boolean staleInventoryVersion() { return staleInventory; }
@@ -302,6 +323,12 @@ public final class AstralApi {
                 + "/(?:hatch|progress|revive|rename))?)"))
             throw new IOException("不明なペットAPI要求です");
         return responseObject(featureRequest(method, path, body, true));
+    }
+
+    /** メールに添付された既存ペットを、当該キャラクターに限定して照会する。 */
+    public JsonObject loadOwnedPetInstance(UUID accountId, UUID instanceId) throws IOException {
+        return responseObject(featureRequest("GET", "pet/instances/" + instanceId + "?account_id=" + accountId,
+                null, true));
     }
 
     public JsonObject channelBoostSnapshot() throws IOException {
@@ -521,7 +548,8 @@ public final class AstralApi {
     }
 
     public JsonArray playerSkillSettings(UUID playerId) throws IOException {
-        if (get(api, "player-setting?user_id=" + playerId, false) instanceof JsonArray settings) return settings;
+        if (readWithOneGatewayRetry("player-setting?user_id=" + playerId, false) instanceof JsonArray settings)
+            return settings;
         throw new IOException("プレイヤー設定の応答形式が不正です");
     }
 
@@ -671,7 +699,7 @@ public final class AstralApi {
         var source = runtime;
         if (source == null || !character.gameplay() || !characterRuntimeReady()
                 || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
-        var progress = readSkillTreeProgress(character);
+        var progress = readSkillTreeProgress(character, this::readWithOneGatewayRetry);
         return runtime == source && progress.isPresent()
                 ? source.inspectSkillTreeRelock(character.playerId(), character.accountId(), leaseId, progress.get(), node)
                 : Optional.empty();
@@ -688,7 +716,7 @@ public final class AstralApi {
         var source = runtime;
         if (source == null || !character.gameplay() || !characterRuntimeReady()
                 || !source.valid(character.playerId(),character.accountId(),leaseId)) return Optional.empty();
-        var progress = readSkillTreeProgress(character);
+        var progress = readSkillTreeProgress(character, this::readWithOneGatewayRetry);
         return runtime == source && progress.isPresent()
                 ? source.prepareSkillTreeRelock(character.playerId(),character.accountId(),leaseId,progress.get(),node)
                 : Optional.empty();
@@ -751,7 +779,7 @@ public final class AstralApi {
         var source = runtime;
         if (source == null || !character.gameplay() || !characterRuntimeReady()
                 || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
-        var selected = readSkillTreeProgress(character, this::getSkillData);
+        var selected = readSkillTreeProgress(character, this::readWithOneGatewayRetry);
         return runtime == source && selected.isPresent()
                 ? source.skillTreeModifiers(character.playerId(), character.accountId(), leaseId, selected.get())
                 : Optional.empty();
@@ -797,7 +825,10 @@ public final class AstralApi {
 
     public CharacterLoad loadCharacter(UUID playerId, MasterData.Snapshot masters) throws IOException {
         try {
-            return new CharacterLoader((path, missing) -> get(api, path, missing), masters).load(playerId);
+            var profilePath = "User/" + playerId;
+            var accountListPath = "Account?user_id=" + playerId;
+            return new CharacterLoader((path, missing) -> path.equals(profilePath) || path.equals(accountListPath)
+                    ? readWithOneGatewayRetry(path, missing) : get(api, path, missing), masters).load(playerId);
         } catch (RuntimeException invalid) {
             throw new IOException("キャラクターの読込データが不正です", invalid);
         }
@@ -808,8 +839,8 @@ public final class AstralApi {
         if (!character.gameplay()) throw new IOException("通常プレイ用のキャラクターではありません");
         UUID accountId = character.accountId();
         try {
-            var skills = CharacterLoader.readSkills(this::getSkillData, accountId);
-            var response = getSkillData("skill-bind-presets?account_id=" + accountId, false).getAsJsonArray();
+            var skills = CharacterLoader.readSkills(this::readWithOneGatewayRetry, accountId);
+            var response = readWithOneGatewayRetry("skill-bind-presets?account_id=" + accountId, false).getAsJsonArray();
             var ordered = new ArrayList<JsonObject>();
             for (var element : response) ordered.add(element.getAsJsonObject());
             ordered.sort(Comparator.comparingInt(row -> row.get("presetIndex").getAsInt()));
@@ -847,10 +878,10 @@ public final class AstralApi {
         }
     }
 
-    private JsonElement getSkillData(String path, boolean allowMissing) throws IOException {
+    private JsonElement readWithOneGatewayRetry(String path, boolean allowMissing) throws IOException {
         var request = HttpRequest.newBuilder(api.resolve(path)).header("X-Api-Key", apiKey)
                 .timeout(Duration.ofSeconds(20)).GET().build();
-        return send(request, allowMissing, false, RejectionMode.SKILL_READ);
+        return send(request, allowMissing, false, RejectionMode.RETRYABLE_READ);
     }
 
     private static int tokens(CharacterState character, String itemId, int limit) {
@@ -1297,6 +1328,71 @@ public final class AstralApi {
         sections.add("accountProgress", progress.deepCopy());
         var receipt = submitSnapshot(player, account, lease, operation, sections);
         confirmSection(receipt, "accountProgress", progress, "expectedProgressVersion", "progressVersion");
+    }
+
+    public record ConfirmedFieldDeathExperience(int level, long experience, boolean rebirth) {}
+
+    public Optional<ConfirmedFieldDeathExperience> applyFieldDeathExperience(UUID player, UUID account, UUID lease,
+            UUID operation, java.util.function.BooleanSupplier current) throws IOException {
+        if (!current.getAsBoolean()) return Optional.empty();
+        var recovery = fieldDeathExperience.recover(account);
+        if (recovery == FieldDeathExperienceJournal.Recovery.UNCONFIRMED) return Optional.empty();
+        var result = fieldDeathExperience.apply(player, account, lease, operation, current);
+        if (result != FieldDeathExperienceSave.Outcome.APPLIED
+                && result != FieldDeathExperienceSave.Outcome.ALREADY_APPLIED
+                && recovery != FieldDeathExperienceJournal.Recovery.CONFIRMED) return Optional.empty();
+        if (!current.getAsBoolean()) return Optional.empty();
+        var persisted = inventoryAccount(player, account);
+        int level = persisted.get("level").getAsInt();
+        var original = persisted.get("rebirthOriginalLevel");
+        boolean rebirth = original != null && !original.isJsonNull() && original.getAsInt() > level;
+        return Optional.of(new ConfirmedFieldDeathExperience(level, persisted.get("totalExperience").getAsLong(), rebirth));
+    }
+
+    @FunctionalInterface
+    interface FieldDeathReservation { void reserve() throws IOException; }
+
+    static final class FieldDeathProgressRejected extends IOException {
+        private FieldDeathProgressRejected(SnapshotConflict cause) { super(cause); }
+    }
+
+    /** 通常死亡の準備済み差分を一度だけ送る。ゲーム実行経路には未接続。 */
+    void savePreparedFieldDeathExperience(UUID player, UUID account, UUID lease, UUID operation, JsonObject progress,
+                                          FieldDeathReservation reservation) throws IOException {
+        if (account == null || operation == null || operation.equals(new UUID(0L, 0L)) || progress == null
+                || !Set.of("accountId", "clientRevision", "expectedProgressVersion", "level", "totalExperience",
+                        "classId", "classLevel", "classExperience").equals(progress.keySet())
+                || !new JsonPrimitive(account.toString()).equals(progress.get("accountId")))
+            throw new IOException("死亡時の経験値保存対象が一致しません");
+        var sections = new JsonObject();
+        sections.add("accountProgress", progress.deepCopy());
+        if (!hasCharacterRuntime(player, account, lease))
+            throw new SnapshotConflict("現在の参加セッションでは保存できません");
+        inventoryAccount(player, account);
+        var proof = characterRuntime().proof(player, account, lease);
+        reservation.reserve();
+        try {
+            var receipt = submitSnapshotWithAuthority(player, account, operation, sections, false, proof);
+            confirmSection(receipt, "accountProgress", progress, "expectedProgressVersion", "progressVersion");
+        } catch (SnapshotConflict conflict) {
+            if (conflict.rejectedProgress) throw new FieldDeathProgressRejected(conflict);
+            throw conflict;
+        }
+    }
+
+    /** 応答不明時は発行済みの操作を照会する。未掲載でも再送はしない。 */
+    boolean findFieldDeathExperienceCommit(UUID account, UUID operation, int expectedVersion, long revision)
+            throws IOException {
+        if (account == null || operation == null || operation.equals(new UUID(0L, 0L))
+                || expectedVersion < 1 || revision != (long) expectedVersion + 1L)
+            throw new IOException("死亡時の経験値保存結果の照会条件が不正です");
+        var receipt = findInventorySnapshot(account, operation);
+        if (receipt == null) return false;
+        var progress = new JsonObject();
+        progress.addProperty("expectedProgressVersion", expectedVersion);
+        progress.addProperty("clientRevision", revision);
+        confirmSection(receipt, "accountProgress", progress, "expectedProgressVersion", "progressVersion");
+        return true;
     }
 
     public JsonObject saveAdventureSnapshot(UUID player, UUID account, UUID operation, UUID lease,

@@ -12,8 +12,15 @@ import net.minestom.server.coordinate.Pos;
 public final class SpawnWorldNavigation {
     private SpawnWorldNavigation() {}
 
+    public record AdventureGuide(Integer minLevel, Integer maxLevel, Integer minParty, Integer maxParty,
+                                 List<String> notes) {
+        public AdventureGuide {
+            notes = List.copyOf(notes);
+        }
+    }
+
     public record Destination(String id, int slot, String name, String icon, String description,
-                              String requirement, boolean consumes) {
+                              String requirement, boolean consumes, AdventureGuide guide) {
         public boolean selectable(boolean mounted, Predicate<String> owns) {
             return mounted && !consumes && (requirement == null || !requirement.isBlank() && owns.test(requirement));
         }
@@ -48,9 +55,30 @@ public final class SpawnWorldNavigation {
                             && row.get("consumeRequiredItem").getAsBoolean();
                     bySlot.putIfAbsent(slot, new Destination(id, slot, name.isBlank() ? id : name,
                             string(row, "guiIconMaterial"), string(row, "description"), required,
-                            required != null && consumes));
+                            required != null && consumes, guide(row)));
                 });
         return List.copyOf(bySlot.values());
+    }
+
+    private static AdventureGuide guide(JsonObject row) {
+        if (!(row.get("adventureGuide") instanceof JsonObject guide)) return null;
+        var notes = guide.get("notes") instanceof JsonArray lines
+                ? lines.asList().stream().filter(value -> value.isJsonPrimitive() && value.getAsJsonPrimitive().isString())
+                        .map(value -> value.getAsString().strip()).filter(note -> !note.isEmpty()).toList()
+                : List.<String>of();
+        return new AdventureGuide(positive(guide, "recommendedLevelMin"), positive(guide, "recommendedLevelMax"),
+                positive(guide, "recommendedPartySizeMin"), positive(guide, "recommendedPartySizeMax"), notes);
+    }
+
+    private static Integer positive(JsonObject row, String field) {
+        var value = row.get(field);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return null;
+        try {
+            int number = value.getAsBigDecimal().intValueExact();
+            return number > 0 ? number : null;
+        } catch (ArithmeticException | NumberFormatException invalid) {
+            return null;
+        }
     }
 
     private static String string(JsonObject row, String field) {

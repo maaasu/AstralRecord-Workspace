@@ -12,6 +12,9 @@ import java.io.IOException;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -32,6 +35,7 @@ final class CommunicationCommands {
 
     private final PlayerSessions sessions;
     private final AstralApi api;
+    private final Set<UUID> webLoginPending = ConcurrentHashMap.newKeySet();
 
     private CommunicationCommands(PlayerSessions sessions, AstralApi api) {
         this.sessions = sessions;
@@ -87,7 +91,7 @@ final class CommunicationCommands {
     }
 
     private Command messageCommand() {
-        Command command = new Command("message");
+        Command command = new Command("message", "msg", "tell", "w", "whisper");
         command.setCondition((sender, input) -> sender instanceof Player);
         command.setDefaultExecutor((sender, context) -> send(sender, "command_message_usage"));
         var target = onlinePlayerArgument(true);
@@ -158,24 +162,45 @@ final class CommunicationCommands {
     /** 本人の接続識別子でコードを発行し、同じ接続にだけ表示する。 */
     private void issueForPlayer(Player player) {
         Session session = sessions.get(player);
-        if (session == null || session.joining || session.transferring) {
+        if (!hasWebLoginConnection(player, session)) {
             send(player, "request_pending");
             return;
         }
+        if (!webLoginPending.add(player.getUuid())) {
+            send(player, "web_login_pending");
+            return;
+        }
         boolean accepted = sessions.submit(session, () -> {
-            if (!sessions.isCurrent(player, session) || session.transferring) return;
+            WebLoginChallenge challenge = null;
             try {
-                WebLoginChallenge challenge = api.issueWebLoginChallenge(player.getUuid(), player.getUsername());
-                sessions.onTick(player, session, () -> {
-                    if (!session.transferring) {
-                        player.sendMessage(Component.text(renderChallenge(session.language, challenge)));
-                    }
-                });
+                if (hasWebLoginConnection(player, session)) {
+                    challenge = api.issueWebLoginChallenge(player.getUuid(), player.getUsername());
+                }
             } catch (IOException unavailable) {
-                sessions.onTick(player, session, () -> send(player, "web_login_failed"));
+                // 発行詳細やコードはログに出さず、本人だけに失敗を案内する。
+            } finally {
+                var result = challenge;
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> finishWebLogin(player, session, result));
             }
         });
+        if (!accepted) webLoginPending.remove(player.getUuid());
         send(player, accepted ? "web_login_pending" : "request_pending");
+    }
+
+    private boolean hasWebLoginConnection(Player player, Session session) {
+        return sessions.isCurrent(player, session) && player.isOnline()
+                && !session.joining && !session.transferring;
+    }
+
+    private void finishWebLogin(Player player, Session session, WebLoginChallenge challenge) {
+        try {
+            if (!hasWebLoginConnection(player, session)) return;
+            if (challenge == null) send(player, "web_login_failed");
+            else player.sendMessage(Component.text(renderChallenge(session.language, challenge)));
+        } finally {
+            // 再接続も含め、先行応答の処理が終わるまで同じユーザーの再発行を待つ。
+            webLoginPending.remove(player.getUuid());
+        }
     }
 
     /** コード発行の結果をログに書き出さず、実行者の対話端末に表示する。 */

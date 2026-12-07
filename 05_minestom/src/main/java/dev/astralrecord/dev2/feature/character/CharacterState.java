@@ -93,6 +93,12 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
                 hotbar, equipment, skills, health, combat, Map.of());
     }
 
+    public CharacterState withExperience(long persistedExperience) {
+        return new CharacterState(playerId, accountId, name, slotIndex, mode, level, persistedExperience, classId,
+                className, classLevel, classExperience, controlsVersion, selectedHotbarSlot, yaw, pitch, rebirth,
+                classBonuses, entries, hotbar, equipment, skills, health, combat, treeBonuses);
+    }
+
     public CharacterState withTreeBonuses(Map<String, Modifier> effects) {
         return new CharacterState(playerId, accountId, name, slotIndex, mode, level, experience, classId,
                 className, classLevel, classExperience, controlsVersion, selectedHotbarSlot, yaw, pitch, rebirth,

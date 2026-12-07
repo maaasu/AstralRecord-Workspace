@@ -7,6 +7,7 @@ import org.junit.Test;
 
 import java.io.IOException;
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.*;
 
@@ -38,6 +39,44 @@ public final class ChallengeCatalogTest {
         assertEquals(1, catalog.defenseMobs().size());
         catalog.defenseMobs().getFirst().remove("id");
         assertEquals("raider", catalog.defenseMobs().getFirst().get("id").getAsString());
+    }
+
+    @Test
+    public void dungeonClearUsesFreshRecipientRatesForDirectAndTableEntries() throws Exception {
+        var catalog = ChallengeCatalog.load(ChallengeCatalogTest::fixture, REVISION);
+        var raw = JsonParser.parseString("""
+                {"clearRewards":{"items":[{"itemId":"10a00001","rate":100,"amount":"2"}],
+                                 "lootTable":"loot_table:clear"}}
+                """).getAsJsonObject();
+        var dungeon = new ChallengeCatalog.Definition(ChallengeType.DUNGEON, "test", "試験",
+                null, null, null, null, 1, 4, 900, 0, 5, 1, raw);
+        var calls = new AtomicInteger();
+        var onlyTable = catalog.rewardsFor(dungeon, 0, () -> calls.getAndIncrement() == 0 ? 0 : 200,
+                new Random(4));
+        assertEquals(java.util.List.of(new ChallengeLoot.Reward("40a00001", 3, 100d)), onlyTable);
+        assertEquals(3, calls.get());
+        calls.set(0);
+        var onlyDirect = catalog.rewardsFor(dungeon, 0, () -> calls.getAndIncrement() == 0 ? 200 : 0,
+                new Random(4));
+        assertEquals(java.util.List.of(new ChallengeLoot.Reward("10a00001", 2, 100d)), onlyDirect);
+        assertEquals(3, calls.get());
+    }
+
+    @Test
+    public void dungeonMobDropsResolveRecipientRateSeparatelyForEachCandidate() throws Exception {
+        var catalog = ChallengeCatalog.load(ChallengeCatalogTest::fixture, REVISION);
+        var drops = JsonParser.parseString("""
+                {"items":[{"itemId":"10a00001","rate":100,"amount":"2"}],
+                 "lootTable":"loot_table:clear"}
+                """).getAsJsonObject();
+        var calls = new AtomicInteger();
+        assertEquals(java.util.List.of(new ChallengeLoot.Reward("40a00001", 3, 100d)),
+                catalog.roll(drops, 0, () -> calls.getAndIncrement() == 0 ? 0 : 200, new Random(4)));
+        assertEquals(3, calls.get());
+        calls.set(0);
+        assertEquals(java.util.List.of(new ChallengeLoot.Reward("10a00001", 2, 100d)),
+                catalog.roll(drops, 0, () -> calls.getAndIncrement() == 0 ? 200 : 0, new Random(4)));
+        assertEquals(3, calls.get());
     }
 
     @Test

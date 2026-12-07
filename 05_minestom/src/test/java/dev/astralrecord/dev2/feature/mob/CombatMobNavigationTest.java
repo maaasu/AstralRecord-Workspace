@@ -1,6 +1,9 @@
 package dev.astralrecord.dev2.feature.mob;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonObject;
@@ -16,6 +19,7 @@ import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.network.ConnectionState;
@@ -40,6 +44,119 @@ public final class CombatMobNavigationTest {
             target.teleport(fixture.origin.add(5, 0, 0)).join();
             for (int last = tick + 4; tick < last; tick++) mob.tick(now + tick * 50L);
             assertTrue("旧ルートの20tick待ちを引き継がない", mob.getPosition().x() >= stoppedAt + .1);
+        }
+    }
+
+    @Test
+    public void resumesPursuitBeforeNormalPathCooldownWhenTargetMovesAwayMidRoute() {
+        try (var fixture = new Fixture(null, 0, 2.1)) {
+            var mob = fixture.mob;
+            long now = System.currentTimeMillis();
+            mob.tick(now);
+            assertNotNull("最初の追跡経路がある", mob.getNavigator().getGoalPosition());
+            fixture.target.teleport(fixture.origin.add(5, 0, 0)).join();
+            for (int tick = 1; tick <= 12; tick++) mob.tick(now + tick * 50L);
+            assertTrue("旧経路の終点で通常の再探索まで停止しない: " + mob.getPosition().x(),
+                    mob.getPosition().x() >= fixture.origin.x() + 2.0);
+        }
+    }
+
+    @Test
+    public void takesAPathAroundCoverEvenInsideNormalStoppingDistance() {
+        try (var fixture = new Fixture(null, 0, 2, 3)) {
+            for (int y = 70; y <= 72; y++) fixture.world.setBlock(7, y, 8, Block.STONE);
+            var mob = fixture.mob;
+            var target = fixture.target;
+            assertTrue(mob.getPosition().distance(target.getPosition()) < 2.25);
+            assertTrue("fixtures must start behind cover", !mob.hasLineOfSight(target));
+            long now = System.currentTimeMillis();
+            for (int tick = 0; tick < 100 && !mob.hasLineOfSight(target); tick++) mob.tick(now + tick * 50L);
+            assertTrue("mob should go around the wall, not stop by straight-line distance", mob.hasLineOfSight(target));
+        }
+    }
+
+    @Test
+    public void keepsAUsablePathWhileReturningToTheSameHome() {
+        try (var fixture = new Fixture(null, 0, 3)) {
+            var mob = fixture.mob;
+            fixture.target.setGameMode(GameMode.SPECTATOR);
+            mob.teleport(fixture.origin.add(6, 0, 0)).join();
+            mob.getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.06);
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < 4; i++) mob.tick(now + i * 50L);
+            var path = mob.getNavigator().getNodes();
+            assertNotNull(path);
+            double started = mob.getPosition().x();
+            for (int i = 4; i < 26; i++) mob.tick(now + i * 50L);
+            assertTrue(mob.getPosition().x() < started);
+            assertTrue(mob.getPosition().distance(fixture.origin) > 1);
+            assertSame("まだ歩ける帰還経路を作り直さない", path, mob.getNavigator().getNodes());
+        }
+    }
+
+    @Test
+    public void returnsToSpawnAfterALargeFallWithoutResettingHealth() {
+        try (var fixture = new Fixture(null, 0, 3)) {
+            fixture.target.setGameMode(GameMode.SPECTATOR);
+            var mob = fixture.mob;
+            var pit = fixture.origin.add(2, -9, 0);
+            fixture.world.setBlock(pit.add(0, -1, 0), Block.STONE);
+            mob.teleport(pit).join();
+            mob.setHealth(8);
+            mob.tick(System.currentTimeMillis());
+            assertTrue("旧版と同じく高低差が8を超えたら出現地点に戻す", mob.getPosition().samePoint(fixture.origin));
+            assertEquals(8f, mob.getHealth(), .001);
+        }
+    }
+
+    @Test
+    public void doesNotTeleportWithinTheOldVerticalLeashLimit() {
+        try (var fixture = new Fixture(null, 0, 3)) {
+            fixture.target.setGameMode(GameMode.SPECTATOR);
+            var mob = fixture.mob;
+            var floor = fixture.origin.add(2, -8, 0);
+            fixture.world.setBlock(floor.add(0, -1, 0), Block.STONE);
+            mob.teleport(floor).join();
+            mob.tick(System.currentTimeMillis());
+            assertTrue("高低差8までは通常移動する", mob.getPosition().y() < fixture.origin.y() - 7.9);
+        }
+    }
+
+    @Test
+    public void verticalRecoveryWaitsWhileMovementIsBlocked() {
+        try (var fixture = new Fixture(null, 0, 3)) {
+            fixture.target.setGameMode(GameMode.SPECTATOR);
+            var mob = fixture.mob;
+            var pit = fixture.origin.add(2, -9, 0);
+            fixture.world.setBlock(pit.add(0, -1, 0), Block.STONE);
+            mob.teleport(pit).join();
+            var blockMovement = dev.astralrecord.dev2.feature.skill.effect.SkillEffects.MOVEMENT_BLOCKED;
+            mob.setTag(blockMovement, true);
+            long now = System.currentTimeMillis();
+            mob.tick(now);
+            assertTrue(mob.getPosition().y() < fixture.origin.y() - 8);
+            mob.removeTag(blockMovement);
+            mob.tick(now + 50);
+            assertTrue(mob.getPosition().samePoint(fixture.origin));
+        }
+    }
+
+    @Test
+    public void anEnemyOutsideItsLeashReturnsHomeBeforePickingATargetAgain() {
+        try (var fixture = new Fixture(null, 0, 4, 1.6, 5)) {
+            var mob = fixture.mob;
+            mob.teleport(fixture.origin.add(6, 0, 0)).join();
+            long now = System.currentTimeMillis();
+            mob.tick(now);
+            assertNull("設定範囲の外に出た敵は近い標的を追い続けない", mob.getTarget());
+            assertTrue(fixture.origin.samePoint(mob.getNavigator().getGoalPosition()));
+            mob.teleport(fixture.origin.add(3, 0, 0)).join();
+            mob.tick(now + 50);
+            assertNull("範囲内に戻っても出現地点に着くまでは再追跡しない", mob.getTarget());
+            mob.teleport(fixture.origin.add(.5, 0, 0)).join();
+            mob.tick(now + 100);
+            assertNull(mob.getTarget());
+            assertNull(mob.getNavigator().getGoalPosition());
         }
     }
 
@@ -75,6 +192,14 @@ public final class CombatMobNavigationTest {
         final CombatMob mob;
 
         Fixture(Block obstacle, double rise, double targetX) {
+            this(obstacle, rise, targetX, 1.6);
+        }
+
+        Fixture(Block obstacle, double rise, double targetX, double range) {
+            this(obstacle, rise, targetX, range, 16);
+        }
+
+        Fixture(Block obstacle, double rise, double targetX, double range, double leash) {
             MinecraftServer.init();
             world = MinecraftServer.getInstanceManager().createInstanceContainer();
             world.loadChunk(origin).join();
@@ -95,8 +220,8 @@ public final class CombatMobNavigationTest {
             target.setInstance(world, origin.add(targetX, rise, 0)).join();
             target.setGameMode(GameMode.ADVENTURE);
             var definition = new MobMaster.Definition("fixture", 1, EntityType.PIG, Component.text("fixture"), 20,
-                    CombatDefense.NONE, new MobMaster.Behavior(10, 14, 16, false, 100),
-                    new MobMaster.Offense(NormalAttack.Kind.MELEE, 0, 0, 0, 1, 1.6, 0));
+                    CombatDefense.NONE, new MobMaster.Behavior(10, 14, leash, false, 100),
+                    new MobMaster.Offense(NormalAttack.Kind.MELEE, 0, 0, 0, 1, range, 0));
             var field = new MobMaster.FieldDefinition(definition, "ENEMY", 0, new JsonObject(),
                     new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false);
             mob = new CombatMob(field, origin, ignored -> true, ignored -> CombatDefense.NONE);

@@ -102,6 +102,31 @@ public final class FrontendParityTest {
     }
 
     @Test
+    public void languageDoesNotReopenAnOriginWhoseVisitEndedOnReplacement() {
+        var player = client(true).player();
+        var origin = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("終了済みの保管画面"));
+        var ended = new java.util.concurrent.atomic.AtomicBoolean();
+        BedrockInventoryBridge.onReplace(origin, () -> ended.set(true));
+        BedrockInventoryBridge.open(player, origin);
+        new PlayerMenus(api, sessions, null, null).showLanguageMenu(player);
+        assertTrue(ended.get());
+        click(player, 4);
+        assertNull(player.getOpenInventory());
+    }
+
+    @Test
+    public void languageMenuCannotRestoreAPageFromThePreviousCharacterGeneration() {
+        var client = client(true);
+        var player = client.player();
+        var origin = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("再読込前の画面"));
+        BedrockInventoryBridge.open(player, origin);
+        new PlayerMenus(api, sessions, null, null).showLanguageMenu(player);
+        sessions.get(player).characterGeneration++;
+        click(player, 4);
+        assertNull(player.getOpenInventory());
+    }
+
+    @Test
     public void languageCommandBackClosesWhenThereIsNoPreviousWindow() {
         var player = client(false).player();
         new PlayerMenus(api, sessions, null, null).showLanguageMenu(player);
@@ -333,6 +358,30 @@ public final class FrontendParityTest {
         }
         readiness.clear(player);
         assertEquals(vanilla, dungeonClearSound(bedrock, true, readiness::dungeonClearReady));
+    }
+
+    @Test public void campfireSoundRequiresItsMarkerAndTheExactAppliedJavaPack() throws Exception {
+        String hash = "a".repeat(40);
+        var manifest = JsonParser.parseString("""
+                {"sha1":"%s","campfireRecovery":"1"}
+                """.formatted(hash)).getAsJsonObject();
+        var pack = new ServerResourcePack(JsonParser.parseString("""
+                {"url":"https://example.invalid/fixture.zip","sha1":"%s"}
+                """.formatted(hash)).getAsJsonObject());
+        var java = client(false).player();
+        var features = ServerResourcePack.features(hash, manifest);
+        assertFalse(ServerResourcePack.javaCampfireRecoveryReady(java, features));
+        pack.markApplied(java, true);
+        assertTrue(ServerResourcePack.javaCampfireRecoveryReady(java, features));
+        var bedrock = client(true).player();
+        pack.markApplied(bedrock, true);
+        assertFalse(ServerResourcePack.javaCampfireRecoveryReady(bedrock, features));
+        assertFalse(ServerResourcePack.javaCampfireRecoveryReady(java,
+                ServerResourcePack.features("b".repeat(40), manifest)));
+        manifest.addProperty("campfireRecovery", 1);
+        assertFalse(ServerResourcePack.javaCampfireRecoveryReady(java, ServerResourcePack.features(hash, manifest)));
+        pack.markApplied(java, false);
+        assertFalse(ServerResourcePack.javaCampfireRecoveryReady(java, features));
     }
 
     private String dungeonClearSound(Client client, boolean javaPack, java.util.function.Predicate<Player> bedrockPack) {

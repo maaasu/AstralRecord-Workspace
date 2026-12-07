@@ -35,8 +35,13 @@ public final class SkillTreeRelockInteractionTest {
             assertNotNull(logical);
             var physical = player.getOpenInventory();
             assertSame(logical, BedrockInventoryBridge.page(physical));
-            assertEquals("135ゴールドを消費して", PlainTextComponentSerializer.plainText().serialize(
-                    logical.getItemStack(11).get(DataComponents.LORE).getFirst()));
+            var plain = PlainTextComponentSerializer.plainText();
+            assertEquals("ノード解除プレビュー", plain.serialize(logical.getTitle()));
+            assertEquals("プレビューを確定", plain.serialize(logical.getItemStack(11).get(DataComponents.CUSTOM_NAME)));
+            assertEquals(List.of("解除に必要なゴールド: 135", "プレビューでは消費・解除されません", "筋力"),
+                    logical.getItemStack(11).get(DataComponents.LORE).stream().map(plain::serialize).toList());
+            assertTrue(logical.getItemStack(13).get(DataComponents.LORE).stream().map(plain::serialize)
+                    .anyMatch(line -> line.contains("保存されません")));
             click(player, physical, 13);
             assertEquals(Material.LIME_DYE, physical.getItemStack(13).material());
             assertSame(physical, player.getOpenInventory());

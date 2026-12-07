@@ -36,6 +36,11 @@ public final class ActionRingCooldownGlyphs {
      * @return 既存のActionBarの幅を変えないオーバーレイ
      */
     public static @NotNull Component render(@NotNull List<Entry> entries) {
+        return render(entries, 0);
+    }
+
+    /** ドッジ残数が占める幅をシェーダーへ伝え、重ならない位置にリングを表示する。 */
+    public static @NotNull Component render(@NotNull List<Entry> entries, int dodgeLayout) {
         Entry[] byBinding = new Entry[SkillLoadout.RING_SLOTS];
         int count = 0;
         for (Entry entry : entries) {
@@ -48,7 +53,8 @@ public final class ActionRingCooldownGlyphs {
         if (count == 0) return Component.empty();
 
         TextComponent.Builder result = HudGlyphs.builder();
-        append(result, HUB_GLYPH, END_OF_RING, 0);
+        int dodgeFlag = (dodgeLayout & 31) << 3;
+        append(result, HUB_GLYPH, END_OF_RING, dodgeFlag);
         // 緑の上位4ビットは空き枠数、下位4ビットは詰めた後の表示順。8枠時は従来と同じ符号です。
         int layout = (byBinding.length - count) << 4;
         int ordinal = 0;
@@ -56,25 +62,25 @@ public final class ActionRingCooldownGlyphs {
             if (entry == null) continue;
             int slot = layout | ordinal++;
             if (entry.remainingTicks() <= 0) {
-                append(result, entry.available() ? READY_GLYPH : 0, slot, 0);
+                append(result, entry.available() ? READY_GLYPH : 0, slot, dodgeFlag);
                 continue;
             }
             long duration = Math.max(entry.totalCooldownTicks(), entry.remainingTicks());
             int step = Math.clamp((int) Math.round(FRACTION_STEPS * (entry.remainingTicks() / (double) duration)),
                 1, FRACTION_STEPS);
-            append(result, step, slot, 0);
+            append(result, step, slot, dodgeFlag);
             long seconds = 1 + (entry.remainingTicks() - 1) / 20;
             if (seconds >= 1_000) {
-                append(result, MANY_SECONDS, slot, 1);
+                append(result, MANY_SECONDS, slot, dodgeFlag + 1);
             } else if (seconds >= 100) {
-                append(result, FIRST_DIGIT + (int) (seconds / 100), slot, 4);
-                append(result, FIRST_DIGIT + (int) (seconds / 10 % 10), slot, 1);
-                append(result, FIRST_DIGIT + (int) (seconds % 10), slot, 5);
+                append(result, FIRST_DIGIT + (int) (seconds / 100), slot, dodgeFlag + 4);
+                append(result, FIRST_DIGIT + (int) (seconds / 10 % 10), slot, dodgeFlag + 1);
+                append(result, FIRST_DIGIT + (int) (seconds % 10), slot, dodgeFlag + 5);
             } else if (seconds >= 10) {
-                append(result, FIRST_DIGIT + (int) (seconds / 10), slot, 2);
-                append(result, FIRST_DIGIT + (int) (seconds % 10), slot, 3);
+                append(result, FIRST_DIGIT + (int) (seconds / 10), slot, dodgeFlag + 2);
+                append(result, FIRST_DIGIT + (int) (seconds % 10), slot, dodgeFlag + 3);
             } else {
-                append(result, FIRST_DIGIT + (int) seconds, slot, 1);
+                append(result, FIRST_DIGIT + (int) seconds, slot, dodgeFlag + 1);
             }
         }
         return result.build();

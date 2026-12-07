@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -74,6 +75,7 @@ public final class SkillTreeDisplays {
         final Key key;
         final SkillTreeViewRenderer.Session renderer;
         final PreviewLoad load = new PreviewLoad();
+        final LoadingCue loading = new LoadingCue();
         final Map<String, Visual> packets = new HashMap<>();
         final Map<String, Pos> nodePositions = new HashMap<>();
         final Map<EdgeKey, SkillTreeViewPlan.Edge> edges = new HashMap<>();
@@ -86,6 +88,23 @@ public final class SkillTreeDisplays {
             this.renderer = renderer;
         }
     }
+    /** 実測できない進捗率は表示せず、読み込み中だけ案内を残す。 */
+    static final class LoadingCue {
+        private BossBar bar;
+
+        void show(Player player, Component label) {
+            if (bar != null) return;
+            bar = BossBar.bossBar(label, 0, BossBar.Color.BLUE, BossBar.Overlay.NOTCHED_12);
+            player.showBossBar(bar);
+        }
+
+        void hide(Player player) {
+            if (bar == null) return;
+            player.hideBossBar(bar);
+            bar = null;
+        }
+    }
+
     @FunctionalInterface interface PreviewReader { Optional<Evaluated> read() throws IOException; }
 
     static final class PreviewLoad {
@@ -168,7 +187,9 @@ public final class SkillTreeDisplays {
             if (e.getEntity() instanceof Player player) clear(player);
         });
     }
-    private synchronized void update(Player player) {
+    private synchronized void update(Player player) { update(player, true); }
+
+    private synchronized void update(Player player, boolean showLoading) {
         var instance = player.getInstance();
         boolean bedrock = BedrockInventoryBridge.isBedrock(player);
         Source source = instance == null || !TREE.equals(worlds.worldId(instance))
@@ -191,13 +212,16 @@ public final class SkillTreeDisplays {
             clear(player);
             entry = new Entry(scope, key, reconciliation.enter(player.getUuid()).session());
             entries.put(player, entry);
-            player.sendActionBar(Component.text("スキルツリーを読み込み中…", NamedTextColor.YELLOW));
+            if (showLoading) entry.loading.show(player, api.messages().component(language.apply(player), "P_5837"));
         }
-        if (entry.load.takeRetryNotice())
+        if (entry.load.takeRetryNotice()) {
+            entry.loading.hide(player);
             api.messages().sendSystem(player, language.apply(player), "skilltree_load_retry");
+        }
         var known = entry.load.poll(player.getAliveTicks(),
                 () -> api.readSkillTreePreview(source.character(), source.lease()));
         if (known.isEmpty()) return;
+        entry.loading.hide(player);
         var active = known.get();
         var viewerPosition = player.getPosition();
         boolean lightweight = PlayerSettings.enabled(player,PlayerSettingKey.SKILL_TREE_COMPACT_DISPLAY);
@@ -309,6 +333,30 @@ public final class SkillTreeDisplays {
                 });
     }
 
+    public enum DiagnosticState { OUTSIDE, WAITING, READY }
+    public record Diagnostic(DiagnosticState state, int nodes, int labels, int candidateEdges,
+                             int javaDisplays, int beacons, boolean bedrock) {}
+
+    /** ビューアの現在の表示状態を読むだけ。読み込みや再描画は開始しない。 */
+    public synchronized Diagnostic diagnose(Player player) {
+        boolean bedrock = BedrockInventoryBridge.isBedrock(player);
+        var instance = player.getInstance();
+        if (instance == null || !TREE.equals(worlds.worldId(instance))) {
+            return new Diagnostic(DiagnosticState.OUTSIDE, 0, 0, 0, 0, 0, bedrock);
+        }
+        var entry = entries.get(player);
+        var source = sources.apply(player);
+        if (entry == null || source == null || !entry.key.equals(source.key())
+                || !entry.scope.instanceId().equals(instance.getUuid()) || entry.load.current().isEmpty()) {
+            return new Diagnostic(DiagnosticState.WAITING, 0, 0, 0, 0, 0, bedrock);
+        }
+        int labels = (int) entry.packets.values().stream().filter(visual -> visual.label() != null).count();
+        int edges = (int) entry.edges.keySet().stream().filter(edge ->
+                entry.packets.containsKey(edge.first()) && entry.packets.containsKey(edge.second())).count();
+        return new Diagnostic(DiagnosticState.READY, entry.packets.size(), labels, edges,
+                entry.javaEdges.size(), entry.beacons.size(), bedrock);
+    }
+
     /** 表示済みのビームのみ、遮蔽物と同一インスタンスを確認したうえで移動先にする。 */
     public synchronized Optional<Pos> targetBeacon(Player player, Source source) {
         var entry = entries.get(player);
@@ -405,12 +453,13 @@ public final class SkillTreeDisplays {
                 .limit(MAX_NODES).forEach(n -> result.put(n.id(), n.presentation())));
         return new SkillTreeViewPlan.Viewer(active.viewer().generation(), result,active.viewer().selectedEffects());
     }
-    public synchronized void refresh(Player player) { clear(player); update(player); }
+    public synchronized void refresh(Player player) { clear(player); update(player, false); }
 
     private synchronized void clear(Player player) {
         var entry = entries.remove(player);
         if (entry == null) return;
         entry.load.close();
+        entry.loading.hide(player);
         reconciliation.leave(entry.renderer);
         entry.packets.values().forEach(node -> hide(player, node));
         reconcileJavaEdges(player, entry.javaEdges, Map.of());

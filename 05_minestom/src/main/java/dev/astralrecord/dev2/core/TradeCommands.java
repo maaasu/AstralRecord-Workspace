@@ -86,13 +86,13 @@ final class TradeCommands {
         playerName.setSuggestionCallback((sender, context, suggestion) -> {
             if (!(sender instanceof Player player)) return;
             Participant source = participant(player);
-            if (source == null || !allowedWorld(source.world())) return;
+            if (source == null || !allowedWorld(worlds, source.world())) return;
             String input = suggestion.getInput();
             String prefix = input.substring(input.lastIndexOf(' ') + 1).replace("\0", "").toLowerCase(Locale.ROOT);
             if (input.endsWith("\0")) suggestion.setLength(0);
             MinecraftServer.getConnectionManager().getOnlinePlayers().stream()
                     .map(this::participant)
-                    .filter(target -> differentPlayers(source, target) && allowedWorld(target.world()))
+                    .filter(target -> differentPlayers(source, target) && allowedWorld(worlds, target.world()))
                     .map(target -> target.player().getUsername())
                     .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(prefix))
                     .distinct().sorted(String.CASE_INSENSITIVE_ORDER)
@@ -123,7 +123,7 @@ final class TradeCommands {
             message(sender, "P_6203");
             return;
         }
-        if (!allowedWorld(source.world()) || !allowedWorld(destination.world())) {
+        if (!allowedWorld(worlds, source.world()) || !allowedWorld(worlds, destination.world())) {
             message(sender, "P_6210");
             return;
         }
@@ -325,8 +325,9 @@ final class TradeCommands {
                 && participant.player().getInstance() == participant.world();
     }
 
-    private boolean allowedWorld(Instance instance) {
-        return instance == worlds.instance(Worlds.FIRST_WORLD) || instance == worlds.instance("skill_tree");
+    static boolean allowedWorld(Worlds worlds, Instance instance) {
+        String id = worlds.id(instance);
+        return id != null && ("skill_tree".equals(id) || worlds.isBase(id));
     }
 
     private boolean sameCharacter(Participant participant) {

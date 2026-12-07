@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
@@ -39,7 +40,7 @@ public final class ChallengeRuns implements AutoCloseable {
         STOPPED
     }
 
-    public enum Notice { COUNTDOWN_START, DOORS_OPENED, TRANSFER_FAILED, RETURNED, RETURN_FAILED, GATE_REJOINED }
+    public enum Notice { COUNTDOWN_START, DOORS_OPENED, TRANSFER_FAILED, RETURNED, RETURN_FAILED, GATE_REJOINED, EMERGENCY_JOIN_FAILED }
 
     public interface Hooks {
         boolean isCurrent(Player player);
@@ -125,6 +126,7 @@ public final class ChallengeRuns implements AutoCloseable {
         private final Set<UUID> spectatorReturns = new HashSet<>();
         private final Map<UUID, UUID> accounts = new HashMap<>();
         private final Map<UUID, Integer> emergencyInvitations = new HashMap<>();
+        private final Set<UUID> emergencyJoining = new HashSet<>();
         private final CompletableFuture<Run> ready = new CompletableFuture<>();
         private volatile ChallengeArena arena;
         private volatile State state = State.PREPARING;
@@ -245,7 +247,8 @@ public final class ChallengeRuns implements AutoCloseable {
     private final Path root;
     private final Worlds worlds;
     private final Hooks hooks;
-    private final Map<UUID, Run> runs = new LinkedHashMap<>(), participants = new HashMap<>();
+    private final Map<UUID, Run> runs = new LinkedHashMap<>();
+    private final Map<UUID, Run> participants = new ConcurrentHashMap<>();
     private final Map<Instance, Run> byInstance = new HashMap<>();
     private Consumer<Run> dungeonMapChanged = run -> {};
     private boolean closed;
@@ -263,6 +266,16 @@ public final class ChallengeRuns implements AutoCloseable {
 
     public synchronized Optional<Run> find(Player player) {
         return Optional.ofNullable(participants.get(player.getUuid()));
+    }
+
+    /** Called while the party roster is locked; only read the concurrent index and volatile state. */
+    public boolean partyMutationBlocked(UUID id) {
+        Run run = participants.get(id);
+        if (run == null || run.definition().type() == ChallengeType.DEFENSE) return false;
+        return switch (run.state()) {
+            case PREPARING, COUNTDOWN, RUNNING, RESULT -> true;
+            case CLOSING, CLOSED -> false;
+        };
     }
 
     public synchronized CompletableFuture<Run> start(
@@ -1026,16 +1039,38 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     public synchronized boolean joinEmergency(Player player, Run run, int room) {
-        if (!run.dungeon()
-                || run.state != State.RUNNING
-                || run.members.get(player.getUuid()) != player
-                || player.getInstance() != run.instance()
-                || run.revive.containsKey(player.getUuid())
-                || !sameAccount(run, player)
-                || !emergencyTarget(run, room)
-                || !run.emergencyInvitations.remove(player.getUuid(), room)) return false;
-        player.teleport(run.arena.rooms().center(room));
+        UUID id = player.getUuid();
+        if (!canJoinEmergency(player, run, room) || !run.emergencyJoining.add(id)) return false;
+        run.pending++;
+        try {
+            player.teleport(run.arena.rooms().center(room))
+                    .whenComplete((ignored, failure) -> main(() -> completeEmergencyJoin(player, run, room, failure)));
+        } catch (RuntimeException failure) {
+            completeEmergencyJoin(player, run, room, failure);
+        }
         return true;
+    }
+
+    private boolean canJoinEmergency(Player player, Run run, int room) {
+        UUID id = player.getUuid();
+        return canMap(player, run) && run.state == State.RUNNING && !player.isDead()
+                && !run.leaving.contains(id) && !run.transfers.contains(id)
+                && emergencyTarget(run, room) && Objects.equals(run.emergencyInvitations.get(id), room);
+    }
+
+    private synchronized void completeEmergencyJoin(Player player, Run run, int room, Throwable failure) {
+        UUID id = player.getUuid();
+        run.emergencyJoining.remove(id);
+        run.pending--;
+        try {
+            if (failure == null) {
+                if (run.members.get(id) == player) run.emergencyInvitations.remove(id, room);
+            } else if (player.isOnline() && canJoinEmergency(player, run, room)) {
+                hooks.notice(player, Notice.EMERGENCY_JOIN_FAILED, 0);
+            }
+        } finally {
+            reclaim(run);
+        }
     }
 
     public synchronized boolean returnGate(Player player) {

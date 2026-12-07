@@ -114,6 +114,27 @@ public final class GuideReminderTest {
     }
 
     @Test
+    public void defersProgressWhileReloadingChapterConditionsAndUsesTheNewRule() throws Exception {
+        var f = new Fixture(TUTORIAL, List.of(), false, true);
+        f.load();
+        f.allowStepWrites = true;
+        f.revision = new UUID(0, 52);
+        f.definitions = JsonParser.parseString("[" + TUTORIAL
+                .replace("MAIN_MENU_OPENED", "NEW_MENU_OPENED") + "]");
+        assertTrue(f.masters.refreshIfChanged());
+
+        f.menus.record(f.player, new Signal("MAIN_MENU_OPENED", null));
+        f.menus.record(f.player, new Signal("NEW_MENU_OPENED", null));
+        f.finishLoad(false);
+        assertEquals("旧定義でステップを確定しない", 0, f.stepWrites);
+
+        f.reminderDefinitions.refresh();
+        f.menus.open(f.player); // 手動で開き直すと定期再試行を待たず同じ待機キューを処理する。
+        f.finishLoad(false);
+        assertEquals("更新後の条件で保留中のイベントを取り直す", 1, f.stepWrites);
+    }
+
+    @Test
     public void eitherSettingOffSilencesBothMessages() throws Exception {
         var fixture = new Fixture(TUTORIAL, List.of());
         fixture.load();
@@ -328,6 +349,10 @@ public final class GuideReminderTest {
         }
 
         Fixture(String chapters, List<String> completed, boolean guideUnavailable) throws IOException {
+            this(chapters, completed, guideUnavailable, false);
+        }
+
+        Fixture(String chapters, List<String> completed, boolean guideUnavailable, boolean versioned) throws IOException {
             this.guideUnavailable = guideUnavailable;
             definitions = JsonParser.parseString("[" + chapters + "]");
             var progress = new JsonObject();
@@ -367,7 +392,7 @@ public final class GuideReminderTest {
                     return row;
                 }
                 throw new AssertionError("定期通知の実行中に API を呼び出しました: " + method + " " + path);
-            });
+            }, versioned ? reminderDefinitions : null);
             settings = new PlayerSettings(PLAYER, new JsonArray());
             player.setTag(PlayerSettings.TAG, settings);
             var messages = MessageCatalog.load(Path.of("."), "", "P_5600", "P_5185", "P_5186");

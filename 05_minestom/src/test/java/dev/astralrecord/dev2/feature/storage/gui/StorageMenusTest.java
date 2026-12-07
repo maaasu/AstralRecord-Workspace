@@ -77,6 +77,28 @@ public final class StorageMenusTest {
     }
 
     @Test
+    public void endedStorageVisitCannotSubmitATransferEvenIfItsOldPageIsDisplayed() throws IOException {
+        MinecraftServer.init();
+        var view = StorageTransportTest.menuView(temporary.getRoot().toPath());
+        var requests = new ArrayList<StorageMenus.Transfer>();
+        var ended = new AtomicInteger();
+        var player = player(UUID.randomUUID(), ".OldStore");
+        var menus = new StorageMenus((who, transfer, success, failure) -> {
+            if (transfer == null) success.accept(new StorageMenus.Result(view, 0));
+            else requests.add(transfer);
+        }, (who, slot) -> null, (who, key, args) -> {}, who -> ended.incrementAndGet());
+
+        menus.open(player, false, () -> true);
+        var retired = (ActionMenu) BedrockInventoryBridge.page(player.getOpenInventory());
+        var other = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("別のメニュー"));
+        BedrockInventoryBridge.open(player, other);
+        assertEquals(1, ended.get());
+        BedrockInventoryBridge.open(player, retired);
+        assertClaimed(menus, player, player.getOpenInventory(), new Click.Left(0));
+        assertTrue("終了済みの画面から入出庫を要求しない", requests.isEmpty());
+    }
+
+    @Test
     public void selectsTheShownUpperAndLowerEntriesAndRejectsOldVersions() throws IOException {
         MinecraftServer.init();
         var view = StorageTransportTest.menuView(temporary.getRoot().toPath());

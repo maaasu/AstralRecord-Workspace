@@ -10,6 +10,7 @@ import dev.astralrecord.dev2.feature.login.LoginPresentation;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
@@ -58,6 +59,7 @@ final class PlayerProfiles {
     private final Consumer<Player> beforeReload;
     private final Consumer<Player> characterReady;
     private Consumer<Player> initialLogin = player -> {};
+    private Consumer<Player> profileReloadStarted = player -> {};
     private final Map<UUID, CompletableFuture<Void>> accountChanges = new ConcurrentHashMap<>();
 
     PlayerProfiles(
@@ -109,6 +111,8 @@ final class PlayerProfiles {
 
     void initialLogin(Consumer<Player> listener) { initialLogin = listener; }
 
+    void profileReloadStarted(Consumer<Player> listener) { profileReloadStarted = listener; }
+
     void load(Player player, Session session, boolean joining) {
         load(player, session, joining, () -> {});
     }
@@ -124,8 +128,10 @@ final class PlayerProfiles {
             PlayerSettingMenu.finish(player);
             session.reloading = true;
             session.characterGeneration++;
+            BedrockInventoryBridge.discardPageRequest(player);
             session.questTracking = null;
         }
+        if (!joining) profileReloadStarted.accept(player);
         beforeReload.accept(player);
         if (trash.isOpen(player)) player.closeInventory();
         boolean accepted =
@@ -270,6 +276,7 @@ final class PlayerProfiles {
             }
             for (var target : targets) {
                 target.session().characterGeneration++;
+                BedrockInventoryBridge.discardPageRequest(target.player());
                 target.session().questTracking = null;
                 beforeReload.accept(target.player());
             }

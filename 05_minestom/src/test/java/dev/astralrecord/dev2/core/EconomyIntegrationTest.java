@@ -5,6 +5,9 @@ import static org.junit.Assert.*;
 import dev.astralrecord.dev2.feature.storage.service.StorageService.Kind;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
+import dev.astralrecord.dev2.feature.currency.GoldCurrency;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
+import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Files;
@@ -18,6 +21,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
+import net.minestom.server.event.inventory.InventoryPreClickEvent;
+import net.minestom.server.inventory.click.Click;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
@@ -88,6 +93,129 @@ public final class EconomyIntegrationTest {
         if (api != null) api.stopCharacterRuntime();
         if (player != null) player.remove();
         if (instance != null) MinecraftServer.getInstanceManager().unregisterInstance(instance);
+    }
+
+    @Test
+    public void currencyExchangePlaysOpenAndOneOutcomeCueWithoutRepeatingOpenOnRefresh() throws Exception {
+        var credited = new AtomicReference<Exception>();
+        settlement.local(player, session.inventory.view(),
+                (before, id) -> GoldCurrency.change(before, 10, id),
+                () -> {}, credited::set);
+        finishTick();
+        assertNull(credited.get());
+        assertEquals(10, GoldCurrency.balance(session.inventory.view()));
+        var commands = new CurrencyCommands(api, settlement, sessions, inventories.menus);
+        GuiSound.applied(player, true);
+        sounds.clear();
+        commands.exchange(player);
+        finishTick();
+        var opened = player.getOpenInventory();
+        assertNotNull(opened);
+        var good = new InventoryPreClickEvent(opened, player,
+                new Click.Right(11));
+        ActionMenu.click(good);
+        finishTick();
+        finishTick();
+        assertTrue(good.isCancelled());
+        assertEquals(10, GoldCurrency.count(session.inventory.view(),
+                GoldCurrency.Denomination.NUGGET));
+        var denied = new InventoryPreClickEvent(player.getOpenInventory(),
+                player, new Click.Right(10));
+        ActionMenu.click(denied);
+        finishTick();
+        finishTick();
+        assertTrue(denied.isCancelled());
+        assertEquals(List.of("astralrecord:gui.open", "astralrecord:gui.success", "astralrecord:gui.deny"), sounds);
+    }
+
+    @Test
+    public void newerCurrencyWindowRequestWinsWhileTheFirstReadIsPending() throws Exception {
+        session.inventory.initialize(null, false);
+        var commands = new CurrencyCommands(api, settlement, sessions, inventories.menus);
+        var before = fixture.postCount();
+        commands.open(player);
+        commands.exchange(player);
+        finishTick();
+        assertNotNull(player.getOpenInventory());
+        assertEquals("ゴールド両替所",
+                net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                        .serialize(((ActionMenu) player.getOpenInventory()).getTitle()));
+        assertEquals(List.of("minecraft:block.chest.open"), sounds);
+        assertEquals(before, fixture.postCount());
+    }
+
+    @Test
+    public void sellCanReplaceAnEarlierPendingCurrencyOpen() throws Exception {
+        session.inventory.initialize(null, false);
+        var currency = new CurrencyCommands(api, settlement, sessions, inventories.menus);
+        var sell = new SellCommands(api, sessions, settlement, (owner, slot) -> null);
+        var before = fixture.postCount();
+        currency.open(player);
+        sell.open(player);
+        finishTick();
+        var title = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(((ActionMenu) player.getOpenInventory()).getTitle());
+        assertTrue(title, title.contains("売却"));
+        assertEquals(before, fixture.postCount());
+    }
+
+    @Test
+    public void trashCanReplaceAnEarlierPendingCurrencyOpen() throws Exception {
+        session.inventory.initialize(null, false);
+        var currency = new CurrencyCommands(api, settlement, sessions, inventories.menus);
+        var trash = new TrashActions(api, sessions, inventories);
+        var before = fixture.postCount();
+        currency.open(player);
+        trash.open(player);
+        finishTick();
+        assertTrue(trash.isOpen(player));
+        assertEquals(before, fixture.postCount());
+    }
+
+    @Test
+    public void economyNpcMenusDoNotOpenIfPlayerMovesAwayWhileReadingInventory() throws Exception {
+        var currency = new CurrencyCommands(api, settlement, sessions, inventories.menus);
+        var sell = new SellCommands(api, sessions, settlement, (owner, slot) -> null);
+        var reachable = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var before = fixture.postCount();
+        session.inventory.initialize(null, false);
+        currency.exchangeFromNpc(player, reachable::get);
+        reachable.set(false);
+        finishTick();
+        assertNull(player.getOpenInventory());
+
+        session.inventory.initialize(null, false);
+        reachable.set(true);
+        sell.openFromNpc(player, reachable::get);
+        reachable.set(false);
+        finishTick();
+        assertNull(player.getOpenInventory());
+        assertTrue(sounds.isEmpty());
+        assertEquals(before, fixture.postCount());
+    }
+
+    @Test
+    public void loginBonusNpcCanExpireWithoutBlockingAutomaticLoginCalendar() throws Exception {
+        player.setGameMode(net.minestom.server.entity.GameMode.ADVENTURE);
+        var bonus = new LoginBonusActions(api, sessions, inventories, null);
+        var reachable = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var reads = new AtomicInteger();
+        var posts = fixture.postCount();
+        fixture.onLoginBonusRead(() -> {
+            reads.incrementAndGet();
+            reachable.set(false);
+        });
+
+        bonus.openFromNpc(player, reachable::get);
+        finishTick();
+        assertEquals(1, reads.get());
+        assertNull(player.getOpenInventory());
+
+        bonus.open(player);
+        finishTick();
+        assertEquals(2, reads.get());
+        assertNotNull(player.getOpenInventory());
+        assertEquals(posts, fixture.postCount());
     }
 
     @Test
@@ -230,6 +358,32 @@ public final class EconomyIntegrationTest {
                 view, player, new net.minestom.server.inventory.click.Click.Left(slot));
         dev.astralrecord.dev2.shared.gui.ActionMenu.click(click);
         assertTrue(click.isCancelled());
+    }
+
+    @Test
+    public void delayedWebMarketReadNeverPostsInAReopenedGenerationOfTheSameCharacter() throws Exception {
+        var market = new MarketCommands(api, settlement, sessions);
+        var started = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        fixture.onWebMarketRead(() -> {
+            started.complete(null);
+            release.join();
+        });
+        try {
+            market.pollWebPurchases();
+            started.get(5, TimeUnit.SECONDS);
+            session.characterGeneration++;
+            release.complete(null);
+            for (int i = 0; i < 4; i++) finishTick();
+            assertEquals("古い照会は購入を確定しない", 0, fixture.webMarketPosts());
+
+            market.pollWebPurchases();
+            for (int i = 0; i < 4; i++) finishTick();
+            assertEquals("読み直し後の新しい照会では購入できる", 1, fixture.webMarketPosts());
+        } finally {
+            release.complete(null);
+            market.shutdown();
+        }
     }
 
     private void finishTick() throws Exception {

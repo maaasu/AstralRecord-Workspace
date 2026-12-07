@@ -52,12 +52,18 @@ final class FieldDefeatRewards {
     static Rates rates(Player recipient, CharacterCombat combat, ChannelBoosts.Rates boosts, RandomGenerator random) {
         int heldSlot = recipient.getHeldSlot();
         var values = SkillBuffs.values(recipient, combat.rollExperienceAndLuck(heldSlot, random::nextDouble));
-        DoubleSupplier dropPercent = () -> {
+        return new Rates(Math.max(0d, values.get("LUCK")), values.get("EXPERIENCE_GAIN_RATE") * boosts.exp(),
+                dropRate(recipient, combat, heldSlot, boosts.drop(), random));
+    }
+
+    static DoubleSupplier dropRate(Player recipient, CharacterCombat combat, int heldSlot, double channelFactor,
+                                   RandomGenerator random) {
+        if (combat == null) return () -> 100d * channelFactor;
+        return () -> {
             double base = combat.rollDropRate(heldSlot, random::nextDouble);
             return SkillBuffs.values(recipient, Map.of("DROP_RATE_INCREASE", base)).get("DROP_RATE_INCREASE")
-                    * boosts.drop();
+                    * channelFactor;
         };
-        return new Rates(Math.max(0d, values.get("LUCK")), values.get("EXPERIENCE_GAIN_RATE") * boosts.exp(), dropPercent);
     }
 
     /** 報酬抽選一回分の受取者の幸運。挑戦内の撃破報酬とクリア報酬で、通常 Mob と同じ取り出し方を使う。 */

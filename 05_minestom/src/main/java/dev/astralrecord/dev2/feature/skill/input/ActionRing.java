@@ -434,7 +434,9 @@ public final class ActionRing {
         }
         JavaSession java = (JavaSession) session;
         Context context = context(player);
-        if (!java.matches(player, context) || java.holding) {
+        if (!java.matches(player, context) || !context.javaHud()) {
+            close(player);
+        } else if (java.holding) {
             closeSelection(player, true);
         } else if (java.confirmed >= 0) {
             Slot slot = context.configured().get(java.confirmed);

@@ -79,6 +79,8 @@ public class SkillTreeRouteTest {
         route.forget(PLAYER);
         world.complete();
         assertEquals(STALE, entry.join());
+        assertEquals("base", world.current);
+        world.current = "skill_tree";
         var back = route.back(PLAYER);
         assertNull(world.destination);
         world.complete();
@@ -99,11 +101,42 @@ public class SkillTreeRouteTest {
         assertEquals(RETURNED, back.join());
     }
 
+    @Test
+    public void switchingCharacterBeforeChunksAreReadyDoesNotTeleport() {
+        var world = new Fixture();
+        var route = new SkillTreeRoute<>(world, Runnable::run);
+        var entry = route.enter(PLAYER);
+        world.owner = "second";
+        world.complete();
+        assertEquals(STALE, entry.join());
+        assertEquals("base", world.current);
+    }
+
+    @Test
+    public void reloadCancelsAnOutstandingReturnButKeepsOriginForARetry() {
+        var world = new Fixture();
+        var route = new SkillTreeRoute<>(world, Runnable::run);
+        var entry = route.enter(PLAYER);
+        world.complete();
+        assertEquals(ENTERED, entry.join());
+        var back = route.back(PLAYER);
+        world.generation++;
+        world.complete();
+        assertEquals(STALE, back.join());
+        assertEquals("skill_tree", world.current);
+        var retry = route.back(PLAYER);
+        assertEquals(ORIGIN, world.destination);
+        world.complete();
+        assertEquals(RETURNED, retry.join());
+    }
+
     private static final class Fixture implements SkillTreeRoute.Gateway<Object> {
         String current = "base", owner = "first", target;
         Pos destination;
         boolean treeAvailable = true;
         int requests;
+        long generation;
+        java.util.function.BooleanSupplier permitted;
         CompletableFuture<Void> move;
         @Override public String currentWorld(Object player) { return current; }
         @Override public Pos position(Object player) { return ORIGIN; }
@@ -112,15 +145,20 @@ public class SkillTreeRouteTest {
         @Override public String firstBase() { return "base"; }
         @Override public boolean active(Object player) { return true; }
         @Override public Object owner(Object player) { return owner; }
-        @Override public CompletableFuture<Void> travel(Object player, String world, Pos position) {
+        @Override public long generation(Object player) { return generation; }
+        @Override public CompletableFuture<Void> travel(Object player, String world, Pos position,
+                                                        java.util.function.BooleanSupplier permitted) {
             requests++;
             target = world;
             destination = position;
+            this.permitted = permitted;
             return move = new CompletableFuture<>();
         }
         void complete() {
-            current = target;
-            move.complete(null);
+            if (permitted.getAsBoolean()) {
+                current = target;
+                move.complete(null);
+            } else move.completeExceptionally(new java.util.concurrent.CancellationException());
         }
     }
 }

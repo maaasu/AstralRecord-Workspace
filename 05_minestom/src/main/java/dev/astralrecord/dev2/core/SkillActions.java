@@ -90,6 +90,7 @@ final class SkillActions {
     private SkillSignal signal = (player, type, id) -> {};
     private ChallengeActions challenges;
     private JustDodgeSprite justDodgeSprite = new JustDodgeSprite(player -> false);
+    private Predicate<Player> campfireSoundReady = player -> false;
 
     @FunctionalInterface
     interface SkillSignal { void record(Player player, String type, String id); }
@@ -163,6 +164,7 @@ final class SkillActions {
     }
 
     void skillSprites(ServerResourcePack.Features features, BedrockSkillSpriteReadiness bedrock) {
+        campfireSoundReady = player -> ServerResourcePack.javaCampfireRecoveryReady(player, features);
         justDodgeSprite = new JustDodgeSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features),
                 bedrock::ready);
     }
@@ -444,7 +446,7 @@ final class SkillActions {
         Runtime state = players.get(player);
         if (state == null || state.connection != connection || !character.accountId().equals(state.account)) {
             forget(player);
-            state = new Runtime(connection, character.accountId(), new SkillCasting(effects::hpRecoveryMultiplier));
+            state = new Runtime(connection, character.accountId(), new SkillCasting(effects::hpRecoveryMultiplier, campfireSoundReady));
             players.put(player, state);
         }
         reload(player, state);
@@ -595,16 +597,16 @@ final class SkillActions {
                 remaining);
     }
 
-    Component resourcePackDodgeCharges(Player player) {
+    DodgeChargeHud.Display resourcePackDodgeCharges(Player player) {
         var state = current(player);
         if (state == null || state.connection.reloading
-                || !PlayerSettings.enabled(player, PlayerSettingKey.DODGE_CHARGE_DISPLAY)) return Component.empty();
-        return DodgeChargeHud.render(state.footwork.chargeView(player.getAliveTicks()),
+                || !PlayerSettings.enabled(player, PlayerSettingKey.DODGE_CHARGE_DISPLAY)) return DodgeChargeHud.Display.EMPTY;
+        return DodgeChargeHud.display(state.footwork.chargeView(player.getAliveTicks()),
                 player.getSettings().mainHand() == net.minestom.server.entity.MainHand.RIGHT,
                 !player.getEquipment(net.minestom.server.entity.EquipmentSlot.OFF_HAND).isAir());
     }
 
-    Component resourcePackRingCooldown(Player player) {
+    Component resourcePackRingCooldown(Player player, int dodgeLayout) {
         var state = current(player);
         if (state == null || state.connection.reloading) return Component.empty();
         var loadout = state.loadout;
@@ -629,7 +631,7 @@ final class SkillActions {
                         progress == null ? 0 : progress.duration(), available));
             }
         }
-        return ActionRingCooldownGlyphs.render(entries);
+        return ActionRingCooldownGlyphs.render(entries, dodgeLayout);
     }
 
     List<EquippedSkillHud.Entry> resourcePackSkillEntries(Player player) {
@@ -731,6 +733,40 @@ final class SkillActions {
         state.casting.recover(SkillDefinition.Resource.ENERGY, vitals.maxEnergy() * energyRatio);
     }
 
+    void refillAfterLevelUp(Player player) {
+        var state = current(player);
+        if (state == null || state.connection.reloading || !AttackActions.canFight(player)) return;
+        var build = build(player, state);
+        var stats = new HashMap<>(SkillEffects.modifiers(player, build.stats().values()));
+        var recharge = passive(state, build, "administrator_shield_recharge");
+        var rule = DefensiveMigrationEffects.shieldRecharge(recharge == null ? null : recharge.resolved());
+        if (rule != null) stats.merge("MAX_SHIELD", rule.bonusShield(), Double::sum);
+        boolean shieldEnabled = passive(state, build, "swordsman_shield_activate") != null;
+        restoreHealth(player, Double.MAX_VALUE, player.getAttributeValue(Attribute.MAX_HEALTH));
+        refillLevelUpResources(state.casting, state.footwork, stats, shieldEnabled);
+    }
+
+    static void refillLevelUpResources(SkillCasting casting, SkillFootwork footwork,
+                                       Map<String, Double> stats, boolean shieldEnabled) {
+        casting.refillAfterLevelUp(stats, shieldEnabled);
+        footwork.refillCharges(stats.getOrDefault("DODGE_COUNT", 0d));
+    }
+
+    void refillAfterFieldDeath(Player player) {
+        var state = current(player);
+        if (state == null || state.connection.reloading || player.isDead()) return;
+        var build = build(player, state);
+        var stats = SkillEffects.modifiers(player, build.stats().values());
+        boolean shieldEnabled = passive(state, build, "swordsman_shield_activate") != null;
+        refillFieldDeathResources(state.casting, state.footwork, stats, shieldEnabled);
+    }
+
+    static void refillFieldDeathResources(SkillCasting casting, SkillFootwork footwork,
+                                         Map<String, Double> stats, boolean shieldEnabled) {
+        casting.refillAfterFieldDeath(stats, shieldEnabled);
+        footwork.refillAfterDeath(stats.getOrDefault("DODGE_COUNT", 0d));
+    }
+
     void restoreFromNpc(Player player, String source) {
         var state = current(player);
         if (state == null || !AttackActions.canFight(player) || !state.casting.refillFromNpc()) return;
@@ -761,7 +797,12 @@ final class SkillActions {
 
     Component resourcePackCastProgress(Player player) {
         var state = current(player);
-        return state == null || state.connection.reloading ? Component.empty() : state.casting.hudProgress();
+        if (state == null || state.connection.reloading) return Component.empty();
+        var casting = state.casting.hudProgress();
+        if (!casting.equals(Component.empty()) || state.casting.isCasting()) return casting;
+        if (!player.isSneaking() || player.getOpenInventory() != null || state.connection.inventory.skillPending()
+                || SkillConditions.movementBlocked(player)) return Component.empty();
+        return state.footwork.dodgeWindowHud(player.getAliveTicks());
     }
 
     private boolean leftClick(Player player) {
@@ -924,16 +965,13 @@ final class SkillActions {
         movement.recharge(now, stats.getOrDefault("DODGE_COUNT", 0d));
         if (player.isOnGround()) RangedMigrationEffects.landed(player);
         boolean sneaking = player.isSneaking();
-        if (sneaking == movement.sneaking()) return;
-        movement.sneaking(sneaking);
-        if (state.connection.reloading || state.connection.inventory.skillPending() || state.casting.isCasting()
-                || SkillConditions.movementBlocked(player) || player.getOpenInventory() != null) {
-            movement.release();
-            return;
-        }
+        if (!movement.needsSneakCheck(sneaking)) return;
+        boolean blocked = state.connection.reloading || state.connection.inventory.skillPending() || state.casting.isCasting()
+                || SkillConditions.movementBlocked(player) || player.getOpenInventory() != null;
+        if (!movement.observeSneak(sneaking, blocked)) return;
         if (!sneaking) {
             var start = movement.release();
-            if (start == null || now - start.tick() >= 5 || !player.isOnGround() || weapon(player, build).isAir()) return;
+            if (start == null || now - start.tick() >= SkillFootwork.SNEAK_DODGE_WINDOW_TICKS || !player.isOnGround() || weapon(player, build).isAir()) return;
             GroundDodge.execute(player, movement, state.casting, start.point(), now,
                     () -> justDodge(player, state, build));
             return;

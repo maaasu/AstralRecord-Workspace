@@ -263,8 +263,11 @@ final class ShopCommands {
         } else {
             var submitting = new AtomicBoolean();
             menu.button(22, icon, () -> {
-                if (submitting.compareAndSet(false, true))
-                    purchase(player, page, product, quantity, previous, weapon, menu, quote, submitting);
+                if (!submitting.compareAndSet(false, true)) return;
+                var pending = InventoryMenusPaperArt.icon("processing", control(Material.CLOCK,
+                        message(player, "shop_processing"), message(player, "shop_processing_wait")));
+                purchaseIcon(player, menu, pending);
+                purchase(player, page, product, quantity, previous, weapon, menu, quote, submitting, icon);
             });
         }
         return BedrockInventoryBridge.open(player, menu) != null;
@@ -274,29 +277,54 @@ final class ShopCommands {
                         ActionMenu menu, int slot, int delta) {
         int limit = Integer.MAX_VALUE / product.amount();
         int next = (int) Math.clamp((long) quantity + delta, 1L, limit);
-        String label = delta > 0 ? "+" + delta : Integer.toString(delta);
-        menu.button(slot, control(delta > 0 ? Material.LIME_DYE : Material.REDSTONE,
-                message(player, "shop_adjust", Component.text(label))),
+        menu.button(slot, quantityControl(api.messages(), settlement.language(player), quantity, delta),
                 () -> {
                     if (quantity == next) GuiSound.DENY.play(player);
                     else cue(player, GuiSound.SELECT, confirm(player, page, product, next, previous, weapon));
                 });
     }
 
+    static ItemStack quantityControl(dev.astralrecord.dev2.shared.text.MessageCatalog messages,
+                                     String language, int quantity, int delta) {
+        Material material = switch (delta) {
+            case -10 -> Material.REDSTONE;
+            case -1 -> Material.REDSTONE_TORCH;
+            case 1 -> Material.LIME_DYE;
+            case 10 -> Material.EMERALD;
+            default -> throw new IllegalArgumentException("Invalid shop quantity step");
+        };
+        String step = delta > 0 ? "+" + delta : Integer.toString(delta);
+        var title = messages.component(language, "shop_adjust",
+                        Component.text(step, delta > 0 ? NamedTextColor.GREEN : NamedTextColor.RED))
+                .color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false);
+        var lore = messages.component(language, "shop_adjust_current", Component.text(quantity, NamedTextColor.YELLOW))
+                .color(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false);
+        return control(material, title, lore);
+    }
+
+    private static void purchaseIcon(Player player, ActionMenu menu, ItemStack icon) {
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) != menu) return;
+        menu.setItemStack(22, ActionMenu.control(icon));
+        BedrockInventoryBridge.refresh(player, menu);
+    }
+
     private void purchase(Player player, Page page, Product product, int quantity, int previous, Weapon weapon,
-                          ActionMenu menu, Quote quote, AtomicBoolean submitting) {
+                          ActionMenu menu, Quote quote, AtomicBoolean submitting, ItemStack idleIcon) {
         var item = page.definitions().item(product.itemId());
         settlement.local(player, page.view(),
                 (view, operation) -> ShopSettlement.purchase(view, product, item, quantity, operation), () -> {
                     tell(player, "shop_complete", itemName(page, product.itemId()), Component.text(quote.amount()));
                     GuiSound.PURCHASE.play(player);
                     if (BedrockInventoryBridge.page(player.getOpenInventory()) != menu) return;
+                    purchaseIcon(player, menu, control(Material.EMERALD,
+                            message(player, page.shop().exchange() ? "shop_exchange_completed" : "shop_purchase_completed")));
                     settlement.read(player, view -> {
                         if (BedrockInventoryBridge.page(player.getOpenInventory()) == menu)
                             confirm(player, new Page(view, page.definitions(), page.shop()), product, quantity, previous, weapon);
                     }, failure -> tell(player, "inventory_retry"));
                 }, failure -> {
                     submitting.set(false);
+                    purchaseIcon(player, menu, idleIcon);
                     tell(player, failure instanceof ShopSettlement.Rejected rejected ? rejected.key() : "inventory_retry");
                 });
     }

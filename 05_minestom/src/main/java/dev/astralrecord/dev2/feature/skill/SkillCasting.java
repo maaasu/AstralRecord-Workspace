@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
@@ -31,11 +32,21 @@ public final class SkillCasting {
     public record Vitals(double mana, double maxMana, double energy, double maxEnergy) {}
 
     private final ToDoubleFunction<Player> hpRecoveryMultiplier;
+    private final Predicate<Player> campfirePackReady;
+    private long lastCampfireRecovery = -1;
+    private long lastCampfireSound = -1;
+    private static final Key CAMPFIRE_RECOVERY_SOUND = Key.key("astralrecord", "campfire.recover");
 
     public SkillCasting() { this(player -> 1d); }
 
     public SkillCasting(ToDoubleFunction<Player> hpRecoveryMultiplier) {
+        this(hpRecoveryMultiplier, player -> false);
+    }
+
+    public SkillCasting(ToDoubleFunction<Player> hpRecoveryMultiplier,
+                        Predicate<Player> campfirePackReady) {
         this.hpRecoveryMultiplier = hpRecoveryMultiplier;
+        this.campfirePackReady = campfirePackReady;
     }
 
     private static final Key CAST_SLOW = Key.key("astralrecord", "skill_cast_slow");
@@ -176,15 +187,22 @@ public final class SkillCasting {
         if (tick % 20 == 0) {
             if (!SkillConditions.healingBlocked(player)) {
                 double healthRecovery = stats.getOrDefault("HP_REGEN", 0d) / 5d;
-                double energyRecovery = stats.getOrDefault("ENERGY_REGEN", 0d) / 5d * regenMultiplier;
+                double supportMultiplier = supportRecoveryMultiplier(stats);
+                double energyRecovery = stats.getOrDefault("ENERGY_REGEN", 0d) / 5d * regenMultiplier * supportMultiplier;
                 boolean needsHealth = healthRecovery > 0d && player.getHealth() > 0d && !player.isDead()
                         && player.getHealth() < player.getAttributeValue(Attribute.MAX_HEALTH);
                 boolean needsEnergy = energyRecovery > 0d && available(ENERGY) < energy;
                 double campfire = (needsHealth || needsEnergy)
                         && CampfireRecovery.litNearby(player.getInstance(), player.getPosition()) ? 5d : 1d;
+                double oldHealth = player.getHealth();
+                double oldEnergy = available(ENERGY);
                 if (needsHealth) restoreNaturalHealth(player, stats, healthRecovery * campfire);
-                restore(MANA, stats.getOrDefault("MP_REGEN", 0d) / 5d * regenMultiplier, mana);
+                restore(MANA, stats.getOrDefault("MP_REGEN", 0d) / 5d * regenMultiplier * supportMultiplier, mana);
                 restore(ENERGY, energyRecovery * campfire, energy);
+                if (campfire > 1d && (player.getHealth() > oldHealth || available(ENERGY) > oldEnergy)) {
+                    CampfireRecovery.present(player, campfirePackReady);
+                    playCampfireRecovery(player);
+                }
             }
             cooldowns.values().removeIf(value -> value.ends() <= tick);
         }
@@ -203,10 +221,29 @@ public final class SkillCasting {
         }
     }
 
+    private void playCampfireRecovery(Player player) {
+        if (!campfirePackReady.test(player)) {
+            lastCampfireRecovery = -1;
+            lastCampfireSound = -1;
+            return;
+        }
+        boolean continuing = lastCampfireRecovery >= 0 && tick - lastCampfireRecovery <= 30;
+        lastCampfireRecovery = tick;
+        if (continuing && lastCampfireSound >= 0 && tick - lastCampfireSound < 80) return;
+        lastCampfireSound = tick;
+        var at = player.getPosition();
+        player.playSound(Sound.sound(CAMPFIRE_RECOVERY_SOUND, Sound.Source.PLAYER, .15f, 1f),
+                at.x(), at.y(), at.z());
+    }
+
+    private static double supportRecoveryMultiplier(Map<String, Double> stats) {
+        return 1d + Math.max(0d, stats.getOrDefault("SUPPORT_POWER", 0d)) / 100d;
+    }
+
     private void restoreNaturalHealth(Player player, Map<String, Double> stats, double recovery) {
         double before = player.getHealth();
         double maximum = player.getAttributeValue(Attribute.MAX_HEALTH);
-        double amount = recovery * (1d + Math.max(0d, stats.getOrDefault("SUPPORT_POWER", 0d)) / 100d)
+        double amount = recovery * supportRecoveryMultiplier(stats)
                 * (1d + Math.max(0d, stats.getOrDefault("HEALING_INCREASE", 0d)) / 100d)
                 * hpRecoveryMultiplier.applyAsDouble(player);
         if (amount > 0d && Double.isFinite(amount)) player.setHealth((float) Math.min(maximum, before + amount));
@@ -254,6 +291,35 @@ public final class SkillCasting {
         shieldRechargeAt = tick;
         shieldLastRecharge = tick;
         return true;
+    }
+
+    /** 通常死亡からの復帰。死亡前の一時バフを含まない現在の上限を使う。 */
+    public synchronized void refillAfterFieldDeath(Map<String, Double> stats, boolean shieldEnabled) {
+        maxMana = Math.max(0d, stats.getOrDefault("MAX_MANA", 0d));
+        maxEnergy = Math.max(0d, stats.getOrDefault("MAX_ENERGY", 0d));
+        maxShield = shieldEnabled ? Math.max(0d, stats.getOrDefault("MAX_SHIELD", 0d)) : 0d;
+        current.put(MANA, maxMana);
+        current.put(ENERGY, maxEnergy);
+        temporaryShield = 0d;
+        temporaryShieldUntil = 0L;
+        shield = maxShield;
+        shieldRechargeAt = tick;
+        shieldLastRecharge = tick;
+    }
+
+    /** レベル上昇は戦闘状態を解除せず、現在の上限まで回復する。 */
+    public synchronized void refillAfterLevelUp(Map<String, Double> stats, boolean shieldEnabled) {
+        maxMana = Math.max(0d, stats.getOrDefault("MAX_MANA", 0d));
+        maxEnergy = Math.max(0d, stats.getOrDefault("MAX_ENERGY", 0d));
+        maxShield = shieldEnabled ? Math.max(0d, stats.getOrDefault("MAX_SHIELD", 0d)) : 0d;
+        current.put(MANA, maxMana);
+        current.put(ENERGY, maxEnergy);
+        if (temporaryShield > 0d && tick < temporaryShieldUntil) return;
+        temporaryShield = 0d;
+        temporaryShieldUntil = 0L;
+        shield = maxShield;
+        shieldRechargeAt = tick;
+        shieldLastRecharge = tick;
     }
 
     public synchronized double currentShield() { return shield + temporaryShield; }

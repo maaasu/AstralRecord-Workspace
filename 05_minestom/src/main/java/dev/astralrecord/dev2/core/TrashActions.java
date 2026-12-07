@@ -78,13 +78,13 @@ final class TrashActions {
     void open(Player player) {
         Session session = sessions.get(player);
         if (!canUse(player, session) || page(player) != null) return;
-        var previous = BedrockInventoryBridge.page(player.getOpenInventory());
+        var pageRequest = BedrockInventoryBridge.watchPageRequest(player);
         inventory.readLocal(player, view -> {
-            if (!canUse(player, session) || BedrockInventoryBridge.page(player.getOpenInventory()) != previous
+            if (!canUse(player, session) || !pageRequest.getAsBoolean()
                     || session.inventory.view() != view) return;
             showList(new Draft(player, session, view, inventory.definitions(session)), 0);
         }, error -> {
-            if (canUse(player, session)) message(player, session, "inventory_retry");
+            if (canUse(player, session) && pageRequest.getAsBoolean()) message(player, session, "inventory_retry");
         });
     }
 

@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation;
 import dev.astralrecord.dev2.feature.status.CharacterSkillStats;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Optional;
@@ -61,13 +62,13 @@ final class SkillTreePreviewControls {
         };
     }
 
-    static Component relockReply(SkillTreeViewEvaluation.RelockCheck check) {
-        return Component.text(switch (check) {
-            case ALLOWED -> "ほかのノードへの接続は残ります。解除の保存はまだできません。";
-            case LOCKED_ALREADY -> "このノードはまだ解放されていません。";
-            case CONDITION_NOT_MET -> "解除に必要な条件を満たしていません。";
-            case WOULD_DISCONNECT -> "解除すると、ほかの習得済みノードへの接続が切れます。";
-        });
+    static String relockReplyKey(SkillTreeViewEvaluation.RelockCheck check) {
+        return switch (check) {
+            case ALLOWED -> "skilltree_relock_read_only";
+            case LOCKED_ALREADY -> "skilltree_relock_locked";
+            case CONDITION_NOT_MET -> "skilltree_relock_condition";
+            case WOULD_DISCONNECT -> "skilltree_relock_disconnects";
+        };
     }
 
     static void register(AstralApi api, PlayerSessions sessions, InventoryActions inventories,
@@ -138,23 +139,23 @@ final class SkillTreePreviewControls {
                         var quote = relockDialog.getAsBoolean()
                                 ? api.readSkillTreeRelockPreview(source.character(), source.lease(), target.id())
                                 : Optional.<SkillTreeViewEvaluation.RelockDraft>empty();
-                        var reply = quote.isPresent() ? Component.empty()
+                        String reply = quote.isPresent() ? "skilltree_relock_read_only"
                                 : api.readSkillTreeRelockCheck(source.character(), source.lease(), target.id())
-                                        .map(SkillTreePreviewControls::relockReply)
-                                        .orElseGet(() -> Component.text("最新の解除条件を確認できませんでした。時間をおいてお試しください。"));
+                                        .map(SkillTreePreviewControls::relockReplyKey)
+                                        .orElse("skilltree_relock_unavailable");
                         sessions.onTick(player, session, () -> {
                             if (!page.getAsBoolean() || !active(player, sourceOf, source, instance)) return;
                             if (quote.isPresent() && relockDialog.getAsBoolean()) {
                                 SkillTreeRelockInteraction.open(player, quote.orElseThrow(), Component.text(target.name()),
                                         () -> relockDialog.getAsBoolean() && active(player, sourceOf, source, instance),
-                                        confirmed -> player.sendMessage(Component.text(
-                                                "プレビューです。ゴールドやノード、確認設定は変更していません。")));
-                            } else if (quote.isEmpty()) player.sendMessage(reply);
+                                        confirmed -> api.messages().sendSystem(player, sessions.language(player),
+                                                "skilltree_relock_preview_unchanged"));
+                            } else api.messages().sendSystem(player, sessions.language(player), reply);
                         });
                     } catch (IOException failure) {
                         sessions.onTick(player,session,() -> {
                             if (page.getAsBoolean() && active(player,sourceOf,source,instance))
-                                player.sendMessage(Component.text("解除条件を確認できませんでした。時間をおいてお試しください。"));
+                                api.messages().sendSystem(player, sessions.language(player), "skilltree_relock_unavailable");
                         });
                     } finally {
                         relockQueries.remove(player);
@@ -246,6 +247,7 @@ final class SkillTreePreviewControls {
                             () -> api.readSkillTreeModifiers(source.character(), source.lease()),
                             bonuses -> sessions.onTick(player, session, () -> {
                                 if (!active(player, sourceOf, source, instance)) return;
+                                GuiSound.SKILL_LEARN.play(player);
                                 var selected = choice.offer().options();
                                 guide.record(player, "SKILLTREE_NODE_UNLOCKED", selected.nodeId());
                                 if (selected.cost() > 0) guide.record(player,

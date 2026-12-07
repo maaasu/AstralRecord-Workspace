@@ -15,6 +15,7 @@ public enum GuiSound {
     PURCHASE("purchase", "entity.villager.trade", .75f, 1.10f),
     SUCCESS("success", "entity.player.levelup", .65f, 1.15f),
     DENY("deny", "block.note_block.bass", .50f, .70f),
+    SKILL_LEARN(null, "block.enchantment_table.use", .70f, 1.25f),
     GUIDE_STEP(null, "block.note_block.chime", .65f, 1.45f),
     EQUIP(null, "item.armor.equip_generic", .70f, 1.0f),
     UNEQUIP(null, "item.armor.equip_leather", .60f, .90f),

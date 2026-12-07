@@ -14,7 +14,9 @@ import net.minestom.server.instance.Instance;
 public final class WorldAdministration {
     private final Worlds worlds;
     private final Runnable refreshWorldDisplays;
+    public static final int COMMON_CLOCK_PERIOD = 20;
     private volatile Map<String, WorldDefinition> catalog;
+    private Long commonTime;
 
     public WorldAdministration(Worlds worlds, JsonArray initial, Runnable refreshWorldDisplays) {
         this.worlds = worlds;
@@ -92,10 +94,12 @@ public final class WorldAdministration {
 
     public void setTime(String id, int ticks) {
         var instance = worlds.instance(id);
-        long time = instance.getTime();
+        boolean shared = usesCommonClock(id);
+        long time = shared && commonTime != null ? commonTime : instance.getTime();
         time += Math.floorMod(ticks - Math.floorMod(time, WorldTimeArgument.TICKS_PER_DAY),
                 WorldTimeArgument.TICKS_PER_DAY);
-        if (usesCommonClock(id)) {
+        if (shared) {
+            commonTime = time;
             for (String member : loadedNames()) {
                 if (usesCommonClock(member)) setTime(worlds.instance(member), time);
             }
@@ -104,9 +108,21 @@ public final class WorldAdministration {
         }
     }
 
+    /** サーバーtickで共通時計を進め、固定時刻のワールドは変更しない。 */
+    public void tickCommonClock() {
+        if (commonTime == null) return;
+        commonTime += COMMON_CLOCK_PERIOD;
+        for (String id : loadedNames()) {
+            if (!usesCommonClock(id)) continue;
+            var instance = worlds.instance(id);
+            if (instance.getTime() != commonTime) setTime(instance, commonTime);
+        }
+    }
+
     private void applyClocks() {
         var advancing = loadedNames().stream().filter(this::usesCommonClock).toList();
-        long sharedTime = advancing.isEmpty() ? 0 : worlds.instance(advancing.getFirst()).getTime();
+        if (commonTime == null && !advancing.isEmpty())
+            commonTime = worlds.instance(advancing.getFirst()).getTime();
         for (String id : loadedNames()) {
             if (!catalog.containsKey(id)) continue;
             var instance = worlds.instance(id);
@@ -114,7 +130,7 @@ public final class WorldAdministration {
             var clock = instance.defaultClock();
             if (advancing.contains(id)) {
                 clock.resume();
-                setTime(instance, sharedTime);
+                setTime(instance, commonTime);
             } else {
                 clock.pause();
                 instance.refreshTime();

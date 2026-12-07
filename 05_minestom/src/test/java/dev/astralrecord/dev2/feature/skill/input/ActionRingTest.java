@@ -143,6 +143,24 @@ public final class ActionRingTest {
     }
 
     @Test
+    public void droppingTheResourcePackCancelsAnAlreadyConfirmedChoiceBeforeTheNextTick() {
+        player(false);
+        context(false, true, 0);
+        assertTrue(use());
+        tick = 2;
+        pos = pos.withView(0, -10);
+        assertTrue(packet(new ClientPunchPacket()));
+        events.call(new PlayerTickEndEvent(player));
+
+        context = new ActionRing.Context(context.accountId(), weapon, context.slots(), false, false);
+        assertTrue(packet(new ClientPunchPacket()));
+        assertTrue(casts.isEmpty());
+        tick++;
+        assertFalse(packet(new ClientPunchPacket()));
+        assertTrue(casts.isEmpty());
+    }
+
+    @Test
     public void javaRingWithLabelAssetsKeepsTheDedicatedFont() {
         player(false);
         context(false, true, 0);

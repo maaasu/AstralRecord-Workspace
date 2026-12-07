@@ -54,6 +54,12 @@ public final class FishingCastController implements AutoCloseable {
     public boolean hanging(Player player) { return service.hanging(player); }
     public boolean reservesInput(Player player) { return service.reservesInput(player); }
 
+    /** 着水前でも、飛んでいる針を回収する使用入力は新しい投擲ではない。 */
+    public boolean ownsRightClick(Player player) {
+        var current=casts.get(player);
+        return service.reservesInput(player) || current!=null && !current.closed && current.phase!=Phase.SESSION;
+    }
+
     /** 釣り専有入力だけtrue。解放後は通常の武器・NPC候補へ渡す。 */
     public boolean rightClick(Player player) {
         if(closed) return false;

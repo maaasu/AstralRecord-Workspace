@@ -405,16 +405,15 @@ public final class PetFeature implements AutoCloseable {
     }
 
     private void requestMenu(Player player, State state, Consumer<Account> open) {
-        long sequence = ++state.openSequence;
-        var source = BedrockInventoryBridge.page(player.getOpenInventory());
-        withData(player, state, data -> {
-            if (state.openSequence == sequence && BedrockInventoryBridge.page(player.getOpenInventory()) == source) {
-                open.accept(data);
-            }
-        });
+        var visit = BedrockInventoryBridge.watchPageRequest(player);
+        withData(player, state, visit, open);
     }
 
     void withData(Player player, State state, Consumer<Account> ready) {
+        withData(player, state, () -> true, ready);
+    }
+
+    private void withData(Player player, State state, BooleanSupplier stillWaiting, Consumer<Account> ready) {
         if (current(player, state) == null) return;
         if (state.busy || state.readers.size() >= 8) {
             tell(player, "P_9603");
@@ -425,6 +424,7 @@ public final class PetFeature implements AutoCloseable {
             return;
         }
         state.readers.add(data -> {
+            if (!stillWaiting.getAsBoolean()) return;
             if (data == null) tell(player, "P_9608");
             else ready.accept(data);
         });
@@ -540,7 +540,6 @@ public final class PetFeature implements AutoCloseable {
         PetMenus.Screen screen;
         long refreshAt;
         long legacyRetryAt;
-        long openSequence;
         boolean busy;
         boolean checkingPermission;
 

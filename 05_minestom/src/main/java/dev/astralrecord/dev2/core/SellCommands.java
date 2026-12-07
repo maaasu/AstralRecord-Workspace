@@ -87,13 +87,20 @@ final class SellCommands {
 
     /** アイテム買取 NPC と管理者コマンドで共通の売却画面を開く。 */
     void open(Player player) {
+        openFromNpc(player, () -> true);
+    }
+
+    void openFromNpc(Player player, java.util.function.BooleanSupplier reachable) {
+        if (!reachable.getAsBoolean()) return;
         var previous = BedrockInventoryBridge.page(player.getOpenInventory());
+        var pageRequest = BedrockInventoryBridge.watchPageRequest(player);
         settlement.read(player, view -> {
-            if (BedrockInventoryBridge.page(player.getOpenInventory()) == previous) {
-                showItems(player, new Draft(view, settlement.definitions(player)), 0, false);
-                if (BedrockInventoryBridge.page(player.getOpenInventory()) != previous) GuiSound.OPEN.play(player);
-            }
-        }, error -> tell(player, "inventory_retry"));
+            if (!pageRequest.getAsBoolean() || !reachable.getAsBoolean()) return;
+            showItems(player, new Draft(view, settlement.definitions(player)), 0, false);
+            if (BedrockInventoryBridge.page(player.getOpenInventory()) != previous) GuiSound.OPEN.play(player);
+        }, error -> {
+            if (pageRequest.getAsBoolean() && reachable.getAsBoolean()) tell(player, "inventory_retry");
+        });
     }
 
     private void showItems(Player player, Draft draft, int page, boolean refresh) {
@@ -278,16 +285,15 @@ final class SellCommands {
             var summary = message(player, "sell_summary", Component.text(total.quantity()), Component.text(total.gold()));
             var lines = new java.util.ArrayList<Component>();
             lines.add(summary);
-            for (var choice : draft.selected.entrySet()) {
-                if (lines.size() >= 19) break;
-                var row = draft.inventory.row(choice.getKey());
-                var shown = item(player, draft, row, choice.getValue());
-                var subtotal = SellSettlement.total(draft.inventory, draft.definitions, Map.of(choice.getKey(), choice.getValue()));
+            var preview = SellSettlement.previewLines(draft.inventory, draft.definitions, draft.selected);
+            for (var line : preview.subList(0, Math.min(preview.size(), 18))) {
+                var row = line.representative();
+                var shown = item(player, draft, row, line.quantity());
                 lines.add(message(player, "sell_stage_line", shown.get(DataComponents.CUSTOM_NAME, Component.text(row.itemId())),
-                        Component.text(choice.getValue()), Component.text(subtotal.gold())));
+                        Component.text(line.quantity()), Component.text(line.gold())));
             }
-            if (draft.selected.size() > 18)
-                lines.add(message(player, "sell_stage_more", Component.text(draft.selected.size() - 18)));
+            if (preview.size() > 18)
+                lines.add(message(player, "sell_stage_more", Component.text(preview.size() - 18)));
             var menu = confirmationLayout(ChestGuiTitle.chest(3, message(player, "sell_confirm_title"), themed(player)));
             menu.setItemStack(4, control(Material.GOLD_INGOT, message(player, "sell_preview"), lines.toArray(Component[]::new)));
             menu.button(22, confirmationBack(message(player, "sell_stage_back"), message(player, "gui_back_help")),

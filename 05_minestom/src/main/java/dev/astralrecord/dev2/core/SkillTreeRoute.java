@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.coordinate.Pos;
@@ -28,7 +29,8 @@ final class SkillTreeRoute<C> {
         String firstBase();
         boolean active(C connection);
         default Object owner(C connection) { return connection; }
-        CompletableFuture<Void> travel(C connection, String world, Pos position);
+        default long generation(C connection) { return 0; }
+        CompletableFuture<Void> travel(C connection, String world, Pos position, BooleanSupplier permitted);
     }
 
     private record Location(String world, Pos position) {}
@@ -87,16 +89,22 @@ final class SkillTreeRoute<C> {
     }
 
     private CompletableFuture<Result> move(C connection, Visit visit, String target, Pos position, boolean entering) {
+        long generation = gateway.generation(connection);
+        BooleanSupplier permitted = () -> visits.get(connection) == visit && gateway.active(connection)
+                && Objects.equals(visit.owner, gateway.owner(connection)) && gateway.generation(connection) == generation;
         CompletableFuture<Void> travel;
         try {
-            travel = gateway.travel(connection, target, position);
+            travel = gateway.travel(connection, target, position, permitted);
         } catch (RuntimeException problem) {
             travel = CompletableFuture.failedFuture(problem);
         }
         var reply = new CompletableFuture<Result>();
         travel.whenComplete((ignored, failure) -> dispatch.accept(() -> {
-            if (visits.get(connection) != visit || !gateway.active(connection) || !Objects.equals(visit.owner, gateway.owner(connection))) {
-                visits.remove(connection, visit);
+            if (!permitted.getAsBoolean()) {
+                if (!entering && visit.origin != null && TREE.equals(gateway.currentWorld(connection))
+                        && Objects.equals(visit.owner, gateway.owner(connection)))
+                    visits.replace(connection, visit, new Visit(visit.origin, false, visit.owner));
+                else visits.remove(connection, visit);
                 reply.complete(Result.STALE);
                 return;
             }
@@ -134,8 +142,12 @@ final class SkillTreeRoute<C> {
                 var session = sessions.get(player);
                 return session == null || session.character == null ? null : session.character.accountId();
             }
-            @Override public CompletableFuture<Void> travel(Player player, String world, Pos position) {
-                return position == null ? worlds.travel(player, world) : worlds.travel(player, world, position);
+            @Override public long generation(Player player) {
+                var session = sessions.get(player);
+                return session == null ? -1 : session.characterGeneration;
+            }
+            @Override public CompletableFuture<Void> travel(Player player, String world, Pos position, BooleanSupplier permitted) {
+                return worlds.travelGuarded(player, world, position, permitted);
             }
         }, task -> MinecraftServer.getSchedulerManager().scheduleNextTick(task));
         java.util.function.BiConsumer<Player, Boolean> travel = (player, returning) ->

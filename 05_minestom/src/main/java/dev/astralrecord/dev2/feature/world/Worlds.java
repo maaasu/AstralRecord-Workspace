@@ -513,6 +513,12 @@ public final class Worlds {
     /** 一般プレイヤーのスポーン入口用。ロード待ち後に同じ認可条件を検査します。 */
     public CompletableFuture<Void> travelFromSpawn(Player player, String destination,
                                                    java.util.function.BooleanSupplier permitted) {
+        return travelGuarded(player, destination, null, permitted);
+    }
+
+    /** 移動先の準備が済んだ時点で、キャラや訪問の所有者をもう一度確認する。 */
+    public CompletableFuture<Void> travelGuarded(Player player, String destination, Pos position,
+                                                  java.util.function.BooleanSupplier permitted) {
         Area target = area(destination);
         if (target.instance() == player.getInstance())
             return CompletableFuture.failedFuture(new IllegalStateException("移動先と現在位置が同じワールドです"));
@@ -524,7 +530,36 @@ public final class Worlds {
         };
         if (!guard.getAsBoolean())
             return CompletableFuture.failedFuture(new IllegalStateException("ワールドの移動条件を満たしていません"));
-        return worldTransfer.move(player, target.instance(), target.spawn(), target.spawn(), guard);
+        return worldTransfer.move(player, target.instance(), position == null ? target.spawn() : position, target.spawn(), guard);
+    }
+
+    /** 同じワールドのテレポーター向け。許可条件を移動直前に確認し、死亡時の復帰先は変更しない。 */
+    public CompletableFuture<Void> moveWithinWorldGuarded(Player player, String world, Pos position,
+                                                           java.util.function.BooleanSupplier permitted) {
+        Area target = area(world);
+        java.util.function.BooleanSupplier guard = () -> {
+            var current = layout;
+            var resolved = current.resolve(world);
+            return resolved != null && current.areas().get(resolved) == target
+                    && player.getInstance() == target.instance() && permitted.getAsBoolean();
+        };
+        if (!guard.getAsBoolean())
+            return CompletableFuture.failedFuture(new IllegalStateException("ワールドの移動条件を満たしていません"));
+        return worldTransfer.move(player, target.instance(), position, null, guard);
+    }
+
+    /** 再接続時だけ、同じキャラクターの通常死亡地点へ復帰する。ロード後に世界と状態を再検査する。 */
+    public CompletableFuture<Void> restoreFieldDeathLocation(Player player, UUID world, Pos at,
+                                                              java.util.function.BooleanSupplier permitted) {
+        var destination = layout.areas().entrySet().stream()
+                .filter(row -> row.getValue().instance().getUuid().equals(world)).findFirst().orElse(null);
+        if (destination == null || !permitted.getAsBoolean())
+            return CompletableFuture.failedFuture(new IllegalStateException("死亡地点を復元できません"));
+        var target = destination.getValue();
+        String id = destination.getKey();
+        return worldTransfer.move(player, target.instance(), at, target.spawn(),
+                () -> layout.areas().get(id) == target && permitted.getAsBoolean()
+                        && travelGuard.test(player, id));
     }
 
     /** 検査済みのスポーン地点と対応する世界名・種別をまとめて公開します。 */

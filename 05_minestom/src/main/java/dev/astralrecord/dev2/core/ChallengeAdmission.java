@@ -78,24 +78,28 @@ final class ChallengeAdmission implements AutoCloseable {
             return;
         }
         UUID id = player.getUuid();
+        PartySnapshot current = hooks.party(player);
+        if (!sameRoster(party, current)) {
+            send(player, "changed");
+            return;
+        }
         Booking booking = byPlayer.get(id);
+        if (booking == null && current.partyId() != null) booking = byParty.get(current.partyId());
         if (booking != null) {
-            if (booking.members().get(id).player() != player) {
+            Participant reserved = booking.members().get(id);
+            if (reserved != null && reserved.player() != player) {
                 send(player, "changed");
                 return;
             }
-            String invalid = invalid(booking);
-            if (invalid != null) {
-                cancel(booking, invalid);
-                return;
-            }
+            booking = refresh(booking);
+            if (booking == null) return;
             if (booking.definition().type() != definition.type()
                     || !booking.definition().id().equals(definition.id())) {
                 send(player, "busy");
                 return;
             }
-            if (!matches(booking, party)) {
-                cancel(booking, "changed");
+            if (!matches(booking, current)) {
+                send(player, "changed");
                 return;
             }
         } else {
@@ -194,10 +198,60 @@ final class ChallengeAdmission implements AutoCloseable {
     }
 
     synchronized void tick() {
-        for (Booking booking : new LinkedHashSet<>(byPlayer.values())) {
-            String reason = invalid(booking);
-            if (reason != null) cancel(booking, reason);
+        for (Booking booking : new LinkedHashSet<>(byPlayer.values())) refresh(booking);
+    }
+
+    private Booking refresh(Booking booking) {
+        String reason = invalid(booking);
+        if (reason == null) return booking;
+        // A membership-only change may retain individual consent; never carry it across
+        // a leader, account, connection, catalogue or challenge change.
+        if (!reason.equals("expired") && Objects.equals(booking.revision(), hooks.revision())) {
+            PartySnapshot current = hooks.party(booking.owner());
+            if (booking.party() != null && current != null && !matches(booking, current)
+                    && booking.party().equals(current.partyId()) && booking.leader().equals(current.leader())
+                    && validRoster(current, booking.owner())
+                    && current.players().size() >= booking.definition().minimumPlayers()
+                    && current.players().size() <= booking.definition().maximumPlayers()) {
+                var members = new LinkedHashMap<UUID, Participant>();
+                for (Player player : current.players()) {
+                    UUID id = player.getUuid();
+                    UUID account = hooks.account(player);
+                    Participant previous = booking.members().get(id);
+                    Booking other = byPlayer.get(id);
+                    if (account == null || !player.isOnline() || !hooks.available(player, booking.definition())
+                            || other != null && other != booking
+                            || previous != null && (previous.player() != player || !previous.account().equals(account))
+                            || !sameRoster(current, hooks.party(player))) {
+                        cancel(booking, "changed");
+                        return null;
+                    }
+                    members.put(id, new Participant(player, account));
+                }
+                var confirmed = new HashSet<>(booking.confirmed());
+                confirmed.retainAll(members.keySet());
+                var updated = new Booking(booking.definition(), booking.revision(), booking.party(), booking.leader(),
+                        booking.owner(), Collections.unmodifiableMap(members), confirmed, booking.deadline());
+                release(booking);
+                for (UUID id : members.keySet()) byPlayer.put(id, updated);
+                byParty.put(booking.party(), updated);
+                for (var previous : booking.members().entrySet())
+                    if (!members.containsKey(previous.getKey()) && previous.getValue().player().isOnline())
+                        send(previous.getValue().player(), "changed");
+                for (var member : members.entrySet())
+                    if (!booking.members().containsKey(member.getKey()))
+                        send(member.getValue().player(), "invite", booking.definition().name());
+                return updated;
+            }
         }
+        cancel(booking, reason);
+        return null;
+    }
+
+    private static boolean sameRoster(PartySnapshot a, PartySnapshot b) {
+        return a != null && b != null && Objects.equals(a.partyId(), b.partyId())
+                && a.leader().equals(b.leader()) && a.players().size() == b.players().size()
+                && a.players().stream().allMatch(player -> b.players().stream().anyMatch(other -> other == player));
     }
 
     private String invalid(Booking booking) {

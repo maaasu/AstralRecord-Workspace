@@ -8,7 +8,9 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
@@ -50,9 +52,9 @@ final class CurrencyCommands {
     }
 
     private void list(Player player, int page, Runnable back) {
-        var previous = BedrockInventoryBridge.page(player.getOpenInventory());
+        var pageRequest = BedrockInventoryBridge.watchPageRequest(player);
         economy.read(player, view -> {
-            if (BedrockInventoryBridge.page(player.getOpenInventory()) != previous) return;
+            if (!pageRequest.getAsBoolean()) return;
             var session = sessions.get(player);
             var menu = menus.list(economy.language(player), view, economy.definitions(player), page,
                     session != null && session.guiPackReady, BedrockInventoryBridge.isBedrock(player), back != null,
@@ -60,7 +62,9 @@ final class CurrencyCommands {
                     back == null ? player::closeInventory : back);
             menu.setTag(PAGE, new Page(view, () -> list(player, page, back)));
             BedrockInventoryBridge.open(player, menu);
-        }, error -> message(player, "inventory_retry"));
+        }, error -> {
+            if (pageRequest.getAsBoolean()) message(player, "inventory_retry");
+        });
     }
 
     boolean click(InventoryPreClickEvent event) {
@@ -105,21 +109,36 @@ final class CurrencyCommands {
     }
 
     void exchange(Player player) {
-        var previous = BedrockInventoryBridge.page(player.getOpenInventory());
+        exchange(player, true, () -> true);
+    }
+
+    void exchangeFromNpc(Player player, BooleanSupplier reachable) {
+        exchange(player, true, reachable);
+    }
+
+    private void exchange(Player player, boolean initial, BooleanSupplier reachable) {
+        if (!reachable.getAsBoolean()) return;
+        var pageRequest = BedrockInventoryBridge.watchPageRequest(player);
         economy.read(player, view -> {
-            if (BedrockInventoryBridge.page(player.getOpenInventory()) != previous) return;
+            if (!pageRequest.getAsBoolean() || !reachable.getAsBoolean()) return;
             var menu = menus.exchange(economy.language(player), view, economy.definitions(player),
                     (opened, source, up, all) -> economy.local(player, view,
                             (current, id) -> GoldCurrency.exchange(current, source, up, all, id),
                             () -> {
                                 message(player, "currency_exchanged");
-                                if (BedrockInventoryBridge.page(player.getOpenInventory()) == opened) exchange(player);
+                                GuiSound.SUCCESS.play(player);
+                                if (BedrockInventoryBridge.page(player.getOpenInventory()) == opened) exchange(player, false, () -> true);
                             }, error -> {
                                 message(player, "currency_exchange_denied");
-                                if (BedrockInventoryBridge.page(player.getOpenInventory()) == opened) exchange(player);
+                                GuiSound.DENY.play(player);
+                                if (BedrockInventoryBridge.page(player.getOpenInventory()) == opened) exchange(player, false, () -> true);
                             }), player::closeInventory);
-            BedrockInventoryBridge.open(player, menu);
-        }, error -> message(player, "inventory_retry"));
+            if (BedrockInventoryBridge.open(player, menu) != null && initial) GuiSound.OPEN.play(player);
+        }, error -> {
+            if (!pageRequest.getAsBoolean() || !reachable.getAsBoolean()) return;
+            message(player, "inventory_retry");
+            if (initial) GuiSound.DENY.play(player);
+        });
     }
 
     private void message(Player player, String key) {
