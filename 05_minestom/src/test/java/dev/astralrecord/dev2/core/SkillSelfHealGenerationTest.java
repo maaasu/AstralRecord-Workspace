@@ -61,8 +61,8 @@ public final class SkillSelfHealGenerationTest {
     }
 
     @Test(timeout = 35_000) public void managedImplementationCannotUseExistingJavaFallbackWhenMissing() throws Exception {
-        assertTrue(new SkillEffects().supports("mage_frost_blizzard"));
-        verifyPairing("mage_frost_blizzard", false);
+        assertTrue(new SkillEffects().supports("archmage_aegis_circle"));
+        verifyPairing("archmage_aegis_circle", false);
     }
 
     @Test(timeout = 35_000) public void markedHealAuraWithoutPinnedProgramCannotUseManaOrStartCooldown() throws Exception {
@@ -96,7 +96,7 @@ public final class SkillSelfHealGenerationTest {
             verifyPairing(id, false);
         }
         // These skills require their own typed plan; a heal stand-in must not be accepted.
-        for (String id : List.of("hunter_crash_arrow", "wizard_rime_nova", "sharpshooter_piercing_line", "adventurer_lightning_bolt", "hunter_fade_shot", "wizard_storm_chain", "swordsman_challenging_roar", "adventurer_quick_shot", "adventurer_smash", "adventurer_astral_edge", "adventurer_blast_arrow", "hunter_arrow_rain", "paladin_holy_smite", "archer_heal_arrow_alpha", "hunter_heal_arrow", "swordmaster_serene_mend", "swordmaster_thunder_line", "swordmaster_crimson_drive", "swordmaster_frost_bloom", "swordmaster_flame_lotus", "swordmaster_trinity_edge", "swordmaster_overdrive", "swordmaster_revenge_accel", "swordmaster_riposte", "swordsman_exept_stamp", "swordsman_shield_drain", "swordmaster_gale_reaper", "swordmaster_heartseeker", "swordmaster_crescent_duet", "swordmaster_mirage_retreat", "swordmaster_blade_tempest", "swordmaster_star_cleave", "swordmaster_vortex_edge")) {
+        for (String id : List.of("hunter_crash_arrow", "wizard_rime_nova", "sharpshooter_piercing_line", "adventurer_lightning_bolt", "hunter_fade_shot", "wizard_storm_chain", "swordsman_challenging_roar", "adventurer_quick_shot", "adventurer_smash", "adventurer_astral_edge", "adventurer_blast_arrow", "hunter_arrow_rain", "paladin_holy_smite", "archer_heal_arrow_alpha", "hunter_heal_arrow", "swordmaster_serene_mend", "swordmaster_thunder_line", "swordmaster_crimson_drive", "swordmaster_frost_bloom", "swordmaster_flame_lotus", "swordmaster_trinity_edge", "swordmaster_overdrive", "swordmaster_revenge_accel", "swordmaster_riposte", "swordsman_exept_stamp", "swordsman_shield_drain", "swordmaster_gale_reaper", "swordmaster_heartseeker", "swordmaster_crescent_duet", "swordmaster_mirage_retreat", "swordmaster_blade_tempest", "swordmaster_star_cleave", "swordmaster_vortex_edge", "mage_frost_blizzard", "paladin_shield_impact", "sharpshooter_ricochet_arrow")) {
             assertFalse(new SkillEffects().supports(id));
             verifyPairing(id, false, true);
         }

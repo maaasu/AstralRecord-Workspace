@@ -224,7 +224,7 @@ public class CompiledPiercingLineParityTest {
                 else CompiledPiercingLineEffect.inherited(cast, first, impact, cast.forward(), .5,
                         program.inheritedValues(cast.params()), program.inherited());
             } else {
-                var accepted = program == null ? SkillEffects.Execution.of(ClassSkillEffects.piercingLine(cast))
+                var accepted = program == null ? SkillEffects.Execution.of(LegacyPiercingLineEffect.piercingLine(cast))
                         : CompiledPiercingLineEffect.execute(cast, program);
                 assertTrue(accepted.accepted());
             }
