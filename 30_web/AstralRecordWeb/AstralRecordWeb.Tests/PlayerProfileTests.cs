@@ -14,6 +14,19 @@ namespace AstralRecordWeb.Tests;
 public sealed class PlayerProfileTests
 {
     [Fact]
+    public async Task MyPageKeepsWorldAndPresenceWithoutPublishingAClusterChannel()
+    {
+        var api = new ProfileHandler();
+        await using var factory = new ProfileFactory(api);
+        using var client = Client(factory);
+        await Login(client);
+        var body = WebUtility.HtmlDecode(await client.GetStringAsync("/MyPage"));
+        Assert.Contains("ログイン中", body);
+        Assert.Contains("アルネリア", body);
+        Assert.DoesNotContain("fixture-private-shard", body);
+    }
+
+    [Fact]
     public async Task Bestiary_RequiresLogin_UsesCookieIdentity_AndOwnedAccountLinks()
     {
         var api = new ProfileHandler();
@@ -477,6 +490,8 @@ public sealed class PlayerProfileTests
                 accountId = secondSelected ? SecondAccountId : FirstAccountId, accountName = secondSelected ? "別の冒険者" : "選択中の冒険者", slotIndex = secondSelected ? 1 : 0, playerLevel = secondSelected ? 21 : 37,
                 classId = "swordsman", className = "剣士", classLevel = 12, gold = 543210L, totalMobDefeats = 1234L, updatedAt = "2026-09-15T12:34:56Z",
                 classProgresses = new[] { new { classId = "swordsman", className = "剣士", level = 12 } },
+                connection = new { status = "online", channelName = "fixture-private-shard", worldName = "アルネリア",
+                    x = 1.5, y = 64.0, z = 8.0, observedAtUtc = DateTime.UtcNow },
                 skillTree = new { structureId = "main", name = "冒険の始まり", rootNodeId = "1000", nodes = new[] { new { nodeId = "1000", name = "力の覚醒", icon = "DIAMOND_SWORD", pointType = "PP", pointCost = 1, x = 0, y = 0, z = 0, isUnlocked = true } }, edges = Array.Empty<object>() },
             };
             var accounts = MultiSlot

@@ -60,6 +60,33 @@ public sealed class DefenseManagementTests
     }
 
     [Fact]
+    public async Task OneServerShowsItsStatus_AndMultipleTargetsRequireAnExplicitAdminSelection()
+    {
+        var api = new DefenseHandler { Admin = true };
+        await using var factory = new DefenseFactory(api);
+        using var client = Client(factory);
+        await Login(client);
+        var single = WebUtility.HtmlDecode(await client.GetStringAsync("/Admin/Defense"));
+        Assert.Contains("対象サーバー：Game（game）", single);
+        Assert.DoesNotContain("name=\"serverId\"", single);
+        Assert.Equal(1, api.DefenseGets);
+
+        api.MultipleTargets = true;
+        var multiple = WebUtility.HtmlDecode(await client.GetStringAsync("/Admin/Defense"));
+        Assert.Contains("接続先を選択", multiple);
+        Assert.DoesNotContain("開催予定</h2>", multiple);
+        Assert.Equal(1, api.DefenseGets);
+        var selected = await client.GetStringAsync(PagePath);
+        Assert.Equal(2, api.DefenseGets);
+        using var unsafePost = await client.PostAsync("/Admin/Defense?handler=Start", Form(
+            new("__RequestVerificationToken", Token(selected)), new("Input.Revision", "7"),
+            new("StartOperationId", Guid.NewGuid().ToString())));
+        Assert.Equal(HttpStatusCode.OK, unsafePost.StatusCode);
+        Assert.Equal(2, api.DefenseGets);
+        Assert.Equal(0, api.Starts);
+    }
+
+    [Fact]
     public async Task MissingSettingsDisableStartAndSavingAllowsIncompleteConfiguration()
     {
         var api = new DefenseHandler { Admin = true, Missing = true };
@@ -160,6 +187,7 @@ public sealed class DefenseManagementTests
         public static readonly Guid Actor = Guid.Parse("11111111-1111-1111-1111-111111111111");
         public bool Admin { get; set; }
         public bool Missing { get; set; }
+        public bool MultipleTargets { get; set; }
         public bool SaveConflict { get; set; }
         public bool LoseFirstStartResponse { get; set; }
         public bool StartPending { get; private set; }
@@ -188,7 +216,9 @@ public sealed class DefenseManagementTests
             if (path.EndsWith("/authorization")) return Json(new { webAdmin = Admin });
             if (path == "/api/network-management/settings") return Json(new
             {
-                revision = 2, lobbyServerId = "lobby", channels = new[] { new { serverId = "game", displayName = "Game", isGame = true } },
+                revision = 2, lobbyServerId = "lobby", channels = MultipleTargets
+                    ? new[] { new { serverId = "old", displayName = "Old", isGame = true }, new { serverId = "game", displayName = "Game", isGame = true } }
+                    : new[] { new { serverId = "game", displayName = "Game", isGame = true } },
             });
             if (path == "/api/defense/admin/channels/game")
             {

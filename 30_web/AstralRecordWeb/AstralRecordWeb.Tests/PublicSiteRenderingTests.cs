@@ -50,6 +50,9 @@ public sealed class PublicSiteRenderingTests
         Assert.DoesNotContain("mc.astralrecord.com", hero);
         Assert.DoesNotContain("data-copy-server", hero);
         Assert.Contains("data-server-status", connect);
+        Assert.Single(Regex.Matches(body, @"\bdata-server-status(?:\s|>)").Cast<Match>());
+        Assert.Contains("同じゲームサーバーに参加できます", join);
+        Assert.DoesNotContain("RPGチャンネル", body);
         Assert.Contains("data-server-players>17", connect);
         Assert.Contains("data-server-maximum>100", connect);
         Assert.Contains("data-copy-value=\"mc.astralrecord.com\"", connect);
