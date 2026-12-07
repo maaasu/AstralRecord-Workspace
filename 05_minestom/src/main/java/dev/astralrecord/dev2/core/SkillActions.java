@@ -77,6 +77,7 @@ import net.minestom.server.entity.EntityPose;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
@@ -341,8 +342,7 @@ final class SkillActions {
                 return;
             }
         }
-        double incoming = SkillBuffs.values(player, Map.of("INCOMING_DAMAGE_MULTIPLIER", 1d))
-                .getOrDefault("INCOMING_DAMAGE_MULTIPLIER", 1d) * DefensiveMigrationEffects.incomingMultiplier(player);
+        double incoming = incomingDamageMultiplier(player, event.getDamage());
         if (CombatMob.normalDamageReductionPending(event.getDamage())) {
             // SkillDamage 等の割合適用済みダメージは、この通常攻撃用の処理を通さない。
             String rate = "DAMAGE_REDUCTION_RATE";
@@ -398,6 +398,12 @@ final class SkillActions {
         if (!event.getDamage().hasTag(CombatLog.ATTACK))
             CombatLog.UNKNOWN.hit(player, false, health, absorbed, false, player.getHealth(),
                     Math.max(0, player.getHealth() - health), CombatLog.maximum(player));
+    }
+
+    static double incomingDamageMultiplier(Player player, Damage damage) {
+        return SkillBuffs.values(player, Map.of("INCOMING_DAMAGE_MULTIPLIER", 1d))
+                .getOrDefault("INCOMING_DAMAGE_MULTIPLIER", 1d)
+                * DefensiveMigrationEffects.remainingIncomingMultiplier(player, damage);
     }
 
     private final class Resources implements SkillEffects.Resources {

@@ -66,6 +66,7 @@ public final class MorgrasSlamDamage {
                 * DefensiveMigrationEffects.incomingMultiplier(target);
         if (!(incoming > 0) || !Double.isFinite(incoming)) return false;
         var damage = Damage.fromEntity(boss, (float) Math.min(incoming, Float.MAX_VALUE));
+        DefensiveMigrationEffects.markIncomingMultiplierApplied(damage);
         damage.setTag(CombatLog.ATTACK, result.log());
         double before = target.getHealth();
         boolean accepted = target.damage(damage);
