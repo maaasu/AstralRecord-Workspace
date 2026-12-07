@@ -8,6 +8,10 @@ import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.scripting.ShieldActivationProgram;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
+import dev.astralrecord.dev2.feature.scripting.AdministratorShieldRechargePilot;
+import dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment.CastRules;
+import dev.astralrecord.dev2.feature.scripting.ShieldRechargeProgram;
+import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
 import dev.astralrecord.dev2.feature.scripting.PaladinDefensePilot;
 import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram;
@@ -79,6 +83,7 @@ public final class SkillShieldActivationIntegrationTest {
             var limits = new GraalScriptRuntime.Limits(1, Duration.ofSeconds(10), Duration.ofSeconds(3), 100_000, 1024, 2048);
             DefensePrograms.Snapshot defense;
             ShieldActivationProgram.Published plan;
+            ShieldRechargeProgram recharge;
             try (var engine = Engine.create("js")) {
                 var key = PaladinDefensePilot.KEY;
                 var defenseBundle = ScriptBundle.readBundled();
@@ -97,6 +102,15 @@ public final class SkillShieldActivationIntegrationTest {
                 plan = new ShieldActivationProgram.Published(original,
                         new ShieldActivationLoader(engine, limits).load(new ScriptBundle("shield", List.of(
                                 new ScriptBundle.Entry(ScriptBundle.Kind.SKILL, SHIELD, "fixture", fixture)))));
+                recharge = new AdministratorShieldRechargePilot(engine, limits, ignored -> {}).load(
+                        new ScriptBundle("recharge", List.of(new ScriptBundle.Entry(ScriptBundle.Kind.SKILL, RECHARGE,
+                                "fixture", """
+                                ({id:'administrator_shield_recharge',compileShieldRecharge(){return {
+                                  version:1,behavior:'increaseMaxShieldAndConfigureIncrementalRecharge',
+                                  maximumBonusParameter:'maxShield',delaySecondsParameter:'rechargeDelaySeconds',
+                                  percentPerSecondParameter:'rechargePercentPerSecond'
+                                };}})
+                                """))));
             }
             var publication = new AtomicReference<>(plan);
             var afterLookup = new AtomicReference<Runnable>();
@@ -109,6 +123,12 @@ public final class SkillShieldActivationIntegrationTest {
                         var step = afterLookup.getAndSet(null);
                         if (step != null) step.run();
                         return publication.get();
+                    }, master -> {
+                        String generation = "recharge-fixture";
+                        var active = new ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution>(
+                                master, generation, Set.of(), Map.of(), Map.of());
+                        return new CastRules(active, null, null, null, null, null, null, null, null, null, null, null, null,
+                                new ShieldRechargeProgram.Published(master, generation, recharge));
                     });
             for (var target : targets) {
                 skills.reload(target.player(), target.session(), target.character());

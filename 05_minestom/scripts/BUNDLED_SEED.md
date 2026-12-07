@@ -4,9 +4,9 @@
 
 ## 検証
 
-05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで[catalog.json](catalog.json)の64件を再生成し、同梱マニフェスト、JSの実バイト、承認済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
+05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで[catalog.json](catalog.json)の65件を再生成し、同梱マニフェスト、JSの実バイト、承認済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
 
-- current.json: 5e191076d5be97f1f1eabf5a79d9cc3bd51a0a22b876c34b9d8aab3ac3c56bb1
+- current.json: cccbc456a4dabb264339318884ffca6fcc3a74e643ac54883eca5fdfdac6e1de
 - ライトニングボルトモジュール: 793437edafc24085935087782b1b16dee70e853202b26b939e68e4f279f0f55e
 - フェードショットモジュール: 5c4e56550fc2a1f56c6824a9b27767ad86bfc50d015fa7f6006098f384814b50
 - クラッシュアローモジュール: f23a364a3aaeb992947a0482e1073befce34d36a875187d4576fd3a58b6eea19
@@ -33,7 +33,9 @@
 
 ## 外部版を使うサーバーの移行
 
-通常のゲーム用JARでは63件すべてが必須です。外部成果物を利用する環境は、マナバースト、フレイムラッシュ、ライムノヴァ、ホライゾンブレイカー、ストームチェイン、チャレンジングロア、クイックショット、スマッシュ、アストラルエッジ、ブラストアロー、アローレイン、聖撃、ヒールアロー通常版とα版、明鏡止水、サンダーライン、クリムゾンドライブ、フロストブルーム、フレイムロータス、三煌終刃、オーバードライブ、返し刃、リヴェンジアクセル、エクゼプトスタンプ、シールドドレイン、疾風抜刀、断命剣、月影双斬・断影退を含む63件の成果物と対応する承認済みSHA-256を新JARより前に用意してください。RESTマスターでは `hunter_spell_step` と `paladin_guard_convert` がバインド必須です。旧62件版以前の成果物は欠落として扱います。稼働中は採用せず現在の有効な世代を保ち、起動時は承認済み current と last-known-good のどちらにも63件揃っていなければ停止します。同梱版への暗黙の切り替えや、旧Java実装へのフォールバックはありません。
+通常のゲーム用JARでは同梱65件すべてが必須です。外部成果物を使う環境では、[catalog.json](catalog.json) の全成果物と承認済みSHA-256を新JARより前に用意してください。旧64件版以前は必須項目が不足しています。稼働中は不適合候補を公開せず現行のRESTとスクリプトの組を保ち、起動時は同じREST候補に適合する承認済み current または last-known-good が必要です。同梱版や旧Javaへの暗黙のフォールバックはありません。
+
+`administrator_shield_recharge` はバインド必須で、解決済みRESTから最大シールド増分、待ち秒数、毎秒回復率を取得します。候補のマスター値が不正な場合は公開しません。
 
 ## 確認事項
 
@@ -91,3 +93,4 @@
 - swordsman_bastion_strike: d4a5bf6fa28690cedb72214586c3e9bc3090ad67858d038536cd8ccdad2407cd
 
 - phantom_archer_wraith_step: c0c6f3ac359f26348597480dcb86ad13344828a3e6928f73febad19e38d6333a
+- シールドリチャージモジュール: d0a6724b6e5041c1cdf20c658a1a4c6e844679ca7a044d4609b45f09e582becb

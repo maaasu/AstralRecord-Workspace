@@ -17,6 +17,7 @@ import dev.astralrecord.dev2.feature.scripting.PrismConditionProgram;
 import dev.astralrecord.dev2.feature.scripting.HunterSpellStepProgram;
 import dev.astralrecord.dev2.feature.scripting.HunterSpellStepPublication;
 import dev.astralrecord.dev2.feature.scripting.GuardConvertProgram;
+import dev.astralrecord.dev2.feature.scripting.ShieldRechargeProgram;
 import dev.astralrecord.dev2.feature.scripting.AirShiftProgram;
 import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
 import dev.astralrecord.dev2.feature.scripting.BastionStrikeProgram;
@@ -890,8 +891,7 @@ final class SkillActions {
         long generation = state.connection.characterGeneration;
         var build = build(player, state);
         var stats = new HashMap<>(SkillEffects.modifiers(player, build.stats().values()));
-        var recharge = passive(state, build, "administrator_shield_recharge");
-        var rule = DefensiveMigrationEffects.shieldRecharge(recharge == null ? null : recharge.resolved());
+        var rule = rechargeRule(state, build);
         if (rule != null) stats.merge("MAX_SHIELD", rule.bonusShield(), Double::sum);
         var shield = normalShield(player, state, build, generation, stats);
         if (shield == ShieldGate.STALE_CHARACTER || state.connection.reloading || !AttackActions.canFight(player)) return;
@@ -1253,6 +1253,15 @@ final class SkillActions {
                 ? null : published.program().resolve(bound.resolved().params());
     }
 
+    private ShieldRechargeProgram.Plan rechargeRule(Runtime state, Build build) {
+        var learned = passive(state, build, ShieldRechargeProgram.ID);
+        if (learned == null || !ShieldRechargeProgram.ID.equals(learned.definition().implementationId())) return null;
+        var rules = castRules == null ? null : castRules.apply(build.masters());
+        var published = rules == null ? null : rules.shieldRecharge();
+        return published == null || !published.matches(build.masters(), rules.active().generation()) ? null
+                : published.program().resolve(learned.resolved().params());
+    }
+
     private GuardConvertProgram guardProgram(MasterData.Snapshot master) {
         var rules = castRules == null ? null : castRules.apply(master);
         var published = rules == null ? null : rules.guardConvert();
@@ -1281,14 +1290,13 @@ final class SkillActions {
             var guard = passive(state, build, GUARD);
             var meditation = player.isSneaking() ? passive(state, build, MEDITATION) : null;
             var stats = new HashMap<>(SkillEffects.modifiers(player, build.stats().values()));
-            var recharge = passive(state, build, "administrator_shield_recharge");
-            var rule = DefensiveMigrationEffects.shieldRecharge(recharge == null ? null : recharge.resolved());
+            var rule = rechargeRule(state, build);
             if (rule != null) stats.merge("MAX_SHIELD", rule.bonusShield(), Double::sum);
             var shield = normalShield(player, state, build, generation, stats);
             if (shield == ShieldGate.STALE_CHARACTER) return;
             boolean guardBound = guard != null && GUARD.equals(guard.definition().implementationId());
             state.casting.guardLevel(guardBound ? guard.level() : 0, guardBound ? guardProgram(build.masters()) : null);
-            state.casting.shieldPolicy(rule == null ? 600 : (int) rule.delayTicks(), rule == null ? 0d : rule.percentPerSecond());
+            state.casting.shieldPolicy(rule == null ? 600 : rule.delayTicks(), rule == null ? 0d : rule.percentPerSecond());
             if (shield == ShieldGate.DISABLED) stats.put("MAX_SHIELD", ZERO_SHIELD);
             boolean meditationBound = meditation != null && MEDITATION.equals(meditation.definition().implementationId());
             state.casting.tick(player, stats, meditationBound ? meditation.resolved() : null,
