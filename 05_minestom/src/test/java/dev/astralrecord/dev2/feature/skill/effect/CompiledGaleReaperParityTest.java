@@ -153,9 +153,7 @@ public final class CompiledGaleReaperParityTest {
         if (mode.equals("kill")) near.setHealth(20);
         if (mode.equals("crestKill")) near.setHealth(36);
         if (mode.equals("bound")) player.setTag(SkillEffects.MOVEMENT_BLOCKED,true);
-        var crest = new Resolved(JsonParser.parseString("""
-                {"hitThreshold":1,"targetRange":10,"hitIntervalTicks":10,"damageRatio":0.35}
-                """).getAsJsonObject(),Map.of(),Set.of(),0,0,Map.of());
+
         var seijaku = new Resolved(new JsonObject(),Map.of(),Set.of(),0,0,Map.of());
         try {
             var params = new JsonObject();
@@ -174,16 +172,21 @@ public final class CompiledGaleReaperParityTest {
                 }
                 @Override public Resolved passive(Player source,String id) {
                     if (mode.equals("revenge") && id.equals("swordmaster_seijaku_issen")) return seijaku;
-                    return mode.equals("crestKill") && id.equals("melee_dual_crest") ? crest : null;
+                    return null;
                 }
-                @Override public boolean consume(Player source,Map<Resource,Double> cost) { return true; }
+                @Override public boolean consume(Player source,Map<Resource,Double> cost) {
+                    assertEquals(Map.of(Resource.ENERGY, 2d), cost);
+                    return true;
+                }
                 @Override public void clearCooldown(Player source,String id) { resets.add(id); casting.clearCooldown(id); }
             };
             var cast = new SkillEffects.Cast(player,world,AT.asVec(),AT.asVec().add(0,1.62,0),
                     new Vec(0,0,1),new Vec(1,0,0),params,STATS,ignored -> {},ignored -> {},
                     () -> !mode.equals("cancelled"),ignored -> Map.of(),new SkillTargeting(victim ->
                     !mode.equals("noTarget") && names.containsKey(victim)),Set.of(),resources,1,
-                    new MagicMigrationEffects(),"SWORD",() -> !mode.equals("unheld"));
+                    new MagicMigrationEffects(),"SWORD",() -> !mode.equals("unheld"),
+                    id -> resources.passive(player, id), null, DualCrestParityFixture.events(player, mode.equals("crestKill")));
+            DualCrestParityFixture.prime(cast, near);
             if (mode.equals("revenge")) {
                 assertTrue(MeleeMigrationEffects.executeSereneMend(cast,SereneMendProgram.parse(SERENE)).accepted());
                 casting.startCooldown("swordmaster_crimson_drive",80);
@@ -263,7 +266,7 @@ public final class CompiledGaleReaperParityTest {
         return mob;
     }
 
-    private static Player player(InstanceContainer world,List<Object> cues) throws Exception {
+    private static DualCrestParityFixture.TimedPlayer player(InstanceContainer world,List<Object> cues) throws Exception {
         var connection = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {
                 if (packet instanceof ParticlePacket particle) cues.add(particle);
@@ -274,7 +277,7 @@ public final class CompiledGaleReaperParityTest {
         };
         connection.setClientState(ConnectionState.PLAY);
         connection.setServerState(ConnectionState.PLAY);
-        var player = new Player(connection,new GameProfile(UUID.randomUUID(),"GaleTester"));
+        var player = new DualCrestParityFixture.TimedPlayer(connection,new GameProfile(UUID.randomUUID(),"GaleTester"));
         player.setRespawnPoint(AT);
         connection.setPlayer(player);
         player.setInstance(world,AT).get(5,TimeUnit.SECONDS);
