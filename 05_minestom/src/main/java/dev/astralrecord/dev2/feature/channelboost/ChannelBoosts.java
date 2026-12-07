@@ -88,8 +88,8 @@ public final class ChannelBoosts implements AutoCloseable {
         var server = current.channels().get(channelId);
         Instant now = clock.instant();
         messages.sendSystem(player, language, "P_7612", Component.text("EXP "
-                + describe(messages, language, server == null ? null : server.exp(), now) + " / DROP "
-                + describe(messages, language, server == null ? null : server.drop(), now)));
+                + describe(messages, language, server == null ? null : server.currentExp(now), now) + " / DROP "
+                + describe(messages, language, server == null ? null : server.currentDrop(now), now)));
     }
 
     private static String describe(MessageCatalog messages, String language, Effect effect, Instant now) {
@@ -199,15 +199,46 @@ public final class ChannelBoosts implements AutoCloseable {
         }
     }
 
-    record Channel(String id, Effect exp, Effect drop) {
+    record Channel(String id, Effect exp, Effect drop, List<Effect> expWindows, List<Effect> dropWindows) {
         Rates rates(Instant now) {
-            return new Rates(exp != null && exp.activeAt(now) ? exp.multiplier() : 1,
-                    drop != null && drop.activeAt(now) ? drop.multiplier() : 1);
+            var currentExp = currentExp(now);
+            var currentDrop = currentDrop(now);
+            return new Rates(currentExp == null ? 1 : currentExp.multiplier(), currentDrop == null ? 1 : currentDrop.multiplier());
+        }
+
+        Effect currentExp(Instant now) { return strongest(exp, expWindows, now); }
+        Effect currentDrop(Instant now) { return strongest(drop, dropWindows, now); }
+
+        private static Effect strongest(Effect baseline, List<Effect> windows, Instant now) {
+            var best = baseline != null && baseline.activeAt(now) ? baseline : null;
+            for (int i = 0; i < windows.size(); i++) {
+                var next = windows.get(i);
+                if (next.activeAt(now) && (best == null || next.multiplier() > best.multiplier()
+                        || next.multiplier() == best.multiplier() && next.expires().isAfter(best.expires()))) best = next;
+            }
+            return best;
         }
 
         static Channel parse(JsonObject row) {
             String id = value(row, "channelId").toLowerCase(Locale.ROOT);
-            return new Channel(id, Effect.parse(row.get("exp")), Effect.parse(row.get("drop")));
+            return new Channel(id, Effect.parse(row.get("exp")), Effect.parse(row.get("drop")),
+                    parseWindows(row.get("expWindows")), parseWindows(row.get("dropWindows")));
+        }
+
+        /** API の現サーバー1件＋旧64件を上限とする。古いAPIの単一効果も読める。 */
+        private static List<Effect> parseWindows(JsonElement raw) {
+            if (raw == null || raw.isJsonNull()) return List.of();
+            if (!raw.isJsonArray() || raw.getAsJsonArray().size() > 65)
+                throw new IllegalArgumentException("ブースト期間の形式または上限が不正です。");
+            var windows = new ArrayList<Effect>();
+            for (var entry : raw.getAsJsonArray()) {
+                var effect = Effect.parse(entry);
+                if (effect == null || !Double.isFinite(effect.multiplier())
+                        || effect.multiplier() < 1.1 || effect.multiplier() > 2.0)
+                    throw new IllegalArgumentException("ブースト期間の倍率が不正です。");
+                windows.add(effect);
+            }
+            return List.copyOf(windows);
         }
     }
 
