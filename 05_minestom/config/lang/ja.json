@@ -19,6 +19,7 @@
   "skilltree_save_rejected": "&cこのノードを習得できません。残りポイントや習得条件を確認してください。",
   "skilltree_save_unavailable": "&e習得を確認できませんでした。時間をおいて再確認してください。",
   "skilltree_offer_unavailable": "&e習得条件を確認できませんでした。もう一度お試しください。",
+  "P_5837": "スキルツリーを読み込み中…",
   "skilltree_load_retry": "&eスキルツリーを読み込めませんでした。自動でもう一度試します。",
   "skilltree_route_busy": "&e移動が完了するまでお待ちください。",
   "skilltree_route_usage": "&7使い方: /skilltree または /skilltree back",
