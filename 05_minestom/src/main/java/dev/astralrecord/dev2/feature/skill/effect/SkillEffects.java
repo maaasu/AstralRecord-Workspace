@@ -9,6 +9,8 @@ import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
+import dev.astralrecord.dev2.feature.scripting.GaleReaperProgram;
+import dev.astralrecord.dev2.feature.scripting.HeartseekerProgram;
 import dev.astralrecord.dev2.feature.scripting.ExeptStampProgram;
 import dev.astralrecord.dev2.feature.scripting.ShieldDrainProgram;
 import dev.astralrecord.dev2.feature.scripting.OverdriveProgram;
@@ -296,6 +298,16 @@ public final class SkillEffects {
         public Execution executeRiposte(RiposteProgram program) {
             return implementationId.equals(Objects.requireNonNull(program).implementationId())
                     ? MeleeMigrationEffects.executeRiposte(cast, program) : Execution.FAILED;
+        }
+
+        public Execution executeGaleReaper(GaleReaperProgram program) {
+            return GaleReaperProgram.ID.equals(implementationId)
+                    ? CompiledGaleReaperEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeHeartseeker(HeartseekerProgram program) {
+            return HeartseekerProgram.ID.equals(implementationId)
+                    ? CompiledHeartseekerEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
         }
 
         public Execution executeSereneMend(SereneMendProgram program) {

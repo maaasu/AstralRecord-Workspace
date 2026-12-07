@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "13bdac01b3f9479414d874031b2ad778dff34d8590346cd48c2316e368fcc0f8";
+const approvedManifest = "822d159528b9cbe6ddc630b23e99e8acdac03cf85fb741fb4bddedd0183cbdc1";
 const palette = [
     ["adventurer_astral_edge", "src/skills/adventurer-astral-edge.ts",
         "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11"],
@@ -61,6 +61,10 @@ const palette = [
         "1a756d09438fcbd9e2fcf94b98cb70b05f7950c6c3473db5d483ee657da78abf"],
     ["swordmaster_frost_bloom", "src/skills/swordmaster-frost-bloom.ts",
         "8c765c7de7c77af55ff905ad04adb3c2261134990941e7cdb999a66b84858fd3"],
+    ["swordmaster_gale_reaper", "src/skills/swordmaster-gale-reaper.ts",
+        "509966998ab25450941f27483e1ff768020f80f58caf3be1c8f01d04e32a20b0"],
+    ["swordmaster_heartseeker", "src/skills/swordmaster-heartseeker.ts",
+        "1c38383aa9fd5634c302f32d5e5bc4a0a8ced35389db705d5211e8bd02a27dd3"],
     ["swordmaster_overdrive", "src/skills/swordmaster-overdrive.ts",
         "1bda93083acdd91557d3b6b12ea322ccd1bbcd3801511562022b144d3b15d1f3"],
     ["swordmaster_revenge_accel", "src/skills/swordmaster-revenge-accel.ts",
@@ -102,7 +106,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all forty-four bundled skills reproduce the exact approved manifest and JavaScript",
+test("all forty-six bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));
