@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "5c9fd7b3d3420dc956afd2a601bec4fa7a901f9f0f33d56a68b6959d3ef6e20c";
+const approvedManifest = "13bdac01b3f9479414d874031b2ad778dff34d8590346cd48c2316e368fcc0f8";
 const palette = [
     ["adventurer_astral_edge", "src/skills/adventurer-astral-edge.ts",
         "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11"],
@@ -75,10 +75,14 @@ const palette = [
         "372fea7358107a5cec6b76a1d01dc623ca550e999d639906cb21d4b0b438df82"],
     ["swordsman_challenging_roar", "src/skills/swordsman-challenging-roar.ts",
         "6f497a2ceeb6cc3e352ecb2e73dc60d20bc8f39692bc02c95d87f5a694864443"],
+    ["swordsman_exept_stamp", "src/skills/swordsman-exept-stamp.ts",
+        "bcf81f673e9614494a6114ad7cc12c36dd6c182b5b057fd42b008b6ca5290b4f"],
     ["swordsman_flame_rush", "src/skills/swordsman-flame-rush.ts",
         "7e0cf2e0515498972e6cdbd2eaa17f6b6f075fb96288fae69943042fa1a542ac"],
     ["swordsman_shield_activate", "src/skills/swordsman-shield-activate.ts",
         "4bdf91c5474a5f767f573be1e8c613a95b86e38c8e22fd66bd8723aab1da53b0"],
+    ["swordsman_shield_drain", "src/skills/swordsman-shield-drain.ts",
+        "4176fecbf7d41dcf86fc83d8ed4f0f46f35623257bb367ab04bbf1bccaf89641"],
     ["wizard_arcane_lance", "src/skills/wizard-arcane-lance.ts",
         "65427a0690cb6fa71488b7e57d399ba5bae402026950fce7afc49dc7db28ddf9"],
     ["wizard_arcane_overload", "src/skills/wizard-arcane-overload.ts",
@@ -98,7 +102,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all forty-two bundled skills reproduce the exact approved manifest and JavaScript",
+test("all forty-four bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

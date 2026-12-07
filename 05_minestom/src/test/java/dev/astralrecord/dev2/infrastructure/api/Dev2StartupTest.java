@@ -314,7 +314,7 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "5c9fd7b3d3420dc956afd2a601bec4fa7a901f9f0f33d56a68b6959d3ef6e20c";
+        String seed = "13bdac01b3f9479414d874031b2ad778dff34d8590346cd48c2316e368fcc0f8";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
@@ -362,7 +362,9 @@ public final class Dev2StartupTest {
                 "372fea7358107a5cec6b76a1d01dc623ca550e999d639906cb21d4b0b438df82",
                 "1bda93083acdd91557d3b6b12ea322ccd1bbcd3801511562022b144d3b15d1f3",
                 "d76e27e529a174139250f541c3cc5ca4d9853651d208734e178acda75446f468",
-                "88b21a186eadb58d99091f8e9067c0428cfea707d955049721605daee1cc8116")) {
+                "88b21a186eadb58d99091f8e9067c0428cfea707d955049721605daee1cc8116",
+                "bcf81f673e9614494a6114ad7cc12c36dd6c182b5b057fd42b008b6ca5290b4f",
+                "4176fecbf7d41dcf86fc83d8ed4f0f46f35623257bb367ab04bbf1bccaf89641")) {
             try (var asset = Dev2StartupTest.class.getResourceAsStream(resources + "bundles/" + hash + ".js")) {
                 byte[] bytes = java.util.Objects.requireNonNull(asset).readAllBytes();
                 assertEquals(hash, sha256(bytes));
@@ -557,7 +559,7 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":42,"items":[
+                        {"generation":"fixture","total":44,"items":[
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_blast_arrow","implementationId":"adventurer_blast_arrow"}},
                         {"master":{"schemaVersion":1,"id":"hunter_arrow_rain","implementationId":"hunter_arrow_rain"}},
@@ -573,6 +575,8 @@ public final class Dev2StartupTest {
                         {"master":{"schemaVersion":1,"id":"swordmaster_overdrive","implementationId":"swordmaster_overdrive"}},
                         {"master":{"schemaVersion":1,"id":"swordmaster_revenge_accel","implementationId":"swordmaster_revenge_accel"}},
                         {"master":{"schemaVersion":1,"id":"swordmaster_riposte","implementationId":"swordmaster_riposte"}},
+                        {"master":{"schemaVersion":1,"id":"swordsman_exept_stamp","implementationId":"swordsman_exept_stamp"}},
+                        {"master":{"schemaVersion":1,"id":"swordsman_shield_drain","implementationId":"swordsman_shield_drain"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_quick_shot","implementationId":"adventurer_quick_shot"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_smash","implementationId":"adventurer_smash"}},
                         {"master":{"schemaVersion":1,"id":"swordsman_challenging_roar","implementationId":"swordsman_challenging_roar"}},
