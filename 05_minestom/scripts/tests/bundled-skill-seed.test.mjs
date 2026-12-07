@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "e89a65c838dd063e565a86f34ca3c32a059c528dc9fb8122e316f99c80137961";
+const approvedManifest = "25bf84f33f1de2496531a5e934c0a6bd0ef9e3400a240414c32175b05acc8e46";
 const palette = [
     ["adventurer_astral_edge", "src/skills/adventurer-astral-edge.ts",
         "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11"],
@@ -113,10 +113,16 @@ const palette = [
         "65427a0690cb6fa71488b7e57d399ba5bae402026950fce7afc49dc7db28ddf9"],
     ["wizard_arcane_overload", "src/skills/wizard-arcane-overload.ts",
         "60d5a2895d1a718fd5843ac479d2fdd2952feebee7c1a8dee02a2c071bd59366"],
+    ["wizard_burn_meteor_strike", "src/skills/wizard-burn-meteor-strike.ts",
+        "6c874f47d5587fc7dd1967de5d8d6ff41bb11ac169791e38b9c5e427ff15f136"],
+    ["wizard_lightning_strike", "src/skills/wizard-lightning-strike.ts",
+        "95e986d47fc51c0f4a2928100fb5d0f5ea2a5b07a2aaadf33e9c0b22b075f152"],
     ["wizard_mana_siphon", "src/skills/wizard-mana-siphon.ts",
         "5fc8faf0ef21ca7c7d89ea10ed3d1d3d7f6077404f770ed5d38c7edfb5eec831"],
     ["wizard_mana_veil", "src/skills/wizard-mana-veil.ts",
         "f557aed688c0fe5dd6fd5be86bd3a1fa71d4f9fb4bfff1d40b963c60674587dc"],
+    ["wizard_prism_condition", "src/skills/wizard-prism-condition.ts",
+        "ab47bdabd94d02e3d559f362967d54ab07a4fb8a1227cf744b5615ccff23fe32"],
     ["wizard_prismatic_dart", "src/skills/wizard-prismatic-dart.ts",
         "89d335b53e96e0af77a1091e1ce707b953819d966f596c3e840867985aef68bb"],
     ["wizard_rime_nova", "src/skills/wizard-rime-nova.ts",
@@ -128,7 +134,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all fifty-seven bundled skills reproduce the exact approved manifest and JavaScript",
+test("all sixty bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));
