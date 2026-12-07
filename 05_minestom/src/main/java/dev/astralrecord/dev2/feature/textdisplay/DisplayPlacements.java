@@ -58,7 +58,7 @@ public final class DisplayPlacements implements AutoCloseable {
 
     public synchronized int reload() throws IOException {
         ensureOpen();
-        var read = file.readWithOrigin(this::decode);
+        var read = file.readPlacements(this::decode);
         var next = read.value();
         for (String id : List.copyOf(visible.keySet())) {
             if (!Objects.equals(saved.get(id), next.get(id))) despawn(id);
