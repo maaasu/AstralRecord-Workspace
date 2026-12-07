@@ -575,10 +575,25 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         if (player.isOnline()) player.sendMessage(notice(player, key, args));
     }
 
+    static Component timedRunNotice(MessageCatalog messages, String language, ChallengeRuns.Notice notice, int value) {
+        boolean countdown = notice == ChallengeRuns.Notice.COUNTDOWN_START;
+        String key = countdown ? "challenge_countdown_announced" : "challenge_dungeon_doors_opened";
+        try {
+            return countdown ? playerNotice(messages, language, key, value) : playerNotice(messages, language, key);
+        } catch (IllegalArgumentException missing) {
+            var prefix = LEGACY.deserialize("&8[&6AstralRecord&8]&r");
+            var text = LEGACY.deserialize(countdown ? "&e挑戦を" + value + "秒後に開始します。"
+                    : "&a扉が開きました。次の部屋へ進んでください。");
+            return prefix.append(Component.space()).append(text);
+        }
+    }
+
     @Override public void notice(Player player, ChallengeRuns.Notice notice, int value) {
         switch (notice) {
-            case COUNTDOWN_START -> message(player, "challenge_countdown_announced", value);
-            case DOORS_OPENED -> message(player, "challenge_dungeon_doors_opened");
+            case COUNTDOWN_START, DOORS_OPENED -> {
+                if (player.isOnline())
+                    player.sendMessage(timedRunNotice(api.messages(), sessions.language(player), notice, value));
+            }
             case TRANSFER_FAILED -> message(player, "challenge_transfer_failed");
             case RETURNED -> sendChallengeSystem(player, "P_7015");
             case RETURN_FAILED -> sendChallengeSystem(player, "P_7017");

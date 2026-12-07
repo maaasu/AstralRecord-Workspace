@@ -33,15 +33,20 @@ import java.util.function.BooleanSupplier;
 public class ChallengeRunsTest {
     @Test
     public void preparingDungeonAbandonsIfRemainingPartyIsTooSmall() throws Exception {
-        checkPreparingDungeonAfterMemberSwitchesWorld(2);
+        checkPreparingDungeonAfterMemberSwitchesWorld(2, false);
     }
 
     @Test
     public void preparingDungeonKeepsEligiblePlayersIfMinimumIsMet() throws Exception {
-        checkPreparingDungeonAfterMemberSwitchesWorld(1);
+        checkPreparingDungeonAfterMemberSwitchesWorld(1, false);
     }
 
-    private void checkPreparingDungeonAfterMemberSwitchesWorld(int minimum) throws Exception {
+    @Test
+    public void countdownNotificationFailureDoesNotStrandTheReadyFuture() throws Exception {
+        checkPreparingDungeonAfterMemberSwitchesWorld(1, true);
+    }
+
+    private void checkPreparingDungeonAfterMemberSwitchesWorld(int minimum, boolean badNotice) throws Exception {
         ServerProcess process = MinecraftServer.updateProcess();
         process.dispatcher().start();
         try {
@@ -68,6 +73,8 @@ public class ChallengeRunsTest {
 
                 @Override public void notice(Player player, ChallengeRuns.Notice notice, int value) {
                     notices.add(player.getUsername() + ":" + notice + ":" + value);
+                    if (badNotice && notice == ChallengeRuns.Notice.COUNTDOWN_START)
+                        throw new IllegalArgumentException("fixture: challenge_countdown_announced is unavailable");
                 }
 
                 @Override public boolean isCurrent(Player player) { return true; }

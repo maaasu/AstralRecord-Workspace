@@ -444,9 +444,16 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     private void tell(Run run, Notice notice, int value) {
-        for (var player : run.members())
-            if (player.isOnline() && player.getInstance() == run.instance() && sameAccount(run, player))
+        for (var player : run.members()) {
+            if (!player.isOnline() || player.getInstance() != run.instance() || !sameAccount(run, player)) continue;
+            try {
                 hooks.notice(player, notice, value);
+            } catch (RuntimeException failed) {
+                // 通知は進行状態に影響しない。失敗した通知だけを記録し、ほかの参加者へは続ける。
+                System.getLogger(ChallengeRuns.class.getName()).log(System.Logger.Level.WARNING,
+                        "挑戦の通知を送信できません: " + run.id() + " (" + notice + ")", failed);
+            }
+        }
     }
 
     private void countdown(Run run, int seconds) {
