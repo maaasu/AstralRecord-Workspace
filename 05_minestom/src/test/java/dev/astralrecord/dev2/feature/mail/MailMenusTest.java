@@ -256,6 +256,25 @@ public class MailMenusTest {
     }
 
     @Test
+    public void bedrockMailListPaginationKeepsPageBoundariesAndDisabledNextIsInert() throws Exception {
+        Player player = player(new UUID(0, 41), ".Bedrock");
+        for (int index = 0; index < 46; index++) api.deliver(account, "mail-" + index, false);
+
+        menus().openList(player, context(), backs::incrementAndGet);
+        finish();
+        assertEquals("mail-0", name(player, 0));
+        click(player, 53);
+        assertEquals("mail-45", name(player, 0));
+        var secondPage = BedrockInventoryBridge.page(player.getOpenInventory());
+        click(player, 53);
+        assertSame("最終ページで次へを押してもページは変わらない", secondPage,
+                BedrockInventoryBridge.page(player.getOpenInventory()));
+        assertEquals("mail-45", name(player, 0));
+        click(player, 45);
+        assertEquals("mail-0", name(player, 0));
+    }
+
+    @Test
     public void delayedBedrockResponseCannotReplaceAnotherLogicalPage() throws Exception {
         Player player = player(new UUID(0, 42), ".Bedrock");
         api.deliver(account, "mail", false);
