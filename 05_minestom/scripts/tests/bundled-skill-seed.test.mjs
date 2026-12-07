@@ -9,8 +9,10 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "cf335643f956f26db3680dddfb18ab50b44174b1b0d238b59e5c9535c9e01fe9";
+const approvedManifest = "a6cfcfe5d1356d521b7cfeede382d7d69e35745480f8c0776d4833371ec5f6d1";
 const palette = [
+    ["hunter_build_up", "src/skills/hunter-build-up.ts",
+        "9467fc4de22e7f6d6de892a6beadd02723333becaced9e1af494d336716dff04"],
     ["hunter_spell_step", "src/skills/hunter-spell-step.ts",
         "27ce76b55ebfa603579d51a002f25dd95dbad12037a5f6e850c2bf82aaafdb94"],
     ["mage_arcane_flow", "src/skills/mage-arcane-flow.ts",
@@ -31,6 +33,8 @@ const palette = [
         "4bdf91c5474a5f767f573be1e8c613a95b86e38c8e22fd66bd8723aab1da53b0"],
     ["wizard_arcane_lance", "src/skills/wizard-arcane-lance.ts",
         "65427a0690cb6fa71488b7e57d399ba5bae402026950fce7afc49dc7db28ddf9"],
+    ["wizard_arcane_overload", "src/skills/wizard-arcane-overload.ts",
+        "60d5a2895d1a718fd5843ac479d2fdd2952feebee7c1a8dee02a2c071bd59366"],
     ["wizard_mana_siphon", "src/skills/wizard-mana-siphon.ts",
         "5fc8faf0ef21ca7c7d89ea10ed3d1d3d7f6077404f770ed5d38c7edfb5eec831"],
     ["wizard_prismatic_dart", "src/skills/wizard-prismatic-dart.ts",
@@ -40,7 +44,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all thirteen bundled skills reproduce the exact approved manifest and JavaScript",
+test("all fifteen bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

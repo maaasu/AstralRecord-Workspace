@@ -19,25 +19,6 @@ import net.minestom.server.particle.Particle;
 final class WizardMigrationSpells {
     private WizardMigrationSpells() {}
 
-    static boolean arcaneOverload(SkillEffects.Cast cast) {
-        double threshold = cast.positive("manaThreshold", 0.6);
-        boolean empowered = cast.manaRatio() >= threshold;
-        double ratio = cast.positive("damageRatio", 3.8) * (empowered ? cast.positive("empoweredMultiplier", 1.4) : 1);
-        double radius = cast.positive("radius", 3.5);
-        int maximum = cast.positiveInt("maxTargets", 5);
-        Vec center = groundTarget(cast, cast.positive("range", 16));
-        SkillVisuals.point(cast.instance(), center.add(0, 0.45, 0), Particle.EXPLOSION);
-        cast.sound(center, "block.amethyst_block.resonate", 1.1f, empowered ? 1.3f : 0.8f);
-        cast.targeting().sphere(cast.instance(), center, radius, maximum)
-                .forEach(target -> cast.hit(target, MAGIC, NONE, ratio));
-        cast.repeat(4, 2, frame -> {
-            double wave = radius * (frame + 1) / 4;
-            SkillVisuals.ring(cast.instance(), center, wave, 24, empowered ? Particle.END_ROD : Particle.ENCHANT);
-            SkillVisuals.ring(cast.instance(), center.add(0, 0.24, 0), wave * 0.78, 18, Particle.ENCHANTED_HIT);
-        });
-        return true;
-    }
-
     static boolean cinderLance(SkillEffects.Cast cast) {
         double range = cast.positive("range", 16);
         double radius = cast.positive("hitRadius", 0.6);
