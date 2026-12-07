@@ -214,11 +214,11 @@ public final class GuideMenus {
                 remaining = List.copyOf(state.pending);
             }
             try {
-                service.update(context, state.progress, remaining, false, () -> true);
+                saveDetached(context, state.progress, remaining, false);
             } catch (IOException firstFailure) {
                 // 退出時は通常の画面から再試行できない。確定済み進行を読み直して一度だけ再試行する。
                 try {
-                    service.update(context, state.progress, remaining, true, () -> true);
+                    saveDetached(context, state.progress, remaining, true);
                 } catch (IOException retryFailure) {
                     if (retryFailure != firstFailure) retryFailure.addSuppressed(firstFailure);
                     throw retryFailure;
@@ -226,6 +226,12 @@ public final class GuideMenus {
             }
             return null;
         };
+    }
+
+    private void saveDetached(Context context, Progress progress, List<Signal> remaining, boolean refresh)
+            throws IOException {
+        var update = service.update(context, progress, remaining, refresh, () -> true);
+        if (update.rewardFailure() != null) throw update.rewardFailure();
     }
 
     private void flush(Player player, State state) {

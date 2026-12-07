@@ -109,8 +109,10 @@ public final class GuideService {
             return chapter == null ? null : chapter.next();
         }
     }
-    record Update(View view, List<Step> newlyCompleted, List<Chapter> rewardsSent, boolean retryRewards,
-                  Set<Key> completed) {}
+    record Update(View view, List<Step> newlyCompleted, List<Chapter> rewardsSent, IOException rewardFailure,
+                  Set<Key> completed) {
+        boolean retryRewards() { return rewardFailure != null; }
+    }
     record Reminder(boolean showLink, ChapterView nextChapter) {}
     private record Catalogue(List<Chapter> chapters, Instant expiresAt) {}
 
@@ -160,7 +162,7 @@ public final class GuideService {
         }
         applySkillState(context, chapters, progress, current);
         var rewardsSent = new ArrayList<Chapter>();
-        boolean retryRewards = false;
+        IOException rewardFailure = null;
         for (Chapter chapter : chapters) {
             if (!current.getAsBoolean()) break;
             if (!chapter.rewards().configured() || !completed(chapter, progress.completed)
@@ -168,14 +170,14 @@ public final class GuideService {
             try {
                 if (deliver(context, progress, chapter, current)) rewardsSent.add(chapter);
             } catch (IOException unavailable) {
-                retryRewards = true;
+                if (rewardFailure == null) rewardFailure = unavailable;
             }
         }
         List<Step> completedNow = List.copyOf(progress.announcements);
         progress.announcements.clear();
         Set<Key> completedKeys = Set.copyOf(progress.completed);
         return new Update(view(chapters, completedKeys, progress.delivered), completedNow, List.copyOf(rewardsSent),
-                retryRewards, completedKeys);
+                rewardFailure, completedKeys);
     }
 
     /** 公開中のマスターと読込済みの進行から定期通知を判定する。 */

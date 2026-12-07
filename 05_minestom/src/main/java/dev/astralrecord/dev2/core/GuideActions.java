@@ -155,7 +155,7 @@ final class GuideActions {
             try { work.run(context); }
             catch (IOException | RuntimeException unavailable) {
                 System.getLogger(GuideActions.class.getName()).log(System.Logger.Level.WARNING,
-                        "キャラクター切替・退出前にガイド進行を保存できませんでした。", unavailable);
+                        "キャラクター切替・退出前にガイド進行または報酬を確定できませんでした。", unavailable);
             }
         });
     }
