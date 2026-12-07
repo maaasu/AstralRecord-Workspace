@@ -9,6 +9,7 @@ import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.ICE
 import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.LIGHTNING;
 import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.NONE;
 
+import dev.astralrecord.dev2.feature.scripting.SereneMendProgram;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,8 +25,8 @@ final class MeleeMigrationEffects {
     private static final String SEIJAKU = "swordmaster_seijaku_issen";
     private static final Set<String> ACTIVE = Set.of(
             "swordmaster_crimson_drive", "swordmaster_flame_lotus", "swordmaster_frost_bloom",
-            "swordmaster_thunder_line", "swordmaster_trinity_edge", "swordmaster_overdrive",
-            "swordmaster_serene_mend", "swordmaster_riposte", "swordmaster_revenge_accel");
+            "swordmaster_trinity_edge", "swordmaster_overdrive",
+            "swordmaster_riposte", "swordmaster_revenge_accel");
     private static final Tag<Reserve> RIPOSTE = Tag.Transient("astralrecord.skill.riposte");
     private static final Tag<Counter> COUNTER = Tag.Transient("astralrecord.skill.seijaku_counter");
     private static final Tag<Crests> CRESTS = Tag.Transient("astralrecord.skill.melee_crests");
@@ -131,10 +132,8 @@ final class MeleeMigrationEffects {
             case "swordmaster_crimson_drive" -> crimsonDrive(cast);
             case "swordmaster_flame_lotus" -> flameLotus(cast);
             case "swordmaster_frost_bloom" -> frostBloom(cast);
-            case "swordmaster_thunder_line" -> thunderLine(cast);
             case "swordmaster_trinity_edge" -> trinityEdge(cast);
             case "swordmaster_overdrive" -> overdrive(cast);
-            case "swordmaster_serene_mend" -> sereneMend(cast);
             case "swordmaster_riposte" -> riposte(cast, false);
             case "swordmaster_revenge_accel" -> riposte(cast, true);
             default -> SkillEffects.Execution.FAILED;
@@ -197,19 +196,6 @@ final class MeleeMigrationEffects {
         return SkillEffects.Execution.ACCEPTED;
     }
 
-    private static SkillEffects.Execution thunderLine(SkillEffects.Cast cast) {
-        double range = cast.positive("range", 8);
-        var block = SkillTargeting.blockHit(cast.instance(), cast.eye(), cast.forward().mul(range));
-        Vec end = block == null ? cast.eye().add(cast.forward().mul(range)) : block.position();
-        SkillVisuals.line(cast.instance(), cast.eye(), end, 0.22, Particle.ELECTRIC_SPARK);
-        cast.sound(end, "entity.lightning_bolt.impact", 0.55f, 1.6f);
-        for (var contact : cast.targeting().line(cast.instance(), cast.eye(), cast.forward(), cast.eye().distance(end),
-                cast.positive("hitRadius", 1), block != null).limit(cast.positiveInt("maxTargets", 5)).toList()) {
-            hit(cast, contact.entity(), LIGHTNING, cast.positive("damageRatio", 4), SHOCKED, 70, 100);
-        }
-        return SkillEffects.Execution.ACCEPTED;
-    }
-
     private static SkillEffects.Execution trinityEdge(SkillEffects.Cast cast) {
         double range = cast.positive("range", 5.5);
         slash(cast, cast.eye().add(0, -0.35, 0), cast.forward(), range, Particle.FLAME, true);
@@ -247,24 +233,13 @@ final class MeleeMigrationEffects {
         return SkillEffects.Execution.ACCEPTED;
     }
 
-    private static SkillEffects.Execution sereneMend(SkillEffects.Cast cast) {
-        var player = cast.player();
-        boolean empowered = reserve(cast) > 0;
-        double maximum = player.getAttributeValue(Attribute.MAX_HEALTH);
-        double ratio = cast.positive("healHpRatio", 0.12) + (empowered ? cast.positive("riposteHealHpRatio", 0.1) : 0);
-        if (!SkillConditions.healingBlocked(player)) MagicSkillEffects.applyHealing(cast, player, Math.min(maximum,
-                player.getHealth() + maximum * ratio * cast.hpRecoveryMultiplier()));
-        if (empowered) cast.recoverEnergy(player, cast.positive("energyRecovery", 15));
-        boolean gained = !empowered && cast.passive(SEIJAKU) != null && cast.positive("riposteGain", 1) > 0;
-        if (gained) player.setTag(RIPOSTE, new Reserve(cast.instance(), 1));
-        Vec center = cast.feet().add(0, 0.3, 0);
-        for (int i = 0; i < 4; i++) {
-            int frame = i;
-            cast.later(i * 3, () -> SkillVisuals.ring(cast.instance(), center.add(0, frame * 0.35, 0),
-                    1.2 - frame * 0.18, 28, gained && frame == 3 ? Particle.END_ROD : Particle.HAPPY_VILLAGER));
-        }
-        cast.sound(center, "block.amethyst_block.resonate", 1, gained ? 1.5f : 0.9f);
-        return SkillEffects.Execution.ACCEPTED;
+    static SkillEffects.Execution executeSereneMend(SkillEffects.Cast cast, SereneMendProgram program) {
+        if (!cast.present()) return SkillEffects.Execution.FAILED;
+        return CompiledSereneMendEffect.execute(cast, program, reserve(cast) > 0, () -> {
+            if (!cast.present() || cast.passive(SEIJAKU) == null || reserve(cast) > 0) return false;
+            cast.player().setTag(RIPOSTE, new Reserve(cast.instance(), 1));
+            return true;
+        });
     }
 
     private static SkillEffects.Execution riposte(SkillEffects.Cast cast, boolean revenge) {

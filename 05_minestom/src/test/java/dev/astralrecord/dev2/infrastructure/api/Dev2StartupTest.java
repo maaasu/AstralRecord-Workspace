@@ -314,7 +314,7 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "8c0c39f451e0e5e1860528f1a42c7539416da84dd2b9a31f0ecea5a7938b07a2";
+        String seed = "8fe6e54183a89ead14b7305aa2ad25076abc656fe7e82d57007b850d233dac9b";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
@@ -353,7 +353,9 @@ public final class Dev2StartupTest {
                 "c594417ec86f3bea495941c489a62cd7e51c86615a43217a39fc5908857df05e",
                 "f59634c2dd5b93f7dd4f15d503d1e1d4339f9d7cba4e2c118052bf0fce55e407",
                 "7ccf5d1e9c097c7bd7421fb842521fcafb100ed7c3187ba7326e67a025aaec65",
-                "58d342bbe4abf39927ca9ab28012871c45287ba3b9119fa299d401a101d246ab")) {
+                "58d342bbe4abf39927ca9ab28012871c45287ba3b9119fa299d401a101d246ab",
+                "c1b074786835146fcbb235ce0204ec69b9d633052f540d8d7cdf0c9ac88f7740",
+                "e7c1c57e68d1b4b2f9e2d4af4d862528e0c6026925f57b465ac79e4c1e416ce3")) {
             try (var asset = Dev2StartupTest.class.getResourceAsStream(resources + "bundles/" + hash + ".js")) {
                 byte[] bytes = java.util.Objects.requireNonNull(asset).readAllBytes();
                 assertEquals(hash, sha256(bytes));
@@ -548,13 +550,15 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":33,"items":[
+                        {"generation":"fixture","total":35,"items":[
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_blast_arrow","implementationId":"adventurer_blast_arrow"}},
                         {"master":{"schemaVersion":1,"id":"hunter_arrow_rain","implementationId":"hunter_arrow_rain"}},
                         {"master":{"schemaVersion":1,"id":"paladin_holy_smite","implementationId":"paladin_holy_smite"}},
                         {"master":{"schemaVersion":1,"id":"archer_heal_arrow_alpha","implementationId":"archer_heal_arrow_alpha"}},
                         {"master":{"schemaVersion":1,"id":"hunter_heal_arrow","implementationId":"hunter_heal_arrow"}},
+                        {"master":{"schemaVersion":1,"id":"swordmaster_serene_mend","implementationId":"swordmaster_serene_mend"}},
+                        {"master":{"schemaVersion":1,"id":"swordmaster_thunder_line","implementationId":"swordmaster_thunder_line"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_quick_shot","implementationId":"adventurer_quick_shot"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_smash","implementationId":"adventurer_smash"}},
                         {"master":{"schemaVersion":1,"id":"swordsman_challenging_roar","implementationId":"swordsman_challenging_roar"}},

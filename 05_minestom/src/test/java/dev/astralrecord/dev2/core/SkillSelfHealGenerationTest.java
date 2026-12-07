@@ -96,7 +96,7 @@ public final class SkillSelfHealGenerationTest {
             verifyPairing(id, false);
         }
         // These skills require their own typed plan; a heal stand-in must not be accepted.
-        for (String id : List.of("hunter_crash_arrow", "wizard_rime_nova", "sharpshooter_piercing_line", "adventurer_lightning_bolt", "hunter_fade_shot", "wizard_storm_chain", "swordsman_challenging_roar", "adventurer_quick_shot", "adventurer_smash", "adventurer_astral_edge", "adventurer_blast_arrow", "hunter_arrow_rain", "paladin_holy_smite", "archer_heal_arrow_alpha", "hunter_heal_arrow")) {
+        for (String id : List.of("hunter_crash_arrow", "wizard_rime_nova", "sharpshooter_piercing_line", "adventurer_lightning_bolt", "hunter_fade_shot", "wizard_storm_chain", "swordsman_challenging_roar", "adventurer_quick_shot", "adventurer_smash", "adventurer_astral_edge", "adventurer_blast_arrow", "hunter_arrow_rain", "paladin_holy_smite", "archer_heal_arrow_alpha", "hunter_heal_arrow", "swordmaster_serene_mend", "swordmaster_thunder_line")) {
             assertFalse(new SkillEffects().supports(id));
             verifyPairing(id, false, true);
         }

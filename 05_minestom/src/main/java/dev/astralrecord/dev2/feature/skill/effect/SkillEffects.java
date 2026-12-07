@@ -10,6 +10,8 @@ import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
 import dev.astralrecord.dev2.feature.scripting.HealArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.SereneMendProgram;
+import dev.astralrecord.dev2.feature.scripting.ThunderLineProgram;
 import dev.astralrecord.dev2.feature.scripting.HolySmiteProgram;
 import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
@@ -245,6 +247,16 @@ public final class SkillEffects {
             return HolySmiteProgram.ID.equals(implementationId)
                     ? CompiledHolySmiteEffect.execute(cast, Objects.requireNonNull(program), PaladinFields::startCompiledHolySmite)
                     : Execution.FAILED;
+        }
+
+        public Execution executeSereneMend(SereneMendProgram program) {
+            return SereneMendProgram.ID.equals(implementationId)
+                    ? MeleeMigrationEffects.executeSereneMend(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeThunderLine(ThunderLineProgram program) {
+            return ThunderLineProgram.ID.equals(implementationId)
+                    ? CompiledThunderLineEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
         }
 
         public Execution executeHealArrow(HealArrowProgram program) {

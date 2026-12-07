@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "swordmaster_serene_mend",
+      "source": "src/skills/swordmaster-serene-mend.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordmaster_thunder_line",
+      "source": "src/skills/swordmaster-thunder-line.ts"
+    },
+    {
+      "kind": "skill",
       "id": "hunter_heal_arrow",
       "source": "src/skills/hunter-heal-arrow.ts"
     },
