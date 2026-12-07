@@ -199,6 +199,8 @@ final class SkillActions {
         interrupt(player);
     }
 
+    private static final Double ZERO_DEFENSE_ATTACK = 0d;
+
     CombatDefense defense(Player player, CombatDefense base) {
         var state = current(player);
         if (state == null) return base;
@@ -214,7 +216,7 @@ final class SkillActions {
                 && state.connection.character == character && current(player, state, character);
         String implementation = eligible ? bound.definition().implementationId() : DEFENSE_CONVERSION;
         double addition = rules.required(implementation).additionForSnapshot(build.masters(), owner, eligible ? owner : null,
-                build.stats().values().getOrDefault("ATTACK", 0d));
+                build.stats().values().getOrDefault("ATTACK", ZERO_DEFENSE_ATTACK));
         var values = SkillEffects.modifiers(player, Map.of("EVASION", base.evasion(), "DEFENSE", base.general() + addition,
                 "MELEE_DEFENSE", base.melee(), "RANGED_DEFENSE", base.ranged(), "MAGIC_DEFENSE", base.magic()));
         return new CombatDefense(values.get("EVASION"), values.get("DEFENSE"), values.get("MELEE_DEFENSE"),
