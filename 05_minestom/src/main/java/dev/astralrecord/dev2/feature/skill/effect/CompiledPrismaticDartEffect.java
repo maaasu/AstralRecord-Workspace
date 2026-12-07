@@ -15,7 +15,9 @@ final class CompiledPrismaticDartEffect {
         var after = program.impact();
         MagicSkillEffects.normalRing(cast, cast.eye().add(cast.forward().mul(first.forward())), first.radius(), Particle.ENCHANT);
         MagicSkillEffects.normalRing(cast, cast.eye().add(cast.forward().mul(second.forward())), second.radius(), Particle.END_ROD);
-        SkillEffects.projectile(cast, plan.range(), plan.speed(), plan.padding(), Particle.ENCHANT, Particle.ENCHANTED_HIT,
+        var shot = new SkillEffects.Projectile(plan.range(), plan.speed(), plan.padding(),
+                Particle.ENCHANT, Particle.ENCHANTED_HIT, SkillDamage.Element.NONE);
+        SkillEffects.projectile(cast, cast.eye(), cast.forward(), shot, 1,
                 (target, impact) -> {
                     if (cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, plan.ratio())) {
                         MagicSkillEffects.normalRing(cast, impact, after.radius(), Particle.ENCHANT);
