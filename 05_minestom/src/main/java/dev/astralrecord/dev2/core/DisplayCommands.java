@@ -73,10 +73,17 @@ final class DisplayCommands implements AutoCloseable {
         this.sessions = sessions;
         this.admin = admin;
         messages = api.messages();
-        Map<?, ?> settings = DisplayDataFile.readSettings(root.resolve("config/server-displays.yml"));
-        Path legacy = root.resolve("plugins/AstralRecord");
-        if (settings.get("legacyDirectory") instanceof String configured && !configured.isBlank()) {
-            legacy = root.resolve(configured).normalize();
+        Map<?, ?> settings = Map.of();
+        Path legacy = null;
+        try {
+            var loaded = DisplayDataFile.readSettings(root.resolve("config/server-displays.yml"));
+            legacy = loaded.get("legacyDirectory") instanceof String configured && !configured.isBlank()
+                    ? root.resolve(configured).normalize() : root.resolve("plugins/AstralRecord");
+            settings = loaded;
+        } catch (IOException | java.nio.file.InvalidPathException invalid) {
+            System.getLogger(DisplayCommands.class.getName()).log(System.Logger.Level.WARNING,
+                    "表示設定を読み込めません。旧版の自動取込は行わず、既存のDev2配置で起動します: "
+                            + invalid.getMessage());
         }
         text = new DisplayPlacements(this::resolveInstance, new DisplayDataFile(root, legacy, "text_displays.yml"),
                 false, value -> true, DisplayPlacements::displayText);

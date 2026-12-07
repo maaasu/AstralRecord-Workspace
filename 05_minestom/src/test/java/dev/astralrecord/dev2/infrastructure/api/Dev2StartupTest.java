@@ -64,6 +64,11 @@ public final class Dev2StartupTest {
         startAndStop(false, true);
     }
 
+    @Test(timeout = 90_000)
+    public void invalidDisplaySettingsStillAllowStartupWithoutImportingFromAnUnverifiedLocation() throws Exception {
+        startAndStop(false, false, true);
+    }
+
     @Test public void fishingPreviewEndpointCheckRequiresBothServicesToBeNumericLoopback() throws Exception {
         var root = temporary.getRoot().toPath();
         writeConfig(root, 12345);
@@ -83,6 +88,11 @@ public final class Dev2StartupTest {
     }
 
     private void startAndStop(boolean fishingPreview, boolean registrationUnavailable) throws Exception {
+        startAndStop(fishingPreview, registrationUnavailable, false);
+    }
+
+    private void startAndStop(boolean fishingPreview, boolean registrationUnavailable, boolean badDisplaySettings)
+            throws Exception {
         Path root = temporary.getRoot().toPath();
         Path worlds = root.resolve("worlds");
         // 本番と同じ通常移動先を含め、欠落を意図したテストと通常起動を混同しない。
@@ -108,6 +118,13 @@ public final class Dev2StartupTest {
             });
             api.start();
             writeConfig(root, api.getAddress().getPort());
+            if (badDisplaySettings) {
+                Files.writeString(root.resolve("config/server-displays.yml"), "legacyDirectory: [");
+                Path legacy = Files.createDirectories(root.resolve("plugins/AstralRecord"));
+                Files.writeString(legacy.resolve("text_displays.yml"), "textDisplays: []");
+                Path data = Files.createDirectories(root.resolve("data"));
+                Files.writeString(data.resolve("server_records.yml"), "placements: []");
+            }
 
             var java = Path.of(System.getProperty("java.home"), "bin", "java");
             var command = new java.util.ArrayList<>(List.of(java.toString(), "-Dstdout.encoding=UTF-8",
@@ -175,7 +192,14 @@ public final class Dev2StartupTest {
                 assertTrue("Dev2 が停止しませんでした。\n" + diagnostics, stopped);
                 assertEquals(diagnostics, 0, child.exitValue());
                 assertFalse(diagnostics, STARTUP_ERROR.matcher(errors).find());
-                if (!registrationUnavailable) assertEquals(diagnostics, "", errors);
+                if (!registrationUnavailable && !badDisplaySettings) assertEquals(diagnostics, "", errors);
+                if (badDisplaySettings) {
+                    assertTrue(diagnostics, errors.contains("server-displays.yml の内容を読み込めません"));
+                    assertTrue(diagnostics, output.contains("サーバーレコードの表示の配置を0件読み込みました。取込元: Dev2"));
+                    assertFalse(Files.exists(root.resolve("data/text_displays.yml")));
+                    assertEquals("placements: []", Files.readString(root.resolve("data/server_records.yml")));
+                    assertEquals("legacyDirectory: [", Files.readString(root.resolve("config/server-displays.yml")));
+                }
                 assertTrue(diagnostics, output.contains("Running in Velocity mode with modern IP forwarding."));
                 assertTrue(diagnostics, output.contains("AstralRecord Dev2 server started successfully."));
                 assertFalse(diagnostics, errors.contains("ワールド選択に arneria_island を表示できません"));

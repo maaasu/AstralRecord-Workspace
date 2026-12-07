@@ -24,7 +24,7 @@ public final class DisplayDataFile {
 
     public DisplayDataFile(Path root, Path previousDirectory, String name) {
         file = root.resolve("data").resolve(name);
-        previous = previousDirectory.resolve(name);
+        previous = previousDirectory == null ? null : previousDirectory.resolve(name);
     }
 
     public <T> T read(Function<Map<?, ?>, T> decode) throws IOException {
@@ -39,7 +39,7 @@ public final class DisplayDataFile {
     private <T> Read<T> readWithOrigin(Function<Map<?, ?>, T> decode, boolean allowReadOnlyImport)
             throws IOException {
         try {
-            boolean importPrevious = Files.notExists(file) && Files.exists(previous);
+            boolean importPrevious = previous != null && Files.notExists(file) && Files.exists(previous);
             Path source = importPrevious ? previous : file;
             if (Files.notExists(source)) return new Read<>(decode.apply(Map.of()), Origin.MISSING);
             String encoded = Files.readString(source);
