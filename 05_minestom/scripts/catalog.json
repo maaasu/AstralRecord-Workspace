@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "hunter_heal_arrow",
+      "source": "src/skills/hunter-heal-arrow.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "archer_heal_arrow_alpha",
+      "source": "src/skills/archer-heal-arrow-alpha.ts"
+    },
+    {
+      "kind": "skill",
       "id": "paladin_holy_smite",
       "source": "src/skills/paladin-holy-smite.ts"
     },
