@@ -28,7 +28,7 @@ final class ChallengeJournal {
     enum Stage { FULL, SPLIT, ITEMS }
 
     record Event(UUID operation, UUID owner, UUID account, long createdAt, String subject, String category,
-                 long experience, List<Reward> drops, long gold, Stage stage) {
+                 long experience, List<Reward> drops, long gold, boolean morgrasScripture, Stage stage) {
         Event {
             drops = List.copyOf(drops);
             if (stage == null) stage = Stage.FULL;
@@ -36,11 +36,11 @@ final class ChallengeJournal {
 
         Event(UUID operation, UUID owner, UUID account, long createdAt, String subject, String category,
               long experience, List<Reward> drops, long gold) {
-            this(operation, owner, account, createdAt, subject, category, experience, drops, gold, Stage.FULL);
+            this(operation, owner, account, createdAt, subject, category, experience, drops, gold, false, Stage.FULL);
         }
 
         Event withStage(Stage stage) {
-            return new Event(operation, owner, account, createdAt, subject, category, experience, drops, gold, stage);
+            return new Event(operation, owner, account, createdAt, subject, category, experience, drops, gold, morgrasScripture, stage);
         }
     }
 
@@ -174,6 +174,9 @@ final class ChallengeJournal {
         } catch (RuntimeException malformed) {
             throw new InvalidEntry("JSONを解析できません", malformed);
         }
+        var scripture = json.get("morgrasScripture");
+        if (scripture != null && (!scripture.isJsonPrimitive() || !scripture.getAsJsonPrimitive().isBoolean()))
+            throw new InvalidEntry("ネクサスの聖典の抽選結果が不正です");
         boolean split = isSplit(file);
         json.addProperty("stage", readStage(json, split).name());
 
@@ -209,6 +212,9 @@ final class ChallengeJournal {
         if (!file.getFileName().toString().equals(event.operation() + extension)) return "ファイル名が操作IDと一致しません";
         if (event.subject() == null || event.subject().isBlank() || event.subject().length() > 100) return "討伐または踏破の対象が不正です";
         if (event.category() != null && !"ENEMY".equals(event.category()) && !"BOSS".equals(event.category())) return "分類が不正です";
+        if (event.morgrasScripture() && (!MorgrasScriptureDrop.isEligibleDefeat(event.subject(), event.category())
+                || event.stage() != Stage.FULL || event.experience() != 0 || event.gold() != 0 || !event.drops().isEmpty()))
+            return "ネクサスの聖典の専用記録が不正です";
         if (event.experience() < 0 || event.gold() < 0) return "経験値またはゴールドが不正です";
         for (Reward drop : event.drops()) {
             if (drop.itemId() == null || drop.itemId().isBlank() || drop.amount() <= 0) return "ドロップのアイテムIDまたは数量が不正です";

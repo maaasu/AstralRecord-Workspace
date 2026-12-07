@@ -23,6 +23,7 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryItemGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryQuestRewards;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryRewardGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.dev2.feature.inventory.persistence.MorgrasScriptureGrant;
 import dev.astralrecord.dev2.feature.item.AdminItemCatalog;
 import dev.astralrecord.dev2.feature.loginbonus.LoginBonusRewards;
 import dev.astralrecord.dev2.feature.mail.MailMenus;
@@ -422,10 +423,23 @@ final class InventoryActions {
 
     void saveAdventureItems(Player player, Session session, UUID account, UUID operation, String category,
                             List<Reward> drops) throws IOException {
+        saveAdventureItems(player, session, account, operation, category, drops, false);
+    }
+
+    void saveMorgrasScripture(Player player, Session session, UUID account, UUID operation) throws IOException {
+        saveAdventureItems(player, session, account, operation, null, List.of(), true);
+    }
+
+    private void saveAdventureItems(Player player, Session session, UUID account, UUID operation, String category,
+                                    List<Reward> drops, boolean morgrasScripture) throws IOException {
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
         flush(session);
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
-        if (api.findInventorySnapshot(account, operation) != null) return;
+        var receipt = api.findInventorySnapshot(account, operation);
+        if (receipt != null) {
+            if (morgrasScripture) MorgrasScriptureGrant.confirmReceipt(receipt, account, operation);
+            return;
+        }
         synchronized (session) {
             if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
             if (session.pendingPetGrant != null || !session.inventory.reserveQuestReward())
@@ -440,10 +454,15 @@ final class InventoryActions {
                 if (placement.amount() < reward.amount()) throw new RewardUnavailable("reward_no_space");
                 working = placement.view();
             }
+            if (morgrasScripture) working = MorgrasScriptureGrant.plan(working, operation);
             if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
             session.inventory.saveChallengeLoot(store, definitions(session), working, session.leaseId, operation,
-                    confirmed -> showQuestReward(player, session, confirmed, null, () ->
-                            announceDrops(player, definitions(session), category, drops)), () -> {});
+                    confirmed -> showQuestReward(player, session, confirmed, null, () -> {
+                        if (!morgrasScripture) announceDrops(player, definitions(session), category, drops);
+                        else if (sessions.isCurrent(player, session) && session.character != null
+                                && account.equals(session.character.accountId()))
+                            message(player, session, "challenge_morgras_scripture_received");
+                    }), () -> {});
             session.uncertainInventory = false;
         } catch (IOException failure) {
             if (session.inventory.rewardPending(operation) || session.inventory.questRewardPending())

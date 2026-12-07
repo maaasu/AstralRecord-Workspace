@@ -64,14 +64,20 @@ final class ChallengeProgress {
 
     void recordDefeat(Player player, UUID spawnId, String mobId, String category, long exp,
                       List<Reward> drops, long gold, Consumer<Event> presentation) {
+        recordDefeat(player, spawnId, mobId, category, exp, drops, gold, presentation, false);
+    }
+
+    void recordDefeat(Player player, UUID spawnId, String mobId, String category, long exp,
+                      List<Reward> drops, long gold, Consumer<Event> presentation, boolean morgrasScripture) {
         if (category == null) return;
         String normalized = category.strip().toUpperCase(Locale.ROOT);
         if (!normalized.equals("ENEMY") && !normalized.equals("BOSS")) return;
-        record(player, spawnId, mobId, normalized, Math.max(0, exp), drops, Math.max(0, gold), presentation);
+        if (morgrasScripture && !MorgrasScriptureDrop.isEligibleDefeat(mobId, normalized)) return;
+        record(player, spawnId, mobId, normalized, Math.max(0, exp), drops, Math.max(0, gold), presentation, morgrasScripture);
     }
 
     void recordDungeonClear(Player player, UUID runId, String dungeonId) {
-        record(player, runId, dungeonId, null, 0, List.of(), 0, null);
+        record(player, runId, dungeonId, null, 0, List.of(), 0, null, false);
     }
 
     void resume(Player player) {
@@ -83,7 +89,7 @@ final class ChallengeProgress {
     }
 
     private void record(Player player, UUID eventId, String subject, String category, long experience,
-                        List<Reward> drops, long gold, Consumer<Event> presentation) {
+                        List<Reward> drops, long gold, Consumer<Event> presentation, boolean morgrasScripture) {
         if (eventId == null || subject == null || subject.isBlank() || subject.length() > 100) return;
         var session = sessions.get(player);
         var character = session == null ? null : session.character;
@@ -99,6 +105,7 @@ final class ChallengeProgress {
             MinecraftServer.getSchedulerManager().buildTask(() -> fieldPresentation.remove(operation, presentation))
                     .delay(TaskSchedule.seconds(8)).schedule();
         enqueue(player, event);
+        if (morgrasScripture) enqueue(player, MorgrasScriptureDrop.journal(event));
     }
 
     private void enqueue(Player player, Event event) {
@@ -164,6 +171,19 @@ final class ChallengeProgress {
             if (event == null) {
                 drain.deferred.clear();
                 retry(player, connection, drain);
+                return;
+            }
+            if (event.morgrasScripture()) {
+                try {
+                    inventory.saveMorgrasScripture(player, connection.session(), event.account(), event.operation());
+                    journal.acknowledge(event);
+                } catch (IOException | RuntimeException unavailable) {
+                    // Keep the fixed roll, but do not let a missing master or delayed receipt block other rewards.
+                    drain.deferred.add(event.operation());
+                }
+                if (events.size() > 1 || !drain.deferred.isEmpty()) submit(player, connection, drain);
+                else if (pending.retryRead()) retry(player, connection, drain);
+                else finish(player, connection, drain, false);
                 return;
             }
             var outcome = ChallengeSettlement.settle(journal, event, new ChallengeSettlement.Rewards() {

@@ -367,7 +367,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         events.addListener(EntityDeathEvent.class, event -> {
             if (!(event.getEntity() instanceof CombatMob mob) || !mob.inChallenge() || mob.isFishingMob()) return;
             var damage = mob.getLastDamageSource();
-            Player killer = damage != null && damage.getAttacker() instanceof Player player ? player : null;
+            Player killer = damage == null ? null : challengeKiller(damage.getAttacker());
             Instance instance = mob.getInstance();
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                 Run run = runs.active().stream().filter(candidate -> candidate.instance() == instance)
@@ -379,7 +379,13 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 if (runs.defeated(instance, mob, killer)) {
                     for (Player recipient : recipients) {
                         try {
-                            settleDefeat(run, snapshot, mob, recipient);
+                            boolean morgrasScripture = MorgrasScriptureDrop.roll(run.definition().type(),
+                                    run.definition().id(), mob.mobId(), mob.mobCategory(),
+                                    run.finalRewardCandidate(mob.getUuid()) && mob.getUuid().equals(run.victoryDefeatedMobId()),
+                                    recipient == killer && recipient.isOnline() && run.containsMember(recipient)
+                                            && isCurrent(recipient) && recipient.getInstance() == instance,
+                                    ThreadLocalRandom.current()::nextDouble);
+                            settleDefeat(run, snapshot, mob, recipient, morgrasScripture);
                         } catch (RuntimeException invalid) {
                             LOG.log(System.Logger.Level.WARNING, "討伐報酬を処理できません　" + mob.mobId(), invalid);
                         }
@@ -445,7 +451,14 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 position.x(), position.y(), position.z(), player.isOnline(), player.isDead(), account(player) != null);
     }
 
-    private void settleDefeat(Run run, ChallengeCatalog snapshot, CombatMob mob, Player recipient) {
+    private static Player challengeKiller(Entity attacker) {
+        if (attacker instanceof Player player) return player;
+        var pet = attacker == null ? null : attacker.getTag(CombatMob.PREVIEW_PET_TARGET);
+        return pet == null ? null : pet.owner();
+    }
+
+    private void settleDefeat(Run run, ChallengeCatalog snapshot, CombatMob mob, Player recipient,
+                              boolean morgrasScripture) {
         quests.recordKill(recipient, mob.getUuid(), mob.mobId(), mob.mobLevel());
         guide.defeated(recipient, mob.mobId(), mob.mobLevel());
         var type = run.definition().type();
@@ -467,7 +480,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         var defeated = mob.getUuid();
         // 離席中でも討伐記録は渡す。クリア報酬の判定はこの経路とは別。
         progress.recordDefeat(recipient, defeated, mob.mobId(), mob.mobCategory(), loot.experience(), loot.items(), loot.gold(),
-                run.finalRewardCandidate(defeated) ? event -> settledChallengeDefeat(run, defeated, recipient, event) : null);
+                run.finalRewardCandidate(defeated) ? event -> settledChallengeDefeat(run, defeated, recipient, event) : null,
+                morgrasScripture);
     }
 
     record ChallengeKillLoot(long experience, List<ChallengeLoot.Reward> items, long gold) {}
