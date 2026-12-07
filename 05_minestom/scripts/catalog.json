@@ -7,6 +7,11 @@
     },
     {
       "kind": "skill",
+      "id": "hunter_crash_arrow",
+      "source": "src/skills/hunter-crash-arrow.ts"
+    },
+    {
+      "kind": "skill",
       "id": "hunter_spell_step",
       "source": "src/skills/hunter-spell-step.ts"
     },
