@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.scripting;
 
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.shared.scripts.GraalScriptRuntime;
 import dev.astralrecord.dev2.shared.scripts.ScriptRegistry;
 import java.io.IOException;
@@ -119,7 +120,12 @@ public final class DefensePilotDeployment implements AutoCloseable {
     }
 
     private static ScriptRegistry.Master<MasterData.Snapshot> identity(MasterData.Snapshot master) throws IOException {
-        if (master.skill(KEY.id()) == null) throw new IOException("Required defense skill is absent from the REST master");
+        var row = master.skill(KEY.id());
+        if (row == null) throw new IOException("Required defense skill is absent from the REST master");
+        var def = new SkillDefinition(row);
+        if (!def.passive() || !KEY.id().equals(def.id()) || !KEY.id().equals(def.implementationId())) {
+            throw new IOException("Required defense rule does not match the REST master");
+        }
         return new ScriptRegistry.Master<>(master.revision() + ":" + master.generation(), master, Set.of(KEY));
     }
 
