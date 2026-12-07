@@ -49,7 +49,7 @@ public class CompiledShieldRechargePolicyTest {
         assertThrows(IOException.class, () -> ShieldRechargeProgram.parse(JSON.replace("rechargeDelaySeconds", "maxShield")));
     }
 
-    @Test(timeout = 30_000) public void liveSkillCastingMatchesCurrentMinestomForPartialAndBrokenShield() throws Exception {
+    @Test(timeout = 30_000) public void compiledAndReferencePolicyUsePaperShieldRechargeTransitions() throws Exception {
         var compiled = loadProgram();
         var parameters = row(30, 8, 2);
         var previous = old(parameters);
@@ -57,8 +57,66 @@ public class CompiledShieldRechargePolicyTest {
         assertEquals(previous, next);
         var actual = capture(next);
         assertEquals(capture(previous), actual);
-        assertEquals(List.of(100d, 80d, 80d, 82d, 82d, 84d, 74d, 76d, 0d, 0d, 2d, 2d, 4d), actual);
-        // 完全破壊でも既存Minestomは段階再充填。旧Paperの30秒後一括は別の共通エンジン修正。
+        assertEquals(List.of(100d, 80d, 80d, 82d, 82d, 84d, 74d, 74d, 76d, 0d, 0d, 0d, 100d), actual);
+    }
+
+    @Test public void retainedHitRestartsTheSingleCountdownThenRecoversOncePerSecond() {
+        var player = player();
+        var caster = new SkillCasting();
+        var stats = Map.of("MAX_SHIELD", 100d);
+        caster.shieldPolicy(160, 2d);
+        caster.tick(player, stats, null);
+        assertTrue(caster.refillFromNpc());
+        assertEquals(0, caster.shieldDamage(20), 0d);
+        ticks(caster, player, stats, 75);
+        assertEquals(0, caster.shieldDamage(10), 0d);
+        ticks(caster, player, stats, 159);
+        assertEquals(70, caster.currentShield(), 0d);
+        ticks(caster, player, stats, 1);
+        assertEquals(72, caster.currentShield(), 0d);
+        ticks(caster, player, stats, 19);
+        assertEquals(72, caster.currentShield(), 0d);
+        ticks(caster, player, stats, 1);
+        assertEquals(74, caster.currentShield(), 0d);
+    }
+
+    @Test public void temporaryOnlyLossAndExpiryDoNotRestartAStandingRetainedTimer() {
+        var player = player();
+        var caster = new SkillCasting();
+        var stats = Map.of("MAX_SHIELD", 100d);
+        caster.shieldPolicy(160, 2d);
+        caster.tick(player, stats, null);
+        assertTrue(caster.refillFromNpc());
+        assertEquals(0, caster.shieldDamage(20), 0d);
+        ticks(caster, player, stats, 40);
+        caster.grantTemporaryShield(12, 60);
+        assertEquals(0, caster.shieldDamage(4), 0d);
+        assertTrue(caster.consumeShield(3));
+        assertEquals(85, caster.currentShield(), 0d);
+        ticks(caster, player, stats, 119);
+        assertEquals(80, caster.currentShield(), 0d);
+        ticks(caster, player, stats, 1);
+        assertEquals(82, caster.currentShield(), 0d);
+    }
+
+    @Test public void directZeroConsumptionIsNotBreakAndUnbindingDoesNotEraseABreak() {
+        var player = player();
+        var caster = new SkillCasting();
+        var stats = Map.of("MAX_SHIELD", 100d, "SHIELD_RECHARGE_REDUCTION", 50d);
+        caster.shieldPolicy(160, 2d);
+        caster.tick(player, stats, null);
+        assertTrue(caster.refillFromNpc());
+        assertTrue(caster.consumeShield(100));
+        assertEquals(6, caster.shieldDamage(6), 0d);
+        ticks(caster, player, stats, 601);
+        assertEquals(0, caster.currentShield(), 0d);
+        assertTrue(caster.refillFromNpc());
+        assertEquals(1, caster.shieldDamage(101), 0d);
+        caster.shieldPolicy(600, 0);
+        ticks(caster, player, stats, 299);
+        assertEquals(0, caster.currentShield(), 0d);
+        ticks(caster, player, stats, 1);
+        assertEquals(100, caster.currentShield(), 0d);
     }
 
     private static List<Double> capture(ShieldRechargeProgram.Plan plan) {
@@ -81,18 +139,21 @@ public class CompiledShieldRechargePolicyTest {
         observed.add(caster.currentShield());
         ticks(caster, player, stats, 1);
         observed.add(caster.currentShield());
-        assertTrue(caster.consumeShield(10)); // 現行は直接消費で待機を再設定しない。
-        observed.add(caster.currentShield());
-        ticks(caster, player, stats, 20);
-        observed.add(caster.currentShield());
-        assertEquals(24, caster.shieldDamage(100), 0d);
+        // パラディンシールドの直接消費も残存時には待機を再開する。
+        assertTrue(caster.consumeShield(10));
         observed.add(caster.currentShield());
         ticks(caster, player, stats, 159);
         observed.add(caster.currentShield());
         ticks(caster, player, stats, 1);
         observed.add(caster.currentShield());
+        assertEquals(24, caster.shieldDamage(100), 0d);
+        observed.add(caster.currentShield());
+        ticks(caster, player, stats, 159);
+        observed.add(caster.currentShield());
+        assertEquals(10, caster.shieldDamage(10), 0d); // 追撃は破壊時の時計を延ばさない。
+        ticks(caster, player, stats, 440);
         player.setTag(SkillEffects.HEALING_BLOCKED, true);
-        ticks(caster, player, stats, 20);
+        ticks(caster, player, stats, 1);
         observed.add(caster.currentShield());
         player.removeTag(SkillEffects.HEALING_BLOCKED);
         ticks(caster, player, stats, 1);
