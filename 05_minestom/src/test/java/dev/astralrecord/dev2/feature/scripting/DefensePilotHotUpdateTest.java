@@ -369,10 +369,10 @@ public final class DefensePilotHotUpdateTest {
                 skills.addProperty("total", 23);
                 for (String row : List.of(
                         """
-                        {"master":{"schemaVersion":1,"id":"adventurer_lightning_bolt","implementationId":"adventurer_lightning_bolt"}},
+                        {"master":{"schemaVersion":1,"id":"adventurer_lightning_bolt","implementationId":"adventurer_lightning_bolt"}}
                         """,
                         """
-                        {"master":{"schemaVersion":1,"id":"hunter_fade_shot","implementationId":"hunter_fade_shot"}},
+                        {"master":{"schemaVersion":1,"id":"hunter_fade_shot","implementationId":"hunter_fade_shot"}}
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"wizard_rime_nova","implementationId":"wizard_rime_nova"}}
