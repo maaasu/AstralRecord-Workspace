@@ -10,6 +10,8 @@ namespace AstralRecordApi.Repositories;
 internal static class ChannelBoostState
 {
     private const int DurationSeconds = 3600;
+    // ServerBoostScope allows 64 legacy sources plus the canonical source.
+    private const int MaxWindowSources = 65;
 
     internal sealed record Terms(string Kind, double Multiplier, int DurationSeconds)
     {
@@ -41,8 +43,8 @@ internal static class ChannelBoostState
     internal static async Task<ChannelBoostResponse> EffectiveAsync(AstralRecordDbContext db, ServerBoostScope scope,
         ChannelBoostEntity target, DateTime now)
     {
-        if (scope.CanonicalId != target.ChannelId || scope.LegacyIds.Length == 0)
-            return Describe(target, now, validateMultiplier: scope.CanonicalId == target.ChannelId);
+        if (scope.CanonicalId != target.ChannelId) return Describe(target, now);
+        if (scope.LegacyIds.Length == 0) return Effective(target.ChannelId, [target], now);
         var ids = scope.LegacyIds;
         var legacy = await db.ChannelBoosts.AsNoTracking().Where(x => ids.Contains(x.ChannelId)).ToArrayAsync();
         return Effective(target.ChannelId, [target, .. legacy], now);
@@ -50,16 +52,37 @@ internal static class ChannelBoostState
 
     internal static ChannelBoostResponse Effective(string canonicalId, IEnumerable<ChannelBoostEntity> rows, DateTime now)
     {
-        ChannelBoostEffectResponse? exp = null, drop = null;
-        // A shorter strong boost must not inherit the weaker boost's longer expiry.
-        // The former lease expires unchanged; the latter then supplies its own multiplier.
+        var exp = new List<ChannelBoostEffectResponse>();
+        var drop = new List<ChannelBoostEffectResponse>();
+        int count = 0;
         foreach (var row in rows)
         {
+            if (++count > MaxWindowSources) throw new ArgumentException("Too many canonical boost sources.", nameof(rows));
             var current = Describe(row, now, validateMultiplier: true);
-            exp = Max(exp, current.Exp);
-            drop = Max(drop, current.Drop);
+            if (current.Exp is not null) exp.Add(current.Exp);
+            if (current.Drop is not null) drop.Add(current.Drop);
         }
-        return new(canonicalId, exp, drop);
+        var expWindows = Windows(exp);
+        var dropWindows = Windows(drop);
+        return new(canonicalId, expWindows.FirstOrDefault(), dropWindows.FirstOrDefault(),
+            ExpWindows: expWindows, DropWindows: dropWindows);
+    }
+
+    // Stronger entries are selected first; only retain weaker entries that outlast all stronger ones.
+    // Duration, multiplier, and original operation IDs remain unchanged; effects are never added together.
+    private static ChannelBoostEffectResponse[] Windows(List<ChannelBoostEffectResponse> candidates)
+    {
+        var operations = new HashSet<Guid>();
+        var windows = new List<ChannelBoostEffectResponse>();
+        var previousExpiry = DateTime.MinValue;
+        foreach (var effect in candidates.OrderByDescending(x => x.Multiplier).ThenByDescending(x => x.ExpiresAt)
+                     .ThenBy(x => x.OperationId).ThenBy(x => x.ActivatorAccountName, StringComparer.Ordinal))
+        {
+            if (!operations.Add(effect.OperationId) || effect.ExpiresAt <= previousExpiry) continue;
+            windows.Add(effect);
+            previousExpiry = effect.ExpiresAt;
+        }
+        return windows.ToArray();
     }
 
     internal static bool Occupied(ServerBoostScope scope, ChannelBoostEntity row,
@@ -78,9 +101,4 @@ internal static class ChannelBoostState
         && (!validateMultiplier || double.IsFinite(value) && value >= 1.1 && value <= 2.0 && id != Guid.Empty)
             ? new(value, DateTime.SpecifyKind(expires.Value, DateTimeKind.Utc), name ?? "", id) : null;
 
-    private static ChannelBoostEffectResponse? Max(ChannelBoostEffectResponse? first, ChannelBoostEffectResponse? second) =>
-        first is null ? second : second is null ? first
-        : second.Multiplier > first.Multiplier || second.Multiplier == first.Multiplier
-            && (second.ExpiresAt > first.ExpiresAt || second.ExpiresAt == first.ExpiresAt
-                && second.OperationId.CompareTo(first.OperationId) < 0) ? second : first;
 }
