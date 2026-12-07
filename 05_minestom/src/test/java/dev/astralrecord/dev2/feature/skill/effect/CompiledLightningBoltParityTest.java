@@ -138,7 +138,7 @@ public class CompiledLightningBoltParityTest {
         }
     }
 
-    private static void lightningBolt(Cast cast) {
+    private static void lightningBolt(SkillEffects.Cast cast) {
         double range = cast.positive("range", 14);
         double ratio = cast.positive("damageRatio", 1.74);
         double radius = cast.positive("chainRadius", 5);
