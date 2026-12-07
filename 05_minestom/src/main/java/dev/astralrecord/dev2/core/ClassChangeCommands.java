@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.core;
 
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
+import dev.astralrecord.dev2.feature.playerclass.AdministrativeProgress;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.util.ArrayList;
 import java.util.Objects;
@@ -18,7 +19,7 @@ import net.minestom.server.entity.Player;
 final class ClassChangeCommands {
     private static final String DENIED = "P_5061";
     private static final String UNAVAILABLE = "P_5062";
-    private static final String USAGE = "/class [change <classId> [player]]";
+    private static final String USAGE = "/class [change <classId> [player]|level <classId> <level|+delta|-delta> [player]]";
 
     private final PlayerSessions sessions;
     private final MessageCatalog messages;
@@ -49,12 +50,18 @@ final class ClassChangeCommands {
         var target = Word("player");
         command.addSyntax(this::execute, change, classId);
         command.addSyntax(this::execute, change, classId, target);
+        var level = Word("operation").from("level");
+        var value = Word("value");
+        command.addSyntax(this::execute, level, classId, value);
+        command.addSyntax(this::execute, level, classId, value, target);
         return command;
     }
 
     private void execute(CommandSender sender, CommandContext context) {
         String[] input = context.getInput().strip().split("\\s+");
-        String named = input.length == 4 ? input[3] : null;
+        boolean level = input.length > 1 && "level".equalsIgnoreCase(input[1]);
+        int targetIndex = level ? 4 : 3;
+        String named = input.length == targetIndex + 1 ? input[targetIndex] : null;
         // 権限照会を待つ前に固定し、同名ログインやキャラクター切替に操作先をすり替えない。
         var target = named != null ? exactTarget(named)
                 : sender instanceof Player player ? selection.owner(player) : null;
@@ -83,7 +90,9 @@ final class ClassChangeCommands {
             else selection.open(actor.player(), () -> current(actor) && admins.maySuggest(actor.player()));
             return;
         }
-        if ((input.length != 3 && input.length != 4) || !"change".equalsIgnoreCase(input[1])) {
+        boolean level = "level".equalsIgnoreCase(input[1]);
+        if (level ? input.length != 4 && input.length != 5
+                : (input.length != 3 && input.length != 4) || !"change".equalsIgnoreCase(input[1])) {
             sender.sendMessage(Component.text(USAGE));
             return;
         }
@@ -92,10 +101,19 @@ final class ClassChangeCommands {
             else send(sender, "P_5814", Component.text(named == null ? actor.player().getUsername() : named));
             return;
         }
-        selection.changeAsAdmin(target, input[2], () -> permissionError(actor), (key, values) -> {
+        AdministrativeProgress.LevelArgument requested = null;
+        if (level) {
+            try {
+                requested = AdministrativeProgress.parseLevel(input[3]);
+            } catch (NumberFormatException invalid) {
+                send(sender, "class_command_usage", Component.text(USAGE));
+                return;
+            }
+        }
+        selection.changeAsAdmin(target, input[2], requested, messages, () -> current(actor), () -> permissionError(actor), (key, values) -> {
             if (!current(actor)) return;
             // 保存成功時は対象者へ既に通知済み（自己変更では二重送信しない）。
-            if (target.player() == sender && "P_5812".equals(key)) return;
+            if (target.player() == sender && ("P_5812".equals(key) || "P_5850".equals(key))) return;
             send(sender, key, values);
         });
     }

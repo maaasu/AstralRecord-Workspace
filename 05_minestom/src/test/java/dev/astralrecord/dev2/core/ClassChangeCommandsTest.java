@@ -28,18 +28,25 @@ public final class ClassChangeCommandsTest {
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
     @Test public void commandRequiresLiveAdminAndAnExactCurrentTargetBeforeSaving() throws Exception {
-        check(false);
+        check(false, false);
     }
 
     @Test public void lostAcknowledgementReloadsAfterExactlyOneCommittedWrite() throws Exception {
-        check(true);
+        check(true, false);
     }
 
-    private void check(boolean lost) throws Exception {
+    @Test public void classLevelSavesOnlyRequestedProgressAndNeverSwitchesSelection() throws Exception {
+        check(false, true);
+    }
+
+    private void check(boolean lost, boolean classLevel) throws Exception {
         MinecraftServer.init();
         var fixture = new StorageTransportFixture();
         var root = temporary.getRoot().toPath();
-        var api = fixture.connect(root);
+        // 配布先の外部辞書が旧版でも、パック同梱辞書へのフォールバックで保存後の通知を出す。
+        var dictionary = JsonParser.parseString(Files.readString(Path.of("config/lang/ja.json"))).getAsJsonObject();
+        dictionary.remove("P_5850");
+        var api = fixture.connect(root, dictionary.toString());
         Files.copy(Path.of("config/lang/inventory-ja.json"), root.resolve("config/lang/inventory-ja.json"));
         Files.copy(Path.of("config/lang/user-management-ja.json"), root.resolve("config/lang/user-management-ja.json"));
         var masters = StorageTransportFixture.masterDataWithItemsAndClasses(List.of(), List.of(JsonParser.parseString("""
@@ -105,6 +112,37 @@ public final class ClassChangeCommandsTest {
             drain(sessions, session);
             assertEquals(0, fixture.commitCount());
             session.leaseId = lease;
+
+            if (classLevel) {
+                commands.execute(player, "class level ハンター +3 ClassTester");
+                drain(sessions, session);
+                assertEquals(1, fixture.commitCount());
+                var updated = api.inventoryAccount(player.getUuid(), fixture.accountId());
+                assertEquals("test", updated.get("classId").getAsString());
+                assertEquals(3, updated.get("classLevel").getAsInt());
+                assertEquals(250, updated.get("classExperience").getAsLong());
+                assertEquals(603, updated.get("totalExperience").getAsLong());
+                var plan = fixture.lastPostedSnapshot().getAsJsonObject("accountProgress");
+                var rows = plan.getAsJsonArray("classProgresses");
+                assertEquals(1, rows.size());
+                assertEquals("hunter", rows.get(0).getAsJsonObject().get("classId").getAsString());
+                assertEquals(10, rows.get(0).getAsJsonObject().get("level").getAsInt());
+                assertEquals(2685, rows.get(0).getAsJsonObject().get("experience").getAsLong());
+
+                fixture.loseNextAcknowledgementAndLookup();
+                commands.execute(player, "class level test +1");
+                drain(sessions, session);
+                assertEquals(2, fixture.postCount());
+                assertEquals(2, fixture.commitCount());
+                updated = api.inventoryAccount(player.getUuid(), fixture.accountId());
+                assertEquals("test", updated.get("classId").getAsString());
+                assertEquals(4, updated.get("classLevel").getAsInt());
+                assertEquals(247, updated.get("classExperience").getAsLong());
+                assertEquals(603, updated.get("totalExperience").getAsLong());
+                assertEquals(2, reloads.get());
+                assertFalse(session.economyBusy);
+                return;
+            }
 
             if (lost) fixture.loseNextAcknowledgementAndLookup();
             commands.execute(player, "class change ハンター classtester");
