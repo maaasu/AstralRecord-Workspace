@@ -4,6 +4,7 @@ import dev.astralrecord.dev2.feature.world.SpawnWorldNavigation;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Map;
@@ -24,11 +25,13 @@ import net.minestom.server.item.Material;
 final class SpawnWorldMenus {
     private final Worlds worlds;
     private final PlayerSessions sessions;
+    private final MessageCatalog messages;
     private final Map<Player, Object> pending = new ConcurrentHashMap<>();
 
-    SpawnWorldMenus(Worlds worlds, PlayerSessions sessions) {
+    SpawnWorldMenus(Worlds worlds, PlayerSessions sessions, MessageCatalog messages) {
         this.worlds = worlds;
         this.sessions = sessions;
+        this.messages = messages;
     }
 
     void register() {
@@ -74,9 +77,14 @@ final class SpawnWorldMenus {
     }
 
     private void open(Player player, String origin) {
+        var destinations = worlds.overworldDestinations();
+        if (destinations.isEmpty()) {
+            messages.sendSystem(player, sessions.language(player), "P_5769");
+            return;
+        }
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
                 Component.text("オーバーワールド転送", NamedTextColor.AQUA, TextDecoration.BOLD));
-        for (var destination : worlds.overworldDestinations()) {
+        for (var destination : destinations) {
             String icon = destination.icon().strip().toLowerCase(Locale.ROOT);
             Material material = icon.isBlank() ? null : Material.fromKey(icon.contains(":") ? icon : "minecraft:" + icon);
             var lore = new ArrayList<Component>();

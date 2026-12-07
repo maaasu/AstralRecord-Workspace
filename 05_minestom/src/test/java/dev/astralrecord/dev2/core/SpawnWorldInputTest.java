@@ -37,6 +37,14 @@ public final class SpawnWorldInputTest {
     @Rule public final TemporaryFolder directory = new TemporaryFolder();
 
     @Test public void spawnPressOpensTheSelectionOnlyForTheReadyPlayerInsideTheBaseRadius() throws Exception {
+        verifySpawnMenu(true);
+    }
+
+    @Test public void noDestinationsExplainsWhyInsteadOfOpeningAnEmptyMenu() throws Exception {
+        verifySpawnMenu(false);
+    }
+
+    private void verifySpawnMenu(boolean includeDestination) throws Exception {
         MinecraftServer.init();
         var root = directory.getRoot().toPath();
         var fixture = new StorageTransportFixture();
@@ -45,7 +53,9 @@ public final class SpawnWorldInputTest {
         var spawns = new JsonArray();
         var definitions = new JsonArray();
         var manager = MinecraftServer.getInstanceManager();
-        for (String id : Worlds.availableWorlds(worldRoot)) {
+        var ids = new java.util.ArrayList<>(Worlds.availableWorlds(worldRoot));
+        if (includeDestination) ids.add("arneria_island");
+        for (String id : ids) {
             var folder = Files.createDirectories(worldRoot.resolve(id));
             var original = manager.createInstanceContainer(new AnvilLoader(folder, DimensionType.OVERWORLD.key()));
             try {
@@ -68,8 +78,14 @@ public final class SpawnWorldInputTest {
             var definition = new JsonObject();
             definition.addProperty("id", id);
             definition.addProperty("baseWorldPath", id);
-            definition.addProperty("worldType", id.equals(Worlds.FIRST_WORLD) ? "BASE" : "HUB");
-            definition.addProperty("displayName", id);
+            boolean field = id.equals("arneria_island");
+            definition.addProperty("worldType", id.equals(Worlds.FIRST_WORLD) ? "BASE" : field ? "OVERWORLD" : "HUB");
+            definition.addProperty("displayName", field ? "アルネリア" : id);
+            if (field) {
+                var icon = new JsonObject();
+                icon.addProperty("slot", 0);
+                definition.add("overworldTeleportGui", icon);
+            }
             definitions.add(definition);
         }
         var bootstrap = new JsonObject();
@@ -77,7 +93,8 @@ public final class SpawnWorldInputTest {
         bootstrap.add("npcs", new JsonArray());
         var worlds = new Worlds(worldRoot, bootstrap, definitions);
         var sessions = new PlayerSessions();
-        var player = player("SpawnRoute", fixture.playerId());
+        var notices = new java.util.ArrayList<net.kyori.adventure.text.Component>();
+        var player = player("SpawnRoute", fixture.playerId(), notices);
         try {
             api.startCharacterRuntime();
             var home = worlds.instance(Worlds.FIRST_WORLD);
@@ -85,7 +102,7 @@ public final class SpawnWorldInputTest {
             var session = sessions.begin(player);
             session.character = api.loadCharacter(player.getUuid(), StorageTransportFixture.masterData().refresh()).state();
             player.setInstance(home, spawn.add(3, 0, 0)).join();
-            new SpawnWorldMenus(worlds, sessions).register();
+            new SpawnWorldMenus(worlds, sessions, api.messages()).register();
 
             key(player, false, false, false, true);
             assertNull(player.getOpenInventory());
@@ -94,8 +111,15 @@ public final class SpawnWorldInputTest {
             session.joining = false;
             key(player, false, false, false, true);
             var menu = BedrockInventoryBridge.page(player.getOpenInventory());
+            if (!includeDestination) {
+                assertNull(menu);
+                assertTrue(notices.stream().map(PlainTextComponentSerializer.plainText()::serialize)
+                        .anyMatch(line -> line.equals("[AstralRecord] 移動先リストに置くオーバーワールドが見つかりませんでした。")));
+                return;
+            }
             assertTrue(menu instanceof dev.astralrecord.dev2.shared.gui.ActionMenu);
             assertEquals("オーバーワールド転送", PlainTextComponentSerializer.plainText().serialize(((dev.astralrecord.dev2.shared.gui.ActionMenu) menu).getTitle()));
+            assertFalse(menu.getItemStack(0).isAir());
 
             player.closeInventory();
             key(player, false, true, true, true);
@@ -142,14 +166,16 @@ public final class SpawnWorldInputTest {
         return new PlayerInputEvent(player, previousForward, false, false, false, false, previousShift, false);
     }
 
-    private static Player player(String name) { return player(name, UUID.randomUUID()); }
+    private static Player player(String name) { return player(name, UUID.randomUUID(), new java.util.ArrayList<>()); }
 
-    private static Player player(String name, UUID id) {
+    private static Player player(String name, UUID id, java.util.List<net.kyori.adventure.text.Component> notices) {
         var connection = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {}
             @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
         };
-        var player = new Player(connection, new GameProfile(id, name));
+        var player = new Player(connection, new GameProfile(id, name)) {
+            @Override public void sendMessage(net.kyori.adventure.text.Component message) { notices.add(message); }
+        };
         connection.setPlayer(player);
         connection.setClientState(ConnectionState.PLAY);
         connection.setServerState(ConnectionState.PLAY);
