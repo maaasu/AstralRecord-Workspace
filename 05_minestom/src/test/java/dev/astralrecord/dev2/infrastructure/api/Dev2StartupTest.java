@@ -521,8 +521,9 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":6,"items":[
+                        {"generation":"fixture","total":7,"items":[
                          {"master":{"schemaVersion":1,"id":"wizard_prismatic_dart","implementationId":"wizard_prismatic_dart","requiredLevel":1}},
+                         {"master":{"schemaVersion":1,"id":"paladin_guard_convert","implementationId":"paladin_guard_convert","passive":{"bindRequired":true}}},
                          {"master":{"schemaVersion":1,"id":"mage_heal_aura","implementationId":"mage_heal_aura","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"mage_arcane_flow","implementationId":"mage_arcane_flow","passive":{"bindRequired":true}}},
                          {"master":{"schemaVersion":1,"id":"paladin_defense_conversion","implementationId":"paladin_defense_conversion",

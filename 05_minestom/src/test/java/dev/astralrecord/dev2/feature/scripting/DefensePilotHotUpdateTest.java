@@ -119,6 +119,11 @@ public final class DefensePilotHotUpdateTest {
             assertEquals("89d335b53e96e0af77a1091e1ce707b953819d966f596c3e840867985aef68bb", dart.sourceDigest());
             assertSame(first, active.resolveCaptured(original, id, firstCapture.active()).requireProgram());
             assertSame(original, firstCapture.arcaneFlow().master());
+            assertTrue(firstCapture.guardConvert().matches(original, first.generation()));
+            assertEquals(50, firstCapture.guardConvert().program().maximum(5, 0).maximum(), 0);
+            assertThrows(IllegalArgumentException.class, () -> new DefensePilotDeployment.CastRules(
+                    firstCapture.active(), firstCapture.arcaneFlow(),
+                    new GuardConvertProgram.Published(original, "unrelated", firstCapture.guardConvert().program())));
             assertEquals(first.generation(), firstCapture.arcaneFlow().generation());
             assertEquals("8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc", first.sourceDigest());
             assertNotEquals(first.generation(), first.sourceDigest());
@@ -134,13 +139,16 @@ public final class DefensePilotHotUpdateTest {
             var refreshedCapture = deployment.castRules(refreshed);
             assertSame(second, active.resolveCaptured(refreshed, id, refreshedCapture.active()).requireProgram());
             assertSame(refreshed, refreshedCapture.arcaneFlow().master());
+            assertTrue(refreshedCapture.guardConvert().matches(refreshed, second.generation()));
+            assertFalse(refreshedCapture.guardConvert().matches(original, first.generation()));
+            assertNotSame(firstCapture.guardConvert().program(), refreshedCapture.guardConvert().program());
             assertSame(firstCapture, deployment.castRules(original));
             assertEquals(first.sourceDigest(), second.sourceDigest());
             assertSame(first, active.resolve(original, id).requireProgram());
         }
     }
 
-    @Test(timeout = 35_000) public void legacyFiveEntryExternalCurrentAndLastGoodAreNotAcceptedForGameplay()
+    @Test(timeout = 35_000) public void legacySixEntryExternalCurrentAndLastGoodAreNotAcceptedForGameplay()
             throws Exception {
         Path trusted = temporary.newFolder().toPath();
         String seed = "/dev/astralrecord/dev2/feature/scripting/seed/";
@@ -151,11 +159,11 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!WizardPrismaticDartPilot.KEY.id().equals(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
+            if (!PaladinGuardConvertPilot.KEY.id().equals(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
         var oldDigest = ScriptBundle.sha256(oldManifest.getBytes(StandardCharsets.UTF_8));
-        assertEquals("7b8ca0dca24895a040ae172eadba61e280ab618b6215cc5c2802825b193c99c7", oldDigest);
+        assertEquals("823d17e4032dc99b9945ad692a162595199b0334246deeeccdc6b782f073e8e9", oldDigest);
         var newDigest = ScriptBundle.sha256(newManifest.getBytes(StandardCharsets.UTF_8));
         var current = Files.createDirectory(trusted.resolve("current"));
         var lastGood = Files.createDirectory(trusted.resolve("last-known-good"));
@@ -201,7 +209,7 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 6);
+                skills.addProperty("total", 7);
                 for (String row : List.of(
                         """
                         {"master":{"schemaVersion":1,"id":"mage_heal_aura","implementationId":"mage_heal_aura"}}
@@ -213,6 +221,8 @@ public final class DefensePilotHotUpdateTest {
                         {"master":{"schemaVersion":1,"id":"swordsman_shield_activate","implementationId":"swordsman_shield_activate","passive":{"bindRequired":false}}}
                         """, """
                         {"master":{"schemaVersion":1,"id":"mage_arcane_flow","implementationId":"mage_arcane_flow","passive":{"bindRequired":true}}}
+                        """, """
+                        {"master":{"schemaVersion":1,"id":"paladin_guard_convert","implementationId":"paladin_guard_convert","passive":{"bindRequired":true}}}
                         """)) skills.getAsJsonArray("items").add(JsonParser.parseString(row));
                 return skills;
             }
