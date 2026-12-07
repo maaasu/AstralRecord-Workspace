@@ -65,9 +65,13 @@ class ChallengeLoad {
       skill.addProperty("schemaVersion",1);skill.addProperty("id",id);skill.addProperty("implementationId",id);
       if(Set.of("paladin_defense_conversion","swordsman_shield_activate","mage_arcane_flow","paladin_guard_convert","hunter_spell_step",
           "adventurer_meditation","paladin_divine_chaser","phantom_archer_spectral_attunement",
-          "wizard_prism_condition","wizard_burn_meteor_strike","wizard_lightning_strike","archer_air_shift","swordsman_bastion_strike","phantom_archer_wraith_step").contains(id)){
+          "wizard_prism_condition","wizard_burn_meteor_strike","wizard_lightning_strike","archer_air_shift","swordsman_bastion_strike","phantom_archer_wraith_step","wizard_spectral_orrery").contains(id)){
         var passive=new JsonObject();
         passive.addProperty("bindRequired",!id.equals("swordsman_shield_activate")&&!id.equals("archer_air_shift"));skill.add("passive",passive);
+      }
+      if(id.equals("wizard_spectral_orrery")){
+        skill.addProperty("resourceType","MANA");skill.addProperty("resourceCost",12);
+        skill.addProperty("cooldownTicks",160);skill.addProperty("maxLevel",5);
       }
       if(id.equals("phantom_archer_wraith_step")){
         var params=new JsonObject();params.addProperty("readyDurationTicks",120);

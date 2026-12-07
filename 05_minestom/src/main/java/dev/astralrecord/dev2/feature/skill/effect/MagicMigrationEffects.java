@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.skill.effect;
 
 import dev.astralrecord.dev2.feature.scripting.AllyRecoveryCircleProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -74,7 +75,7 @@ final class MagicMigrationEffects {
         passives.conditionApplied(cast, target, condition, consume);
     }
 
-    void onMagicHit(SkillEffects.Cast cast, LivingEntity target, Set<SkillDamage.Element> elements,
+    void onMagicHit(SkillEffects.Cast cast, LivingEntity target, Map<SkillDamage.Element, Double> elements,
                     Predicate<SkillDefinition.Resolved> consume) {
         passives.onMagicHit(cast, target, elements, consume);
     }

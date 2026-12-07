@@ -242,6 +242,11 @@
     },
     {
       "kind": "skill",
+      "id": "wizard_spectral_orrery",
+      "source": "src/skills/wizard-spectral-orrery.ts"
+    },
+    {
+      "kind": "skill",
       "id": "wizard_storm_chain",
       "source": "src/skills/wizard-storm-chain.ts"
     },

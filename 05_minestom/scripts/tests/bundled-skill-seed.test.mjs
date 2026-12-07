@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "0a16a8e28e4799377de3c62e7b35b2015e25ac59d95b9386679cde88ef343179";
+const approvedManifest = "5e191076d5be97f1f1eabf5a79d9cc3bd51a0a22b876c34b9d8aab3ac3c56bb1";
 const palette = [
     ["adventurer_astral_edge", "src/skills/adventurer-astral-edge.ts",
         "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11"],
@@ -135,12 +135,14 @@ const palette = [
         "5c5050459bdb247651bc0b1c9eac60405d64ef57fb1a86565fddda82ce8694ea"],
     ["wizard_self_heal", "src/skills/wizard-self-heal.ts",
         "8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc"],
+    ["wizard_spectral_orrery", "src/skills/wizard-spectral-orrery.ts",
+        "994e4ac5008cbcf65552810fde2e54558a8be984a6b0609c3c298983368ebe8c"],
     ["wizard_storm_chain", "src/skills/wizard-storm-chain.ts",
         "22c00f2ac47ab03338c928849e42432f7de81f178815387167a232b6c9e82d67"]
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all sixty-three bundled skills reproduce the exact approved manifest and JavaScript",
+test("all sixty-four bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

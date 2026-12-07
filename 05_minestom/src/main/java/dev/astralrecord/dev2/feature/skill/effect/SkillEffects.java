@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
+import dev.astralrecord.dev2.feature.scripting.SpectralOrreryProgram;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
@@ -662,6 +663,14 @@ public final class SkillEffects {
 
     public boolean counter(Player player, LivingEntity attacker) { return MeleeMigrationEffects.counter(player, attacker); }
 
+    public static boolean orreryInProgress(Player player) {
+        return WizardPassiveEffects.orreryInProgress(player);
+    }
+
+    public static void revokeOrreryChain(Player player) {
+        WizardPassiveEffects.revokeOrreryChain(player);
+    }
+
     public void clear(Player player) {
         MeleeMigrationEffects.clear(player);
         DefensiveMigrationEffects.clear(player);
@@ -788,11 +797,26 @@ public final class SkillEffects {
 
     /** パッシブを追加しても、発動・通常攻撃・複製に同じ一組の情報だけを渡す。 */
     public record ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
-                                  WraithStepEvents wraithStep) {
+                                  SpectralOrreryProgram orrery, Object orreryPublication,
+                                  BooleanSupplier orreryMasterCurrent, BooleanSupplier orreryPublicationCurrent, WraithStepEvents wraithStep) {
         public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism) {
-            this(strikes, prism, null);
+            this(strikes, prism, null, null, () -> false, () -> false, null);
         }
-        public ConditionEvents { Objects.requireNonNull(prism); }
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                               WraithStepEvents wraithStep) {
+            this(strikes, prism, null, null, () -> false, () -> false, wraithStep);
+        }
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                               SpectralOrreryProgram orrery, Object publication,
+                               BooleanSupplier masterCurrent, BooleanSupplier publicationCurrent) {
+            this(strikes, prism, orrery, publication, masterCurrent, publicationCurrent, null);
+        }
+        public ConditionEvents {
+            Objects.requireNonNull(prism);
+            if (orrery != null) Objects.requireNonNull(orreryPublication);
+            Objects.requireNonNull(orreryMasterCurrent);
+            Objects.requireNonNull(orreryPublicationCurrent);
+        }
     }
 
     public record WraithStepEvents(Supplier<WraithStepProgram.ArmPlan> armPlan, BooleanSupplier bound) {
@@ -863,7 +887,7 @@ public final class SkillEffects {
             var hit = SkillDamage.hit(targeting, player, target, stats, attack, ratios, resources.targetStats(target));
             reportHit(target, hit);
             if (hit.damaged() && attack == SkillDamage.Attack.MAGIC)
-                magic.onMagicHit(this, target, ratios.keySet(), this::consume);
+                magic.onMagicHit(this, target, ratios, this::consume);
             if (hit.damaged()) {
                 if (attack == SkillDamage.Attack.MELEE) MeleeMigrationEffects.directMeleeHit(this, target);
                 magic.onDirectMobHit(this, target, false, () -> resources.maximum("wizard_meteor"));
