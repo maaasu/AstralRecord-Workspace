@@ -8,6 +8,7 @@ import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.MageFrostBallPilot;
 import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
+import dev.astralrecord.dev2.feature.scripting.WizardRimeNovaPilot;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
@@ -41,6 +42,7 @@ import org.junit.Test;
 /** 同梱技とMinestomの状態ホストを実行し、Paperのカテゴリ・丸め契約を確認する。 */
 public final class FrostBallBossControlParityTest {
     private static ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> frost;
+    private static ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> rime;
     private static final Pos CASTER = new Pos(8, 64, 8);
     private static final Pos TARGET = CASTER.add(0, 0, 3.1);
     private static final Map<String, Double> BASE = Map.of(
@@ -58,8 +60,16 @@ public final class FrostBallBossControlParityTest {
             var limits = new GraalScriptRuntime.Limits(1, Duration.ofSeconds(8), Duration.ofSeconds(2), 100_000, 4096, 4096);
             var loader = new MageFrostBallPilot(engine, limits, ignored -> {});
             var plan = stage.submit(() -> loader.load(single)).get(15, TimeUnit.SECONDS);
-            frost = new ActivePrograms.Program<>(StorageTransportFixture.masterData().refresh(), bundle.fingerprint(),
+            var master = StorageTransportFixture.masterData().refresh();
+            frost = new ActivePrograms.Program<>(master, bundle.fingerprint(),
                     entry.id(), entry.sha256(), invocation -> invocation.executeFrostBall(plan));
+            var rimeEntry = bundle.entries().stream().filter(e -> e.id().equals(WizardRimeNovaPilot.KEY.id()))
+                    .findFirst().orElseThrow();
+            var rimeBundle = new ScriptBundle(bundle.fingerprint(), List.of(rimeEntry));
+            var rimeLoader = new WizardRimeNovaPilot(engine, limits, ignored -> {});
+            var rimePlan = stage.submit(() -> rimeLoader.load(rimeBundle)).get(15, TimeUnit.SECONDS);
+            rime = new ActivePrograms.Program<>(master, bundle.fingerprint(), rimeEntry.id(), rimeEntry.sha256(),
+                    invocation -> invocation.executeRimeNova(rimePlan));
         }
     }
 
@@ -158,8 +168,8 @@ public final class FrostBallBossControlParityTest {
                 params.addProperty("radius", 8);
                 params.addProperty("conditionChance", 100);
                 params.addProperty("frozenTicks", duration);
-                assertTrue(effect.executeResult(player, "wizard_rime_nova", params, stats, Set.of(), ignored -> {},
-                        ignored -> {}, () -> true).accepted());
+                assertTrue(effect.executeActive(player, rime, params, stats, Set.of(), ignored -> {},
+                        ignored -> {}, () -> true, "", () -> true, false, ignored -> null).accepted());
             } else {
                 assertTrue(effect.executeActive(player, frost, params, stats, Set.of(), ignored -> {},
                         ignored -> {}, () -> true, "", () -> true, false, ignored -> null).accepted());

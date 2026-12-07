@@ -57,6 +57,11 @@
     },
     {
       "kind": "skill",
+      "id": "sharpshooter_piercing_line",
+      "source": "src/skills/sharpshooter-piercing-line.ts"
+    },
+    {
+      "kind": "skill",
       "id": "swordsman_flame_rush",
       "source": "src/skills/swordsman-flame-rush.ts"
     },

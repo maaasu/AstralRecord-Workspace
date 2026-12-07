@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions.Type;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
@@ -65,7 +66,16 @@ public final class RangedNormalBow {
         int fallback = id.startsWith("sharpshooter_") ? 2980 : 600;
         int duration = cast.positiveInt("inheritanceDurationTicks", fallback);
         var state = RangedState.of(cast);
-        state.inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration, crashArrowPlan));
+        state.inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration, crashArrowPlan, null));
+    }
+
+    /** TS 承認済みホライゾンブレイカーの計画を通常矢の継承へ固定する。 */
+    static void grantPiercingLine(String id, Cast cast, PiercingLineProgram.InheritedPlan plan) {
+        if (!PiercingLineProgram.ID.equals(id) || plan == null || !SOURCES.contains(id)
+                || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        int duration = cast.positiveInt("inheritanceDurationTicks", 2980);
+        var state = RangedState.of(cast);
+        state.inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration, null, plan));
     }
 
     static RangedNormalBow prepare(Cast cast, Predicate<String> spend) {
@@ -142,6 +152,11 @@ public final class RangedNormalBow {
                     () -> !effect.resource || spend.test(effect.source))) continue;
             if (grant.crashArrowPlan != null) {
                 CompiledCrashArrowEffect.hit(grant.source, target, grant.crashArrowPlan, inheritedMultiplier);
+            } else if (grant.piercingLinePlan != null) {
+                var plan = grant.piercingLinePlan;
+                CompiledPiercingLineEffect.inherited(grant.source, target, point,
+                        direction.lengthSquared() > 1e-8 ? direction.normalize() : cast.forward(),
+                        inheritedMultiplier, plan.values(), plan.visual());
             } else {
                 inherit(effect.source, grant.source, target, point, direction, effective);
             }
@@ -192,8 +207,6 @@ public final class RangedNormalBow {
                 source.targeting().radius(source.instance(), point, radius, source.positiveInt("maxTargets", 6)).forEach(victim ->
                         source.hit(victim, RANGED, NONE, source.positive("damageRatio", 1.74) * inheritedMultiplier));
             }
-            case "sharpshooter_piercing_line" -> SharpshooterMigrationEffects.inheritedPierce(source, target, point,
-                    direction.lengthSquared() > 1e-8 ? direction.normalize() : cast.forward(), inheritedMultiplier);
             case "sharpshooter_thermal_break" -> SharpshooterMigrationEffects.thermalHit(source, target, point, inheritedMultiplier);
             case "sharpshooter_ricochet_arrow" -> SharpshooterMigrationEffects.inheritedRicochet(source, target, point, inheritedMultiplier);
             case "sharpshooter_glacial_trap" -> SharpshooterMigrationEffects.armTrap(source, point, inheritedMultiplier);

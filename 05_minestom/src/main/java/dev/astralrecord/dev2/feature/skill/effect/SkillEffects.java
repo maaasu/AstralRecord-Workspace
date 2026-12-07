@@ -8,6 +8,7 @@ import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
 import dev.astralrecord.dev2.feature.scripting.FireballProgram;
@@ -209,6 +210,7 @@ public final class SkillEffects {
         private final boolean prismTagged;
         private final String implementationId;
         private CrashArrowProgram.Values crashArrowPlan;
+        private PiercingLineProgram.LaunchPlan piercingLinePlan;
 
         private ActiveInvocation(Cast cast, boolean prismTagged, String implementationId) {
             this.cast = cast;
@@ -222,6 +224,16 @@ public final class SkillEffects {
             var plan = Objects.requireNonNull(program).resolve(cast.params());
             var result = CompiledCrashArrowEffect.execute(cast, plan, program.launch());
             if (result.accepted()) crashArrowPlan = plan;
+            return result;
+        }
+
+        /** 直射本体と通常矢へ渡す追撃計画を同じ受理時点で解決する。 */
+        public Execution executePiercingLine(PiercingLineProgram program) {
+            if (!PiercingLineProgram.ID.equals(implementationId) || piercingLinePlan != null || !cast.present())
+                return Execution.FAILED;
+            var resolved = Objects.requireNonNull(program).launchPlan(cast.params());
+            var result = CompiledPiercingLineEffect.execute(cast, program, resolved);
+            if (result.accepted()) piercingLinePlan = resolved;
             return result;
         }
 
@@ -310,17 +322,26 @@ public final class SkillEffects {
         // 承認済みの射撃で固定値を得られなければ、従来の継承効果だけを発行しない。
         if (result.accepted() && CrashArrowProgram.ID.equals(program.implementationId()) && invocation.crashArrowPlan == null)
             return Execution.FAILED;
-        return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan);
+        if (result.accepted() && PiercingLineProgram.ID.equals(program.implementationId()) && invocation.piercingLinePlan == null)
+            return Execution.FAILED;
+        return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan, invocation.piercingLinePlan);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result) {
-        return recordAccepted(implementationId, cast, result, null);
+        return recordAccepted(implementationId, cast, result, null, null);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result,
                                             CrashArrowProgram.Values crashArrowPlan) {
+        return recordAccepted(implementationId, cast, result, crashArrowPlan, null);
+    }
+
+    private static Execution recordAccepted(String implementationId, Cast cast, Execution result,
+                                            CrashArrowProgram.Values crashArrowPlan,
+                                            PiercingLineProgram.LaunchPlan piercingLinePlan) {
         if (result.accepted()) {
             if (crashArrowPlan != null) RangedNormalBow.grant(implementationId, cast, crashArrowPlan);
+            else if (piercingLinePlan != null) RangedNormalBow.grantPiercingLine(implementationId, cast, piercingLinePlan.inherited());
             else RangedMigrationEffects.recordAccepted(implementationId, cast);
             MagicArcaneFlow.record(cast.player(), implementationId, cast.passive("mage_arcane_flow"));
         }

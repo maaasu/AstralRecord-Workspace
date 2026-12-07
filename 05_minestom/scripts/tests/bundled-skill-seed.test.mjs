@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "542562d708bc2fd12bba5899d7f8419fd267d29019a775bbe8f12e6126349731";
+const approvedManifest = "05f5ed08c27d687fee385260aceb2038a9859884035a267838035d7e7c66209c";
 const palette = [
     ["adventurer_mana_burst", "src/skills/adventurer-mana-burst.ts",
         "d74b7c9a9290ed3a29aeca2e58931c75c620fde732da8dca4a6d66025157eaa5"],
@@ -33,6 +33,8 @@ const palette = [
         "60ac9e24fcf76d3f0b273d18135f972c9d5b80d21d79e91a65eb000e7dfc639e"],
     ["paladin_holy_smash", "src/skills/paladin-holy-smash.ts",
         "e19bbb3bddb554fd1dc11429c90b7e119400911473cf24c12ed392d29e6daa28"],
+    ["sharpshooter_piercing_line", "src/skills/sharpshooter-piercing-line.ts",
+        "11f264acdaf319b550c8f9f8815efccbbbd0591790a8a14ab282c38d7f40e49c"],
     ["swordsman_flame_rush", "src/skills/swordsman-flame-rush.ts",
         "7e0cf2e0515498972e6cdbd2eaa17f6b6f075fb96288fae69943042fa1a542ac"],
     ["swordsman_shield_activate", "src/skills/swordsman-shield-activate.ts",
@@ -54,7 +56,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all twenty bundled skills reproduce the exact approved manifest and JavaScript",
+test("all twenty-one bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

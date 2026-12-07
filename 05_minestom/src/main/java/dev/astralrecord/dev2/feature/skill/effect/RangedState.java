@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
 import java.util.HashMap;
 import java.util.Map;
@@ -46,12 +47,15 @@ final class RangedState {
     static final class Grant {
         final Cast source;
         final CrashArrowProgram.Values crashArrowPlan;
+        final PiercingLineProgram.InheritedPlan piercingLinePlan;
         volatile long expires;
 
-        Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan) {
+        Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
+              PiercingLineProgram.InheritedPlan piercingLinePlan) {
             this.source = source;
             this.expires = expires;
             this.crashArrowPlan = crashArrowPlan;
+            this.piercingLinePlan = piercingLinePlan;
         }
 
         boolean active(long now) { return now < expires && source.present(); }
