@@ -8,7 +8,10 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -25,7 +28,11 @@ public final class DefensePilotDeployment implements AutoCloseable {
     private static final String SEED_FINGERPRINT =
             "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
     private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
-    private record Active(AtomicReference<DefensePrograms.Snapshot> rules) {}
+    private static final String TWO_SKILL_SEED_FINGERPRINT =
+            "bd595cb8c533fb89b263585872fed4c96d491efe03c909f26ad0f7ed69e738da";
+    private final boolean withSelfHeal;
+    private record Rules(DefensePrograms.Snapshot defense, SelfHealProgram selfHeal) {}
+    private record Active(AtomicReference<Rules> rules) {}
     private final MasterData.AttachmentKey<Active> key = new MasterData.AttachmentKey<>(Active.class);
     private final AtomicBoolean closed = new AtomicBoolean();
     private final Object publication = new Object();
@@ -38,7 +45,17 @@ public final class DefensePilotDeployment implements AutoCloseable {
     }
 
     public DefensePilotDeployment(Optional<ScriptEngineBootstrap.TestDeployment> deployment) {
+        this(deployment, false);
+    }
+
+    private DefensePilotDeployment(Optional<ScriptEngineBootstrap.TestDeployment> deployment, boolean withSelfHeal) {
         this.deployment = Objects.requireNonNull(deployment);
+        this.withSelfHeal = withSelfHeal;
+    }
+
+    /** 通常サーバーには移植済みの全プログラムが必要。単独入口は隔離比較試験に限る。 */
+    public static DefensePilotDeployment gameplay(Optional<ScriptEngineBootstrap.TestDeployment> deployment) {
+        return new DefensePilotDeployment(deployment, true);
     }
 
     public MasterData createMasterData(MasterData.Source source) {
@@ -46,7 +63,11 @@ public final class DefensePilotDeployment implements AutoCloseable {
     }
 
     public DefensePrograms programs(MasterData masters) {
-        return () -> active(masters.snapshot()).rules().get();
+        return () -> active(masters.snapshot()).rules().get().defense();
+    }
+
+    public SelfHealProgram selfHeal(MasterData.Snapshot master) {
+        return master.attachment(key).map(a -> a.rules().get().selfHeal()).orElse(null);
     }
 
     private Active active(MasterData.Snapshot master) {
@@ -87,7 +108,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
         return ScriptDeploymentSettings.readApprovedCurrent(path).filter(expected::equals).isPresent();
     }
 
-    private DefensePrograms.Snapshot prepare(MasterData.Snapshot master) throws IOException {
+    private Rules prepare(MasterData.Snapshot master) throws IOException {
         try {
             if (closed.get()) throw new IOException("Script deployment is closed");
             return approved == null ? boot(master) : compile(master, approved);
@@ -99,18 +120,20 @@ public final class DefensePilotDeployment implements AutoCloseable {
         }
     }
 
-    private DefensePrograms.Snapshot compile(MasterData.Snapshot master, ScriptBundle next) throws Exception {
+    private Rules compile(MasterData.Snapshot master, ScriptBundle next) throws Exception {
         var identity = identity(master);
-        try (var resources = new Resources()) {
+        try (var resources = new Resources(withSelfHeal)) {
             var program = resources.load(next);
-            var prepared = new ScriptRegistry.Prepared<>(next.fingerprint(), identity,
-                    Map.of(KEY, next.fingerprint()), program);
+            var entries = identity.required().stream().collect(Collectors.toUnmodifiableMap(Function.identity(), ignored -> next.fingerprint()));
+            var prepared = new ScriptRegistry.Prepared<>(next.fingerprint(), identity, entries, program);
             return snapshot(master, prepared);
         }
     }
 
-    private DefensePrograms.Snapshot boot(MasterData.Snapshot master) throws Exception {
-        var bootstrap = ScriptEngineBootstrap.startEnabled(deployment, SEED_FINGERPRINT, identity(master), Resources::new);
+    private Rules boot(MasterData.Snapshot master) throws Exception {
+        var bootstrap = ScriptEngineBootstrap.startEnabled(deployment,
+                withSelfHeal ? TWO_SKILL_SEED_FINGERPRINT : SEED_FINGERPRINT, identity(master),
+                () -> new Resources(withSelfHeal));
         try (bootstrap; var lease = bootstrap.acquire(KEY).orElseThrow()) {
             return snapshot(master, lease.prepared());
         } finally {
@@ -118,19 +141,28 @@ public final class DefensePilotDeployment implements AutoCloseable {
         }
     }
 
-    private static DefensePrograms.Snapshot snapshot(MasterData.Snapshot master,
-            ScriptRegistry.Prepared<MasterData.Snapshot, PassiveDefenseProgram> prepared) {
-        return new DefensePrograms.Snapshot(master, Map.of(KEY.id(), new PassiveDefenseProgram.Published<>(prepared)));
+    private static Rules snapshot(MasterData.Snapshot master,
+            ScriptRegistry.Prepared<MasterData.Snapshot, Loaded> prepared) {
+        var pair = prepared.environment();
+        var defense = new ScriptRegistry.Prepared<>(prepared.version(), prepared.master(), prepared.entries(), pair.defense());
+        return new Rules(new DefensePrograms.Snapshot(master, Map.of(KEY.id(), new PassiveDefenseProgram.Published<>(defense))),
+                pair.selfHeal());
     }
 
-    private static ScriptRegistry.Master<MasterData.Snapshot> identity(MasterData.Snapshot master) throws IOException {
-        var row = master.skill(KEY.id());
-        if (row == null) throw new IOException("Required defense skill is absent from the REST master");
+    private ScriptRegistry.Master<MasterData.Snapshot> identity(MasterData.Snapshot master) throws IOException {
+        validateSkill(master, KEY, true);
+        if (withSelfHeal) validateSkill(master, WizardSelfHealPilot.KEY, false);
+        return new ScriptRegistry.Master<>(master.revision() + ":" + master.generation(), master,
+                withSelfHeal ? Set.of(KEY, WizardSelfHealPilot.KEY) : Set.of(KEY));
+    }
+
+    private static void validateSkill(MasterData.Snapshot master, ScriptRegistry.Key key, boolean passive) throws IOException {
+        var row = master.skill(key.id());
+        if (row == null) throw new IOException("Required script skill is absent from the REST master: " + key.id());
         var def = new SkillDefinition(row);
-        if (!def.passive() || !KEY.id().equals(def.id()) || !KEY.id().equals(def.implementationId())) {
-            throw new IOException("Required defense rule does not match the REST master");
+        if (def.passive() != passive || !key.id().equals(def.id()) || !key.id().equals(def.implementationId())) {
+            throw new IOException("Required rule does not match the REST master: " + key.id());
         }
-        return new ScriptRegistry.Master<>(master.revision() + ":" + master.generation(), master, Set.of(KEY));
     }
 
     @Override public synchronized void close() throws IOException {
@@ -140,15 +172,31 @@ public final class DefensePilotDeployment implements AutoCloseable {
         if (watcher != null) watcher.close();
     }
 
-    private static final class Resources implements ScriptEngineBootstrap.Resources<PassiveDefenseProgram> {
+    private record Loaded(PassiveDefenseProgram defense, SelfHealProgram selfHeal) {}
+
+    private static final class Resources implements ScriptEngineBootstrap.Resources<Loaded> {
         private final Engine engine = Engine.create();
         private final ArrayList<GraalScriptRuntime> allocated = new ArrayList<>();
-        private final PaladinDefensePilot loader = new PaladinDefensePilot(engine,
-                new GraalScriptRuntime.Limits(2, Duration.ofSeconds(12), Duration.ofSeconds(3), 100_000, 4096, 4096),
-                allocated::add);
+        private final GraalScriptRuntime.Limits limits =
+                new GraalScriptRuntime.Limits(2, Duration.ofSeconds(12), Duration.ofSeconds(3), 100_000, 4096, 4096);
+        private final ScriptCapabilityCompiler.Capability<PassiveDefenseProgram> defense =
+                ScriptCapabilityCompiler.Capability.inert(KEY, PassiveDefenseProgram.class,
+                        new PaladinDefensePilot(engine, limits, allocated::add));
+        private final ScriptCapabilityCompiler.Capability<SelfHealProgram> healing =
+                ScriptCapabilityCompiler.Capability.inert(WizardSelfHealPilot.KEY, SelfHealProgram.class,
+                        new WizardSelfHealPilot(engine, limits, allocated::add));
+        private final boolean withSelfHeal;
 
-        @Override public PassiveDefenseProgram load(ScriptBundle bundle) throws Exception { return loader.load(bundle); }
-        @Override public java.util.concurrent.CompletionStage<Void> retire(PassiveDefenseProgram program) {
+        Resources(boolean withSelfHeal) { this.withSelfHeal = withSelfHeal; }
+
+        @Override public Loaded load(ScriptBundle bundle) throws Exception {
+            var compiler = new ScriptCapabilityCompiler(withSelfHeal ? List.of(defense, healing) : List.of(defense));
+            // Bootstrap checks the pinned manifest before entering here; the watcher checks trusted approval.
+            var version = compiler.prepare(bundle, bundle.fingerprint());
+            return new Loaded(version.required(defense), withSelfHeal ? version.required(healing) : null);
+        }
+
+        @Override public java.util.concurrent.CompletionStage<Void> retire(Loaded program) {
             return CompletableFuture.completedFuture(null);
         }
         @Override public void close() throws Exception {
