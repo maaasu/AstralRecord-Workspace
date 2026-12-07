@@ -182,7 +182,9 @@ public class CompiledFrostBlizzardParityTest {
         var base64 = System.getProperty("astralrecord.frostBlizzardGuestBase64");
         var source = artifact != null ? Files.readString(Path.of(artifact))
                 : base64 != null ? new String(java.util.Base64.getDecoder().decode(base64), StandardCharsets.UTF_8)
-                : "({id:'swordmaster_vortex_edge',compileFrostBlizzard(){return " + JSON + ";}})";
+                : ScriptBundle.readBundled().entries().stream()
+                        .filter(entry -> FrostBlizzardProgram.ID.equals(entry.id()))
+                        .findFirst().orElseThrow().source();
         var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(source.getBytes(StandardCharsets.UTF_8)));
         var bundle = new ScriptBundle("frost-blizzard-fixture", List.of(
