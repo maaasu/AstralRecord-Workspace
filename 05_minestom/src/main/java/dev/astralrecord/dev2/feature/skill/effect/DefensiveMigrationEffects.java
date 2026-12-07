@@ -15,6 +15,7 @@ import java.util.function.Predicate;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.particle.Particle;
@@ -31,6 +32,8 @@ public final class DefensiveMigrationEffects {
             "paladin_holy_reprieve", "paladin_guardian_protect", "paladin_holy_field",
             "paladin_holy_control", "paladin_shield");
     private static final Tag<GuardLink> PROTECTION = Tag.Transient("astralrecord.skill.guardian_protect");
+    private static final Tag<Boolean> INCOMING_MULTIPLIER_APPLIED =
+            Tag.<Boolean>Transient("astralrecord.skill.incoming_multiplier_applied").defaultValue(false);
     private static final Tag<Bulwark> BULWARK = Tag.Transient("astralrecord.skill.guardian_bulwark");
     private static final double EPSILON = 1.0e-8;
     private record GuardLink(Cast source, Instance world, long expires, double redirectRatio) {}
@@ -73,6 +76,15 @@ public final class DefensiveMigrationEffects {
     public static double incomingMultiplier(LivingEntity target) {
         var state = target instanceof Player player ? activeBulwark(player) : null;
         return (state == null ? 1 : state.incoming()) * PaladinFields.damageTakenMultiplier(target);
+    }
+
+    /** 発生元で補正済み。イベントリスナーを経由しない被弾でも補正そのものは維持する。 */
+    static void markIncomingMultiplierApplied(Damage damage) {
+        damage.setTag(INCOMING_MULTIPLIER_APPLIED, true);
+    }
+
+    public static double remainingIncomingMultiplier(LivingEntity target, Damage damage) {
+        return damage.getTag(INCOMING_MULTIPLIER_APPLIED) ? 1d : incomingMultiplier(target);
     }
 
     public static double outgoingMultiplier(Player player) {

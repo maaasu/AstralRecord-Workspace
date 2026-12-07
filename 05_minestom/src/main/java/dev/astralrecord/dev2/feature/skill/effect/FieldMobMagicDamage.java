@@ -58,6 +58,7 @@ public final class FieldMobMagicDamage {
                 * DefensiveMigrationEffects.incomingMultiplier(player);
         if (!(amount > 0) || !Double.isFinite(amount)) return false;
         var damage = Damage.fromEntity(mob, (float) Math.min(amount, Float.MAX_VALUE));
+        DefensiveMigrationEffects.markIncomingMultiplierApplied(damage);
         damage.setTag(CombatLog.ATTACK, result.log());
         double before = player.getHealth();
         boolean accepted = player.damage(damage);

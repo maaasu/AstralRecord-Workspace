@@ -62,6 +62,7 @@ public final class SunbirdStrikeEffects {
                     * DefensiveMigrationEffects.incomingMultiplier(player);
             if (amount > 0 && Double.isFinite(amount)) {
                 var damage = Damage.fromEntity(boss, (float) Math.min(amount, Float.MAX_VALUE));
+                DefensiveMigrationEffects.markIncomingMultiplierApplied(damage);
                 damage.setTag(CombatLog.ATTACK, calculation.log());
                 double before = player.getHealth();
                 boolean hit = player.damage(damage);
