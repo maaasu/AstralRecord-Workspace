@@ -282,6 +282,11 @@
     },
     {
       "kind": "skill",
+      "id": "phantom_archer_wraith_step",
+      "source": "src/skills/phantom-archer-wraith-step.ts"
+    },
+    {
+      "kind": "skill",
       "id": "phantom_archer_spectral_attunement",
       "source": "src/skills/phantom-archer-spectral-attunement.ts"
     },

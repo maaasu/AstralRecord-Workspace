@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "8f45e4424791bd3dfc6d35e8e645a59e3dc26cbba30d6ffb60c567d63d093e6e";
+const approvedManifest = "0a16a8e28e4799377de3c62e7b35b2015e25ac59d95b9386679cde88ef343179";
 const palette = [
     ["adventurer_astral_edge", "src/skills/adventurer-astral-edge.ts",
         "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11"],
@@ -65,6 +65,8 @@ const palette = [
         "a702a2b952fb3f021c2ec61b767dd62529ed3f29c4ac545bd25b9e8f5ca087fb"],
     ["phantom_archer_spectral_attunement", "src/skills/phantom-archer-spectral-attunement.ts",
         "17569e3f78c8b6af608db7c1201013a66690f8750e2afe04f9d38c552d3d8614"],
+    ["phantom_archer_wraith_step", "src/skills/phantom-archer-wraith-step.ts",
+        "c0c6f3ac359f26348597480dcb86ad13344828a3e6928f73febad19e38d6333a"],
     ["sharpshooter_piercing_line", "src/skills/sharpshooter-piercing-line.ts",
         "11f264acdaf319b550c8f9f8815efccbbbd0591790a8a14ab282c38d7f40e49c"],
     ["sharpshooter_ricochet_arrow", "src/skills/sharpshooter-ricochet-arrow.ts",
@@ -138,7 +140,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all sixty-two bundled skills reproduce the exact approved manifest and JavaScript",
+test("all sixty-three bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

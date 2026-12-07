@@ -18,6 +18,7 @@ import dev.astralrecord.dev2.feature.scripting.HunterSpellStepProgram;
 import dev.astralrecord.dev2.feature.scripting.HunterSpellStepPublication;
 import dev.astralrecord.dev2.feature.scripting.GuardConvertProgram;
 import dev.astralrecord.dev2.feature.scripting.AirShiftProgram;
+import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
 import dev.astralrecord.dev2.feature.scripting.BastionStrikeProgram;
 import dev.astralrecord.dev2.feature.skill.effect.CompiledBastionStrikeEffect;
 import dev.astralrecord.dev2.feature.scripting.MeditationProgram;
@@ -133,6 +134,7 @@ final class SkillActions {
         final AtomicLong weaponActivity = new AtomicLong();
         volatile SkillLoadout loadout;
         volatile Set<String> treeSkills = Set.of();
+        boolean treeSkillsConfirmed;
         SkillEffects.DeathAnchor death;
         SkillEffects.DeathAnchor resurrection;
         final SkillFootwork footwork = new SkillFootwork();
@@ -561,12 +563,15 @@ final class SkillActions {
             try {
                 var character = state.connection.character;
                 if (!current(player, state, character)) return;
+                long generation = state.connection.characterGeneration;
                 SkillLoadout loadout = api.loadSkillLoadout(character);
                 var treeSkills = treeSkills(character, state.connection.leaseId);
                 sessions.onTick(player, state.connection, () -> {
-                    if (!current(player, state, state.connection.character)) return;
-                    state.loadout = loadout;
-                    state.treeSkills = treeSkills;
+                    var live = state.connection.character;
+                    if (state.connection.characterGeneration != generation || !current(player, state, live)
+                            || live.level() != character.level() || live.classLevel() != character.classLevel()
+                            || !live.classId().equals(character.classId())) return;
+                    applyConfirmedSkillState(player, state, loadout, treeSkills);
                 });
             } catch (IOException | RuntimeException unavailable) {
                 System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
@@ -581,8 +586,16 @@ final class SkillActions {
         try {
             return api.runtimeSkillPermissions(character, lease);
         } catch (IOException | RuntimeException unavailable) {
-            return Set.of();
+            // 未取得は実際に解放スキルが空だった場合と区別する。
+            return null;
         }
+    }
+
+    private void applyConfirmedSkillState(Player player, Runtime state, SkillLoadout loadout, Set<String> confirmedTree) {
+        state.loadout = loadout;
+        state.treeSkills = confirmedTree == null ? Set.of() : confirmedTree;
+        state.treeSkillsConfirmed = confirmedTree != null;
+        clearInvalidWraith(player, state);
     }
 
     private boolean current(Player player, Runtime state, CharacterState character) {
@@ -1037,8 +1050,11 @@ final class SkillActions {
         var program = route.route() == Route.SCRIPTED ? route.requireProgram() : null;
         var chaser = capturedRules == null || capturedRules.divineChaser() == null
                 ? null : capturedRules.divineChaser().program();
+        var wraith = WraithStepProgram.participant(implementation)
+                ? wraithStepEvents(player, state, build, capturedRules) : null;
         var conditionEvents = conditionEvents(capturedRules,
-                () -> prismConditionPlan(state, state.build(state.connection.character, weaponSlot, build.masters()), capturedRules));
+                () -> prismConditionPlan(state, state.build(state.connection.character, weaponSlot, build.masters()), capturedRules),
+                wraith);
         var resolved = withCooldown(player, definition, prepared.resolved());
         var stats = new HashMap<>(SkillEffects.modifiers(player, castStats(build, resolved)));
         var flow = passive(state, build, "mage_arcane_flow");
@@ -1185,8 +1201,35 @@ final class SkillActions {
 
     private static SkillEffects.ConditionEvents conditionEvents(CastRules rules,
             java.util.function.Supplier<PrismConditionProgram.Plan> prism) {
-        if (rules == null || rules.prismCondition() == null && rules.conditionStrikes() == null) return null;
-        return new SkillEffects.ConditionEvents(rules.conditionStrikes() == null ? null : rules.conditionStrikes().programs(), prism);
+        return conditionEvents(rules, prism, null);
+    }
+
+    private static SkillEffects.ConditionEvents conditionEvents(CastRules rules,
+            java.util.function.Supplier<PrismConditionProgram.Plan> prism, SkillEffects.WraithStepEvents wraith) {
+        if (rules == null || rules.prismCondition() == null && rules.conditionStrikes() == null && wraith == null) return null;
+        return new SkillEffects.ConditionEvents(rules.conditionStrikes() == null ? null : rules.conditionStrikes().programs(), prism, wraith);
+    }
+
+    private SkillEffects.WraithStepEvents wraithStepEvents(Player player, Runtime state, Build build, CastRules rules) {
+        var published = rules == null ? null : rules.wraithStep();
+        if (published == null || !published.matches(build.masters(), rules.active().generation())) return null;
+        return new SkillEffects.WraithStepEvents(() -> {
+            var bound = confirmedPassive(state, build, WraithStepProgram.ID, false);
+            return bound == null || !WraithStepProgram.ID.equals(bound.definition().implementationId())
+                    ? null : published.resolve(bound.resolved().params());
+        }, () -> {
+            if (current(player) != state) return false;
+            var bound = confirmedPassive(state, build(player, state), WraithStepProgram.ID, false);
+            return bound != null && WraithStepProgram.ID.equals(bound.definition().implementationId());
+        });
+    }
+
+    private void clearInvalidWraith(Player player, Runtime state) {
+        if (state.loadout == null || !effects.hasWraithStepReservation(player)) return;
+        // 保存結果で再評価する。操作中フラグや未取得のツリーだけを解除とは扱わない。
+        var resolved = confirmedPassive(state, build(player, state), WraithStepProgram.ID, !state.treeSkillsConfirmed);
+        if (resolved == null || !WraithStepProgram.ID.equals(resolved.definition().implementationId()))
+            effects.clearWraithStep(player);
     }
 
     private PrismConditionProgram.Plan prismConditionPlan(Runtime state, Build build, CastRules rules) {
@@ -1319,9 +1362,14 @@ final class SkillActions {
     }
 
     private PreparedSkill passive(Runtime state, Build build, String id) {
+        if (state.connection.inventory.skillPending()) return null;
+        return confirmedPassive(state, build, id, false);
+    }
+
+    private PreparedSkill confirmedPassive(Runtime state, Build build, String id, boolean unknownTree) {
         var loadout = state.loadout;
-        if (state.connection.inventory.skillPending() || loadout == null
-                || !loadout.selectedPreset().unlocked() || !permitted(state, build, id)) return null;
+        if (loadout == null || !loadout.selectedPreset().unlocked()
+                || (!unknownTree && !permitted(state, build, id))) return null;
         var definition = definition(build.masters(), id);
         if (definition == null || !definition.passive() || build.character().level() < definition.requiredLevel()
                 || !definition.meetsStatuses(build.stats().values())) return null;
@@ -1491,6 +1539,7 @@ final class SkillActions {
             var previous = state.loadout;
             state.loadout = saved;
             if (current(player) != state) return;
+            clearInvalidWraith(player, state);
             if (saved != null && previous != null) recordChanges(player, previous, saved);
             if (retryMessage) deny(player, state, "skill_save_failed");
             if (page.stillOpen(player)) {

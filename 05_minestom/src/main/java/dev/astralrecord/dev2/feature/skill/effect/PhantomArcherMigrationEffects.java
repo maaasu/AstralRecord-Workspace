@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions.Type;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
 import java.util.function.BiConsumer;
@@ -17,7 +18,6 @@ import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.NON
 
 final class PhantomArcherMigrationEffects {
     static final String ATTUNEMENT = "phantom_archer_spectral_attunement";
-    private static final String WRAITH = "phantom_archer_wraith_step";
     private static final String CURSE = "phantom_archer_curse_weaving";
 
     private PhantomArcherMigrationEffects() {}
@@ -33,7 +33,7 @@ final class PhantomArcherMigrationEffects {
         Cast cast = RangedProjectiles.retainWeapon(original);
         launch(cast, 20, 2.2, 0.4, 1, (target, point) ->
                 markOnHit(cast, target, cast.positive("damageRatio", 2.6), Type.WEAKNESS, 70, 100));
-        phantomArrow(cast, 20, 2.2, 0.4, cast.positive("damageRatio", 2.6));
+        phantomArrow(WraithStepProgram.SHADOW, cast, 20, 2.2, 0.4, cast.positive("damageRatio", 2.6));
         return true;
     }
 
@@ -41,7 +41,7 @@ final class PhantomArcherMigrationEffects {
         Cast cast = RangedProjectiles.retainWeapon(original);
         launch(cast, 24, 2.6, 0.45, cast.positiveInt("maxHits", 4),
                 (target, point) -> markedHit(cast, target, false));
-        phantomArrow(cast, 24, 2.6, 0.45, cast.positive("damageRatio", 2.8));
+        phantomArrow(WraithStepProgram.SOUL, cast, 24, 2.6, 0.45, cast.positive("damageRatio", 2.8));
         return true;
     }
 
@@ -57,7 +57,7 @@ final class PhantomArcherMigrationEffects {
             Cast aim = RangedProjectiles.liveAim(cast);
             launch(aim, 28, 3, 0.65, aim.positiveInt("maxHits", 6),
                     (target, point) -> markedHit(aim, target, true));
-            phantomArrow(aim, 28, 3, 0.65, aim.positive("damageRatio", 6));
+            phantomArrow(WraithStepProgram.ECLIPSE, aim, 28, 3, 0.65, aim.positive("damageRatio", 6));
         });
         return true;
     }
@@ -96,10 +96,10 @@ final class PhantomArcherMigrationEffects {
         if (velocity == null) return true;
         var state = RangedState.of(cast);
         state.evasion = RangedState.until(cast, cast.positiveInt("durationTicks", 60), cast.positive("evasionMultiplier", 1.4));
-        var wraith = cast.passive(WRAITH);
+        var wraith = wraith(cast);
         if (wraith != null) {
-            state.phantomArrow = RangedState.until(cast, (int) RangedMigrationEffects.number(wraith.params(), "readyDurationTicks", 120),
-                    RangedMigrationEffects.number(wraith.params(), "phantomDamageRatio", 0.6));
+            var plan = wraith.armPlan().get();
+            if (plan != null) state.phantomArrow.set(plan.arm(cast.player().getAliveTicks(), original::present));
         }
         SkillVisuals.line(cast.instance(), cast.feet(), cast.feet().add(velocity), 0.35, Particle.CLOUD);
         cast.sound(cast.feet(), "entity.phantom.flap", 0.7f, 1.3f);
@@ -154,15 +154,24 @@ final class PhantomArcherMigrationEffects {
         cast.sound(cast.eye(), "entity.arrow.shoot", 0.8f, 0.7f);
     }
 
-    private static void phantomArrow(Cast cast, double range, double speed, double padding, double base) {
-        var state = RangedState.of(cast);
-        if (!RangedState.active(state.phantomArrow, cast.player().getAliveTicks()) || cast.passive(WRAITH) == null) return;
-        double multiplier = state.phantomArrow.value();
-        state.phantomArrow = null;
+    private static SkillEffects.WraithStepEvents wraith(Cast cast) {
+        return cast.conditionEvents() == null ? null : cast.conditionEvents().wraithStep();
+    }
+
+    private static void phantomArrow(String action, Cast cast, double range, double speed, double padding, double base) {
+        var wraith = wraith(cast);
+        if (wraith == null) return;
+        var state = RangedState.current(cast.player());
+        if (state == null) return;
+        var grant = state.phantomArrow.getAndUpdate(previous -> previous != null && previous.permits(action) ? null : previous);
+        if (grant == null || !grant.permits(action)) return;
+        double damage = grant.damage(action, cast.player().getAliveTicks(), wraith.bound().getAsBoolean(),
+                bow(cast) && cast.weaponStillHeld(), base);
+        if (damage <= 0) return;
         Vec shifted = cast.eye().add(cast.right().mul(0.35));
         var shot = RangedProjectiles.shot(cast, range, speed, padding, Particle.SOUL_FIRE_FLAME, Particle.ENCHANTED_HIT);
         SkillEffects.projectile(cast, shifted, cast.forward(), shot, 1,
-                (target, point) -> cast.hit(target, RANGED, NONE, base * multiplier), null);
+                (target, point) -> cast.hit(target, RANGED, NONE, damage), null);
     }
 
     private static void markOnHit(Cast cast, LivingEntity target, double ratio, Type condition,

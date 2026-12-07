@@ -5,11 +5,13 @@ import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
@@ -27,7 +29,7 @@ final class RangedState {
     volatile Timed<Double> rangedPower;
     volatile Timed<Double> evasion;
     volatile Timed<Boolean> healReceived;
-    volatile Timed<Double> phantomArrow;
+    final AtomicReference<WraithStepProgram.Grant> phantomArrow = new AtomicReference<>();
     volatile boolean airShiftUsed;
     volatile long starweaveUntil;
     volatile Object sentry;
@@ -40,6 +42,11 @@ final class RangedState {
         var next = new RangedState(cast);
         cast.player().setTag(STATE, next);
         return next;
+    }
+
+    static void clearWraith(Player player) {
+        var state = player.getTag(STATE);
+        if (state != null) state.phantomArrow.set(null);
     }
 
     static RangedState current(Player player) {
