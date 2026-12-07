@@ -3,6 +3,8 @@ package dev.astralrecord.dev2.core;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
+import dev.astralrecord.dev2.feature.playerclass.AdministrativeClassLevel;
+import dev.astralrecord.dev2.feature.playerclass.AdministrativeProgress;
 import dev.astralrecord.dev2.feature.playerclass.ClassSelection;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
@@ -39,7 +41,8 @@ final class ClassSelectionActions {
 
     record Owner(Player player, Session session, UUID account, UUID lease, long generation) {}
 
-    private record AdminChange(Supplier<String> permissionError, BiConsumer<String, Component[]> reply) {
+    private record AdminChange(AdministrativeProgress.LevelArgument levels, BooleanSupplier requesterCurrent,
+                               Supplier<String> permissionError, BiConsumer<String, Component[]> reply) {
         void send(String key, Component... values) { reply.accept(key, values); }
     }
 
@@ -138,8 +141,9 @@ final class ClassSelectionActions {
         return current(owner) ? owner : null;
     }
 
-    void changeAsAdmin(Owner owner, String input, Supplier<String> permissionError, BiConsumer<String, Component[]> reply) {
-        var request = new AdminChange(permissionError, reply);
+    void changeAsAdmin(Owner owner, String input, AdministrativeProgress.LevelArgument levels,
+                       BooleanSupplier requesterCurrent, Supplier<String> permissionError, BiConsumer<String, Component[]> reply) {
+        var request = new AdminChange(levels, requesterCurrent, permissionError, reply);
         if (!current(owner)) {
             request.send("P_5814", Component.text(owner.player().getUsername()));
             return;
@@ -163,6 +167,11 @@ final class ClassSelectionActions {
                 selectionReply(owner, command, "class_selection_unavailable");
                 return;
             }
+            if (command != null && command.levels() != null
+                    && (session.uncertainInventory || session.inventory.questRewardPending())) {
+                selectionReply(owner, command, "request_pending");
+                return;
+            }
             // 装備や報酬の変更と競合させず、保存後に同じ接続のキャラクター状態を読み直す。
             session.economyBusy = true;
             if (sessions.submit(session, () -> persist(owner, opened, classId, currentlyAdmin, page, command))) return;
@@ -176,6 +185,8 @@ final class ClassSelectionActions {
         var session = owner.session();
         boolean attempted = false;
         String previous = null;
+        AdministrativeClassLevel.Plan confirmedLevel = null;
+        boolean levelChange = command != null && command.levels() != null;
         String error = "class_selection_unavailable";
         try {
             if (!current(owner) || inventories.definitions(session) != snapshot) return;
@@ -188,8 +199,24 @@ final class ClassSelectionActions {
                 if (!current(owner) || inventories.definitions(session) != snapshot) return;
             }
             inventories.flushLocal(session);
-            var profile = ClassSelection.read(api.inventoryAccount(owner.player().getUuid(), owner.account()));
+            var source = api.inventoryAccount(owner.player().getUuid(), owner.account());
             var master = snapshot.characterClass(classId);
+            if (levelChange) {
+                var levels = AdministrativeClassLevel.plan(owner.account(), source, master, command.levels());
+                if (!current(owner) || inventories.definitions(session) != snapshot) return;
+                String denied = command.permissionError().get();
+                if (denied != null) {
+                    error = denied;
+                    return;
+                }
+                attempted = true;
+                api.saveAdministrativeProgress(owner.player().getUuid(), owner.account(), UUID.randomUUID(), owner.lease(),
+                        levels.snapshot(), () -> command.requesterCurrent().getAsBoolean() && current(owner)
+                                && inventories.definitions(session) == snapshot);
+                confirmedLevel = levels;
+                return;
+            }
+            var profile = ClassSelection.read(source);
             final JsonObject plan;
             if (command != null) {
                 if (profile.selected().equals(classId)) {
@@ -215,11 +242,18 @@ final class ClassSelectionActions {
             attempted = true;
             api.saveClassSelection(owner.player().getUuid(), owner.account(), UUID.randomUUID(), owner.lease(), plan);
             previous = profile.selected();
+        } catch (ArithmeticException invalid) {
+            if (levelChange && !attempted) error = "class_level_invalid";
+        } catch (AstralApi.SnapshotConflict | AstralApi.RequestRejected rejected) {
+            // 管理者によるレベル変更が確実に拒否された場合は再読込しない。
+            if (levelChange) attempted = false;
         } catch (IOException | RuntimeException invalid) {
             // 応答不明でも成功を表示せず、確定した状態を読み直す。
+            if (levelChange && attempted) error = "level_command_unknown";
         } finally {
             final boolean sync = attempted;
             final String fromClass = previous;
+            final var updatedLevel = confirmedLevel;
             final String failure = error;
             var player = owner.player();
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
@@ -227,12 +261,17 @@ final class ClassSelectionActions {
                 if (!current(owner)) {
                     if (command != null) {
                         // 保存が確定した後に退出しても、呼び出し元に確定結果を伝える。
-                        if (fromClass != null) command.send("P_5812", className(snapshot, fromClass), className(snapshot, classId));
+                        if (updatedLevel != null) command.send("P_5850", levelMessage(snapshot, classId, updatedLevel));
+                        else if (fromClass != null) command.send("P_5812", className(snapshot, fromClass), className(snapshot, classId));
                         else command.send(failure);
                     }
                     return;
                 }
-                if (fromClass != null) {
+                if (updatedLevel != null) {
+                    var values = levelMessage(snapshot, classId, updatedLevel);
+                    api.messages().sendSystem(player, session.language, "P_5850", values);
+                    command.send("P_5850", values);
+                } else if (fromClass != null) {
                     var from = className(snapshot, fromClass);
                     var to = className(snapshot, classId);
                     api.messages().sendSystem(player, session.language, "P_5812", from, to);
@@ -250,6 +289,11 @@ final class ClassSelectionActions {
     private void selectionReply(Owner owner, AdminChange command, String key) {
         if (command != null) command.send(key);
         else message(owner, key);
+    }
+
+    private static Component[] levelMessage(MasterData.Snapshot snapshot, String id, AdministrativeClassLevel.Plan update) {
+        return new Component[] {className(snapshot, id), Component.text(update.previousLevel()), Component.text(update.level()),
+                Component.text(update.maxLevel())};
     }
 
     private static Component className(MasterData.Snapshot snapshot, String id) {
