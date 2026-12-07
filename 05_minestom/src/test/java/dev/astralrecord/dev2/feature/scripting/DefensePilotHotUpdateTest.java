@@ -184,7 +184,10 @@ public final class DefensePilotHotUpdateTest {
                     Map.entry(SwordmasterCrimsonDrivePilot.KEY.id(), "e1263ab193e269affe8c434eff65c26a81a4c89d1337915bb6f4b5581ab09ddf"),
                     Map.entry(SwordmasterFrostBloomPilot.KEY.id(), "8c765c7de7c77af55ff905ad04adb3c2261134990941e7cdb999a66b84858fd3"),
                     Map.entry(SwordmasterFlameLotusPilot.KEY.id(), "1a756d09438fcbd9e2fcf94b98cb70b05f7950c6c3473db5d483ee657da78abf"),
-                    Map.entry(SwordmasterTrinityEdgePilot.KEY.id(), "372fea7358107a5cec6b76a1d01dc623ca550e999d639906cb21d4b0b438df82")).entrySet()) {
+                    Map.entry(SwordmasterTrinityEdgePilot.KEY.id(), "372fea7358107a5cec6b76a1d01dc623ca550e999d639906cb21d4b0b438df82"),
+                    Map.entry(SwordmasterOverdrivePilot.KEY.id(), "1bda93083acdd91557d3b6b12ea322ccd1bbcd3801511562022b144d3b15d1f3"),
+                    Map.entry(RipostePilot.REVENGE_KEY.id(), "d76e27e529a174139250f541c3cc5ca4d9853651d208734e178acda75446f468"),
+                    Map.entry(RipostePilot.NORMAL_KEY.id(), "88b21a186eadb58d99091f8e9067c0428cfea707d955049721605daee1cc8116")).entrySet()) {
                 var effect = active.resolveCaptured(original, pair.getKey(), firstCapture.active()).requireProgram();
                 assertSame(original, effect.master());
                 assertEquals(first.generation(), effect.generation());
@@ -221,7 +224,7 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id())
+            if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.REVENGE_KEY.id(), RipostePilot.NORMAL_KEY.id())
                     .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
@@ -253,7 +256,7 @@ public final class DefensePilotHotUpdateTest {
             writeAtomically(current, "current.json", oldManifest);
             rejected(rejected, "Script capability manifest does not match exactly");
             assertSame(before, deployed.castRules(original));
-            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id(), AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id()))
+            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id(), AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.REVENGE_KEY.id(), RipostePilot.NORMAL_KEY.id()))
                 assertEquals(ActivePrograms.Route.SCRIPTED, deployed.activePrograms().resolve(original, id).route());
         }
         try (var old = DefensePilotDeployment.gameplay(Optional.of(
@@ -464,6 +467,10 @@ public final class DefensePilotHotUpdateTest {
                 var masters = deployment.createMasterData(source);
                 var old = masters.refresh();
                 var active = deployment.activePrograms();
+                var oldStatus = deployment.status();
+                assertEquals(ScriptDeploymentStatus.Outcome.PUBLISHED, oldStatus.outcome());
+                assertEquals(ScriptDeploymentStatus.Source.CURRENT_PIN, oldStatus.active().orElseThrow().source());
+                assertEquals(oldDigest, oldStatus.active().orElseThrow().version().manifestFingerprint());
                 deployment.watch(masters, errors::add);
                 if (masterFirst) {
                     include.set(true);
@@ -478,6 +485,8 @@ public final class DefensePilotHotUpdateTest {
                     long wait = System.nanoTime() + TimeUnit.SECONDS.toNanos(7);
                     while (calls.get() == before && System.nanoTime() < wait) Thread.sleep(10);
                     assertTrue("watcher must observe the package even without a new master", calls.get() > before);
+                    assertEquals(ScriptDeploymentStatus.Outcome.WAITING_FOR_PAIR, deployment.status().outcome());
+                    assertEquals(oldStatus.active(), deployment.status().active());
                     assertSame(old, masters.snapshot());
                     assertEquals(ActivePrograms.Route.LEGACY, active.resolve(old, id).route());
                     include.set(true);
@@ -485,12 +494,19 @@ public final class DefensePilotHotUpdateTest {
                     masters.refreshIfChanged();
                 }
                 long wait = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
-                while (masters.snapshot() == old && System.nanoTime() < wait) Thread.sleep(10);
+                while ((masters.snapshot() == old
+                        || deployment.status().active().equals(oldStatus.active())) && System.nanoTime() < wait)
+                    Thread.sleep(10);
                 var live = masters.snapshot();
                 if (old == live && !errors.isEmpty())
                     throw new AssertionError("masterFirst=" + masterFirst + " watcher did not publish", errors.poll());
                 assertNotSame("masterFirst=" + masterFirst, old, live);
                 assertSame(live, active.resolve(live, id).requireProgram().master());
+                var published = deployment.status().active().orElseThrow();
+                assertEquals(ScriptDeploymentStatus.Source.HOT_UPDATE, published.source());
+                assertEquals(live.revision(), published.version().rest().revision());
+                assertEquals(Files.readString(trusted.resolve("approved-current.sha256")).trim(),
+                        published.version().manifestFingerprint());
                 assertEquals(ActivePrograms.Route.LEGACY, active.resolve(old, id).route());
                 assertTrue(errors.toString(), errors.isEmpty());
             }
@@ -572,6 +588,9 @@ public final class DefensePilotHotUpdateTest {
             assertTrue(failure.toString(), failure.getMessage().contains("approval changed before publication"));
             assertTrue(revoked.get());
             assertThrows(IllegalStateException.class, masters::snapshot);
+            assertEquals(ScriptDeploymentStatus.Outcome.FAILED, deployment.status().outcome());
+            assertEquals(ScriptDeploymentStatus.Reason.APPROVAL_CHANGED, deployment.status().reason());
+            assertTrue(deployment.status().active().isEmpty());
         }
     }
 
@@ -584,7 +603,7 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 39);
+                skills.addProperty("total", 42);
                 for (String row : List.of(
                         """
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}}
@@ -621,6 +640,15 @@ public final class DefensePilotHotUpdateTest {
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"swordmaster_trinity_edge","implementationId":"swordmaster_trinity_edge"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"swordmaster_overdrive","implementationId":"swordmaster_overdrive"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"swordmaster_revenge_accel","implementationId":"swordmaster_revenge_accel"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"swordmaster_riposte","implementationId":"swordmaster_riposte"}}
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"adventurer_quick_shot","implementationId":"adventurer_quick_shot"}}

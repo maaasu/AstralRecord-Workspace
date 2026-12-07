@@ -2,6 +2,21 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "swordmaster_overdrive",
+      "source": "src/skills/swordmaster-overdrive.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordmaster_revenge_accel",
+      "source": "src/skills/swordmaster-revenge-accel.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordmaster_riposte",
+      "source": "src/skills/swordmaster-riposte.ts"
+    },
+    {
+      "kind": "skill",
       "id": "swordmaster_flame_lotus",
       "source": "src/skills/swordmaster-flame-lotus.ts"
     },
