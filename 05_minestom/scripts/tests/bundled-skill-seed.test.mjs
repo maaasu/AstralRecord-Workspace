@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "91a927c130e42664b668eca9b02dd7ee54756fb916823b9956d02eb26ba8311d";
+const approvedManifest = "f0f2cee5a6a9631d34e2ff885d2b33a9c1f284e5a07b516ee8fae5d49eb44117";
 const palette = [
     ["adventurer_astral_edge", "src/skills/adventurer-astral-edge.ts",
         "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11"],
@@ -85,6 +85,8 @@ const palette = [
         "e7c1c57e68d1b4b2f9e2d4af4d862528e0c6026925f57b465ac79e4c1e416ce3"],
     ["swordmaster_trinity_edge", "src/skills/swordmaster-trinity-edge.ts",
         "372fea7358107a5cec6b76a1d01dc623ca550e999d639906cb21d4b0b438df82"],
+    ["swordmaster_vortex_edge", "src/skills/swordmaster-vortex-edge.ts",
+        "37838aadf27c9920f4b69dd99ade206962a4c6ef866bfac612a98c873521d0bb"],
     ["swordsman_challenging_roar", "src/skills/swordsman-challenging-roar.ts",
         "6f497a2ceeb6cc3e352ecb2e73dc60d20bc8f39692bc02c95d87f5a694864443"],
     ["swordsman_exept_stamp", "src/skills/swordsman-exept-stamp.ts",
@@ -114,7 +116,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all fifty bundled skills reproduce the exact approved manifest and JavaScript",
+test("all fifty-one bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

@@ -14,6 +14,7 @@ import dev.astralrecord.dev2.feature.scripting.HeartseekerProgram;
 import dev.astralrecord.dev2.feature.scripting.MirageRetreatProgram;
 import dev.astralrecord.dev2.feature.scripting.StarCleaveProgram;
 import dev.astralrecord.dev2.feature.scripting.BladeTempestProgram;
+import dev.astralrecord.dev2.feature.scripting.VortexEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.CrescentDuetProgram;
 import dev.astralrecord.dev2.feature.scripting.ExeptStampProgram;
 import dev.astralrecord.dev2.feature.scripting.ShieldDrainProgram;
@@ -320,6 +321,11 @@ public final class SkillEffects {
         public Execution executeStarCleave(StarCleaveProgram program) {
             return StarCleaveProgram.ID.equals(implementationId)
                     ? SwordSkillEffects.executeStarCleave(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeVortexEdge(VortexEdgeProgram program) {
+            return VortexEdgeProgram.ID.equals(implementationId)
+                    ? CompiledVortexEdgeEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
         }
 
         public Execution executeBladeTempest(BladeTempestProgram program) {
