@@ -23,7 +23,7 @@ public final class DefenseChallengesTest {
 
     @Test
     public void thirdDeathCanBeWaivedOnlyBeforeTheEliminationDeadline() {
-        var member = new DefenseChallenges.Member(null, UUID.randomUUID(), 10);
+        var member = new DefenseChallenges.Member(null, UUID.randomUUID());
         assertFalse(member.skillReviveAllowed(10));
         member.deaths = 3;
         member.eliminateAt = 15_000_000_010L;
@@ -38,6 +38,26 @@ public final class DefenseChallengesTest {
         assertEquals(18_000_000_000L, member.protectedUntil);
         member.eliminated = true;
         assertFalse(member.skillReviveAllowed(18_000_000_000L));
+    }
+
+    @Test
+    public void defenseUsesTheSharedAfkDecisionAndNeverCountsDisconnectedMembers() {
+        net.minestom.server.MinecraftServer.init();
+        var connection = new net.minestom.server.network.player.PlayerConnection() {
+            @Override public void sendPacket(net.minestom.server.network.packet.server.SendablePacket packet) {}
+            @Override public java.net.SocketAddress getRemoteAddress() {
+                return new java.net.InetSocketAddress("127.0.0.1", 0);
+            }
+        };
+        connection.setClientState(net.minestom.server.network.ConnectionState.PLAY);
+        connection.setServerState(net.minestom.server.network.ConnectionState.PLAY);
+        var player = new net.minestom.server.entity.Player(connection,
+                new net.minestom.server.network.player.GameProfile(UUID.randomUUID(), "DefenseAfk"));
+        var member = new DefenseChallenges.Member(player, UUID.randomUUID());
+        assertFalse(DefenseChallenges.inactive(member, p -> false));
+        assertTrue(DefenseChallenges.inactive(member, p -> p == player));
+        member.disconnectedAt = 1;
+        assertTrue(DefenseChallenges.inactive(member, p -> { throw new AssertionError("not connected"); }));
     }
 
     @Test

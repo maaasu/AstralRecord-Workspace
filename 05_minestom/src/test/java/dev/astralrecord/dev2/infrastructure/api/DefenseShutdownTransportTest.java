@@ -171,6 +171,7 @@ public final class DefenseShutdownTransportTest {
                 () -> null, new DefenseChallenges.Hooks() {
                     public UUID account(Player player) { return player.getUuid(); }
                     public CombatDefense defense(Player player) { return null; }
+                    public boolean isAfk(Player player) { return false; }
                     public void message(Player player, String key, Object... args) {}
                 });
     }

@@ -319,7 +319,6 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             runs.find(player).ifPresent(run -> sessions.activity.moved(run, player, player.getInstance(),
                     player.getPosition(), requested));
             event.setNewPosition(runs.moved(player, requested));
-            defense.moved(player, event.getNewPosition());
         });
         events.addListener(PlayerUseItemEvent.class, event -> {
             if (!event.isCancelled() && event.getHand() == PlayerHand.MAIN && cartograph.rightClick(event.getPlayer())) event.setCancelled(true);
@@ -552,6 +551,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public UUID accountId(Player player) { return account(player); }
+
+    @Override public boolean isAfk(Player player) { return afk.isAfk(player); }
 
     @Override public CombatDefense defense(Player player) {
         var session = sessions.get(player);
