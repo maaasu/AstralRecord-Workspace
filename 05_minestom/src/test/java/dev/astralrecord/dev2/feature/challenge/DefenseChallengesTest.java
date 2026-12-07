@@ -22,6 +22,25 @@ public final class DefenseChallengesTest {
     }
 
     @Test
+    public void thirdDeathCanBeWaivedOnlyBeforeTheEliminationDeadline() {
+        var member = new DefenseChallenges.Member(null, UUID.randomUUID(), 10);
+        assertFalse(member.skillReviveAllowed(10));
+        member.deaths = 3;
+        member.eliminateAt = 15_000_000_010L;
+        assertTrue(member.skillReviveAllowed(15_000_000_009L));
+        assertFalse(member.skillReviveAllowed(15_000_000_010L));
+        assertEquals(3, member.deaths);
+        assertEquals(15_000_000_010L, member.eliminateAt);
+
+        member.skillRevived(18_000_000_000L);
+        assertEquals(2, member.deaths);
+        assertEquals(0, member.eliminateAt);
+        assertEquals(18_000_000_000L, member.protectedUntil);
+        member.eliminated = true;
+        assertFalse(member.skillReviveAllowed(18_000_000_000L));
+    }
+
+    @Test
     public void coreBarUsesCombatHealthAndRoundsLikePaper() {
         net.minestom.server.MinecraftServer.init();
         var core = dev.astralrecord.dev2.feature.mob.CombatMob.defenseCore(

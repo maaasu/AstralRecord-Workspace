@@ -171,6 +171,7 @@ public final class DefenseChallenges implements AutoCloseable {
         long reviveAt = System.nanoTime() + REVIVE_SECONDS * SECOND;
         if (++member.deaths >= DEATH_LIMIT) member.eliminateAt = reviveAt;
         else member.protectedUntil = reviveAt + session.settings.reviveProtection() * SECOND;
+        tell(player, "death", member.deaths, DEATH_LIMIT, REVIVE_SECONDS);
         return true;
     }
 
@@ -183,8 +184,7 @@ public final class DefenseChallenges implements AutoCloseable {
         if (member == null) return false;
         Session current = session;
         if (!runs.reviveWithSkill(player, position)) return false;
-        member.deaths--;
-        member.protectedUntil = System.nanoTime() + current.settings.reviveProtection() * SECOND;
+        member.skillRevived(System.nanoTime() + current.settings.reviveProtection() * SECOND);
         return true;
     }
 
@@ -194,8 +194,7 @@ public final class DefenseChallenges implements AutoCloseable {
                 || runs.find(player).orElse(null) != current.run) return null;
         Member member = current.members.get(player.getUuid());
         return member != null && member.player == player && member.account.equals(hooks.account(player))
-                && member.disconnectedAt == 0 && member.deaths > 0 && !member.eliminated
-                && member.eliminateAt == 0 ? member : null;
+                && member.disconnectedAt == 0 && member.skillReviveAllowed(System.nanoTime()) ? member : null;
     }
 
     public synchronized boolean protectedFromDamage(Player player) {
@@ -340,10 +339,11 @@ public final class DefenseChallenges implements AutoCloseable {
         var online = current.run.members();
         for (Member member : current.members.values()) {
             if (member.disconnectedAt != 0) reconnect(current, member, online, now);
-            if (member.eliminateAt != 0 && now >= member.eliminateAt && !member.eliminated) {
+            if (member.eliminateAt != 0 && now - member.eliminateAt >= 0 && !member.eliminated) {
                 member.eliminated = true;
                 if (member.player.isOnline() && runs.find(member.player).orElse(null) == current.run) {
                     member.player.hideBossBar(current.bar);
+                    tell(member.player, "eliminated");
                     runs.leave(member.player);
                     if (session != current) return;
                 }
@@ -382,6 +382,7 @@ public final class DefenseChallenges implements AutoCloseable {
             member.disconnectedAt = 0;
             member.lastActivity = now;
             returned.showBossBar(current.bar);
+            tell(returned, "rejoined");
         } else if (now - member.disconnectedAt > current.settings.reconnectGrace() * SECOND) {
             member.eliminated = true;
         }
@@ -686,7 +687,7 @@ public final class DefenseChallenges implements AutoCloseable {
 
     record Candidate(JsonObject raw, int level) {}
 
-    private static final class Member {
+    static final class Member {
         Player player;
         final UUID account;
         long lastActivity;
@@ -701,6 +702,17 @@ public final class DefenseChallenges implements AutoCloseable {
             this.player = player;
             this.account = account;
             this.lastActivity = now;
+        }
+
+        boolean skillReviveAllowed(long now) {
+            return deaths > 0 && !eliminated && (eliminateAt == 0 || now - eliminateAt < 0);
+        }
+
+        /** 共有の蘇生が成立した場合だけ、今回の死亡と脱落予約を取り消す。 */
+        void skillRevived(long protectionEnd) {
+            deaths--;
+            eliminateAt = 0;
+            protectedUntil = protectionEnd;
         }
     }
 
