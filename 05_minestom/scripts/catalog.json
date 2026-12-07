@@ -297,6 +297,11 @@
     },
     {
       "kind": "skill",
+      "id": "phantom_archer_curse_weaving",
+      "source": "src/skills/phantom-archer-curse-weaving.ts"
+    },
+    {
+      "kind": "skill",
       "id": "phantom_archer_spectral_attunement",
       "source": "src/skills/phantom-archer-spectral-attunement.ts"
     },

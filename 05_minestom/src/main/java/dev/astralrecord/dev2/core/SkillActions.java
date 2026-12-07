@@ -10,6 +10,7 @@ import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.item.PotionRecovery;
+import dev.astralrecord.dev2.feature.scripting.CurseWeavingProgram;
 import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
 import dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment.CastRules;
 import dev.astralrecord.dev2.feature.scripting.ConditionStrikeProgram;
@@ -653,7 +654,7 @@ final class SkillActions {
         var captured = castRules == null ? null : castRules.apply(build.masters());
         var conditionEvents = conditionEvents(captured,
                 () -> prismConditionPlan(state, state.build(state.connection.character, slot, build.masters()), captured),
-                build.masters(), null);
+                build.masters(), null, null);
         long generationAtLaunch = state.connection.characterGeneration;
         BooleanSupplier sameOwner = () -> active.getAsBoolean()
                 && (conditionEvents == null || state.connection.characterGeneration == generationAtLaunch);
@@ -1062,9 +1063,11 @@ final class SkillActions {
                 ? null : capturedRules.divineChaser().program();
         var wraith = WraithStepProgram.participant(implementation)
                 ? wraithStepEvents(player, state, build, capturedRules) : null;
+        var curse = CurseWeavingProgram.SOUL.equals(implementation)
+                ? curseWeavingEvents(player, state, build, capturedRules) : null;
         var conditionEvents = conditionEvents(capturedRules,
                 () -> prismConditionPlan(state, state.build(state.connection.character, weaponSlot, build.masters()), capturedRules),
-                build.masters(), wraith);
+                build.masters(), wraith, curse);
         var resolved = withCooldown(player, definition, prepared.resolved());
         var stats = new HashMap<>(SkillEffects.modifiers(player, castStats(build, resolved)));
         var flow = passive(state, build, "mage_arcane_flow");
@@ -1210,9 +1213,10 @@ final class SkillActions {
     }
 
     private SkillEffects.ConditionEvents conditionEvents(CastRules rules,
-            java.util.function.Supplier<PrismConditionProgram.Plan> prism, MasterData.Snapshot capturedMaster, SkillEffects.WraithStepEvents wraith) {
+            java.util.function.Supplier<PrismConditionProgram.Plan> prism, MasterData.Snapshot capturedMaster,
+            SkillEffects.WraithStepEvents wraith, SkillEffects.CurseWeavingEvents curse) {
         if (rules == null || rules.prismCondition() == null && rules.conditionStrikes() == null
-                && rules.spectralOrrery() == null && wraith == null) return null;
+                && rules.spectralOrrery() == null && wraith == null && curse == null) return null;
         var orrery = rules.spectralOrrery();
         return new SkillEffects.ConditionEvents(rules.conditionStrikes() == null ? null : rules.conditionStrikes().programs(),
                 prism, orrery == null ? null : orrery.program(), orrery,
@@ -1220,7 +1224,20 @@ final class SkillActions {
                     if (orrery == null || masters.snapshot() != capturedMaster) return false;
                     var current = castRules.apply(capturedMaster);
                     return current != null && current.spectralOrrery() == orrery;
-                }, wraith);
+                }, wraith, curse);
+    }
+
+    private SkillEffects.CurseWeavingEvents curseWeavingEvents(Player player, Runtime state, Build build, CastRules rules) {
+        var published = rules == null ? null : rules.curseWeaving();
+        if (published == null || !published.matches(build.masters(), rules.active().generation())) return null;
+        return new SkillEffects.CurseWeavingEvents(() -> {
+            // The projectile retains its approved generation, but the passive must still be bound at impact.
+            if (current(player) != state || masters.snapshot() != build.masters()) return null;
+            var live = state.build(state.connection.character, player.getHeldSlot(), build.masters());
+            var bound = passive(state, live, CurseWeavingProgram.ID);
+            return bound == null || !CurseWeavingProgram.ID.equals(bound.definition().implementationId())
+                    ? null : published.program().resolve(bound.resolved().params());
+        });
     }
 
     private SkillEffects.WraithStepEvents wraithStepEvents(Player player, Runtime state, Build build, CastRules rules) {
