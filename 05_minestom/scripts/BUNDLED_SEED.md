@@ -1,6 +1,6 @@
 # スキルの同梱初期版
 
-この成果物の正本は src/skills/hunter-build-up.ts、src/skills/hunter-spell-step.ts、src/skills/mage-arcane-flow.ts、src/skills/mage-fireball.ts、src/skills/mage-frost-ball.ts、src/skills/mage-heal-aura.ts、src/skills/paladin-defense-conversion.ts、src/skills/paladin-guard-convert.ts、src/skills/paladin-holy-smash.ts、src/skills/swordsman-shield-activate.ts、src/skills/wizard-arcane-lance.ts、src/skills/wizard-arcane-overload.ts、src/skills/wizard-mana-siphon.ts、src/skills/wizard-prismatic-dart.ts、src/skills/wizard-self-heal.ts と、そこから読み込む既存Script APIです。サーバー同梱用の current.json と bundles/*.js は生成物なので、直接編集しません。初期版の生成には TypeScript 5.9.3 と esbuild 0.28.2（既存 npm lockfile）を使用します。ゲームサーバーの通常運転に Node.js は不要です。
+この成果物の正本は [catalog.json](catalog.json) に列挙したソースと、そこから読み込む既存Script APIです。サーバー同梱用の current.json と bundles/*.js は生成物なので、直接編集しません。初期版の生成には TypeScript 5.9.3 と esbuild 0.28.2（既存 npm lockfile）を使用します。ゲームサーバーの通常運転に Node.js は不要です。
 
 ## 検証
 
