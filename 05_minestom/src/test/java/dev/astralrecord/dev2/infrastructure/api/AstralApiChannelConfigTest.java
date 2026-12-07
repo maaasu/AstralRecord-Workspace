@@ -36,7 +36,7 @@ public final class AstralApiChannelConfigTest {
             String query = request.uri().getRawQuery();
             return switch (request.method() + " " + path) {
                 case "POST /api/web-auth/challenges" -> {
-                    assertEquals("Dev2", CharacterRuntimeFixtureTest.body(request).get("serverId").getAsString());
+                    assertEquals(SERVER_ID, CharacterRuntimeFixtureTest.body(request).get("serverId").getAsString());
                     yield new AstralApi.Reply(201, """
                             {"challengeId":"%s","loginCode":"test","expiresAt":"2030-01-01T00:00:00Z","loginUrl":"https://example.invalid"}
                             """.formatted(UUID.randomUUID()));

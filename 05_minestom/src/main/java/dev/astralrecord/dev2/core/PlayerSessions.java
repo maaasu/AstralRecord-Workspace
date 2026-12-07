@@ -420,6 +420,8 @@ final class PlayerSessions {
         done.whenComplete((ignored, error) -> departures.remove(id, done));
     }
 
+    synchronized boolean draining() { return draining; }
+
     synchronized void setDraining(boolean draining) {
         this.draining = draining;
     }

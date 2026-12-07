@@ -17,7 +17,7 @@ import java.util.UUID;
 
 /** API の保留 Web 購入。ゲーム保存キューと照合を受け持たず、権限と受領結果だけを確認する。 */
 public final class WebAstrald {
-    private static final String ROOT = "web/astrald-shop/purchases";
+    private static final String ROOT = "web/astrald-shop/server-boost/purchases";
     private static final UUID EMPTY = new UUID(0L, 0L);
     private static final int MAX_RESPONSE = 1024 * 1024;
     // Mirrors the existing API DonationRules identifier, not the free Astrald currency.

@@ -57,12 +57,12 @@ public final class WebAstraldTest {
                         json = """
                                 [{"uuid":"%s","userId":"%s","mode":0,"isActive":false,"isDeleted":false,"slotIndex":0}]
                                 """.formatted(account, owner);
-                    } else if (path.equals("web/astrald-shop/purchases/pending/" + account)) {
+                    } else if (path.equals("web/astrald-shop/server-boost/purchases/pending/" + account)) {
                         assertEquals("GET", exchange.getRequestMethod());
                         assertNull(body);
                         pendingReads.incrementAndGet();
                         json = "[{\"operationId\":\"%s\",\"accountId\":\"%s\"}]".formatted(operation, account);
-                    } else if (path.equals("web/astrald-shop/purchases/" + operation + "/process")) {
+                    } else if (path.equals("web/astrald-shop/server-boost/purchases/" + operation + "/process")) {
                         assertEquals("POST", exchange.getRequestMethod());
                         assertEquals(account.toString(), body.get("accountId").getAsString());
                         assertEquals("Dev2", body.get("serverId").getAsString());

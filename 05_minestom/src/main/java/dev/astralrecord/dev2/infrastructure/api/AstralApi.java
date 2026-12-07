@@ -1315,6 +1315,11 @@ public final class AstralApi {
         }, this::webAstraldRequest);
     }
 
+    /** このプロセスの起動世代のみ。保存リースや秘密値は公開しない。 */
+    public UUID webAstraldBootId() throws IOException {
+        return characterRuntime().bootId();
+    }
+
     private Reply webAstraldRequest(String method, String path, JsonObject payload) throws IOException {
         var request = HttpRequest.newBuilder(api.resolve(path)).timeout(Duration.ofSeconds(8))
                 .header("X-Api-Key", apiKey);
@@ -1744,7 +1749,7 @@ public final class AstralApi {
         var payload = new JsonObject();
         payload.addProperty("userUuid", userId.toString());
         payload.addProperty("mcid", mcid);
-        payload.addProperty("serverId", "Dev2");
+        payload.addProperty("serverId", serverId);
         payload.addProperty("requestedAt", Instant.now().toString());
         var request = HttpRequest.newBuilder(api.resolve("web-auth/challenges"))
                 .header("X-Api-Key", apiKey)

@@ -48,6 +48,7 @@ final class CharacterRuntime {
     private final long revision;
     private final UUID boot = UUID.randomUUID();
     private final Instant started = Instant.now();
+    UUID bootId() { return boot; }
     private final LongSupplier clock;
     private final BiConsumer<UUID,String> saveState;
     private final Map<UUID,Lease> leases = new ConcurrentHashMap<>();
