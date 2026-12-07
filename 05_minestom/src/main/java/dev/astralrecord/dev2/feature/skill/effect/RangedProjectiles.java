@@ -39,8 +39,8 @@ final class RangedProjectiles {
         return new Cast(cast.player(), cast.instance(), feet, eye, aim, right, cast.params(), stats,
                 cast.recoverEnergyRatio(), cast.recoverMana(), cast.active(), cast.supportTargetStats(),
                 cast.targeting(), cast.sigils(), cast.resources(), cast.manaRatio(), cast.magic(),
-                cast.weaponTag(), cast.retainedWeapon(), id -> cast.resources().passive(cast.player(), id),
-                cast.conditionEvents());
+                cast.weaponTag(), cast.retainedWeapon(), id -> retainedPassive(cast, id),
+                cast.divineChaser(), cast.conditionEvents());
     }
 
     static List<Vec> directions(Vec forward, int pellets, double spread) {
@@ -80,12 +80,20 @@ final class RangedProjectiles {
         return target.sub(origin).div(flightTicks).add(0, gravity * (flightTicks - 1) * 0.5d, 0);
     }
 
+    private static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved retainedPassive(Cast cast, String id) {
+        if (dev.astralrecord.dev2.feature.scripting.ConditionStrikeProgram.BURN_METEOR.equals(id)
+                || dev.astralrecord.dev2.feature.scripting.ConditionStrikeProgram.LIGHTNING.equals(id)
+                || dev.astralrecord.dev2.feature.scripting.PrismConditionProgram.ID.equals(id)
+                || dev.astralrecord.dev2.feature.scripting.DivineChaserProgram.ID.equals(id)) return cast.passive(id);
+        return cast.resources().passive(cast.player(), id);
+    }
+
     static Cast retainWeapon(Cast cast) {
         return new Cast(cast.player(), cast.instance(), cast.feet(), cast.eye(), cast.forward(), cast.right(),
                 cast.params(), cast.stats(), cast.recoverEnergyRatio(), cast.recoverMana(), cast::weaponStillHeld,
                 cast.supportTargetStats(), cast.targeting(), cast.sigils(), cast.resources(), cast.manaRatio(),
-                cast.magic(), cast.weaponTag(), cast.retainedWeapon(), id -> cast.resources().passive(cast.player(), id),
-                cast.conditionEvents());
+                cast.magic(), cast.weaponTag(), cast.retainedWeapon(), id -> retainedPassive(cast, id),
+                cast.divineChaser(), cast.conditionEvents());
     }
 
     static void ballistic(Cast cast, Vec origin, Ballistic shot, double ignoreBlocksAbove,
