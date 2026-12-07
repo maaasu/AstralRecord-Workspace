@@ -27,7 +27,7 @@ final class CompiledFrostBallEffect {
         cast.sound(display, "block.glass.break", program.impact().volume(), program.impact().pitch());
         for (var target : cast.targeting().radius(cast.instance(), center, plan.radius(), plan.maxTargets())) {
             if (cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.ICE, plan.ratio()))
-                cast.condition(target, SkillConditions.Type.FROZEN, plan.chance(), plan.duration(), 1);
+                cast.frostBallFreeze(target, plan.chance(), plan.duration());
         }
     }
 }

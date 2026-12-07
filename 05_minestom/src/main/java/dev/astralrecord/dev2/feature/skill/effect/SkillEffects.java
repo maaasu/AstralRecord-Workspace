@@ -650,11 +650,22 @@ public final class SkillEffects {
 
         boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration,
                           double strength, SkillDamage.Attack attack) {
+            return condition(target, type, chance, duration, strength, attack, SkillConditions.DurationPolicy.STANDARD);
+        }
+
+        boolean frostBallFreeze(LivingEntity target, double chance, long duration) {
+            return condition(target, SkillConditions.Type.FROZEN, chance, duration, 1, SkillDamage.Attack.MAGIC,
+                    SkillConditions.DurationPolicy.FROST_BALL);
+        }
+
+        private boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration,
+                                  double strength, SkillDamage.Attack attack, SkillConditions.DurationPolicy durationPolicy) {
             if (!present() || !targeting.canHit(instance, target)) return false;
             boolean applied = SkillConditions.apply(player, target, type, chance, duration, strength, attack, stats,
                     resources.targetStats(target), () -> present() && targeting.canHit(instance, target),
                     (victim, appliedDamage, finalDamage) ->
-                            resources.hit(player, victim, appliedDamage, finalDamage, false, victim.isDead()));
+                            resources.hit(player, victim, appliedDamage, finalDamage, false, victim.isDead()),
+                    durationPolicy);
             if (applied) {
                 resources.conditionApplied(player, target, type);
                 magic.onConditionApplied(this, target, type, this::consume);

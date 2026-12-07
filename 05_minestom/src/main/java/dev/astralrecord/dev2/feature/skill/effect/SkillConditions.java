@@ -58,12 +58,22 @@ public final class SkillConditions {
     private record Condition(LivingEntity source, long end, long nextDamage, long nextControl, long controlEnd,
                              double power, BooleanSupplier active, DamageListener onDamage, DoubleConsumer customDamage) {}
 
+    enum DurationPolicy { STANDARD, FROST_BALL }
+
     private SkillConditions() {}
 
     static boolean apply(Player source, LivingEntity target, Type type, double chance, long duration, double strength,
                          SkillDamage.Attack attack, Map<String, Double> sourceStats, Map<String, Double> targetStats,
                          BooleanSupplier active, DamageListener onDamage) {
-        return applyFrom(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage, null);
+        return apply(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage,
+                DurationPolicy.STANDARD);
+    }
+
+    static boolean apply(Player source, LivingEntity target, Type type, double chance, long duration, double strength,
+                         SkillDamage.Attack attack, Map<String, Double> sourceStats, Map<String, Double> targetStats,
+                         BooleanSupplier active, DamageListener onDamage, DurationPolicy durationPolicy) {
+        return applyFrom(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage,
+                null, durationPolicy);
     }
 
     /** Physical web only inflicts weakness after a confirmed hit. */
@@ -109,6 +119,14 @@ public final class SkillConditions {
                                      double strength, SkillDamage.Attack attack, Map<String, Double> sourceStats,
                                      Map<String, Double> targetStats, BooleanSupplier active, DamageListener onDamage,
                                      DoubleConsumer customDamage) {
+        return applyFrom(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage,
+                customDamage, DurationPolicy.STANDARD);
+    }
+
+    private static boolean applyFrom(LivingEntity source, LivingEntity target, Type type, double chance, long duration,
+                                     double strength, SkillDamage.Attack attack, Map<String, Double> sourceStats,
+                                     Map<String, Double> targetStats, BooleanSupplier active, DamageListener onDamage,
+                                     DoubleConsumer customDamage, DurationPolicy durationPolicy) {
         Instance world = target.getInstance();
         if (world == null || !aliveIn(target, world) || source.getInstance() != world || !active.getAsBoolean()) return false;
         String status = type.statusKey();
@@ -117,6 +135,9 @@ public final class SkillConditions {
         if (!Double.isFinite(rate) || ThreadLocalRandom.current().nextDouble(100) >= rate) return false;
         long base = duration > 0 ? duration : type.duration;
         long length = Math.round(base * (1d + Math.max(0, value(sourceStats, "CONDITION_DURATION_INCREASE")) / 100d));
+        // Paper と同じ順序で丸め、0 に縮んだ場合はデフォルトへ戻さず不成立にする。
+        if (durationPolicy == DurationPolicy.FROST_BALL && type == Type.FROZEN && target instanceof CombatMob mob
+                && "BOSS".equalsIgnoreCase(mob.mobCategory().trim())) length = Math.round(length * 0.25d);
         if (length <= 0) return false;
 
         long now = target.getAliveTicks();
