@@ -24,7 +24,7 @@ Java の外観は、配布物ハッシュと互換版 `java.seleneaPresentation=
 
 Java の正本は `05_minestom/src/main/java/dev/astralrecord/dev2`、テストは `05_minestom/src/test/java`、日本語辞書は `05_minestom/config/lang` に置きます。起動、ゲーム機能、共有 API 連携の責務は[設計目次](docs/ARCHITECTURE.md)を参照してください。
 
-作業ツリーのルートから `60_tool\01-deploy-debug.bat -BuildOnly` を実行すると、ビルド・テストと配布 JAR の確認ができます。ローカルの JDK 25 と Maven を使う場合は `mvn -f 05_minestom/pom.xml clean verify` で検証します。
+作業ツリーのルートから `60_tool\01-deploy-debug.bat -BuildOnly` を実行すると、ビルド・テストと配布 JAR の確認ができます。ローカルの JDK 25 と Maven を使う場合は `mvn -f 05_minestom/pom.xml clean verify` で検証します。 配布 JAR の起動ログも確認する場合は、ビルド後に `mvn -f 05_minestom/pom.xml -Dtest=Dev2StartupTest "-Dastralrecord.test.packagedServer=target/server.jar" test` を実行します。既存のサーバーやデータには接続しません。
 
 Dev2 の再起動付き配布は[01番](../60_tool/01-deploy-debug/README.md)、稼働中のメソッド本体のホットスワップは[02番](../60_tool/02-deploy-debug-plugin-only/README.md)、配布の復旧は `01-deploy-debug.bat -RecoverOnly` を使います。[配布・復旧の詳細](../60_tool/19-minestom-dev2-deploy/README.md)
 

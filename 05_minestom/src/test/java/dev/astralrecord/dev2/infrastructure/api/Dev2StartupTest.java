@@ -109,23 +109,35 @@ public final class Dev2StartupTest {
             api.start();
             writeConfig(root, api.getAddress().getPort());
 
-            // Main がコードの配置先を実行ルートとして使うため、同じ Main.class を一時ルートに置く。
-            Path classes = root.resolve("classes");
-            String mainClass = Main.class.getName();
-            String mainFile = mainClass.replace('.', '/') + ".class";
-            Path mainCopy = classes.resolve(mainFile);
-            Files.createDirectories(mainCopy.getParent());
-            try (var main = Main.class.getResourceAsStream("/" + mainFile)) {
-                Files.copy(main, mainCopy);
+            var java = Path.of(System.getProperty("java.home"), "bin", "java");
+            var command = new java.util.ArrayList<>(List.of(java.toString(), "-Dstdout.encoding=UTF-8",
+                    "-Dstderr.encoding=UTF-8", "-Dastralrecord.fishing.loopbackPreview=" + fishingPreview,
+                    "-Dastralrecord.pet.basicCombatPreview=" + fishingPreview));
+            String packagedServer = System.getProperty("astralrecord.test.packagedServer");
+            if (packagedServer != null) {
+                // 配布時と同じく、起動専用コピーにホットスワップエージェントを付ける。
+                Path jar = root.resolve("server-running-fixture.jar");
+                Files.copy(Path.of(packagedServer).toAbsolutePath(), root.resolve("server.jar"));
+                Files.copy(root.resolve("server.jar"), jar);
+                command.addAll(List.of("-Dfile.encoding=UTF-8", "-Xms256m", "-Xmx2g",
+                        "-javaagent:" + jar, "-jar", jar.toString()));
+            } else {
+                // Main がコードの配置先を実行ルートとして使うため、一時ルートに置く。
+                Path classes = root.resolve("classes");
+                String mainClass = Main.class.getName();
+                String mainFile = mainClass.replace('.', '/') + ".class";
+                Path mainCopy = classes.resolve(mainFile);
+                Files.createDirectories(mainCopy.getParent());
+                try (var main = Main.class.getResourceAsStream("/" + mainFile)) {
+                    Files.copy(main, mainCopy);
+                }
+                String classpath = classes + File.pathSeparator + System.getProperty("surefire.test.class.path",
+                        System.getProperty("java.class.path"));
+                command.addAll(List.of("-cp", classpath, mainClass));
             }
-            Path java = Path.of(System.getProperty("java.home"), "bin", "java");
-            String classpath = classes + File.pathSeparator + System.getProperty("surefire.test.class.path",
-                    System.getProperty("java.class.path"));
             Path log = root.resolve("startup.log");
             Path stderr = root.resolve("startup.err.log");
-            var launch = new ProcessBuilder(java.toString(), "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
-                    "-Dastralrecord.fishing.loopbackPreview=" + fishingPreview,
-                    "-Dastralrecord.pet.basicCombatPreview=" + fishingPreview, "-cp", classpath, mainClass).directory(root.toFile())
+            var launch = new ProcessBuilder(command).directory(root.toFile())
                     .redirectOutput(log.toFile()).redirectError(stderr.toFile());
             launch.environment().put("DEV2_BIND", "127.0.0.1");
             launch.environment().put("DEV2_PORT", "0");
