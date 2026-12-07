@@ -350,6 +350,11 @@ public final class Dev2StartupTest {
                 For more information see: https://www.graalvm.org/latest/reference-manual/embed-languages/#runtime-optimization-support.
                 To disable this warning use the '--engine.WarnInterpreterOnly=false' option or the '-Dpolyglot.engine.WarnInterpreterOnly=false' system property.
                 """, "");
+        text = text.replaceAll("(?m)^WARNING: A restricted method in java\\.lang\\.System has been called\\n"
+                + "WARNING: java\\.lang\\.System::load has been called by com\\.oracle\\.truffle\\.polyglot\\.JDKSupport"
+                + " in an unnamed module \\(file:[^\\r\\n]+\\.jar\\)\\n"
+                + "WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module\\n"
+                + "WARNING: Restricted methods will be blocked in a future release unless native access is enabled\\n", "");
         return text.replaceAll("(?m)^WARNING: A terminally deprecated method in sun\\.misc\\.Unsafe has been called\\n"
                 + "WARNING: sun\\.misc\\.Unsafe::objectFieldOffset has been called by "
                 + "com\\.oracle\\.truffle\\.api\\.strings\\.TStringUnsafe \\(file:[^\\r\\n]+\\.jar\\)\\n"
