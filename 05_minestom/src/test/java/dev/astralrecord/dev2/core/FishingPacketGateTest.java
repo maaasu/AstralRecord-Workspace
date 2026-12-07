@@ -25,9 +25,10 @@ import org.junit.Test;
 
 public class FishingPacketGateTest {
     private static final class Casts implements FishingPacketGate.Casts {
-        boolean reserved, rightHandled = true, failing;
+        boolean reserved, inFlight, rightHandled = true, failing;
         int right, left, cancelled;
         @Override public boolean reserves(Player player) { return reserved; }
+        @Override public boolean ownsRightClick(Player player) { return reserved || inFlight; }
         @Override public boolean right(Player player) {
             right++;
             if (failing) throw new IllegalStateException("test");
@@ -58,6 +59,19 @@ public class FishingPacketGateTest {
         hasTarget = false;
         assertFalse(gate.claim(player,use(PlayerHand.OFF,2),10));
         assertEquals(0,casts.right);
+    }
+
+    @Test public void aFlyingCastCanBeReeledEvenWhenLookingAtAnNpcButDoesNotClaimLeftOrEntityInteraction() {
+        hasTarget = true;
+        casts.inFlight = true;
+        assertFalse(gate.claim(player, new ClientPunchPacket(), 20));
+        assertFalse(gate.claim(player, new ClientInteractEntityPacket(1, PlayerHand.MAIN, Vec.ZERO, false), 20));
+        assertTrue(gate.claim(player, use(PlayerHand.MAIN, 1), 20));
+        assertTrue(gate.claim(player, use(PlayerHand.MAIN, 1), 21));
+        assertEquals(1, casts.right);
+        assertEquals(0, casts.left);
+        casts.inFlight = false;
+        assertFalse(gate.claim(player, use(PlayerHand.MAIN, 2), 22));
     }
 
     @Test public void blockUseAndMatchingMainHandAreConsumedOnlyOnce() {

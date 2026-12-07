@@ -22,6 +22,7 @@ import net.minestom.server.network.packet.server.play.AcknowledgeBlockChangePack
 final class FishingPacketGate {
     interface Casts {
         boolean reserves(Player player);
+        boolean ownsRightClick(Player player);
         boolean right(Player player);
         boolean left(Player player);
         void cancel(Player player);
@@ -50,6 +51,7 @@ final class FishingPacketGate {
     FishingPacketGate(FishingCastController casts, Predicate<Player> hasPriorityInteraction) {
         this(new Casts() {
             public boolean reserves(Player player) { return casts.reservesInput(player); }
+            public boolean ownsRightClick(Player player) { return casts.ownsRightClick(player); }
             public boolean right(Player player) { return casts.rightClick(player); }
             public boolean left(Player player) { return casts.leftClick(player); }
             public void cancel(Player player) { casts.cancel(player); }
@@ -118,7 +120,9 @@ final class FishingPacketGate {
             gesture.rememberRightSequence(sequence);
             return true;
         }
-        if (!casts.reserves(player) && (entity || hasPriorityInteraction.test(player))) return false;
+        if (entity) {
+            if (!casts.reserves(player)) return false;
+        } else if (!casts.ownsRightClick(player) && hasPriorityInteraction.test(player)) return false;
         try {
             if (!casts.right(player)) return false;
         } catch (RuntimeException failure) {
