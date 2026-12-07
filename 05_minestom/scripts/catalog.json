@@ -2,6 +2,11 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "adventurer_mana_burst",
+      "source": "src/skills/adventurer-mana-burst.ts"
+    },
+    {
+      "kind": "skill",
       "id": "hunter_build_up",
       "source": "src/skills/hunter-build-up.ts"
     },
@@ -49,6 +54,11 @@
       "kind": "skill",
       "id": "paladin_holy_smash",
       "source": "src/skills/paladin-holy-smash.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordsman_flame_rush",
+      "source": "src/skills/swordsman-flame-rush.ts"
     },
     {
       "kind": "skill",

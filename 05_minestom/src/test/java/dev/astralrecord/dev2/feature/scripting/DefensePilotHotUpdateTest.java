@@ -157,7 +157,9 @@ public final class DefensePilotHotUpdateTest {
                     HunterBuildUpPilot.KEY.id(), "9467fc4de22e7f6d6de892a6beadd02723333becaced9e1af494d336716dff04",
                     WizardArcaneOverloadPilot.KEY.id(), "60d5a2895d1a718fd5843ac479d2fdd2952feebee7c1a8dee02a2c071bd59366",
                     WizardManaVeilPilot.KEY.id(), "f557aed688c0fe5dd6fd5be86bd3a1fa71d4f9fb4bfff1d40b963c60674587dc",
-                    HunterCrashArrowPilot.KEY.id(), "f23a364a3aaeb992947a0482e1073befce34d36a875187d4576fd3a58b6eea19").entrySet()) {
+                    HunterCrashArrowPilot.KEY.id(), "f23a364a3aaeb992947a0482e1073befce34d36a875187d4576fd3a58b6eea19",
+                    AdventurerManaBurstPilot.KEY.id(), "d74b7c9a9290ed3a29aeca2e58931c75c620fde732da8dca4a6d66025157eaa5",
+                    SwordsmanFlameRushPilot.KEY.id(), "7e0cf2e0515498972e6cdbd2eaa17f6b6f075fb96288fae69943042fa1a542ac").entrySet()) {
                 var effect = active.resolveCaptured(original, pair.getKey(), firstCapture.active()).requireProgram();
                 assertSame(original, effect.master());
                 assertEquals(first.generation(), effect.generation());
@@ -183,7 +185,7 @@ public final class DefensePilotHotUpdateTest {
         }
     }
 
-    @Test(timeout = 35_000) public void legacySixteenEntryExternalCurrentAndLastGoodAreNotAcceptedForGameplay()
+    @Test(timeout = 35_000) public void legacySeventeenEntryExternalCurrentAndLastGoodAreNotAcceptedForGameplay()
             throws Exception {
         Path trusted = temporary.newFolder().toPath();
         String seed = "/dev/astralrecord/dev2/feature/scripting/seed/";
@@ -194,11 +196,12 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!HunterCrashArrowPilot.KEY.id().equals(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
+            if (!Set.of(AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id())
+                    .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
         var oldDigest = ScriptBundle.sha256(oldManifest.getBytes(StandardCharsets.UTF_8));
-        assertEquals("3ccdab915413d3c1814a0f5f434f0125bb1699c40ec54fa06a249bd47cc00a17", oldDigest);
+        assertEquals("685c133902d671d7f9f7e15c3573a1c03013421d4a1620522580ff0d7c0a1bd4", oldDigest);
         var newDigest = ScriptBundle.sha256(newManifest.getBytes(StandardCharsets.UTF_8));
         var current = Files.createDirectory(trusted.resolve("current"));
         var lastGood = Files.createDirectory(trusted.resolve("last-known-good"));
@@ -225,7 +228,7 @@ public final class DefensePilotHotUpdateTest {
             writeAtomically(current, "current.json", oldManifest);
             rejected(rejected, "Script capability manifest does not match exactly");
             assertSame(before, deployed.castRules(original));
-            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id()))
+            for (var id : Set.of(HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id()))
                 assertEquals(ActivePrograms.Route.SCRIPTED, deployed.activePrograms().resolve(original, id).route());
         }
         try (var old = DefensePilotDeployment.gameplay(Optional.of(
@@ -251,7 +254,7 @@ public final class DefensePilotHotUpdateTest {
                 HunterSpellStepPilot.KEY.id().equals(row.getAsJsonObject().get("id").getAsString()));
         String legacy = noSpell + "\n";
         String legacyDigest = ScriptBundle.sha256(legacy.getBytes(StandardCharsets.UTF_8));
-        assertEquals("ce75ec3b248f29a3fbe209a0c5d386a708ab30f5a916b42d4d236becbc768f94", legacyDigest);
+        assertEquals("29ff783f54c45cd2d0ca57aff4d13f5e481eab15d784382e1b9a8ad079d6239b", legacyDigest);
         for (var slot : List.of(current, lkg)) {
             var bundles = Files.createDirectory(slot.resolve("bundles"));
             for (var entry : seed.entries()) Files.writeString(bundles.resolve(entry.sha256() + ".js"), entry.source());
@@ -361,8 +364,14 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 17);
+                skills.addProperty("total", 19);
                 for (String row : List.of(
+                        """
+                        {"master":{"schemaVersion":1,"id":"adventurer_mana_burst","implementationId":"adventurer_mana_burst"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"swordsman_flame_rush","implementationId":"swordsman_flame_rush"}}
+                        """,
                         """
                         {"master":{"schemaVersion":1,"id":"hunter_crash_arrow","implementationId":"hunter_crash_arrow"}}
                         """,

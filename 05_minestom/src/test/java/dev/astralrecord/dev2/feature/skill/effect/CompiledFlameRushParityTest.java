@@ -31,11 +31,13 @@ import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.network.packet.server.play.SoundEffectPacket;
 import net.minestom.server.network.player.GameProfile;
+import net.minestom.server.particle.Particle;
 import net.minestom.server.network.player.PlayerConnection;
 import org.graalvm.polyglot.Engine;
 import org.junit.Test;
 import static org.junit.Assert.*;
-import static org.junit.Assume.assumeTrue;
+import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack.MELEE;
+import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.FIRE;
 
 public final class CompiledFlameRushParityTest {
     private static final String ID = "swordsman_flame_rush";
@@ -53,10 +55,10 @@ public final class CompiledFlameRushParityTest {
 
     @Test(timeout = 35000) public void actualGuestMatchesLegacyHitLifecycleAndPackets() throws Exception {
         var path = System.getProperty("astralrecord.test.flameRushArtifact");
-        assumeTrue("standalone Flame Rush artifact is not specified", path != null);
-        var bundle = ScriptBundle.read(Path.of(path));
-        assertEquals(System.getProperty("astralrecord.test.flameRushFingerprint"), bundle.fingerprint());
-        var compiled = compile(bundle);
+        var bundle = path == null ? ScriptBundle.readBundled() : ScriptBundle.read(Path.of(path));
+        if (path != null) assertEquals(System.getProperty("astralrecord.test.flameRushFingerprint"), bundle.fingerprint());
+        var entry = bundle.entries().stream().filter(item -> ID.equals(item.id())).findFirst().orElseThrow();
+        var compiled = compile(new ScriptBundle(bundle.fingerprint(), List.of(entry)));
         for (var scenario : List.of("defaults", "resolved", "zeroDelay", "ownerChanged", "worldChanged", "targetMoved",
                 "targetChangedInstance", "blocked", "cancelSecondDamage", "noTargets")) {
             var old = run(null, scenario);
@@ -94,6 +96,42 @@ public final class CompiledFlameRushParityTest {
                 DECLARATION.replace("\"spacing\":0.2", "\"spacing\":0"),
                 DECLARATION.replace("[1.6,2.7,3.8]", "[1.6,2.7,3.8,4.0]"));
         for (var value : malformed) assertThrows(ExecutionException.class, () -> compile(guest(value)));
+    }
+
+    private static boolean legacyFlameRush(SkillEffects.Cast cast) {
+        double range = cast.positive("range", 6);
+        double angle = cast.positive("targetAngle", 60);
+        var targets = cast.targeting().cone(cast.instance(), cast.feet(), cast.eye(), cast.forward(),
+                range, angle, cast.positiveInt("maxTargets", 5));
+        Vec origin = cast.eye().add(cast.forward().mul(0.4)).add(0, -0.3, 0);
+        double visualScale = Math.min(range, 6) / 6;
+        cast.sound(origin, "entity.player.attack.sweep", 1.1f, 1.2f);
+        cast.repeat(6, frame -> {
+            double start = 55 - frame * (110d / 6);
+            double end = 55 - (frame + 1) * (110d / 6);
+            for (double radius : new double[]{1.6, 2.7, 3.8}) {
+                SkillVisuals.arc(cast.instance(), origin, cast.forward(), cast.right(), radius * visualScale,
+                        start, end, 6, Particle.FLAME);
+            }
+        });
+        double first = cast.ratioAt("damageRatios", 0, 0.78);
+        targets.forEach(target -> cast.hit(target, MELEE, FIRE, first));
+        int delay = cast.nonnegativeInt("secondHitDelayTicks", 4);
+        cast.later(delay, () -> {
+            double second = cast.ratioAt("damageRatios", 1, 0.9);
+            double burning = cast.nonnegative("burningChance", 0);
+            for (var target : targets) {
+                if (!cast.targeting().canHit(cast.instance(), target)) continue;
+                Vec impact = SkillTargeting.center(target);
+                SkillVisuals.line(cast.instance(), impact.add(0, -1.2, 0), impact.add(0, 1.8, 0), 0.2, Particle.FLAME);
+                cast.sound(impact, "entity.player.attack.strong", 1f, 1.35f);
+                if (cast.hit(target, MELEE, FIRE, second) && burning > 0) {
+                    cast.condition(target, SkillConditions.Type.BURNING, burning,
+                            cast.positiveInt("burningDurationTicks", 100), 0, MELEE);
+                }
+            }
+        });
+        return true;
     }
 
     private record Hit(float damage) {}
@@ -154,7 +192,7 @@ public final class CompiledFlameRushParityTest {
                     new MagicMigrationEffects(), "", () -> true);
             wire.clear();
             assertEquals(SkillEffects.Execution.ACCEPTED, program == null
-                    ? SkillEffects.Execution.of(SwordsmanMigrationEffects.execute(ID, cast))
+                    ? SkillEffects.Execution.of(cast.present() && legacyFlameRush(cast))
                     : CompiledFlameRushEffect.execute(cast, program));
             var frames = new ArrayList<List<Object>>();
             frames.add(List.copyOf(wire));

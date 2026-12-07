@@ -53,7 +53,8 @@ public class CompiledManaBurstEffectTest {
 
     @Test(timeout = 35_000) public void actualGuestMatchesExistingJavaPathAndPacketOrder() throws Exception {
         var guestPath = System.getProperty("astralrecord.manaBurstGuest");
-        var plan = compile(bundle(guestPath == null ? guest(DECLARATION) : Files.readString(Path.of(guestPath))));
+        var plan = compile(bundle(guestPath == null ? ScriptBundle.readBundled().entries().stream()
+                .filter(entry -> ID.equals(entry.id())).findFirst().orElseThrow().source() : Files.readString(Path.of(guestPath))));
         for (var scenario : List.of("open", "blocked", "short", "ownerLost", "otherInstance", "twoTargets")) {
             var original = run(null, scenario);
             var candidate = run(plan, scenario);
@@ -150,8 +151,8 @@ public class CompiledManaBurstEffectTest {
             wire.clear();
             boolean accepted;
             if (plan == null) {
-                var old = new SkillEffects(ignored -> Map.of(), target -> target != friendly, resources);
-                accepted = old.executeResult(player, ID, params, stats, Set.of(), ignored -> {}, null, active::get).accepted();
+                accepted = cast.present();
+                if (accepted) legacyManaBurst(cast);
             } else accepted = CompiledManaBurstEffect.execute(cast, plan).accepted();
             return new Observation(accepted, List.of(near.getHealth(), far.getHealth(), offAxis.getHealth(),
                     friendly.getHealth(), wrongRoom.getHealth()), List.copyOf(hits), List.copyOf(wire));
@@ -160,6 +161,30 @@ public class CompiledManaBurstEffectTest {
             manager.unregisterInstance(world);
             manager.unregisterInstance(other);
         }
+    }
+
+    private static void legacyManaBurst(SkillEffects.Cast cast) {
+        double range = cast.positive("range", 7);
+        double angle = Math.min(180, cast.positive("angle", 60));
+        double ratio = cast.positive("damageRatio", 1.32);
+        int limit = cast.positiveInt("maxTargets", 6);
+        Vec origin = cast.eye().add(cast.forward().mul(0.35)).add(0, -0.25, 0);
+        var block = SkillTargeting.blockHit(cast.instance(), cast.eye(), cast.forward().mul(range));
+        Vec end = block == null ? cast.eye().add(cast.forward().mul(range)) : block.position();
+        double extent = Math.max(0.5, origin.distance(end));
+        double last = 0;
+        for (double radius : new double[]{Math.min(1.8, extent), Math.min(3.6, extent), extent}) {
+            if (radius <= last + 1.0E-6) continue;
+            SkillVisuals.arc(cast.instance(), origin, cast.forward(), cast.right(), radius,
+                    -angle / 2, angle / 2, 12, Particle.ENCHANT);
+            last = radius;
+        }
+        for (LivingEntity target : cast.targeting().cone(cast.instance(), cast.feet(), cast.eye(), cast.forward(),
+                range, angle, limit)) {
+            cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, ratio);
+            SkillVisuals.point(cast.instance(), SkillTargeting.center(target), Particle.ENCHANTED_HIT);
+        }
+        cast.sound(origin, "block.amethyst_block.chime", 0.9f, 1.35f);
     }
 
     private static LivingEntity mob(InstanceContainer world, Pos at) throws Exception {

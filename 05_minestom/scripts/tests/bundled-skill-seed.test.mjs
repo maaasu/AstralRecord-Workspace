@@ -9,8 +9,10 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "685c133902d671d7f9f7e15c3573a1c03013421d4a1620522580ff0d7c0a1bd4";
+const approvedManifest = "7644fc1d2f9c6406cc15bec750b6b76c43c4bcc8eece78e373961d3679d84f9a";
 const palette = [
+    ["adventurer_mana_burst", "src/skills/adventurer-mana-burst.ts",
+        "d74b7c9a9290ed3a29aeca2e58931c75c620fde732da8dca4a6d66025157eaa5"],
     ["hunter_build_up", "src/skills/hunter-build-up.ts",
         "9467fc4de22e7f6d6de892a6beadd02723333becaced9e1af494d336716dff04"],
     ["hunter_crash_arrow", "src/skills/hunter-crash-arrow.ts",
@@ -31,6 +33,8 @@ const palette = [
         "60ac9e24fcf76d3f0b273d18135f972c9d5b80d21d79e91a65eb000e7dfc639e"],
     ["paladin_holy_smash", "src/skills/paladin-holy-smash.ts",
         "e19bbb3bddb554fd1dc11429c90b7e119400911473cf24c12ed392d29e6daa28"],
+    ["swordsman_flame_rush", "src/skills/swordsman-flame-rush.ts",
+        "7e0cf2e0515498972e6cdbd2eaa17f6b6f075fb96288fae69943042fa1a542ac"],
     ["swordsman_shield_activate", "src/skills/swordsman-shield-activate.ts",
         "4bdf91c5474a5f767f573be1e8c613a95b86e38c8e22fd66bd8723aab1da53b0"],
     ["wizard_arcane_lance", "src/skills/wizard-arcane-lance.ts",
@@ -48,7 +52,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all seventeen bundled skills reproduce the exact approved manifest and JavaScript",
+test("all nineteen bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

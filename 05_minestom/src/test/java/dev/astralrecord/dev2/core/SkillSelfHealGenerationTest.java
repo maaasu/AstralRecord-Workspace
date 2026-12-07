@@ -90,7 +90,8 @@ public final class SkillSelfHealGenerationTest {
     }
 
     @Test(timeout = 35_000) public void newActiveProgramsRejectUnavailableBeforeCosts() throws Exception {
-        for (String id : List.of("hunter_build_up", "wizard_arcane_overload", "wizard_mana_veil")) {
+        for (String id : List.of("hunter_build_up", "wizard_arcane_overload", "wizard_mana_veil",
+                "adventurer_mana_burst", "swordsman_flame_rush")) {
             assertFalse(new SkillEffects().supports(id));
             verifyPairing(id, false);
         }
