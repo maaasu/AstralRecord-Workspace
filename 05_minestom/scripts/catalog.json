@@ -284,6 +284,21 @@
       "kind": "skill",
       "id": "phantom_archer_spectral_attunement",
       "source": "src/skills/phantom-archer-spectral-attunement.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "wizard_prism_condition",
+      "source": "src/skills/wizard-prism-condition.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "wizard_burn_meteor_strike",
+      "source": "src/skills/wizard-burn-meteor-strike.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "wizard_lightning_strike",
+      "source": "src/skills/wizard-lightning-strike.ts"
     }
   ]
 }

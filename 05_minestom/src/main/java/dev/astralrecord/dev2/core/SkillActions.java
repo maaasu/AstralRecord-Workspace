@@ -12,6 +12,8 @@ import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.item.PotionRecovery;
 import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
 import dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment.CastRules;
+import dev.astralrecord.dev2.feature.scripting.ConditionStrikeProgram;
+import dev.astralrecord.dev2.feature.scripting.PrismConditionProgram;
 import dev.astralrecord.dev2.feature.scripting.HunterSpellStepProgram;
 import dev.astralrecord.dev2.feature.scripting.HunterSpellStepPublication;
 import dev.astralrecord.dev2.feature.scripting.GuardConvertProgram;
@@ -617,14 +619,27 @@ final class SkillActions {
                 && state.weaponActivity.get() == heldGeneration
                 && original.equals(weapon(player, state.build(state.connection.character, slot, masters.snapshot())));
         var stats = SkillEffects.modifiers(player, build.stats().values());
+        var captured = castRules == null ? null : castRules.apply(build.masters());
+        var conditionEvents = conditionEvents(captured,
+                () -> prismConditionPlan(state, state.build(state.connection.character, slot, build.masters()), captured));
+        long generationAtLaunch = state.connection.characterGeneration;
+        BooleanSupplier sameOwner = () -> active.getAsBoolean()
+                && (conditionEvents == null || state.connection.characterGeneration == generationAtLaunch);
+        java.util.function.Function<String, SkillDefinition.Resolved> passiveLookup = id -> {
+            var lookup = conditionStrikeId(id)
+                    ? state.build(state.connection.character, slot, build.masters()) : build(player, state);
+            var passive = passive(state, lookup, id);
+            return passive == null ? null : passive.resolved();
+        };
         if (weapon == NormalAttack.SWORD && effects.armCounter(player, eye, stats, build.stats().weaponTag(), active, held))
             return AttackActions.AttackSkill.REPLACED;
         if (weapon == NormalAttack.HAMMER) DefensiveMigrationEffects.onHammerAttack(player);
         var bow = weapon.kind() == NormalAttack.Kind.RANGED ? effects.prepareNormalBow(player, eye, stats,
-                build.stats().weaponTag(), active, held, id -> consumeInherited(player, state, id, stats)) : null;
+                build.stats().weaponTag(), sameOwner, held, id -> consumeInherited(player, state, id, stats),
+                conditionEvents, passiveLookup) : null;
         if (bow != null && castRules != null) {
             var master = build.masters();
-            var launchedRules = castRules.apply(master);
+            var launchedRules = captured;
             if (launchedRules != null && launchedRules.spectralAttunement() != null) {
                 bow.spectralAttunement(launchedRules.spectralAttunement().program(), () -> masters.snapshot() == master);
             }
@@ -636,8 +651,12 @@ final class SkillActions {
         });
         return new AttackActions.AttackSkill(bow, (target, hit) -> {
             if (hit) effects.normalHit(player, target, eye, stats, build.stats().weaponTag(), weapon.kind() == NormalAttack.Kind.MELEE,
-                    active, held);
+                    sameOwner, held, conditionEvents, passiveLookup);
         }, false, Map.copyOf(deltas));
+    }
+
+    private static boolean conditionStrikeId(String id) {
+        return ConditionStrikeProgram.BURN_METEOR.equals(id) || ConditionStrikeProgram.LIGHTNING.equals(id);
     }
 
     private boolean consumeInherited(Player player, Runtime state, String id, Map<String, Double> stats) {
@@ -1010,6 +1029,8 @@ final class SkillActions {
         var program = route.route() == Route.SCRIPTED ? route.requireProgram() : null;
         var chaser = capturedRules == null || capturedRules.divineChaser() == null
                 ? null : capturedRules.divineChaser().program();
+        var conditionEvents = conditionEvents(capturedRules,
+                () -> prismConditionPlan(state, state.build(state.connection.character, weaponSlot, build.masters()), capturedRules));
         var resolved = withCooldown(player, definition, prepared.resolved());
         var stats = new HashMap<>(SkillEffects.modifiers(player, castStats(build, resolved)));
         var flow = passive(state, build, "mage_arcane_flow");
@@ -1022,7 +1043,7 @@ final class SkillActions {
         // 発動待機に入る時点で固定する。完了時に別世代のプログラムを引き直さない。
         var pinnedMaster = program == null ? null : program.master();
         boolean prismTagged = program != null && definition.tagged("prism");
-        BooleanSupplier sameCastOwner = () -> (program == null && chaser == null)
+        BooleanSupplier sameCastOwner = () -> (program == null && chaser == null && conditionEvents == null)
                 || state.connection.characterGeneration == characterGeneration;
         long heldGeneration = state.weaponActivity.get();
         BooleanSupplier weaponStillHeld = () -> holding.getAsBoolean() && state.weaponActivity.get() == heldGeneration
@@ -1048,13 +1069,15 @@ final class SkillActions {
                                     var latest = state.build(state.connection.character, weaponSlot, pinnedMaster);
                                     var bound = passive(state, latest, id);
                                     return bound == null ? null : bound.resolved();
-                                }, chaser)
+                                }, chaser, conditionEvents)
                         : effects.executeResult(player, definition.implementationId(), resolved.params(), stats,
                                 resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana,
                                 () -> active.getAsBoolean() && sameCastOwner.getAsBoolean(),
-                                build.stats().weaponTag(), weaponStillHeld, ranged, chaser, () -> {
-                                    var latest = state.build(state.connection.character, weaponSlot, build.masters());
-                                    var bound = passive(state, latest, dev.astralrecord.dev2.feature.scripting.DivineChaserProgram.ID);
+                                build.stats().weaponTag(), weaponStillHeld, ranged, chaser, conditionEvents, id -> {
+                                    var lookup = conditionStrikeId(id)
+                                            || (chaser != null && dev.astralrecord.dev2.feature.scripting.DivineChaserProgram.ID.equals(id))
+                                            ? state.build(state.connection.character, weaponSlot, build.masters()) : build(player, state);
+                                    var bound = passive(state, lookup, id);
                                     return bound == null ? null : bound.resolved();
                                 });
                     if (resultEffects.accepted() && spellStep != null) receiveSpellStep(player, state, spellStep, weaponSlot);
@@ -1150,6 +1173,20 @@ final class SkillActions {
     private static SkillDefinition definition(MasterData.Snapshot masters, String id) {
         var row = id == null ? null : masters.skill(id);
         return row == null ? null : new SkillDefinition(row);
+    }
+
+    private static SkillEffects.ConditionEvents conditionEvents(CastRules rules,
+            java.util.function.Supplier<PrismConditionProgram.Plan> prism) {
+        if (rules == null || rules.prismCondition() == null && rules.conditionStrikes() == null) return null;
+        return new SkillEffects.ConditionEvents(rules.conditionStrikes() == null ? null : rules.conditionStrikes().programs(), prism);
+    }
+
+    private PrismConditionProgram.Plan prismConditionPlan(Runtime state, Build build, CastRules rules) {
+        var published = rules == null ? null : rules.prismCondition();
+        if (published == null || !published.matches(build.masters(), rules.active().generation())) return null;
+        var bound = passive(state, build, PrismConditionProgram.ID);
+        return bound == null || !PrismConditionProgram.ID.equals(bound.definition().implementationId())
+                ? null : published.program().resolve(bound.resolved().params());
     }
 
     private GuardConvertProgram guardProgram(MasterData.Snapshot master) {

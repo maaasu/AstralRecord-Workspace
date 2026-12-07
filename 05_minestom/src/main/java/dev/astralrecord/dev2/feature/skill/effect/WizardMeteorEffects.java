@@ -37,8 +37,8 @@ final class WizardMeteorEffects {
         return true;
     }
 
-    void burnStrike(SkillEffects.Cast cast, Vec impact) {
-        summon(cast, impact, new Meteor(2.5, 1.5, 20, 0.75, 0, 0, false));
+    void compactStrike(SkillEffects.Cast cast, Vec impact, double radius, double ratio, int delay, double scale) {
+        summon(cast, impact, new Meteor(radius, ratio, delay, scale, 0, 0, false));
     }
 
     void phoenixHatch(SkillEffects.Cast cast, Vec impact, SkillDefinition.Resolved maximumLevel) {
