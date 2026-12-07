@@ -858,10 +858,15 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public void countdown(Run run, Player player, int seconds) {
-        var session = sessions.get(player);
-        boolean themed = challengeCountdownPack && session != null && session.guiPackReady
+        showCountdown(player, sessions.get(player), challengeCountdownPack, run.definition().name(),
+                run.definition().type() == ChallengeType.BOSS, seconds);
+    }
+
+    static void showCountdown(Player player, PlayerSessions.Session session, boolean supportsCountdown,
+                              String name, boolean boss, int seconds) {
+        boolean themed = supportsCountdown && session != null && ServerResourcePack.isApplied(player)
                 && !BedrockInventoryBridge.isBedrock(player);
-        ChallengeCountdownView.show(player, run.definition().name(), run.definition().type() == ChallengeType.BOSS, seconds, themed);
+        ChallengeCountdownView.show(player, name, boss, seconds, themed);
     }
 
     @Override public void started(Run run) {

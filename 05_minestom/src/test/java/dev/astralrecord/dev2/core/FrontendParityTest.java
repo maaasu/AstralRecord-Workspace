@@ -218,6 +218,47 @@ public final class FrontendParityTest {
     }
 
     @Test
+    public void challengeCountdownUsesItsAppliedPackEvenWithChestThemeDisabled() throws Exception {
+        var pack = new ServerResourcePack(JsonParser.parseString("""
+                {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000",
+                "gui_theme":false}
+                """).getAsJsonObject());
+        var inventories = new InventoryMenus(Path.of("."),
+                (who, old, shown, op, selection, reply) -> fail("パック応答で所持品を取得しない"),
+                (who, slot) -> true, who -> false, (who, role) -> {});
+        var java = client(false);
+        var player = java.player();
+        var session = sessions.get(player);
+        pack.offer(player, session);
+        var offered = offeredTo(java).id();
+        assertEquals(List.of("minecraft:block.note_block.hat"), countdownSounds(java, true));
+
+        pack.handle(new PlayerResourcePackStatusEvent(player, offered,
+                ResourcePackStatus.SUCCESSFULLY_LOADED), sessions, inventories, api);
+        assertTrue(ServerResourcePack.isApplied(player));
+        assertFalse(session.guiPackReady);
+        assertEquals(List.of("astralrecord:challenge.countdown.three"), countdownSounds(java, true));
+        var title = java.packets().stream()
+                .filter(net.minestom.server.network.packet.server.play.SetTitleTextPacket.class::isInstance)
+                .map(net.minestom.server.network.packet.server.play.SetTitleTextPacket.class::cast)
+                .findFirst().orElseThrow();
+        assertEquals(net.kyori.adventure.key.Key.key("astralrecord:challenge_countdown"), title.title().font());
+        assertEquals(List.of("minecraft:block.note_block.hat"), countdownSounds(java, false));
+
+        var bedrock = client(true);
+        pack.markApplied(bedrock.player(), true);
+        assertEquals(List.of("minecraft:block.note_block.hat"), countdownSounds(bedrock, true));
+    }
+
+    private List<String> countdownSounds(Client client, boolean supported) {
+        client.packets().clear();
+        ChallengeActions.showCountdown(client.player(), sessions.get(client.player()), supported, "ノクス", false, 3);
+        return client.packets().stream().filter(net.minestom.server.network.packet.server.play.SoundEffectPacket.class::isInstance)
+                .map(net.minestom.server.network.packet.server.play.SoundEffectPacket.class::cast)
+                .map(packet -> packet.soundEvent().key().asString()).toList();
+    }
+
+    @Test
     public void requiredJavaPackDoesNotGateBedrock() throws Exception {
         var pack = new ServerResourcePack(JsonParser.parseString("""
                 {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000",
