@@ -179,7 +179,7 @@ public final class CompiledManaSiphonEffectTest {
                     new SkillTargeting(target -> !scenario.equals("otherTarget") || target != near),
                     Set.of(), resources, 1, new MagicMigrationEffects(), "", () -> true);
             wire.clear();
-            boolean accepted = program == null ? MagicSkillEffects.manaSiphon(cast)
+            boolean accepted = program == null ? legacyManaSiphon(cast)
                     : CompiledManaSiphonEffect.execute(cast, program).accepted();
             resolved.addProperty("damageRatio", 99);
             resolved.addProperty("manaRecovery", 99); // 発射済みの解決値は置換しない。
@@ -209,6 +209,25 @@ public final class CompiledManaSiphonEffectTest {
         params.addProperty("hitRadius", 0.3);
         params.addProperty("manaRecovery", 28);
         return params;
+    }
+
+    /** 比較専用の旧実装。発動時には呼ばない。 */
+    private static boolean legacyManaSiphon(SkillEffects.Cast cast) {
+        if (cast.recoverMana() == null) return false;
+        double range = cast.positive("range", 14);
+        double ratio = cast.positive("damageRatio", 1.2);
+        double speed = cast.positive("projectileSpeed", 1.2);
+        double padding = cast.positive("hitRadius", 0.35);
+        double recovered = cast.positive("manaRecovery", 20);
+        MagicSkillEffects.normalRing(cast, cast.eye(), 0.45, Particle.SNOWFLAKE);
+        SkillEffects.projectile(cast, range, speed, padding, Particle.SNOWFLAKE, Particle.ENCHANTED_HIT,
+                (target, impact) -> {
+                    if (cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, ratio)) {
+                        cast.sound(impact, "block.enchantment_table.use", 0.55f, 0.80f);
+                        cast.recoverMana().accept(recovered);
+                    }
+                }, null);
+        return true;
     }
 
     private static LivingEntity mob(InstanceContainer world, Pos at) throws Exception {

@@ -7,6 +7,11 @@
     },
     {
       "kind": "skill",
+      "id": "mage_fireball",
+      "source": "src/skills/mage-fireball.ts"
+    },
+    {
+      "kind": "skill",
       "id": "mage_heal_aura",
       "source": "src/skills/mage-heal-aura.ts"
     },
@@ -24,6 +29,11 @@
       "kind": "skill",
       "id": "swordsman_shield_activate",
       "source": "src/skills/swordsman-shield-activate.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "wizard_mana_siphon",
+      "source": "src/skills/wizard-mana-siphon.ts"
     },
     {
       "kind": "skill",

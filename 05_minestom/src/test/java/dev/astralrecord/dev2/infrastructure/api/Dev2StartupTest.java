@@ -314,7 +314,7 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "58c6103e584541e33a1e6d124d1389d301a0bd225cda5e188e6a12ffaa1edd41";
+        String seed = "f7fce59ecd376225017fb9aa958831506a1f644145aad9fadf75b6c8ca5d8c01";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
@@ -327,6 +327,8 @@ public final class Dev2StartupTest {
                 "60ac9e24fcf76d3f0b273d18135f972c9d5b80d21d79e91a65eb000e7dfc639e",
                 "4bdf91c5474a5f767f573be1e8c613a95b86e38c8e22fd66bd8723aab1da53b0",
                 "89d335b53e96e0af77a1091e1ce707b953819d966f596c3e840867985aef68bb",
+                "46a819544668d60752926cbfdeb286236b8d9ff0edd452ca8a8c3b50916ad25b",
+                "5fc8faf0ef21ca7c7d89ea10ed3d1d3d7f6077404f770ed5d38c7edfb5eec831",
                 "8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc")) {
             try (var asset = Dev2StartupTest.class.getResourceAsStream(resources + "bundles/" + hash + ".js")) {
                 byte[] bytes = java.util.Objects.requireNonNull(asset).readAllBytes();
@@ -522,7 +524,9 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":7,"items":[
+                        {"generation":"fixture","total":9,"items":[
+                         {"master":{"schemaVersion":1,"id":"mage_fireball","implementationId":"mage_fireball","requiredLevel":1}},
+                         {"master":{"schemaVersion":1,"id":"wizard_mana_siphon","implementationId":"wizard_mana_siphon","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"wizard_prismatic_dart","implementationId":"wizard_prismatic_dart","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"paladin_guard_convert","implementationId":"paladin_guard_convert","passive":{"bindRequired":true}}},
                          {"master":{"schemaVersion":1,"id":"mage_heal_aura","implementationId":"mage_heal_aura","requiredLevel":1}},

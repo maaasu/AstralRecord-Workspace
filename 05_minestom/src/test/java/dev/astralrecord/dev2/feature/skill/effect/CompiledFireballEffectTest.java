@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.scripting.FireballProgram;
+import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.MageFireballPilot;
 import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
 import dev.astralrecord.dev2.shared.scripts.GraalScriptRuntime;
@@ -55,8 +56,10 @@ public class CompiledFireballEffectTest {
 
     @Test(timeout = 35_000) public void comparesRealLegacyCastWithValidatedGuest() throws Exception {
         var path = System.getProperty("astralrecord.fireballGuest");
-        var source = path == null ? guest(DECLARATION) : Files.readString(Path.of(path));
-        var program = compile(bundle(source));
+        var bundled = ScriptBundle.readBundled();
+        var asset = bundled.entries().stream().filter(x -> x.id().equals(MageFireballPilot.KEY.id())).findFirst().orElseThrow();
+        var program = compile(path == null ? new ScriptBundle(bundled.fingerprint(), List.of(asset))
+                : bundle(Files.readString(Path.of(path))));
         for (String scenario : List.of("target", "wall", "expired", "ownerChanged", "instanceChanged")) {
             var legacy = run(null, scenario);
             var moved = run(program, scenario);
@@ -107,9 +110,24 @@ public class CompiledFireballEffectTest {
         assertEquals(3, plan.resolve(invalid).maxTargets());
     }
 
+    /** Runs the actual selected program and advances the projectile after the publisher's verified reload. */
+    public interface Reload { void publish() throws Exception; }
+
+    public static float runCapturedAcrossUpdate(
+            ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> program,
+            Reload afterLaunch, boolean mana) throws Exception {
+        return run(null, "target", program, afterLaunch, mana).health().getFirst();
+    }
+
     private record Observation(List<Float> health, List<String> hits, List<List<Object>> frames) {}
 
     private static Observation run(FireballProgram program, String scenario) throws Exception {
+        return run(program, scenario, null, () -> {}, false);
+    }
+
+    private static Observation run(FireballProgram program, String scenario,
+            ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> captured,
+            Reload afterLaunch, boolean mana) throws Exception {
         MinecraftServer.init();
         var manager = MinecraftServer.getInstanceManager();
         var world = manager.createInstanceContainer();
@@ -137,7 +155,7 @@ public class CompiledFireballEffectTest {
             params.addProperty("range", scenario.equals("expired") ? 1.8 : 7);
             params.addProperty("projectileSpeed", 1d);
             params.addProperty("radius", 2d);
-            params.addProperty("damageRatio", 1.5);
+            if (captured == null) params.addProperty("damageRatio", 1.5);
             params.addProperty("projectileHitRadius", 0.3);
             params.addProperty("maxTargets", 2);
             var active = new AtomicBoolean(true);
@@ -157,8 +175,14 @@ public class CompiledFireballEffectTest {
                     new SkillTargeting(target -> target != friendly), Set.of(), resources, 1,
                     new MagicMigrationEffects(), "", () -> true);
             wire.clear();
-            assertTrue(program == null ? MagicSkillEffects.fireball(cast)
-                    : CompiledFireballEffect.execute(cast, program).accepted());
+            if (captured != null) {
+                var effects = new SkillEffects(ignored -> Map.of(), target -> target != friendly, resources);
+                assertTrue(effects.executeActive(player, captured, params, cast.stats(), Set.of(), ignored -> {},
+                        mana ? ignored -> {} : null, active::get, "", () -> true, false, ignored -> null).accepted());
+            } else {
+                assertTrue(program == null ? legacyFireball(cast) : CompiledFireballEffect.execute(cast, program).accepted());
+            }
+            afterLaunch.publish();
             params.addProperty("damageRatio", 999); // already queued values must not change
             var frames = new ArrayList<List<Object>>();
             for (int i = 0; i < 9; i++) {
@@ -176,6 +200,30 @@ public class CompiledFireballEffectTest {
             manager.unregisterInstance(world);
             manager.unregisterInstance(other);
         }
+    }
+
+    /** 比較専用の旧実装。発動時には呼ばない。 */
+    private static boolean legacyFireball(SkillEffects.Cast cast) {
+        double range = cast.positive("range", 16);
+        double radius = cast.positive("radius", 2.25);
+        double ratio = cast.positive("damageRatio", 1.32);
+        int maxTargets = cast.positiveInt("maxTargets", 4);
+        double speed = cast.positive("projectileSpeed", 1.45);
+        double padding = cast.positive("projectileHitRadius", 0.45);
+        SkillEffects.projectile(cast, range, speed, padding, Particle.FLAME, Particle.FLAME,
+                (target, impact) -> fireballImpact(cast, impact, impact, radius, ratio, maxTargets),
+                (impact, visible) -> fireballImpact(cast, impact, visible, radius, ratio, maxTargets));
+        cast.sound(cast.eye(), "entity.blaze.shoot", 1, 1.05f);
+        return true;
+    }
+
+    private static void fireballImpact(SkillEffects.Cast cast, Vec display, Vec center, double radius,
+                                       double ratio, int maxTargets) {
+        SkillVisuals.point(cast.instance(), display, Particle.EXPLOSION);
+        SkillVisuals.ring(cast.instance(), display, radius, 18, Particle.FLAME);
+        cast.targeting().radius(cast.instance(), center, radius, maxTargets).forEach(target ->
+                cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.FIRE, ratio));
+        cast.sound(display, "entity.generic.explode", 0.50f, 1.55f);
     }
 
     private static LivingEntity mob(InstanceContainer world, Pos at) throws Exception {

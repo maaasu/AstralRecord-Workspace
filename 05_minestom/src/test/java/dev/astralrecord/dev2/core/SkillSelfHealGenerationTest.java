@@ -61,8 +61,8 @@ public final class SkillSelfHealGenerationTest {
     }
 
     @Test(timeout = 35_000) public void managedImplementationCannotUseExistingJavaFallbackWhenMissing() throws Exception {
-        assertTrue(new SkillEffects().supports("mage_fireball"));
-        verifyPairing("mage_fireball", false);
+        assertTrue(new SkillEffects().supports("mage_frost_blizzard"));
+        verifyPairing("mage_frost_blizzard", false);
     }
 
     @Test(timeout = 35_000) public void markedHealAuraWithoutPinnedProgramCannotUseManaOrStartCooldown() throws Exception {
@@ -73,6 +73,13 @@ public final class SkillSelfHealGenerationTest {
     @Test(timeout = 35_000) public void markedPrismaticDartWithoutPinnedProgramCannotUseManaOrStartCooldown() throws Exception {
         assertFalse(new SkillEffects().supports("wizard_prismatic_dart"));
         verifyPairing("wizard_prismatic_dart", false);
+    }
+
+    @Test(timeout = 35_000) public void bothManagedProjectilesWithoutPinnedProgramCannotSpendOrStartCooldown() throws Exception {
+        for (String id : List.of("mage_fireball", "wizard_mana_siphon")) {
+            assertFalse(new SkillEffects().supports(id));
+            verifyPairing(id, false);
+        }
     }
 
     @Test(timeout = 35_000) public void sameMasterHotSwapCannotMixActiveAndArcaneAndQueuedCastKeepsOldTiming()

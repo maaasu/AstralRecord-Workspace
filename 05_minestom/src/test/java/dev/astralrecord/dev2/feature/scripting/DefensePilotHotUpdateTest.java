@@ -4,6 +4,7 @@ import static org.junit.Assert.*;
 
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram.Owner;
+import dev.astralrecord.dev2.feature.skill.effect.CompiledFireballEffectTest;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -11,7 +12,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -127,7 +130,14 @@ public final class DefensePilotHotUpdateTest {
             assertEquals(first.generation(), firstCapture.arcaneFlow().generation());
             assertEquals("8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc", first.sourceDigest());
             assertNotEquals(first.generation(), first.sourceDigest());
-            assertEquals(ActivePrograms.Route.LEGACY, active.resolve(original, "mage_fireball").route());
+            assertEquals(ActivePrograms.Route.LEGACY, active.resolve(original, "mage_frost_blizzard").route());
+            for (var pair : Map.of(MageFireballPilot.KEY.id(), "46a819544668d60752926cbfdeb286236b8d9ff0edd452ca8a8c3b50916ad25b",
+                    WizardManaSiphonPilot.KEY.id(), "5fc8faf0ef21ca7c7d89ea10ed3d1d3d7f6077404f770ed5d38c7edfb5eec831").entrySet()) {
+                var projectile = active.resolveCaptured(original, pair.getKey(), firstCapture.active()).requireProgram();
+                assertSame(original, projectile.master());
+                assertEquals(first.generation(), projectile.generation());
+                assertEquals(pair.getValue(), projectile.sourceDigest());
+            }
 
             revision.set(UUID.randomUUID().toString());
             var refreshed = masters.refresh();
@@ -148,7 +158,7 @@ public final class DefensePilotHotUpdateTest {
         }
     }
 
-    @Test(timeout = 35_000) public void legacySixEntryExternalCurrentAndLastGoodAreNotAcceptedForGameplay()
+    @Test(timeout = 35_000) public void legacySevenEntryExternalCurrentAndLastGoodAreNotAcceptedForGameplay()
             throws Exception {
         Path trusted = temporary.newFolder().toPath();
         String seed = "/dev/astralrecord/dev2/feature/scripting/seed/";
@@ -159,11 +169,11 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!PaladinGuardConvertPilot.KEY.id().equals(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
+            if (!Set.of(MageFireballPilot.KEY.id(), WizardManaSiphonPilot.KEY.id()).contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
         var oldDigest = ScriptBundle.sha256(oldManifest.getBytes(StandardCharsets.UTF_8));
-        assertEquals("823d17e4032dc99b9945ad692a162595199b0334246deeeccdc6b782f073e8e9", oldDigest);
+        assertEquals("58c6103e584541e33a1e6d124d1389d301a0bd225cda5e188e6a12ffaa1edd41", oldDigest);
         var newDigest = ScriptBundle.sha256(newManifest.getBytes(StandardCharsets.UTF_8));
         var current = Files.createDirectory(trusted.resolve("current"));
         var lastGood = Files.createDirectory(trusted.resolve("last-known-good"));
@@ -190,13 +200,78 @@ public final class DefensePilotHotUpdateTest {
             writeAtomically(current, "current.json", oldManifest);
             rejected(rejected, "Script capability manifest does not match exactly");
             assertSame(before, deployed.castRules(original));
-            assertEquals(ActivePrograms.Route.SCRIPTED, deployed.activePrograms().resolve(original, WizardPrismaticDartPilot.KEY.id()).route());
+            for (var id : Set.of(MageFireballPilot.KEY.id(), WizardManaSiphonPilot.KEY.id()))
+                assertEquals(ActivePrograms.Route.SCRIPTED, deployed.activePrograms().resolve(original, id).route());
         }
         try (var old = DefensePilotDeployment.gameplay(Optional.of(
                 new ScriptEngineBootstrap.TestDeployment(trusted, oldDigest, Optional.of(oldDigest))))) {
             var cold = old.createMasterData(gameplaySource(revision));
             IOException failure = assertThrows(IOException.class, cold::refresh);
             assertTrue(failure.getCause().getMessage().contains("cannot boot either authorized package"));
+        }
+    }
+
+    @Test(timeout = 35_000) public void approvedLiveSwapDoesNotChangeAQueuedProjectileAndNewCastsUseNewPlans() throws Exception {
+        var trusted = temporary.newFolder().toPath();
+        var current = Files.createDirectory(trusted.resolve("current"));
+        var bundles = Files.createDirectory(current.resolve("bundles"));
+        var seed = ScriptBundle.readBundled();
+        var next = new com.google.gson.JsonArray();
+        for (var entry : seed.entries()) {
+            Files.writeString(bundles.resolve(entry.sha256() + ".js"), entry.source());
+            var row = new com.google.gson.JsonObject();
+            row.addProperty("kind", "skill");
+            row.addProperty("id", entry.id());
+            String source = entry.source();
+            String changed = switch (entry.id()) {
+                case "mage_fireball" -> source.replace("key: \"damageRatio\", fallback: 1.32", "key: \"damageRatio\", fallback: 2");
+                case "wizard_mana_siphon" -> source.replace("key: \"damageRatio\", fallback: 1.2", "key: \"damageRatio\", fallback: 3");
+                default -> source;
+            };
+            String sha = ScriptBundle.sha256(changed.getBytes(StandardCharsets.UTF_8));
+            if (!changed.equals(source)) Files.writeString(bundles.resolve(sha + ".js"), changed);
+            row.addProperty("file", "bundles/" + sha + ".js");
+            row.addProperty("sha256", sha);
+            next.add(row);
+        }
+        String original;
+        try (var input = getClass().getResourceAsStream("/dev/astralrecord/dev2/feature/scripting/seed/current.json")) {
+            original = new String(java.util.Objects.requireNonNull(input).readAllBytes(), StandardCharsets.UTF_8);
+        }
+        var root = JsonParser.parseString(original).getAsJsonObject();
+        root.add("entries", next);
+        String nextManifest = root + "\n";
+        String nextDigest = ScriptBundle.sha256(nextManifest.getBytes(StandardCharsets.UTF_8));
+        writeAtomically(current, "current.json", original);
+        var failures = new LinkedBlockingQueue<Exception>();
+        try (var live = DefensePilotDeployment.gameplay(Optional.of(
+                new ScriptEngineBootstrap.TestDeployment(trusted, seed.fingerprint(), Optional.empty())))) {
+            var loaded = live.createMasterData(gameplaySource(new java.util.concurrent.atomic.AtomicReference<>(UUID.randomUUID().toString())));
+            var masters = loaded.refresh();
+            var active = live.activePrograms();
+            var old = live.castRules(masters);
+            var oldFire = active.resolveCaptured(masters, MageFireballPilot.KEY.id(), old.active()).requireProgram();
+            var oldMana = active.resolveCaptured(masters, WizardManaSiphonPilot.KEY.id(), old.active()).requireProgram();
+            live.watch(loaded, failures::add);
+            float queuedFire = CompiledFireballEffectTest.runCapturedAcrossUpdate(oldFire, () -> {
+                writeAtomically(trusted, "approved-current.sha256", nextDigest + "\n");
+                writeAtomically(current, "current.json", nextManifest);
+                long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (!nextDigest.equals(live.castRules(masters).active().generation()) && System.nanoTime() < until)
+                    Thread.sleep(10);
+                assertEquals(nextDigest, live.castRules(masters).active().generation());
+            }, false);
+            assertEquals(84.16f, queuedFire, 0.0001f);
+            var reloaded = live.castRules(masters);
+            assertSame(masters, reloaded.active().master());
+            var newFire = active.resolveCaptured(masters, MageFireballPilot.KEY.id(), reloaded.active()).requireProgram();
+            var newMana = active.resolveCaptured(masters, WizardManaSiphonPilot.KEY.id(), reloaded.active()).requireProgram();
+            assertNotEquals(oldFire.sourceDigest(), newFire.sourceDigest());
+            assertNotEquals(oldMana.sourceDigest(), newMana.sourceDigest());
+            assertEquals(76f, CompiledFireballEffectTest.runCapturedAcrossUpdate(newFire, () -> {}, false), 0.0001f);
+            assertEquals(85.6f, CompiledFireballEffectTest.runCapturedAcrossUpdate(oldMana, () -> {}, true), 0.0001f);
+            assertEquals(64f, CompiledFireballEffectTest.runCapturedAcrossUpdate(newMana, () -> {}, true), 0.0001f);
+            assertTrue(failures.isEmpty());
         }
     }
 
@@ -209,9 +284,13 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 7);
+                skills.addProperty("total", 9);
                 for (String row : List.of(
                         """
+                        {"master":{"schemaVersion":1,"id":"mage_fireball","implementationId":"mage_fireball"}}
+                        """, """
+                        {"master":{"schemaVersion":1,"id":"wizard_mana_siphon","implementationId":"wizard_mana_siphon"}}
+                        """, """
                         {"master":{"schemaVersion":1,"id":"mage_heal_aura","implementationId":"mage_heal_aura"}}
                         """, """
                         {"master":{"schemaVersion":1,"id":"wizard_prismatic_dart","implementationId":"wizard_prismatic_dart"}}

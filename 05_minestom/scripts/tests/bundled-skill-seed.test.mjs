@@ -9,10 +9,12 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "58c6103e584541e33a1e6d124d1389d301a0bd225cda5e188e6a12ffaa1edd41";
+const approvedManifest = "f7fce59ecd376225017fb9aa958831506a1f644145aad9fadf75b6c8ca5d8c01";
 const palette = [
     ["mage_arcane_flow", "src/skills/mage-arcane-flow.ts",
         "d6fdcf24f93140b75c2545d3b9cf3539d5446ae801ede3fa005adb60d4c317c3"],
+    ["mage_fireball", "src/skills/mage-fireball.ts",
+        "46a819544668d60752926cbfdeb286236b8d9ff0edd452ca8a8c3b50916ad25b"],
     ["mage_heal_aura", "src/skills/mage-heal-aura.ts",
         "42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06"],
     ["paladin_defense_conversion", "src/skills/paladin-defense-conversion.ts",
@@ -21,6 +23,8 @@ const palette = [
         "60ac9e24fcf76d3f0b273d18135f972c9d5b80d21d79e91a65eb000e7dfc639e"],
     ["swordsman_shield_activate", "src/skills/swordsman-shield-activate.ts",
         "4bdf91c5474a5f767f573be1e8c613a95b86e38c8e22fd66bd8723aab1da53b0"],
+    ["wizard_mana_siphon", "src/skills/wizard-mana-siphon.ts",
+        "5fc8faf0ef21ca7c7d89ea10ed3d1d3d7f6077404f770ed5d38c7edfb5eec831"],
     ["wizard_prismatic_dart", "src/skills/wizard-prismatic-dart.ts",
         "89d335b53e96e0af77a1091e1ce707b953819d966f596c3e840867985aef68bb"],
     ["wizard_self_heal", "src/skills/wizard-self-heal.ts",
@@ -28,7 +32,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all seven bundled skills reproduce the exact approved manifest and JavaScript",
+test("all nine bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));
