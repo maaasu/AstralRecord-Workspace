@@ -19,10 +19,12 @@ final class CompiledHolySmashEffect {
                 slash.points(), Particle.END_ROD);
         for (var target : cast.targeting().cone(cast.instance(), cast.feet(), cast.eye(), cast.forward(),
                 plan.range(), plan.angle(), plan.limit())) {
+            var visit = PaladinDefenseDebuffs.capture(target, cast.instance());
             var hit = cast.strike(target, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, plan.hitRatio());
             if (hit.damaged()) DefensiveMigrationEffects.chaseHolyHit(cast, target);
             if (!field || hit.evaded()) continue;
-            SkillDamage.shieldImpactDefenseDown(target, plan.defense(), plan.defenseTicks());
+            PaladinDefenseDebuffs.apply(cast, target, visit, hit, PaladinDefenseDebuffs.Source.HOLY_SMASH,
+                    plan.defense(), plan.defenseTicks());
             SkillVisuals.ring(cast.instance(), SkillTargeting.center(target), ring.radius(), ring.points(), Particle.SMOKE);
             if (!rewarded) {
                 cast.recoverEnergy(cast.player(), plan.energy());

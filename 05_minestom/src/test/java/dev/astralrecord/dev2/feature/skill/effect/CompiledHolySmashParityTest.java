@@ -154,6 +154,9 @@ public final class CompiledHolySmashParityTest {
         var particles = new ArrayList<Particle>();
         var player = join(world, particles);
         var fieldOwner = mode == Mode.FOREIGN ? join(world, new ArrayList<>()) : player;
+        var visits = net.minestom.server.event.EventNode.all("holy-smash-debuff-visits");
+        PaladinDefenseDebuffs.install(visits);
+        MinecraftServer.getGlobalEventHandler().addChild(visits);
         var enemies = List.of(mob(world, ORIGIN.add(0, 0, 2)), mob(world, ORIGIN.add(.7, 0, 2.4)),
                 mob(world, ORIGIN.add(0, 0, 4.25)), mob(world, ORIGIN.add(4, 0, 1)),
                 mob(world, ORIGIN.add(0, 0, -2)));
@@ -227,6 +230,7 @@ public final class CompiledHolySmashParityTest {
             PaladinFields.clear(fieldOwner);
             world.scheduler().processTick();
             enemies.forEach(LivingEntity::remove);
+            MinecraftServer.getGlobalEventHandler().removeChild(visits);
             if (fieldOwner != player) fieldOwner.remove();
             player.remove();
             MinecraftServer.getInstanceManager().unregisterInstance(world);

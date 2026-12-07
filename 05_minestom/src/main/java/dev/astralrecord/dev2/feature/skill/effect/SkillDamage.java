@@ -56,7 +56,7 @@ final class SkillDamage {
                    Attack attack, Map<Element, Double> ratios, Map<String, Double> defense) {
         if (!targeting.canHit(player.getInstance(), target)) return Hit.MISSED;
         DefenseReduction reduction = target.getTag(SHIELD_IMPACT_DEFENSE);
-        double mitigation = (reduction == null ? 1 : reduction.multiplier)
+        double mitigation = (reduction == null ? 1 : reduction.multiplier) * PaladinDefenseDebuffs.multiplier(target)
                 * (target instanceof CombatMob mob ? mob.seleneaDefenseFactor() : 1);
         var calculated = calculate(stats, SkillBuffs.values(target, defense), attack, ratios,
                 mitigation, () -> ThreadLocalRandom.current().nextDouble(100));
