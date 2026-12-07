@@ -67,6 +67,29 @@ public class SkillTreePreviewControlsTest {
         assertEquals(keys.size(), new java.util.HashSet<>(text).size());
     }
 
+    @Test public void activeConfirmedUnlockStillFinishesWhenReadingModifiersFails() throws Exception {
+        var seen = new java.util.ArrayList<java.util.Optional<java.util.Map<String,
+                dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation.Modifier>>>();
+        var stderr = new java.io.ByteArrayOutputStream();
+        var original = System.err;
+        try (var capture = new java.io.PrintStream(stderr, false, java.nio.charset.StandardCharsets.UTF_8)) {
+            System.setErr(capture);
+            SkillTreePreviewControls.afterConfirmedUnlock(() -> {
+                throw new java.io.IOException("APIがHTTP 503を返しました");
+            }, seen::add);
+        } finally {
+            System.setErr(original);
+        }
+        assertEquals(java.util.List.of(java.util.Optional.empty()), seen);
+        var log = stderr.toString(java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(log.contains("習得後の能力補正"));
+        assertTrue(log.contains("HTTP 503"));
+        var values = java.util.Map.of("STRENGTH",
+                new dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation.Modifier(2, 0));
+        SkillTreePreviewControls.afterConfirmedUnlock(() -> java.util.Optional.of(values), seen::add);
+        assertEquals(java.util.List.of(java.util.Optional.empty(), java.util.Optional.of(values)), seen);
+    }
+
     private static ClientPlayerActionPacket action(ClientPlayerActionPacket.Status status, int sequence) {
         return new ClientPlayerActionPacket(status, Vec.ZERO, BlockFace.TOP, sequence);
     }

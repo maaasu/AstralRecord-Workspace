@@ -8,6 +8,7 @@ import dev.astralrecord.dev2.feature.status.CharacterSkillStats;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.io.IOException;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -241,31 +242,32 @@ final class SkillTreePreviewControls {
                         : restored == AstralApi.SkillTreeUnlockResult.APPLIED
                             ? AstralApi.SkillTreeUnlockResult.RELOAD_REQUIRED : restored;
                 if (result == AstralApi.SkillTreeUnlockResult.APPLIED) {
-                    var bonuses = api.readSkillTreeModifiers(source.character(), source.lease());
-                    sessions.onTick(player, session, () -> {
-                        if (!active(player, sourceOf, source, instance)) return;
-                        var selected = choice.offer().options();
-                        guide.record(player, "SKILLTREE_NODE_UNLOCKED", selected.nodeId());
-                        if (selected.cost() > 0) guide.record(player,
-                                selected.classPoint() ? "SKILLTREE_CP_NODE_UNLOCKED" : "SKILLTREE_PP_NODE_UNLOCKED", selected.nodeId());
-                        if (selected.grantsSkill()) guide.record(player, "SKILLTREE_SKILL_NODE_UNLOCKED", selected.nodeId());
-                        var inventory = session.inventory.view();
-                        if (bonuses.isEmpty() || inventory == null) {
-                            profiles.load(player, session, false);
-                            return;
-                        }
-                        try {
-                            var updated = inventory.project(session.character.withTreeBonuses(bonuses.get()));
-                            if (InventoryActions.projectInventory(player, session, updated, null)) {
-                                inventories.menus.projectBag(player, InventoryActions.inventoryData(inventory,
-                                        inventories.definitions(session), session, updated));
-                                refreshSkills.accept(player);
-                                view.refresh(player);
-                            }
-                        } catch (IOException | RuntimeException failure) {
-                            profiles.load(player, session, false);
-                        }
-                    });
+                    afterConfirmedUnlock(
+                            () -> api.readSkillTreeModifiers(source.character(), source.lease()),
+                            bonuses -> sessions.onTick(player, session, () -> {
+                                if (!active(player, sourceOf, source, instance)) return;
+                                var selected = choice.offer().options();
+                                guide.record(player, "SKILLTREE_NODE_UNLOCKED", selected.nodeId());
+                                if (selected.cost() > 0) guide.record(player,
+                                        selected.classPoint() ? "SKILLTREE_CP_NODE_UNLOCKED" : "SKILLTREE_PP_NODE_UNLOCKED", selected.nodeId());
+                                if (selected.grantsSkill()) guide.record(player, "SKILLTREE_SKILL_NODE_UNLOCKED", selected.nodeId());
+                                var inventory = session.inventory.view();
+                                if (bonuses.isEmpty() || inventory == null) {
+                                    profiles.load(player, session, false);
+                                    return;
+                                }
+                                try {
+                                    var updated = inventory.project(session.character.withTreeBonuses(bonuses.get()));
+                                    if (InventoryActions.projectInventory(player, session, updated, null)) {
+                                        inventories.menus.projectBag(player, InventoryActions.inventoryData(inventory,
+                                                inventories.definitions(session), session, updated));
+                                        refreshSkills.accept(player);
+                                        view.refresh(player);
+                                    }
+                                } catch (IOException | RuntimeException failure) {
+                                    profiles.load(player, session, false);
+                                }
+                            }));
                 } else {
                     sessions.onTick(player, session, () -> {
                         if (!active(player, sourceOf, source, instance)) return;
@@ -285,6 +287,27 @@ final class SkillTreePreviewControls {
             }
         });
         if (!submitted) api.messages().sendSystem(player, sessions.language(player), "request_pending");
+    }
+
+    @FunctionalInterface
+    interface ModifierReader {
+        Optional<Map<String, SkillTreeViewEvaluation.Modifier>> read() throws IOException;
+    }
+
+    static void afterConfirmedUnlock(ModifierReader reader,
+            Consumer<Optional<Map<String, SkillTreeViewEvaluation.Modifier>>> finish) {
+        Optional<Map<String, SkillTreeViewEvaluation.Modifier>> bonuses;
+        try {
+            bonuses = reader.read();
+        } catch (IOException | RuntimeException readFailure) {
+            // 習得は確定済み。表示用の読み取り失敗では捨てず、既存の再読み込み経路へ進む。
+            String message = readFailure.getMessage();
+            String safeReason = message != null && message.matches("APIがHTTP [0-9]{3}を返しました")
+                    ? message : readFailure.getClass().getSimpleName();
+            System.err.println("スキルツリー習得後の能力補正を取得できませんでした。再読み込みします。 " + safeReason);
+            bonuses = Optional.empty();
+        }
+        finish.accept(bonuses);
     }
 
     private static boolean active(Player player, Function<Player, SkillTreeDisplays.Source> sourceOf,
