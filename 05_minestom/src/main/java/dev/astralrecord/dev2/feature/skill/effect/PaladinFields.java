@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.scripting.HolySmiteProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack;
@@ -56,12 +57,12 @@ final class PaladinFields {
         final Cast source;
         final int duration, interval, maxTargets;
         final double radius, height, ratio, slashRadius;
-        final boolean weakness;
+        final HolySmiteProgram.Plan holySmite;
         volatile Vec center;
         volatile Control control;
 
         Pillar(Cast source, Vec center, int duration, int interval, int maxTargets, double radius,
-               double height, double ratio, double slashRadius, boolean weakness) {
+               double height, double ratio, double slashRadius, HolySmiteProgram.Plan holySmite) {
             this.source = source;
             this.center = center;
             this.duration = duration;
@@ -71,7 +72,7 @@ final class PaladinFields {
             this.height = height;
             this.ratio = ratio;
             this.slashRadius = slashRadius;
-            this.weakness = weakness;
+            this.holySmite = holySmite;
         }
 
         boolean active() { return PILLARS.get(id) == this && source.present(); }
@@ -139,19 +140,18 @@ final class PaladinFields {
             field.area().compareAndSet(area, new Area(player.getPosition().asVec(), player.getAliveTicks() + field.duration()));
     }
 
-    static boolean holySmite(Cast cast) {
-        startPillar(new Pillar(cast, ground(cast), cast.positiveInt("durationTicks", 20),
-                cast.positiveInt("impactIntervalTicks", 20), cast.positiveInt("maxTargets", 1),
-                cast.positive("radius", 1.5), cast.positive("pillarHeight", 5),
-                cast.positive("damageRatio", 0.5), cast.positive("slashRingRadius", 1), true));
-        return true;
+    /** 聖撃は検証済み計画で、制御・移動・寿命を既存の聖柱と共有する。 */
+    static void startCompiledHolySmite(Cast cast, HolySmiteProgram.Plan plan) {
+        var p = plan.pillar();
+        startPillar(new Pillar(cast, ground(cast), p.durationTicks(), p.impactIntervalTicks(), p.maxTargets(),
+                p.radius(), p.pillarHeight(), p.damageRatio(), p.slashRingRadius(), plan));
     }
 
     static void shieldPillar(Cast cast, int duration) {
         startPillar(new Pillar(cast, ground(cast), duration, cast.positiveInt("pillarImpactIntervalTicks", 20),
                 cast.positiveInt("pillarMaxTargets", 1), cast.positive("pillarRadius", 15),
                 cast.positive("pillarHeight", 5), cast.positive("pillarDamageRatio", 0.5),
-                cast.positive("pillarSlashRingRadius", 1), false));
+                cast.positive("pillarSlashRingRadius", 1), null));
     }
 
     private static void startPillar(Pillar pillar) {
@@ -159,7 +159,8 @@ final class PaladinFields {
         pillar.source.repeat(pillar.duration, 1, frame -> {
             if (!pillar.active()) return;
             Vec center = pillar.center;
-            if (frame % 4 == 0) {
+            if (pillar.holySmite != null) CompiledHolySmiteEffect.drawIdle(pillar.source, center, frame, pillar.holySmite);
+            else if (frame % 4 == 0) {
                 SkillVisuals.line(pillar.source.instance(), center, center.add(0, pillar.height, 0), 0.45, Particle.END_ROD);
                 SkillVisuals.ring(pillar.source.instance(), center.add(0, 0.08, 0), 1.15, 24, Particle.WAX_ON);
             }
@@ -172,14 +173,14 @@ final class PaladinFields {
         var candidates = new ArrayList<>(cast.targeting().sphere(cast.instance(), center, pillar.radius, Integer.MAX_VALUE, true));
         Collections.shuffle(candidates);
         for (var target : candidates.subList(0, Math.min(candidates.size(), pillar.maxTargets))) {
+            if (pillar.holySmite != null) {
+                CompiledHolySmiteEffect.impact(cast, target, pillar.holySmite);
+                continue;
+            }
             Vec position = target.getPosition().asVec();
             SkillVisuals.line(cast.instance(), position.add(0, pillar.height, 0), position, 0.30, Particle.END_ROD);
             SkillVisuals.ring(cast.instance(), position.add(0, pillar.height, 0), pillar.slashRadius, 20, Particle.WAX_ON);
-            var hit = cast.strike(target, Attack.MELEE, Element.NONE, pillar.ratio);
-            if (hit.evaded() || !pillar.weakness) continue;
-            cast.condition(target, SkillConditions.Type.WEAKNESS, cast.nonnegative("weaknessChance", 5),
-                    cast.positiveInt("weaknessDurationTicks", 100), cast.positive("weaknessStrength", 1), Attack.MELEE);
-            if (hit.damaged()) DefensiveMigrationEffects.chaseHolyHit(cast, target);
+            cast.strike(target, Attack.MELEE, Element.NONE, pillar.ratio);
         }
     }
 

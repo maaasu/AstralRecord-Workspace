@@ -2,6 +2,11 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "paladin_holy_smite",
+      "source": "src/skills/paladin-holy-smite.ts"
+    },
+    {
+      "kind": "skill",
       "id": "hunter_arrow_rain",
       "source": "src/skills/hunter-arrow-rain.ts"
     },

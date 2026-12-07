@@ -9,6 +9,7 @@ import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
+import dev.astralrecord.dev2.feature.scripting.HolySmiteProgram;
 import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
@@ -237,6 +238,12 @@ public final class SkillEffects {
             var result = CompiledBlastArrowEffect.execute(cast, plan.direct());
             if (result.accepted()) blastArrowPlan = plan.inherited();
             return result;
+        }
+
+        public Execution executeHolySmite(HolySmiteProgram program) {
+            return HolySmiteProgram.ID.equals(implementationId)
+                    ? CompiledHolySmiteEffect.execute(cast, Objects.requireNonNull(program), PaladinFields::startCompiledHolySmite)
+                    : Execution.FAILED;
         }
 
         public Execution executeArrowRain(ArrowRainProgram program) {
