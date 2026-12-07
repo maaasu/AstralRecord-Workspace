@@ -464,7 +464,7 @@ final class SkillActions {
                 });
             } catch (IOException | RuntimeException unavailable) {
                 System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
-                        "スキルの保存状態を確認できませんでした。");
+                        "スキルの保存状態を確認できませんでした。", unavailable);
             } finally {
                 release(player, state);
             }

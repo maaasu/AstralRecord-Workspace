@@ -189,7 +189,7 @@ public final class AstralApi {
         return send(request, allowMissing, false);
     }
 
-    private enum RejectionMode { SNAPSHOT, HTTP, OPERATION }
+    private enum RejectionMode { SNAPSHOT, HTTP, OPERATION, SKILL_READ }
 
     private JsonElement send(HttpRequest request, boolean allowMissing, boolean allowCreated) throws IOException {
         return send(request, allowMissing, allowCreated, RejectionMode.SNAPSHOT);
@@ -199,8 +199,14 @@ public final class AstralApi {
                              RejectionMode mode) throws IOException {
         try {
             var result = transport.send(request);
+            // 入場時のスキル・プリセットの読み取りだけ、一時的なゲートウェイ応答から一度復旧を試みる。
+            if (mode == RejectionMode.SKILL_READ && "GET".equals(request.method())
+                    && (result.status() == 502 || result.status() == 503 || result.status() == 504)
+                    && !Thread.currentThread().isInterrupted()) {
+                result = transport.send(request);
+            }
             if (allowMissing && result.status() == 404) return null;
-            if (result.status() == 409 && mode == RejectionMode.SNAPSHOT) {
+            if (result.status() == 409 && (mode == RejectionMode.SNAPSHOT || mode == RejectionMode.SKILL_READ)) {
                 String body = result.body();
                 boolean lost = body.contains("Player session no longer owns state persistence") ||
                         body.contains("Player admin edit blocks gameplay snapshots") ||
@@ -219,7 +225,7 @@ public final class AstralApi {
                 var rejected = petMissingReceipt(result.body());
                 if (rejected != null) return rejected;
             }
-            if (mode == RejectionMode.SNAPSHOT && retryableStatus(result.status()))
+            if ((mode == RejectionMode.SNAPSHOT || mode == RejectionMode.SKILL_READ) && retryableStatus(result.status()))
                 throw new IOException("APIがHTTP " + result.status() + "を返しました");
             if (result.status() >= 400 && result.status() < 500) throw new RequestRejected(result.status());
             if (result.status() != 200 && !(allowCreated && result.status() == 201))
@@ -797,8 +803,8 @@ public final class AstralApi {
         if (!character.gameplay()) throw new IOException("通常プレイ用のキャラクターではありません");
         UUID accountId = character.accountId();
         try {
-            var skills = CharacterLoader.readSkills((path, missing) -> get(api, path, missing), accountId);
-            var response = get(api, "skill-bind-presets?account_id=" + accountId, false).getAsJsonArray();
+            var skills = CharacterLoader.readSkills(this::getSkillData, accountId);
+            var response = getSkillData("skill-bind-presets?account_id=" + accountId, false).getAsJsonArray();
             var ordered = new ArrayList<JsonObject>();
             for (var element : response) ordered.add(element.getAsJsonObject());
             ordered.sort(Comparator.comparingInt(row -> row.get("presetIndex").getAsInt()));
@@ -834,6 +840,12 @@ public final class AstralApi {
         } catch (RuntimeException invalid) {
             throw new IOException("スキルの読込データが不正です", invalid);
         }
+    }
+
+    private JsonElement getSkillData(String path, boolean allowMissing) throws IOException {
+        var request = HttpRequest.newBuilder(api.resolve(path)).header("X-Api-Key", apiKey)
+                .timeout(Duration.ofSeconds(20)).GET().build();
+        return send(request, allowMissing, false, RejectionMode.SKILL_READ);
     }
 
     private static int tokens(CharacterState character, String itemId, int limit) {
