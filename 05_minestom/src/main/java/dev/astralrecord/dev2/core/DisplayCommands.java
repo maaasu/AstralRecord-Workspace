@@ -72,7 +72,8 @@ final class DisplayCommands implements AutoCloseable {
         this.worlds = worlds;
         this.sessions = sessions;
         this.admin = admin;
-        messages = api.messages();
+        var localMessages = api.messages();
+        messages = localMessages.withPackagedJapaneseFallback();
         Map<?, ?> settings = Map.of();
         Path legacy = null;
         try {
@@ -88,7 +89,7 @@ final class DisplayCommands implements AutoCloseable {
         text = new DisplayPlacements(this::resolveInstance, new DisplayDataFile(root, legacy, "text_displays.yml"),
                 false, value -> true, DisplayPlacements::displayText);
         records = new ServerRecords(this::resolveInstance, new DisplayDataFile(root, legacy, "server_records.yml"),
-                reader, messages, refreshInterval(settings), setting(settings, "limit", 10, 1, 20));
+                reader, localMessages, refreshInterval(settings), setting(settings, "limit", 10, 1, 20));
         visits = new RecordVisits(worlds, new DisplayDataFile(root, legacy, "server_record_returns.yml"));
         load(text, "固定テキスト表示");
         load(records.placements(), "サーバーレコードの表示");
