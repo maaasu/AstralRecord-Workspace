@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import dev.astralrecord.dev2.feature.scripting.FrostBlizzardProgram;
 import java.util.ArrayList;
 import java.util.List;
 import net.minestom.server.coordinate.Vec;
@@ -11,47 +12,31 @@ import net.minestom.server.particle.Particle;
 
 /** 前進して壁前で止まる氷の竜巻。表示と命中は同じ中心を使う。 */
 final class FrostBlizzard {
-    private static final double SPAWN_DISTANCE = 2;
-    private static final double CLEARANCE = 0.55;
-    private static final int DISPLAY_COUNT = 7;
     private final SkillEffects.Cast cast;
-    private final List<Entity> displays = new ArrayList<>(DISPLAY_COUNT);
-    private final double ratio;
-    private final double radius;
-    private final double height;
-    private final double speed;
-    private final double orbit;
-    private final double inward;
-    private final double vertical;
-    private final int maxTargets;
-    private final int damageInterval;
+    private final FrostBlizzardProgram.Plan plan;
+    private final List<Entity> displays;
     private Vec center;
     private boolean stopped;
 
-    private FrostBlizzard(SkillEffects.Cast cast) {
+    private FrostBlizzard(SkillEffects.Cast cast, FrostBlizzardProgram.Plan plan) {
         this.cast = cast;
-        ratio = cast.positive("damageRatio", 0.24);
-        radius = cast.positive("radius", 5.25);
-        height = cast.positive("height", 2.5);
-        speed = cast.positive("movementSpeed", 0.18);
-        orbit = cast.positive("orbitVelocity", 0.16);
-        inward = cast.nonnegative("inwardVelocity", 0.08);
-        vertical = cast.nonnegative("verticalVelocity", 0.04);
-        maxTargets = cast.positiveInt("maxTargets", 8);
-        damageInterval = cast.positiveInt("damageIntervalTicks", 10);
-        var wall = SkillTargeting.blockHit(cast.instance(), cast.eye(), cast.forward().mul(SPAWN_DISTANCE + CLEARANCE));
-        double distance = wall == null ? SPAWN_DISTANCE : Math.max(0.30, cast.eye().distance(wall.position()) - CLEARANCE);
+        this.plan = plan;
+        var pattern = plan.pattern();
+        displays = new ArrayList<>(pattern.displays());
+        var wall = SkillTargeting.blockHit(cast.instance(), cast.eye(),
+                cast.forward().mul(pattern.startDistance() + pattern.clearance()));
+        double distance = wall == null ? pattern.startDistance()
+                : Math.max(pattern.minSpawnDistance(), cast.eye().distance(wall.position()) - pattern.clearance());
         center = cast.eye().add(cast.forward().mul(distance));
         stopped = wall != null;
     }
 
-    static boolean cast(SkillEffects.Cast cast) {
-        var blizzard = new FrostBlizzard(cast);
+    static boolean cast(SkillEffects.Cast cast, FrostBlizzardProgram.Plan plan) {
+        var blizzard = new FrostBlizzard(cast, plan);
         try {
             blizzard.spawnDisplays();
-            cast.sound(blizzard.center, "block.glass.break", 0.8f, 0.65f);
-            int duration = cast.positiveInt("durationTicks", 200);
-            cast.repeat(duration, 1, blizzard::advance, blizzard::destroy);
+            cast.sound(blizzard.center, "block.glass.break", plan.sound().volume(), plan.sound().pitch());
+            cast.repeat(plan.duration(), 1, blizzard::advance, blizzard::destroy);
         } catch (RuntimeException | Error failure) {
             blizzard.destroy();
             throw failure;
@@ -60,21 +45,25 @@ final class FrostBlizzard {
     }
 
     private void advance(int tick) {
+        var pattern = plan.pattern();
         if (!stopped) {
-            var wall = SkillTargeting.blockHit(cast.instance(), center, cast.forward().mul(speed + CLEARANCE));
-            double step = wall == null ? speed : Math.clamp(center.distance(wall.position()) - CLEARANCE, 0, speed);
+            var wall = SkillTargeting.blockHit(cast.instance(), center, cast.forward().mul(plan.speed() + pattern.clearance()));
+            double step = wall == null ? plan.speed()
+                    : Math.clamp(center.distance(wall.position()) - pattern.clearance(), 0, plan.speed());
             center = center.add(cast.forward().mul(step));
             stopped = wall != null;
         }
         updateDisplays(tick);
-        if ((tick & 1) == 0) drawSpiral(tick);
-        if (tick % 4 == 0) SkillVisuals.ring(cast.instance(), center.add(0, -0.85, 0), radius, 16, Particle.SNOWFLAKE);
+        if (tick % pattern.spiralEvery() == 0) drawSpiral(tick);
+        boolean motionTick = tick % pattern.motionEvery() == 0;
+        if (motionTick) SkillVisuals.ring(cast.instance(), center.add(0, pattern.floorOffset(), 0),
+                plan.radius(), pattern.ringPoints(), Particle.SNOWFLAKE);
 
-        boolean damageTick = tick % damageInterval == 0;
-        if (!damageTick && tick % 4 != 0) return;
-        for (var target : cast.targeting().radius(cast.instance(), center, radius, height, maxTargets, true)) {
+        boolean damageTick = tick % plan.damageInterval() == 0;
+        if (!damageTick && !motionTick) return;
+        for (var target : cast.targeting().radius(cast.instance(), center, plan.radius(), plan.height(), plan.limit(), true)) {
             SkillMovement.applyMobVelocity(cast, target, vortex(target.getPosition().asVec()));
-            if (damageTick) cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.ICE, ratio);
+            if (damageTick) cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.ICE, plan.damage());
         }
     }
 
@@ -84,7 +73,7 @@ final class FrostBlizzard {
         if (outward.lengthSquared() <= 1.0e-8) outward = new Vec(0, 0, 1);
         outward = outward.normalize();
         Vec tangent = new Vec(-outward.z(), 0, outward.x());
-        return tangent.mul(orbit).sub(outward.mul(inward)).withY(vertical);
+        return tangent.mul(plan.orbit()).sub(outward.mul(plan.inward())).withY(plan.vertical());
     }
 
     private void drawSpiral(int tick) {
@@ -92,14 +81,14 @@ final class FrostBlizzard {
             double fraction = index / 16.0;
             double angle = tick * 0.30 + fraction * 35 * Math.PI * 0.24;
             double radius = 0.30 + fraction * 1.25;
-            SkillVisuals.point(cast.instance(), center.add(Math.cos(angle) * radius, -0.85 + fraction * 2.35,
+            SkillVisuals.point(cast.instance(), center.add(Math.cos(angle) * radius, plan.pattern().floorOffset() + fraction * 2.35,
                     Math.sin(angle) * radius), Particle.SNOWFLAKE);
         }
     }
 
     private void spawnDisplays() {
         if (!cast.instance().isChunkLoaded(center)) return;
-        for (int index = 0; index < DISPLAY_COUNT; index++) {
+        for (int index = 0; index < plan.pattern().displays(); index++) {
             var entity = new Entity(EntityType.BLOCK_DISPLAY);
             entity.setNoGravity(true);
             entity.setHasPhysics(false);
@@ -107,7 +96,7 @@ final class FrostBlizzard {
             display.setBlockState(Block.PACKED_ICE);
             display.setPosRotInterpolationDuration(1);
             display.setTransformationInterpolationDuration(2);
-            double fraction = (index + 0.5) / DISPLAY_COUNT;
+            double fraction = (index + 0.5) / plan.pattern().displays();
             double scale = 0.18 + fraction * 0.12;
             display.setScale(new Vec(scale));
             display.setTranslation(new Vec(-scale / 2));
@@ -121,7 +110,7 @@ final class FrostBlizzard {
         for (int index = 0; index < displays.size(); index++) {
             var entity = displays.get(index);
             if (entity.isRemoved() || entity.getInstance() == null) continue;
-            double fraction = (index + 0.5) / DISPLAY_COUNT;
+            double fraction = (index + 0.5) / plan.pattern().displays();
             double angle = tick * 0.32 + index * Math.PI * 0.72;
             double radius = 0.24 + fraction * 1.05;
             Vec position = center.add(Math.cos(angle) * radius, -0.75 + fraction * 2.10, Math.sin(angle) * radius);

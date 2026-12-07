@@ -47,6 +47,10 @@ import net.minestom.server.entity.damage.DamageType;
 import net.minestom.server.entity.pathfinding.PPath;
 import net.minestom.server.entity.pathfinding.followers.GroundNodeFollower;
 import net.minestom.server.network.packet.server.play.DamageEventPacket;
+import net.minestom.server.network.packet.server.play.EntityHeadLookPacket;
+import net.minestom.server.network.packet.server.play.EntityRotationPacket;
+import net.minestom.server.property.ServerProperties;
+import net.minestom.server.utils.PacketViewableUtils;
 import net.minestom.server.event.Event;
 import net.minestom.server.event.EventDispatcher;
 import net.minestom.server.event.ListenerHandle;
@@ -124,6 +128,7 @@ public final class CombatMob extends EntityCreature {
     private boolean retreating;
     private LivingEntity pathTarget;
     private boolean updatingNativeMovement;
+    private boolean orientingMob;
     private long wanderAt;
     private long wanderExpires;
     private boolean wandering;
@@ -1098,8 +1103,29 @@ public final class CombatMob extends EntityCreature {
         float head = turn(getHeadRotation(), wantedHead, HEAD_TURN_PER_TICK);
         float pitch = now.pitch() + Math.clamp(wantedPitch - now.pitch(), -8f, 8f);
         if (Math.abs(Math.IEEEremainder(body - now.yaw(), 360)) >= .25 || Math.abs(pitch - now.pitch()) >= .25
-                || Math.abs(Math.IEEEremainder(head - getHeadRotation(), 360)) >= .25)
-            setView(body, pitch, head);
+                || Math.abs(Math.IEEEremainder(head - getHeadRotation(), 360)) >= .25) {
+            orientingMob = true;
+            try {
+                setView(body, pitch, head);
+            } finally {
+                orientingMob = false;
+            }
+        }
+    }
+
+    @Override
+    protected void synchronizeView() {
+        var chunk = getChunk();
+        // The navigator already queued a position carrying the old pose. Queue this tick's final
+        // view behind it instead of sending it immediately and then undoing it at chunk flush.
+        if (!orientingMob || chunk == null || !ServerProperties.VIEWABLE_PACKET.get() || !hasPredictableViewers()) {
+            super.synchronizeView();
+            return;
+        }
+        var at = getPosition();
+        PacketViewableUtils.prepareViewablePacket(chunk, new EntityHeadLookPacket(getEntityId(), getHeadRotation()), this);
+        PacketViewableUtils.prepareViewablePacket(chunk,
+                new EntityRotationPacket(getEntityId(), at.yaw(), at.pitch(), isOnGround()), this);
     }
 
     private static float turn(float from, float to, float limit) {

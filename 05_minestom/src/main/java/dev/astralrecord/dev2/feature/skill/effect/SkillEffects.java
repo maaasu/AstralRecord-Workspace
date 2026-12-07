@@ -18,12 +18,14 @@ import dev.astralrecord.dev2.feature.scripting.VortexEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.CrescentDuetProgram;
 import dev.astralrecord.dev2.feature.scripting.ExeptStampProgram;
 import dev.astralrecord.dev2.feature.scripting.ShieldDrainProgram;
+import dev.astralrecord.dev2.feature.scripting.ShieldImpactProgram;
 import dev.astralrecord.dev2.feature.scripting.OverdriveProgram;
 import dev.astralrecord.dev2.feature.scripting.RiposteProgram;
 import dev.astralrecord.dev2.feature.scripting.FlameLotusProgram;
 import dev.astralrecord.dev2.feature.scripting.TrinityEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.CrimsonDriveProgram;
 import dev.astralrecord.dev2.feature.scripting.FrostBloomProgram;
+import dev.astralrecord.dev2.feature.scripting.FrostBlizzardProgram;
 import dev.astralrecord.dev2.feature.scripting.HealArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.SereneMendProgram;
 import dev.astralrecord.dev2.feature.scripting.ThunderLineProgram;
@@ -33,6 +35,7 @@ import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.AllyRecoveryCircleProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
+import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
 import dev.astralrecord.dev2.feature.scripting.FireballProgram;
@@ -164,8 +167,8 @@ public final class SkillEffects {
     }
 
     public boolean supports(String implementationId) {
-        return implementationId != null && (ClassSkillEffects.supports(implementationId)
-                || RangedMigrationEffects.supports(implementationId) || MagicMigrationEffects.supports(implementationId)
+        return implementationId != null && (RangedMigrationEffects.supports(implementationId)
+                || MagicMigrationEffects.supports(implementationId)
                 || DefensiveMigrationEffects.supports(implementationId));
     }
 
@@ -214,7 +217,7 @@ public final class SkillEffects {
             result = Execution.of(RangedMigrationEffects.execute(implementationId, cast));
         else if (MagicMigrationEffects.supports(implementationId)) result = magic.execute(implementationId, cast);
         else if (DefensiveMigrationEffects.supports(implementationId)) result = DefensiveMigrationEffects.execute(implementationId, cast);
-        else result = ClassSkillEffects.execute(implementationId, cast);
+        else return Execution.FAILED;
         return recordAccepted(implementationId, cast, result);
     }
 
@@ -227,6 +230,7 @@ public final class SkillEffects {
         private PiercingLineProgram.LaunchPlan piercingLinePlan;
         private BlastArrowProgram.InheritedPlan blastArrowPlan;
         private ArrowRainProgram.RainPlan arrowRainPlan;
+        private RicochetArrowProgram.InheritedPlan ricochetArrowPlan;
 
         private ActiveInvocation(Cast cast, boolean prismTagged, String implementationId) {
             this.cast = cast;
@@ -237,6 +241,15 @@ public final class SkillEffects {
         public Execution executeAllyRecoveryCircle(AllyRecoveryCircleProgram.Approved plan) {
             return Objects.requireNonNull(plan).binding().implementationId().equals(implementationId)
                     ? cast.magic().executeAllyRecoveryCircle(cast, plan) : Execution.FAILED;
+        }
+
+        public Execution executeRicochetArrow(RicochetArrowProgram program) {
+            if (!RicochetArrowProgram.ID.equals(implementationId) || ricochetArrowPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            var result = CompiledRicochetArrowEffect.execute(cast, plan.direct());
+            if (result.accepted()) ricochetArrowPlan = plan.inherited();
+            return result;
         }
 
         public Execution executeCrashArrow(CrashArrowProgram program) {
@@ -321,6 +334,16 @@ public final class SkillEffects {
         public Execution executeStarCleave(StarCleaveProgram program) {
             return StarCleaveProgram.ID.equals(implementationId)
                     ? SwordSkillEffects.executeStarCleave(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeShieldImpact(ShieldImpactProgram program) {
+            return ShieldImpactProgram.ID.equals(implementationId)
+                    ? CompiledShieldImpactEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeFrostBlizzard(FrostBlizzardProgram program) {
+            return FrostBlizzardProgram.ID.equals(implementationId)
+                    ? CompiledFrostBlizzardEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
         }
 
         public Execution executeVortexEdge(VortexEdgeProgram program) {
@@ -510,29 +533,33 @@ public final class SkillEffects {
             return Execution.FAILED;
         if (result.accepted() && ArrowRainProgram.ID.equals(program.implementationId()) && invocation.arrowRainPlan == null)
             return Execution.FAILED;
+        if (result.accepted() && RicochetArrowProgram.ID.equals(program.implementationId())
+                && invocation.ricochetArrowPlan == null) return Execution.FAILED;
         return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan,
-                invocation.piercingLinePlan, invocation.blastArrowPlan, invocation.arrowRainPlan);
+                invocation.piercingLinePlan, invocation.blastArrowPlan, invocation.arrowRainPlan, invocation.ricochetArrowPlan);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result) {
-        return recordAccepted(implementationId, cast, result, null, null, null, null);
+        return recordAccepted(implementationId, cast, result, null, null, null, null, null);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result,
                                             CrashArrowProgram.Values crashArrowPlan) {
-        return recordAccepted(implementationId, cast, result, crashArrowPlan, null, null, null);
+        return recordAccepted(implementationId, cast, result, crashArrowPlan, null, null, null, null);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result,
                                             CrashArrowProgram.Values crashArrowPlan,
                                             PiercingLineProgram.LaunchPlan piercingLinePlan,
                                             BlastArrowProgram.InheritedPlan blastArrowPlan,
-                                            ArrowRainProgram.RainPlan arrowRainPlan) {
+                                            ArrowRainProgram.RainPlan arrowRainPlan,
+                                            RicochetArrowProgram.InheritedPlan ricochetArrowPlan) {
         if (result.accepted()) {
             if (crashArrowPlan != null) RangedNormalBow.grant(implementationId, cast, crashArrowPlan);
             else if (piercingLinePlan != null) RangedNormalBow.grantPiercingLine(implementationId, cast, piercingLinePlan.inherited());
             else if (blastArrowPlan != null) RangedNormalBow.grantBlastArrow(implementationId, cast, blastArrowPlan);
             else if (arrowRainPlan != null) RangedNormalBow.grantArrowRain(implementationId, cast, arrowRainPlan);
+            else if (ricochetArrowPlan != null) RangedNormalBow.grantRicochetArrow(implementationId, cast, ricochetArrowPlan);
             else RangedMigrationEffects.recordAccepted(implementationId, cast);
             MagicArcaneFlow.record(cast.player(), implementationId, cast.passive("mage_arcane_flow"));
         }

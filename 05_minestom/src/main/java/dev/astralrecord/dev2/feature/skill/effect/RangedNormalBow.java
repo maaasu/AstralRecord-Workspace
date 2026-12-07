@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
 import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
+import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions.Type;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
@@ -32,7 +33,7 @@ public final class RangedNormalBow {
     private static final String SPREAD = "sharpshooter_spreading_ambition";
     private static final Set<String> SOURCES = Set.of(QUICK_SHOT, FIRE_ARROW, ICE_ARROW, SPREAD,
             BlastArrowProgram.ID, ArrowRainProgram.ID, CrashArrowProgram.ID, "sharpshooter_phantom_shot",
-            "sharpshooter_piercing_line", "sharpshooter_thermal_break", "sharpshooter_ricochet_arrow",
+            "sharpshooter_piercing_line", "sharpshooter_thermal_break", RicochetArrowProgram.ID,
             "sharpshooter_glacial_trap");
 
     private record Inheritance(String source, RangedState.Grant grant, int duration, boolean resource) {}
@@ -63,7 +64,7 @@ public final class RangedNormalBow {
     }
 
     static void grant(String id, Cast cast, CrashArrowProgram.Values crashArrowPlan) {
-        if (BlastArrowProgram.ID.equals(id) || ArrowRainProgram.ID.equals(id)
+        if (BlastArrowProgram.ID.equals(id) || ArrowRainProgram.ID.equals(id) || RicochetArrowProgram.ID.equals(id)
                 || CrashArrowProgram.ID.equals(id) != (crashArrowPlan != null)) return;
         if (!SOURCES.contains(id) || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         int fallback = id.startsWith("sharpshooter_") ? 2980 : 600;
@@ -96,6 +97,14 @@ public final class RangedNormalBow {
         int duration = cast.positiveInt("inheritanceDurationTicks", 600);
         RangedState.of(cast).inheritance.put(id, new RangedState.Grant(cast,
                 cast.player().getAliveTicks() + duration, null, null, null, plan));
+    }
+
+    static void grantRicochetArrow(String id, Cast cast, RicochetArrowProgram.InheritedPlan plan) {
+        if (!RicochetArrowProgram.ID.equals(id) || plan == null
+                || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        int duration = cast.positiveInt("inheritanceDurationTicks", 2980);
+        RangedState.of(cast).inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration,
+                null, null, null, null, plan));
     }
 
     static RangedNormalBow prepare(Cast cast, Predicate<String> spend) {
@@ -167,6 +176,7 @@ public final class RangedNormalBow {
         for (var effect : inherited) {
             if (!eligible(effect.source, target, effective)) continue;
             var grant = effect.grant;
+            if (RicochetArrowProgram.ID.equals(effect.source) && grant.ricochetArrowPlan == null) continue;
             if (grant.crashArrowPlan != null && !grant.source.targeting().canHit(grant.source.instance(), target)) continue;
             if (!wasAvailable(state, effect.source, grant, now, effect.duration,
                     () -> !effect.resource || spend.test(effect.source))) continue;
@@ -181,6 +191,8 @@ public final class RangedNormalBow {
                 CompiledBlastArrowEffect.inherited(grant.source, point, inheritedMultiplier, grant.blastArrowPlan);
             } else if (grant.arrowRainPlan != null) {
                 CompiledArrowRainEffect.rain(grant.source, point, point.y(), inheritedMultiplier, grant.arrowRainPlan);
+            } else if (grant.ricochetArrowPlan != null) {
+                CompiledRicochetArrowEffect.inherited(grant.source, target, point, inheritedMultiplier, grant.ricochetArrowPlan);
             } else {
                 inherit(effect.source, grant.source, target, point, direction, effective);
             }
@@ -208,7 +220,7 @@ public final class RangedNormalBow {
     private static boolean eligible(String source, LivingEntity target, boolean effective) {
         return switch (source) {
             case CrashArrowProgram.ID -> target != null && !target.isDead();
-            case "sharpshooter_piercing_line", "sharpshooter_thermal_break", "sharpshooter_ricochet_arrow",
+            case "sharpshooter_piercing_line", "sharpshooter_thermal_break", RicochetArrowProgram.ID,
                  "sharpshooter_glacial_trap" -> target != null && !target.isDead() && effective;
             default -> true;
         };
@@ -224,7 +236,6 @@ public final class RangedNormalBow {
                         source.positiveInt("conditionDurationTicks", fire ? 100 : 40), 0, RANGED);
             }
             case "sharpshooter_thermal_break" -> SharpshooterMigrationEffects.thermalHit(source, target, point, inheritedMultiplier);
-            case "sharpshooter_ricochet_arrow" -> SharpshooterMigrationEffects.inheritedRicochet(source, target, point, inheritedMultiplier);
             case "sharpshooter_glacial_trap" -> SharpshooterMigrationEffects.armTrap(source, point, inheritedMultiplier);
             default -> { }
         }

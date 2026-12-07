@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "f0f2cee5a6a9631d34e2ff885d2b33a9c1f284e5a07b516ee8fae5d49eb44117";
+const approvedManifest = "a406d2f0c279b1cb7e40f7da9e849a098074f7803e59b781e78949cb209ce18b";
 const palette = [
     ["adventurer_astral_edge", "src/skills/adventurer-astral-edge.ts",
         "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11"],
@@ -43,6 +43,8 @@ const palette = [
         "46a819544668d60752926cbfdeb286236b8d9ff0edd452ca8a8c3b50916ad25b"],
     ["mage_frost_ball", "src/skills/mage-frost-ball.ts",
         "85f67b33ef986f60dd3d9ddd0f6c40c181d424cd47872fcd25d99f9bfc4318da"],
+    ["mage_frost_blizzard", "src/skills/mage-frost-blizzard.ts",
+        "fb97a1721f5991b227c0c8753bcbdb46b0b0ede6e388d9a395a361b52f55d765"],
     ["mage_heal_aura", "src/skills/mage-heal-aura.ts",
         "42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06"],
     ["paladin_defense_conversion", "src/skills/paladin-defense-conversion.ts",
@@ -53,8 +55,12 @@ const palette = [
         "e19bbb3bddb554fd1dc11429c90b7e119400911473cf24c12ed392d29e6daa28"],
     ["paladin_holy_smite", "src/skills/paladin-holy-smite.ts",
         "f59634c2dd5b93f7dd4f15d503d1e1d4339f9d7cba4e2c118052bf0fce55e407"],
+    ["paladin_shield_impact", "src/skills/paladin-shield-impact.ts",
+        "a702a2b952fb3f021c2ec61b767dd62529ed3f29c4ac545bd25b9e8f5ca087fb"],
     ["sharpshooter_piercing_line", "src/skills/sharpshooter-piercing-line.ts",
         "11f264acdaf319b550c8f9f8815efccbbbd0591790a8a14ab282c38d7f40e49c"],
+    ["sharpshooter_ricochet_arrow", "src/skills/sharpshooter-ricochet-arrow.ts",
+        "eb989e5b57d740d13ff4cd8c1942da169750d1758ec0958ae29e6717b19a65ac"],
     ["swordmaster_blade_tempest", "src/skills/swordmaster-blade-tempest.ts",
         "0e0f716eca867a9898e470c85beb49e98c9c53921655382d0029ce0bc50f90f7"],
     ["swordmaster_crescent_duet", "src/skills/swordmaster-crescent-duet.ts",
@@ -116,7 +122,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all fifty-one bundled skills reproduce the exact approved manifest and JavaScript",
+test("all fifty-four bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

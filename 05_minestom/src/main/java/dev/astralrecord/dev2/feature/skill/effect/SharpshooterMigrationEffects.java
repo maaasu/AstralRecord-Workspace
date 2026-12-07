@@ -3,10 +3,8 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions.Type;
 import dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
@@ -159,26 +157,5 @@ final class SharpshooterMigrationEffects {
         SkillVisuals.ring(cast.instance(), point, 0.4, 12, Particle.SNOWFLAKE);
         SkillVisuals.point(cast.instance(), point, Particle.FLAME);
         cast.sound(point, "block.amethyst_block.chime", 0.9f, 0.9f);
-    }
-
-    static void inheritedRicochet(Cast cast, LivingEntity first, Vec impact, double multiplier) {
-        double ratio = cast.positive("damageRatio", 1.2) * multiplier;
-        cast.hit(first, RANGED, Element.NONE, ratio);
-        var visited = new HashSet<UUID>();
-        visited.add(first.getUuid());
-        double decay = cast.positive("bounceDecay", 0.7);
-        bounce(cast, impact, visited, ratio * decay, decay, cast.positiveInt("bounceCount", 2));
-    }
-
-    private static void bounce(Cast cast, Vec from, Set<UUID> visited, double ratio, double decay, int remaining) {
-        if (remaining <= 0) return;
-        cast.later(3, () -> cast.targeting().sphere(cast.instance(), from, cast.positive("bounceRadius", 5), 24).stream()
-                .filter(target -> !visited.contains(target.getUuid())).findFirst().ifPresent(target -> {
-                    visited.add(target.getUuid());
-                    Vec hit = SkillTargeting.center(target);
-                    SkillVisuals.line(cast.instance(), from, hit, 0.3, Particle.ELECTRIC_SPARK);
-                    cast.hit(target, RANGED, Element.NONE, ratio);
-                    bounce(cast, hit, visited, ratio * decay, decay, remaining - 1);
-                }));
     }
 }

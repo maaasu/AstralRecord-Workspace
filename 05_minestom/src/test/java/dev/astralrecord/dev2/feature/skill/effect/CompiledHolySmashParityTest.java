@@ -169,7 +169,7 @@ public final class CompiledHolySmashParityTest {
             var field = JsonParser.parseString("{\"durationTicks\":200}").getAsJsonObject();
             assertTrue(PaladinFields.holyField(cast(player,world,field,STATS,active,targeting,resources,magic)));
             var shield = JsonParser.parseString("{\"defenseReductionRatio\":30,\"defenseDebuffDurationTicks\":16}").getAsJsonObject();
-            assertTrue(SwordSkillEffects.shieldImpact(cast(player,world,shield,STATS,active,targeting,resources,magic)));
+            assertTrue(CompiledShieldImpactParityTest.executeBundled(cast(player,world,shield,STATS,active,targeting,resources,magic)));
             assertEquals(.7,PaladinDefenseDebuffs.multiplier(target),1e-12);
             var holy = JsonParser.parseString("{\"defenseReductionRatio\":30,\"defenseDebuffDurationTicks\":6}").getAsJsonObject();
             assertTrue(CompiledHolySmashEffect.execute(cast(player,world,holy,STATS,active,targeting,resources,magic),compiled).accepted());

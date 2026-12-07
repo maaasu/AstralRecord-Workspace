@@ -4,6 +4,7 @@ import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
 import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
+import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
 import java.util.HashMap;
 import java.util.Map;
@@ -52,6 +53,7 @@ final class RangedState {
         final PiercingLineProgram.InheritedPlan piercingLinePlan;
         final BlastArrowProgram.InheritedPlan blastArrowPlan;
         final ArrowRainProgram.RainPlan arrowRainPlan;
+        final RicochetArrowProgram.InheritedPlan ricochetArrowPlan;
         volatile long expires;
 
         Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
@@ -67,12 +69,19 @@ final class RangedState {
         Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
               PiercingLineProgram.InheritedPlan piercingLinePlan, BlastArrowProgram.InheritedPlan blastArrowPlan,
               ArrowRainProgram.RainPlan arrowRainPlan) {
+            this(source, expires, crashArrowPlan, piercingLinePlan, blastArrowPlan, arrowRainPlan, null);
+        }
+
+        Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
+              PiercingLineProgram.InheritedPlan piercingLinePlan, BlastArrowProgram.InheritedPlan blastArrowPlan,
+              ArrowRainProgram.RainPlan arrowRainPlan, RicochetArrowProgram.InheritedPlan ricochetArrowPlan) {
             this.source = source;
             this.expires = expires;
             this.crashArrowPlan = crashArrowPlan;
             this.piercingLinePlan = piercingLinePlan;
             this.blastArrowPlan = blastArrowPlan;
             this.arrowRainPlan = arrowRainPlan;
+            this.ricochetArrowPlan = ricochetArrowPlan;
         }
 
         boolean active(long now) { return now < expires && source.present(); }

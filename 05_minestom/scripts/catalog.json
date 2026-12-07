@@ -254,6 +254,21 @@
       "kind": "skill",
       "id": "swordmaster_blade_tempest",
       "source": "src/skills/swordmaster-blade-tempest.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "paladin_shield_impact",
+      "source": "src/skills/paladin-shield-impact.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "sharpshooter_ricochet_arrow",
+      "source": "src/skills/sharpshooter-ricochet-arrow.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "mage_frost_blizzard",
+      "source": "src/skills/mage-frost-blizzard.ts"
     }
   ]
 }
