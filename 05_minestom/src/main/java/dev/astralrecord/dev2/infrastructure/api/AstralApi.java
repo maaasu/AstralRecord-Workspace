@@ -199,7 +199,7 @@ public final class AstralApi {
                              RejectionMode mode) throws IOException {
         try {
             var result = transport.send(request);
-            // 入場時のスキル・プリセットの読み取りだけ、一時的なゲートウェイ応答から一度復旧を試みる。
+            // スキル設定・習得済み能力補正用の参照だけ、一時的なゲートウェイ応答から一度復旧を試みる。
             if (mode == RejectionMode.SKILL_READ && "GET".equals(request.method())
                     && (result.status() == 502 || result.status() == 503 || result.status() == 504)
                     && !Thread.currentThread().isInterrupted()) {
@@ -751,7 +751,7 @@ public final class AstralApi {
         var source = runtime;
         if (source == null || !character.gameplay() || !characterRuntimeReady()
                 || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
-        var selected = readSkillTreeProgress(character);
+        var selected = readSkillTreeProgress(character, this::getSkillData);
         return runtime == source && selected.isPresent()
                 ? source.skillTreeModifiers(character.playerId(), character.accountId(), leaseId, selected.get())
                 : Optional.empty();
@@ -759,7 +759,12 @@ public final class AstralApi {
 
     private Optional<SkillTreeViewEvaluation.Progress> readSkillTreeProgress(CharacterState character)
             throws IOException {
-        var progress = inventoryAccount(character.playerId(), character.accountId());
+        return readSkillTreeProgress(character, (path, missing) -> get(api, path, missing));
+    }
+
+    private Optional<SkillTreeViewEvaluation.Progress> readSkillTreeProgress(CharacterState character,
+            CharacterLoader.Reader reader) throws IOException {
+        var progress = gameplayAccount(selectAccount(character.playerId(), character.accountId(), reader));
         try {
             if (!character.classId().equalsIgnoreCase(previewClassId(progress))
                     || character.level() != previewLevel(progress, "level")
@@ -1426,14 +1431,22 @@ public final class AstralApi {
     }
 
     public JsonObject inventoryAccount(UUID playerId, UUID accountId) throws IOException {
-        var account = selectedAccount(playerId, accountId);
+        return gameplayAccount(selectedAccount(playerId, accountId));
+    }
+
+    private static JsonObject gameplayAccount(JsonObject account) throws IOException {
         if (account.get("mode").getAsInt() != 0)
             throw new SnapshotConflict("通常プレイ用のキャラクターではありません", false, false, true, false);
         return account;
     }
 
     private JsonObject selectedAccount(UUID playerId, UUID accountId) throws IOException {
-        var selected = new CharacterLoader((path, missing) -> get(api, path, missing), null).select(playerId);
+        return selectAccount(playerId, accountId, (path, missing) -> get(api, path, missing));
+    }
+
+    private static JsonObject selectAccount(UUID playerId, UUID accountId, CharacterLoader.Reader reader)
+            throws IOException {
+        var selected = new CharacterLoader(reader, null).select(playerId);
         if (selected.account() == null || !accountId.toString().equalsIgnoreCase(selected.account().get("uuid").getAsString()))
             throw new SnapshotConflict("選択中のプレイ用キャラクターが一致しません", false, false, true, false);
         return selected.account();

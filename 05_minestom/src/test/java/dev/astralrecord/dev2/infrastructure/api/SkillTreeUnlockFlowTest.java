@@ -45,7 +45,8 @@ public class SkillTreeUnlockFlowTest {
     private final UUID wallet = UUID.randomUUID(), walletRow = UUID.randomUUID();
     private JsonObject receipt;
     private boolean receiptVisible;
-    private int posts;
+    private int posts, progressReads, pendingProgressFailures;
+    private int progressFailureStatus = 503;
 
     @Test public void firstRootSpendsOnceDespiteALostReplyAndModifiersReadBackAfterwards() throws Exception {
         var root = folder.getRoot().toPath();
@@ -96,7 +97,23 @@ public class SkillTreeUnlockFlowTest {
             assertEquals(1, posts);
             receiptVisible = true;
             assertEquals(AstralApi.SkillTreeUnlockResult.APPLIED, api.recheckSkillTreeSelection(account));
+
+            int beforeProgress = progressReads;
+            assertTrue(api.readSkillTreeModifiers(character, UUID.randomUUID()).isEmpty());
+            assertEquals(beforeProgress, progressReads);
+            pendingProgressFailures = 1;
             assertEquals(2d, api.readSkillTreeModifiers(character, lease).orElseThrow().get("STRENGTH").flat(), 0);
+            assertEquals(beforeProgress + 2, progressReads);
+            pendingProgressFailures = 3;
+            var repeated = assertThrows(IOException.class, () -> api.readSkillTreeModifiers(character, lease));
+            assertTrue(repeated.getMessage().contains("HTTP 503"));
+            assertEquals(beforeProgress + 4, progressReads);
+            assertEquals(1, pendingProgressFailures);
+            progressFailureStatus = 403;
+            assertThrows(IOException.class, () -> api.readSkillTreeModifiers(character, lease));
+            assertEquals(beforeProgress + 5, progressReads);
+            assertEquals(1, posts);
+
             var unchanged = saved.deepCopy();
             assertEquals(SkillTreeViewEvaluation.RelockCheck.ALLOWED,
                     api.readSkillTreeRelockCheck(character,lease,"1").orElseThrow());
@@ -180,11 +197,18 @@ public class SkillTreeUnlockFlowTest {
         if (path.equals("/api/User/" + player)) return new AstralApi.Reply(200, """
                 {"uuid":"%s","accountId":"%s","isDeleted":false}
                 """.formatted(player, account));
-        if (path.equals("/api/Account")) return new AstralApi.Reply(200, """
+        if (path.equals("/api/Account")) {
+            progressReads++;
+            if (pendingProgressFailures > 0) {
+                pendingProgressFailures--;
+                return new AstralApi.Reply(progressFailureStatus, "{}");
+            }
+            return new AstralApi.Reply(200, """
                 [{"uuid":"%s","userId":"%s","mode":0,"isActive":false,"isDeleted":false,"slotIndex":0,
                   "classId":"adventurer","level":1,"classLevel":1,"highestLevel":1,
                   "classProgresses":[{"classId":"adventurer","level":1}]}]
                 """.formatted(account, player));
+        }
         if (path.equals("/api/player-state/snapshots") && req.method().equals("POST")) {
             posts++;
             var data = CharacterRuntimeFixtureTest.body(req);
