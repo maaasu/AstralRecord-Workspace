@@ -18,6 +18,7 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
 {
     private readonly ServerBoostScope boostScope = scope ?? ServerBoostScope.Legacy;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly string[] ServerBoostTypes = ["CHANNEL_EXP_BOOST", "CHANNEL_DROP_BOOST", "CHANNEL_SPECIAL_BOOST"];
     private sealed record Offer(AstraldShopItemResponse Display, ItemConsumableEffectResponse Effect);
 
     public async Task<AstraldShopCatalogResponse> GetCatalogAsync()
@@ -25,8 +26,12 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
         var offers = await ReadOffersAsync();
         var channels = boostScope.GameChannels(await network.GetSettingsAsync()).Where(x => x.NetworkBoostEnabled)
             .Select(x => new AstraldShopChannelResponse(x.ServerId.ToLowerInvariant(), x.DisplayName)).ToArray();
-        return new(offers.Values.Select(x => x.Display).ToArray(), channels);
+        return new(offers.Values.Where(AllowsNewOffer).Select(x => x.Display).ToArray(), channels);
     }
+
+    private bool AllowsNewOffer(Offer offer) => !boostScope.RestrictNewWebOffersToBoosts
+        || offer.Display.RequiresChannel && ChannelBoostState.ReadTerms(
+            offer.Effect.Type, offer.Effect.Value, offer.Effect.DurationSeconds) is not null;
 
     public async Task<AstraldShopPurchaseResponse> CreateAsync(Guid actor, AstraldShopPurchaseRequest request)
     {
@@ -54,7 +59,8 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
             if (!await db.Users.AnyAsync(x => x.Uuid == actor && !x.IsDeleted && x.AccountId == request.AccountId))
                 return Rejected("account_not_current");
             var offers = await ReadOffersAsync();
-            if (!offers.TryGetValue(itemId, out var offer)) return Rejected("item_unavailable");
+            if (!offers.TryGetValue(itemId, out var offer) || !AllowsNewOffer(offer))
+                return Rejected("item_unavailable");
             if (request.ExpectedPricePaidAstrald != offer.Display.PricePaidAstrald) return Rejected("price_changed");
             if (offer.Display.RequiresChannel)
             {
@@ -102,9 +108,37 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
             .Select(x => new AstraldShopPendingResponse(x.OperationId, x.AccountId)).ToArrayAsync();
     }
 
-    public async Task<AstraldShopPurchaseResponse?> ProcessAsync(Guid operationId, AstraldShopProcessRequest request)
+    public async Task<IReadOnlyList<AstraldShopPendingResponse>?> PendingServerBoostAsync(Guid accountId)
     {
-        if (!request.PreparedOnline || request.AccountId == Guid.Empty) return null;
+        if (accountId == Guid.Empty || boostScope.CanonicalId is null) return null;
+        var sourceIds = boostScope.SourceIds;
+        // Filter the frozen purchase terms and configured target before producing the
+        // compatibility DTO, which has no effect type or target. Keep queue order.
+        var rows = await db.AstraldShopPurchases.AsNoTracking().Where(x => x.AccountId == accountId && x.Status == "PENDING"
+                && x.ChannelId != null && sourceIds.Contains(x.ChannelId) && ServerBoostTypes.Contains(x.EffectType)
+                && x.DurationSeconds == 3600 && x.EffectValue >= 1.1 && x.EffectValue <= 2.0
+                && (x.EffectType != "CHANNEL_SPECIAL_BOOST" || x.EffectValue == 2.0))
+            .OrderBy(x => x.CreatedAt).ThenBy(x => x.OperationId).Take(128)
+            .Select(x => new { x.OperationId, x.AccountId, x.ChannelId, x.EffectType, x.EffectValue, x.DurationSeconds }).ToArrayAsync();
+        return rows.Where(x => IsScopedServerBoost(x.ChannelId, x.EffectType, x.EffectValue, x.DurationSeconds))
+            .Select(x => new AstraldShopPendingResponse(x.OperationId, x.AccountId)).ToArray();
+    }
+
+    public Task<AstraldShopPurchaseResponse?> ProcessAsync(Guid operationId, AstraldShopProcessRequest request) =>
+        ProcessAsync(operationId, request, serverBoostOnly: false);
+
+    public Task<AstraldShopPurchaseResponse?> ProcessServerBoostAsync(Guid operationId, AstraldShopProcessRequest request) =>
+        ProcessAsync(operationId, request, serverBoostOnly: true);
+
+    private bool IsScopedServerBoost(string? target, string effect, double? value, int? duration) =>
+        boostScope.CanonicalId is not null && target is not null && boostScope.ResolveQueuedTarget(target) is not null
+        && ChannelBoostState.ReadTerms(effect, value, duration) is not null;
+
+    private async Task<AstraldShopPurchaseResponse?> ProcessAsync(Guid operationId, AstraldShopProcessRequest request,
+        bool serverBoostOnly)
+    {
+        if (!request.PreparedOnline || request.AccountId == Guid.Empty
+            || serverBoostOnly && boostScope.CanonicalId is null) return null;
         return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
@@ -114,6 +148,11 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
             if (account is null || account.IsDeleted) return null;
             var operation = await LockedPurchaseAsync(operationId);
             if (operation is null || operation.AccountId != request.AccountId || account.UserId != operation.ActorUserUuid)
+                return null;
+            // Recheck the locked original row even for terminal replays. A restored
+            // local journal may know only the operation ID, not its frozen effect type.
+            if (serverBoostOnly && !IsScopedServerBoost(
+                    operation.ChannelId, operation.EffectType, operation.EffectValue, operation.DurationSeconds))
                 return null;
             if (operation.ChannelId is { } originalTarget && boostScope.CanonicalId is { } canonical
                 && (boostScope.ResolveQueuedTarget(originalTarget) is null

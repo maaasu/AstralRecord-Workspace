@@ -692,6 +692,80 @@ public sealed class PaidServicesRepositoryTests
             (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
     }
 
+
+    [Fact]
+    public async Task DedicatedServerBoostRoutesDoNotProcessOrProjectNonboostPurchases()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Network.ExtraChannels = [
+            new() { ServerId = "game.one", IsGame = true, DisplayName = "Game", NetworkBoostEnabled = true },
+            new() { ServerId = "dev", IsGame = true, DisplayName = "Dev", NetworkBoostEnabled = true },
+        ];
+        var now = new DateTime(2026, 12, 7, 16, 0, 0, DateTimeKind.Utc);
+        var clock = new FixedClock(now);
+        var proof = await f.AddRuntimeSessionAsync("game.one", now);
+        var first = Row("CHANNEL_EXP_BOOST", "game.one", 1.1, 3600, now);
+        var migrated = Row("CHANNEL_DROP_BOOST", "ch1", 1.2, 3600, now.AddSeconds(1));
+        var priority = Row("INSTANCE_PRIORITY", null, 1, null, now.AddSeconds(2));
+        var doner = Row("VIP_DONER", null, 7, null, now.AddSeconds(3));
+        var astralder = Row("VIP_ASTRALDER", null, 7, null, now.AddSeconds(4), "COMPLETED");
+        var otherRealm = Row("CHANNEL_EXP_BOOST", "dev", 1.1, 3600, now.AddSeconds(5));
+        var invalidTerms = Row("CHANNEL_SPECIAL_BOOST", "game.one", 1.5, 3600, now.AddSeconds(6));
+        var invalidTarget = Row("CHANNEL_EXP_BOOST", null, 1.1, 3600, now.AddSeconds(7));
+        var wrongEffectWithTarget = Row("VIP_ASTRALDER", "game.one", 7, null, now.AddSeconds(8));
+        f.Db.AstraldShopPurchases.AddRange(first, migrated, priority, doner, astralder, otherRealm,
+            invalidTerms, invalidTarget, wrongEffectWithTarget);
+        await f.Db.SaveChangesAsync();
+
+        var scope = new ServerBoostScope("game.one", ["ch1"]);
+        var shop = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, clock, scope);
+        var controller = new AstraldShopController(shop, new ConfigurationBuilder().Build());
+        var unconfigured = new AstraldShopController(new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, clock),
+            new ConfigurationBuilder().Build());
+
+        Assert.IsType<NotFoundResult>(await unconfigured.PendingServerBoost(f.AccountId));
+        Assert.IsType<NotFoundResult>(await unconfigured.ProcessServerBoost(first.OperationId, proof));
+        var broad = Assert.IsAssignableFrom<IReadOnlyList<AstraldShopPendingResponse>>(
+            Assert.IsType<OkObjectResult>(await controller.Pending(f.AccountId)).Value);
+        Assert.Contains(broad, x => x.OperationId == priority.OperationId);
+        Assert.Contains(broad, x => x.OperationId == doner.OperationId);
+        var onlyBoosts = Assert.IsAssignableFrom<IReadOnlyList<AstraldShopPendingResponse>>(
+            Assert.IsType<OkObjectResult>(await controller.PendingServerBoost(f.AccountId)).Value);
+        Assert.Equal(new[] { first.OperationId, migrated.OperationId }, onlyBoosts.Select(x => x.OperationId));
+
+        foreach (var row in new[] { priority, doner, astralder, otherRealm, invalidTerms, invalidTarget, wrongEffectWithTarget })
+            Assert.IsType<NotFoundResult>(await controller.ProcessServerBoost(row.OperationId, proof));
+        Assert.IsType<NotFoundResult>(await controller.ProcessServerBoost(first.OperationId,
+            proof with { AccountLeaseToken = new string('b', 64) }));
+        Assert.Equal(1000, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+        Assert.Empty(await f.Db.ChannelBoostEvents.ToArrayAsync());
+        Assert.Empty(await f.Db.AccountBenefits.ToArrayAsync());
+        Assert.Equal(8, await f.Db.AstraldShopPurchases.AsNoTracking().CountAsync(x => x.Status == "PENDING"));
+        Assert.Equal("COMPLETED", (await shop.GetAsync(f.UserId, astralder.OperationId))!.Status);
+
+        var completed = Assert.IsType<AstraldShopPurchaseResponse>(Assert.IsType<OkObjectResult>(
+            await controller.ProcessServerBoost(migrated.OperationId, proof)).Value);
+        Assert.Equal("ch1", completed.ChannelId); // Original purchase and receipt identity are retained.
+        Assert.Equal("game.one", completed.Boost!.ChannelId);
+        Assert.Equal("COMPLETED", completed.Status);
+        Assert.IsType<NotFoundResult>(await controller.ProcessServerBoost(migrated.OperationId,
+            proof with { ServerSessionId = Guid.NewGuid() }));
+        var replay = Assert.IsType<AstraldShopPurchaseResponse>(Assert.IsType<OkObjectResult>(
+            await controller.ProcessServerBoost(migrated.OperationId, proof)).Value);
+        Assert.Equal(completed.EventCursor, replay.EventCursor);
+        Assert.Equal(500, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+        Assert.Single(await f.Db.ChannelBoostEvents.ToArrayAsync());
+
+        AstraldShopPurchaseEntity Row(string effect, string? channel, double value, int? seconds,
+            DateTime created, string status = "PENDING") => new()
+        {
+            OperationId = Guid.NewGuid(), ActorUserUuid = f.UserId, AccountId = f.AccountId,
+            ItemId = "fixture", ChannelId = channel, RequestHash = new string('a', 64),
+            PricePaidAstrald = 500, Status = status, EffectType = effect, EffectValue = value,
+            DurationSeconds = seconds, CreatedAt = created, UpdatedAt = created,
+        };
+    }
+
     [Fact]
     public void ConsolidationRequiresExplicitValidEnvironmentScopedIdentifiers()
     {
@@ -700,6 +774,34 @@ public sealed class PaidServicesRepositoryTests
         Assert.Throws<ArgumentException>(() => new ServerBoostScope("game.one", ["old", "Old"]));
         Assert.Throws<ArgumentException>(() => new ServerBoostScope(" dev ", []));
         Assert.Throws<ArgumentException>(() => new ServerBoostScope("game.one", ["*"]));
+    }
+
+    [Fact]
+    public async Task MinestomBoostOnlySalesHideUnusableNewOffersAndKeepExistingReceipt()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Network.BoostEnabled = true;
+        f.SeedOffer("30a00007", 500, "INSTANCE_PRIORITY", 5);
+        f.SeedOffer("30a00014", 500, "CHANNEL_EXP_BOOST", 1.1);
+        await f.Master.SaveChangesAsync();
+        var legacy = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, TimeProvider.System);
+        var old = new AstraldShopPurchaseRequest(Guid.NewGuid(), f.AccountId, "30a00007", 500, null);
+        var confirmed = await legacy.CreateAsync(f.UserId, old);
+        Assert.Equal("COMPLETED", confirmed.Status);
+        Assert.Throws<ArgumentException>(() => new ServerBoostScope(null, [], restrictNewWebOffersToBoosts: true));
+        var restricted = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, TimeProvider.System,
+            new ServerBoostScope("ch1", [], restrictNewWebOffersToBoosts: true));
+        Assert.Equal("30a00014", Assert.Single((await restricted.GetCatalogAsync()).Items).ItemId);
+        var denied = await restricted.CreateAsync(f.UserId, old with { OperationId = Guid.NewGuid() });
+        Assert.Equal("item_unavailable", denied.Reason);
+        Assert.Single(await f.Db.AstraldShopPurchases.AsNoTracking().ToArrayAsync());
+        Assert.Equal(500, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+        Assert.Equal(confirmed.OperationId, (await restricted.CreateAsync(f.UserId, old)).OperationId);
+        Assert.Equal("COMPLETED", (await restricted.GetAsync(f.UserId, old.OperationId))!.Status);
+        var boost = await restricted.CreateAsync(f.UserId, new(Guid.NewGuid(), f.AccountId, "30a00014", 500, "ch1"));
+        Assert.Equal("COMPLETED", boost.Status);
+        Assert.Equal(1.1, boost.Boost!.Exp!.Multiplier);
+        Assert.Equal(5, (await f.Db.AccountBenefits.AsNoTracking().SingleAsync()).InstancePriorityUses);
     }
 
     private sealed class LeaseReadClockAdvance : DbCommandInterceptor

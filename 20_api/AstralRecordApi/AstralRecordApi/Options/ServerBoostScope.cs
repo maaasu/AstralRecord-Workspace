@@ -11,14 +11,19 @@ public sealed class ServerBoostScope
     internal string? CanonicalId { get; }
     internal string[] LegacyIds { get; }
     internal string[] SourceIds { get; }
+    internal bool RestrictNewWebOffersToBoosts { get; }
 
-    public ServerBoostScope(string? canonicalGameServerId, IEnumerable<string> legacyChannelIds)
+    public ServerBoostScope(string? canonicalGameServerId, IEnumerable<string> legacyChannelIds,
+        bool restrictNewWebOffersToBoosts = false)
     {
         CanonicalId = canonicalGameServerId is null or "" ? null : Normalize(canonicalGameServerId);
         LegacyIds = legacyChannelIds.Select(Normalize).ToArray();
         if (LegacyIds.Length > 64 || LegacyIds.Distinct(StringComparer.Ordinal).Count() != LegacyIds.Length
             || CanonicalId is null && LegacyIds.Length != 0 || CanonicalId is not null && LegacyIds.Contains(CanonicalId, StringComparer.Ordinal))
             throw new ArgumentException("Invalid ServerBoost:LegacyChannelIds");
+        if (restrictNewWebOffersToBoosts && CanonicalId is null)
+            throw new ArgumentException("ServerBoost:RestrictNewWebOffersToBoosts requires CanonicalGameServerId");
+        RestrictNewWebOffersToBoosts = restrictNewWebOffersToBoosts;
         SourceIds = CanonicalId is null ? [] : [CanonicalId, .. LegacyIds];
     }
 

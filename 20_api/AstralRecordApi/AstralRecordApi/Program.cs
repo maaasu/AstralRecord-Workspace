@@ -149,7 +149,8 @@ builder.Services.AddScoped<IAccountRepository>(services => services.GetRequiredS
 builder.Services.AddScoped<IAccountBenefitsRepository, AccountBenefitsRepository>();
 builder.Services.AddSingleton(new ServerBoostScope(
     builder.Configuration["ServerBoost:CanonicalGameServerId"],
-    builder.Configuration.GetSection("ServerBoost:LegacyChannelIds").Get<string[]>() ?? []));
+    builder.Configuration.GetSection("ServerBoost:LegacyChannelIds").Get<string[]>() ?? [],
+    builder.Configuration.GetValue<bool>("ServerBoost:RestrictNewWebOffersToBoosts")));
 builder.Services.AddScoped<IChannelBoostRepository, ChannelBoostRepository>();
 builder.Services.AddScoped<IAstraldShopRepository, AstraldShopRepository>();
 builder.Services.AddScoped<IWebMailRepository, WebMailRepository>();
