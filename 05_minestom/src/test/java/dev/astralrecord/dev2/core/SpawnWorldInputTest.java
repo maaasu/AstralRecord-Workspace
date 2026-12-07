@@ -159,12 +159,34 @@ public final class SpawnWorldInputTest {
             assertNull(player.getOpenInventory());
             assertEquals(java.util.List.of("minecraft:ui.button.click"),
                     audio.stream().map(packet -> packet.soundEvent().key().asString()).toList());
+
+            var field = worlds.instance("arneria_island");
+            awaitWorld(player, field, worlds.spawn("arneria_island"));
+            key(player, true, true, true, false);
+            key(player, true, false, true, true);
+            awaitWorld(player, home, spawn);
+            assertNull(player.getOpenInventory());
         } finally {
             player.remove();
             sessions.shutdown(p -> CompletableFuture.completedFuture(null));
             api.stopCharacterRuntime();
             for (String id : worlds.names()) manager.unregisterInstance(worlds.instance(id));
         }
+    }
+
+    private static void awaitWorld(Player player, net.minestom.server.instance.Instance destination,
+                                   net.minestom.server.coordinate.Pos spawn) throws InterruptedException {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            MinecraftServer.getSchedulerManager().processTick();
+            if (player.getInstance() == destination && spawn.equals(player.getRespawnPoint())) {
+                MinecraftServer.getSchedulerManager().processTick();
+                assertTrue(spawn.samePoint(player.getPosition()));
+                return;
+            }
+            Thread.sleep(10);
+        }
+        throw new AssertionError("転送先に到着しない: " + destination.getUuid());
     }
 
     private static void key(Player player, boolean oldForward, boolean oldShift, boolean forward, boolean shift) {
