@@ -974,6 +974,7 @@ final class SkillActions {
         if (SkillConditions.has(player, SkillConditions.Type.FROZEN)) return deny(player, state, "skill_cast_failed");
         // 発動待機に入る時点で固定する。完了時に別世代のプログラムを引き直さない。
         var pinnedMaster = program == null ? null : program.master();
+        boolean prismTagged = program != null && definition.tagged("prism");
         BooleanSupplier sameCastOwner = () -> program == null || state.connection.characterGeneration == characterGeneration;
         long heldGeneration = state.weaponActivity.get();
         BooleanSupplier weaponStillHeld = () -> holding.getAsBoolean() && state.weaponActivity.get() == heldGeneration
@@ -987,7 +988,7 @@ final class SkillActions {
                         ? effects.executeActive(player, program, resolved.params(), stats, resolved.sigils(),
                                 state.casting::recoverEnergy, state.casting::recoverMana,
                                 () -> active.getAsBoolean() && sameCastOwner.getAsBoolean(), build.stats().weaponTag(),
-                                weaponStillHeld, definition.tagged("ranged"), id -> {
+                                weaponStillHeld, definition.tagged("ranged"), prismTagged, id -> {
                                     var latest = state.build(state.connection.character, weaponSlot, pinnedMaster);
                                     var bound = passive(state, latest, id);
                                     return bound == null ? null : bound.resolved();

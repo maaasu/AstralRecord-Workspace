@@ -78,6 +78,8 @@ public class CompiledPrismaticDartRefractionTest {
                 run(dart, new Scenario(offAxis, true, true, false)));
         assertEquals("own prism with target behind it", new Result(91, List.of(3f, 3f, 3f), List.of(REFRACT)),
                 run(dart, new Scenario(behind, true, true, false)));
+        assertEquals("own prism but resolved definition has no prism tag", new Result(64, List.of(36f), List.of(DIRECT)),
+                run(dart, new Scenario(behind, true, true, false), false));
         assertEquals("a closer enemy stops the Dart", new Result(64, List.of(36f), List.of(DIRECT)),
                 run(dart, new Scenario(near, true, true, false)));
         assertEquals("foreign prism", new Result(64, List.of(36f), List.of(DIRECT)),
@@ -90,6 +92,11 @@ public class CompiledPrismaticDartRefractionTest {
 
     private static Result run(ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> dart,
                               Scenario scenario) throws Exception {
+        return run(dart,scenario,true);
+    }
+
+    private static Result run(ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution> dart,
+                              Scenario scenario, boolean prismTagged) throws Exception {
         var manager = MinecraftServer.getInstanceManager();
         var world = room();
         var prismRoom = scenario.differentRoom() ? room() : world;
@@ -131,7 +138,7 @@ public class CompiledPrismaticDartRefractionTest {
             params.addProperty("hitRadius", .3);
             sounds.clear();
             assertTrue(effects.executeActive(shot, dart, params, DART_STATS, Set.of(), ignored -> {},
-                    ignored -> {}, () -> true, "", () -> true, false, ignored -> null).accepted());
+                    ignored -> {}, () -> true, "", () -> true, false, prismTagged, ignored -> null).accepted());
             for (int i=0; i<30; i++) world.scheduler().processTick();
             return new Result(enemy.getHealth(), List.copyOf(hits), List.copyOf(sounds));
         } finally {

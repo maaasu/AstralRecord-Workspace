@@ -7,7 +7,7 @@ import net.minestom.server.particle.Particle;
 final class CompiledPrismaticDartEffect {
     private CompiledPrismaticDartEffect() {}
 
-    static SkillEffects.Execution execute(SkillEffects.Cast cast, PrismaticDartProgram program) {
+    static SkillEffects.Execution execute(SkillEffects.Cast cast, PrismaticDartProgram program, boolean prismTagged) {
         if (!cast.present()) return SkillEffects.Execution.FAILED;
         var plan = program.resolve(cast.params());
         var first = program.first();
@@ -16,7 +16,7 @@ final class CompiledPrismaticDartEffect {
         MagicSkillEffects.normalRing(cast, cast.eye().add(cast.forward().mul(first.forward())), first.radius(), Particle.ENCHANT);
         MagicSkillEffects.normalRing(cast, cast.eye().add(cast.forward().mul(second.forward())), second.radius(), Particle.END_ROD);
         var shot = new SkillEffects.Projectile(plan.range(), plan.speed(), plan.padding(),
-                Particle.ENCHANT, Particle.ENCHANTED_HIT, SkillDamage.Element.NONE);
+                Particle.ENCHANT, Particle.ENCHANTED_HIT, prismTagged ? SkillDamage.Element.NONE : null);
         SkillEffects.projectile(cast, cast.eye(), cast.forward(), shot, 1,
                 (target, impact) -> {
                     if (cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, plan.ratio())) {
