@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
 import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
@@ -50,6 +51,7 @@ final class RangedState {
         final CrashArrowProgram.Values crashArrowPlan;
         final PiercingLineProgram.InheritedPlan piercingLinePlan;
         final BlastArrowProgram.InheritedPlan blastArrowPlan;
+        final ArrowRainProgram.RainPlan arrowRainPlan;
         volatile long expires;
 
         Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
@@ -59,11 +61,18 @@ final class RangedState {
 
         Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
               PiercingLineProgram.InheritedPlan piercingLinePlan, BlastArrowProgram.InheritedPlan blastArrowPlan) {
+            this(source, expires, crashArrowPlan, piercingLinePlan, blastArrowPlan, null);
+        }
+
+        Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
+              PiercingLineProgram.InheritedPlan piercingLinePlan, BlastArrowProgram.InheritedPlan blastArrowPlan,
+              ArrowRainProgram.RainPlan arrowRainPlan) {
             this.source = source;
             this.expires = expires;
             this.crashArrowPlan = crashArrowPlan;
             this.piercingLinePlan = piercingLinePlan;
             this.blastArrowPlan = blastArrowPlan;
+            this.arrowRainPlan = arrowRainPlan;
         }
 
         boolean active(long now) { return now < expires && source.present(); }
