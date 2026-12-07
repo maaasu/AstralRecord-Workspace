@@ -53,7 +53,9 @@ final class InventoryStoreSnapshot {
                                 && "EQUIPMENT".equals(row.instanceType()) && itemId.equalsIgnoreCase(row.itemId())))
                     throw new IOException("新規装備個体と所持行が一致しません");
                 updated.addProperty("isNew", true);
-                updated.addProperty("itemId", text(current, "itemId"));
+                updated.addProperty("itemId", itemId);
+                if (MorgrasScriptureGrant.ITEM_ID.equalsIgnoreCase(itemId))
+                    updated.addProperty("nexusOrigin", MorgrasScriptureGrant.creationOrigin(current));
                 updated.add("statRolls", equipmentRows(current, "statRolls",
                         List.of("statRollId", "status", "min", "max", "sortOrder")));
             } else {

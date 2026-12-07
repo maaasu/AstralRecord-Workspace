@@ -935,6 +935,7 @@
   "challenge_rewards_received": "報酬を{0}個受け取りました。",
   "challenge_rewards_full": "バッグの空きを作ってから受け取ってください。",
   "challenge_rewards_retry": "報酬を受け取れませんでした。少し待ってからお試しください。",
+  "challenge_morgras_scripture_received": "&6ネクサスの聖典を獲得しました！",
   "challenge_boss_rewards_empty": "ボスを討伐しました。今回の報酬はありません。",
   "challenge.defense.unavailable": "防衛戦の受付を利用できません。",
   "challenge.defense.conflict": "別の挑戦に参加しています。",
