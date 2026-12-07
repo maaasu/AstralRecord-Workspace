@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import dev.astralrecord.dev2.feature.scripting.MirageRetreatProgram;
 import java.util.List;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
@@ -9,54 +10,9 @@ import net.minestom.server.particle.Particle;
 final class SwordSkillEffects {
     private SwordSkillEffects() {}
 
-    static boolean mirageRetreat(SkillEffects.Cast cast) {
-        double range = cast.positive("range", 4);
-        double radius = cast.positive("radius", 2.8);
-        double ratio = cast.positive("damageRatio", 1.35);
-        int maximum = cast.positiveInt("maxTargets", 5);
-        int hits = cast.positiveInt("hitCount", 3);
-        int interval = cast.positiveInt("intervalTicks", 4);
-        Vec end = SkillMovement.backstep(cast, range);
-        if (end == null) return false;
-        Vec echo = cast.feet().add(0, 0.8, 0);
-        SkillVisuals.line(cast.instance(), echo, end.add(0, 0.8, 0), 0.35, Particle.PORTAL);
-        cast.sound(echo, "entity.enderman.teleport", 0.45f, 1.7f);
-        cast.repeat(hits, interval, frame -> {
-            slash(cast, echo, cast.forward().rotateAroundY(frame * Math.PI * 2 / 3), radius,
-                    Particle.PORTAL, frame % 2 == 0);
-            SkillVisuals.ring(cast.instance(), echo, radius, 32, Particle.SWEEP_ATTACK);
-            cast.targeting().sphere(cast.instance(), echo, radius, maximum).forEach(target -> melee(cast, target, ratio));
-        });
-        return true;
-    }
-
-    static boolean crescentDuet(SkillEffects.Cast cast) {
-        double range = cast.positive("range", 4.5);
-        double angle = cast.positive("angle", 65);
-        double ratio = cast.positive("damageRatio", 2);
-        double multiplier = cast.positive("criticalMultiplier", 1.6);
-        int maximum = cast.positiveInt("maxTargets", 5);
-        int interval = cast.positiveInt("intervalTicks", 4);
-        cast.later(1, () -> {
-            boolean critical = crescentSlash(cast, range, angle, maximum, ratio, false, false);
-            cast.later(interval, () -> crescentSlash(cast, range, angle, maximum,
-                    ratio * (critical ? multiplier : 1), true, critical));
-        });
-        return true;
-    }
-
-    private static boolean crescentSlash(SkillEffects.Cast cast, double range, double angle, int maximum,
-                                         double ratio, boolean rising, boolean empowered) {
-        var position = cast.player().getPosition();
-        Vec feet = position.asVec();
-        Vec eye = feet.add(0, cast.player().getEyeHeight(), 0);
-        Vec direction = position.direction().normalize();
-        slash(cast, eye, direction, range, empowered ? Particle.CRIT : Particle.PORTAL, rising);
-        boolean critical = false;
-        for (var target : cone(cast, feet, eye, direction, range, angle, maximum)) {
-            critical |= melee(cast, target, ratio).critical();
-        }
-        return critical;
+    static SkillEffects.Execution executeMirageRetreat(SkillEffects.Cast cast, MirageRetreatProgram program) {
+        return CompiledMirageRetreatEffect.execute(cast, program,
+                (center, direction, radius, particle, rising) -> slash(cast, center, direction, radius, particle, rising));
     }
 
     static boolean starCleave(SkillEffects.Cast cast) {

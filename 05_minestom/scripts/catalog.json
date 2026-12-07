@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "swordmaster_crescent_duet",
+      "source": "src/skills/swordmaster-crescent-duet.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordmaster_mirage_retreat",
+      "source": "src/skills/swordmaster-mirage-retreat.ts"
+    },
+    {
+      "kind": "skill",
       "id": "swordmaster_gale_reaper",
       "source": "src/skills/swordmaster-gale-reaper.ts"
     },

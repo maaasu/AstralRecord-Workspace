@@ -11,6 +11,8 @@ import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
 import dev.astralrecord.dev2.feature.scripting.GaleReaperProgram;
 import dev.astralrecord.dev2.feature.scripting.HeartseekerProgram;
+import dev.astralrecord.dev2.feature.scripting.MirageRetreatProgram;
+import dev.astralrecord.dev2.feature.scripting.CrescentDuetProgram;
 import dev.astralrecord.dev2.feature.scripting.ExeptStampProgram;
 import dev.astralrecord.dev2.feature.scripting.ShieldDrainProgram;
 import dev.astralrecord.dev2.feature.scripting.OverdriveProgram;
@@ -303,6 +305,16 @@ public final class SkillEffects {
         public Execution executeGaleReaper(GaleReaperProgram program) {
             return GaleReaperProgram.ID.equals(implementationId)
                     ? CompiledGaleReaperEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeCrescentDuet(CrescentDuetProgram program) {
+            return CrescentDuetProgram.ID.equals(implementationId)
+                    ? CompiledCrescentDuetEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeMirageRetreat(MirageRetreatProgram program) {
+            return MirageRetreatProgram.ID.equals(implementationId)
+                    ? SwordSkillEffects.executeMirageRetreat(cast, Objects.requireNonNull(program)) : Execution.FAILED;
         }
 
         public Execution executeHeartseeker(HeartseekerProgram program) {
