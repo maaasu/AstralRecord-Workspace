@@ -304,6 +304,7 @@ public final class CompiledHolySmashParityTest {
     }
     /** 比較専用の旧実装。通常発動経路からは呼ばない。 */
     private static SkillEffects.Execution legacyHolySmash(SkillEffects.Cast cast) {
+        if (!cast.present()) return SkillEffects.Execution.FAILED;
         double range = cast.positive("range", 6);
         double angle = cast.positive("targetAngle", 60);
         double ratio = cast.positive("damageRatio", 0.025);
