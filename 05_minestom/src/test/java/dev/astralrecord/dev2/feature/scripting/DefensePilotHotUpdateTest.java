@@ -107,12 +107,15 @@ public final class DefensePilotHotUpdateTest {
                 }
                 if (path.startsWith("Skill/details?")) {
                     var skills = source().get(path).getAsJsonObject();
-                    skills.addProperty("total", 3);
+                    skills.addProperty("total", 4);
                     skills.getAsJsonArray("items").add(JsonParser.parseString("""
                             {"master":{"schemaVersion":1,"id":"wizard_self_heal","implementationId":"wizard_self_heal"}}
                             """));
                     skills.getAsJsonArray("items").add(JsonParser.parseString("""
                             {"master":{"schemaVersion":1,"id":"swordsman_shield_activate","implementationId":"swordsman_shield_activate","passive":{"bindRequired":false}}}
+                            """));
+                    skills.getAsJsonArray("items").add(JsonParser.parseString("""
+                            {"master":{"schemaVersion":1,"id":"mage_arcane_flow","implementationId":"mage_arcane_flow","passive":{"bindRequired":true}}}
                             """));
                     return skills;
                 }
@@ -125,6 +128,10 @@ public final class DefensePilotHotUpdateTest {
             var first = active.resolve(original, id).requireProgram();
             assertSame(original, deployment.shieldActivation(original).masters());
             assertSame(original, first.master());
+            var firstCapture = deployment.castRules(original);
+            assertSame(first, active.resolveCaptured(original, id, firstCapture.active()).requireProgram());
+            assertSame(original, firstCapture.arcaneFlow().master());
+            assertEquals(first.generation(), firstCapture.arcaneFlow().generation());
             assertEquals("8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc", first.sourceDigest());
             assertNotEquals(first.generation(), first.sourceDigest());
             assertEquals(ActivePrograms.Route.LEGACY, active.resolve(original, "mage_fireball").route());
@@ -136,6 +143,10 @@ public final class DefensePilotHotUpdateTest {
             assertSame(refreshed, deployment.shieldActivation(refreshed).masters());
             assertNotSame(deployment.shieldActivation(original), deployment.shieldActivation(refreshed));
             assertSame(refreshed, second.master());
+            var refreshedCapture = deployment.castRules(refreshed);
+            assertSame(second, active.resolveCaptured(refreshed, id, refreshedCapture.active()).requireProgram());
+            assertSame(refreshed, refreshedCapture.arcaneFlow().master());
+            assertSame(firstCapture, deployment.castRules(original));
             assertEquals(first.sourceDigest(), second.sourceDigest());
             assertSame(first, active.resolve(original, id).requireProgram());
         }

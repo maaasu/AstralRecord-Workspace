@@ -103,8 +103,15 @@ public final class ActivePrograms<C, R> {
         if (implementationId == null || implementationId.isBlank()) return unavailable;
         if (!managed.contains(implementationId)) return legacy;
         if (master == null) return unavailable;
-        var snapshot = currentForMaster.apply(master);
-        if (snapshot == null || snapshot.master != master || !snapshot.managed.contains(implementationId)) return unavailable;
+        return resolveCaptured(master, implementationId, currentForMaster.apply(master));
+    }
+
+    /** 同一公開時点から取得したスナップショットを使い、通常の供給元は再参照しない。 */
+    public Resolution<C, R> resolveCaptured(MasterData.Snapshot master, String implementationId, Snapshot<C, R> snapshot) {
+        if (implementationId == null || implementationId.isBlank()) return unavailable;
+        if (!managed.contains(implementationId)) return legacy;
+        if (master == null || snapshot == null || snapshot.master != master || !snapshot.managed.contains(implementationId))
+            return unavailable;
         return snapshot.routes.getOrDefault(implementationId, unavailable);
     }
 

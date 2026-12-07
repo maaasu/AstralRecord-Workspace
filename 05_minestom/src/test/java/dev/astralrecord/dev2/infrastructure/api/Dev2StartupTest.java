@@ -314,13 +314,14 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "3ab34b1eadcc4d6cce7e7e85b2edaa668a9f6aa7edf235e5536f179d1050e990";
+        String seed = "a0bae85e4db8bfc61d164c8c71d34d9ee84442e316476f297d3b4a1a23ab628f";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
             Files.write(current.resolve("current.json"), bytes);
         }
         for (String hash : List.of(
+                "d6fdcf24f93140b75c2545d3b9cf3539d5446ae801ede3fa005adb60d4c317c3",
                 "52f7db823ea3010c575684ff38b577c4fb955425fc16b7dae667645c03d45138",
                 "4bdf91c5474a5f767f573be1e8c613a95b86e38c8e22fd66bd8723aab1da53b0",
                 "8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc")) {
@@ -518,7 +519,8 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":3,"items":[
+                        {"generation":"fixture","total":4,"items":[
+                         {"master":{"schemaVersion":1,"id":"mage_arcane_flow","implementationId":"mage_arcane_flow","passive":{"bindRequired":true}}},
                          {"master":{"schemaVersion":1,"id":"paladin_defense_conversion","implementationId":"paladin_defense_conversion",
                          "requiredLevel":10,"passive":{"bindRequired":true}}},
                          {"master":{"schemaVersion":1,"id":"wizard_self_heal","implementationId":"wizard_self_heal","requiredLevel":1}},
