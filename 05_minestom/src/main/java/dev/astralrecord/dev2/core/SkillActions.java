@@ -278,7 +278,15 @@ final class SkillActions {
         disks.register(events);
         events.addListener(PlayerChangeHeldSlotEvent.class, event -> {
             var state = players.get(event.getPlayer());
-            if (state != null && !event.isCancelled() && event.getOldSlot() != event.getNewSlot()) state.weaponActivity.incrementAndGet();
+            if (state != null && !event.isCancelled() && event.getOldSlot() != event.getNewSlot()) {
+                state.weaponActivity.incrementAndGet();
+                var player = event.getPlayer();
+                if (current(player) == state && !state.connection.inventory.skillPending()
+                        && SkillEffects.orreryInProgress(player)) {
+                    reconcileOrrery(player, state,
+                            state.build(state.connection.character, event.getNewSlot(), masters.snapshot()));
+                }
+            }
         });
         events.addListener(EntityDamageEvent.class, this::receiveDamage);
         events.addListener(PlayerMoveEvent.class, event -> {
@@ -596,6 +604,7 @@ final class SkillActions {
         state.treeSkills = confirmedTree == null ? Set.of() : confirmedTree;
         state.treeSkillsConfirmed = confirmedTree != null;
         clearInvalidWraith(player, state);
+        if (SkillEffects.orreryInProgress(player)) reconcileOrrery(player, state, build(player, state));
     }
 
     private boolean current(Player player, Runtime state, CharacterState character) {
@@ -642,7 +651,8 @@ final class SkillActions {
         var stats = SkillEffects.modifiers(player, build.stats().values());
         var captured = castRules == null ? null : castRules.apply(build.masters());
         var conditionEvents = conditionEvents(captured,
-                () -> prismConditionPlan(state, state.build(state.connection.character, slot, build.masters()), captured));
+                () -> prismConditionPlan(state, state.build(state.connection.character, slot, build.masters()), captured),
+                build.masters(), null);
         long generationAtLaunch = state.connection.characterGeneration;
         BooleanSupplier sameOwner = () -> active.getAsBoolean()
                 && (conditionEvents == null || state.connection.characterGeneration == generationAtLaunch);
@@ -1054,7 +1064,7 @@ final class SkillActions {
                 ? wraithStepEvents(player, state, build, capturedRules) : null;
         var conditionEvents = conditionEvents(capturedRules,
                 () -> prismConditionPlan(state, state.build(state.connection.character, weaponSlot, build.masters()), capturedRules),
-                wraith);
+                build.masters(), wraith);
         var resolved = withCooldown(player, definition, prepared.resolved());
         var stats = new HashMap<>(SkillEffects.modifiers(player, castStats(build, resolved)));
         var flow = passive(state, build, "mage_arcane_flow");
@@ -1199,15 +1209,18 @@ final class SkillActions {
         return row == null ? null : new SkillDefinition(row);
     }
 
-    private static SkillEffects.ConditionEvents conditionEvents(CastRules rules,
-            java.util.function.Supplier<PrismConditionProgram.Plan> prism) {
-        return conditionEvents(rules, prism, null);
-    }
-
-    private static SkillEffects.ConditionEvents conditionEvents(CastRules rules,
-            java.util.function.Supplier<PrismConditionProgram.Plan> prism, SkillEffects.WraithStepEvents wraith) {
-        if (rules == null || rules.prismCondition() == null && rules.conditionStrikes() == null && wraith == null) return null;
-        return new SkillEffects.ConditionEvents(rules.conditionStrikes() == null ? null : rules.conditionStrikes().programs(), prism, wraith);
+    private SkillEffects.ConditionEvents conditionEvents(CastRules rules,
+            java.util.function.Supplier<PrismConditionProgram.Plan> prism, MasterData.Snapshot capturedMaster, SkillEffects.WraithStepEvents wraith) {
+        if (rules == null || rules.prismCondition() == null && rules.conditionStrikes() == null
+                && rules.spectralOrrery() == null && wraith == null) return null;
+        var orrery = rules.spectralOrrery();
+        return new SkillEffects.ConditionEvents(rules.conditionStrikes() == null ? null : rules.conditionStrikes().programs(),
+                prism, orrery == null ? null : orrery.program(), orrery,
+                () -> masters.snapshot() == capturedMaster, () -> {
+                    if (orrery == null || masters.snapshot() != capturedMaster) return false;
+                    var current = castRules.apply(capturedMaster);
+                    return current != null && current.spectralOrrery() == orrery;
+                }, wraith);
     }
 
     private SkillEffects.WraithStepEvents wraithStepEvents(Player player, Runtime state, Build build, CastRules rules) {
@@ -1263,6 +1276,8 @@ final class SkillActions {
             }
             long generation = state.connection.characterGeneration;
             Build build = build(player, state);
+            if (!state.connection.inventory.skillPending() && SkillEffects.orreryInProgress(player))
+                reconcileOrrery(player, state, build);
             var guard = passive(state, build, GUARD);
             var meditation = player.isSneaking() ? passive(state, build, MEDITATION) : null;
             var stats = new HashMap<>(SkillEffects.modifiers(player, build.stats().values()));
@@ -1359,6 +1374,14 @@ final class SkillActions {
         int ticks = params.has("invulnerabilityTicks") ? params.get("invulnerabilityTicks").getAsInt() : 8;
         double energy = params.has("energyRecoveryAmount") ? params.get("energyRecoveryAmount").getAsDouble() : 30d;
         state.footwork.dodged(player.getAliveTicks(), ticks, energy);
+    }
+
+    private void reconcileOrrery(Player player, Runtime state, Build build) {
+        if (state.loadout == null) return;
+        var id = dev.astralrecord.dev2.feature.scripting.SpectralOrreryProgram.ID;
+        var bound = confirmedPassive(state, build, id, !state.treeSkillsConfirmed);
+        if (bound == null || !id.equals(bound.definition().implementationId()))
+            SkillEffects.revokeOrreryChain(player);
     }
 
     private PreparedSkill passive(Runtime state, Build build, String id) {
@@ -1540,6 +1563,7 @@ final class SkillActions {
             state.loadout = saved;
             if (current(player) != state) return;
             clearInvalidWraith(player, state);
+            if (saved != null && SkillEffects.orreryInProgress(player)) reconcileOrrery(player, state, build(player, state));
             if (saved != null && previous != null) recordChanges(player, previous, saved);
             if (retryMessage) deny(player, state, "skill_save_failed");
             if (page.stillOpen(player)) {
