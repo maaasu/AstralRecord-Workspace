@@ -175,6 +175,10 @@ public class CompiledShieldImpactParityTest {
                 ignored -> CombatDefense.NONE, null, 1, 1, 0, 0);
     }
 
+    static boolean executeBundled(SkillEffects.Cast cast) throws Exception {
+        return CompiledShieldImpactEffect.execute(cast, bundledProgram()).accepted();
+    }
+
     private static ShieldImpactProgram bundledProgram() throws Exception {
         var guest = System.getProperty("astralrecord.shieldImpactGuest");
         var source = guest == null ? ScriptBundle.readBundled().entries().stream()

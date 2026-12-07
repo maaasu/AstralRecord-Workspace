@@ -220,7 +220,7 @@ public class CompiledHolySmiteParityTest {
                     new MagicMigrationEffects(),"HAMMER",active::get);
             packets.clear();
             if (scenario.equals("shieldImpact")) {
-                assertTrue(SwordSkillEffects.shieldImpact(cast));
+                assertTrue(CompiledShieldImpactParityTest.executeBundled(cast));
                 assertEquals(.70, PaladinDefenseDebuffs.multiplier(target), 1e-12);
                 assertFalse(SkillConditions.has(target, SkillConditions.Type.WEAKNESS));
             }
