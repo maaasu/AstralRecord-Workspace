@@ -117,7 +117,7 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
                 return null;
             if (operation.ChannelId is { } originalTarget && boostScope.CanonicalId is { } canonical
                 && (boostScope.ResolveQueuedTarget(originalTarget) is null
-                    || !await ServerBoostSettlementAuthority.HasCurrentLeaseAsync(db, canonical, request, Now())))
+                    || !await ServerBoostSettlementAuthority.HasCurrentLeaseAsync(db, canonical, request, clock)))
                 return null;
             if (operation.Status != "PENDING")
             {
