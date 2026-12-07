@@ -60,11 +60,11 @@ final class ServerResourcePack {
     }
 
     record Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
-                    boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation, boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1) {
+                    boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation, boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1, boolean dungeonClearSound) {
         Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
             this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
-                    dodgeChargesHud, actionRingCooldown, false, false, false, false, "", "");
+                    dodgeChargesHud, actionRingCooldown, false, false, false, false, "", "", false);
         }
         Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter) {
@@ -193,7 +193,9 @@ final class ServerResourcePack {
                 fishing!=null && fishing.isJsonPrimitive() && fishing.getAsJsonPrimitive().isString()
                         && "1".equals(fishing.getAsString()) ? sha1 : "",
                 skillEffects != null && skillEffects.isJsonPrimitive() && skillEffects.getAsJsonPrimitive().isString()
-                        && "1".equals(skillEffects.getAsString()) ? sha1 : "");
+                        && "1".equals(skillEffects.getAsString()) ? sha1 : "",
+                published.get("dungeonClearSound") instanceof com.google.gson.JsonPrimitive clear
+                        && clear.isString() && "1".equals(clear.getAsString()));
     }
 
     private static String property(JsonObject published, String key) {

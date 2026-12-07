@@ -257,10 +257,10 @@ public final class FrontendParityTest {
         var wire = player.getPlayerConnection();
         wire.setClientState(net.minestom.server.network.ConnectionState.PLAY);
         wire.setServerState(net.minestom.server.network.ConnectionState.PLAY);
-        assertFalse(ChallengeCountdownBedrockReadiness.safeRoute(false, new net.minestom.server.Auth.Velocity("fixture")));
-        assertTrue(ChallengeCountdownBedrockReadiness.safeRoute(true, new net.minestom.server.Auth.Velocity("fixture")));
+        assertFalse(ChallengeBedrockReadiness.safeRoute(false, new net.minestom.server.Auth.Velocity("fixture")));
+        assertTrue(ChallengeBedrockReadiness.safeRoute(true, new net.minestom.server.Auth.Velocity("fixture")));
         var current = new java.util.concurrent.atomic.AtomicReference<>(player);
-        var readiness = new ChallengeCountdownBedrockReadiness(p -> p == current.get());
+        var readiness = new ChallengeBedrockReadiness(p -> p == current.get(), true, true);
         var payload = new java.io.ByteArrayOutputStream();
         try (var marker = new java.io.DataOutputStream(payload)) {
             marker.writeUTF("challenge_countdown_v1_ready");
@@ -289,6 +289,61 @@ public final class FrontendParityTest {
         current.set(player);
         readiness.clear(player);
         assertFalse(readiness.ready(player));
+    }
+
+    @Test
+    public void dungeonClearSoundUsesOnlyItsOwnPackCapabilityAndKeepsThePaperFallback() throws Exception {
+        String vanilla = "minecraft:ui.toast.challenge_complete";
+        String custom = "astralrecord:dungeon.clear";
+        String hash = "0".repeat(40);
+        var manifest = JsonParser.parseString("""
+                {"sha1":"%s","challengeCountdown":"1","dungeonClearSound":"1"}
+                """.formatted(hash)).getAsJsonObject();
+        assertTrue(ServerResourcePack.features(hash, manifest).dungeonClearSound());
+        assertFalse(ServerResourcePack.features("1".repeat(40), manifest).dungeonClearSound());
+        manifest.addProperty("dungeonClearSound", 1);
+        assertFalse(ServerResourcePack.features(hash, manifest).dungeonClearSound());
+
+        var pack = new ServerResourcePack(JsonParser.parseString("""
+                {"url":"https://example.invalid/fixture.zip","sha1":"%s"}
+                """.formatted(hash)).getAsJsonObject());
+        var java = client(false);
+        assertEquals(vanilla, dungeonClearSound(java, true, p -> false));
+        pack.markApplied(java.player(), true);
+        assertEquals(custom, dungeonClearSound(java, true, p -> false));
+        assertEquals(vanilla, dungeonClearSound(java, false, p -> false));
+
+        var bedrock = client(true);
+        var player = bedrock.player();
+        player.getPlayerConnection().setServerState(net.minestom.server.network.ConnectionState.PLAY);
+        player.getPlayerConnection().setClientState(net.minestom.server.network.ConnectionState.PLAY);
+        var readiness = new ChallengeBedrockReadiness(p -> p == player, true, true);
+        String channel = "astralrecord:network";
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var marker = new java.io.DataOutputStream(bytes)) {
+            marker.writeUTF("challenge_countdown_v1_ready");
+            assertTrue(readiness.accept(player, channel, bytes.toByteArray()));
+            assertEquals(vanilla, dungeonClearSound(bedrock, true, readiness::dungeonClearReady));
+            bytes.reset();
+            marker.writeUTF("dungeon_clear_sound_v1_ready");
+            assertFalse(new ChallengeBedrockReadiness(p -> p == player, true, false)
+                    .accept(player, channel, bytes.toByteArray()));
+            assertTrue(readiness.accept(player, channel, bytes.toByteArray()));
+            assertEquals(custom, dungeonClearSound(bedrock, false, readiness::dungeonClearReady));
+        }
+        readiness.clear(player);
+        assertEquals(vanilla, dungeonClearSound(bedrock, true, readiness::dungeonClearReady));
+    }
+
+    private String dungeonClearSound(Client client, boolean javaPack, java.util.function.Predicate<Player> bedrockPack) {
+        client.packets().clear();
+        ChallengeActions.playDungeonClear(client.player(), javaPack, bedrockPack);
+        var sounds = client.packets().stream().filter(net.minestom.server.network.packet.server.play.SoundEffectPacket.class::isInstance)
+                .map(net.minestom.server.network.packet.server.play.SoundEffectPacket.class::cast).toList();
+        assertEquals(1, sounds.size());
+        assertEquals(.9f, sounds.getFirst().volume(), 0);
+        assertEquals(1f, sounds.getFirst().pitch(), 0);
+        return sounds.getFirst().soundEvent().key().asString();
     }
 
     private List<String> countdownSounds(Client client, boolean supported) {

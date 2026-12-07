@@ -125,6 +125,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
     private String appliedRevision;
     private volatile boolean challengeCountdownPack;
+    private volatile boolean dungeonClearSoundPack;
+    private volatile java.util.function.Predicate<Player> dungeonClearBedrockPack = player -> false;
     private volatile java.util.function.Predicate<Player> challengeCountdownBedrockPack = player -> false;
     private volatile boolean sunbirdPack;
     private volatile boolean morgrasPack;
@@ -140,6 +142,11 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     void enableSunbirdPack(boolean available) { sunbirdPack = available; }
 
     void enableChallengeCountdownPack(boolean available) { challengeCountdownPack = available; }
+    void enableDungeonClearSound(boolean javaPack, java.util.function.Predicate<Player> bedrockPack) {
+        dungeonClearSoundPack = javaPack;
+        dungeonClearBedrockPack = Objects.requireNonNull(bedrockPack);
+    }
+
     void enableChallengeCountdownBedrockPack(java.util.function.Predicate<Player> ready) {
         challengeCountdownBedrockPack = Objects.requireNonNull(ready);
     }
@@ -954,6 +961,14 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                     }
                 }
             }
+            if (run.definition().type() == ChallengeType.DUNGEON) for (var player : eligible) {
+                if (!player.isOnline() || player.getInstance() != run.instance()) continue;
+                try {
+                    playDungeonClear(player, dungeonClearSoundPack, dungeonClearBedrockPack);
+                } catch (RuntimeException failed) {
+                    LOG.log(System.Logger.Level.WARNING, "ダンジョンクリア音を送信できません　" + run.id(), failed);
+                }
+            }
             sessions.activity.cleared(run);
             rewards.cleared(run, eligible, runMasters.getOrDefault(run.id(), catalog), boosts.rates().drop() * 100);
             if (result != null) for (var player : eligible) {
@@ -988,6 +1003,16 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             };
             run.members().forEach(player -> message(player, key));
         }
+    }
+
+    static void playDungeonClear(Player player, boolean javaPack, java.util.function.Predicate<Player> bedrockPack) {
+        boolean custom = BedrockInventoryBridge.isBedrock(player) ? bedrockPack.test(player)
+                : javaPack && ServerResourcePack.isApplied(player);
+        var key = net.kyori.adventure.key.Key.key(custom
+                ? "astralrecord:dungeon.clear" : "minecraft:ui.toast.challenge_complete");
+        var position = player.getPosition();
+        player.playSound(net.kyori.adventure.sound.Sound.sound(key, net.kyori.adventure.sound.Sound.Source.PLAYER,
+                .9f, 1f), position.x(), position.y(), position.z());
     }
 
     @Override public void resultCountdown(Run run, int seconds) {

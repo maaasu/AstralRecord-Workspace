@@ -9,7 +9,7 @@ import java.util.List;
 /** 配布物のURLは公開基点だけから組み立て、API応答のURLや認証情報は渡さない。 */
 final class JavaPackDistribution {
     private static final List<String> FEATURE_VERSIONS = List.of("actionRingPanel", "actionRingLabel", "actionRingCooldownHud",
-            "questTrackingHud", "locationHud", "profileHud", "wideCombatMeter", "dodgeChargesHud", "challengeCountdown", "sunbirdPresentation", "mossZombiePresentation",
+            "questTrackingHud", "locationHud", "profileHud", "wideCombatMeter", "dodgeChargesHud", "challengeCountdown", "dungeonClearSound", "sunbirdPresentation", "mossZombiePresentation",
             "seleneaPresentation", "fishingRodTip", "skillEffects");
 
     private JavaPackDistribution() {}
