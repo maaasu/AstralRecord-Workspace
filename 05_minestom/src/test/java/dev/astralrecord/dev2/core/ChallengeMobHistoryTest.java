@@ -43,11 +43,15 @@ import org.junit.rules.TemporaryFolder;
 public final class ChallengeMobHistoryTest {
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
-    @Test public void challengeExperienceRoundsOnceAfterTheChannelMultiplier() {
-        assertEquals(16L, ChallengeActions.challengeExperience(16, 12, 10, 1.1));
-        assertEquals(15L, ChallengeActions.challengeExperience(100, 80, 10, 1.5));
-        assertEquals(1L, ChallengeActions.challengeExperience(1, 80, 10, .49));
-        assertEquals(0L, ChallengeActions.challengeExperience(0, 10, 10, 2));
+    @Test public void bossAndDungeonExperienceUseTheNormalMobRoundingAndRate() {
+        for (var type : List.of(ChallengeType.BOSS, ChallengeType.DUNGEON)) {
+            assertEquals(15, ChallengeActions.challengeExperience(type, 16, 12, 10, 110));
+            assertEquals(18, ChallengeActions.challengeExperience(type, 16, 12, 10, 130));
+            assertEquals(15, ChallengeActions.challengeExperience(type, 100, 80, 10, 150));
+            assertEquals(0, ChallengeActions.challengeExperience(type, 1, 80, 10, 49));
+            assertEquals(0, ChallengeActions.challengeExperience(type, 0, 10, 10, 200));
+        }
+        assertEquals(16, ChallengeActions.challengeExperience(ChallengeType.DEFENSE, 16, 12, 10, 110));
     }
 
     @Test public void idleChallengeMobKillsKeepProgressWithoutRollingEconomicRewards() {

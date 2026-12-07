@@ -452,12 +452,15 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         var loot = challengeKillLoot(type, afk.isAfk(recipient), () -> {
             var rates = boosts.rates();
             var character = sessions.get(recipient).character;
-            long exp = challengeExperience(mob.experience(), character.level(), mob.mobLevel(), rates.exp());
             JsonObject drops = mob.drops();
             var random = ThreadLocalRandom.current();
             long gold = rollGold(drops, random);
+            var rolled = type == ChallengeType.BOSS || type == ChallengeType.DUNGEON
+                    ? FieldDefeatRewards.rates(recipient, character.combat(), rates, random) : null;
+            long exp = challengeExperience(type, mob.experience(), character.level(), mob.mobLevel(),
+                    rolled == null ? rates.exp() * 100d : rolled.expPercent());
             var items = type == ChallengeType.DUNGEON
-                    ? snapshot.roll(drops, FieldDefeatRewards.luck(recipient, character.combat(), random), rates.drop() * 100, random)
+                    ? snapshot.roll(drops, rolled.luck(), rates.drop() * 100, random)
                     : List.<ChallengeLoot.Reward>of();
             return new ChallengeKillLoot(exp, items, gold);
         });
@@ -495,9 +498,11 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         }
     }
 
-    static long challengeExperience(long experience, int playerLevel, int mobLevel, double expBoost) {
-        int gap = Math.abs(playerLevel - mobLevel);
-        return experience == 0 ? 0 : Math.max(1, Math.round(experience * Math.max(.1, 1 - gap * .05) * expBoost));
+    static long challengeExperience(ChallengeType type, long experience, int playerLevel, int mobLevel, double ratePercent) {
+        if (type == ChallengeType.BOSS || type == ChallengeType.DUNGEON)
+            return FieldDefeatRewards.experience(experience, playerLevel, mobLevel, ratePercent);
+        long gap = Math.abs((long) playerLevel - mobLevel);
+        return experience <= 0 ? 0 : Math.max(1, Math.round(experience * Math.max(.1, 1 - gap * .05) * ratePercent / 100d));
     }
 
     private void settleFieldDefeat(CombatMob mob, Player recipient) {
