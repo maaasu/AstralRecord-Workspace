@@ -15,9 +15,10 @@ public class SkillTreeStatOverlayTest {
         assertEquals(24d, SkillTreeStatOverlay.apply(tree, "STRENGTH", 20d), 0);
     }
 
-    @Test public void vitalityAndMaximumHealthAreCalculatedInOrder() {
+    @Test public void maximumHealthTreeScalarDoesNotAlsoMultiplyVitalityDerivedHealth() {
         var tree = Map.of("VITALITY", new Modifier(2d, 0d), "MAX_HEALTH", new Modifier(0d, .5d));
-        assertEquals(51d, CharacterHealth.calculate(0, 1, "adventurer", 1, Map.of(), List.of(), Map.of(),
+        // Paper: 最大HPの直接補正 20×1.5、その後に体力由来 (5+2)×2。
+        assertEquals(44d, CharacterHealth.calculate(0, 1, "adventurer", 1, Map.of(), List.of(), Map.of(),
                 id -> null, id -> null, tree).maximumHealth(0), 0);
         assertEquals(30d, CharacterHealth.calculate(0, 1, "adventurer", 1, Map.of(), List.of(), Map.of(),
                 id -> null, id -> null).maximumHealth(0), 0);
