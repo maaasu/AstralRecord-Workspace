@@ -75,10 +75,10 @@ public final class SkillDefenseIntegrationTest {
              var stage = Executors.newSingleThreadExecutor();
              var registry = new ScriptRegistry<MasterData.Snapshot, PassiveDefenseProgram>(1, ignored -> {})) {
             assertThrows(NullPointerException.class, () ->
-                    new SkillActions(api, masters, sessions, null, false, false, attacks, ignored -> false, active::get, new ActivePrograms<>(Set.of(), ignored -> null)));
+                    new SkillActions(api, masters, sessions, null, false, false, attacks, ignored -> false, active::get, new ActivePrograms<>(Set.of(), ignored -> null), ignored -> null));
             active.set(new DefensePrograms.Snapshot(original, Map.of()));
             assertThrows(IllegalStateException.class, () ->
-                    new SkillActions(api, masters, sessions, null, false, false, attacks, ignored -> false, active::get, new ActivePrograms<>(Set.of(), ignored -> null)));
+                    new SkillActions(api, masters, sessions, null, false, false, attacks, ignored -> false, active::get, new ActivePrograms<>(Set.of(), ignored -> null), ignored -> null));
 
             var loader = new PaladinDefensePilot(engine, new GraalScriptRuntime.Limits(1, Duration.ofSeconds(5),
                     Duration.ofSeconds(2), 100_000, 1024, 1024));
@@ -86,7 +86,7 @@ public final class SkillDefenseIntegrationTest {
             String artifact = System.getProperty("astralrecord.defensePilotArtifact");
             var real = artifact != null ? ScriptBundle.read(Path.of(artifact)) : fixture("0.2");
             publish(stage, registry, publisher, active, real);
-            var skills = new SkillActions(api, masters, sessions, null, false, false, attacks, ignored -> false, active::get, new ActivePrograms<>(Set.of(), ignored -> null));
+            var skills = new SkillActions(api, masters, sessions, null, false, false, attacks, ignored -> false, active::get, new ActivePrograms<>(Set.of(), ignored -> null), ignored -> null);
             for (var target : List.of(bound, unbound, below)) {
                 skills.reload(target.player(), target.session(), target.session().character);
                 flush(sessions, target.session());

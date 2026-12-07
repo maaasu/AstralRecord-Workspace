@@ -29,12 +29,13 @@ public final class DefensePilotDeployment implements AutoCloseable {
     private static final String SEED_FINGERPRINT =
             "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
     private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
-    private static final String TWO_SKILL_SEED_FINGERPRINT =
-            "bd595cb8c533fb89b263585872fed4c96d491efe03c909f26ad0f7ed69e738da";
-    private final boolean withSelfHeal;
+    private static final String GAMEPLAY_SEED_FINGERPRINT =
+            "3ab34b1eadcc4d6cce7e7e85b2edaa668a9f6aa7edf235e5536f179d1050e990";
+    private final boolean gameplay;
     private static final Set<String> ACTIVE_MANAGED = Set.of(WizardSelfHealPilot.KEY.id());
     private record Rules(DefensePrograms.Snapshot defense,
-            ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active) {}
+            ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
+            ShieldActivationProgram.Published shieldActivation) {}
     private record LoadedActive(String implementationId, String sourceDigest,
             ActivePrograms.Handler<SkillEffects.ActiveInvocation, SkillEffects.Execution> handler) {}
     private record Active(AtomicReference<Rules> rules) {}
@@ -53,9 +54,9 @@ public final class DefensePilotDeployment implements AutoCloseable {
         this(deployment, false);
     }
 
-    private DefensePilotDeployment(Optional<ScriptEngineBootstrap.TestDeployment> deployment, boolean withSelfHeal) {
+    private DefensePilotDeployment(Optional<ScriptEngineBootstrap.TestDeployment> deployment, boolean gameplay) {
         this.deployment = Objects.requireNonNull(deployment);
-        this.withSelfHeal = withSelfHeal;
+        this.gameplay = gameplay;
     }
 
     /** 通常サーバーには移植済みの全プログラムが必要。単独入口は隔離比較試験に限る。 */
@@ -72,8 +73,12 @@ public final class DefensePilotDeployment implements AutoCloseable {
     }
 
     public ActivePrograms<SkillEffects.ActiveInvocation, SkillEffects.Execution> activePrograms() {
-        return new ActivePrograms<>(withSelfHeal ? ACTIVE_MANAGED : Set.of(),
+        return new ActivePrograms<>(gameplay ? ACTIVE_MANAGED : Set.of(),
                 master -> master.attachment(key).map(a -> a.rules().get().active()).orElse(null));
+    }
+
+    public ShieldActivationProgram.Published shieldActivation(MasterData.Snapshot master) {
+        return master.attachment(key).map(a -> a.rules().get().shieldActivation()).orElse(null);
     }
 
     private Active active(MasterData.Snapshot master) {
@@ -128,7 +133,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
 
     private Rules compile(MasterData.Snapshot master, ScriptBundle next) throws Exception {
         var identity = identity(master);
-        try (var resources = new Resources(withSelfHeal)) {
+        try (var resources = new Resources(gameplay)) {
             var program = resources.load(next);
             var entries = identity.required().stream().collect(Collectors.toUnmodifiableMap(Function.identity(), ignored -> next.fingerprint()));
             var prepared = new ScriptRegistry.Prepared<>(next.fingerprint(), identity, entries, program);
@@ -138,8 +143,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
 
     private Rules boot(MasterData.Snapshot master) throws Exception {
         var bootstrap = ScriptEngineBootstrap.startEnabled(deployment,
-                withSelfHeal ? TWO_SKILL_SEED_FINGERPRINT : SEED_FINGERPRINT, identity(master),
-                () -> new Resources(withSelfHeal));
+                gameplay ? GAMEPLAY_SEED_FINGERPRINT : SEED_FINGERPRINT, identity(master),
+                () -> new Resources(gameplay));
         try (bootstrap; var lease = bootstrap.acquire(KEY).orElseThrow()) {
             return snapshot(master, lease.prepared());
         } finally {
@@ -157,14 +162,18 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 entry -> new ActivePrograms.Program<>(master, prepared.version(), entry.implementationId(),
                         entry.sourceDigest(), entry.handler())));
         return new Rules(new DefensePrograms.Snapshot(master, Map.of(KEY.id(), new PassiveDefenseProgram.Published<>(defense))),
-                new ActivePrograms.Snapshot<>(master, prepared.version(), sourceDigests.keySet(), sourceDigests, programs));
+                new ActivePrograms.Snapshot<>(master, prepared.version(), sourceDigests.keySet(), sourceDigests, programs),
+                pair.shieldActivation() == null ? null : new ShieldActivationProgram.Published(master, pair.shieldActivation()));
     }
 
     private ScriptRegistry.Master<MasterData.Snapshot> identity(MasterData.Snapshot master) throws IOException {
         validateSkill(master, KEY, true);
-        if (withSelfHeal) validateSkill(master, WizardSelfHealPilot.KEY, false);
+        if (gameplay) {
+            validateSkill(master, WizardSelfHealPilot.KEY, false);
+            validateSkill(master, ShieldActivationLoader.KEY, true);
+        }
         return new ScriptRegistry.Master<>(master.revision() + ":" + master.generation(), master,
-                withSelfHeal ? Set.of(KEY, WizardSelfHealPilot.KEY) : Set.of(KEY));
+                gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY) : Set.of(KEY));
     }
 
     private static void validateSkill(MasterData.Snapshot master, ScriptRegistry.Key key, boolean passive) throws IOException {
@@ -183,7 +192,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
         if (watcher != null) watcher.close();
     }
 
-    private record Loaded(PassiveDefenseProgram defense, List<LoadedActive> active) {}
+    private record Loaded(PassiveDefenseProgram defense, List<LoadedActive> active,
+            ShieldActivationProgram shieldActivation) {}
 
     private static final class Resources implements ScriptEngineBootstrap.Resources<Loaded> {
         private final Engine engine = Engine.create();
@@ -196,16 +206,19 @@ public final class DefensePilotDeployment implements AutoCloseable {
         private final ScriptCapabilityCompiler.Capability<SelfHealProgram> healing =
                 ScriptCapabilityCompiler.Capability.inert(WizardSelfHealPilot.KEY, SelfHealProgram.class,
                         new WizardSelfHealPilot(engine, limits, allocated::add));
-        private final boolean withSelfHeal;
+        private final ScriptCapabilityCompiler.Capability<ShieldActivationProgram> shield =
+                new ShieldActivationLoader(engine, limits, allocated::add).capability();
+        private final boolean gameplay;
 
-        Resources(boolean withSelfHeal) { this.withSelfHeal = withSelfHeal; }
+        Resources(boolean gameplay) { this.gameplay = gameplay; }
 
         @Override public Loaded load(ScriptBundle bundle) throws Exception {
-            var compiler = new ScriptCapabilityCompiler(withSelfHeal ? List.of(defense, healing) : List.of(defense));
+            var compiler = new ScriptCapabilityCompiler(gameplay ? List.of(defense, healing, shield) : List.of(defense));
             // Bootstrap checks the pinned manifest before entering here; the watcher checks trusted approval.
             var version = compiler.prepare(bundle, bundle.fingerprint());
             return new Loaded(version.required(defense),
-                    withSelfHeal ? List.of(bind(version, healing, plan -> invocation -> invocation.executeSelfHeal(plan))) : List.of());
+                    gameplay ? List.of(bind(version, healing, plan -> invocation -> invocation.executeSelfHeal(plan))) : List.of(),
+                    gameplay ? version.required(shield) : null);
         }
 
         private static <T> LoadedActive bind(ScriptCapabilityCompiler.Generation version,
