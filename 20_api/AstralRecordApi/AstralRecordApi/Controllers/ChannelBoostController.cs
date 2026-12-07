@@ -4,12 +4,12 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace AstralRecordApi.Controllers;
 
-/// <summary>チャンネル別の経験値・ドロップブーストと発動イベント。</summary>
+/// <summary>経験値・ドロップブーストと発動イベント。単一サーバー構成も同じ契約を使用します。</summary>
 [ApiController]
 [Route("api/channel-boosts")]
 public sealed class ChannelBoostController(IChannelBoostRepository repository) : ControllerBase
 {
-    /// <summary>全ゲームチャンネルの現在状態・表示名・ネットワーク対象設定と、イベント購読開始カーソルを返します。</summary>
+    /// <summary>構成されたブースト対象の現在状態・表示名・ネットワーク対象設定と、イベント購読開始カーソルを返します。</summary>
     [HttpGet]
     public async Task<IActionResult> Get() => Ok(await repository.GetSnapshotAsync());
 

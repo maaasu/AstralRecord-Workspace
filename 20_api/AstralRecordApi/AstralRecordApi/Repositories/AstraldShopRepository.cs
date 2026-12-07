@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
+using AstralRecordApi.Options;
 using AstralRecordApi.Services;
 using AstralRecordApi.Utilities;
 using Microsoft.EntityFrameworkCore;
@@ -13,16 +14,17 @@ using Microsoft.EntityFrameworkCore;
 namespace AstralRecordApi.Repositories;
 
 public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDbContext masterDb,
-    INetworkManagementRepository network, IItemRepository items, TimeProvider clock) : IAstraldShopRepository
+    INetworkManagementRepository network, IItemRepository items, TimeProvider clock, ServerBoostScope? scope = null) : IAstraldShopRepository
 {
+    private readonly ServerBoostScope boostScope = scope ?? ServerBoostScope.Legacy;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private sealed record Offer(AstraldShopItemResponse Display, ItemConsumableEffectResponse Effect);
 
     public async Task<AstraldShopCatalogResponse> GetCatalogAsync()
     {
         var offers = await ReadOffersAsync();
-        var channels = (await network.GetSettingsAsync())?.Channels.Where(x => x.IsGame && x.NetworkBoostEnabled)
-            .Select(x => new AstraldShopChannelResponse(x.ServerId.ToLowerInvariant(), x.DisplayName)).ToArray() ?? [];
+        var channels = boostScope.GameChannels(await network.GetSettingsAsync()).Where(x => x.NetworkBoostEnabled)
+            .Select(x => new AstraldShopChannelResponse(x.ServerId.ToLowerInvariant(), x.DisplayName)).ToArray();
         return new(offers.Values.Select(x => x.Display).ToArray(), channels);
     }
 
@@ -88,9 +90,17 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
         return row is null ? null : Receipt(row);
     }
 
-    public async Task<IReadOnlyList<AstraldShopPendingResponse>> PendingAsync(Guid accountId) =>
-        await db.AstraldShopPurchases.AsNoTracking().Where(x => x.AccountId == accountId && x.Status == "PENDING")
-            .OrderBy(x => x.CreatedAt).Select(x => new AstraldShopPendingResponse(x.OperationId, x.AccountId)).ToArrayAsync();
+    public async Task<IReadOnlyList<AstraldShopPendingResponse>> PendingAsync(Guid accountId)
+    {
+        var query = db.AstraldShopPurchases.AsNoTracking().Where(x => x.AccountId == accountId && x.Status == "PENDING");
+        if (boostScope.CanonicalId is not null)
+        {
+            var scopedTargets = boostScope.SourceIds;
+            query = query.Where(x => x.ChannelId == null || scopedTargets.Contains(x.ChannelId));
+        }
+        return await query.OrderBy(x => x.CreatedAt)
+            .Select(x => new AstraldShopPendingResponse(x.OperationId, x.AccountId)).ToArrayAsync();
+    }
 
     public async Task<AstraldShopPurchaseResponse?> ProcessAsync(Guid operationId, AstraldShopProcessRequest request)
     {
@@ -104,6 +114,10 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
             if (account is null || account.IsDeleted) return null;
             var operation = await LockedPurchaseAsync(operationId);
             if (operation is null || operation.AccountId != request.AccountId || account.UserId != operation.ActorUserUuid)
+                return null;
+            if (operation.ChannelId is { } originalTarget && boostScope.CanonicalId is { } canonical
+                && (boostScope.ResolveQueuedTarget(originalTarget) is null
+                    || !await ServerBoostSettlementAuthority.HasCurrentLeaseAsync(db, canonical, request, Now())))
                 return null;
             if (operation.Status != "PENDING")
             {
@@ -129,7 +143,8 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
     private async Task ApplyAsync(AstraldShopPurchaseEntity operation, AccountEntity account, DateTime now)
     {
         // A queued Web purchase must still be permitted when the game server processes it.
-        if (operation.ChannelId is { } target && !await IsNetworkBoostChannelAsync(target))
+        var boostTarget = operation.ChannelId is { } original ? boostScope.ResolveQueuedTarget(original) : null;
+        if (operation.ChannelId is not null && (boostTarget is null || !await IsNetworkBoostChannelAsync(boostTarget)))
         { Fail(operation, "network_boost_disabled"); return; }
         var paidInventory = db.Database.IsSqlServer()
             ? await db.Inventories.FromSqlInterpolated($"SELECT * FROM [dbo].[inventory] WITH (UPDLOCK,HOLDLOCK) WHERE [account_id] = {account.Uuid} AND [inventory_profile] = 'GAME' AND [inventory_type] = 'CURRENCY' AND [is_deleted] = 0 AND [is_enabled] = 1").SingleOrDefaultAsync()
@@ -146,29 +161,22 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
         benefit ??= new AccountBenefitsEntity { AccountId = account.Uuid };
         ChannelBoostResponse? boostResponse = null;
         long? eventCursor = null;
-        if (operation.ChannelId is not null)
+        if (boostTarget is { } channel)
         {
-            var channel = operation.ChannelId!;
-            var boost = db.Database.IsSqlServer()
-                ? await db.ChannelBoosts.FromSqlInterpolated($"SELECT * FROM [dbo].[channel_boost] WITH (UPDLOCK,HOLDLOCK) WHERE [channel_id] = {channel}").SingleOrDefaultAsync()
-                : await db.ChannelBoosts.SingleOrDefaultAsync(x => x.ChannelId == channel);
+            var terms = ChannelBoostState.ReadTerms(effectType, effectValue, operation.DurationSeconds);
+            if (terms is null) { Fail(operation, "item_unavailable"); return; }
+            var boost = await ChannelBoostState.LockAsync(db, channel);
             var newBoost = boost is null;
             boost ??= new ChannelBoostEntity { ChannelId = channel };
-            var kind = effectType switch
-            {
-                "CHANNEL_EXP_BOOST" => "EXP", "CHANNEL_DROP_BOOST" => "DROP",
-                "CHANNEL_SPECIAL_BOOST" => "SPECIAL", _ => null,
-            };
-            if (kind is null || operation.DurationSeconds != 3600 || (double?)effectValue is not double multiplier
-                || (kind is "EXP" or "SPECIAL") && boost.ExpExpiresAt > now
-                || (kind is "DROP" or "SPECIAL") && boost.DropExpiresAt > now)
+            var effective = await ChannelBoostState.EffectiveAsync(db, boostScope, boost, now);
+            if (ChannelBoostState.Occupied(boostScope, boost, effective, terms, now))
             { Fail(operation, "boost_already_active"); return; }
             if (newBoost) db.ChannelBoosts.Add(boost);
-            var expires = now.AddSeconds(operation.DurationSeconds.Value);
-            if (kind is "EXP" or "SPECIAL")
-            { boost.ExpMultiplier = multiplier; boost.ExpExpiresAt = expires; boost.ExpOperationId = operation.OperationId; boost.ExpActivatorName = account.AccountName; }
-            if (kind is "DROP" or "SPECIAL")
-            { boost.DropMultiplier = multiplier; boost.DropExpiresAt = expires; boost.DropOperationId = operation.OperationId; boost.DropActivatorName = account.AccountName; }
+            var expires = now.AddSeconds(terms.DurationSeconds);
+            if (terms.Exp)
+            { boost.ExpMultiplier = terms.Multiplier; boost.ExpExpiresAt = expires; boost.ExpOperationId = operation.OperationId; boost.ExpActivatorName = account.AccountName; }
+            if (terms.Drop)
+            { boost.DropMultiplier = terms.Multiplier; boost.DropExpiresAt = expires; boost.DropOperationId = operation.OperationId; boost.DropActivatorName = account.AccountName; }
             var sequence = db.Database.IsSqlServer()
                 ? await db.ChannelBoostCursors.FromSqlRaw("SELECT * FROM [dbo].[channel_boost_cursor] WITH (UPDLOCK,HOLDLOCK) WHERE [id] = 1").SingleAsync()
                 : await db.ChannelBoostCursors.SingleAsync(x => x.Id == 1);
@@ -179,13 +187,9 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
                 EventCursor = sequence.LastEventCursor, OperationId = operation.OperationId,
                 AccountId = account.Uuid, ChannelId = channel, AccountName = account.AccountName,
                 VipTier = AccountBenefitsPolicy.Describe(benefit, now).VipTier,
-                BoostKind = kind, Multiplier = multiplier, ExpiresAt = expires, CreatedAt = now,
+                BoostKind = terms.Kind, Multiplier = terms.Multiplier, ExpiresAt = expires, CreatedAt = now,
             });
-            boostResponse = new ChannelBoostResponse(channel,
-                boost.ExpExpiresAt > now && boost.ExpMultiplier is double exp && boost.ExpOperationId is Guid expId
-                    ? new(exp, boost.ExpExpiresAt.Value, boost.ExpActivatorName ?? "", expId) : null,
-                boost.DropExpiresAt > now && boost.DropMultiplier is double drop && boost.DropOperationId is Guid dropId
-                    ? new(drop, boost.DropExpiresAt.Value, boost.DropActivatorName ?? "", dropId) : null);
+            boostResponse = await ChannelBoostState.EffectiveAsync(db, boostScope, boost, now);
         }
         else if (effectType == "INSTANCE_PRIORITY" && effectValue is double uses && uses >= 1 && uses == Math.Truncate(uses))
             benefit.InstancePriorityUses = checked(benefit.InstancePriorityUses + (int)uses);
@@ -240,9 +244,9 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
             var effect = item?.Consumable?.Effects.Count == 1 ? item.Consumable.Effects[0] : null;
             if (item is null || !item.UnTradeable || !item.UnSellable || effect is null
                 || effect.Rate != 100 || effect.IsPercent || effect.Value is not double value || !double.IsFinite(value)) continue;
-            var requiresChannel = effect.Type is "CHANNEL_EXP_BOOST" or "CHANNEL_DROP_BOOST" or "CHANNEL_SPECIAL_BOOST";
+            var requiresChannel = ChannelBoostState.Kind(effect.Type) is not null;
             if (!requiresChannel && effect.Type is not ("INSTANCE_PRIORITY" or "VIP_DONER" or "VIP_ASTRALDER")) continue;
-            if (requiresChannel && effect.DurationSeconds != 3600) continue;
+            if (requiresChannel && ChannelBoostState.ReadTerms(effect.Type, value, effect.DurationSeconds) is null) continue;
             result[itemId] = new(new(itemId, System.Text.RegularExpressions.Regex.Replace(item.Name,
                     "[&§][0-9A-FK-ORX]", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase), price, effect.Type, value,
                 effect.DurationSeconds, requiresChannel), effect);
@@ -255,9 +259,9 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
         var raw = node is JsonObject obj ? obj["ref"]?.GetValue<string>() : node?.GetValue<string>();
         return raw?.StartsWith("item:", StringComparison.OrdinalIgnoreCase) == true ? raw[5..] : raw;
     }
-    private async Task<bool> IsNetworkBoostChannelAsync(string channel) => (await network.GetSettingsAsync())?.Channels
-        .Any(x => x.IsGame && x.NetworkBoostEnabled
-            && string.Equals(x.ServerId, channel, StringComparison.OrdinalIgnoreCase)) == true;
+    private async Task<bool> IsNetworkBoostChannelAsync(string channel) => boostScope.IsNewTarget(channel)
+        && boostScope.GameChannels(await network.GetSettingsAsync()).Any(x => x.NetworkBoostEnabled
+            && string.Equals(x.ServerId, channel, StringComparison.OrdinalIgnoreCase));
     private Task<bool> IsOnlineAsync(Guid accountId) => db.SkillTreeAccountSessions.AsNoTracking()
         .AnyAsync(x => x.AccountId == accountId && !x.Closed);
 
@@ -273,12 +277,12 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
         ChannelBoostResponse? boost = null;
         if (operation.ChannelId is { } channel)
         {
-            var state = await db.ChannelBoosts.AsNoTracking().SingleOrDefaultAsync(x => x.ChannelId == channel);
-            boost = state is null ? new(channel, null, null) : new(channel,
-                state.ExpExpiresAt > now && state.ExpMultiplier is double exp && state.ExpOperationId is Guid expId
-                    ? new(exp, DateTime.SpecifyKind(state.ExpExpiresAt.Value, DateTimeKind.Utc), state.ExpActivatorName ?? "", expId) : null,
-                state.DropExpiresAt > now && state.DropMultiplier is double drop && state.DropOperationId is Guid dropId
-                    ? new(drop, DateTime.SpecifyKind(state.DropExpiresAt.Value, DateTimeKind.Utc), state.DropActivatorName ?? "", dropId) : null);
+            // A migrated pending operation retains its original purchase target/hash,
+            // while its completion receipt can name the canonical effect.
+            var currentTarget = receipt.Boost?.ChannelId is { } settled && settled == boostScope.CanonicalId ? settled : channel;
+            var state = await db.ChannelBoosts.AsNoTracking().SingleOrDefaultAsync(x => x.ChannelId == currentTarget);
+            boost = await ChannelBoostState.EffectiveAsync(db, boostScope,
+                state ?? new ChannelBoostEntity { ChannelId = currentTarget }, now);
         }
         return receipt with
         {
