@@ -8,6 +8,7 @@ import dev.astralrecord.dev2.shared.scripts.ScriptRegistry;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -58,9 +59,12 @@ public final class DefensePilotDeployment implements AutoCloseable {
         }
     }
     private record Rules(DefensePrograms.Snapshot defense, CastRules casts,
-            ShieldActivationProgram.Published shieldActivation, ScriptBundle source, boolean requireLiveReceipt) {
-        Rules withSource(ScriptBundle bundle) { return new Rules(defense, casts, shieldActivation, bundle, false); }
-        Rules recheckReceipt() { return new Rules(defense, casts, shieldActivation, source, true); }
+            ShieldActivationProgram.Published shieldActivation, ScriptBundle source, boolean requireLiveReceipt,
+            ScriptDeploymentStatus.Source origin) {
+        Rules withSource(ScriptBundle bundle, ScriptDeploymentStatus.Source from) {
+            return new Rules(defense, casts, shieldActivation, bundle, false, from);
+        }
+        Rules recheckReceipt() { return new Rules(defense, casts, shieldActivation, source, true, origin); }
     }
     private record LoadedActive(String implementationId, String sourceDigest,
             ActivePrograms.Handler<SkillEffects.ActiveInvocation, SkillEffects.Execution> handler) {}
@@ -71,6 +75,32 @@ public final class DefensePilotDeployment implements AutoCloseable {
     private ScriptBundleWatcher watcher;
     // Guarded by the same monitor that serializes MasterData.refresh.
     private ScriptBundle pending;
+    private final AtomicReference<ScriptDeploymentStatus> status =
+            new AtomicReference<>(ScriptDeploymentStatus.initial(Instant.now()));
+
+    public ScriptDeploymentStatus status() { return status.get(); }
+
+    private void recordStatus(java.util.function.UnaryOperator<ScriptDeploymentStatus> record) {
+        ScriptDeploymentStatus before;
+        ScriptDeploymentStatus after;
+        do {
+            before = status.get();
+            after = record.apply(before);
+            if (after.outcome() == before.outcome() && after.reason() == before.reason()
+                    && after.candidate().equals(before.candidate()) && after.active().equals(before.active())) return;
+        } while (!status.compareAndSet(before, after));
+        System.out.println(after.structuredLine());
+    }
+
+    private void observePublished(MasterData.Snapshot master, Rules rules) {
+        var version = new ScriptDeploymentStatus.Version(rules.source().fingerprint(),
+                new ScriptDeploymentStatus.RestVersion(master.revision(), master.generation()));
+        recordStatus(before -> before.published(Instant.now(), version, rules.origin()));
+    }
+
+    private void rejection(ScriptDeploymentStatus.Reason reason, ScriptDeploymentStatus.Candidate candidate) {
+        recordStatus(before -> before.rejected(Instant.now(), reason, candidate));
+    }
 
     public DefensePilotDeployment(ScriptEngineBootstrap.TestDeployment deployment) {
         this(Optional.of(deployment));
@@ -96,22 +126,32 @@ public final class DefensePilotDeployment implements AutoCloseable {
             var dynamic = dynamic(master);
             var declared = dynamic == null ? Set.<String>of() : dynamic.healBindings().keySet().stream()
                     .map(ScriptRegistry.Key::id).collect(Collectors.toUnmodifiableSet());
-            return new Active(new AtomicReference<>(prepare(master, previousScript(owner.get()))),
-                    new ActivePrograms.Declarations(master, declared, Set.of()));
+            try {
+                return new Active(new AtomicReference<>(prepare(master, previousRules(owner.get()))),
+                        new ActivePrograms.Declarations(master, declared, Set.of()));
+            } catch (IOException rejected) {
+                rejection(previousRules(owner.get()) == null ? ScriptDeploymentStatus.Reason.NO_AUTHORIZED_BOOT_PAIR
+                                : ScriptDeploymentStatus.Reason.INCOMPATIBLE_PAIR,
+                        ScriptDeploymentStatus.Candidate.unknown());
+                throw rejected;
+            }
         }, (master, staged) -> {
             var rules = staged.rules().get();
             if (!rules.requireLiveReceipt()) return;
             var receipt = deployment.orElseThrow().trustedRoot().resolve("approved-current.sha256");
-            if (!approvedDigestMatches(receipt, rules.source().fingerprint()))
+            if (!approvedDigestMatches(receipt, rules.source().fingerprint())) {
+                rejection(ScriptDeploymentStatus.Reason.APPROVAL_CHANGED, ScriptDeploymentStatus.Candidate.artifact(
+                        rules.source().fingerprint(), rules.origin()));
                 throw new IOException("Dynamic script approval changed before publication");
-        });
+            }
+        }, (master, published) -> observePublished(master, published.rules().get()));
         owner.set(loader);
         return loader;
     }
 
-    private ScriptBundle previousScript(MasterData owner) {
+    private Rules previousRules(MasterData owner) {
         try {
-            return owner.snapshot().attachment(key).map(state -> state.rules().get().source()).orElse(null);
+            return owner.snapshot().attachment(key).map(state -> state.rules().get()).orElse(null);
         } catch (IllegalStateException beforeFirstPublication) {
             return null;
         }
@@ -147,7 +187,13 @@ public final class DefensePilotDeployment implements AutoCloseable {
         if (watcher != null || closed.get()) throw new IllegalStateException("Script watcher already used");
         if (deployment.isEmpty()) return; // 同梱の初期版は変更しない。
         watcher = new ScriptBundleWatcher(deployment.orElseThrow().trustedRoot().resolve("current"), Duration.ofMillis(150),
-                next -> refresh(masters, next), report);
+                next -> refresh(masters, next), failure -> {
+                    var observed = status.get();
+                    if (observed.outcome() != ScriptDeploymentStatus.Outcome.RETAINED
+                            && observed.outcome() != ScriptDeploymentStatus.Outcome.FAILED)
+                        rejection(ScriptDeploymentStatus.Reason.INVALID_MANIFEST, ScriptDeploymentStatus.Candidate.unknown());
+                    report.accept(failure);
+                });
     }
 
     private void refresh(MasterData masters, ScriptBundle next) throws Exception {
@@ -159,26 +205,42 @@ public final class DefensePilotDeployment implements AutoCloseable {
             if (previous != null && previous.fingerprint().equals(next.fingerprint())) return;
             var external = deployment.orElseThrow();
             Path receipt = external.trustedRoot().resolve("approved-current.sha256");
-            if (!approvedDigestMatches(receipt, next.fingerprint()))
+            var attempt = ScriptDeploymentStatus.Candidate.artifact(next.fingerprint(), ScriptDeploymentStatus.Source.HOT_UPDATE);
+            if (!approvedDigestMatches(receipt, next.fingerprint())) {
+                rejection(ScriptDeploymentStatus.Reason.APPROVAL_MISMATCH, attempt);
                 throw new IOException("Unapproved defense script update");
+            }
             var required = identity(master).required();
             var received = keys(next);
             if (gameplay && !received.equals(required)) {
                 var fixed = new java.util.HashSet<>(required);
                 fixed.removeAll(dynamic(master).healBindings().keySet());
-                if (!received.containsAll(fixed)) throw new IOException("Script capability manifest does not match exactly");
+                if (!received.containsAll(fixed)) {
+                    rejection(ScriptDeploymentStatus.Reason.INCOMPATIBLE_PAIR, attempt);
+                    throw new IOException("Script capability manifest does not match exactly");
+                }
                 // 新しい ID 集合は外部の候補だけ先に届く場合がある。ここでは旧組を保持する。
                 pending = next;
+                recordStatus(before -> before.waitingForPair(Instant.now(), attempt));
                 masters.refreshIfChanged();
                 return;
             }
             pending = null;
-            var prepared = compile(master, next);
+            Rules prepared;
+            try {
+                prepared = compile(master, next);
+            } catch (Exception failure) {
+                rejection(ScriptDeploymentStatus.Reason.PROGRAM_REJECTED, attempt);
+                throw failure;
+            }
             synchronized (publication) {
                 if (closed.get()) return;
-                if (!approvedDigestMatches(receipt, next.fingerprint()))
+                if (!approvedDigestMatches(receipt, next.fingerprint())) {
+                    rejection(ScriptDeploymentStatus.Reason.APPROVAL_CHANGED, attempt);
                     throw new IOException("Defense script approval changed while preparing the update");
+                }
                 active(master).rules().set(prepared);
+                observePublished(master, prepared);
             }
         }
     }
@@ -192,7 +254,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 ScriptRegistry.Kind.valueOf(entry.kind().name()), entry.id())).collect(Collectors.toUnmodifiableSet());
     }
 
-    private Rules prepare(MasterData.Snapshot master, ScriptBundle previous) throws IOException {
+    private Rules prepare(MasterData.Snapshot master, Rules previous) throws IOException {
         try {
             if (closed.get()) throw new IOException("Script deployment is closed");
             if (pending != null && keys(pending).equals(identity(master).required())) {
@@ -204,7 +266,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
                     return ready.recheckReceipt();
                 }
             }
-            return previous == null ? boot(master) : compile(master, previous);
+            return previous == null ? boot(master) : compile(master, previous.source()).withSource(previous.source(), previous.origin());
         } catch (InterruptedException cancelled) {
             Thread.currentThread().interrupt();
             throw new IOException("Defense script preparation interrupted", cancelled);
@@ -219,7 +281,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
             var program = resources.load(next);
             var entries = identity.required().stream().collect(Collectors.toUnmodifiableMap(Function.identity(), ignored -> next.fingerprint()));
             var prepared = new ScriptRegistry.Prepared<>(next.fingerprint(), identity, entries, program);
-            return snapshot(master, prepared).withSource(next);
+            return snapshot(master, prepared).withSource(next, ScriptDeploymentStatus.Source.HOT_UPDATE);
         }
     }
 
@@ -235,9 +297,14 @@ public final class DefensePilotDeployment implements AutoCloseable {
                     entry -> new ScriptRegistry.Key(ScriptRegistry.Kind.valueOf(entry.kind().name()), entry.id()),
                     ScriptBundle.Entry::sha256)).equals(lease.prepared().entries()))
                 throw new IOException("Validated script package source was not retained");
-            var ready = snapshot(master, lease.prepared()).withSource(source);
             boolean currentReceipt = bootstrap.bootedFrom() == ScriptEngineBootstrap.Slot.CURRENT
                     && deployment.filter(ScriptEngineBootstrap.TestDeployment::currentFromReceipt).isPresent();
+            var origin = switch (bootstrap.bootedFrom()) {
+                case BUNDLED -> ScriptDeploymentStatus.Source.BUNDLED;
+                case CURRENT -> currentReceipt ? ScriptDeploymentStatus.Source.CURRENT_RECEIPT : ScriptDeploymentStatus.Source.CURRENT_PIN;
+                case LAST_KNOWN_GOOD -> ScriptDeploymentStatus.Source.LAST_KNOWN_GOOD;
+            };
+            var ready = snapshot(master, lease.prepared()).withSource(source, origin);
             return currentReceipt ? ready.recheckReceipt() : ready;
         } finally {
             bootstrap.termination().toCompletableFuture().get(15, TimeUnit.SECONDS);
@@ -261,7 +328,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
         return new Rules(new DefensePrograms.Snapshot(master, Map.of(KEY.id(), new PassiveDefenseProgram.Published<>(defense))),
                 new CastRules(active, arcane, guard, pair.spellStep() == null ? null
                         : new HunterSpellStepPublication(master, prepared.version(), pair.spellStep())),
-                pair.shieldActivation() == null ? null : new ShieldActivationProgram.Published(master, pair.shieldActivation()), null, false);
+                pair.shieldActivation() == null ? null : new ShieldActivationProgram.Published(master, pair.shieldActivation()), null, false, null);
     }
 
     private ScriptRegistry.Master<MasterData.Snapshot> identity(MasterData.Snapshot master) throws IOException {

@@ -755,6 +755,7 @@ public final class Dev2Server {
                 }
                 case "npcs", "astral npcs", "/astral npcs" -> System.out.println(npcStatus("ja"));
                 case "masters" -> System.out.println(masterStatus());
+                case "scripts status" -> System.out.println(defenseDeployment.status().structuredLine());
                 default -> {
                     if (line.startsWith("hotswap ")) {
                         try {
@@ -763,7 +764,7 @@ public final class Dev2Server {
                             System.err.println(
                                     "ホットスワップ要求が失敗しました　" + failed.getClass().getSimpleName());
                         }
-                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、worldplacements reload、uuid、web login、item、enhance、flyspeed、adminmessage、user、uperm、ban、whitelist（wl）、account、am、boss instances、stop");
+                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、scripts status、worldplacements reload、uuid、web login、item、enhance、flyspeed、adminmessage、user、uperm、ban、whitelist（wl）、account、am、boss instances、stop");
                 }
             }
         }

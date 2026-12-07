@@ -464,6 +464,10 @@ public final class DefensePilotHotUpdateTest {
                 var masters = deployment.createMasterData(source);
                 var old = masters.refresh();
                 var active = deployment.activePrograms();
+                var oldStatus = deployment.status();
+                assertEquals(ScriptDeploymentStatus.Outcome.PUBLISHED, oldStatus.outcome());
+                assertEquals(ScriptDeploymentStatus.Source.CURRENT_PIN, oldStatus.active().orElseThrow().source());
+                assertEquals(oldDigest, oldStatus.active().orElseThrow().version().manifestFingerprint());
                 deployment.watch(masters, errors::add);
                 if (masterFirst) {
                     include.set(true);
@@ -478,6 +482,8 @@ public final class DefensePilotHotUpdateTest {
                     long wait = System.nanoTime() + TimeUnit.SECONDS.toNanos(7);
                     while (calls.get() == before && System.nanoTime() < wait) Thread.sleep(10);
                     assertTrue("watcher must observe the package even without a new master", calls.get() > before);
+                    assertEquals(ScriptDeploymentStatus.Outcome.WAITING_FOR_PAIR, deployment.status().outcome());
+                    assertEquals(oldStatus.active(), deployment.status().active());
                     assertSame(old, masters.snapshot());
                     assertEquals(ActivePrograms.Route.LEGACY, active.resolve(old, id).route());
                     include.set(true);
@@ -485,12 +491,19 @@ public final class DefensePilotHotUpdateTest {
                     masters.refreshIfChanged();
                 }
                 long wait = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
-                while (masters.snapshot() == old && System.nanoTime() < wait) Thread.sleep(10);
+                while ((masters.snapshot() == old
+                        || deployment.status().active().equals(oldStatus.active())) && System.nanoTime() < wait)
+                    Thread.sleep(10);
                 var live = masters.snapshot();
                 if (old == live && !errors.isEmpty())
                     throw new AssertionError("masterFirst=" + masterFirst + " watcher did not publish", errors.poll());
                 assertNotSame("masterFirst=" + masterFirst, old, live);
                 assertSame(live, active.resolve(live, id).requireProgram().master());
+                var published = deployment.status().active().orElseThrow();
+                assertEquals(ScriptDeploymentStatus.Source.HOT_UPDATE, published.source());
+                assertEquals(live.revision(), published.version().rest().revision());
+                assertEquals(Files.readString(trusted.resolve("approved-current.sha256")).trim(),
+                        published.version().manifestFingerprint());
                 assertEquals(ActivePrograms.Route.LEGACY, active.resolve(old, id).route());
                 assertTrue(errors.toString(), errors.isEmpty());
             }
@@ -572,6 +585,9 @@ public final class DefensePilotHotUpdateTest {
             assertTrue(failure.toString(), failure.getMessage().contains("approval changed before publication"));
             assertTrue(revoked.get());
             assertThrows(IllegalStateException.class, masters::snapshot);
+            assertEquals(ScriptDeploymentStatus.Outcome.FAILED, deployment.status().outcome());
+            assertEquals(ScriptDeploymentStatus.Reason.APPROVAL_CHANGED, deployment.status().reason());
+            assertTrue(deployment.status().active().isEmpty());
         }
     }
 

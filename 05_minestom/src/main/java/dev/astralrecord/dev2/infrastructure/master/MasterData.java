@@ -52,10 +52,21 @@ public final class MasterData {
         void validate(Snapshot candidate, T prepared) throws IOException;
     }
 
+    /** 実際の公開が成功した後だけ呼ばれる短時間の観測点。公開を取り消したり再読込したりしない。 */
+    @FunctionalInterface
+    public interface AttachmentObserver<T> {
+        void afterPublication(Snapshot published, T attached) throws IOException;
+    }
+
     private record Attachment<T>(AttachmentKey<T> key, T value) {}
-    private record PreparedAttachment<T>(Attachment<T> attachment, AttachmentValidation<? super T> validation) {
+    private record PreparedAttachment<T>(Attachment<T> attachment, AttachmentValidation<? super T> validation,
+                                         AttachmentObserver<? super T> observer) {
         void validate(Snapshot candidate) throws IOException {
             validation.validate(candidate, attachment.value());
+        }
+
+        void observe(Snapshot published) throws IOException {
+            observer.afterPublication(published, attachment.value());
         }
     }
 
@@ -106,7 +117,7 @@ public final class MasterData {
     private final AttachmentPreparation<PreparedAttachment<?>> prepareAttachment;
     private volatile Snapshot current;
     // refresh のモニターで保護される。添付コールバックからの再帰的な版更新を拒否する。
-    private boolean preparingAttachment;
+    private boolean inAttachmentCallback;
 
     public MasterData(Source source) {
         this.source = Objects.requireNonNull(source);
@@ -120,14 +131,20 @@ public final class MasterData {
 
     public <T> MasterData(Source source, AttachmentKey<T> key, AttachmentPreparation<? extends T> preparation,
                           AttachmentValidation<? super T> validation) {
+        this(source, key, preparation, validation, (published, value) -> {});
+    }
+
+    public <T> MasterData(Source source, AttachmentKey<T> key, AttachmentPreparation<? extends T> preparation,
+                          AttachmentValidation<? super T> validation, AttachmentObserver<? super T> observer) {
         this.source = Objects.requireNonNull(source);
         Objects.requireNonNull(key);
         Objects.requireNonNull(preparation);
         Objects.requireNonNull(validation);
+        Objects.requireNonNull(observer);
         this.prepareAttachment = snapshot -> {
             T value = key.type.cast(preparation.prepare(snapshot));
             if (value == null) throw new IOException("マスターの追加データを準備できません");
-            return new PreparedAttachment<>(new Attachment<>(key, value), validation);
+            return new PreparedAttachment<>(new Attachment<>(key, value), validation, observer);
         };
     }
 
@@ -179,25 +196,42 @@ public final class MasterData {
     }
 
     private void checkAttachmentReentry() throws IOException {
-        if (preparingAttachment) throw new IOException("マスターの追加データ準備中に再読込できません");
+        if (inAttachmentCallback) throw new IOException("マスターの追加データ準備中に再読込できません");
     }
 
     private PreparedAttachment<?> prepareCandidate(Snapshot candidate) throws IOException {
         if (prepareAttachment == null) return null;
-        preparingAttachment = true;
+        inAttachmentCallback = true;
         try {
             return prepareAttachment.prepare(candidate);
         } finally {
-            preparingAttachment = false;
+            inAttachmentCallback = false;
         }
     }
 
     private void validateCandidate(Snapshot candidate, PreparedAttachment<?> prepared) throws IOException {
-        preparingAttachment = true;
+        inAttachmentCallback = true;
         try {
             prepared.validate(candidate);
         } finally {
-            preparingAttachment = false;
+            inAttachmentCallback = false;
+        }
+    }
+
+    private void observePublication(Snapshot published, PreparedAttachment<?> prepared) {
+        inAttachmentCallback = true;
+        try {
+            prepared.observe(published);
+        } catch (IOException | RuntimeException failure) {
+            // 公開は成立済み。観測側のメッセージ/パスは出さず、refresh の成否にも反映しない。
+            try {
+                System.err.println("公開済みマスターの観測に失敗しました。公開結果は維持します: "
+                        + failure.getClass().getSimpleName());
+            } catch (RuntimeException ignored) {
+                // ログ出力先の問題でも、公開済みの処理を失敗にしない。
+            }
+        } finally {
+            inAttachmentCallback = false;
         }
     }
 
@@ -242,6 +276,7 @@ public final class MasterData {
             }
             // JSON と追加データを一度の volatile 書込で公開する。候補と公開版は同じオブジェクト。
             current = ready;
+            if (attached != null) observePublication(ready, attached);
             return ready;
         } catch (RuntimeException failure) {
             throw new IOException("マスターの内容が不正です", failure);

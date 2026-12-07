@@ -266,6 +266,79 @@ public final class MasterDataTest {
         check(checks.get() == 2, "RESTの末尾Seeder版が不一致なら承認検証前に拒否");
     }
 
+    @org.junit.Test public void observerSeesThePublishedSnapshotAndIdenticalAttachmentOnlyAfterValidation() throws Exception {
+        var data = new Fixture();
+        var key = new MasterData.AttachmentKey<>(Prepared.class);
+        var owner = new AtomicReference<MasterData>();
+        var latestPrepared = new AtomicReference<Prepared>();
+        var observed = new AtomicReference<MasterData.Snapshot>();
+        var disallow = new AtomicBoolean();
+        var order = new ArrayList<String>();
+        var master = new MasterData(data, key, candidate -> {
+            order.add("prepare");
+            var prepared = new Prepared(candidate, candidate.item("100").get("fixtureName").getAsString());
+            latestPrepared.set(prepared);
+            return prepared;
+        }, (candidate, value) -> {
+            order.add("validate");
+            check(candidate == value.owner() && value == latestPrepared.get(), "検証の候補と登録値");
+            check(candidate.attachment(key).isEmpty(), "検証より前に添付を公開しない");
+            if (disallow.get()) throw new IOException("承認なし");
+        }, (published, value) -> {
+            order.add("observe");
+            var current = owner.get();
+            check(Thread.holdsLock(current), "公開後観測もrefreshモニターの内側");
+            check(current.snapshot() == published && observed.get() != published, "すでに新しい版を読み取れる");
+            check(value == latestPrepared.get() && value == published.attachment(key).orElseThrow()
+                    && value.owner() == published, "登録した値をそのまま観測");
+            assertThrows(IOException.class, current::refresh);
+            assertThrows(IOException.class, current::refreshIfChanged);
+            observed.set(published);
+        });
+        owner.set(master);
+        var original = master.refresh(stage -> {
+            if (stage == MasterData.LoadStage.PUBLISHED) order.add("progress");
+        });
+        check(order.equals(List.of("prepare", "validate", "observe", "progress")), "検証→公開→観測→進捗通知");
+        check(observed.get() == original && master.snapshot() == original, "通常 getter は再観測しない");
+
+        order.clear();
+        disallow.set(true);
+        data.revision = UUID.randomUUID().toString();
+        data.itemName = "new";
+        unchangedAfterFailure(master, original);
+        check(order.equals(List.of("prepare", "validate")), "公開前で失敗した候補は観測しない");
+        check(observed.get() == original, "失敗後も実際に公開した旧版だけ観測");
+
+        order.clear();
+        disallow.set(false);
+        check(master.refreshIfChanged(), "同じ候補を再試行");
+        var next = master.snapshot();
+        check(next == observed.get() && next != original, "再試行で公開に成功した版だけ観測");
+        check(next.attachment(key).orElseThrow().itemName().equals("new"), "観測した添付は最新版");
+        check(order.equals(List.of("prepare", "validate", "observe")), "定期更新でも同じ順序で一度だけ");
+        check(!master.refreshIfChanged() && order.size() == 3, "同じ版のチェックでは観測し直さない");
+    }
+
+    @org.junit.Test public void observerExceptionsCannotTurnAnAlreadyPublishedRefreshIntoFailure() throws Exception {
+        var data = new Fixture();
+        var key = new MasterData.AttachmentKey<>(Prepared.class);
+        var observed = new AtomicInteger();
+        var master = new MasterData(data, key, candidate -> new Prepared(candidate, "ready"), (candidate, value) -> {},
+                (candidate, value) -> {
+                    if (observed.incrementAndGet() == 1) throw new IOException("not for logging");
+                    throw new IllegalStateException("not for logging");
+                });
+        var stages = new ArrayList<MasterData.LoadStage>();
+        var original = master.refresh(stages::add);
+        check(stages.contains(MasterData.LoadStage.PUBLISHED) && master.snapshot() == original,
+                "checked例外後も初回公開は成功");
+        data.revision = UUID.randomUUID().toString();
+        check(master.refreshIfChanged() && master.snapshot() != original, "runtime例外後も定期公開は成功");
+        check(master.snapshot().attachment(key).orElseThrow().owner() == master.snapshot(), "新ペアを維持");
+        check(observed.get() == 2, "成功した公開ごとに一度だけ観測");
+    }
+
     private static final String QUEST = """
         schemaVersion: 1
         id: q
