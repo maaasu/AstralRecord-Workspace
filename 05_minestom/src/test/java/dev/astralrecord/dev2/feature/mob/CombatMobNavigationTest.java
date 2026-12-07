@@ -48,6 +48,20 @@ public final class CombatMobNavigationTest {
     }
 
     @Test
+    public void resumesPursuitBeforeNormalPathCooldownWhenTargetMovesAwayMidRoute() {
+        try (var fixture = new Fixture(null, 0, 2.1)) {
+            var mob = fixture.mob;
+            long now = System.currentTimeMillis();
+            mob.tick(now);
+            assertNotNull("最初の追跡経路がある", mob.getNavigator().getGoalPosition());
+            fixture.target.teleport(fixture.origin.add(5, 0, 0)).join();
+            for (int tick = 1; tick <= 12; tick++) mob.tick(now + tick * 50L);
+            assertTrue("旧経路の終点で通常の再探索まで停止しない: " + mob.getPosition().x(),
+                    mob.getPosition().x() >= fixture.origin.x() + 2.0);
+        }
+    }
+
+    @Test
     public void takesAPathAroundCoverEvenInsideNormalStoppingDistance() {
         try (var fixture = new Fixture(null, 0, 2, 3)) {
             for (int y = 70; y <= 72; y++) fixture.world.setBlock(7, y, 8, Block.STONE);

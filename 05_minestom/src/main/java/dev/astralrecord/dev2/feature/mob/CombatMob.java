@@ -45,6 +45,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.entity.damage.DamageType;
+import net.minestom.server.entity.pathfinding.PPath;
 import net.minestom.server.entity.pathfinding.followers.GroundNodeFollower;
 import net.minestom.server.network.packet.server.play.DamageEventPacket;
 import net.minestom.server.event.Event;
@@ -785,9 +786,7 @@ public final class CombatMob extends EntityCreature {
             if (fieldRanged && canSpace) strafeAtRange(targetPosition, spacingRange, tick);
         } else {
             if (retreating) stopCurrentPath(tick);
-            if (tick >= nextPath && (lastPathDestination == null
-                    || targetPosition.distanceSquared(lastPathDestination) >= 1
-                    || getNavigator().isComplete() || tick >= pathStaleAt)) {
+            if (shouldRefreshPursuitPath(targetPosition, tick)) {
                 // 壁越しに攻撃距離へ入っても到着扱いにせず、視線が通るまで経路を探す。
                 double stopDistance = !challenge && (closeEnough || canHold) && !visible
                         ? .5d : Math.max(.5d, holdRange * .75d);
@@ -1134,6 +1133,17 @@ public final class CombatMob extends EntityCreature {
         getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.23d * definition.behavior().speed() / 100d);
         wandering = false;
         wanderAt = tick + ThreadLocalRandom.current().nextInt(20, 61);
+    }
+
+    private boolean shouldRefreshPursuitPath(Pos target, long tick) {
+        boolean targetMoved = lastPathDestination != null && target.distanceSquared(lastPathDestination) >= 1;
+        if (tick >= nextPath)
+            return lastPathDestination == null || targetMoved || getNavigator().isComplete() || tick >= pathStaleAt;
+        // 消化済みの経路の先に標的が移動した場合だけ追跡を早く再開し、同じ行き止まりは頻繁に探索しない。
+        if (challenge || !targetMoved || tick < nextPath - PATH_INTERVAL + PATH_RESUME_INTERVAL) return false;
+        var navigator = getNavigator();
+        var state = navigator.getState();
+        return navigator.isComplete() || state == PPath.State.INVALID || state == PPath.State.TERMINATED;
     }
 
     private boolean shouldRefreshHomePath(long tick) {
