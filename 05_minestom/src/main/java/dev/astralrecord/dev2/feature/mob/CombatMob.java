@@ -142,7 +142,7 @@ public final class CombatMob extends EntityCreature {
     private GroveCast groveCast;
     private boolean preferGrove;
     private SunbirdArenaFight sunbirdFight;
-    private ManagedMobFight managedFight;
+    private volatile ManagedMobFight managedFight;
     private volatile ManagedMobRetirement managedFightRetirement;
     private Consumer<RuntimeException> managedFightFailure;
     private enum ManagedFightState { UNMANAGED, RUNNING, STOPPED }
@@ -251,6 +251,11 @@ public final class CombatMob extends EntityCreature {
      */
     public interface ManagedMobFight {
         void tick(long tick);
+        /**
+         * Reads only an already-published volatile or atomic phase flag. May run off the owner
+         * thread or while the mob monitor is held; must not block, evaluate scripts, mutate or throw.
+         */
+        default boolean immune() { return false; }
         void close();
     }
 
@@ -403,7 +408,9 @@ public final class CombatMob extends EntityCreature {
 
     private boolean phaseImmune() {
         var retirement = managedFightRetirement;
+        var controller = managedFight;
         return managedFightState == ManagedFightState.STOPPED || (retirement != null && retirement.rejectedWithoutOwner())
+                || (controller != null && controller.immune())
                 || sunbirdFight != null && sunbirdFight.immune() || morgrasRitual != null && morgrasRitual.protectedNow()
                 || seleneaSupportRemnant || seleneaIncomingFactor() == 0;
     }
