@@ -580,7 +580,8 @@ public final class Dev2Server {
         logStartupTime("運用サービスの起動処理にかかった時間", servicesStartedAt);
         System.out.println(npcStatus("ja"));
         System.out.println(masterStatus());
-        logStartupTime("Dev2 起動完了　所要時間", startupStartedAt);
+        logStartupTime(api.characterRuntimeReady() ? "Dev2 起動完了　所要時間"
+                : "Dev2 の参加受付は準備中です。保存セッションは未確立です　起動処理の所要時間", startupStartedAt);
         readConsole();
     }
 

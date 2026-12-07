@@ -51,12 +51,17 @@ public final class Dev2StartupTest {
 
     @Test(timeout = 90_000)
     public void startsListeningAndStopsThroughTheConsole() throws Exception {
-        startAndStop(false);
+        startAndStop(false, false);
     }
 
     @Test(timeout = 90_000)
     public void explicitFishingPreviewStartsOnlyAgainstTheLoopbackFixture() throws Exception {
-        startAndStop(true);
+        startAndStop(true, false);
+    }
+
+    @Test(timeout = 90_000)
+    public void boundServerDoesNotReportStartupCompleteWhenSaveRegistrationFails() throws Exception {
+        startAndStop(false, true);
     }
 
     @Test public void fishingPreviewEndpointCheckRequiresBothServicesToBeNumericLoopback() throws Exception {
@@ -77,7 +82,7 @@ public final class Dev2StartupTest {
         assertTrue(new AstralApi(root, prohibited).usesNumericLoopbackEndpoints());
     }
 
-    private void startAndStop(boolean fishingPreview) throws Exception {
+    private void startAndStop(boolean fishingPreview, boolean registrationUnavailable) throws Exception {
         Path root = temporary.getRoot().toPath();
         Path worlds = root.resolve("worlds");
         // 本番と同じ通常移動先を含め、欠落を意図したテストと通常起動を混同しない。
@@ -91,6 +96,11 @@ public final class Dev2StartupTest {
         try {
             api.createContext("/api/", exchange -> {
                 if (exchange.getRequestURI().getPath().startsWith("/api/fishing/")) fishingReads.incrementAndGet();
+                if (registrationUnavailable && exchange.getRequestURI().getPath()
+                        .equals("/api/" + CharacterRuntimeFixtureTest.DEFAULT_ROOT)) {
+                    try (exchange) { exchange.sendResponseHeaders(503, -1); }
+                    return;
+                }
                 reply(exchange, worldIds, runtimeStopped);
             });
             api.start();
@@ -119,12 +129,12 @@ public final class Dev2StartupTest {
             Process child = launch.start();
             try {
                 try (var console = child.outputWriter(StandardCharsets.UTF_8)) {
-                    int port = awaitListening(child, log, stderr);
+                    int port = awaitListening(child, log, stderr, registrationUnavailable);
                     var status = status(port);
                     assertEquals(777, status.getAsJsonObject("version").get("protocol").getAsInt());
                     assertTrue(status.toString(), status.get("description").toString().contains("AstralRecord Dev2"));
                     assertEquals(0, status.getAsJsonObject("players").get("online").getAsInt());
-                    awaitLiveSaveSession(child, root.resolve(".minestom-save-session.json"));
+                    if (!registrationUnavailable) awaitLiveSaveSession(child, root.resolve(".minestom-save-session.json"));
                     console.write("stop\n");
                 }
                 boolean stopped = child.waitFor(20, TimeUnit.SECONDS);
@@ -139,10 +149,15 @@ public final class Dev2StartupTest {
                 assertFalse(diagnostics, errors.contains("ワールド選択に arneria_island を表示できません"));
                 assertFalse(diagnostics, errors.contains("ワールド選択に eriva_supercontinent を表示できません"));
                 assertTrue(diagnostics, output.contains("ワールドの読み込みが完了しました　" + worldIds.size() + " ワールド"));
-                System.out.println("Dev2 の待受・ステータス応答・保存セッション・停止を確認。標準エラー: " + errors.lines().count() + " 行。");
+                System.out.println((registrationUnavailable ? "登録不可時の待受・準備中表示・停止"
+                        : "Dev2 の待受・ステータス応答・保存セッション・停止") + "を確認。標準エラー: "
+                        + errors.lines().count() + " 行。");
                 assertTrue(output, output.contains("待受を開始しました"));
-                assertTrue(output, output.contains("Dev2 起動完了"));
-                assertTrue(output, runtimeStopped.get());
+                assertEquals(diagnostics, !registrationUnavailable, output.contains("Dev2 起動完了"));
+                if (registrationUnavailable) {
+                    assertTrue(diagnostics, output.contains("Dev2 の参加受付は準備中です。保存セッションは未確立です"));
+                    assertTrue(diagnostics, errors.contains("共有APIにDev2の保存セッションを登録できませんでした"));
+                } else assertTrue(output, runtimeStopped.get());
                 assertEquals(output, fishingPreview ? 3 : 0, fishingReads.get());
                 assertEquals(diagnostics, fishingPreview, diagnostics.contains("釣りの隔離プレビューを開始"));
                 assertEquals(diagnostics, fishingPreview, diagnostics.contains("ペット基本戦闘の隔離プレビューを開始"));
@@ -158,12 +173,13 @@ public final class Dev2StartupTest {
         }
     }
 
-    private static int awaitListening(Process child, Path output, Path error) throws Exception {
+    private static int awaitListening(Process child, Path output, Path error, boolean registrationUnavailable) throws Exception {
+        String milestone = registrationUnavailable ? "Dev2 の参加受付は準備中です" : "Dev2 起動完了";
         long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(45);
         while (child.isAlive() && System.nanoTime() < until) {
             String contents = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
             var matcher = BOUND_PORT.matcher(contents);
-            if (contents.contains("Dev2 起動完了") && matcher.find()) {
+            if (contents.contains(milestone) && matcher.find()) {
                 int port = Integer.parseInt(matcher.group(1));
                 if (port > 0) return port;
                 throw new AssertionError("実際の待受ポートを記録していません。\n" + contents);
