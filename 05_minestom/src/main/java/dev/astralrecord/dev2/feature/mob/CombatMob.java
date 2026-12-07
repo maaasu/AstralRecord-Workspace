@@ -75,6 +75,13 @@ public final class CombatMob extends EntityCreature {
     public static final Tag<Boolean> PREVIEW_PET_WORLD =
             Tag.<Boolean>Transient("astralrecord.pet.preview.world").defaultValue(false);
 
+    private static final Tag<Boolean> NORMAL_DAMAGE_REDUCTION_PENDING =
+            Tag.<Boolean>Transient("astralrecord.mob.normal_damage_reduction_pending").defaultValue(false);
+
+    public static boolean normalDamageReductionPending(Damage damage) {
+        return damage.getAttacker() instanceof CombatMob && damage.getTag(NORMAL_DAMAGE_REDUCTION_PENDING);
+    }
+
     private static final int PATH_INTERVAL = 20;
     private static final double MAX_SPAWN_VERTICAL_DISTANCE = 8d;
     private static final int PATH_RESUME_INTERVAL = 3;
@@ -1186,6 +1193,7 @@ public final class CombatMob extends EntityCreature {
             }
             var eventDamage = Damage.fromEntity(this, (float) Math.min(damage, Float.MAX_VALUE));
             eventDamage.setTag(CombatLog.ATTACK, log);
+            if (target instanceof Player) eventDamage.setTag(NORMAL_DAMAGE_REDUCTION_PENDING, true);
             double before = target.getHealth();
             boolean hit = target.damage(eventDamage);
             if (hit && target instanceof Player victim && target.getHealth() < before)

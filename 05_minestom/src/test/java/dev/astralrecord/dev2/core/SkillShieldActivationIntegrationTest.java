@@ -4,6 +4,8 @@ import static org.junit.Assert.*;
 
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.scripting.ShieldActivationProgram;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
@@ -32,8 +34,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
@@ -193,6 +197,95 @@ public final class SkillShieldActivationIntegrationTest {
             for (var target : targets) target.player().remove();
             MinecraftServer.getInstanceManager().unregisterInstance(world);
         }
+    }
+
+    @Test(timeout = 40_000) public void ordinaryMobDamageAppliesReductionBeforeShieldWithoutReducingPrecalculatedDamageAgain()
+            throws Exception {
+        MinecraftServer.updateProcess();
+        var masters = masters(new AtomicReference<>(UUID.randomUUID()), new AtomicReference<>(SHIELD));
+        var master = masters.refresh();
+        var world = MinecraftServer.getInstanceManager().createInstanceContainer();
+        world.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
+        world.enableAutoChunkLoad(false);
+        var sessions = new PlayerSessions();
+        var target = join(world, sessions, "Veil", "mage", 25, 0);
+        var player = target.player();
+        var origin = new Pos(8, 64, 8);
+        var mob = CombatMob.challenge(JsonParser.parseString("""
+                {"id":"veil_fixture","name":"Veil fixture","category":"ENEMY","entityType":"ZOMBIE",
+                 "baseStats":[{"status":"MAX_HEALTH","value":20},{"status":"ATTACK","value":10},
+                              {"status":"ACCURACY","value":100},{"status":"CRITICAL_RATE","value":0}],
+                 "ai":{"combat":{"normalAttack":{"range":3,"intervalTicks":20}}}}
+                """).getAsJsonObject(), 1, origin, ignored -> true, ignored -> CombatDefense.NONE, null, 1, 1, 0, 0);
+        mob.setInstance(world, origin).get(5, TimeUnit.SECONDS);
+        try {
+            var api = ShieldActivationTransport.connect(temp.newFolder().toPath(), Map.of(target.character().accountId(), true));
+            var attacks = new AttackActions(sessions, ignored -> false, (p, hit) -> {}, api.messages());
+            var limits = new GraalScriptRuntime.Limits(1, Duration.ofSeconds(10), Duration.ofSeconds(3), 100_000, 1024, 2048);
+            DefensePrograms.Snapshot defense;
+            try (var engine = Engine.create("js")) {
+                var key = PaladinDefensePilot.KEY;
+                var bundle = ScriptBundle.readBundled();
+                var entry = bundle.entries().stream().filter(e -> e.id().equals(DEFENSE)).findFirst().orElseThrow();
+                var prepared = new PaladinDefensePilot(engine, limits).load(new ScriptBundle(bundle.fingerprint(), List.of(entry)));
+                defense = new DefensePrograms.Snapshot(master, Map.of(DEFENSE, new PassiveDefenseProgram.Published<>(
+                        new ScriptRegistry.Prepared<>("defense", new ScriptRegistry.Master<>(master.revision(), master, Set.of(key)),
+                                Map.of(key, entry.sha256()), prepared))));
+            }
+            var skills = new SkillActions(api, masters, sessions, null, false, false, attacks, ignored -> false,
+                    () -> defense, new ActivePrograms<>(Set.of(), ignored -> null), ignored -> null);
+            skills.reload(player, target.session(), target.character());
+            sessions.finish(target.session(), () -> {}).get(5, TimeUnit.SECONDS);
+            MinecraftServer.getSchedulerManager().processTick();
+            skills.register();
+            var casting = casting(skills, player);
+            player.getAttribute(Attribute.MAX_HEALTH).setBaseValue(100);
+            player.setHealth(100f);
+            ordinaryHit(mob, player);
+            assertEquals(90f, player.getHealth(), .0001f);
+
+            assertTrue(SkillBuffs.apply(player, "wizard_mana_veil", 100,
+                    List.of(new SkillBuffs.Modifier("DAMAGE_REDUCTION_RATE", SkillBuffs.Operation.FLAT, 20d)), false));
+            player.setHealth(100f);
+            ordinaryHit(mob, player);
+            assertEquals(92f, player.getHealth(), .0001f);
+
+            player.setHealth(100f);
+            casting.grantTemporaryShield(6d, 100);
+            ordinaryHit(mob, player);
+            assertEquals(98f, player.getHealth(), .0001f);
+            assertEquals(0d, casting.currentShield(), .0001d);
+
+            player.setHealth(100f);
+            casting.grantTemporaryShield(9d, 100);
+            ordinaryHit(mob, player);
+            assertEquals(100f, player.getHealth(), .0001f);
+            assertEquals(1d, casting.currentShield(), .0001d);
+
+            casting.shieldDamage(casting.currentShield());
+            player.setHealth(100f);
+            player.damage(Damage.fromEntity(mob, 8f)); // Damage producer has already applied the 20% reduction.
+            assertEquals(92f, player.getHealth(), .0001f);
+        } finally {
+            SkillBuffs.clear(player);
+            sessions.shutdown(p -> CompletableFuture.completedFuture(null));
+            player.remove();
+            mob.remove();
+            MinecraftServer.getInstanceManager().unregisterInstance(world);
+        }
+    }
+
+    private static void ordinaryHit(CombatMob mob, Player player) throws Exception {
+        // Deterministic tap into the ordinary Mob damage producer, shared by melee and field arrows.
+        var definitionField = CombatMob.class.getDeclaredField("definition");
+        definitionField.setAccessible(true);
+        var definition = definitionField.get(mob);
+        var offenseAccessor = definition.getClass().getDeclaredMethod("offense");
+        offenseAccessor.setAccessible(true);
+        var offense = offenseAccessor.invoke(definition);
+        var apply = CombatMob.class.getDeclaredMethod("applyAttack", LivingEntity.class, offense.getClass(), double.class);
+        apply.setAccessible(true);
+        apply.invoke(mob, player, offense, 1d);
     }
 
     private static void buff(Player player, double amount) {
