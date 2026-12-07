@@ -11,10 +11,10 @@ const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
 const approvedManifest = "685c133902d671d7f9f7e15c3573a1c03013421d4a1620522580ff0d7c0a1bd4";
 const palette = [
-    ["hunter_crash_arrow", "src/skills/hunter-crash-arrow.ts",
-        "f23a364a3aaeb992947a0482e1073befce34d36a875187d4576fd3a58b6eea19"],
     ["hunter_build_up", "src/skills/hunter-build-up.ts",
         "9467fc4de22e7f6d6de892a6beadd02723333becaced9e1af494d336716dff04"],
+    ["hunter_crash_arrow", "src/skills/hunter-crash-arrow.ts",
+        "f23a364a3aaeb992947a0482e1073befce34d36a875187d4576fd3a58b6eea19"],
     ["hunter_spell_step", "src/skills/hunter-spell-step.ts",
         "27ce76b55ebfa603579d51a002f25dd95dbad12037a5f6e850c2bf82aaafdb94"],
     ["mage_arcane_flow", "src/skills/mage-arcane-flow.ts",
