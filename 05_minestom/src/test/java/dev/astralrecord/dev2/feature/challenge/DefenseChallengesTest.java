@@ -22,6 +22,22 @@ public final class DefenseChallengesTest {
     }
 
     @Test
+    public void coreBarUsesCombatHealthAndRoundsLikePaper() {
+        net.minestom.server.MinecraftServer.init();
+        var core = dev.astralrecord.dev2.feature.mob.CombatMob.defenseCore(
+                net.minestom.server.coordinate.Pos.ZERO, net.kyori.adventure.text.Component.text("防衛核"), 12_000, 0);
+        try {
+            var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+            assertEquals("防衛Lv3 | 防衛核 12000 / 12000", plain.serialize(DefenseChallenges.coreBarText(3, core)));
+            float nativeMax = core.getHealth();
+            core.setHealth(nativeMax * .625f);
+            assertEquals("防衛Lv4 | 防衛核 7500 / 12000", plain.serialize(DefenseChallenges.coreBarText(4, core)));
+        } finally {
+            core.remove();
+        }
+    }
+
+    @Test
     public void journalPreservesRewardAndInterruptionIdsAcrossRepeatedRestarts() throws Exception {
         var path = files.getRoot().toPath().resolve("defense-runtime-state.json");
         UUID instance = UUID.randomUUID();

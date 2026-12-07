@@ -144,7 +144,7 @@ public final class DefenseChallenges implements AutoCloseable {
     }
 
     public synchronized void status(Player player) {
-        tell(player, "status", session == null ? 0 : session.level, count());
+        tell(player, "status", session == null ? 0 : session.level, count(), session == null ? 0 : session.initialCount);
     }
 
     public synchronized void disconnected(Player player) {
@@ -232,7 +232,8 @@ public final class DefenseChallenges implements AutoCloseable {
         long now = System.nanoTime();
         current.began = now;
         current.sampledSecond = 0;
-        current.bar = BossBar.bossBar(Component.text("防衛核"), 1, BossBar.Color.PURPLE, BossBar.Overlay.PROGRESS);
+        current.bar = BossBar.bossBar(coreBarText(current.level, current.core), (float) current.core.healthRatio(),
+                BossBar.Color.PURPLE, BossBar.Overlay.PROGRESS);
         for (Member member : current.members.values()) {
             member.lastActivity = now;
             member.player.showBossBar(current.bar);
@@ -354,9 +355,15 @@ public final class DefenseChallenges implements AutoCloseable {
             current.waveLevel = current.level;
             current.nextWave = seconds + current.settings.interval();
         }
-        current.bar.name(Component.text("防衛Lv" + current.level + " | 防衛核"));
+        current.bar.name(coreBarText(current.level, current.core));
         current.bar.progress((float) current.core.healthRatio());
         advanceRewards(current, now);
+    }
+
+    /** Paperと同じ戦闘尺度のHPを表示し、内部のMinestom用HP縮尺は使わない。 */
+    static Component coreBarText(int level, CombatMob core) {
+        return Component.text("防衛Lv" + level + " | 防衛核 "
+                + (long) Math.ceil(core.currentHealth()) + " / " + (long) Math.ceil(core.maximumHealth()));
     }
 
     private static JsonObject runSettings(DefenseSettings settings) {

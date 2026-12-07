@@ -927,7 +927,7 @@
   "challenge.defense.full": "防衛戦の参加枠が埋まっています。",
   "challenge.defense.joined": "防衛戦の参加受付を済ませました。",
   "challenge.defense.left": "防衛戦から離脱しました。",
-  "challenge.defense.status": "防衛レベル {0} / 参加者 {1}人",
+  "challenge.defense.status": "防衛Lv{0} / 受付・参加{1}人 / 開始時{2}人",
   "challenge.defense.started": "防衛戦を開始しました。コアを守ってください。",
   "challenge.defense.ended": "防衛戦が終了しました。到達レベル {0}",
   "challenge_admission_invite": "{0}の挑戦受付が開きました。受付で参加を確認してください。",
