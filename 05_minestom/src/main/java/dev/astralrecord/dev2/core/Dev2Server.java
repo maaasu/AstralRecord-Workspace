@@ -501,6 +501,7 @@ public final class Dev2Server {
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
         GameCommands.menus(inventories.menus, quests.menus, navigation, trash);
         CharacterCommands.register(sessions, api, channel.boosts, navigation);
+        StatusBuffCommands.register(sessions, api.messages().withPackagedJapaneseFallback(), adminAccess);
         MinecraftServer.getCommandManager().register(party.command(), pets.feature.command());
         GameCommands.registerPlayerCommand("guide", guide::open);
         var skillTreeTravel = SkillTreeRoute.register(worlds, sessions, api.messages());
