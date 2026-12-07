@@ -24,14 +24,21 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
     public async Task<AstraldShopCatalogResponse> GetCatalogAsync()
     {
         var offers = await ReadOffersAsync();
-        var channels = boostScope.GameChannels(await network.GetSettingsAsync()).Where(x => x.NetworkBoostEnabled)
-            .Select(x => new AstraldShopChannelResponse(x.ServerId.ToLowerInvariant(), x.DisplayName)).ToArray();
+        AstraldShopChannelResponse[] channels = boostScope.PauseNewWebServerBoostPurchases ? []
+            : boostScope.GameChannels(await network.GetSettingsAsync()).Where(x => x.NetworkBoostEnabled)
+                .Select(x => new AstraldShopChannelResponse(x.ServerId.ToLowerInvariant(), x.DisplayName)).ToArray();
         return new(offers.Values.Where(AllowsNewOffer).Select(x => x.Display).ToArray(), channels);
     }
 
-    private bool AllowsNewOffer(Offer offer) => !boostScope.RestrictNewWebOffersToBoosts
-        || offer.Display.RequiresChannel && ChannelBoostState.ReadTerms(
-            offer.Effect.Type, offer.Effect.Value, offer.Effect.DurationSeconds) is not null;
+    private bool AllowsNewOffer(Offer offer)
+    {
+        // Only new paid Web sales are paused. Frozen pending operations and terminal
+        // receipt replays must still be able to settle under the normal runtime checks.
+        if (boostScope.PauseNewWebServerBoostPurchases && offer.Display.RequiresChannel) return false;
+        return !boostScope.RestrictNewWebOffersToBoosts
+            || offer.Display.RequiresChannel && ChannelBoostState.ReadTerms(
+                offer.Effect.Type, offer.Effect.Value, offer.Effect.DurationSeconds) is not null;
+    }
 
     public async Task<AstraldShopPurchaseResponse> CreateAsync(Guid actor, AstraldShopPurchaseRequest request)
     {

@@ -12,9 +12,10 @@ public sealed class ServerBoostScope
     internal string[] LegacyIds { get; }
     internal string[] SourceIds { get; }
     internal bool RestrictNewWebOffersToBoosts { get; }
+    internal bool PauseNewWebServerBoostPurchases { get; }
 
     public ServerBoostScope(string? canonicalGameServerId, IEnumerable<string> legacyChannelIds,
-        bool restrictNewWebOffersToBoosts = false)
+        bool restrictNewWebOffersToBoosts = false, bool pauseNewWebServerBoostPurchases = false)
     {
         CanonicalId = canonicalGameServerId is null or "" ? null : Normalize(canonicalGameServerId);
         LegacyIds = legacyChannelIds.Select(Normalize).ToArray();
@@ -23,7 +24,10 @@ public sealed class ServerBoostScope
             throw new ArgumentException("Invalid ServerBoost:LegacyChannelIds");
         if (restrictNewWebOffersToBoosts && CanonicalId is null)
             throw new ArgumentException("ServerBoost:RestrictNewWebOffersToBoosts requires CanonicalGameServerId");
+        if (pauseNewWebServerBoostPurchases && CanonicalId is null)
+            throw new ArgumentException("ServerBoost:PauseNewWebServerBoostPurchases requires CanonicalGameServerId");
         RestrictNewWebOffersToBoosts = restrictNewWebOffersToBoosts;
+        PauseNewWebServerBoostPurchases = pauseNewWebServerBoostPurchases;
         SourceIds = CanonicalId is null ? [] : [CanonicalId, .. LegacyIds];
     }
 
