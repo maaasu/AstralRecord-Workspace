@@ -30,7 +30,7 @@ public final class DefensiveMigrationEffects {
     private static final Set<String> ACTIVE = Set.of(
             "paladin_blessed_lance", "paladin_shield_bash", "paladin_fortress",
             "paladin_guardian_chain", "paladin_guardian_bulwark", "paladin_guardian_renewal",
-            "paladin_holy_reprieve", "paladin_guardian_protect", "paladin_holy_field", "paladin_holy_smite",
+            "paladin_holy_reprieve", "paladin_guardian_protect", "paladin_holy_field",
             "paladin_holy_control", "paladin_shield");
     private static final Tag<GuardLink> PROTECTION = Tag.Transient("astralrecord.skill.guardian_protect");
     private static final Tag<Bulwark> BULWARK = Tag.Transient("astralrecord.skill.guardian_bulwark");
@@ -57,7 +57,6 @@ public final class DefensiveMigrationEffects {
             case "paladin_holy_reprieve" -> Execution.of(holyReprieve(cast));
             case "paladin_guardian_protect" -> Execution.of(guardianProtect(cast));
             case "paladin_holy_field" -> Execution.of(PaladinFields.holyField(cast));
-            case "paladin_holy_smite" -> Execution.of(PaladinFields.holySmite(cast));
             case "paladin_holy_control" -> PaladinFields.holyControl(cast);
             case "paladin_shield" -> Execution.of(paladinShield(cast));
             default -> Execution.FAILED;

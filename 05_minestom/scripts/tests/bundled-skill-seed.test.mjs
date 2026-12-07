@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "35ae29e1fcdc4aec2a80fccf203defc84d6aac6276c8a3fb2527ee61c1b8aa49";
+const approvedManifest = "c1c72b57f7f2776a37d23da5d058b3752654e8a81d5d2d371a32e399584b67a1";
 const palette = [
     ["adventurer_astral_edge", "src/skills/adventurer-astral-edge.ts",
         "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11"],
@@ -47,6 +47,8 @@ const palette = [
         "60ac9e24fcf76d3f0b273d18135f972c9d5b80d21d79e91a65eb000e7dfc639e"],
     ["paladin_holy_smash", "src/skills/paladin-holy-smash.ts",
         "e19bbb3bddb554fd1dc11429c90b7e119400911473cf24c12ed392d29e6daa28"],
+    ["paladin_holy_smite", "src/skills/paladin-holy-smite.ts",
+        "f59634c2dd5b93f7dd4f15d503d1e1d4339f9d7cba4e2c118052bf0fce55e407"],
     ["sharpshooter_piercing_line", "src/skills/sharpshooter-piercing-line.ts",
         "11f264acdaf319b550c8f9f8815efccbbbd0591790a8a14ab282c38d7f40e49c"],
     ["swordsman_challenging_roar", "src/skills/swordsman-challenging-roar.ts",
@@ -74,7 +76,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all thirty bundled skills reproduce the exact approved manifest and JavaScript",
+test("all thirty-one bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));
