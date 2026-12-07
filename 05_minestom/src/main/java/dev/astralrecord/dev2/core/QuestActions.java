@@ -112,12 +112,14 @@ final class QuestActions {
         Session session = sessions.get(player);
         CharacterState character = session == null ? null : session.character;
         if (character == null || !character.gameplay()) return;
+        long generation = session.characterGeneration;
         if (!sessions.submit(session, () -> {
-            if (!sameCharacter(player, session, character.accountId())) return;
+            if (!sameCharacter(player, session, character.accountId()) || session.characterGeneration != generation) return;
             try {
                 cache(player, service.load(character.accountId(), character.questLimit()));
             } catch (IOException unavailable) {
-                if (session.questTracking == null) reportUnavailable(player, session, unavailable);
+                if (session.questTracking == null)
+                    reportUnavailable(player, session, character.accountId(), generation, unavailable);
             }
         })) {
             MinecraftServer.getSchedulerManager().buildTask(() -> {
@@ -142,6 +144,7 @@ final class QuestActions {
 
     private void queueKill(Player player, Session session, UUID account, UUID lease, Defeat defeat) {
         if (!sameCharacter(player, session, account) || !api.hasCharacterRuntime(player.getUuid(), account, lease)) return;
+        long generation = session.characterGeneration;
         if (!sessions.submit(session, () -> {
             var character = session.character;
             // 討伐を受理済みなら、同じ接続の退出処理が保存権限を閉じる前に進行を記録する。
@@ -155,11 +158,11 @@ final class QuestActions {
                 if ("stale".equals(page.notice()) && page.tracksKill(defeat.mobId(), defeat.level(), defeat.occurredAt()))
                     retryKill(player, session, account, lease, defeat, 2);
             } catch (AstralApi.RequestRejected rejected) {
-                reportUnavailable(player, session, rejected);
+                reportUnavailable(player, session, account, generation, rejected);
             } catch (IOException unavailable) {
                 retryKill(player, session, account, lease, defeat, 20);
             } catch (RuntimeException invalidState) {
-                reportUnavailable(player, session, invalidState);
+                reportUnavailable(player, session, account, generation, invalidState);
             }
         })) retryKill(player, session, account, lease, defeat, 2);
     }
@@ -245,6 +248,7 @@ final class QuestActions {
                     Component.text(api.message(session.language, "quest_character_required")));
             return;
         }
+        long generation = session.characterGeneration;
         boolean accepted =
                 sessions.submit(
                         session,
@@ -273,16 +277,26 @@ final class QuestActions {
                                                     && !session.reloading && !session.transferring) display.run();
                                         });
                             } catch (Exception error) {
-                                reportUnavailable(player, session, error);
+                                reportUnavailable(player, session, character.accountId(), generation, error);
                             }
                         });
         if (!accepted)
             player.sendMessage(Component.text(api.message(session.language, "request_pending")));
     }
 
-    private void reportUnavailable(Player player, Session session, Exception error) {
-        sessions.onTick(player, session, () ->
-                player.sendMessage(Component.text(api.message(session.language, "quest_unavailable"))));
-        System.err.println("クエスト操作を完了できませんでした　" + error.getClass().getSimpleName());
+    private void reportUnavailable(Player player, Session session, UUID account, long generation, Exception error) {
+        System.getLogger(QuestActions.class.getName()).log(System.Logger.Level.WARNING,
+                "クエスト操作を完了できませんでした。", error);
+        sessions.onTick(player, session, () -> {
+            if (!sameCharacter(player, session, account) || session.characterGeneration != generation
+                    || session.reloading || session.transferring) return;
+            Component notice;
+            try {
+                notice = api.messages().system(session.language, "quest_unavailable");
+            } catch (IllegalArgumentException missing) {
+                notice = colored("&8[&6AstralRecord&8]&r クエストの状態を確認できませんでした。もう一度開いて進行を確認してください。");
+            }
+            player.sendMessage(notice);
+        });
     }
 }

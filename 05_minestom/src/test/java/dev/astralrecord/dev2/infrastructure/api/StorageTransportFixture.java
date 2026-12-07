@@ -53,6 +53,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     final List<Integer> postStatuses = new ArrayList<>();
     private final AtomicInteger inventoryReads = new AtomicInteger();
     private JsonObject questState;
+    private boolean questReadsUnavailable;
     private JsonObject accountProgress;
     private volatile AccountControls accountControls = new AccountControls(0, 0, 0, 0);
     private UUID selected = account;
@@ -133,6 +134,8 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     public UUID playerId() {
         return player;
     }
+
+    public void failQuestReads() { questReadsUnavailable = true; }
 
     public UUID accountId() {
         return account;
@@ -416,7 +419,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
             if (accountProgress != null) accountProgress.entrySet().forEach(e -> active.add(e.getKey(), e.getValue()));
             return ok(array(List.of(active, character(otherCharacter, 1))));
         }
-        if (path.equals("/api/account-quest/" + account) && questState != null) return ok(questState);
+        if (path.equals("/api/account-quest/" + account)) {
+            if (questReadsUnavailable) throw new IOException("fixture: quest API unavailable");
+            if (questState != null) return ok(questState);
+        }
         if (path.equals("/api/equipment/loadouts") && (query.equals("account_id=" + account + "&loadout_profile=GAME")
                 || query.equals("account_id=" + otherCharacter + "&loadout_profile=GAME"))
                 || path.equals("/api/account-skills/" + account) || path.equals("/api/account-skills/" + otherCharacter)) {
