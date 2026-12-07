@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "8fe6e54183a89ead14b7305aa2ad25076abc656fe7e82d57007b850d233dac9b";
+const approvedManifest = "b3947f3742fff9ad80fbc18abb01bc038ec9d0dfebd0093cf522fb56cbe6e219";
 const palette = [
     ["adventurer_astral_edge", "src/skills/adventurer-astral-edge.ts",
         "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11"],
@@ -55,6 +55,10 @@ const palette = [
         "f59634c2dd5b93f7dd4f15d503d1e1d4339f9d7cba4e2c118052bf0fce55e407"],
     ["sharpshooter_piercing_line", "src/skills/sharpshooter-piercing-line.ts",
         "11f264acdaf319b550c8f9f8815efccbbbd0591790a8a14ab282c38d7f40e49c"],
+    ["swordmaster_crimson_drive", "src/skills/swordmaster-crimson-drive.ts",
+        "e1263ab193e269affe8c434eff65c26a81a4c89d1337915bb6f4b5581ab09ddf"],
+    ["swordmaster_frost_bloom", "src/skills/swordmaster-frost-bloom.ts",
+        "8c765c7de7c77af55ff905ad04adb3c2261134990941e7cdb999a66b84858fd3"],
     ["swordmaster_serene_mend", "src/skills/swordmaster-serene-mend.ts",
         "c1b074786835146fcbb235ce0204ec69b9d633052f540d8d7cdf0c9ac88f7740"],
     ["swordmaster_thunder_line", "src/skills/swordmaster-thunder-line.ts",
@@ -84,7 +88,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all thirty-five bundled skills reproduce the exact approved manifest and JavaScript",
+test("all thirty-seven bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

@@ -9,6 +9,8 @@ import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
+import dev.astralrecord.dev2.feature.scripting.CrimsonDriveProgram;
+import dev.astralrecord.dev2.feature.scripting.FrostBloomProgram;
 import dev.astralrecord.dev2.feature.scripting.HealArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.SereneMendProgram;
 import dev.astralrecord.dev2.feature.scripting.ThunderLineProgram;
@@ -248,6 +250,16 @@ public final class SkillEffects {
             return HolySmiteProgram.ID.equals(implementationId)
                     ? CompiledHolySmiteEffect.execute(cast, Objects.requireNonNull(program), PaladinFields::startCompiledHolySmite)
                     : Execution.FAILED;
+        }
+
+        public Execution executeCrimsonDrive(CrimsonDriveProgram program) {
+            return CrimsonDriveProgram.ID.equals(implementationId)
+                    ? CompiledCrimsonDriveEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeFrostBloom(FrostBloomProgram program) {
+            return FrostBloomProgram.ID.equals(implementationId)
+                    ? CompiledFrostBloomEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
         }
 
         public Execution executeSereneMend(SereneMendProgram program) {
