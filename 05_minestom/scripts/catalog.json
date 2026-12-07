@@ -22,6 +22,11 @@
     },
     {
       "kind": "skill",
+      "id": "wizard_prismatic_dart",
+      "source": "src/skills/wizard-prismatic-dart.ts"
+    },
+    {
+      "kind": "skill",
       "id": "wizard_self_heal",
       "source": "src/skills/wizard-self-heal.ts"
     }

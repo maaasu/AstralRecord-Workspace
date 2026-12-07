@@ -5,6 +5,8 @@ import static org.junit.Assert.*;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.scripting.PrismaticDartProgram;
+import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
+import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
 import dev.astralrecord.dev2.feature.scripting.WizardPrismaticDartPilot;
 import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
 import dev.astralrecord.dev2.shared.scripts.GraalScriptRuntime;
@@ -53,7 +55,10 @@ public class CompiledPrismaticDartEffectTest {
 
     @Test(timeout = 35_000) public void comparesExistingProjectileWithCompiledGuest() throws Exception {
         var path = System.getProperty("astralrecord.prismaticDartGuest");
-        var program = compile(bundle(path == null ? guest(DECLARATION) : Files.readString(Path.of(path))));
+        var bundled = ScriptBundle.readBundled();
+        var entry = bundled.entries().stream().filter(x -> x.id().equals(WizardPrismaticDartPilot.KEY.id())).findFirst().orElseThrow();
+        var program = compile(path == null ? new ScriptBundle(bundled.fingerprint(), List.of(entry))
+                : bundle(Files.readString(Path.of(path))));
         for (String caseName : List.of("hit", "wall", "expired", "ownerChanged", "instanceChanged", "immune")) {
             var legacy = run(null, caseName);
             var migrated = run(program, caseName);
@@ -133,14 +138,27 @@ public class CompiledPrismaticDartEffectTest {
                     hits.add(applied);
                 }
             };
-            var cast = new SkillEffects.Cast(player, world, origin.asVec(), origin.asVec().add(0, 1.6, 0),
-                    new Vec(0, 0, 1), new Vec(1, 0, 0), params,
-                    Map.of("ATTACK", 10d, "INTELLIGENCE", 20d, "ACCURACY", 100d, "CRITICAL_RATE", 0d),
+            var stats = Map.of("ATTACK", 10d, "INTELLIGENCE", 20d, "ACCURACY", 100d, "CRITICAL_RATE", 0d);
+            var forward = origin.direction().normalize();
+            var right = forward.cross(new Vec(0, 1, 0)).normalize();
+            var cast = new SkillEffects.Cast(player, world, origin.asVec(), origin.asVec().add(0, player.getEyeHeight(), 0),
+                    forward, right, params, stats,
                     ignored -> {}, ignored -> {}, active::get, ignored -> Map.of(),
                     new SkillTargeting(target -> true), Set.of(), resources, 1, new MagicMigrationEffects(), "", () -> true);
             wire.clear();
-            assertTrue(program == null ? MagicSkillEffects.prismaticDart(cast)
-                    : CompiledPrismaticDartEffect.execute(cast, program) == SkillEffects.Execution.ACCEPTED);
+            if (program == null) {
+                assertTrue(legacyPrismaticDart(cast));
+            } else {
+                var pinned = new ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution>(
+                        StorageTransportFixture.masterData().refresh(), "fixture-generation", WizardPrismaticDartPilot.KEY.id(),
+                        "a".repeat(64), invocation -> invocation.executePrismaticDart(program));
+                var effects = new SkillEffects(ignored -> Map.of(), target -> true, resources);
+                assertTrue(effects.executeActive(player, pinned, params, stats, Set.of(), ignored -> {},
+                        ignored -> {}, active::get, "", () -> true, false, ignored -> null).accepted());
+                // A new master must not change a projectile that already queued its resolved values.
+                params.addProperty("damageRatio", 99);
+                params.addProperty("projectileSpeed", 99);
+            }
             var frames = new ArrayList<List<Object>>();
             for (int i = 0; i < 9; i++) {
                 frames.add(List.copyOf(wire));
@@ -155,6 +173,24 @@ public class CompiledPrismaticDartEffectTest {
             manager.unregisterInstance(world);
             manager.unregisterInstance(other);
         }
+    }
+
+    /** 比較専用の旧版スナップショット。 */
+    private static boolean legacyPrismaticDart(SkillEffects.Cast cast) {
+        double range = cast.positive("range", 16);
+        double ratio = cast.positive("damageRatio", 1.4);
+        double speed = cast.positive("projectileSpeed", 1.6);
+        double padding = cast.positive("hitRadius", 0.3);
+        MagicSkillEffects.normalRing(cast, cast.eye(), 0.4, Particle.ENCHANT);
+        MagicSkillEffects.normalRing(cast, cast.eye().add(cast.forward().mul(0.25)), 0.23, Particle.END_ROD);
+        SkillEffects.projectile(cast, range, speed, padding, Particle.ENCHANT, Particle.ENCHANTED_HIT,
+                (target, impact) -> {
+                    if (cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, ratio)) {
+                        MagicSkillEffects.normalRing(cast, impact, 0.45, Particle.ENCHANT);
+                        cast.sound(impact, "block.amethyst_block.break", 0.60f, 1.55f);
+                    }
+                }, null);
+        return true;
     }
 
     private static LivingEntity mob(InstanceContainer world, Pos at) throws Exception {

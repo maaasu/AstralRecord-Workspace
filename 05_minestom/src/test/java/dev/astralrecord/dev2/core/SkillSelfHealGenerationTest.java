@@ -70,6 +70,11 @@ public final class SkillSelfHealGenerationTest {
         verifyPairing("mage_heal_aura", false);
     }
 
+    @Test(timeout = 35_000) public void markedPrismaticDartWithoutPinnedProgramCannotUseManaOrStartCooldown() throws Exception {
+        assertFalse(new SkillEffects().supports("wizard_prismatic_dart"));
+        verifyPairing("wizard_prismatic_dart", false);
+    }
+
     @Test(timeout = 35_000) public void sameMasterHotSwapCannotMixActiveAndArcaneAndQueuedCastKeepsOldTiming()
             throws Exception {
         verifyPairing("fixture_new_active_impl", true);

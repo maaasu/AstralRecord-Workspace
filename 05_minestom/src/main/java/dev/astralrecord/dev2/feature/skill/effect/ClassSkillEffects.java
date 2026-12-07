@@ -15,7 +15,6 @@ final class ClassSkillEffects {
     private static final Map<String, Function<SkillEffects.Cast, SkillEffects.Execution>> HANDLERS = Map.ofEntries(
             entry("mage_fireball", effect(MagicSkillEffects::fireball)),
             entry("mage_frost_blizzard", effect(FrostBlizzard::cast)),
-            entry("wizard_prismatic_dart", effect(MagicSkillEffects::prismaticDart)),
             entry("wizard_arcane_lance", effect(MagicSkillEffects::arcaneLance)),
             entry("wizard_mana_siphon", effect(MagicSkillEffects::manaSiphon)),
             entry("hunter_fade_shot", effect(ClassSkillEffects::fadeShot)),

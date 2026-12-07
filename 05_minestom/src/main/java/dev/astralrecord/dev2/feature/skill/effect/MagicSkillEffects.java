@@ -55,23 +55,6 @@ final class MagicSkillEffects {
         cast.sound(display, "entity.generic.explode", 0.50f, 1.55f);
     }
 
-    static boolean prismaticDart(SkillEffects.Cast cast) {
-        double range = cast.positive("range", 16);
-        double ratio = cast.positive("damageRatio", 1.4);
-        double speed = cast.positive("projectileSpeed", 1.6);
-        double padding = cast.positive("hitRadius", 0.3);
-        normalRing(cast, cast.eye(), 0.4, Particle.ENCHANT);
-        normalRing(cast, cast.eye().add(cast.forward().mul(0.25)), 0.23, Particle.END_ROD);
-        SkillEffects.projectile(cast, range, speed, padding, Particle.ENCHANT, Particle.ENCHANTED_HIT,
-                (target, impact) -> {
-                    if (cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, ratio)) {
-                        normalRing(cast, impact, 0.45, Particle.ENCHANT);
-                        cast.sound(impact, "block.amethyst_block.break", 0.60f, 1.55f);
-                    }
-                }, null);
-        return true;
-    }
-
     static boolean manaSiphon(SkillEffects.Cast cast) {
         if (cast.recoverMana() == null) return false;
         double range = cast.positive("range", 14);
@@ -130,7 +113,7 @@ final class MagicSkillEffects {
         }
     }
 
-    private static void normalRing(SkillEffects.Cast cast, Vec center, double radius, Particle particle) {
+    static void normalRing(SkillEffects.Cast cast, Vec center, double radius, Particle particle) {
         Vec up = cast.right().cross(cast.forward()).normalize();
         for (int index = 0; index < 16; index++) {
             double angle = Math.PI * 2 * index / 16;
