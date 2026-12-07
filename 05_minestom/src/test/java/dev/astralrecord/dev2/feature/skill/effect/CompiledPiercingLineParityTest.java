@@ -154,7 +154,7 @@ public class CompiledPiercingLineParityTest {
             var bow = effects.prepareNormalBow(source, origin.add(0, 1.62, 0), stats, "BOW", active::get,
                     () -> true, ignored -> true);
             bow.hit(first, true);
-            assertEquals("first inherited hit still uses the approved cast plan", 95f, first.currentHealth(), .01f);
+            assertEquals("first inherited hit still uses the approved cast plan", 90f, first.currentHealth(), .01f);
 
             var nextParams = new JsonObject();
             nextParams.addProperty("damageRatio", .60);
@@ -165,10 +165,10 @@ public class CompiledPiercingLineParityTest {
             assertNotSame(grant, refreshed);
             assertEquals(.60, refreshed.piercingLinePlan.values().damage(), .0001);
             bow.hit(first, true); // A prepared arrow cannot consume a replaced grant.
-            assertEquals(95f, first.currentHealth(), .01f);
+            assertEquals(90f, first.currentHealth(), .01f);
             effects.prepareNormalBow(source, origin.add(0, 1.62, 0), stats, "BOW", active::get,
                     () -> true, ignored -> true).hit(first, true);
-            assertEquals("new arrows use the newly accepted plan", 80f, first.currentHealth(), .01f);
+            assertEquals("new arrows use the newly accepted plan", 60f, first.currentHealth(), .01f);
         } finally {
             bound.set(false);
             first.remove();

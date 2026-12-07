@@ -91,13 +91,15 @@ public final class SkillSelfHealGenerationTest {
 
     @Test(timeout = 35_000) public void newActiveProgramsRejectUnavailableBeforeCosts() throws Exception {
         for (String id : List.of("hunter_build_up", "wizard_arcane_overload", "wizard_mana_veil",
-                "adventurer_mana_burst", "swordsman_flame_rush", "wizard_rime_nova", "sharpshooter_piercing_line")) {
+                "adventurer_mana_burst", "swordsman_flame_rush")) {
             assertFalse(new SkillEffects().supports(id));
             verifyPairing(id, false);
         }
-        assertFalse(new SkillEffects().supports("hunter_crash_arrow"));
-        // Crash Arrow only accepts its own typed plan; the heal stand-in below is not a valid cast.
-        verifyPairing("hunter_crash_arrow", false, true);
+        // These skills require their own typed plan; a heal stand-in must not be accepted.
+        for (String id : List.of("hunter_crash_arrow", "wizard_rime_nova", "sharpshooter_piercing_line")) {
+            assertFalse(new SkillEffects().supports(id));
+            verifyPairing(id, false, true);
+        }
     }
 
     @Test(timeout = 35_000) public void sameMasterHotSwapCannotMixActiveAndArcaneAndQueuedCastKeepsOldTiming()
