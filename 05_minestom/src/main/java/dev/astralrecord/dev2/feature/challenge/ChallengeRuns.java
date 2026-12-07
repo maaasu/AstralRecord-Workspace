@@ -131,6 +131,8 @@ public final class ChallengeRuns implements AutoCloseable {
         private final Set<UUID> emergencyJoining = new HashSet<>();
         private final CompletableFuture<Run> ready = new CompletableFuture<>();
         private volatile ChallengeArena arena;
+        private boolean arenaUnregistered;
+        private CompletableFuture<Void> copyReclaim;
         private volatile State state = State.PREPARING;
         private Outcome outcome;
         private Task timer;
@@ -289,6 +291,7 @@ public final class ChallengeRuns implements AutoCloseable {
     private final Limits limits;
     private final Function<Supplier<ChallengeArena>, CompletableFuture<ChallengeArena>> prepareArena;
     private final Hooks hooks;
+    private final Function<ChallengeArena, CompletableFuture<Void>> reclaimCopy;
     private final Map<UUID, Run> runs = new LinkedHashMap<>();
     private final Map<UUID, Run> participants = new ConcurrentHashMap<>();
     private final Map<Instance, Run> byInstance = new HashMap<>();
@@ -306,11 +309,18 @@ public final class ChallengeRuns implements AutoCloseable {
 
     ChallengeRuns(Path root, Worlds worlds, Hooks hooks, Limits limits,
                   Function<Supplier<ChallengeArena>, CompletableFuture<ChallengeArena>> prepareArena) {
+        this(root, worlds, hooks, limits, prepareArena, ChallengeArena::removeCopyAsync);
+    }
+
+    ChallengeRuns(Path root, Worlds worlds, Hooks hooks, Limits limits,
+                  Function<Supplier<ChallengeArena>, CompletableFuture<ChallengeArena>> prepareArena,
+                  Function<ChallengeArena, CompletableFuture<Void>> reclaimCopy) {
         this.root = root;
         this.worlds = worlds;
         this.hooks = hooks;
         this.limits = Objects.requireNonNull(limits);
         this.prepareArena = Objects.requireNonNull(prepareArena);
+        this.reclaimCopy = Objects.requireNonNull(reclaimCopy);
     }
 
     // start のロック内で予約する。準備中・撤収中も数え、reclaim 完了時に初めて空ける。
@@ -1401,16 +1411,36 @@ public final class ChallengeRuns implements AutoCloseable {
     private void reclaim(Run run) {
         if (run.state != State.CLOSING || run.pending > 0) return;
         if (run.arena != null) {
-            for (Player p : List.copyOf(run.instance().getPlayers())) evacuate(run, p);
-            if (!run.instance().getPlayers().isEmpty() || !run.leaving.isEmpty()) return;
-            for (Entity e : List.copyOf(run.instance().getEntities())) e.remove();
-            try {
-                run.arena.release();
-            } catch (RuntimeException e) {
-                System.err.println("挑戦会場の解放を再試行します: " + run.id + " " + e);
-                return;
+            if (!run.arenaUnregistered) {
+                for (Player p : List.copyOf(run.instance().getPlayers())) evacuate(run, p);
+                if (!run.instance().getPlayers().isEmpty() || !run.leaving.isEmpty()) return;
+                for (Entity e : List.copyOf(run.instance().getEntities())) e.remove();
+                try {
+                    run.arena.unregister();
+                } catch (RuntimeException e) {
+                    System.err.println("挑戦会場の登録解除を再試行します: " + run.id + " " + e);
+                    return;
+                }
+                byInstance.remove(run.instance(), run);
+                run.arenaUnregistered = true;
             }
-            byInstance.remove(run.instance(), run);
+            if (run.arena.copy() != null) {
+                try {
+                    if (run.copyReclaim == null) {
+                        run.copyReclaim = Objects.requireNonNull(reclaimCopy.apply(run.arena));
+                    }
+                    if (!run.copyReclaim.isDone()) return;
+                    // 完了済みだけを読む。ロック下やtickスレッドで I/O 完了を待たない。
+                    run.copyReclaim.getNow(null);
+                } catch (java.util.concurrent.RejectedExecutionException busy) {
+                    // 有界キューが満杯の場合は予約を保持し、既存の毎秒tickで再投入する。
+                    return;
+                } catch (RuntimeException e) {
+                    run.copyReclaim = null;
+                    System.err.println("挑戦会場の一時データ削除を再試行します: " + run.id + " " + e);
+                    return;
+                }
+            }
         }
         runs.remove(run.id, run);
         run.returns.keySet().forEach(id -> participants.remove(id, run));
