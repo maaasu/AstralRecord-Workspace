@@ -54,12 +54,12 @@ public final class Dev2StartupTest {
     private static final String DEFENSE_ID = "paladin_defense_conversion";
     private static final String PILOT_ARTIFACT = "astralrecord.test.pilotArtifact";
     private static final String PILOT_SHA256 = "astralrecord.test.pilotSha256";
-    private enum ScriptStart { APPROVED, MISSING, UNAPPROVED }
+    private enum ScriptStart { BUNDLED, APPROVED, MISSING, UNAPPROVED }
     @Rule public final TemporaryFolder temporary = TemporaryFolder.builder().assureDeletion().build();
 
     @Test(timeout = 90_000)
     public void startsListeningAndStopsThroughTheConsole() throws Exception {
-        startAndStop(false, false);
+        startAndStop(false, false, false, ScriptStart.BUNDLED);
     }
 
     @Test(timeout = 90_000)
@@ -78,7 +78,7 @@ public final class Dev2StartupTest {
     }
 
     @Test(timeout = 90_000)
-    public void missingScriptDeploymentDoesNotStartListenerOrRegisterSaveSession() throws Exception {
+    public void incompleteExternalDeploymentDoesNotStartListenerOrRegisterSaveSession() throws Exception {
         startAndStop(false, false, false, ScriptStart.MISSING);
     }
 
@@ -155,7 +155,9 @@ public final class Dev2StartupTest {
             var command = new java.util.ArrayList<>(List.of(java.toString(), "-Dstdout.encoding=UTF-8",
                     "-Dstderr.encoding=UTF-8", "-Dastralrecord.fishing.loopbackPreview=" + fishingPreview,
                     "-Dastralrecord.pet.basicCombatPreview=" + fishingPreview));
-            if (scripting != ScriptStart.MISSING) {
+            if (scripting == ScriptStart.MISSING) {
+                command.add("-D" + ScriptDeploymentSettings.ROOT + "=" + root.resolve("incomplete-scripts"));
+            } else if (scripting != ScriptStart.BUNDLED) {
                 Path artifacts = Files.createDirectory(root.resolve("trusted-scripts"));
                 String reviewedDigest = copyPilot(artifacts);
                 command.add("-D" + ScriptDeploymentSettings.ROOT + "=" + artifacts);
@@ -192,7 +194,7 @@ public final class Dev2StartupTest {
             launch.environment().put("DEV2_PORT", "0");
             Process child = launch.start();
             try {
-                if (scripting != ScriptStart.APPROVED) {
+                if (scripting == ScriptStart.MISSING || scripting == ScriptStart.UNAPPROVED) {
                     assertTrue("Dev2 が起動を拒否して終了しませんでした", child.waitFor(45, TimeUnit.SECONDS));
                     var output = Files.readString(log);
                     var errors = Files.readString(stderr);
@@ -240,7 +242,7 @@ public final class Dev2StartupTest {
                 assertTrue("Dev2 が停止しませんでした。\n" + diagnostics, stopped);
                 assertEquals(diagnostics, 0, child.exitValue());
                 assertFalse(diagnostics, STARTUP_ERROR.matcher(errors).find());
-                var withoutNotices = withoutExpectedGraalNotices(errors);
+                var withoutNotices = withoutExpectedGraalNotices(errors).strip();
                 if (!registrationUnavailable && !badDisplaySettings) assertEquals(diagnostics, "", withoutNotices);
                 if (!withoutNotices.equals(errors)) {
                     System.out.println("Graal の実行環境に関する既知の通知を確認（エラー検査とは別）。");

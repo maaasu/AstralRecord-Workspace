@@ -157,7 +157,7 @@ public final class Dev2Server {
 
         long masterStartedAt = System.nanoTime();
         defenseDeployment = new dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment(
-                dev.astralrecord.dev2.feature.scripting.ScriptDeploymentSettings.loadRequired(System::getProperty));
+                dev.astralrecord.dev2.feature.scripting.ScriptDeploymentSettings.loadOptional(System::getProperty));
         masters = defenseDeployment.createMasterData(api::readMaster);
         masters.refresh(stage -> System.out.printf(
                 "[起動] マスターデータ %d%%　%s%n", stage.percent(), stage.description()));

@@ -26,7 +26,9 @@ import org.graalvm.polyglot.Engine;
 /** Isolated cutover. Combat consumes only an immutable validated TypeScript rule. */
 public final class DefensePilotDeployment implements AutoCloseable {
     private static final ScriptRegistry.Key KEY = PaladinDefensePilot.KEY;
-    private final ScriptEngineBootstrap.TestDeployment deployment;
+    private static final String SEED_FINGERPRINT =
+            "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
+    private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
     private record Active(AtomicReference<DefensePrograms.Snapshot> rules) {}
     private final MasterData.AttachmentKey<Active> key = new MasterData.AttachmentKey<>(Active.class);
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -36,6 +38,10 @@ public final class DefensePilotDeployment implements AutoCloseable {
     private ScriptBundle approved;
 
     public DefensePilotDeployment(ScriptEngineBootstrap.TestDeployment deployment) {
+        this(Optional.of(deployment));
+    }
+
+    public DefensePilotDeployment(Optional<ScriptEngineBootstrap.TestDeployment> deployment) {
         this.deployment = Objects.requireNonNull(deployment);
     }
 
@@ -55,7 +61,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
     /** The independent approved receipt must be in place before replacing current/current.json. */
     public synchronized void watch(MasterData masters, Consumer<Exception> report) throws IOException {
         if (watcher != null || closed.get()) throw new IllegalStateException("Script watcher already used");
-        watcher = new ScriptBundleWatcher(deployment.trustedRoot().resolve("current"), Duration.ofMillis(150),
+        if (deployment.isEmpty()) return; // 同梱の初期版は変更しない。
+        watcher = new ScriptBundleWatcher(deployment.orElseThrow().trustedRoot().resolve("current"), Duration.ofMillis(150),
                 next -> refresh(masters, next), report);
     }
 
@@ -63,8 +70,9 @@ public final class DefensePilotDeployment implements AutoCloseable {
         synchronized (masters) {
             if (closed.get()) return;
             if (approved != null && approved.fingerprint().equals(next.fingerprint())) return;
-            if (approved == null && deployment.currentFingerprint().equals(next.fingerprint())) return;
-            if (!approvedDigestMatches(deployment.trustedRoot().resolve("approved-current.sha256"), next.fingerprint()))
+            var external = deployment.orElseThrow();
+            if (approved == null && external.currentFingerprint().equals(next.fingerprint())) return;
+            if (!approvedDigestMatches(external.trustedRoot().resolve("approved-current.sha256"), next.fingerprint()))
                 throw new IOException("Unapproved defense script update");
             var master = masters.snapshot();
             var prepared = compile(master, next);
@@ -106,7 +114,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
     }
 
     private DefensePrograms.Snapshot boot(MasterData.Snapshot master) throws Exception {
-        var bootstrap = ScriptEngineBootstrap.start(Optional.of(deployment), identity(master), Resources::new).orElseThrow();
+        var bootstrap = ScriptEngineBootstrap.startEnabled(deployment, SEED_FINGERPRINT, identity(master), Resources::new);
         try (bootstrap; var lease = bootstrap.acquire(KEY).orElseThrow()) {
             return snapshot(master, lease.prepared());
         } finally {

@@ -17,6 +17,14 @@ public final class ScriptDeploymentSettings {
 
     private ScriptDeploymentSettings() {}
 
+    /** 外部設定がない配布JARは、承認済みの同梱TypeScriptから起動する。 */
+    public static Optional<ScriptEngineBootstrap.TestDeployment> loadOptional(Function<String, String> read) throws IOException {
+        Objects.requireNonNull(read);
+        if (present(read.apply(ROOT)) == null && present(read.apply(CURRENT)) == null
+                && present(read.apply(LAST_GOOD)) == null) return Optional.empty();
+        return Optional.of(loadRequired(read));
+    }
+
     public static ScriptEngineBootstrap.TestDeployment loadRequired(Function<String, String> read) throws IOException {
         Objects.requireNonNull(read);
         String root = present(read.apply(ROOT));
