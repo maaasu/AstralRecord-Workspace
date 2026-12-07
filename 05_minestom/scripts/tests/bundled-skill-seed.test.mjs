@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
-const candidate = fileURLToPath(new URL("./fixtures/dual-skill-seed/", import.meta.url));
+const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
 const approvedManifest = "bd595cb8c533fb89b263585872fed4c96d491efe03c909f26ad0f7ed69e738da";
 const palette = [
     ["paladin_defense_conversion", "src/skills/paladin-defense-conversion.ts",
@@ -18,7 +18,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("dual-skill candidate is independently reproducible without modifying the packaged v1 seed",
+test("both bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-dual-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));
