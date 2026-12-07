@@ -1,13 +1,17 @@
 package dev.astralrecord.dev2.core;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import dev.astralrecord.dev2.feature.challenge.ChallengeType;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.net.InetSocketAddress;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
@@ -18,6 +22,8 @@ import net.minestom.server.event.player.PlayerSpawnEvent;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.packet.server.play.ClearTitlesPacket;
+import net.minestom.server.network.packet.server.play.SetTitleTextPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import org.junit.After;
@@ -29,6 +35,7 @@ public final class FieldAfkTest {
     private static final long FIVE_MINUTES = 300_000;
 
     private final List<InstanceContainer> worlds = new ArrayList<>();
+    private final List<SendablePacket> packets = new ArrayList<>();
     private long now;
     private final FieldAfk afk = new FieldAfk(() -> now);
     private Player player;
@@ -38,7 +45,7 @@ public final class FieldAfkTest {
         MinecraftServer.init();
         GameEvents.fieldCombat(afk);
         var connection = new PlayerConnection() {
-            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public void sendPacket(SendablePacket packet) { packets.add(packet); }
             @Override public InetSocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
         };
         player = new Player(connection, new GameProfile(UUID.randomUUID(), "fixture"));
@@ -119,6 +126,32 @@ public final class FieldAfkTest {
         player.refreshInput(true, false, false, false, false, false, false);
         move(ORIGIN.add(1, 0, 0));
         assertTrue(rewards.activeRecipient(ChallengeType.DUNGEON, player));
+    }
+
+    @Test
+    public void showsOnePrivateTitlePerAfkPeriodWithoutClearingOtherTitlesOnMovement() throws Exception {
+        var messages = MessageCatalog.load(Path.of("."), "", "P_7120");
+        packets.clear();
+        now = FIVE_MINUTES - 1;
+        afk.showNotice(player, "ja", messages);
+        assertTrue(packets.isEmpty());
+        now++;
+        afk.showNotice(player, null, messages);
+        assertTrue(packets.isEmpty());
+        afk.showNotice(player, "ja", messages);
+        afk.showNotice(player, "ja", messages);
+        var titles = packets.stream().filter(SetTitleTextPacket.class::isInstance)
+                .map(SetTitleTextPacket.class::cast).toList();
+        assertEquals(1, titles.size());
+        assertEquals("AFK状態", PlainTextComponentSerializer.plainText().serialize(titles.getFirst().title()));
+
+        player.refreshInput(true, false, false, false, false, false, false);
+        move(ORIGIN.add(1, 0, 0));
+        afk.showNotice(player, "ja", messages);
+        assertFalse(packets.stream().anyMatch(ClearTitlesPacket.class::isInstance));
+        now += FIVE_MINUTES;
+        afk.showNotice(player, "ja", messages);
+        assertEquals(2, packets.stream().filter(SetTitleTextPacket.class::isInstance).count());
     }
 
     private void move(Pos destination) {

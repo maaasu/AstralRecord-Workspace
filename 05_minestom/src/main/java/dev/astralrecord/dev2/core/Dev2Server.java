@@ -490,6 +490,10 @@ public final class Dev2Server {
         profiles.initialLogin(player -> fieldDeaths.rejoin(player, () -> loginBonus.open(player)));
         GameEvents.doubleJump(sessions, skills);
         GameEvents.fieldCombat(afk);
+        afk.registerNotices(player -> {
+            var session = sessions.gameplay(player);
+            return session == null ? null : session.language;
+        }, api.messages().withPackagedJapaneseFallback());
         inventories.scheduleSaves();
         transfers.restoreDepartures();
         transfers.retryDepartures();
