@@ -24,7 +24,7 @@ import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import org.junit.Test;
 
-public final class SkillImpactSpriteTest {
+public final class HealArrowImpactSpriteTest {
     @Test public void onlySuccessfulEditionSpecificDeliverySuppressesTheStandardImpact() {
         MinecraftServer.init();
         var manager = MinecraftServer.getInstanceManager();
