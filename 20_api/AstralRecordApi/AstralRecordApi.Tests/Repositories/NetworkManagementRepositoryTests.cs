@@ -1,6 +1,7 @@
 using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
+using AstralRecordApi.Options;
 using AstralRecordApi.Repositories;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +32,63 @@ public sealed class NetworkManagementRepositoryTests
         Assert.True(loaded.Channels.Single(x => x.ServerId == "enabled").NetworkBoostEnabled);
         Assert.False(loaded.Channels.Single(x => x.ServerId == "unset").NetworkBoostEnabled);
         Assert.Equal(saved.Revision, loaded.Revision);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CanonicalGameServerCannotBeRemovedOrConvertedToNonGame(bool retainAsNonGame)
+    {
+        await using var f = await Fixture.Create();
+        f.BoostScope = new("game", ["old-game"]);
+        var initial = await f.Repository.BootstrapAsync(CanonicalNetworkSettings());
+
+        var changed = new ManagedNetworkSettings
+        {
+            Revision = initial.Settings.Revision,
+            Channels = retainAsNonGame
+                ? [.. Settings().Channels, new() { ServerId = "GAME", DisplayName = "Not a game" }]
+                : Settings().Channels,
+        };
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(
+            () => f.Repository.UpdateSettingsAsync(changed, f.UserId));
+        Assert.Equal("正規ゲームサーバー（game）をゲーム接続先として残してください。", error.Message);
+        var saved = (await f.Repository.GetSettingsAsync())!;
+        Assert.Equal(initial.Settings.Revision, saved.Revision);
+        Assert.True(saved.Channels.Single(x => x.ServerId == "GAME").IsGame);
+        Assert.Contains(saved.Channels, x => x.ServerId == "old-game");
+        Assert.Single(await f.Management.NetworkAudits.ToListAsync());
+    }
+
+    [Fact]
+    public async Task CanonicalGameServerAllowsLegacyRowsAndSeparateBoostOptOut()
+    {
+        await using var f = await Fixture.Create();
+        f.BoostScope = new("gAmE", ["old-game"]);
+        await f.Repository.BootstrapAsync(CanonicalNetworkSettings());
+
+        var updated = await f.Repository.UpdateSettingsAsync(CanonicalNetworkSettings(1, enableBoost: false), f.UserId);
+
+        Assert.Equal(2, updated.Revision);
+        var canonical = updated.Channels.Single(x => x.ServerId == "GAME");
+        Assert.True(canonical.IsGame);
+        Assert.False(canonical.NetworkBoostEnabled);
+        Assert.Contains(updated.Channels, x => x.ServerId == "old-game" && x.IsGame);
+    }
+
+    [Fact]
+    public async Task InitialBootstrapRequiresCanonicalGameButRetryDoesNotOverwriteSavedSettings()
+    {
+        await using var f = await Fixture.Create();
+        f.BoostScope = new("game", ["old-game"]);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => f.Repository.BootstrapAsync(Settings()));
+        Assert.Null(await f.Repository.GetSettingsAsync());
+        Assert.Empty(await f.Management.NetworkAudits.ToListAsync());
+        Assert.True((await f.Repository.BootstrapAsync(CanonicalNetworkSettings())).Created);
+        Assert.False((await f.Repository.BootstrapAsync(Settings())).Created);
+        Assert.Single(await f.Management.NetworkAudits.ToListAsync());
     }
 
     [Fact]
@@ -302,6 +360,17 @@ public sealed class NetworkManagementRepositoryTests
         Revision = revision, Channels = [new() { ServerId = "lobby", DisplayName = name }],
     };
 
+    private static ManagedNetworkSettings CanonicalNetworkSettings(int revision = 0, bool enableBoost = true) => new()
+    {
+        Revision = revision,
+        Channels =
+        [
+            .. Settings().Channels,
+            new() { ServerId = "GAME", DisplayName = "Game", IsGame = true, NetworkBoostEnabled = enableBoost },
+            new() { ServerId = "old-game", DisplayName = "Old game", IsGame = true },
+        ],
+    };
+
     private sealed class Clock : TimeProvider
     {
         public DateTimeOffset UtcNow { get; set; } = new(2026, 9, 16, 0, 0, 0, TimeSpan.Zero);
@@ -317,7 +386,8 @@ public sealed class NetworkManagementRepositoryTests
         public Clock Clock { get; } = new();
         public AstralRecordDbContext Game { get; private set; } = null!;
         public ManagementDbContext Management { get; private set; } = null!;
-        public NetworkManagementRepository Repository => new(Management, Game, Clock);
+        public ServerBoostScope? BoostScope { get; set; }
+        public NetworkManagementRepository Repository => new(Management, Game, Clock, BoostScope);
 
         public static async Task<Fixture> Create(params IInterceptor[] interceptors)
         {
