@@ -377,9 +377,9 @@ final class SkillActions {
     }
 
     private final class Resources implements SkillEffects.Resources {
-        @Override public Set<Player> showHealArrowImpact(Player source, Vec center) {
+        @Override public Set<Player> showHealArrowImpact(Player source, Vec center, String implementationId) {
             try {
-                return healArrowImpact.show(source, center);
+                return healArrowImpact.show(source, center, HealArrowImpactSprite.Variant.fromImplementationId(implementationId));
             } catch (RuntimeException failed) {
                 System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
                         "ヒールアローの専用着弾表示に失敗しました。標準表示を続けます。", failed);

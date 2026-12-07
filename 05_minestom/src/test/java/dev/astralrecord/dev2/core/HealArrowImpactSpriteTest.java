@@ -2,6 +2,8 @@ package dev.astralrecord.dev2.core;
 
 import static org.junit.Assert.*;
 
+import dev.astralrecord.dev2.core.HealArrowImpactSprite.Variant;
+
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.ArrayList;
@@ -56,7 +58,32 @@ public final class HealArrowImpactSpriteTest {
             assertTrue(wrongBedrock.find(SpawnEntityPacket.class).isEmpty());
             assertTrue(failing.find(DestroyEntitiesPacket.class).stream()
                     .anyMatch(p -> p.entityIds().contains(javaSpawn.entityId())));
-            for (int i = 0; i < 6; i++) sprite.tick();
+            assertSame(Variant.NORMAL, Variant.fromImplementationId("hunter_heal_arrow"));
+            assertSame(Variant.ALPHA, Variant.fromImplementationId("archer_heal_arrow_alpha"));
+            assertNull(Variant.fromImplementationId("archer_heal_arrow_alpha_extra"));
+            assertEquals(Set.of(), sprite.show(java.player, new Vec(8, 64, 8), null));
+            assertEquals(Set.of(java.player, bedrock.player),
+                    sprite.show(java.player, new Vec(8, 64, 8), Variant.ALPHA));
+            var javaAlpha = java.find(SpawnEntityPacket.class).getLast();
+            var bedrockAlpha = bedrock.find(SpawnEntityPacket.class).getLast();
+            assertNotEquals(javaSpawn.entityId(), javaAlpha.entityId());
+            assertNotEquals(0x41535452534b4c31L, javaAlpha.uuid().getMostSignificantBits());
+            assertEquals(0x41535452534b4c31L, bedrockAlpha.uuid().getMostSignificantBits());
+            assertEquals(42, bedrockAlpha.uuid().getLeastSignificantBits() & 0x3ffL);
+            assertTrue(font(java, javaAlpha.entityId()).contains("\ue4fc"));
+            assertTrue(bedrock.find(EntityMetaDataPacket.class).isEmpty());
+            assertTrue(wrongJava.find(SpawnEntityPacket.class).isEmpty());
+            assertTrue(wrongBedrock.find(SpawnEntityPacket.class).isEmpty());
+            assertTrue(failing.find(DestroyEntitiesPacket.class).stream()
+                    .anyMatch(p -> p.entityIds().contains(javaAlpha.entityId())));
+            sprite.tick();
+            assertTrue(font(java, javaSpawn.entityId()).contains("\ue725"));
+            assertTrue(font(java, javaAlpha.entityId()).contains("\ue4fd"));
+            for (int i = 1; i < 6; i++) sprite.tick();
+            assertTrue(java.find(DestroyEntitiesPacket.class).stream()
+                    .anyMatch(p -> p.entityIds().contains(javaAlpha.entityId())));
+            assertTrue(bedrock.find(DestroyEntitiesPacket.class).stream()
+                    .anyMatch(p -> p.entityIds().contains(bedrockAlpha.entityId())));
             assertTrue(java.find(DestroyEntitiesPacket.class).stream()
                     .anyMatch(p -> p.entityIds().contains(javaSpawn.entityId())));
             assertTrue(bedrock.find(DestroyEntitiesPacket.class).stream()
@@ -65,6 +92,12 @@ public final class HealArrowImpactSpriteTest {
             viewers.forEach(view -> view.player.remove());
             manager.unregisterInstance(world);
         }
+    }
+
+    private static String font(Viewer viewer, int entityId) {
+        return String.valueOf(viewer.find(EntityMetaDataPacket.class).stream()
+                .filter(p -> p.entityId() == entityId).toList().getLast()
+                .entries().get(MetadataDef.TextDisplay.TEXT.index()).value());
     }
 
     private static final class Viewer extends PlayerConnection {
