@@ -29,6 +29,11 @@
     <resources>
       <resource><directory>src/main/resources</directory></resource>
       <resource>
+        <directory>config/lang</directory>
+        <includes><include>ja.json</include></includes>
+        <targetPath>dev/astralrecord/dev2/shared/text</targetPath>
+      </resource>
+      <resource>
         <directory>../40_filebase/76.shared.tag</directory>
         <includes><include>v1.tags.yml</include></includes>
         <targetPath>dev/astralrecord/dev2/shared/item</targetPath>
