@@ -40,6 +40,10 @@ public final class ScriptCapabilityCompilerTest {
         assertEquals(source.fingerprint(), plans.manifestFingerprint());
         assertEquals("defense", plans.required(defense));
         assertEquals(4, plans.required(heal).intValue());
+        assertEquals(source.entries().getFirst().sha256(), plans.requiredSourceDigest(DEFENSE));
+        assertEquals(source.entries().getLast().sha256(), plans.requiredSourceDigest(HEAL));
+        assertNotEquals(plans.manifestFingerprint(), plans.requiredSourceDigest(HEAL));
+        assertThrows(IllegalStateException.class, () -> plans.requiredSourceDigest(WRONG_KIND));
         for (int i = 0; i < 2; i++) {
             assertEquals(source.fingerprint(), seen.get(i).fingerprint());
             assertEquals(1, seen.get(i).entries().size());

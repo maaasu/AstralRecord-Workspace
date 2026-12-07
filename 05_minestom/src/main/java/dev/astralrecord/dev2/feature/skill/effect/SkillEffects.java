@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
+import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import java.util.HashSet;
 import java.util.List;
@@ -42,8 +43,6 @@ public final class SkillEffects {
     /** RPG状態異常の移動制限と回復阻害を個別の効果から参照する。 */
     public static final Tag<Boolean> MOVEMENT_BLOCKED = Tag.Transient("astralrecord.skill.movement_blocked");
     public static final Tag<Boolean> HEALING_BLOCKED = Tag.Transient("astralrecord.skill.healing_blocked");
-
-    public static final String SCRIPTED_SELF_HEAL = "wizard_self_heal";
 
     private static final String ASTRAL_EDGE = "adventurer_astral_edge";
     private static final String BLAST_ARROW = "adventurer_blast_arrow";
@@ -125,7 +124,7 @@ public final class SkillEffects {
     }
 
     public boolean supports(String implementationId) {
-        return implementationId != null && (SCRIPTED_SELF_HEAL.equals(implementationId) || IMPLEMENTATIONS.contains(implementationId)
+        return implementationId != null && (IMPLEMENTATIONS.contains(implementationId)
                 || ClassSkillEffects.supports(implementationId) || MeleeMigrationEffects.supports(implementationId)
                 || RangedMigrationEffects.supports(implementationId) || MagicMigrationEffects.supports(implementationId)
                 || DefensiveMigrationEffects.supports(implementationId) || SwordsmanMigrationEffects.supports(implementationId));
@@ -166,8 +165,7 @@ public final class SkillEffects {
                                    Set<String> sigils, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
                                    BooleanSupplier active, String weaponTag, BooleanSupplier weaponStillHeld,
                                    boolean rangedAttack) {
-        if (SCRIPTED_SELF_HEAL.equals(implementationId) || !supports(implementationId) || player.getInstance() == null)
-            return Execution.FAILED;
+        if (!supports(implementationId) || player.getInstance() == null) return Execution.FAILED;
         Objects.requireNonNull(sigils);
         var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana,
                 active, weaponTag, weaponStillHeld);
@@ -193,16 +191,31 @@ public final class SkillEffects {
         return recordAccepted(implementationId, cast, rangedAttack, result);
     }
 
-    /** キュー投入時に取得したプログラムだけを使う。マスターやスクリプトの公開状態は参照しない。 */
-    public Execution executeSelfHeal(Player player, SelfHealProgram program, JsonObject params,
-                                     Map<String, Double> stats, Set<String> sigils, BooleanSupplier active,
-                                     BooleanSupplier weaponStillHeld, boolean rangedAttack,
-                                     Function<String, Resolved> passiveLookup) {
+    /** 検証済みのプログラムが使える、戦闘スレッド内の操作。プレイヤーやレジストリは公開しない。 */
+    public static final class ActiveInvocation {
+        private final Cast cast;
+
+        private ActiveInvocation(Cast cast) { this.cast = cast; }
+
+        public Execution executeSelfHeal(SelfHealProgram program) {
+            return CompiledSelfHealEffect.execute(cast, Objects.requireNonNull(program));
+        }
+    }
+
+    /** キュー投入時に取得した型付きプログラムだけを使い、共通の発動成立処理を同じ順序で行う。 */
+    public Execution executeActive(Player player, ActivePrograms.Program<ActiveInvocation, Execution> program,
+                                   JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                                   DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
+                                   String weaponTag, BooleanSupplier weaponStillHeld, boolean rangedAttack,
+                                   Function<String, Resolved> passiveLookup) {
         Objects.requireNonNull(program);
         Objects.requireNonNull(passiveLookup);
         if (player.getInstance() == null) return Execution.FAILED;
-        var cast = snapshot(player, params, stats, sigils, ignored -> {}, null, active, "", weaponStillHeld, passiveLookup);
-        return recordAccepted(SCRIPTED_SELF_HEAL, cast, rangedAttack, CompiledSelfHealEffect.execute(cast, program));
+        var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana, active,
+                weaponTag, weaponStillHeld, passiveLookup);
+        if (!cast.present()) return Execution.FAILED;
+        var result = Objects.requireNonNull(program.handler().execute(new ActiveInvocation(cast)));
+        return recordAccepted(program.implementationId(), cast, rangedAttack, result);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, boolean rangedAttack, Execution result) {

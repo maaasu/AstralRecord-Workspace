@@ -95,6 +95,46 @@ public final class DefensePilotHotUpdateTest {
         }
     }
 
+    @Test(timeout = 30_000) public void bundledActiveProgramKeepsApprovedSourceAndExactMasterAcrossRefresh()
+            throws Exception {
+        var revision = new java.util.concurrent.atomic.AtomicReference<>(UUID.randomUUID().toString());
+        try (var deployment = DefensePilotDeployment.gameplay(Optional.empty())) {
+            var masters = deployment.createMasterData(path -> {
+                if (path.equals("master-data/health")) {
+                    var health = source().get(path).getAsJsonObject();
+                    health.addProperty("lastSeedRunId", revision.get());
+                    return health;
+                }
+                if (path.startsWith("Skill/details?")) {
+                    var skills = source().get(path).getAsJsonObject();
+                    skills.addProperty("total", 2);
+                    skills.getAsJsonArray("items").add(JsonParser.parseString("""
+                            {"master":{"schemaVersion":1,"id":"wizard_self_heal","implementationId":"wizard_self_heal"}}
+                            """));
+                    return skills;
+                }
+                return source().get(path);
+            });
+            var active = deployment.activePrograms();
+            var id = WizardSelfHealPilot.KEY.id();
+            assertEquals(ActivePrograms.Route.UNAVAILABLE, active.resolve(null, id).route());
+            var original = masters.refresh();
+            var first = active.resolve(original, id).requireProgram();
+            assertSame(original, first.master());
+            assertEquals("8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc", first.sourceDigest());
+            assertNotEquals(first.generation(), first.sourceDigest());
+            assertEquals(ActivePrograms.Route.LEGACY, active.resolve(original, "mage_fireball").route());
+
+            revision.set(UUID.randomUUID().toString());
+            var refreshed = masters.refresh();
+            var second = active.resolve(refreshed, id).requireProgram();
+            assertNotSame(first, second);
+            assertSame(refreshed, second.master());
+            assertEquals(first.sourceDigest(), second.sourceDigest());
+            assertSame(first, active.resolve(original, id).requireProgram());
+        }
+    }
+
     private static DefensePrograms.Snapshot awaitChange(DefensePrograms programs, DefensePrograms.Snapshot previous)
             throws Exception {
         try (var observer = Executors.newSingleThreadScheduledExecutor()) {
