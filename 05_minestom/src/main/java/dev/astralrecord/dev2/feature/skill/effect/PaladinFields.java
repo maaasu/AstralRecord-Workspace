@@ -2,8 +2,6 @@ package dev.astralrecord.dev2.feature.skill.effect;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.scripting.HolySmiteProgram;
-import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
-import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack;
 import dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
@@ -11,7 +9,6 @@ import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Execution;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,7 +29,6 @@ final class PaladinFields {
     private static final Tag<Map<UUID, Exposure>> EXPOSURES = Tag.Transient("astralrecord.skill.holy_control_exposure");
     private static final Map<UUID, Pillar> PILLARS = new ConcurrentHashMap<>();
     private static final int CONTROL_PULSE = 20;
-    private static final double EPSILON = 1.0e-8;
 
     private record Area(Vec center, long ends) {}
 
@@ -263,62 +259,6 @@ final class PaladinFields {
             result *= 1 + effect.control().exposure() / 100;
         }
         return result;
-    }
-
-    static void divineChaser(Cast cast, LivingEntity target, Resolved passive) {
-        if (!cast.present() || !cast.targeting().canHit(cast.instance(), target)) return;
-        var stats = cast.supportTargetStats().apply(cast.player());
-        if (stats == null) stats = cast.stats();
-        double cost = passive.costs().getOrDefault(Resource.MANA, 2d)
-                * (1 - Math.clamp(SkillDamage.value(stats, "MANA_COST_REDUCTION", 0), 0, 100) / 100);
-        if (cost > 0 && !cast.resources().consume(cast.player(), Map.of(Resource.MANA, cost))) return;
-        double strength = SkillDamage.value(stats, "STRENGTH", 0);
-        double power = (SkillDamage.value(stats, "MELEE_DEFENSE", 0) + SkillDamage.value(stats, "MAGIC_DEFENSE", 0))
-                * (strength / 100) + SkillDamage.value(stats, "DEFENSE", 0) / 2;
-        var attackStats = new HashMap<>(stats);
-        attackStats.put("MELEE_ATTACK", 0d);
-        attackStats.put("ATTACK", Math.max(0, power) / Math.max(0.01, 1 + strength / 100));
-        var params = passive.params();
-        double speed = Math.max(0.05, value(params, "projectileSpeed", 1.25));
-        double padding = Math.max(0, value(params, "projectileHitRadius", 0.35));
-        double ratio = Math.max(0, value(params, "damageRatio", 0.20));
-        Vec source = cast.player().getPosition().asVec().add(0, cast.player().getEyeHeight() + 2, 0);
-        SkillVisuals.ring(cast.instance(), source, value(params, "sphereRadius", 0.8),
-                Math.clamp((int) value(params, "spherePoints", 32), 1, 256), Particle.WAX_ON);
-        cast.instance().scheduler().scheduleTask(new Supplier<>() {
-            private Vec position = source;
-            private double remaining = Math.max(0.1, SkillTargeting.center(target).distance(source));
-
-            @Override public TaskSchedule get() {
-                if (!cast.present() || !cast.targeting().canHit(cast.instance(), target) || remaining <= EPSILON)
-                    return TaskSchedule.stop();
-                Vec offset = SkillTargeting.center(target).sub(position);
-                if (offset.lengthSquared() <= EPSILON) {
-                    hit();
-                    return TaskSchedule.stop();
-                }
-                Vec direction = offset.normalize();
-                double step = Math.min(speed, remaining);
-                var wall = SkillTargeting.blockHit(cast.instance(), position, direction.mul(step));
-                double distance = wall == null ? step : Math.min(step, position.distance(wall.position()));
-                Vec end = position.add(direction.mul(distance));
-                SkillVisuals.line(cast.instance(), position, end, 0.30, Particle.END_ROD);
-                if (cast.targeting().line(cast.instance(), position, direction, distance, padding, wall != null)
-                        .anyMatch(hit -> hit.entity() == target)) {
-                    hit();
-                    return TaskSchedule.stop();
-                }
-                if (wall != null) return TaskSchedule.stop();
-                position = end;
-                remaining -= step;
-                return TaskSchedule.nextTick();
-            }
-
-            private void hit() {
-                cast.reportHit(target, SkillDamage.hit(cast.targeting(), cast.player(), target, attackStats, Attack.MELEE,
-                        Map.of(Element.NONE, ratio), cast.resources().targetStats(target)));
-            }
-        }, TaskSchedule.nextTick());
     }
 
     private static Vec ground(Cast cast) {

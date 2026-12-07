@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "a406d2f0c279b1cb7e40f7da9e849a098074f7803e59b781e78949cb209ce18b";
+const approvedManifest = "d018bbe80a5b06fc1c3591ef86a927a5d91fbbde0915ad5873b8b829c12a2b5a";
 const palette = [
     ["adventurer_astral_edge", "src/skills/adventurer-astral-edge.ts",
         "7d3678a31194fd54892dd4d0fca83b0e6e4d69c4104ef4523fa703af1d296d11"],
@@ -19,6 +19,8 @@ const palette = [
         "793437edafc24085935087782b1b16dee70e853202b26b939e68e4f279f0f55e"],
     ["adventurer_mana_burst", "src/skills/adventurer-mana-burst.ts",
         "d74b7c9a9290ed3a29aeca2e58931c75c620fde732da8dca4a6d66025157eaa5"],
+    ["adventurer_meditation", "src/skills/adventurer-meditation.ts",
+        "ceaa92c97c7c612049f8d170cf3f57b471efbc731eba52d153516906ba7932f2"],
     ["adventurer_quick_shot", "src/skills/adventurer-quick-shot.ts",
         "cfd14ce7f240b064ecfdc53bce0eab83bb1ad64b64528e895c5cca0c4f4e0fe9"],
     ["adventurer_smash", "src/skills/adventurer-smash.ts",
@@ -49,6 +51,8 @@ const palette = [
         "42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06"],
     ["paladin_defense_conversion", "src/skills/paladin-defense-conversion.ts",
         "52f7db823ea3010c575684ff38b577c4fb955425fc16b7dae667645c03d45138"],
+    ["paladin_divine_chaser", "src/skills/paladin-divine-chaser.ts",
+        "7320eef19756bcd3c490205f2c778d86936c76f837dedec0675dcda732ad1a1c"],
     ["paladin_guard_convert", "src/skills/paladin-guard-convert.ts",
         "60ac9e24fcf76d3f0b273d18135f972c9d5b80d21d79e91a65eb000e7dfc639e"],
     ["paladin_holy_smash", "src/skills/paladin-holy-smash.ts",
@@ -122,7 +126,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("all fifty-four bundled skills reproduce the exact approved manifest and JavaScript",
+test("all fifty-six bundled skills reproduce the exact approved manifest and JavaScript",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

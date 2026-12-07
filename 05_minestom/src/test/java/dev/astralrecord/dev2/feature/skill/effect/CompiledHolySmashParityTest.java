@@ -251,7 +251,8 @@ public final class CompiledHolySmashParityTest {
             // In the wall fixture only test the occluded center target and the visible side target.
             if (mode == Mode.WALL) { enemies.get(1).teleport(ORIGIN.add(1.05, 0, 2.4)).join(); params.addProperty("targetAngle", 75); }
             var stats = mode == Mode.ZERO_DAMAGE ? withZeroDamage() : STATS;
-            var invocation = cast(player, world, params, stats, active, targeting, resources, magic);
+            var invocation = cast(player, world, params, stats, active, targeting, resources, magic)
+                    .withDivineChaser(CompiledDivineChaserParityTest.fixtureProgram());
             particles.clear();
             var result = program == null ? legacyHolySmash(invocation)
                     : CompiledHolySmashEffect.execute(invocation, program);
