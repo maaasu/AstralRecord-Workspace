@@ -10,6 +10,33 @@ import org.junit.rules.TemporaryFolder;
 public final class FishingLoopbackPreviewTest {
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
+    @Test public void npcPriorityFollowsAVisibleNpcAndDoesNotBlockCastingThroughUnrelatedTargets() {
+        var process = net.minestom.server.MinecraftServer.updateProcess();
+        try {
+            var world = process.instance().createInstanceContainer();
+            var origin = new net.minestom.server.coordinate.Pos(8.5, 64, 8.5);
+            world.loadChunk(0, 0).join();
+            var player = new net.minestom.server.entity.Player(new net.minestom.server.network.player.PlayerConnection() {
+                @Override public void sendPacket(net.minestom.server.network.packet.server.SendablePacket packet) {}
+                @Override public java.net.SocketAddress getRemoteAddress() {
+                    return new java.net.InetSocketAddress("127.0.0.1", 0);
+                }
+            }, new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), "FishingNpc"));
+            player.setInstance(world, origin).join();
+            var npc = new net.minestom.server.entity.Entity(net.minestom.server.entity.EntityType.VILLAGER);
+            npc.setInstance(world, origin.add(0, 0, 2.2)).join();
+            npc.addViewer(player);
+            var priority = FishingLoopbackPreview.npcPriority(entity -> entity == npc);
+            assertTrue(priority.test(player));
+            assertFalse(FishingLoopbackPreview.npcPriority(entity -> false).test(player));
+
+            world.setBlock(8, 65, 9, net.minestom.server.instance.block.Block.STONE);
+            assertFalse(priority.test(player));
+        } finally {
+            process.stop();
+        }
+    }
+
     @Test public void defaultOffAndWildcardBindCannotActivateThePreview() throws Exception {
         var api = new StorageTransportFixture().connect(temporary.getRoot().toPath());
         assertFalse(FishingLoopbackPreview.allowed(false, api, "127.0.0.1"));

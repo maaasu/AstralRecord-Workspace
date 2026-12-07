@@ -14,6 +14,7 @@ import dev.astralrecord.dev2.feature.fishing.service.NativeFishingCombat;
 import dev.astralrecord.dev2.feature.inventory.persistence.FishingRewardLane;
 import dev.astralrecord.dev2.feature.inventory.persistence.FishingSnapshotFiles;
 import dev.astralrecord.dev2.feature.inventory.persistence.FishingSnapshotTransport;
+import dev.astralrecord.dev2.feature.world.NpcAttackTargeting;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
@@ -28,6 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.random.RandomGenerator;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Player;
@@ -48,9 +50,14 @@ final class FishingLoopbackPreview {
                 && ("127.0.0.1".equals(bind) || "::1".equals(bind) || "[::1]".equals(bind));
     }
 
+    static Predicate<Player> npcPriority(Predicate<Entity> isNpc) {
+        return player -> NpcAttackTargeting.find(player,
+                player.getPosition().add(0, player.getEyeHeight(), 0), isNpc) != null;
+    }
+
     static FishingPacketGate start(Path root, AstralApi api, MasterData masters, PlayerSessions sessions,
                                    Worlds worlds, InventoryActions inventories, ServerResourcePack pack,
-                                   ServerResourcePack.Features packFeatures, String bind, Function<Entity, Player> companionOwner) {
+                                   ServerResourcePack.Features packFeatures, String bind, Function<Entity, Player> companionOwner, Predicate<Entity> isNpc) {
         boolean explicit = requested();
         if (!allowed(explicit, api, bind)) {
             if (explicit) LOG.log(System.Logger.Level.WARNING, "釣りの検証起動には隔離されたローカルAPIが必要です");
@@ -96,7 +103,7 @@ final class FishingLoopbackPreview {
             var awards = new FishingRewardQueue(sessions, outbox, worker, binding);
             var runtime = new FishingRuntime(events, contexts, new NativeFishingCombat(companionOwner), awards,
                     (player, failure) -> LOG.log(System.Logger.Level.WARNING, "釣果を所持品キューに渡せませんでした"),
-                    feedback, ignored -> false, RandomGenerator.getDefault());
+                    feedback, npcPriority(isNpc), RandomGenerator.getDefault());
             started = runtime;
             var scheduler = MinecraftServer.getSchedulerManager();
             var busy = new AtomicBoolean();

@@ -399,7 +399,7 @@ public final class Dev2Server {
             var fishing = new java.util.concurrent.atomic.AtomicReference<FishingPacketGate>();
             GameEvents.combatDynamic(attacks, fishing::get);
             prepareFishingPreview = bind -> fishing.set(FishingLoopbackPreview.start(root, api, masters,
-                    sessions, worlds, inventories, packs, packFeatures, bind, pets.feature::ownerOf));
+                    sessions, worlds, inventories, packs, packFeatures, bind, pets.feature::ownerOf, isNpc));
         } else GameEvents.combat(attacks);
         if (Boolean.getBoolean("astralrecord.pet.basicCombatPreview")) {
             prepareFishingPreview = prepareFishingPreview.andThen(bind -> {
