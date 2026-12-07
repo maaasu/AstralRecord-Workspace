@@ -782,7 +782,11 @@ public sealed class PaidServicesRepositoryTests
         await using var f = await Fixture.CreateAsync();
         f.Network.BoostEnabled = true;
         f.SeedOffer("30a00007", 500, "INSTANCE_PRIORITY", 5);
-        f.SeedOffer("30a00014", 500, "CHANNEL_EXP_BOOST", 1.1);
+        var shopMaster = f.Master.Entries.Local.Single(x => x.MasterType == "shop");
+        var shopItems = System.Text.Json.Nodes.JsonNode.Parse(shopMaster.PayloadJson)!.AsObject();
+        var boostItems = System.Text.Json.Nodes.JsonNode.Parse(f.ShopPayload("30a00014", 500))!["items"]!.AsArray();
+        shopItems["items"]!.AsArray().Add(boostItems[0]!.DeepClone());
+        shopMaster.PayloadJson = shopItems.ToJsonString();
         await f.Master.SaveChangesAsync();
         var legacy = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, TimeProvider.System);
         var old = new AstraldShopPurchaseRequest(Guid.NewGuid(), f.AccountId, "30a00007", 500, null);
