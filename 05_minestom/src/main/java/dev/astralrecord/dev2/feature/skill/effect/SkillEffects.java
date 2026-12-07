@@ -9,6 +9,8 @@ import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
 import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
+import dev.astralrecord.dev2.feature.scripting.ExeptStampProgram;
+import dev.astralrecord.dev2.feature.scripting.ShieldDrainProgram;
 import dev.astralrecord.dev2.feature.scripting.OverdriveProgram;
 import dev.astralrecord.dev2.feature.scripting.RiposteProgram;
 import dev.astralrecord.dev2.feature.scripting.FlameLotusProgram;
@@ -154,7 +156,7 @@ public final class SkillEffects {
     public boolean supports(String implementationId) {
         return implementationId != null && (ClassSkillEffects.supports(implementationId)
                 || RangedMigrationEffects.supports(implementationId) || MagicMigrationEffects.supports(implementationId)
-                || DefensiveMigrationEffects.supports(implementationId) || SwordsmanMigrationEffects.supports(implementationId));
+                || DefensiveMigrationEffects.supports(implementationId));
     }
 
     /** 成功時の固定CDは、正値のときだけ共通発動処理の計算済みCDを置き換える。 */
@@ -202,7 +204,6 @@ public final class SkillEffects {
             result = Execution.of(RangedMigrationEffects.execute(implementationId, cast));
         else if (MagicMigrationEffects.supports(implementationId)) result = magic.execute(implementationId, cast);
         else if (DefensiveMigrationEffects.supports(implementationId)) result = DefensiveMigrationEffects.execute(implementationId, cast);
-        else if (SwordsmanMigrationEffects.supports(implementationId)) result = Execution.of(SwordsmanMigrationEffects.execute(implementationId, cast));
         else result = ClassSkillEffects.execute(implementationId, cast);
         return recordAccepted(implementationId, cast, result);
     }
@@ -275,6 +276,16 @@ public final class SkillEffects {
         public Execution executeTrinityEdge(TrinityEdgeProgram program) {
             return TrinityEdgeProgram.ID.equals(implementationId)
                     ? CompiledTrinityEdgeEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeExeptStamp(ExeptStampProgram program) {
+            return ExeptStampProgram.ID.equals(implementationId)
+                    ? SwordsmanMigrationEffects.executeStamp(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeShieldDrain(ShieldDrainProgram program) {
+            return ShieldDrainProgram.ID.equals(implementationId)
+                    ? CompiledShieldDrainEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
         }
 
         public Execution executeOverdrive(OverdriveProgram program) {

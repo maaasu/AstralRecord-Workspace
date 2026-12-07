@@ -188,7 +188,7 @@ public class CompiledChallengingRoarParityTest {
     }
 
     private static boolean execute(ChallengingRoarProgram program, SkillEffects.Cast cast) {
-        return program == null ? SwordsmanMigrationEffects.challengingRoar(cast)
+        return program == null ? LegacyChallengingRoarOracle.challengingRoar(cast)
                 : CompiledChallengingRoarEffect.execute(cast, program).accepted();
     }
 

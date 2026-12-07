@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "swordsman_exept_stamp",
+      "source": "src/skills/swordsman-exept-stamp.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "swordsman_shield_drain",
+      "source": "src/skills/swordsman-shield-drain.ts"
+    },
+    {
+      "kind": "skill",
       "id": "swordmaster_overdrive",
       "source": "src/skills/swordmaster-overdrive.ts"
     },
