@@ -119,7 +119,9 @@ final class ServerResourcePack {
                         markApplied(player, true);
                         GuiSound.applied(player, guiSounds);
                     } else if (player.isOnline()) {
-                        logFailure(player, status);
+                        if (status == ResourcePackStatus.DECLINED)
+                            System.out.printf("Javaリソースパックが辞退されました。%s%n", player.getUsername());
+                        else logFailure(player, status);
                         player.kick(notice(api, language, status == ResourcePackStatus.DECLINED
                                 ? "pack_required_declined" : "pack_required_failed"));
                     }
