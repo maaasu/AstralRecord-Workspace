@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
+import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
@@ -66,10 +67,9 @@ public final class SkillEffects {
     public static final Tag<Boolean> HEALING_BLOCKED = Tag.Transient("astralrecord.skill.healing_blocked");
 
     private static final String ASTRAL_EDGE = "adventurer_astral_edge";
-    private static final String BLAST_ARROW = "adventurer_blast_arrow";
 
     private static final Set<String> IMPLEMENTATIONS = Set.of(
-            ASTRAL_EDGE, BLAST_ARROW);
+            ASTRAL_EDGE);
     private static final Vec UP = new Vec(0, 1, 0);
     private static final double EPSILON = 1.0E-6;
     private final Function<Player, Map<String, Double>> supportTargetStats;
@@ -190,7 +190,6 @@ public final class SkillEffects {
         Execution result = Execution.ACCEPTED;
         switch (implementationId) {
             case ASTRAL_EDGE -> astralEdge(cast);
-            case BLAST_ARROW -> blastArrow(cast);
             default -> {
                 if (RangedMigrationEffects.supports(implementationId))
                     result = Execution.of(RangedMigrationEffects.execute(implementationId, cast));
@@ -211,6 +210,7 @@ public final class SkillEffects {
         private final String implementationId;
         private CrashArrowProgram.Values crashArrowPlan;
         private PiercingLineProgram.LaunchPlan piercingLinePlan;
+        private BlastArrowProgram.InheritedPlan blastArrowPlan;
 
         private ActiveInvocation(Cast cast, boolean prismTagged, String implementationId) {
             this.cast = cast;
@@ -234,6 +234,15 @@ public final class SkillEffects {
             var resolved = Objects.requireNonNull(program).launchPlan(cast.params());
             var result = CompiledPiercingLineEffect.execute(cast, program, resolved);
             if (result.accepted()) piercingLinePlan = resolved;
+            return result;
+        }
+
+        public Execution executeBlastArrow(BlastArrowProgram program) {
+            if (!BlastArrowProgram.ID.equals(implementationId) || blastArrowPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            var result = CompiledBlastArrowEffect.execute(cast, plan.direct());
+            if (result.accepted()) blastArrowPlan = plan.inherited();
             return result;
         }
 
@@ -354,24 +363,29 @@ public final class SkillEffects {
             return Execution.FAILED;
         if (result.accepted() && PiercingLineProgram.ID.equals(program.implementationId()) && invocation.piercingLinePlan == null)
             return Execution.FAILED;
-        return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan, invocation.piercingLinePlan);
+        if (result.accepted() && BlastArrowProgram.ID.equals(program.implementationId()) && invocation.blastArrowPlan == null)
+            return Execution.FAILED;
+        return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan,
+                invocation.piercingLinePlan, invocation.blastArrowPlan);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result) {
-        return recordAccepted(implementationId, cast, result, null, null);
+        return recordAccepted(implementationId, cast, result, null, null, null);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result,
                                             CrashArrowProgram.Values crashArrowPlan) {
-        return recordAccepted(implementationId, cast, result, crashArrowPlan, null);
+        return recordAccepted(implementationId, cast, result, crashArrowPlan, null, null);
     }
 
     private static Execution recordAccepted(String implementationId, Cast cast, Execution result,
                                             CrashArrowProgram.Values crashArrowPlan,
-                                            PiercingLineProgram.LaunchPlan piercingLinePlan) {
+                                            PiercingLineProgram.LaunchPlan piercingLinePlan,
+                                            BlastArrowProgram.InheritedPlan blastArrowPlan) {
         if (result.accepted()) {
             if (crashArrowPlan != null) RangedNormalBow.grant(implementationId, cast, crashArrowPlan);
             else if (piercingLinePlan != null) RangedNormalBow.grantPiercingLine(implementationId, cast, piercingLinePlan.inherited());
+            else if (blastArrowPlan != null) RangedNormalBow.grantBlastArrow(implementationId, cast, blastArrowPlan);
             else RangedMigrationEffects.recordAccepted(implementationId, cast);
             MagicArcaneFlow.record(cast.player(), implementationId, cast.passive("mage_arcane_flow"));
         }
@@ -494,29 +508,6 @@ public final class SkillEffects {
         }
         cast.sound(impact, "entity.player.attack.crit", 0.85f, 1.2f);
     }
-
-    private static void blastArrow(Cast cast) {
-        double range = cast.positive("range", 14);
-        double radius = cast.positive("radius", 4.5);
-        double ratio = cast.positive("damageRatio", 1.74);
-        int limit = cast.positiveInt("maxTargets", 6);
-        double speed = cast.positive("projectileSpeed", 1.35);
-        double padding = cast.positive("projectileHitRadius", 0.45);
-        projectile(cast, range, speed, padding, Particle.FLAME, Particle.EXPLOSION,
-                (target, impact) -> detonate(cast, impact, impact, radius, ratio, limit),
-                (impact, inside) -> detonate(cast, impact, inside, radius, ratio, limit));
-        cast.sound(cast.eye, "entity.arrow.shoot", 1.15f, 0.90f);
-    }
-
-    private static void detonate(Cast cast, Vec display, Vec center, double radius, double ratio, int limit) {
-        SkillVisuals.point(cast.instance, display, Particle.EXPLOSION);
-        SkillVisuals.ring(cast.instance, display, radius, 18, Particle.FLAME);
-        cast.targeting.radius(cast.instance, center, radius, limit).forEach(target ->
-                cast.hit(target, SkillDamage.Attack.RANGED, SkillDamage.Element.NONE, ratio));
-        cast.sound(display, "entity.arrow.hit", 0.9f, 0.85f);
-        cast.sound(display, "entity.generic.explode", 0.55f, 1.65f);
-    }
-
 
     static void projectile(Cast cast, double range, double speed, double padding,
                            Particle trail, Particle impactParticle, BiConsumer<LivingEntity, Vec> hit,

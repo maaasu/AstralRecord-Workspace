@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.skill.effect;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
@@ -29,7 +30,7 @@ public final class RangedNormalBow {
     private static final String ICE_ARROW = "sharpshooter_ice_arrow";
     private static final String SPREAD = "sharpshooter_spreading_ambition";
     private static final Set<String> SOURCES = Set.of(QUICK_SHOT, FIRE_ARROW, ICE_ARROW, SPREAD,
-            "adventurer_blast_arrow", "hunter_arrow_rain", CrashArrowProgram.ID, "sharpshooter_phantom_shot",
+            BlastArrowProgram.ID, "hunter_arrow_rain", CrashArrowProgram.ID, "sharpshooter_phantom_shot",
             "sharpshooter_piercing_line", "sharpshooter_thermal_break", "sharpshooter_ricochet_arrow",
             "sharpshooter_glacial_trap");
 
@@ -61,7 +62,7 @@ public final class RangedNormalBow {
     }
 
     static void grant(String id, Cast cast, CrashArrowProgram.Values crashArrowPlan) {
-        if (CrashArrowProgram.ID.equals(id) != (crashArrowPlan != null)) return;
+        if (BlastArrowProgram.ID.equals(id) || CrashArrowProgram.ID.equals(id) != (crashArrowPlan != null)) return;
         if (!SOURCES.contains(id) || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         int fallback = id.startsWith("sharpshooter_") ? 2980 : 600;
         int duration = cast.positiveInt("inheritanceDurationTicks", fallback);
@@ -76,6 +77,15 @@ public final class RangedNormalBow {
         int duration = cast.positiveInt("inheritanceDurationTicks", 2980);
         var state = RangedState.of(cast);
         state.inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration, null, plan));
+    }
+
+    static void grantBlastArrow(String id, Cast cast, BlastArrowProgram.InheritedPlan plan) {
+        if (!BlastArrowProgram.ID.equals(id) || plan == null
+                || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        int duration = cast.positiveInt("inheritanceDurationTicks", 600);
+        var state = RangedState.of(cast);
+        state.inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration,
+                null, null, plan));
     }
 
     static RangedNormalBow prepare(Cast cast, Predicate<String> spend) {
@@ -157,6 +167,8 @@ public final class RangedNormalBow {
                 CompiledPiercingLineEffect.inherited(grant.source, target, point,
                         direction.lengthSquared() > 1e-8 ? direction.normalize() : cast.forward(),
                         inheritedMultiplier, plan.values(), plan.visual());
+            } else if (grant.blastArrowPlan != null) {
+                CompiledBlastArrowEffect.inherited(grant.source, point, inheritedMultiplier, grant.blastArrowPlan);
             } else {
                 inherit(effect.source, grant.source, target, point, direction, effective);
             }
@@ -200,13 +212,6 @@ public final class RangedNormalBow {
                         source.positiveInt("conditionDurationTicks", fire ? 100 : 40), 0, RANGED);
             }
             case "hunter_arrow_rain" -> HunterMigrationEffects.rain(source, point, point.y(), inheritedMultiplier);
-            case "adventurer_blast_arrow" -> {
-                double radius = source.positive("radius", 4.5);
-                SkillVisuals.ring(source.instance(), point, radius, 24, Particle.FLAME);
-                source.sound(point, "entity.generic.explode", 0.9f, 1f);
-                source.targeting().radius(source.instance(), point, radius, source.positiveInt("maxTargets", 6)).forEach(victim ->
-                        source.hit(victim, RANGED, NONE, source.positive("damageRatio", 1.74) * inheritedMultiplier));
-            }
             case "sharpshooter_thermal_break" -> SharpshooterMigrationEffects.thermalHit(source, target, point, inheritedMultiplier);
             case "sharpshooter_ricochet_arrow" -> SharpshooterMigrationEffects.inheritedRicochet(source, target, point, inheritedMultiplier);
             case "sharpshooter_glacial_trap" -> SharpshooterMigrationEffects.armTrap(source, point, inheritedMultiplier);
