@@ -113,6 +113,10 @@ public final class DefensePilotHotUpdateTest {
             assertSame(original, aura.master());
             assertEquals(first.generation(), aura.generation());
             assertEquals("42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06", aura.sourceDigest());
+            var dart = active.resolveCaptured(original, WizardPrismaticDartPilot.KEY.id(), firstCapture.active()).requireProgram();
+            assertSame(original, dart.master());
+            assertEquals(first.generation(), dart.generation());
+            assertEquals("89d335b53e96e0af77a1091e1ce707b953819d966f596c3e840867985aef68bb", dart.sourceDigest());
             assertSame(first, active.resolveCaptured(original, id, firstCapture.active()).requireProgram());
             assertSame(original, firstCapture.arcaneFlow().master());
             assertEquals(first.generation(), firstCapture.arcaneFlow().generation());
@@ -136,7 +140,7 @@ public final class DefensePilotHotUpdateTest {
         }
     }
 
-    @Test(timeout = 35_000) public void legacyFourEntryExternalCurrentAndLastGoodAreNotAcceptedForGameplay()
+    @Test(timeout = 35_000) public void legacyFiveEntryExternalCurrentAndLastGoodAreNotAcceptedForGameplay()
             throws Exception {
         Path trusted = temporary.newFolder().toPath();
         String seed = "/dev/astralrecord/dev2/feature/scripting/seed/";
@@ -147,11 +151,11 @@ public final class DefensePilotHotUpdateTest {
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries"))
-            if (!"mage_heal_aura".equals(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
+            if (!WizardPrismaticDartPilot.KEY.id().equals(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         root.add("entries", legacy);
         String oldManifest = root + "\n";
         var oldDigest = ScriptBundle.sha256(oldManifest.getBytes(StandardCharsets.UTF_8));
-        assertEquals("a0bae85e4db8bfc61d164c8c71d34d9ee84442e316476f297d3b4a1a23ab628f", oldDigest);
+        assertEquals("7b8ca0dca24895a040ae172eadba61e280ab618b6215cc5c2802825b193c99c7", oldDigest);
         var newDigest = ScriptBundle.sha256(newManifest.getBytes(StandardCharsets.UTF_8));
         var current = Files.createDirectory(trusted.resolve("current"));
         var lastGood = Files.createDirectory(trusted.resolve("last-known-good"));
@@ -178,7 +182,7 @@ public final class DefensePilotHotUpdateTest {
             writeAtomically(current, "current.json", oldManifest);
             rejected(rejected, "Script capability manifest does not match exactly");
             assertSame(before, deployed.castRules(original));
-            assertEquals(ActivePrograms.Route.SCRIPTED, deployed.activePrograms().resolve(original, "mage_heal_aura").route());
+            assertEquals(ActivePrograms.Route.SCRIPTED, deployed.activePrograms().resolve(original, WizardPrismaticDartPilot.KEY.id()).route());
         }
         try (var old = DefensePilotDeployment.gameplay(Optional.of(
                 new ScriptEngineBootstrap.TestDeployment(trusted, oldDigest, Optional.of(oldDigest))))) {
@@ -197,10 +201,12 @@ public final class DefensePilotHotUpdateTest {
             }
             if (path.startsWith("Skill/details?")) {
                 var skills = source().get(path).getAsJsonObject();
-                skills.addProperty("total", 5);
+                skills.addProperty("total", 6);
                 for (String row : List.of(
                         """
                         {"master":{"schemaVersion":1,"id":"mage_heal_aura","implementationId":"mage_heal_aura"}}
+                        """, """
+                        {"master":{"schemaVersion":1,"id":"wizard_prismatic_dart","implementationId":"wizard_prismatic_dart"}}
                         """, """
                         {"master":{"schemaVersion":1,"id":"wizard_self_heal","implementationId":"wizard_self_heal"}}
                         """, """

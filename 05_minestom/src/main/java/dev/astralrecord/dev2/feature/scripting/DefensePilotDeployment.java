@@ -30,9 +30,10 @@ public final class DefensePilotDeployment implements AutoCloseable {
             "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
     private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
     private static final String GAMEPLAY_SEED_FINGERPRINT =
-            "7b8ca0dca24895a040ae172eadba61e280ab618b6215cc5c2802825b193c99c7";
+            "823d17e4032dc99b9945ad692a162595199b0334246deeeccdc6b782f073e8e9";
     private final boolean gameplay;
-    private static final Set<String> ACTIVE_MANAGED = Set.of(WizardSelfHealPilot.KEY.id(), MageHealAuraPilot.KEY.id());
+    private static final Set<String> ACTIVE_MANAGED = Set.of(WizardSelfHealPilot.KEY.id(), MageHealAuraPilot.KEY.id(),
+            WizardPrismaticDartPilot.KEY.id());
     /** 命令受付の一回の読み取りで、発動効果と詠唱ポリシーを同じ世代に固定する。 */
     public record CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
             ArcaneFlowProgram.Published arcaneFlow) {
@@ -189,11 +190,12 @@ public final class DefensePilotDeployment implements AutoCloseable {
         if (gameplay) {
             validateSkill(master, WizardSelfHealPilot.KEY, false);
             validateSkill(master, MageHealAuraPilot.KEY, false);
+            validateSkill(master, WizardPrismaticDartPilot.KEY, false);
             validateSkill(master, ShieldActivationLoader.KEY, true);
             validateSkill(master, MageArcaneFlowPilot.KEY, true);
         }
         return new ScriptRegistry.Master<>(master.revision() + ":" + master.generation(), master,
-                gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY, MageArcaneFlowPilot.KEY, MageHealAuraPilot.KEY) : Set.of(KEY));
+                gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY, MageArcaneFlowPilot.KEY, MageHealAuraPilot.KEY, WizardPrismaticDartPilot.KEY) : Set.of(KEY));
     }
 
     private static void validateSkill(MasterData.Snapshot master, ScriptRegistry.Key key, boolean passive) throws IOException {
@@ -229,6 +231,9 @@ public final class DefensePilotDeployment implements AutoCloseable {
         private final ScriptCapabilityCompiler.Capability<HealAuraProgram> healAura =
                 ScriptCapabilityCompiler.Capability.inert(MageHealAuraPilot.KEY, HealAuraProgram.class,
                         new MageHealAuraPilot(engine, limits, allocated::add));
+        private final ScriptCapabilityCompiler.Capability<PrismaticDartProgram> prismaticDart =
+                ScriptCapabilityCompiler.Capability.inert(WizardPrismaticDartPilot.KEY, PrismaticDartProgram.class,
+                        new WizardPrismaticDartPilot(engine, limits, allocated::add));
         private final ScriptCapabilityCompiler.Capability<ShieldActivationProgram> shield =
                 new ShieldActivationLoader(engine, limits, allocated::add).capability();
         private final ScriptCapabilityCompiler.Capability<ArcaneFlowProgram> arcane =
@@ -239,12 +244,13 @@ public final class DefensePilotDeployment implements AutoCloseable {
         Resources(boolean gameplay) { this.gameplay = gameplay; }
 
         @Override public Loaded load(ScriptBundle bundle) throws Exception {
-            var compiler = new ScriptCapabilityCompiler(gameplay ? List.of(defense, healing, shield, arcane, healAura) : List.of(defense));
+            var compiler = new ScriptCapabilityCompiler(gameplay ? List.of(defense, healing, shield, arcane, healAura, prismaticDart) : List.of(defense));
             // Bootstrap checks the pinned manifest before entering here; the watcher checks trusted approval.
             var version = compiler.prepare(bundle, bundle.fingerprint());
             return new Loaded(version.required(defense),
                     gameplay ? List.of(bind(version, healing, plan -> invocation -> invocation.executeSelfHeal(plan)),
-                            bind(version, healAura, plan -> invocation -> invocation.executeHealAura(plan))) : List.of(),
+                            bind(version, healAura, plan -> invocation -> invocation.executeHealAura(plan)),
+                            bind(version, prismaticDart, plan -> invocation -> invocation.executePrismaticDart(plan))) : List.of(),
                     gameplay ? version.required(shield) : null,
                     gameplay ? version.required(arcane) : null);
         }
