@@ -17,6 +17,11 @@
     },
     {
       "kind": "skill",
+      "id": "paladin_guard_convert",
+      "source": "src/skills/paladin-guard-convert.ts"
+    },
+    {
+      "kind": "skill",
       "id": "swordsman_shield_activate",
       "source": "src/skills/swordsman-shield-activate.ts"
     },

@@ -314,7 +314,7 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "823d17e4032dc99b9945ad692a162595199b0334246deeeccdc6b782f073e8e9";
+        String seed = "58c6103e584541e33a1e6d124d1389d301a0bd225cda5e188e6a12ffaa1edd41";
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
@@ -324,6 +324,7 @@ public final class Dev2StartupTest {
                 "d6fdcf24f93140b75c2545d3b9cf3539d5446ae801ede3fa005adb60d4c317c3",
                 "42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06",
                 "52f7db823ea3010c575684ff38b577c4fb955425fc16b7dae667645c03d45138",
+                "60ac9e24fcf76d3f0b273d18135f972c9d5b80d21d79e91a65eb000e7dfc639e",
                 "4bdf91c5474a5f767f573be1e8c613a95b86e38c8e22fd66bd8723aab1da53b0",
                 "89d335b53e96e0af77a1091e1ce707b953819d966f596c3e840867985aef68bb",
                 "8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc")) {
@@ -521,8 +522,9 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":6,"items":[
+                        {"generation":"fixture","total":7,"items":[
                          {"master":{"schemaVersion":1,"id":"wizard_prismatic_dart","implementationId":"wizard_prismatic_dart","requiredLevel":1}},
+                         {"master":{"schemaVersion":1,"id":"paladin_guard_convert","implementationId":"paladin_guard_convert","passive":{"bindRequired":true}}},
                          {"master":{"schemaVersion":1,"id":"mage_heal_aura","implementationId":"mage_heal_aura","requiredLevel":1}},
                          {"master":{"schemaVersion":1,"id":"mage_arcane_flow","implementationId":"mage_arcane_flow","passive":{"bindRequired":true}}},
                          {"master":{"schemaVersion":1,"id":"paladin_defense_conversion","implementationId":"paladin_defense_conversion",
