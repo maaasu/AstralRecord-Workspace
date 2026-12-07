@@ -1,8 +1,12 @@
 package dev.astralrecord.dev2.feature.scripting;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -35,9 +39,24 @@ public final class ScriptDeploymentSettings {
         try {
             Path path = Path.of(root);
             if (!path.isAbsolute()) throw new IOException("Isolated script deployment root must be an absolute path");
-            return new ScriptEngineBootstrap.TestDeployment(path.normalize(), current, Optional.ofNullable(lastGood));
+            path = path.normalize();
+            String approvedCurrent = readApprovedCurrent(path.resolve("approved-current.sha256")).orElse(current);
+            return new ScriptEngineBootstrap.TestDeployment(path, approvedCurrent, Optional.ofNullable(lastGood));
         } catch (InvalidPathException malformed) {
             throw new IOException("Invalid isolated script deployment root", malformed);
+        }
+    }
+
+    /** 起動・監視が参照する、配布側の独立承認。壊れた承認を無視して初期版には戻さない。 */
+    static Optional<String> readApprovedCurrent(Path path) throws IOException {
+        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Approved current manifest digest must be a regular file");
+        try (var input = Files.newInputStream(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+            var bytes = input.readNBytes(67);
+            String approved = new String(bytes, StandardCharsets.US_ASCII).strip();
+            if (bytes.length > 66 || !digest(approved)) throw new IOException("Invalid approved current manifest digest");
+            return Optional.of(approved);
         }
     }
 

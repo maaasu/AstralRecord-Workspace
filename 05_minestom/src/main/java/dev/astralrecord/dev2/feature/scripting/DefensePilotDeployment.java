@@ -5,11 +5,7 @@ import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.shared.scripts.GraalScriptRuntime;
 import dev.astralrecord.dev2.shared.scripts.ScriptRegistry;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Map;
@@ -72,12 +68,15 @@ public final class DefensePilotDeployment implements AutoCloseable {
             if (approved != null && approved.fingerprint().equals(next.fingerprint())) return;
             var external = deployment.orElseThrow();
             if (approved == null && external.currentFingerprint().equals(next.fingerprint())) return;
-            if (!approvedDigestMatches(external.trustedRoot().resolve("approved-current.sha256"), next.fingerprint()))
+            Path receipt = external.trustedRoot().resolve("approved-current.sha256");
+            if (!approvedDigestMatches(receipt, next.fingerprint()))
                 throw new IOException("Unapproved defense script update");
             var master = masters.snapshot();
             var prepared = compile(master, next);
             synchronized (publication) {
                 if (closed.get()) return;
+                if (!approvedDigestMatches(receipt, next.fingerprint()))
+                    throw new IOException("Defense script approval changed while preparing the update");
                 active(master).rules().set(prepared);
                 approved = next;
             }
@@ -85,10 +84,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
     }
 
     private static boolean approvedDigestMatches(Path path, String expected) throws IOException {
-        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return false;
-        try (var input = Files.newInputStream(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
-            return expected.equals(new String(input.readNBytes(67), StandardCharsets.US_ASCII).strip());
-        }
+        return ScriptDeploymentSettings.readApprovedCurrent(path).filter(expected::equals).isPresent();
     }
 
     private DefensePrograms.Snapshot prepare(MasterData.Snapshot master) throws IOException {
