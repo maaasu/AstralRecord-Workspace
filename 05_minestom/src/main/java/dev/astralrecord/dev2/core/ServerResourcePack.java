@@ -225,11 +225,16 @@ final class ServerResourcePack {
     }
 
     private static Component notice(AstralApi api, String language, String key) {
+        return notice(api, language, key,
+                "リソースパックの適用が必要です。サーバーリソースパックを有効にして、もう一度接続してください。");
+    }
+
+    private static Component notice(AstralApi api, String language, String key, String fallback) {
         try {
             return Component.text(api.message(language, key));
         } catch (IllegalArgumentException missing) {
-            // 更新前の辞書でも、構成を止めずに再参加方法を案内する。
-            return Component.text("リソースパックの適用が必要です。サーバーリソースパックを有効にして、もう一度接続してください。");
+            // 辞書が更新前でも、パック応答を処理して結果を案内する。
+            return Component.text(fallback);
         }
     }
 
@@ -251,14 +256,12 @@ final class ServerResourcePack {
         session.guiPackReady = loaded && guiTheme;
         GuiSound.applied(player, loaded && guiSounds);
         inventories.themeChanged(player);
-        String key =
-                switch (status) {
-                    case SUCCESSFULLY_LOADED -> "pack_loaded";
-                    case DECLINED -> "pack_declined";
-                    default -> "pack_failed";
-                };
-        player.sendMessage(Component.text(api.message(session.language, key)));
         if (!loaded && status != ResourcePackStatus.DECLINED) logFailure(player, status);
+        player.sendMessage(switch (status) {
+            case SUCCESSFULLY_LOADED -> notice(api, session.language, "pack_loaded", "リソースパックを適用しました。");
+            case DECLINED -> notice(api, session.language, "pack_declined", "リソースパックの適用を辞退しました。");
+            default -> notice(api, session.language, "pack_failed", "リソースパックを適用できませんでした。");
+        });
     }
 
     private static void logFailure(Player player, ResourcePackStatus status) {

@@ -30,6 +30,7 @@ import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.packet.server.common.ResourcePackPushPacket;
 import net.minestom.server.network.packet.server.play.CloseWindowPacket;
 import net.minestom.server.network.packet.server.play.OpenWindowPacket;
+import net.minestom.server.network.packet.server.play.SystemChatPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import org.junit.After;
@@ -174,6 +175,48 @@ public final class FrontendParityTest {
             assertFalse(retrySession.guiPackReady);
         }
     }
+    @Test
+    public void optionalJavaPackOutcomesRemainUsableWithAnOlderCatalog() throws Exception {
+        var staleRoot = root.newFolder("older-language-catalog").toPath();
+        var staleApi = new StorageTransportFixture().connect(staleRoot, "{}");
+        var inventories = new InventoryMenus(Path.of("."),
+                (who, old, shown, op, selection, reply) -> fail("パック応答で所持品を取得しない"),
+                (who, slot) -> true, who -> false, (who, role) -> {});
+        var pack = new ServerResourcePack(JsonParser.parseString("""
+                {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000"}
+                """).getAsJsonObject());
+
+        for (var status : List.of(ResourcePackStatus.SUCCESSFULLY_LOADED, ResourcePackStatus.DECLINED,
+                ResourcePackStatus.FAILED_DOWNLOAD)) {
+            var client = client(false);
+            var player = client.player();
+            var session = sessions.get(player);
+            pack.offer(player, session);
+            var previous = System.err;
+            var captured = new java.io.ByteArrayOutputStream();
+            try (var output = new java.io.PrintStream(captured, true, java.nio.charset.StandardCharsets.UTF_8)) {
+                System.setErr(output);
+                pack.handle(new PlayerResourcePackStatusEvent(player, offeredTo(client).id(), status),
+                        sessions, inventories, staleApi);
+            } finally {
+                System.setErr(previous);
+            }
+            assertFalse(session.waitingForPack.get());
+            assertEquals(status == ResourcePackStatus.SUCCESSFULLY_LOADED, ServerResourcePack.isApplied(player));
+            var stderr = captured.toString(java.nio.charset.StandardCharsets.UTF_8);
+            if (status == ResourcePackStatus.FAILED_DOWNLOAD) assertTrue(stderr, stderr.contains("FAILED_DOWNLOAD"));
+            else assertEquals("", stderr);
+            var expected = switch (status) {
+                case SUCCESSFULLY_LOADED -> "リソースパックを適用しました。";
+                case DECLINED -> "リソースパックの適用を辞退しました。";
+                default -> "リソースパックを適用できませんでした。";
+            };
+            assertEquals(List.of(Component.text(expected)), client.packets().stream()
+                    .filter(SystemChatPacket.class::isInstance).map(SystemChatPacket.class::cast)
+                    .map(SystemChatPacket::message).toList());
+        }
+    }
+
     @Test
     public void requiredJavaPackDoesNotGateBedrock() throws Exception {
         var pack = new ServerResourcePack(JsonParser.parseString("""
