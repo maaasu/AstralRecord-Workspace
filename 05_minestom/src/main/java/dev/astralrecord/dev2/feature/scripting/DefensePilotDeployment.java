@@ -30,17 +30,23 @@ public final class DefensePilotDeployment implements AutoCloseable {
             "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
     private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
     private static final String GAMEPLAY_SEED_FINGERPRINT =
-            "823d17e4032dc99b9945ad692a162595199b0334246deeeccdc6b782f073e8e9";
+            "58c6103e584541e33a1e6d124d1389d301a0bd225cda5e188e6a12ffaa1edd41";
     private final boolean gameplay;
     private static final Set<String> ACTIVE_MANAGED = Set.of(WizardSelfHealPilot.KEY.id(), MageHealAuraPilot.KEY.id(),
             WizardPrismaticDartPilot.KEY.id());
     /** 命令受付の一回の読み取りで、発動効果と詠唱ポリシーを同じ世代に固定する。 */
     public record CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
-            ArcaneFlowProgram.Published arcaneFlow) {
+            ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert) {
+        public CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
+                         ArcaneFlowProgram.Published arcaneFlow) {
+            this(active, arcaneFlow, null);
+        }
         public CastRules {
             Objects.requireNonNull(active);
             if (arcaneFlow != null && !arcaneFlow.matches(active.master(), active.generation()))
                 throw new IllegalArgumentException("Arcane Flow and active effect generation do not match");
+            if (guardConvert != null && !guardConvert.matches(active.master(), active.generation()))
+                throw new IllegalArgumentException("Guard Convert and active effect generation do not match");
         }
     }
     private record Rules(DefensePrograms.Snapshot defense, CastRules casts,
@@ -180,8 +186,10 @@ public final class DefensePilotDeployment implements AutoCloseable {
         var active = new ActivePrograms.Snapshot<>(master, prepared.version(), sourceDigests.keySet(), sourceDigests, programs);
         var arcane = pair.arcaneFlow() == null ? null
                 : new ArcaneFlowProgram.Published(master, prepared.version(), pair.arcaneFlow());
+        var guard = pair.guardConvert() == null ? null
+                : new GuardConvertProgram.Published(master, prepared.version(), pair.guardConvert());
         return new Rules(new DefensePrograms.Snapshot(master, Map.of(KEY.id(), new PassiveDefenseProgram.Published<>(defense))),
-                new CastRules(active, arcane),
+                new CastRules(active, arcane, guard),
                 pair.shieldActivation() == null ? null : new ShieldActivationProgram.Published(master, pair.shieldActivation()));
     }
 
@@ -193,9 +201,12 @@ public final class DefensePilotDeployment implements AutoCloseable {
             validateSkill(master, WizardPrismaticDartPilot.KEY, false);
             validateSkill(master, ShieldActivationLoader.KEY, true);
             validateSkill(master, MageArcaneFlowPilot.KEY, true);
+            validateSkill(master, PaladinGuardConvertPilot.KEY, true);
+            if (!new SkillDefinition(master.skill(PaladinGuardConvertPilot.KEY.id())).bindRequired())
+                throw new IOException("Guard Convert requires a bound passive in the REST master");
         }
         return new ScriptRegistry.Master<>(master.revision() + ":" + master.generation(), master,
-                gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY, MageArcaneFlowPilot.KEY, MageHealAuraPilot.KEY, WizardPrismaticDartPilot.KEY) : Set.of(KEY));
+                gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY, MageArcaneFlowPilot.KEY, MageHealAuraPilot.KEY, WizardPrismaticDartPilot.KEY, PaladinGuardConvertPilot.KEY) : Set.of(KEY));
     }
 
     private static void validateSkill(MasterData.Snapshot master, ScriptRegistry.Key key, boolean passive) throws IOException {
@@ -215,7 +226,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
     }
 
     private record Loaded(PassiveDefenseProgram defense, List<LoadedActive> active,
-            ShieldActivationProgram shieldActivation, ArcaneFlowProgram arcaneFlow) {}
+            ShieldActivationProgram shieldActivation, ArcaneFlowProgram arcaneFlow, GuardConvertProgram guardConvert) {}
 
     private static final class Resources implements ScriptEngineBootstrap.Resources<Loaded> {
         private final Engine engine = Engine.create();
@@ -239,12 +250,15 @@ public final class DefensePilotDeployment implements AutoCloseable {
         private final ScriptCapabilityCompiler.Capability<ArcaneFlowProgram> arcane =
                 ScriptCapabilityCompiler.Capability.inert(MageArcaneFlowPilot.KEY, ArcaneFlowProgram.class,
                         new MageArcaneFlowPilot(engine, limits, allocated::add));
+        private final ScriptCapabilityCompiler.Capability<GuardConvertProgram> guardConvert =
+                ScriptCapabilityCompiler.Capability.inert(PaladinGuardConvertPilot.KEY, GuardConvertProgram.class,
+                        new PaladinGuardConvertPilot(engine, limits, allocated::add));
         private final boolean gameplay;
 
         Resources(boolean gameplay) { this.gameplay = gameplay; }
 
         @Override public Loaded load(ScriptBundle bundle) throws Exception {
-            var compiler = new ScriptCapabilityCompiler(gameplay ? List.of(defense, healing, shield, arcane, healAura, prismaticDart) : List.of(defense));
+            var compiler = new ScriptCapabilityCompiler(gameplay ? List.of(defense, healing, shield, arcane, healAura, prismaticDart, guardConvert) : List.of(defense));
             // Bootstrap checks the pinned manifest before entering here; the watcher checks trusted approval.
             var version = compiler.prepare(bundle, bundle.fingerprint());
             return new Loaded(version.required(defense),
@@ -252,7 +266,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
                             bind(version, healAura, plan -> invocation -> invocation.executeHealAura(plan)),
                             bind(version, prismaticDart, plan -> invocation -> invocation.executePrismaticDart(plan))) : List.of(),
                     gameplay ? version.required(shield) : null,
-                    gameplay ? version.required(arcane) : null);
+                    gameplay ? version.required(arcane) : null,
+                    gameplay ? version.required(guardConvert) : null);
         }
 
         private static <T> LoadedActive bind(ScriptCapabilityCompiler.Generation version,

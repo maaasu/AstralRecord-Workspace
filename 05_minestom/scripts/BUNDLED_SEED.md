@@ -1,15 +1,16 @@
 # スキルの同梱初期版
 
-この成果物の正本は src/skills/mage-arcane-flow.ts、src/skills/mage-heal-aura.ts、src/skills/paladin-defense-conversion.ts、src/skills/swordsman-shield-activate.ts、src/skills/wizard-prismatic-dart.ts、src/skills/wizard-self-heal.ts と、そこから読み込む既存Script APIです。サーバー同梱用の current.json と bundles/*.js は生成物なので、直接編集しません。初期版の生成には TypeScript 5.9.3 と esbuild 0.28.2（既存 npm lockfile）を使用します。ゲームサーバーの通常運転に Node.js は不要です。
+この成果物の正本は src/skills/mage-arcane-flow.ts、src/skills/mage-heal-aura.ts、src/skills/paladin-defense-conversion.ts、src/skills/paladin-guard-convert.ts、src/skills/swordsman-shield-activate.ts、src/skills/wizard-prismatic-dart.ts、src/skills/wizard-self-heal.ts と、そこから読み込む既存Script APIです。サーバー同梱用の current.json と bundles/*.js は生成物なので、直接編集しません。初期版の生成には TypeScript 5.9.3 と esbuild 0.28.2（既存 npm lockfile）を使用します。ゲームサーバーの通常運転に Node.js は不要です。
 
 ## 検証
 
-05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで、アーケインフロー・ヒールオーラ・防御変換・盾起動・プリズマティックダート・セルフヒールの6件をビルドし、同梱先のマニフェストとJSの原文、およびレビュー済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
+05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで、アーケインフロー・ヒールオーラ・防御変換・ガードコンバート・盾起動・プリズマティックダート・セルフヒールの7件をビルドし、同梱先のマニフェストとJSの原文、およびレビュー済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
 
-- current.json: 823d17e4032dc99b9945ad692a162595199b0334246deeeccdc6b782f073e8e9
+- current.json: 58c6103e584541e33a1e6d124d1389d301a0bd225cda5e188e6a12ffaa1edd41
 - アーケインフローモジュール: d6fdcf24f93140b75c2545d3b9cf3539d5446ae801ede3fa005adb60d4c317c3
 - ヒールオーラモジュール: 42900f2d2200c00a007e755776808673961eff6437d0e2f6cdc69c618e044a06
 - 防御変換モジュール: 52f7db823ea3010c575684ff38b577c4fb955425fc16b7dae667645c03d45138
+- ガードコンバートモジュール: 60ac9e24fcf76d3f0b273d18135f972c9d5b80d21d79e91a65eb000e7dfc639e
 - 盾起動モジュール: 4bdf91c5474a5f767f573be1e8c613a95b86e38c8e22fd66bd8723aab1da53b0
 - プリズマティックダートモジュール: 89d335b53e96e0af77a1091e1ce707b953819d966f596c3e840867985aef68bb
 - セルフヒールモジュール: 8eb8a45138302b9ca5fcf52e766a9ca8aeb7406e9ecf3fb8fc1c464196346cdc
@@ -18,7 +19,7 @@
 
 ## 外部版を使うサーバーの移行
 
-通常のゲーム用JARでは6件すべてが必須です。外部成果物の `current` と `last-known-good` を使う環境は、プリズマティックダート入りの6件の成果物と対応する承認済みSHA-256を新JARより前に用意してください。旧5件だけの承認済み成果物は欠落と判断されます。稼働中の更新では採用せず既存の有効な世代を保ち、起動時に6件揃った承認済み外部版がなければ停止します。同梱版への暗黙の切り替えや、個別の旧Java実装へのフォールバックはありません。
+通常のゲーム用JARでは7件すべてが必須です。外部成果物の `current` と `last-known-good` を使う環境は、ガードコンバートを含む7件の成果物と対応する承認済みSHA-256を新JARより前に用意してください。RESTマスターもバインド必須の `paladin_guard_convert` を配信している必要があります。旧6件だけの承認済み成果物は欠落と判断されます。稼働中の更新では採用せず既存の有効な世代を保ち、起動時に7件揃った承認済み外部版がなければ停止します。同梱版への暗黙の切り替えや、個別の旧Java実装へのフォールバックはありません。
 
 ## 確認事項
 

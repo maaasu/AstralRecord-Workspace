@@ -12,6 +12,7 @@ import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.item.PotionRecovery;
 import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
 import dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment.CastRules;
+import dev.astralrecord.dev2.feature.scripting.GuardConvertProgram;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms.Route;
 import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram.Owner;
@@ -334,7 +335,8 @@ final class SkillActions {
             event.getDamage().setTag(CombatLog.ABSORBED, absorbed);
             if (challenges != null) challenges.recordEncounterTaken(player, absorbed);
         }
-        state.casting.recordGuardDamage(raw, health, player.getAttributeValue(Attribute.MAX_HEALTH));
+        state.casting.recordGuardDamage(raw, health, player.getAttributeValue(Attribute.MAX_HEALTH),
+                guardProgram(masters.snapshot()));
         var share = DefensiveMigrationEffects.redirect(player, health);
         if (share != null && current(share.protector()) != null && AttackActions.canFight(share.protector())) {
             var protector = share.protector();
@@ -1060,6 +1062,12 @@ final class SkillActions {
         return row == null ? null : new SkillDefinition(row);
     }
 
+    private GuardConvertProgram guardProgram(MasterData.Snapshot master) {
+        var rules = castRules == null ? null : castRules.apply(master);
+        var published = rules == null ? null : rules.guardConvert();
+        return published == null || !published.matches(master, rules.active().generation()) ? null : published.program();
+    }
+
     private void tick() {
         justDodgeSprite.tick();
         players.forEach((player, state) -> {
@@ -1078,7 +1086,8 @@ final class SkillActions {
             if (rule != null) stats.merge("MAX_SHIELD", rule.bonusShield(), Double::sum);
             var shield = normalShield(player, state, build, generation, stats);
             if (shield == ShieldGate.STALE_CHARACTER) return;
-            state.casting.guardLevel(guard == null ? 0 : guard.level());
+            boolean guardBound = guard != null && GUARD.equals(guard.definition().implementationId());
+            state.casting.guardLevel(guardBound ? guard.level() : 0, guardBound ? guardProgram(build.masters()) : null);
             state.casting.shieldPolicy(rule == null ? 600 : (int) rule.delayTicks(), rule == null ? 0d : rule.percentPerSecond());
             if (shield == ShieldGate.DISABLED) stats.put("MAX_SHIELD", ZERO_SHIELD);
             state.casting.tick(player, stats, meditation == null ? null : meditation.resolved());

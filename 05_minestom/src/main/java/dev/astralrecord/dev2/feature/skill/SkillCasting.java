@@ -4,6 +4,7 @@ import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.ENERG
 import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.GUARD;
 import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.MANA;
 
+import dev.astralrecord.dev2.feature.scripting.GuardConvertProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
@@ -77,6 +78,8 @@ public final class SkillCasting {
     private long shieldRechargeAt;
     private long shieldLastRecharge;
     private double maxGuard;
+    private GuardConvertProgram guardProgram;
+    private int guardBoundLevel;
     private long guardGainedAt;
     private long guardDecayedAt;
     private double guardDecay;
@@ -358,10 +361,24 @@ public final class SkillCasting {
     }
 
     /** 最大ガードは有効なガードコンバートの最高レベルから更新する。 */
-    public synchronized void guardLevel(int level) {
-        maxGuard = Math.max(0d, level * 10d);
-        current.put(GUARD, Math.min(maxGuard, available(GUARD)));
-        if (level <= 0) guardDecay = 0d;
+    public synchronized void guardLevel(int level, GuardConvertProgram next) {
+        if (level <= 0 || next == null) {
+            if (guardProgram != null) {
+                current.put(GUARD, 0d);
+                maxGuard = 0d;
+                guardDecay = 0d;
+                guardProgram = null;
+                guardBoundLevel = 0;
+            }
+            return;
+        }
+        if (next == guardProgram && level == guardBoundLevel) return;
+        var plan = next.maximum(level, available(GUARD));
+        if (plan == null) return;
+        guardProgram = next;
+        guardBoundLevel = level;
+        maxGuard = plan.maximum();
+        current.put(GUARD, plan.current());
     }
 
     public synchronized double shieldDamage(double incoming) {
@@ -372,22 +389,25 @@ public final class SkillCasting {
         return incoming - absorbed;
     }
 
-    public synchronized void recordGuardDamage(double raw, double healthDamage, double maxHealth) {
-        if (maxGuard <= 0d || raw <= 0d || maxHealth <= 0d) return;
-        double gain = (Math.max(0, 1d - healthDamage / raw) + Math.max(0, healthDamage) / maxHealth) * 10d;
-        if (gain <= 0d) return;
-        restore(GUARD, gain, maxGuard);
-        guardGainedAt = tick;
-        guardDecayedAt = tick;
-        guardDecay = 0d;
+    public synchronized void recordGuardDamage(double raw, double healthDamage, double maxHealth,
+                                               GuardConvertProgram expected) {
+        // バインドを検証済みのものと同じプランだけ。新しい世代を古い上限で処理しない。
+        if (expected == null || expected != guardProgram) return;
+        var plan = expected.gain(available(GUARD), maxGuard, raw, healthDamage, maxHealth, tick);
+        if (plan == null) return;
+        current.put(GUARD, plan.current());
+        guardGainedAt = plan.lastGainTick();
+        guardDecayedAt = plan.lastDecayTick();
+        guardDecay = plan.decayAmount();
     }
 
     private void decayGuard() {
-        double guard = available(GUARD);
-        if (guard <= 0 || tick - guardGainedAt < 200 || tick - guardDecayedAt < 20) return;
-        if (guardDecay == 0d) guardDecay = guard * 0.1d;
-        current.put(GUARD, Math.max(0d, guard - guardDecay));
-        guardDecayedAt = tick;
+        if (guardProgram == null) return;
+        var plan = guardProgram.decay(available(GUARD), tick, guardGainedAt, guardDecayedAt, guardDecay);
+        if (plan == null) return;
+        current.put(GUARD, plan.current());
+        guardDecayedAt = plan.lastDecayTick();
+        guardDecay = plan.decayAmount();
     }
 
     private double available(Resource type) { return current.getOrDefault(type, 0d); }
