@@ -89,12 +89,24 @@ public final class SpawnWorldInputTest {
             definitions.add(definition);
         }
         var bootstrap = new JsonObject();
+        if (includeDestination) {
+            var unavailable = new JsonObject();
+            unavailable.addProperty("id", "eriva_supercontinent");
+            unavailable.addProperty("baseWorldPath", "eriva_supercontinent");
+            unavailable.addProperty("worldType", "OVERWORLD");
+            unavailable.addProperty("displayName", "エリヴァ");
+            var slot = new JsonObject();
+            slot.addProperty("slot", 1);
+            unavailable.add("overworldTeleportGui", slot);
+            definitions.add(unavailable);
+        }
         bootstrap.add("worlds", spawns);
         bootstrap.add("npcs", new JsonArray());
         var worlds = new Worlds(worldRoot, bootstrap, definitions);
         var sessions = new PlayerSessions();
         var notices = new java.util.ArrayList<net.kyori.adventure.text.Component>();
-        var player = player("SpawnRoute", fixture.playerId(), notices);
+        var audio = new java.util.ArrayList<net.minestom.server.network.packet.server.play.SoundEffectPacket>();
+        var player = player("SpawnRoute", fixture.playerId(), notices, audio);
         try {
             api.startCharacterRuntime();
             var home = worlds.instance(Worlds.FIRST_WORLD);
@@ -133,6 +145,20 @@ public final class SpawnWorldInputTest {
             key(player, true, false, true, true);
             assertNotNull(player.getOpenInventory());
             assertSame(home, player.getInstance());
+            var displayed = player.getOpenInventory();
+            audio.clear();
+            dev.astralrecord.dev2.shared.gui.ActionMenu.click(new net.minestom.server.event.inventory.InventoryPreClickEvent(
+                    displayed, player, new net.minestom.server.inventory.click.Click.Left(1)));
+            assertSame(displayed, player.getOpenInventory());
+            assertEquals(java.util.List.of("minecraft:block.note_block.bass"),
+                    audio.stream().map(packet -> packet.soundEvent().key().asString()).toList());
+
+            audio.clear();
+            dev.astralrecord.dev2.shared.gui.ActionMenu.click(new net.minestom.server.event.inventory.InventoryPreClickEvent(
+                    displayed, player, new net.minestom.server.inventory.click.Click.Left(0)));
+            assertNull(player.getOpenInventory());
+            assertEquals(java.util.List.of("minecraft:ui.button.click"),
+                    audio.stream().map(packet -> packet.soundEvent().key().asString()).toList());
         } finally {
             player.remove();
             sessions.shutdown(p -> CompletableFuture.completedFuture(null));
@@ -166,11 +192,16 @@ public final class SpawnWorldInputTest {
         return new PlayerInputEvent(player, previousForward, false, false, false, false, previousShift, false);
     }
 
-    private static Player player(String name) { return player(name, UUID.randomUUID(), new java.util.ArrayList<>()); }
+    private static Player player(String name) {
+        return player(name, UUID.randomUUID(), new java.util.ArrayList<>(), new java.util.ArrayList<>());
+    }
 
-    private static Player player(String name, UUID id, java.util.List<net.kyori.adventure.text.Component> notices) {
+    private static Player player(String name, UUID id, java.util.List<net.kyori.adventure.text.Component> notices,
+                                 java.util.List<net.minestom.server.network.packet.server.play.SoundEffectPacket> audio) {
         var connection = new PlayerConnection() {
-            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public void sendPacket(SendablePacket packet) {
+                if (packet instanceof net.minestom.server.network.packet.server.play.SoundEffectPacket sound) audio.add(sound);
+            }
             @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
         };
         var player = new Player(connection, new GameProfile(id, name)) {

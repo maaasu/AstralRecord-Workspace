@@ -4,6 +4,7 @@ import dev.astralrecord.dev2.feature.world.SpawnWorldNavigation;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -97,11 +98,13 @@ final class SpawnWorldMenus {
                     .withCustomName(LegacyComponentSerializer.legacyAmpersand().deserialize(destination.name().replace('§', '&')))
                     .withLore(lore);
             menu.button(destination.slot(), item, () -> {
-                if (!atOrigin(player, origin)) return;
+                if (!atOrigin(player, origin)) { GuiSound.DENY.play(player); return; }
                 if (!canEnter(player, destination.id())) {
+                    GuiSound.DENY.play(player);
                     player.sendMessage(Component.text("このワールドへ移動できません。", NamedTextColor.RED));
                     return;
                 }
+                GuiSound.SELECT.play(player);
                 player.closeInventory();
                 move(player, destination.id(), () -> atOrigin(player, origin) && canEnter(player, destination.id()));
             });
