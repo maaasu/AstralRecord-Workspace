@@ -245,7 +245,8 @@ public final class DefensePilotHotUpdateTest {
             var masters = live.createMasterData(gameplaySource(revision));
             var master = masters.refresh();
             var initial = live.castRules(master);
-            assertTrue(initial.spellStep().matches(master, seed.fingerprint()));
+            assertTrue(initial.spellStep().matches(master, initial.active().generation()));
+            assertNotEquals(seed.fingerprint(), initial.active().generation());
             live.watch(masters, errors::add);
             writeAtomically(trusted, "approved-current.sha256", legacyDigest + "\n");
             writeAtomically(current, "current.json", legacy);
@@ -255,7 +256,9 @@ public final class DefensePilotHotUpdateTest {
         try (var fallback = DefensePilotDeployment.gameplay(Optional.of(
                 new ScriptEngineBootstrap.TestDeployment(trusted, legacyDigest, Optional.of(seed.fingerprint()))))) {
             var master = fallback.createMasterData(gameplaySource(revision)).refresh();
-            assertTrue(fallback.castRules(master).spellStep().matches(master, seed.fingerprint()));
+            var restored = fallback.castRules(master);
+            assertTrue(restored.spellStep().matches(master, restored.active().generation()));
+            assertNotEquals(seed.fingerprint(), restored.active().generation());
         }
         writeAtomically(lkg, "current.json", legacy);
         try (var missing = DefensePilotDeployment.gameplay(Optional.of(
