@@ -1,0 +1,190 @@
+package dev.astralrecord.dev2.core;
+
+import static org.junit.Assert.*;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
+import dev.astralrecord.dev2.feature.scripting.PaladinDefensePilot;
+import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram;
+import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
+import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
+import dev.astralrecord.dev2.feature.scripting.WizardSelfHealPilot;
+import dev.astralrecord.dev2.feature.skill.SkillCasting;
+import dev.astralrecord.dev2.feature.status.CharacterHealth;
+import dev.astralrecord.dev2.infrastructure.api.SelfHealPilotTransport;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.item.ItemAppearance;
+import dev.astralrecord.dev2.shared.scripts.GraalScriptRuntime;
+import dev.astralrecord.dev2.shared.scripts.ScriptRegistry;
+import java.net.InetSocketAddress;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Player;
+import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.network.ConnectionState;
+import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.player.GameProfile;
+import net.minestom.server.network.player.PlayerConnection;
+import org.graalvm.polyglot.Engine;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+public final class SkillSelfHealGenerationTest {
+    @Rule public final TemporaryFolder temp = new TemporaryFolder();
+
+    @Test(timeout = 35_000) public void actualDiskCastUsesOldPairedMasterAndPlanAcrossRefreshThenNewPair() throws Exception {
+        MinecraftServer.init();
+        var world = MinecraftServer.getInstanceManager().createInstanceContainer();
+        world.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
+        world.enableAutoChunkLoad(false);
+        var wire = new PlayerConnection() {
+            @Override public void sendPacket(SendablePacket ignored) {}
+            @Override public InetSocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
+        };
+        wire.setClientState(ConnectionState.PLAY);
+        wire.setServerState(ConnectionState.PLAY);
+        var player = new Player(wire, new GameProfile(UUID.randomUUID(), "HealFixture"));
+        wire.setPlayer(player);
+        player.setInstance(world, new Pos(8, 64, 8)).get(5, TimeUnit.SECONDS);
+        var sessions = new PlayerSessions();
+        var session = sessions.begin(player);
+        var itemId = UUID.randomUUID();
+        var entry = new JsonObject();
+        entry.addProperty("equipmentInstanceId", itemId.toString());
+        entry.addProperty("itemId", "fixture_wand");
+        entry.addProperty("durabilityMax", 100);
+        entry.addProperty("durabilityValue", 100);
+        var weapon = new CharacterState.Item("fixture_wand", "Fixture", 1, ItemAppearance.from(wand()), itemId, entry, null);
+        var account = UUID.randomUUID();
+        session.character = new CharacterState(player.getUuid(), account, "fixture", 0, 0, 25, 0,
+                "wizard", "Fixture", 1, 0, 0, 0, 0, 0, false, Map.of(), List.of(), Map.of(1, weapon),
+                List.of(), List.of(), new CharacterHealth(20, Map.of()));
+        session.character.apply(player, true);
+        session.joining = false;
+
+        try (var engine = Engine.create(); var stage = Executors.newSingleThreadExecutor()) {
+            var revision = new AtomicReference<>(new Revision(UUID.randomUUID(), 25));
+            var masters = new MasterData(path -> masterReply(path, revision.get()));
+            var original = masters.refresh();
+            var limits = new GraalScriptRuntime.Limits(1, Duration.ofSeconds(5), Duration.ofSeconds(2), 100_000, 4096, 4096);
+            var defense = new PaladinDefensePilot(engine, limits);
+            var dkey = PaladinDefensePilot.KEY;
+            var passiveScript = bundle(dkey, """
+                    ({id:'paladin_defense_conversion',compileDefense(){return {schemaVersion:1,
+                    phase:'incomingDefenseBeforeModifiers',sourceStat:'ATTACK',targetStat:'DEFENSE',
+                    operation:'add_nonnegative_scaled',multiplier:0.2};}})
+                    """);
+            var dplan = stage.submit(() -> defense.load(passiveScript)).get(10, TimeUnit.SECONDS);
+            var dprepared = new ScriptRegistry.Prepared<>("defense-fixture",
+                    new ScriptRegistry.Master<>(original.revision(), original, Set.of(dkey)),
+                    Map.of(dkey, passiveScript.entries().getFirst().sha256()), dplan);
+            var pinnedDefense = new DefensePrograms.Snapshot(original,
+                    Map.of(dkey.id(), new PassiveDefenseProgram.Published<>(dprepared)));
+            var heal = new WizardSelfHealPilot(engine, limits, ignored -> {});
+            var first = stage.submit(() -> heal.load(healBundle(100))).get(10, TimeUnit.SECONDS);
+            var second = stage.submit(() -> heal.load(healBundle(40))).get(10, TimeUnit.SECONDS);
+            var published = new AtomicReference<Pair>();
+            var calls = new ArrayList<MasterData.Snapshot>();
+            var api = SelfHealPilotTransport.connect(temp.newFolder().toPath(), account);
+            var attacks = new AttackActions(sessions, ignored -> false, (p, target) -> {}, api.messages());
+            var skills = new SkillActions(api, masters, sessions, null, false, false, attacks, ignored -> false,
+                    () -> pinnedDefense, master -> {
+                        calls.add(master);
+                        var pair = published.get();
+                        return pair != null && pair.master() == master ? pair.program() : null;
+                    });
+            skills.reload(player, session, session.character);
+            sessions.finish(session, () -> {}).get(5, TimeUnit.SECONDS);
+            MinecraftServer.getSchedulerManager().processTick();
+            var results = new ArrayList<SkillCasting.Result>();
+            player.setHealth(5);
+            var tick = SkillActions.class.getDeclaredMethod("tick");
+            tick.setAccessible(true);
+            tick.invoke(skills);
+            assertFalse(skills.castFromDisk(player, 0, 0, () -> true, results::add));
+            assertFalse(skills.isCasting(player));
+            assertTrue(results.isEmpty());
+            double maximum = player.getAttributeValue(Attribute.MAX_HEALTH);
+
+            published.set(new Pair(original, first));
+            assertTrue(skills.castFromDisk(player, 0, 0, () -> true, results::add));
+            assertTrue(skills.isCasting(player));
+            revision.set(new Revision(UUID.randomUUID(), 80));
+            var refreshed = masters.refresh();
+            assertNotSame(original, refreshed);
+            published.set(new Pair(refreshed, second));
+            for (int i = 0; i < 3; i++) tick.invoke(skills);
+            assertEquals(5, player.getHealth(), 0d);
+            tick.invoke(skills);
+            assertEquals(List.of(SkillCasting.Result.ACCEPTED), results);
+            assertEquals(5 + maximum * .25, player.getHealth(), .0001);
+
+            player.setHealth(5);
+            assertTrue(skills.castFromDisk(player, 0, 0, () -> true, results::add));
+            for (int i = 0; i < 4; i++) tick.invoke(skills);
+            assertEquals(List.of(SkillCasting.Result.ACCEPTED, SkillCasting.Result.ACCEPTED), results);
+            assertEquals(5 + maximum * .40, player.getHealth(), .0001);
+            assertEquals(List.of(original, original, refreshed), calls);
+        } finally {
+            sessions.shutdown(p -> CompletableFuture.completedFuture(null));
+            player.remove();
+            MinecraftServer.getInstanceManager().unregisterInstance(world);
+        }
+    }
+
+    private record Pair(MasterData.Snapshot master, SelfHealProgram program) {}
+    private record Revision(UUID id, int percent) {}
+
+    private static JsonObject wand() {
+        return JsonParser.parseString("""
+                {"schemaVersion":1,"id":"fixture_wand","icon":"minecraft:stick","equipment":{"slot":"WEAPON","tag":"WAND"}}
+                """).getAsJsonObject();
+    }
+
+    private static com.google.gson.JsonElement masterReply(String path, Revision revision) {
+        if (path.equals("master-data/health")) return JsonParser.parseString("""
+                {"lastSeedRunId":"%s","lastSeedRunStatus":"SUCCEEDED","lastSucceededAt":"2026-12-07T00:00:00Z"}
+                """.formatted(revision.id()));
+        if (path.startsWith("Class/details?")) return JsonParser.parseString("""
+                {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,"id":"wizard","usableSkills":["wizard_self_heal"]}}]}
+                """);
+        if (path.startsWith("Skill/details?")) return JsonParser.parseString("""
+                {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,"id":"wizard_self_heal",
+                "implementationId":"wizard_self_heal","castTimeTicks":4,"params":{"healPercent":%d}}}]}
+                """.formatted(revision.percent()));
+        if (path.startsWith("Item/details?")) return JsonParser.parseString("""
+                {"generation":"fixture","total":1,"items":[{"master":%s}]}
+                """.formatted(wand()));
+        if (path.equals("Mob?category=NPC")) return JsonParser.parseString("[]");
+        if (path.equals("master-data/runtime-filebase")) return JsonParser.parseString("{\"schemaVersion\":1,\"files\":[]}");
+        throw new AssertionError(path);
+    }
+
+    private static ScriptBundle healBundle(int cap) {
+        return bundle(WizardSelfHealPilot.KEY, """
+                ({id:'wizard_self_heal',compileSelfHeal(){return {schemaVersion:1,phase:'selfHealBeforeSettlement',
+                    target:'self',percentKey:'healPercent',fallbackPercent:25,capPercent:%d,initialRingParticle:'end_rod',
+                    initialRingRadius:0.8,initialRingPoints:28,initialPointParticle:'heart',initialPointHeight:1,
+                    recoveredLineParticle:'end_rod',recoveredLineHeight:1.8,recoveredLineStep:0.35,
+                    recoveredSound:'block.beacon.activate',recoveredSoundVolume:0.4,recoveredSoundPitch:1.45};}})
+                """.formatted(cap));
+    }
+
+    private static ScriptBundle bundle(ScriptRegistry.Key key, String source) {
+        String version = UUID.nameUUIDFromBytes(source.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        return new ScriptBundle(version, List.of(new ScriptBundle.Entry(ScriptBundle.Kind.SKILL, key.id(), version, source)));
+    }
+}
