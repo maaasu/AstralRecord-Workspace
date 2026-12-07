@@ -12,6 +12,8 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -23,6 +25,7 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
@@ -45,6 +48,17 @@ public final class PartyFeature {
     private final Predicate<Player> javaGuiPack;
     private final Function<Player, MemberDetails> memberDetails;
     private final String channelName;
+    private final PublicChatRelay publicChatRelay;
+    private final Supplier<? extends Collection<Player>> publicAudience;
+
+    /** 外部送信を実装しない隔離用の境界。呼び出し先は自身の接続・送信先を検証する。 */
+    @FunctionalInterface
+    interface PublicChatRelay {
+        PublicChatRelay DISABLED = (sender, body) -> false;
+
+        /** false は未送信が確実な場合だけ。キュー受理後や送信成否不明なら true にする。 */
+        boolean takesDelivery(Player sender, String body);
+    }
     private volatile Function<Player, ChatProfile> chatProfiles = player -> null;
     private final PartyRoster roster = new PartyRoster();
     private final PartyMenus menus = new PartyMenus(this, roster);
@@ -58,7 +72,16 @@ public final class PartyFeature {
     public PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready,
                         Predicate<Player> administrator, Predicate<Player> javaGuiPack,
                         Function<Player, MemberDetails> memberDetails) throws IOException {
+        this(api, language, ready, administrator, javaGuiPack, memberDetails, PublicChatRelay.DISABLED, List::of);
+    }
+
+    PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready,
+                 Predicate<Player> administrator, Predicate<Player> javaGuiPack,
+                 Function<Player, MemberDetails> memberDetails, PublicChatRelay publicChatRelay,
+                 Supplier<? extends Collection<Player>> publicAudience) throws IOException {
         this.administrator = administrator;
+        this.publicChatRelay = Objects.requireNonNull(publicChatRelay);
+        this.publicAudience = Objects.requireNonNull(publicAudience);
         this.messages = api.messages().withPackagedJapaneseFallback();
         this.channelName = api.channelName();
         this.language = language;
@@ -254,12 +277,24 @@ public final class PartyFeature {
         View party = roster.chatParty(player.getUuid());
         if (party == null) {
             String body = chatBody(event.getRawMessage());
-            if (body.isBlank()) event.setCancelled(true);
+            if (body.isBlank() || offerPublicChat(event, body)) event.setCancelled(true);
             else event.setFormattedMessage(chatLine(player, player, "P_5941", body));
             return;
         }
         event.setCancelled(true);
         if (canUse(player)) publishChat(player, party, event.getRawMessage());
+    }
+
+    private boolean offerPublicChat(PlayerChatEvent event, String body) {
+        if (publicChatRelay == PublicChatRelay.DISABLED) return false;
+        Player sender = event.getPlayer();
+        if (!canUse(sender)) return false;
+        var recipients = event.getRecipients();
+        var audience = new HashSet<>(publicAudience.get());
+        // Proxy に渡すとサーバー内より配信範囲が広がる。既に限定された宛先は一切渡さない。
+        if (!audience.contains(sender) || recipients.size() != audience.size()
+                || !audience.equals(new HashSet<>(recipients))) return false;
+        return publicChatRelay.takesDelivery(sender, body);
     }
 
     private void publishChat(Player player, View party, String input) {
