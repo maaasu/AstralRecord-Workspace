@@ -46,6 +46,11 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     private final Map<String, JsonObject> equipment = new LinkedHashMap<>();
     private final Map<String, PetInstance> pets = new LinkedHashMap<>();
     private final Map<String, JsonObject> mail = new LinkedHashMap<>();
+    private String guideMailId;
+    private boolean guideStepComplete;
+    private boolean guideMailIssued;
+    private int guideRewardPosts;
+
     private final Map<String, Receipt> receipts = new LinkedHashMap<>();
     private final Map<String, ReceiptLookup> lostAck = new LinkedHashMap<>();
     final List<JsonObject> posts = new ArrayList<>();
@@ -190,6 +195,86 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         row.addProperty("isRead", false);
         row.addProperty("currencyClaimed", currencyClaimed);
         mail.put(id, row);
+    }
+
+    public synchronized void guideRewardMailFixture(String id) {
+        mail.clear();
+        guideMailId = id;
+    }
+
+    public synchronized int guideRewardPosts() { return guideRewardPosts; }
+
+    public synchronized void removeBagFixtureItem(UUID row) {
+        var entry = rows.get(row.toString());
+        if (entry == null || !text(entry, "inventoryId").equals(inventory(Kind.BAG).toString()))
+            throw new AssertionError("バッグの検証用アイテムがありません");
+        rows.remove(row.toString());
+    }
+
+    private synchronized AstralApi.Reply guideMailReply(HttpRequest request, String path) throws IOException {
+        if (path.equals("/api/guide")) return ok(JsonParser.parseString("""
+                [{"id":"beginner_onboarding","schemaVersion":3,"title":"導入",
+                  "rewards":{"gold":0,"items":[{"itemId":"%s","category":"consumable","amount":62}]},
+                  "steps":[{"id":"open_menu","text":"開く","condition":{"type":"MAIN_MENU_OPENED"}}]}]
+                """.formatted(ORE)));
+        String progressPath = "/api/account-guide/" + account;
+        var step = new JsonObject();
+        step.addProperty("accountId", account.toString());
+        step.addProperty("guideId", "beginner_onboarding");
+        step.addProperty("stepId", "open_menu");
+        if (path.equals(progressPath)) {
+            var row = new JsonObject();
+            row.addProperty("accountId", account.toString());
+            var completed = new JsonArray();
+            if (guideStepComplete) completed.add(step);
+            row.add("completedSteps", completed);
+            return ok(row);
+        }
+        if (path.equals(progressPath + "/steps/complete")) {
+            if (!request.method().equals("POST")) throw new AssertionError(path);
+            guideStepComplete = true;
+            return ok(step);
+        }
+        String endpoint = progressPath + "/guides/beginner_onboarding/completion-reward";
+        if (path.equals(endpoint + "/claim")) {
+            if (!request.method().equals("POST")) throw new AssertionError(path);
+            guideRewardPosts++;
+            var claim = CharacterRuntimeFixtureTest.body(request);
+            assertEquals(player.toString(), claim.get("updatedBy").getAsString());
+            var rewards = claim.getAsJsonObject("expectedRewards").getAsJsonArray("items");
+            assertEquals(1, rewards.size());
+            assertEquals(ORE, rewards.get(0).getAsJsonObject().get("itemId").getAsString());
+            assertEquals(62, rewards.get(0).getAsJsonObject().get("amount").getAsInt());
+            if (guideMailIssued) throw new AssertionError("受取確定後に報酬メールを再送した");
+            guideMailIssued = true;
+            deliverMail(guideMailId, false);
+            // 共有APIでは報酬メールと受取記録が確定した後で応答を失う。
+            throw new IOException("fixture: ガイド報酬メール確定後に応答を失った");
+        }
+        if (path.equals(endpoint)) {
+            var row = new JsonObject();
+            row.addProperty("accountId", account.toString());
+            row.addProperty("guideId", "beginner_onboarding");
+            row.addProperty("claimed", guideMailIssued);
+            row.addProperty("canClaim", guideStepComplete && !guideMailIssued);
+            return ok(row);
+        }
+        if (path.equals("/api/mail")) {
+            if (!request.uri().getQuery().startsWith("account_id=" + account)) throw new AssertionError(request);
+            if (mail.isEmpty()) return ok(new JsonArray());
+            var state = mail.get(guideMailId);
+            var row = JsonParser.parseString("""
+                    {"id":"%s","icon":"PAPER","title":"ガイド章報酬","body":"章の達成報酬",
+                     "isDeleted":false,"canClaimCurrency":false,"receiveOnRead":true,
+                     "rewards":[{"itemId":"%s","category":"consumable","amount":62}]}
+                    """.formatted(guideMailId, ORE)).getAsJsonObject();
+            row.add("isRead", state.get("isRead"));
+            row.add("currencyClaimed", state.get("currencyClaimed"));
+            var result = new JsonArray();
+            result.add(row);
+            return ok(result);
+        }
+        throw new AssertionError("想定外のガイド報酬検証API " + path);
     }
 
     public synchronized boolean mailRead(String id) { return flag(mail.get(id), "isRead"); }
@@ -353,6 +438,8 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     public AstralApi.Reply send(HttpRequest request) throws IOException, InterruptedException {
         assertEquals("fixture", request.headers().firstValue("X-Api-Key").orElseThrow());
         String path = request.uri().getPath();
+        if (guideMailId != null && (path.equals("/api/guide") || path.startsWith("/api/account-guide/")
+                || path.equals("/api/mail"))) return guideMailReply(request, path);
         if (path.equals(SNAPSHOTS) && request.method().equals("POST") && nextPost != null) {
             var observer = nextPost;
             nextPost = null;
