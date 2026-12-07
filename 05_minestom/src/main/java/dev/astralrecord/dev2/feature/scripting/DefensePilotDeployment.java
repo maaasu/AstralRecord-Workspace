@@ -30,11 +30,11 @@ public final class DefensePilotDeployment implements AutoCloseable {
             "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
     private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
     private static final String GAMEPLAY_SEED_FINGERPRINT =
-            "7644fc1d2f9c6406cc15bec750b6b76c43c4bcc8eece78e373961d3679d84f9a";
+            "542562d708bc2fd12bba5899d7f8419fd267d29019a775bbe8f12e6126349731";
     private final boolean gameplay;
     private static final Set<String> ACTIVE_MANAGED = Set.of(WizardSelfHealPilot.KEY.id(), MageHealAuraPilot.KEY.id(),
             WizardPrismaticDartPilot.KEY.id(), MageFireballPilot.KEY.id(), WizardManaSiphonPilot.KEY.id(),
-            MageFrostBallPilot.KEY.id(), PaladinHolySmashPilot.KEY.id(), WizardArcaneLancePilot.KEY.id(), HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id());
+            MageFrostBallPilot.KEY.id(), PaladinHolySmashPilot.KEY.id(), WizardArcaneLancePilot.KEY.id(), HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id());
     /** 命令受付の一回の読み取りで、発動効果と詠唱ポリシーを同じ世代に固定する。 */
     public record CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
             ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert,
@@ -219,6 +219,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
             validateSkill(master, HunterCrashArrowPilot.KEY, false);
             validateSkill(master, AdventurerManaBurstPilot.KEY, false);
             validateSkill(master, SwordsmanFlameRushPilot.KEY, false);
+            validateSkill(master, WizardRimeNovaPilot.KEY, false);
             validateSkill(master, ShieldActivationLoader.KEY, true);
             validateSkill(master, MageArcaneFlowPilot.KEY, true);
             validateSkill(master, PaladinGuardConvertPilot.KEY, true);
@@ -316,6 +317,9 @@ public final class DefensePilotDeployment implements AutoCloseable {
         private final ScriptCapabilityCompiler.Capability<FlameRushProgram> flameRush =
                 ScriptCapabilityCompiler.Capability.inert(SwordsmanFlameRushPilot.KEY, FlameRushProgram.class,
                         new SwordsmanFlameRushPilot(engine, limits, allocated::add));
+        private final ScriptCapabilityCompiler.Capability<RimeNovaProgram> rimeNova =
+                ScriptCapabilityCompiler.Capability.inert(WizardRimeNovaPilot.KEY, RimeNovaProgram.class,
+                        new WizardRimeNovaPilot(engine, limits, allocated::add));
         private final boolean gameplay;
 
         Resources(boolean gameplay) { this.gameplay = gameplay; }
@@ -323,7 +327,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
         @Override public Loaded load(ScriptBundle bundle) throws Exception {
             var compiler = new ScriptCapabilityCompiler(gameplay
                     ? List.of(defense, healing, shield, arcane, healAura, prismaticDart, guardConvert, fireball, manaSiphon, spellStep,
-                            frostBall, holySmash, arcaneLance, hunterBuildUp, arcaneOverload, manaVeil, crashArrow, manaBurst, flameRush)
+                            frostBall, holySmash, arcaneLance, hunterBuildUp, arcaneOverload, manaVeil, crashArrow, manaBurst, flameRush, rimeNova)
                     : List.of(defense));
             // Bootstrap checks the pinned manifest before entering here; the watcher checks trusted approval.
             var version = compiler.prepare(bundle, bundle.fingerprint());
@@ -341,7 +345,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
                             bind(version, manaVeil, plan -> invocation -> invocation.executeManaVeil(plan)),
                             bind(version, crashArrow, plan -> invocation -> invocation.executeCrashArrow(plan)),
                             bind(version, manaBurst, plan -> invocation -> invocation.executeManaBurst(plan)),
-                            bind(version, flameRush, plan -> invocation -> invocation.executeFlameRush(plan))) : List.of(),
+                            bind(version, flameRush, plan -> invocation -> invocation.executeFlameRush(plan)),
+                            bind(version, rimeNova, plan -> invocation -> invocation.executeRimeNova(plan))) : List.of(),
                     gameplay ? version.required(shield) : null,
                     gameplay ? version.required(arcane) : null,
                     gameplay ? version.required(guardConvert) : null,

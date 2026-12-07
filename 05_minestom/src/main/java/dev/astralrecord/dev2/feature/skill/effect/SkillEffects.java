@@ -21,6 +21,7 @@ import dev.astralrecord.dev2.feature.scripting.ManaBurstProgram;
 import dev.astralrecord.dev2.feature.scripting.FlameRushProgram;
 import dev.astralrecord.dev2.feature.scripting.ManaSiphonProgram;
 import dev.astralrecord.dev2.feature.scripting.PrismaticDartProgram;
+import dev.astralrecord.dev2.feature.scripting.RimeNovaProgram;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -266,6 +267,11 @@ public final class SkillEffects {
 
         public Execution executeFlameRush(FlameRushProgram program) {
             return CompiledFlameRushEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeRimeNova(RimeNovaProgram program) {
+            if (!"wizard_rime_nova".equals(implementationId)) return Execution.FAILED;
+            return CompiledRimeNovaEffect.execute(cast, Objects.requireNonNull(program));
         }
 
         public Execution executeManaVeil(ManaVeilProgram program) {

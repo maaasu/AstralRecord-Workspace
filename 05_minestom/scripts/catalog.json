@@ -77,18 +77,23 @@
     },
     {
       "kind": "skill",
-      "id": "wizard_mana_veil",
-      "source": "src/skills/wizard-mana-veil.ts"
-    },
-    {
-      "kind": "skill",
       "id": "wizard_mana_siphon",
       "source": "src/skills/wizard-mana-siphon.ts"
     },
     {
       "kind": "skill",
+      "id": "wizard_mana_veil",
+      "source": "src/skills/wizard-mana-veil.ts"
+    },
+    {
+      "kind": "skill",
       "id": "wizard_prismatic_dart",
       "source": "src/skills/wizard-prismatic-dart.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "wizard_rime_nova",
+      "source": "src/skills/wizard-rime-nova.ts"
     },
     {
       "kind": "skill",
