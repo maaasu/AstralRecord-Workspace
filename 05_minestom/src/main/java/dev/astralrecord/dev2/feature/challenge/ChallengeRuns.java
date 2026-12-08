@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.challenge;
 
 import dev.astralrecord.dev2.feature.mob.DungeonMobProfile;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.world.Worlds;
 
 import net.minestom.server.MinecraftServer;
@@ -120,6 +121,7 @@ public final class ChallengeRuns implements AutoCloseable {
         private final Map<UUID, Return> returns = new HashMap<>();
         private final Map<UUID, PendingRevival> revive = new HashMap<>();
         private final Map<UUID, LiveFoe> foes = new HashMap<>();
+        private final ChallengeBossHealth bossHealth = new ChallengeBossHealth();
         private final Set<UUID> transfers = new HashSet<>();
         private final Set<UUID> leaving = new HashSet<>();
         private final Map<UUID, Integer> reconnectSeconds = new HashMap<>();
@@ -136,6 +138,7 @@ public final class ChallengeRuns implements AutoCloseable {
         private volatile State state = State.PREPARING;
         private Outcome outcome;
         private Task timer;
+        private Task bossHealthTimer;
         private int seconds, deaths, pending = 1;
         private long startedAtNanos = Long.MIN_VALUE;
         private final Map<UUID, Double> encounterDamage = new HashMap<>();
@@ -710,9 +713,61 @@ public final class ChallengeRuns implements AutoCloseable {
                                                     failure(run, e);
                                                     return;
                                                 }
+                                                if (room == bossHealthRoom(run)) startBossHealth(run);
                                                 checkCleared(run, room);
                                             }
                                         }));
+    }
+
+    private static int bossHealthRoom(Run run) {
+        if (run.defense()) return Integer.MIN_VALUE;
+        return run.dungeon() ? run.arena.rooms().layout.bossRoomId() : -1;
+    }
+
+    private void startBossHealth(Run run) {
+        refreshBossHealth(run);
+        if (run.bossHealthTimer == null && run.bossHealth.present()) {
+            run.bossHealthTimer = MinecraftServer.getSchedulerManager().buildTask(() -> tickBossHealth(run))
+                    .delay(TaskSchedule.tick(4)).repeat(TaskSchedule.tick(4)).schedule();
+        }
+    }
+
+    private synchronized void tickBossHealth(Run run) {
+        refreshBossHealth(run);
+        if (!run.bossHealth.present()) stopBossHealth(run);
+    }
+
+    private void refreshBossHealth(Run run) {
+        int room = bossHealthRoom(run);
+        if (run.state != State.RUNNING || run.defense()
+                || run.dungeon() && run.progress.state(room) != DungeonMapRoomState.ACTIVE) {
+            run.bossHealth.clear();
+            return;
+        }
+        var instance = run.instance();
+        CombatMob boss = run.foes.values().stream()
+                .filter(foe -> foe.room() == room && foe.entity() instanceof CombatMob)
+                .map(foe -> (CombatMob) foe.entity())
+                .filter(mob -> mob.getInstance() == instance && !mob.isDead() && !mob.isRemoved())
+                .min(Comparator.comparingInt(Entity::getEntityId)).orElse(null);
+        if (boss == null) {
+            run.bossHealth.clear();
+            return;
+        }
+        run.bossHealth.update(boss, run.members(), player -> {
+            UUID id = player.getUuid();
+            return player.isOnline() && player.getInstance() == instance && sameAccount(run, player)
+                    && !run.leaving.contains(id) && !run.transfers.contains(id)
+                    && (!run.dungeon() || !player.isDead() && player.getGameMode() != GameMode.SPECTATOR
+                        && !run.revive.containsKey(id) && run.arena.rooms().roomAt(player.getPosition()) == room);
+        });
+    }
+
+    private static void stopBossHealth(Run run) {
+        var timer = run.bossHealthTimer;
+        run.bossHealthTimer = null;
+        if (timer != null) timer.cancel();
+        run.bossHealth.clear();
     }
 
     /** 命中処理で確定した実ダメージを、参加者と同じ会場の登録済み敵だけから受け付ける。 */
@@ -763,6 +818,7 @@ public final class ChallengeRuns implements AutoCloseable {
         run.lastFoeDefeatPosition = entity.getPosition();
         run.lastFoeDefeated = entity.getUuid();
         run.lastFoeDefeatRoom = foe.room();
+        if (foe.room() == bossHealthRoom(run) && run.bossHealth.present()) tickBossHealth(run);
         checkCleared(run, foe.room());
         return true;
     }
@@ -1169,6 +1225,7 @@ public final class ChallengeRuns implements AutoCloseable {
         }
 
         run.leaving.add(id);
+        run.bossHealth.remove(player);
         run.pending++;
         try {
             player.setInstance(back.instance(), back.position()).whenComplete((ignored, error) ->
@@ -1240,6 +1297,7 @@ public final class ChallengeRuns implements AutoCloseable {
             } else if (!run.members.containsKey(id) && !run.spectators.contains(id)) {
                 evacuate(run, player);
             } else if (rejoined && run.state == State.RUNNING && sameAccount(run, player)) {
+                if (run.bossHealth.present()) refreshBossHealth(run);
                 hooks.rejoined(run, player);
                 if (gateRejoin) hooks.notice(player, Notice.GATE_REJOINED, 0);
             }
@@ -1255,6 +1313,7 @@ public final class ChallengeRuns implements AutoCloseable {
             return;
         }
         UUID id = player.getUuid();
+        run.bossHealth.remove(player);
         run.emergencyInvitations.remove(id);
         run.currentRooms.remove(id);
         run.entryProtectionUntil.remove(id);
@@ -1306,6 +1365,7 @@ public final class ChallengeRuns implements AutoCloseable {
                     run.encounterTaken, run.resultRoster);
         }
         run.state = State.RESULT;
+        stopBossHealth(run);
         if (!run.ready.isDone())
             run.ready.completeExceptionally(new IllegalStateException("挑戦を開始できません: " + outcome));
         for (var foe : run.foes.values()) foe.entity().remove();
@@ -1357,6 +1417,7 @@ public final class ChallengeRuns implements AutoCloseable {
     private void beginClose(Run run) {
         if (run.state == State.CLOSED) return;
         run.state = State.CLOSING;
+        stopBossHealth(run);
         reclaim(run);
     }
 
