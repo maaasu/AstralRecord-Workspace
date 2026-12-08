@@ -34,7 +34,7 @@
     padding: .85rem clamp(.8rem, 2.5vw, 1.4rem);
     border: 1px solid var(--ar-rule);
     border-top: 2px solid var(--ar-brass-dark);
-    background: var(--ar-bg-panel);
+    background: var(--ar-glass);
 }
 .ar-bestiary-summary {
     display: flex;
@@ -95,7 +95,7 @@
     padding: .8rem;
     border: 1px solid var(--ar-rule);
     border-radius: 4px;
-    background: var(--ar-bg-panel);
+    background: var(--ar-glass);
     color: var(--ar-ink);
     text-decoration: none;
     transition: border-color .15s, background-color .15s;
@@ -148,7 +148,7 @@
     padding: clamp(.85rem, 3vw, 1.65rem);
     border: 1px solid var(--ar-rule);
     border-radius: 4px;
-    background: var(--ar-bg-panel);
+    background: var(--ar-glass);
 }
 .ar-mob-appearance {
     display: grid;

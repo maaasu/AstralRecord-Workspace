@@ -5,8 +5,11 @@
     if (!elements.length) return;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const forcedColors = window.matchMedia('(forced-colors: active)');
     const controls = [...document.querySelectorAll('[data-motion-toggle]')];
     const storageKey = 'astral-motion-paused';
+    const pixelBudget = 2_250_000;
+    let motionReduced = reducedMotion.matches;
     let paused = false;
     try { paused = sessionStorage.getItem(storageKey) === 'true'; } catch { /* Storage is optional. */ }
     let frame = 0;
@@ -15,15 +18,30 @@
     let geometryDirty = true;
     let suspended = false;
 
-    const scenes = elements.map(element => {
+    const scenes = new Set();
+
+    function mountScene(element) {
         const canvas = element.querySelector('[data-astral-particles]');
         const video = element.querySelector('[data-astral-video]');
         let context = null;
         try { context = canvas?.getContext('2d') ?? null; } catch { /* CSS effects work without canvas. */ }
-        return { element, canvas, context, video, videoRequested: false, videoFailed: false, videoRequest: 0, width: 0, height: 0, visible: false, particles: [] };
-    });
+        const scene = {
+            element, canvas, context, video, viewport: element.dataset.astralScene === 'viewport',
+            videoRequested: false, videoFailed: false, videoRequest: 0, width: 0, height: 0, visible: false, particles: [],
+        };
+        scenes.add(scene);
+        video?.addEventListener('playing', () => {
+            if (canMove() && scene.visible && !scene.videoFailed) video.dataset.videoReady = 'true';
+            else syncVideo(scene);
+        });
+        video?.addEventListener('error', () => {
+            scene.videoFailed = true;
+            scene.videoRequested = false;
+            video.dataset.videoReady = 'false';
+        });
+    }
 
-    const canMove = () => !paused && !reducedMotion.matches && !document.hidden && !suspended;
+    const canMove = () => !paused && !motionReduced && !document.hidden && !suspended;
     const stopFrame = () => {
         if (frame) window.cancelAnimationFrame(frame);
         frame = 0;
@@ -34,9 +52,11 @@
         const video = scene.video;
         if (!video) return;
         if (!canMove() || !scene.visible) {
-            scene.videoRequest++;
-            scene.videoRequested = false;
-            video.pause();
+            if (scene.videoRequested) {
+                scene.videoRequest++;
+                scene.videoRequested = false;
+            }
+            if (!video.paused) video.pause();
             return;
         }
         if (scene.videoRequested || scene.videoFailed) return;
@@ -56,41 +76,33 @@
         try { Promise.resolve(video.play()).catch(failed); } catch { failed(); }
     }
 
-    scenes.forEach(scene => {
-        scene.video?.addEventListener('playing', () => {
-            if (canMove() && scene.visible && !scene.videoFailed) scene.video.dataset.videoReady = 'true';
-            else syncVideo(scene);
-        });
-        scene.video?.addEventListener('error', () => {
-            scene.videoFailed = true;
-            scene.videoRequested = false;
-            scene.video.dataset.videoReady = 'false';
-        });
-    });
-
     function updateGeometry() {
         scenes.forEach(scene => {
             const rect = scene.element.getBoundingClientRect();
-            scene.visible = rect.bottom > 0 && rect.top < window.innerHeight;
-            scene.element.dataset.sceneVisible = String(scene.visible);
-            const progress = Math.max(0, Math.min(1, -rect.top / Math.max(1, rect.height)));
-            scene.element.style.setProperty('--ar-scene-shift', `${(progress * 65).toFixed(1)}px`);
+            scene.visible = rect.width > 0 && rect.height > 0
+                && (scene.viewport || (rect.bottom > 0 && rect.top < window.innerHeight));
+            if (!scene.viewport) {
+                scene.element.dataset.sceneVisible = String(scene.visible);
+                const progress = Math.max(0, Math.min(1, -rect.top / Math.max(1, rect.height)));
+                scene.element.style.setProperty('--ar-scene-shift', `${(progress * 65).toFixed(1)}px`);
+            }
             syncVideo(scene);
             if (!scene.context || (scene.width === rect.width && scene.height === rect.height)) return;
 
             scene.width = rect.width;
             scene.height = rect.height;
-            const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
-            scene.canvas.width = Math.round(rect.width * ratio);
-            scene.canvas.height = Math.round(rect.height * ratio);
+            const ratio = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(pixelBudget / Math.max(1, rect.width * rect.height)));
+            scene.canvas.width = Math.floor(rect.width * ratio);
+            scene.canvas.height = Math.floor(rect.height * ratio);
             scene.context.setTransform(ratio, 0, 0, ratio, 0, 0);
-            const count = rect.width < 768 ? 42 : 96;
+            const count = scene.viewport ? (rect.width < 768 ? 32 : 72) : (rect.width < 768 ? 42 : 96);
+            const cool = scene.viewport ? '137, 218, 246' : '137, 246, 225';
             scene.particles = Array.from({ length: count }, (_, index) => ({
                 x: ((index * 73 + 17) % 101) / 101,
                 y: ((index * 47 + 31) % 103) / 103,
-                speed: 16 + (index % 7) * 5,
-                size: index % 6 === 0 ? 3 : 1.3,
-                color: index % 3 === 0 ? '137, 246, 225' : '255, 231, 166',
+                speed: scene.viewport ? 2 + (index % 7) * .7 : 16 + (index % 7) * 5,
+                size: scene.viewport ? (index % 7 === 0 ? 1.65 : .8) : (index % 6 === 0 ? 3 : 1.3),
+                color: index % 3 === 0 ? cool : '255, 231, 166',
                 phase: index * 1.7,
             }));
         });
@@ -101,11 +113,13 @@
         const context = scene.context;
         if (!context || !scene.width || !scene.height) return;
         context.clearRect(0, 0, scene.width, scene.height);
+        const drift = scene.viewport ? 10 : 28;
+        const pulse = scene.viewport ? .35 : .8;
         scene.particles.forEach(particle => {
-            const x = particle.x * scene.width + Math.sin(elapsed * .25 + particle.phase) * 28;
+            const x = particle.x * scene.width + Math.sin(elapsed * .25 + particle.phase) * drift;
             const span = scene.height + 40;
             const y = ((particle.y * span - elapsed * particle.speed) % span + span) % span - 20;
-            const alpha = .35 + (Math.sin(elapsed * .8 + particle.phase) + 1) * .25;
+            const alpha = .35 + (Math.sin(elapsed * pulse + particle.phase) + 1) * .25;
             context.fillStyle = `rgba(${particle.color}, ${alpha.toFixed(2)})`;
             context.beginPath();
             context.arc(x, y, particle.size, 0, Math.PI * 2);
@@ -122,12 +136,13 @@
         frame = 0;
         if (!canMove()) return;
         if (geometryDirty) updateGeometry();
-        if (!scenes.some(scene => scene.visible && scene.context)) { lastTime = 0; return; }
+        const visible = [...scenes].filter(scene => scene.visible && scene.context && scene.canvas.width > 0 && scene.canvas.height > 0);
+        if (!visible.length) { lastTime = 0; return; }
         // Cap particle rendering at 30 fps and prevent jumps after tab restoration.
         if (!lastTime || now - lastTime >= 1000 / 30) {
             elapsed += lastTime ? Math.min(now - lastTime, 80) / 1000 : 0;
             lastTime = now;
-            scenes.filter(scene => scene.visible).forEach(draw);
+            visible.forEach(draw);
         }
         frame = window.requestAnimationFrame(tick);
     }
@@ -136,44 +151,65 @@
         if (canMove() && !frame) frame = window.requestAnimationFrame(tick);
     }
 
+    function refreshGeometry() {
+        geometryDirty = true;
+        requestFrame();
+    }
+
     function updateState() {
-        const state = reducedMotion.matches ? 'reduced' : canMove() ? 'running' : 'paused';
+        // Sample the live query on state changes so a frame cannot consume a pending change notification.
+        motionReduced = reducedMotion.matches;
+        const state = motionReduced ? 'reduced' : canMove() ? 'running' : 'paused';
         document.body.dataset.motionState = state;
         controls.forEach(button => {
             button.hidden = false;
-            button.disabled = reducedMotion.matches;
+            button.disabled = motionReduced;
             const label = button.querySelector('[data-motion-label]');
             if (label) {
-                label.textContent = reducedMotion.matches ? '動きを控えて表示中' : paused ? '演出を再生' : '演出を一時停止';
+                label.textContent = motionReduced ? '動きを控えて表示中' : paused ? '演出を再生' : '演出を一時停止';
                 button.title = label.textContent;
             }
         });
         if (!canMove()) {
             stopFrame();
             scenes.forEach(syncVideo);
-            if (reducedMotion.matches) scenes.forEach(scene => {
+            if (motionReduced) scenes.forEach(scene => {
                 scene.element.style.setProperty('--ar-scene-shift', '0px');
             });
             return;
         }
-        geometryDirty = true;
-        requestFrame();
+        refreshGeometry();
     }
 
     controls.forEach(button => button.addEventListener('click', () => {
-        if (reducedMotion.matches) return;
+        if (motionReduced) return;
         paused = !paused;
         if (!paused) scenes.forEach(scene => { scene.videoFailed = false; });
         try { sessionStorage.setItem(storageKey, String(paused)); } catch { /* Storage is optional. */ }
         updateState();
     }));
 
-    window.addEventListener('scroll', () => { geometryDirty = true; requestFrame(); }, { passive: true });
-    window.addEventListener('resize', () => { geometryDirty = true; requestFrame(); }, { passive: true });
+    window.addEventListener('scroll', refreshGeometry, { passive: true });
+    window.addEventListener('resize', refreshGeometry, { passive: true });
+    forcedColors.addEventListener('change', refreshGeometry);
     document.addEventListener('visibilitychange', updateState);
     reducedMotion.addEventListener('change', updateState);
     window.addEventListener('pagehide', () => { suspended = true; updateState(); });
     window.addEventListener('pageshow', () => { suspended = false; updateState(); });
+    // The viewport stays mounted while the hub replaces its page-specific scenes.
+    document.addEventListener('playerhub:dispose', event => {
+        scenes.forEach(scene => {
+            if (!event.target.contains(scene.element)) return;
+            scene.visible = false;
+            syncVideo(scene);
+            scenes.delete(scene);
+        });
+    }, true);
+    document.addEventListener('playerhub:ready', event => {
+        event.target.querySelectorAll('[data-astral-scene]').forEach(mountScene);
+        refreshGeometry();
+    });
+    elements.forEach(mountScene);
     updateGeometry();
     document.body.classList.add('ar-motion-ready');
     updateState();

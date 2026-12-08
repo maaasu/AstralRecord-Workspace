@@ -169,6 +169,7 @@
                     if (image.complete && !image.naturalWidth) image.hidden = true;
                 });
                 focusPage(url.hash);
+                content.dispatchEvent(new Event('playerhub:ready', { bubbles: true }));
                 await runPageScripts(scripts, url, visit);
             });
             pageReady = replacing.catch(() => {});

@@ -48,6 +48,7 @@
     <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Cinzel:wght@400;700;900&family=DotGothic16&family=Shippori+Mincho:wght@500;600;700&display=swap" rel="stylesheet" />
 </head>
 <body class="ar-journal @(isHomePage ? "ar-journal--home" : "ar-journal--inner") @(isAdminPage ? "ar-admin" : isPublicPage ? "ar-public" : "ar-player")">
+    <partial name="_AstralAtmosphere" model='"viewport"' />
     <a class="ar-skip-link" href="#main-content">本文へ移動</a>
     <nav class="navbar ar-navbar fixed-top" aria-label="メインナビゲーション">
         <div class="container ar-navbar-inner">
@@ -68,6 +69,7 @@
                     <a asp-page="/Login" aria-current="@(pagePath == "/Login" ? "page" : null)">ログイン</a>
                 }
             </div>
+            <partial name="_MotionControl" />
             <a class="ar-btn-gilded ar-nav-join d-md-none" asp-page="/Index" asp-fragment="join">参加</a>
             <button class="ar-btn-stone ar-menu-toggle @(signedIn ? "" : "d-md-none")" type="button"
                     data-bs-toggle="offcanvas" data-bs-target="#site-menu" aria-controls="site-menu" aria-expanded="false"

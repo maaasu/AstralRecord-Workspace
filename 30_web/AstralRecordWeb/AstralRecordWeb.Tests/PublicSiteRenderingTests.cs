@@ -14,6 +14,28 @@ namespace AstralRecordWeb.Tests;
 
 public sealed class PublicSiteRenderingTests
 {
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/Login")]
+    [InlineData("/Releases")]
+    [InlineData("/Terms")]
+    public async Task PublicPages_RenderOneSharedBackgroundAndMotionControl(string path)
+    {
+        await using var factory = new PublicSiteWebApplicationFactory("Release");
+        using var client = CreateClient(factory);
+        var response = await client.GetAsync(path);
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadAsStringAsync();
+
+        var background = Assert.Single(Regex.Matches(body,
+            @"(?s)<div class=""ar-cosmos"" aria-hidden=""true"" data-astral-scene=""viewport"">.*?</canvas>").Cast<Match>());
+        Assert.Contains("data-astral-particles", background.Value);
+        Assert.DoesNotContain("<video", background.Value);
+        Assert.Single(Regex.Matches(body, @"\bdata-motion-toggle(?:\s|>)").Cast<Match>());
+        var navigation = Regex.Match(body, @"(?s)<nav\b[^>]*class=""navbar ar-navbar fixed-top""[^>]*>.*?</nav>").Value;
+        Assert.Contains("data-motion-toggle", navigation);
+    }
+
     [Fact]
     public async Task Home_OpenAlpha_KeepsStatusAndConnectionInfoSeparateFromTheHero()
     {

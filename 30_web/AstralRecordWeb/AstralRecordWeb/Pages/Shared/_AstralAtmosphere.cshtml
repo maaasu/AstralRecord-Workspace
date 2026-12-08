@@ -3,6 +3,17 @@
     var galaxy = Model == "galaxy";
     var video = galaxy ? "astral-galaxy" : "astral-nebula";
 }
+@if (Model == "viewport")
+{
+    <div class="ar-cosmos" aria-hidden="true" data-astral-scene="viewport">
+        <div class="ar-cosmos__glow ar-cosmos__glow--cool"></div>
+        <div class="ar-cosmos__glow ar-cosmos__glow--warm"></div>
+        <div class="ar-cosmos__arc"></div>
+        <canvas class="ar-astral-particles" data-astral-particles></canvas>
+    </div>
+}
+else
+{
 <div class="ar-atmosphere @(galaxy ? "ar-atmosphere--galaxy" : null)" aria-hidden="true">
     <video class="ar-scene-video" data-astral-video
            data-video-desktop="@Url.Content($"~/media/{video}-1280.mp4")"
@@ -34,3 +45,4 @@
     <div class="ar-star-trails"><i></i><i></i><i></i><i></i><i></i></div>
     }
 </div>
+}
