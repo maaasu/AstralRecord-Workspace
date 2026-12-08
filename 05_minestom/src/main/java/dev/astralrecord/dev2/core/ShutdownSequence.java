@@ -9,7 +9,6 @@ import java.util.concurrent.TimeoutException;
 final class ShutdownSequence {
     interface Challenges {
         CompletableFuture<Void> suspend();
-        void resume();
         void finish();
     }
 
