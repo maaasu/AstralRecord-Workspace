@@ -16,6 +16,8 @@ Java の外観は、配布物ハッシュと互換版 `java.seleneaPresentation=
 
 ジャストドッジの専用演出は、Java では対応パックを適用した接続だけに表示します。統合版の専用演出は既定で無効です。非公開の Modern Forwarding、クライアントから内部チャネルを転送しない AstralRecordProxy、対応 Geyser 経路を隔離環境で確認した場合に限り、`astralrecord.skillEffects.verifiedVelocityPackRoute=true` で適用通知を受けます。専用演出が無効でも、標準の音と粒子は残ります。
 
+Java 版では配布マニフェストで対応が確認できるパックを適用すると、討伐報酬とダンジョン・ボスの勝利リザルトが専用の枠で表示されます。ダンジョンをクリアしたときは、その場にいる参加者にファンファーレが一度だけ鳴ります。レベルアップ音にも対応版を使います。未適用の接続や旧版パックには、標準の表示と効果音を使います。枠に収まらない長いリザルトも標準の表示で内容を確認できます。
+
 統合版のボス・ダンジョン開始画像と短音は既定では標準表示です。非公開の Modern Forwarding、内部チャネルをクライアントから転送しない AstralRecordProxy、対応 Geyser パックを検証した環境だけで `astralrecord.challengeCountdown.verifiedVelocityPackRoute=true` を指定します。各接続で既存の適用通知を確認できた場合だけ専用画像と音に切り替えます。 ダンジョンクリア音も同じ検証済み経路で `astralrecord.dungeonClearSound.verifiedVelocityPackRoute=true` を指定し、クリア音パックの通知を受けた接続だけ専用音に切り替えます。
 
 釣りの試験起動は既定で無効です。`astralrecord.fishing.loopbackPreview=true` を指定し、ゲームの待受・共有API・配置APIがすべて数値ループバックの場合に限り、隔離検証用の釣りを組み込みます。釣果の確定先は隔離APIのSQLです。所持品の送信中は同じ操作IDと内容をメモリに保持します。ここではプレイヤー本人による魚の討伐を検証し、稼働環境への配布やペット攻撃の検証は対象外です。

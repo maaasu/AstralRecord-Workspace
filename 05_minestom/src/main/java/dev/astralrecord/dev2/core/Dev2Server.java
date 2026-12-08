@@ -511,7 +511,9 @@ public final class Dev2Server {
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
         challenges.enableChallengeCountdownBedrockPack(challengeBedrockPack::ready);
         challenges.enableChallengePanel(player -> ServerResourcePack.javaChallengePanelReady(player, packFeatures));
-        challenges.enableDungeonClearSound(packFeatures.dungeonClearSound(), challengeBedrockPack::dungeonClearReady);
+        challenges.enableCombatRewardPlaque(player -> ServerResourcePack.javaCombatRewardPlaqueReady(player, packFeatures));
+        challenges.enableDungeonClearSound(player -> ServerResourcePack.javaDungeonClearSoundReady(player, packFeatures),
+                challengeBedrockPack::dungeonClearReady);
         challenges.enableSunbirdPack(packFeatures.sunbirdPresentation());
         challenges.enableMorgrasPack(packFeatures.morgrasPresentation());
         challenges.enableSeleneaPack(packFeatures.seleneaPresentation());

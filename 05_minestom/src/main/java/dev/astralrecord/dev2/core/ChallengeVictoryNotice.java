@@ -16,6 +16,8 @@ final class ChallengeVictoryNotice {
     private static final LegacyComponentSerializer COLORS =
             LegacyComponentSerializer.builder().character('&').hexColors().build();
 
+    record PlaqueBook(List<Component> measurementPages, IntFunction<Component> text) {}
+
     private ChallengeVictoryNotice() {}
 
     static Component render(MessageCatalog messages, String language, boolean boss, String name,
@@ -44,14 +46,14 @@ final class ChallengeVictoryNotice {
     }
 
     /** 各ページを開始時に固定し、表示更新では帰還秒数だけを差し替える。 */
-    static IntFunction<Component> plaqueBook(MessageCatalog messages, String language, boolean boss, String name,
-                                             VictorySummary result, UUID player, int initial, List<Component> rewardLines) {
+    static PlaqueBook plaqueBook(MessageCatalog messages, String language, boolean boss, String name,
+                                 VictorySummary result, UUID player, int initial, List<Component> rewardLines) {
         return plaqueBook(messages, language, boss, name, result, player, initial, rewardLines, List.of());
     }
 
-    static IntFunction<Component> plaqueBook(MessageCatalog messages, String language, boolean boss, String name,
-                                             VictorySummary result, UUID player, int initial, List<Component> rewardLines,
-                                             List<Component> settledDefeatLines) {
+    static PlaqueBook plaqueBook(MessageCatalog messages, String language, boolean boss, String name,
+                                 VictorySummary result, UUID player, int initial, List<Component> rewardLines,
+                                 List<Component> settledDefeatLines) {
         var title = messages.component(language, boss ? "P_6511" : "challenge_dungeon_victory",
                 COLORS.deserialize(name.replace('§', '&')), Component.text(result.elapsedSeconds()));
         List<Component> pages = new ArrayList<>();
@@ -69,8 +71,9 @@ final class ChallengeVictoryNotice {
         }
         var fixed = List.copyOf(pages);
         int duration = Math.clamp(initial / fixed.size(), 1, 4);
-        return seconds -> footer(messages, language, fixed.get((Math.max(0, initial - seconds) / duration) % fixed.size()),
-                seconds);
+        var measurementPages = fixed.stream().map(page -> footer(messages, language, page, initial)).toList();
+        return new PlaqueBook(measurementPages, seconds -> footer(messages, language,
+                fixed.get((Math.max(0, initial - seconds) / duration) % fixed.size()), seconds));
     }
 
     private static void addRewardPages(MessageCatalog messages, String language, Component title, String label,

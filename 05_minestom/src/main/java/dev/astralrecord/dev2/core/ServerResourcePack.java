@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.feature.fishing.gui.FishingViewCapabilities;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
@@ -80,17 +81,35 @@ final class ServerResourcePack {
                 && features.challengePanelSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
+    static boolean javaCombatRewardPlaqueReady(Player player, Features features) {
+        return javaPackApplied(player, features.combatRewardPlaqueSha1());
+    }
+
+    static boolean javaDungeonClearSoundReady(Player player, Features features) {
+        return javaPackApplied(player, features.dungeonClearSoundSha1());
+    }
+
     static boolean levelUpSoundsApplied(Player player, Features features) {
-        return !BedrockInventoryBridge.isBedrock(player) && !features.levelUpSoundsSha1().isEmpty()
-                && features.levelUpSoundsSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
+        return javaPackApplied(player, features.levelUpSoundsSha1());
+    }
+
+    private static boolean javaPackApplied(Player player, String requiredSha1) {
+        return !requiredSha1.isEmpty() && !BedrockInventoryBridge.isBedrock(player) && isApplied(player)
+                && requiredSha1.equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
     record Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
-                    boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation, boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1, boolean dungeonClearSound, String campfireRecoverySha1, String levelUpSoundsSha1, String mobOverheadSha1, String receptionDisplaySha1, String challengePanelSha1) {
+                    boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown,
+                    boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation,
+                    boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1,
+                    String dungeonClearSoundSha1, String campfireRecoverySha1, String levelUpSoundsSha1,
+                    String mobOverheadSha1, String receptionDisplaySha1, String challengePanelSha1,
+                    String combatRewardPlaqueSha1) {
         Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
             this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
-                    dodgeChargesHud, actionRingCooldown, false, false, false, false, "", "", false, "", "", "", "", "");
+                    dodgeChargesHud, actionRingCooldown, false, false, false, false,
+                    "", "", "", "", "", "", "", "", "");
         }
         Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter) {
@@ -214,18 +233,18 @@ final class ServerResourcePack {
                         && "1".equals(fishing.getAsString()) ? sha1 : "",
                 skillEffects != null && skillEffects.isJsonPrimitive() && skillEffects.getAsJsonPrimitive().isString()
                         && "1".equals(skillEffects.getAsString()) ? sha1 : "",
-                published.get("dungeonClearSound") instanceof com.google.gson.JsonPrimitive clear
-                        && clear.isString() && "1".equals(clear.getAsString()),
-                published.get("campfireRecovery") instanceof com.google.gson.JsonPrimitive campfire
-                        && campfire.isString() && "1".equals(campfire.getAsString()) ? sha1 : "",
-                published.get("levelUpSounds") instanceof com.google.gson.JsonPrimitive levelUp
-                        && levelUp.isString() && "1".equals(levelUp.getAsString()) ? sha1 : "",
-                published.get("mobOverhead") instanceof com.google.gson.JsonPrimitive overhead
-                        && overhead.isString() && "1".equals(overhead.getAsString()) ? sha1 : "",
-                published.get("receptionDisplay") instanceof com.google.gson.JsonPrimitive reception
-                        && reception.isString() && "1".equals(reception.getAsString()) ? sha1 : "",
-                published.get("challengePanel") instanceof com.google.gson.JsonPrimitive panel
-                        && panel.isString() && "1".equals(panel.getAsString()) ? sha1 : "");
+                versionOneSha1(published, "dungeonClearSound", sha1),
+                versionOneSha1(published, "campfireRecovery", sha1),
+                versionOneSha1(published, "levelUpSounds", sha1),
+                versionOneSha1(published, "mobOverhead", sha1),
+                versionOneSha1(published, "receptionDisplay", sha1),
+                versionOneSha1(published, "challengePanel", sha1),
+                versionOneSha1(published, "combatRewardPlaque", sha1));
+    }
+
+    private static String versionOneSha1(JsonObject published, String key, String sha1) {
+        return published.get(key) instanceof JsonPrimitive version
+                && version.isString() && "1".equals(version.getAsString()) ? sha1 : "";
     }
 
     private static String property(JsonObject published, String key) {

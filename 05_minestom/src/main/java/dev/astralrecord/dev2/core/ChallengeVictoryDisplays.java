@@ -1,13 +1,16 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.core.ChallengeVictoryNotice.PlaqueBook;
+import dev.astralrecord.dev2.feature.combat.CombatRewardPlaque;
+import dev.astralrecord.dev2.feature.combat.CombatRewardPlaque.Layout;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
-import java.util.List;
-import java.util.UUID;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.function.IntFunction;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
-import net.kyori.adventure.text.Component;
+import java.util.function.IntFunction;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
@@ -28,32 +31,62 @@ final class ChallengeVictoryDisplays {
     private static final int PLAQUE_BACKGROUND = 0x2c0d1522;
     private final Map<Player, Display> viewers = new HashMap<>();
 
-    private record Display(UUID run, Instance arena, Entity marker, int initialSeconds,
-                           BooleanSupplier allowed, IntFunction<Component> text) {}
+    private record Display(UUID run, Instance arena, Pos defeat, Visual visual, int initialSeconds,
+                           BooleanSupplier allowed, boolean plaqueReady, PlaqueBook book) {}
+
+    private record Visual(Entity body, Entity frame, Layout layout) {
+        static Visual create(Layout layout) {
+            var body = new Entity(EntityType.TEXT_DISPLAY);
+            body.setNoGravity(true);
+            if (layout == null) {
+                body.editEntityMeta(TextDisplayMeta.class, meta -> {
+                    meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+                    meta.setLineWidth(280);
+                    meta.setShadow(true);
+                    meta.setSeeThrough(false);
+                    meta.setUseDefaultBackground(false);
+                    meta.setBackgroundColor(PLAQUE_BACKGROUND);
+                    meta.setAlignment(TextDisplayMeta.Alignment.LEFT);
+                });
+            }
+            return new Visual(body, layout == null ? null : layout.createFrame(), layout);
+        }
+    }
 
     synchronized void show(UUID run, Instance arena, Pos defeat, Player player, int seconds,
-                           BooleanSupplier allowed, IntFunction<Component> text) {
-        if (seconds <= 0 || arena == null || defeat == null || !player.isOnline() || player.getInstance() != arena
+                           BooleanSupplier allowed, boolean plaqueReady, PlaqueBook book) {
+        if (seconds <= 0 || arena == null || defeat == null || !player.isOnline() || player.isDead() || player.getInstance() != arena
                 || !allowed.getAsBoolean() || !arena.isChunkLoaded(defeat)
                 || player.getPosition().distanceSquared(defeat) > 32 * 32) return;
+        var visual = Visual.create(plaqueLayout(plaqueReady, book));
         clear(player);
-        var marker = new Entity(EntityType.TEXT_DISPLAY);
-        marker.setNoGravity(true);
-        marker.editEntityMeta(TextDisplayMeta.class, meta -> {
-            meta.setText(text.apply(seconds));
-            meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
-            meta.setLineWidth(280);
-            meta.setShadow(true);
-            meta.setSeeThrough(false);
-            meta.setUseDefaultBackground(false);
-            meta.setBackgroundColor(PLAQUE_BACKGROUND);
-            meta.setAlignment(TextDisplayMeta.Alignment.LEFT);
+        spawn(player, new Display(run, arena, defeat, visual, seconds, allowed, plaqueReady, book), seconds);
+    }
+
+    private static Layout plaqueLayout(boolean ready, PlaqueBook book) {
+        return ready ? CombatRewardPlaque.measure(book.measurementPages(), false) : null;
+    }
+
+    private void spawn(Player player, Display display, int seconds) {
+        render(display, seconds);
+        viewers.put(player, display);
+        var body = display.visual().body();
+        var packet = BedrockInventoryBridge.isBedrock(player)
+                ? bedrockSpawn(body.getEntityId(), display.defeat(), seconds)
+                : nativeSpawn(body.getEntityId(), body.getUuid(), display.defeat());
+        var frame = display.visual().frame();
+        if (frame == null) player.sendPackets(packet, body.getMetadataPacket());
+        else player.sendPackets(nativeSpawn(frame.getEntityId(), frame.getUuid(), display.defeat()),
+                frame.getMetadataPacket(), packet, body.getMetadataPacket());
+    }
+
+    private static void render(Display display, int seconds) {
+        var text = display.book().text().apply(seconds);
+        var visual = display.visual();
+        visual.body().editEntityMeta(TextDisplayMeta.class, meta -> {
+            if (visual.layout() == null) meta.setText(text);
+            else visual.layout().applyBody(meta, text);
         });
-        int id = marker.getEntityId();
-        viewers.put(player, new Display(run, arena, marker, seconds, allowed, text));
-        var packet = BedrockInventoryBridge.isBedrock(player) ? bedrockSpawn(id, defeat, seconds)
-                : nativeSpawn(id, marker.getUuid(), defeat);
-        player.sendPackets(packet, marker.getMetadataPacket());
     }
 
     private static SpawnEntityPacket bedrockSpawn(int entityId, Pos defeat, int seconds) {
@@ -70,7 +103,10 @@ final class ChallengeVictoryDisplays {
     }
 
     synchronized void tick(UUID run, int seconds) {
-        if (seconds <= 0) return;
+        if (seconds <= 0) {
+            clearRun(run);
+            return;
+        }
         viewers.entrySet().removeIf(entry -> {
             var player = entry.getKey();
             var display = entry.getValue();
@@ -80,23 +116,31 @@ final class ChallengeVictoryDisplays {
                 destroy(player, display);
                 return true;
             }
-            display.marker().editEntityMeta(TextDisplayMeta.class,
-                    meta -> meta.setText(display.text().apply(seconds)));
-            player.sendPacket(display.marker().getMetadataPacket());
+            render(display, seconds);
+            player.sendPacket(display.visual().body().getMetadataPacket());
             return false;
         });
     }
 
     synchronized boolean replacePages(UUID run, Player viewer, int seconds,
-                                      IntFunction<IntFunction<Component>> pages) {
+                                      IntFunction<PlaqueBook> pages) {
         var display = viewers.get(viewer);
         if (seconds <= 0 || display == null || !display.run().equals(run) || !viewer.isOnline()
                 || viewer.getInstance() != display.arena() || !display.allowed().getAsBoolean()) return false;
-        var text = pages.apply(display.initialSeconds());
-        display.marker().editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(text.apply(seconds)));
-        viewers.put(viewer, new Display(run, display.arena(), display.marker(), display.initialSeconds(),
-                display.allowed(), text));
-        viewer.sendPacket(display.marker().getMetadataPacket());
+        var book = pages.apply(display.initialSeconds());
+        var layout = plaqueLayout(display.plaqueReady(), book);
+        boolean reuse = Objects.equals(layout, display.visual().layout());
+        var visual = reuse ? display.visual() : Visual.create(layout);
+        var updated = new Display(run, display.arena(), display.defeat(), visual, display.initialSeconds(),
+                display.allowed(), display.plaqueReady(), book);
+        if (reuse) {
+            render(updated, seconds);
+            viewers.put(viewer, updated);
+            viewer.sendPacket(visual.body().getMetadataPacket());
+        } else {
+            destroy(viewer, display);
+            spawn(viewer, updated, seconds);
+        }
         return true;
     }
 
@@ -114,6 +158,10 @@ final class ChallengeVictoryDisplays {
     }
 
     private static void destroy(Player viewer, Display display) {
-        viewer.sendPacket(new DestroyEntitiesPacket(List.of(display.marker().getEntityId())));
+        var visual = display.visual();
+        int body = visual.body().getEntityId();
+        var frame = visual.frame();
+        viewer.sendPacket(new DestroyEntitiesPacket(frame == null
+                ? List.of(body) : List.of(body, frame.getEntityId())));
     }
 }

@@ -31,5 +31,7 @@ public sealed record JavaResourcePack(
     string? DodgeChargesHud = null,
     string? ActionRingLabel = null,
     string? MobOverhead = null,
-    string? ChallengePanel = null);
+    string? ChallengePanel = null,
+    string? DungeonClearSound = null,
+    string? LevelUpSounds = null);
 public sealed record BedrockResourcePack(string Sha256, Guid Uuid);
