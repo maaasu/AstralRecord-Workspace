@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
+import dev.astralrecord.dev2.feature.skill.DeferredSkillPayment;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
@@ -808,7 +809,23 @@ public final class SkillEffects {
     public record ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
                                   SpectralOrreryProgram orrery, Object orreryPublication,
                                   BooleanSupplier orreryMasterCurrent, BooleanSupplier orreryPublicationCurrent, WraithStepEvents wraithStep,
-                                  CurseWeavingEvents curseWeaving, DualCrestEvents dualCrest) {
+                                  CurseWeavingEvents curseWeaving, DualCrestEvents dualCrest,
+                                  DeferredSkillPayment deferredPayment) {
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                               SpectralOrreryProgram orrery, Object publication, BooleanSupplier masterCurrent,
+                               BooleanSupplier publicationCurrent, WraithStepEvents wraithStep, CurseWeavingEvents curseWeaving,
+                               DualCrestEvents dualCrest) {
+            this(strikes, prism, orrery, publication, masterCurrent, publicationCurrent, wraithStep, curseWeaving, dualCrest, null);
+        }
+
+        public static ConditionEvents withDeferredPayment(ConditionEvents existing, DeferredSkillPayment payment) {
+            Objects.requireNonNull(payment);
+            var current = existing == null ? new ConditionEvents(null, () -> null) : existing;
+            return new ConditionEvents(current.strikes, current.prism, current.orrery, current.orreryPublication,
+                    current.orreryMasterCurrent, current.orreryPublicationCurrent, current.wraithStep,
+                    current.curseWeaving, current.dualCrest, payment);
+        }
+
         public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
                                SpectralOrreryProgram orrery, Object publication, BooleanSupplier masterCurrent,
                                BooleanSupplier publicationCurrent, WraithStepEvents wraithStep, CurseWeavingEvents curseWeaving) {
@@ -1001,6 +1018,10 @@ public final class SkillEffects {
 
         double hpRecoveryMultiplier() {
             return SkillEffects.hpRecoveryMultiplier(magic, player);
+        }
+
+        DeferredSkillPayment deferredPayment() {
+            return conditionEvents == null ? null : conditionEvents.deferredPayment();
         }
 
         boolean consume(Resolved skill) {

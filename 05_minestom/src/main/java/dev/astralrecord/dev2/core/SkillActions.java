@@ -33,6 +33,7 @@ import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram.Owner;
 import dev.astralrecord.dev2.feature.scripting.ShieldActivationLoader;
 import dev.astralrecord.dev2.feature.scripting.ShieldActivationProgram;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
+import dev.astralrecord.dev2.feature.skill.DeferredSkillPayment;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.feature.skill.effect.SkillBuffs;
@@ -687,7 +688,7 @@ final class SkillActions {
             return AttackActions.AttackSkill.REPLACED;
         if (weapon == NormalAttack.HAMMER) DefensiveMigrationEffects.onHammerAttack(player);
         var bow = weapon.kind() == NormalAttack.Kind.RANGED ? effects.prepareNormalBow(player, eye, stats,
-                build.stats().weaponTag(), sameOwner, held, id -> consumeInherited(player, state, id, stats),
+                build.stats().weaponTag(), sameOwner, held, id -> false,
                 conditionEvents, passiveLookup) : null;
         if (bow != null && castRules != null) {
             var master = build.masters();
@@ -734,17 +735,6 @@ final class SkillActions {
 
     private static boolean conditionStrikeId(String id) {
         return ConditionStrikeProgram.BURN_METEOR.equals(id) || ConditionStrikeProgram.LIGHTNING.equals(id);
-    }
-
-    private boolean consumeInherited(Player player, Runtime state, String id, Map<String, Double> stats) {
-        var loadout = state.loadout;
-        if (current(player) != state || loadout == null || state.connection.inventory.skillPending()) return false;
-        var build = build(player, state);
-        if (!permitted(state, build, id)) return false;
-        var learned = loadout.skills().stream().filter(skill -> id.equals(skill.id()) && skill.learnedId() != null)
-                .max(java.util.Comparator.comparingInt(CharacterState.Skill::level)).orElse(null);
-        var prepared = state.prepare(build.masters(), loadout, learned);
-        return prepared != null && state.casting.consume(SkillCasting.costs(prepared.resolved(), stats));
     }
 
     private static ItemStack weapon(Player player, Build build) {
@@ -1121,10 +1111,18 @@ final class SkillActions {
         double currentReduction = Math.clamp(stats.getOrDefault("CAST_TIME_REDUCTION", 0d), 0d, 50d);
         if (additional > 0) stats.put("CAST_TIME_REDUCTION", currentReduction + additional * (1d - currentReduction / 100d));
         if (SkillConditions.has(player, SkillConditions.Type.FROZEN)) return deny(player, state, "skill_cast_failed");
+        final SkillEffects.ConditionEvents pinnedConditionEvents;
+        try {
+            pinnedConditionEvents = RangedNormalBow.grantsInheritance(implementation)
+                    ? SkillEffects.ConditionEvents.withDeferredPayment(conditionEvents, DeferredSkillPayment.capture(resolved, stats))
+                    : conditionEvents;
+        } catch (IllegalArgumentException invalidCost) {
+            return deny(player, state, "skill_cast_failed");
+        }
         // 発動待機に入る時点で固定する。完了時に別世代のプログラムを引き直さない。
         var pinnedMaster = program == null ? null : program.master();
         boolean prismTagged = program != null && definition.tagged("prism");
-        BooleanSupplier sameCastOwner = () -> (program == null && chaser == null && conditionEvents == null)
+        BooleanSupplier sameCastOwner = () -> (program == null && chaser == null && pinnedConditionEvents == null)
                 || state.connection.characterGeneration == characterGeneration;
         long heldGeneration = state.weaponActivity.get();
         BooleanSupplier weaponStillHeld = () -> holding.getAsBoolean() && state.weaponActivity.get() == heldGeneration
@@ -1150,11 +1148,11 @@ final class SkillActions {
                                     var latest = state.build(state.connection.character, weaponSlot, pinnedMaster);
                                     var bound = passive(state, latest, id);
                                     return bound == null ? null : bound.resolved();
-                                }, chaser, conditionEvents)
+                                }, chaser, pinnedConditionEvents)
                         : effects.executeResult(player, definition.implementationId(), resolved.params(), stats,
                                 resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana,
                                 () -> active.getAsBoolean() && sameCastOwner.getAsBoolean(),
-                                build.stats().weaponTag(), weaponStillHeld, ranged, chaser, conditionEvents, id -> {
+                                build.stats().weaponTag(), weaponStillHeld, ranged, chaser, pinnedConditionEvents, id -> {
                                     var lookup = conditionStrikeId(id)
                                             || (chaser != null && dev.astralrecord.dev2.feature.scripting.DivineChaserProgram.ID.equals(id))
                                             ? state.build(state.connection.character, weaponSlot, build.masters()) : build(player, state);

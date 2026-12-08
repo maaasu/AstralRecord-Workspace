@@ -23,7 +23,7 @@ public final class DeferredSkillPayment {
         return consume(ownerCurrent, Objects.requireNonNull(casting)::consume);
     }
 
-    boolean consume(BooleanSupplier ownerCurrent, Predicate<Map<Resource,Double>> payer) {
+    public boolean consume(BooleanSupplier ownerCurrent, Predicate<Map<Resource,Double>> payer) {
         return Objects.requireNonNull(ownerCurrent).getAsBoolean() && Objects.requireNonNull(payer).test(costs);
     }
 }

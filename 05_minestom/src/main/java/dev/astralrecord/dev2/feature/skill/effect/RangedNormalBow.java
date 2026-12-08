@@ -61,6 +61,10 @@ public final class RangedNormalBow {
         this.extraInterval = extraInterval;
     }
 
+    public static boolean grantsInheritance(String implementationId) {
+        return implementationId != null && SOURCES.contains(implementationId);
+    }
+
     static void grant(String id, Cast cast) {
         grant(id, cast, null);
     }
@@ -222,7 +226,7 @@ public final class RangedNormalBow {
             if (RicochetArrowProgram.ID.equals(effect.source) && grant.ricochetArrowPlan == null) continue;
             if (grant.crashArrowPlan != null && !grant.source.targeting().canHit(grant.source.instance(), target)) continue;
             if (!wasAvailable(state, effect.source, grant, now, effect.duration,
-                    () -> !effect.resource || spend.test(effect.source))) continue;
+                    () -> !effect.resource || pay(grant, effect.source))) continue;
             if (grant.crashArrowPlan != null) {
                 CompiledCrashArrowEffect.hit(grant.source, target, grant.crashArrowPlan, inheritedMultiplier);
             } else if (grant.piercingLinePlan != null) {
@@ -240,6 +244,14 @@ public final class RangedNormalBow {
                 inherit(effect.source, grant.source, target, point, direction, effective);
             }
         }
+    }
+
+    private boolean pay(RangedState.Grant grant, String implementation) {
+        var payment = grant.source.deferredPayment();
+        // 発動元の支払い情報を持たない直接実行ハーネスでは注入した支払い関数を使う。
+        if (payment == null) return spend.test(implementation);
+        return payment.consume(() -> cast.present() && grant.source.present(),
+                costs -> cast.resources().consume(cast.player(), costs));
     }
 
     private Inheritance captured(String id) {
