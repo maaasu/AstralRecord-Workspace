@@ -11,8 +11,21 @@
     <astralrecord.polyglot.scope>compile</astralrecord.polyglot.scope>
     <astralrecord.graaljs.scope>runtime</astralrecord.graaljs.scope>
   </properties>
+  <repositories>
+    <repository>
+      <id>skylite-releases</id>
+      <url>https://maven.skylite.gg/releases</url>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+  </repositories>
   <dependencies>
     <dependency><groupId>net.minestom</groupId><artifactId>minestom</artifactId><version>2026.12.07b-26.3</version></dependency>
+    <dependency>
+      <groupId>rocks.minestom</groupId><artifactId>placement</artifactId><version>2026.10.13-26.3</version>
+      <exclusions>
+        <exclusion><groupId>net.minestom</groupId><artifactId>minestom</artifactId></exclusion>
+      </exclusions>
+    </dependency>
     <dependency><groupId>at.yawk.lz4</groupId><artifactId>lz4-java</artifactId><version>1.15.0</version></dependency>
     <dependency><groupId>com.google.code.gson</groupId><artifactId>gson</artifactId><version>2.15.0</version></dependency>
     <dependency><groupId>org.yaml</groupId><artifactId>snakeyaml</artifactId><version>2.5</version></dependency>

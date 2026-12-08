@@ -40,6 +40,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -47,6 +48,7 @@ import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.CommandContext;
+import net.minestom.server.coordinate.Point;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.instance.InstanceContainer;
@@ -131,6 +133,7 @@ final class BuilderCommands implements AutoCloseable {
         command.addSyntax(actions::execute, Literal("upload"));
         command.addSyntax(actions::execute, Literal("load"));
         MinecraftServer.getCommandManager().register(command);
+        new BuilderWorldEditCommands(actions, access).register();
         MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class,
                 event -> {
                     actions.states.remove(event.getPlayer());
@@ -211,22 +214,28 @@ final class BuilderCommands implements AutoCloseable {
     }
 
     private void select(Player player, Session session, boolean start, boolean targeted) {
+        if (selectPoint(player, session, start,
+                () -> targeted ? player.getTargetBlockPosition(6) : player.getPosition())) selection(player, session);
+    }
+
+    boolean selectPoint(Player player, Session session, boolean start, Supplier<Point> target) {
         var world = loadedWorld(player);
+        if (closed) return false;
         if (world == null) {
             tell(player, session, "builder_world");
-            return;
+            return false;
         }
-        var position = targeted ? player.getTargetBlockPosition(6) : player.getPosition();
+        Point position = target.get();
         if (position == null) {
             tell(player, session, "builder_no_target");
-            return;
+            return false;
         }
-        var state = states.get(player);
+        var state = states.computeIfAbsent(player, ignored -> new State());
         Cell point = Cell.at(position);
         state.select(world, point, start);
         state.pending = null;
         tell(player, session, "builder_point_set", start ? 1 : 2, point);
-        selection(player, session);
+        return true;
     }
 
     private void resize(Player player, Session session, int change) {
@@ -317,45 +326,66 @@ final class BuilderCommands implements AutoCloseable {
 
     private void prepare(Player player, Session session, Operation operation) {
         var state = states.get(player);
-        var world = loadedWorld(player);
-        if (state == null || world == null) {
-            tell(player, session, "builder_world");
-            return;
-        }
-        var region = state.selection(world);
-        if (operation.usesSelection() && region == null) {
-            tell(player, session, "builder_no_selection");
-            return;
-        }
-        if (operation.usesClipboard() && state.clipboard == null) {
-            tell(player, session, "builder_no_clipboard");
-            return;
-        }
-        Edit previous = operation == Operation.UNDO ? state.undo : operation == Operation.REDO ? state.redo : null;
-        if ((operation == Operation.UNDO || operation == Operation.REDO) && (previous == null || previous.world() != world)) {
-            tell(player, session, "builder_no_history");
-            return;
-        }
-        if (operation == Operation.STACK && state.options.amount() > 16) {
-            tell(player, session, "builder_stack_limit");
-            return;
-        }
-        var request = new Request(world, operation, region, Cell.at(player.getPosition()), state.clipboard, state.options, previous);
-        if (request.estimate() > maxBlocks) {
-            tell(player, session, "builder_limit", request.estimate(), maxBlocks);
-            return;
-        }
+        if (state == null) return;
+        var request = prepareRequest(player, session, state, operation, state.options);
+        if (request == null) return;
         state.pending = request;
         var menu = menu(session, "builder_confirm");
         menu.setItemStack(13, icon(operation.icon, label(session, operation.key())).withLore(
                 label(session, "builder_amount_blocks", request.estimate()), Component.text(request.origin().toString())));
         add(menu, 29, Material.LIME_DYE, session, "builder_apply",
-                () -> authorized(player, menu, current -> apply(player, current, state, request)));
+                () -> authorized(player, menu, current -> apply(player, current, state, request, true)));
         add(menu, 33, Material.BARRIER, session, "builder_cancel", () -> open(player, session));
         BedrockInventoryBridge.open(player, menu);
     }
 
-    private void apply(Player player, Session session, State state, Request request) {
+    void executeWorldEdit(Player player, Session session, Operation operation, Block material, Block replaceFrom,
+                          boolean ignoreAir) {
+        if (closed) return;
+        var state = states.computeIfAbsent(player, ignored -> new State());
+        var prior = state.options;
+        var options = new Options(material == null ? prior.material() : material,
+                replaceFrom == null ? prior.replaceFrom() : replaceFrom,
+                prior.radius(), prior.height(), prior.amount(), prior.direction(), ignoreAir);
+        var request = prepareRequest(player, session, state, operation, options);
+        if (request == null) return;
+        state.pending = request;
+        apply(player, session, state, request, false);
+    }
+
+    private Request prepareRequest(Player player, Session session, State state, Operation operation, Options options) {
+        var world = loadedWorld(player);
+        if (world == null) {
+            tell(player, session, "builder_world");
+            return null;
+        }
+        var region = state.selection(world);
+        if (operation.usesSelection() && region == null) {
+            tell(player, session, "builder_no_selection");
+            return null;
+        }
+        if (operation.usesClipboard() && state.clipboard == null) {
+            tell(player, session, "builder_no_clipboard");
+            return null;
+        }
+        Edit previous = operation == Operation.UNDO ? state.undo : operation == Operation.REDO ? state.redo : null;
+        if ((operation == Operation.UNDO || operation == Operation.REDO) && (previous == null || previous.world() != world)) {
+            tell(player, session, "builder_no_history");
+            return null;
+        }
+        if (operation == Operation.STACK && options.amount() > 16) {
+            tell(player, session, "builder_stack_limit");
+            return null;
+        }
+        var request = new Request(world, operation, region, Cell.at(player.getPosition()), state.clipboard, options, previous);
+        if (request.estimate() > maxBlocks) {
+            tell(player, session, "builder_limit", request.estimate(), maxBlocks);
+            return null;
+        }
+        return request;
+    }
+
+    private void apply(Player player, Session session, State state, Request request, boolean closeMenu) {
         var operation = request.operation();
         if (states.get(player) != state || state.pending != request || loadedWorld(player) != request.world()
                 || operation.usesSelection() && !Objects.equals(state.selection(request.world()), request.selection())
@@ -371,12 +401,14 @@ final class BuilderCommands implements AutoCloseable {
             return;
         }
         state.pending = null;
-        player.closeInventory();
+        if (closeMenu) player.closeInventory();
+        long generation = session.characterGeneration;
         workers.execute(ApiConnectionStatus.forSender(player, () -> {
             BuilderEdits.Result result = null;
             String failure = "builder_stale";
             try {
                 BooleanSupplier canWrite = () -> !closed && access.ready(player, session)
+                        && access.maySuggest(player) && generation == session.characterGeneration
                         && player.getInstance() == request.world()
                         && (!operation.usesOrigin() || Cell.at(player.getPosition()).equals(request.origin()));
                 if (canWrite.getAsBoolean()) result = BuilderEdits.execute(request, maxBlocks, canWrite);
@@ -392,7 +424,10 @@ final class BuilderCommands implements AutoCloseable {
             var error = failure;
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                 try {
-                    if (closed || !access.ready(player, session) || states.get(player) != state) return;
+                    if (closed || !sessions.isCurrent(player, session) || states.get(player) != state) return;
+                    if (completed != null) rememberEdit(state, operation, completed);
+                    if (!access.ready(player, session) || generation != session.characterGeneration
+                            || player.getInstance() != request.world()) return;
                     if (completed == null) tell(player, session, error);
                     else finish(player, session, state, request, completed);
                 } finally {
@@ -402,19 +437,24 @@ final class BuilderCommands implements AutoCloseable {
         }));
     }
 
+    private static void rememberEdit(State state, Operation operation, BuilderEdits.Result result) {
+        if (result.edit() == null || result.blocks() == 0) return;
+        if (operation == Operation.UNDO) {
+            state.redo = result.edit();
+            state.undo = null;
+        } else {
+            state.undo = result.edit();
+            state.redo = null;
+        }
+    }
+
     private void finish(Player player, Session session, State state, Request request, BuilderEdits.Result result) {
         if (result.clipboard() != null) state.clipboard = result.clipboard();
-        if (result.edit() != null && result.blocks() > 0) {
-            switch (request.operation()) {
-                case UNDO -> { state.redo = result.edit(); state.undo = null; }
-                case REDO -> { state.undo = result.edit(); state.redo = null; }
-                default -> { state.undo = result.edit(); state.redo = null; }
-            }
-            if (request.operation() == Operation.MOVE && Objects.equals(state.selection(request.world()), request.selection())) {
-                Region moved = request.selection().moved(request.options().direction(), request.options().amount());
-                state.first = moved.min();
-                state.second = moved.max();
-            }
+        if (result.blocks() > 0 && request.operation() == Operation.MOVE
+                && Objects.equals(state.selection(request.world()), request.selection())) {
+            Region moved = request.selection().moved(request.options().direction(), request.options().amount());
+            state.first = moved.min();
+            state.second = moved.max();
         }
         tell(player, session, result.saved() ? "builder_done" : "builder_save_failed", result.blocks());
     }
@@ -542,7 +582,7 @@ final class BuilderCommands implements AutoCloseable {
         });
     }
 
-    private InstanceContainer loadedWorld(Player player) {
+    InstanceContainer loadedWorld(Player player) {
         if (!(player.getInstance() instanceof InstanceContainer instance)) return null;
         return worlds.names().stream().anyMatch(id -> worlds.instance(id) == instance) ? instance : null;
     }
@@ -578,12 +618,12 @@ final class BuilderCommands implements AutoCloseable {
         menu.button(slot, icon(material, label(session, key)), action);
     }
 
-    private Component label(Session session, String key, Object... values) {
+    Component label(Session session, String key, Object... values) {
         return messages.component(session.language, key,
                 java.util.Arrays.stream(values).map(value -> Component.text(String.valueOf(value))).toArray(Component[]::new));
     }
 
-    private void tell(Player player, Session session, String key, Object... values) {
+    void tell(Player player, Session session, String key, Object... values) {
         player.sendMessage(messages.system(session.language, key,
                 java.util.Arrays.stream(values).map(value -> Component.text(String.valueOf(value))).toArray(Component[]::new)));
     }

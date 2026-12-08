@@ -1,0 +1,12 @@
+Minestom Async WorldEdit (MAW), Tomxba and contributors
+https://github.com/Tomxba/MAW/tree/c7e544877954c805c030b10a188173f7980ae8d2
+
+Dev2 は上記の版から範囲・設置・置換の計算に使うソースを取り込み、
+05_minestom/src/main/java/fr/maw に収録しています。
+https://github.com/Tomxba/MAW/archive/c7e544877954c805c030b10a188173f7980ae8d2.zip
+LICENSE.txt は同じ版の LICENSE 原文です。
+
+AsyncEditSession は Dev2 向けに変更しました。チャンクの自動読込、変更キューと
+境界の記録、独自の反映処理と通知を省き、変更前後のブロック状態を記録します。
+計算は Dev2 の建築ワーカーで実行し、BuilderEdits が権限・競合の確認、Undo/Redo、
+チャンク保存を既存の建築 GUI と共通の処理で行います。

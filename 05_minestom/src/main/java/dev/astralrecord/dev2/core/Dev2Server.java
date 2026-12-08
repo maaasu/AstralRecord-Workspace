@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.builder.BuilderCreativeActions;
 import dev.astralrecord.dev2.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.CombatDps;
@@ -221,7 +222,7 @@ public final class Dev2Server {
                             : "地形の level.dat または region がありません");
         }
         JsonObject bootstrap = api.bootstrap(terrain.worldIds(), worldDefinitions);
-        worlds = new Worlds(worldsRoot, bootstrap, worldDefinitions);
+        worlds = new Worlds(worldsRoot, bootstrap, worldDefinitions, worldAdmin);
         navigation.playerInfo(masters, worlds, this::playerDefense);
         logStartupTime("ワールドの読み込みが完了しました　" + worlds.names().size() + " ワールド", worldsStartedAt);
 
@@ -584,6 +585,7 @@ public final class Dev2Server {
         scheduler.buildShutdownTask(placements::close);
         scheduler.buildShutdownTask(displays::close);
         scheduler.buildShutdownTask(builder::close);
+        BuilderCreativeActions.register();
         logStartupTime("ゲーム機能とコマンドの初期化が完了しました", gameplayStartedAt);
     }
 
