@@ -15,6 +15,7 @@ import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
+import dev.astralrecord.dev2.shared.item.ItemLoreReference;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
@@ -46,7 +48,7 @@ final class ShopCommands {
 
     private record Page(View view, MasterData.Snapshot definitions, Shop shop) {}
 
-    private enum Weapon {
+    enum Weapon {
         SWORD(11, Material.IRON_SWORD),
         HAMMER(13, Material.IRON_AXE),
         SPEAR(15, Material.TRIDENT),
@@ -63,6 +65,10 @@ final class ShopCommands {
         Weapon(int slot, Material icon) {
             this.slot = slot;
             this.icon = icon;
+        }
+
+        String iconRole() {
+            return "weapon_category_" + name().toLowerCase(Locale.ROOT);
         }
     }
 
@@ -135,48 +141,94 @@ final class ShopCommands {
 
     private boolean categories(Player player, Page page) {
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
-                title(page).append(Component.text(" / ")).append(message(player, "P_5936")));
-        boolean any = false;
+                title(page, true).append(Component.text(" / ")).append(message(player, "P_5936")));
+        frame(menu);
+        var available = page.shop().products().stream().filter(Product::available).toList();
         for (var weapon : Weapon.values()) {
-            var products = page.shop().products().stream().filter(product -> matches(page, product, weapon)).toList();
-            if (products.isEmpty()) continue;
-            any = true;
-            var label = message(player, weaponKey(weapon));
-            menu.button(weapon.slot, control(weapon.icon, label, message(player, "P_5938")),
+            var names = available.stream().filter(product -> matches(page, product, weapon))
+                    .map(product -> loreItemName(player, page, product.itemId())).toList();
+            var lore = categoryPreview(api.messages(), settlement.language(player), names);
+            menu.button(weapon.slot, categoryIcon(player, weapon, lore),
                     () -> cue(player, GuiSound.SELECT, browse(player, page, 1, weapon)));
         }
-        if (!any) menu.setItemStack(22, control(Material.BARRIER, message(player, "P_5937")));
         return BedrockInventoryBridge.open(player, menu) != null;
     }
 
+    static List<Component> categoryPreview(dev.astralrecord.dev2.shared.text.MessageCatalog messages, String language,
+                                           List<Component> names) {
+        var lore = new ArrayList<Component>();
+        if (names.isEmpty()) {
+            lore.add(messages.component(language, "shop_category_no_sales").color(NamedTextColor.GRAY));
+        } else {
+            lore.add(messages.component(language, "P_5939").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
+            names.forEach(name -> lore.add(name.colorIfAbsent(NamedTextColor.WHITE)));
+        }
+        lore.add(Component.empty());
+        lore.add(messages.component(language, "P_5938").color(NamedTextColor.GRAY));
+        return lore;
+    }
+
+    private ItemStack categoryIcon(Player player, Weapon weapon, List<Component> lore) {
+        return InventoryMenusPaperArt.icon(weapon.iconRole(), control(weapon.icon,
+                label(message(player, weaponKey(weapon))), lore.toArray(Component[]::new)));
+    }
+
     private boolean browse(Player player, Page page, int requestedPage, Weapon weapon) {
-        var products = page.shop().products().stream()
-                .filter(product -> weapon == null || matches(page, product, weapon)).toList();
+        var products = page.shop().products();
+        if (weapon != null) products = products.stream().filter(product -> matches(page, product, weapon)).toList();
         int pageCount = weapon == null
                 ? products.stream().mapToInt(Product::page).max().orElse(1)
                 : Math.max(1, Math.ceilDiv(products.size(), PRODUCTS_PER_PAGE));
         int activePage = Math.clamp(requestedPage, 1, pageCount);
-        Component header = title(page);
+        Component header = title(page, weapon != null);
         if (weapon != null) header = header.append(Component.text(" / ")).append(message(player, weaponKey(weapon)));
-        if (pageCount > 1) header = header.append(Component.text(" " + activePage + "/" + pageCount));
+        if (pageCount > 1) header = header.append(Component.text(" (" + activePage + "/" + pageCount + ")")
+                .color(weapon == null ? NamedTextColor.GRAY : null));
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, header);
-        menu.setItemStack(4, control(Material.BOOK, message(player, "P_5939")));
+        frame(menu);
         if (weapon == null) {
             for (var product : products) {
-                if (product.page() == activePage && product.slot() >= 0 && product.slot() < PRODUCTS_PER_PAGE)
+                if (product.page() == activePage && product.slot() >= 0 && product.slot() < PRODUCTS_PER_PAGE
+                        && page.definitions().item(product.itemId()) != null)
                     productButton(player, page, menu, product, product.slot(), activePage, null);
             }
         } else {
+            menu.setItemStack(4, categoryIcon(player, weapon, List.of()));
+            if (products.isEmpty())
+                menu.setItemStack(22, control(Material.PAPER, label(message(player, "P_5937"))));
             int first = (activePage - 1) * PRODUCTS_PER_PAGE;
             for (int i = first; i < Math.min(first + PRODUCTS_PER_PAGE, products.size()); i++)
                 productButton(player, page, menu, products.get(i), i - first, activePage, weapon);
-            menu.button(49, back(player), () -> cue(player, GuiSound.SELECT, categories(player, page)));
+            menu.button(49, back(player, Material.BOOK, "P_5936"),
+                    () -> cue(player, GuiSound.SELECT, categories(player, page)));
         }
-        if (activePage > 1) menu.button(45, control(Material.ARROW, message(player, "trash_previous")),
-                () -> cue(player, GuiSound.PAGE, browse(player, page, activePage - 1, weapon)));
-        if (activePage < pageCount) menu.button(53, control(Material.ARROW, message(player, "trash_next")),
-                () -> cue(player, GuiSound.PAGE, browse(player, page, activePage + 1, weapon)));
+        if (weapon == null || pageCount > 1) {
+            pageButton(player, page, weapon, menu, 45, activePage - 1, pageCount, false);
+            pageButton(player, page, weapon, menu, 53, activePage + 1, pageCount, true);
+        }
         return BedrockInventoryBridge.open(player, menu) != null;
+    }
+
+    private void pageButton(Player player, Page page, Weapon weapon, ActionMenu menu, int slot,
+                            int destination, int pageCount, boolean forward) {
+        if (destination < 1 || destination > pageCount) {
+            menu.setItemStack(slot, InventoryMenusPaperArt.navigation("disabled", control(Material.PLAYER_HEAD,
+                    message(player, "gui_page_disabled"), message(player, "gui_page_disabled_help"))));
+            return;
+        }
+        String role = forward ? "next" : "previous";
+        var icon = InventoryMenusPaperArt.navigation(role, control(Material.PLAYER_HEAD,
+                label(message(player, forward ? "trash_next" : "trash_previous")),
+                Component.text(destination + " / " + pageCount, NamedTextColor.GRAY)));
+        menu.button(slot, icon, () -> cue(player, GuiSound.PAGE, browse(player, page, destination, weapon)));
+    }
+
+    static void frame(ActionMenu menu) {
+        var pane = InventoryMenusPaperArt.icon("frame", control(Material.BLACK_STAINED_GLASS_PANE, Component.space()));
+        for (int slot = 0; slot < menu.getSize(); slot++) {
+            if (slot < 9 || slot >= menu.getSize() - 9 || slot % 9 == 0 || slot % 9 == 8)
+                menu.setItemStack(slot, pane);
+        }
     }
 
     private static void cue(Player player, GuiSound sound, boolean opened) {
@@ -190,11 +242,11 @@ final class ShopCommands {
         try {
             var quote = ShopSettlement.preview(page.view(), product, page.definitions().item(product.itemId()), 1);
             icon = addLore(icon, listingLore(api.messages(), settlement.language(player), page.shop().exchange(),
-                    product.amount(), quote, id -> itemName(page, id),
+                    product.amount(), quote, id -> loreItemName(player, page, id),
                     id -> "currency".equalsIgnoreCase(ShopCatalog.text(page.definitions().item(id), "category"))));
         } catch (IOException | RuntimeException invalid) {
             icon = addLore(icon, listingLore(api.messages(), settlement.language(player), page.shop().exchange(),
-                    product.amount(), null, id -> itemName(page, id), ignored -> false));
+                    product.amount(), null, id -> loreItemName(player, page, id), ignored -> false));
         }
         menu.button(slot, icon, () -> cue(player, GuiSound.SELECT, confirm(player, page, product, 1, previous, weapon)));
     }
@@ -236,24 +288,28 @@ final class ShopCommands {
             GuiSound.DENY.play(player);
             return false;
         }
-        var menu = new ActionMenu(InventoryType.CHEST_3_ROW, title(page).append(Component.text(" / "))
+        var menu = new ActionMenu(InventoryType.CHEST_3_ROW, title(page, weapon != null).append(Component.text(" / "))
                 .append(message(player, page.shop().exchange() ? "shop_exchange_title" : "shop_buy_title")));
+        var pane = InventoryMenusPaperArt.icon("panel", control(Material.GRAY_STAINED_GLASS_PANE, Component.space()));
+        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, pane);
         menu.setItemStack(13, item(player, page, product, quote.amount()));
         adjust(player, page, product, quantity, previous, weapon, menu, 9, -10);
         adjust(player, page, product, quantity, previous, weapon, menu, 10, -1);
         adjust(player, page, product, quantity, previous, weapon, menu, 16, 1);
         adjust(player, page, product, quantity, previous, weapon, menu, 17, 10);
-        menu.button(18, back(player),
+        menu.button(18, back(player, Material.EMERALD, page.shop().exchange() ? "shop_exchange_list" : "shop_product_list"),
                 () -> cue(player, GuiSound.SELECT, browse(player, page, previous, weapon)));
         boolean exchange = page.shop().exchange();
         String error = error(quote);
+        Predicate<String> currency = id -> "currency".equalsIgnoreCase(
+                ShopCatalog.text(page.definitions().item(id), "category"));
         List<Component> lore = confirmationLore(api.messages(), settlement.language(player), exchange, quote, quantity,
-                itemName(page, product.itemId()), id -> itemName(page, id),
-                id -> "currency".equalsIgnoreCase(ShopCatalog.text(page.definitions().item(id), "category")));
+                loreItemName(player, page, product.itemId()), id -> loreItemName(player, page, id), currency);
         Material button = error == null ? Material.GREEN_TERRACOTTA : Material.RED_TERRACOTTA;
         String titleKey = !quote.available() ? "shop_confirm_disabled" : quote.inventoryFull() ? "P_5935"
-                : !quote.hasFunds() ? exchange ? "shop_confirm_currency_short" : "shop_confirm_cost_short"
-                : exchange ? "shop_exchange" : "shop_buy";
+                : !quote.hasFunds() ? (currencyOnly(exchange, quote, currency)
+                        ? "shop_confirm_currency_short" : "shop_confirm_cost_short")
+                : (exchange ? "shop_exchange" : "shop_buy");
         Component title = message(player, titleKey).color(error == null ? NamedTextColor.GREEN : NamedTextColor.RED)
                 .decorate(TextDecoration.BOLD);
         ItemStack icon = control(button, title, lore.toArray(Component[]::new));
@@ -353,21 +409,46 @@ final class ShopCommands {
             for (var cost : costs) lore.add(messages.component(language, "shop_listing_ingredient",
                     names.apply(cost.itemId()), Component.text(cost.required()), Component.text(cost.owned())));
             var missing = costs.stream().filter(cost -> cost.owned() < cost.required()).toList();
-            if (!missing.isEmpty()) {
+            boolean missingGold = quote.ownedGold() < quote.gold();
+            if (missingGold || !missing.isEmpty()) {
                 lore.add(messages.component(language, "shop_listing_divider", messages.component(language,
-                        exchange || onlyCurrency ? "shop_confirm_missing_currency"
-                                : onlyMaterials ? "shop_confirm_missing_material" : "shop_confirm_missing_cost")));
+                        exchange ? "shop_confirm_missing_currency" : quote.gold() == 0 && onlyCurrency
+                                ? "shop_confirm_missing_currency_specific" : quote.gold() == 0 && onlyMaterials
+                                ? "shop_confirm_missing_material" : "shop_confirm_missing_cost")));
+                if (missingGold) lore.add(messages.component(language, "shop_confirm_missing_gold",
+                        Component.text(quote.gold() - quote.ownedGold())));
                 for (var cost : missing) lore.add(messages.component(language, "shop_confirm_missing",
                         names.apply(cost.itemId()), Component.text(cost.required() - cost.owned())));
+            } else if (!quote.inventoryFull()) {
+                lore.add(messages.component(language, "shop_listing_divider", messages.component(language,
+                        exchange ? "shop_confirm_exchange_ready" : "shop_confirm_buy_ready")));
+                lore.add(messages.component(language, readyHint(exchange, quote, currency)));
             }
             lore.add(Component.empty());
             String hint = quote.inventoryFull() ? "P_5935" : !quote.hasFunds()
-                    ? exchange || onlyCurrency && quote.gold() == 0 ? "shop_confirm_currency_short" : "shop_confirm_cost_short"
+                    ? exchange ? "shop_confirm_exchange_denied" : currencyOnly(false, quote, currency)
+                            ? "shop_confirm_currency_denied" : "shop_confirm_cost_denied"
                     : exchange ? "shop_confirm_exchange_click" : "shop_confirm_buy_click";
             lore.add(messages.component(language, hint)
                     .color(error(quote) == null ? NamedTextColor.GREEN : NamedTextColor.RED).decorate(TextDecoration.BOLD));
         }
         return lore.stream().map(line -> line.decoration(TextDecoration.ITALIC, false)).toList();
+    }
+
+    private static boolean currencyOnly(boolean exchange, Quote quote, Predicate<String> currency) {
+        return exchange || quote.gold() == 0 && !quote.costs().isEmpty()
+                && quote.costs().stream().allMatch(cost -> currency.test(cost.itemId()));
+    }
+
+    private static String readyHint(boolean exchange, Quote quote, Predicate<String> currency) {
+        if (exchange) return "shop_confirm_ready_exchange";
+        boolean materials = quote.costs().stream().anyMatch(cost -> !currency.test(cost.itemId()));
+        if (quote.gold() > 0) {
+            if (materials) return "shop_confirm_ready_materials_gold";
+            return quote.costs().isEmpty() ? "shop_confirm_ready_gold" : "shop_confirm_ready_currency_gold";
+        }
+        if (materials) return "shop_confirm_ready_materials";
+        return quote.costs().isEmpty() ? "shop_confirm_ready_free" : "shop_confirm_ready_currency";
     }
 
     private static String error(Quote quote) {
@@ -379,18 +460,19 @@ final class ShopCommands {
     private static boolean matches(Page page, Product product, Weapon weapon) {
         var item = page.definitions().item(product.itemId());
         if (item == null || !(item.get("equipment") instanceof com.google.gson.JsonObject gear)) return false;
-        String slot = ShopCatalog.text(gear, "slot");
+        String slot = ShopCatalog.text(gear, "slot").strip();
         if (weapon == Weapon.OFFHAND)
             return "SUBWEAPON".equalsIgnoreCase(slot) || "OFFHAND".equalsIgnoreCase(slot);
-        return "WEAPON".equalsIgnoreCase(slot) && weapon.name().equalsIgnoreCase(ShopCatalog.text(gear, "tag"));
+        return "WEAPON".equalsIgnoreCase(slot) && weapon.name().equalsIgnoreCase(ShopCatalog.text(gear, "tag").strip());
     }
 
     private static String weaponKey(Weapon weapon) {
         return "shop_weapon_" + weapon.name().toLowerCase(Locale.ROOT);
     }
 
-    private static Component title(Page page) {
-        return COLORS.deserialize(page.shop().name().replace('§', '&'));
+    private static Component title(Page page, boolean weaponShop) {
+        var styled = COLORS.deserialize(page.shop().name().replace('§', '&'));
+        return weaponShop ? Component.text(PlainTextComponentSerializer.plainText().serialize(styled)) : styled;
     }
 
     private static Component itemName(Page page, String itemId) {
@@ -399,6 +481,16 @@ final class ShopCommands {
             return Component.text("アストラルド");
         String name = ShopCatalog.text(master, "name");
         return name.isEmpty() ? Component.text(itemId) : COLORS.deserialize(name.replace('§', '&'));
+    }
+
+    private Component loreItemName(Player player, Page page, String itemId) {
+        var master = page.definitions().item(itemId);
+        var display = master == null && ("99a00008".equals(itemId) || "astrald".equals(itemId))
+                ? itemName(page, itemId)
+                : ShopCatalog.text(master, "name").isBlank() ? message(player, "P_5748") : itemName(page, itemId);
+        var session = sessions.get(player);
+        return ItemLoreReference.name(master, display, session != null && session.guiPackReady,
+                BedrockInventoryBridge.isBedrock(player));
     }
 
     private ItemStack item(Player player, Page page, Product product, long amount) {
@@ -410,8 +502,13 @@ final class ShopCommands {
                 BedrockInventoryBridge.isBedrock(player), page.definitions()::item, page.definitions()::characterClass);
     }
 
-    private ItemStack back(Player player) {
-        return InventoryMenusPaperArt.navigation("back", control(Material.EMERALD, message(player, "trash_back")));
+    private ItemStack back(Player player, Material material, String destination) {
+        return InventoryMenusPaperArt.navigation("back", control(material,
+                message(player, "gui_back_to", message(player, destination)), message(player, "gui_back_help")));
+    }
+
+    private static Component label(Component text) {
+        return text.color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD);
     }
 
     private Component message(Player player, String key, Component... args) {
@@ -423,7 +520,9 @@ final class ShopCommands {
     }
 
     private static ItemStack control(Material material, Component label, Component... lore) {
-        return ItemAppearance.hideVanillaTooltip(ItemStack.of(material).withCustomName(label).withLore(List.of(lore)));
+        return ItemAppearance.hideVanillaTooltip(ItemStack.of(material)
+                .withCustomName(label.decoration(TextDecoration.ITALIC, false))
+                .withLore(List.of(lore).stream().map(line -> line.decoration(TextDecoration.ITALIC, false)).toList()));
     }
 
     private static ItemStack addLore(ItemStack item, List<Component> extra) {

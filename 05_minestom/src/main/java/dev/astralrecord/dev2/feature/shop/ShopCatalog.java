@@ -69,12 +69,19 @@ public final class ShopCatalog {
                     .map(cost -> new Cost(cost.getKey().itemId(), cost.getKey().category(), cost.getValue()))
                     .toList();
             products.add(new Product(id, item, category, positive(entry, "amount"), positive(entry, "page"),
-                    number(entry, "slot", -1), gold, required, available));
+                    displaySlot(entry), gold, required, available));
         }
         String id = text(row, "id");
         String name = text(row, "name");
         return new Shop(id, name.isBlank() ? id : name,
                 "EXCHANGE".equalsIgnoreCase(text(row, "mode")), List.copyOf(products));
+    }
+
+    private static int displaySlot(JsonObject entry) {
+        if (entry.has("slot") && !entry.get("slot").isJsonNull()) return number(entry, "slot", -1);
+        int row = number(entry, "row", 0);
+        int column = number(entry, "column", 0);
+        return row >= 1 && row <= 4 && column >= 1 && column <= 7 ? (row - 1) * 7 + column - 1 : -1;
     }
 
     private static boolean commandAccessible(JsonObject row) {
