@@ -4,7 +4,7 @@ const pauseKey = 'astral-skilltree-motion-paused';
 const frameInterval = 1000 / 30;
 const pixelBudget = 2_250_000;
 
-export function initializeStarfield(container, video) {
+export function initializeStarfield(container, video, motionButton) {
     if (!container?.ownerDocument) throw new TypeError('A DOM container is required');
     const doc = container.ownerDocument;
     const win = doc.defaultView;
@@ -38,11 +38,12 @@ export function initializeStarfield(container, video) {
     let videoFailed = false;
     let videoRequest = 0;
 
-    const canAnimate = () => {
+    const motionRestriction = () => {
         const siteMotion = doc.body?.dataset.motionState;
-        return !disposed && !suspended && !paused && !motion?.matches && !doc.hidden
-            && siteMotion !== 'paused' && siteMotion !== 'reduced' && visible && width > 0 && height > 0;
+        if (motion?.matches || siteMotion === 'reduced') return 'reduced';
+        return siteMotion === 'paused' ? 'paused' : null;
     };
+    const canAnimate = () => !disposed && !suspended && !paused && !motionRestriction() && !doc.hidden && visible && width > 0 && height > 0;
     const cancelFrame = () => {
         if (frame) win.cancelAnimationFrame(frame);
         frame = 0;
@@ -138,6 +139,30 @@ export function initializeStarfield(container, video) {
         syncVideo();
     }
 
+    function renderMotionButton() {
+        if (!motionButton) return;
+        const restriction = motionRestriction();
+        motionButton.disabled = restriction !== null;
+        if (restriction === 'reduced') motionButton.textContent = '背景の動き：控えめ';
+        else if (restriction === 'paused') motionButton.textContent = 'サイト全体の演出を一時停止中';
+        else motionButton.textContent = paused ? '背景の動きを再生' : '背景の動きを停止';
+        motionButton.setAttribute('aria-pressed', String(paused || motionButton.disabled));
+    }
+
+    function onMotionChange() {
+        sync();
+        renderMotionButton();
+    }
+
+    function setPaused(value = true) {
+        if (disposed) return;
+        paused = Boolean(value);
+        if (!paused) videoFailed = false;
+        try { win.sessionStorage?.setItem(pauseKey, String(paused)); } catch { /* Storage is optional. */ }
+        onMotionChange();
+    }
+
+    const onToggleClick = () => { if (!motionRestriction()) setPaused(!paused); };
     const onVisibility = () => sync();
     const onPageHide = () => { suspended = true; sync(); };
     const onPageShow = () => { suspended = false; sync(); };
@@ -149,8 +174,9 @@ export function initializeStarfield(container, video) {
     doc.addEventListener('visibilitychange', onVisibility);
     win.addEventListener('pagehide', onPageHide);
     win.addEventListener('pageshow', onPageShow);
-    motion?.addEventListener?.('change', onVisibility);
-    if (!motion?.addEventListener) motion?.addListener?.(onVisibility);
+    motionButton?.addEventListener('click', onToggleClick);
+    motion?.addEventListener?.('change', onMotionChange);
+    if (!motion?.addEventListener) motion?.addListener?.(onMotionChange);
 
     let intersectionObserver;
     if (win.IntersectionObserver) {
@@ -169,20 +195,15 @@ export function initializeStarfield(container, video) {
     } else {
         win.addEventListener('resize', resize);
     }
-    const siteMotionObserver = doc.body && win.MutationObserver ? new win.MutationObserver(sync) : null;
+    const siteMotionObserver = doc.body && win.MutationObserver ? new win.MutationObserver(onMotionChange) : null;
     siteMotionObserver?.observe(doc.body, { attributes: true, attributeFilter: ['data-motion-state'] });
     onScroll();
     resize();
+    renderMotionButton();
 
     return {
-        pause(value = true) {
-            if (disposed) return;
-            paused = Boolean(value);
-            if (!paused) videoFailed = false;
-            try { win.sessionStorage?.setItem(pauseKey, String(paused)); } catch { /* Storage is optional. */ }
-            sync();
-        },
-        resume() { this.pause(false); },
+        pause: setPaused,
+        resume() { setPaused(false); },
         dispose() {
             if (disposed) return;
             disposed = true;
@@ -197,8 +218,9 @@ export function initializeStarfield(container, video) {
             win.removeEventListener('pagehide', onPageHide);
             win.removeEventListener('pageshow', onPageShow);
             doc.removeEventListener('visibilitychange', onVisibility);
-            motion?.removeEventListener?.('change', onVisibility);
-            if (!motion?.removeEventListener) motion?.removeListener?.(onVisibility);
+            motionButton?.removeEventListener('click', onToggleClick);
+            motion?.removeEventListener?.('change', onMotionChange);
+            if (!motion?.removeEventListener) motion?.removeListener?.(onMotionChange);
             canvas.remove();
         },
     };

@@ -134,27 +134,16 @@ export function initializeViewer(viewer, viewState) {
     const lifecycle = new AbortController();
     const starsContainer = viewport.querySelector('[data-tree-stars]');
     starsContainer.replaceChildren();
-    const stars = initializeStarfield(starsContainer, null);
-    const motionButton = viewer.querySelector('[data-tree-motion]');
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let motionPaused = false;
-    try { motionPaused = sessionStorage.getItem('astral-skilltree-motion-paused') === 'true'; } catch { /* Storage is optional. */ }
-    const renderMotion = () => {
-        motionButton.disabled = reducedMotion.matches;
-        motionButton.textContent = reducedMotion.matches ? '背景の動き：控えめ' : motionPaused ? '背景の動きを再生' : '背景の動きを停止';
-        motionButton.setAttribute('aria-pressed', String(motionPaused || reducedMotion.matches));
-    };
-    motionButton.addEventListener('click', () => { motionPaused = !motionPaused; stars.pause(motionPaused); renderMotion(); });
-    reducedMotion.addEventListener('change', renderMotion, { signal: lifecycle.signal });
-    renderMotion();
+    const stars = initializeStarfield(starsContainer, null, viewer.querySelector('[data-tree-motion]'));
     const layout = viewer.querySelector('.ar-tree-layout');
     const detail = viewer.querySelector('.ar-tree-detail');
     const nodeDetail = detail.querySelector('.ar-tree-node-detail');
     const effects = nodeDetail.querySelector('[data-node-effects]');
     const detailToggle = viewer.querySelector('[data-tree-detail-toggle]');
     const resizeHandle = viewer.querySelector('[data-tree-detail-resize]');
+    const hasFloatingDetail = () => editable && !mobile?.active() && !sanctum.classList.contains('is-expanded');
     const floatingDetailBounds = () => {
-        if (!editable || detail.hidden || mobile?.active() || sanctum.classList.contains('is-expanded')) return null;
+        if (detail.hidden || !hasFloatingDetail()) return null;
         const panel = detail.getBoundingClientRect();
         const map = viewport.getBoundingClientRect();
         return { left: panel.left - map.left, top: panel.top - map.top, right: panel.right - map.left, bottom: panel.bottom - map.top };
@@ -464,9 +453,15 @@ export function initializeViewer(viewer, viewState) {
             focusNode(node);
             return;
         }
+        const openingFloatingDetail = detail.hidden && hasFloatingDetail();
         setDetailVisible(true);
         showDetails(node);
         const panel = detail.getBoundingClientRect();
+        if (openingFloatingDetail) {
+            const frame = groups.get(node.nodeId).querySelector('.ar-tree-node-frame').getBoundingClientRect();
+            if (frame.right > panel.left && frame.left < panel.right && frame.bottom > panel.top && frame.top < panel.bottom)
+                focusNode(node);
+        }
         const section = nodeDetail.getBoundingClientRect();
         if (section.top < panel.top || effects.firstElementChild.getBoundingClientRect().bottom > panel.bottom)
             detail.scrollTop += section.top - panel.top;
