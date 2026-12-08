@@ -21,6 +21,9 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeType;
 import dev.astralrecord.dev2.feature.challenge.ChallengeReceptionDisplay;
 import dev.astralrecord.dev2.feature.challenge.DefenseChallenges;
 import dev.astralrecord.dev2.feature.challenge.hud.ChallengeHud;
+import dev.astralrecord.dev2.feature.challenge.panel.BossPanel;
+import dev.astralrecord.dev2.feature.challenge.panel.ChallengePanelGlyphs;
+import dev.astralrecord.dev2.feature.challenge.panel.DungeonPanel;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
@@ -131,6 +134,9 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private volatile boolean dungeonClearSoundPack;
     private volatile java.util.function.Predicate<Player> dungeonClearBedrockPack = player -> false;
     private volatile java.util.function.Predicate<Player> challengeCountdownBedrockPack = player -> false;
+    private volatile Predicate<Player> challengePanelPack = player -> false;
+    private final ChallengePanelPlayback panels = new ChallengePanelPlayback();
+    private final EntryProtectionGlow entryGlow = new EntryProtectionGlow();
     private volatile boolean sunbirdPack;
     private volatile boolean morgrasPack;
     private volatile boolean seleneaPack;
@@ -152,6 +158,11 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
 
     void enableChallengeCountdownBedrockPack(java.util.function.Predicate<Player> ready) {
         challengeCountdownBedrockPack = Objects.requireNonNull(ready);
+    }
+
+    /** Java 版で挑戦開始パネルの字形を適用済みか判定する条件を設定する。 */
+    void enableChallengePanel(Predicate<Player> ready) {
+        challengePanelPack = Objects.requireNonNull(ready);
     }
 
     ChallengeActions(Path root, AstralApi api, MasterData masters, Worlds worlds, PlayerSessions sessions,
@@ -941,8 +952,35 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public void countdown(Run run, Player player, int seconds) {
+        if (showChallengePanel(run, player, seconds)) return;
         showCountdown(player, sessions.get(player), challengeCountdownPack, challengeCountdownBedrockPack,
                 run.definition().name(), run.definition().type() == ChallengeType.BOSS, seconds);
+    }
+
+    /** ダンジョンとボスでは、パネルの字形を持つ Java 版の参加者に生成・討伐前の演出を送る。 */
+    private boolean showChallengePanel(Run run, Player player, int seconds) {
+        var definition = run.definition();
+        var type = definition.type();
+        if (type != ChallengeType.DUNGEON && type != ChallengeType.BOSS) return false;
+        if (sessions.get(player) == null || BedrockInventoryBridge.isBedrock(player)
+                || !challengePanelPack.test(player)) return false;
+        var glyphs = ChallengePanelGlyphs.loaded();
+        if (glyphs == null) return false;
+        var messages = api.messages();
+        boolean shown = panels.play(run, player, sessions.language(player), seconds, language -> {
+            if (type == ChallengeType.BOSS)
+                return BossPanel.create(glyphs, ChallengePanelLabels.boss(messages, language, definition))::frame;
+            var layout = runs.plannedLayout(run);
+            return layout == null ? null
+                    : DungeonPanel.create(glyphs, layout, ChallengePanelLabels.dungeon(messages, language, definition))::frame;
+        });
+        if (shown) ChallengeCountdownView.playSound(player, seconds,
+                challengeCountdownPack && ServerResourcePack.isApplied(player));
+        return shown;
+    }
+
+    @Override public void roomEntryProtected(Run run, Player player, int ticks) {
+        entryGlow.show(player, ticks);
     }
 
     static void showCountdown(Player player, PlayerSessions.Session session, boolean supportsCountdown,
@@ -1116,6 +1154,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         roomGuides.close(run.id());
         runMasters.remove(run.id());
         runParties.remove(run.id());
+        panels.closed(run);
+        run.members().forEach(entryGlow::clear);
         run.members().forEach(enrolledAccounts::remove);
     }
 

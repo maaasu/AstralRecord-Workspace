@@ -17,7 +17,12 @@ final class ChallengeCountdownView {
     static void show(Player player, String name, boolean boss, int seconds, Style style) {
         if (seconds < 0 || seconds > 10) return;
         player.showTitle(title(name, boss, seconds, style));
-        boolean themed = style != Style.FALLBACK;
+        playSound(player, seconds, style != Style.FALLBACK);
+    }
+
+    /** 秒ごとの短音だけを鳴らす。挑戦開始パネルを表示する場合も同じ音を使う。 */
+    static void playSound(Player player, int seconds, boolean themed) {
+        if (seconds < 0 || seconds > 10) return;
         var sound = Sound.sound(soundKey(seconds, themed), Sound.Source.PLAYER,
                 themed || seconds > 0 ? .8f : .9f, themed || seconds == 0 ? 1f : 1.2f);
         var pos = player.getPosition();

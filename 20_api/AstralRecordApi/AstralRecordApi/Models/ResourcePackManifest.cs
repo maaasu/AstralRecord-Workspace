@@ -30,5 +30,6 @@ public sealed record JavaResourcePack(
     string? ChallengeEntry = null,
     string? DodgeChargesHud = null,
     string? ActionRingLabel = null,
-    string? MobOverhead = null);
+    string? MobOverhead = null,
+    string? ChallengePanel = null);
 public sealed record BedrockResourcePack(string Sha256, Guid Uuid);

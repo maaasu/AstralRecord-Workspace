@@ -1,0 +1,3191 @@
+{
+  "version": 1,
+  "panel": {
+    "width": 104,
+    "height": 62
+  },
+  "artFont": "astralrecord:challenge_panel",
+  "spaces": [
+    {
+      "step": 0.125,
+      "positive": 61440,
+      "negative": 61456
+    },
+    {
+      "step": 0.25,
+      "positive": 61441,
+      "negative": 61457
+    },
+    {
+      "step": 0.5,
+      "positive": 61442,
+      "negative": 61458
+    },
+    {
+      "step": 1,
+      "positive": 61443,
+      "negative": 61459
+    },
+    {
+      "step": 2,
+      "positive": 61444,
+      "negative": 61460
+    },
+    {
+      "step": 4,
+      "positive": 61445,
+      "negative": 61461
+    },
+    {
+      "step": 8,
+      "positive": 61446,
+      "negative": 61462
+    },
+    {
+      "step": 16,
+      "positive": 61447,
+      "negative": 61463
+    },
+    {
+      "step": 32,
+      "positive": 61448,
+      "negative": 61464
+    },
+    {
+      "step": 64,
+      "positive": 61449,
+      "negative": 61465
+    },
+    {
+      "step": 128,
+      "positive": 61450,
+      "negative": 61466
+    }
+  ],
+  "glyphs": {
+    "panel.dungeon.0": {
+      "char": 57344,
+      "advance": 27
+    },
+    "panel.dungeon.1": {
+      "char": 57345,
+      "advance": 27
+    },
+    "panel.dungeon.2": {
+      "char": 57346,
+      "advance": 27
+    },
+    "panel.dungeon.3": {
+      "char": 57347,
+      "advance": 27
+    },
+    "panel.dungeon.4": {
+      "char": 57348,
+      "advance": 27
+    },
+    "panel.dungeon.5": {
+      "char": 57349,
+      "advance": 27
+    },
+    "panel.dungeon.6": {
+      "char": 57350,
+      "advance": 27
+    },
+    "panel.dungeon.7": {
+      "char": 57351,
+      "advance": 27
+    },
+    "panel.boss.0": {
+      "char": 57352,
+      "advance": 27
+    },
+    "panel.boss.1": {
+      "char": 57353,
+      "advance": 27
+    },
+    "panel.boss.2": {
+      "char": 57354,
+      "advance": 27
+    },
+    "panel.boss.3": {
+      "char": 57355,
+      "advance": 27
+    },
+    "panel.boss.4": {
+      "char": 57356,
+      "advance": 27
+    },
+    "panel.boss.5": {
+      "char": 57357,
+      "advance": 27
+    },
+    "panel.boss.6": {
+      "char": 57358,
+      "advance": 27
+    },
+    "panel.boss.7": {
+      "char": 57359,
+      "advance": 27
+    },
+    "medal.dungeon.0": {
+      "char": 57360,
+      "advance": 23
+    },
+    "medal.dungeon.1": {
+      "char": 57361,
+      "advance": 23
+    },
+    "medal.dungeon.2": {
+      "char": 57362,
+      "advance": 23
+    },
+    "medal.dungeon.3": {
+      "char": 57363,
+      "advance": 23
+    },
+    "medal.dungeon.4": {
+      "char": 57364,
+      "advance": 23
+    },
+    "medal.dungeon.5": {
+      "char": 57365,
+      "advance": 23
+    },
+    "medal.dungeon.6": {
+      "char": 57366,
+      "advance": 23
+    },
+    "medal.dungeon.7": {
+      "char": 57367,
+      "advance": 23
+    },
+    "medal.dungeon.8": {
+      "char": 57368,
+      "advance": 23
+    },
+    "medal.dungeon.9": {
+      "char": 57369,
+      "advance": 23
+    },
+    "medal.dungeon.10": {
+      "char": 57370,
+      "advance": 23
+    },
+    "medal.boss.0": {
+      "char": 57371,
+      "advance": 23
+    },
+    "medal.boss.1": {
+      "char": 57372,
+      "advance": 23
+    },
+    "medal.boss.2": {
+      "char": 57373,
+      "advance": 23
+    },
+    "medal.boss.3": {
+      "char": 57374,
+      "advance": 23
+    },
+    "medal.boss.4": {
+      "char": 57375,
+      "advance": 23
+    },
+    "medal.boss.5": {
+      "char": 57376,
+      "advance": 23
+    },
+    "medal.boss.6": {
+      "char": 57377,
+      "advance": 23
+    },
+    "medal.boss.7": {
+      "char": 57378,
+      "advance": 23
+    },
+    "medal.boss.8": {
+      "char": 57379,
+      "advance": 23
+    },
+    "medal.boss.9": {
+      "char": 57380,
+      "advance": 23
+    },
+    "medal.boss.10": {
+      "char": 57381,
+      "advance": 23
+    },
+    "tile.0.0": {
+      "char": 57382,
+      "advance": 6
+    },
+    "tile.0.1": {
+      "char": 57383,
+      "advance": 7
+    },
+    "tile.0.2": {
+      "char": 57384,
+      "advance": 7
+    },
+    "tile.0.3": {
+      "char": 57385,
+      "advance": 6
+    },
+    "tile.0.4": {
+      "char": 57386,
+      "advance": 6
+    },
+    "tile.0.5": {
+      "char": 57387,
+      "advance": 7
+    },
+    "tile.0.6": {
+      "char": 57388,
+      "advance": 7
+    },
+    "tile.0.7": {
+      "char": 57389,
+      "advance": 6
+    },
+    "tile.0.8": {
+      "char": 57390,
+      "advance": 6
+    },
+    "tile.0.9": {
+      "char": 57391,
+      "advance": 7
+    },
+    "tile.0.10": {
+      "char": 57392,
+      "advance": 7
+    },
+    "tile.0.11": {
+      "char": 57393,
+      "advance": 6
+    },
+    "tile.0.12": {
+      "char": 57394,
+      "advance": 6
+    },
+    "tile.0.13": {
+      "char": 57395,
+      "advance": 7
+    },
+    "tile.0.14": {
+      "char": 57396,
+      "advance": 7
+    },
+    "tile.0.15": {
+      "char": 57397,
+      "advance": 7
+    },
+    "tile.0.16": {
+      "char": 57398,
+      "advance": 8
+    },
+    "tile.0.17": {
+      "char": 57399,
+      "advance": 8
+    },
+    "tile.0.18": {
+      "char": 57400,
+      "advance": 7
+    },
+    "tile.0.19": {
+      "char": 57401,
+      "advance": 7
+    },
+    "tile.0.20": {
+      "char": 57402,
+      "advance": 8
+    },
+    "tile.0.21": {
+      "char": 57403,
+      "advance": 8
+    },
+    "tile.0.22": {
+      "char": 57404,
+      "advance": 7
+    },
+    "tile.0.23": {
+      "char": 57405,
+      "advance": 7
+    },
+    "tile.0.24": {
+      "char": 57406,
+      "advance": 8
+    },
+    "tile.0.25": {
+      "char": 57407,
+      "advance": 8
+    },
+    "tile.0.26": {
+      "char": 57408,
+      "advance": 7
+    },
+    "tile.0.27": {
+      "char": 57409,
+      "advance": 7
+    },
+    "tile.0.28": {
+      "char": 57410,
+      "advance": 8
+    },
+    "tile.0.29": {
+      "char": 57411,
+      "advance": 8
+    },
+    "tile.0.30": {
+      "char": 57412,
+      "advance": 7
+    },
+    "tile.0.31": {
+      "char": 57413,
+      "advance": 7
+    },
+    "tile.0.32": {
+      "char": 57414,
+      "advance": 7
+    },
+    "tile.0.33": {
+      "char": 57415,
+      "advance": 7
+    },
+    "tile.0.34": {
+      "char": 57416,
+      "advance": 7
+    },
+    "tile.0.35": {
+      "char": 57417,
+      "advance": 7
+    },
+    "tile.0.36": {
+      "char": 57418,
+      "advance": 7
+    },
+    "tile.0.37": {
+      "char": 57419,
+      "advance": 7
+    },
+    "tile.1.0": {
+      "char": 57420,
+      "advance": 6
+    },
+    "tile.1.1": {
+      "char": 57421,
+      "advance": 7
+    },
+    "tile.1.2": {
+      "char": 57422,
+      "advance": 7
+    },
+    "tile.1.3": {
+      "char": 57423,
+      "advance": 6
+    },
+    "tile.1.4": {
+      "char": 57424,
+      "advance": 6
+    },
+    "tile.1.5": {
+      "char": 57425,
+      "advance": 7
+    },
+    "tile.1.6": {
+      "char": 57426,
+      "advance": 7
+    },
+    "tile.1.7": {
+      "char": 57427,
+      "advance": 6
+    },
+    "tile.1.8": {
+      "char": 57428,
+      "advance": 6
+    },
+    "tile.1.9": {
+      "char": 57429,
+      "advance": 7
+    },
+    "tile.1.10": {
+      "char": 57430,
+      "advance": 7
+    },
+    "tile.1.11": {
+      "char": 57431,
+      "advance": 6
+    },
+    "tile.1.12": {
+      "char": 57432,
+      "advance": 6
+    },
+    "tile.1.13": {
+      "char": 57433,
+      "advance": 7
+    },
+    "tile.1.14": {
+      "char": 57434,
+      "advance": 7
+    },
+    "tile.1.15": {
+      "char": 57435,
+      "advance": 7
+    },
+    "tile.1.16": {
+      "char": 57436,
+      "advance": 8
+    },
+    "tile.1.17": {
+      "char": 57437,
+      "advance": 8
+    },
+    "tile.1.18": {
+      "char": 57438,
+      "advance": 7
+    },
+    "tile.1.19": {
+      "char": 57439,
+      "advance": 7
+    },
+    "tile.1.20": {
+      "char": 57440,
+      "advance": 8
+    },
+    "tile.1.21": {
+      "char": 57441,
+      "advance": 8
+    },
+    "tile.1.22": {
+      "char": 57442,
+      "advance": 7
+    },
+    "tile.1.23": {
+      "char": 57443,
+      "advance": 7
+    },
+    "tile.1.24": {
+      "char": 57444,
+      "advance": 8
+    },
+    "tile.1.25": {
+      "char": 57445,
+      "advance": 8
+    },
+    "tile.1.26": {
+      "char": 57446,
+      "advance": 7
+    },
+    "tile.1.27": {
+      "char": 57447,
+      "advance": 7
+    },
+    "tile.1.28": {
+      "char": 57448,
+      "advance": 8
+    },
+    "tile.1.29": {
+      "char": 57449,
+      "advance": 8
+    },
+    "tile.1.30": {
+      "char": 57450,
+      "advance": 7
+    },
+    "tile.1.31": {
+      "char": 57451,
+      "advance": 7
+    },
+    "tile.1.32": {
+      "char": 57452,
+      "advance": 7
+    },
+    "tile.1.33": {
+      "char": 57453,
+      "advance": 7
+    },
+    "tile.1.34": {
+      "char": 57454,
+      "advance": 7
+    },
+    "tile.1.35": {
+      "char": 57455,
+      "advance": 7
+    },
+    "tile.1.36": {
+      "char": 57456,
+      "advance": 7
+    },
+    "tile.1.37": {
+      "char": 57457,
+      "advance": 7
+    },
+    "tile.2.0": {
+      "char": 57458,
+      "advance": 6
+    },
+    "tile.2.1": {
+      "char": 57459,
+      "advance": 7
+    },
+    "tile.2.2": {
+      "char": 57460,
+      "advance": 7
+    },
+    "tile.2.3": {
+      "char": 57461,
+      "advance": 6
+    },
+    "tile.2.4": {
+      "char": 57462,
+      "advance": 6
+    },
+    "tile.2.5": {
+      "char": 57463,
+      "advance": 7
+    },
+    "tile.2.6": {
+      "char": 57464,
+      "advance": 7
+    },
+    "tile.2.7": {
+      "char": 57465,
+      "advance": 6
+    },
+    "tile.2.8": {
+      "char": 57466,
+      "advance": 6
+    },
+    "tile.2.9": {
+      "char": 57467,
+      "advance": 7
+    },
+    "tile.2.10": {
+      "char": 57468,
+      "advance": 7
+    },
+    "tile.2.11": {
+      "char": 57469,
+      "advance": 6
+    },
+    "tile.2.12": {
+      "char": 57470,
+      "advance": 6
+    },
+    "tile.2.13": {
+      "char": 57471,
+      "advance": 7
+    },
+    "tile.2.14": {
+      "char": 57472,
+      "advance": 7
+    },
+    "tile.2.15": {
+      "char": 57473,
+      "advance": 7
+    },
+    "tile.2.16": {
+      "char": 57474,
+      "advance": 8
+    },
+    "tile.2.17": {
+      "char": 57475,
+      "advance": 8
+    },
+    "tile.2.18": {
+      "char": 57476,
+      "advance": 7
+    },
+    "tile.2.19": {
+      "char": 57477,
+      "advance": 7
+    },
+    "tile.2.20": {
+      "char": 57478,
+      "advance": 8
+    },
+    "tile.2.21": {
+      "char": 57479,
+      "advance": 8
+    },
+    "tile.2.22": {
+      "char": 57480,
+      "advance": 7
+    },
+    "tile.2.23": {
+      "char": 57481,
+      "advance": 7
+    },
+    "tile.2.24": {
+      "char": 57482,
+      "advance": 8
+    },
+    "tile.2.25": {
+      "char": 57483,
+      "advance": 8
+    },
+    "tile.2.26": {
+      "char": 57484,
+      "advance": 7
+    },
+    "tile.2.27": {
+      "char": 57485,
+      "advance": 7
+    },
+    "tile.2.28": {
+      "char": 57486,
+      "advance": 8
+    },
+    "tile.2.29": {
+      "char": 57487,
+      "advance": 8
+    },
+    "tile.2.30": {
+      "char": 57488,
+      "advance": 7
+    },
+    "tile.2.31": {
+      "char": 57489,
+      "advance": 7
+    },
+    "tile.2.32": {
+      "char": 57490,
+      "advance": 7
+    },
+    "tile.2.33": {
+      "char": 57491,
+      "advance": 7
+    },
+    "tile.2.34": {
+      "char": 57492,
+      "advance": 7
+    },
+    "tile.2.35": {
+      "char": 57493,
+      "advance": 7
+    },
+    "tile.2.36": {
+      "char": 57494,
+      "advance": 7
+    },
+    "tile.2.37": {
+      "char": 57495,
+      "advance": 7
+    },
+    "tile.3.0": {
+      "char": 57496,
+      "advance": 6
+    },
+    "tile.3.1": {
+      "char": 57497,
+      "advance": 7
+    },
+    "tile.3.2": {
+      "char": 57498,
+      "advance": 7
+    },
+    "tile.3.3": {
+      "char": 57499,
+      "advance": 6
+    },
+    "tile.3.4": {
+      "char": 57500,
+      "advance": 6
+    },
+    "tile.3.5": {
+      "char": 57501,
+      "advance": 7
+    },
+    "tile.3.6": {
+      "char": 57502,
+      "advance": 7
+    },
+    "tile.3.7": {
+      "char": 57503,
+      "advance": 6
+    },
+    "tile.3.8": {
+      "char": 57504,
+      "advance": 6
+    },
+    "tile.3.9": {
+      "char": 57505,
+      "advance": 7
+    },
+    "tile.3.10": {
+      "char": 57506,
+      "advance": 7
+    },
+    "tile.3.11": {
+      "char": 57507,
+      "advance": 6
+    },
+    "tile.3.12": {
+      "char": 57508,
+      "advance": 6
+    },
+    "tile.3.13": {
+      "char": 57509,
+      "advance": 7
+    },
+    "tile.3.14": {
+      "char": 57510,
+      "advance": 7
+    },
+    "tile.3.15": {
+      "char": 57511,
+      "advance": 7
+    },
+    "tile.3.16": {
+      "char": 57512,
+      "advance": 8
+    },
+    "tile.3.17": {
+      "char": 57513,
+      "advance": 8
+    },
+    "tile.3.18": {
+      "char": 57514,
+      "advance": 7
+    },
+    "tile.3.19": {
+      "char": 57515,
+      "advance": 7
+    },
+    "tile.3.20": {
+      "char": 57516,
+      "advance": 8
+    },
+    "tile.3.21": {
+      "char": 57517,
+      "advance": 8
+    },
+    "tile.3.22": {
+      "char": 57518,
+      "advance": 7
+    },
+    "tile.3.23": {
+      "char": 57519,
+      "advance": 7
+    },
+    "tile.3.24": {
+      "char": 57520,
+      "advance": 8
+    },
+    "tile.3.25": {
+      "char": 57521,
+      "advance": 8
+    },
+    "tile.3.26": {
+      "char": 57522,
+      "advance": 7
+    },
+    "tile.3.27": {
+      "char": 57523,
+      "advance": 7
+    },
+    "tile.3.28": {
+      "char": 57524,
+      "advance": 8
+    },
+    "tile.3.29": {
+      "char": 57525,
+      "advance": 8
+    },
+    "tile.3.30": {
+      "char": 57526,
+      "advance": 7
+    },
+    "tile.3.31": {
+      "char": 57527,
+      "advance": 7
+    },
+    "tile.3.32": {
+      "char": 57528,
+      "advance": 7
+    },
+    "tile.3.33": {
+      "char": 57529,
+      "advance": 7
+    },
+    "tile.3.34": {
+      "char": 57530,
+      "advance": 7
+    },
+    "tile.3.35": {
+      "char": 57531,
+      "advance": 7
+    },
+    "tile.3.36": {
+      "char": 57532,
+      "advance": 7
+    },
+    "tile.3.37": {
+      "char": 57533,
+      "advance": 7
+    },
+    "tile.4.0": {
+      "char": 57534,
+      "advance": 6
+    },
+    "tile.4.1": {
+      "char": 57535,
+      "advance": 7
+    },
+    "tile.4.2": {
+      "char": 57536,
+      "advance": 7
+    },
+    "tile.4.3": {
+      "char": 57537,
+      "advance": 6
+    },
+    "tile.4.4": {
+      "char": 57538,
+      "advance": 6
+    },
+    "tile.4.5": {
+      "char": 57539,
+      "advance": 7
+    },
+    "tile.4.6": {
+      "char": 57540,
+      "advance": 7
+    },
+    "tile.4.7": {
+      "char": 57541,
+      "advance": 6
+    },
+    "tile.4.8": {
+      "char": 57542,
+      "advance": 6
+    },
+    "tile.4.9": {
+      "char": 57543,
+      "advance": 7
+    },
+    "tile.4.10": {
+      "char": 57544,
+      "advance": 7
+    },
+    "tile.4.11": {
+      "char": 57545,
+      "advance": 6
+    },
+    "tile.4.12": {
+      "char": 57546,
+      "advance": 6
+    },
+    "tile.4.13": {
+      "char": 57547,
+      "advance": 7
+    },
+    "tile.4.14": {
+      "char": 57548,
+      "advance": 7
+    },
+    "tile.4.15": {
+      "char": 57549,
+      "advance": 7
+    },
+    "tile.4.16": {
+      "char": 57550,
+      "advance": 8
+    },
+    "tile.4.17": {
+      "char": 57551,
+      "advance": 8
+    },
+    "tile.4.18": {
+      "char": 57552,
+      "advance": 7
+    },
+    "tile.4.19": {
+      "char": 57553,
+      "advance": 7
+    },
+    "tile.4.20": {
+      "char": 57554,
+      "advance": 8
+    },
+    "tile.4.21": {
+      "char": 57555,
+      "advance": 8
+    },
+    "tile.4.22": {
+      "char": 57556,
+      "advance": 7
+    },
+    "tile.4.23": {
+      "char": 57557,
+      "advance": 7
+    },
+    "tile.4.24": {
+      "char": 57558,
+      "advance": 8
+    },
+    "tile.4.25": {
+      "char": 57559,
+      "advance": 8
+    },
+    "tile.4.26": {
+      "char": 57560,
+      "advance": 7
+    },
+    "tile.4.27": {
+      "char": 57561,
+      "advance": 7
+    },
+    "tile.4.28": {
+      "char": 57562,
+      "advance": 8
+    },
+    "tile.4.29": {
+      "char": 57563,
+      "advance": 8
+    },
+    "tile.4.30": {
+      "char": 57564,
+      "advance": 7
+    },
+    "tile.4.31": {
+      "char": 57565,
+      "advance": 7
+    },
+    "tile.4.32": {
+      "char": 57566,
+      "advance": 7
+    },
+    "tile.4.33": {
+      "char": 57567,
+      "advance": 7
+    },
+    "tile.4.34": {
+      "char": 57568,
+      "advance": 7
+    },
+    "tile.4.35": {
+      "char": 57569,
+      "advance": 7
+    },
+    "tile.4.36": {
+      "char": 57570,
+      "advance": 7
+    },
+    "tile.4.37": {
+      "char": 57571,
+      "advance": 7
+    },
+    "tile.5.0": {
+      "char": 57572,
+      "advance": 6
+    },
+    "tile.5.1": {
+      "char": 57573,
+      "advance": 7
+    },
+    "tile.5.2": {
+      "char": 57574,
+      "advance": 7
+    },
+    "tile.5.3": {
+      "char": 57575,
+      "advance": 6
+    },
+    "tile.5.4": {
+      "char": 57576,
+      "advance": 6
+    },
+    "tile.5.5": {
+      "char": 57577,
+      "advance": 7
+    },
+    "tile.5.6": {
+      "char": 57578,
+      "advance": 7
+    },
+    "tile.5.7": {
+      "char": 57579,
+      "advance": 6
+    },
+    "tile.5.8": {
+      "char": 57580,
+      "advance": 6
+    },
+    "tile.5.9": {
+      "char": 57581,
+      "advance": 7
+    },
+    "tile.5.10": {
+      "char": 57582,
+      "advance": 7
+    },
+    "tile.5.11": {
+      "char": 57583,
+      "advance": 6
+    },
+    "tile.5.12": {
+      "char": 57584,
+      "advance": 6
+    },
+    "tile.5.13": {
+      "char": 57585,
+      "advance": 7
+    },
+    "tile.5.14": {
+      "char": 57586,
+      "advance": 7
+    },
+    "tile.5.15": {
+      "char": 57587,
+      "advance": 7
+    },
+    "tile.5.16": {
+      "char": 57588,
+      "advance": 8
+    },
+    "tile.5.17": {
+      "char": 57589,
+      "advance": 8
+    },
+    "tile.5.18": {
+      "char": 57590,
+      "advance": 7
+    },
+    "tile.5.19": {
+      "char": 57591,
+      "advance": 7
+    },
+    "tile.5.20": {
+      "char": 57592,
+      "advance": 8
+    },
+    "tile.5.21": {
+      "char": 57593,
+      "advance": 8
+    },
+    "tile.5.22": {
+      "char": 57594,
+      "advance": 7
+    },
+    "tile.5.23": {
+      "char": 57595,
+      "advance": 7
+    },
+    "tile.5.24": {
+      "char": 57596,
+      "advance": 8
+    },
+    "tile.5.25": {
+      "char": 57597,
+      "advance": 8
+    },
+    "tile.5.26": {
+      "char": 57598,
+      "advance": 7
+    },
+    "tile.5.27": {
+      "char": 57599,
+      "advance": 7
+    },
+    "tile.5.28": {
+      "char": 57600,
+      "advance": 8
+    },
+    "tile.5.29": {
+      "char": 57601,
+      "advance": 8
+    },
+    "tile.5.30": {
+      "char": 57602,
+      "advance": 7
+    },
+    "tile.5.31": {
+      "char": 57603,
+      "advance": 7
+    },
+    "tile.5.32": {
+      "char": 57604,
+      "advance": 7
+    },
+    "tile.5.33": {
+      "char": 57605,
+      "advance": 7
+    },
+    "tile.5.34": {
+      "char": 57606,
+      "advance": 7
+    },
+    "tile.5.35": {
+      "char": 57607,
+      "advance": 7
+    },
+    "tile.5.36": {
+      "char": 57608,
+      "advance": 7
+    },
+    "tile.5.37": {
+      "char": 57609,
+      "advance": 7
+    },
+    "tile.6.0": {
+      "char": 57610,
+      "advance": 6
+    },
+    "tile.6.1": {
+      "char": 57611,
+      "advance": 7
+    },
+    "tile.6.2": {
+      "char": 57612,
+      "advance": 7
+    },
+    "tile.6.3": {
+      "char": 57613,
+      "advance": 6
+    },
+    "tile.6.4": {
+      "char": 57614,
+      "advance": 6
+    },
+    "tile.6.5": {
+      "char": 57615,
+      "advance": 7
+    },
+    "tile.6.6": {
+      "char": 57616,
+      "advance": 7
+    },
+    "tile.6.7": {
+      "char": 57617,
+      "advance": 6
+    },
+    "tile.6.8": {
+      "char": 57618,
+      "advance": 6
+    },
+    "tile.6.9": {
+      "char": 57619,
+      "advance": 7
+    },
+    "tile.6.10": {
+      "char": 57620,
+      "advance": 7
+    },
+    "tile.6.11": {
+      "char": 57621,
+      "advance": 6
+    },
+    "tile.6.12": {
+      "char": 57622,
+      "advance": 6
+    },
+    "tile.6.13": {
+      "char": 57623,
+      "advance": 7
+    },
+    "tile.6.14": {
+      "char": 57624,
+      "advance": 7
+    },
+    "tile.6.15": {
+      "char": 57625,
+      "advance": 7
+    },
+    "tile.6.16": {
+      "char": 57626,
+      "advance": 8
+    },
+    "tile.6.17": {
+      "char": 57627,
+      "advance": 8
+    },
+    "tile.6.18": {
+      "char": 57628,
+      "advance": 7
+    },
+    "tile.6.19": {
+      "char": 57629,
+      "advance": 7
+    },
+    "tile.6.20": {
+      "char": 57630,
+      "advance": 8
+    },
+    "tile.6.21": {
+      "char": 57631,
+      "advance": 8
+    },
+    "tile.6.22": {
+      "char": 57632,
+      "advance": 7
+    },
+    "tile.6.23": {
+      "char": 57633,
+      "advance": 7
+    },
+    "tile.6.24": {
+      "char": 57634,
+      "advance": 8
+    },
+    "tile.6.25": {
+      "char": 57635,
+      "advance": 8
+    },
+    "tile.6.26": {
+      "char": 57636,
+      "advance": 7
+    },
+    "tile.6.27": {
+      "char": 57637,
+      "advance": 7
+    },
+    "tile.6.28": {
+      "char": 57638,
+      "advance": 8
+    },
+    "tile.6.29": {
+      "char": 57639,
+      "advance": 8
+    },
+    "tile.6.30": {
+      "char": 57640,
+      "advance": 7
+    },
+    "tile.6.31": {
+      "char": 57641,
+      "advance": 7
+    },
+    "tile.6.32": {
+      "char": 57642,
+      "advance": 7
+    },
+    "tile.6.33": {
+      "char": 57643,
+      "advance": 7
+    },
+    "tile.6.34": {
+      "char": 57644,
+      "advance": 7
+    },
+    "tile.6.35": {
+      "char": 57645,
+      "advance": 7
+    },
+    "tile.6.36": {
+      "char": 57646,
+      "advance": 7
+    },
+    "tile.6.37": {
+      "char": 57647,
+      "advance": 7
+    },
+    "tile.7.0": {
+      "char": 57648,
+      "advance": 6
+    },
+    "tile.7.1": {
+      "char": 57649,
+      "advance": 7
+    },
+    "tile.7.2": {
+      "char": 57650,
+      "advance": 7
+    },
+    "tile.7.3": {
+      "char": 57651,
+      "advance": 6
+    },
+    "tile.7.4": {
+      "char": 57652,
+      "advance": 6
+    },
+    "tile.7.5": {
+      "char": 57653,
+      "advance": 7
+    },
+    "tile.7.6": {
+      "char": 57654,
+      "advance": 7
+    },
+    "tile.7.7": {
+      "char": 57655,
+      "advance": 6
+    },
+    "tile.7.8": {
+      "char": 57656,
+      "advance": 6
+    },
+    "tile.7.9": {
+      "char": 57657,
+      "advance": 7
+    },
+    "tile.7.10": {
+      "char": 57658,
+      "advance": 7
+    },
+    "tile.7.11": {
+      "char": 57659,
+      "advance": 6
+    },
+    "tile.7.12": {
+      "char": 57660,
+      "advance": 6
+    },
+    "tile.7.13": {
+      "char": 57661,
+      "advance": 7
+    },
+    "tile.7.14": {
+      "char": 57662,
+      "advance": 7
+    },
+    "tile.7.15": {
+      "char": 57663,
+      "advance": 7
+    },
+    "tile.7.16": {
+      "char": 57664,
+      "advance": 8
+    },
+    "tile.7.17": {
+      "char": 57665,
+      "advance": 8
+    },
+    "tile.7.18": {
+      "char": 57666,
+      "advance": 7
+    },
+    "tile.7.19": {
+      "char": 57667,
+      "advance": 7
+    },
+    "tile.7.20": {
+      "char": 57668,
+      "advance": 8
+    },
+    "tile.7.21": {
+      "char": 57669,
+      "advance": 8
+    },
+    "tile.7.22": {
+      "char": 57670,
+      "advance": 7
+    },
+    "tile.7.23": {
+      "char": 57671,
+      "advance": 7
+    },
+    "tile.7.24": {
+      "char": 57672,
+      "advance": 8
+    },
+    "tile.7.25": {
+      "char": 57673,
+      "advance": 8
+    },
+    "tile.7.26": {
+      "char": 57674,
+      "advance": 7
+    },
+    "tile.7.27": {
+      "char": 57675,
+      "advance": 7
+    },
+    "tile.7.28": {
+      "char": 57676,
+      "advance": 8
+    },
+    "tile.7.29": {
+      "char": 57677,
+      "advance": 8
+    },
+    "tile.7.30": {
+      "char": 57678,
+      "advance": 7
+    },
+    "tile.7.31": {
+      "char": 57679,
+      "advance": 7
+    },
+    "tile.7.32": {
+      "char": 57680,
+      "advance": 7
+    },
+    "tile.7.33": {
+      "char": 57681,
+      "advance": 7
+    },
+    "tile.7.34": {
+      "char": 57682,
+      "advance": 7
+    },
+    "tile.7.35": {
+      "char": 57683,
+      "advance": 7
+    },
+    "tile.7.36": {
+      "char": 57684,
+      "advance": 7
+    },
+    "tile.7.37": {
+      "char": 57685,
+      "advance": 7
+    },
+    "bossglow.0.strong": {
+      "char": 57686,
+      "advance": 12
+    },
+    "bossglow.0.soft": {
+      "char": 57687,
+      "advance": 12
+    },
+    "bossglow.1.strong": {
+      "char": 57688,
+      "advance": 12
+    },
+    "bossglow.1.soft": {
+      "char": 57689,
+      "advance": 12
+    },
+    "bossglow.2.strong": {
+      "char": 57690,
+      "advance": 12
+    },
+    "bossglow.2.soft": {
+      "char": 57691,
+      "advance": 12
+    },
+    "bossglow.3.strong": {
+      "char": 57692,
+      "advance": 12
+    },
+    "bossglow.3.soft": {
+      "char": 57693,
+      "advance": 12
+    },
+    "bossglow.4.strong": {
+      "char": 57694,
+      "advance": 12
+    },
+    "bossglow.4.soft": {
+      "char": 57695,
+      "advance": 12
+    },
+    "bossglow.5.strong": {
+      "char": 57696,
+      "advance": 12
+    },
+    "bossglow.5.soft": {
+      "char": 57697,
+      "advance": 12
+    },
+    "bossglow.6.strong": {
+      "char": 57698,
+      "advance": 12
+    },
+    "bossglow.6.soft": {
+      "char": 57699,
+      "advance": 12
+    },
+    "bossglow.7.strong": {
+      "char": 57700,
+      "advance": 12
+    },
+    "bossglow.7.soft": {
+      "char": 57701,
+      "advance": 12
+    },
+    "sweep.top": {
+      "char": 57702,
+      "advance": 4
+    },
+    "sweep.bottom": {
+      "char": 57703,
+      "advance": 4
+    },
+    "seg.built": {
+      "char": 57704,
+      "advance": 10
+    },
+    "seg.now": {
+      "char": 57705,
+      "advance": 10
+    },
+    "seg.done": {
+      "char": 57706,
+      "advance": 10
+    },
+    "seg.go": {
+      "char": 57707,
+      "advance": 10
+    },
+    "seg.live": {
+      "char": 57708,
+      "advance": 10
+    },
+    "seg.late": {
+      "char": 57709,
+      "advance": 10
+    },
+    "seg.bossgo": {
+      "char": 57710,
+      "advance": 10
+    },
+    "banner.dungeon.0": {
+      "char": 57711,
+      "advance": 29
+    },
+    "banner.dungeon.1": {
+      "char": 57712,
+      "advance": 29
+    },
+    "banner.boss.0": {
+      "char": 57713,
+      "advance": 33
+    },
+    "banner.boss.1": {
+      "char": 57714,
+      "advance": 33
+    },
+    "orn.dungeon.l": {
+      "char": 57715,
+      "advance": 9
+    },
+    "orn.dungeon.r": {
+      "char": 57716,
+      "advance": 9
+    },
+    "orn.boss.l": {
+      "char": 57717,
+      "advance": 9
+    },
+    "orn.boss.r": {
+      "char": 57718,
+      "advance": 9
+    },
+    "portraitglow.strong": {
+      "char": 57719,
+      "advance": 30
+    },
+    "portraitglow.soft": {
+      "char": 57720,
+      "advance": 30
+    },
+    "chip.l": {
+      "char": 57721,
+      "advance": 2
+    },
+    "chip.m": {
+      "char": 57722,
+      "advance": 2
+    },
+    "chip.r": {
+      "char": 57723,
+      "advance": 2
+    },
+    "head.armadillo": {
+      "char": 57724,
+      "advance": 19
+    },
+    "head.bat": {
+      "char": 57725,
+      "advance": 20
+    },
+    "head.blaze": {
+      "char": 57726,
+      "advance": 19
+    },
+    "head.bogged": {
+      "char": 57727,
+      "advance": 16
+    },
+    "head.breeze": {
+      "char": 57728,
+      "advance": 20
+    },
+    "head.camel": {
+      "char": 57729,
+      "advance": 20
+    },
+    "head.chicken": {
+      "char": 57730,
+      "advance": 18
+    },
+    "head.cow": {
+      "char": 57731,
+      "advance": 19
+    },
+    "head.evoker": {
+      "char": 57732,
+      "advance": 18
+    },
+    "head.fox": {
+      "char": 57733,
+      "advance": 20
+    },
+    "head.goat": {
+      "char": 57734,
+      "advance": 15
+    },
+    "head.husk": {
+      "char": 57735,
+      "advance": 19
+    },
+    "head.iron_golem": {
+      "char": 57736,
+      "advance": 18
+    },
+    "head.mooshroom": {
+      "char": 57737,
+      "advance": 19
+    },
+    "head.mooshroom_brown": {
+      "char": 57738,
+      "advance": 19
+    },
+    "head.nyxeron": {
+      "char": 57739,
+      "advance": 18
+    },
+    "head.parched": {
+      "char": 57740,
+      "advance": 19
+    },
+    "head.parrot": {
+      "char": 57741,
+      "advance": 15
+    },
+    "head.parrot_gray": {
+      "char": 57742,
+      "advance": 15
+    },
+    "head.parrot_green": {
+      "char": 57743,
+      "advance": 15
+    },
+    "head.pig": {
+      "char": 57744,
+      "advance": 19
+    },
+    "head.rabbit": {
+      "char": 57745,
+      "advance": 17
+    },
+    "head.rabbit_brown": {
+      "char": 57746,
+      "advance": 17
+    },
+    "head.ravager": {
+      "char": 57747,
+      "advance": 19
+    },
+    "head.selenea": {
+      "char": 57748,
+      "advance": 19
+    },
+    "head.sheep": {
+      "char": 57749,
+      "advance": 19
+    },
+    "head.silverfish": {
+      "char": 57750,
+      "advance": 20
+    },
+    "head.slime": {
+      "char": 57751,
+      "advance": 19
+    },
+    "head.sniffer": {
+      "char": 57752,
+      "advance": 19
+    },
+    "head.spider": {
+      "char": 57753,
+      "advance": 19
+    },
+    "head.stray": {
+      "char": 57754,
+      "advance": 19
+    },
+    "head.sunbird": {
+      "char": 57755,
+      "advance": 17
+    },
+    "head.turtle": {
+      "char": 57756,
+      "advance": 19
+    },
+    "head.witch": {
+      "char": 57757,
+      "advance": 17
+    },
+    "head.wolf": {
+      "char": 57758,
+      "advance": 17
+    }
+  },
+  "heads": {
+    "armadillo": "head.armadillo",
+    "bat": "head.bat",
+    "blaze": "head.blaze",
+    "bogged": "head.bogged",
+    "breeze": "head.breeze",
+    "camel": "head.camel",
+    "chicken": "head.chicken",
+    "cow": "head.cow",
+    "evoker": "head.evoker",
+    "fox": "head.fox",
+    "goat": "head.goat",
+    "husk": "head.husk",
+    "iron_golem": "head.iron_golem",
+    "mooshroom": "head.mooshroom",
+    "mooshroom_brown": "head.mooshroom_brown",
+    "nyxeron": "head.nyxeron",
+    "parched": "head.parched",
+    "parrot": "head.parrot",
+    "parrot_gray": "head.parrot_gray",
+    "parrot_green": "head.parrot_green",
+    "pig": "head.pig",
+    "rabbit": "head.rabbit",
+    "rabbit_brown": "head.rabbit_brown",
+    "ravager": "head.ravager",
+    "selenea": "head.selenea",
+    "sheep": "head.sheep",
+    "silverfish": "head.silverfish",
+    "slime": "head.slime",
+    "sniffer": "head.sniffer",
+    "spider": "head.spider",
+    "stray": "head.stray",
+    "sunbird": "head.sunbird",
+    "turtle": "head.turtle",
+    "witch": "head.witch",
+    "wolf": "head.wolf"
+  },
+  "oversample": 16,
+  "styles": {
+    "d_name": {
+      "font": "astralrecord:challenge_panel_d_name",
+      "size": 4.6,
+      "weight": 700,
+      "advanceOverrides": {
+        "22": 43,
+        "27": 25,
+        "2c": 25,
+        "2d": 28,
+        "3f": 39,
+        "40": 74,
+        "41": 48,
+        "42": 51,
+        "43": 48,
+        "46": 44,
+        "48": 57,
+        "49": 25,
+        "4a": 43,
+        "4d": 64,
+        "4e": 56,
+        "50": 50,
+        "52": 51,
+        "55": 56,
+        "5d": 29,
+        "68": 48,
+        "69": 23,
+        "6c": 24,
+        "6d": 73,
+        "6e": 48,
+        "72": 33,
+        "73": 36,
+        "74": 32,
+        "7c": 21,
+        "a8": 47,
+        "b0": 29,
+        "b6": 73,
+        "f7": 75,
+        "391": 48,
+        "392": 51,
+        "393": 44,
+        "397": 57,
+        "399": 25,
+        "39c": 64,
+        "39d": 56,
+        "39e": 46,
+        "3a0": 56,
+        "3a1": 50,
+        "3a8": 63,
+        "3a9": 60,
+        "3b6": 39,
+        "3b8": 45,
+        "3b9": 25,
+        "3ba": 46,
+        "3bf": 45,
+        "3c0": 53,
+        "3c3": 47,
+        "3c4": 40,
+        "3c5": 45,
+        "3c6": 60,
+        "410": 48,
+        "412": 51,
+        "413": 44,
+        "416": 70,
+        "417": 48,
+        "418": 57,
+        "419": 57,
+        "41a": 52,
+        "41c": 64,
+        "41d": 57,
+        "41f": 56,
+        "420": 50,
+        "421": 48,
+        "424": 64,
+        "428": 76,
+        "42b": 71,
+        "42f": 52,
+        "434": 49,
+        "437": 39,
+        "43d": 49,
+        "442": 40,
+        "446": 50,
+        "448": 67,
+        "449": 69,
+        "44a": 51,
+        "44d": 38,
+        "2010": 75,
+        "2015": 73,
+        "2016": 73,
+        "201c": 43,
+        "201d": 43,
+        "2020": 75,
+        "2021": 75,
+        "2030": 73
+      }
+    },
+    "d_info": {
+      "font": "astralrecord:challenge_panel_d_info",
+      "size": 2.3,
+      "weight": 500,
+      "advanceOverrides": {
+        "25": 34,
+        "2b": 20,
+        "2d": 14,
+        "2e": 12,
+        "3a": 12,
+        "3d": 20,
+        "3f": 19,
+        "45": 23,
+        "48": 28,
+        "49": 12,
+        "4a": 21,
+        "4d": 32,
+        "4e": 28,
+        "50": 25,
+        "52": 25,
+        "53": 23,
+        "54": 22,
+        "5a": 23,
+        "5f": 22,
+        "64": 24,
+        "65": 22,
+        "67": 22,
+        "6d": 34,
+        "71": 24,
+        "7b": 12,
+        "7c": 11,
+        "a7": 38,
+        "ac": 20,
+        "b0": 15,
+        "395": 23,
+        "396": 23,
+        "397": 28,
+        "399": 12,
+        "39c": 32,
+        "39d": 28,
+        "3a0": 28,
+        "3a1": 25,
+        "3a3": 22,
+        "3a4": 22,
+        "3a5": 21,
+        "3b6": 19,
+        "3be": 19,
+        "3bf": 23,
+        "3c3": 24,
+        "3c4": 19,
+        "3c5": 22,
+        "3c8": 30,
+        "401": 23,
+        "411": 25,
+        "415": 23,
+        "417": 24,
+        "41c": 32,
+        "41d": 28,
+        "41f": 28,
+        "420": 25,
+        "422": 22,
+        "426": 28,
+        "427": 26,
+        "42a": 31,
+        "42b": 35,
+        "42c": 25,
+        "432": 22,
+        "435": 22,
+        "436": 30,
+        "437": 20,
+        "43c": 26,
+        "442": 19,
+        "2015": 38,
+        "201d": 20,
+        "2020": 38,
+        "2021": 38,
+        "2025": 38,
+        "203b": 36
+      }
+    },
+    "d_status": {
+      "font": "astralrecord:challenge_panel_d_status",
+      "size": 2.6,
+      "weight": 700,
+      "advanceOverrides": {
+        "22": 25,
+        "2b": 26,
+        "2c": 13,
+        "2d": 15,
+        "3b": 13,
+        "3d": 26,
+        "3f": 21,
+        "43": 27,
+        "4c": 25,
+        "4e": 32,
+        "55": 32,
+        "5f": 25,
+        "66": 15,
+        "67": 26,
+        "68": 26,
+        "6e": 26,
+        "7a": 22,
+        "7d": 17,
+        "a2": 24,
+        "a7": 41,
+        "ac": 26,
+        "b6": 41,
+        "394": 31,
+        "39d": 32,
+        "39e": 26,
+        "3a0": 32,
+        "3a3": 27,
+        "3a8": 36,
+        "3b7": 26,
+        "3b8": 25,
+        "3c6": 35,
+        "411": 29,
+        "414": 31,
+        "417": 28,
+        "41f": 32,
+        "421": 27,
+        "429": 44,
+        "42c": 29,
+        "431": 26,
+        "437": 23,
+        "438": 27,
+        "439": 27,
+        "43d": 27,
+        "447": 25,
+        "448": 37,
+        "44a": 30,
+        "44d": 23,
+        "2010": 43,
+        "2016": 43,
+        "2019": 15,
+        "201c": 25,
+        "201d": 25,
+        "2020": 43,
+        "2021": 43,
+        "2025": 41
+      }
+    },
+    "d_row1": {
+      "font": "astralrecord:challenge_panel_d_row1",
+      "size": 2.4,
+      "weight": 500,
+      "advanceOverrides": {
+        "21": 14,
+        "23": 21,
+        "25": 35,
+        "26": 26,
+        "2b": 21,
+        "2e": 12,
+        "3a": 12,
+        "3c": 21,
+        "3d": 21,
+        "3e": 21,
+        "41": 23,
+        "42": 26,
+        "43": 24,
+        "48": 29,
+        "4b": 26,
+        "4c": 22,
+        "55": 29,
+        "5d": 13,
+        "5f": 22,
+        "62": 23,
+        "68": 23,
+        "70": 23,
+        "72": 15,
+        "7a": 18,
+        "7b": 13,
+        "7d": 13,
+        "a2": 23,
+        "a7": 39,
+        "ac": 21,
+        "b1": 37,
+        "f7": 37,
+        "391": 23,
+        "392": 26,
+        "394": 25,
+        "397": 29,
+        "39a": 26,
+        "3a3": 24,
+        "3a6": 32,
+        "3b1": 25,
+        "3b7": 24,
+        "3b8": 22,
+        "3c1": 23,
+        "3c5": 23,
+        "3c8": 31,
+        "410": 23,
+        "411": 26,
+        "412": 26,
+        "418": 29,
+        "419": 29,
+        "41a": 26,
+        "41d": 29,
+        "421": 24,
+        "429": 39,
+        "42e": 40,
+        "434": 24,
+        "436": 31,
+        "43b": 24,
+        "440": 23,
+        "448": 32,
+        "44b": 29,
+        "44d": 19,
+        "44f": 23,
+        "2016": 37,
+        "201c": 19,
+        "2026": 39
+      }
+    },
+    "d_row2": {
+      "font": "astralrecord:challenge_panel_d_row2",
+      "size": 2.4,
+      "weight": 500,
+      "advanceOverrides": {
+        "21": 14,
+        "23": 21,
+        "25": 35,
+        "26": 26,
+        "2b": 21,
+        "2e": 12,
+        "3a": 12,
+        "3c": 21,
+        "3d": 21,
+        "3e": 21,
+        "41": 23,
+        "42": 26,
+        "43": 24,
+        "48": 29,
+        "4b": 26,
+        "4c": 22,
+        "55": 29,
+        "5d": 13,
+        "5f": 22,
+        "62": 23,
+        "68": 23,
+        "70": 23,
+        "72": 15,
+        "7a": 18,
+        "7b": 13,
+        "7d": 13,
+        "a2": 23,
+        "a7": 39,
+        "ac": 21,
+        "b1": 37,
+        "f7": 37,
+        "391": 23,
+        "392": 26,
+        "394": 25,
+        "397": 29,
+        "39a": 26,
+        "3a3": 24,
+        "3a6": 32,
+        "3b1": 25,
+        "3b7": 24,
+        "3b8": 22,
+        "3c1": 23,
+        "3c5": 23,
+        "3c8": 31,
+        "410": 23,
+        "411": 26,
+        "412": 26,
+        "418": 29,
+        "419": 29,
+        "41a": 26,
+        "41d": 29,
+        "421": 24,
+        "429": 39,
+        "42e": 40,
+        "434": 24,
+        "436": 31,
+        "43b": 24,
+        "440": 23,
+        "448": 32,
+        "44b": 29,
+        "44d": 19,
+        "44f": 23,
+        "2016": 37,
+        "201c": 19,
+        "2026": 39
+      }
+    },
+    "d_banner": {
+      "font": "astralrecord:challenge_panel_d_banner",
+      "size": 6.2,
+      "weight": 800,
+      "advanceOverrides": {
+        "26": 74,
+        "27": 34,
+        "28": 38,
+        "29": 38,
+        "2b": 60,
+        "2c": 34,
+        "2d": 38,
+        "2e": 34,
+        "3a": 34,
+        "3d": 60,
+        "42": 69,
+        "43": 65,
+        "44": 72,
+        "4a": 58,
+        "55": 74,
+        "61": 60,
+        "62": 65,
+        "68": 65,
+        "69": 30,
+        "6b": 62,
+        "6c": 33,
+        "6e": 65,
+        "70": 65,
+        "7c": 31,
+        "a7": 100,
+        "ac": 60,
+        "b0": 40,
+        "b1": 100,
+        "f7": 100,
+        "392": 69,
+        "3a6": 84,
+        "3a8": 85,
+        "3b3": 59,
+        "3b8": 63,
+        "3bc": 68,
+        "3c0": 72,
+        "3c9": 85,
+        "412": 69,
+        "414": 76,
+        "417": 63,
+        "418": 77,
+        "419": 77,
+        "421": 65,
+        "426": 76,
+        "428": 103,
+        "42d": 67,
+        "430": 60,
+        "431": 64,
+        "432": 60,
+        "436": 86,
+        "438": 67,
+        "439": 67,
+        "43a": 62,
+        "43b": 65,
+        "43d": 67,
+        "440": 65,
+        "447": 63,
+        "448": 91,
+        "449": 94,
+        "44c": 59,
+        "44d": 52,
+        "44e": 88,
+        "2015": 98,
+        "2016": 98,
+        "2019": 34,
+        "201c": 59,
+        "2026": 98
+      }
+    },
+    "b_name": {
+      "font": "astralrecord:challenge_panel_b_name",
+      "size": 5.0,
+      "weight": 800,
+      "advanceOverrides": {
+        "24": 47,
+        "25": 77,
+        "2e": 28,
+        "3a": 28,
+        "40": 81,
+        "46": 47,
+        "4e": 60,
+        "53": 51,
+        "54": 50,
+        "55": 61,
+        "5d": 32,
+        "5f": 45,
+        "63": 42,
+        "64": 53,
+        "67": 48,
+        "71": 53,
+        "7a": 41,
+        "7b": 32,
+        "a2": 49,
+        "a8": 51,
+        "b6": 81,
+        "39d": 60,
+        "3a3": 49,
+        "3a4": 50,
+        "3a6": 68,
+        "3a8": 69,
+        "3a9": 64,
+        "3b1": 53,
+        "3b4": 51,
+        "3b5": 42,
+        "3b7": 52,
+        "3b8": 49,
+        "3ba": 50,
+        "3c4": 44,
+        "3c5": 49,
+        "416": 78,
+        "417": 52,
+        "418": 61,
+        "419": 61,
+        "41a": 57,
+        "422": 50,
+        "427": 58,
+        "429": 85,
+        "42d": 54,
+        "43a": 50,
+        "441": 42,
+        "442": 44,
+        "447": 49,
+        "44a": 56,
+        "44d": 42,
+        "44f": 50,
+        "2025": 79,
+        "2030": 79
+      }
+    },
+    "b_title": {
+      "font": "astralrecord:challenge_panel_b_title",
+      "size": 2.5,
+      "weight": 500,
+      "advanceOverrides": {
+        "25": 37,
+        "28": 15,
+        "29": 15,
+        "2b": 24,
+        "2c": 11,
+        "2d": 15,
+        "3c": 24,
+        "3d": 24,
+        "3e": 24,
+        "40": 38,
+        "41": 26,
+        "49": 13,
+        "4d": 34,
+        "4e": 30,
+        "55": 30,
+        "5f": 23,
+        "68": 24,
+        "6d": 37,
+        "6e": 24,
+        "75": 24,
+        "7a": 19,
+        "7d": 15,
+        "a8": 24,
+        "ac": 24,
+        "b0": 16,
+        "b1": 41,
+        "f7": 41,
+        "391": 26,
+        "394": 26,
+        "399": 13,
+        "39c": 34,
+        "39d": 30,
+        "39e": 24,
+        "3a0": 30,
+        "3a3": 25,
+        "3a5": 23,
+        "3a8": 33,
+        "3b3": 23,
+        "3b7": 24,
+        "3b8": 25,
+        "3bc": 25,
+        "3bf": 25,
+        "3c6": 32,
+        "410": 26,
+        "411": 27,
+        "41c": 34,
+        "41f": 30,
+        "424": 34,
+        "426": 30,
+        "427": 28,
+        "42a": 32,
+        "42c": 27,
+        "433": 18,
+        "438": 25,
+        "439": 25,
+        "43c": 28,
+        "43d": 25,
+        "43f": 24,
+        "446": 25,
+        "44a": 28,
+        "44e": 33,
+        "44f": 23,
+        "2019": 11,
+        "2030": 39
+      }
+    },
+    "b_level": {
+      "font": "astralrecord:challenge_panel_b_level",
+      "size": 3.6,
+      "weight": 800,
+      "advanceOverrides": {
+        "21": 21,
+        "23": 34,
+        "25": 57,
+        "2b": 34,
+        "2c": 19,
+        "2e": 19,
+        "3a": 19,
+        "3b": 19,
+        "3d": 34,
+        "3f": 31,
+        "46": 34,
+        "4a": 34,
+        "53": 36,
+        "59": 35,
+        "5a": 35,
+        "62": 37,
+        "63": 30,
+        "65": 33,
+        "69": 19,
+        "6a": 19,
+        "6f": 36,
+        "70": 37,
+        "7b": 22,
+        "a2": 34,
+        "a3": 34,
+        "b0": 25,
+        "b6": 57,
+        "f7": 59,
+        "396": 35,
+        "39e": 37,
+        "3a3": 35,
+        "3a5": 35,
+        "3b3": 36,
+        "3b4": 37,
+        "3c3": 37,
+        "3c4": 33,
+        "3c8": 50,
+        "3c9": 50,
+        "411": 39,
+        "41b": 44,
+        "427": 42,
+        "42c": 39,
+        "42d": 39,
+        "42e": 62,
+        "435": 33,
+        "437": 32,
+        "43c": 43,
+        "43e": 36,
+        "43f": 37,
+        "440": 37,
+        "441": 30,
+        "442": 33,
+        "444": 52,
+        "446": 38,
+        "448": 52,
+        "44b": 48,
+        "44e": 50,
+        "2010": 59,
+        "2015": 57,
+        "203b": 57
+      }
+    },
+    "b_lore_label": {
+      "font": "astralrecord:challenge_panel_b_lore_label",
+      "size": 2.5,
+      "weight": 700,
+      "advanceOverrides": {
+        "22": 24,
+        "25": 38,
+        "27": 14,
+        "42": 28,
+        "46": 24,
+        "48": 31,
+        "49": 14,
+        "4b": 28,
+        "4c": 24,
+        "4d": 35,
+        "4e": 31,
+        "4f": 30,
+        "51": 30,
+        "52": 28,
+        "55": 31,
+        "59": 24,
+        "5f": 24,
+        "67": 25,
+        "69": 13,
+        "6a": 13,
+        "6d": 38,
+        "73": 19,
+        "75": 26,
+        "7a": 21,
+        "a7": 41,
+        "a8": 26,
+        "b0": 17,
+        "392": 28,
+        "394": 29,
+        "397": 31,
+        "398": 30,
+        "399": 14,
+        "39a": 28,
+        "39c": 35,
+        "39d": 31,
+        "39f": 30,
+        "3a0": 31,
+        "3a5": 24,
+        "3a8": 34,
+        "3b8": 24,
+        "3bc": 26,
+        "3c8": 34,
+        "411": 28,
+        "412": 28,
+        "417": 26,
+        "418": 31,
+        "419": 31,
+        "41b": 30,
+        "41c": 35,
+        "41d": 31,
+        "41e": 30,
+        "41f": 31,
+        "426": 31,
+        "427": 29,
+        "428": 42,
+        "429": 42,
+        "42b": 39,
+        "42c": 28,
+        "42f": 27,
+        "436": 33,
+        "437": 22,
+        "43b": 25,
+        "43c": 29,
+        "446": 26,
+        "44d": 22,
+        "2018": 12,
+        "201c": 22,
+        "201d": 22,
+        "2020": 41,
+        "2021": 41,
+        "2030": 39
+      }
+    },
+    "b_lore0": {
+      "font": "astralrecord:challenge_panel_b_lore0",
+      "size": 2.25,
+      "weight": 500,
+      "advanceOverrides": {
+        "23": 20,
+        "25": 33,
+        "28": 12,
+        "29": 12,
+        "2b": 20,
+        "2d": 14,
+        "2e": 12,
+        "3a": 12,
+        "3c": 20,
+        "3d": 20,
+        "3e": 20,
+        "45": 21,
+        "47": 26,
+        "48": 26,
+        "4b": 23,
+        "52": 23,
+        "5f": 21,
+        "65": 21,
+        "66": 13,
+        "67": 22,
+        "69": 11,
+        "6a": 11,
+        "6f": 23,
+        "7a": 17,
+        "7b": 12,
+        "a2": 20,
+        "a7": 35,
+        "ac": 20,
+        "b6": 37,
+        "395": 21,
+        "397": 26,
+        "3b2": 24,
+        "3b5": 19,
+        "3b6": 19,
+        "3be": 19,
+        "3c0": 25,
+        "3c1": 23,
+        "3c3": 23,
+        "3c6": 29,
+        "401": 21,
+        "415": 21,
+        "416": 34,
+        "417": 22,
+        "418": 26,
+        "419": 26,
+        "41d": 26,
+        "428": 35,
+        "42b": 32,
+        "435": 21,
+        "43e": 23,
+        "43f": 22,
+        "444": 31,
+        "44a": 25,
+        "451": 21,
+        "2015": 37,
+        "201d": 20,
+        "2025": 35,
+        "2026": 35,
+        "203b": 35
+      }
+    },
+    "b_lore1": {
+      "font": "astralrecord:challenge_panel_b_lore1",
+      "size": 2.25,
+      "weight": 500,
+      "advanceOverrides": {
+        "23": 20,
+        "25": 33,
+        "28": 12,
+        "29": 12,
+        "2b": 20,
+        "2d": 14,
+        "2e": 12,
+        "3a": 12,
+        "3c": 20,
+        "3d": 20,
+        "3e": 20,
+        "45": 21,
+        "47": 26,
+        "48": 26,
+        "4b": 23,
+        "52": 23,
+        "5f": 21,
+        "65": 21,
+        "66": 13,
+        "67": 22,
+        "69": 11,
+        "6a": 11,
+        "6f": 23,
+        "7a": 17,
+        "7b": 12,
+        "a2": 20,
+        "a7": 35,
+        "ac": 20,
+        "b6": 37,
+        "395": 21,
+        "397": 26,
+        "3b2": 24,
+        "3b5": 19,
+        "3b6": 19,
+        "3be": 19,
+        "3c0": 25,
+        "3c1": 23,
+        "3c3": 23,
+        "3c6": 29,
+        "401": 21,
+        "415": 21,
+        "416": 34,
+        "417": 22,
+        "418": 26,
+        "419": 26,
+        "41d": 26,
+        "428": 35,
+        "42b": 32,
+        "435": 21,
+        "43e": 23,
+        "43f": 22,
+        "444": 31,
+        "44a": 25,
+        "451": 21,
+        "2015": 37,
+        "201d": 20,
+        "2025": 35,
+        "2026": 35,
+        "203b": 35
+      }
+    },
+    "b_lore2": {
+      "font": "astralrecord:challenge_panel_b_lore2",
+      "size": 2.25,
+      "weight": 500,
+      "advanceOverrides": {
+        "23": 20,
+        "25": 33,
+        "28": 12,
+        "29": 12,
+        "2b": 20,
+        "2d": 14,
+        "2e": 12,
+        "3a": 12,
+        "3c": 20,
+        "3d": 20,
+        "3e": 20,
+        "45": 21,
+        "47": 26,
+        "48": 26,
+        "4b": 23,
+        "52": 23,
+        "5f": 21,
+        "65": 21,
+        "66": 13,
+        "67": 22,
+        "69": 11,
+        "6a": 11,
+        "6f": 23,
+        "7a": 17,
+        "7b": 12,
+        "a2": 20,
+        "a7": 35,
+        "ac": 20,
+        "b6": 37,
+        "395": 21,
+        "397": 26,
+        "3b2": 24,
+        "3b5": 19,
+        "3b6": 19,
+        "3be": 19,
+        "3c0": 25,
+        "3c1": 23,
+        "3c3": 23,
+        "3c6": 29,
+        "401": 21,
+        "415": 21,
+        "416": 34,
+        "417": 22,
+        "418": 26,
+        "419": 26,
+        "41d": 26,
+        "428": 35,
+        "42b": 32,
+        "435": 21,
+        "43e": 23,
+        "43f": 22,
+        "444": 31,
+        "44a": 25,
+        "451": 21,
+        "2015": 37,
+        "201d": 20,
+        "2025": 35,
+        "2026": 35,
+        "203b": 35
+      }
+    },
+    "b_lore3": {
+      "font": "astralrecord:challenge_panel_b_lore3",
+      "size": 2.25,
+      "weight": 500,
+      "advanceOverrides": {
+        "23": 20,
+        "25": 33,
+        "28": 12,
+        "29": 12,
+        "2b": 20,
+        "2d": 14,
+        "2e": 12,
+        "3a": 12,
+        "3c": 20,
+        "3d": 20,
+        "3e": 20,
+        "45": 21,
+        "47": 26,
+        "48": 26,
+        "4b": 23,
+        "52": 23,
+        "5f": 21,
+        "65": 21,
+        "66": 13,
+        "67": 22,
+        "69": 11,
+        "6a": 11,
+        "6f": 23,
+        "7a": 17,
+        "7b": 12,
+        "a2": 20,
+        "a7": 35,
+        "ac": 20,
+        "b6": 37,
+        "395": 21,
+        "397": 26,
+        "3b2": 24,
+        "3b5": 19,
+        "3b6": 19,
+        "3be": 19,
+        "3c0": 25,
+        "3c1": 23,
+        "3c3": 23,
+        "3c6": 29,
+        "401": 21,
+        "415": 21,
+        "416": 34,
+        "417": 22,
+        "418": 26,
+        "419": 26,
+        "41d": 26,
+        "428": 35,
+        "42b": 32,
+        "435": 21,
+        "43e": 23,
+        "43f": 22,
+        "444": 31,
+        "44a": 25,
+        "451": 21,
+        "2015": 37,
+        "201d": 20,
+        "2025": 35,
+        "2026": 35,
+        "203b": 35
+      }
+    },
+    "b_lore4": {
+      "font": "astralrecord:challenge_panel_b_lore4",
+      "size": 2.25,
+      "weight": 500,
+      "advanceOverrides": {
+        "23": 20,
+        "25": 33,
+        "28": 12,
+        "29": 12,
+        "2b": 20,
+        "2d": 14,
+        "2e": 12,
+        "3a": 12,
+        "3c": 20,
+        "3d": 20,
+        "3e": 20,
+        "45": 21,
+        "47": 26,
+        "48": 26,
+        "4b": 23,
+        "52": 23,
+        "5f": 21,
+        "65": 21,
+        "66": 13,
+        "67": 22,
+        "69": 11,
+        "6a": 11,
+        "6f": 23,
+        "7a": 17,
+        "7b": 12,
+        "a2": 20,
+        "a7": 35,
+        "ac": 20,
+        "b6": 37,
+        "395": 21,
+        "397": 26,
+        "3b2": 24,
+        "3b5": 19,
+        "3b6": 19,
+        "3be": 19,
+        "3c0": 25,
+        "3c1": 23,
+        "3c3": 23,
+        "3c6": 29,
+        "401": 21,
+        "415": 21,
+        "416": 34,
+        "417": 22,
+        "418": 26,
+        "419": 26,
+        "41d": 26,
+        "428": 35,
+        "42b": 32,
+        "435": 21,
+        "43e": 23,
+        "43f": 22,
+        "444": 31,
+        "44a": 25,
+        "451": 21,
+        "2015": 37,
+        "201d": 20,
+        "2025": 35,
+        "2026": 35,
+        "203b": 35
+      }
+    },
+    "b_tag": {
+      "font": "astralrecord:challenge_panel_b_tag",
+      "size": 2.2,
+      "weight": 700,
+      "advanceOverrides": {
+        "21": 12,
+        "23": 20,
+        "2b": 20,
+        "2c": 12,
+        "2d": 14,
+        "2e": 10,
+        "3a": 10,
+        "3c": 20,
+        "3d": 20,
+        "3e": 20,
+        "49": 11,
+        "50": 24,
+        "59": 21,
+        "5b": 14,
+        "5d": 14,
+        "5f": 21,
+        "63": 19,
+        "68": 23,
+        "69": 10,
+        "6a": 10,
+        "6b": 22,
+        "6e": 23,
+        "6f": 23,
+        "72": 16,
+        "75": 23,
+        "7d": 14,
+        "a2": 20,
+        "a3": 20,
+        "a7": 36,
+        "a8": 21,
+        "ac": 20,
+        "b0": 15,
+        "b6": 34,
+        "394": 24,
+        "399": 11,
+        "3a1": 24,
+        "3a5": 21,
+        "3b1": 24,
+        "3b2": 24,
+        "3b5": 19,
+        "3b6": 19,
+        "3b7": 23,
+        "3b8": 21,
+        "3ba": 22,
+        "3bc": 24,
+        "3be": 19,
+        "3bf": 23,
+        "3c1": 23,
+        "3c3": 23,
+        "3c9": 30,
+        "414": 27,
+        "417": 23,
+        "418": 26,
+        "419": 26,
+        "41b": 25,
+        "420": 24,
+        "427": 24,
+        "428": 35,
+        "42a": 30,
+        "43a": 22,
+        "43c": 27,
+        "43e": 23,
+        "441": 19,
+        "444": 31,
+        "446": 24,
+        "447": 22,
+        "448": 32,
+        "449": 33,
+        "44d": 19,
+        "44e": 31,
+        "44f": 22,
+        "2015": 36,
+        "2033": 21
+      }
+    },
+    "b_status": {
+      "font": "astralrecord:challenge_panel_b_status",
+      "size": 2.5,
+      "weight": 700,
+      "advanceOverrides": {
+        "22": 24,
+        "25": 38,
+        "27": 14,
+        "42": 28,
+        "46": 24,
+        "48": 31,
+        "49": 14,
+        "4b": 28,
+        "4c": 24,
+        "4d": 35,
+        "4e": 31,
+        "4f": 30,
+        "51": 30,
+        "52": 28,
+        "55": 31,
+        "59": 24,
+        "5f": 24,
+        "67": 25,
+        "69": 13,
+        "6a": 13,
+        "6d": 38,
+        "73": 19,
+        "75": 26,
+        "7a": 21,
+        "a7": 41,
+        "a8": 26,
+        "b0": 17,
+        "392": 28,
+        "394": 29,
+        "397": 31,
+        "398": 30,
+        "399": 14,
+        "39a": 28,
+        "39c": 35,
+        "39d": 31,
+        "39f": 30,
+        "3a0": 31,
+        "3a5": 24,
+        "3a8": 34,
+        "3b8": 24,
+        "3bc": 26,
+        "3c8": 34,
+        "411": 28,
+        "412": 28,
+        "417": 26,
+        "418": 31,
+        "419": 31,
+        "41b": 30,
+        "41c": 35,
+        "41d": 31,
+        "41e": 30,
+        "41f": 31,
+        "426": 31,
+        "427": 29,
+        "428": 42,
+        "429": 42,
+        "42b": 39,
+        "42c": 28,
+        "42f": 27,
+        "436": 33,
+        "437": 22,
+        "43b": 25,
+        "43c": 29,
+        "446": 26,
+        "44d": 22,
+        "2018": 12,
+        "201c": 22,
+        "201d": 22,
+        "2020": 41,
+        "2021": 41,
+        "2030": 39
+      }
+    },
+    "b_row1": {
+      "font": "astralrecord:challenge_panel_b_row1",
+      "size": 2.4,
+      "weight": 500,
+      "advanceOverrides": {
+        "21": 14,
+        "23": 21,
+        "25": 35,
+        "26": 26,
+        "2b": 21,
+        "2e": 12,
+        "3a": 12,
+        "3c": 21,
+        "3d": 21,
+        "3e": 21,
+        "41": 23,
+        "42": 26,
+        "43": 24,
+        "48": 29,
+        "4b": 26,
+        "4c": 22,
+        "55": 29,
+        "5d": 13,
+        "5f": 22,
+        "62": 23,
+        "68": 23,
+        "70": 23,
+        "72": 15,
+        "7a": 18,
+        "7b": 13,
+        "7d": 13,
+        "a2": 23,
+        "a7": 39,
+        "ac": 21,
+        "b1": 37,
+        "f7": 37,
+        "391": 23,
+        "392": 26,
+        "394": 25,
+        "397": 29,
+        "39a": 26,
+        "3a3": 24,
+        "3a6": 32,
+        "3b1": 25,
+        "3b7": 24,
+        "3b8": 22,
+        "3c1": 23,
+        "3c5": 23,
+        "3c8": 31,
+        "410": 23,
+        "411": 26,
+        "412": 26,
+        "418": 29,
+        "419": 29,
+        "41a": 26,
+        "41d": 29,
+        "421": 24,
+        "429": 39,
+        "42e": 40,
+        "434": 24,
+        "436": 31,
+        "43b": 24,
+        "440": 23,
+        "448": 32,
+        "44b": 29,
+        "44d": 19,
+        "44f": 23,
+        "2016": 37,
+        "201c": 19,
+        "2026": 39
+      }
+    },
+    "b_row2": {
+      "font": "astralrecord:challenge_panel_b_row2",
+      "size": 2.4,
+      "weight": 500,
+      "advanceOverrides": {
+        "21": 14,
+        "23": 21,
+        "25": 35,
+        "26": 26,
+        "2b": 21,
+        "2e": 12,
+        "3a": 12,
+        "3c": 21,
+        "3d": 21,
+        "3e": 21,
+        "41": 23,
+        "42": 26,
+        "43": 24,
+        "48": 29,
+        "4b": 26,
+        "4c": 22,
+        "55": 29,
+        "5d": 13,
+        "5f": 22,
+        "62": 23,
+        "68": 23,
+        "70": 23,
+        "72": 15,
+        "7a": 18,
+        "7b": 13,
+        "7d": 13,
+        "a2": 23,
+        "a7": 39,
+        "ac": 21,
+        "b1": 37,
+        "f7": 37,
+        "391": 23,
+        "392": 26,
+        "394": 25,
+        "397": 29,
+        "39a": 26,
+        "3a3": 24,
+        "3a6": 32,
+        "3b1": 25,
+        "3b7": 24,
+        "3b8": 22,
+        "3c1": 23,
+        "3c5": 23,
+        "3c8": 31,
+        "410": 23,
+        "411": 26,
+        "412": 26,
+        "418": 29,
+        "419": 29,
+        "41a": 26,
+        "41d": 29,
+        "421": 24,
+        "429": 39,
+        "42e": 40,
+        "434": 24,
+        "436": 31,
+        "43b": 24,
+        "440": 23,
+        "448": 32,
+        "44b": 29,
+        "44d": 19,
+        "44f": 23,
+        "2016": 37,
+        "201c": 19,
+        "2026": 39
+      }
+    },
+    "b_banner": {
+      "font": "astralrecord:challenge_panel_b_banner",
+      "size": 7.0,
+      "weight": 800,
+      "advanceOverrides": {
+        "2b": 66,
+        "2d": 41,
+        "3d": 66,
+        "40": 114,
+        "54": 70,
+        "5b": 43,
+        "5f": 65,
+        "66": 44,
+        "67": 67,
+        "6b": 70,
+        "6c": 37,
+        "72": 51,
+        "75": 73,
+        "7a": 59,
+        "ac": 66,
+        "b0": 47,
+        "b1": 113,
+        "f7": 113,
+        "394": 80,
+        "39e": 73,
+        "3a4": 70,
+        "3a6": 96,
+        "3a8": 96,
+        "3a9": 91,
+        "3b1": 76,
+        "3b3": 67,
+        "3bc": 76,
+        "3bf": 71,
+        "3c0": 80,
+        "3c1": 73,
+        "3c8": 96,
+        "411": 77,
+        "416": 109,
+        "422": 70,
+        "424": 98,
+        "42a": 94,
+        "42c": 77,
+        "42d": 75,
+        "42f": 79,
+        "432": 68,
+        "438": 75,
+        "439": 75,
+        "43a": 70,
+        "43d": 75,
+        "43f": 74,
+        "448": 103,
+        "449": 106,
+        "44c": 67,
+        "2015": 111,
+        "2016": 111,
+        "2025": 111,
+        "2026": 111,
+        "2030": 111,
+        "203b": 113
+      }
+    }
+  }
+}

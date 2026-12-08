@@ -75,6 +75,9 @@ public final class ChallengeRuns implements AutoCloseable {
         default void closed(Run run) {}
 
         default void rejoined(Run run, Player player) {}
+
+        /** 新しい部屋に入って一時的に被ダメージを受けなくなったことを、表示側へ伝える。 */
+        default void roomEntryProtected(Run run, Player player, int ticks) {}
     }
 
     public record ResultMember(UUID id, String name) {}
@@ -289,6 +292,9 @@ public final class ChallengeRuns implements AutoCloseable {
     public static final class CapacityReached extends IllegalStateException {
         private CapacityReached() { super("サーバーの挑戦会場が満員です。"); }
     }
+
+    /** 新しい部屋へ入った直後に被ダメージを受けない時間（tick）。 */
+    public static final int ROOM_ENTRY_PROTECTION_TICKS = 60;
 
     private final Path root;
     private final Worlds worlds;
@@ -918,8 +924,22 @@ public final class ChallengeRuns implements AutoCloseable {
     private void recordRoomEntry(Run run, Player player, int room) {
         UUID id = player.getUuid();
         if (room < 0) run.currentRooms.remove(id);
-        else if (!Objects.equals(run.currentRooms.put(id, room), room))
-            run.entryProtectionUntil.put(id, player.getAliveTicks() + 60L);
+        else if (!Objects.equals(run.currentRooms.put(id, room), room)) {
+            run.entryProtectionUntil.put(id, player.getAliveTicks() + ROOM_ENTRY_PROTECTION_TICKS);
+            try {
+                hooks.roomEntryProtected(run, player, ROOM_ENTRY_PROTECTION_TICKS);
+            } catch (RuntimeException presentationFailed) {
+                // 表示の失敗で無敵時間そのものを止めない。
+                System.err.println("部屋入場の無敵表示を送信できません: " + run.id() + " / " + presentationFailed);
+            }
+        }
+    }
+
+    /** カウントダウン中の演出用に、確定済みのダンジョン配置を返す。ダンジョン以外や未確定なら null。 */
+    public synchronized DungeonLayout plannedLayout(Run run) {
+        var arena = run == null ? null : run.arena;
+        var rooms = arena == null ? null : arena.rooms();
+        return rooms == null ? null : rooms.layout;
     }
 
     public synchronized boolean entryProtected(Run run, Player player) {

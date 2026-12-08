@@ -10,7 +10,7 @@ import java.util.List;
 final class JavaPackDistribution {
     private static final List<String> FEATURE_VERSIONS = List.of("actionRingPanel", "actionRingLabel", "actionRingCooldownHud",
             "questTrackingHud", "locationHud", "profileHud", "wideCombatMeter", "dodgeChargesHud", "challengeCountdown", "dungeonClearSound", "campfireRecovery", "mobOverhead", "sunbirdPresentation", "mossZombiePresentation",
-            "seleneaPresentation", "fishingRodTip", "skillEffects", "receptionDisplay");
+            "seleneaPresentation", "fishingRodTip", "skillEffects", "receptionDisplay", "challengePanel");
 
     private JavaPackDistribution() {}
 

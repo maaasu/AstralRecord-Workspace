@@ -428,6 +428,7 @@ function Publish-ResourcePacks {
     $receptionDisplay = $null
     $challengeCountdown = $null
     $challengeEntry = $null
+    $challengePanel = $null
     $dungeonGeneration = $null
     $dungeonClearSound = $null
     $levelUpSounds = $null
@@ -595,6 +596,24 @@ function Publish-ResourcePacks {
                     'assets/astralrecord/textures/font/challenge_entry.png')) {
                 $entry = $archive.GetEntry($path)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing challenge entry asset in Java pack: $path" }
+            }
+        }
+        $challengePanelMarker = $archive.GetEntry('challenge-panel-version.txt')
+        if ($null -ne $challengePanelMarker) {
+            if ($challengePanelMarker.Length -ne 1) { throw 'Invalid challenge panel version marker.' }
+            $reader = [IO.StreamReader]::new($challengePanelMarker.Open())
+            try { $challengePanel = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ($challengePanel -cne '1') { throw 'Unsupported challenge panel version.' }
+            foreach ($path in @('assets/astralrecord/font/challenge_panel.json',
+                    'assets/astralrecord/font/challenge_panel_d_name.json',
+                    'assets/astralrecord/font/challenge_panel_b_name.json',
+                    'assets/astralrecord/font/challenge_panel/noto_sans_jp_500.ttf',
+                    'assets/astralrecord/font/challenge_panel/noto_sans_jp_700.ttf',
+                    'assets/astralrecord/font/challenge_panel/noto_sans_jp_800.ttf',
+                    'assets/astralrecord/textures/font/challenge_panel/panel_dungeon_0.png',
+                    'assets/astralrecord/textures/font/challenge_panel/panel_boss_0.png')) {
+                $entry = $archive.GetEntry($path)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing challenge panel asset in Java pack: $path" }
             }
         }
 
@@ -1161,6 +1180,7 @@ function Publish-ResourcePacks {
     }
     if ($null -ne $challengeCountdown) { $javaManifest.challengeCountdown = $challengeCountdown }
     if ($null -ne $challengeEntry) { $javaManifest.challengeEntry = $challengeEntry }
+    if ($null -ne $challengePanel) { $javaManifest.challengePanel = $challengePanel }
     if ($null -ne $dungeonGeneration) { $javaManifest.dungeonGeneration = $dungeonGeneration }
     if ($null -ne $dungeonClearSound) { $javaManifest.dungeonClearSound = $dungeonClearSound }
     if ($null -ne $levelUpSounds) { $javaManifest.levelUpSounds = $levelUpSounds }
