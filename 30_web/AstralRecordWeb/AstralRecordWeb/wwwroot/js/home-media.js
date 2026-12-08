@@ -102,7 +102,7 @@
     connection?.addEventListener?.('change', syncVideos);
     window.addEventListener('pagehide', () => scenes.forEach(pause));
     window.addEventListener('pageshow', syncVideos);
-    home.querySelector('[data-motion-toggle]').addEventListener('click', () => {
+    document.querySelector('[data-motion-toggle]').addEventListener('click', () => {
         if (!motionIsRunning()) return;
         scenes.forEach(scene => {
             if (!scene.failed) return;

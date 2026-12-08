@@ -2,6 +2,8 @@
 body.ar-admin main {
     --admin-surface: #faf7ed;
     --admin-surface-raised: #eee7d7;
+    --admin-glass: color-mix(in srgb, var(--admin-surface) 57%, transparent);
+    --admin-glass-raised: color-mix(in srgb, var(--admin-surface-raised) 65%, transparent);
     --admin-input: #fffcf5;
     --admin-border: var(--ar-rule);
     --admin-text: var(--ar-ink);
@@ -15,7 +17,7 @@ body.ar-admin main {
     --ar-teal: var(--admin-link);
     --ar-soft-border: var(--admin-border);
     --bs-border-color: var(--admin-border);
-    background: var(--ar-paper);
+    background: color-mix(in srgb, var(--ar-paper) 42%, transparent);
     color: var(--admin-text);
     font-family: var(--ar-ui);
     min-height: 65vh;
@@ -40,7 +42,7 @@ body.ar-admin main :is(.ar-portal-sub, .ar-page-hero-sub, .ar-history-note) {
 }
 
 body.ar-admin main .ar-admin-hero {
-    background: var(--admin-surface-raised);
+    background: var(--admin-glass-raised);
     border-bottom: 1px solid var(--ar-brass-dark);
     padding: 28px 0 30px;
 }
@@ -62,10 +64,10 @@ body.ar-admin main .ar-portal-heading {
     border-bottom: 1px solid var(--ar-brass-dark);
 }
 body.ar-admin main .ar-portal-heading .ar-portal-sub { margin-top: 8px; }
-body.ar-admin main :is(.ar-items-page, .ar-network-admin-page, .ar-defense-admin-page) { background: var(--ar-paper); }
+body.ar-admin main :is(.ar-items-page, .ar-network-admin-page, .ar-defense-admin-page) { background: transparent; }
 
 body.ar-admin main :is(.ar-panel, .ar-item-filter) {
-    background: var(--admin-surface);
+    background: var(--admin-glass);
     border: 1px solid var(--admin-border);
     border-radius: 4px;
     box-shadow: none;
@@ -74,7 +76,7 @@ body.ar-admin main .ar-panel { padding: clamp(16px, 2vw, 24px); margin-block: 16
 body.ar-admin main .ar-panel :is(h2, h3) { line-height: 1.5; }
 body.ar-admin main .ar-panel h2 { font-size: 1.15rem; margin-bottom: 14px; }
 body.ar-admin main .ar-item-card {
-    background: var(--admin-surface);
+    background: var(--admin-glass);
     border-block: 1px solid var(--admin-border);
     border-right: 1px solid var(--admin-border);
     border-left-width: 4px;
@@ -163,7 +165,7 @@ body.ar-admin main :is(.table, .ar-history-table, .ar-defense-history table) td 
 
 body.ar-admin main .ar-history-nav { gap: 8px; margin-bottom: 20px; }
 body.ar-admin main .ar-history-nav a {
-    background: var(--admin-surface);
+    background: var(--admin-glass);
     border: 1px solid var(--admin-border);
     border-radius: 3px;
     color: var(--admin-text);

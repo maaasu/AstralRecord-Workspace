@@ -83,7 +83,7 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 .ar-player .ar-portal .btn { max-width: 100%; min-height: 48px; white-space: normal; line-height: 1.5; }
 
 .ar-player :is(.ar-panel, .ar-stat, .ar-player-card, .ar-section-dark > .container .ar-card) {
-    background: var(--ar-bg-panel);
+    background: var(--ar-glass);
     border: 1px solid var(--ar-border);
     border-radius: 0;
     box-shadow: none;
@@ -134,7 +134,7 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
     margin-inline-end: .45rem;
 }
 .ar-player .ar-ban-expiry { border-color: var(--ar-rule); }
-.ar-player .ar-player-card:is(:hover, :focus-visible) { color: var(--ar-ink); background: var(--ar-surface-2); border-color: var(--ar-brass-dark); transform: none; }
+.ar-player .ar-player-card:is(:hover, :focus-visible) { color: var(--ar-ink); background: var(--ar-glass-raised); border-color: var(--ar-brass-dark); transform: none; }
 .ar-player .ar-profile-banner::after { content: none; }
 .ar-player .ar-profile-facts dt { color: var(--ar-text-muted); }
 .ar-player .ar-player-emblem { color: var(--ar-cream); border-color: var(--ar-brass); border-radius: 0; background: var(--ar-wood); animation: none; box-shadow: none; }
@@ -187,7 +187,7 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 .ar-player .ar-portal :is(.table .text-end, .ar-vip-number) { font-variant-numeric: tabular-nums; }
 .ar-player .ar-portal .table-responsive { border: 1px solid var(--ar-line-strong); }
 .ar-player .ar-mail-message:nth-of-type(even),
-.ar-player .market-browse .market-card:nth-of-type(even) { background: color-mix(in srgb, var(--ar-surface-2) 60%, var(--ar-surface)); }
+.ar-player .market-browse .market-card:nth-of-type(even) { background: var(--ar-glass-raised); }
 .ar-player .ar-mail-message li { min-height: 48px; padding-block: .5rem; }
 .ar-player .pagination {
     --bs-pagination-bg: var(--ar-surface);
@@ -239,7 +239,7 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 .ar-player :is(.ar-shop-nav a span:last-child, .ar-shop-account-label, .ar-shop-duration, .ar-shop-price, .market-wallet-note, .market-wallet h2) { color: var(--ar-muted); }
 .ar-player .ar-shop-card {
     --shop-accent: var(--ar-emerald);
-    background: var(--ar-bg-panel);
+    background: var(--ar-glass);
     border-color: var(--ar-border);
     border-top-color: var(--shop-accent);
     border-radius: 0;
@@ -248,16 +248,16 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 .ar-player .ar-shop-card--exp { --shop-accent: var(--ar-diamond); }
 .ar-player .ar-shop-card--drop { --shop-accent: var(--ar-emerald); }
 .ar-player .ar-shop-card--special { --shop-accent: var(--ar-gold-light); }
-.ar-player :is(.ar-shop-nav a, .ar-shop-help-content, .market-filter-disclosure, .market-empty) { background: var(--ar-bg-panel); border-color: var(--ar-border); border-radius: 0; }
+.ar-player :is(.ar-shop-nav a, .ar-shop-help-content, .market-filter-disclosure, .market-empty) { background: var(--ar-glass); border-color: var(--ar-border); border-radius: 0; }
 .ar-player :is(.ar-shop-nav a:is(:hover, :focus-visible), .ar-shop-help[open] summary, .ar-shop-help summary:is(:hover, :focus-visible)) { background: var(--ar-bg-panel-2); border-color: var(--ar-brass-dark); }
 .ar-player .ar-shop-help summary { width: 40; height: 40; border-color: var(--player-input-border); color: var(--ar-teal); }
-.ar-player .ar-shop-help-content { top: calc(100% + .35rem); box-shadow: 0 10px 25px #0008; }
+.ar-player .ar-shop-help-content { top: calc(100% + .35rem); background: var(--ar-bg-panel); box-shadow: 0 10px 25px #0008; }
 .ar-player .ar-shop-help-content strong { color: var(--ar-ink); }
 .ar-player .ar-shop-price { border-color: var(--ar-border); }
 .ar-player .ar-shop-unavailable { color: var(--ar-amber); }
 
 .ar-player .market-title-dot { color: var(--ar-brass); }
-.ar-player .market-browse :is(.market-search, .market-card) { background: var(--ar-bg-panel); border-block-color: var(--ar-border); border-right-color: var(--ar-border); border-radius: 0; box-shadow: none; }
+.ar-player .market-browse :is(.market-search, .market-card) { background: var(--ar-glass); border-block-color: var(--ar-border); border-right-color: var(--ar-border); border-radius: 0; box-shadow: none; }
 .ar-player .market-browse .market-search { border-left-color: var(--ar-border); }
 .ar-player .market-purchase-panel { background: var(--ar-bg-panel-2); }
 .ar-player .market-browse .market-details { background: var(--ar-surface-2); }
@@ -304,7 +304,7 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
     padding: .65rem;
     border: 1px solid var(--ar-line);
     border-radius: 0;
-    background: var(--ar-bg);
+    background: var(--ar-glass-band);
     box-shadow: inset 2px 2px #0005, inset -2px -2px var(--ar-line);
 }
 .ar-player .ar-stat p { margin: 0 0 .25rem; font-size: 12px; line-height: 1.35; }
@@ -322,7 +322,8 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
     position: sticky;
     z-index: 5;
     top: var(--ar-navbar-h);
-    background: var(--ar-bg);
+    background: #0c0e12b8;
+    backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--ar-line);
 }
 .ar-player-hub.is-loading::after {
@@ -354,7 +355,7 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
     padding: .25rem .45rem;
     min-height: 56px;
     border: 1px solid var(--ar-line-strong);
-    background: var(--ar-surface);
+    background: var(--ar-glass);
     box-shadow: var(--ar-stone-bevel);
     color: var(--ar-text);
     font-size: .8125rem;
@@ -363,12 +364,12 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
     text-decoration: none;
     white-space: nowrap;
 }
-.ar-player-hub a.ar-quick-action:hover, .ar-player-hub a.ar-quick-action:focus-visible { background: var(--ar-surface-2); border-color: var(--ar-gold); color: var(--ar-gold-light); }
+.ar-player-hub a.ar-quick-action:hover, .ar-player-hub a.ar-quick-action:focus-visible { background: var(--ar-glass-raised); border-color: var(--ar-gold); color: var(--ar-gold-light); }
 .ar-player-hub a.ar-quick-action[aria-current="page"] {
     color: var(--ar-gold-bright);
     border-color: var(--ar-gold);
     box-shadow: inset 0 0 0 1px var(--ar-gold-deep), var(--ar-stone-bevel);
-    background: color-mix(in srgb, var(--ar-gold) 10%, var(--ar-surface));
+    background: color-mix(in srgb, var(--ar-gold) 10%, var(--ar-glass));
 }
 .ar-quick-action:focus-visible { outline-offset: -3px; }
 .ar-quick-action .ar-slot { flex: none; width: 28px; height: 28px; }

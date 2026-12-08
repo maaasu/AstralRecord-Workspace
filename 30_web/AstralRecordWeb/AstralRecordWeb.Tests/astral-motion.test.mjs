@@ -6,7 +6,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 
 const source = readFileSync(new URL('../AstralRecordWeb/wwwroot/js/astral-motion.js', import.meta.url), 'utf8');
 
-function harness({ reduced = false, savedPause = false, canvasAvailable = true, storageAvailable = true, width = 1200, playResult = () => Promise.resolve() } = {}) {
+function harness({ reduced = false, forcedColors = false, savedPause = false, canvasAvailable = true, storageAvailable = true, viewport = false, width = 1200, height = 800, pixelRatio = 3, playResult = () => Promise.resolve() } = {}) {
     const events = () => {
         const listeners = new Map();
         return {
@@ -14,12 +14,13 @@ function harness({ reduced = false, savedPause = false, canvasAvailable = true, 
                 if (!listeners.has(name)) listeners.set(name, []);
                 listeners.get(name).push(callback);
             },
-            emit(name) { for (const callback of listeners.get(name) ?? []) callback(); },
+            emit(name, event) { for (const callback of listeners.get(name) ?? []) callback(event); },
         };
     };
     const frames = new Map();
     let nextFrame = 0, draws = 0;
     const media = { ...events(), matches: reduced };
+    const contrast = { ...events(), matches: forcedColors };
     const context = {
         setTransform() {}, clearRect() { draws++; }, beginPath() {}, arc() {}, fill() {}, fillRect() {},
     };
@@ -33,11 +34,12 @@ function harness({ reduced = false, savedPause = false, canvasAvailable = true, 
         play() { this.playCalls++; this.paused = false; return playResult(); },
         pause() { this.paused = true; },
     };
-    const rect = { top: 0, bottom: 800, width, height: 800 };
+    const rect = { top: 0, bottom: height, width, height };
     const properties = new Map();
     const scene = {
-        dataset: {}, style: { setProperty: (key, value) => properties.set(key, value) },
-        getBoundingClientRect: () => rect, querySelector: selector => selector === '[data-astral-video]' ? video : canvas,
+        dataset: viewport ? { astralScene: 'viewport' } : {}, style: { setProperty: (key, value) => properties.set(key, value) },
+        getBoundingClientRect: () => viewport && contrast.matches ? { top: 0, bottom: 0, width: 0, height: 0 } : rect,
+        querySelector: selector => selector === '[data-astral-video]' ? (viewport ? null : video) : canvas,
     };
     const label = { textContent: '' };
     const button = { ...events(), hidden: true, disabled: false, querySelector: () => label };
@@ -47,7 +49,8 @@ function harness({ reduced = false, savedPause = false, canvasAvailable = true, 
         querySelectorAll: selector => selector === '[data-astral-scene]' ? [scene] : selector === '[data-motion-toggle]' ? [button] : [],
     };
     const window = {
-        ...events(), innerHeight: 900, innerWidth: width, devicePixelRatio: 3, matchMedia: () => media,
+        ...events(), innerHeight: height, innerWidth: width, devicePixelRatio: pixelRatio,
+        matchMedia: query => query === '(forced-colors: active)' ? contrast : media,
         requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
         cancelAnimationFrame: id => frames.delete(id),
     };
@@ -58,7 +61,7 @@ function harness({ reduced = false, savedPause = false, canvasAvailable = true, 
     };
     runInNewContext(source, { document, window, sessionStorage });
     return {
-        window, document, media, button, label, body, scene, rect, frames, storage, canvas, video, properties,
+        window, document, media, contrast, button, label, body, scene, rect, frames, storage, canvas, video, properties,
         get draws() { return draws; },
         step(now) { const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach(callback => callback(now)); },
     };
@@ -129,6 +132,72 @@ test('offscreen scenes stop requesting frames and scrolling back resumes them', 
     h.step(200);
     assert.equal(h.draws, 1);
     assert.equal(h.frames.size, 1);
+});
+
+test('forced colors stop the hidden viewport canvas and normal colors resume it', () => {
+    const h = harness({ viewport: true, forcedColors: true });
+    h.step(100);
+    assert.equal(h.draws, 0);
+    assert.equal(h.frames.size, 0);
+    assert.equal(h.body.dataset.motionState, 'running', 'the shared setting still allows page-specific media');
+
+    h.contrast.matches = false;
+    h.contrast.emit('change');
+    h.step(150);
+    assert.equal(h.draws, 1);
+    assert.equal(h.frames.size, 1);
+
+    h.contrast.matches = true;
+    h.contrast.emit('change');
+    h.step(200);
+    assert.equal(h.draws, 1);
+    assert.equal(h.frames.size, 0);
+
+    h.button.emit('click');
+    h.contrast.matches = false;
+    h.contrast.emit('change');
+    assert.equal(h.frames.size, 0, 'a contrast change respects manual pause');
+    h.button.emit('click');
+    h.step(250);
+    assert.equal(h.draws, 2);
+});
+
+test('the 4K viewport canvas stays within the pixel budget at high device density', () => {
+    const h = harness({ viewport: true, width: 3840, height: 2160, pixelRatio: 2 });
+    h.step(100);
+    assert.equal(h.draws, 1);
+    assert.ok(h.canvas.width * h.canvas.height <= 2_250_000);
+    assert.ok(Math.abs(h.canvas.width / h.canvas.height - 3840 / 2160) < .002);
+});
+
+test('the fixed background needs no video and stays active through a hub visit', () => {
+    const h = harness({ viewport: true });
+    h.step(100);
+    assert.equal(h.draws, 1);
+    assert.equal(h.video.src, '');
+
+    const heading = {
+        ...h.scene,
+        dataset: {},
+        querySelector: selector => selector === '[data-astral-video]' ? h.video : null,
+    };
+    const hub = { contains: element => element === heading, querySelectorAll: () => [heading] };
+    h.document.emit('playerhub:ready', { target: hub });
+    h.step(150);
+    assert.equal(h.video.playCalls, 1);
+    assert.equal(h.draws, 2);
+
+    h.document.emit('playerhub:dispose', { target: hub });
+    assert.equal(h.video.paused, true);
+    h.window.emit('scroll');
+    h.step(200);
+    assert.equal(h.video.playCalls, 1, 'the removed scene stays stopped');
+    assert.equal(h.draws, 3, 'the same background remains mounted');
+
+    h.button.emit('click');
+    h.document.emit('playerhub:ready', { target: hub });
+    assert.equal(h.frames.size, 0, 'arrival respects the current pause preference');
+    assert.equal(h.video.playCalls, 1);
 });
 
 test('canvas and storage failures preserve controls and CSS effects', () => {

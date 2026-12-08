@@ -1,5 +1,57 @@
 /* Decorative motion is opt-in via the controller; the static composition works without JS. */
-.ar-journal .ar-home-hero { overflow: clip; }
+.ar-cosmos {
+    --ar-cosmos-cool: #357ca65e;
+    --ar-cosmos-warm: #ad713844;
+    --ar-cosmos-arc: #88bbc942;
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    overflow: hidden;
+    pointer-events: none;
+    background: var(--ar-chart-paper);
+}
+.ar-player .ar-cosmos {
+    --ar-cosmos-cool: #308f9466;
+    --ar-cosmos-warm: #6455a55c;
+}
+.ar-admin .ar-cosmos {
+    --ar-cosmos-cool: #92a9a87a;
+    --ar-cosmos-warm: #c18f4b7a;
+    --ar-cosmos-arc: #8662343d;
+    background: var(--ar-grid), #dfd6c5;
+}
+.ar-cosmos__glow { position: absolute; width: 90%; height: 105%; }
+.ar-cosmos__glow--cool {
+    inset: -30% auto auto -26%;
+    background: radial-gradient(ellipse, var(--ar-cosmos-cool), transparent 68%);
+}
+.ar-cosmos__glow--warm {
+    inset: auto -22% -36% auto;
+    background: radial-gradient(ellipse, var(--ar-cosmos-warm), transparent 68%);
+}
+.ar-cosmos__arc {
+    position: absolute;
+    inset: 48% -26% auto -24%;
+    height: 48%;
+    transform: rotate(-13deg);
+    mask-image: linear-gradient(90deg, transparent 9%, #000 40%, #000 64%, transparent 90%);
+}
+.ar-cosmos__arc::before, .ar-cosmos__arc::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-top: 1px solid var(--ar-cosmos-arc);
+    border-radius: 50%;
+}
+.ar-cosmos__arc::after { inset: 12% 0 0 6%; opacity: .6; }
+.ar-motion-ready .ar-cosmos__glow { animation: astral-drift 34s ease-in-out infinite alternate; }
+.ar-motion-ready .ar-cosmos__glow--warm { animation-direction: alternate-reverse; animation-duration: 41s; }
+.ar-motion-ready .ar-cosmos__arc { animation: astral-arc 46s ease-in-out infinite alternate; }
+.ar-cosmos .ar-astral-particles { opacity: .72; }
+.ar-admin .ar-cosmos .ar-astral-particles { filter: brightness(.45) saturate(1.5); opacity: .42; }
+@keyframes astral-drift { to { transform: translate3d(25%, 24%, 0) scale(1.16); } }
+@keyframes astral-arc { to { transform: translate3d(4vw, -11vh, 0) rotate(-19deg); } }
+
 .ar-journal .ar-legal-hero .container { z-index: 2; }
 [data-astral-scene] { --ar-scene-shift: 0px; }
 .ar-atmosphere { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
@@ -35,8 +87,8 @@
 .ar-star-trails i:nth-child(3) { top: 8%; left: 26%; width: 140px; }
 .ar-star-trails i:nth-child(4) { top: 64%; left: 95%; width: 280px; }
 .ar-star-trails i:nth-child(5) { top: 34%; left: 46%; width: 180px; }
-.ar-motion-control { position: absolute; z-index: 4; right: 12px; bottom: 12px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; background: transparent; border: 0; color: var(--ar-gold-bright); }
-.ar-motion-control::before { content: ''; position: absolute; inset: 0; clip-path: var(--ar-cut); box-shadow: inset 0 0 0 1px var(--ar-button-line, var(--ar-gold-deep)), var(--ar-stone-bevel); background: #20242de6; }
+.ar-motion-control { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; height: 44px; padding: 0; background: transparent; border: 0; color: var(--ar-gold-bright); }
+.ar-motion-control::before { content: ''; position: absolute; inset: 0; clip-path: var(--ar-cut); box-shadow: inset 0 0 0 1px var(--ar-button-line, var(--ar-gold-deep)), var(--ar-stone-bevel); background: var(--ar-glass-raised); }
 .ar-motion-control[hidden] { display: none; }
 .ar-motion-control:is(:hover, :focus-visible):not(:disabled)::before { --ar-button-line: var(--ar-gold); background: var(--ar-surface-3); }
 .ar-motion-control:disabled { opacity: .5; cursor: not-allowed; }
@@ -87,7 +139,6 @@
 @media (max-width: 767px) {
     .ar-astrolabe { width: 380px; top: 14%; right: -220px; opacity: .35; }
     .ar-legal-hero .ar-astrolabe { width: 390px; right: -180px; }
-    .ar-motion-control { right: 8px; bottom: 8px; }
     .ar-light-veils i { width: 65%; }
     .ar-star-trails i { width: 120px; }
     .ar-scene-video { mask-image: linear-gradient(#000 0%, #0006 25%, transparent 55%); }
@@ -96,7 +147,10 @@
     .ar-aurora-ribbons { filter: blur(14px); opacity: .3; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .ar-atmosphere .ar-astral-particles, .ar-star-trails, .ar-scene-video, .ar-aurora-ribbons, .ar-magic-ripples { display: none; }
+    .ar-astral-particles, .ar-star-trails, .ar-scene-video, .ar-aurora-ribbons, .ar-magic-ripples { display: none; }
     .ar-motion-ready .ar-journal-landscape { transform: none; opacity: 1; }
     .ar-astrolabe { opacity: .18; }
+}
+@media (forced-colors: active) {
+    .ar-cosmos, .ar-motion-control::before { display: none; }
 }

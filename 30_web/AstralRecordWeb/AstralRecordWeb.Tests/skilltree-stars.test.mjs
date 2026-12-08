@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { initializeStarfield } from '../AstralRecordWeb/wwwroot/js/skilltree-stars.mjs';
 
-function harness({ reduced = false, savedPause = false, observers = true, storageAvailable = true } = {}) {
+function harness({ reduced = false, savedPause = false, observers = true, storageAvailable = true, siteMotion } = {}) {
     function events(target = {}) {
         const listeners = new Map();
         return Object.assign(target, {
@@ -42,7 +42,7 @@ function harness({ reduced = false, savedPause = false, observers = true, storag
         requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
         cancelAnimationFrame(id) { frames.delete(id); },
     });
-    const doc = events({ hidden: false, defaultView: win, createElement: () => canvas });
+    const doc = events({ hidden: false, defaultView: win, createElement: () => canvas, body: { dataset: { motionState: siteMotion } } });
     const container = {
         ownerDocument: doc, children: [], getBoundingClientRect: () => rect,
         appendChild(child) { this.children.push(child); },
@@ -61,10 +61,21 @@ function harness({ reduced = false, savedPause = false, observers = true, storag
             disconnect() { this.disconnected = true; }
             resize() { this.callback(); }
         };
+        win.MutationObserver = class {
+            constructor(callback) { this.callback = callback; instances.push(this); }
+            observe(element, options) { this.element = element; this.options = options; }
+            disconnect() { this.disconnected = true; }
+            change() { if (!this.disconnected) this.callback(); }
+        };
     }
-    const controller = initializeStarfield(container);
+    const button = events({
+        attributes: {},
+        setAttribute(name, value) { this.attributes[name] = value; },
+    });
+    const controller = initializeStarfield(container, null, button);
     return {
-        controller, canvas, container, context, doc, draws, frames, instances, media, rect, storage, win,
+        controller, canvas, container, context, doc, draws, frames, instances, media, rect, storage, win, button,
+        setSiteMotion(value) { doc.body.dataset.motionState = value; instances[2]?.change(); },
         step(now) { const queued = [...frames.values()]; frames.clear(); queued.forEach(callback => callback(now)); },
     };
 }
@@ -124,6 +135,56 @@ test('pauses for saved preference, reduced motion, hidden document, offscreen vi
     h.win.emit('pageshow');
     assert.equal(h.frames.size, 1);
     h.controller.dispose();
+});
+
+test('site motion gates the starfield without changing the tree preference', () => {
+    const h = harness({ siteMotion: 'paused' });
+    const [,, siteObserver] = h.instances;
+    assert.equal(siteObserver.element, h.doc.body);
+    assert.deepEqual(siteObserver.options, { attributes: true, attributeFilter: ['data-motion-state'] });
+    assert.equal(h.frames.size, 0);
+    h.setSiteMotion('running');
+    assert.equal(h.frames.size, 1);
+    h.setSiteMotion('reduced');
+    assert.equal(h.frames.size, 0);
+    assert.equal(h.storage.get('astral-skilltree-motion-paused'), 'false');
+    h.controller.pause();
+    h.setSiteMotion('running');
+    assert.equal(h.frames.size, 0);
+    assert.equal(h.storage.get('astral-skilltree-motion-paused'), 'true');
+    h.setSiteMotion('paused');
+    h.controller.resume();
+    assert.equal(h.frames.size, 0);
+    h.setSiteMotion('running');
+    assert.equal(h.frames.size, 1);
+    h.controller.dispose();
+    assert.equal(siteObserver.disconnected, true);
+    h.setSiteMotion('running');
+    assert.equal(h.frames.size, 0);
+});
+
+test('motion button reflects site and browser restrictions and restores the saved tree choice', () => {
+    const h = harness({ savedPause: true, siteMotion: 'paused' });
+    const state = () => [h.button.textContent, h.button.disabled, h.button.attributes['aria-pressed']];
+    assert.deepEqual(state(), ['サイト全体の演出を一時停止中', true, 'true']);
+    h.button.emit('click');
+    assert.equal(h.storage.get('astral-skilltree-motion-paused'), 'true');
+    h.setSiteMotion('running');
+    assert.deepEqual(state(), ['背景の動きを再生', false, 'true']);
+    h.button.emit('click');
+    assert.deepEqual(state(), ['背景の動きを停止', false, 'false']);
+    assert.equal(h.storage.get('astral-skilltree-motion-paused'), 'false');
+    h.setSiteMotion('paused');
+    h.setSiteMotion('running');
+    assert.deepEqual(state(), ['背景の動きを停止', false, 'false']);
+    h.media.matches = true; h.media.emit('change');
+    assert.deepEqual(state(), ['背景の動き：控えめ', true, 'true']);
+    h.media.matches = false; h.media.emit('change');
+    assert.deepEqual(state(), ['背景の動きを停止', false, 'false']);
+    h.controller.dispose();
+    assert.equal(h.button.listenerCount('click'), 0);
+    h.setSiteMotion('paused');
+    assert.deepEqual(state(), ['背景の動きを停止', false, 'false']);
 });
 
 test('fallback viewport tracking and resize keep animation bounded', () => {

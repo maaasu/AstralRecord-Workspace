@@ -1585,7 +1585,6 @@ img {
 .ar-home {
     --pointer-x: 0px;
     --pointer-y: 0px;
-    background: #07090e;
     overflow: hidden;
 }
 

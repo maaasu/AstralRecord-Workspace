@@ -30,7 +30,7 @@
     min-width:0;
     border:1px solid var(--ar-rule);
     border-radius:4px;
-    background:var(--admin-surface, var(--ar-bg-panel));
+    background:var(--admin-glass, var(--ar-glass));
     color:var(--ar-ink);
     overflow-wrap:anywhere;
 }
@@ -93,6 +93,6 @@
 
 /* Player transaction history shares the marketplace surface and row treatments. */
 .ar-player .ar-history-entry { border-radius: 0; }
-.ar-player .ar-history-entry:nth-child(even) { background: color-mix(in srgb, var(--ar-surface-2) 60%, var(--ar-surface)); }
+.ar-player .ar-history-entry:nth-child(even) { background: var(--ar-glass-raised); }
 .ar-player .ar-history-entry > summary { min-height: 48px; }
 .ar-player .ar-history-value { text-align: right; white-space: normal; overflow-wrap: anywhere; }

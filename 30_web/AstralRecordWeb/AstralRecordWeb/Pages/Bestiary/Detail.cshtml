@@ -17,7 +17,6 @@
         var selected = levels[0];
         <header class="ar-portal-heading ar-bestiary-cosmic-heading" data-astral-scene>
             <partial name="_AstralAtmosphere" model='"galaxy"' />
-            <partial name="_MotionControl" />
             <div>
                 <p class="ar-portal-eyebrow"><a asp-page="/Players/Detail" asp-route-userUuid="@Model.ViewerUserUuid" asp-route-accountId="@record.AccountId">@record.AccountName</a> の記録</p>
                 <h1 data-bestiary-level-name>@selected.Name</h1>

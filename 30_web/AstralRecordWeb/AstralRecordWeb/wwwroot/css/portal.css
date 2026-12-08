@@ -2,10 +2,6 @@
 :root { --ar-teal: #8ae3db; --ar-bg-dark: #070c17; --ar-bg-panel: #101a2b; --ar-text-muted: #b2bfd2; }
 body { isolation: isolate; }
 main, .ar-footer { position: relative; }
-.ar-cosmos { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #070c17; }
-.ar-cosmos span { position: absolute; width: 70vw; height: 70vw; border-radius: 50%; opacity: .13; filter: blur(90px); background: radial-gradient(circle, #137b94, transparent 65%); animation: nebula-drift 24s ease-in-out infinite alternate; }
-.ar-cosmos span:nth-child(2) { right: -35%; top: 20%; background: radial-gradient(circle, #7e4acb, transparent 65%); animation-delay: -12s; }
-.ar-cosmos span:nth-child(3) { left: 20%; top: 60%; width: 40vw; background: radial-gradient(circle, #c99a3b, transparent 65%); animation-delay: -6s; }
 .ar-navbar { background: rgba(7, 12, 23, .88); border-color: #8ae3db24; }
 .ar-nav-actions { display: flex; align-items: center; gap: 1.2rem; margin-left: auto; }
 .ar-menu-toggle { display: flex; align-items: center; gap: .75rem; padding: .6rem .9rem; color: #eef5ff; border: 1px solid #8ae3db55; border-radius: 5px; background: #102331; font-size: .82rem; }
@@ -195,7 +191,6 @@ main, .ar-footer { position: relative; }
 .ar-player-card-footer strong { font: 1.7rem 'Cinzel', serif; color: #f1ca72; }
 .ar-empty { text-align: center; padding: 3rem 1rem; border: 1px dashed #8ae3db40; border-radius: 12px; color: #b8cddd; }
 .ar-pagination { display: flex; justify-content: center; align-items: center; gap: 1.5rem; margin-top: 2rem; }
-@keyframes nebula-drift { to { transform: translate(15%, -12%) scale(1.2); } }
 @keyframes portal-arrive { from { opacity: 0; transform: translateY(25px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes sky-voyage { to { scale: 1.12; } }
 @keyframes star-breathe { to { opacity: .35; translate: 0 -10px; } }
@@ -212,7 +207,7 @@ main, .ar-footer { position: relative; }
     .ar-profile-facts, .ar-player-grid { grid-template-columns: 1fr; } .ar-player-emblem { flex-basis: 60px; height: 60px; font-size: 2rem; }
     .ar-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; } .ar-stat { padding: 1rem .65rem; } .ar-stat p { font-size: .66rem; } .ar-stat strong { font-size: 1.4rem; } .ar-stat small { display: block; font-size: .65rem; margin: .4rem 0 0; }
     .ar-filter-grid { grid-template-columns: 1fr; } .ar-panel { padding: 1.1rem; } .ar-network-grid, .ar-network-access-lists, .ar-network-search, .ar-ban-state, .ar-ban-confirm, .ar-defense-summary { grid-template-columns: 1fr; } .ar-network-channels > header, .ar-network-channel > header { align-items: flex-start; flex-direction: column; } .ar-defense-missing { columns: 1; }
-    .ar-cosmos span { filter: blur(40px); } .ar-meteor { width: 100px; }
+    .ar-meteor { width: 100px; }
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
