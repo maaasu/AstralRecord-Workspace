@@ -272,6 +272,16 @@
     },
     {
       "kind": "skill",
+      "id": "sharpshooter_fire_arrow",
+      "source": "src/skills/sharpshooter-fire-arrow.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "sharpshooter_ice_arrow",
+      "source": "src/skills/sharpshooter-ice-arrow.ts"
+    },
+    {
+      "kind": "skill",
       "id": "sharpshooter_inheritance_mastery",
       "source": "src/skills/sharpshooter-inheritance-mastery.ts"
     },

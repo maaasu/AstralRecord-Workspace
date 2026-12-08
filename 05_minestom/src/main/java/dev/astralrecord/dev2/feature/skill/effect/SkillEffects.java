@@ -45,6 +45,7 @@ import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PhantomShotProgram;
+import dev.astralrecord.dev2.feature.scripting.ElementalArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
 import dev.astralrecord.dev2.feature.scripting.FireballProgram;
@@ -263,6 +264,7 @@ public final class SkillEffects {
         private ArrowRainProgram.RainPlan arrowRainPlan;
         private RicochetArrowProgram.InheritedPlan ricochetArrowPlan;
         private boolean phantomShotStarted;
+        private ElementalArrowProgram.Inherited elementalArrowPlan;
 
         private ActiveInvocation(Cast cast, boolean prismTagged, String implementationId) {
             this.cast = cast;
@@ -273,6 +275,15 @@ public final class SkillEffects {
         public Execution executeAllyRecoveryCircle(AllyRecoveryCircleProgram.Approved plan) {
             return Objects.requireNonNull(plan).binding().implementationId().equals(implementationId)
                     ? cast.magic().executeAllyRecoveryCircle(cast, plan) : Execution.FAILED;
+        }
+
+        public Execution executeElementalArrow(ElementalArrowProgram program) {
+            if (!Objects.requireNonNull(program).id().equals(implementationId) || elementalArrowPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = program.resolve(cast.params());
+            if (!CompiledElementalArrowEffect.start(cast, plan)) return Execution.FAILED;
+            elementalArrowPlan = plan.inherited();
+            return Execution.of(true);
         }
 
         public Execution executePhantomShot(PhantomShotProgram program) {
@@ -597,6 +608,11 @@ public final class SkillEffects {
                 && invocation.ricochetArrowPlan == null) return Execution.FAILED;
         if (result.accepted() && PhantomShotProgram.ID.equals(program.implementationId())
                 && !invocation.phantomShotStarted) return Execution.FAILED;
+        if (result.accepted() && (ElementalArrowProgram.FIRE_ID.equals(program.implementationId())
+                || ElementalArrowProgram.ICE_ID.equals(program.implementationId()))) {
+            if (invocation.elementalArrowPlan == null) return Execution.FAILED;
+            RangedNormalBow.grantElementalArrow(program.implementationId(), cast, invocation.elementalArrowPlan);
+        }
         return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan,
                 invocation.piercingLinePlan, invocation.blastArrowPlan, invocation.arrowRainPlan, invocation.ricochetArrowPlan);
     }
@@ -759,13 +775,33 @@ public final class SkillEffects {
 
     static void projectile(Cast cast, Vec origin, Vec aim, Projectile shot, int maximumHits,
                            BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact) {
+        projectile(cast, origin, aim, shot, maximumHits, hit, blockImpact, null, null);
+    }
+
+    static void projectile(Cast cast, Vec origin, Vec aim, Projectile shot, int maximumHits,
+                           BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact,
+                           java.util.function.Consumer<Vec> moveVisual, Runnable closeVisual) {
         cast.instance.scheduler().scheduleTask(new Supplier<>() {
             private Vec current = origin;
             private double remaining = shot.range;
             private final Set<UUID> struck = new HashSet<>();
 
             @Override public TaskSchedule get() {
-                if (!cast.present()) return TaskSchedule.stop();
+                try {
+                    return advance();
+                } catch (RuntimeException | Error failed) {
+                    if (closeVisual != null) closeVisual.run();
+                    throw failed;
+                }
+            }
+
+            private TaskSchedule stop() {
+                if (closeVisual != null) closeVisual.run();
+                return TaskSchedule.stop();
+            }
+
+            private TaskSchedule advance() {
+                if (!cast.present()) return stop();
                 double step = Math.min(remaining, shot.speed);
                 var block = SkillTargeting.blockHit(cast.instance, current, aim.mul(step));
                 double clear = block == null ? step : Math.min(step, current.distance(block.position()));
@@ -784,13 +820,13 @@ public final class SkillEffects {
                     hit.accept(target.entity(), next);
                     if (struck.size() == maximumHits) {
                         SkillVisuals.line(cast.instance, current, next, 0.65, shot.trail);
-                        return TaskSchedule.stop();
+                        return stop();
                     }
                 }
                 if (prismFirst) {
                     SkillVisuals.line(cast.instance, current, current.add(aim.mul(clear)), 0.65, shot.trail);
                     intercepted.onHit().run();
-                    return TaskSchedule.stop();
+                    return stop();
                 }
                 double visible = block == null ? step : Math.max(0, clear - 0.1);
                 Vec next = current.add(aim.mul(visible));
@@ -798,11 +834,13 @@ public final class SkillEffects {
                 if (block != null) {
                     if (blockImpact != null) blockImpact.accept(block.position(), next);
                     else SkillVisuals.point(cast.instance, block.position(), shot.impact);
-                    return TaskSchedule.stop();
+                    return stop();
                 }
                 current = next;
                 remaining -= step;
-                return remaining > EPSILON ? TaskSchedule.nextTick() : TaskSchedule.stop();
+                if (remaining <= EPSILON) return stop();
+                if (moveVisual != null) moveVisual.accept(next);
+                return TaskSchedule.nextTick();
             }
         }, TaskSchedule.nextTick());
     }

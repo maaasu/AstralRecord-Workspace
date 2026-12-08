@@ -518,6 +518,26 @@ public final class AttackActionsTest {
         assertEquals(new CombatDefense(3.5d, 10d, 0d, 0d, 8d), combat.defense(0));
     }
 
+    @Test public void inheritedFireAndIceAddOnlyTheirIncreaseToTheNeutralBowDamage() {
+        var bow = weapon("BOW", "BOW");
+        var statuses = Map.of("ACCURACY", 100d, "CRITICAL_RATE", 0d, "NONE_DAMAGE_INCREASE", 50d,
+                "FIRE_DAMAGE_INCREASE", 40d, "ICE_DAMAGE_INCREASE", 20d);
+        var combat = CharacterCombat.calculate(0, 1, "adventurer", 1, statuses, List.of(),
+                Map.of(1, bow.instance()), ignored -> bow.master());
+        var wielded = combat.weapon(0);
+        var resistances = Map.of("NONE_RESISTANCE", 40d, "FIRE_RESISTANCE", 25d, "ICE_RESISTANCE", 50d);
+        var elements = Set.of("FIRE", "ICE");
+        // 1.5 * 0.6 + 0.4 * 0.75 + 0.2 * 0.5 = 1.3; neutral base is applied only once.
+        assertEquals(BASE_ATTACK * 1.3d, wielded.rollDamageWithInheritedElements(1d, 1d, CombatDefense.NONE,
+                0d, elements, resistances, Map.of(), () -> .5d).damage(), .001);
+        // Non-inherited paths retain their existing element behavior.
+        assertEquals(BASE_ATTACK * .825d, wielded.rollDamage(1d, 1d, CombatDefense.NONE,
+                0d, elements, resistances, Map.of(), () -> .5d).damage(), .001);
+        assertEquals(BASE_ATTACK * .9d, wielded.rollDamageWithInheritedElements(1d, 1d, CombatDefense.NONE,
+                0d, elements, resistances, Map.of("FIRE_DAMAGE_INCREASE", -100d, "ICE_DAMAGE_INCREASE", -100d),
+                () -> .5d).damage(), .001);
+    }
+
     private void playerTick(long tick) {
         this.tick = tick;
         EventDispatcher.call(new PlayerTickEvent(player));

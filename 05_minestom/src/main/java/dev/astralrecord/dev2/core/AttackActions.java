@@ -301,8 +301,13 @@ final class AttackActions {
                     double multiplier = strikeMultiplier * SkillConditions.damageMultiplier(player)
                             * DefensiveMigrationEffects.outgoingMultiplier(player) * DefensiveMigrationEffects.incomingMultiplier(target)
                             * (bow == null ? 1d : bow.damageMultiplier());
-                    var roll = weapon.rollDamage(ratio, multiplier, defense, criticalBonus, elements,
-                            mob == null ? Map.of() : mob.skillStats(), skill.modifiers(), ThreadLocalRandom.current()::nextDouble);
+                    var resistances = mob == null ? Map.<String, Double>of() : mob.skillStats();
+                    var random = ThreadLocalRandom.current();
+                    var roll = bow != null && !elements.isEmpty()
+                            ? weapon.rollDamageWithInheritedElements(ratio, multiplier, defense, criticalBonus,
+                                    elements, resistances, skill.modifiers(), random::nextDouble)
+                            : weapon.rollDamage(ratio, multiplier, defense, criticalBonus,
+                                    elements, resistances, skill.modifiers(), random::nextDouble);
                     if (roll.missed()) roll.log().miss(player, true);
                     if (roll.damage() <= 0d) return;
                     if (dummyDefense != null) {
