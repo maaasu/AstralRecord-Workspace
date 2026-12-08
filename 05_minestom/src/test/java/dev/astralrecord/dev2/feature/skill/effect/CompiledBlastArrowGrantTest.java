@@ -7,6 +7,8 @@ import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
+import dev.astralrecord.dev2.feature.skill.DeferredSkillPayment;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -64,9 +66,16 @@ public class CompiledBlastArrowGrantTest {
         var owner = new AtomicBoolean(true);
         var enough = new AtomicBoolean(false);
         var payments = new AtomicInteger();
+        var pinnedCharges = new ArrayList<Map<Resource,Double>>();
         var effects = new SkillEffects(ignored -> Map.of(), victim -> victim == target, new SkillEffects.Resources() {
             @Override public Resolved passive(Player player, String id) {
                 return bound.get() && id.equals(RangedMigrationEffects.MASTERY) ? mastery : null;
+            }
+
+            @Override public boolean consume(Player player, Map<Resource,Double> costs) {
+                assertSame(source, player);
+                pinnedCharges.add(Map.copyOf(costs));
+                return enough.get();
             }
         });
         var stats = Map.of("ATTACK", 100d, "DEXTERITY", 0d, "ACCURACY", 100d, "CRITICAL_RATE", 0d);
@@ -162,6 +171,32 @@ public class CompiledBlastArrowGrantTest {
             expired.impact(null, impact, new Vec(0, 0, 1), false);
             assertEquals(3, payments.get());
             assertEquals(60f, target.currentHealth(), .01f);
+
+            var originalStats = new java.util.HashMap<>(stats);
+            originalStats.put("MANA_COST_REDUCTION", 50d);
+            var chargedSource = new Resolved(n, Map.of(), Set.of(), 0, 0,
+                    Map.of(Resource.MANA, 16d, Resource.ENERGY, 7d));
+            var pinned = SkillEffects.ConditionEvents.withDeferredPayment(null,
+                    DeferredSkillPayment.capture(chargedSource, originalStats));
+            assertTrue(effects.executeActive(source, v2, n, originalStats, Set.of(), ignored -> {}, ignored -> {},
+                    owner::get, "BOW", () -> true, true, false, id -> mastery, null, pinned).accepted());
+            var paidGrant=RangedState.current(source).inheritance.get(BlastArrowProgram.ID);
+            long paidExpiry=paidGrant.expires;
+            originalStats.put("MANA_COST_REDUCTION", 0d);
+            originalStats.put("ENERGY_COST_REDUCTION", 100d);
+            enough.set(false);
+            prepare.apply("BOW").impact(null, impact, new Vec(0, 0, 1), false);
+            assertEquals(paidExpiry, paidGrant.expires);
+            assertEquals(60f, target.currentHealth(), .01f);
+            enough.set(true);
+            var paidArrow = prepare.apply("BOW");
+            paidArrow.impact(null, impact, new Vec(0, 0, 1), false);
+            paidArrow.impact(null, impact, new Vec(0, 0, 1), false);
+            assertEquals(paidExpiry - 600, paidGrant.expires);
+            assertEquals(30f, target.currentHealth(), .01f);
+            assertEquals(3, payments.get());
+            assertEquals(List.of(Map.of(Resource.MANA,8d,Resource.ENERGY,7d),
+                    Map.of(Resource.MANA,8d,Resource.ENERGY,7d)), pinnedCharges);
         } finally {
             owner.set(false);
             target.remove();
