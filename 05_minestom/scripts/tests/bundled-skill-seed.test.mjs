@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "211c3fca2459c04643e33745defa29de924bb879a5a4f886aacd461cca07fcc3";
+const approvedManifest = "33a3e103a987709541e5f69b21ee8f6e2c614142b7af0831863ed8bfdc101871";
 const palette = [
     ["administrator_shield_recharge", "src/skills/administrator-shield-recharge.ts",
         "d0a6724b6e5041c1cdf20c658a1a4c6e844679ca7a044d4609b45f09e582becb"],
@@ -71,6 +71,10 @@ const palette = [
         "a702a2b952fb3f021c2ec61b767dd62529ed3f29c4ac545bd25b9e8f5ca087fb"],
     ["phantom_archer_curse_weaving", "src/skills/phantom-archer-curse-weaving.ts",
         "550b1e62cc1bfe7ec24423acb1b750258666b7c478c485c75013a66fb45d40a0"],
+    ["phantom_archer_shadow_stitch", "src/skills/phantom-archer-shadow-stitch.ts",
+        "7930c4e5c08915eac0f1ad5316ab742c7f5bb238c4923193eb56f0a0add5a1d8"],
+    ["phantom_archer_soul_pierce", "src/skills/phantom-archer-soul-pierce.ts",
+        "13819beb6506a0faba1b7a4993f42a9ffd988843ba20957bd8d6ea9f35e4a0c7"],
     ["phantom_archer_spectral_attunement", "src/skills/phantom-archer-spectral-attunement.ts",
         "17569e3f78c8b6af608db7c1201013a66690f8750e2afe04f9d38c552d3d8614"],
     ["phantom_archer_wraith_step", "src/skills/phantom-archer-wraith-step.ts",
@@ -164,7 +168,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("同梱75スキルから承認済みマニフェストとJavaScriptの実バイトを再現できる",
+test("同梱77スキルから承認済みマニフェストとJavaScriptの実バイトを再現できる",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

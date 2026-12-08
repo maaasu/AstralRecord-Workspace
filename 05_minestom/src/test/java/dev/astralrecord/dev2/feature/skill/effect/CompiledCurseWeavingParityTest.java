@@ -6,6 +6,8 @@ import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.scripting.CurseWeavingProgram;
 import dev.astralrecord.dev2.feature.scripting.PhantomArcherCurseWeavingPilot;
+import dev.astralrecord.dev2.feature.scripting.PhantomMarkArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.PhantomMarkArrowProgramTest;
 import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
 import dev.astralrecord.dev2.shared.scripts.GraalScriptRuntime;
 import java.net.InetSocketAddress;
@@ -72,7 +74,7 @@ public class CompiledCurseWeavingParityTest {
 
     private static Result fire(CurseWeavingProgram captured, CurseWeavingProgram newPublication,
                                double markBonus, int marks, boolean eclipse,
-                               boolean boundAtImpact, boolean masterCurrentAtImpact, boolean heldAtImpact) {
+                               boolean boundAtImpact, boolean masterCurrentAtImpact, boolean heldAtImpact) throws java.io.IOException {
         MinecraftServer.init();
         var manager = MinecraftServer.getInstanceManager();
         var world = manager.createInstanceContainer();
@@ -100,7 +102,7 @@ public class CompiledCurseWeavingParityTest {
         var pinned = latest.get();
         var curseParams = new JsonObject();
         curseParams.addProperty("markBonusRatio",markBonus);
-        var skill = new JsonObject();
+        var skill = PhantomMarkArrowProgramTest.fixtureParams(PhantomMarkArrowProgram.SOUL);
         skill.addProperty("chargeTicks",2);
         var conditionEvents = new SkillEffects.ConditionEvents(null,() -> null,null,new SkillEffects.CurseWeavingEvents(
                 () -> bound.get() && masterCurrent.get() && pinned != null ? pinned.resolve(curseParams) : null));
@@ -114,7 +116,8 @@ public class CompiledCurseWeavingParityTest {
         double before = target.getHealth();
         try {
             if (eclipse) assertTrue(PhantomArcherMigrationEffects.eclipseShot(cast));
-            else assertTrue(PhantomArcherMigrationEffects.soulPierce(cast));
+            else assertTrue(CompiledPhantomMarkArrowEffect.start(cast,
+                    PhantomMarkArrowProgramTest.fixture(PhantomMarkArrowProgram.SOUL).resolve(skill)));
             latest.set(newPublication);
             bound.set(boundAtImpact);
             masterCurrent.set(masterCurrentAtImpact);

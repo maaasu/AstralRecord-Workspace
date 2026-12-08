@@ -28,22 +28,6 @@ final class PhantomArcherMigrationEffects {
         };
     }
 
-    static boolean shadowStitch(Cast original) {
-        Cast cast = RangedProjectiles.retainWeapon(original);
-        launch(cast, 20, 2.2, 0.4, 1, (target, point) ->
-                markOnHit(cast, target, cast.positive("damageRatio", 2.6), Type.WEAKNESS, 70, 100));
-        phantomArrow(WraithStepProgram.SHADOW, cast, 20, 2.2, 0.4, cast.positive("damageRatio", 2.6));
-        return true;
-    }
-
-    static boolean soulPierce(Cast original) {
-        Cast cast = RangedProjectiles.retainWeapon(original);
-        launch(cast, 24, 2.6, 0.45, cast.positiveInt("maxHits", 4),
-                (target, point) -> markedHit(cast, target, false));
-        phantomArrow(WraithStepProgram.SOUL, cast, 24, 2.6, 0.45, cast.positive("damageRatio", 2.8));
-        return true;
-    }
-
     static boolean eclipseShot(Cast original) {
         Cast cast = RangedProjectiles.retainWeapon(original);
         int delay = cast.positiveInt("chargeTicks", 16);
@@ -55,7 +39,7 @@ final class PhantomArcherMigrationEffects {
         cast.later(delay, () -> {
             Cast aim = RangedProjectiles.liveAim(cast);
             launch(aim, 28, 3, 0.65, aim.positiveInt("maxHits", 6),
-                    (target, point) -> markedHit(aim, target, true));
+                    (target, point) -> eclipseHit(aim, target));
             phantomArrow(WraithStepProgram.ECLIPSE, aim, 28, 3, 0.65, aim.positive("damageRatio", 6));
         });
         return true;
@@ -157,7 +141,7 @@ final class PhantomArcherMigrationEffects {
         return cast.conditionEvents() == null ? null : cast.conditionEvents().wraithStep();
     }
 
-    private static void phantomArrow(String action, Cast cast, double range, double speed, double padding, double base) {
+    static void phantomArrow(String action, Cast cast, double range, double speed, double padding, double base) {
         var wraith = wraith(cast);
         if (wraith == null) return;
         var state = RangedState.current(cast.player());
@@ -182,21 +166,10 @@ final class PhantomArcherMigrationEffects {
         SkillVisuals.point(cast.instance(), SkillTargeting.center(target), Particle.SCULK_SOUL);
     }
 
-    private static void markedHit(Cast cast, LivingEntity target, boolean eclipse) {
+    private static void eclipseHit(Cast cast, LivingEntity target) {
         var state = RangedState.of(cast);
-        double ratio = cast.positive("damageRatio", eclipse ? 6 : 2.8);
-        double perMark = cast.nonnegative("markDamageRatio", eclipse ? 1.2 : 0.65);
-        int marks = state.marks(cast, target);
-        if (!eclipse && marks > 0) {
-            var events = cast.conditionEvents();
-            var curse = events == null ? null : events.curseWeaving();
-            var plan = curse == null ? null : curse.current().get();
-            if (plan != null) perMark += plan.perMark(marks);
-        }
-        ratio += marks * perMark;
-        if (!eclipse && (cast.hasCondition(target, Type.WEAKNESS) || cast.hasCondition(target, Type.BLINDNESS))) {
-            ratio *= 1 + cast.nonnegative("conditionBonusRatio", 0.4);
-        }
+        double ratio = cast.positive("damageRatio", 6)
+                + state.marks(cast, target) * cast.nonnegative("markDamageRatio", 1.2);
         if (cast.hit(target, RANGED, NONE, ratio)) state.consumeMarks(target);
     }
 }

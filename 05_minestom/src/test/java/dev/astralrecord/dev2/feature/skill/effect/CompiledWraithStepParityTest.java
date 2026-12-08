@@ -2,6 +2,8 @@ package dev.astralrecord.dev2.feature.skill.effect;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
+import dev.astralrecord.dev2.feature.scripting.PhantomMarkArrowProgramTest;
 import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
@@ -139,6 +141,18 @@ public class CompiledWraithStepParityTest {
                 new SkillEffects.WraithStepEvents(() -> bound.get() ? publication.resolve(JsonParser.parseString(
                         "{\"readyDurationTicks\":120,\"phantomDamageRatio\":" + multiplier + "}").getAsJsonObject()) : null,
                         bound::get));
+        if (WraithStepProgram.SHADOW.equals(id) || WraithStepProgram.SOUL.equals(id)) {
+            try {
+                var approved = PhantomMarkArrowProgramTest.fixture(id);
+                var active = new ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution>(
+                        master, "phantom-mark-arrow", id, "c".repeat(64), invocation -> invocation.executePhantomMarkArrow(approved));
+                return effects.executeActive(player, active, PhantomMarkArrowProgramTest.fixtureParams(id), stats,
+                        Set.of(), ignored -> {}, ignored -> {}, () -> true, weapon, held::get,
+                        true, false, ignored -> null, null, events);
+            } catch (java.io.IOException failure) {
+                throw new AssertionError(failure);
+            }
+        }
         return effects.executeResult(player, id, new JsonObject(), stats, Set.of(), ignored -> {}, ignored -> {}, () -> true,
                 weapon, held::get, true, null, events, ignored -> null);
     }

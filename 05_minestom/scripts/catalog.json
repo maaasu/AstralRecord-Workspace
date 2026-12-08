@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "skill",
+      "id": "phantom_archer_shadow_stitch",
+      "source": "src/skills/phantom-archer-shadow-stitch.ts"
+    },
+    {
+      "kind": "skill",
+      "id": "phantom_archer_soul_pierce",
+      "source": "src/skills/phantom-archer-soul-pierce.ts"
+    },
+    {
+      "kind": "skill",
       "id": "archer_starweave_followup",
       "source": "src/skills/archer-starweave-followup.ts"
     },
