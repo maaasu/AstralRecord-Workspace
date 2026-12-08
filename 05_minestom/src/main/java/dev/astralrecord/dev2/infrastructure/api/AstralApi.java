@@ -61,6 +61,7 @@ public final class AstralApi {
     interface Transport { Reply send(HttpRequest request) throws IOException, InterruptedException; }
     private final Transport transport;
     private final ApiConnectionStatus connection = new ApiConnectionStatus();
+    private final ApiConnectionStatus placementConnection = new ApiConnectionStatus();
     private final String apiKey;
     private final URI api;
     private final URI placements;
@@ -118,13 +119,18 @@ public final class AstralApi {
             return new Reply(response.statusCode(), response.body());
         } : local;
         transport = request -> {
-            if (!request.uri().toString().startsWith(api.toString())) return raw.send(request);
+            var endpoint = request.uri();
+            boolean shared = !api.relativize(endpoint).isAbsolute();
+            boolean placement = !placements.relativize(endpoint).isAbsolute();
+            if (!shared && !placement) return raw.send(request);
+            var status = placement && (!shared || placements.getPath().length() > api.getPath().length())
+                    ? placementConnection : connection;
             try {
                 var reply = raw.send(request);
-                connection.response(reply.status());
+                status.response(reply.status());
                 return reply;
             } catch (IOException failure) {
-                connection.transportError(failure);
+                status.transportError(failure);
                 throw failure;
             }
         };
@@ -140,6 +146,7 @@ public final class AstralApi {
     public String serverId() { return serverId; }
 
     public ApiConnectionStatus connection() { return connection; }
+    public ApiConnectionStatus placementConnection() { return placementConnection; }
 
     public String channelName() { return channelName; }
 

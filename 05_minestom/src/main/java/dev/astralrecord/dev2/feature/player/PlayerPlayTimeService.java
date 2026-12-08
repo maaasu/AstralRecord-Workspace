@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.player;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.feature.character.CharacterState;
@@ -200,7 +201,11 @@ public final class PlayerPlayTimeService {
     // 呼出元はサービスのモニタを保持する。HTTP は常にアカウントごとに一つの仮想スレッドから行う。
     private void send(Account account) {
         if (account.worker != null) return;
-        account.worker = Thread.ofVirtual().name("dev2-play-time-send").unstarted(() -> drain(account));
+        var lease = account.lease;
+        var scope = ApiConnectionStatus.forPlayer(lease.player(), () -> {
+            synchronized (this) { return lease.equals(account.lease); }
+        });
+        account.worker = Thread.ofVirtual().name("dev2-play-time-send").unstarted(() -> scope.run(() -> drain(account)));
         account.worker.start();
     }
 

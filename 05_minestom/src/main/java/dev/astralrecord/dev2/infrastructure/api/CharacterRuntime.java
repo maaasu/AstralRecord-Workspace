@@ -342,7 +342,7 @@ final class CharacterRuntime {
         if (server == Server.LIVE || server == Server.PENDING) return;
         if (server != Server.NEW) throw new IOException("この起動セッションの保存権限は無効です");
         transition(Server.PENDING);
-        register();
+        ApiConnectionStatus.forServer().run(this::register);
     }
 
     private synchronized void register() {
@@ -364,18 +364,18 @@ final class CharacterRuntime {
                 lastRegistrationWarning = now;
             }
             registrationFailed = true;
-            timer.schedule(this::register, 10, TimeUnit.SECONDS);
+            timer.schedule(() -> ApiConnectionStatus.forServer().run(this::register), 10, TimeUnit.SECONDS);
             return;
         }
         deadline = grant;
         transition(Server.LIVE);
         if (registrationFailed) LOGGER.log(System.Logger.Level.INFO,"再試行でDev2の保存セッションを登録しました。");
-        timer.scheduleWithFixedDelay(() -> {
+        timer.scheduleWithFixedDelay(() -> ApiConnectionStatus.forServer().run(() -> {
             try { heartbeat(); }
             catch (Exception failure) {
                 LOGGER.log(System.Logger.Level.WARNING,"Dev2の保存権限の更新に失敗しました。");
             }
-        }, 15, 15, TimeUnit.SECONDS);
+        }), 15, 15, TimeUnit.SECONDS);
     }
 
     boolean ready() {

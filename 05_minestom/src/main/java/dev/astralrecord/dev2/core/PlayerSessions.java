@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.history.PlayerActivityEvents;
@@ -30,7 +31,6 @@ import net.minestom.server.entity.Player;
 /** 接続ごとに処理の順序を保ち、切断した接続へ非同期結果を配信しない。 */
 final class PlayerSessions {
     private static final int ADMIN_ACCOUNT_MODE = 2;
-    private static final ScopedValue<Session> REQUEST_SESSION = ScopedValue.newInstance();
 
     final PlayerActivityEvents activity = new PlayerActivityEvents(player -> {
         var session = get(player);
@@ -224,7 +224,7 @@ final class PlayerSessions {
                     tail.handleAsync(
                             (ignored, previousError) -> {
                                 try {
-                                    ScopedValue.where(REQUEST_SESSION, this).run(action);
+                                    ApiConnectionStatus.forPlayer(userId, () -> !departed).run(action);
                                 } finally {
                                     synchronized (this) {
                                         queued--;
@@ -240,7 +240,7 @@ final class PlayerSessions {
             tail =
                     tail.handleAsync(
                             (ignored, error) -> {
-                                ScopedValue.where(REQUEST_SESSION, this).run(cleanup);
+                                ApiConnectionStatus.forPlayer(userId, () -> !departed).run(cleanup);
                                 return null;
                             },
                             executor);
@@ -377,23 +377,24 @@ final class PlayerSessions {
         connections.forEach(visit);
     }
 
-    void apiUnavailable(MessageCatalog messages) {
-        Session requester = REQUEST_SESSION.orElse(null);
-        if (requester != null) {
-            var player = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(requester.userId);
-            if (player != null && isCurrent(player, requester)) warnConnection(player, requester, messages);
-        } else {
-            // ハートビート・定期保存など接続全体に関わる障害。
-            forEach((player, session) -> warnConnection(player, session, messages));
+    void apiUnavailable(ApiConnectionStatus.Audience target, MessageCatalog messages) {
+        if (target.user() == null) {
+            forEach((player, session) -> warnConnection(player, session, target, messages));
+            return;
         }
+        var player = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(target.user());
+        var session = player == null ? null : get(player);
+        if (session != null) warnConnection(player, session, target, messages);
     }
 
-    private void warnConnection(Player player, Session session, MessageCatalog messages) {
+    private void warnConnection(Player player, Session session, ApiConnectionStatus.Audience target, MessageCatalog messages) {
         long previous = session.lastConnectionWarning.get();
         long now = System.nanoTime();
         if (previous != 0 && now - previous < TimeUnit.SECONDS.toNanos(30)) return;
         if (session.lastConnectionWarning.compareAndSet(previous, now))
-            onTick(player, session, () -> messages.sendSystem(player, session.language, "api_connection_failed"));
+            onTick(player, session, () -> {
+                if (target.current().getAsBoolean()) messages.sendSystem(player, session.language, "api_connection_failed");
+            });
     }
 
     void onTick(Player player, Session session, Runnable task) {

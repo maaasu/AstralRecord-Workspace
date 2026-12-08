@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
@@ -167,7 +168,7 @@ final class ItemCommands {
     private void load(CommandSender sender, String id) {
         Session session = session(sender);
         try {
-            masterUpdates.execute(() -> {
+            masterUpdates.execute(ApiConnectionStatus.forSender(sender, () -> {
                 try {
                     masters.refreshIfChanged();
                     var entry = catalog(masters.snapshot()).byId(id);
@@ -179,7 +180,7 @@ final class ItemCommands {
                 } catch (IOException | RuntimeException unavailable) {
                     respond(sender, session, () -> send(sender, "item_master_load_failed"));
                 }
-            });
+            }));
         } catch (RejectedExecutionException stopped) {
             send(sender, "item_master_load_failed");
         }

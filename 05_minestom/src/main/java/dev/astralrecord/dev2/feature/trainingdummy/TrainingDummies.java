@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.trainingdummy;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
@@ -254,7 +255,7 @@ public final class TrainingDummies implements AutoCloseable {
             return;
         }
         try {
-            worker.execute(() -> {
+            worker.execute(ApiConnectionStatus.forSender(player, () -> {
                 try {
                     if (!authorized(player)) {
                         finish(player, "dummy_denied");
@@ -287,7 +288,7 @@ public final class TrainingDummies implements AutoCloseable {
                     LOG.log(System.Logger.Level.WARNING, "カカシ配置の処理に失敗しました", failure);
                     finish(player, "dummy_failed");
                 }
-            });
+            }));
         } catch (RejectedExecutionException stopped) {
             busy.set(false);
         }

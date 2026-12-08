@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.inventory.persistence;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.character.CharacterState;
@@ -1201,7 +1202,7 @@ public final class InventoryStore {
     private Map<UUID, JsonObject> readInstances(UUID account, Set<UUID> ids) throws IOException {
         if (ids.isEmpty()) return Map.of();
         var tasks = new ArrayList<Callable<Map.Entry<UUID, JsonObject>>>();
-        for (UUID id : ids) tasks.add(() -> Map.entry(id, readInstance(account, id)));
+        for (UUID id : ids) tasks.add(ApiConnectionStatus.forCurrentAudience(() -> Map.entry(id, readInstance(account, id))));
         try (var executor = Executors.newFixedThreadPool(Math.min(4, ids.size()), Thread.ofVirtual().factory())) {
             var instances = new HashMap<UUID, JsonObject>();
             for (var response : executor.invokeAll(tasks)) {

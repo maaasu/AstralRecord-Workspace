@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.pet;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 
@@ -377,7 +378,7 @@ public final class PetFeature implements AutoCloseable {
             return;
         }
         state.checkingPermission = true;
-        CompletableFuture.supplyAsync(() -> adminPermissionError.apply(player), reads)
+        CompletableFuture.supplyAsync(() -> ApiConnectionStatus.forSender(player).call(() -> adminPermissionError.apply(player)), reads)
                 .whenComplete((denied, failure) -> onTick(player, state, () -> {
                     state.checkingPermission = false;
                     if (failure != null) tell(player, "P_9619");
@@ -433,14 +434,14 @@ public final class PetFeature implements AutoCloseable {
 
     private void refresh(Player player, State state) {
         if (state.busy || state.loading != null || System.nanoTime() < state.refreshAt && state.readers.isEmpty()) return;
-        var task = CompletableFuture.supplyAsync(() -> {
+        var task = CompletableFuture.supplyAsync(() -> ApiConnectionStatus.forSender(player).call(() -> {
             try {
                 Master data = loadMaster();
                 return Account.parse(data, state.account, api.petRequest("GET", "pet/accounts/" + state.account, null));
             } catch (IOException e) {
                 throw new java.util.concurrent.CompletionException(e);
             }
-        }, reads);
+        }), reads);
         state.loading = task;
         task.whenComplete((data, failure) -> onTick(player, state, () -> {
             if (state.loading != task) return;

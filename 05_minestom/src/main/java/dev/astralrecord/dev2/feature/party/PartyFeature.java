@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.party;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
@@ -313,14 +314,14 @@ public final class PartyFeature {
             send(player, "request_pending");
             return;
         }
-        Thread.startVirtualThread(() -> {
+        Thread.startVirtualThread(ApiConnectionStatus.forSender(player, () -> {
             boolean showAll = administrator.test(player);
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                 if (!listRequests.remove(id, player) || !canUse(player)) return;
                 if (showAll) listAll(player);
                 else listOwn(player);
             });
-        });
+        }));
     }
 
     private void listOwn(Player player) {

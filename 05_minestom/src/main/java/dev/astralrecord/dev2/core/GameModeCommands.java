@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
@@ -139,7 +140,8 @@ final class GameModeCommands {
             apply(sender, target.player(), mode);
             return;
         }
-        Thread.startVirtualThread(() -> change(sender, actorSession, target, mode, accountMode, persist, checkTarget));
+        Thread.startVirtualThread(ApiConnectionStatus.forSender(sender,
+                () -> change(sender, actorSession, target, mode, accountMode, persist, checkTarget)));
     }
 
     private void change(CommandSender sender, Session actorSession, Target target, GameMode mode,

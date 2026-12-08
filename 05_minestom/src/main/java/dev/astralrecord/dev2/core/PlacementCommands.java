@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
@@ -276,7 +277,7 @@ final class PlacementCommands implements AutoCloseable {
         }
         send(sender, session, affectedId == null ? "P_6411" : "waystone_save_start");
         try {
-            placementRequests.execute(() -> {
+            placementRequests.execute(ApiConnectionStatus.forSender(sender, () -> {
                 String failureKey = affectedId == null ? "P_6413" : "P_6419";
                 try {
                     JsonObject snapshot = work.execute();
@@ -307,7 +308,7 @@ final class PlacementCommands implements AutoCloseable {
                         if (!closed) reportFailure(sender, session, affectedId, key, failure);
                     });
                 }
-            });
+            }));
         } catch (RejectedExecutionException stopped) {
             finishPlacementUpdate();
         }

@@ -1,5 +1,7 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
+import net.minestom.server.entity.Player;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.io.IOException;
@@ -81,7 +83,7 @@ final class TabAccountBenefits implements AutoCloseable {
     }
 
     /** 現アカウントだけ更新を予約する。別アカウントや世代の未確定値は引き継がない。 */
-    synchronized void refresh(Owner owner, Instant now) {
+    synchronized void refresh(Player player, Owner owner, Instant now) {
         if (closed) return;
         var entry = entries.get(owner.connection());
         if (entry == null || !entry.owner.equals(owner)) {
@@ -99,14 +101,14 @@ final class TabAccountBenefits implements AutoCloseable {
         if (now.isBefore(entry.nextRead)) return;
         var result = new CompletableFuture<Snapshot>();
         try {
-            executor.execute(() -> {
+            executor.execute(ApiConnectionStatus.forSender(player, () -> {
                 try {
                     result.complete(parse(owner.account(), reader.load(owner.account())));
                 } catch (IOException | RuntimeException unavailable) {
                     // 読取障害は表示済みの有効期限を伸ばさず、既存値を期限内だけ保持する。
                     result.complete(null);
                 }
-            });
+            }));
             entry.pending = result;
         } catch (RejectedExecutionException busy) {
             // 保存レーンと待機列には触れず、空きができてから再試行する。

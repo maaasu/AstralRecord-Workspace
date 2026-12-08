@@ -154,7 +154,8 @@ public final class Dev2Server {
         dev.astralrecord.dev2.feature.skill.effect.PaladinDefenseDebuffs.install(MinecraftServer.getGlobalEventHandler());
         long apiStartedAt = System.nanoTime();
         api = new AstralApi(root);
-        api.connection().onFailure(() -> sessions.apiUnavailable(api.messages()));
+        api.connection().onFailure(target -> sessions.apiUnavailable(target, api.messages()));
+        api.placementConnection().onFailure(target -> sessions.apiUnavailable(target, api.messages()));
         sessions.playTime = new PlayerPlayTimeService(api);
         logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
 
