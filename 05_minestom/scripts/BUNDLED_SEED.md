@@ -4,9 +4,9 @@
 
 ## 検証
 
-05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで[catalog.json](catalog.json)の69件を再生成し、同梱マニフェスト、JSの実バイト、承認済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
+05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで[catalog.json](catalog.json)の70件を再生成し、同梱マニフェスト、JSの実バイト、承認済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
 
-- current.json: 8ae8b087037a829e747dd23307054214e3f36eee0329a024f585bea278afc1fa
+- current.json: 7f40c3e1892ab90aae1daaf4697a461a7bd873fdc0b8c519f1a888a619dc49a3
 - ライトニングボルトモジュール: 793437edafc24085935087782b1b16dee70e853202b26b939e68e4f279f0f55e
 - フェードショットモジュール: 5c4e56550fc2a1f56c6824a9b27767ad86bfc50d015fa7f6006098f384814b50
 - クラッシュアローモジュール: f23a364a3aaeb992947a0482e1073befce34d36a875187d4576fd3a58b6eea19
@@ -102,3 +102,7 @@
 - スターウィーバーモジュール: 950b408d5a22b621631b856f29a1310d82e9cf2756a3cbd605c11f1dcd886fa8
 
 - 継承の心得モジュール: 7789d24c7e67ecdaa020336c69babdc714b8a9337e058aab20621fa9a33baec6
+
+- ファントムショットモジュール: 0ba0196f1a0ea9a19840a20ba990990058a7ca9573749a290793c3144942e738
+
+ファントムショットの切り替えでは、配布前に対象環境のRESTマスタで `sharpshooter_phantom_shot.params.shotCount` を確認します。正本は `40_filebase/30.features.skill/v1.sharpshooter_phantom_shot.yml` の `3` です。値がないマスタでは承認組を作れません。この記録はライブのマスタ更新やサーバー配布を含みません。

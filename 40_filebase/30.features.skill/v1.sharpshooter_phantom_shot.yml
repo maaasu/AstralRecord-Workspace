@@ -91,6 +91,7 @@ params:
   damageRatio: 1.70
   projectileSpeed: 1.80
   projectileHitRadius: 1.10
+  shotCount: 3
   shotIntervalTicks: 5
   successiveHitWindowTicks: 40
   resourceRecoveryRatio: 0.0

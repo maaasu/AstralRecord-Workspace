@@ -55,38 +55,6 @@ final class SharpshooterMigrationEffects {
         });
     }
 
-    static boolean phantomShot(Cast cast) {
-        long[] lastHit = {-1};
-        firePhantom(cast, lastHit);
-        int interval = cast.positiveInt("shotIntervalTicks", 5);
-        cast.later(interval, () -> firePhantom(RangedProjectiles.liveAim(cast), lastHit));
-        cast.later(2 * interval, () -> firePhantom(RangedProjectiles.liveAim(cast), lastHit));
-        return true;
-    }
-
-    private static void firePhantom(Cast cast, long[] lastHit) {
-        var shot = RangedProjectiles.shot(cast, 16, 1.8, 1.1, Particle.ENCHANT, Particle.ENCHANTED_HIT);
-        cast.sound(cast.eye(), "entity.arrow.shoot", 1.1f, 0.75f);
-        cast.sound(cast.eye(), "entity.phantom.flap", 0.8f, 1.5f);
-        SkillEffects.projectile(cast, cast.eye(), cast.forward(), shot, 1, (target, impact) -> {
-            boolean hit = cast.hit(target, RANGED, Element.NONE, cast.positive("damageRatio", 1.7));
-            phantomImpact(cast, impact);
-            if (!hit) return;
-            long tick = cast.player().getAliveTicks();
-            double recovery = cast.nonnegative("resourceRecoveryRatio", 0);
-            if (recovery > 0 && lastHit[0] >= 0 && tick - lastHit[0] <= cast.positiveInt("successiveHitWindowTicks", 40)) {
-                cast.recoverMana(cast.player(), SkillDamage.value(cast.stats(), "MAX_MANA", 0) * recovery);
-                cast.recoverEnergy(cast.player(), SkillDamage.value(cast.stats(), "MAX_ENERGY", 0) * recovery);
-            }
-            lastHit[0] = tick;
-        }, (block, visible) -> phantomImpact(cast, visible));
-    }
-
-    private static void phantomImpact(Cast cast, Vec impact) {
-        SkillVisuals.ring(cast.instance(), impact, 1, 18, Particle.ENCHANTED_HIT);
-        cast.sound(impact, "block.amethyst_block_chime", 0.9f, 0.6f);
-    }
-
     static void inheritedPierce(Cast cast, LivingEntity first, Vec impact, Vec direction, double multiplier) {
         int maxHits = cast.positiveInt("maxHits", 3);
         pierce(cast, first, impact, multiplier, 0);

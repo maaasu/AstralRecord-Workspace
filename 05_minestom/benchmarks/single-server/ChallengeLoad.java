@@ -69,6 +69,12 @@ class ChallengeLoad {
         var passive=new JsonObject();
         passive.addProperty("bindRequired",!id.equals("swordsman_shield_activate")&&!id.equals("archer_air_shift"));skill.add("passive",passive);
       }
+      if(id.equals("sharpshooter_phantom_shot")){
+        skill.addProperty("maxLevel",10);
+        skill.add("params",JsonParser.parseString("""
+            {"range":16,"damageRatio":1.7,"projectileSpeed":1.8,"projectileHitRadius":1.1,"shotCount":3,"shotIntervalTicks":5,"successiveHitWindowTicks":40,"resourceRecoveryRatio":0.0,"inheritanceDurationTicks":2980}
+            """).getAsJsonObject());
+      }
       if(id.equals("sharpshooter_inheritance_mastery")){
         var passive=new JsonObject();passive.addProperty("bindRequired",true);skill.add("passive",passive);
         skill.addProperty("maxLevel",1);

@@ -316,14 +316,14 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "8ae8b087037a829e747dd23307054214e3f36eee0329a024f585bea278afc1fa";
+        String seed = "7f40c3e1892ab90aae1daaf4697a461a7bd873fdc0b8c519f1a888a619dc49a3";
         String masterySourceHash;
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
             var entries = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8))
                     .getAsJsonObject().getAsJsonArray("entries");
-            assertEquals(69, entries.size());
+            assertEquals(70, entries.size());
             var mastery = entries.asList().stream().map(row -> row.getAsJsonObject())
                     .filter(row -> "skill".equals(row.get("kind").getAsString())
                             && "sharpshooter_inheritance_mastery".equals(row.get("id").getAsString()))
@@ -334,6 +334,7 @@ public final class Dev2StartupTest {
             Files.write(current.resolve("current.json"), bytes);
         }
         for (String hash : List.of(
+                "0ba0196f1a0ea9a19840a20ba990990058a7ca9573749a290793c3144942e738",
                 "950b408d5a22b621631b856f29a1310d82e9cf2756a3cbd605c11f1dcd886fa8",
                 "27ce76b55ebfa603579d51a002f25dd95dbad12037a5f6e850c2bf82aaafdb94",
                 "d6fdcf24f93140b75c2545d3b9cf3539d5446ae801ede3fa005adb60d4c317c3",
@@ -604,7 +605,7 @@ public final class Dev2StartupTest {
                         {"master":{"schemaVersion":1,"id":"sharpshooter_fire_arrow","implementationId":"sharpshooter_fire_arrow"}},
                         {"master":{"schemaVersion":1,"id":"sharpshooter_glacial_trap","implementationId":"sharpshooter_glacial_trap"}},
                         {"master":{"schemaVersion":1,"id":"sharpshooter_ice_arrow","implementationId":"sharpshooter_ice_arrow"}},
-                        {"master":{"schemaVersion":1,"id":"sharpshooter_phantom_shot","implementationId":"sharpshooter_phantom_shot"}},
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_phantom_shot","implementationId":"sharpshooter_phantom_shot","maxLevel":10,"resourceType":"ENERGY","resourceCost":20,"cooldownTicks":60,"params":{"range":16,"damageRatio":1.7,"projectileSpeed":1.8,"projectileHitRadius":1.1,"shotCount":3,"shotIntervalTicks":5,"successiveHitWindowTicks":40,"resourceRecoveryRatio":0.0,"inheritanceDurationTicks":2980}}},
                         {"master":{"schemaVersion":1,"id":"sharpshooter_spreading_ambition","implementationId":"sharpshooter_spreading_ambition"}},
                         {"master":{"schemaVersion":1,"id":"sharpshooter_thermal_break","implementationId":"sharpshooter_thermal_break"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}},

@@ -147,6 +147,7 @@ public final class DefensePilotHotUpdateTest {
             assertFalse(phantom.consumeSourceSkillResources());
             assertEquals(2, phantom.extraCount());
             assertEquals(5, phantom.extraIntervalTicks());
+            assertEquals(ActivePrograms.Route.SCRIPTED, active.resolve(original, PhantomShotProgram.ID).route());
             assertTrue(firstCapture.shieldRecharge().matches(original, first.generation()));
             assertEquals(new ShieldRechargeProgram.Plan(30, 160, 2), firstCapture.shieldRecharge().program()
                     .resolve(original.skill(ShieldRechargeProgram.ID).getAsJsonObject("params")));
@@ -269,10 +270,11 @@ public final class DefensePilotHotUpdateTest {
             newManifest = new String(java.util.Objects.requireNonNull(input).readAllBytes(), StandardCharsets.UTF_8);
         }
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
-        assertEquals(69, root.getAsJsonArray("entries").size());
+        assertEquals(70, root.getAsJsonArray("entries").size());
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries")) {
-            if (InheritanceMasteryProgram.ID.equals(row.getAsJsonObject().get("id").getAsString())) continue;
+            if (Set.of(InheritanceMasteryProgram.ID, PhantomShotProgram.ID)
+                    .contains(row.getAsJsonObject().get("id").getAsString())) continue;
             if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.REVENGE_KEY.id(), RipostePilot.NORMAL_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id(), SwordmasterCrescentDuetPilot.KEY.id(), SwordmasterMirageRetreatPilot.KEY.id(), SwordmasterBladeTempestPilot.KEY.id(), SwordmasterStarCleavePilot.KEY.id(), SwordmasterVortexEdgePilot.KEY.id(), MageFrostBlizzardPilot.KEY.id(), PaladinShieldImpactPilot.KEY.id(), SharpshooterRicochetArrowPilot.KEY.id(), AdventurerMeditationPilot.KEY.id(), PaladinDivineChaserPilot.KEY.id(), PhantomArcherSpectralAttunementPilot.KEY.id(), WizardPrismConditionPilot.KEY.id(), ConditionStrikePilot.BURN_METEOR.id(), ConditionStrikePilot.LIGHTNING.id(), ArcherAirShiftPilot.KEY.id(), BastionStrikePilot.KEY.id(), PhantomArcherWraithStepPilot.KEY.id(), WizardSpectralOrreryPilot.KEY.id(), AdministratorShieldRechargePilot.KEY.id(), PhantomArcherCurseWeavingPilot.KEY.id(), MeleeDualCrestPilot.KEY.id(), StarweaveFollowupPilot.KEY.id())
                     .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
         }
@@ -731,7 +733,7 @@ public final class DefensePilotHotUpdateTest {
                         {"master":{"schemaVersion":1,"id":"sharpshooter_ice_arrow","implementationId":"sharpshooter_ice_arrow"}}
                         """,
                         """
-                        {"master":{"schemaVersion":1,"id":"sharpshooter_phantom_shot","implementationId":"sharpshooter_phantom_shot"}}
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_phantom_shot","implementationId":"sharpshooter_phantom_shot","maxLevel":10,"resourceType":"ENERGY","resourceCost":20,"cooldownTicks":60,"params":{"range":16,"damageRatio":1.7,"projectileSpeed":1.8,"projectileHitRadius":1.1,"shotCount":3,"shotIntervalTicks":5,"successiveHitWindowTicks":40,"resourceRecoveryRatio":0.0,"inheritanceDurationTicks":2980}}}
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"sharpshooter_spreading_ambition","implementationId":"sharpshooter_spreading_ambition"}}
