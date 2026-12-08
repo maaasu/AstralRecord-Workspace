@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { toolJobApi, type MaintenanceDistributionOptions, type ToolCapabilities, type ToolLogLine, type ToolPlan, type ToolRun } from '../api/toolJobApi'
 import { DesktopToolRunHistoryProvider, DesktopToolWorkspace } from './DesktopToolWorkspace'
@@ -46,6 +47,8 @@ it('Dev の地図更新を実行履歴に表示し、対象ワールドと結果
   fireEvent.click(within(row).getByRole('button', { name: '詳細を表示' }))
   expect(screen.getByRole('heading', { name: '実行結果' })).toBeVisible()
   expect(screen.getByText('arneria_island')).toBeVisible()
+  expect(await screen.findByText('出力されたログはありません。')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'ログをコピー' })).toBeDisabled()
 })
 
 it.each([
@@ -167,6 +170,46 @@ it('allows different tools to run together and reopen the correct run in a separ
   fireEvent.click(build.getByRole('button', { name: /Dev.*の実行履歴を表示/ }))
   expect(openHistory).toHaveBeenLastCalledWith('deploy')
   expect(await history.findByText('Dev の確認')).toBeVisible()
+})
+
+it('copies all fetched log batches in order and makes them selectable when clipboard access fails', async () => {
+  const user = userEvent.setup()
+  const writeText = vi.spyOn(window.navigator.clipboard, 'writeText')
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error('Clipboard unavailable'))
+  const run: ToolRun = {
+    id: 'build-log', toolId: 'minestom', plan: availablePlan({ toolId: 'minestom' }), status: 'running',
+    startedAtUtc: new Date().toISOString(), finishedAtUtc: null, exitCode: null, prompt: null,
+  }
+  const secondRun: ToolRun = { ...run, id: 'second-log', toolId: '02' }
+  vi.spyOn(toolJobApi, 'runs').mockResolvedValue([run, secondRun])
+  vi.spyOn(toolJobApi, 'logs').mockImplementation(async (id, after) => {
+    if (id === secondRun.id) return { lines: [], next: after }
+    if (after === 0) return { lines: [
+      { sequence: 1, stream: 'output', text: '  ビルドを開始' },
+      { sequence: 2, stream: 'output', text: '' },
+    ], next: 20 }
+    if (after === 20) return { lines: [{ sequence: 3, stream: 'error', text: 'テスト失敗  ' }], next: 40 }
+    return { lines: [], next: after }
+  })
+  render(<DesktopToolWorkspace {...props} page="history" />)
+
+  const runRow = await screen.findByRole('row', { name: /Minestom Dev2 更新/ })
+  await user.click(within(runRow).getByRole('button', { name: '詳細を表示' }))
+  expect(await screen.findByText('テスト失敗')).toBeVisible()
+  const logText = '  ビルドを開始\n\nテスト失敗  \n'
+  const copyButton = screen.getByRole('button', { name: 'ログをコピー' })
+  await user.click(copyButton)
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(logText)
+  expect(screen.getByText('ログをコピーしました。')).toBeVisible()
+
+  await user.click(copyButton)
+  const manualLog = screen.getByRole('textbox', { name: '手動コピー用のログ' })
+  expect(manualLog).toHaveValue(logText)
+  expect(manualLog).toHaveAttribute('readonly')
+  const secondRunRow = screen.getByRole('row', { name: /ホットスワップ/ })
+  await user.click(within(secondRunRow).getByRole('button', { name: '詳細を表示' }))
+  expect(screen.queryByRole('textbox', { name: '手動コピー用のログ' })).not.toBeInTheDocument()
 })
 
 it('aborts the previous log read when switching to another run and ignores its late response', async () => {
