@@ -10,9 +10,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.CoordConversion;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -20,6 +24,9 @@ import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.ItemEntity;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
+import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
+import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.event.Event;
 import net.minestom.server.event.EventNode;
 import net.minestom.server.event.player.PlayerChunkLoadEvent;
@@ -30,33 +37,40 @@ import net.minestom.server.event.player.PlayerSpawnEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import net.minestom.server.network.packet.server.ServerPacket;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 
-/** ボス・ダンジョン受付の統合版専用装飾。世界や参加判定には実体を追加しない。 */
-public final class BedrockReceptionDisplay implements AutoCloseable {
+/** 挑戦開始地点の案内と、接続に合った受付モデルを受信済みチャンクに表示する。 */
+public final class ChallengeReceptionDisplay implements AutoCloseable {
     private static final long RECEPTION_TAG = 0x4153545245435054L;
     // 旧Paper・Geyserの受付表示契約。挑戦そのものの距離条件とは別。
     private enum Style {
-        BOSS(0, 64 * 64, Material.IRON_SWORD),
-        DUNGEON(1, 48 * 48, Material.OBSIDIAN);
+        BOSS(0, 64 * 64, 2.85, "astralrecord:boss_reception_altar", Material.IRON_SWORD),
+        DUNGEON(1, 48 * 48, 3.2, "astralrecord:dungeon_reception_gate", Material.OBSIDIAN);
 
         final int wireId;
         final int rangeSquared;
+        final double promptHeight;
+        final String itemModel;
         final Material fallback;
 
-        Style(int wireId, int rangeSquared, Material fallback) {
+        Style(int wireId, int rangeSquared, double promptHeight, String itemModel, Material fallback) {
             this.wireId = wireId;
             this.rangeSquared = rangeSquared;
+            this.promptHeight = promptHeight;
+            this.itemModel = itemModel;
             this.fallback = fallback;
         }
     }
 
     private record Key(ChallengeType type, String id) {}
 
-    private final EventNode<Event> events = EventNode.all("bedrock-challenge-reception");
+    private final EventNode<Event> events = EventNode.all("challenge-reception");
+    private final Predicate<Player> javaPackReady;
+    private final BiFunction<Player, Definition, Component> promptText;
     private final Map<Player, Chunks> sent = new HashMap<>();
     private final Map<Key, Reception> receptions = new HashMap<>();
     private Task task;
@@ -64,6 +78,11 @@ public final class BedrockReceptionDisplay implements AutoCloseable {
 
     private record Chunks(Instance world, Set<Long> values) {}
     private record Position(Instance world, Pos origin) {}
+
+    public ChallengeReceptionDisplay(Predicate<Player> javaPackReady, BiFunction<Player, Definition, Component> promptText) {
+        this.javaPackReady = javaPackReady;
+        this.promptText = promptText;
+    }
 
     public synchronized void start(Supplier<Collection<Definition>> definitions, Function<String, Instance> world) {
         if (closed || task != null) return;
@@ -80,7 +99,7 @@ public final class BedrockReceptionDisplay implements AutoCloseable {
     }
 
     synchronized void chunkSent(Player player, int x, int z) {
-        if (closed || !BedrockInventoryBridge.isBedrock(player) || player.getInstance() == null) return;
+        if (closed || player.getInstance() == null) return;
         Chunks chunks = sent.compute(player, (ignored, old) -> old != null && old.world() == player.getInstance()
                 ? old : new Chunks(player.getInstance(), new HashSet<>()));
         chunks.values().add(CoordConversion.chunkIndex(x, z));
@@ -88,8 +107,13 @@ public final class BedrockReceptionDisplay implements AutoCloseable {
 
     synchronized void chunkDiscarded(Player player, int x, int z) {
         Chunks chunks = sent.get(player);
-        if (chunks != null && chunks.world() == player.getInstance())
-            chunks.values().remove(CoordConversion.chunkIndex(x, z));
+        if (chunks == null || chunks.world() != player.getInstance()) return;
+        if (!chunks.values().remove(CoordConversion.chunkIndex(x, z))) return;
+        for (var reception : receptions.values()) {
+            var at = reception.position;
+            if (at.world() == chunks.world() && at.origin().chunkX() == x && at.origin().chunkZ() == z)
+                reception.hide(player, true);
+        }
     }
 
     private synchronized void spawned(Player player) {
@@ -106,7 +130,7 @@ public final class BedrockReceptionDisplay implements AutoCloseable {
 
     private synchronized void forgetViewer(Player player, boolean sendDestroy) {
         for (var reception : receptions.values()) {
-            if (reception.viewers.remove(player) && sendDestroy) reception.destroy(player);
+            reception.hide(player, sendDestroy);
         }
     }
 
@@ -147,7 +171,7 @@ public final class BedrockReceptionDisplay implements AutoCloseable {
                 reception = new Reception(position, style);
                 receptions.put(key, reception);
             }
-            reception.update(viewers);
+            reception.update(viewers, definition);
             visible.add(key);
         }
         receptions.entrySet().removeIf(entry -> {
@@ -169,52 +193,91 @@ public final class BedrockReceptionDisplay implements AutoCloseable {
         sent.clear();
     }
 
-    private static final class Reception {
+    private record Model(List<ServerPacket> spawn, DestroyEntitiesPacket destroy) {}
+    private record View(Model model, Component prompt) {}
+
+    private final class Reception {
         private final Position position;
-        private final Set<Player> viewers = new HashSet<>();
-        // IDはMinestomの通常アロケータから取るが、どちらもワールドに配置しない。
-        private final Entity marker = new Entity(EntityType.TEXT_DISPLAY);
-        private final Entity fallback;
-        private final List<SpawnEntityPacket> spawns;
+        private final Map<Player, View> viewers = new HashMap<>();
+        private final Entity label = new Entity(EntityType.TEXT_DISPLAY);
+        private final SpawnEntityPacket labelSpawn;
+        private final DestroyEntitiesPacket labelDestroy = new DestroyEntitiesPacket(label.getEntityId());
+        private final Model javaModel;
+        private final Model bedrockModel;
 
         Reception(Position position, Style style) {
             this.position = position;
-            fallback = new ItemEntity(ItemStack.of(style.fallback));
+            var marker = new Entity(EntityType.TEXT_DISPLAY);
+            var fallback = new ItemEntity(ItemStack.of(style.fallback));
             marker.setNoGravity(true);
             fallback.setNoGravity(true);
             int yaw = Math.floorMod(Math.round((position.origin().yaw() % 360f) * 10f), 3600);
             long bits = ((long) yaw << 40) | ((long) style.wireId << 32);
             var origin = position.origin().withView(0, 0);
-            spawns = List.of(spawn(marker, origin, bits), spawn(fallback, origin.add(0, .7, 0), bits));
+            bedrockModel = new Model(List.of(bedrockSpawn(marker, origin, bits), marker.getMetadataPacket(),
+                    bedrockSpawn(fallback, origin.add(0, .7, 0), bits), fallback.getMetadataPacket()),
+                    new DestroyEntitiesPacket(List.of(marker.getEntityId(), fallback.getEntityId())));
+
+            var item = new Entity(EntityType.ITEM_DISPLAY);
+            double halfAngle = Math.toRadians(-yaw / 10.0) / 2;
+            item.editEntityMeta(ItemDisplayMeta.class, meta -> {
+                meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
+                meta.setItemStack(ItemStack.of(Material.PAPER).with(DataComponents.ITEM_MODEL, style.itemModel));
+                meta.setLeftRotation(new float[]{0f, (float) Math.sin(halfAngle), 0f, (float) Math.cos(halfAngle)});
+            });
+            javaModel = new Model(List.of(spawn(item, origin, item.getUuid()), item.getMetadataPacket()),
+                    new DestroyEntitiesPacket(item.getEntityId()));
+
+            label.editEntityMeta(TextDisplayMeta.class, meta -> {
+                meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+                meta.setShadow(true);
+                meta.setLineWidth(300);
+            });
+            labelSpawn = spawn(label, origin.add(0, style.promptHeight, 0), label.getUuid());
         }
 
-        void update(Set<Player> next) {
-            viewers.removeIf(viewer -> {
-                if (next.contains(viewer)) return false;
-                destroy(viewer);
-                return true;
-            });
+        void update(Set<Player> next, Definition definition) {
+            for (var viewer : List.copyOf(viewers.keySet())) {
+                if (!next.contains(viewer)) hide(viewer, true);
+            }
             for (Player viewer : next) {
-                if (!viewers.add(viewer)) continue;
-                viewer.sendPackets(spawns.getFirst(), marker.getMetadataPacket(),
-                        spawns.getLast(), fallback.getMetadataPacket());
+                Model model = null;
+                if (BedrockInventoryBridge.isBedrock(viewer)) model = bedrockModel;
+                else if (javaPackReady.test(viewer)) model = javaModel;
+                Component prompt = promptText.apply(viewer, definition);
+                View old = viewers.get(viewer);
+                if (old != null && old.model() == model && old.prompt().equals(prompt)) continue;
+                if (old == null || old.model() != model) {
+                    if (old != null && old.model() != null) viewer.sendPacket(old.model().destroy());
+                    if (model != null) viewer.sendPackets(model.spawn());
+                }
+                if (old == null || !old.prompt().equals(prompt)) {
+                    if (old == null) viewer.sendPacket(labelSpawn);
+                    ((TextDisplayMeta) label.getEntityMeta()).setText(prompt);
+                    viewer.sendPacket(label.getMetadataPacket());
+                }
+                viewers.put(viewer, new View(model, prompt));
             }
         }
 
-        private static SpawnEntityPacket spawn(Entity entity, Pos point, long payload) {
+        private static SpawnEntityPacket bedrockSpawn(Entity entity, Pos point, long payload) {
             int id = entity.getEntityId();
-            return new SpawnEntityPacket(id, new UUID(RECEPTION_TAG, payload | Integer.toUnsignedLong(id)),
-                    entity.getEntityType(), point, 0f, 0, Vec.ZERO);
+            return spawn(entity, point, new UUID(RECEPTION_TAG, payload | Integer.toUnsignedLong(id)));
         }
 
-        void destroy(Player viewer) {
-            if (!viewer.isRemoved())
-                viewer.sendPacket(new DestroyEntitiesPacket(List.of(marker.getEntityId(), fallback.getEntityId())));
+        private static SpawnEntityPacket spawn(Entity entity, Pos point, UUID uuid) {
+            return new SpawnEntityPacket(entity.getEntityId(), uuid, entity.getEntityType(), point, 0f, 0, Vec.ZERO);
+        }
+
+        void hide(Player viewer, boolean sendDestroy) {
+            View old = viewers.remove(viewer);
+            if (old == null || !sendDestroy || viewer.isRemoved()) return;
+            viewer.sendPacket(labelDestroy);
+            if (old.model() != null) viewer.sendPacket(old.model().destroy());
         }
 
         void clear() {
-            viewers.forEach(this::destroy);
-            viewers.clear();
+            for (Player viewer : List.copyOf(viewers.keySet())) hide(viewer, true);
         }
     }
 }

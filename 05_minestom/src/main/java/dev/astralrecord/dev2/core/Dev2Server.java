@@ -486,8 +486,10 @@ public final class Dev2Server {
             return new PartyFeature.ChatProfile(character.name(), character.slotIndex(), display, tab.classLevel(),
                     tab.classLevelMax(), tab.afk(), tab.accountNameOnly());
         });
+        var messagesWithFallback = api.messages().withPackagedJapaneseFallback();
         challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
-                party, adminAccess, channel.boosts, guide, afk);
+                party, adminAccess, channel.boosts, guide, afk,
+                player -> ServerResourcePack.javaReceptionDisplayReady(player, packFeatures), messagesWithFallback);
         party.challengePartyGuard(challenges::partyMutationBlocked);
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
         challenges.enableChallengeCountdownBedrockPack(challengeBedrockPack::ready);
@@ -511,7 +513,7 @@ public final class Dev2Server {
         afk.registerNotices(player -> {
             var session = sessions.gameplay(player);
             return session == null ? null : session.language;
-        }, api.messages().withPackagedJapaneseFallback());
+        }, messagesWithFallback);
         inventories.scheduleSaves();
         economy.scheduleRecovery();
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
