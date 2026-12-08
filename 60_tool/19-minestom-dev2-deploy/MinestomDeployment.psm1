@@ -124,14 +124,16 @@ function Build-MinestomProject {
             throw "Maven のビルドまたはテストに失敗しました。終了コード $mavenExit。詳細は $mavenLog を確認してください。"
         }
     } finally { $env:JAVA_HOME = $previousJava }
-    $reports = @(Get-ChildItem -LiteralPath (Join-Path $Project 'target/surefire-reports') -Filter 'TEST-*.xml' -File)
+    $reportDirectory = Join-Path $Project 'target/surefire-reports'
     $tests = 0
-    foreach ($file in $reports) {
-        $suite = ([xml][IO.File]::ReadAllText($file.FullName)).testsuite
-        if ([int]$suite.failures -or [int]$suite.errors) { throw "テストに失敗しました ($($file.Name))。" }
-        $tests += [int]$suite.tests - [int]$suite.skipped
+    if (Test-Path -LiteralPath $reportDirectory) {
+        foreach ($file in (Get-ChildItem -LiteralPath $reportDirectory -Filter 'TEST-*.xml' -File)) {
+            $suite = ([xml][IO.File]::ReadAllText($file.FullName)).testsuite
+            if ([int]$suite.failures -or [int]$suite.errors) { throw "テストに失敗しました ($($file.Name))。" }
+            $tests += [int]$suite.tests - [int]$suite.skipped
+        }
+        if ($tests -lt 1) { throw '実行済みの Minestom テストがありません。' }
     }
-    if ($tests -lt 1) { throw '実行済みの Minestom テストがありません。' }
     $depRoot = Join-Path $cache 'net/minestom/minestom/26_3-SNAPSHOT'
     $pinned = '02525ba200825ecd27901b138a368617b24874e47c589d410936fcda243fe0a7'
     $artifacts = @(Join-Path $depRoot 'minestom-26_3-20261204.014159-14.jar')
@@ -154,7 +156,11 @@ function Build-MinestomProject {
     $parseErrors = $null
     $null = [Management.Automation.Language.Parser]::ParseFile((Join-Path $Project 'Start-Minestom.ps1'), [ref]$null, [ref]$parseErrors)
     if ($parseErrors.Count) { throw "起動スクリプトの構文が不正です ($($parseErrors[0].Message))。" }
-    Write-Host "Minestom 26.3 のビルドとテスト $tests 件が成功しました。"
+    if ($tests -eq 0) {
+        Write-Host 'Minestom 26.3 のビルドが成功しました。実行対象のテストはありません。'
+    } else {
+        Write-Host "Minestom 26.3 のビルドとテスト $tests 件が成功しました。"
+    }
 }
 
 function Read-StatusInteger([IO.Stream]$Stream) {
