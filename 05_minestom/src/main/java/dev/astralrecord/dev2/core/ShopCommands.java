@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.core;
 
 import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 
+import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.feature.shop.ShopCatalog;
 import dev.astralrecord.dev2.feature.shop.ShopCatalog.Product;
@@ -368,7 +369,8 @@ final class ShopCommands {
         var item = page.definitions().item(product.itemId());
         settlement.local(player, page.view(),
                 (view, operation) -> ShopSettlement.purchase(view, product, item, quantity, operation), () -> {
-                    tell(player, "shop_complete", itemName(page, product.itemId()), Component.text(quote.amount()));
+                    String name = itemName(player, item, product.itemId());
+                    tell(player, "shop_complete", COLORS.deserialize(name.replace('§', '&')), Component.text(quote.amount()));
                     GuiSound.PURCHASE.play(player);
                     if (BedrockInventoryBridge.page(player.getOpenInventory()) != menu) return;
                     purchaseIcon(player, menu, control(Material.EMERALD,
@@ -475,19 +477,16 @@ final class ShopCommands {
         return weaponShop ? Component.text(PlainTextComponentSerializer.plainText().serialize(styled)) : styled;
     }
 
-    private static Component itemName(Page page, String itemId) {
-        var master = page.definitions().item(itemId);
-        if (master == null && ("99a00008".equals(itemId) || "astrald".equals(itemId)))
-            return Component.text("アストラルド");
+    private String itemName(Player player, JsonObject master, String itemId) {
         String name = ShopCatalog.text(master, "name");
-        return name.isEmpty() ? Component.text(itemId) : COLORS.deserialize(name.replace('§', '&'));
+        if (!name.isBlank() && !name.equalsIgnoreCase(itemId)) return name;
+        if ("99a00008".equals(itemId) || "astrald".equals(itemId)) return "アストラルド";
+        return api.messages().text(settlement.language(player), "P_5748");
     }
 
     private Component loreItemName(Player player, Page page, String itemId) {
         var master = page.definitions().item(itemId);
-        var display = master == null && ("99a00008".equals(itemId) || "astrald".equals(itemId))
-                ? itemName(page, itemId)
-                : ShopCatalog.text(master, "name").isBlank() ? message(player, "P_5748") : itemName(page, itemId);
+        var display = COLORS.deserialize(itemName(player, master, itemId).replace('§', '&'));
         var session = sessions.get(player);
         return ItemLoreReference.name(master, display, session != null && session.guiPackReady,
                 BedrockInventoryBridge.isBedrock(player));
@@ -495,9 +494,8 @@ final class ShopCommands {
 
     private ItemStack item(Player player, Page page, Product product, long amount) {
         var master = page.definitions().item(product.itemId());
-        String name = ShopCatalog.text(master, "name");
         var session = sessions.get(player);
-        return ItemAppearance.shopDisplayStack(master, product.itemId(), name.isEmpty() ? product.itemId() : name,
+        return ItemAppearance.shopDisplayStack(master, product.itemId(), itemName(player, master, product.itemId()),
                 amount, "equipment".equals(product.category()), session != null && session.guiPackReady,
                 BedrockInventoryBridge.isBedrock(player), page.definitions()::item, page.definitions()::characterClass);
     }
