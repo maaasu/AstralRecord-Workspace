@@ -4,8 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import dev.astralrecord.dev2.shared.gui.GuiResourcePackIcons;
 import dev.astralrecord.dev2.feature.item.PotionRecovery;
+import dev.astralrecord.dev2.shared.gui.GuiResourcePackIcons;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -104,7 +104,7 @@ public final class ItemTooltip {
             if (!(line.isJsonPrimitive() && line.getAsJsonPrimitive().isString())) continue;
             String description = line.getAsString().replace('§', '&');
             if (description.startsWith("&7")) description = description.substring(2);
-            lore.add(text("&#E8E3D6" + description));
+            lore.add(ItemLoreReference.resolveText(text("&#E8E3D6" + description), itemMaster, javaPack, bedrock));
         }
         if (gear != null) appendEquipment(lore, gear, instance, itemMaster, classMaster, shopPreview);
         JsonObject rune = object(master, "rune");
@@ -573,7 +573,7 @@ public final class ItemTooltip {
         return text(LABEL + " ▸ " + label + LABEL + ": " + value);
     }
 
-    private static Component text(String line) {
+    static Component text(String line) {
         return COLORS.deserialize(line.replace('§', '&')).decoration(TextDecoration.ITALIC, false);
     }
 
