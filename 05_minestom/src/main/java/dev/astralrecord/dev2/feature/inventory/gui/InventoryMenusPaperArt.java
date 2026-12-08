@@ -11,11 +11,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import net.kyori.adventure.key.Key;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.color.Color;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
@@ -26,10 +21,8 @@ import net.minestom.server.item.component.CustomModelData;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.ResolvableProfile;
 
-/** Paper の六段チェスト用背景と、共通パックの GUI コントロールを標準データコンポーネントで表示する。 */
+/** 共通パックの GUI コントロールを標準データコンポーネントで表示する。 */
 public final class InventoryMenusPaperArt {
-    private static final Key FONT = Key.key("astralrecord:gui");
-    private static final TextColor GOLD = TextColor.color(0xf7dea0);
     private static final Color EMPTY_ARMOR = new Color(48, 48, 48);
     private static final Set<Material> LEATHER = Set.of(Material.LEATHER_HELMET, Material.LEATHER_CHESTPLATE,
             Material.LEATHER_LEGGINGS, Material.LEATHER_BOOTS);
@@ -39,18 +32,6 @@ public final class InventoryMenusPaperArt {
     private static final Map<String, String> HEADS = readHeads();
 
     private InventoryMenusPaperArt() {}
-
-    public static Component title(boolean equipment, boolean javaPack, Component original) {
-        // バッグ／装備は両方とも六段。Paper の GuiResourcePackTitle と同じ共通パネルを使う。
-        if (!javaPack) return original;
-        Component panel = Component.text("\uea00\uea15\uea01", NamedTextColor.WHITE).font(FONT)
-                .decoration(TextDecoration.BOLD, false).decoration(TextDecoration.ITALIC, false);
-        return Component.empty().append(panel).append(readable(original));
-    }
-
-    private static Component readable(Component part) {
-        return part.color(GOLD).children(part.children().stream().map(InventoryMenusPaperArt::readable).toList());
-    }
 
     public static ItemStack icon(String role, ItemStack base) {
         if ("placeholder".equals(role)) return placeholder(base);

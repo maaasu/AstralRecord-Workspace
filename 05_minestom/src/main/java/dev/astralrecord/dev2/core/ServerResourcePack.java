@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.dev2.feature.skill.input.ActionRing;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.ChestGuiTitle;
 import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.hud.HudGlyphs;
 import java.io.IOException;
@@ -26,9 +27,6 @@ import net.minestom.server.timer.TaskSchedule;
 
 final class ServerResourcePack {
     private static final Duration APPLY_TIMEOUT = Duration.ofSeconds(60);
-    private static final Tag<Boolean> CONFIGURED_GUI_THEME = Tag.Boolean("astralrecord:configured_gui_theme")
-            .defaultValue(false);
-
     private static final Tag<Boolean> PACK_APPLIED = Tag.Boolean("astralrecord:server_pack_applied").defaultValue(false);
 
     private static final Tag<String> APPLIED_SHA1 = Tag.String("astralrecord:server_pack_applied_sha1").defaultValue("");
@@ -38,6 +36,7 @@ final class ServerResourcePack {
     void markApplied(Player player, boolean success) {
         player.setTag(PACK_APPLIED, success);
         player.setTag(APPLIED_SHA1, success ? hash : "");
+        ChestGuiTitle.applied(player, success && guiTheme);
     }
 
     /** 専用スキル演出は、この接続が対応版を適用済みの場合だけ選ぶ。 */
@@ -109,10 +108,6 @@ final class ServerResourcePack {
         guiSounds = pack.has("gameplay_sounds") && pack.get("gameplay_sounds").getAsBoolean();
     }
 
-    static boolean configuredGuiTheme(Player player) {
-        return player.getTag(CONFIGURED_GUI_THEME);
-    }
-
     void configure(Player player, AstralApi api) {
         configure(player, api, APPLY_TIMEOUT);
     }
@@ -130,7 +125,6 @@ final class ServerResourcePack {
                     if (!requestId.equals(id) || status.intermediate()
                             || !applying.compareAndSet(true, false)) return;
                     if (status == ResourcePackStatus.SUCCESSFULLY_LOADED) {
-                        player.setTag(CONFIGURED_GUI_THEME, guiTheme);
                         markApplied(player, true);
                         GuiSound.applied(player, guiSounds);
                     } else if (player.isOnline()) {
@@ -276,7 +270,7 @@ final class ServerResourcePack {
         boolean loaded = status == ResourcePackStatus.SUCCESSFULLY_LOADED;
         if (!requested && (loaded || !isApplied(player))) return;
         markApplied(player, loaded);
-        session.guiPackReady = loaded && guiTheme;
+        session.guiPackReady = ChestGuiTitle.isApplied(player);
         GuiSound.applied(player, loaded && guiSounds);
         inventories.themeChanged(player);
         if (!loaded && status != ResourcePackStatus.DECLINED) logFailure(player, status);

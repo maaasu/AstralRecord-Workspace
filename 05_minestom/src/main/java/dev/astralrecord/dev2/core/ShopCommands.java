@@ -11,7 +11,6 @@ import dev.astralrecord.dev2.feature.shop.ShopSettlement.Quote;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
-import dev.astralrecord.dev2.shared.gui.ChestGuiTitle;
 import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
@@ -135,8 +134,8 @@ final class ShopCommands {
     }
 
     private boolean categories(Player player, Page page) {
-        var menu = ChestGuiTitle.menu(InventoryType.CHEST_6_ROW, 6,
-                title(page).append(Component.text(" / ")).append(message(player, "P_5936")), themed(player));
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
+                title(page).append(Component.text(" / ")).append(message(player, "P_5936")));
         boolean any = false;
         for (var weapon : Weapon.values()) {
             var products = page.shop().products().stream().filter(product -> matches(page, product, weapon)).toList();
@@ -160,7 +159,7 @@ final class ShopCommands {
         Component header = title(page);
         if (weapon != null) header = header.append(Component.text(" / ")).append(message(player, weaponKey(weapon)));
         if (pageCount > 1) header = header.append(Component.text(" " + activePage + "/" + pageCount));
-        var menu = ChestGuiTitle.menu(InventoryType.CHEST_6_ROW, 6, header, themed(player));
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, header);
         menu.setItemStack(4, control(Material.BOOK, message(player, "P_5939")));
         if (weapon == null) {
             for (var product : products) {
@@ -237,8 +236,8 @@ final class ShopCommands {
             GuiSound.DENY.play(player);
             return false;
         }
-        var menu = ChestGuiTitle.menu(InventoryType.CHEST_3_ROW, 3, title(page).append(Component.text(" / "))
-                .append(message(player, page.shop().exchange() ? "shop_exchange_title" : "shop_buy_title")), themed(player));
+        var menu = new ActionMenu(InventoryType.CHEST_3_ROW, title(page).append(Component.text(" / "))
+                .append(message(player, page.shop().exchange() ? "shop_exchange_title" : "shop_buy_title")));
         menu.setItemStack(13, item(player, page, product, quote.amount()));
         adjust(player, page, product, quantity, previous, weapon, menu, 9, -10);
         adjust(player, page, product, quantity, previous, weapon, menu, 10, -1);
@@ -409,11 +408,6 @@ final class ShopCommands {
         return ItemAppearance.shopDisplayStack(master, product.itemId(), name.isEmpty() ? product.itemId() : name,
                 amount, "equipment".equals(product.category()), session != null && session.guiPackReady,
                 BedrockInventoryBridge.isBedrock(player), page.definitions()::item, page.definitions()::characterClass);
-    }
-
-    private boolean themed(Player player) {
-        var session = sessions.get(player);
-        return session != null && session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
     }
 
     private ItemStack back(Player player) {

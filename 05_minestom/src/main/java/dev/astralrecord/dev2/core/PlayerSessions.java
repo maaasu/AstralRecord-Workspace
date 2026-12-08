@@ -11,6 +11,7 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
+import dev.astralrecord.dev2.shared.gui.ChestGuiTitle;
 import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -328,7 +329,7 @@ final class PlayerSessions {
         Session session = new Session();
         session.userId = player.getUuid();
         session.playTime = playTime;
-        session.guiPackReady = ServerResourcePack.configuredGuiTheme(player);
+        session.guiPackReady = ChestGuiTitle.isApplied(player);
         connections.put(player, session);
         activity.connected(player);
         System.out.printf("[入室] %s がサーバーに参加しました。%n", player.getUsername());

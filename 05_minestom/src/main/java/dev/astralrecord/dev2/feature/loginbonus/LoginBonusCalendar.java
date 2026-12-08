@@ -27,27 +27,15 @@ public final class LoginBonusCalendar {
     public static ActionMenu render(YearMonth month, LocalDate today, Set<LocalDate> dates, int level,
                                     Function<String, Component> itemName, Consumer<YearMonth> page,
                                     Consumer<LocalDate> claim) {
-        return render(month, today, dates, level, itemName, page, claim, false);
+        return render(month, today, dates, level, itemName, page, claim, ignored -> {}, () -> today);
     }
 
     public static ActionMenu render(YearMonth month, LocalDate today, Set<LocalDate> dates, int level,
                                     Function<String, Component> itemName, Consumer<YearMonth> page,
-                                    Consumer<LocalDate> claim, boolean themed) {
-        return render(month, today, dates, level, itemName, page, claim, ignored -> {}, themed);
-    }
-
-    public static ActionMenu render(YearMonth month, LocalDate today, Set<LocalDate> dates, int level,
-                                    Function<String, Component> itemName, Consumer<YearMonth> page,
-                                    Consumer<LocalDate> claim, Consumer<LocalDate> unavailable, boolean themed) {
-        return render(month, today, dates, level, itemName, page, claim, unavailable, themed, () -> today);
-    }
-
-    public static ActionMenu render(YearMonth month, LocalDate today, Set<LocalDate> dates, int level,
-                                    Function<String, Component> itemName, Consumer<YearMonth> page,
-                                    Consumer<LocalDate> claim, Consumer<LocalDate> unavailable, boolean themed,
+                                    Consumer<LocalDate> claim, Consumer<LocalDate> unavailable,
                                     Supplier<LocalDate> currentDate) {
-        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, ChestGuiTitle.chest(6, month.getYear() + "年"
-                + month.getMonthValue() + "月 ログイン報酬", themed));
+        Component title = Component.text(month.getYear() + "年" + month.getMonthValue() + "月 ログイン報酬");
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, ChestGuiTitle.plain(title));
         var filler = icon(Material.GRAY_STAINED_GLASS_PANE, Component.text(" "), List.of(), 1, false);
         for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, filler);
         for (int day = 1; day <= month.lengthOfMonth(); day++) {

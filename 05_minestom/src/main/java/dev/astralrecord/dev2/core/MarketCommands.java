@@ -117,7 +117,7 @@ final class MarketCommands {
     }
 
     private void browse(Context context, boolean own, int page) {
-        var loading = menus.loading(context.language(), themed(context));
+        var loading = menus.loading(context.language());
         if (!open(context, loading)) return;
         economy.read(context.player(), view -> {
             if (!shown(context, loading)) return;
@@ -131,7 +131,7 @@ final class MarketCommands {
 
     private void renderListings(Context context, View view, boolean own, int page, MarketService.Page result) {
         String lang = context.language();
-        var menu = menus.listingPage(lang, own, themed(context), page, result);
+        var menu = menus.listingPage(lang, own, page, result);
         if (own) control(context, menu, 4, Material.CHEST, "market_create", () -> selectSource(context, page, 1));
         else control(context, menu, 4, Material.CLOCK, "market_refresh", () -> browse(context, false, page));
         var definitions = economy.definitions(context.player());
@@ -165,14 +165,14 @@ final class MarketCommands {
     }
 
     private void selectSource(Context context, int ownPage, int page) {
-        var loading = menus.loading(context.language(), themed(context));
+        var loading = menus.loading(context.language());
         if (!open(context, loading)) return;
         economy.read(context.player(), view -> {
             if (!shown(context, loading)) return;
             var definitions = economy.definitions(context.player());
             var available = MarketInventory.candidates(view, definitions);
             int start = (page - 1) * MarketService.PAGE_SIZE;
-            var menu = menus.menu(context.language(), "market_source_title", true, themed(context));
+            var menu = menus.menu(context.language(), "market_source_title", true);
             int end = Math.min(start + MarketService.PAGE_SIZE, available.size());
             for (int i = start; i < end; i++) {
                 var row = available.get(i);
@@ -196,7 +196,7 @@ final class MarketCommands {
             send(context, "market_item_denied");
             return;
         }
-        var loading = menus.loading(context.language(), themed(context));
+        var loading = menus.loading(context.language());
         if (!open(context, loading)) return;
         economy.query(context.player(), () -> market.quote(context.account(), selection), quote -> {
             if (shown(context, loading)) listingConfirmation(context, view,
@@ -225,7 +225,7 @@ final class MarketCommands {
 
     private void listingConfirmation(Context context, View view, Draft draft) {
         String lang = context.language();
-        var menu = menus.menu(lang, "market_listing_title", false, themed(context));
+        var menu = menus.menu(lang, "market_listing_title", false);
         var row = draft.selection().item();
         var definitions = economy.definitions(context.player());
         menu.setItemStack(13, menus.draft(context.player(), lang, definitions, row,
@@ -250,7 +250,7 @@ final class MarketCommands {
 
     private void editPrice(Context context, View view, Draft draft, int group) {
         String lang = context.language();
-        var menu = menus.menu(lang, "market_price_title", false, themed(context));
+        var menu = menus.menu(lang, "market_price_title", false);
         long step = switch (group) {
             case 1 -> 100_000L;
             case 2 -> 10_000_000_000L;
@@ -303,7 +303,7 @@ final class MarketCommands {
             return;
         }
         String lang = context.language();
-        var menu = menus.menu(lang, "market_purchase_title", false, themed(context));
+        var menu = menus.menu(lang, "market_purchase_title", false);
         showListing(context, menu, listing, false);
         long total = listing.unitPrice() * quantity;
         var definitions = economy.definitions(context.player());
@@ -326,7 +326,7 @@ final class MarketCommands {
     private void cancelConfirmation(Context context, View view, Listing listing, int page) {
         boolean expired = listing.expired();
         var definitions = economy.definitions(context.player());
-        var menu = menus.menu(context.language(), expired ? "market_expired_title" : "market_cancel_title", false, themed(context));
+        var menu = menus.menu(context.language(), expired ? "market_expired_title" : "market_cancel_title", false);
         showListing(context, menu, listing, true);
         back(context, menu, 21, BackDestination.OWN_LISTINGS, () -> browse(context, true, page));
         control(context, menu, 23, Material.ORANGE_CONCRETE, expired ? "market_return_confirm" : "market_cancel_confirm",
@@ -345,7 +345,7 @@ final class MarketCommands {
     }
 
     private void claimConfirmation(Context context, View view, Listing listing, int page) {
-        var menu = menus.menu(context.language(), "market_claim_title", false, themed(context));
+        var menu = menus.menu(context.language(), "market_claim_title", false);
         showListing(context, menu, listing, true);
         back(context, menu, 21, BackDestination.OWN_LISTINGS, () -> browse(context, true, page));
         control(context, menu, 23, Material.EMERALD_BLOCK, "market_claim_confirm", () -> submit(context, view,
@@ -385,10 +385,6 @@ final class MarketCommands {
         return click instanceof Click.LeftShift || click instanceof Click.RightShift;
     }
 
-    private boolean themed(Context context) {
-        return context.session().guiPackReady && !BedrockInventoryBridge.isBedrock(context.player());
-    }
-
     private void back(Context context, ActionMenu menu, int slot, BackDestination destination, Runnable action) {
         menu.button(slot, menus.back(context.language(), destination), () -> {
             if (!shown(context, menu)) return;
@@ -420,7 +416,7 @@ final class MarketCommands {
 
     private void submit(Context context, View view, EconomySettlement.ExternalChange<JsonObject> action,
                         String success, boolean own, int page) {
-        var loading = menus.loading(context.language(), themed(context));
+        var loading = menus.loading(context.language());
         if (!open(context, loading)) return;
         economy.external(context.player(), view, action, result -> {
             if (!current(context)) return;

@@ -45,7 +45,6 @@ public final class PartyFeature {
     private final MessageCatalog messages;
     private final Function<Player, String> language;
     private final Predicate<Player> ready;
-    private final Predicate<Player> javaGuiPack;
     private final Function<Player, MemberDetails> memberDetails;
     private final PublicChatRelay publicChatRelay;
     private final Supplier<? extends Collection<Player>> publicAudience;
@@ -65,17 +64,17 @@ public final class PartyFeature {
 
     public PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready,
                         Predicate<Player> administrator) throws IOException {
-        this(api, language, ready, administrator, player -> false, player -> null);
+        this(api, language, ready, administrator, player -> null);
     }
 
     public PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready,
-                        Predicate<Player> administrator, Predicate<Player> javaGuiPack,
+                        Predicate<Player> administrator,
                         Function<Player, MemberDetails> memberDetails) throws IOException {
-        this(api, language, ready, administrator, javaGuiPack, memberDetails, PublicChatRelay.DISABLED, List::of);
+        this(api, language, ready, administrator, memberDetails, PublicChatRelay.DISABLED, List::of);
     }
 
     PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready,
-                 Predicate<Player> administrator, Predicate<Player> javaGuiPack,
+                 Predicate<Player> administrator,
                  Function<Player, MemberDetails> memberDetails, PublicChatRelay publicChatRelay,
                  Supplier<? extends Collection<Player>> publicAudience) throws IOException {
         this.administrator = administrator;
@@ -84,7 +83,6 @@ public final class PartyFeature {
         this.messages = api.messages().withPackagedJapaneseFallback();
         this.language = language;
         this.ready = ready;
-        this.javaGuiPack = javaGuiPack;
         this.memberDetails = memberDetails;
     }
 
@@ -126,10 +124,6 @@ public final class PartyFeature {
     }
 
     public record MemberDetails(Component className, int classLevel, int playerLevel) {}
-
-    boolean javaGuiPack(Player player) {
-        return javaGuiPack.test(player);
-    }
 
     Component boardMember(Player viewer, UUID member) {
         Player player = online(member);

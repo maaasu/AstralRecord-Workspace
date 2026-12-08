@@ -367,7 +367,9 @@ public final class SkillMenus {
         if ((page + 1) * PAGE_SIZE < count) menu.button(53, button(Material.ARROW, "次のページ"), () -> { GuiSound.PAGE.play(player); move.accept(page + 1); });
     }
 
-    private ActionMenu menu(String title) { return new ActionMenu(InventoryType.CHEST_6_ROW, ChestGuiTitle.chest(6, title, themed)); }
+    private ActionMenu menu(String title) {
+        return new ActionMenu(InventoryType.CHEST_6_ROW, ChestGuiTitle.plain(Component.text(title)));
+    }
 
     private static ItemStack button(Material material, String label) {
         return ItemStack.of(material).withCustomName(Component.text(label));

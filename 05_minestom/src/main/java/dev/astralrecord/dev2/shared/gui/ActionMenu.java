@@ -8,6 +8,7 @@ import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.component.DataComponents;
+import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.inventory.Inventory;
 import net.minestom.server.inventory.InventoryType;
@@ -15,6 +16,7 @@ import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.item.component.TooltipDisplay;
+import net.minestom.server.network.packet.server.play.OpenWindowPacket;
 
 /** プレイヤーごとに開く読み取り専用メニュー。表示用アイテムの移動を禁止する。 */
 public final class ActionMenu extends Inventory {
@@ -26,6 +28,30 @@ public final class ActionMenu extends Inventory {
 
     public ActionMenu(InventoryType type, Component title) {
         super(type, title);
+    }
+
+    @Override
+    public boolean addViewer(Player player) {
+        if (!ChestGuiTitle.isApplied(player) || !ChestGuiTitle.supports(getInventoryType())) {
+            return super.addViewer(player);
+        }
+        // Inventory.addViewer と同じ順で同期し、送信するタイトルだけを差し替える。
+        if (!viewers.add(player)) return false;
+        sendWindow(player, true);
+        return true;
+    }
+
+    void refreshTitle(Player player) {
+        if (ChestGuiTitle.supports(getInventoryType())) {
+            sendWindow(player, ChestGuiTitle.isApplied(player));
+        }
+    }
+
+    private void sendWindow(Player player, boolean themed) {
+        InventoryType type = getInventoryType();
+        Component title = themed ? ChestGuiTitle.decorate(type, getTitle()) : getTitle();
+        player.sendPacket(new OpenWindowPacket(getWindowId(), type.getWindowType(), title));
+        update(player);
     }
 
     public void button(int slot, ItemStack item, Runnable action) {

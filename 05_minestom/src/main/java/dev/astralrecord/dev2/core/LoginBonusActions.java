@@ -90,7 +90,7 @@ final class LoginBonusActions {
                                 GuiSound.DENY.play(player);
                                 if (date.equals(LoginBonusRewards.today(clock)) && dates.contains(date))
                                     message(player, session, "P_5075");
-                            }, session.guiPackReady && !BedrockInventoryBridge.isBedrock(player),
+                            },
                             () -> LoginBonusRewards.today(clock));
                     source[0] = rendered;
                     var previous = BedrockInventoryBridge.page(player.getOpenInventory());

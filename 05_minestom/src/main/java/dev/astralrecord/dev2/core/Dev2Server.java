@@ -215,9 +215,6 @@ public final class Dev2Server {
                 player -> adminAccess.permissionError(player, "P_5061", "P_5062") == null,
                 player -> {
                     var session = sessions.get(player);
-                    return session != null && session.guiPackReady;
-                }, player -> {
-                    var session = sessions.get(player);
                     var character = session == null || session.joining || session.reloading || session.transferring
                             ? null : session.character;
                     if (character == null) return null;
