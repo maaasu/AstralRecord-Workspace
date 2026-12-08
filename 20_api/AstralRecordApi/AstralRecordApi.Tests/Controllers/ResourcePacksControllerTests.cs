@@ -62,6 +62,8 @@ public sealed class ResourcePacksControllerTests : IDisposable
     [InlineData("campfireRecovery", "null", null)]
     [InlineData("campfireRecovery", "\"1\"", "1")]
     [InlineData("campfireRecovery", "\"99\"", "99")]
+    [InlineData("mobOverhead", null, null)]
+    [InlineData("mobOverhead", "\"1\"", "1")]
     [InlineData("dungeonGeneration", null, null)]
     [InlineData("dungeonGeneration", "null", null)]
     [InlineData("dungeonGeneration", "\"1\"", "1")]

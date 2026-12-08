@@ -432,6 +432,7 @@ function Publish-ResourcePacks {
     $dungeonClearSound = $null
     $levelUpSounds = $null
     $campfireRecovery = $null
+    $mobOverhead = $null
     $profileHud = $null
     $questTrackingHud = $null
     $actionRingCooldownHud = $null
@@ -534,6 +535,18 @@ function Publish-ResourcePacks {
             foreach ($cue in @('player', 'reincarnation', 'class')) {
                 $entry = $archive.GetEntry("assets/astralrecord/sounds/level_up/$cue.ogg")
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing level-up sound in Java pack: $cue" }
+            }
+        }
+        $mobOverheadEntry = $archive.GetEntry('mob-overhead-version.txt')
+        if ($null -ne $mobOverheadEntry) {
+            if ($mobOverheadEntry.Length -ne 1) { throw 'Invalid mob overhead version marker.' }
+            $reader = [IO.StreamReader]::new($mobOverheadEntry.Open())
+            try { $mobOverhead = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ($mobOverhead -cne '1') { throw 'Unsupported mob overhead version.' }
+            foreach ($path in @('assets/astralrecord/font/mob_overhead.json',
+                'assets/astralrecord/textures/font/mob_overhead.png')) {
+                $asset = $archive.GetEntry($path)
+                if ($null -eq $asset -or $asset.Length -eq 0) { throw "Missing mob overhead asset in Java pack: $path" }
             }
         }
         $campfireEntry = $archive.GetEntry('campfire-recovery-version.txt')
@@ -1152,6 +1165,7 @@ function Publish-ResourcePacks {
     if ($null -ne $dungeonClearSound) { $javaManifest.dungeonClearSound = $dungeonClearSound }
     if ($null -ne $levelUpSounds) { $javaManifest.levelUpSounds = $levelUpSounds }
     if ($null -ne $campfireRecovery) { $javaManifest.campfireRecovery = $campfireRecovery }
+    if ($null -ne $mobOverhead) { $javaManifest.mobOverhead = $mobOverhead }
     if ($null -ne $receptionDisplay) {
         $javaManifest.receptionDisplay = $receptionDisplay
     }

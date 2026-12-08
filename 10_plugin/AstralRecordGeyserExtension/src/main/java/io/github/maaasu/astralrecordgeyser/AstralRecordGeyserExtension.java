@@ -209,6 +209,11 @@ public final class AstralRecordGeyserExtension implements Extension {
         return connection != null && forcesResourcePacks() && damagePacks.dungeonClearSoundReady(connection);
     }
 
+    public boolean hasMobOverhead(UUID playerId) {
+        var connection = geyserApi().connectionByUuid(playerId);
+        return connection != null && forcesResourcePacks() && damagePacks.mobOverheadReady(connection);
+    }
+
     /**
      * 現在の統合版接続がレベルアップ音対応のパックを適用済みか確認します。
      *
@@ -528,7 +533,7 @@ public final class AstralRecordGeyserExtension implements Extension {
         if (number == null) return;
 
         var properties = damageNumberProperties;
-        boolean usePack = properties != null && damagePacks.readyForDamageNumbers(event.connection());
+        boolean usePack = properties != null && damagePacks.readyForDamageNumbers(event.connection(), number.fraction() != 0);
         if (usePack != number.sidecar()) {
             event.setCancelled(true);
         } else if (usePack) {

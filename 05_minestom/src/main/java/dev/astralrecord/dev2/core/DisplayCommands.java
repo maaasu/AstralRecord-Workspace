@@ -14,6 +14,7 @@ import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -76,21 +77,27 @@ final class DisplayCommands implements AutoCloseable {
         messages = localMessages.withPackagedJapaneseFallback();
         Map<?, ?> settings = Map.of();
         Path legacy = null;
+        Path fallback = null;
         try {
             var loaded = DisplayDataFile.readSettings(root.resolve("config/server-displays.yml"));
-            legacy = loaded.get("legacyDirectory") instanceof String configured && !configured.isBlank()
-                    ? root.resolve(configured).normalize() : root.resolve("plugins/AstralRecord");
+            if (loaded.get("legacyDirectory") instanceof String configured && !configured.isBlank()) {
+                legacy = root.resolve(configured).normalize();
+            } else {
+                String paperData = System.getenv("DEV2_PAPER_DATA");
+                if (paperData != null && !paperData.isBlank()) fallback = root.resolve(paperData).normalize();
+                legacy = root.resolve("plugins/AstralRecord");
+            }
             settings = loaded;
         } catch (IOException | java.nio.file.InvalidPathException invalid) {
             System.getLogger(DisplayCommands.class.getName()).log(System.Logger.Level.WARNING,
                     "表示設定を読み込めません。旧版の自動取込は行わず、既存のDev2配置で起動します: "
                             + invalid.getMessage());
         }
-        text = new DisplayPlacements(this::resolveInstance, new DisplayDataFile(root, legacy, "text_displays.yml"),
+        text = new DisplayPlacements(this::resolveInstance, dataFile(root, legacy, fallback, "text_displays.yml"),
                 false, value -> true, DisplayPlacements::displayText);
-        records = new ServerRecords(this::resolveInstance, new DisplayDataFile(root, legacy, "server_records.yml"),
+        records = new ServerRecords(this::resolveInstance, dataFile(root, legacy, fallback, "server_records.yml"),
                 reader, localMessages, refreshInterval(settings), setting(settings, "limit", 10, 1, 20));
-        visits = new RecordVisits(worlds, new DisplayDataFile(root, legacy, "server_record_returns.yml"));
+        visits = new RecordVisits(worlds, dataFile(root, legacy, fallback, "server_record_returns.yml"));
         load(text, "固定テキスト表示");
         load(records.placements(), "サーバーレコードの表示");
         try {
@@ -103,6 +110,11 @@ final class DisplayCommands implements AutoCloseable {
         MinecraftServer.getCommandManager().register(textCommand, recordCommand);
         registerEvents();
         records.start();
+    }
+
+    private static DisplayDataFile dataFile(Path root, Path legacy, Path fallback, String name) {
+        Path source = legacy != null && fallback != null && Files.notExists(legacy.resolve(name)) ? fallback : legacy;
+        return new DisplayDataFile(root, source, name);
     }
 
     /** マスターで解決名が変わったら、読み込み済みチャンクも再評価する。 */

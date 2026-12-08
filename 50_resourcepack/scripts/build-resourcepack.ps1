@@ -133,10 +133,14 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/textures/item/world/boss_reception_altar_animation.png.mcmeta'
     'assets/astralrecord/textures/item/world/dungeon_reception_gate_animation.png'
     'assets/astralrecord/textures/item/world/dungeon_reception_gate_animation.png.mcmeta'
+    'damage-number-motion.json'
     'assets/astralrecord/font/damage_number.json'
     'assets/astralrecord/textures/font/damage_number.png'
     'assets/astralrecord/font/combat_hud.json'
     'assets/astralrecord/textures/font/combat_hud.png'
+    'mob-overhead-version.txt'
+    'assets/astralrecord/font/mob_overhead.json'
+    'assets/astralrecord/textures/font/mob_overhead.png'
     'assets/astralrecord/font/combat_reward_plaque.json'
     'assets/astralrecord/textures/font/combat_reward_plaque_icons.png'
     'assets/astralrecord/textures/font/combat_reward_plaque_divider.png'
@@ -368,6 +372,7 @@ $bedrock = Read-PackEntries $bedrockRoot @(
     'font/glyph_E7.png'
     'font/glyph_E8.png'
     'font/glyph_E9.png'
+    'font/glyph_EA.png'
     'combat-reward-plaque-version.txt'
     'textures/ui/absorption_heart.png'
     'textures/ui/absorption_heart_half.png'
@@ -421,6 +426,7 @@ $bedrock = Read-PackEntries $bedrockRoot @(
     'textures/ui/purpleBorder.png'
     'entity/damage_number.entity.json'
     'animations/damage_number.animation.json'
+    'damage-number-decimals-version.txt'
     'models/entity/damage_number.geo.json'
     'render_controllers/damage_number.render_controllers.json'
     'textures/entity/damage_number/normal.png'
@@ -611,6 +617,11 @@ if ($utf8.GetString($java[$seleneaVersionMarker]) -cne '1') {
     throw 'Invalid Selenea presentation version marker in resource pack.'
 }
 $bedrock.Add($seleneaVersionMarker, $java[$seleneaVersionMarker])
+$mobOverheadVersionMarker = 'mob-overhead-version.txt'
+if ($utf8.GetString($java[$mobOverheadVersionMarker]) -cne '1') {
+    throw 'Invalid mob overhead version marker in resource pack.'
+}
+$bedrock.Add($mobOverheadVersionMarker, $java[$mobOverheadVersionMarker])
 
 # Orrery Heart Nyxeron: body (core poses, rings, petals, cage, motes) and the Java spell shapes.
 # The Bedrock-only nova ring has no Java model; Java draws its bullets one by one.

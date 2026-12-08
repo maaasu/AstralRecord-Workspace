@@ -31,6 +31,21 @@ class DamageNumberTest {
     }
 
     @Test
+    void decodesMinestomFractionAndBelowTenthWithTheSameOriginalAndSidecarValue() {
+        long bits = 1L << 50 | 7L << 55 | 1234;
+        var original = DamageNumber.decode(new UUID(UUID_PREFIX, bits), -16);
+        var sidecar = DamageNumber.decode(new UUID(UUID_PREFIX, bits | SIDECAR), -1);
+        assertEquals(7, sidecar.fraction());
+        assertArrayEquals(new int[] {11, 1, 2, 3, 4, 14, 7}, sidecar.glyphs());
+        assertArrayEquals(original.glyphs(), sidecar.glyphs());
+
+        var belowTenth = DamageNumber.decode(new UUID(UUID_PREFIX, SIDECAR | 1L << 48 | 10L << 55), -1);
+        assertArrayEquals(new int[] {12, 15, 0, 14, 1}, belowTenth.glyphs());
+        assertNull(DamageNumber.decode(new UUID(UUID_PREFIX, 10L << 55 | 5), -16));
+        assertNull(DamageNumber.decode(new UUID(UUID_PREFIX, 11L << 55), -16));
+    }
+
+    @Test
     void decodesFallbackAndRejectsMalformedTagsOrEntityIds() {
         assertArrayEquals(new int[] {12, 0}, DamageNumber.decode(new UUID(UUID_PREFIX, 1L << 48), -16).glyphs());
         assertNull(DamageNumber.decode(new UUID(UUID_PREFIX, 0), -1));

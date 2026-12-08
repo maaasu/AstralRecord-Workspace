@@ -24,8 +24,8 @@ Java Edition と Bedrock Edition に戦闘 HUD、討伐リザルト、ダメー�
 
 ## 対象と構成
 
-- Java Edition 1.21.11〜26.3（リソースパック形式 75.0〜97.1）は `astralrecord:damage_number` フォントを使います。縁付きの数字と記号を収録し、色と動きはサーバープラグインで設定します。
-- Bedrock Edition は `astralrecord:damage_number` クライアントエンティティを使います。数字をカメラに向けて中央に揃え、上昇しながら縮小・フェードさせます。
+- Java Edition 1.21.11〜26.3（リソースパック形式 75.0〜97.1）は `astralrecord:damage_number` フォントを使います。縁付きの数字と記号を収録します。Minestom は `damage-number-motion.json` の到達点を送り、Java クライアントの表示エンティティがヒットごとに上昇・縮小・フェードを補間します。
+- Bedrock Edition は `astralrecord:damage_number` クライアントエンティティを使います。数字をカメラに向けて中央に揃え、上昇しながら縮小・フェードさせます。小数と `＜0.1` の表示には `damage-number-decimals-version.txt` の互換版1が必要です。表示に対応するパックを適用していない接続では、Geyser が標準のテキストを表示します。
 
 ### 冒険記録のモブの頭
 
@@ -85,6 +85,12 @@ Java 版では、対応する管理パックを適用すると、現在地・性
 - `scripts/generate-combat-reward-plaque.py` はロアの `purpleBorder.png` を9分割で伸ばし、Java版の5〜10行用の枠と統合版の伸縮用テクスチャを生成します。共通アイコンには `tooltip_icons.png` の絵柄と、毛皮・肉の報酬用アイコンを使います。両パックに `combat-reward-plaque-version.txt` を収録します。`--check` で配布素材を照合し、`--preview <PNGパス>` で枠とアイコンの画素を確認できます。
 - Java版と互換版3の統合版では、表示内容に合わせて報酬枠を横へ広げ、品名・個数・確率を1行に表示します。複数ページの枠は同じ幅を使います。統合版で横幅の指定を反映するには Geyser 拡張 1.22.0 と AstralRecordProxy 1.6.5 以降が必要です。
 - パックを使えない接続は各版の通常テキストで読めます。更新は両パックを公開した後に RPG Plugin と Geyser 拡張へ反映し、クライアントを再接続します。
+
+### モブの頭上表示
+
+両版の配布パックに `mob-overhead-version.txt`（`1`）を収録します。Java版は適用済みのSHA-1と配布マニフェストの `mobOverhead` が一致すると、名札用の日本語ピクセル書体とHPのゲージ字形に切り替わります。統合版は検証済みのGeyser／Velocity経路で適用が通知された接続で、同じ紋章とゲージ字形を使います。統合版の名札字形は `glyph_EA.png` に収録し、一覧にない文字は元の標準字形で表示します。
+
+`python scripts/generate-mob-overhead.py` で両版のテクスチャとJavaフォント定義を再生成できます。統合版の字形順は対応済みの接続とサーバーの契約なので、再配置する場合は互換版を更新します。
 
 ### 苔骸の墓守 モルグラス（苔むしたゾンビ）
 

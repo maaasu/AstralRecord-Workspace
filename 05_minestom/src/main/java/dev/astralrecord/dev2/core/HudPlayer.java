@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.feature.challenge.BedrockBossBody;
+import dev.astralrecord.dev2.feature.mob.MobOverhead;
 import dev.astralrecord.dev2.feature.skill.gui.SkillInventoryOverlay;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.feature.skill.input.HotbarProjection;
@@ -81,9 +82,9 @@ final class HudPlayer extends Player {
                 if (rendered == null) return null;
                 if (rendered != original) packet = rendered;
             } else if (original != null) {
-                var rendered = SunbirdJavaBody.project(this, BedrockBossBody.project(this, PlayerSettingPresentation.render(this,
+                var rendered = MobOverhead.project(this, SunbirdJavaBody.project(this, BedrockBossBody.project(this, PlayerSettingPresentation.render(this,
                         SkillInventoryOverlay.project(this, HotbarProjection.project(this,
-                                CartographHeldDisplay.project(this, original))))));
+                                CartographHeldDisplay.project(this, original)))))));
                 if (rendered != original) packet = rendered;
             }
         }

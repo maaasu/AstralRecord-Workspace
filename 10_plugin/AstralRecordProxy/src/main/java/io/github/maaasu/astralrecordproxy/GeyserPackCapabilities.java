@@ -34,6 +34,10 @@ final class GeyserPackCapabilities {
         return supports(playerId, "hasDungeonClearSound");
     }
 
+    static boolean hasMobOverhead(UUID playerId) {
+        return supports(playerId, "hasMobOverhead");
+    }
+
     /** 統合版接続でレベルアップ専用音を使えるか照会します。 */
     static boolean hasLevelUpSounds(UUID playerId) {
         return supports(playerId, "hasLevelUpSounds");

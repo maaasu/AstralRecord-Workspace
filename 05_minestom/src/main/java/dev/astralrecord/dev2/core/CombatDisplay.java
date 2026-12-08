@@ -8,7 +8,10 @@ import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.combat.CombatDps;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -28,8 +31,9 @@ import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.instance.Instance;
+import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
+import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 import net.minestom.server.tag.Tag;
-import net.minestom.server.utils.time.TimeUnit;
 
 /** 実際に反映されたHPとダメージを攻撃者へ表示する。 */
 final class CombatDisplay {
@@ -40,8 +44,10 @@ final class CombatDisplay {
     private static final Component GAP = Component.text("  ");
     private static final int REFRESH_TICKS = 10;
     private static final int NUMBER_TICKS = 32;
+    private static final int NUMBER_FIRST_FRAME_TICK = 2;
     private static final int TARGET_TICKS = 80;
     private static final int MAX_NUMBERS = 12;
+    private static final DamageNumberMotion NUMBER_MOTION = DamageNumberMotion.load();
 
     @FunctionalInterface
     interface StatusRenderer {
@@ -95,6 +101,13 @@ final class CombatDisplay {
         }
         State state = state(player, session, character.accountId());
         long now = player.getAliveTicks();
+        if (PlayerSettings.enabled(player, DAMAGE_LOG_DISPLAY)) {
+            state.tickNumbers(player, now);
+        } else if (state.inlineNumber || !state.numbers.isEmpty()) {
+            state.inlineNumber = false;
+            state.removeNumbers(player);
+            state.nextHudTick = now;
+        }
         boolean pack = session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
         boolean hudPack = ServerResourcePack.isApplied(player) && !BedrockInventoryBridge.isBedrock(player);
         Component casting = resourceHud.casting().apply(player);
@@ -120,7 +133,6 @@ final class CombatDisplay {
         else state.sidebar.clear(player);
         boolean fixedProfile = hudPack && resourceHud.features().profile();
 
-        state.numbers.removeIf(Entity::isRemoved);
         if (state.target != null && now >= state.targetUntil) state.target = null;
         double averageDps = dps.averageDps(player.getUuid(), character.accountId());
         Component details = castingActive ? casting : targetDetails(state, now, pack);
@@ -214,6 +226,7 @@ final class CombatDisplay {
         player.scheduler().scheduleNextTick(() -> {
             CharacterState current = session.character;
             if (!sessions.isCurrent(player, session) || player.getInstance() != instance
+                    || session.characterGeneration != generation
                     || (previousDisplay != null && player.getTag(STATE) != previousDisplay)
                     || !canDisplay(player, session, current)
                     || !character.accountId().equals(current.accountId())) return;
@@ -223,8 +236,8 @@ final class CombatDisplay {
             state.target = hit;
             state.targetUntil = now + TARGET_TICKS;
             state.numberUntil = now + NUMBER_TICKS;
-            state.inlineNumber = PlayerSettings.enabled(player, DAMAGE_LOG_DISPLAY) && (BedrockInventoryBridge.isBedrock(player)
-                    || !showNumber(player, state, hit, session.guiPackReady));
+            state.inlineNumber = PlayerSettings.enabled(player, DAMAGE_LOG_DISPLAY)
+                    && !showNumber(player, state, hit, session.guiPackReady, now);
             state.nextHudTick = now;
         });
     }
@@ -232,7 +245,7 @@ final class CombatDisplay {
     void leaveInstance(Player player) {
         State state = player.getTag(STATE);
         if (state == null) return;
-        state.removeNumbers();
+        state.removeNumbers(player);
         state.sidebar.clear(player);
         if (bedrockQuestPanel != null) bedrockQuestPanel.clear(player, state.bedrockQuest);
         state.target = null;
@@ -247,7 +260,7 @@ final class CombatDisplay {
         State state = player.getTag(STATE);
         if (state == null) return;
         player.removeTag(STATE);
-        state.removeNumbers();
+        state.removeNumbers(player);
         state.sidebar.clear(player);
         if (bedrockQuestPanel != null) bedrockQuestPanel.clear(player, state.bedrockQuest);
         if (clearHud && player.isOnline()) player.sendActionBar(Component.empty());
@@ -264,11 +277,13 @@ final class CombatDisplay {
         return replacement;
     }
 
-    private boolean showNumber(Player player, State state, Hit hit, boolean pack) {
+    private boolean showNumber(Player player, State state, Hit hit, boolean pack, long now) {
         Pos origin = hit.origin();
         if (!state.instance.isChunkLoaded(origin)) return false;
-        state.numbers.removeIf(Entity::isRemoved);
-        if (state.numbers.size() == MAX_NUMBERS) state.numbers.removeFirst().remove();
+        boolean bedrock = BedrockInventoryBridge.isBedrock(player);
+        long payload = bedrock ? BedrockDamageNumber.payload(hit.damage(), hit.critical(),
+                PlayerSettings.value(player, DAMAGE_NUMBER_SIZE)) : 0;
+        if (state.numbers.size() == MAX_NUMBERS) removeNumber(player, state.numbers.removeFirst());
 
         int offset = state.numberSequence;
         state.numberSequence = (offset + 1) % 4;
@@ -276,28 +291,58 @@ final class CombatDisplay {
         if (!state.instance.isChunkLoaded(position)) position = origin;
         Entity display = new Entity(EntityType.TEXT_DISPLAY);
         display.setNoGravity(true);
-        display.setHasPhysics(false);
-        display.setAutoViewEntities(false);
-        display.updateViewableRule(viewer -> viewer == player);
+        Entity sidecar = bedrock && payload >= 0 ? new Entity(EntityType.TEXT_DISPLAY) : null;
+        if (bedrock) {
+            display.editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(number(hit.damage(), hit.critical(), false)));
+            if (sidecar == null) {
+                player.sendPackets(spawn(display, position, display.getUuid()), display.getMetadataPacket());
+            } else {
+                sidecar.setNoGravity(true);
+                player.sendPackets(spawn(display, position, BedrockDamageNumber.original(display.getEntityId(), payload)),
+                        display.getMetadataPacket(),
+                        spawn(sidecar, position, BedrockDamageNumber.sidecar(display.getEntityId(), payload)),
+                        sidecar.getMetadataPacket());
+            }
+            state.numbers.addLast(new NumberDisplay(display, sidecar, List.of(), 1, now,
+                    hit.critical() ? 36 : NUMBER_TICKS));
+        } else {
+            state.numbers.addLast(showJavaNumber(player, hit, pack, position, display, now));
+        }
+        return true;
+    }
+
+    private static NumberDisplay showJavaNumber(Player player, Hit hit, boolean pack, Pos position,
+                                                 Entity display, long now) {
+        double size = switch (PlayerSettings.value(player, DAMAGE_NUMBER_SIZE)) {
+            case "SMALL" -> .75;
+            case "LARGE" -> 1.35;
+            default -> 1;
+        };
+        double scale = size * (hit.critical() ? 1.3 : 1.0);
+        var frames = NUMBER_MOTION.frames(hit.critical());
         display.editEntityMeta(TextDisplayMeta.class, meta -> {
             meta.setText(number(hit.damage(), hit.critical(), pack));
             meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
-            double scale = switch (PlayerSettings.value(player, DAMAGE_NUMBER_SIZE)) {
-                case "SMALL" -> .75;
-                case "LARGE" -> 1.35;
-                default -> 1;
-            };
-            meta.setScale(new Vec(scale * (hit.critical() ? 1.3 : 1.0)));
+            meta.setScale(new Vec(scale * (frames.isEmpty() ? 1.0 : NUMBER_MOTION.initialScale())));
             meta.setBrightness(15, 15);
             meta.setBackgroundColor(0);
             meta.setShadow(true);
         });
-        state.numbers.addLast(display);
-        display.setInstance(state.instance, position).whenComplete((ignored, failed) -> {
-            if (failed == null) display.scheduleRemove(NUMBER_TICKS, TimeUnit.SERVER_TICK);
-            else display.remove();
-        });
-        return true;
+        player.sendPackets(spawn(display, position, display.getUuid()), display.getMetadataPacket());
+        int lifetime = frames.isEmpty() ? NUMBER_TICKS
+                : NUMBER_FIRST_FRAME_TICK + frames.stream().mapToInt(DamageNumberMotion.Frame::ticks).sum() + 1;
+        return new NumberDisplay(display, null, frames, scale, now, lifetime);
+    }
+
+    private static SpawnEntityPacket spawn(Entity display, Pos position, UUID id) {
+        return new SpawnEntityPacket(display.getEntityId(), id, EntityType.TEXT_DISPLAY, position, 0, 0, Vec.ZERO);
+    }
+
+    private static void removeNumber(Player player, NumberDisplay display) {
+        if (!player.isOnline()) return;
+        int id = display.original.getEntityId();
+        player.sendPacket(display.sidecar == null ? new DestroyEntitiesPacket(id)
+                : new DestroyEntitiesPacket(List.of(id, display.sidecar.getEntityId())));
     }
 
     private static boolean canDisplay(Player player, Session session, CharacterState character) {
@@ -330,9 +375,53 @@ final class CombatDisplay {
 
     /** 分数のHPを残し、丸めで微小な変化を0と表示しない。 */
     static String amount(double value) {
+        if (Double.isFinite(value) && Math.abs(value) >= Long.MAX_VALUE / 10d) {
+            return BigDecimal.valueOf(value).setScale(1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+        }
         long tenths = Math.round(value * 10d);
         if (tenths == 0 && value > 0d) return "<0.1";
         return tenths % 10 == 0 ? Long.toString(tenths / 10) : (tenths / 10) + "." + (tenths % 10);
+    }
+
+    private static final class NumberDisplay {
+        final Entity original;
+        final Entity sidecar;
+        final List<DamageNumberMotion.Frame> frames;
+        final double scale;
+        final long expiresAt;
+        int nextFrame;
+        long nextFrameAt;
+
+        NumberDisplay(Entity original, Entity sidecar, List<DamageNumberMotion.Frame> frames,
+                      double scale, long now, int lifetime) {
+            this.original = original;
+            this.sidecar = sidecar;
+            this.frames = frames;
+            this.scale = scale;
+            this.expiresAt = now + lifetime;
+            this.nextFrameAt = now + NUMBER_FIRST_FRAME_TICK;
+        }
+
+        boolean advance(Player player, long now) {
+            if (now >= expiresAt) {
+                removeNumber(player, this);
+                return true;
+            }
+            if (nextFrame < frames.size() && now >= nextFrameAt) {
+                // 初期状態を描画した後、到達点間をクライアントで補間する。
+                var frame = frames.get(nextFrame++);
+                nextFrameAt = now + frame.ticks();
+                original.editEntityMeta(TextDisplayMeta.class, meta -> {
+                    meta.setTransformationInterpolationStartDelta(0);
+                    meta.setTransformationInterpolationDuration(frame.ticks());
+                    meta.setTranslation(new Vec(0, frame.rise(), 0));
+                    meta.setScale(new Vec(scale * frame.scale()));
+                    meta.setTextOpacity((byte) frame.opacity());
+                });
+                player.sendPacket(original.getMetadataPacket());
+            }
+            return false;
+        }
     }
 
     private record Hit(Component name, Pos origin, double currentHealth, double maximumHealth,
@@ -342,7 +431,7 @@ final class CombatDisplay {
         final Session session;
         final UUID account;
         final Instance instance;
-        final ArrayDeque<Entity> numbers = new ArrayDeque<>();
+        final ArrayDeque<NumberDisplay> numbers = new ArrayDeque<>();
         final LocationSidebar sidebar = new LocationSidebar();
         final BedrockQuestPanel.State bedrockQuest = new BedrockQuestPanel.State();
         Hit target;
@@ -367,8 +456,12 @@ final class CombatDisplay {
             this.instance = instance;
         }
 
-        private void removeNumbers() {
-            for (Entity display : numbers) display.remove();
+        private void tickNumbers(Player player, long now) {
+            numbers.removeIf(display -> display.advance(player, now));
+        }
+
+        private void removeNumbers(Player player) {
+            for (NumberDisplay display : numbers) removeNumber(player, display);
             numbers.clear();
         }
     }

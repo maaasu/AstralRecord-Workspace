@@ -169,9 +169,10 @@ final class DamagePackDistribution {
         return selection != null && selection.archmagePhoenixReady();
     }
 
-    boolean readyForDamageNumbers(GeyserConnection connection) {
+    boolean readyForDamageNumbers(GeyserConnection connection, boolean decimal) {
         SessionPack selection = sessions.get(connection);
-        return selection != null && selection.ready() && selection.pack().damageNumbers();
+        return selection != null && selection.ready()
+            && (decimal ? selection.pack().decimalDamageNumbers() : selection.pack().damageNumbers());
     }
 
     boolean actionRingReady(GeyserConnection connection) {
@@ -211,6 +212,11 @@ final class DamagePackDistribution {
     boolean dungeonClearSoundReady(GeyserConnection connection) {
         SessionPack selection = sessions.get(connection);
         return selection != null && selection.ready() && selection.forced() && selection.pack().dungeonClearSound();
+    }
+
+    boolean mobOverheadReady(GeyserConnection connection) {
+        SessionPack selection = sessions.get(connection);
+        return selection != null && selection.ready() && selection.forced() && selection.pack().mobOverhead();
     }
 
     /** 適用を確認できた必須パックが、レベルアップ音に対応するかを返します。 */
