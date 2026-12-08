@@ -160,7 +160,7 @@ final class WanderingNpc extends EntityCreature {
             var feet = at.withY(at.blockY() + dy);
             var dimension = instance.getCachedDimensionType();
             if (feet.y() <= dimension.minY() || feet.y() + 1 >= dimension.minY() + dimension.height()) continue;
-            if (instance.getBlock(feet.add(0, -1, 0)).registry().isSolid()
+            if (instance.getBlock(feet.add(0, -1, 0)).solid()
                     && free(instance.getBlock(feet)) && free(instance.getBlock(feet.add(0, 1, 0)))) return feet;
         }
         return null;

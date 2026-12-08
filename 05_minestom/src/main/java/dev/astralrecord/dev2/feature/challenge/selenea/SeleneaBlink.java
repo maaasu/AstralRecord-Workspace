@@ -50,7 +50,7 @@ final class SeleneaBlink {
                 for (int y=low.blockY();y<=(int)Math.floor(Math.nextDown(high.y()));y++) {
                     var block = arena.getBlock(x,y,z);
                     String id = block.key().value();
-                    if (block.registry().isLiquid() || "true".equals(block.getProperty("waterlogged"))
+                    if (block.liquid() || "true".equals(block.getProperty("waterlogged"))
                             || "fire".equals(id) || "soul_fire".equals(id)
                             || block.collisionShape().intersectBox(destination.sub(x,y,z),box)) return null;
                 }

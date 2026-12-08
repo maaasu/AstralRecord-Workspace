@@ -83,7 +83,7 @@ final class SeleneaSupportGates {
             Vec below=foot.sub(0,.05,0);
             Block floor=arena.getBlock(below);
             var shape=floor.collisionShape();
-            if(!floor.registry().isSolid() || unsafe(floor) || shape.relativeStart().samePoint(shape.relativeEnd())
+            if(!floor.solid() || unsafe(floor) || shape.relativeStart().samePoint(shape.relativeEnd())
                     || Math.abs(below.blockY()+shape.relativeEnd().y()-point.y())>.01) return false;
             for(double y:new double[]{.1,1,1.9}) {
                 Block b=arena.getBlock(foot.add(0,y,0));
@@ -95,7 +95,7 @@ final class SeleneaSupportGates {
     }
 
     private static boolean unsafe(Block b) {
-        return b.registry().isLiquid() || "true".equals(b.getProperty("waterlogged")) || HARM.contains(b.key().value());
+        return b.liquid() || "true".equals(b.getProperty("waterlogged")) || HARM.contains(b.key().value());
     }
 
     record Ticket(UUID player,SeleneaSupportWaves.Role role,Vec destination) {}
