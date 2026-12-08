@@ -89,6 +89,7 @@ public final class CombatMob extends EntityCreature {
         return damage.getAttacker() instanceof CombatMob && damage.getTag(NORMAL_DAMAGE_REDUCTION_PENDING);
     }
 
+    private static final double PAPER_GROUND_DRAG = .6d * .91d;
     private static final int PATH_INTERVAL = 20;
     private static final double MAX_SPAWN_VERTICAL_DISTANCE = 8d;
     private static final int PATH_RESUME_INTERVAL = 3;
@@ -214,10 +215,24 @@ public final class CombatMob extends EntityCreature {
         nativeScale = challenge ? hp / visible : 1;
         getAttribute(Attribute.MAX_HEALTH).setBaseValue(visible);
         shield = configuredShield == null ? MobShield.from(null, definition.stats()) : configuredShield;
-        getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.23d * definition.behavior().speed() / 100d);
+        var movement = getAttribute(Attribute.MOVEMENT_SPEED);
+        movement.setBaseValue(groundMovementSpeed(movement.getBaseValue(), definition.behavior()));
         getNavigator().setNodeFollower(() -> new CombatGroundFollower(this));
         setCustomNameVisible(challenge);
         heal();
+    }
+
+    private static double groundMovementSpeed(double nativeSpeed, MobMaster.Behavior behavior) {
+        if (behavior.speed() <= 0) return 0;
+        if (nativeSpeed == Attribute.MOVEMENT_SPEED.defaultValue()) {
+            // 汎用属性値を使う種の地上歩行は、ゾンビの種別速度を基準にする。
+            nativeSpeed = EntityType.ZOMBIE.defaultAttributes().get(Attribute.MOVEMENT_SPEED);
+        }
+        // Paper は地上経路全体で idle.speed を使い、同じ速度を前進入力と加速度の係数に使う。
+        double pathMultiplier = Math.clamp(.9d * behavior.wanderSpeed() * behavior.speed() / 100d, .05d, 2.5d);
+        double moveSpeed = nativeSpeed * pathMultiplier;
+        // 通常の床での定常速度を、Minestom が直接進むブロック/tick に換算する。
+        return moveSpeed * Math.min(moveSpeed, 1d) / (1d - PAPER_GROUND_DRAG);
     }
 
     public void enableBedrockBossBody() {
@@ -1202,12 +1217,16 @@ public final class CombatMob extends EntityCreature {
             if (!mob.isOnGround()) return;
             Instance world = mob.getInstance();
             double rise = node.y() - mob.getPosition().y();
-            if (world == null || rise <= 0 || rise > 1.01 || !world.isChunkLoaded(node)) {
+            // 中心座標より先に当たり判定の端が段差に乗るため、足元が床の高さに達したら歩いて進む。
+            if (rise <= .01) return;
+            if (world == null || rise > 1.01 || !world.isChunkLoaded(node)) {
                 super.jump(node, lookAt);
                 return;
             }
+            boolean lowerSlab = isLowerSlabNode(node);
+            if (lowerSlab && rise <= .51) return;
             // GroundNodeFollower は引数を2.5倍する。通常0.42、下段ハーフは0.32ブロック/tick。
-            jump(isLowerSlabNode(node) ? 2.56f : 3.36f);
+            jump(lowerSlab ? 2.56f : 3.36f);
         }
 
         @Override
@@ -1307,7 +1326,6 @@ public final class CombatMob extends EntityCreature {
         if (distance < .5 || !getInstance().isChunkLoaded(destination)) return;
         getNavigator().reset();
         if (getNavigator().setPathTo(destination, .5, Math.max(4, Math.min(64, radius * 2)), 6, null)) {
-            getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.23d * behavior.speed() * behavior.wanderSpeed() / 100d);
             wandering = true;
             wanderExpires = tick + WANDER_PATH_TICKS;
         }
@@ -1315,7 +1333,6 @@ public final class CombatMob extends EntityCreature {
 
     private void endWander(long tick) {
         getNavigator().reset();
-        getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.23d * definition.behavior().speed() / 100d);
         wandering = false;
         wanderAt = tick + ThreadLocalRandom.current().nextInt(20, 61);
     }
