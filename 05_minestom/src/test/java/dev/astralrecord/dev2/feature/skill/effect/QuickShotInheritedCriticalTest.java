@@ -1,7 +1,6 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.scripting.BundledAdventurerSkills;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import java.net.InetSocketAddress;
@@ -37,10 +36,7 @@ public class QuickShotInheritedCriticalTest {
         var player = new Player(connection, new GameProfile(UUID.randomUUID(), "QuickCritical"));
         connection.setPlayer(player);
         player.setInstance(world, at).get(5, TimeUnit.SECONDS);
-        var mastery = new Resolved(JsonParser.parseString("""
-                {"inheritanceBuffs":[{"sourceSkillId":"skill:adventurer_quick_shot","durationConsumptionTicks":600,
-                  "consumeSourceSkillResources":false}]}
-                """).getAsJsonObject(), Map.of(), Set.of(), 0, 0, Map.of());
+        var mastery = InheritanceBowTestFixture.bound();
         var effects = new SkillEffects(ignored -> Map.of(), ignored -> false, new SkillEffects.Resources() {
             @Override public Resolved passive(Player owner, String id) {
                 return id.equals(RangedMigrationEffects.MASTERY) ? mastery : null;
@@ -50,13 +46,17 @@ public class QuickShotInheritedCriticalTest {
         tuning.addProperty("inheritanceCriticalRate", 23);
         var eye = at.add(0, player.getEyeHeight(), 0);
         try {
-            assertEquals(0, effects.prepareNormalBow(player, eye, Map.of(), "BOW", () -> true,
-                    () -> true, ignored -> true).criticalRateBonus(), .0001);
+            assertEquals(0, effects.prepareCompiledNormalBow(player, eye, Map.of(), "BOW", () -> true,
+                    () -> true, null, id -> id.equals(RangedMigrationEffects.MASTERY) ? mastery : null,
+                    InheritanceBowTestFixture.plan("adventurer_quick_shot", false,
+                            InheritanceBowTestFixture.ANY), false).criticalRateBonus(), .0001);
             assertTrue(effects.executeActive(player, BundledAdventurerSkills.quickShot(), tuning, Map.of(), Set.of(),
                     ignored -> {}, ignored -> {}, () -> true, "BOW", () -> true, true,
                     id -> id.equals(RangedMigrationEffects.MASTERY) ? mastery : null).accepted());
-            assertEquals(23, effects.prepareNormalBow(player, eye, Map.of(), "BOW", () -> true,
-                    () -> true, ignored -> true).criticalRateBonus(), .0001);
+            assertEquals(23, effects.prepareCompiledNormalBow(player, eye, Map.of(), "BOW", () -> true,
+                    () -> true, null, id -> id.equals(RangedMigrationEffects.MASTERY) ? mastery : null,
+                    InheritanceBowTestFixture.plan("adventurer_quick_shot", false,
+                            InheritanceBowTestFixture.ANY), false).criticalRateBonus(), .0001);
         } finally {
             player.remove();
             manager.unregisterInstance(world);

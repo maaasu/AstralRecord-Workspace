@@ -196,8 +196,8 @@ public final class CompiledHunterBuildUpParityTest {
             // A valid normal bow selection and block impact cannot consume the timed buff.
             if (live.get()) {
                 for (int index = 0; index < 2; index++) {
-                    var bow = effects.prepareNormalBow(player, ORIGIN.add(0, player.getEyeHeight(), 0), STATS,
-                            "BOW", live::get, holding::get, ignored -> { throw new AssertionError("no inheritance"); });
+                    var bow = effects.prepareCompiledNormalBow(player, ORIGIN.add(0, player.getEyeHeight(), 0), STATS,
+                            "BOW", live::get, holding::get, null, ignored -> null, null, false);
                     bow.impact(null, ORIGIN.asVec().add(0, 1, 3), new Vec(0, 0, 1), false);
                 }
             }

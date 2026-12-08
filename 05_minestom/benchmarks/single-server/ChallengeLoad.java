@@ -69,6 +69,16 @@ class ChallengeLoad {
         var passive=new JsonObject();
         passive.addProperty("bindRequired",!id.equals("swordsman_shield_activate")&&!id.equals("archer_air_shift"));skill.add("passive",passive);
       }
+      if(id.equals("sharpshooter_inheritance_mastery")){
+        var passive=new JsonObject();passive.addProperty("bindRequired",true);skill.add("passive",passive);
+        skill.addProperty("maxLevel",1);
+        // Benchmark players never equip this passive; only validate one registered source in the mock master.
+        skill.add("params",JsonParser.parseString("""
+            {"normalAttackDamageMultiplier":0.5,"inheritedSkillDamageMultiplier":0.5,
+             "inheritanceBuffs":[{"buffId":"buff:hunter_arrow_rain_inheritance","durationConsumptionTicks":600,
+             "sourceSkillId":"skill:hunter_arrow_rain"}]}
+            """).getAsJsonObject());
+      }
       if(id.equals("archer_starweave_followup")){
         skill.addProperty("resourceType","ENERGY"); skill.addProperty("resourceCost",0);
         skill.addProperty("cooldownTicks",120); skill.addProperty("maxLevel",5);

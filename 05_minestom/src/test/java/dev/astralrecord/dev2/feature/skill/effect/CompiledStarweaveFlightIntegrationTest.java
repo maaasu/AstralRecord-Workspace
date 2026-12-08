@@ -70,19 +70,19 @@ public final class CompiledStarweaveFlightIntegrationTest {
     @Test public void ordinaryBowUsesOnlyThePinnedPlanWithoutJavaFallback() {
         try (var scene = new Scenario()) {
             float before = scene.target.getHealth();
-            var noApproval = RangedNormalBow.prepare(scene.cast, id -> { throw new AssertionError(id); });
+            var noApproval = RangedNormalBow.prepareCompiled(scene.cast, null, false);
             noApproval.hit(scene.target, true);
             scene.tick(6);
             assertEquals(before, scene.target.getHealth(), 0);
 
-            var missed = RangedNormalBow.prepare(scene.cast, id -> { throw new AssertionError(id); });
+            var missed = RangedNormalBow.prepareCompiled(scene.cast, null, false);
             missed.compiledStarweave(PLAN, () -> true, (owner, target, a, total, crit, dead) ->
                     { throw new AssertionError("A missed primary arrow launched a follow-up"); });
             missed.hit(scene.target, false);
             scene.tick(6);
             assertEquals(before, scene.target.getHealth(), 0);
 
-            var approved = RangedNormalBow.prepare(scene.cast, id -> { throw new AssertionError(id); });
+            var approved = RangedNormalBow.prepareCompiled(scene.cast, null, false);
             approved.compiledStarweave(PLAN, () -> true, (owner, target, a, total, crit, dead) -> {
                 assertSame(scene.owner, owner);
                 assertSame(scene.target, target);

@@ -1,14 +1,13 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.scripting.InheritanceMasteryProgram;
+import dev.astralrecord.dev2.feature.scripting.InheritanceMasteryProgram.ImpactGate;
 import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
 import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.StarweaveFollowupProgram;
-import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions.Type;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
 import java.util.ArrayList;
@@ -17,7 +16,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Predicate;
 import java.util.function.BooleanSupplier;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
@@ -38,27 +36,27 @@ public final class RangedNormalBow {
             "sharpshooter_piercing_line", "sharpshooter_thermal_break", RicochetArrowProgram.ID,
             "sharpshooter_glacial_trap");
 
-    private record Inheritance(String source, RangedState.Grant grant, int duration, boolean resource) {}
+    private record Inheritance(String source, RangedState.Grant grant, int duration, boolean resource, ImpactGate gate) {}
     private final Cast cast;
     private final RangedState state;
     private final List<Inheritance> inherited;
-    private final Predicate<String> spend;
     private final double normalMultiplier;
     private final double inheritedMultiplier;
     private final int extraCount;
     private final int extraInterval;
     private final AtomicBoolean impacted = new AtomicBoolean();
+    private final boolean extraVolley;
 
-    private RangedNormalBow(Cast cast, RangedState state, List<Inheritance> inherited, Predicate<String> spend,
-                            double normalMultiplier, double inheritedMultiplier, int extraCount, int extraInterval) {
+    private RangedNormalBow(Cast cast, RangedState state, List<Inheritance> inherited,
+                            double normalMultiplier, double inheritedMultiplier, int extraCount, int extraInterval, boolean extraVolley) {
         this.cast = cast;
         this.state = state;
         this.inherited = List.copyOf(inherited);
-        this.spend = spend;
         this.normalMultiplier = normalMultiplier;
         this.inheritedMultiplier = inheritedMultiplier;
         this.extraCount = extraCount;
         this.extraInterval = extraInterval;
+        this.extraVolley = extraVolley;
     }
 
     public static boolean grantsInheritance(String implementationId) {
@@ -113,37 +111,31 @@ public final class RangedNormalBow {
                 null, null, null, null, plan));
     }
 
-    static RangedNormalBow prepare(Cast cast, Predicate<String> spend) {
+    static RangedNormalBow prepareCompiled(Cast cast, InheritanceMasteryProgram.Plan plan, boolean extraVolley) {
         var state = RangedState.of(cast);
-        var mastery = PhantomArcherMigrationEffects.bow(cast) ? cast.passive(RangedMigrationEffects.MASTERY) : null;
-        if (mastery == null) return new RangedNormalBow(cast, state, List.of(), spend, 1, 0.5, 0, 0);
+        if (plan == null || !PhantomArcherMigrationEffects.bow(cast) || cast.passive(RangedMigrationEffects.MASTERY) == null)
+            return new RangedNormalBow(cast, state, List.of(), 1, 0.5, 0, 0, extraVolley);
         var impact = new ArrayList<Inheritance>();
         int extraCount = 0;
         int interval = 0;
         long now = cast.player().getAliveTicks();
         state.hasInheritance(cast);
-        if (mastery.params().get("inheritanceBuffs") instanceof JsonArray config) {
-            for (var row : config) {
-                if (!(row instanceof JsonObject entry)) continue;
-                String source = SkillDefinition.reference(entry.get("sourceSkillId"));
-                var grant = state.inheritance.get(source);
-                if (grant == null || !grant.active(now)) continue;
-                int duration = intValue(entry, "durationConsumptionTicks", 600);
-                int extra = intValue(entry, "normalAttackExtraCount", 0);
-                int gap = intValue(entry, "normalAttackExtraIntervalTicks", 0);
-                boolean resource = !entry.has("consumeSourceSkillResources")
-                        || entry.get("consumeSourceSkillResources").getAsBoolean();
-                if (extra > 0) {
-                    if (wasAvailable(state, source, grant, now, duration)) {
-                        extraCount = extra;
-                        interval = gap;
-                    }
-                } else impact.add(new Inheritance(source, grant, duration, resource));
+        for (var rule : plan.rules()) {
+            var source = rule.sourceSkillId();
+            var grant = state.inheritance.get(source);
+            if (grant == null || !grant.active(now)) continue;
+            int duration = rule.durationConsumptionTicks();
+            if (rule.extraCount() > 0) {
+                if (!extraVolley && wasAvailable(state, source, grant, now, duration)) {
+                    extraCount = rule.extraCount();
+                    interval = rule.extraIntervalTicks();
+                }
+            } else {
+                impact.add(new Inheritance(source, grant, duration, rule.consumeSourceSkillResources(), rule.gate()));
             }
         }
-        return new RangedNormalBow(cast, state, impact, spend,
-                RangedMigrationEffects.number(mastery.params(), "normalAttackDamageMultiplier", 0.5),
-                RangedMigrationEffects.number(mastery.params(), "inheritedSkillDamageMultiplier", 0.5), extraCount, interval);
+        return new RangedNormalBow(cast, state, impact,
+                plan.normalBowDamageMultiplier(), plan.inheritedSkillDamageMultiplier(), extraCount, interval, extraVolley);
     }
 
     private dev.astralrecord.dev2.feature.scripting.SpectralAttunementProgram spectralAttunement;
@@ -218,15 +210,18 @@ public final class RangedNormalBow {
             }
             if (starweave != null) launchCompiledStarweave(starweave, target);
         }
-        if (!impacted.compareAndSet(false, true) || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        if (extraVolley || !impacted.compareAndSet(false, true) || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         long now = cast.player().getAliveTicks();
         for (var effect : inherited) {
-            if (!eligible(effect.source, target, effective)) continue;
+            if (!eligible(effect.gate, target, effective)) continue;
             var grant = effect.grant;
             if (RicochetArrowProgram.ID.equals(effect.source) && grant.ricochetArrowPlan == null) continue;
+            // These primitive effects take an entity identity; a script may relax effectiveness, not invent a target.
+            if (target == null && (grant.piercingLinePlan != null || grant.ricochetArrowPlan != null
+                    || "sharpshooter_thermal_break".equals(effect.source))) continue;
             if (grant.crashArrowPlan != null && !grant.source.targeting().canHit(grant.source.instance(), target)) continue;
             if (!wasAvailable(state, effect.source, grant, now, effect.duration,
-                    () -> !effect.resource || pay(grant, effect.source))) continue;
+                    () -> !effect.resource || pay(grant))) continue;
             if (grant.crashArrowPlan != null) {
                 CompiledCrashArrowEffect.hit(grant.source, target, grant.crashArrowPlan, inheritedMultiplier);
             } else if (grant.piercingLinePlan != null) {
@@ -246,10 +241,9 @@ public final class RangedNormalBow {
         }
     }
 
-    private boolean pay(RangedState.Grant grant, String implementation) {
+    private boolean pay(RangedState.Grant grant) {
         var payment = grant.source.deferredPayment();
-        // 発動元の支払い情報を持たない直接実行ハーネスでは注入した支払い関数を使う。
-        if (payment == null) return spend.test(implementation);
+        if (payment == null) return false;
         return payment.consume(() -> cast.present() && grant.source.present(),
                 costs -> cast.resources().consume(cast.player(), costs));
     }
@@ -272,12 +266,11 @@ public final class RangedNormalBow {
         }
     }
 
-    private static boolean eligible(String source, LivingEntity target, boolean effective) {
-        return switch (source) {
-            case CrashArrowProgram.ID -> target != null && !target.isDead();
-            case "sharpshooter_piercing_line", "sharpshooter_thermal_break", RicochetArrowProgram.ID,
-                 "sharpshooter_glacial_trap" -> target != null && !target.isDead() && effective;
-            default -> true;
+    private static boolean eligible(ImpactGate gate, LivingEntity target, boolean effective) {
+        return switch (gate) {
+            case ANY_IMPACT -> true;
+            case LIVE_TARGET -> target != null && !target.isDead();
+            case EFFECTIVE_LIVE_TARGET -> target != null && !target.isDead() && effective;
         };
     }
 
@@ -294,10 +287,5 @@ public final class RangedNormalBow {
             case "sharpshooter_glacial_trap" -> SharpshooterMigrationEffects.armTrap(source, point, inheritedMultiplier);
             default -> { }
         }
-    }
-
-    private static int intValue(JsonObject object, String key, int fallback) {
-        double value = RangedMigrationEffects.number(object, key, fallback);
-        return value >= 0 && value <= Integer.MAX_VALUE && value == Math.rint(value) ? (int) value : fallback;
     }
 }

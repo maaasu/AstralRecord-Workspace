@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
@@ -48,12 +49,15 @@ public final class CompiledRicochetGrantTest {
         var bound=new AtomicBoolean(true);
         var owner=new AtomicBoolean(true);
         var payments=new AtomicInteger();
-        var mastery=new Resolved(JsonParser.parseString("""
-            {"inheritedSkillDamageMultiplier":0.5,
-             "inheritanceBuffs":[{"sourceSkillId":"skill:sharpshooter_ricochet_arrow","durationConsumptionTicks":600}]}
-            """).getAsJsonObject(),Map.of(),Set.of(),0,0,Map.of());
+        var mastery=InheritanceBowTestFixture.bound();
         var stats=Map.of("ATTACK",100d,"DEXTERITY",0d,"ACCURACY",100d,"CRITICAL_RATE",0d);
         var effects=new SkillEffects(ignored -> Map.of(), mob -> mob == first || mob == next, new SkillEffects.Resources() {
+            @Override public boolean consume(Player player, Map<Resource, Double> costs) {
+                InheritanceBowTestFixture.assertPayment(source, player, costs);
+                payments.incrementAndGet();
+                return enough.get();
+            }
+
             @Override public Resolved passive(Player p,String id) {
                 return bound.get() && id.equals(RangedMigrationEffects.MASTERY) ? mastery : null;
             }
@@ -79,11 +83,9 @@ public final class CompiledRicochetGrantTest {
         var v2=new ActivePrograms.Program<SkillEffects.ActiveInvocation, SkillEffects.Execution>(
                 master,"ricochet-2",RicochetArrowProgram.ID,"d".repeat(64),i -> i.executeRicochetArrow(refreshedRecipe));
         var eye=at.add(0,1.62,0);
-        Supplier<RangedNormalBow> prepare=() -> effects.prepareNormalBow(source,eye,stats,"BOW",owner::get,() -> true,id -> {
-            assertEquals(RicochetArrowProgram.ID,id);
-            payments.incrementAndGet();
-            return enough.get();
-        });
+        Supplier<RangedNormalBow> prepare=() -> effects.prepareCompiledNormalBow(source,eye,stats,"BOW",owner::get,() -> true,
+                null, id -> bound.get() && id.equals(RangedMigrationEffects.MASTERY) ? mastery : null,
+                InheritanceBowTestFixture.plan(RicochetArrowProgram.ID, true, InheritanceBowTestFixture.EFFECTIVE), false);
         try {
             source.setInstance(world,at).get(5,TimeUnit.SECONDS);
             first.setInstance(world,at.add(0,0,3.5)).get(5,TimeUnit.SECONDS);
@@ -91,11 +93,13 @@ public final class CompiledRicochetGrantTest {
             assertFalse(effects.supports(RicochetArrowProgram.ID));
             for (var invalid : List.of(wrong,empty)) {
                 assertFalse(effects.executeActive(source,invalid,p,stats,Set.of(),ignored -> {},ignored -> {},
-                        owner::get,"BOW",() -> true,true,id -> mastery).accepted());
+                        owner::get,"BOW",() -> true,true,false,id -> mastery,null,
+                    InheritanceBowTestFixture.payment()).accepted());
                 assertNull(RangedState.current(source));
             }
             assertTrue(effects.executeActive(source,v1,p,stats,Set.of(),ignored -> {},ignored -> {},
-                    owner::get,"BOW",() -> true,true,id -> mastery).accepted());
+                    owner::get,"BOW",() -> true,true,false,id -> mastery,null,
+                    InheritanceBowTestFixture.payment()).accepted());
             var granted=RangedState.current(source).inheritance.get(RicochetArrowProgram.ID);
             assertEquals(.2,granted.ricochetArrowPlan.bounce().ratio(),0);
             p.addProperty("damageRatio",1.1);
@@ -117,7 +121,8 @@ public final class CompiledRicochetGrantTest {
             assertEquals(90,first.currentHealth(),.001);
             var oldArrow=prepare.get();
             assertTrue(effects.executeActive(source,v2,later,stats,Set.of(),ignored -> {},ignored -> {},
-                    owner::get,"BOW",() -> true,true,id -> mastery).accepted());
+                    owner::get,"BOW",() -> true,true,false,id -> mastery,null,
+                    InheritanceBowTestFixture.payment()).accepted());
             var updated=RangedState.current(source).inheritance.get(RicochetArrowProgram.ID);
             assertNotSame(granted,updated);
             assertEquals(.6,updated.ricochetArrowPlan.bounce().ratio(),0);

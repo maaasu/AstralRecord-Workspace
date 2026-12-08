@@ -615,16 +615,12 @@ public final class SkillEffects {
         return result;
     }
 
-    public RangedNormalBow prepareNormalBow(Player player, Pos eye, Map<String, Double> stats, String weaponTag,
-                                             BooleanSupplier active, BooleanSupplier held, Predicate<String> spend) {
-        return prepareNormalBow(player, eye, stats, weaponTag, active, held, spend, null, id -> resources.passive(player, id));
-    }
-
-    public RangedNormalBow prepareNormalBow(Player player, Pos eye, Map<String, Double> stats, String weaponTag,
-                                           BooleanSupplier active, BooleanSupplier held, Predicate<String> spend,
-                                           ConditionEvents conditionEvents, Function<String, Resolved> passiveLookup) {
-        return RangedMigrationEffects.prepareNormalBow(normalCast(player, eye, stats, weaponTag, active, held,
-                conditionEvents, passiveLookup), spend);
+    public RangedNormalBow prepareCompiledNormalBow(Player player, Pos eye, Map<String, Double> stats, String weaponTag,
+            BooleanSupplier active, BooleanSupplier held, ConditionEvents conditionEvents,
+            Function<String, Resolved> passiveLookup,
+            dev.astralrecord.dev2.feature.scripting.InheritanceMasteryProgram.Plan plan, boolean extraVolley) {
+        return RangedNormalBow.prepareCompiled(normalCast(player, eye, stats, weaponTag, active, held,
+                conditionEvents, passiveLookup), plan, extraVolley);
     }
 
     private Cast normalCast(Player player, Pos eye, Map<String, Double> stats, String weaponTag,
