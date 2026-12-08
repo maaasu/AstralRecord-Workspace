@@ -79,6 +79,12 @@ class ChallengeLoad {
         params.addProperty("conditionDurationTicks",fire ? 100 : 40);
         skill.add("params",params);
       }
+      if(id.equals("sharpshooter_spreading_ambition")){
+        skill.add("params",JsonParser.parseString("""
+            {"range":24,"projectileSpeed":1.6,"projectileHitRadius":0.6,"pelletCount":1,"spreadAngle":20,
+             "damageRatio":2,"explosionDamageRatio":1,"explosionRadius":3,"maxExplosionTargets":6,"inheritanceDurationTicks":2980}
+            """).getAsJsonObject());
+      }
       if(id.equals("sharpshooter_thermal_break")){
         skill.add("params",JsonParser.parseString("""
             {"range":18,"projectileSpeed":1.8,"projectileHitRadius":0.6,"damageRatio":1.2,

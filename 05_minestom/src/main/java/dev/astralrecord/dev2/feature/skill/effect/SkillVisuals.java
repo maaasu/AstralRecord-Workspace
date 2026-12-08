@@ -29,11 +29,16 @@ final class SkillVisuals {
 
     /** 固定中心の点群は、中心の近くにいる同じ閲覧者にまとめて送る。 */
     static void pattern(Instance instance, Vec center, java.util.List<Vec> points, Particle particle) {
+        pattern(instance, center, points, particle, Vec.ZERO, 0f, 1);
+    }
+
+    static void pattern(Instance instance, Vec center, java.util.List<Vec> points, Particle particle,
+                        Vec spread, float speed, int count) {
         var viewers = instance.getPlayers().stream()
                 .filter(viewer -> viewer.getPosition().distanceSquared(center) <= VIEW_DISTANCE_SQUARED).toList();
         if (viewers.isEmpty()) return;
         for (var point : points) {
-            var packet = new ParticlePacket(particle, point, Vec.ZERO, 0, 1);
+            var packet = new ParticlePacket(particle, point, spread, speed, count);
             for (var viewer : viewers) viewer.sendPacket(packet);
         }
     }

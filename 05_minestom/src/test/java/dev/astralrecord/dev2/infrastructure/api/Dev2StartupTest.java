@@ -316,14 +316,14 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "6ca8a7647a325ef4f635155ce705a6b6507a0437b7bdaf3833ad0abb0f298811";
+        String seed = "211c3fca2459c04643e33745defa29de924bb879a5a4f886aacd461cca07fcc3";
         String masterySourceHash;
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
             var entries = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8))
                     .getAsJsonObject().getAsJsonArray("entries");
-            assertEquals(74, entries.size());
+            assertEquals(75, entries.size());
             var mastery = entries.asList().stream().map(row -> row.getAsJsonObject())
                     .filter(row -> "skill".equals(row.get("kind").getAsString())
                             && "sharpshooter_inheritance_mastery".equals(row.get("id").getAsString()))
@@ -334,6 +334,7 @@ public final class Dev2StartupTest {
             Files.write(current.resolve("current.json"), bytes);
         }
         for (String hash : List.of(
+                "eb8cad181d6e73fe763a06007fb8765453384d404920c50d7a55c8f400322c10",
                 "13196c1594636946c42f18b3b8c59b701837bda53591c7b40329648eff008a2b",
                 "47cb7c62eb52ccd4ab8d84d4a66c9f8b375a08eda3638e81e612bcdcce368543",
                 "33e47b990bb1fb2f4cc3c32b32f51dd4a5f3ebb16c0ca09de43b5a645f7e5ebe",
@@ -610,7 +611,7 @@ public final class Dev2StartupTest {
                         {"master":{"schemaVersion":1,"id":"sharpshooter_glacial_trap","implementationId":"sharpshooter_glacial_trap","maxLevel":5,"resourceType":"MANA","resourceCost":32,"cooldownTicks":240,"params":{"range":16,"radius":3,"maxTargets":5,"damageRatio":0.9,"conditionChance":35,"conditionTicks":40,"inheritanceDurationTicks":2980}}},
                         {"master":{"schemaVersion":1,"id":"sharpshooter_ice_arrow","implementationId":"sharpshooter_ice_arrow","params":{"range":16,"damageRatio":1.15,"projectileSpeed":1.6,"projectileHitRadius":0.6,"conditionChance":50,"inheritedConditionChance":50,"conditionDurationTicks":40,"inheritanceDurationTicks":2980}}},
                         {"master":{"schemaVersion":1,"id":"sharpshooter_phantom_shot","implementationId":"sharpshooter_phantom_shot","maxLevel":10,"resourceType":"ENERGY","resourceCost":20,"cooldownTicks":60,"params":{"range":16,"damageRatio":1.7,"projectileSpeed":1.8,"projectileHitRadius":1.1,"shotCount":3,"shotIntervalTicks":5,"successiveHitWindowTicks":40,"resourceRecoveryRatio":0.0,"inheritanceDurationTicks":2980}}},
-                        {"master":{"schemaVersion":1,"id":"sharpshooter_spreading_ambition","implementationId":"sharpshooter_spreading_ambition"}},
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_spreading_ambition","implementationId":"sharpshooter_spreading_ambition","maxLevel":5,"resourceType":"MANA","resourceCost":20,"cooldownTicks":120,"params":{"range":24,"projectileSpeed":1.6,"projectileHitRadius":0.6,"pelletCount":1,"spreadAngle":20,"damageRatio":2,"explosionDamageRatio":1,"explosionRadius":3,"maxExplosionTargets":6,"inheritanceDurationTicks":2980},"levels":[{"level":3,"paramDeltas":{"pelletCount":2}},{"level":5,"paramDeltas":{"pelletCount":2}}]}},
                         {"master":{"schemaVersion":1,"id":"sharpshooter_thermal_break","implementationId":"sharpshooter_thermal_break","maxLevel":5,"resourceType":"MANA","resourceCost":26,"cooldownTicks":160,"params":{"range":18,"projectileSpeed":1.8,"projectileHitRadius":0.6,"damageRatio":1.2,"statusBonusRatio":0.9,"inheritanceDurationTicks":2980}}},
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_blast_arrow","implementationId":"adventurer_blast_arrow"}},
