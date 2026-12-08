@@ -1,10 +1,10 @@
 package dev.astralrecord.dev2.feature.inventory.gui;
 
+import dev.astralrecord.dev2.shared.gui.GuiResourcePackIcons;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,26 +26,13 @@ public final class InventoryMenusPaperArt {
     private static final Color EMPTY_ARMOR = new Color(48, 48, 48);
     private static final Set<Material> LEATHER = Set.of(Material.LEATHER_HELMET, Material.LEATHER_CHESTPLATE,
             Material.LEATHER_LEGGINGS, Material.LEATHER_BOOTS);
-    private static final Map<String, Integer> MODELS = readModels();
-    private static final Set<Float> GUI_IDS = MODELS.values().stream().map(Integer::floatValue)
-            .collect(java.util.stream.Collectors.toUnmodifiableSet());
     private static final Map<String, String> HEADS = readHeads();
 
     private InventoryMenusPaperArt() {}
 
     public static ItemStack icon(String role, ItemStack base) {
         if ("placeholder".equals(role)) return placeholder(base);
-        Integer model = MODELS.get(role + "/" + base.material().key().asString());
-        if (model == null) return base;
-        CustomModelData current = base.get(DataComponents.CUSTOM_MODEL_DATA);
-        List<Float> values = current == null ? List.of() : current.floats();
-        if (!values.isEmpty() && values.getFirst() != 0.0f && !GUI_IDS.contains(values.getFirst())) return base;
-        var floats = new ArrayList<>(values);
-        if (floats.isEmpty()) floats.add(model.floatValue());
-        else floats.set(0, model.floatValue());
-        return base.with(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(floats,
-                current == null ? List.of() : current.flags(), current == null ? List.of() : current.strings(),
-                current == null ? List.of() : current.colors()));
+        return GuiResourcePackIcons.apply(role, base);
     }
 
     /** 装備中の実物ではなく、装備枠を示すプレースホルダーを渡す。 */
@@ -59,7 +46,7 @@ public final class InventoryMenusPaperArt {
         if (texture == null || base.material() != Material.PLAYER_HEAD) return icon(role, base);
         ItemStack modeled = icon(role, base);
         CustomModelData data = modeled.get(DataComponents.CUSTOM_MODEL_DATA);
-        Integer expected = MODELS.get(role + "/" + base.material().key().asString());
+        Integer expected = GuiResourcePackIcons.modelId(role, base.material());
         if (base.has(DataComponents.PROFILE) || expected == null || data == null || data.floats().isEmpty()
                 || data.floats().getFirst() != expected.floatValue()) return modeled;
         UUID uuid = UUID.nameUUIDFromBytes(texture.getBytes(StandardCharsets.UTF_8));
@@ -82,15 +69,6 @@ public final class InventoryMenusPaperArt {
             profile = new ResolvableProfile(new GameProfile(uuid, username, List.of(texture)));
         }
         return base.with(DataComponents.PROFILE, profile);
-    }
-
-    private static Map<String, Integer> readModels() {
-        Map<String, Integer> result = new HashMap<>();
-        for (String[] row : rows("inventory-menu-icons.tsv")) {
-            if (row.length != 4 || result.putIfAbsent(row[0]+"/"+row[1], Integer.parseInt(row[2])) != null)
-                throw new IllegalStateException("バッグ・装備 GUI のアイコン定義が不正です。");
-        }
-        return Map.copyOf(result);
     }
 
     private static Map<String, String> readHeads() {

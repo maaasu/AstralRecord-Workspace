@@ -38,6 +38,11 @@
     <resources>
       <resource><directory>src/main/resources</directory></resource>
       <resource>
+        <directory>../50_resourcepack</directory>
+        <includes><include>gui-icons.json</include></includes>
+        <targetPath>dev/astralrecord/dev2/shared/gui</targetPath>
+      </resource>
+      <resource>
         <directory>config/lang</directory>
         <includes><include>ja.json</include></includes>
         <targetPath>dev/astralrecord/dev2/shared/text</targetPath>
