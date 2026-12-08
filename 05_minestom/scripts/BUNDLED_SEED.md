@@ -4,9 +4,11 @@
 
 ## 検証
 
-05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで[catalog.json](catalog.json)の75件を再生成し、同梱マニフェスト、JSの実バイト、承認済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
+05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで[catalog.json](catalog.json)の77件を再生成し、同梱マニフェスト、JSの実バイト、承認済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
 
-- current.json: 211c3fca2459c04643e33745defa29de924bb879a5a4f886aacd461cca07fcc3
+- current.json: 33a3e103a987709541e5f69b21ee8f6e2c614142b7af0831863ed8bfdc101871
+- シャドウステッチモジュール: 7930c4e5c08915eac0f1ad5316ab742c7f5bb238c4923193eb56f0a0add5a1d8
+- ソウルピアースモジュール: 13819beb6506a0faba1b7a4993f42a9ffd988843ba20957bd8d6ea9f35e4a0c7
 - 火矢モジュール: 33e47b990bb1fb2f4cc3c32b32f51dd4a5f3ebb16c0ca09de43b5a645f7e5ebe
 - フロストガーデンモジュール: 47cb7c62eb52ccd4ab8d84d4a66c9f8b375a08eda3638e81e612bcdcce368543
 - 拡散する野望モジュール: eb8cad181d6e73fe763a06007fb8765453384d404920c50d7a55c8f400322c10
@@ -38,7 +40,7 @@
 
 ## 外部版を使うサーバーの移行
 
-通常のゲーム用JARでは同梱68件すべてが必須です。外部成果物を使う環境では、[catalog.json](catalog.json) の全成果物と承認済みSHA-256を新JARより前に用意してください。旧67件版以前は必須項目が不足しています。稼働中は不適合候補を公開せず現行のRESTとスクリプトの組を保ち、起動時は同じREST候補に適合する承認済み current または last-known-good が必要です。同梱版や旧Javaへの暗黙のフォールバックはありません。
+通常のゲーム用JARでは同梱77件すべてが必須です。外部成果物を使う環境では、[catalog.json](catalog.json) の全成果物と承認済みSHA-256を新JARより前に用意してください。旧75件版以前は必須項目が不足しています。稼働中は不適合候補を公開せず現行のRESTとスクリプトの組を保ち、起動時は同じREST候補に適合する承認済み current または last-known-good が必要です。同梱版や旧Javaへの暗黙のフォールバックはありません。
 
 `administrator_shield_recharge` はバインド必須で、解決済みRESTから最大シールド増分、待ち秒数、毎秒回復率を取得します。候補のマスター値が不正な場合は公開しません。
 

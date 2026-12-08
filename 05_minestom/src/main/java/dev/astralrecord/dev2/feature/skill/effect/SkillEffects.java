@@ -46,6 +46,7 @@ import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PhantomShotProgram;
 import dev.astralrecord.dev2.feature.scripting.ElementalArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.PhantomMarkArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.GroundTrapProgram;
 import dev.astralrecord.dev2.feature.scripting.SplitElementImpactProgram;
 import dev.astralrecord.dev2.feature.scripting.SpreadExplosionProgram;
@@ -268,6 +269,7 @@ public final class SkillEffects {
         private RicochetArrowProgram.InheritedPlan ricochetArrowPlan;
         private boolean phantomShotStarted;
         private ElementalArrowProgram.Inherited elementalArrowPlan;
+        private boolean phantomMarkArrowStarted;
         private GroundTrapProgram.Plan groundTrapPlan;
         private SplitElementImpactProgram.Plan splitElementImpactPlan;
         private SpreadExplosionProgram.Inherited spreadExplosionPlan;
@@ -316,6 +318,14 @@ public final class SkillEffects {
             var plan = program.resolve(cast.params());
             if (!CompiledElementalArrowEffect.start(cast, plan)) return Execution.FAILED;
             elementalArrowPlan = plan.inherited();
+            return Execution.of(true);
+        }
+
+        public Execution executePhantomMarkArrow(PhantomMarkArrowProgram program) {
+            if (!Objects.requireNonNull(program).id().equals(implementationId) || phantomMarkArrowStarted || !cast.present())
+                return Execution.FAILED;
+            if (!CompiledPhantomMarkArrowEffect.start(cast, program.resolve(cast.params()))) return Execution.FAILED;
+            phantomMarkArrowStarted = true;
             return Execution.of(true);
         }
 
@@ -641,6 +651,9 @@ public final class SkillEffects {
                 && invocation.ricochetArrowPlan == null) return Execution.FAILED;
         if (result.accepted() && PhantomShotProgram.ID.equals(program.implementationId())
                 && !invocation.phantomShotStarted) return Execution.FAILED;
+        if (result.accepted() && (PhantomMarkArrowProgram.SHADOW.equals(program.implementationId())
+                || PhantomMarkArrowProgram.SOUL.equals(program.implementationId()))
+                && !invocation.phantomMarkArrowStarted) return Execution.FAILED;
         if (result.accepted() && (ElementalArrowProgram.FIRE_ID.equals(program.implementationId())
                 || ElementalArrowProgram.ICE_ID.equals(program.implementationId()))) {
             if (invocation.elementalArrowPlan == null) return Execution.FAILED;

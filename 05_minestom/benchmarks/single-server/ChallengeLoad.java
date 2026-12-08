@@ -79,6 +79,17 @@ class ChallengeLoad {
         params.addProperty("conditionDurationTicks",fire ? 100 : 40);
         skill.add("params",params);
       }
+      if(id.equals("phantom_archer_shadow_stitch")){
+        skill.add("params",JsonParser.parseString("""
+            {"range":20,"damageRatio":2.6,"projectileSpeed":2.2,"projectileHitRadius":0.4,"conditionChance":70,"conditionTicks":100}
+            """).getAsJsonObject());
+      }
+      if(id.equals("phantom_archer_soul_pierce")){
+        skill.add("params",JsonParser.parseString("""
+            {"range":24,"damageRatio":2.8,"projectileSpeed":2.6,"projectileHitRadius":0.45,
+             "maxHits":4,"markDamageRatio":0.65,"conditionBonusRatio":0.4}
+            """).getAsJsonObject());
+      }
       if(id.equals("sharpshooter_spreading_ambition")){
         skill.add("params",JsonParser.parseString("""
             {"range":24,"projectileSpeed":1.6,"projectileHitRadius":0.6,"pelletCount":1,"spreadAngle":20,

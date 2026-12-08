@@ -316,14 +316,14 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "211c3fca2459c04643e33745defa29de924bb879a5a4f886aacd461cca07fcc3";
+        String seed = "33a3e103a987709541e5f69b21ee8f6e2c614142b7af0831863ed8bfdc101871";
         String masterySourceHash;
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
             var entries = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8))
                     .getAsJsonObject().getAsJsonArray("entries");
-            assertEquals(75, entries.size());
+            assertEquals(77, entries.size());
             var mastery = entries.asList().stream().map(row -> row.getAsJsonObject())
                     .filter(row -> "skill".equals(row.get("kind").getAsString())
                             && "sharpshooter_inheritance_mastery".equals(row.get("id").getAsString()))
@@ -334,6 +334,8 @@ public final class Dev2StartupTest {
             Files.write(current.resolve("current.json"), bytes);
         }
         for (String hash : List.of(
+                "7930c4e5c08915eac0f1ad5316ab742c7f5bb238c4923193eb56f0a0add5a1d8",
+                "13819beb6506a0faba1b7a4993f42a9ffd988843ba20957bd8d6ea9f35e4a0c7",
                 "eb8cad181d6e73fe763a06007fb8765453384d404920c50d7a55c8f400322c10",
                 "13196c1594636946c42f18b3b8c59b701837bda53591c7b40329648eff008a2b",
                 "47cb7c62eb52ccd4ab8d84d4a66c9f8b375a08eda3638e81e612bcdcce368543",
@@ -592,7 +594,7 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":75,"items":[
+                        {"generation":"fixture","total":77,"items":[
                         {"master":{"schemaVersion":1,"id":"sharpshooter_inheritance_mastery","implementationId":"sharpshooter_inheritance_mastery","requiredLevel":1,"maxLevel":1,"passive":{"bindRequired":true},"sigilSlotsByLevel":[],"kind":"PASSIVE","params":{"normalAttackDamageMultiplier":0.5,"inheritedSkillDamageMultiplier":0.5,"inheritanceBuffs":[
                           {"buffId":"buff:hunter_arrow_rain_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:hunter_arrow_rain"},
                           {"buffId":"buff:adventurer_blast_arrow_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:adventurer_blast_arrow"},
@@ -611,6 +613,8 @@ public final class Dev2StartupTest {
                         {"master":{"schemaVersion":1,"id":"sharpshooter_glacial_trap","implementationId":"sharpshooter_glacial_trap","maxLevel":5,"resourceType":"MANA","resourceCost":32,"cooldownTicks":240,"params":{"range":16,"radius":3,"maxTargets":5,"damageRatio":0.9,"conditionChance":35,"conditionTicks":40,"inheritanceDurationTicks":2980}}},
                         {"master":{"schemaVersion":1,"id":"sharpshooter_ice_arrow","implementationId":"sharpshooter_ice_arrow","params":{"range":16,"damageRatio":1.15,"projectileSpeed":1.6,"projectileHitRadius":0.6,"conditionChance":50,"inheritedConditionChance":50,"conditionDurationTicks":40,"inheritanceDurationTicks":2980}}},
                         {"master":{"schemaVersion":1,"id":"sharpshooter_phantom_shot","implementationId":"sharpshooter_phantom_shot","maxLevel":10,"resourceType":"ENERGY","resourceCost":20,"cooldownTicks":60,"params":{"range":16,"damageRatio":1.7,"projectileSpeed":1.8,"projectileHitRadius":1.1,"shotCount":3,"shotIntervalTicks":5,"successiveHitWindowTicks":40,"resourceRecoveryRatio":0.0,"inheritanceDurationTicks":2980}}},
+                        {"master":{"schemaVersion":1,"id":"phantom_archer_shadow_stitch","implementationId":"phantom_archer_shadow_stitch","maxLevel":10,"resourceType":"ENERGY","params":{"range":20,"damageRatio":2.6,"projectileSpeed":2.2,"projectileHitRadius":0.4,"conditionChance":70,"conditionTicks":100}}},
+                        {"master":{"schemaVersion":1,"id":"phantom_archer_soul_pierce","implementationId":"phantom_archer_soul_pierce","maxLevel":10,"resourceType":"ENERGY","params":{"range":24,"damageRatio":2.8,"projectileSpeed":2.6,"projectileHitRadius":0.45,"maxHits":4,"markDamageRatio":0.65,"conditionBonusRatio":0.4}}},
                         {"master":{"schemaVersion":1,"id":"sharpshooter_spreading_ambition","implementationId":"sharpshooter_spreading_ambition","maxLevel":5,"resourceType":"MANA","resourceCost":20,"cooldownTicks":120,"params":{"range":24,"projectileSpeed":1.6,"projectileHitRadius":0.6,"pelletCount":1,"spreadAngle":20,"damageRatio":2,"explosionDamageRatio":1,"explosionRadius":3,"maxExplosionTargets":6,"inheritanceDurationTicks":2980},"levels":[{"level":3,"paramDeltas":{"pelletCount":2}},{"level":5,"paramDeltas":{"pelletCount":2}}]}},
                         {"master":{"schemaVersion":1,"id":"sharpshooter_thermal_break","implementationId":"sharpshooter_thermal_break","maxLevel":5,"resourceType":"MANA","resourceCost":26,"cooldownTicks":160,"params":{"range":18,"projectileSpeed":1.8,"projectileHitRadius":0.6,"damageRatio":1.2,"statusBonusRatio":0.9,"inheritanceDurationTicks":2980}}},
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}},
