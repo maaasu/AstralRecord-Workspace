@@ -22,8 +22,6 @@ final class ExternalInventoryActions {
 
         default JsonObject findReceipt() throws IOException { return null; }
 
-        /** 期限切れ等の応答を否定の証拠にできない処理では、照会だけに限定する。 */
-        default boolean readReceiptOnlyAfterUncertain() { return false; }
     }
 
     static final class Pending {
@@ -153,7 +151,7 @@ final class ExternalInventoryActions {
                 finish(session, operation, new IOException("退出後の確定結果は再参加時に読み込みます"));
                 return;
             }
-            if (operation.refreshInventory && accepted(operation.receipt) && sameAccount(session, operation)) {
+            if (operation.refreshInventory && requiresRefresh(operation.receipt) && sameAccount(session, operation)) {
                 var fresh = inventories.store.load(operation.player.getUuid(), operation.account,
                         inventories.definitions(session));
                 boolean projected = false;
@@ -194,8 +192,6 @@ final class ExternalInventoryActions {
         }
         // 退出済みの接続から消費を開始しない。再参加時に既存の確定結果を読み込む。
         if (!sameConnection(session, operation)) return null;
-        if (operation.uncertain && operation.request.readReceiptOnlyAfterUncertain())
-            throw new IOException("確定結果はまだ確認できません");
         var character = session.character;
         if (character == null || !character.gameplay() || !operation.account.equals(character.accountId()))
             return null;
@@ -222,10 +218,10 @@ final class ExternalInventoryActions {
         return new IOException("所持品を使う操作の確定結果が不明です", failure);
     }
 
-    private static boolean accepted(JsonObject receipt) {
+    private static boolean requiresRefresh(JsonObject receipt) {
         var status = receipt.get("status");
         var failure = receipt.get("failure");
-        return (status == null || "COMPLETED".equals(status.getAsString()))
+        return (status == null || "COMPLETED".equals(status.getAsString()) || "RELOAD_ONLY".equals(status.getAsString()))
                 && (failure == null || failure.isJsonNull());
     }
 

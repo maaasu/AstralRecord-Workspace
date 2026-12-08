@@ -518,6 +518,10 @@ public final class AstralApi {
     }
 
     public JsonObject defenseRequest(String method, String relativePath, String runtimeKey, JsonObject body) throws IOException {
+        return defenseRequest(method, relativePath, runtimeKey, body, Duration.ofSeconds(20));
+    }
+
+    public JsonObject defenseRequest(String method, String relativePath, String runtimeKey, JsonObject body, Duration timeout) throws IOException {
         if (relativePath == null || runtimeKey == null || runtimeKey.isBlank()) {
             throw new IOException("防衛戦ランタイムの要求が不正です");
         }
@@ -530,7 +534,7 @@ public final class AstralApi {
         if (!poll && !report) {
             throw new IOException("防衛戦ランタイムの要求が不正です");
         }
-        HttpRequest.Builder request = HttpRequest.newBuilder(api.resolve(relativePath)).timeout(Duration.ofSeconds(20))
+        HttpRequest.Builder request = HttpRequest.newBuilder(api.resolve(relativePath)).timeout(timeout)
                 .header("X-Api-Key", apiKey).header("X-Defense-Runtime-Key", runtimeKey);
         if (poll) {
             request.GET();

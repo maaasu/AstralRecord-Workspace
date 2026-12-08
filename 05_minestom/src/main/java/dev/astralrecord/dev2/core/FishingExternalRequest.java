@@ -12,7 +12,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-/** 既存の外部所持品処理へ、釣果固有の「結果不明では再送しない」規則を持ち込む。 */
+/** 既存の外部所持品処理へ、釣果固有の固定した操作ID・保存計画を持ち込む。 */
 final class FishingExternalRequest implements ExternalInventoryActions.Request {
     private static final Gson JSON = new Gson();
     private final FishingRewardLane lane;
@@ -37,7 +37,7 @@ final class FishingExternalRequest implements ExternalInventoryActions.Request {
 
     @Override public JsonObject submit() throws IOException {
         UUID lease = activeLease.get();
-        if (!intent.lease().equals(lease)) return status("STALE");
+        if (!intent.lease().equals(lease)) return status("RELOAD_ONLY");
         var result = lane.acceptFrozen(baseline, intent, () -> caught, lease);
         var confirmed = terminal(result);
         if (confirmed == null) throw new IOException("釣果の確定結果を確認できません");
@@ -48,12 +48,10 @@ final class FishingExternalRequest implements ExternalInventoryActions.Request {
         return terminal(lane.recover(intent));
     }
 
-    @Override public boolean readReceiptOnlyAfterUncertain() { return true; }
-
     private JsonObject terminal(FishingSettlement.Entry result) {
         return switch (result.state()) {
             case NEW, PENDING -> null;
-            case REJECTED -> status("REJECTED");
+            case REJECTED -> status("RELOAD_ONLY");
             case DISCARDED, SAVED -> {
                 var response = status(result.state() == FishingSettlement.State.SAVED ? "COMPLETED" : "DISCARDED");
                 response.add("fishingReceipt", JSON.toJsonTree(result.receipt()));

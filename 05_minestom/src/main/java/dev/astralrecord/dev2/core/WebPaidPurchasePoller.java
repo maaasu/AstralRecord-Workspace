@@ -89,6 +89,10 @@ final class WebPaidPurchasePoller implements AutoCloseable {
             Actor current = actors.get(account);
             visited.add(account);
             if (slot.active != null) continue;
+            if (current == null) {
+                slots.remove(account, slot);
+                continue;
+            }
             if (slot.operation == null) {
                 Pending operation = slot.pendingQuery;
                 if (operation == null || !slot.requestedBy.equals(current)) {
@@ -104,7 +108,7 @@ final class WebPaidPurchasePoller implements AutoCloseable {
                     host.notify(current, slot.operation, slot.outcome);
             } else if (slot.outcome == Outcome.NOT_SENT) {
                 slots.remove(account, slot);
-            } else if (current != null && started < maxActive && active() < maxActive) {
+            } else if (started < maxActive && active() < maxActive) {
                 settle(slot, current, slot.operation, true);
                 started++;
             }

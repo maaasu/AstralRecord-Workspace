@@ -19,6 +19,7 @@ import net.minestom.server.timer.TaskSchedule;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -587,6 +588,7 @@ public final class DefenseChallenges implements AutoCloseable {
 
     /** 停止を依頼したワーカーから呼ぶ。応答が失われても同じ操作IDはAPIで一度だけ確定する。 */
     public void flushOnStop() {
+        long deadline = System.nanoTime() + Duration.ofSeconds(8).toNanos();
         try {
             while (true) {
                 List<DefenseJournal.Delivery> batch;
@@ -596,8 +598,10 @@ public final class DefenseChallenges implements AutoCloseable {
                 }
                 if (batch.isEmpty()) return;
                 for (var delivery : batch) {
+                    long remaining = deadline - System.nanoTime();
+                    if (remaining <= 0) throw new IOException("防衛戦の停止時送信が期限に達しました");
                     api.defenseRequest("POST", apiPath + "/runs/" + delivery.runId() + "/" + delivery.action(),
-                            runtimeKey, delivery.body());
+                            runtimeKey, delivery.body(), Duration.ofNanos(remaining));
                     synchronized (this) {
                         journal.acknowledge(List.of(delivery));
                     }
