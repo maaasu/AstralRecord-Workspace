@@ -1,5 +1,9 @@
 package dev.astralrecord.dev2.feature.builder;
 
+import fr.maw.async.AsyncEditSession;
+import fr.maw.operation.ReplaceOperation;
+import fr.maw.operation.SetOperation;
+import fr.maw.selection.CuboidSelection;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -70,6 +74,8 @@ public final class BuilderEdits {
 
     public record Cell(int x, int y, int z) {
         public static Cell at(Point p) { return new Cell(p.blockX(), p.blockY(), p.blockZ()); }
+
+        Vec vector() { return new Vec(x, y, z); }
 
         public Cell add(Cell p) { return new Cell(x + p.x, y + p.y, z + p.z); }
 
@@ -173,8 +179,30 @@ public final class BuilderEdits {
             case COPY -> copy(board, request.selection, request.origin);
             case ROTATE_RIGHT, ROTATE_LEFT, FLIP_EAST, FLIP_UP -> transform(request.clipboard, request.operation);
             case UNDO, REDO -> history(board, request);
+            case SET, REPLACE -> calculateWithMaw(board, request, limit);
             default -> change(board, request);
         };
+    }
+
+    private static Result calculateWithMaw(Board board, Request request, int limit) {
+        var region = request.selection;
+        var selection = new CuboidSelection(region.min.vector(), region.max.vector());
+        // Read the same snapshot as the other builder operations. Dev2 owns writes, history and persistence.
+        Block.Getter blocks = (x, y, z, condition) -> board.read(new Cell(x, y, z));
+        var plan = new AsyncEditSession(blocks, limit);
+        var material = request.options.material;
+        if (request.operation == Operation.REPLACE) {
+            int sourceId = request.options.replaceFrom.id();
+            ReplaceOperation.execute(plan, selection, (x, y, z, current) -> current.id() == sourceId,
+                    (x, y, z, current) -> material);
+        } else {
+            SetOperation.execute(plan, selection, (x, y, z, current) -> material);
+        }
+        var changes = plan.createChangeSet().getChanges().stream()
+                .map(change -> new Change(new Cell(change.x(), change.y(), change.z()),
+                        change.previousBlock(), change.newBlock()))
+                .toList();
+        return new Result(null, new Edit(request.world, changes), changes.size(), board.apply(changes));
     }
 
     private static Result copy(Board board, Region selection, Cell origin) {
@@ -264,10 +292,6 @@ public final class BuilderEdits {
         var selection = request.selection;
         var options = request.options;
         switch (request.operation) {
-            case SET -> selection.forEach(p -> choices.put(p, options.material));
-            case REPLACE -> selection.forEach(p -> {
-                if (board.read(p).id() == options.replaceFrom.id()) choices.put(p, options.material);
-            });
             case WALLS -> selection.forEach(p -> {
                 if (selection.wall(p)) choices.put(p, options.material);
             });
@@ -421,6 +445,27 @@ public final class BuilderEdits {
             if (changes.isEmpty()) return true;
             var touched = new LinkedHashMap<Chunk, List<Change>>();
             changes.forEach(change -> touched.computeIfAbsent(chunk(change.cell), ignored -> new ArrayList<>()).add(change));
+            // Match InstanceContainer's lock order if a block handler changes a neighboring block.
+            synchronized (world) {
+                writeChanges(changes);
+                world.refreshLastBlockChangeTime();
+            }
+            touched.keySet().forEach(Chunk::sendChunk);
+            try {
+                persist(touched);
+                return true;
+            } catch (RuntimeException first) {
+                try {
+                    persist(touched);
+                    return true;
+                } catch (RuntimeException failure) {
+                    LOG.log(System.Logger.Level.WARNING, "建築を地形ファイルに保存できませんでした。", failure);
+                    return false;
+                }
+            }
+        }
+
+        private void writeChanges(List<Change> changes) {
             var ordered = chunks.values().stream()
                     .sorted(Comparator.comparingInt(Chunk::getChunkX).thenComparingInt(Chunk::getChunkZ)).toList();
             ordered.forEach(Chunk::lockWriteLock);
@@ -446,20 +491,6 @@ public final class BuilderEdits {
                 throw failure;
             } finally {
                 ordered.reversed().forEach(Chunk::unlockWriteLock);
-            }
-            world.refreshLastBlockChangeTime();
-            touched.keySet().forEach(Chunk::sendChunk);
-            try {
-                persist(touched);
-                return true;
-            } catch (RuntimeException first) {
-                try {
-                    persist(touched);
-                    return true;
-                } catch (RuntimeException failure) {
-                    LOG.log(System.Logger.Level.WARNING, "建築を地形ファイルに保存できませんでした。", failure);
-                    return false;
-                }
             }
         }
 
