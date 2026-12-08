@@ -50,6 +50,7 @@ export const dockPanels: Record<DockPanelId, string> = {
   minestom: toolSpecs.minestom.label,
   '02': toolSpecs['02'].label,
   '03': toolSpecs['03'].label,
+  '05': toolSpecs['05'].label,
   '01': toolSpecs['01'].label,
   '09': toolSpecs['09'].label,
   '12': toolSpecs['12'].label,

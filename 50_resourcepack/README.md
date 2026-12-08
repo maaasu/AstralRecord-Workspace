@@ -422,6 +422,8 @@ Java 版の立体装備は、握りの中心と左右の一人称表示を配布
 
 ### 既存 Paper チャネル
 
+Minestom Dev2 向けの API と両版パックは [05 番](../60_tool/05-deploy-api-resourcepack/README.md) で更新します。マニフェスト方式の Dev2 は、05 の配布成功後に [01 番](../60_tool/01-deploy-debug/README.md) で起動すると新しい Java パックを取得します。統合版は Geyser 拡張の取得周期とクライアントの再接続で反映されます。
+
 1. 既存の Paper 環境で配布が必要な場合は、API・Web・Plugin を有効にした設定で `paper-deploy-debug.bat` を実行します。API の配置物に両版のパックと最新ハッシュを含め、対応する RPG Plugin を各チャンネルに配置します。[既存 Paper の配布手順](../60_tool/01-deploy-debug/Paper.md)
 2. [Geyser Extension の導入手順](../10_plugin/AstralRecordGeyserExtension/README.md) に従って、同じ Velocity 上の AstralRecordProxy と Geyser 拡張を更新します。Geyser で `gameplay.enable-custom-content: true` と `gameplay.force-resource-packs: true` を設定して再起動します。拡張は起動時と以後約60秒ごとに Bedrock パックを確認し、新しい接続へ配布します。
 3. RPG Plugin で `resourcePack.managed.enabled: true` を設定し、`resourcePack.managed.publicBaseUrl` に Java ZIP の公開 Web を指定します。Java ZIP は公開 Web の受信上限 250 MiB 以内に収め、配置後に `/resource-packs/java/{sha1}.zip` から取得した ZIP の SHA-1 が API のマニフェストと一致することを確認します。Paper の `server.properties` は `resource-pack=` と `require-resource-pack=false` にして、RPG Plugin の管理配布に一本化します。

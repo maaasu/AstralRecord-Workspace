@@ -108,7 +108,7 @@ Plugin本体、マスターデータの契約、配置先はこの機能のた�
 
 ## 起動と検証
 
-通常の起動は `60_tool/05-master-data-editor.bat` です。作業ツリーでの確認は次のとおりです。
+通常は [Windows デスクトップ版](../DESKTOP.md#起動)を使います。作業ツリーでの確認は次のとおりです。
 
 ```powershell
 cd <workspace>/60_tool/05-master-data-editor/src/SkillTreeEditor.Client

@@ -36,6 +36,15 @@ public sealed class ToolJobServiceTests
     }
 
     [Fact]
+    public void ApiDeploymentDoesNotAcceptOptionsFromOtherTools()
+    {
+        var request = new ToolJobPlanRequest("05");
+        Assert.Equal(request, ToolJobService.Normalize(request));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { Recovery = "Auto" }));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { MinestomUpdateMode = "BuildOnly" }));
+    }
+
+    [Fact]
     public void ArchitectModeIsScopedToTool09()
     {
         Assert.Equal("BuildOnly", ToolJobService.Normalize(new ToolJobPlanRequest("09")).ArchitectMode);
@@ -325,6 +334,9 @@ public sealed class ToolJobServiceTests
             var architect = await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(
                 new ToolJobDirectStartRequest(Guid.NewGuid(), new ToolJobPlanRequest("09", ArchitectMode: "Deploy")), token));
             Assert.Equal(400, architect.StatusCode);
+            var apiDeployment = await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(
+                new ToolJobDirectStartRequest(Guid.NewGuid(), new ToolJobPlanRequest("05")), token));
+            Assert.Equal(400, apiDeployment.StatusCode);
 
             File.WriteAllText(config, "{}");
             var stale = await service.CreatePlanAsync(new ToolJobPlanRequest("01", PluginTestMode: "All"), token);

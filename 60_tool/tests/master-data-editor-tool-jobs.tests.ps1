@@ -194,6 +194,61 @@ try {
     }
     $env:ProgramData = Join-Path $workspace 'fixture-program-data'
     $env:ASTRAL_JOB_TEST_API_KEY = 'secret-fixture-api-key'
+    $tool05 = Join-Path $testTool '05-deploy-api-resourcepack'
+    $null = New-Item -ItemType Directory -Path $tool05
+    $config05 = Join-Path $tool05 'fixture.json'
+    $api05 = Join-Path $workspace 'fixture-api'
+    $marker05 = Join-Path $tool05 'deploy-started'
+    $dependency05 = Join-Path $tool05 'fixture-dependency.ps1'
+    $null = New-Item -ItemType Directory -Path $api05
+    Write-TestJson @{name='api'} $config05
+    Write-TestJson @{apiKey='fixture-deployment-secret'} (Join-Path $api05 'appsettings.json')
+    Write-TestJson @{ConnectionString='fixture-migration-secret'} (Join-Path $tool05 'migration.json')
+    Set-Content -LiteralPath $dependency05 -Value '# original dependency'
+    @'
+param([switch]$Plan, [string]$ConfigPath)
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$api = Join-Path $root 'fixture-api'
+if ($Plan) {
+    return @{
+        ConfigPath=(Join-Path $PSScriptRoot 'fixture.json')
+        ProjectPath=(Join-Path $root 'API.csproj')
+        BuildOutputPath=(Join-Path $root 'api-publish')
+        DeployPath=$api
+        ResourcePackPaths=@((Join-Path $root 'java-pack'), (Join-Path $root 'bedrock-pack'))
+        AffectedRuntimeServerIds=@()
+        ScriptFiles=@((Join-Path $PSScriptRoot 'fixture-dependency.ps1'))
+        SettingsFiles=@((Join-Path $PSScriptRoot 'migration.json'))
+    }
+}
+if ($ConfigPath -cne (Join-Path $PSScriptRoot 'fixture.json')) {
+    throw 'The worker must pass the exact configuration from the confirmed 05 plan.'
+}
+$settings = Get-Content -Raw -LiteralPath (Join-Path $api 'appsettings.json') | ConvertFrom-Json
+Write-Output "Fixture deployment output: $($settings.apiKey)"
+$migration = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'migration.json') | ConvertFrom-Json
+Write-Output "Fixture migration output: $($migration.ConnectionString)"
+New-Item -ItemType File -Path (Join-Path $PSScriptRoot 'deploy-started') | Out-Null
+'@ | Set-Content -LiteralPath (Join-Path $tool05 'Deploy-ApiResourcePack.ps1') -Encoding utf8
+
+    $options05 = @{toolId='05'}
+    $plan05 = Invoke-TestPlan $options05
+    Assert-JobTest ($plan05.canRun -and $plan05.configurationPath -eq $config05 -and $plan05.paths[1].destination -eq $api05) '05 must preview the configured API deployment.'
+    Assert-JobTest ($plan05.paths.Count -eq 4 -and $plan05.paths[2].destination -eq (Join-Path $api05 'resource-packs')) '05 must preview both resource packs.'
+    Assert-JobTest ('deploy' -in $plan05.confirmations.id -and !(Test-Path -LiteralPath $marker05)) '05 must request confirmation without deploying during planning.'
+    Set-Content -LiteralPath $dependency05 -Value '# changed dependency'
+    $stale05 = New-TestJob $options05 $plan05.fingerprint
+    $worker05 = Start-TestWorker $stale05
+    Assert-JobTest ($worker05.WaitForExit(20000) -and $worker05.ExitCode -eq 1 -and !(Test-Path -LiteralPath $marker05)) '05 must refuse execution when a dependency changed after confirmation.'
+    $plan05 = Invoke-TestPlan $options05
+    $job05 = New-TestJob $options05 $plan05.fingerprint
+    $worker05 = Start-TestWorker $job05
+    Assert-JobTest ($worker05.WaitForExit(20000) -and $worker05.ExitCode -eq 0 -and (Test-Path -LiteralPath $marker05)) '05 must invoke the deployment entry point after checking the plan.'
+    Assert-JobTest ((Read-TestState $job05).status -ceq 'succeeded') '05 completion must be saved in job history.'
+    $logs05 = @(Read-TestLog $job05).text -join "`n"
+    Assert-JobTest ($logs05.Contains('Fixture deployment output: [伏字]') -and !$logs05.Contains('fixture-deployment-secret')) '05 output must reach the editor log with secrets masked.'
+    Assert-JobTest ($logs05.Contains('Fixture migration output: [伏字]') -and !$logs05.Contains('fixture-migration-secret')) '05 must also mask migration configuration secrets.'
+
     $config = Join-Path $testTool '01-deploy-debug/deploy-debug.local.json'
     $dev = Join-Path $workspace 'dev'
     $channel = Join-Path $workspace 'channel'

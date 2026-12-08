@@ -189,6 +189,28 @@ function Get-RequiredJobPlan($Options) {
             $canRun = $false
             $warnings.Add('Dev2 のホットスワップは DEV-01 で実行してください。')
         }
+    } elseif ($Options['toolId'] -ceq '05') {
+        $entry = Join-Path $toolRoot '05-deploy-api-resourcepack/Deploy-ApiResourcePack.ps1'
+        if (!(Test-Path -LiteralPath $entry -PathType Leaf)) { throw "既存ツールの起動ファイルがありません: $entry" }
+        $deployment = & $entry -Plan
+        $configPath = $deployment.ConfigPath
+        $invoke.ConfigPath = $configPath
+        $scriptFiles += @($deployment.ScriptFiles)
+        $settingsFiles += @($deployment.SettingsFiles)
+        $secureJson = @($configPath, (Join-Path $deployment.DeployPath 'appsettings.json')) +
+            @($deployment.SettingsFiles | Where-Object { [IO.Path]::GetExtension($_) -ieq '.json' }) |
+            Sort-Object -Unique
+        $paths.Add(@{label='API ビルド';source=$deployment.ProjectPath;destination=$deployment.BuildOutputPath})
+        $paths.Add(@{label='API 配置';source=$deployment.BuildOutputPath;destination=$deployment.DeployPath})
+        $packDestination = Join-Path $deployment.DeployPath 'resource-packs'
+        foreach ($source in $deployment.ResourcePackPaths) {
+            $paths.Add(@{label='パック生成の入力';source=$source;destination=$packDestination})
+        }
+        $summary.Add('API のビルドと Java 版・Bedrock 版のパック生成後、設定に従って DB マイグレーションを実行します。')
+        $summary.Add('共有 Filebase の同期・seed は 03 マスタ反映で行います。')
+        $warnings.Add('配置中は API サイトが停止し、共有 API を使うサービスに影響します。')
+        $warnings.Add('Dev2 の Java パックがマニフェスト方式なら、05 の成功後に 01 を実行すると新しいパックを読み込みます。固定 URL／SHA-1 方式では設定も更新してください。')
+        $confirmations.Add(@{id='deploy';label='API とリソースパックの配布先、DB 更新、共有 API の一時停止による影響を確認した。'})
     } elseif ($Options['toolId'] -ceq '12') {
         $entry = Join-Path $toolRoot '12-build-network-plugins/build-network-plugins.ps1'
         $output = Join-Path $toolRoot '12-build-network-plugins/output'
@@ -523,7 +545,7 @@ function Get-RequiredJobPlan($Options) {
 }
 
 function Invoke-JobPlan($Plan, [string]$ToolId) {
-    if ($ToolId -cin @('09', '12', 'minestom', '02')) { return }
+    if ($ToolId -cin @('05', '09', '12', 'minestom', '02')) { return }
     $parameters = $Plan.Invoke.Clone()
     foreach ($name in @('ServersStopped','AutomaticWritersStopped','AdmissionClosed','Recovery','RecoveryChecked')) {
         $parameters.Remove($name)
@@ -612,7 +634,7 @@ try {
         Write-JobJson @{pid=$PID;startedAtTicks=$process.StartTime.ToUniversalTime().Ticks} (Join-Path $JobDirectory 'worker.json')
         $editorJobContext.Log = [IO.File]::Open((Join-Path $JobDirectory 'log.jsonl'), 'Append', 'Write', 'Read')
         $toolId = $editorJobContext.Run.toolId
-        if ($toolId -cnotin @('01', '03', '09', '12', '16', 'minestom', '02', 'world-map')) { throw '対応する運用ツールを選択してください。' }
+        if ($toolId -cnotin @('01', '03', '05', '09', '12', '16', 'minestom', '02', 'world-map')) { throw '対応する運用ツールを選択してください。' }
         try { $toolLock = [IO.File]::Open((Join-Path $root "active-$toolId.lock"), 'OpenOrCreate', 'ReadWrite', 'None') }
         catch [IO.IOException] { throw "$toolId は実行中です。完了後に再実行してください。" }
         $editorJobContext.Run.status = 'running'

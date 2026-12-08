@@ -19,6 +19,12 @@ export const toolSpecs = {
     action: '実行',
     steps: ['対象環境と停止・稼働条件を確認', 'Filebase の同期とマスタ投入', '再読込または Dev 起動・新世代確認', 'パッチ公開'],
   },
+  '05': {
+    label: 'API・リソースパック配布',
+    description: '選択中のワークスペースから API と Java 版・Bedrock 版のリソースパックを配布します。',
+    action: '配布を開始',
+    steps: ['配布先と共有 API への影響を確認', 'API と両版のパックをビルド', 'DB マイグレーション後に API を更新'],
+  },
   '01': {
     label: '旧 Paper Dev 更新',
     description: '旧環境の移行・互換確認用です。配布設定に従って Paper プラグイン、API、Web、Filebase を更新します。',
@@ -45,7 +51,7 @@ export const toolSpecs = {
   },
 } satisfies Record<ToolId, { label: string; description: string; action: string; steps: string[] }>
 
-export const toolIds: readonly ToolId[] = ['minestom', '02', '03', '09', '12', '16', '01']
+export const toolIds: readonly ToolId[] = ['minestom', '02', '03', '05', '09', '12', '16', '01']
 
 export function toolNumber(id: ToolId) {
   return id === 'minestom' ? '01' : id
