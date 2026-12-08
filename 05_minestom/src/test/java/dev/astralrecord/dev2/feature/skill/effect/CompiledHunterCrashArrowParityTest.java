@@ -9,6 +9,7 @@ import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
 import dev.astralrecord.dev2.feature.scripting.GraalBundleLoader;
 import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
@@ -112,11 +113,16 @@ public class CompiledHunterCrashArrowParityTest {
         var source = player(origin, packets);
         var mob = mob(source, origin.add(0, 0, 3.5));
         var other = mob(source, origin.add(0, 0, 5.2));
-        var resolvedMastery = new Resolved(JsonParser.parseString("""
-                {"inheritanceBuffs":[{"sourceSkillId":"skill:hunter_crash_arrow","durationConsumptionTicks":600}]}
-                """).getAsJsonObject(), Map.of(), Set.of(), 0, 0, Map.of());
+        var resolvedMastery = InheritanceBowTestFixture.bound();
         var bound = new AtomicBoolean(true);
+        var payments = new AtomicInteger();
+        var enough = new AtomicBoolean(false);
         var effects = new SkillEffects(ignored -> Map.of(), target -> target == mob, new SkillEffects.Resources() {
+            @Override public boolean consume(Player player, Map<Resource, Double> costs) {
+                InheritanceBowTestFixture.assertPayment(source, player, costs);
+                payments.incrementAndGet();
+                return enough.get();
+            }
             @Override public Resolved passive(Player player, String id) {
                 return bound.get() && id.equals(RangedMigrationEffects.MASTERY) ? resolvedMastery : null;
             }
@@ -149,8 +155,6 @@ public class CompiledHunterCrashArrowParityTest {
         firstParams.addProperty("inheritanceDurationTicks", 1200);
         var nextParams = firstParams.deepCopy();
         nextParams.remove("damageRatio");
-        var payments = new AtomicInteger();
-        var enough = new AtomicBoolean(false);
         try {
             source.setInstance(world, origin).get(5, TimeUnit.SECONDS);
             mob.setInstance(world, origin.add(0, 0, 3.5)).get(5, TimeUnit.SECONDS);
@@ -161,16 +165,18 @@ public class CompiledHunterCrashArrowParityTest {
             assertNull(RangedState.current(source));
 
             assertTrue(effects.executeActive(source, oldProgram, firstParams, stats, Set.of(), ignored -> {},
-                    ignored -> {}, oldOwner::get, "BOW", () -> true, true,
-                    id -> effectsMastery(bound, resolvedMastery, id)).accepted());
+                    ignored -> {}, oldOwner::get, "BOW", () -> true, true, false,
+                    id -> effectsMastery(bound, resolvedMastery, id), null,
+                    InheritanceBowTestFixture.payment()).accepted());
             assertEquals(1, packets.stream().filter(Sound.class::isInstance).count());
             var oldGrant = RangedState.current(source).inheritance.get(CrashArrowProgram.ID);
             long firstExpiry = oldGrant.expires;
             assertEquals(.20d, oldGrant.crashArrowPlan.damage(), .0001);
 
-            java.util.function.Supplier<RangedNormalBow> bow = () -> effects.prepareNormalBow(source,
-                    origin.add(0, 1.62, 0), stats, "BOW", () -> true, () -> true,
-                    id -> { assertEquals(CrashArrowProgram.ID, id); payments.incrementAndGet(); return enough.get(); });
+            java.util.function.Supplier<RangedNormalBow> bow = () -> effects.prepareCompiledNormalBow(source,
+                    origin.add(0, 1.62, 0), stats, "BOW", () -> true, () -> true, null,
+                    id -> effectsMastery(bound, resolvedMastery, id),
+                    InheritanceBowTestFixture.plan(CrashArrowProgram.ID, true, InheritanceBowTestFixture.LIVE), false);
             bow.get().impact(null, origin.asVec(), new Vec(0, 0, 1), false);
             bow.get().hit(other, true);
             assertEquals(0, payments.get());
@@ -196,8 +202,9 @@ public class CompiledHunterCrashArrowParityTest {
 
             var replacedShot = bow.get();
             assertTrue(effects.executeActive(source, newProgram, nextParams, stats, Set.of(), ignored -> {},
-                    ignored -> {}, newOwner::get, "BOW", () -> true, true,
-                    id -> effectsMastery(bound, resolvedMastery, id)).accepted());
+                    ignored -> {}, newOwner::get, "BOW", () -> true, true, false,
+                    id -> effectsMastery(bound, resolvedMastery, id), null,
+                    InheritanceBowTestFixture.payment()).accepted());
             var refreshed = RangedState.current(source).inheritance.get(CrashArrowProgram.ID);
             assertNotSame(oldGrant, refreshed);
             assertEquals(firstExpiry, refreshed.expires);

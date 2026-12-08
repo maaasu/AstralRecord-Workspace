@@ -272,6 +272,11 @@
     },
     {
       "kind": "skill",
+      "id": "sharpshooter_inheritance_mastery",
+      "source": "src/skills/sharpshooter-inheritance-mastery.ts"
+    },
+    {
+      "kind": "skill",
       "id": "sharpshooter_ricochet_arrow",
       "source": "src/skills/sharpshooter-ricochet-arrow.ts"
     },

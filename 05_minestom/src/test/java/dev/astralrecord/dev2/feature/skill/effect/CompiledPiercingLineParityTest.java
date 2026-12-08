@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.scripting.GraalBundleLoader;
@@ -111,11 +112,13 @@ public class CompiledPiercingLineParityTest {
         var packets = new ArrayList<Object>();
         var source = player(origin, packets);
         var first = mob(source, origin.add(0, 0, 3));
-        var mastery = new Resolved(JsonParser.parseString("""
-                {"inheritanceBuffs":[{"sourceSkillId":"skill:sharpshooter_piercing_line","durationConsumptionTicks":600}]}
-                """).getAsJsonObject(), Map.of(), Set.of(), 0, 0, Map.of());
+        var mastery = InheritanceBowTestFixture.bound();
         var bound = new AtomicBoolean(true);
         var effects = new SkillEffects(ignored -> Map.of(), target -> target == first, new SkillEffects.Resources() {
+            @Override public boolean consume(Player player, Map<Resource, Double> costs) {
+                InheritanceBowTestFixture.assertPayment(source, player, costs);
+                return true;
+            }
             @Override public Resolved passive(Player player, String id) {
                 return bound.get() && id.equals(RangedMigrationEffects.MASTERY) ? mastery : null;
             }
@@ -141,7 +144,8 @@ public class CompiledPiercingLineParityTest {
             source.setInstance(world, origin).get(5, TimeUnit.SECONDS);
             first.setInstance(world, origin.add(0, 0, 3)).get(5, TimeUnit.SECONDS);
             assertTrue(effects.executeActive(source, program, params, stats, Set.of(), ignored -> {}, ignored -> {},
-                    active::get, "BOW", () -> true, true, id -> mastery).accepted());
+                    active::get, "BOW", () -> true, true, false, id -> mastery, null,
+                    InheritanceBowTestFixture.payment()).accepted());
             var grant = RangedState.current(source).inheritance.get(PiercingLineProgram.ID);
             assertNotNull(grant);
             assertEquals(.20, grant.piercingLinePlan.values().damage(), .0001);
@@ -151,8 +155,9 @@ public class CompiledPiercingLineParityTest {
             params.addProperty("damageRatio", .99);
             assertEquals(.20, grant.piercingLinePlan.values().damage(), .0001);
 
-            var bow = effects.prepareNormalBow(source, origin.add(0, 1.62, 0), stats, "BOW", active::get,
-                    () -> true, ignored -> true);
+            var bow = effects.prepareCompiledNormalBow(source, origin.add(0, 1.62, 0), stats, "BOW", active::get,
+                    () -> true, null, id -> bound.get() && id.equals(RangedMigrationEffects.MASTERY) ? mastery : null,
+                    InheritanceBowTestFixture.plan(PiercingLineProgram.ID, true, InheritanceBowTestFixture.EFFECTIVE), false);
             bow.hit(first, true);
             assertEquals("first inherited hit still uses the approved cast plan", 90f, first.currentHealth(), .01f);
 
@@ -160,14 +165,16 @@ public class CompiledPiercingLineParityTest {
             nextParams.addProperty("damageRatio", .60);
             nextParams.addProperty("inheritanceDurationTicks", 1200);
             assertTrue(effects.executeActive(source, replacement, nextParams, stats, Set.of(), ignored -> {}, ignored -> {},
-                    active::get, "BOW", () -> true, true, id -> mastery).accepted());
+                    active::get, "BOW", () -> true, true, false, id -> mastery, null,
+                    InheritanceBowTestFixture.payment()).accepted());
             var refreshed = RangedState.current(source).inheritance.get(PiercingLineProgram.ID);
             assertNotSame(grant, refreshed);
             assertEquals(.60, refreshed.piercingLinePlan.values().damage(), .0001);
             bow.hit(first, true); // A prepared arrow cannot consume a replaced grant.
             assertEquals(90f, first.currentHealth(), .01f);
-            effects.prepareNormalBow(source, origin.add(0, 1.62, 0), stats, "BOW", active::get,
-                    () -> true, ignored -> true).hit(first, true);
+            effects.prepareCompiledNormalBow(source, origin.add(0, 1.62, 0), stats, "BOW", active::get,
+                    () -> true, null, id -> bound.get() && id.equals(RangedMigrationEffects.MASTERY) ? mastery : null,
+                    InheritanceBowTestFixture.plan(PiercingLineProgram.ID, true, InheritanceBowTestFixture.EFFECTIVE), false).hit(first, true);
             assertEquals("new arrows use the newly accepted plan", 60f, first.currentHealth(), .01f);
         } finally {
             bound.set(false);

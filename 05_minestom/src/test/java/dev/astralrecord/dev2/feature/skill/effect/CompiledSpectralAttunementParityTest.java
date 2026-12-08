@@ -98,10 +98,10 @@ public class CompiledSpectralAttunementParityTest {
             var state = RangedState.of(cast);
             var sameMaster = new AtomicBoolean(true);
             var published = new java.util.concurrent.atomic.AtomicReference<>(plan);
-            var launched = RangedNormalBow.prepare(cast, ignored -> false);
+            var launched = RangedNormalBow.prepareCompiled(cast, null, false);
             launched.spectralAttunement(published.get(), sameMaster::get);
             launched.hit(target, false);
-            var noApprovedPlan = RangedNormalBow.prepare(cast, ignored -> false);
+            var noApprovedPlan = RangedNormalBow.prepareCompiled(cast, null, false);
             noApprovedPlan.hit(target, true);
             assertEquals(0, state.marks(cast, target)); // No migration fallback.
             state.mark(cast, target); // Same mark pool as the dedicated Phantom Archer shots.

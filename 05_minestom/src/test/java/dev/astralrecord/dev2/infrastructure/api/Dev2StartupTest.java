@@ -316,10 +316,21 @@ public final class Dev2StartupTest {
         }
         // Test the same bytes as the default release instead of inventing a separate startup script.
         String resources = "/dev/astralrecord/dev2/feature/scripting/seed/";
-        String seed = "bbfbfcafedb2475036b7484cae02789febf3023bdd03c1ffe31700fc0d783b20";
+        String seed = "8ae8b087037a829e747dd23307054214e3f36eee0329a024f585bea278afc1fa";
+        String masterySourceHash;
         try (var manifest = Dev2StartupTest.class.getResourceAsStream(resources + "current.json")) {
             byte[] bytes = java.util.Objects.requireNonNull(manifest).readAllBytes();
             assertEquals(seed, sha256(bytes));
+            var entries = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8))
+                    .getAsJsonObject().getAsJsonArray("entries");
+            assertEquals(69, entries.size());
+            var mastery = entries.asList().stream().map(row -> row.getAsJsonObject())
+                    .filter(row -> "skill".equals(row.get("kind").getAsString())
+                            && "sharpshooter_inheritance_mastery".equals(row.get("id").getAsString()))
+                    .toList();
+            assertEquals(1, mastery.size());
+            masterySourceHash = mastery.getFirst().get("sha256").getAsString();
+            assertTrue(masterySourceHash.matches("[a-f0-9]{64}"));
             Files.write(current.resolve("current.json"), bytes);
         }
         for (String hash : List.of(
@@ -389,7 +400,8 @@ public final class Dev2StartupTest {
                 "994e4ac5008cbcf65552810fde2e54558a8be984a6b0609c3c298983368ebe8c",
                 "550b1e62cc1bfe7ec24423acb1b750258666b7c478c485c75013a66fb45d40a0",
                 "d0a6724b6e5041c1cdf20c658a1a4c6e844679ca7a044d4609b45f09e582becb",
-                "bf20edfbd4a6876f6f6c087e06f95aa5d3707fd2f72ce944f6723ed7a060b03f")) {
+                "bf20edfbd4a6876f6f6c087e06f95aa5d3707fd2f72ce944f6723ed7a060b03f",
+                masterySourceHash)) {
             try (var asset = Dev2StartupTest.class.getResourceAsStream(resources + "bundles/" + hash + ".js")) {
                 byte[] bytes = java.util.Objects.requireNonNull(asset).readAllBytes();
                 assertEquals(hash, sha256(bytes));
@@ -574,7 +586,27 @@ public final class Dev2StartupTest {
                          "usableSkills":["paladin_defense_conversion"]}}]}
                         """;
                 case "Skill/details" -> """
-                        {"generation":"fixture","total":68,"items":[
+                        {"generation":"fixture","total":75,"items":[
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_inheritance_mastery","implementationId":"sharpshooter_inheritance_mastery","requiredLevel":1,"maxLevel":1,"passive":{"bindRequired":true},"sigilSlotsByLevel":[],"kind":"PASSIVE","params":{"normalAttackDamageMultiplier":0.5,"inheritedSkillDamageMultiplier":0.5,"inheritanceBuffs":[
+                          {"buffId":"buff:hunter_arrow_rain_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:hunter_arrow_rain"},
+                          {"buffId":"buff:adventurer_blast_arrow_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:adventurer_blast_arrow"},
+                          {"buffId":"buff:adventurer_quick_shot_inheritance_critical","durationConsumptionTicks":600,"sourceSkillId":"skill:adventurer_quick_shot","consumeSourceSkillResources":false},
+                          {"buffId":"buff:hunter_crash_arrow_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:hunter_crash_arrow"},
+                          {"buffId":"buff:sharpshooter_fire_arrow_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_fire_arrow","consumeSourceSkillResources":false},
+                          {"buffId":"buff:sharpshooter_ice_arrow_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_ice_arrow","consumeSourceSkillResources":false},
+                          {"buffId":"buff:sharpshooter_spreading_ambition_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_spreading_ambition","consumeSourceSkillResources":false},
+                          {"buffId":"buff:sharpshooter_phantom_shot_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_phantom_shot","consumeSourceSkillResources":false,"normalAttackExtraCount":2,"normalAttackExtraIntervalTicks":5},
+                          {"buffId":"buff:sharpshooter_piercing_line_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_piercing_line","consumeSourceSkillResources":true},
+                          {"buffId":"buff:sharpshooter_thermal_break_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_thermal_break","consumeSourceSkillResources":true},
+                          {"buffId":"buff:sharpshooter_ricochet_arrow_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_ricochet_arrow","consumeSourceSkillResources":true},
+                          {"buffId":"buff:sharpshooter_glacial_trap_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_glacial_trap","consumeSourceSkillResources":true}
+                        ]}}},
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_fire_arrow","implementationId":"sharpshooter_fire_arrow"}},
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_glacial_trap","implementationId":"sharpshooter_glacial_trap"}},
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_ice_arrow","implementationId":"sharpshooter_ice_arrow"}},
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_phantom_shot","implementationId":"sharpshooter_phantom_shot"}},
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_spreading_ambition","implementationId":"sharpshooter_spreading_ambition"}},
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_thermal_break","implementationId":"sharpshooter_thermal_break"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}},
                         {"master":{"schemaVersion":1,"id":"adventurer_blast_arrow","implementationId":"adventurer_blast_arrow"}},
                         {"master":{"schemaVersion":1,"id":"hunter_arrow_rain","implementationId":"hunter_arrow_rain"}},

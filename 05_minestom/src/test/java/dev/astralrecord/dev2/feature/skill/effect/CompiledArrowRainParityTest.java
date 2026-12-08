@@ -9,6 +9,7 @@ import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
 import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
 import dev.astralrecord.dev2.feature.scripting.HunterArrowRainPilot;
 import dev.astralrecord.dev2.feature.scripting.ScriptBundle;
@@ -161,10 +162,14 @@ public class CompiledArrowRainParityTest {
         var charges = new AtomicInteger();
         var program = loadProgram();
         var master = StorageTransportFixture.masterData().refresh();
-        var mastery = new Resolved(JsonParser.parseString("""
-                {"inheritanceBuffs":[{"sourceSkillId":"skill:hunter_arrow_rain","durationConsumptionTicks":600}]}
-                """).getAsJsonObject(), Map.of(), Set.of(), 0, 0, Map.of());
+        var mastery = InheritanceBowTestFixture.bound();
         var effects = new SkillEffects(ignored -> Map.of(), victim -> false, new SkillEffects.Resources() {
+            @Override public boolean consume(Player player, Map<Resource, Double> costs) {
+                InheritanceBowTestFixture.assertPayment(source, player, costs);
+                charges.incrementAndGet();
+                return allowSpend.get();
+            }
+
             @Override public Resolved passive(Player player, String id) {
                 return id.equals(RangedMigrationEffects.MASTERY) ? mastery : null;
             }
@@ -178,22 +183,22 @@ public class CompiledArrowRainParityTest {
         params.addProperty("radius", 2);
         var eye = origin.add(0, 1.62, 0);
         var point = eye.asVec().add(0, 0, 3);
-        java.util.function.Supplier<RangedNormalBow> bow = () -> effects.prepareNormalBow(
-                source, eye, Map.of(), "BOW", valid::get, () -> true, id -> {
-                    assertEquals(ArrowRainProgram.ID, id);
-                    charges.incrementAndGet();
-                    return allowSpend.get();
-                });
+        java.util.function.Supplier<RangedNormalBow> bow = () -> effects.prepareCompiledNormalBow(
+                source, eye, Map.of(), "BOW", valid::get, () -> true, null,
+                id -> id.equals(RangedMigrationEffects.MASTERY) ? mastery : null,
+                InheritanceBowTestFixture.plan(ArrowRainProgram.ID, true, InheritanceBowTestFixture.ANY), false);
         try {
             world.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
             world.enableAutoChunkLoad(false);
             source.setInstance(world, origin).get(5, TimeUnit.SECONDS);
             assertFalse(effects.supports(ArrowRainProgram.ID));
             assertFalse(effects.executeActive(source, skipped, params, Map.of(), Set.of(), ignored -> {}, ignored -> {},
-                    valid::get, "BOW", () -> true, true, id -> mastery).accepted());
+                    valid::get, "BOW", () -> true, true, false, id -> mastery, null,
+                    InheritanceBowTestFixture.payment()).accepted());
             assertNull(RangedState.current(source));
             assertTrue(effects.executeActive(source, accepted, params, Map.of(), Set.of(), ignored -> {}, ignored -> {},
-                    valid::get, "BOW", () -> true, true, id -> mastery).accepted());
+                    valid::get, "BOW", () -> true, true, false, id -> mastery, null,
+                    InheritanceBowTestFixture.payment()).accepted());
             var plan = RangedState.current(source).inheritance.get(ArrowRainProgram.ID);
             assertNotNull(plan);
             params.addProperty("radius", 4);

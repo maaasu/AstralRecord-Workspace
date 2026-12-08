@@ -10,6 +10,7 @@ import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.DeferredSkillPayment;
 import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
+import dev.astralrecord.dev2.feature.scripting.InheritanceMasteryProgram;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
 import java.util.concurrent.atomic.AtomicInteger;
 import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
@@ -74,7 +75,12 @@ public class CompiledBlastArrowGrantTest {
 
             @Override public boolean consume(Player player, Map<Resource,Double> costs) {
                 assertSame(source, player);
-                pinnedCharges.add(Map.copyOf(costs));
+                if (Map.of(Resource.ENERGY, 0d).equals(costs)) {
+                    InheritanceBowTestFixture.assertPayment(source, player, costs);
+                    payments.incrementAndGet();
+                } else {
+                    pinnedCharges.add(Map.copyOf(costs));
+                }
                 return enough.get();
             }
         });
@@ -101,26 +107,24 @@ public class CompiledBlastArrowGrantTest {
         var n = p.deepCopy();
         n.addProperty("damageRatio", .60);
         var eye = origin.add(0, 1.62, 0);
-        java.util.function.Function<String, RangedNormalBow> prepare = weapon -> effects.prepareNormalBow(
-                source, eye, stats, weapon, owner::get, () -> true, id -> {
-                    assertEquals(BlastArrowProgram.ID, id);
-                    payments.incrementAndGet();
-                    return enough.get();
-                });
+        var defaultPlan = InheritanceBowTestFixture.plan(BlastArrowProgram.ID, true, InheritanceBowTestFixture.ANY);
+        java.util.function.Function<String, RangedNormalBow> prepare = weapon -> effects.prepareCompiledNormalBow(
+                source, eye, stats, weapon, owner::get, () -> true, null, id -> bound.get() ? mastery : null, defaultPlan, false);
+        var payment = InheritanceBowTestFixture.payment();
         try {
             source.setInstance(world, origin).get(5, TimeUnit.SECONDS);
             target.setInstance(world, firstPosition).get(5, TimeUnit.SECONDS);
             packets.clear();
             assertFalse("old Java direct dispatch must not remain", effects.supports(BlastArrowProgram.ID));
             assertFalse(effects.executeActive(source, wrong, p, stats, Set.of(), ignored -> {}, ignored -> {},
-                    owner::get, "BOW", () -> true, true, id -> mastery).accepted());
+                    owner::get, "BOW", () -> true, true, false, id -> mastery, null, payment).accepted());
             assertFalse(effects.executeActive(source, skipped, p, stats, Set.of(), ignored -> {}, ignored -> {},
-                    owner::get, "BOW", () -> true, true, id -> mastery).accepted());
+                    owner::get, "BOW", () -> true, true, false, id -> mastery, null, payment).accepted());
             assertNull(RangedState.current(source));
             assertTrue(packets.isEmpty());
 
             assertTrue(effects.executeActive(source, v1, p, stats, Set.of(), ignored -> {}, ignored -> {},
-                    owner::get, "BOW", () -> true, true, id -> mastery).accepted());
+                    owner::get, "BOW", () -> true, true, false, id -> mastery, null, payment).accepted());
             assertEquals(List.of(new Sound("minecraft:entity.arrow.shoot", 1.15f, .9f)), packets);
             var grant = RangedState.current(source).inheritance.get(BlastArrowProgram.ID);
             long fullDuration = grant.expires;
@@ -151,7 +155,7 @@ public class CompiledBlastArrowGrantTest {
 
             var oldArrow = prepare.apply("BOW");
             assertTrue(effects.executeActive(source, v2, n, stats, Set.of(), ignored -> {}, ignored -> {},
-                    owner::get, "BOW", () -> true, true, id -> mastery).accepted());
+                    owner::get, "BOW", () -> true, true, false, id -> mastery, null, payment).accepted());
             var refreshed = RangedState.current(source).inheritance.get(BlastArrowProgram.ID);
             assertNotSame(grant, refreshed);
             assertEquals(.60, refreshed.blastArrowPlan.explosion().damage(), .001);
@@ -184,12 +188,34 @@ public class CompiledBlastArrowGrantTest {
             long paidExpiry=paidGrant.expires;
             originalStats.put("MANA_COST_REDUCTION", 0d);
             originalStats.put("ENERGY_COST_REDUCTION", 100d);
+            var plan = new InheritanceMasteryProgram.Plan(.625, .5, List.of(new InheritanceMasteryProgram.Rule(
+                    "fixture", BlastArrowProgram.ID, 600, true, 0, 0, InheritanceMasteryProgram.ImpactGate.ANY_IMPACT)));
+            java.util.function.Function<Boolean, RangedNormalBow> compiled = extraShot ->
+                    effects.prepareCompiledNormalBow(source, eye, stats, "BOW", owner::get, () -> true,
+                            null, id -> mastery, plan, extraShot);
+            var onlyLivingHit = new InheritanceMasteryProgram.Plan(.625, .5, List.of(new InheritanceMasteryProgram.Rule(
+                    "fixture", BlastArrowProgram.ID, 600, true, 0, 0, InheritanceMasteryProgram.ImpactGate.LIVE_TARGET)));
+            var gated = effects.prepareCompiledNormalBow(source, eye, stats, "BOW", owner::get, () -> true,
+                    null, id -> mastery, onlyLivingHit, false);
+            gated.impact(null, impact, new Vec(0, 0, 1), false);
+            assertTrue(pinnedCharges.isEmpty());
+            var absent = effects.prepareCompiledNormalBow(source, eye, stats, "BOW", owner::get, () -> true,
+                    null, id -> mastery, null, false);
+            absent.impact(null, impact, new Vec(0, 0, 1), false);
+            assertTrue(pinnedCharges.isEmpty());
             enough.set(false);
-            prepare.apply("BOW").impact(null, impact, new Vec(0, 0, 1), false);
+            compiled.apply(false).impact(null, impact, new Vec(0, 0, 1), false);
             assertEquals(paidExpiry, paidGrant.expires);
             assertEquals(60f, target.currentHealth(), .01f);
             enough.set(true);
-            var paidArrow = prepare.apply("BOW");
+            var paidArrow = compiled.apply(false);
+            var extra = compiled.apply(true);
+            assertEquals(0, extra.extraCount());
+            extra.impact(null, impact, new Vec(0, 0, 1), false);
+            extra.impact(target, impact, new Vec(0, 0, 1), true);
+            assertEquals(paidExpiry, paidGrant.expires);
+            assertEquals(60f, target.currentHealth(), .01f);
+            assertEquals(1, pinnedCharges.size());
             paidArrow.impact(null, impact, new Vec(0, 0, 1), false);
             paidArrow.impact(null, impact, new Vec(0, 0, 1), false);
             assertEquals(paidExpiry - 600, paidGrant.expires);

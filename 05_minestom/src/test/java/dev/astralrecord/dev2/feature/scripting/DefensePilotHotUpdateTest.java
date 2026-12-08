@@ -135,6 +135,18 @@ public final class DefensePilotHotUpdateTest {
             assertTrue(firstCapture.wraithStep().matches(original, first.generation()));
             assertTrue(firstCapture.dualCrest().matches(original, first.generation()));
             assertTrue(firstCapture.starweaveFollowup().matches(original, first.generation()));
+            var mastery = firstCapture.inheritanceMastery();
+            assertTrue(mastery.matches(original, first.generation()));
+            assertEquals(.5d, mastery.plan().normalBowDamageMultiplier(), 0d);
+            assertEquals(.5d, mastery.plan().inheritedSkillDamageMultiplier(), 0d);
+            assertEquals(12, mastery.plan().rules().size());
+            assertEquals("hunter_arrow_rain", mastery.plan().rules().getFirst().sourceSkillId());
+            assertTrue(mastery.plan().rules().getFirst().consumeSourceSkillResources());
+            var phantom = mastery.plan().rules().get(7);
+            assertEquals("sharpshooter_phantom_shot", phantom.sourceSkillId());
+            assertFalse(phantom.consumeSourceSkillResources());
+            assertEquals(2, phantom.extraCount());
+            assertEquals(5, phantom.extraIntervalTicks());
             assertTrue(firstCapture.shieldRecharge().matches(original, first.generation()));
             assertEquals(new ShieldRechargeProgram.Plan(30, 160, 2), firstCapture.shieldRecharge().program()
                     .resolve(original.skill(ShieldRechargeProgram.ID).getAsJsonObject("params")));
@@ -238,6 +250,10 @@ public final class DefensePilotHotUpdateTest {
             assertTrue(refreshedCapture.guardConvert().matches(refreshed, second.generation()));
             assertFalse(refreshedCapture.guardConvert().matches(original, first.generation()));
             assertSame(firstCapture.guardConvert().program(), refreshedCapture.guardConvert().program());
+            var refreshedMastery = refreshedCapture.inheritanceMastery();
+            assertTrue(refreshedMastery.matches(refreshed, second.generation()));
+            assertFalse(refreshedMastery.matches(original, first.generation()));
+            assertEquals(mastery.plan(), refreshedMastery.plan());
             assertSame(firstCapture, deployment.castRules(original));
             assertEquals(first.sourceDigest(), second.sourceDigest());
             assertSame(first, active.resolve(original, id).requireProgram());
@@ -253,10 +269,13 @@ public final class DefensePilotHotUpdateTest {
             newManifest = new String(java.util.Objects.requireNonNull(input).readAllBytes(), StandardCharsets.UTF_8);
         }
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
+        assertEquals(69, root.getAsJsonArray("entries").size());
         var legacy = new com.google.gson.JsonArray();
-        for (var row : root.getAsJsonArray("entries"))
+        for (var row : root.getAsJsonArray("entries")) {
+            if (InheritanceMasteryProgram.ID.equals(row.getAsJsonObject().get("id").getAsString())) continue;
             if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.REVENGE_KEY.id(), RipostePilot.NORMAL_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id(), SwordmasterCrescentDuetPilot.KEY.id(), SwordmasterMirageRetreatPilot.KEY.id(), SwordmasterBladeTempestPilot.KEY.id(), SwordmasterStarCleavePilot.KEY.id(), SwordmasterVortexEdgePilot.KEY.id(), MageFrostBlizzardPilot.KEY.id(), PaladinShieldImpactPilot.KEY.id(), SharpshooterRicochetArrowPilot.KEY.id(), AdventurerMeditationPilot.KEY.id(), PaladinDivineChaserPilot.KEY.id(), PhantomArcherSpectralAttunementPilot.KEY.id(), WizardPrismConditionPilot.KEY.id(), ConditionStrikePilot.BURN_METEOR.id(), ConditionStrikePilot.LIGHTNING.id(), ArcherAirShiftPilot.KEY.id(), BastionStrikePilot.KEY.id(), PhantomArcherWraithStepPilot.KEY.id(), WizardSpectralOrreryPilot.KEY.id(), AdministratorShieldRechargePilot.KEY.id(), PhantomArcherCurseWeavingPilot.KEY.id(), MeleeDualCrestPilot.KEY.id(), StarweaveFollowupPilot.KEY.id())
                     .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
+        }
         root.add("entries", legacy);
         String oldManifest = root + "\n";
         var oldDigest = ScriptBundle.sha256(oldManifest.getBytes(StandardCharsets.UTF_8));
@@ -686,6 +705,40 @@ public final class DefensePilotHotUpdateTest {
                 var skills = source().get(path).getAsJsonObject();
 
                 for (String row : List.of(
+                        """
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_inheritance_mastery","implementationId":"sharpshooter_inheritance_mastery","requiredLevel":1,"maxLevel":1,"passive":{"bindRequired":true},"sigilSlotsByLevel":[],"kind":"PASSIVE","params":{"normalAttackDamageMultiplier":0.5,"inheritedSkillDamageMultiplier":0.5,"inheritanceBuffs":[
+                          {"buffId":"buff:hunter_arrow_rain_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:hunter_arrow_rain"},
+                          {"buffId":"buff:adventurer_blast_arrow_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:adventurer_blast_arrow"},
+                          {"buffId":"buff:adventurer_quick_shot_inheritance_critical","durationConsumptionTicks":600,"sourceSkillId":"skill:adventurer_quick_shot","consumeSourceSkillResources":false},
+                          {"buffId":"buff:hunter_crash_arrow_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:hunter_crash_arrow"},
+                          {"buffId":"buff:sharpshooter_fire_arrow_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_fire_arrow","consumeSourceSkillResources":false},
+                          {"buffId":"buff:sharpshooter_ice_arrow_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_ice_arrow","consumeSourceSkillResources":false},
+                          {"buffId":"buff:sharpshooter_spreading_ambition_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_spreading_ambition","consumeSourceSkillResources":false},
+                          {"buffId":"buff:sharpshooter_phantom_shot_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_phantom_shot","consumeSourceSkillResources":false,"normalAttackExtraCount":2,"normalAttackExtraIntervalTicks":5},
+                          {"buffId":"buff:sharpshooter_piercing_line_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_piercing_line","consumeSourceSkillResources":true},
+                          {"buffId":"buff:sharpshooter_thermal_break_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_thermal_break","consumeSourceSkillResources":true},
+                          {"buffId":"buff:sharpshooter_ricochet_arrow_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_ricochet_arrow","consumeSourceSkillResources":true},
+                          {"buffId":"buff:sharpshooter_glacial_trap_inheritance","durationConsumptionTicks":600,"sourceSkillId":"skill:sharpshooter_glacial_trap","consumeSourceSkillResources":true}
+                        ]}}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_fire_arrow","implementationId":"sharpshooter_fire_arrow"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_glacial_trap","implementationId":"sharpshooter_glacial_trap"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_ice_arrow","implementationId":"sharpshooter_ice_arrow"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_phantom_shot","implementationId":"sharpshooter_phantom_shot"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_spreading_ambition","implementationId":"sharpshooter_spreading_ambition"}}
+                        """,
+                        """
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_thermal_break","implementationId":"sharpshooter_thermal_break"}}
+                        """,
                         """
                         {"master":{"schemaVersion":1,"id":"adventurer_astral_edge","implementationId":"adventurer_astral_edge"}}
                         """,

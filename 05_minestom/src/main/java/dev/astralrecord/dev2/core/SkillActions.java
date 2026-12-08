@@ -221,6 +221,7 @@ final class SkillActions {
         ring = new ActionRing(this::ringContext, this::cast, javaRingLabel, npc);
         attacks.skills(disks::isHeld, this::leftClick, this::interruptMeditation);
         attacks.prepareSkill(this::prepareWeaponSkill);
+        attacks.prepareExtraBow(this::prepareExtraBow);
     }
 
     void skillSprites(ServerResourcePack.Features features, BedrockSkillSpriteReadiness bedrock) {
@@ -660,6 +661,17 @@ final class SkillActions {
 
     private AttackActions.AttackSkill prepareWeaponSkill(Player player, NormalAttack weapon, int slot, Pos eye,
                                                          BooleanSupplier active) {
+        return prepareWeaponSkill(player, weapon, slot, eye, active, false);
+    }
+
+    private AttackActions.AttackSkill prepareExtraBow(Player player, NormalAttack weapon, int slot, Pos eye,
+                                                       BooleanSupplier active) {
+        return weapon.kind() == NormalAttack.Kind.RANGED
+                ? prepareWeaponSkill(player, weapon, slot, eye, active, true) : AttackActions.AttackSkill.NONE;
+    }
+
+    private AttackActions.AttackSkill prepareWeaponSkill(Player player, NormalAttack weapon, int slot, Pos eye,
+                                                         BooleanSupplier active, boolean extraBow) {
         var state = current(player);
         if (state == null || state.connection.inventory.skillPending()) return AttackActions.AttackSkill.NONE;
         var build = state.build(state.connection.character, slot, masters.snapshot());
@@ -687,9 +699,12 @@ final class SkillActions {
         if (weapon == NormalAttack.SWORD && effects.armCounter(player, eye, stats, build.stats().weaponTag(), active, held))
             return AttackActions.AttackSkill.REPLACED;
         if (weapon == NormalAttack.HAMMER) DefensiveMigrationEffects.onHammerAttack(player);
-        var bow = weapon.kind() == NormalAttack.Kind.RANGED ? effects.prepareNormalBow(player, eye, stats,
-                build.stats().weaponTag(), sameOwner, held, id -> false,
-                conditionEvents, passiveLookup) : null;
+        var inheritance = captured == null ? null : captured.inheritanceMastery();
+        var bow = weapon.kind() != NormalAttack.Kind.RANGED ? null : effects.prepareCompiledNormalBow(
+                player, eye, stats, build.stats().weaponTag(), sameOwner, held, conditionEvents, passiveLookup,
+                inheritance != null && captured.active() != null
+                        && inheritance.matches(build.masters(), captured.active().generation()) ? inheritance.plan() : null,
+                extraBow);
         if (bow != null && castRules != null) {
             var master = build.masters();
             var launchedRules = captured;

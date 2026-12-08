@@ -61,10 +61,6 @@ public final class RangedMigrationEffects {
         return "sharpshooter_phantom_shot".equals(implementationId) && state != null && state.masteryBound() && state.inherited(player) ? 2d : 1d;
     }
 
-    static RangedNormalBow prepareNormalBow(Cast cast, Predicate<String> spendInherited) {
-        return RangedNormalBow.prepare(cast, spendInherited);
-    }
-
     static double number(JsonObject params, String key, double fallback) {
         var value = params.get(key);
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return fallback;
