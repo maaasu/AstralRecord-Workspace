@@ -1,6 +1,6 @@
 # AstralRecord Master Data Editor
 
-Filebase の YAML / JSON マスターと、スキルツリーのノード・配置・接続構造、旧 Paper 版のスキルツリー表示設定を編集する開発者専用ローカルアプリです。Windows デスクトップ版は ZIP を展開して `AstralRecordMasterEditor.exe` から起動します。「ビルド・反映」で Minestom Dev2 の更新とホットスワップを実行でき、共有マスターの反映、周辺ツール、旧 Paper Dev 更新の計画・実行・結果も同じ画面で扱います。[デスクトップ版の操作・実行条件](DESKTOP.md) を参照してください。日本語フォーム、原稿編集、装備比較、クラス成長グラフも引き継ぎます。`30_web` には依存せず、ASP.NET Core がワークスペース内のファイルを直接扱います。ブラウザ版の起動入口は従来の `05-master-data-editor.bat`、フロントエンドのビルド入口は `06-master-data-editor-build.bat` です。実装と配布物は `60_tool/05-master-data-editor/` にまとめています。
+Filebase の YAML / JSON マスターと、スキルツリーのノード・配置・接続構造、旧 Paper 版のスキルツリー表示設定を編集する開発者専用ローカルアプリです。Windows デスクトップ版は ZIP を展開して `AstralRecordMasterEditor.exe` から起動します。「ビルド・反映」で Minestom Dev2 の更新とホットスワップ、05 番の API・リソースパック配布、共有マスターの反映、周辺ツール、旧 Paper Dev 更新の計画・実行・結果を扱います。[デスクトップ版の操作・実行条件](DESKTOP.md) を参照してください。日本語フォーム、原稿編集、装備比較、クラス成長グラフも引き継ぎます。`30_web` には依存せず、ASP.NET Core がワークスペース内のファイルを直接扱います。ブラウザでの動作確認は [ローカル開発の手順](#ローカル開発でのビルドと起動)を参照してください。実装と配布物は `60_tool/05-master-data-editor/` にまとめています。
 
 ## デスクトップ版の配布ビルド
 
@@ -307,49 +307,20 @@ dotnet build SkillTreeEditor.slnx
 
 同じ相対座標に複数のノードを配置でき、同時に表示されるノード（現在職やその祖先職が条件のノード、職業条件がないノード）を重ねない配置は設計上の規則として扱い、検証では拒否しません。
 
-## Reactをビルドして単一起動
+## ローカル開発でのビルドと起動
 
-`60_tool/05-master-data-editor.bat` はReactをビルドしてからASP.NET Coreを起動します。`node_modules` がない、またはTypeScript/Viteの実行ファイルが欠けている場合は `npm ci` を実行します。依存関係の部分破損などで最初のビルドに失敗した場合は、`node_modules` を削除して `npm ci` から1回だけ再試行し、それでも失敗した場合はサーバーを起動しません。
-
-BATは `ASTRALRECORD_NODE_HOME` → `NODE_HOME` → `PATH` 上の `npm.cmd` → `C:\Program Files\nodejs` → `%LOCALAPPDATA%\Programs\nodejs` → `%LOCALAPPDATA%\AstralRecord\tools\node` の順でNode.jsを探します。`node.exe`、`npm.cmd`、`node_modules\npm\bin\npm-cli.js` が同じ配置先に揃ったものを採用し、そのNode.jsディレクトリをビルド用プロセスの `PATH` 先頭へ追加します。採用したNode.jsとnpmのパスは起動ログへ表示します。ビルドまたはサーバー起動に失敗した場合は、原因を確認できるようウィンドウを閉じずに停止します。
-
-`05`はフロントのビルド前に.NET SDKを確認します。`ASTRALRECORD_DOTNET_HOME` → `DOTNET_ROOT` → `PATH`上の`dotnet.exe` → `Program Files\dotnet`（32bit側を含む）→ `%USERPROFILE%\.dotnet` → `%USERPROFILE%\.astralrecord\tools\dotnet` → `%LOCALAPPDATA%\Programs\dotnet` → `%LOCALAPPDATA%\AstralRecord\tools\dotnet`の順で探します。各候補の`dotnet --version`を`05-master-data-editor`内で実行し、`global.json`のSDK解決に成功して10.xが選ばれる配置だけを採用します。現在の指定は`10.0.302`、`rollForward=latestFeature`、プレビュー不可です。10.0.100だけの配置はスキップし、例えば10.0.402を持つ後続候補へ進みます。
-
-PATHの先頭がruntime専用でも、後続候補に互換SDKがあればそちらで起動します。選択した`dotnet.exe`の絶対パスと`DOTNET_ROOT`を呼出元へ明示的に返します。`05`も`05-master-data-editor`へ移動して同じホストでサーバーをビルド・起動するため、BATを実行した場所によらず同じ`global.json`を適用します。終了・エラー時は呼出元ディレクトリへ戻します。環境変数の変更は起動BATとその子プロセス内だけで、ユーザー・システムのPATHは変更しません。
-
-WindowsアプリのAppData仮想化がある環境では、アプリから配置したSDKが通常のエクスプローラーから見えない場合があります。ポータブルSDKは`%USERPROFILE%\.astralrecord\tools\dotnet`へ配置できます。この場所も自動検出するため、起動時の環境変数設定は不要です。
-
-`05`と`06`はCommand Extensionsを有効化し、継承された同名の`ERRORLEVEL`環境変数をローカルな範囲で解除します。SDKの採否は実際の終了コードで決め、版番号の表示文字列や診断ログの書込み成否には依存しません。検出に失敗すると、候補パスと実終了コードを記録した`%TEMP%\AstralRecord-editor-sdk-*.log`の場所と内容を表示します。TEMPに書けない場合もSDK検査は続け、最後に実ホストの診断を表示します。
-
-管理者向けの最終確認は、エクスプローラーから`05-master-data-editor.bat`をダブルクリックし、フロントとサーバーのビルドを経て`http://127.0.0.1:5274/`へアクセスする操作で行います。SDK検出の回帰検査は`60_tool/tests/master-data-editor-launcher.tests.ps1`で、互換・非互換の実SDKを指定して実行できます。
-
-2026-10-24のWindows確認では、実際にエクスプローラーから`05`をダブルクリックし、ユーザー領域のSDK自動検出、フロント・サーバーのビルド、5274のHTTP 200、ブラウザーでのマスターカテゴリ読込みまで確認しました。起動cmdの親プロセスがエクスプローラーであることも確認し、検証用シェルからの起動だけで完了扱いにはしていません。
-
-SDKを別の場所へ展開済みの場合は、起動するcmdで次のように指定できます。指定先がruntimeのみ・SDK不足なら後続候補も確認します。BATからのダウンロードやインストールは行いません。
-
-```bat
-set "ASTRALRECORD_DOTNET_HOME=C:\path\to\dotnet-sdk"
-call C:\AstralRecord-Workspace\60_tool\05-master-data-editor.bat
-```
-
-Reactだけをビルドする場合は、次のBATを実行します。起動済みのASP.NET Coreは通常そのままでよく、ビルド後にブラウザを再読み込みしてください。
+Node.js 24 と [global.json](global.json) に対応する .NET SDK を用意します。リポジトリのルートから、フロントエンドをビルドして ASP.NET Core を起動します。
 
 ```powershell
-C:\AstralRecord-Workspace\60_tool\06-master-data-editor-build.bat
-```
-
-通常ビルド後にASP.NET Coreから静的ファイルを配信する場合:
-
-```powershell
-cd C:\AstralRecord-Workspace\60_tool\05-master-data-editor\src\SkillTreeEditor.Client
+cd .\60_tool\05-master-data-editor\src\SkillTreeEditor.Client
 npm ci
 npm run build
 
-cd ..\SkillTreeEditor.Server
-dotnet run
+cd ..\..
+dotnet run --project .\src\SkillTreeEditor.Server
 ```
 
-`dist/index.html` を検出するとASP.NET CoreがSPAを配信します。コマンドから直接 `dotnet run` した場合はReactを自動ビルドしません。
+ブラウザで `http://127.0.0.1:5274/` を開きます。ASP.NET Core が `dist/index.html` から画面を配信します。画面だけを変更した場合は、クライアントのディレクトリで再度 `npm run build` を実行し、ブラウザを再読み込みします。
 
 配布用publishではフロントエンドの `npm ci` / `npm run build` を自動実行し、成果物をpublish先の `wwwroot` へ格納します。
 
@@ -361,7 +332,9 @@ dotnet publish src\SkillTreeEditor.Server\SkillTreeEditor.Server.csproj -c Relea
 
 ブラウザで `http://127.0.0.1:5274` を開きます。publish版は起動時のカレントディレクトリに依存せず、実行ファイルと同じディレクトリの `appsettings.json` と `wwwroot` を使用します。
 
-Dev 配置 API への接続は、Git 管理外の `appsettings.local.json` に保存できます。通常の `05-master-data-editor.bat` 起動では `60_tool/05-master-data-editor/src/SkillTreeEditor.Server/appsettings.local.json`、publish版では実行ファイルと同じディレクトリに置きます。`dotnet run` は起動時のカレントディレクトリに関係なくプロジェクトディレクトリを設定基準にします。いずれもエディタのASP.NETサーバーだけが読み、キーをブラウザへ渡しません。
+## Dev 配置 API の設定
+
+Dev 配置 API への接続は、Git 管理外の `appsettings.local.json` に保存できます。`dotnet run` での起動では `60_tool/05-master-data-editor/src/SkillTreeEditor.Server/appsettings.local.json`、publish版では実行ファイルと同じディレクトリに置きます。`dotnet run` は起動時のカレントディレクトリに関係なくプロジェクトディレクトリを設定基準にします。いずれもエディタのASP.NETサーバーだけが読み、キーをブラウザへ渡しません。
 
 ```json
 {
@@ -483,13 +456,11 @@ Minestom Dev2 の通常更新は「01 Minestom Dev2 更新」、起動中の JVM
 
 ### `A compatible .NET SDK was not found`
 
-`global.json`と互換の.NET SDKが必要です。`05-master-data-editor`フォルダー内で`dotnet --version`が成功することを確認してください。現在は10.0.302以降の互換Feature Bandが対象で、Runtimeや10.0.100だけの配置ではビルドできません。検出候補と実終了コードは、エラー画面に表示される診断ログで確認できます。
+`global.json`と互換の.NET SDKが必要です。`05-master-data-editor`フォルダー内で`dotnet --version`が成功することを確認してください。対応する SDK が見つからない場合は、使用する `dotnet.exe` のパスと `dotnet --list-sdks` の結果を確認してください。
 
 ### `npm` / `node` が見つからない
 
-`node` だけが見つかりnpmがない環境でも、Node.js 24 LTSのWindows ZIP版を展開して利用できます。`%LOCALAPPDATA%\AstralRecord\tools\node\node.exe`、同じディレクトリの `npm.cmd`、`node_modules\npm\bin\npm-cli.js` が揃うよう配置した後、`05-master-data-editor.bat` または `06-master-data-editor-build.bat` を実行してください。ユーザー・システムの `PATH` 変更は不要です。
-
-別の配置先を使う場合は、起動するcmdで `set "ASTRALRECORD_NODE_HOME=C:\tools\node-v24.18.0-win-x64"`（または `NODE_HOME`）を指定します。BATはNode.jsのダウンロードやインストール、グローバルな環境変数変更を行いません。nvm利用時は本ディレクトリで `nvm use` を実行します。
+`node --version` と `npm --version` を実行し、Node.js 24 とその npm が使えることを確認してください。ZIP 版を使う場合は `node.exe` と `npm.cmd` があるディレクトリを使用中のシェルの `PATH` に追加します。
 
 ### ASP.NET側で「frontend is not built」と表示される
 

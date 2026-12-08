@@ -11,6 +11,7 @@
 | 01・02 | Minestom Dev2 の配布先にある `config/` | 配布先は DEV-01 の `99_Dev` 固定。[Dev2 のビルド・配布](19-minestom-dev2-deploy/README.md) |
 | `paper-deploy-debug.bat`・03・10 | `01-deploy-debug/deploy-debug.local.json` → `deploy-debug.config.json` | [旧 Paper 更新と共有設定](01-deploy-debug/Paper.md) |
 | 04 | `04-db-rebuild/db-rebuild.local.json` → `db-rebuild.config.json` | BATがsource側の設定を指定する |
+| 05 | `01-deploy-debug/deploy-debug.local.json` → `deploy-debug.config.json` | API・パック配布用の設定を共用。[05番の手順](05-deploy-api-resourcepack/README.md) |
 | 09 | `09-astralarchitect-build-deploy/astralarchitect-deploy.local.json` → `astralarchitect-deploy.config.json` | `-PluginsDirectory`が配置先を優先上書き |
 | 11 | `11-db-reset-except-release-notes/db-reset-except-release-notes.local.json` → `db-reset-except-release-notes.config.json` | BATがsource側の設定を指定する |
 | 13 | `13-db-migrate/db-migrate.local.json` → `db-migrate.config.json` | ゲームDBのmanifestを含む |
@@ -18,9 +19,9 @@
 | 15 | `15-history-db-migrate/history-db-migrate.local.json` → `history-db-migrate.config.json` | 履歴DBのmanifestを含む |
 | 16 | `16-maintenance/maintenance.local.json` | `maintenance.example.json`をコピー |
 | 17 | `17-player-patch-migration/player-patch-migration.local.json` | `player-patch-migration.example.json`をコピー |
-| 05/06/07/08/12 | 各引数・プロジェクト設定 | 配布環境向けの共通configは使用しない |
+| 07/08/12 | 各引数・プロジェクト設定 | 配布環境向けの共通configは使用しない |
 
-DBツールのEXE/`dotnet run`を直接使う場合は、`--config`を指定してください。BATのlocal選択とは別です。旧 Paper の更新または 10 で API を配置する際の DB migration は、選択されたdeploy-debug設定の`databaseMigrations` / `historyDatabaseMigrations` / `managementDatabaseMigrations`の`configPath`が正本です。個別BAT用localへ切り替えるなら、この3項目も更新します。
+DBツールのEXE/`dotnet run`を直接使う場合は、`--config`を指定してください。BATのlocal選択とは別です。05・10 または旧 Paper の更新で API を配置する際の DB migration は、選択されたdeploy-debug設定の`databaseMigrations` / `historyDatabaseMigrations` / `managementDatabaseMigrations`の`configPath`が正本です。個別BAT用localへ切り替えるなら、この3項目も更新します。
 
 旧手順の`03-master-data-reload/legacy/master-data-reload.ps1`は同じディレクトリの固定設定を読みます。03 の BAT は `paper-deploy-debug.bat -MasterDataOnly` を呼び出し、Paper 更新と共用の設定を使います。
 

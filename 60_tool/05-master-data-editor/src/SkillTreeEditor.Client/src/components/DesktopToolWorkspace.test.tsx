@@ -240,6 +240,40 @@ it('aborts the previous log read when switching to another run and ignores its l
   expect(screen.getByText('配布ログ')).toBeVisible()
 })
 
+it('starts API and resource pack deployment only from its confirmed plan', async () => {
+  vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
+  vi.spyOn(toolJobApi, 'logs').mockResolvedValue({ lines: [], next: 0 })
+  const deployment = availablePlan({
+    toolId: '05',
+    warnings: ['共有 API を使うサービスに影響します。'],
+    paths: [{ label: 'API 配置', source: 'C:/fixture/publish', destination: 'C:/fixture/live-api' }],
+    confirmations: [{ id: 'deploy', label: '配置先と共有 API の影響を確認した。' }],
+  })
+  const makePlan = vi.spyOn(toolJobApi, 'plan').mockResolvedValue(deployment)
+  const direct = vi.spyOn(toolJobApi, 'startDirect')
+  const start = vi.spyOn(toolJobApi, 'start').mockResolvedValue({
+    id: '05-run', toolId: '05', plan: deployment, status: 'succeeded',
+    startedAtUtc: new Date().toISOString(), finishedAtUtc: new Date().toISOString(), exitCode: 0, prompt: null,
+  })
+  render(<DesktopToolWorkspace {...props} page="05" />)
+
+  const review = screen.getByRole('button', { name: '実行計画を確認' })
+  const run = screen.getByRole('button', { name: '配布を開始' })
+  expect(run).toBeDisabled()
+  await waitFor(() => expect(review).toBeEnabled())
+  fireEvent.click(review)
+  expect(await screen.findByText('C:/fixture/live-api')).toBeVisible()
+  expect(screen.getByText('共有 API を使うサービスに影響します。')).toBeVisible()
+  expect(run).toBeDisabled()
+  fireEvent.click(screen.getByRole('checkbox', { name: '配置先と共有 API の影響を確認した。' }))
+  fireEvent.click(run)
+
+  expect(await screen.findByRole('heading', { name: '実行結果' })).toBeVisible()
+  expect(makePlan).toHaveBeenCalledExactlyOnceWith({ toolId: '05' })
+  expect(start).toHaveBeenCalledExactlyOnceWith(deployment.id, ['deploy'])
+  expect(direct).not.toHaveBeenCalled()
+})
+
 it('defaults AstralArchitect to building only and starts deployment through a confirmed plan', async () => {
   let runs: ToolRun[] = []
   vi.spyOn(toolJobApi, 'runs').mockImplementation(async () => runs)

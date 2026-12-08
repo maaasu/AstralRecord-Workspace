@@ -1,6 +1,6 @@
 import { request } from './editorApi'
 
-export type ToolId = 'minestom' | '02' | '03' | '01' | '09' | '12' | '16'
+export type ToolId = 'minestom' | '02' | '03' | '05' | '01' | '09' | '12' | '16'
 export type ToolJobId = ToolId | 'world-map'
 export type ToolPage = ToolId | 'history'
 export type PluginTestMode = 'All' | 'Selected' | 'Skip'
@@ -12,12 +12,13 @@ export type ToolSettings =
   | { toolId: 'minestom'; minestomUpdateMode: MinestomUpdateMode }
   | { toolId: '02' }
   | { toolId: '03'; serverAlreadyRunning: boolean; recovery: Exclude<RecoveryMode, 'Restore'> }
+  | { toolId: '05' }
   | { toolId: '01'; pluginTestMode: PluginTestMode; pluginTests?: string; recovery: Exclude<RecoveryMode, 'Restore'> }
   | { toolId: '09'; architectMode: 'BuildOnly' | 'Deploy' }
   | { toolId: '12'; networkTarget: NetworkTarget; skipTests: boolean }
   | { toolId: '16'; worldCopy: IncludeMode; networkPlugins: IncludeMode; recovery: RecoveryMode }
 
-export type DirectToolSettings = Exclude<ToolSettings, { toolId: '09' | '16' }>
+export type DirectToolSettings = Exclude<ToolSettings, { toolId: '05' | '09' | '16' }>
 
 export interface MaintenanceDistributionSelection {
   distributionSelection: string[]

@@ -4,6 +4,8 @@ param(
     [switch]$MasterDataOnly,
     [switch]$ReleaseManagementOnly,
     [switch]$PreflightOnly,
+    [switch]$ApiResourcePackOnly,
+    [switch]$ApiResourcePackPlan,
     [ValidateSet('All','Selected','Skip')][string]$TestMode,
     [string]$Tests,
     [string]$ConfigPath,
@@ -18,12 +20,13 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $scriptDir 'PluginTestSelection.ps1')
 $testSelection = Resolve-PluginTestSelection -TestMode $TestMode -Tests $Tests -PluginOnly:$PluginOnly `
     -TestsSpecified:($PSBoundParameters.ContainsKey('Tests')) `
-    -NoPlugin:($MasterDataOnly -or $ReleaseManagementOnly -or $PreflightOnly)
+    -NoPlugin:($MasterDataOnly -or $ReleaseManagementOnly -or $PreflightOnly -or $ApiResourcePackOnly)
 if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
     $ConfigPath = Join-Path $scriptDir "deploy-debug.config.json"
 }
 $encodingNormalizerPath = Join-Path $scriptDir "normalize-source-encoding.ps1"
 $script:iisResetCommand = $null
+$script:apiDeploymentLockName = '.astralrecord-api-deploy.lock'
 
 if ($PluginOnly -and $ReleaseManagementOnly) {
     throw "-PluginOnly and -ReleaseManagementOnly cannot be used together."
@@ -34,6 +37,11 @@ if ($MasterDataOnly -and ($PluginOnly -or $ReleaseManagementOnly)) {
 
 if ($PreflightOnly -and -not $ReleaseManagementOnly) {
     throw "-PreflightOnly requires -ReleaseManagementOnly."
+}
+if (($ApiResourcePackPlan -and !$ApiResourcePackOnly) -or
+    ($ApiResourcePackOnly -and ($PluginOnly -or $MasterDataOnly -or $ReleaseManagementOnly -or
+        $PreflightOnly -or $WorkflowRunDirectory -or $WorkflowFingerprint))) {
+    throw 'API とリソースパックの配布モードは他の配布モードと併用できません。'
 }
 if ([bool]$WorkflowRunDirectory -ne [bool]$WorkflowFingerprint -or
     ($WorkflowRunDirectory -and ($ReleaseManagementOnly -or $PreflightOnly))) {
@@ -175,16 +183,42 @@ function Invoke-RobocopyMirror {
         $arguments += $ExcludeFiles
     }
 
+    # Robocopy uses exit codes 1–7 for successful copy results as well as 0.
+    $PSNativeCommandUseErrorActionPreference = $false
     & robocopy @arguments
     $exitCode = $LASTEXITCODE
 
-    if ($exitCode -ge 8) {
+    if ($exitCode -lt 0 -or $exitCode -ge 8) {
         throw "robocopy failed with exit code $exitCode. Source=$Source Destination=$Destination"
+    }
+    $global:LASTEXITCODE = 0
+}
+
+function Enter-ApiDeploymentLock {
+    param([string]$Path, [switch]$BuildOutput)
+
+    if ($BuildOutput) {
+        $null = [IO.Directory]::CreateDirectory($Path)
+    } elseif (!(Test-Path -LiteralPath $Path -PathType Container)) {
+        throw "API 配置先が見つかりません: $Path"
+    }
+    $lockPath = Join-Path $Path $script:apiDeploymentLockName
+    try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
+    catch { throw "API の排他ロックを取得できません: $lockPath。$($_.Exception.Message)" }
+    try {
+        if (!$BuildOutput -and (Test-Path -LiteralPath (Join-Path $Path 'app_offline.htm'))) {
+            throw 'API は app_offline.htm により既に停止しています。配布前に停止の理由と配置状態を確認してください。'
+        }
+        return $lock
+    }
+    catch {
+        $lock.Dispose()
+        throw
     }
 }
 
 function Backup-DeployTarget {
-    param($Component)
+    param($Component, [string[]]$AdditionalExcludedFiles = @())
 
     if (-not $Component.backup.enabled) {
         return
@@ -199,7 +233,7 @@ function Backup-DeployTarget {
         New-Item -ItemType Directory -Path $backupPath | Out-Null
     }
 
-    $excludeFiles = @()
+    $excludeFiles = @($AdditionalExcludedFiles)
     $excludeFileProperty = $Component.backup.PSObject.Properties['excludeFilePatterns']
     if ($null -ne $excludeFileProperty -and $null -ne $excludeFileProperty.Value) {
         $excludeFiles += @($excludeFileProperty.Value)
@@ -1416,13 +1450,16 @@ function Cleanup-PluginWorkspace {
 }
 
 function Deploy-WebArtifact {
-    param($Component, [string]$Name)
+    param($Component, [string]$Name, [switch]$RestoreOnFailure, [ref]$RecoveryRequired)
 
     Assert-PathExists -Label "$Name build output" -Path $Component.buildOutputPath
     Assert-PathExists -Label "$Name deploy path" -Path $Component.deployPath
 
-    Backup-DeployTarget -Component $Component
+    $deploymentLockExclusion = @(if ($Name -ceq 'API') { $script:apiDeploymentLockName })
+    Backup-DeployTarget -Component $Component -AdditionalExcludedFiles $deploymentLockExclusion
+    if ($RecoveryRequired) { $RecoveryRequired.Value = $true }
     $offlinePath = Enter-AppOffline -Component $Component -Name $Name
+    $canStart = $true
 
     try {
         $excludeDirectories = @()
@@ -1436,17 +1473,148 @@ function Deploy-WebArtifact {
             }
         }
 
-        $excludeFiles = @("app_offline.htm")
+        $excludeFiles = @("app_offline.htm") + $deploymentLockExclusion
         if ($null -ne $Component.preserveFilePatterns) {
             $excludeFiles += @($Component.preserveFilePatterns)
+        }
+        if ($RestoreOnFailure) {
+            # バックアップに含まれない運用ファイルは配布・復元の両方で保持する。
+            $excludeFiles += 'appsettings*.json'
+            $backupExclusions = $Component.backup.PSObject.Properties['excludeFilePatterns']
+            if ($Component.backup.enabled -and $backupExclusions -and $backupExclusions.Value) {
+                $excludeFiles += @($backupExclusions.Value)
+            }
         }
 
         Write-Step "Deploying $Name to $($Component.deployPath)"
         Invoke-RobocopyMirror -Source $Component.buildOutputPath -Destination $Component.deployPath -ExcludeDirectories $excludeDirectories -ExcludeFiles $excludeFiles
     }
-    finally {
-        Exit-AppOffline -Path $offlinePath
+    catch {
+        if ($RestoreOnFailure) {
+            $canStart = $false
+            if ($Component.backup.enabled) {
+                $backupPath = Join-Path $Component.deployPath $Component.backup.folderName
+                try {
+                    Write-Step "配布前の $Name をバックアップから復元"
+                    Invoke-RobocopyMirror -Source $backupPath -Destination $Component.deployPath -ExcludeDirectories $excludeDirectories -ExcludeFiles $excludeFiles
+                    $canStart = $true
+                }
+                catch { Write-Warning "$Name の復元に失敗しました。バックアップと app_offline.htm を保持します。$($_.Exception.Message)" }
+            } else {
+                Write-Warning "$Name のバックアップが無効です。app_offline.htm を保持します。"
+            }
+        }
+        throw
     }
+    finally {
+        if ($canStart) {
+            Exit-AppOffline -Path $offlinePath
+            if ($RecoveryRequired) { $RecoveryRequired.Value = $false }
+        }
+    }
+}
+
+function Assert-ApiResourcePackMigrationTarget {
+    param([string]$MigrationName, [string]$MigrationConfigPath, [string]$ApiSettingsPath)
+
+    $manifest = Read-JsonFile -Label "$MigrationName 設定" -Path $MigrationConfigPath
+    $source = $manifest.PSObject.Properties['sourceApiAppsettingsPath']
+    if (!$source -or [string]::IsNullOrWhiteSpace([string]$source.Value)) {
+        throw "$MigrationName の sourceApiAppsettingsPath に配布先の appsettings.json を指定してください。"
+    }
+    $sourcePath = [IO.Path]::GetFullPath([IO.Path]::Combine((Split-Path -Parent $MigrationConfigPath), [string]$source.Value))
+    if ($sourcePath -ine $ApiSettingsPath) {
+        throw "$MigrationName の sourceApiAppsettingsPath が API 配布先の appsettings.json と一致しません。"
+    }
+
+    $selected = $manifest.PSObject.Properties['connectionStringName']
+    $connectionName = if ($MigrationName -ceq 'managementDatabaseMigrations') { 'Management' }
+        elseif ($selected -and ![string]::IsNullOrWhiteSpace([string]$selected.Value)) { ([string]$selected.Value).Trim() }
+        else { 'SqlServer' }
+    if ($MigrationName -cne 'managementDatabaseMigrations' -and $connectionName -cnotin @('SqlServer','History')) {
+        throw "$MigrationName の connectionStringName は既存の migration runner が対応する名前を指定してください。"
+    }
+    $connections = $manifest.PSObject.Properties['connectionStrings']
+    if ($connections -and $connections.Value) {
+        $explicit = $connections.Value.PSObject.Properties[$connectionName]
+        if ($explicit -and ![string]::IsNullOrWhiteSpace([string]$explicit.Value)) {
+            throw "$MigrationName は明示の接続文字列で API 配布先の接続設定を上書きできません。"
+        }
+    }
+}
+
+function Invoke-ApiResourcePackDeployment {
+    param($Configuration, $GateConfiguration, $Plan)
+
+    $mode = Get-ControlGateMode $GateConfiguration
+    foreach ($command in @('dotnet', 'robocopy')) {
+        if (!(Test-CommandExists -Name $command)) { throw "$command が見つかりません。" }
+    }
+    Assert-PathExists -Label 'API 配置先' -Path $Plan.DeployPath
+    Assert-PathExists -Label 'API プロジェクト' -Path $Plan.ProjectPath
+    $runReference = ''
+    $gate = $null
+    $apiDeploymentLock = $null
+    $apiBuildLock = $null
+    $settingsLocks = [Collections.Generic.List[IO.FileStream]]::new()
+    $recoveryRequired = $false
+    $outcome = 'Failed'
+    try {
+        if ($mode -ceq 'Managed') {
+            $runReference = New-ControlGateRunReference (Join-Path $env:LOCALAPPDATA 'AstralRecord/ApiResourcePackDeploy')
+            $gate = Enter-ControlGate -Configuration $GateConfiguration -Operation '01' -DirectoriesOnly `
+                -RuntimeServerIds @() -AffectedPaths @($Plan.DeployPath) -RequiredState 'Stopped' -RunReference $runReference
+            Write-Host "Control 予約: $($gate.ReservationId)  実行参照: $runReference"
+            Assert-ControlGateStep $gate 'Deploy'
+        }
+
+        $apiDeploymentLock = Enter-ApiDeploymentLock $Plan.DeployPath
+        $apiBuildLock = Enter-ApiDeploymentLock $Plan.BuildOutputPath -BuildOutput
+        $apiSettingsPath = Join-Path $Plan.DeployPath 'appsettings.json'
+        $settingsLocks.Add([IO.File]::Open($apiSettingsPath, 'Open', 'Read', 'Read'))
+        Assert-SkillTreeMigrationKeyReady -ApiComponent $Configuration.api
+        foreach ($name in @('databaseMigrations', 'historyDatabaseMigrations', 'managementDatabaseMigrations')) {
+            $migration = $Configuration.PSObject.Properties[$name]
+            if ($migration -and $migration.Value -and $migration.Value.enabled) {
+                Assert-PathExists -Label "$name プロジェクト" -Path $migration.Value.projectPath
+                $migrationPath = $migration.Value.configPath
+                Assert-PathExists -Label "$name 設定" -Path $migrationPath
+                $settingsLocks.Add([IO.File]::Open($migrationPath, 'Open', 'Read', 'Read'))
+                Assert-ApiResourcePackMigrationTarget $name $migrationPath $apiSettingsPath
+            }
+        }
+        $offlinePath = Join-Path $Plan.DeployPath 'app_offline.htm'
+        Publish-DotNetProject -Component $Configuration.api -Name 'API'
+        Publish-ResourcePacks -Component $Configuration.api
+
+        if ($gate) { Assert-ControlGateStep $gate 'Deploy' }
+        $gameMigration = $Configuration.PSObject.Properties['databaseMigrations']
+        Invoke-DatabaseMigrations -MigrationConfig $(if ($gameMigration) { $gameMigration.Value })
+        Invoke-HistoryDatabaseMigrations -MigrationConfig $Configuration.historyDatabaseMigrations
+        Invoke-ManagementDatabaseMigrations -MigrationConfig $Configuration.managementDatabaseMigrations
+
+        if ($gate) { Assert-ControlGateStep $gate 'Deploy' }
+        if (Test-Path -LiteralPath $offlinePath) {
+            throw '配布準備中に API が別の操作で停止しました。配置作業を中止します。'
+        }
+        Deploy-WebArtifact -Component $Configuration.api -Name 'API' -RestoreOnFailure -RecoveryRequired ([ref]$recoveryRequired)
+        $outcome = 'Succeeded'
+    }
+    finally {
+        foreach ($settingsLock in $settingsLocks) { $settingsLock.Dispose() }
+        if ($apiBuildLock) { $apiBuildLock.Dispose() }
+        if ($apiDeploymentLock) { $apiDeploymentLock.Dispose() }
+        if ($gate -and $recoveryRequired) {
+            Write-Warning "API の復旧を確認できないため Control 予約 $($gate.ReservationId) を保持します。予約記録: $($gate.LeaseFile)  実行参照: $runReference"
+        } elseif ($gate) {
+            try { Complete-ControlGate $gate $runReference -Outcome $outcome }
+            catch {
+                if ($outcome -ceq 'Succeeded') { throw }
+                Write-Warning "Control 予約 $($gate.ReservationId) の解放に失敗しました。予約記録: $($gate.LeaseFile)  実行参照: $runReference  $($_.Exception.Message)"
+            }
+        }
+    }
+    Write-Step 'API と Java・Bedrock リソースパックの配布が完了しました。'
 }
 
 function Deploy-FolderArtifact {
@@ -1569,7 +1737,8 @@ if (-not (Test-Path -LiteralPath $ConfigPath)) {
     throw "Config file not found: $ConfigPath"
 }
 
-$config = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$configText = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8
+$config = $configText | ConvertFrom-Json
 # Keep older local settings usable while an existing run still references its original config bytes.
 $toolRoot = Split-Path -Parent $PSScriptRoot
 foreach ($migration in @(
@@ -1591,6 +1760,15 @@ foreach ($migration in @(
             $property.Value = Join-Path $toolRoot (Join-Path $path.Directory $path.File)
         }
     }
+}
+if ($ApiResourcePackOnly) {
+    . (Join-Path $PSScriptRoot '../05-deploy-api-resourcepack/DeploymentPlan.ps1')
+    $plan = Get-ApiResourcePackDeploymentPlan -Configuration $config -ConfigPath (Resolve-Path -LiteralPath $ConfigPath).Path
+    if ($ApiResourcePackPlan) { return $plan }
+
+    Import-Module (Join-Path $PSScriptRoot '../control-gate/Control.Gate.psm1') -Force
+    Invoke-ApiResourcePackDeployment -Configuration $config -GateConfiguration (ConvertFrom-Json -InputObject $configText -AsHashtable) -Plan $plan
+    return
 }
 Import-Module (Join-Path $PSScriptRoot '../control-gate/Control.Gate.psm1') -Force
 $gateConfiguration=Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
@@ -1658,6 +1836,8 @@ $script:iisResetCommand = Resolve-IisResetCommand -IisConfig $config.iis
 $iisStopped = $false
 $progressLock=$null
 $pluginServerLock=$null
+$apiDeploymentLock=$null
+$apiBuildLock=$null
 $progressStage='Build'
 $script:devBuildIsolated=if ($WorkflowRunDirectory) { Test-DevBuildIsolation $config } else { $false }
 
@@ -1681,6 +1861,8 @@ try {
     Write-DevDeploymentProgress $progressStage 'Running'
     try {
     if ($config.api.enabled) {
+        $apiDeploymentLock = Enter-ApiDeploymentLock $config.api.deployPath
+        $apiBuildLock = Enter-ApiDeploymentLock $config.api.buildOutputPath -BuildOutput
         Publish-DotNetProject -Component $config.api -Name "API"
         Publish-ResourcePacks -Component $config.api
     }
@@ -1753,6 +1935,8 @@ finally {
 Write-DevDeploymentProgress 'Completed' 'Completed'
 Write-Step "Deployment completed successfully"
 } finally {
+    if ($apiBuildLock) { $apiBuildLock.Dispose() }
+    if ($apiDeploymentLock) { $apiDeploymentLock.Dispose() }
     if ($pluginServerLock) { $pluginServerLock.Dispose() }
     if ($progressLock) { $progressLock.Dispose() }
 }

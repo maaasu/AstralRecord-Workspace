@@ -57,7 +57,7 @@ function Assert-ControlGateCli {
 
 function Resolve-ControlGateResources {
     param($Gate, [string[]]$RuntimeServerIds, [string[]]$AffectedPaths, [string]$RequiredState)
-    if (!$Gate.bindings -or !$Gate.bindings.servers) { throw 'Managed gate requires complete server bindings.' }
+    if ($RuntimeServerIds.Count -and (!$Gate.bindings -or !$Gate.bindings.servers)) { throw 'Managed gate requires complete server bindings.' }
     if ($AffectedPaths.Count -and !$Gate.bindings.paths) { throw 'Managed gate requires complete path bindings.' }
     $keys = [Collections.Generic.List[string]]::new()
     $conditions = [Collections.Generic.List[object]]::new()
@@ -224,7 +224,7 @@ function Enter-ControlGate {
     param(
         [Parameter(Mandatory)]$Configuration,
         [Parameter(Mandatory)][ValidateSet('01','02','03','16','17')][string]$Operation,
-        [Parameter(Mandatory)][string[]]$RuntimeServerIds,
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$RuntimeServerIds,
         [string[]]$AffectedPaths=@(),
         [Parameter(Mandatory)][ValidateSet('Stopped','Running')][string]$RequiredState,
         [string]$RunReference = '',
@@ -232,14 +232,22 @@ function Enter-ControlGate {
         [string]$ReservationId = '',
         [switch]$CompletedRun,
         [ValidateSet('Deploy','Restore','Seed','WaitForStartup','Publish','Preview','Commit','Resume','StopForDeploy')][string]$InitialStep='Deploy',
-        [string]$DevLifecycleServerId=''
+        [string]$DevLifecycleServerId='',
+        [switch]$DirectoriesOnly
     )
+    if ($DirectoriesOnly -and ($Operation -cne '01' -or $InitialStep -cne 'Deploy' -or
+        $RuntimeServerIds.Count -or !$AffectedPaths.Count -or $DevLifecycleServerId -or $WorkflowId -or
+        $ReservationId -or $CompletedRun)) {
+        throw 'Directory-only maintenance requires an initial 01 Deploy with paths and no runtime servers.'
+    }
     $mode = Get-ControlGateMode $Configuration
     if ($mode -eq 'Legacy') { return [pscustomobject]@{ Mode='Legacy'; Owner=$false; LeaseFile=''; CliPath=''; ServerUrl='' } }
     $gate = $Configuration.controlGate
     $cli = Assert-ControlGateCli $gate
     $serverUrl=([Uri][string]$gate.serverUrl).AbsoluteUri.TrimEnd('/')
-    if (!$RuntimeServerIds.Count -or @($RuntimeServerIds | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count) { throw 'Managed gate requires every affected runtime server.' }
+    if (!$DirectoriesOnly -and (!$RuntimeServerIds.Count -or @($RuntimeServerIds | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count)) {
+        throw 'Managed gate requires every affected runtime server.'
+    }
     if (!$AffectedPaths) { $AffectedPaths=@() }
     $resources = Resolve-ControlGateResources $gate $RuntimeServerIds $AffectedPaths $RequiredState
     if ($DevLifecycleServerId) {
@@ -262,6 +270,7 @@ function Enter-ControlGate {
     if ($ReservationId -or $CompletedRun) { throw 'Control gate resume metadata is incomplete.' }
     $inherited = [Environment]::GetEnvironmentVariable('ASTRALRECORD_CONTROL_GATE_LEASE', 'Process')
     if ($inherited) {
+        if ($DirectoriesOnly) { throw 'Directory-only maintenance requires its own Control gate reservation.' }
         if (![IO.Path]::IsPathFullyQualified($inherited) -or !(Test-Path -LiteralPath $inherited -PathType Leaf)) { throw 'Inherited Control gate lease is missing.' }
         $old = Get-Content -Raw -Encoding UTF8 -LiteralPath $inherited | ConvertFrom-Json
         if ($old.adapterId -cne $Operation) { throw 'Inherited gate adapter does not match the child operation.' }
@@ -284,7 +293,10 @@ function Enter-ControlGate {
         $null=Invoke-ControlGateCli $cli @('gate','acquire','--request-file',$requestFile,'--lease-file',$lease,'--expected-server-url',$serverUrl)
         if (!(Test-Path -LiteralPath $lease -PathType Leaf)) { throw 'Control CLI did not create a lease file.' }
         [Environment]::SetEnvironmentVariable('ASTRALRECORD_CONTROL_GATE_LEASE', $lease, 'Process')
-        $null=Invoke-ControlGateCli $cli @('gate','validate','--lease-file',$lease,'--step',$InitialStep,'--expected-server-url',$serverUrl)
+        # The standalone caller validates inside its try/finally so an initial validation failure releases the acquisition.
+        if (!$DirectoriesOnly) {
+            $null=Invoke-ControlGateCli $cli @('gate','validate','--lease-file',$lease,'--step',$InitialStep,'--expected-server-url',$serverUrl)
+        }
         $saved=Get-Content -Raw -Encoding UTF8 -LiteralPath $lease | ConvertFrom-Json
         return [pscustomobject]@{ Mode='Managed'; Owner=$true; LeaseFile=$lease; CliPath=$cli; ServerUrl=$serverUrl;
             WorkflowId=[string]$saved.workflowId; ReservationId=[string]$saved.reservationId; AdapterId=$Operation;
