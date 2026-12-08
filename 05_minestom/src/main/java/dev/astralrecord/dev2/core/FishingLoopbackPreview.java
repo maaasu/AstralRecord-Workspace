@@ -3,23 +3,21 @@ package dev.astralrecord.dev2.core;
 import com.google.gson.Gson;
 import dev.astralrecord.dev2.feature.fishing.gui.FishingFeedback;
 import dev.astralrecord.dev2.feature.fishing.gui.FishingPresentation;
-import dev.astralrecord.dev2.feature.fishing.service.FishingCatchOutbox;
-import dev.astralrecord.dev2.feature.fishing.service.FishingFileJournal;
+import dev.astralrecord.dev2.feature.fishing.service.FishingCatch;
+import dev.astralrecord.dev2.feature.fishing.service.FishingJournal;
 import dev.astralrecord.dev2.feature.fishing.service.FishingGeneration;
 import dev.astralrecord.dev2.feature.fishing.service.FishingPlayerContexts;
 import dev.astralrecord.dev2.feature.fishing.service.FishingReceipt;
-import dev.astralrecord.dev2.feature.fishing.service.FishingRecoveryBatch;
 import dev.astralrecord.dev2.feature.fishing.service.FishingSettlement;
 import dev.astralrecord.dev2.feature.fishing.service.NativeFishingCombat;
 import dev.astralrecord.dev2.feature.inventory.persistence.FishingRewardLane;
-import dev.astralrecord.dev2.feature.inventory.persistence.FishingSnapshotFiles;
+import dev.astralrecord.dev2.feature.inventory.persistence.FishingPlans;
 import dev.astralrecord.dev2.feature.inventory.persistence.FishingSnapshotTransport;
 import dev.astralrecord.dev2.feature.world.NpcAttackTargeting;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -70,13 +68,6 @@ final class FishingLoopbackPreview {
         FishingRuntime started = null;
         try {
             var generation = new AtomicReference<>(readGeneration(masters.snapshot(), api));
-            Path data = localData(root);
-            var outbox = new FishingCatchOutbox(child(data, "accepted"));
-            var snapshots = new FishingSnapshotFiles(child(data, "snapshots"));
-            var journal = new FishingFileJournal(child(data, "settlements"));
-            var transport = new FishingSnapshotTransport(snapshots::read, api);
-            var lane = new FishingRewardLane(snapshots, new FishingSettlement(journal, transport));
-            var recovery = new FishingRecoveryBatch(journal, transport);
             var events = MinecraftServer.getGlobalEventHandler();
             var bedrock = FishingBedrockReadiness.install(events);
             var visuals = new FishingPresentation(viewer -> pack.fishingCapabilities(viewer, packFeatures, bedrock),
@@ -85,9 +76,13 @@ final class FishingLoopbackPreview {
             var feedback = new FishingFeedback(root, sessions::language, visuals);
             var source = new FishingSessionView(sessions::get, worlds::worldId, generation::get);
             var contexts = new FishingPlayerContexts(source,
-                    () -> java.util.concurrent.ThreadLocalRandom.current().nextDouble(), recovery::pendingFor);
+                    () -> java.util.concurrent.ThreadLocalRandom.current().nextDouble());
 
-            var binding = new FishingInventoryBinding(inventories.external, lane, outbox,
+            var binding = new FishingInventoryBinding(inventories.external, () -> {
+                var plans = new FishingPlans();
+                var transport = new FishingSnapshotTransport(plans, api);
+                return new FishingRewardLane(plans, new FishingSettlement(new FishingJournal(), transport));
+            },
                     (player, session, proof, result) -> {
                         BooleanSupplier current = () -> sameCatchConnection(session, proof);
                         if (!result.isDone()) {
@@ -105,11 +100,10 @@ final class FishingLoopbackPreview {
                             if (decoded != null && proof.operation().equals(decoded.operation())) feedback.saved(player, decoded);
                         }));
                     });
-            var awards = new FishingRewardQueue(sessions, outbox, worker, binding);
+            var awards = new FishingRewardQueue(sessions, binding);
             var runtime = new FishingRuntime(events, contexts, new NativeFishingCombat(companionOwner), awards,
                     (player, failure) -> LOG.log(System.Logger.Level.WARNING, "釣果を所持品キューに渡せませんでした"),
-                    feedback, npcPriority(isNpc), RandomGenerator.getDefault(),
-                    new FishingPacketGate.RecoveryNotice(contexts::blockedByRecovery, feedback::restartPending));
+                    feedback, npcPriority(isNpc), RandomGenerator.getDefault());
             started = runtime;
             var scheduler = MinecraftServer.getSchedulerManager();
             var busy = new AtomicBoolean();
@@ -121,7 +115,6 @@ final class FishingLoopbackPreview {
                             var current = masters.snapshot();
                             if (!current.revision().equals(generation.get().revision()))
                                 generation.set(readGeneration(current, api));
-                            for (var result : recovery.check(8).confirmed()) outbox.releaseAfterConfirmation(result);
                         } catch (IOException | RuntimeException failure) {
                             LOG.log(System.Logger.Level.WARNING, "釣りの検証データを更新できませんでした");
                         } finally { busy.set(false); }
@@ -153,7 +146,7 @@ final class FishingLoopbackPreview {
         }
     }
 
-    private static boolean sameCatchConnection(PlayerSessions.Session session, FishingCatchOutbox.CatchProof proof) {
+    private static boolean sameCatchConnection(PlayerSessions.Session session, FishingCatch.CatchProof proof) {
         var selected = session.character;
         return selected != null && selected.accountId().equals(proof.identity().character())
                 && session.connectionIdentity().equals(proof.identity().connection());
@@ -171,16 +164,4 @@ final class FishingLoopbackPreview {
         return FishingGeneration.read(api::readMaster, new FishingGeneration.RewardItems(snapshot.revision(), snapshot::item));
     }
 
-    private static Path localData(Path root) throws IOException {
-        Path trusted = root.toRealPath();
-        return child(child(trusted, "data"), "fishing-preview");
-    }
-
-    private static Path child(Path parent, String name) throws IOException {
-        Path selected = parent.resolve(name);
-        Files.createDirectories(selected);
-        Path actual = selected.toRealPath();
-        if (!actual.getParent().equals(parent)) throw new IOException("Unexpected fishing preview directory");
-        return actual;
-    }
 }

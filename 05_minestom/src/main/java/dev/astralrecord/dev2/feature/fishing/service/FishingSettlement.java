@@ -65,7 +65,7 @@ public final class FishingSettlement {
         return update(entry, State.DISCARDED, receipt);
     }
 
-    /** 再起動後は保存状況の照会だけを許可し、キャラクター権限を使った再送はしない。 */
+    /** 結果が不明な間は保存状況の照会だけを許可する。 */
     public Entry recover(FishingSettlement.Intent intent) throws IOException {
         return advance(intent, null);
     }
@@ -82,7 +82,7 @@ public final class FishingSettlement {
                 if (!intent.lease().equals(activeLease)) yield entry;
                 var pending = new Entry(intent, State.PENDING, null);
                 if (!journal.replace(entry, pending)) yield current(intent);
-                // 送出前に PENDING を永続化する。例外や再起動後は再付与しない。
+                // 送出前に PENDING にする。同じ釣果の再試行ではAPIの確定結果を照会する。
                 var reply = transport.submit(intent);
                 if (reply.notSubmitted()) yield update(pending, State.REJECTED, null);
                 yield reply.receipt() == null ? pending : update(pending, State.SAVED, checked(intent, reply.receipt()));

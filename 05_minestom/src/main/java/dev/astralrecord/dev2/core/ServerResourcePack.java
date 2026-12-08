@@ -13,6 +13,7 @@ import dev.astralrecord.dev2.shared.hud.HudGlyphs;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.resource.ResourcePackInfo;
@@ -150,9 +151,8 @@ final class ServerResourcePack {
 
     private static String configurationLanguage(AstralApi api, Player player) {
         try {
-            return api.playerLanguage(player.getUuid());
+            return api.loadPlayerSettings(player.getUuid()).value(PlayerSettingKey.LANGUAGE);
         } catch (IOException unavailable) {
-            // 参加前は日本語を使用し、スポーン後に再取得する。
             return "ja";
         }
     }

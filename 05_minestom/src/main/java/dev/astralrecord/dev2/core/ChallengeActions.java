@@ -1350,7 +1350,10 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         }
     }
 
-    @Override public boolean flush() { return progress.flushJournalWrites(); }
+    @Override public boolean flush() {
+        defense.flushOnStop();
+        return progress.flushJournalWrites();
+    }
 
     @Override public void resume() {
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {

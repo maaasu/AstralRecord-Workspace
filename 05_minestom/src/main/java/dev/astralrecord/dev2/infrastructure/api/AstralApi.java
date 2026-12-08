@@ -13,7 +13,6 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.inventory.persistence.SkillTreeRelockSettlement;
 import dev.astralrecord.dev2.feature.mail.MailService;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
-import dev.astralrecord.dev2.feature.playersetting.PlayerPreferences;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeDisplays;
@@ -69,7 +68,6 @@ public final class AstralApi {
     private final String serverId;
     private final String channelName;
     private final String placementEnvironment;
-    private final PlayerPreferences preferences;
     private final MessageCatalog messages;
     private final JsonObject pack;
     private final Path configDirectory;
@@ -115,7 +113,6 @@ public final class AstralApi {
             throw new IOException("Dev 配置の更新キーの形式が不正です");
         }
         if (apiKey.isBlank()) throw new IOException("APIの認証情報が空です");
-        preferences = new PlayerPreferences(serverRoot);
         messages = MessageCatalog.load(serverRoot, "");
         pack = readObject(config.resolve("resource-pack.json"));
         JavaPackDistribution.validateConfig(pack);
@@ -1722,16 +1719,6 @@ public final class AstralApi {
         return value.get(key) instanceof JsonPrimitive field && field.isString() ? field.getAsString() : "";
     }
 
-    public String playerLanguage(UUID playerId) throws IOException { return preferences.language(playerId); }
-
-    public String savedPlayerLanguage(UUID playerId) throws IOException { return preferences.savedLanguage(playerId); }
-
-    public PlayerPreferences.Saved savedLanguagePreference(UUID user) throws IOException { return preferences.read(user); }
-
-    public void savePendingLanguage(UUID user, String language) throws IOException { preferences.save(user, language, true); }
-
-    public void acknowledgeLanguage(UUID user, String language) throws IOException { preferences.acknowledge(user, language); }
-
     public boolean englishAvailable() { return messages.englishAvailable(); }
 
     /** ゲーム内で発行者に一度表示する Web ログイン情報。 */
@@ -2418,10 +2405,6 @@ public final class AstralApi {
         }
         lines.add(message(language, "help"));
         return lines(language, lines);
-    }
-
-    public void savePlayerLanguageCache(UUID uuid, String language) throws IOException {
-        preferences.save(uuid, language);
     }
 
     private static JsonObject lines(String language, JsonArray lines) {

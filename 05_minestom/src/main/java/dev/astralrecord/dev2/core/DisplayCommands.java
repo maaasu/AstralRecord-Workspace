@@ -97,14 +97,13 @@ final class DisplayCommands implements AutoCloseable {
                 false, value -> true, DisplayPlacements::displayText);
         records = new ServerRecords(this::resolveInstance, dataFile(root, legacy, fallback, "server_records.yml"),
                 reader, localMessages, refreshInterval(settings), setting(settings, "limit", 10, 1, 20));
-        visits = new RecordVisits(worlds, dataFile(root, legacy, fallback, "server_record_returns.yml"));
+        visits = new RecordVisits(worlds, player -> {
+            var session = sessions.get(player);
+            if (session != null) sessions.scheduleSettingsSave(session, api,
+                    () -> sessions.onTick(player, session, () -> send(player, "P_7805")));
+        });
         load(text, "固定テキスト表示");
         load(records.placements(), "サーバーレコードの表示");
-        try {
-            visits.load();
-        } catch (IOException invalid) {
-            System.err.println(invalid.getMessage());
-        }
         textCommand = command("textdisplay", false);
         recordCommand = command("serverrecord", true);
         MinecraftServer.getCommandManager().register(textCommand, recordCommand);

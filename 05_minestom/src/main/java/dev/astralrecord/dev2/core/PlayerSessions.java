@@ -6,7 +6,6 @@ import dev.astralrecord.dev2.feature.history.PlayerActivityEvents;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryMemory;
 import dev.astralrecord.dev2.feature.player.PlayerPlayTimeService;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
-import dev.astralrecord.dev2.feature.playersetting.LanguagePreference;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
@@ -89,10 +88,7 @@ final class PlayerSessions {
         }
 
         volatile String language = "ja";
-        volatile String localLanguage;
         String pendingLanguage;
-        boolean choseLanguage;
-        private volatile String languageToConfirm;
         volatile PlayerSettings settings;
         Runnable onSettingsRebased = () -> {};
         final AtomicBoolean settingsMaintenance = new AtomicBoolean();
@@ -105,7 +101,6 @@ final class PlayerSessions {
         /** 言語だけの保留を後で再試行できる場合は false を返す。 */
         boolean flushSettings(AstralApi api, InventoryMemory.BeforeSave beforeSave) throws IOException {
             try {
-                confirmLocalLanguage(api);
                 if (settings == null) {
                     synchronized (this) {
                         if (!transferring || pendingLanguage == null) return true;
@@ -115,15 +110,9 @@ final class PlayerSessions {
                 flushSettings(api, settings, beforeSave);
                 return true;
             } catch (IOException unavailable) {
-                if (unavailable instanceof AstralApi.NoSelectedAccount && character == null
-                        && settings != null && settings.onlyLanguagePending() && (!departed || !choseLanguage))
-                    return false;
-                // 退出後に言語だけの旧接続を再送すると、再参加後の選択を上書きしてしまう。
-                if (departed && (settings == null || settings.onlyLanguagePending())) {
-                    var saved = api.savedLanguagePreference(userId);
-                    String language = settings == null ? pendingLanguage : settings.explicit(PlayerSettingKey.LANGUAGE);
-                    if (saved != null && saved.pending() && saved.language().equals(language)) return false;
-                }
+                if (character == null && unavailable instanceof AstralApi.NoSelectedAccount
+                        && settings != null && settings.onlyLanguagePending()) return false;
+                if (departed && (settings == null || settings.onlyLanguagePending())) return false;
                 throw unavailable;
             }
         }
@@ -132,11 +121,8 @@ final class PlayerSessions {
                 throws IOException {
             synchronized (this) {
                 // 読込直後の退出では、tick で反映する前に設定を保存する場合がある。
-                if (pendingLanguage != null || transferring) {
-                    var decision = LanguagePreference.resolve(
-                            pendingLanguage, model.explicit(PlayerSettingKey.LANGUAGE),
-                            transferring ? localLanguage : null);
-                    decision.apply(model);
+                if (pendingLanguage != null) {
+                    model.edit(java.util.Map.of(PlayerSettingKey.LANGUAGE, pendingLanguage));
                     pendingLanguage = null;
                 }
             }
@@ -189,19 +175,11 @@ final class PlayerSessions {
                     }
                 }
                 model.acknowledge(pending, receipt);
-                languageToConfirm = pending.changes().get(PlayerSettingKey.LANGUAGE);
-                confirmLocalLanguage(api);
             }
         }
 
-        private void confirmLocalLanguage(AstralApi api) throws IOException {
-            if (languageToConfirm == null) return;
-            api.acknowledgeLanguage(userId, languageToConfirm);
-            languageToConfirm = null;
-        }
-
         boolean settingsSaveDue() {
-            return languageToConfirm != null || character != null && settings != null && settings.pending();
+            return character != null && settings != null && settings.pending();
         }
         volatile ItemPetGrants.Operation pendingPetGrant;
         volatile CharacterState character;

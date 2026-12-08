@@ -5,7 +5,6 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
@@ -29,14 +28,8 @@ final class FishingPacketGate {
         void cancel(Player player);
     }
 
-    record RecoveryNotice(Predicate<Player> blocked, Consumer<Player> show) {
-        static final RecoveryNotice NONE = new RecoveryNotice(player -> false, player -> {});
-    }
-
-    private static final long RECOVERY_NOTICE_TICKS = 60;
-
     private static final class Gesture {
-        long left = Long.MIN_VALUE, right = Long.MIN_VALUE, nextRecoveryNotice;
+        long left = Long.MIN_VALUE, right = Long.MIN_VALUE;
         final LinkedHashSet<Integer> rightSequences = new LinkedHashSet<>();
 
         void right(long tick, int sequence) {
@@ -52,28 +45,22 @@ final class FishingPacketGate {
 
     private final Casts casts;
     private final Predicate<Player> hasPriorityInteraction;
-    private final RecoveryNotice recovery;
     private final Map<Player, Gesture> gestures = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
-    FishingPacketGate(FishingCastController casts, Predicate<Player> hasPriorityInteraction, RecoveryNotice recovery) {
+    FishingPacketGate(FishingCastController casts, Predicate<Player> hasPriorityInteraction) {
         this(new Casts() {
             public boolean reserves(Player player) { return casts.reservesInput(player); }
             public boolean ownsRightClick(Player player) { return casts.ownsRightClick(player); }
             public boolean right(Player player) { return casts.rightClick(player); }
             public boolean left(Player player) { return casts.leftClick(player); }
             public void cancel(Player player) { casts.cancel(player); }
-        }, hasPriorityInteraction, recovery);
+        }, hasPriorityInteraction);
     }
 
     FishingPacketGate(Casts casts, Predicate<Player> hasPriorityInteraction) {
-        this(casts, hasPriorityInteraction, RecoveryNotice.NONE);
-    }
-
-    FishingPacketGate(Casts casts, Predicate<Player> hasPriorityInteraction, RecoveryNotice recovery) {
         this.casts = Objects.requireNonNull(casts);
         this.hasPriorityInteraction = Objects.requireNonNull(hasPriorityInteraction);
-        this.recovery = Objects.requireNonNull(recovery);
     }
 
     boolean intercept(PlayerPacketEvent event) {
@@ -137,14 +124,7 @@ final class FishingPacketGate {
             if (!casts.reserves(player)) return false;
         } else if (!casts.ownsRightClick(player) && hasPriorityInteraction.test(player)) return false;
         try {
-            if (!casts.right(player)) {
-                if (entity || casts.ownsRightClick(player) || !recovery.blocked().test(player)) return false;
-                if (gesture == null) gesture = gestures.computeIfAbsent(player, ignored -> new Gesture());
-                if (tick >= gesture.nextRecoveryNotice) {
-                    gesture.nextRecoveryNotice = tick + RECOVERY_NOTICE_TICKS;
-                    recovery.show().accept(player);
-                }
-            }
+            if (!casts.right(player)) return false;
         } catch (RuntimeException failure) {
             gestures.computeIfAbsent(player, ignored -> new Gesture()).right(tick,sequence);
             throw failure;

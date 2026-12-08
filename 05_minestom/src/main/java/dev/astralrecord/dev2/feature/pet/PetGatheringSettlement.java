@@ -1,8 +1,7 @@
 package dev.astralrecord.dev2.feature.pet;
 
-import dev.astralrecord.dev2.shared.persistence.LocalOperationRecords;
+import dev.astralrecord.dev2.shared.persistence.OperationRecords;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -15,25 +14,24 @@ final class PetGatheringSettlement {
         Receipt receipt(UUID account, UUID operation) throws IOException;
     }
     private record State(PetGatheringExperience.Candidate candidate, boolean confirmed) {}
-    private final LocalOperationRecords<State> files;
+    private final OperationRecords<State> records = new OperationRecords<>();
     private final Backend backend;
 
-    PetGatheringSettlement(Path folder, Backend backend) throws IOException {
-        files = new LocalOperationRecords<>(folder, State.class, "petgather");
+    PetGatheringSettlement(Backend backend) {
         this.backend = backend;
     }
 
     Result begin(PetGatheringExperience.Candidate candidate, BooleanSupplier current) throws IOException {
         if (candidate == null || !current.getAsBoolean()) return Result.INELIGIBLE;
-        return files.lock(candidate.operation(), () -> {
-            var previous = files.read(candidate.operation());
+        return records.lock(() -> {
+            var previous = records.read(candidate.operation());
             if (previous != null) {
                 if (!candidate.equals(previous.candidate()))
                     throw new IOException("Pet gathering award differs from frozen request");
                 return reconcile(previous);
             }
             var state = new State(candidate, false);
-            files.write(candidate.operation(), state);
+            records.write(candidate.operation(), state);
             if (!current.getAsBoolean()) return Result.INELIGIBLE;
             Receipt reply;
             try {
@@ -47,8 +45,8 @@ final class PetGatheringSettlement {
     }
 
     Result recover(UUID account, UUID operation) throws IOException {
-        return files.lock(operation, () -> {
-            var previous = files.read(operation);
+        return records.lock(() -> {
+            var previous = records.read(operation);
             if (previous == null || !account.equals(previous.candidate().account())
                     || !operation.equals(previous.candidate().operation())) return Result.INELIGIBLE;
             return reconcile(previous);
@@ -66,7 +64,7 @@ final class PetGatheringSettlement {
         if (reply == null || !frozen.operation().equals(reply.operation()) || !frozen.account().equals(reply.account())
                 || !frozen.pet().equals(reply.pet()) || reply.version() <= frozen.version()
                 || reply.health() != frozen.health()) return Result.PENDING;
-        files.write(frozen.operation(), new State(frozen, true));
+        records.write(frozen.operation(), new State(frozen, true));
         return Result.CONFIRMED;
     }
 }
