@@ -4,7 +4,7 @@
 
 ## 検証
 
-05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで[catalog.json](catalog.json)の77件を再生成し、同梱マニフェスト、JSの実バイト、承認済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
+`05_minestom/scripts` で `npm ci --ignore-scripts` と `npm run build` を実行します。`dist/current.json` と、そこから参照される `dist/bundles/` 内の各 JavaScript を、同梱マニフェスト、同梱 JavaScript、承認済み SHA-256 と照合します。
 
 - current.json: 33a3e103a987709541e5f69b21ee8f6e2c614142b7af0831863ed8bfdc101871
 - シャドウステッチモジュール: 7930c4e5c08915eac0f1ad5316ab742c7f5bb238c4923193eb56f0a0add5a1d8
@@ -82,7 +82,7 @@
 
 ### 起動時に Truffle の展開で警告が出た場合
 
-`truffleattach` が同梱されていても、JDK のユーザーキャッシュが読み取り専用だと展開に失敗することがあります。起動テストは子 JVM ごとに専用の一時ディレクトリを使用します。運用環境で同じ原因を確認した場合は、実行ユーザーだけが書き込める絶対パスを用意し、`-jar` より前の JVM 引数へ `-Dpolyglot.engine.userResourceCache=<専用の絶対パス>` を指定します。起動フラグの既定値・JDK・依存ライブラリは変更していません。ネイティブアクセス、Unsafe、JVMCI の警告とは別件です。
+`truffleattach` が同梱されていても、JDK のユーザーキャッシュが読み取り専用だと展開に失敗することがあります。運用環境で同じ原因を確認した場合は、実行ユーザーだけが書き込める絶対パスを用意し、`-jar` より前の JVM 引数へ `-Dpolyglot.engine.userResourceCache=<専用の絶対パス>` を指定します。起動フラグの既定値・JDK・依存ライブラリは変更していません。ネイティブアクセス、Unsafe、JVMCI の警告とは別件です。
 
 - 星砕きモジュール: d98ca619cf496820e441e5aa3b22809051279e1dcc66f4afb1710f11e746e5cd
 - 旋風剣舞モジュール: 0e0f716eca867a9898e470c85beb49e98c9c53921655382d0029ce0bc50f90f7

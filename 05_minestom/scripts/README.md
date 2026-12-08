@@ -9,7 +9,6 @@
 ```sh
 npm ci --ignore-scripts
 npm run typecheck
-npm test
 npm run build
 npm run watch
 ```
