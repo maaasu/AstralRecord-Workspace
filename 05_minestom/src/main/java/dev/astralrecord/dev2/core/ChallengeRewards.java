@@ -51,10 +51,12 @@ final class ChallengeRewards {
         final UUID account;
         final List<Reward> allocated;
         final Map<Integer, Reward> pending;
+        final DropReservations.Reservation bossDrop;
         boolean busy;
         ActionMenu menu;
 
-        Rewards(Session session, UUID account, Map<Integer, Reward> pending) {
+        Rewards(Session session, UUID account, Map<Integer, Reward> pending, DropReservations.Reservation bossDrop) {
+            this.bossDrop = bossDrop;
             this.session = session;
             this.account = account;
             this.allocated = List.copyOf(pending.values());
@@ -70,7 +72,8 @@ final class ChallengeRewards {
     }
 
     void cleared(Run run, List<Player> eligible, ChallengeCatalog catalog, double channelDropFactor) {
-        if (run.state() != ChallengeRuns.State.RESULT || run.definition().type() == ChallengeType.DEFENSE) return;
+        if (run.state() != ChallengeRuns.State.RESULT || run.definition().type() == ChallengeType.DEFENSE
+                || byRun.containsKey(run)) return;
         var claims = new IdentityHashMap<Player, Rewards>();
         for (Player player : eligible) {
             if (!inResult(run, player) || !activeRecipient(run.definition().type(), player)) continue;
@@ -79,21 +82,33 @@ final class ChallengeRewards {
             if (character == null || !character.gameplay() || session.joining || session.transferring) continue;
             var pending = new LinkedHashMap<Integer, Reward>();
             var random = ThreadLocalRandom.current();
-            boolean dungeon = run.definition().type() == ChallengeType.DUNGEON;
-            double luck = dungeon ? FieldDefeatRewards.luck(player, character.combat(), random) : 0d;
-            DoubleSupplier dropRate = dungeon
-                    ? FieldDefeatRewards.dropRate(player, character.combat(), player.getHeldSlot(), channelDropFactor, random)
-                    : () -> channelDropFactor * 100d;
-            for (var reward : catalog.rewardsFor(run.definition(), luck, dropRate, random)) {
+            double luck = FieldDefeatRewards.luck(player, character.combat(), random);
+            DoubleSupplier dropRate = FieldDefeatRewards.dropRate(player, character.combat(), player.getHeldSlot(),
+                    channelDropFactor, random);
+            var rolled = catalog.rewardsFor(run.definition(), luck, dropRate, random);
+            DropReservations.Reservation bossDrop = null;
+            if (run.definition().type() == ChallengeType.BOSS) {
+                bossDrop = session.dropReservations.reserve(session.inventory.view(), character.accountId(),
+                        session.characterGeneration, run.id(), rolled);
+                if (bossDrop == null) continue;
+                if (bossDrop.bagFull()) inventory.notifyDiscardedDrop(player, session);
+                rolled = bossDrop.drops();
+            }
+            for (var reward : rolled) {
                 pending.put(pending.size(), reward);
             }
-            claims.put(player, new Rewards(session, character.accountId(), pending));
+            claims.put(player, new Rewards(session, character.accountId(), pending, bossDrop));
         }
-        if (byRun.putIfAbsent(run, Collections.unmodifiableMap(claims)) != null) return;
+        if (byRun.putIfAbsent(run, Collections.unmodifiableMap(claims)) != null) {
+            for (var claim : claims.values()) if (claim.bossDrop != null) claim.bossDrop.release().run();
+            return;
+        }
         if (run.definition().type() == ChallengeType.BOSS) {
             claims.forEach((player, rewards) -> {
-                if (rewards.pending.isEmpty()) send(player, rewards.session, "challenge_boss_rewards_empty");
-                else receive(run, player, rewards, null, null, 0);
+                if (rewards.pending.isEmpty()) {
+                    if (!rewards.bossDrop.bagFull()) send(player, rewards.session, "challenge_boss_rewards_empty");
+                    rewards.bossDrop.release().run();
+                } else receive(run, player, rewards, null, null, 0);
             });
         } else {
             claims.keySet().forEach(player -> open(player, run));
@@ -109,7 +124,7 @@ final class ChallengeRewards {
                 definitions.item(reward.itemId()))).toList();
     }
 
-    List<Component> settledDefeatLines(Player player, ChallengeJournal.Event event) {
+    List<Component> settledDefeatLines(Player player, ChallengeProgress.Event event) {
         var session = sessions.get(player);
         var character = session == null ? null : session.character;
         if (character == null || !player.getUuid().equals(event.owner())
@@ -160,6 +175,7 @@ final class ChallengeRewards {
                 if (menuOpen(player, rewards.menu)) player.closeInventory();
                 rewards.menu = null;
                 rewards.pending.clear();
+                if (rewards.bossDrop != null) rewards.bossDrop.release().run();
             }
         });
     }
@@ -216,6 +232,7 @@ final class ChallengeRewards {
                 }, () -> confirmed(run, player, rewards, selected, source, page, planned.get()), () -> {
                     synchronized (rewards) {
                         rewards.busy = false;
+                        if (rewards.bossDrop != null) rewards.bossDrop.release().run();
                         if (sameAccount(player, rewards)) send(player, rewards.session, "challenge_rewards_retry");
                     }
                 });
@@ -243,9 +260,10 @@ final class ChallengeRewards {
                            Claim claim) {
         synchronized (rewards) {
             rewards.busy = false;
+            if (rewards.bossDrop != null) rewards.bossDrop.release().run();
             if (rewards(run, player) == rewards) {
                 rewards.pending.clear();
-                rewards.pending.putAll(claim.remaining());
+                if (run.definition().type() == ChallengeType.DUNGEON) rewards.pending.putAll(claim.remaining());
             }
             if (!sameAccount(player, rewards)) return;
             if (!claim.received().isEmpty()) {
@@ -255,7 +273,8 @@ final class ChallengeRewards {
                     inventory.announceDrops(player, inventory.definitions(rewards.session), "BOSS", claim.received());
             }
             boolean unclaimed = selected == null ? !claim.remaining().isEmpty() : claim.remaining().containsKey(selected);
-            if (unclaimed) send(player, rewards.session, "challenge_rewards_full");
+            if (unclaimed && (rewards.bossDrop == null || !rewards.bossDrop.bagFull())) send(player, rewards.session, run.definition().type() == ChallengeType.BOSS
+                    ? "mob_drops_discarded" : "challenge_rewards_full");
             if (source != null && menuOpen(player, rewards.menu)) show(run, player, rewards, page);
         }
     }
@@ -276,7 +295,7 @@ final class ChallengeRewards {
     }
 
     boolean activeRecipient(ChallengeType type, Player player) {
-        return type != ChallengeType.DUNGEON || !afk.isAfk(player);
+        return (type != ChallengeType.DUNGEON && type != ChallengeType.BOSS) || !afk.isAfk(player);
     }
 
     private boolean eligible(Run run, Player player, Rewards rewards) {

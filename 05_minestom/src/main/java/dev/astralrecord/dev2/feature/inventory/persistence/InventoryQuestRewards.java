@@ -36,6 +36,44 @@ public final class InventoryQuestRewards {
         return result;
     }
 
+    public record DefeatLoot(View view, List<ChallengeLoot.Reward> received, boolean bagFull) {}
+
+    /** 討伐時点で入る品だけを、ゴールド・進行と同じ保存に含める。 */
+    public static DefeatLoot planDefeat(View baseline, QuestRewardProgress progress, UUID operation,
+                                        long gold, List<ChallengeLoot.Reward> drops) throws IOException {
+        var view = planGold(baseline, gold, operation);
+        if (progress != null && progress.expPoints() > 0)
+            view = add(view, EXP_POINT_ITEM, progress.expPoints(), operation);
+        boolean bagFull = false;
+        if (progress != null && progress.rebirthCompleted()) {
+            var orb = InventoryRewardGrant.add(view, REBIRTH_ORB, 1);
+            view = orb.view();
+            bagFull = orb.amount() < 1;
+        }
+        var loot = fitDrops(view, drops);
+        return bagFull ? new DefeatLoot(loot.view(), loot.received(), true) : loot;
+    }
+
+    public static DefeatLoot fitDrops(View view, List<ChallengeLoot.Reward> drops) {
+        boolean bagFull = false;
+        var received = new ArrayList<ChallengeLoot.Reward>();
+        for (var drop : drops) {
+            InventoryItemGrant.Result placed;
+            try {
+                placed = InventoryRewardGrant.add(view, drop.itemId(), drop.amount());
+            } catch (IOException invalid) {
+                System.getLogger(InventoryQuestRewards.class.getName()).log(System.Logger.Level.WARNING,
+                        "討伐ドロップの品を付与できません　" + drop.itemId(), invalid);
+                continue;
+            }
+            view = placed.view();
+            if (placed.amount() > 0)
+                received.add(new ChallengeLoot.Reward(drop.itemId(), placed.amount(), drop.rate()));
+            if (placed.amount() < drop.amount()) bagFull = true;
+        }
+        return new DefeatLoot(view, List.copyOf(received), bagFull);
+    }
+
     /** Frozen gathering loot; if any item cannot fit, no inventory delta is committed. */
     public static View planGathering(View baseline, List<ChallengeLoot.Reward> drops, long money,
                                      QuestRewardProgress progress, UUID operation, UUID capturedTool,

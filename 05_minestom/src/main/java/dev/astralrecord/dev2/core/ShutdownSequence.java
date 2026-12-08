@@ -9,12 +9,11 @@ import java.util.concurrent.TimeoutException;
 final class ShutdownSequence {
     interface Challenges {
         CompletableFuture<Void> suspend();
-        boolean flush();
         void resume();
         void finish();
     }
 
-    enum Result { STOPPING, HELD_CHALLENGES, HELD_JOURNAL }
+    enum Result { STOPPING, HELD_CHALLENGES }
 
     private ShutdownSequence() {}
 
@@ -26,10 +25,6 @@ final class ShutdownSequence {
             return Result.HELD_CHALLENGES;
         }
 
-        if (!challenges.flush()) {
-            challenges.resume();
-            return Result.HELD_JOURNAL;
-        }
         prepareSaves.run();
         challenges.finish();
         return Result.STOPPING;
