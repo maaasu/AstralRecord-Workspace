@@ -21,12 +21,14 @@ public final class BuilderSchematicApi {
     private final HttpClient http;
     private final String apiKey;
     private final String devKey;
+    private final ApiConnectionStatus connection;
 
-    BuilderSchematicApi(URI apiBase, HttpClient http, String apiKey, String devKey) {
+    BuilderSchematicApi(URI apiBase, HttpClient http, String apiKey, String devKey, ApiConnectionStatus connection) {
         base = apiBase.resolve("builder-schematics/");
         this.http = http;
         this.apiKey = apiKey;
         this.devKey = devKey;
+        this.connection = connection;
     }
 
     public record Entry(UUID id, String name) {}
@@ -92,7 +94,12 @@ public final class BuilderSchematicApi {
 
     private HttpResponse<byte[]> send(HttpRequest request) throws IOException {
         try {
-            return http.send(request, HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), MAX_BODY_BYTES));
+            var response = http.send(request, HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), MAX_BODY_BYTES));
+            connection.response(response.statusCode());
+            return response;
+        } catch (IOException failure) {
+            connection.transportError(failure);
+            throw failure;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IOException("建築ファイルの通信が中断されました", interrupted);

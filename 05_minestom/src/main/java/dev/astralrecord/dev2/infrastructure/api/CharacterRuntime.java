@@ -33,6 +33,7 @@ final class CharacterRuntime {
         volatile boolean closed;
         JsonObject skillTree;
         boolean noSavedSkillTree;
+        volatile boolean uncertainSkillTreeWrite;
         Lease(UUID owner) {
             this.owner = owner;
             byte[] random = new byte[32];
@@ -144,9 +145,41 @@ final class CharacterRuntime {
             if (!valid(owner, account, expected)) {
                 throw new AstralApi.SnapshotConflict("照合中に参加セッションが無効になりました");
             }
-            return new LoginPatchPreview(status, number);
+            var check = new LoginPatchPreview(status, number);
+            if (lease.uncertainSkillTreeWrite && status == LoginPatchStatus.CURRENT) refreshConfirmedTree(owner, account, expected, lease, check);
+            return check;
         } catch (RuntimeException invalid) {
             throw new IOException("スキルツリーの照合応答が不正です", invalid);
+        }
+    }
+
+    void uncertainSkillTreeWrite(UUID account, UUID expected) {
+        var lease = leases.get(account);
+        if (lease != null && lease.id.equals(expected)) lease.uncertainSkillTreeWrite = true;
+    }
+
+    /** 受領を確認できなかった保存も、APIが返す確定済みの版から表示を復元する。 */
+    private void refreshConfirmedTree(UUID owner, UUID account, UUID expected, Lease lease, LoginPatchPreview check)
+            throws IOException {
+        JsonObject previous;
+        synchronized (lease) {
+            previous = lease.skillTree;
+            if (previous == null ? check.stateVersion() == 0
+                    : check.matchesSavedVersion(previous.get("version"))) return;
+        }
+        var saved = readSkillTree(account, lease);
+        if (!account.toString().equalsIgnoreCase(savedString(saved, "accountId"))
+                || !generation.equals(savedString(saved, "definitionGenerationId"))
+                || !check.matchesSavedVersion(saved.get("version"))
+                || !(saved.get("isSaved") instanceof JsonPrimitive flag) || !flag.isBoolean() || !flag.getAsBoolean()
+                || !(saved.get("unlockedNodes") instanceof JsonArray))
+            throw new IOException("保存先のスキルツリーの版を確認できません");
+        synchronized (lease) {
+            if (lease.skillTree == previous && valid(owner, account, expected)) {
+                lease.skillTree = saved;
+                lease.noSavedSkillTree = false;
+                lease.uncertainSkillTreeWrite = false;
+            }
         }
     }
 
@@ -156,6 +189,7 @@ final class CharacterRuntime {
         if (lease == null || !progress.accountId().equals(account)) return Optional.empty();
         JsonObject snapshot;
         boolean firstVisit;
+        var check = previewLoginPatch(owner, account, expected);
         synchronized (lease) {
             if (!ready() || !valid(owner, account, expected)) return Optional.empty();
             snapshot = lease.skillTree == null ? null : lease.skillTree.deepCopy();
@@ -164,7 +198,6 @@ final class CharacterRuntime {
         if (snapshot == null && !firstVisit) return Optional.empty();
         var definition = previewDefinition();
         if (definition.isEmpty()) return Optional.empty();
-        var check = previewLoginPatch(owner, account, expected);
         // 保存用状態や解放権限には渡さない。GETと照合が揃ったときだけ画面用の空状態を作る。
         var displayed = snapshot != null ? snapshot : emptyPreviewState(account);
         if (!check.matchesSavedVersion(displayed.get("version"))) return Optional.empty();
@@ -178,6 +211,7 @@ final class CharacterRuntime {
         var lease = leases.get(account);
         if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
         JsonObject basis;
+        var check = previewLoginPatch(owner, account, expected);
         synchronized (lease) {
             if (!ready() || !valid(owner, account, expected)) return Optional.empty();
             basis = lease.skillTree == null && lease.noSavedSkillTree ? emptyPreviewState(account) : lease.skillTree;
@@ -186,7 +220,6 @@ final class CharacterRuntime {
         }
         var definition = previewDefinition();
         if (definition.isEmpty()) return Optional.empty();
-        var check = previewLoginPatch(owner, account, expected);
         if (!check.matchesSavedVersion(basis.get("version"))) return Optional.empty();
         var options = definition.get().evaluation().unlockOptions(progress, basis, nodeId);
         return valid(owner, account, expected)
@@ -276,11 +309,12 @@ final class CharacterRuntime {
     }
 
     Optional<Map<String, SkillTreeViewEvaluation.Modifier>> skillTreeModifiers(UUID owner, UUID account,
-            UUID expected, SkillTreeViewEvaluation.Progress progress) {
+            UUID expected, SkillTreeViewEvaluation.Progress progress) throws IOException {
         var lease = leases.get(account);
         if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
         var definition = previewDefinition();
         if (definition.isEmpty()) return Optional.empty();
+        if (lease.uncertainSkillTreeWrite) previewLoginPatch(owner, account, expected);
         synchronized (lease) {
             if (!valid(owner, account, expected)) return Optional.empty();
             if (lease.skillTree == null) return lease.noSavedSkillTree ? Optional.of(Map.of()) : Optional.empty();
@@ -308,7 +342,7 @@ final class CharacterRuntime {
         if (server == Server.LIVE || server == Server.PENDING) return;
         if (server != Server.NEW) throw new IOException("この起動セッションの保存権限は無効です");
         transition(Server.PENDING);
-        register();
+        ApiConnectionStatus.forServer().run(this::register);
     }
 
     private synchronized void register() {
@@ -330,18 +364,18 @@ final class CharacterRuntime {
                 lastRegistrationWarning = now;
             }
             registrationFailed = true;
-            timer.schedule(this::register, 10, TimeUnit.SECONDS);
+            timer.schedule(() -> ApiConnectionStatus.forServer().run(this::register), 10, TimeUnit.SECONDS);
             return;
         }
         deadline = grant;
         transition(Server.LIVE);
         if (registrationFailed) LOGGER.log(System.Logger.Level.INFO,"再試行でDev2の保存セッションを登録しました。");
-        timer.scheduleWithFixedDelay(() -> {
+        timer.scheduleWithFixedDelay(() -> ApiConnectionStatus.forServer().run(() -> {
             try { heartbeat(); }
             catch (Exception failure) {
                 LOGGER.log(System.Logger.Level.WARNING,"Dev2の保存権限の更新に失敗しました。");
             }
-        }, 15, 15, TimeUnit.SECONDS);
+        }), 15, 15, TimeUnit.SECONDS);
     }
 
     boolean ready() {
@@ -427,6 +461,7 @@ final class CharacterRuntime {
                 return false;
             lease.skillTree = next.deepCopy();
             lease.noSavedSkillTree = false;
+            lease.uncertainSkillTreeWrite = false;
             return true;
         }
     }

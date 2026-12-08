@@ -6,7 +6,6 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.api.WebAstrald;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -25,7 +24,6 @@ final class WebPaidPurchaseActions implements WebPaidPurchasePoller.Host, AutoCl
     private final PlayerSessions sessions;
     private final EconomySettlement economy;
     private final ChannelBoosts boosts;
-    private final WebPaidPurchaseJournal journal;
     private final WebPaidPurchasePoller poller;
     private final UUID boot;
     private volatile boolean closed;
@@ -36,8 +34,8 @@ final class WebPaidPurchaseActions implements WebPaidPurchasePoller.Host, AutoCl
         @Override public JsonObject benefits() { return benefits.deepCopy(); }
     }
 
-    /** 準備はtick外で呼ぶ。起動時に確定不明のIDを保留一覧より先に回復する。 */
-    WebPaidPurchaseActions(Path root, AstralApi api, String canonical, UUID boot, PlayerSessions sessions,
+    /** 準備はtick外で呼ぶ。購入元のSQL伝票から保留操作を取得する。 */
+    WebPaidPurchaseActions(AstralApi api, String canonical, UUID boot, PlayerSessions sessions,
                           EconomySettlement economy, ChannelBoosts boosts, int concurrent, int tracked) throws IOException {
         this.api = api;
         transport = api.webAstrald(canonical);
@@ -45,10 +43,7 @@ final class WebPaidPurchaseActions implements WebPaidPurchasePoller.Host, AutoCl
         this.economy = economy;
         this.boosts = boosts;
         this.boot = java.util.Objects.requireNonNull(boot);
-        journal = new WebPaidPurchaseJournal(root);
         poller = new WebPaidPurchasePoller(this, canonical, concurrent, tracked);
-        for (var operation : journal.pending())
-            if (!poller.restore(operation)) throw new IOException("Web購入の復旧件数が上限を超えています");
     }
 
     void poll() {
@@ -114,7 +109,6 @@ final class WebPaidPurchaseActions implements WebPaidPurchasePoller.Host, AutoCl
         var mayHaveSubmitted = new java.util.concurrent.atomic.AtomicBoolean(recovering);
         economy.externalObserved(player, expected, (before, ignoredLaneId) -> {
             if (!current(captured)) throw new IOException("購入元の参加世代が変更されました");
-            if (!journal.begin(operation)) mayHaveSubmitted.set(true);
             try {
                 var receipt = transport.process(captured.player(), captured.account(), captured.lease(),
                     new WebAstrald.Pending(operation.operation(), operation.account()));
@@ -123,17 +117,6 @@ final class WebPaidPurchaseActions implements WebPaidPurchasePoller.Host, AutoCl
             } catch (WebAstrald.Uncertain unknown) {
                 mayHaveSubmitted.set(true);
                 throw new AstralApi.CommerceUncertain("Web購入の確定結果を照合できません");
-            } catch (IOException notSent) {
-                // WebAstrald は送信後の例外を必ず Uncertain に変換する。
-                if (!mayHaveSubmitted.get()) {
-                    try {
-                        journal.finish(operation);
-                    } catch (IOException journalFailure) {
-                        mayHaveSubmitted.set(true);
-                        throw new AstralApi.CommerceUncertain("Web購入の復旧記録を閉じられません");
-                    }
-                }
-                throw notSent;
             }
         }, new EconomySettlement.ObservedExternal<WebAstrald.Receipt>(() -> current(captured),
             (receipt, inventory) -> reconcile(captured, operation, receipt, inventory),
@@ -166,7 +149,6 @@ final class WebPaidPurchaseActions implements WebPaidPurchasePoller.Host, AutoCl
             if (boost != null) boosts.applyActivation(boost);
             benefits.put(captured, new ConfirmedBenefits(balance, receipt.benefits()));
         }
-        journal.finish(operation);
     }
 
     static JsonObject boostUpdate(WebAstrald.Receipt receipt) {

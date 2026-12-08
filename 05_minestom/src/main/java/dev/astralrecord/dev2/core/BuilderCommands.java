@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 
 import com.google.gson.JsonObject;
@@ -371,7 +372,7 @@ final class BuilderCommands implements AutoCloseable {
         }
         state.pending = null;
         player.closeInventory();
-        workers.execute(() -> {
+        workers.execute(ApiConnectionStatus.forSender(player, () -> {
             BuilderEdits.Result result = null;
             String failure = "builder_stale";
             try {
@@ -398,7 +399,7 @@ final class BuilderCommands implements AutoCloseable {
                     editing.set(false);
                 }
             });
-        });
+        }));
     }
 
     private void finish(Player player, Session session, State state, Request request, BuilderEdits.Result result) {
@@ -479,7 +480,7 @@ final class BuilderCommands implements AutoCloseable {
         }
         var page = BedrockInventoryBridge.page(player.getOpenInventory());
         var world = player.getInstance();
-        workers.execute(() -> {
+        workers.execute(ApiConnectionStatus.forSender(player, () -> {
             T value = null;
             try {
                 if (!closed && access.ready(player, session)) value = query.call();
@@ -500,7 +501,7 @@ final class BuilderCommands implements AutoCloseable {
                     });
                 }
             });
-        });
+        }));
     }
 
 

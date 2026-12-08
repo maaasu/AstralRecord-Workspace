@@ -173,20 +173,12 @@ final class SkillTreePreviewControls {
                     () -> api.messages().sendSystem(player, sessions.language(player), "skilltree_offer_unavailable"));
             if (!sessions.submit(session, () -> {
                 try {
-                    if (SkillTreeDisplays.unlockEnabled()) {
-                        var old = api.recheckSkillTreeSelection(source.character().accountId());
-                        if (old != AstralApi.SkillTreeUnlockResult.REJECTED) {
-                            sessions.onTick(player, session, () -> {
-                                if (!active(player, sourceOf, source, instance)) return;
-                                if (old == AstralApi.SkillTreeUnlockResult.SETTLING)
-                                    api.messages().sendSystem(player, sessions.language(player), "skilltree_save_pending");
-                                else {
-                                    profiles.load(player, session, false);
-                                    view.refresh(player);
-                                }
-                            });
-                            return;
-                        }
+                    if (SkillTreeDisplays.unlockEnabled() && api.skillTreeWritePending(source.character().accountId())) {
+                        sessions.onTick(player, session, () -> {
+                            if (active(player, sourceOf, source, instance))
+                                api.messages().sendSystem(player, sessions.language(player), "skilltree_save_pending");
+                        });
+                        return;
                     }
                     var offer = api.readSkillTreeOffer(source.character(), source.lease(), node.get().id());
                     if (offer.isEmpty()) {
@@ -236,12 +228,8 @@ final class SkillTreePreviewControls {
             if (!active(player, sourceOf, source, instance)
                     || !inventories.canWriteInventory(player, session, source.character().accountId())) return;
             try {
-                var restored = api.recheckSkillTreeSelection(source.character().accountId());
-                var result = restored == AstralApi.SkillTreeUnlockResult.REJECTED
-                        ? api.commitSkillTreeSelection(source.character(), source.lease(), choice.offer(),
-                                choice.classId(), choice.status())
-                        : restored == AstralApi.SkillTreeUnlockResult.APPLIED
-                            ? AstralApi.SkillTreeUnlockResult.RELOAD_REQUIRED : restored;
+                var result = api.commitSkillTreeSelection(source.character(), source.lease(), choice.offer(),
+                        choice.classId(), choice.status());
                 if (result == AstralApi.SkillTreeUnlockResult.APPLIED) {
                     afterConfirmedUnlock(
                             () -> api.readSkillTreeModifiers(source.character(), source.lease()),

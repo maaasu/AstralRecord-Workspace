@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.world;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Double;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
@@ -207,7 +208,7 @@ public final class NpcManagement implements AutoCloseable {
         if ("place".equals(action)) send(player, "P_6426", id);
         if ("remove".equals(action)) send(player, "P_6427", id);
         try {
-            worker.execute(() -> {
+            worker.execute(ApiConnectionStatus.forSender(player, () -> {
                 boolean saved = false;
                 try {
                     verifyAuthority(player, id != null);
@@ -251,7 +252,7 @@ public final class NpcManagement implements AutoCloseable {
                     if (id == null) finish(player, "npc_reload_failed");
                     else finish(player, saved ? "P_6425" : "P_6424", id);
                 }
-            });
+            }));
         } catch (RejectedExecutionException stopped) {
             busy.set(false);
         }

@@ -1,38 +1,33 @@
 package dev.astralrecord.dev2.feature.pet;
 
 import com.google.gson.JsonObject;
-import dev.astralrecord.dev2.shared.persistence.LocalOperationRecords;
+import dev.astralrecord.dev2.shared.persistence.OperationRecords;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 /** Durable intents for the isolated test only; a recovered intent permits receipt reads, not replaying a write. */
 final class PetProgressLocalLedger {
-    private final LocalOperationRecords<PetProgressJournal.Pending> files;
-
-    PetProgressLocalLedger(Path path) throws IOException {
-        files = new LocalOperationRecords<>(path, PetProgressJournal.Pending.class, "petprogress");
-    }
+    private final OperationRecords<PetProgressJournal.Pending> records = new OperationRecords<>();
 
     boolean recordBeforeSubmit(PetProgressJournal.Pending pending) throws IOException {
         validate(pending, pending.operation());
-        return files.lock(pending.operation(), () -> {
-            var stored = files.read(pending.operation());
+        return records.lock(() -> {
+            var stored = records.read(pending.operation());
             if (stored != null) {
                 if (!pending.equals(stored)) throw new IOException("ペットの保存操作がすでに使用されています");
                 return false;
             }
-            files.write(pending.operation(), pending);
+            records.write(pending.operation(), pending);
             return true;
         });
     }
 
     List<PetProgressJournal.Pending> pending() throws IOException {
         var pending = new ArrayList<PetProgressJournal.Pending>();
-        for (var id : files.operations()) {
-            var row = files.lock(id, () -> files.read(id));
+        for (var id : records.operations()) {
+            var row = records.lock(() -> records.read(id));
             if (row == null) continue;
             validate(row, id);
             pending.add(row);
@@ -42,11 +37,11 @@ final class PetProgressLocalLedger {
 
     boolean confirmOnly(PetProgressJournal.Pending pending, JsonObject receipt) throws IOException {
         validate(pending, pending.operation());
-        return files.lock(pending.operation(), () -> {
-            var current = files.read(pending.operation());
+        return records.lock(() -> {
+            var current = records.read(pending.operation());
             if (!pending.equals(current)) return false;
             if (!matches(pending, receipt)) return false;
-            return files.remove(pending.operation());
+            return records.remove(pending.operation());
         });
     }
 

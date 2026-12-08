@@ -73,7 +73,7 @@ final class TabProfiles {
             var tier = TabAccountBenefits.Tier.NONE;
             if (benefits != null && character != null) {
                 var owner = new TabAccountBenefits.Owner(session.connectionIdentity(), character.accountId(), generation);
-                benefits.refresh(owner, now);
+                benefits.refresh(player, owner, now);
                 benefitConnections.add(owner.connection());
                 tier = benefits.currentTier(owner, now);
             }

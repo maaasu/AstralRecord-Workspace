@@ -169,7 +169,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         this.afk = afk;
         admission = new ChallengeAdmission(this);
         rewards = new ChallengeRewards(sessions, inventory, api, afk);
-        progress = new ChallengeProgress(root, sessions, inventory);
+        progress = new ChallengeProgress(sessions, inventory);
         cartograph = new DungeonCartograph(inventory, sessions, masters, runs, api.messages());
         runs.onDungeonMapChanged(this::refreshDungeonGuides);
         defense = new DefenseChallenges(root, api, runs, () -> catalog, this);
@@ -289,7 +289,6 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             if (account == null) readyAccounts.remove(player);
             else if (!account.equals(readyAccounts.put(player, account))) {
                 runs.reconnect(player);
-                progress.resume(player);
             }
         });
         events.addListener(PlayerPacketEvent.class, event -> {
@@ -507,7 +506,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         return roll.get();
     }
 
-    private void settledChallengeDefeat(Run run, UUID defeated, Player recipient, ChallengeJournal.Event event) {
+    private void settledChallengeDefeat(Run run, UUID defeated, Player recipient, ChallengeProgress.Event event) {
         if (!defeated.equals(run.victoryDefeatedMobId()) || !event.account().equals(account(recipient))
                 || recipient.getInstance() != run.instance() || !run.containsMember(recipient)
                 || run.state() != State.RESULT) return;
@@ -1350,25 +1349,11 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         }
     }
 
-    @Override public boolean flush() { return progress.flushJournalWrites(); }
-
-    @Override public void resume() {
-        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-            if (!runs.reopen()) return;
-            defense.reopen();
-            admission.reopen();
-            for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
-                // 停止用の保存で設定した transferring の解除後に受領を試す。
-                player.scheduler().scheduleNextTick(() -> progress.resume(player));
-            }
-        });
-    }
-
     @Override public void finish() {
+        defense.flushOnStop();
         admissionTimer.cancel();
         dungeonReturnEffectsTimer.cancel();
         bedrockReceptions.close();
         masterReads.shutdownNow();
-        progress.closeJournalWrites();
     }
 }

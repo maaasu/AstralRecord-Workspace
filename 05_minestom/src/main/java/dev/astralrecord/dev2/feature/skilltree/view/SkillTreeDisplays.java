@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.skilltree.view;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
@@ -219,7 +220,7 @@ public final class SkillTreeDisplays {
             api.messages().sendSystem(player, language.apply(player), "skilltree_load_retry");
         }
         var known = entry.load.poll(player.getAliveTicks(),
-                () -> api.readSkillTreePreview(source.character(), source.lease()));
+                () -> ApiConnectionStatus.forSender(player).call(() -> api.readSkillTreePreview(source.character(), source.lease())));
         if (known.isEmpty()) return;
         entry.loading.hide(player);
         var active = known.get();

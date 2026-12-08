@@ -39,19 +39,11 @@ final class PlayerControls {
 
     UUID account() { return account; }
 
-    record Departure(UUID operation, int version, Values values, Values latest) {}
+    record Departure(UUID operation, int version, Values values) {}
 
     Departure departure(Values latest) {
         if (pending == null && !saved.equals(latest)) pending = new Pending(UUID.randomUUID(), latest);
-        return pending == null ? null : new Departure(pending.operation(), version, pending.values(), latest);
-    }
-
-    static PlayerControls restoreDeparture(UUID account, Departure state) throws IOException {
-        if (state.operation() == null || state.values() == null || state.latest() == null || state.version() < 0)
-            throw new IOException("操作状態の保留記録が不正です");
-        var controls = new PlayerControls(account, state.version(), state.values());
-        controls.pending = new Pending(state.operation(), state.values());
-        return controls;
+        return pending == null ? null : new Departure(pending.operation(), version, pending.values());
     }
 
     void flush(Values latest, Writer writer) throws IOException {

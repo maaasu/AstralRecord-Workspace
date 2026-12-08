@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
@@ -177,7 +178,7 @@ final class AccountManagementCommands {
             send(actor, "request_pending");
             return;
         }
-        Thread.startVirtualThread(() -> {
+        Thread.startVirtualThread(ApiConnectionStatus.forSender(sender, () -> {
             try {
                 checkAdmin(actor);
                 operation.run(actor, arguments);
@@ -195,7 +196,7 @@ final class AccountManagementCommands {
             } finally {
                 busyActors.remove(sender);
             }
-        });
+        }));
     }
 
     private void checkAdmin(Actor actor) throws IOException {

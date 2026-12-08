@@ -119,6 +119,30 @@ public sealed class TradeRepositoryTests
     }
 
     [Fact]
+    public async Task CommitAsync_KeepsIncomingEquipmentWhenRecipientsBagIsFull()
+    {
+        await using var harness = await TradeHarness.CreateAsync();
+        var bag = await harness.DbContext.Inventories.SingleAsync(row => row.InventoryId == harness.PlayerBBagId);
+        bag.SlotCapacity = 1;
+        harness.DbContext.InventoryEntries.Add(new InventoryEntryEntity
+        {
+            InventoryEntryId = Guid.NewGuid(), InventoryId = bag.InventoryId, SlotIndex = 1,
+            ItemCategory = "material", ItemId = "existing", Quantity = 1,
+            CreatedBy = bag.AccountId, UpdatedBy = bag.AccountId, CreatedAt = bag.CreatedAt, UpdatedAt = bag.UpdatedAt
+        });
+        await harness.DbContext.SaveChangesAsync();
+
+        var request = harness.Request();
+        Assert.True((await harness.Repository.CommitAsync(request)).Succeeded);
+        Assert.True((await harness.Repository.CommitAsync(request)).Succeeded);
+        var rows = await harness.DbContext.InventoryEntries.AsNoTracking()
+            .Where(entry => entry.InventoryId == bag.InventoryId && !entry.IsDeleted).ToListAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.Contains(rows, row => row.ItemId == "existing" && row.SlotIndex == 1);
+        Assert.Contains(rows, row => row.InstanceId == harness.EquipmentInstanceId && row.SlotIndex == null);
+    }
+
+    [Fact]
     public async Task CommitAsync_TransfersEquipmentOwnershipMembershipAndGoldAtomically()
     {
         await using var harness = await TradeHarness.CreateAsync();

@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
@@ -316,7 +317,7 @@ final class UserManagementCommands {
             Stream<String> online = MinecraftServer.getConnectionManager().getOnlinePlayers().stream()
                     .filter(Player::isOnline).map(Player::getUsername);
             if (includeRegistered) {
-                fetchRegisteredNames(prefix(suggestion));
+                fetchRegisteredNames(sender, prefix(suggestion));
                 online = Stream.concat(online, registeredNames.names().stream());
             }
             addSuggestions(suggestion, online);
@@ -324,11 +325,11 @@ final class UserManagementCommands {
         return word;
     }
 
-    private void fetchRegisteredNames(String prefix) {
+    private void fetchRegisteredNames(CommandSender sender, String prefix) {
         SearchResult cached = registeredNames;
         if (prefix.equals(cached.prefix()) && System.nanoTime() - cached.fetchedAt() < SUGGESTION_TTL) return;
         if (!searchingNames.compareAndSet(false, true)) return;
-        Thread.startVirtualThread(() -> {
+        Thread.startVirtualThread(ApiConnectionStatus.forSender(sender, () -> {
             try {
                 registeredNames = new SearchResult(prefix, access.suggestMcids(prefix), System.nanoTime());
             } catch (IOException failure) {
@@ -337,7 +338,7 @@ final class UserManagementCommands {
             } finally {
                 searchingNames.set(false);
             }
-        });
+        }));
     }
 
     private static void addSuggestions(Suggestion suggestion, Stream<String> candidates) {

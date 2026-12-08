@@ -1,4 +1,5 @@
 {
+  "api_connection_failed": "&cゲームサーバーからAPIに接続できません。発生時刻と直前の操作をサーバー管理者に報告してください。",
   "P_5074": "&cログインボーナス処理に失敗しました。時間をおいて再試行してください。",
   "P_5075": "&e本日のログインボーナスは受け取り済みです。&7明日また受け取れます。",
   "login_bonus_no_space": "&c報酬を受け取る空きがありません。バッグを整理してから受け取ってください。",
@@ -933,6 +934,7 @@
   "challenge_rewards_take_all": "&aすべて受け取る",
   "challenge_rewards_take_all_help": "&7全報酬を収納できる場合だけ一括で受け取ります",
   "challenge_rewards_received": "報酬を{0}個受け取りました。",
+  "mob_drops_discarded": "&cバッグに入りきらなかったドロップは取得できませんでした。",
   "challenge_rewards_full": "バッグの空きを作ってから受け取ってください。",
   "challenge_rewards_retry": "報酬を受け取れませんでした。少し待ってからお試しください。",
   "challenge_morgras_scripture_received": "&6ネクサスの聖典を獲得しました！",

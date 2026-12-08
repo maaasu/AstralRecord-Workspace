@@ -19,6 +19,7 @@ import net.minestom.server.timer.TaskSchedule;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -71,7 +72,6 @@ public final class DefenseChallenges implements AutoCloseable {
     private int ticks;
     private boolean ready;
     private boolean closed;
-    private boolean healthy = true;
 
     public DefenseChallenges(Path root, AstralApi api, ChallengeRuns runs, Supplier<ChallengeCatalog> catalog, Hooks hooks) {
         this.api = api;
@@ -81,12 +81,10 @@ public final class DefenseChallenges implements AutoCloseable {
         Path file = root.resolve("config/defense-runtime.json");
         String key = null;
         String path = null;
-        DefenseJournal store = null;
         if (Files.exists(file)) {
             try {
                 var settings = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
                 String serverId = ref(settings.get("server_id"), "server");
-                store = new DefenseJournal(root.resolve("data/defense-runtime-state.json"), serverId);
                 key = text(settings, "runtime_key");
                 path = "defense/runtime/" + serverId;
             } catch (IOException | RuntimeException invalid) {
@@ -95,7 +93,7 @@ public final class DefenseChallenges implements AutoCloseable {
         }
         this.runtimeKey = key;
         this.apiPath = path;
-        this.journal = store;
+        this.journal = new DefenseJournal();
         this.timer = scheduleTimer();
     }
 
@@ -110,7 +108,7 @@ public final class DefenseChallenges implements AutoCloseable {
     }
 
     public synchronized void join(Player player) {
-        if (closed || !healthy || !ready || session != null && session.launched) {
+        if (closed || !ready || session != null && session.launched) {
             tell(player, "unavailable");
             return;
         }
@@ -233,7 +231,7 @@ public final class DefenseChallenges implements AutoCloseable {
         }
         current.pending = current.settings.waveSize(current.initialCount, 0);
         current.nextWave = current.settings.interval();
-        updateJournal(List.of(report(current, "STARTED", null)), current.interruption);
+        journal.add(List.of(report(current, "STARTED", null)));
     }
 
     public synchronized void resolved(ChallengeRuns.Run run, Outcome outcome) {
@@ -252,7 +250,7 @@ public final class DefenseChallenges implements AutoCloseable {
             case FAILED -> "RUNTIME_ERROR";
         };
         boolean normal = outcome == Outcome.DEFEAT || outcome == Outcome.VICTORY || outcome == Outcome.TIMEOUT;
-        updateJournal(List.of(report(ended, normal ? "ENDED" : "ABORTED", reason)), null);
+        journal.add(List.of(report(ended, normal ? "ENDED" : "ABORTED", reason)));
         cleanup(ended);
     }
 
@@ -267,7 +265,7 @@ public final class DefenseChallenges implements AutoCloseable {
     }
 
     private synchronized void tick() {
-        if (closed || !healthy) return;
+        if (closed) return;
         try {
             long now = System.nanoTime();
             if (++ticks % 100 == 1) poll();
@@ -446,7 +444,8 @@ public final class DefenseChallenges implements AutoCloseable {
                 deliveries.add(new DefenseJournal.Delivery(current.id, "rewards", body));
             }
         }
-        if (deliveries.isEmpty() || updateJournal(deliveries, current.interruption)) current.rewardedLevel = milestone;
+        journal.add(deliveries);
+        current.rewardedLevel = milestone;
     }
 
     private void poll() {
@@ -481,14 +480,11 @@ public final class DefenseChallenges implements AutoCloseable {
     private synchronized void received(JsonObject response, List<DefenseJournal.Delivery> delivered, IOException error,
                                        long issued) {
         connection = null;
-        if (!healthy) return;
         try {
             journal.acknowledge(delivered);
             if (closed || issued != generation) return;
             if (response != null) receive(response);
             if (error != null) log("防衛戦APIとの通信に失敗しました", error);
-        } catch (IOException failure) {
-            storageFailure(failure);
         } catch (RuntimeException invalid) {
             ready = false;
             log("防衛戦APIの応答を処理できません", invalid);
@@ -520,8 +516,7 @@ public final class DefenseChallenges implements AutoCloseable {
             }
             Instant scheduled = value(pending, "scheduledAtUtc") == null ? null : scheduledAt(text(pending, "scheduledAtUtc"));
             Session next = new Session(id, settings, candidates, scheduled);
-            next.interruption = report(next, "ABORTED", "SERVER_RESTARTED");
-            if (updateJournal(List.of(), next.interruption)) session = next;
+            session = next;
         } catch (RuntimeException invalid) {
             log("防衛戦の開催設定が不正です", invalid);
             abortPending(id, "CONFIGURATION_OR_WORLD_INVALID");
@@ -549,7 +544,7 @@ public final class DefenseChallenges implements AutoCloseable {
         JsonObject body = common();
         body.addProperty("event", "ABORTED");
         body.addProperty("reason", reason);
-        updateJournal(List.of(new DefenseJournal.Delivery(id, "report", body)), null);
+        journal.add(List.of(new DefenseJournal.Delivery(id, "report", body)));
     }
 
     private DefenseJournal.Delivery report(Session value, String event, String reason) {
@@ -580,30 +575,6 @@ public final class DefenseChallenges implements AutoCloseable {
         return value;
     }
 
-    private boolean updateJournal(List<DefenseJournal.Delivery> deliveries, DefenseJournal.Delivery interrupted) {
-        try {
-            journal.update(deliveries, interrupted);
-            return true;
-        } catch (IOException failure) {
-            storageFailure(failure);
-            return false;
-        }
-    }
-
-    private void storageFailure(IOException failure) {
-        LOG.log(System.Logger.Level.ERROR, "防衛戦の保存に失敗しました", failure);
-        if (!healthy) return;
-        healthy = false;
-        ready = false;
-        Session current = session;
-        session = null;
-        if (current != null) {
-            if (current.run != null) runs.finish(current.run, Outcome.FAILED);
-            cleanup(current);
-        }
-        waiting.clear();
-    }
-
     @Override
     public synchronized void close() {
         if (closed) return;
@@ -613,6 +584,32 @@ public final class DefenseChallenges implements AutoCloseable {
         waiting.clear();
         if (timer != null) timer.cancel();
         if (connection != null) connection.interrupt();
+    }
+
+    /** 停止を依頼したワーカーから呼ぶ。応答が失われても同じ操作IDはAPIで一度だけ確定する。 */
+    public void flushOnStop() {
+        long deadline = System.nanoTime() + Duration.ofSeconds(8).toNanos();
+        try {
+            while (true) {
+                List<DefenseJournal.Delivery> batch;
+                synchronized (this) {
+                    if (!closed) return;
+                    batch = journal.batch();
+                }
+                if (batch.isEmpty()) return;
+                for (var delivery : batch) {
+                    long remaining = deadline - System.nanoTime();
+                    if (remaining <= 0) throw new IOException("防衛戦の停止時送信が期限に達しました");
+                    api.defenseRequest("POST", apiPath + "/runs/" + delivery.runId() + "/" + delivery.action(),
+                            runtimeKey, delivery.body(), Duration.ofNanos(remaining));
+                    synchronized (this) {
+                        journal.acknowledge(List.of(delivery));
+                    }
+                }
+            }
+        } catch (IOException failure) {
+            log("停止時に防衛戦の報告・報酬を共有APIへ送信できませんでした", failure);
+        }
     }
 
     public synchronized void reopen() {
@@ -714,7 +711,6 @@ public final class DefenseChallenges implements AutoCloseable {
         final Map<UUID, Member> members = new LinkedHashMap<>();
         final Set<CombatMob> enemies = new HashSet<>();
         ChallengeRuns.Run run;
-        DefenseJournal.Delivery interruption;
         CombatMob core;
         BossBar bar;
         String reason;

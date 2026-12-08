@@ -5,21 +5,18 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.function.BooleanSupplier;
 
 final class ShutdownSequence {
     interface Challenges {
         CompletableFuture<Void> suspend();
-        boolean flush();
-        void resume();
         void finish();
     }
 
-    enum Result { STOPPING, HELD_CHALLENGES, HELD_JOURNAL, HELD_SAVES }
+    enum Result { STOPPING, HELD_CHALLENGES }
 
     private ShutdownSequence() {}
 
-    static Result attempt(Challenges challenges, BooleanSupplier prepareSaves, Duration wait)
+    static Result attempt(Challenges challenges, Runnable prepareSaves, Duration wait)
             throws InterruptedException {
         try {
             challenges.suspend().get(wait.toNanos(), TimeUnit.NANOSECONDS);
@@ -27,14 +24,7 @@ final class ShutdownSequence {
             return Result.HELD_CHALLENGES;
         }
 
-        if (!challenges.flush()) {
-            challenges.resume();
-            return Result.HELD_JOURNAL;
-        }
-        if (!prepareSaves.getAsBoolean()) {
-            challenges.resume();
-            return Result.HELD_SAVES;
-        }
+        prepareSaves.run();
         challenges.finish();
         return Result.STOPPING;
     }

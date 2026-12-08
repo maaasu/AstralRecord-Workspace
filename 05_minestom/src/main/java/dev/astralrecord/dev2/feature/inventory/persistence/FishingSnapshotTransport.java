@@ -8,10 +8,10 @@ import java.io.IOException;
 import java.util.Objects;
 import java.util.UUID;
 
-/** 保存済みの変更計画と現行 API を接続する。保存結果不明時に送信し直さない。 */
+/** 固定した変更計画を同じ操作IDで保存し、共有APIの受領を照合する。 */
 public final class FishingSnapshotTransport implements FishingSettlement.Transport {
     @FunctionalInterface public interface SavedPlans {
-        /** 送出前に凍結して永続化済みの内容のみ返す。バッグの再計算を行わない。 */
+        /** 送出前に確定した計画のみ返す。バッグの再計算を行わない。 */
         FishingInventorySnapshot read(UUID operation) throws IOException;
     }
 
@@ -48,8 +48,15 @@ public final class FishingSnapshotTransport implements FishingSettlement.Transpo
         var plan = load(intent);
         if (!api.hasAuthority(plan.player(), intent.account(), intent.lease()))
             return new FishingSettlement.Reply(true, null);
-        var ack = api.submit(plan.player(), intent.account(), intent.lease(), intent.operation(), plan.body());
-        return new FishingSettlement.Reply(false, plan.confirm(ack));
+        try {
+            var ack = api.submit(plan.player(), intent.account(), intent.lease(), intent.operation(), plan.body());
+            return new FishingSettlement.Reply(false, plan.confirm(ack));
+        } catch (AstralApi.SnapshotConflict conflict) {
+            if (!conflict.staleInventoryVersion()) throw conflict;
+            // 競合した固定版は再計画しない。同じIDが直前に確定していれば、その応答を採用する。
+            var receipt = find(intent);
+            return new FishingSettlement.Reply(receipt == null, receipt);
+        }
     }
 
     @Override public FishingReceipt find(FishingSettlement.Intent intent) throws IOException {
