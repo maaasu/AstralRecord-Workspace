@@ -15,12 +15,14 @@ import net.minestom.server.coordinate.Point;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.instance.InstanceBlockUpdateEvent;
+import net.minestom.server.event.player.PlayerBlockPlaceEvent;
 import net.minestom.server.instance.Chunk;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.anvil.AnvilLoader;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.instance.block.BlockFace;
 import net.minestom.server.instance.block.BlockHandler;
+import net.minestom.server.network.packet.server.play.BlockChangePacket;
 import net.minestom.server.world.DimensionType;
 
 /** Anvil の常設ワールドで、ビルダーの手作業で確定したブロック変更を保存する。 */
@@ -31,40 +33,54 @@ public final class BuilderWorld extends InstanceContainer {
     private final ThreadLocal<Boolean> recording = new ThreadLocal<>();
     // チャンクごとの集合は、対象チャンクの書き込みロックで保護する。
     private final ConcurrentHashMap<Chunk, Set<BlockVec>> dirty = new ConcurrentHashMap<>();
-    private boolean closed;
+    private volatile boolean closed;
 
     public BuilderWorld(AnvilLoader loader, Predicate<Player> mayBuild) {
         super(MinecraftServer.getRegistries(), UUID.randomUUID(), DimensionType.OVERWORLD,
                 loader, DimensionType.OVERWORLD.key());
         this.mayBuild = Objects.requireNonNull(mayBuild);
         eventNode().addListener(InstanceBlockUpdateEvent.class, this::record);
+        eventNode().addListener(PlayerBlockPlaceEvent.class, event -> {
+            Player player = event.getPlayer();
+            if (player.getGameMode() == GameMode.CREATIVE && !canBuild(player)) event.setCancelled(true);
+        });
     }
 
     boolean canBuild(Player player) {
-        return player.getGameMode() == GameMode.CREATIVE && mayBuild.test(player);
+        return !closed && player.getGameMode() == GameMode.CREATIVE && mayBuild.test(player);
     }
 
     public boolean trackCreativeInteraction(Player player, BooleanSupplier interaction) {
-        return canBuild(player) ? record(interaction) : interaction.getAsBoolean();
+        return player.getGameMode() == GameMode.CREATIVE ? record(player, interaction) : interaction.getAsBoolean();
     }
 
     @Override
     public boolean placeBlock(BlockHandler.Placement placement, boolean doBlockUpdates) {
-        if (placement instanceof BlockHandler.PlayerPlacement playerPlacement && canBuild(playerPlacement.getPlayer())) {
-            return record(() -> super.placeBlock(placement, doBlockUpdates));
+        if (!(placement instanceof BlockHandler.PlayerPlacement playerPlacement)
+                || playerPlacement.getPlayer().getGameMode() != GameMode.CREATIVE) {
+            return super.placeBlock(placement, doBlockUpdates);
         }
-        return super.placeBlock(placement, doBlockUpdates);
+        Player player = playerPlacement.getPlayer();
+        synchronized (this) {
+            if (record(player, () -> super.placeBlock(placement, doBlockUpdates))) return true;
+            // 設置イベントの後で権限が変わった場合も、クライアントの予測を戻す。
+            Point point = placement.getBlockPosition();
+            if (getChunkAt(point) != null) player.sendPacket(new BlockChangePacket(point, getBlock(point)));
+            return false;
+        }
     }
 
     @Override
     public boolean breakBlock(Player player, Point point, BlockFace face, boolean doBlockUpdates) {
-        if (canBuild(player)) return record(() -> super.breakBlock(player, point, face, doBlockUpdates));
+        if (player.getGameMode() == GameMode.CREATIVE) {
+            return record(player, () -> super.breakBlock(player, point, face, doBlockUpdates));
+        }
         return super.breakBlock(player, point, face, doBlockUpdates);
     }
 
     // 同期された Minestom のブロック更新と同じモニターで、停止・アンロードと直列化する。
-    private synchronized boolean record(BooleanSupplier edit) {
-        if (closed) return false;
+    private synchronized boolean record(Player player, BooleanSupplier edit) {
+        if (!canBuild(player)) return false;
         if (Boolean.TRUE.equals(recording.get())) return edit.getAsBoolean();
         recording.set(true);
         try {
