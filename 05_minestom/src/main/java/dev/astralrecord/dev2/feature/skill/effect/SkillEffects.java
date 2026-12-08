@@ -48,6 +48,7 @@ import dev.astralrecord.dev2.feature.scripting.PhantomShotProgram;
 import dev.astralrecord.dev2.feature.scripting.ElementalArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.GroundTrapProgram;
 import dev.astralrecord.dev2.feature.scripting.SplitElementImpactProgram;
+import dev.astralrecord.dev2.feature.scripting.SpreadExplosionProgram;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
 import dev.astralrecord.dev2.feature.scripting.FireballProgram;
@@ -269,6 +270,7 @@ public final class SkillEffects {
         private ElementalArrowProgram.Inherited elementalArrowPlan;
         private GroundTrapProgram.Plan groundTrapPlan;
         private SplitElementImpactProgram.Plan splitElementImpactPlan;
+        private SpreadExplosionProgram.Inherited spreadExplosionPlan;
 
         private ActiveInvocation(Cast cast, boolean prismTagged, String implementationId) {
             this.cast = cast;
@@ -279,6 +281,15 @@ public final class SkillEffects {
         public Execution executeAllyRecoveryCircle(AllyRecoveryCircleProgram.Approved plan) {
             return Objects.requireNonNull(plan).binding().implementationId().equals(implementationId)
                     ? cast.magic().executeAllyRecoveryCircle(cast, plan) : Execution.FAILED;
+        }
+
+        public Execution executeSpreadExplosion(SpreadExplosionProgram program) {
+            if (!SpreadExplosionProgram.ID.equals(implementationId) || spreadExplosionPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            if (!CompiledSpreadExplosionEffect.start(cast, plan)) return Execution.FAILED;
+            spreadExplosionPlan = plan.inherited();
+            return Execution.of(true);
         }
 
         public Execution executeSplitElementImpact(SplitElementImpactProgram program) {
@@ -642,6 +653,10 @@ public final class SkillEffects {
         if (result.accepted() && SplitElementImpactProgram.ID.equals(program.implementationId())) {
             if (invocation.splitElementImpactPlan == null) return Execution.FAILED;
             RangedNormalBow.grantSplitElementImpact(cast, invocation.splitElementImpactPlan);
+        }
+        if (result.accepted() && SpreadExplosionProgram.ID.equals(program.implementationId())) {
+            if (invocation.spreadExplosionPlan == null) return Execution.FAILED;
+            RangedNormalBow.grantSpreadExplosion(cast, invocation.spreadExplosionPlan);
         }
         return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan,
                 invocation.piercingLinePlan, invocation.blastArrowPlan, invocation.arrowRainPlan, invocation.ricochetArrowPlan);

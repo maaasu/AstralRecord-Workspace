@@ -297,6 +297,11 @@
     },
     {
       "kind": "skill",
+      "id": "sharpshooter_spreading_ambition",
+      "source": "src/skills/sharpshooter-spreading-ambition.ts"
+    },
+    {
+      "kind": "skill",
       "id": "sharpshooter_thermal_break",
       "source": "src/skills/sharpshooter-thermal-break.ts"
     },

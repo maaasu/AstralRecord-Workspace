@@ -11,6 +11,7 @@ import dev.astralrecord.dev2.feature.scripting.StarweaveFollowupProgram;
 import dev.astralrecord.dev2.feature.scripting.ElementalArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.GroundTrapProgram;
 import dev.astralrecord.dev2.feature.scripting.SplitElementImpactProgram;
+import dev.astralrecord.dev2.feature.scripting.SpreadExplosionProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -29,8 +30,7 @@ import net.minestom.server.tag.Tag;
 public final class RangedNormalBow {
     private static final Tag<Long> STARWEAVE_COOLDOWN = Tag.Transient("astralrecord.starweave_cooldown");
     private static final String QUICK_SHOT = "adventurer_quick_shot";
-    private static final String SPREAD = "sharpshooter_spreading_ambition";
-    private static final Set<String> SOURCES = Set.of(QUICK_SHOT, ElementalArrowProgram.FIRE_ID, ElementalArrowProgram.ICE_ID, SPREAD,
+    private static final Set<String> SOURCES = Set.of(QUICK_SHOT, ElementalArrowProgram.FIRE_ID, ElementalArrowProgram.ICE_ID, SpreadExplosionProgram.ID,
             BlastArrowProgram.ID, ArrowRainProgram.ID, CrashArrowProgram.ID, "sharpshooter_phantom_shot",
             "sharpshooter_piercing_line", SplitElementImpactProgram.ID, RicochetArrowProgram.ID,
             GroundTrapProgram.ID);
@@ -67,7 +67,7 @@ public final class RangedNormalBow {
     }
 
     static void grant(String id, Cast cast, CrashArrowProgram.Values crashArrowPlan) {
-        if (SplitElementImpactProgram.ID.equals(id) || GroundTrapProgram.ID.equals(id) || ElementalArrowProgram.FIRE_ID.equals(id) || ElementalArrowProgram.ICE_ID.equals(id)
+        if (SpreadExplosionProgram.ID.equals(id) || SplitElementImpactProgram.ID.equals(id) || GroundTrapProgram.ID.equals(id) || ElementalArrowProgram.FIRE_ID.equals(id) || ElementalArrowProgram.ICE_ID.equals(id)
                 || BlastArrowProgram.ID.equals(id) || ArrowRainProgram.ID.equals(id) || RicochetArrowProgram.ID.equals(id)
                 || CrashArrowProgram.ID.equals(id) != (crashArrowPlan != null)) return;
         if (!SOURCES.contains(id) || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
@@ -126,6 +126,12 @@ public final class RangedNormalBow {
     static void grantSplitElementImpact(Cast cast, SplitElementImpactProgram.Plan plan) {
         if (plan == null || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         RangedState.of(cast).inheritance.put(SplitElementImpactProgram.ID, new RangedState.Grant(cast,
+                cast.player().getAliveTicks() + plan.grantTicks(), plan));
+    }
+
+    static void grantSpreadExplosion(Cast cast, SpreadExplosionProgram.Inherited plan) {
+        if (plan == null || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        RangedState.of(cast).inheritance.put(SpreadExplosionProgram.ID, new RangedState.Grant(cast,
                 cast.player().getAliveTicks() + plan.grantTicks(), plan));
     }
 
@@ -199,8 +205,16 @@ public final class RangedNormalBow {
     public double damageMultiplier() { return normalMultiplier; }
     public int extraCount() { return extraCount; }
     public int extraInterval() { return extraInterval; }
-    public int spreadCount() { return captured(SPREAD) == null ? 1 : 5; }
-    public double spreadAngle() { return spreadCount() == 1 ? 0 : 20; }
+    public int spreadCount() {
+        var spread = captured(SpreadExplosionProgram.ID);
+        return spread == null || spread.grant.spreadExplosionPlan == null ? 1 : spread.grant.spreadExplosionPlan.shots();
+    }
+
+    public double spreadAngle() {
+        var spread = captured(SpreadExplosionProgram.ID);
+        var plan = spread == null ? null : spread.grant.spreadExplosionPlan;
+        return plan == null || plan.shots() == 1 ? 0d : plan.angle();
+    }
 
     public Set<String> elements() {
         var elements = new HashSet<String>();

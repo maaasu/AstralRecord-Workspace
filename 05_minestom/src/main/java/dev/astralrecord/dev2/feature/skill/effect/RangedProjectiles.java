@@ -158,7 +158,7 @@ final class RangedProjectiles {
             }
 
             private void trail(Vec from, Vec to) {
-                SkillVisuals.line(cast.instance(), from, to, 0.8d, shot.trail());
+                if (shot.trail() != null) SkillVisuals.line(cast.instance(), from, to, 0.8d, shot.trail());
                 if (segmentVisual != null) segmentVisual.accept(from, to);
             }
         }, TaskSchedule.nextTick());

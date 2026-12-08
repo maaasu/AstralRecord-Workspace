@@ -33,33 +33,4 @@ final class SharpshooterMigrationEffects {
         cast.hit(target, RANGED, Element.NONE, ratio);
         SkillVisuals.ring(cast.instance(), impact, 0.3, 8, Particle.ELECTRIC_SPARK);
     }
-
-    static boolean ambition(Cast cast) {
-        var shot = RangedProjectiles.shot(cast, 24, 1.6, 0.6, Particle.SPORE_BLOSSOM_AIR, Particle.CRIT);
-        Vec origin = cast.eye().add(cast.forward().mul(0.8));
-        int pellets = Math.min(48, cast.positiveInt("pelletCount", 1));
-        for (Vec direction : RangedProjectiles.directions(cast.forward(), pellets, cast.nonnegative("spreadAngle", 20))) {
-            SkillEffects.projectile(cast, origin, direction, shot, 1,
-                    (target, impact) -> detonate(cast, impact, target),
-                    (block, visible) -> detonate(cast, visible, null));
-        }
-        cast.sound(origin, "entity.arrow.shoot", 1.25f, 0.75f);
-        cast.sound(origin, "block.grass.break", 0.95f, 1.35f);
-        return true;
-    }
-
-    private static void detonate(Cast cast, Vec impact, LivingEntity direct) {
-        double radius = cast.positive("explosionRadius", 3);
-        int limit = cast.positiveInt("maxExplosionTargets", 6);
-        if (direct != null) ambitionHit(cast, direct, cast.positive("damageRatio", 2));
-        cast.targeting().sphere(cast.instance(), impact, radius, limit + (direct == null ? 0 : 1)).stream()
-                .filter(target -> target != direct).limit(limit)
-                .forEach(target -> ambitionHit(cast, target, cast.positive("explosionDamageRatio", 1)));
-        SkillVisuals.ring(cast.instance(), impact, radius, 24, Particle.SPORE_BLOSSOM_AIR);
-        cast.sound(impact, "entity.generic.explode", 0.95f, 1.3f);
-    }
-
-    private static void ambitionHit(Cast cast, LivingEntity target, double ratio) {
-        cast.hit(target, RANGED, Element.NONE, cast.hasCondition(target) ? 2 * ratio : ratio);
-    }
 }
