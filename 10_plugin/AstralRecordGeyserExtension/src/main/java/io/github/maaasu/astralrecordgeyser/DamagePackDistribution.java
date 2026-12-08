@@ -169,9 +169,10 @@ final class DamagePackDistribution {
         return selection != null && selection.archmagePhoenixReady();
     }
 
-    boolean readyForDamageNumbers(GeyserConnection connection) {
+    boolean readyForDamageNumbers(GeyserConnection connection, boolean decimal) {
         SessionPack selection = sessions.get(connection);
-        return selection != null && selection.ready() && selection.pack().damageNumbers();
+        return selection != null && selection.ready()
+            && (decimal ? selection.pack().decimalDamageNumbers() : selection.pack().damageNumbers());
     }
 
     boolean actionRingReady(GeyserConnection connection) {

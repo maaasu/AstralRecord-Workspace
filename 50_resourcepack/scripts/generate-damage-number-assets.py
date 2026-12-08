@@ -18,7 +18,7 @@ CELL_HEIGHT = 30
 JAVA_HEIGHT = 10
 BEDROCK_WIDTH = 384
 BEDROCK_HEIGHT = 48
-BEDROCK_GLYPHS = "0123456789,\u2212\u2726\u25c7"
+BEDROCK_GLYPHS = "0123456789,\u2212\u2726\u25c7.<"
 
 # Texture order matches the style codes in DisplayTextService.
 STYLE_TEXTURES = ("normal", "critical", "shield", "burning", "shocked", "poison", "condition", "pet", "pet")
@@ -178,7 +178,7 @@ if __name__ == "__main__":
           len(JAVA_GLYPHS) * CELL_WIDTH, CELL_HEIGHT)
     for style, palette in PALETTES.items():
         # Styles with an icon reuse the shield mark's cell and mesh.
-        characters = BEDROCK_GLYPHS[:-1] + STYLE_ICONS.get(style, BEDROCK_GLYPHS[-1])
+        characters = BEDROCK_GLYPHS.replace("\u25c7", STYLE_ICONS.get(style, "\u25c7"))
         atlas(BEDROCK / f"textures/entity/damage_number/{style}.png", characters, glyphs, palette,
               BEDROCK_WIDTH, BEDROCK_HEIGHT)
     model_and_controller()

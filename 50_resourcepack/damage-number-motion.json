@@ -1,0 +1,13 @@
+{
+  "initialScale": 0.62,
+  "normal": [
+    {"ticks": 2, "rise": 0.10, "scale": 1.18, "opacity": 255},
+    {"ticks": 18, "rise": 0.43, "scale": 1.0, "opacity": 255},
+    {"ticks": 11, "rise": 0.50, "scale": 0.60, "opacity": 0}
+  ],
+  "critical": [
+    {"ticks": 3, "rise": 0.15, "scale": 1.36, "opacity": 255},
+    {"ticks": 19, "rise": 0.53, "scale": 1.0, "opacity": 255},
+    {"ticks": 13, "rise": 0.64, "scale": 0.60, "opacity": 0}
+  ]
+}

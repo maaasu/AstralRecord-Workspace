@@ -24,8 +24,8 @@ Java Edition と Bedrock Edition に戦闘 HUD、討伐リザルト、ダメー�
 
 ## 対象と構成
 
-- Java Edition 1.21.11〜26.3（リソースパック形式 75.0〜97.1）は `astralrecord:damage_number` フォントを使います。縁付きの数字と記号を収録し、色と動きはサーバープラグインで設定します。
-- Bedrock Edition は `astralrecord:damage_number` クライアントエンティティを使います。数字をカメラに向けて中央に揃え、上昇しながら縮小・フェードさせます。
+- Java Edition 1.21.11〜26.3（リソースパック形式 75.0〜97.1）は `astralrecord:damage_number` フォントを使います。縁付きの数字と記号を収録します。Minestom は `damage-number-motion.json` の到達点を送り、Java クライアントの表示エンティティがヒットごとに上昇・縮小・フェードを補間します。
+- Bedrock Edition は `astralrecord:damage_number` クライアントエンティティを使います。数字をカメラに向けて中央に揃え、上昇しながら縮小・フェードさせます。小数と `＜0.1` の表示には `damage-number-decimals-version.txt` の互換版1が必要です。表示に対応するパックを適用していない接続では、Geyser が標準のテキストを表示します。
 
 ### 冒険記録のモブの頭
 

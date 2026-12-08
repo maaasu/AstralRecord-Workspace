@@ -533,7 +533,7 @@ public final class AstralRecordGeyserExtension implements Extension {
         if (number == null) return;
 
         var properties = damageNumberProperties;
-        boolean usePack = properties != null && damagePacks.readyForDamageNumbers(event.connection());
+        boolean usePack = properties != null && damagePacks.readyForDamageNumbers(event.connection(), number.fraction() != 0);
         if (usePack != number.sidecar()) {
             event.setCancelled(true);
         } else if (usePack) {

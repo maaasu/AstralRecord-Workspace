@@ -38,7 +38,7 @@ record DamagePack(
     Set<Integer> heldWeaponModels,
     Set<ItemModel> itemModels, Set<Integer> actionRingSprites, boolean worldDisplay, boolean itemTooltips, boolean skillTooltips,
     String actionRingHudRevision, boolean questHud, boolean receptionDisplay, boolean challengeCountdown,
-    boolean dungeonClearSound, boolean levelUpSounds, boolean mobOverhead
+    boolean dungeonClearSound, boolean levelUpSounds, boolean mobOverhead, boolean decimalDamageNumbers
 ) {
     private static final String ROOT = "../resource-packs/";
     private static final int MAX_MANIFEST_BYTES = 64 * 1024;
@@ -213,6 +213,7 @@ record DamagePack(
         try {
             Files.write(file, bytes);
             boolean damageNumberAssets;
+            boolean decimalDamageNumbers;
             boolean actionRing;
             boolean combatResult;
             int combatRewardPlaqueVersion;
@@ -254,6 +255,7 @@ record DamagePack(
                 }
                 damageNumberAssets = DAMAGE_NUMBER_ENTRIES.stream().map(zip::getEntry)
                     .allMatch(entry -> entry != null && !entry.isDirectory() && entry.getSize() > 0);
+                decimalDamageNumbers = hasVersionOne(zip, "damage-number-decimals-version.txt");
                 actionRing = ACTION_RING_ENTRIES.stream().allMatch(entry -> zip.getEntry(entry) != null);
                 combatResult = COMBAT_RESULT_ENTRIES.stream().map(zip::getEntry)
                     .allMatch(entry -> entry != null && !entry.isDirectory() && entry.getSize() > 0);
@@ -315,7 +317,7 @@ record DamagePack(
             return new DamagePack(sha256, file, pack, damageNumbers, actionRing, combatResult, combatRewardPlaqueVersion,
                 weaponAttack, weaponAttackProjectiles, skillEffectsV2, fishingVisuals, gameplaySounds, sunbird, sunbirdMotion, selenea, mossZombie,
                 archmagePhoenix, nyxeron, heldWeaponModels, itemModels, actionRingSprites, worldDisplay, itemTooltips, skillTooltips, actionRingHudRevision,
-                questHud, receptionDisplay, challengeCountdown, dungeonClearSound, levelUpSounds, mobOverhead);
+                questHud, receptionDisplay, challengeCountdown, dungeonClearSound, levelUpSounds, mobOverhead, damageNumbers && decimalDamageNumbers);
         } finally {
             if (!keep) Files.deleteIfExists(file);
         }
