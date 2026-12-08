@@ -20,6 +20,7 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.State;
 import dev.astralrecord.dev2.feature.challenge.ChallengeType;
 import dev.astralrecord.dev2.feature.challenge.ChallengeReceptionDisplay;
 import dev.astralrecord.dev2.feature.challenge.DefenseChallenges;
+import dev.astralrecord.dev2.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
@@ -203,6 +204,21 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     boolean inChallenge(Player player) { return runs.find(player).isPresent(); }
+
+    boolean inBossOrDungeon(Player player) {
+        return runs.find(player).map(run -> switch (run.definition().type()) {
+            case BOSS, DUNGEON -> true;
+            case DEFENSE -> false;
+        }).orElse(false);
+    }
+
+    List<ChallengeHud.Row> hudRows(Player player) {
+        if (!player.isActive() || player.getInstance() == null || !isCurrent(player)) return List.of();
+        var view = runs.hud(player);
+        if (view == null && player.getGameMode() != GameMode.SPECTATOR)
+            view = admission.hud(player, this::resultMemberName);
+        return ChallengeHud.rows(view, api.messages(), sessions.language(player));
+    }
 
     boolean partyMutationBlocked(UUID id) { return runs.partyMutationBlocked(id); }
 

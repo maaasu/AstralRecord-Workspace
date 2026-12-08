@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.challenge;
 
+import dev.astralrecord.dev2.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.dev2.feature.mob.DungeonMobProfile;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.world.Worlds;
@@ -344,6 +345,55 @@ public final class ChallengeRuns implements AutoCloseable {
 
     public synchronized Optional<Run> find(Player player) {
         return Optional.ofNullable(participants.get(player.getUuid()));
+    }
+
+    /** 参加者本人に表示する挑戦状態を、転送・帰還と同じロックで取得する。 */
+    public synchronized ChallengeHud.Snapshot hud(Player player) {
+        UUID id = player.getUuid();
+        Run run = participants.get(id);
+        if (run == null || run.defense() || run.members.get(id) != player
+                || run.leaving.contains(id) || !sameAccount(run, player)) return null;
+        var phase = switch (run.state) {
+            case PREPARING -> ChallengeHud.Phase.PREPARING;
+            case COUNTDOWN -> ChallengeHud.Phase.COUNTDOWN;
+            case RUNNING -> ChallengeHud.Phase.RUNNING;
+            case RESULT -> run.dungeon() && run.victorySummary != null ? ChallengeHud.Phase.RETURNING : null;
+            case CLOSING, CLOSED -> null;
+        };
+        if (phase == null) return null;
+        Instance arena = run.instance();
+        boolean preparing = phase == ChallengeHud.Phase.PREPARING;
+        Instance current = player.getInstance();
+        if (current == null || current != arena && (!preparing || current != run.returns.get(id).instance())
+                || !preparing && run.transfers.contains(id)) return null;
+
+        var members = new ArrayList<ChallengeHud.Participant>();
+        for (Player member : run.members.values()) {
+            UUID memberId = member.getUuid();
+            if (!member.isOnline() || !sameAccount(run, member) || run.leaving.contains(memberId)) continue;
+            boolean arrived = arena != null && member.getInstance() == arena && !run.transfers.contains(memberId);
+            if (arrived || preparing)
+                members.add(new ChallengeHud.Participant(hooks.resultMemberName(member), !arrived));
+        }
+        // ボスで蘇生猶予中の離脱者は、復帰枠が消えるまで開始時の名前を表示する。
+        if (!run.dungeon() && phase == ChallengeHud.Phase.RUNNING) {
+            for (var member : run.resultRoster) {
+                if (run.reconnectSeconds.containsKey(member.id()))
+                    members.add(new ChallengeHud.Participant(member.name(), true));
+            }
+        }
+
+        int phaseSeconds = phase == ChallengeHud.Phase.COUNTDOWN || phase == ChallengeHud.Phase.RETURNING
+                ? run.seconds : 0;
+        long elapsed = run.victorySummary == null ? elapsedSeconds(run) : run.victorySummary.elapsedSeconds();
+        int totalRooms = run.dungeon() ? run.arena.rooms().layout.rooms().size() : 0;
+        return new ChallengeHud.Snapshot(run.definition, phase, phaseSeconds, elapsed,
+                run.deaths, run.stage(), totalRooms, members);
+    }
+
+    private static long elapsedSeconds(Run run) {
+        return run.startedAtNanos == Long.MIN_VALUE ? 0
+                : Math.max(0, (System.nanoTime() - run.startedAtNanos) / 1_000_000_000L);
     }
 
     /** Called while the party roster is locked; only read the concurrent index and volatile state. */
@@ -1359,8 +1409,7 @@ public final class ChallengeRuns implements AutoCloseable {
         if (run.outcome != null || runs.get(run.id) != run) return;
         run.outcome = outcome;
         if (outcome == Outcome.VICTORY && !run.defense()) {
-            long elapsed = run.startedAtNanos == Long.MIN_VALUE ? 0 :
-                    Math.max(0, (System.nanoTime() - run.startedAtNanos) / 1_000_000_000L);
+            long elapsed = elapsedSeconds(run);
             run.victorySummary = new VictorySummary(elapsed, run.encounterDamage, run.encounterDeaths, run.encounterHealing,
                     run.encounterTaken, run.resultRoster);
         }

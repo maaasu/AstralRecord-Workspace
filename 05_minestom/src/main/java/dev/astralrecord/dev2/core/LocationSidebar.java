@@ -1,10 +1,12 @@
 package dev.astralrecord.dev2.core;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.function.Predicate;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.dev2.feature.skill.hud.EquippedSkillHud;
 import dev.astralrecord.dev2.feature.hud.StatusHud;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -14,8 +16,9 @@ import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.entity.Player;
 import net.minestom.server.scoreboard.Sidebar;
 
-/** The player-private native scoreboard for clients without the custom location display. */
+/** 現在地パック表示が使えない接続の、プレイヤー別サイドバー。 */
 final class LocationSidebar {
+    private static final int MAX_LINES = 15;
     private Sidebar sidebar;
     private Map<String, Component> shown = Map.of();
 
@@ -55,6 +58,34 @@ final class LocationSidebar {
             rows.put("ping", row("PING", NamedTextColor.GRAY, performance.ping() + "ms", pingColor(performance.ping())));
         if (profile != null) addProfile(rows, profile);
         return rows;
+    }
+
+    static Map<String, Component> withChallenge(Map<String, Component> base, List<ChallengeHud.Row> challenge) {
+        if (challenge.isEmpty()) return base;
+        var rows = new LinkedHashMap<>(base);
+        for (String optional : List.of("ping", "mspt", "gold", "class_exp")) {
+            if (rows.size() + challenge.size() <= MAX_LINES) break;
+            rows.remove(optional);
+        }
+        for (int index = 0; index < challenge.size(); index++) {
+            var source = challenge.get(index);
+            var line = challengeCell(source.left());
+            if (source.right() != null) line = line.append(Component.text("  ")).append(challengeCell(source.right()));
+            rows.put("challenge_" + index, line);
+        }
+        return rows;
+    }
+
+    private static Component challengeCell(ChallengeHud.Cell cell) {
+        var color = switch (cell.tone()) {
+            case GRAY -> NamedTextColor.GRAY;
+            case WHITE -> NamedTextColor.WHITE;
+            case GOLD -> NamedTextColor.GOLD;
+            case RED -> NamedTextColor.RED;
+        };
+        if (cell.value() == null) return Component.text(cell.label(), color);
+        if (cell.label().isEmpty()) return Component.text(cell.value(), color);
+        return row(cell.label(), NamedTextColor.GRAY, cell.value(), color);
     }
 
     private static void addProfile(Map<String, Component> rows, StatusHud.Profile profile) {

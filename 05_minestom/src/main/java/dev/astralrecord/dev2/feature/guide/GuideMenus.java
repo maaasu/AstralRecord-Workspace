@@ -149,9 +149,11 @@ public final class GuideMenus {
             dev.astralrecord.dev2.feature.quest.hud.QuestTrackingHud.Guide display = null;
             if (step != null) {
                 var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+                var definition = chapter.chapter();
                 display = new dev.astralrecord.dev2.feature.quest.hud.QuestTrackingHud.Guide(
-                        plain.serialize(masterText(chapter.chapter().title())), plain.serialize(masterText(step.text())),
-                        chapter.completed().size(), chapter.chapter().steps().size());
+                        definition.number(), plain.serialize(masterText(definition.title())),
+                        chapter.completed().size(), definition.steps().size(), definition.steps().indexOf(step) + 1,
+                        plain.serialize(masterText(step.text())));
             }
             state.hud = new HudCache(loaded, state.completed, state.guideOpened, display);
             return display;

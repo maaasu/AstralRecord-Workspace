@@ -21,13 +21,17 @@ public final class QuestTrackingHud {
     private static final int MAX_QUESTS = 3;
     private static final int LABEL_X = 26;
     private static final int OBJECTIVE_X = 31;
+    private static final int GUIDE_CONTINUATION_X = LABEL_X + 8;
     private static final int OVERFLOW_X = 13;
     private static final int TEXT_RIGHT = 175;
     private static final int VALUE_MAX_WIDTH = 127;
     private static final int VALUE_GAP = 5;
+    private static final int GUIDE_VALUE_GAP = 3;
+    private static final int GUIDE_BIT = 16;
     private static final int BAR_X = 130;
     private static final int BAR_WIDTH = 18;
     private static final int TEXT_MARKER = 180;
+    private static final int DIVIDER_MARKER = 221;
     private static final int TRACK_MARKER = 222;
     private static final int FILL_MARKER = 223;
     private static final int ICON_MARKER = 224;
@@ -39,8 +43,8 @@ public final class QuestTrackingHud {
 
     record Objective(String label, int current, int required) {}
     record Quest(String title, boolean ready, List<Objective> objectives) {}
-    public record Guide(String title, String action, int completed, int total) {}
-    enum Kind { TITLE, OBJECTIVE, COMPLETE, OVERFLOW, GUIDE_TITLE, GUIDE_ACTION }
+    public record Guide(int chapterNumber, String title, int completed, int total, int nextNumber, String action) {}
+    enum Kind { TITLE, OBJECTIVE, COMPLETE, OVERFLOW, GUIDE_TITLE, GUIDE_ACTION, GUIDE_CONTINUATION }
     record Row(Kind kind, String label, String value, int percent) {}
 
     public static Component render(QuestService.Page page, MessageCatalog messages, String language) {
@@ -50,13 +54,34 @@ public final class QuestTrackingHud {
     public static Component render(QuestService.Page page, MessageCatalog messages, String language, Guide guide) {
         if (!HudGlyphs.available()) return Component.empty();
         var quests = quests(page);
-        var result = new ArrayList<Row>();
-        if (guide != null) {
-            result.add(new Row(Kind.GUIDE_TITLE, guide.title(), guide.completed() + "/" + guide.total(), -1));
-            result.add(new Row(Kind.GUIDE_ACTION, guide.action(), "", -1));
-        }
+        var result = new ArrayList<Row>(MAX_ROWS);
+        appendGuideRows(result, guide, messages, language);
         result.addAll(rows(quests, messages, language, MAX_ROWS - result.size()));
         return glyphs(result);
+    }
+
+    private static void appendGuideRows(List<Row> rows, Guide guide, MessageCatalog messages, String language) {
+        if (guide == null || guide.completed() < 0 || guide.completed() >= guide.total()
+                || guide.nextNumber() < 1 || guide.nextNumber() > guide.total() || guide.action().isBlank()) return;
+
+        String progress = guide.completed() + "/" + guide.total();
+        String chapter = plain(messages.format(language, "hud_guide_chapter", "number", guide.chapterNumber()));
+        String header = chapter + " " + guide.title();
+        int headerWidth = TEXT_RIGHT - LABEL_X - GUIDE_VALUE_GAP - HudGlyphs.pixelWidth(progress);
+        boolean fits = HudGlyphs.pixelWidth(header) <= headerWidth;
+        rows.add(new Row(Kind.GUIDE_TITLE, fits ? header : chapter, progress, -1));
+        if (!fits) rows.add(new Row(Kind.GUIDE_CONTINUATION, guide.title(), "", -1));
+
+        String step = plain(messages.format(language, "hud_guide_next_step", "number", guide.nextNumber()));
+        rows.add(new Row(Kind.GUIDE_ACTION, step, "", -1));
+        String action = guide.action().strip();
+        int lineBreak = action.indexOf('\n');
+        int end = HudGlyphs.pixelPrefixEnd(action, TEXT_RIGHT - GUIDE_CONTINUATION_X);
+        if (lineBreak >= 0) end = Math.min(end, lineBreak);
+        rows.add(new Row(Kind.GUIDE_CONTINUATION, action.substring(0, end), "", -1));
+        if (end < action.length()) {
+            rows.add(new Row(Kind.GUIDE_CONTINUATION, action.substring(end).stripLeading().replace('\n', ' '), "", -1));
+        }
     }
 
     /** Old 10-row Bedrock JSON panel payload. It is independent of the Java font assets. */
@@ -90,7 +115,8 @@ public final class QuestTrackingHud {
                 case OBJECTIVE -> "§f◇ ";
                 case COMPLETE -> "§a◆ ";
                 case OVERFLOW -> "§7";
-                case GUIDE_TITLE, GUIDE_ACTION -> throw new IllegalArgumentException("Bedrock quest panel does not contain guide rows");
+                case GUIDE_TITLE, GUIDE_ACTION, GUIDE_CONTINUATION ->
+                        throw new IllegalArgumentException("Bedrock quest panel does not contain guide rows");
             };
             String value = sanitizeRow(row.value());
             String suffix = value.isEmpty() ? "" : "  " + value;
@@ -185,25 +211,35 @@ public final class QuestTrackingHud {
             Row row = rows.get(index);
             int palette = switch (row.kind()) {
                 case TITLE, GUIDE_TITLE -> 0;
-                case OBJECTIVE, GUIDE_ACTION -> 1;
+                case OBJECTIVE, GUIDE_ACTION, GUIDE_CONTINUATION -> 1;
                 case COMPLETE -> 2;
                 case OVERFLOW -> 3;
             };
             int red = TEXT_MARKER + (rows.size() - 1) * 4 + palette;
             int shapeRow = rows.size() * 16 + index;
-            boolean guide = row.kind() == Kind.GUIDE_TITLE || row.kind() == Kind.GUIDE_ACTION;
-            int section = guide ? 16 : 0;
+            boolean guide = switch (row.kind()) {
+                case GUIDE_TITLE, GUIDE_ACTION, GUIDE_CONTINUATION -> true;
+                default -> false;
+            };
+            int section = guide ? GUIDE_BIT : 0;
             int textRow = index | section;
-            int labelX = row.percent() >= 0 || row.kind() == Kind.GUIDE_ACTION ? OBJECTIVE_X : LABEL_X;
+            int labelX = switch (row.kind()) {
+                case OBJECTIVE, COMPLETE, GUIDE_ACTION -> OBJECTIVE_X;
+                case GUIDE_CONTINUATION -> GUIDE_CONTINUATION_X;
+                default -> LABEL_X;
+            };
             int valueX = TEXT_RIGHT - Math.min(VALUE_MAX_WIDTH, HudGlyphs.pixelWidth(row.value()));
 
+            if (row.kind() == Kind.TITLE && index > 0 && rows.get(index - 1).kind() == Kind.GUIDE_CONTINUATION) {
+                appendShape(result, SOLID_PIXEL, DIVIDER_MARKER, shapeRow, 1);
+            }
             if (row.kind() == Kind.OVERFLOW) {
                 HudGlyphs.appendPixelText(result, "…", LABEL_X - OVERFLOW_X, OVERFLOW_X, red, index, false);
-            } else {
+            } else if (row.kind() != Kind.GUIDE_CONTINUATION) {
                 int icon = row.kind() == Kind.GUIDE_ACTION ? SOLID_PIXEL + 4 : SOLID_PIXEL + 1 + palette;
                 appendShape(result, icon, ICON_MARKER, shapeRow, palette | section);
             }
-            int labelRight = row.value().isEmpty() ? TEXT_RIGHT : valueX - VALUE_GAP;
+            int labelRight = row.value().isEmpty() ? TEXT_RIGHT : valueX - (guide ? GUIDE_VALUE_GAP : VALUE_GAP);
             if (row.percent() >= 0) appendProgress(result, row, labelX, valueX, shapeRow);
             HudGlyphs.appendPixelText(result, row.label(), labelRight - labelX, labelX, red, textRow, true);
             HudGlyphs.appendPixelText(result, row.value(), TEXT_RIGHT - valueX, valueX, red, textRow, true);
