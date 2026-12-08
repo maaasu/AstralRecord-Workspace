@@ -33,7 +33,6 @@ import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
-import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
@@ -46,7 +45,6 @@ import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.entity.damage.DamageType;
 import net.minestom.server.entity.pathfinding.PPath;
-import net.minestom.server.entity.pathfinding.followers.GroundNodeFollower;
 import net.minestom.server.network.packet.server.play.DamageEventPacket;
 import net.minestom.server.network.packet.server.play.EntityHeadLookPacket;
 import net.minestom.server.network.packet.server.play.EntityRotationPacket;
@@ -60,7 +58,6 @@ import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.EntityTracker;
 import net.minestom.server.tag.Tag;
-import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
 
 /** 配置から出現し、自身のtickで追跡と通常攻撃を行う戦闘Mob。 */
@@ -214,7 +211,8 @@ public final class CombatMob extends EntityCreature {
         shield = configuredShield == null ? MobShield.from(null, definition.stats()) : configuredShield;
         var movement = getAttribute(Attribute.MOVEMENT_SPEED);
         movement.setBaseValue(groundMovementSpeed(movement.getBaseValue(), definition.behavior()));
-        getNavigator().setNodeFollower(() -> new CombatGroundFollower(this));
+        getNavigator().setNodeGenerator(MobGroundPath::new);
+        getNavigator().setNodeFollower(() -> new MobGroundPath.Follower(this));
         heal();
     }
 
@@ -1212,48 +1210,6 @@ public final class CombatMob extends EntityCreature {
 
     private boolean validRetreatGoal(Pos goal) {
         return goal.distanceSquared(home) <= squared(definition.behavior().leash()) && getInstance().isChunkLoaded(goal);
-    }
-
-    private static final class CombatGroundFollower extends GroundNodeFollower {
-        private final CombatMob mob;
-
-        CombatGroundFollower(CombatMob mob) {
-            super(mob);
-            this.mob = mob;
-        }
-
-        @Override
-        public void jump(Point node, Point lookAt) {
-            if (!mob.isOnGround()) return;
-            Instance world = mob.getInstance();
-            double rise = node.y() - mob.getPosition().y();
-            // 中心座標より先に当たり判定の端が段差に乗るため、足元が床の高さに達したら歩いて進む。
-            if (rise <= .01) return;
-            if (world == null || rise > 1.01 || !world.isChunkLoaded(node)) {
-                super.jump(node, lookAt);
-                return;
-            }
-            boolean lowerSlab = isLowerSlabNode(node);
-            if (lowerSlab && rise <= .51) return;
-            // GroundNodeFollower は引数を2.5倍する。通常0.42、下段ハーフは0.32ブロック/tick。
-            jump(lowerSlab ? 2.56f : 3.36f);
-        }
-
-        @Override
-        public boolean isAtPoint(Point node) {
-            if (super.isAtPoint(node)) return true;
-            var at = mob.getPosition();
-            // 下段ハーフの床はYが0.5下にある。着地したらノードを進め、同じ段を跳び直さない。
-            return mob.isOnGround() && at.blockX() == node.blockX() && at.blockZ() == node.blockZ()
-                    && Math.abs(at.y() - (node.y() - .5)) < .01 && isLowerSlabNode(node);
-        }
-
-        private boolean isLowerSlabNode(Point node) {
-            Instance world = mob.getInstance();
-            if (world == null || !world.isChunkLoaded(node)) return false;
-            Block floor = world.getBlock(node.blockX(), node.blockY() - 1, node.blockZ());
-            return floor.key().value().endsWith("_slab") && "bottom".equals(floor.getProperty("type"));
-        }
     }
 
     /** GroundNodeFollower の位置更新と向き制御を分離し、移動パケットで頭の角度を上書きしない。 */
