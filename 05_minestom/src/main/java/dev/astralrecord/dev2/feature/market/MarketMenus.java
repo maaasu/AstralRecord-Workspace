@@ -25,10 +25,10 @@ import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
 public final class MarketMenus {
-    private static final ItemStack FILLER =
-            ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space());
-    private static final ItemStack HEADER =
-            ItemStack.of(Material.BLACK_STAINED_GLASS_PANE).withCustomName(Component.space());
+    private static final ItemStack FILLER = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
+            ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
+    private static final ItemStack HEADER = InventoryMenusPaperArt.icon("frame", ActionMenu.control(
+            ItemStack.of(Material.BLACK_STAINED_GLASS_PANE).withCustomName(Component.space())));
     private static final int LISTING_START_SLOT = 9;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm", Locale.JAPAN)
             .withZone(ZoneId.of("Asia/Tokyo"));

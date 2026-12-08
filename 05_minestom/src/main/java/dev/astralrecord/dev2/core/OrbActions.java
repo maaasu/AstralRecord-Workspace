@@ -13,6 +13,7 @@ import dev.astralrecord.dev2.feature.orb.OrbRules.Target;
 import dev.astralrecord.dev2.feature.storage.service.StorageService;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
@@ -143,6 +144,12 @@ final class OrbActions {
         boolean remote = OrbPayments.hasRemoteToken(view);
         String title = storage ? "ストレージ内のオーブ" : "インベントリ内のオーブ";
         var menu = menu(player, InventoryType.CHEST_6_ROW, title);
+        var frame = InventoryMenusPaperArt.icon("frame", control(Material.BLACK_STAINED_GLASS_PANE, " "));
+        for (int slot = 0; slot < menu.getSize(); slot++) {
+            int row = slot / 9;
+            int column = slot % 9;
+            menu.setItemStack(slot, row == 0 || row == 5 || column == 0 || column == 8 ? frame : ItemStack.AIR);
+        }
         List<ListedOrb> entries = storage ? storageOrbs(view, definitions) : ownedOrbs(view, definitions);
         var page = page(entries, requestedPage, 28);
         for (int index = 0; index < page.entries().size(); index++) {
@@ -161,10 +168,12 @@ final class OrbActions {
                 Component.text("ページ: " + (page.index() + 1) + " / " + page.total(), NamedTextColor.GRAY)));
         if (remote) {
             var toggle = message(session, storage ? "P_5990" : "P_5989");
-            left(menu, 51, ItemAppearance.hideVanillaTooltip(ItemStack.of(storage ? Material.CHEST : Material.ENDER_CHEST)
-                    .withCustomName(toggle)), () -> showOwned(player, session, view, definitions, !storage, 0));
+            var toggleIcon = ActionMenu.control(ItemStack.of(storage ? Material.CHEST : Material.ENDER_CHEST)
+                    .withCustomName(toggle));
+            left(menu, 51, InventoryMenusPaperArt.icon(storage ? "inventory" : "storage", toggleIcon),
+                    () -> showOwned(player, session, view, definitions, !storage, 0));
         }
-        navigation(menu, page, next -> showOwned(player, session, view, definitions, storage, next));
+        navigation(menu, session, page, next -> showOwned(player, session, view, definitions, storage, next));
         show(player, menu);
     }
 
@@ -277,7 +286,7 @@ final class OrbActions {
                         selection.masters(), selection.orb(), page.index(), selection.amount(), selected));
             });
         }
-        navigation(menu, page, next -> showTargets(player, session, new Selection(selection.view(),
+        navigation(menu, session, page, next -> showTargets(player, session, new Selection(selection.view(),
                 selection.masters(), selection.orb(), next, selection.amount(), selection.boost())));
         show(player, menu);
     }
@@ -323,17 +332,24 @@ final class OrbActions {
                 .map(row -> {
                     var master = selection.masters().item(row.getKey());
                     var owned = OrbPayments.owned(selection.view(), row.getKey());
-                    long required = Math.addExact(row.getValue(), row.getKey().equals(plan.orb().id()) ? 1L : 0L);
+                    long required = Math.addExact(row.getValue(), row.getKey().equalsIgnoreCase(plan.orb().id()) ? 1L : 0L);
                     String name = master == null ? row.getKey() : OrbRules.text(master, "name");
                     return styled(name).append(Component.text(" " + owned + " / " + required,
                             owned < required ? NamedTextColor.RED : NamedTextColor.GRAY));
                 }).toArray(Component[]::new);
         menu.setItemStack(13, control(Material.CHEST, "必要素材", costs));
+        View view = selection.view();
+        long gold = OrbPayments.gold(view);
+        boolean hasGold = gold >= plan.gold();
+        var denial = OrbPayments.transitionPaymentDenial(view, plan);
         menu.setItemStack(4, control(Material.GOLD_INGOT, "必要ゴールド",
-                Component.text(OrbPayments.gold(selection.view()) + " / " + plan.gold())));
-        left(menu, 15, control(Material.LIME_DYE, plan.transitionName() + "へ状態変化"),
-                () -> execute(player, session, selection, target, null));
-        left(menu, 22, control(Material.ARROW, "戻る"), () -> showTargets(player, session, selection));
+                Component.text(gold + " / " + plan.gold(), hasGold ? NamedTextColor.GRAY : NamedTextColor.RED)));
+        var confirm = denial == null
+                ? InventoryMenusPaperArt.icon("confirm", control(Material.LIME_CONCRETE, plan.transitionName() + "へ状態変化"))
+                : ActionMenu.control(ItemStack.of(Material.BARRIER).withCustomName("P_5299".equals(denial.key())
+                        ? message(session, denial.key(), denial.gold()) : message(session, denial.key())));
+        left(menu, 15, confirm, () -> execute(player, session, selection, target, null));
+        left(menu, 22, back(session, Material.CHEST, "オーブ対象一覧"), () -> showTargets(player, session, selection));
         show(player, menu);
     }
 
@@ -358,8 +374,8 @@ final class OrbActions {
             var icon = item(player, session, chosen.master(), 1, null);
             left(menu, index, icon, () -> confirmRune(player, session, selection, plan, chosen, page.index()));
         }
-        left(menu, INFO, control(Material.ARROW, "オーブ対象一覧"), () -> showTargets(player, session, selection));
-        navigation(menu, page, next -> showRunes(player, session, selection, plan, next));
+        left(menu, INFO, back(session, Material.CHEST, "オーブ対象一覧"), () -> showTargets(player, session, selection));
+        navigation(menu, session, page, next -> showRunes(player, session, selection, plan, next));
         show(player, menu);
     }
 
@@ -371,7 +387,7 @@ final class OrbActions {
         menu.setItemStack(13, item(player, session, rune.master(), 1, null));
         left(menu, 16, control(Material.LIME_DYE, attach ? "装着する" : "取り外す"),
                 () -> execute(player, session, selection, target, rune));
-        left(menu, 25, control(Material.ARROW, "戻る"), () -> showRunes(player, session, selection, plan, page));
+        left(menu, 25, back(session, Material.AMETHYST_SHARD, "ルーン一覧"), () -> showRunes(player, session, selection, plan, page));
         show(player, menu);
     }
 
@@ -515,16 +531,31 @@ final class OrbActions {
         return new Page<>(entries.subList(first, Math.min(entries.size(), first + size)), index, total);
     }
 
-    private static void navigation(ActionMenu menu, Page<?> page, IntConsumer select) {
-        if (page.index() > 0) left(menu, PREVIOUS, control(Material.ARROW, "前のページ"), () -> select.accept(page.index() - 1));
-        if (page.index() + 1 < page.total()) left(menu, NEXT, control(Material.ARROW, "次のページ"), () -> select.accept(page.index() + 1));
+    private void navigation(ActionMenu menu, Session session, Page<?> page, IntConsumer select) {
+        pageButton(menu, session, PREVIOUS, "previous", page.index() > 0, () -> select.accept(page.index() - 1));
+        pageButton(menu, session, NEXT, "next", page.index() + 1 < page.total(), () -> select.accept(page.index() + 1));
+    }
+
+    private void pageButton(ActionMenu menu, Session session, int slot, String role, boolean enabled, Runnable select) {
+        var name = message(session, enabled ? "trash_" + role : "gui_page_disabled");
+        var base = ItemStack.of(Material.PLAYER_HEAD).withCustomName(enabled ? name.color(NamedTextColor.YELLOW) : name);
+        if (!enabled) base = base.withLore(message(session, "gui_page_disabled_help"));
+        var icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", ActionMenu.control(base));
+        if (enabled) left(menu, slot, icon, select);
+        else menu.setItemStack(slot, icon);
+    }
+
+    private ItemStack back(Session session, Material destination, String screen) {
+        var base = ItemStack.of(destination).withCustomName(message(session, "gui_back_to", screen))
+                .withLore(message(session, "gui_back_help"));
+        return InventoryMenusPaperArt.navigation("back", ActionMenu.control(base));
     }
 
     private static ActionMenu menu(Player player, InventoryType type, String title) {
         var menu = new ActionMenu(type, Component.text(title, NamedTextColor.DARK_PURPLE));
         menu.setTag(CONTROLS, new Controls(player, new HashMap<>()));
         var slots = new ItemStack[menu.getSize()];
-        Arrays.fill(slots, control(Material.BLACK_STAINED_GLASS_PANE, " "));
+        Arrays.fill(slots, InventoryMenusPaperArt.icon("panel", control(Material.GRAY_STAINED_GLASS_PANE, " ")));
         menu.copyContents(slots);
         return menu;
     }

@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.trainingdummy;
 
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummyStore.Definition;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
@@ -50,7 +51,9 @@ final class TrainingDummyMenu {
         menu.button(SHIELD_AMOUNT_SLOT, item(Material.PRISMARINE_SHARD, text("dummy_shield_max", number(definition.shieldMax())),
                 "dummy_shield_up", "dummy_shield_down"), () -> change.accept(Change.SHIELD_UP));
         menu.setTag(SHIFT, () -> change.accept(Change.SHIELD_DOWN));
-        menu.button(26, item(Material.BARRIER, text("dummy_close")), player::closeInventory);
+        menu.button(26, InventoryMenusPaperArt.icon("close", item(Material.BARRIER,
+                text("dummy_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD), "gui_close_help")),
+                player::closeInventory);
         return menu;
     }
 
