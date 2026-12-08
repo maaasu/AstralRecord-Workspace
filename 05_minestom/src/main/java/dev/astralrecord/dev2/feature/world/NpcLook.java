@@ -47,8 +47,10 @@ final class NpcLook {
         var target = closest[0];
         if (target == null || target.getInstance() != instance) return;
         var facing = aim(origin, npc.getEyeHeight(), target.getPosition().add(0, target.getEyeHeight(), 0));
-        if (Math.abs(Math.IEEEremainder(facing.yaw() - npc.getHeadRotation(), 360)) > 1f
-                || Math.abs(facing.pitch() - origin.pitch()) > 1f)
-            npc.setView(origin.yaw(), facing.pitch(), facing.yaw());
+        if (Math.abs(Math.IEEEremainder(facing.yaw() - origin.yaw(), 360)) > 1f
+                || Math.abs(Math.IEEEremainder(facing.yaw() - npc.getHeadRotation(), 360)) > 1f
+                || Math.abs(facing.pitch() - origin.pitch()) > 1f) {
+            npc.setView(facing.yaw(), facing.pitch());
+        }
     }
 }

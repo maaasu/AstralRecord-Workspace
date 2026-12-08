@@ -46,6 +46,12 @@ try {
     $start.RedirectStandardInput = $true
     $start.Environment['DEV2_BIND'] = $BindAddress
     $start.Environment['DEV2_PORT'] = [string]$Port
+    if ((Split-Path -Leaf $PSScriptRoot) -ieq '99_Dev' -and !$start.Environment['DEV2_PAPER_DATA']) {
+        $paperData = Join-Path (Split-Path -Parent $PSScriptRoot) '10_Dev/plugins/AstralRecord'
+        if (Test-Path -LiteralPath $paperData -PathType Container) {
+            $start.Environment['DEV2_PAPER_DATA'] = $paperData
+        }
+    }
     foreach ($argValue in @('-Dfile.encoding=UTF-8', '-Xms256m', '-Xmx2g', "-javaagent:$runningJar", '-jar', $runningJar)) {
         $start.ArgumentList.Add($argValue)
     }
