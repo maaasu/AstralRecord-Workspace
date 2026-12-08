@@ -44,6 +44,7 @@ import dev.astralrecord.dev2.feature.scripting.AllyRecoveryCircleProgram;
 import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.PhantomShotProgram;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
 import dev.astralrecord.dev2.feature.scripting.FireballProgram;
@@ -123,6 +124,7 @@ public final class SkillEffects {
 
         default double manaRatio(Player player) { return 0d; }
         default double recover(Player player, Resource resource, double amount) { return 0d; }
+        default double currentResourceMaximum(Player player, Resource resource) { return 0d; }
         default boolean consume(Player player, Map<Resource, Double> costs) { return false; }
         default double recoverShield(Player player, double amount) { return 0d; }
         default double currentShield(Player player) { return 0d; }
@@ -260,6 +262,7 @@ public final class SkillEffects {
         private BlastArrowProgram.InheritedPlan blastArrowPlan;
         private ArrowRainProgram.RainPlan arrowRainPlan;
         private RicochetArrowProgram.InheritedPlan ricochetArrowPlan;
+        private boolean phantomShotStarted;
 
         private ActiveInvocation(Cast cast, boolean prismTagged, String implementationId) {
             this.cast = cast;
@@ -270,6 +273,14 @@ public final class SkillEffects {
         public Execution executeAllyRecoveryCircle(AllyRecoveryCircleProgram.Approved plan) {
             return Objects.requireNonNull(plan).binding().implementationId().equals(implementationId)
                     ? cast.magic().executeAllyRecoveryCircle(cast, plan) : Execution.FAILED;
+        }
+
+        public Execution executePhantomShot(PhantomShotProgram program) {
+            if (!PhantomShotProgram.ID.equals(implementationId) || phantomShotStarted || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            phantomShotStarted = CompiledPhantomShotEffect.start(cast, plan);
+            return Execution.of(phantomShotStarted);
         }
 
         public Execution executeRicochetArrow(RicochetArrowProgram program) {
@@ -584,6 +595,8 @@ public final class SkillEffects {
             return Execution.FAILED;
         if (result.accepted() && RicochetArrowProgram.ID.equals(program.implementationId())
                 && invocation.ricochetArrowPlan == null) return Execution.FAILED;
+        if (result.accepted() && PhantomShotProgram.ID.equals(program.implementationId())
+                && !invocation.phantomShotStarted) return Execution.FAILED;
         return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan,
                 invocation.piercingLinePlan, invocation.blastArrowPlan, invocation.arrowRainPlan, invocation.ricochetArrowPlan);
     }

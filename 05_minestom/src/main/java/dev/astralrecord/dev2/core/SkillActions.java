@@ -457,6 +457,17 @@ final class SkillActions {
             return caster == null ? 0d : caster.recover(resource, amount);
         }
 
+        @Override public double currentResourceMaximum(Player player, SkillDefinition.Resource resource) {
+            var caster = caster(player);
+            if (caster == null) return 0d;
+            var vitals = caster.vitals();
+            return switch (resource) {
+                case MANA -> vitals.maxMana();
+                case ENERGY -> vitals.maxEnergy();
+                case GUARD -> 0d;
+            };
+        }
+
         @Override public boolean consume(Player player, Map<SkillDefinition.Resource, Double> costs) {
             var caster = caster(player);
             return caster != null && caster.consume(costs);

@@ -15,7 +15,6 @@ public final class RangedMigrationEffects {
             Map.entry("sharpshooter_fire_arrow", cast -> SharpshooterMigrationEffects.elemental(cast, true)),
             Map.entry("sharpshooter_ice_arrow", cast -> SharpshooterMigrationEffects.elemental(cast, false)),
             Map.entry("sharpshooter_glacial_trap", SharpshooterMigrationEffects::glacialTrap),
-            Map.entry("sharpshooter_phantom_shot", SharpshooterMigrationEffects::phantomShot),
             Map.entry("sharpshooter_spreading_ambition", SharpshooterMigrationEffects::ambition),
             Map.entry("sharpshooter_thermal_break", SharpshooterMigrationEffects::thermalBreak),
             Map.entry("phantom_archer_shadow_stitch", PhantomArcherMigrationEffects::shadowStitch),

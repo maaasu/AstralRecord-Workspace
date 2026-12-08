@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "8ae8b087037a829e747dd23307054214e3f36eee0329a024f585bea278afc1fa";
+const approvedManifest = "7f40c3e1892ab90aae1daaf4697a461a7bd873fdc0b8c519f1a888a619dc49a3";
 const palette = [
     ["administrator_shield_recharge", "src/skills/administrator-shield-recharge.ts",
         "d0a6724b6e5041c1cdf20c658a1a4c6e844679ca7a044d4609b45f09e582becb"],
@@ -77,6 +77,8 @@ const palette = [
         "c0c6f3ac359f26348597480dcb86ad13344828a3e6928f73febad19e38d6333a"],
     ["sharpshooter_inheritance_mastery", "src/skills/sharpshooter-inheritance-mastery.ts",
         "7789d24c7e67ecdaa020336c69babdc714b8a9337e058aab20621fa9a33baec6"],
+    ["sharpshooter_phantom_shot", "src/skills/sharpshooter-phantom-shot.ts",
+        "0ba0196f1a0ea9a19840a20ba990990058a7ca9573749a290793c3144942e738"],
     ["sharpshooter_piercing_line", "src/skills/sharpshooter-piercing-line.ts",
         "11f264acdaf319b550c8f9f8815efccbbbd0591790a8a14ab282c38d7f40e49c"],
     ["sharpshooter_ricochet_arrow", "src/skills/sharpshooter-ricochet-arrow.ts",
@@ -152,7 +154,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("同梱69スキルから承認済みマニフェストとJavaScriptの実バイトを再現できる",
+test("同梱70スキルから承認済みマニフェストとJavaScriptの実バイトを再現できる",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

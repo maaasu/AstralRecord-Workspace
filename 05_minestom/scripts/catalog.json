@@ -277,6 +277,11 @@
     },
     {
       "kind": "skill",
+      "id": "sharpshooter_phantom_shot",
+      "source": "src/skills/sharpshooter-phantom-shot.ts"
+    },
+    {
+      "kind": "skill",
       "id": "sharpshooter_ricochet_arrow",
       "source": "src/skills/sharpshooter-ricochet-arrow.ts"
     },
