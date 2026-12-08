@@ -617,11 +617,13 @@ public final class AstralApi {
             } catch (SnapshotConflict | RequestRejected rejected) {
                 return SkillTreeUnlockResult.REJECTED;
             } catch (IOException uncertain) {
+                source.uncertainSkillTreeWrite(account, leaseId);
                 if (Thread.currentThread().isInterrupted()) throw uncertain;
                 var confirmed = findSkillTreeCommit(account, operation, unlock.version() + 1, revision);
                 if (confirmed.isEmpty()) return SkillTreeUnlockResult.RELOAD_REQUIRED;
                 receipt = confirmed.get();
             }
+            source.uncertainSkillTreeWrite(account, leaseId);
             return adoptSkillTreeUnlock(unlock, receipt)
                     ? SkillTreeUnlockResult.APPLIED : SkillTreeUnlockResult.RELOAD_REQUIRED;
         } finally {
@@ -700,6 +702,7 @@ public final class AstralApi {
         if (!skillTreeWrites.add(prepared.account()))
             throw new SnapshotConflict("前のスキルツリー変更を処理中です");
         try {
+            characterRuntime().uncertainSkillTreeWrite(prepared.account(), prepared.lease());
             var ack = submitSnapshotWithAuthority(prepared.owner(), prepared.account(), plan.operation(), sections,
                     false, basis.authority());
             return plan.confirm(ack);
