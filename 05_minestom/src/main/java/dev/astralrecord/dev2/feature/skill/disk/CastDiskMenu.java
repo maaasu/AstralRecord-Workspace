@@ -1,7 +1,10 @@
 package dev.astralrecord.dev2.feature.skill.disk;
 
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 import net.kyori.adventure.text.Component;
@@ -25,29 +28,31 @@ public final class CastDiskMenu {
             throw new IllegalArgumentException("解放済みアクティブ枠数が不正です");
         }
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW, Component.text("スキルキャストディスク設定", NamedTextColor.AQUA));
-        var border = ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.empty());
+        var border = ActionMenu.control(InventoryMenusPaperArt.icon("panel", ItemStack.of(Material.GRAY_STAINED_GLASS_PANE)
+                .withCustomName(Component.space())));
         for (int cell = CastDiskSettings.ACTION_SLOTS; cell < WEAPON_START; cell++) menu.setItemStack(cell, border);
         for (int slot = 0; slot < CastDiskSettings.ACTION_SLOTS; slot++) {
             int index = slot;
-            Component title = Component.text("スキル枠 " + (slot + 1));
+            String label = "アクション枠 " + (slot + 1);
             if (slot >= unlockedActionSlots) {
-                menu.setItemStack(slot, button(ItemStack.of(Material.GRAY_DYE), title, "未解放", NamedTextColor.GRAY));
+                menu.setItemStack(slot, ActionMenu.control(button(ItemStack.of(Material.GRAY_DYE),
+                        Component.text(label + "（未解放）"), "現在は使用できません", NamedTextColor.GRAY)));
                 continue;
             }
             ItemStack icon = iconOrEmpty(actionIcon.apply(slot));
             Component name = icon.get(DataComponents.CUSTOM_NAME, Component.text("未設定"));
             boolean selected = settings.actionSlotIndex() == slot;
-            menu.button(slot, option(icon, title.append(Component.text("　")).append(name), selected),
+            menu.button(slot, option(icon, Component.text(label + ": ").append(name), selected),
                     () -> save.accept(new CastDiskSettings(index, settings.weaponHotbarSlot())));
         }
-        menu.setItemStack(13, ItemStack.of(Material.COMPARATOR)
-                .withCustomName(Component.text("設定内容"))
-                .withLore(Component.text("スキル枠 " + number(settings.actionSlotIndex())),
-                        Component.text("武器枠 " + number(settings.weaponHotbarSlot())),
-                        Component.text("上段でスキル枠、下段で武器枠を選択")));
+        menu.setItemStack(13, ActionMenu.control(ItemStack.of(Material.COMPARATOR)
+                .withCustomName(Component.text("設定内容", NamedTextColor.WHITE))
+                .withLore(Component.text("スキル枠: " + number(settings.actionSlotIndex()), NamedTextColor.YELLOW),
+                        Component.text("武器枠: " + number(settings.weaponHotbarSlot()), NamedTextColor.YELLOW),
+                        Component.text("上段でスキル枠、下段で武器枠を選択", NamedTextColor.GRAY))));
         for (int slot = 0; slot < CastDiskSettings.WEAPON_SLOTS; slot++) {
             int index = slot;
-            ItemStack icon = iconOrEmpty(player.getInventory().getItemStack(slot));
+            ItemStack icon = iconOrEmpty(player.getInventory().getItemStack(slot)).without(DataComponents.LORE);
             Component title = Component.text("武器ホットバー " + (slot + 1));
             menu.button(WEAPON_START + slot, option(icon, title, settings.weaponHotbarSlot() == slot),
                     () -> save.accept(new CastDiskSettings(settings.actionSlotIndex(), index)));
@@ -65,8 +70,10 @@ public final class CastDiskMenu {
     }
 
     private static ItemStack button(ItemStack icon, Component title, String hint, NamedTextColor color) {
+        var lore = new ArrayList<>(icon.get(DataComponents.LORE, List.of()));
+        lore.add(Component.text(hint, color).decoration(TextDecoration.ITALIC, false));
         return icon.withCustomName(title.decoration(TextDecoration.ITALIC, false))
-                .withLore(Component.text(hint, color).decoration(TextDecoration.ITALIC, false));
+                .withLore(lore);
     }
 
     private static String number(int index) {

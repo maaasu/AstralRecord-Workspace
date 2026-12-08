@@ -45,6 +45,7 @@ import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.ActiveInvocation;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Execution;
 import dev.astralrecord.dev2.feature.skill.gui.SkillMenus;
+import dev.astralrecord.dev2.feature.skill.gui.SkillGuiIcons.Tooltip;
 import dev.astralrecord.dev2.feature.skill.hud.EquippedSkillHud;
 import dev.astralrecord.dev2.feature.skill.hud.ActionRingCooldownGlyphs;
 import dev.astralrecord.dev2.feature.skill.input.ActionRing;
@@ -128,6 +129,9 @@ final class SkillActions {
     private JustDodgeSprite justDodgeSprite = new JustDodgeSprite(player -> false);
     private SkillImpactSprite healArrowImpact = new SkillImpactSprite(player -> false, player -> false);
     private Predicate<Player> campfireSoundReady = player -> false;
+    private Predicate<Player> bedrockSkillIcons = player -> false;
+    private Predicate<Player> javaSkillTooltips = player -> false;
+    private Predicate<Player> bedrockSkillTooltips = player -> false;
 
     @FunctionalInterface
     interface SkillSignal { void record(Player player, String type, String id); }
@@ -229,6 +233,9 @@ final class SkillActions {
         justDodgeSprite = new JustDodgeSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features),
                 bedrock::ready);
         healArrowImpact = new SkillImpactSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features), bedrock::ready);
+        bedrockSkillIcons = bedrock::iconsReady;
+        javaSkillTooltips = player -> ServerResourcePack.javaSkillTooltipsReady(player, features);
+        bedrockSkillTooltips = bedrock::tooltipsReady;
     }
 
     void hitListener(AttackActions.HitListener hits) { this.hits = hits; }
@@ -790,6 +797,15 @@ final class SkillActions {
         return hasRingArt && !BedrockInventoryBridge.isBedrock(player) && ServerResourcePack.isApplied(player);
     }
 
+    boolean skillIconsReady(Player player) {
+        return BedrockInventoryBridge.isBedrock(player) ? bedrockSkillIcons.test(player) : javaRingReady(player, javaRingArt);
+    }
+
+    Tooltip skillTooltips(Player player) {
+        if (bedrockSkillTooltips.test(player)) return Tooltip.BEDROCK;
+        return javaSkillTooltips.test(player) ? Tooltip.JAVA : Tooltip.NONE;
+    }
+
     private ActionRing.Slot slot(Player player, Runtime state, Build build, SkillLoadout loadout, String binding) {
         if (binding == null) return ActionRing.Slot.empty();
         if (NORMAL.equals(binding)) {
@@ -1259,10 +1275,28 @@ final class SkillActions {
     }
 
     private String eligibilityDenial(Runtime state, Build build, SkillDefinition definition) {
+        String requirement = skillRequirementDenial(state, build, definition);
+        return requirement != null ? requirement : definition.passive() ? "skill_unavailable_effect" : null;
+    }
+
+    private String skillRequirementDenial(Runtime state, Build build, SkillDefinition definition) {
         if (!permitted(state, build, definition.id())) return "skill_forbidden";
         if (build.character().level() < definition.requiredLevel()) return "skill_level_required";
         if (!definition.meetsStatuses(build.stats().values())) return "skill_status_required";
-        return definition.passive() ? "skill_unavailable_effect" : null;
+        return null;
+    }
+
+    Function<SkillDefinition, Component> skillDisplayDenial(Player player) {
+        var state = current(player);
+        if (state == null) return definition -> null;
+        return skillDisplayDenial(state, build(player, state));
+    }
+
+    private Function<SkillDefinition, Component> skillDisplayDenial(Runtime state, Build build) {
+        return definition -> {
+            String key = skillRequirementDenial(state, build, definition);
+            return key == null ? null : api.messages().component(state.connection.language, key);
+        };
     }
 
     private boolean permitted(Runtime state, Build build, String id) {
@@ -1583,11 +1617,12 @@ final class SkillActions {
         var build = build(player, state);
         var allowed = new HashSet<>(build.stats().permissions());
         allowed.addAll(state.treeSkills);
-        new SkillMenus(player, loadout, build.masters(), allowed,
+        new SkillMenus(player, loadout, build.masters(), allowed, skillDisplayDenial(state, build),
                 proposed -> edit(player, inventory, state, loadout, proposed, null),
                 mutation -> edit(player, inventory, state, loadout, null, mutation),
                 show -> materials(player, inventory, state, loadout, show),
-                () -> inventory.menus.openMain(player), state.connection.guiPackReady).open();
+                () -> inventory.menus.openMain(player), state.connection.guiPackReady, skillIconsReady(player),
+                skillTooltips(player), api.messages(), state.connection.language).open();
     }
 
     private void materials(Player player, InventoryActions inventory, Runtime state, SkillLoadout expected,

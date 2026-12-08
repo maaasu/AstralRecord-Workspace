@@ -9,6 +9,7 @@ import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.feature.skill.disk.CastDiskMenu;
 import dev.astralrecord.dev2.feature.skill.disk.CastDiskSettings;
+import dev.astralrecord.dev2.feature.skill.gui.SkillGuiIcons;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
@@ -16,6 +17,7 @@ import java.io.IOException;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.entity.Player;
@@ -140,18 +142,29 @@ final class SkillDisks {
 
     private void open(Player player, Held held, SkillLoadout loadout) {
         CastDiskSettings settings = CastDiskSettings.read(held.item().metadata());
-        CastDiskMenu.open(player, settings, loadout.activeSlotCount(), index -> actionIcon(loadout, index),
+        var denied = skills.skillDisplayDenial(player);
+        boolean themed = skills.skillIconsReady(player);
+        var tooltips = skills.skillTooltips(player);
+        CastDiskMenu.open(player, settings, loadout.activeSlotCount(),
+                index -> actionIcon(loadout, index, denied, themed, tooltips),
                 change -> saveSettings(player, held, loadout, change));
     }
 
-    private ItemStack actionIcon(SkillLoadout loadout, int index) {
+    private ItemStack actionIcon(SkillLoadout loadout, int index,
+                                 Function<SkillDefinition, Component> denied, boolean themed, SkillGuiIcons.Tooltip tooltips) {
         String binding = loadout.selectedPreset().active().get(index);
+        if (binding == null) return ItemStack.AIR;
         if (SkillLoadout.NORMAL_ATTACK.equals(binding))
-            return ItemStack.of(Material.IRON_SWORD).withCustomName(Component.text("通常攻撃"));
+            return SkillGuiIcons.tooltip(SkillGuiIcons.normalAttack(Material.IRON_SWORD, themed), binding, tooltips);
         var learned = loadout.learned(binding);
         var master = learned == null ? null : masters.snapshot().skill(learned.id());
-        return master == null ? ItemStack.AIR
-                : ItemAppearance.from(master).stack(1, true).withCustomName(new SkillDefinition(master).name());
+        if (master == null) return SkillGuiIcons.skill(binding,
+                ItemStack.of(Material.BOOK).withCustomName(Component.text(learned == null ? "未習得スキル" : "未登録のスキル")),
+                learned != null, Component.text("スキルの情報を確認できません"), themed);
+        var definition = new SkillDefinition(master);
+        var icon = SkillGuiIcons.skill(definition.id(),
+                ItemAppearance.from(master).stack(1, true).withCustomName(definition.name()), true, denied.apply(definition), themed);
+        return SkillGuiIcons.tooltip(icon, definition.id(), tooltips);
     }
 
     private void saveSettings(Player player, Held held, SkillLoadout loadout, CastDiskSettings change) {
