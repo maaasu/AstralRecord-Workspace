@@ -380,7 +380,7 @@ public final class CombatMob extends EntityCreature {
         double ratio=next/(old>0 && Double.isFinite(old) ? old : 1);
         var box=getBoundingBox();
         setBoundingBox(new net.minestom.server.collision.BoundingBox(
-                box.relativeStart().asVec().mul(ratio),box.relativeEnd().asVec().mul(ratio)));
+                box.relativeStart().mul(ratio),box.relativeEnd().mul(ratio)));
         attribute.setBaseValue(next);
     }
 
@@ -1202,7 +1202,7 @@ public final class CombatMob extends EntityCreature {
         var ahead = at.add(x, 0, z);
         var instance = getInstance();
         // Keep Minestom's collision physics and don't load terrain for a sideways step.
-        if (!validRetreatGoal(ahead) || !instance.getBlock(ahead.sub(0, .15, 0)).registry().isSolid()) return;
+        if (!validRetreatGoal(ahead) || !instance.getBlock(ahead.sub(0, .15, 0)).solid()) return;
         double perSecond = net.minestom.server.property.ServerProperties.SERVER_TICKS_PER_SECOND.get();
         setVelocity(getVelocity().add(x * perSecond, 0, z * perSecond));
     }

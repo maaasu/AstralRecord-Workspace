@@ -33,7 +33,7 @@ final class SeleneaFloor {
         int min = Math.max(height.minY(),field?(int)Math.floor(center.y()-16)-1:point.blockY()-3);
         for (int y=top;y>=min;y--) {
             var candidate=instance.getBlock(x,y,z);
-            if (!candidate.registry().isSolid() || noCollision(candidate)) continue;
+            if (!candidate.solid() || noCollision(candidate)) continue;
             double surface=y+candidate.collisionShape().relativeEnd().y();
             if (field) {
                 if (surface>point.y()+.05) return null;
@@ -64,6 +64,6 @@ final class SeleneaFloor {
     }
 
     private static boolean hazard(Block block) {
-        return block.registry().isLiquid() || "true".equals(block.getProperty("waterlogged"));
+        return block.liquid() || "true".equals(block.getProperty("waterlogged"));
     }
 }

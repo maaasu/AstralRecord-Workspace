@@ -67,7 +67,7 @@ final class MorgrasEscapeTerrain {
     }
 
     private static boolean unsafe(Block block) {
-        return block.registry().isLiquid() || "true".equals(block.getProperty("waterlogged"))
+        return block.liquid() || "true".equals(block.getProperty("waterlogged"))
                 || UNSAFE.contains(block.key().value());
     }
 

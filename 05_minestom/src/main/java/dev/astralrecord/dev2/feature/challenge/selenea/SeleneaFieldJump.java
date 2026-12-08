@@ -40,7 +40,7 @@ final class SeleneaFieldJump {
             return;
         }
         var feet=p.getPosition().asVec();
-        if(!room.isChunkLoaded(feet) || room.getBlock(feet).registry().isLiquid()) {
+        if(!room.isChunkLoaded(feet) || room.getBlock(feet).liquid()) {
             clear(p,true);
             return;
         }
