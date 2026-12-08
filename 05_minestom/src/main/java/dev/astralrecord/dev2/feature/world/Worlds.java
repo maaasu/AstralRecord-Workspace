@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.feature.world;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.builder.BuilderWorld;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -187,6 +188,11 @@ public final class Worlds {
 
     /** 必須ワールドと、地形が配置済みの追加ワールドをマスターから読み込みます。 */
     public Worlds(Path worldsRoot, JsonObject bootstrap, JsonArray definitions) throws IOException {
+        this(worldsRoot, bootstrap, definitions, null);
+    }
+
+    public Worlds(Path worldsRoot, JsonObject bootstrap, JsonArray definitions,
+                  Predicate<Player> mayBuild) throws IOException {
         this.worldsRoot = worldsRoot;
         var folders = worldFolders(worldsRoot, definitions);
         Map<String, Pos> spawns = new LinkedHashMap<>();
@@ -209,7 +215,7 @@ public final class Worlds {
             for (var entry : spawns.entrySet()) {
                 String id = entry.getKey();
                 try {
-                    loaded.put(id, loadArea(folders.get(id), id, entry.getValue()));
+                    loaded.put(id, loadArea(folders.get(id), id, entry.getValue(), mayBuild));
                 } catch (IOException | MissingTerrainException terrainFailure) {
                     if (CORE_WORLDS.contains(id)) throw terrainFailure;
                     unavailable.add(id);
@@ -287,14 +293,22 @@ public final class Worlds {
                 Set.copyOf(particleSpawns), Set.copyOf(daylightWorlds), SpawnWorldNavigation.destinations(definitions));
     }
 
-    private static Area loadArea(Path folder, String id, Pos spawn) throws IOException {
+    private static Area loadArea(Path folder, String id, Pos spawn, Predicate<Player> mayBuild) throws IOException {
         Path region = regions(folder);
         if (!Files.isRegularFile(folder.resolve("level.dat")) || !Files.isDirectory(region)) {
             throw new IOException("地形が配置されていません: " + folder);
         }
         int converted = AnvilCompatibility.prepare(region);
         if (converted > 0) System.out.printf("%s: 地形 %d チャンクを zlib に変換しました。%n", id, converted);
-        InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer(anvilLoader(folder));
+        var manager = MinecraftServer.getInstanceManager();
+        AnvilLoader loader = anvilLoader(folder);
+        InstanceContainer instance;
+        if (mayBuild == null) {
+            instance = manager.createInstanceContainer(loader);
+        } else {
+            instance = new BuilderWorld(loader, mayBuild);
+            manager.registerInstance(instance);
+        }
         try {
             requireTerrain(instance.loadChunk(spawn).join(), spawn, id);
             return new Area(instance, spawn);
@@ -326,7 +340,7 @@ public final class Worlds {
             if (!id.matches("[a-zA-Z0-9_-]+")) throw new IOException("受付ワールドIDが不正です");
             Path folder = worldsRoot.resolve(id);
             if (Files.notExists(folder, LinkOption.NOFOLLOW_LINKS)) return;
-            Area prepared = loadArea(folder, id, position);
+            Area prepared = loadArea(folder, id, position, null);
             synchronized (this) {
                 var current = layout;
                 var updated = new HashMap<>(current.areas());
