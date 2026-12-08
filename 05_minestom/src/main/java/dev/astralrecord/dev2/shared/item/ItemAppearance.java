@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -13,6 +14,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.color.Color;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
@@ -103,14 +105,19 @@ public record ItemAppearance(String icon, String iconTexture, int maxStack, int 
     /** 個体に保存された強化段階を、手持ちと各GUIに共通の名前表示として付ける。 */
     public static Component enhancedTitle(Component name, JsonObject instance) {
         int level = integer(instance, "enhanceLevel");
-        if (level <= 0) return name;
-        return Component.empty().append(name).append(
+        if (level <= 0) return name.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+        return Component.empty().decoration(TextDecoration.ITALIC, false).append(name).append(
                 net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand()
                         .deserialize(" &7[ &e+ &f&l" + level + "&r&7 ]"));
     }
 
     public static ItemStack hideVanillaTooltip(ItemStack item) {
-        return item.with(DataComponents.TOOLTIP_DISPLAY, ASTRAL_TOOLTIP);
+        var current = item.get(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.EMPTY);
+        if (current.equals(TooltipDisplay.EMPTY)) return item.with(DataComponents.TOOLTIP_DISPLAY, ASTRAL_TOOLTIP);
+        if (current.hideTooltip() || current.hiddenComponents().containsAll(ASTRAL_TOOLTIP.hiddenComponents())) return item;
+        var hidden = new HashSet<>(current.hiddenComponents());
+        hidden.addAll(ASTRAL_TOOLTIP.hiddenComponents());
+        return item.with(DataComponents.TOOLTIP_DISPLAY, new TooltipDisplay(false, hidden));
     }
 
     /** コマンド入力に使う、装飾を除いたアイテム表示名を返す。 */
@@ -122,7 +129,7 @@ public record ItemAppearance(String icon, String iconTexture, int maxStack, int 
                                              boolean individual, boolean javaPack, boolean bedrock,
                                              Function<String, JsonObject> itemMaster, Function<String, JsonObject> classMaster) {
         return ItemTooltip.decorate(ItemAppearance.from(master).stack(quantity, individual), master, itemId, name,
-                javaPack, bedrock, null, itemMaster, classMaster, true);
+                javaPack && !bedrock, bedrock, null, itemMaster, classMaster, true);
     }
 
     public static ItemStack displayStack(JsonObject master, String itemId, String name, long quantity,
@@ -176,7 +183,7 @@ public record ItemAppearance(String icon, String iconTexture, int maxStack, int 
         return integer(instance, "durabilityMax") > 0 && integer(instance, "durabilityValue") <= 0;
     }
 
-    private static Material material(String value) {
+    static Material material(String value) {
         String key = registryName(value);
         return key == null ? null : Material.fromKey(key);
     }
@@ -188,6 +195,13 @@ public record ItemAppearance(String icon, String iconTexture, int maxStack, int 
     }
 
     private static ResolvableProfile head(String value) {
+        String texture = headTexture(value);
+        if (texture == null) return null;
+        UUID id = UUID.nameUUIDFromBytes(texture.getBytes(StandardCharsets.UTF_8));
+        return new ResolvableProfile(new GameProfile(id, "AstralItem", List.of(new GameProfile.Property("textures", texture, null))));
+    }
+
+    static String headTexture(String value) {
         if (value == null || value.isBlank()) return null;
         String texture = value.trim();
         if (texture.length() > 16384) return null;
@@ -199,8 +213,7 @@ public record ItemAppearance(String icon, String iconTexture, int maxStack, int 
             String url = text(skin, "url");
             if (url == null || !HEAD_URL.matcher(url).matches()) return null;
         } catch (IllegalArgumentException | com.google.gson.JsonParseException invalid) { return null; }
-        UUID id = UUID.nameUUIDFromBytes(texture.getBytes(StandardCharsets.UTF_8));
-        return new ResolvableProfile(new GameProfile(id, "AstralItem", List.of(new GameProfile.Property("textures", texture, null))));
+        return texture;
     }
 
     private static Color color(String value) {
