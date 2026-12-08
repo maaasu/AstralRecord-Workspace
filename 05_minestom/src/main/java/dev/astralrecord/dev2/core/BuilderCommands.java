@@ -181,8 +181,8 @@ final class BuilderCommands implements AutoCloseable {
         add(menu, 1, Material.CHEST, session, "builder_options", () -> options(player, session));
         var positions = state.selection(loadedWorld(player));
         if (positions != null) {
-            menu.setItemStack(4, icon(Material.PAPER, label(session, "builder_amount_blocks", positions.volume()))
-                    .withLore(Component.text(positions.min().toString()), Component.text(positions.max().toString())));
+            menu.setItemStack(4, ActionMenu.control(icon(Material.PAPER, label(session, "builder_amount_blocks", positions.volume()))
+                    .withLore(Component.text(positions.min().toString()), Component.text(positions.max().toString()))));
         }
         int slot = 9;
         for (Operation operation : Operation.values()) {
@@ -216,10 +216,10 @@ final class BuilderCommands implements AutoCloseable {
         add(menu, 21, Material.STICKY_PISTON, session, "builder_contract",
                 () -> authorized(player, menu, current -> resize(player, current, -state.options.amount())));
         if (state.selectionWorld == loadedWorld(player)) {
-            if (state.first != null) menu.setItemStack(28, icon(Material.LIME_DYE, label(session, "builder_pos1"))
-                    .withLore(Component.text(state.first.toString())));
-            if (state.second != null) menu.setItemStack(30, icon(Material.RED_DYE, label(session, "builder_pos2"))
-                    .withLore(Component.text(state.second.toString())));
+            if (state.first != null) menu.setItemStack(28, ActionMenu.control(icon(Material.LIME_DYE, label(session, "builder_pos1"))
+                    .withLore(Component.text(state.first.toString()))));
+            if (state.second != null) menu.setItemStack(30, ActionMenu.control(icon(Material.RED_DYE, label(session, "builder_pos2"))
+                    .withLore(Component.text(state.second.toString()))));
         }
         add(menu, 49, Material.COMPASS, session, "builder_back", () -> open(player, session));
         BedrockInventoryBridge.open(player, menu);
@@ -366,7 +366,7 @@ final class BuilderCommands implements AutoCloseable {
     private void number(ActionMenu menu, int from, Session session, String key, int value, int max,
                         java.util.function.IntConsumer update) {
         add(menu, from, Material.RED_DYE, session, "builder_minus", () -> update.accept(Math.max(1, value - 1)));
-        menu.setItemStack(from + 1, icon(Material.PAPER, label(session, key, value)));
+        menu.setItemStack(from + 1, ActionMenu.control(icon(Material.PAPER, label(session, key, value))));
         add(menu, from + 2, Material.LIME_DYE, session, "builder_plus", () -> update.accept(Math.min(max, value + 1)));
     }
 
@@ -377,11 +377,11 @@ final class BuilderCommands implements AutoCloseable {
         if (request == null) return;
         state.pending = request;
         var menu = menu(session, "builder_confirm");
-        menu.setItemStack(13, icon(operation.icon, label(session, operation.key())).withLore(
-                label(session, "builder_amount_blocks", request.estimate()), Component.text(request.origin().toString())));
-        add(menu, 29, Material.LIME_DYE, session, "builder_apply",
+        menu.setItemStack(13, ActionMenu.control(icon(operation.icon, label(session, operation.key())).withLore(
+                label(session, "builder_amount_blocks", request.estimate()), Component.text(request.origin().toString()))));
+        add(menu, 29, Material.LIME_CONCRETE, session, "builder_apply",
                 () -> authorized(player, menu, current -> apply(player, current, state, request, true)));
-        add(menu, 33, Material.BARRIER, session, "builder_cancel", () -> open(player, session));
+        add(menu, 33, Material.RED_CONCRETE, session, "builder_cancel", () -> open(player, session));
         BedrockInventoryBridge.open(player, menu);
     }
 
