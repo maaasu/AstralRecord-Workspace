@@ -133,8 +133,9 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
     private String appliedRevision;
     private volatile boolean challengeCountdownPack;
-    private volatile boolean dungeonClearSoundPack;
-    private volatile java.util.function.Predicate<Player> dungeonClearBedrockPack = player -> false;
+    private volatile Predicate<Player> dungeonClearJavaPack = player -> false;
+    private volatile Predicate<Player> dungeonClearBedrockPack = player -> false;
+    private volatile Predicate<Player> combatRewardPlaquePack = player -> false;
     private volatile java.util.function.Predicate<Player> challengeCountdownBedrockPack = player -> false;
     private volatile Predicate<Player> challengePanelPack = player -> false;
     private final ChallengePanelPlayback panels = new ChallengePanelPlayback();
@@ -153,9 +154,13 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     void enableSunbirdPack(boolean available) { sunbirdPack = available; }
 
     void enableChallengeCountdownPack(boolean available) { challengeCountdownPack = available; }
-    void enableDungeonClearSound(boolean javaPack, java.util.function.Predicate<Player> bedrockPack) {
-        dungeonClearSoundPack = javaPack;
+    void enableDungeonClearSound(Predicate<Player> javaPack, Predicate<Player> bedrockPack) {
+        dungeonClearJavaPack = Objects.requireNonNull(javaPack);
         dungeonClearBedrockPack = Objects.requireNonNull(bedrockPack);
+    }
+
+    void enableCombatRewardPlaque(Predicate<Player> ready) {
+        combatRewardPlaquePack = Objects.requireNonNull(ready);
     }
 
     void enableChallengeCountdownBedrockPack(java.util.function.Predicate<Player> ready) {
@@ -439,7 +444,10 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             }
         });
         events.addListener(PlayerDisconnectEvent.class, event -> FieldRewardDisplay.clear(event.getPlayer()));
-        events.addListener(PlayerDeathEvent.class, event -> FieldRewardDisplay.clear(event.getPlayer()));
+        events.addListener(PlayerDeathEvent.class, event -> {
+            FieldRewardDisplay.clear(event.getPlayer());
+            victoryDisplays.clear(event.getPlayer());
+        });
         events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
             if (event.getEntity() instanceof Player player) {
                 FieldRewardDisplay.clear(player);
@@ -628,13 +636,15 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 idle || world == null ? null : receipt -> {
                     if (session.characterGeneration != generation || recipient.getInstance() != world) return;
                     var presentationMasters = session.inventoryDefinitions == null ? masters.snapshot() : session.inventoryDefinitions;
+                    boolean plaque = combatRewardPlaquePack.test(recipient);
+                    boolean rare = plaque && receipt.drops().stream().anyMatch(drop -> drop.rare(receipt.category()));
                     var text = FieldRewardText.render(api.messages(), session.language, title,
-                            receipt.experience(), receipt.gold(), receipt.drops(), id -> {
+                            receipt.experience(), receipt.gold(), receipt.drops(), plaque, id -> {
                                 var item = presentationMasters.item(id);
                                 return item == null ? null : LEGACY.deserialize(item.get("name") instanceof com.google.gson.JsonPrimitive label
                                         && label.isString() ? label.getAsString() : id);
                             });
-                    FieldRewardDisplay.show(recipient, world, position, text);
+                    FieldRewardDisplay.show(recipient, world, position, text, plaque, rare);
                 });
     }
 
@@ -1112,7 +1122,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             if (run.definition().type() == ChallengeType.DUNGEON) for (var player : eligible) {
                 if (!player.isOnline() || player.getInstance() != run.instance()) continue;
                 try {
-                    playDungeonClear(player, dungeonClearSoundPack, dungeonClearBedrockPack);
+                    playDungeonClear(player, dungeonClearJavaPack, dungeonClearBedrockPack);
                 } catch (RuntimeException failed) {
                     LOG.log(System.Logger.Level.WARNING, "ダンジョンクリア音を送信できません　" + run.id(), failed);
                 }
@@ -1130,6 +1140,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                     int initial = run.victoryReturnSeconds();
                     victoryDisplays.show(run.id(), run.instance(), run.victoryNoticePosition(), player, initial,
                             () -> owner.equals(account(player)) && run.containsMember(player),
+                            combatRewardPlaquePack.test(player),
                             ChallengeVictoryNotice.plaqueBook(api.messages(), language, boss,
                                     run.definition().name(), result, player.getUuid(), initial, rewardLines));
                 } catch (RuntimeException rendering) {
@@ -1153,9 +1164,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         }
     }
 
-    static void playDungeonClear(Player player, boolean javaPack, java.util.function.Predicate<Player> bedrockPack) {
-        boolean custom = BedrockInventoryBridge.isBedrock(player) ? bedrockPack.test(player)
-                : javaPack && ServerResourcePack.isApplied(player);
+    static void playDungeonClear(Player player, Predicate<Player> javaPack, Predicate<Player> bedrockPack) {
+        boolean custom = (BedrockInventoryBridge.isBedrock(player) ? bedrockPack : javaPack).test(player);
         var key = net.kyori.adventure.key.Key.key(custom
                 ? "astralrecord:dungeon.clear" : "minecraft:ui.toast.challenge_complete");
         var position = player.getPosition();

@@ -76,6 +76,14 @@ public sealed class ResourcePacksControllerTests : IDisposable
     [InlineData("challengePanel", "null", null)]
     [InlineData("challengePanel", "\"1\"", "1")]
     [InlineData("challengePanel", "\"2\"", "2")]
+    [InlineData("dungeonClearSound", null, null)]
+    [InlineData("dungeonClearSound", "null", null)]
+    [InlineData("dungeonClearSound", "\"1\"", "1")]
+    [InlineData("dungeonClearSound", "\"99\"", "99")]
+    [InlineData("levelUpSounds", null, null)]
+    [InlineData("levelUpSounds", "null", null)]
+    [InlineData("levelUpSounds", "\"1\"", "1")]
+    [InlineData("levelUpSounds", "\"99\"", "99")]
     public async Task ManifestRoundTripsOptionalJavaCapability(string capability, string? capabilityJson, string? expected)
     {
         var option = capabilityJson is null ? "" : $",\"{capability}\":{capabilityJson}";

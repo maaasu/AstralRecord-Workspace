@@ -16,10 +16,20 @@ public final class FieldRewardText {
 
     public static Component render(MessageCatalog catalog, String language, Component source, long experience, long gold,
                                    List<Reward> drops, Function<String, Component> itemName) {
+        return render(catalog, language, source, experience, gold, drops, false, itemName);
+    }
+
+    public static Component render(MessageCatalog catalog, String language, Component source, long experience, long gold,
+                                   List<Reward> drops, boolean plaque, Function<String, Component> itemName) {
         var result = Component.text().append(catalog.component(language, "P_5740"));
         line(result, catalog.component(language, "P_5741", source));
         if (experience > 0) line(result, catalog.component(language, "P_5742", amount(experience)));
-        if (gold > 0) line(result, catalog.component(language, "P_5743", amount(gold)));
+        if (gold > 0) {
+            var goldLine = catalog.component(language, "P_5743", amount(gold));
+            if (plaque && experience > 0 && drops.size() > MAX_VISIBLE_ITEMS)
+                result.append(Component.space()).append(goldLine);
+            else line(result, goldLine);
+        }
         line(result, catalog.component(language, "P_5744"));
         if (drops.isEmpty()) {
             line(result, catalog.component(language, "P_5745"));

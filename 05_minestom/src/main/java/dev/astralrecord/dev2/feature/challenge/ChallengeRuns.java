@@ -1485,7 +1485,9 @@ public final class ChallengeRuns implements AutoCloseable {
 
     private void beginClose(Run run) {
         if (run.state == State.CLOSED) return;
+        boolean resultEnded = run.state == State.RESULT && run.victorySummary != null;
         run.state = State.CLOSING;
+        if (resultEnded) hooks.resultCountdown(run, 0);
         stopBossHealth(run);
         reclaim(run);
     }
