@@ -18,7 +18,7 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Outcome;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Run;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.State;
 import dev.astralrecord.dev2.feature.challenge.ChallengeType;
-import dev.astralrecord.dev2.feature.challenge.BedrockReceptionDisplay;
+import dev.astralrecord.dev2.feature.challenge.ChallengeReceptionDisplay;
 import dev.astralrecord.dev2.feature.challenge.DefenseChallenges;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
@@ -48,6 +48,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
@@ -118,7 +119,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             Thread.ofVirtual().name("dev2-challenge-masters").factory());
     private final Task admissionTimer;
     private final Task dungeonReturnEffectsTimer;
-    private final BedrockReceptionDisplay bedrockReceptions = new BedrockReceptionDisplay();
+    private final ChallengeReceptionDisplay receptions;
     private final dev.astralrecord.dev2.feature.challenge.MorgrasChunkReceipts morgrasReceipts =
             Boolean.getBoolean("astralrecord.boss.morgras.experimentalRitual")
                     ? new dev.astralrecord.dev2.feature.challenge.MorgrasChunkReceipts() : null;
@@ -154,12 +155,15 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
 
     ChallengeActions(Path root, AstralApi api, MasterData masters, Worlds worlds, PlayerSessions sessions,
                      InventoryActions inventory, QuestActions quests, PartyFeature parties,
-                     AdminCommandAccess adminAccess, ChannelBoosts boosts, GuideActions guide, FieldAfk afk) {
+                     AdminCommandAccess adminAccess, ChannelBoosts boosts, GuideActions guide, FieldAfk afk,
+                     Predicate<Player> javaReceptionReady, MessageCatalog receptionMessages) {
         this.api = api;
         this.experimentalSeleneaMessages = loadExperimentalSeleneaMessages(root);
         this.masters = masters;
         this.worlds = worlds;
         this.sessions = sessions;
+        receptions = new ChallengeReceptionDisplay(javaReceptionReady, (viewer, definition) ->
+                ChallengeReceptionPrompt.text(receptionMessages, sessions.language(viewer), definition));
         runs = new ChallengeRuns(root.resolve("worlds"), worlds, this, ChallengeRuns.Limits.fromEnvironment(System.getenv()));
         this.quests = quests;
         this.parties = parties;
@@ -175,6 +179,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         defense = new DefenseChallenges(root, api, runs, () -> catalog, this);
         ChallengeCommands.register(this);
         registerEvents();
+        receptions.start(() -> allEntries(catalog), worlds::findInstance);
         admissionTimer = MinecraftServer.getSchedulerManager().buildTask(admission::tick)
                 .delay(TaskSchedule.seconds(1)).repeat(TaskSchedule.seconds(1)).schedule();
         var returnEffectInterval = TaskSchedule.tick(DungeonReturnEffects.INTERVAL_TICKS);
@@ -217,7 +222,6 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
 
     void start() {
         if (morgrasReceipts != null) morgrasReceipts.start();
-        bedrockReceptions.start(() -> allEntries(catalog), worlds::findInstance);
         masterReads.scheduleWithFixedDelay(this::refreshCatalog, 0, 15, TimeUnit.SECONDS);
     }
 
@@ -1353,7 +1357,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         defense.flushOnStop();
         admissionTimer.cancel();
         dungeonReturnEffectsTimer.cancel();
-        bedrockReceptions.close();
+        receptions.close();
         masterReads.shutdownNow();
     }
 }
