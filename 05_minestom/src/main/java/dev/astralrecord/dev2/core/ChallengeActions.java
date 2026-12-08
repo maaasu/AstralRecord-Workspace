@@ -61,6 +61,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.condition.CommandCondition;
+import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.GameMode;
@@ -85,6 +86,7 @@ import net.minestom.server.network.packet.client.play.ClientInputPacket;
 import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
+import net.minestom.server.utils.chunk.ChunkUtils;
 
 /** コマンド・ゲーム入力・キャラクターセッションを挑戦ランタイムに接続する。 */
 final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns.Hooks,
@@ -215,6 +217,49 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     boolean inChallenge(Player player) { return runs.find(player).isPresent(); }
+
+    /** 通常のリーチで届く、プレイヤー自身のダンジョンの操作だけを例外にする。 */
+    boolean hasDungeonBlockInReach(Player player) {
+        Run run = dungeonWithBlockInputs(player);
+        if (run == null) return false;
+        return reachableBlock(player, run.returnPosition(), Block.LODESTONE)
+                || run.state() == State.RESULT && reachableBlock(player, run.rewardPosition(), Block.CHEST)
+                && rewards.canOpen(player, run);
+    }
+
+    private static boolean reachableBlock(Player player, Point position, Block block) {
+        var instance = player.getInstance();
+        return position != null && BlockReach.inRange(player, position)
+                && ChunkUtils.isLoaded(instance.getChunkAt(position)) && instance.getBlock(position).compare(block);
+    }
+
+    /** 報酬と帰還のクリックを、手持ち武器の操作より先に処理する。 */
+    boolean useDungeonBlock(PlayerBlockInteractEvent event) {
+        Player player = event.getPlayer();
+        Run run = dungeonWithBlockInputs(player);
+        if (run == null) return false;
+        Point position = event.getBlockPosition();
+        boolean reward = run.state() == State.RESULT && event.getBlock().compare(Block.CHEST)
+                && position.sameBlock(run.rewardPosition());
+        Point returnPosition = run.returnPosition();
+        boolean exit = returnPosition != null && event.getBlock().compare(Block.LODESTONE)
+                && position.sameBlock(returnPosition);
+        if (!reward && !exit) return false;
+        if (BlockReach.isVisibleClick(player, position, event.getCursorPosition())) {
+            if (reward) rewards.open(player, run);
+            else if (player.isSneaking()) openCancelFromDrop(player);
+            else runs.returnGate(player);
+        }
+        return true;
+    }
+
+    private Run dungeonWithBlockInputs(Player player) {
+        if (player.getGameMode() == GameMode.SPECTATOR || player.isDead()) return null;
+        Run run = runs.find(player).orElse(null);
+        return run != null && run.definition().type() == ChallengeType.DUNGEON && run.instance() != null
+                && player.getInstance() == run.instance() && (run.state() == State.RUNNING || run.state() == State.RESULT)
+                && run.containsMember(player) ? run : null;
+    }
 
     boolean inBossOrDungeon(Player player) {
         return runs.find(player).map(run -> switch (run.definition().type()) {
@@ -373,14 +418,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             var run = runs.find(player).orElse(null);
             if (run == null || run.definition().type() != ChallengeType.DUNGEON || player.getInstance() != run.instance())
                 return;
-            if (run.state() == State.RESULT && event.getBlock().compare(Block.CHEST)
-                    && event.getBlockPosition().sameBlock(run.rewardPosition()) && rewards.open(player, run)) {
-                event.setCancelled(true);
-            } else if (run.returnPosition() != null && event.getBlockPosition().sameBlock(run.returnPosition())) {
-                event.setCancelled(true);
-                if (player.isSneaking()) openCancelFromDrop(player);
-                else runs.returnGate(player);
-            } else if (cartograph.rightClick(player)) {
+            if (cartograph.rightClick(player)) {
                 event.setCancelled(true);
             }
         });

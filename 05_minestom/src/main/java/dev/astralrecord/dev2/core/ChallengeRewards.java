@@ -146,14 +146,26 @@ final class ChallengeRewards {
     }
 
     boolean open(Player player, Run run) {
-        if (run.definition().type() != ChallengeType.DUNGEON) return false;
         Rewards rewards = rewards(run, player);
         if (rewards == null) return false;
         synchronized (rewards) {
-            if (!eligible(run, player, rewards) || rewards.pending.isEmpty()) return false;
+            if (!hasDungeonRewards(player, run, rewards)) return false;
             show(run, player, rewards, 0);
             return true;
         }
+    }
+
+    boolean canOpen(Player player, Run run) {
+        Rewards rewards = rewards(run, player);
+        if (rewards == null) return false;
+        synchronized (rewards) {
+            return hasDungeonRewards(player, run, rewards);
+        }
+    }
+
+    private boolean hasDungeonRewards(Player player, Run run, Rewards rewards) {
+        return run.definition().type() == ChallengeType.DUNGEON
+                && eligible(run, player, rewards) && !rewards.pending.isEmpty();
     }
 
     boolean claiming() {
