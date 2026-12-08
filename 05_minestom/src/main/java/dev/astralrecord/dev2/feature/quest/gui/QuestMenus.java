@@ -20,7 +20,6 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -61,21 +60,18 @@ public final class QuestMenus {
     private final MessageCatalog messages;
     private final BiConsumer<Player, QuestService.Page> pageChanged;
     private final Function<Player, QuestService.RewardCommit> rewards;
-    private final Predicate<Player> javaGuiPack;
 
     public QuestMenus(Path root, QuestService quests, Dispatch dispatch) throws IOException {
-        this(root, quests, dispatch, (player, page) -> {}, player -> null, player -> false);
+        this(root, quests, dispatch, (player, page) -> {}, player -> null);
     }
 
     public QuestMenus(Path root, QuestService quests, Dispatch dispatch,
                       BiConsumer<Player, QuestService.Page> pageChanged,
-                      Function<Player, QuestService.RewardCommit> rewards,
-                      Predicate<Player> javaGuiPack) throws IOException {
+                      Function<Player, QuestService.RewardCommit> rewards) throws IOException {
         this.quests = quests;
         this.dispatch = dispatch;
         this.pageChanged = pageChanged;
         this.rewards = rewards;
-        this.javaGuiPack = javaGuiPack;
         messages = MessageCatalog.load(root, "quest");
     }
     public void openList(Player player) { open(player, new Visit(null, null)); }
@@ -120,7 +116,7 @@ public final class QuestMenus {
                 ? label(lang, "list").color(NamedTextColor.DARK_GREEN).decorate(TextDecoration.BOLD)
                 : component(board.name());
         if (max > 1) title = title.append(Component.text(" (" + shown + "/" + max + ")", NamedTextColor.GRAY));
-        ActionMenu menu = framed(p, title);
+        ActionMenu menu = framed(title);
         for (var entry : visibleEntries(entries, shown).entrySet()) {
             int slot = entry.getKey();
             var quest = page.catalog().quest(entry.getValue().quest());
@@ -186,9 +182,8 @@ public final class QuestMenus {
         return (slot / 7 + 1) * 9 + slot % 7 + 1;
     }
 
-    private ActionMenu framed(Player player, Component title) {
-        boolean pack = javaGuiPack.test(player) && !BedrockInventoryBridge.isBedrock(player);
-        ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, InventoryMenusPaperArt.title(false, pack, title));
+    private ActionMenu framed(Component title) {
+        ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
         ItemStack frame = InventoryMenusPaperArt.icon("frame",
                 item(Material.BLACK_STAINED_GLASS_PANE, Component.space()));
         for (int slot = 0; slot < menu.getSize(); slot++) {
@@ -218,7 +213,7 @@ public final class QuestMenus {
     }
 
     private void detail(Player p, QuestService.Page page, String lang, Visit visit, int index, QuestCatalog.Quest quest) {
-        ActionMenu menu = framed(p, label(lang, "detail"));
+        ActionMenu menu = framed(label(lang, "detail"));
         menu.setItemStack(CARD, ActionMenu.control(card(page, lang, quest, visit.board() == null)));
         menu.button(BACK, overviewBack(lang, visit), () -> overview(p, page, lang, visit, index));
         if (page.active(quest.id()) != null)
@@ -228,7 +223,7 @@ public final class QuestMenus {
     }
 
     private void confirm(Player p, QuestService.Page page, String lang, Visit visit, int index, QuestCatalog.Quest quest) {
-        ActionMenu menu = framed(p, label(lang, "confirm"));
+        ActionMenu menu = framed(label(lang, "confirm"));
         menu.setItemStack(CARD, ActionMenu.control(card(page, lang, quest, visit.board() == null)));
         Runnable cancel = () -> detail(p, page, lang, visit, index, quest);
         menu.button(20, InventoryMenusPaperArt.icon("cancel", item(Material.RED_CONCRETE, label(lang, "cancel"))), cancel);

@@ -338,8 +338,7 @@ public final class MailMenus {
             Component caption = label(title);
             caption = caption.color(NamedTextColor.DARK_AQUA).decorate(TextDecoration.BOLD);
             if (pages > 1) caption = caption.append(Component.space()).append(pageLabel(index, pages).color(NamedTextColor.GRAY));
-            var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
-                    InventoryMenusPaperArt.title(false, hasJavaPack(), caption));
+            var menu = new ActionMenu(InventoryType.CHEST_6_ROW, caption);
             var spacer = InventoryMenusPaperArt.icon("panel",
                     ActionMenu.control(item(Material.GRAY_STAINED_GLASS_PANE, Component.space())));
             for (int slot = MAILS_PER_PAGE; slot < menu.getSize(); slot++) menu.setItemStack(slot, spacer);

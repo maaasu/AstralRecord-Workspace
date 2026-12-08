@@ -12,10 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
-import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
@@ -25,7 +23,6 @@ import net.minestom.server.item.Material;
 import net.minestom.server.item.component.CustomModelData;
 
 final class StorageMenuAppearance {
-    private static final Key FONT = Key.key("astralrecord:gui");
     private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
     private static final String GUI_RESOURCE = "/dev/astralrecord/dev2/feature/inventory/gui/";
     // バッグ・装備と同じJAR内の台帳を参照する。
@@ -33,13 +30,6 @@ final class StorageMenuAppearance {
     private static final Map<String, String> HEADS = table("inventory-navigation-heads.tsv", false);
 
     private StorageMenuAppearance() {}
-
-    static Component title(String text, NamedTextColor color, boolean packReady) {
-        if (!packReady) return Component.text(text, color);
-        Component panel = Component.text("\uea00\uea15\uea01", NamedTextColor.WHITE).font(FONT)
-                .decoration(TextDecoration.BOLD, false).decoration(TextDecoration.ITALIC, false);
-        return panel.append(Component.text(text, TextColor.color(0xf7dea0)).font(Key.key("minecraft:default")));
-    }
 
     static Component text(String text, NamedTextColor color) {
         return Component.text(text, color).decoration(TextDecoration.ITALIC, false);

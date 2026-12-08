@@ -56,8 +56,7 @@ public final class CurrencyMenus {
         int current = Math.clamp(page, 0, last);
         Component title = text(language, "currency_title").color(NamedTextColor.GOLD)
                 .append(Component.text(" " + (current + 1) + "/" + (last + 1)));
-        var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
-                InventoryMenusPaperArt.title(false, javaPack && !bedrock, title));
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
         fill(menu);
         var items = entries.subList(current * PAGE_SIZE, Math.min((current + 1) * PAGE_SIZE, entries.size()));
         for (int slot = 0; slot < items.size(); slot++) {

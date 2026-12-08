@@ -421,8 +421,7 @@ public final class StorageMenus {
     }
 
     private ActionMenu menu(Screen screen, String title, NamedTextColor color) {
-        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, StorageMenuAppearance.title(
-                title, color, screen.packReady && !BedrockInventoryBridge.isBedrock(screen.player)));
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text(title, color));
         menu.setTag(SCREEN, screen);
         BedrockInventoryBridge.onReplace(menu, () -> {
             OpenPage current = openPage(screen.player);

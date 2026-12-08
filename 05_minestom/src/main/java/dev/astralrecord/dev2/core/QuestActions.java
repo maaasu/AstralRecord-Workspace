@@ -49,11 +49,7 @@ final class QuestActions {
         this.messages = MessageCatalog.load(root, "quest");
         this.menus = new QuestMenus(root, service, this::submitQuest, this::cache,
                 player -> (operation, questState, quest) ->
-                        saveReward(player, operation, questState, quest),
-                player -> {
-                    var session = sessions.get(player);
-                    return session != null && session.guiPackReady;
-                });
+                        saveReward(player, operation, questState, quest));
     }
 
     void bindInventory(InventoryActions inventory, ChannelBoosts boosts,

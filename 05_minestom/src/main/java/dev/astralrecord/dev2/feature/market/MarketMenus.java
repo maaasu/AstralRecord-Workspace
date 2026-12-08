@@ -6,7 +6,6 @@ import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
-import dev.astralrecord.dev2.shared.gui.ChestGuiTitle;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
@@ -40,18 +39,13 @@ public final class MarketMenus {
     }
 
     public ActionMenu menu(String lang, String title, boolean wide) {
-        return menu(lang, title, wide, false);
-    }
-
-    public ActionMenu menu(String lang, String title, boolean wide, boolean themed) {
-        var menu = ChestGuiTitle.menu(wide ? InventoryType.CHEST_6_ROW : InventoryType.CHEST_3_ROW,
-                wide ? 6 : 3, text(lang, title), themed);
+        var menu = new ActionMenu(wide ? InventoryType.CHEST_6_ROW : InventoryType.CHEST_3_ROW, text(lang, title));
         for (int i = 0; i < menu.getSize(); i++) menu.setItemStack(i, FILLER);
         return menu;
     }
 
-    public ActionMenu listingPage(String lang, boolean own, boolean themed, int page, MarketService.Page data) {
-        var menu = menu(lang, own ? "market_own_title" : "market_title", true, themed);
+    public ActionMenu listingPage(String lang, boolean own, int page, MarketService.Page data) {
+        var menu = menu(lang, own ? "market_own_title" : "market_title", true);
         for (int slot = 0; slot < LISTING_START_SLOT; slot++) menu.setItemStack(slot, HEADER);
         if (own) {
             long start = Math.max(0L, (long) page - 1) * MarketService.PAGE_SIZE;
@@ -68,8 +62,8 @@ public final class MarketMenus {
         return menu;
     }
 
-    public ActionMenu loading(String lang, boolean themed) {
-        var menu = menu(lang, "market_title", false, themed);
+    public ActionMenu loading(String lang) {
+        var menu = menu(lang, "market_title", false);
         menu.setItemStack(13, icon(lang, Material.CLOCK, "market_loading"));
         return menu;
     }

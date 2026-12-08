@@ -61,8 +61,8 @@ public final class PlayerInfoMenus {
     }
 
     public void open(Player viewer, CharacterState character, Snapshot masters, String language, Long gold,
-                     String world, boolean javaPack, Material backIcon, Runnable back, Runnable equipment) {
-        var profile = new Profile(viewer, language, javaPack);
+                     String world, Material backIcon, Runnable back, Runnable equipment) {
+        var profile = new Profile(viewer, language);
         Component characterName = characterName(character);
         ActionMenu menu = profile.menu(profile.text("title", characterName).color(NamedTextColor.GOLD));
         fill(menu, 0);
@@ -82,7 +82,7 @@ public final class PlayerInfoMenus {
         menu.setItemStack(HEAD, InventoryMenusPaperArt.head(viewer, icon(Material.PLAYER_HEAD, characterName, lore)));
 
         StatusValues values = statusValues(viewer, character, masters);
-        Runnable details = () -> open(viewer, character, masters, language, gold, world, javaPack, backIcon, back, equipment);
+        Runnable details = () -> open(viewer, character, masters, language, gold, world, backIcon, back, equipment);
         for (Category category : Category.values()) {
             menu.button(category.slot, profile.category(category, entries(category, values), values), () -> {
                 StatusValues latest = statusValues(viewer, character, masters);
@@ -103,9 +103,9 @@ public final class PlayerInfoMenus {
     }
 
     /** 一覧操作ごとに接続中の候補を取り直し、開いたページ番号を選択処理に渡す。 */
-    public void openList(Player viewer, Supplier<List<OnlinePlayer>> players, String language, boolean javaPack,
+    public void openList(Player viewer, Supplier<List<OnlinePlayer>> players, String language,
                          int page, Runnable back, BiConsumer<UUID, Integer> select) {
-        var profile = new Profile(viewer, language, javaPack);
+        var profile = new Profile(viewer, language);
         List<OnlinePlayer> sorted = players.get().stream()
                 .sorted(Comparator.comparing((OnlinePlayer entry) -> entry.character().name(), String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(entry -> entry.player().getUsername(), String.CASE_INSENSITIVE_ORDER)).toList();
@@ -126,14 +126,14 @@ public final class PlayerInfoMenus {
             menu.button(index - range.start(), head, () -> select.accept(targetId, range.index()));
         }
         profile.paging(menu, range, Material.PLAYER_HEAD, profile.destination(Material.PLAYER_HEAD), back,
-                requested -> openList(viewer, players, language, javaPack, requested, back, select));
+                requested -> openList(viewer, players, language, requested, back, select));
         BedrockInventoryBridge.open(viewer, menu);
     }
 
     /** 他プレイヤーには従来のコマンドで公開していた名前、レベル、クラスだけを表示する。 */
-    public void openPublic(Player viewer, OnlinePlayer target, String language, boolean javaPack,
+    public void openPublic(Player viewer, OnlinePlayer target, String language,
                            Material backIcon, Runnable back) {
-        var profile = new Profile(viewer, language, javaPack);
+        var profile = new Profile(viewer, language);
         CharacterState character = target.character();
         Component name = characterName(character);
         ActionMenu menu = profile.menu(profile.text("title", name).color(NamedTextColor.GOLD));
@@ -263,12 +263,10 @@ public final class PlayerInfoMenus {
     private final class Profile {
         private final Player viewer;
         private final String language;
-        private final boolean javaPack;
 
-        private Profile(Player viewer, String language, boolean javaPack) {
+        private Profile(Player viewer, String language) {
             this.viewer = viewer;
             this.language = language;
-            this.javaPack = javaPack && !BedrockInventoryBridge.isBedrock(viewer);
         }
 
         Component text(String key, Component... values) {
@@ -276,7 +274,7 @@ public final class PlayerInfoMenus {
         }
 
         ActionMenu menu(Component title) {
-            return new ActionMenu(InventoryType.CHEST_6_ROW, InventoryMenusPaperArt.title(false, javaPack, title));
+            return new ActionMenu(InventoryType.CHEST_6_ROW, title);
         }
 
         Component level(CharacterState character) {

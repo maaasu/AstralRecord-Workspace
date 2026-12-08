@@ -339,8 +339,7 @@ final class PartyMenus {
 
     private ActionMenu menu(Player player, InventoryType type, String title) {
         Component label = text(player, title).colorIfAbsent(NamedTextColor.AQUA);
-        return new ActionMenu(type, type == InventoryType.CHEST_6_ROW
-                ? InventoryMenusPaperArt.title(false, feature.javaGuiPack(player), label) : label);
+        return new ActionMenu(type, label);
     }
 
     private static void fill(ActionMenu menu, boolean frame, int start) {

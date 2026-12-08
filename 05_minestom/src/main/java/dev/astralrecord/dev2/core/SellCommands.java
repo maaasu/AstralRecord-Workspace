@@ -110,8 +110,8 @@ final class SellCommands {
         var opened = BedrockInventoryBridge.page(player.getOpenInventory());
         // Paper 版も開いた時のページをタイトルに出し、ページ操作では同じ画面を再描画する。
         Component title = refresh && opened instanceof ActionMenu currentMenu ? currentMenu.getTitle()
-                : ChestGuiTitle.chest(6, message(player, "sell_stage_title", Component.text(current + 1),
-                        Component.text(pages)), themed(player));
+                : ChestGuiTitle.plain(message(player, "sell_stage_title", Component.text(current + 1),
+                        Component.text(pages)));
         var menu = stageLayout(title);
         menu.onPlayerInventoryClick((slot, click) -> select(player, draft, current, slot, click));
         int first = current * ITEMS_PER_PAGE;
@@ -294,7 +294,7 @@ final class SellCommands {
             }
             if (preview.size() > 18)
                 lines.add(message(player, "sell_stage_more", Component.text(preview.size() - 18)));
-            var menu = confirmationLayout(ChestGuiTitle.chest(3, message(player, "sell_confirm_title"), themed(player)));
+            var menu = confirmationLayout(ChestGuiTitle.plain(message(player, "sell_confirm_title")));
             menu.setItemStack(4, control(Material.GOLD_INGOT, message(player, "sell_preview"), lines.toArray(Component[]::new)));
             menu.button(22, confirmationBack(message(player, "sell_stage_back"), message(player, "gui_back_help")),
                     () -> { if (!draft.submitting) showItems(player, draft, previousPage, false); });
@@ -369,11 +369,6 @@ final class SellCommands {
                 row.instanceId() != null, session != null && session.guiPackReady,
                 BedrockInventoryBridge.isBedrock(player), draft.inventory.equipmentInstance(row.instanceId()),
                 draft.definitions::item, draft.definitions::characterClass);
-    }
-
-    private boolean themed(Player player) {
-        var session = sessions.get(player);
-        return session != null && session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
     }
 
     private Component message(Player player, String key, Component... args) {

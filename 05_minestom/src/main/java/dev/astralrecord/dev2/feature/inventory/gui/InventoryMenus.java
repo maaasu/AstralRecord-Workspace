@@ -650,10 +650,7 @@ public final class InventoryMenus {
 
     private void drawMain(Player p, State s) {
         var title = Component.text(msg(s, "main_title"), NamedTextColor.DARK_AQUA);
-        var menu =
-                new ActionMenu(
-                        InventoryType.CHEST_6_ROW,
-                        InventoryMenusPaperArt.title(false, javaGuiPack.test(p), title));
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
         for (var button : MAIN) {
             String role = button.role();
             menu.button(
@@ -704,10 +701,7 @@ public final class InventoryMenus {
 
     private void drawEquipment(Player p, State s) {
         var title = Component.text(msg(s, "equipment"), NamedTextColor.GOLD);
-        var menu =
-                new ActionMenu(
-                        InventoryType.CHEST_6_ROW,
-                        InventoryMenusPaperArt.title(true, javaGuiPack.test(p), title));
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
         for (int slot = 0; slot < 54; slot++) {
             Material panel = panel(slot);
             menu.setItemStack(

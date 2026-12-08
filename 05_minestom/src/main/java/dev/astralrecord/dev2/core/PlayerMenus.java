@@ -137,7 +137,7 @@ final class PlayerMenus {
         }
         if (target != viewer) {
             var entry = onlinePlayer(target);
-            if (entry != null) playerInfo.openPublic(viewer, entry, session.language, session.guiPackReady, backIcon, back);
+            if (entry != null) playerInfo.openPublic(viewer, entry, session.language, backIcon, back);
             return;
         }
         var character = session.character;
@@ -146,7 +146,7 @@ final class PlayerMenus {
         String world = worlds.worldId(viewer.getInstance());
         var definitions = session.inventoryDefinitions == null ? masters.snapshot() : session.inventoryDefinitions;
         playerInfo.open(viewer, character, definitions, session.language, gold,
-                worlds.displayName(world), session.guiPackReady, backIcon, back,
+                worlds.displayName(world), backIcon, back,
                 () -> inventories.openEquipment(viewer));
     }
 
@@ -157,7 +157,7 @@ final class PlayerMenus {
         var connections = MinecraftServer.getConnectionManager();
         playerInfo.openList(viewer,
                 () -> connections.getOnlinePlayers().stream().map(this::onlinePlayer).filter(Objects::nonNull).toList(),
-                session.language, session.guiPackReady, page, () -> inventories.openMain(viewer), (target, current) -> {
+                session.language, page, () -> inventories.openMain(viewer), (target, current) -> {
                     var player = connections.getOnlinePlayerByUuid(target);
                     if (onlinePlayer(player) == null) showPlayers(viewer, current);
                     else showPlayerInfo(viewer, player, Material.NAME_TAG, () -> showPlayers(viewer, current));
