@@ -32,6 +32,7 @@ public final class Main {
             throw new IllegalStateException("26.3のプロトコル777が必要です。");
         String address = System.getenv().getOrDefault("DEV2_BIND", "0.0.0.0");
         int port = Integer.parseInt(System.getenv().getOrDefault("DEV2_PORT", "25574"));
+        warnIfMinestomJfrDisabled();
         MinecraftServer server = MinecraftServer.init(new Auth.Velocity(secret));
         registerBlockEntityHandlers(MinecraftServer.getBlockManager());
         BuilderPlacement.register();
@@ -41,6 +42,20 @@ public final class Main {
                 (System.nanoTime() - startupStartedAt) / 1_000_000_000.0,
                 MinecraftServer.VERSION_NAME, MinecraftServer.PROTOCOL_VERSION);
         new Dev2Server(root).run(server, address, port, startupStartedAt);
+    }
+
+    /**
+     * Minestom は {@code org.graalvm.nativeimage.VMRuntime} を読み込めるとネイティブイメージと判断し、
+     * tick 時間やチャンク読込の JFR イベントを記録しない。配布 JAR では除外しているため、依存の更新で戻ったら知らせる。
+     */
+    static void warnIfMinestomJfrDisabled() {
+        try {
+            Class.forName("org.graalvm.nativeimage.VMRuntime", false, Main.class.getClassLoader());
+            System.err.println("[起動] org.graalvm.nativeimage.VMRuntime が含まれているため、"
+                    + "Minestom の JFR イベント（ServerTickTime など）は記録されません。pom.xml の shade 設定を確認してください。");
+        } catch (ClassNotFoundException expected) {
+            // 通常の配布物。Minestom の JFR イベントを記録できる。
+        }
     }
 
     static void registerBlockEntityHandlers(BlockManager blocks) {

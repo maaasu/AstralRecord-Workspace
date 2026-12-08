@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.mob;
 
+import dev.astralrecord.dev2.feature.effect.CueAudience;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -153,9 +154,7 @@ final class MobArrowFlight {
 
     private static void particles(Instance instance, Pos pos, Cue cue) {
         var packet = new ParticlePacket(cue.particle(), pos, cue.spread(), cue.speed(), cue.count());
-        instance.getEntityTracker().nearbyEntities(pos, VIEW_RANGE, EntityTracker.Target.PLAYERS, player -> {
-            if (player.isOnline() && player.getInstance() == instance) player.sendPacket(packet);
-        });
+        CueAudience.send(CueAudience.viewers(instance, pos, VIEW_RANGE, CueAudience.javaParticleRange(0, packet)), packet);
     }
 
     private static final class Hit {

@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.mob;
 
+import dev.astralrecord.dev2.feature.effect.CueAudience;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -52,7 +53,7 @@ final class MobGroveCircle {
         if (center == null) return false;
         var warnings = ring(center, radius, false);
         var bloom = ring(center, radius, true);
-        publish(instance, center, warnings);
+        publish(instance, center, radius, warnings);
         sound(instance, center, SoundEvent.BLOCK_AMETHYST_BLOCK_CHIME, .9f, .9f);
         instance.scheduler().scheduleTask(new java.util.function.Supplier<TaskSchedule>() {
             private int elapsed;
@@ -61,10 +62,10 @@ final class MobGroveCircle {
                 if (!active(caster, instance) || !instance.isChunkLoaded(center)) return TaskSchedule.stop();
                 elapsed += WARNING_TICK_STEP;
                 if (elapsed < IMPACT_TICK) {
-                    publish(instance, center, warnings);
+                    publish(instance, center, radius, warnings);
                     return TaskSchedule.tick(WARNING_TICK_STEP);
                 }
-                publish(instance, center, bloom);
+                publish(instance, center, radius, bloom);
                 sound(instance, center, SoundEvent.BLOCK_AZALEA_LEAVES_BREAK, 1, .75f);
                 Consumer<Entity> handle = entity -> {
                     if (!(entity instanceof LivingEntity victim) || !canHit(victim, instance, center, radius, eligible))
@@ -111,10 +112,9 @@ final class MobGroveCircle {
         return List.copyOf(points);
     }
 
-    private static void publish(Instance instance, Pos center, List<ParticlePacket> packets) {
-        instance.getEntityTracker().nearbyEntities(center, VIEW_RANGE, EntityTracker.Target.PLAYERS, player -> {
-            if (player.isOnline() && player.getInstance() == instance) player.sendPackets(packets);
-        });
+    private static void publish(Instance instance, Pos center, double radius, List<ParticlePacket> packets) {
+        CueAudience.send(CueAudience.viewers(instance, center, VIEW_RANGE, CueAudience.javaParticleRange(radius, packets)),
+                packets);
     }
 
     private static void sound(Instance instance, Pos center, SoundEvent effect, float volume, float pitch) {

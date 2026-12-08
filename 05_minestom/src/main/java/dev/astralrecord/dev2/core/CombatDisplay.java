@@ -45,6 +45,12 @@ final class CombatDisplay {
     private static final Tag<State> STATE = Tag.Transient("astralrecord.combat_display");
     private static final Component GAP = Component.text("  ");
     private static final int REFRESH_TICKS = 10;
+    /**
+     * Java 版で、内容が前回と同じHUDを再送する間隔。Java 版のアクションバーは約60 tick表示され、
+     * 40 tickを過ぎると薄れ始めるため、その前に送り直す。
+     * 統合版はタイトルの表示時間やアクションリングの案内の影響を受けるため、従来どおり更新ごとに送る。
+     */
+    private static final int HUD_RESEND_TICKS = 20;
     private static final int NUMBER_TICKS = 32;
     private static final int NUMBER_FIRST_FRAME_TICK = 2;
     private static final int TARGET_TICKS = 80;
@@ -102,6 +108,7 @@ final class CombatDisplay {
         if (state.challengeOnly) {
             state.challengeOnly = false;
             state.nextHudTick = 0;
+            state.lastHud = null;
         }
         long now = player.getAliveTicks();
         if (PlayerSettings.enabled(player, DAMAGE_LOG_DISPLAY)) {
@@ -157,7 +164,13 @@ final class CombatDisplay {
                 ? resourceHud.dodge().apply(player) : DodgeChargeHud.Display.EMPTY;
         if (ringCooldown) hud = hud.append(resourceHud.ringCooldown().apply(player, dodge.layout()));
         hud = hud.append(dodge.glyphs());
-        player.sendActionBar(hud);
+        // Java 版は表示が変わらない間の再送を間引き、通信量を減らす。
+        if (BedrockInventoryBridge.isBedrock(player) || !hud.equals(state.lastHud)
+                || now - state.lastHudSentAt >= HUD_RESEND_TICKS) {
+            player.sendActionBar(hud);
+            state.lastHud = hud;
+            state.lastHudSentAt = now;
+        }
         state.lastHudUsedPack = pack;
         state.lastFeatureHudPack = hudPack;
         state.lastFallbackLocation = fallbackLocation;
@@ -480,6 +493,9 @@ final class CombatDisplay {
         boolean lastFallbackLocation;
         boolean lastBedrockQuestReady;
         Component lastCasting = Component.empty();
+        /** 最後に送ったHUD。null は未送信、または観戦中の挑戦表示から戻った直後を表す。 */
+        Component lastHud;
+        long lastHudSentAt;
         boolean lastQuestHud;
         boolean lastShowDps;
         boolean lastRingCooldown;
