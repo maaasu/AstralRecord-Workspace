@@ -43,18 +43,21 @@ function groupLogLines(lines: ToolLogLine[]) {
   const groups: ToolLogLine[] = []
   for (const line of lines) {
     const last = groups.at(-1)
-    const text = (line.text || ' ') + '\n'
+    const text = line.text + '\n'
     if (last?.stream === line.stream) last.text += text
     else groups.push({ ...line, text })
   }
   return groups
 }
 
+type LogCopyFeedback = { state: 'copying' | 'copied' } | { state: 'failed'; text: string }
+
 function RunLog({ run }: { run: ToolRun }) {
   const [groups, setGroups] = useState<ToolLogLine[]>([])
   const [error, setError] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [retry, setRetry] = useState(0)
+  const [copyFeedback, setCopyFeedback] = useState<LogCopyFeedback>()
   const cursor = useRef(0)
   const scrollBox = useRef<HTMLPreElement>(null)
   const follow = useRef(true)
@@ -90,14 +93,35 @@ function RunLog({ run }: { run: ToolRun }) {
     if (follow.current && scrollBox.current) scrollBox.current.scrollTop = scrollBox.current.scrollHeight
   }, [groups])
 
+  const copyLog = async (view: Window | null) => {
+    const text = groups.map(group => group.text).join('')
+    setCopyFeedback({ state: 'copying' })
+    try {
+      await view!.navigator.clipboard.writeText(text)
+      setCopyFeedback({ state: 'copied' })
+    } catch {
+      setCopyFeedback({ state: 'failed', text })
+    }
+  }
+
   return <>
     {error && <div className="tool-note error" role="alert"><p>{error}</p><button type="button" className="button compact" onClick={() => setRetry(value => value + 1)}>ログを再取得</button></div>}
+    <div className="tool-button-row tool-log-actions">
+      <button type="button" className="button compact" disabled={!groups.length || copyFeedback?.state === 'copying'}
+        onClick={event => void copyLog(event.currentTarget.ownerDocument.defaultView)}>ログをコピー</button>
+      {copyFeedback?.state === 'copied' && <span className="tool-muted" role="status">ログをコピーしました。</span>}
+    </div>
     {groups.length > 0
       ? <pre className="tool-log" aria-label="処理の出力" tabIndex={0} ref={scrollBox} onScroll={event => {
         const log = event.currentTarget
         follow.current = log.scrollHeight - log.scrollTop - log.clientHeight < 24
       }}>{groups.map(group => <span key={group.sequence} className={group.stream === 'error' ? 'tool-log-stderr' : undefined}>{group.text}</span>)}</pre>
       : <p className="tool-muted">{loaded ? '出力されたログはありません。' : 'ログを読み込んでいます…'}</p>}
+    {copyFeedback?.state === 'failed' && <>
+      <p className="tool-note error" role="alert">ログをコピーできませんでした。下の欄から手動でコピーしてください。</p>
+      <textarea className="tool-log tool-log-copy" aria-label="手動コピー用のログ" readOnly rows={6}
+        value={copyFeedback.text} onFocus={event => event.currentTarget.select()} />
+    </>}
   </>
 }
 

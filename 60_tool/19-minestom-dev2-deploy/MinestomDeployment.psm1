@@ -11,6 +11,93 @@ function Get-MinestomDeploymentFiles { $script:files }
 $script:port = 25574
 $script:saveSessionTimeoutSeconds = 90
 
+function Write-MinestomMavenLog([string]$Path, [hashtable]$Tail, [switch]$Complete) {
+    try {
+        $file = [IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite,Delete')
+        try {
+            $file.Position = $Tail.Offset
+            $file.CopyTo($Tail.Pending)
+        } finally {
+            $Tail.Offset = $file.Position
+            $file.Dispose()
+        }
+    } catch [IO.IOException], [UnauthorizedAccessException] {
+        if ($Complete) { Write-Error -ErrorRecord $_ -ErrorAction Continue }
+    }
+
+    $pending = $Tail.Pending
+    $length = [int]$pending.Length
+    if ($length -eq 0) { return }
+    $buffer = $pending.GetBuffer()
+    # 末尾が書き込み途中なら UTF-8 のバイト列を改行まで保持する。
+    $count = if ($Complete) { $length } else { [Array]::LastIndexOf($buffer, [byte]10, $length - 1, $length) + 1 }
+    if ($count -eq 0) { return }
+
+    $message = [Text.Encoding]::UTF8.GetString($buffer, 0, $count)
+    if (!$Tail.WroteLog) {
+        $message = $message.TrimStart([char]0xFEFF)
+        $Tail.WroteLog = $true
+    }
+    $remaining = $length - $count
+    [Buffer]::BlockCopy($buffer, $count, $buffer, 0, $remaining)
+    $pending.SetLength($remaining)
+    $pending.Position = $remaining
+
+    # 情報ストリームはエディタの実行ログに取り込まれ、通常の CLI では表示されない。
+    $reader = [IO.StringReader]::new($message)
+    try {
+        while ($null -ne ($line = $reader.ReadLine())) { Write-Information $line }
+    } finally { $reader.Dispose() }
+}
+
+function Invoke-MinestomMaven([string]$Maven, [string[]]$Arguments, [string]$LogPath) {
+    # JVM 側でログを UTF-8 のファイルに直接書く。別ランスペースで同じネイティブ呼び出しを行い、
+    # 呼び出し元のランスペースで Maven の終了までファイルを追う。
+    Set-Content -LiteralPath $LogPath -Value '' -NoNewline -Encoding UTF8
+    $runner = [Management.Automation.PowerShell]::Create()
+    $tail = @{ Offset = 0L; WroteLog = $false; Pending = [IO.MemoryStream]::new() }
+    $waitHandle = $null
+    try {
+        $invoke = {
+            param($MavenPath, $MavenArgs, $LogFile, $Directory, $NativeArgumentPassing)
+            $ErrorActionPreference = 'Stop'
+            $PSNativeCommandUseErrorActionPreference = $false
+            if ($null -ne $NativeArgumentPassing) { $PSNativeCommandArgumentPassing = $NativeArgumentPassing }
+            Set-Location -LiteralPath $Directory
+            $output = @(& $MavenPath @MavenArgs "--log-file=$LogFile" 2>&1)
+            @{ ExitCode = $LASTEXITCODE; LauncherOutput = $output }
+        }
+        $null = $runner.AddScript($invoke.ToString(), $true).AddParameters(@{
+            MavenPath = $Maven
+            MavenArgs = $Arguments
+            LogFile = $LogPath
+            Directory = (Get-Location -PSProvider FileSystem).ProviderPath
+            NativeArgumentPassing = (Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction Ignore)
+        })
+        $execution = $runner.BeginInvoke()
+        $waitHandle = $execution.AsyncWaitHandle
+        do {
+            Write-MinestomMavenLog $LogPath $tail
+        } until ($waitHandle.WaitOne(200))
+        $result = $runner.EndInvoke($execution)[0]
+        if ($result.LauncherOutput.Count -gt 0) {
+            Write-MinestomMavenLog $LogPath $tail
+            if ($tail.Pending.Length -gt 0) { Add-Content -LiteralPath $LogPath -Value '' -Encoding UTF8 }
+            Add-Content -LiteralPath $LogPath -Value $result.LauncherOutput -Encoding UTF8
+        }
+    } finally {
+        try {
+            $runner.Dispose()
+            Write-MinestomMavenLog $LogPath $tail -Complete
+        } finally {
+            if ($waitHandle) { $waitHandle.Dispose() }
+            $tail.Pending.Dispose()
+        }
+    }
+    $global:LASTEXITCODE = $result.ExitCode
+    return $result.ExitCode
+}
+
 function Build-MinestomProject {
     param([string]$Project, [string]$ToolsRoot, [switch]$Offline)
     $jdk = Join-Path $ToolsRoot 'jdk25'
@@ -32,14 +119,7 @@ function Build-MinestomProject {
     $previousJava = $env:JAVA_HOME
     try {
         $env:JAVA_HOME = $jdk
-        $PSNativeCommandUseErrorActionPreference = $false
-        # JVM の出力を Maven 内で記録し、PowerShell 経由で日本語を誤変換しない。
-        Set-Content -LiteralPath $mavenLog -Value '' -NoNewline -Encoding UTF8
-        $launcherOutput = @(& $maven @argsForMaven "--log-file=$mavenLog" 2>&1)
-        $mavenExit = $LASTEXITCODE
-        if ($launcherOutput.Count -gt 0) { Add-Content -LiteralPath $mavenLog -Value $launcherOutput -Encoding UTF8 }
-        # 情報ストリームはエディタの実行ログに取り込まれ、通常の CLI では表示されない。
-        Get-Content -LiteralPath $mavenLog -Encoding UTF8 -ErrorAction Continue | ForEach-Object { Write-Information $_ }
+        $mavenExit = Invoke-MinestomMaven $maven $argsForMaven $mavenLog
         if ($mavenExit -ne 0) {
             throw "Maven のビルドまたはテストに失敗しました。終了コード $mavenExit。詳細は $mavenLog を確認してください。"
         }

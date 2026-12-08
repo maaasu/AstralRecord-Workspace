@@ -145,6 +145,8 @@ ul.tool-active-runs { display: grid; gap: 6px; padding-left: 13px; list-style: n
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
 }
+.tool-log-actions { margin-top: 12px; }
+.tool-log-copy { display: block; width: 100%; resize: vertical; }
 .tool-log-stderr { color: var(--danger); }
 .tool-table-wrap { overflow-x: auto; }
 .tool-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }

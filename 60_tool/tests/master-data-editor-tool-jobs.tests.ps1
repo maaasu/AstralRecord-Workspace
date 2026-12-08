@@ -60,6 +60,18 @@ function Read-TestState([string]$Job) {
     finally { $reader.Dispose() }
 }
 
+function Read-TestLog([string]$Job) {
+    $path = Join-Path $Job 'log.jsonl'
+    if (!(Test-Path -LiteralPath $path)) { return }
+    $stream = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite')
+    $reader = [IO.StreamReader]::new($stream)
+    try { $lines = $reader.ReadToEnd().Split("`n") }
+    finally { $reader.Dispose() }
+    for ($index = 0; $index -lt $lines.Count - 1; $index++) {
+        $lines[$index] | ConvertFrom-Json
+    }
+}
+
 function Wait-TestPrompt([string]$Job, [Diagnostics.Process]$Process) {
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
     do {
@@ -115,30 +127,69 @@ try {
     $realTarget = '$target = ''C:\server\AstralRecord-Dev\99_Dev'''
     Assert-JobTest ($deployFixture.Contains($realTarget)) 'The deployment fixture must replace the real Dev2 target.'
     $deployFixture = $deployFixture.Replace($realTarget, '$target = Join-Path $repo ''dev''')
+    $realMutex = 'Global\AstralRecord.Minestom.Dev2.Deployment'
+    Assert-JobTest ($deployFixture.Contains($realMutex)) 'The deployment fixture must replace the real Dev2 mutex.'
+    $deployFixture = $deployFixture.Replace($realMutex, "Local\AstralRecord.ToolJobTest.$([Guid]::NewGuid())")
     Set-Content -LiteralPath (Join-Path $minestomTool 'Deploy-MinestomDev2.ps1') -Encoding UTF8 -Value $deployFixture
     Set-Content -LiteralPath (Join-Path $minestomProject 'pom.xml') -Encoding UTF8 -Value '<project/>'
     Set-Content -LiteralPath (Join-Path $fixtureJdk 'release') -Encoding ascii -Value 'JAVA_VERSION="25"'
     $null = New-Item -ItemType File -Path (Join-Path $fixtureJdk 'bin/javac.exe')
     @'
 @echo off
-copy /y /b "%~dp0maven-output.txt" "%~dp0..\..\..\..\05_minestom\maven-verify.log" >nul || exit /b 90
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0maven-output.ps1" "%~dp0..\..\..\..\05_minestom\maven-verify.log" || exit /b 90
 echo Fixture Maven launcher output 1>&2
 exit /b 3
 '@ | Set-Content -LiteralPath (Join-Path $fixtureMaven 'mvn.cmd') -Encoding ascii
+    @'
+param([string]$LogPath)
+$ErrorActionPreference = 'Stop'
+$stream = [IO.File]::Open($LogPath, 'Open', 'Write', 'ReadWrite')
+try {
+    $part = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'maven-first.bin'))
+    $stream.Write($part, 0, $part.Length)
+    $stream.Flush()
+    $release = Join-Path $PSScriptRoot 'release-maven'
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    while (!(Test-Path -LiteralPath $release) -and [DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 50
+    }
+    if (!(Test-Path -LiteralPath $release)) { throw 'Timed out waiting for the live log check.' }
+    $part = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'maven-last.bin'))
+    $stream.Write($part, 0, $part.Length)
+} finally { $stream.Dispose() }
+'@ | Set-Content -LiteralPath (Join-Path $fixtureMaven 'maven-output.ps1') -Encoding ascii
 
     $mavenOptions = @{toolId='minestom';minestomUpdateMode='BuildOnly'}
     $mavenPlan = Invoke-TestPlan $mavenOptions
+    $mavenInitial = '[INFO] ビルドを開始しました'
+    $mavenRelease = Join-Path $fixtureMaven 'release-maven'
     foreach ($mavenDetails in @('[ERROR] 日本語のコンパイル失敗', '[ERROR] 日本語のテスト失敗')) {
-        Set-Content -LiteralPath (Join-Path $fixtureMaven 'maven-output.txt') -Encoding UTF8 -Value @('[INFO] Fixture Maven', $mavenDetails)
+        if (Test-Path -LiteralPath $mavenRelease) { Remove-Item -LiteralPath $mavenRelease }
+        $mavenBytes = [Text.Encoding]::UTF8.GetBytes("$mavenInitial`r`n$mavenDetails")
+        # Leave the last byte of the first Japanese character in the second write.
+        $split = [Text.Encoding]::UTF8.GetByteCount("$mavenInitial`r`n[ERROR] 日") - 1
+        [IO.File]::WriteAllBytes((Join-Path $fixtureMaven 'maven-first.bin'), $mavenBytes[0..($split - 1)])
+        [IO.File]::WriteAllBytes((Join-Path $fixtureMaven 'maven-last.bin'), $mavenBytes[$split..($mavenBytes.Length - 1)])
         $mavenJob = New-TestJob $mavenOptions $mavenPlan.fingerprint
         $mavenWorker = Start-TestWorker $mavenJob
+        try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(15)
+            do {
+                $visible = @(Read-TestLog $mavenJob | ForEach-Object text)
+                if ($mavenInitial -cin $visible) { break }
+                Start-Sleep -Milliseconds 50
+            } until ($mavenWorker.HasExited -or [DateTime]::UtcNow -ge $deadline)
+            Assert-JobTest (!$mavenWorker.HasExited -and (Read-TestState $mavenJob).status -ceq 'running') 'The worker must still be running during the live log check.'
+            Assert-JobTest ($mavenInitial -cin $visible) 'The initial Maven line must appear in the editor log before Maven exits.'
+            Assert-JobTest (@($visible -cmatch '^\[ERROR\]').Count -eq 0) 'A partial Maven line must not appear before it is complete.'
+        } finally { [IO.File]::WriteAllText($mavenRelease, '') }
         Assert-JobTest ($mavenWorker.WaitForExit(20000) -and $mavenWorker.ExitCode -eq 1) 'The editor worker must fail when Maven fails.'
         $mavenState = Read-TestState $mavenJob
-        $mavenLog = @(Get-Content -Encoding UTF8 -LiteralPath (Join-Path $mavenJob 'log.jsonl') | ConvertFrom-Json)
+        $mavenLog = @(Read-TestLog $mavenJob)
         Assert-JobTest ($mavenState.status -eq 'failed' -and $mavenState.exitCode -eq 1) 'The durable status must capture Maven failure.'
         Assert-JobTest ($mavenLog[-1].stream -eq 'error' -and $mavenLog[-1].text.Contains('終了コード 3')) 'The failure summary must preserve the Maven exit code.'
         $mavenLines = @($mavenLog.text | Where-Object { $_ -cmatch '^\[(INFO|ERROR)\] ' })
-        Assert-JobTest (($mavenLines -join "`n") -ceq ("[INFO] Fixture Maven`n" + $mavenDetails)) 'The run must contain the current Maven log in UTF-8.'
+        Assert-JobTest (($mavenLines -join "`n") -ceq "$mavenInitial`n$mavenDetails") 'The run must contain each current Maven line once in UTF-8.'
         Assert-JobTest (@($mavenLog.text -clike '*Fixture Maven launcher output*').Count -eq 1) 'The run must include the Maven launcher output once.'
     }
     $env:ProgramData = Join-Path $workspace 'fixture-program-data'
