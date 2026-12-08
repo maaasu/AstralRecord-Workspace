@@ -73,10 +73,8 @@ public final class AstralApi {
     private final MessageCatalog messages;
     private final JsonObject pack;
     private final Path configDirectory;
-    private final SkillTreeCommitJournal skillTreeJournal;
-    private final FieldDeathExperienceSave fieldDeathExperience;
-    private final SkillTreeRelockJournal skillTreeRelockJournal;
-    private final Object skillTreeJournalGate = new Object();
+    private final FieldDeathExperienceSave fieldDeathExperience = new FieldDeathExperienceSave(this);
+    private final Set<UUID> skillTreeWrites = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile CharacterRuntime runtime;
 
     /** 明示された隔離プレビューが、外部の共有データに接続しないための前提。 */
@@ -96,9 +94,6 @@ public final class AstralApi {
     AstralApi(Path serverRoot, Transport local) throws IOException {
         Path config = serverRoot.resolve("config");
         configDirectory = config;
-        skillTreeJournal = new SkillTreeCommitJournal(serverRoot);
-        fieldDeathExperience = new FieldDeathExperienceSave(this, new FieldDeathExperienceJournal(serverRoot));
-        skillTreeRelockJournal = new SkillTreeRelockJournal(serverRoot);
         JsonObject settings = readObject(config.resolve("api.json"));
         api = endpoint(settings.get("api_base").getAsString());
         placements = endpoint(settings.get("placement_base").getAsString());
@@ -594,16 +589,8 @@ public final class AstralApi {
 
     public enum SkillTreeUnlockResult { REJECTED, SETTLING, APPLIED, RELOAD_REQUIRED }
 
-    private final java.util.concurrent.ConcurrentMap<UUID, SkillTreePending> pendingSkillTree =
-            new java.util.concurrent.ConcurrentHashMap<>();
-
-    private static final class SkillTreePending {
-        final UUID operation = UUID.randomUUID();
-        CharacterRuntime.ValidatedSkillTreeUnlock validated;
-        long revision;
-        SkillTreeCommitReceipt receipt;
-        SkillTreeCommitJournal.Entry journal;
-        boolean projected;
+    public boolean skillTreeWritePending(UUID account) {
+        return skillTreeWrites.contains(account);
     }
 
     /** 提示された画面を信用せず再判定し、アカウントごとに同時書込を1件に制限する。 */
@@ -613,78 +600,33 @@ public final class AstralApi {
         var account = character.accountId();
         if (source == null || !character.gameplay() || !source.valid(character.playerId(), account, leaseId))
             return SkillTreeUnlockResult.REJECTED;
-        var pending = new SkillTreePending();
-        if (pendingSkillTree.putIfAbsent(account, pending) != null) return SkillTreeUnlockResult.SETTLING;
-        synchronized (pending) {
+        if (!skillTreeWrites.add(account)) return SkillTreeUnlockResult.SETTLING;
+        try {
+            var progress = readSkillTreeProgress(character);
+            if (runtime != source || progress.isEmpty()) return SkillTreeUnlockResult.REJECTED;
+            var validated = source.validateSkillTreeUnlock(character.playerId(), account, leaseId, progress.get(),
+                    offer.version(), offer.options().nodeId(), pointClass, status);
+            if (validated.isEmpty() || !offer.generation().equals(validated.get().generation()))
+                return SkillTreeUnlockResult.REJECTED;
+            var unlock = validated.get();
+            var operation = UUID.randomUUID();
+            long revision = (long) unlock.version() + 1;
+            SkillTreeCommitReceipt receipt;
             try {
-                if (skillTreeJournal.read(account).isPresent() || skillTreeRelockJournal.read(account).isPresent())
-                    return SkillTreeUnlockResult.SETTLING;
-                var progress = readSkillTreeProgress(character);
-                if (runtime != source || progress.isEmpty()) return SkillTreeUnlockResult.REJECTED;
-                var validated = source.validateSkillTreeUnlock(character.playerId(), account, leaseId, progress.get(),
-                        offer.version(), offer.options().nodeId(), pointClass, status);
-                if (validated.isEmpty() || !offer.generation().equals(validated.get().generation()))
-                    return SkillTreeUnlockResult.REJECTED;
-                pending.revision = (long) validated.get().version() + 1;
-                var entry = new SkillTreeCommitJournal.Entry(1, account, pending.operation,
-                        validated.get().version() + 1, pending.revision);
-                synchronized (skillTreeJournalGate) {
-                    if (skillTreeRelockJournal.read(account).isPresent()) return SkillTreeUnlockResult.SETTLING;
-                    skillTreeJournal.writeNew(entry);
-                }
-                pending.journal = entry;
-                pending.validated = validated.get();
-            } finally {
-                if (pending.validated == null) pendingSkillTree.remove(account, pending);
-            }
-            try {
-                pending.receipt = saveValidatedSkillTreeUnlock(pending.operation, pending.revision, pending.validated);
-            } catch (SnapshotConflict | RequestRejected definite) {
-                try {
-                    skillTreeJournal.clear(pending.journal);
-                } finally {
-                    pendingSkillTree.remove(account, pending);
-                }
+                receipt = saveValidatedSkillTreeUnlock(operation, revision, unlock);
+            } catch (SnapshotConflict | RequestRejected rejected) {
                 return SkillTreeUnlockResult.REJECTED;
             } catch (IOException uncertain) {
-                // 受付済みの可能性がある。同じアカウントの次のクリックでも再POSTしない。
-                return SkillTreeUnlockResult.SETTLING;
+                if (Thread.currentThread().isInterrupted()) throw uncertain;
+                var confirmed = findSkillTreeCommit(account, operation, unlock.version() + 1, revision);
+                if (confirmed.isEmpty()) return SkillTreeUnlockResult.RELOAD_REQUIRED;
+                receipt = confirmed.get();
             }
-            return finishSkillTreeUnlock(account, pending);
+            return adoptSkillTreeUnlock(unlock, receipt)
+                    ? SkillTreeUnlockResult.APPLIED : SkillTreeUnlockResult.RELOAD_REQUIRED;
+        } finally {
+            skillTreeWrites.remove(account);
         }
-    }
-
-    public SkillTreeUnlockResult recheckSkillTreeSelection(UUID account) throws IOException {
-        if (skillTreeRelockJournal.read(account).isPresent()) return SkillTreeUnlockResult.SETTLING;
-        var pending = pendingSkillTree.get(account);
-        if (pending == null) {
-            var saved = skillTreeJournal.read(account);
-            if (saved.isEmpty()) return SkillTreeUnlockResult.REJECTED;
-            var record = saved.get();
-            if (findSkillTreeCommit(account, record.operation(), record.minimumVersion(), record.revision()).isEmpty())
-                return SkillTreeUnlockResult.SETTLING;
-            skillTreeJournal.clear(record);
-            return SkillTreeUnlockResult.RELOAD_REQUIRED;
-        }
-        synchronized (pending) {
-            if (pendingSkillTree.get(account) != pending) return SkillTreeUnlockResult.REJECTED;
-            if (pending.validated == null) return SkillTreeUnlockResult.SETTLING;
-            if (pending.receipt == null) {
-                var receipt = findSkillTreeCommit(account, pending.operation, pending.validated.version() + 1, pending.revision);
-                if (receipt.isEmpty()) return SkillTreeUnlockResult.SETTLING;
-                pending.receipt = receipt.get();
-            }
-            return finishSkillTreeUnlock(account, pending);
-        }
-    }
-
-    private SkillTreeUnlockResult finishSkillTreeUnlock(UUID account, SkillTreePending pending) throws IOException {
-        if (!pending.projected) pending.projected = adoptSkillTreeUnlock(pending.validated, pending.receipt);
-        if (!pending.projected && hasCharacterRuntime(pending.validated.owner(), account, pending.validated.lease()))
-            return SkillTreeUnlockResult.SETTLING;
-        skillTreeJournal.clear(pending.journal);
-        pendingSkillTree.remove(account, pending);
-        return pending.projected ? SkillTreeUnlockResult.APPLIED : SkillTreeUnlockResult.RELOAD_REQUIRED;
     }
 
     public Optional<SkillTreeOffer> readSkillTreeOffer(CharacterState character, UUID leaseId, String node)
@@ -755,23 +697,20 @@ public final class AstralApi {
         var expected = SkillTreeRelockSettlement.prepare(plan.baseline(),draft,basis.authority(),plan.operation(),revision);
         if (!sections.equals(expected.sections()))
             throw new SnapshotConflict("ゴールドまたはスキルツリー解除の保存案が一致しません");
-        synchronized (skillTreeJournalGate) {
-            if (pendingSkillTree.containsKey(prepared.account()) || skillTreeJournal.read(prepared.account()).isPresent())
-                throw new SnapshotConflict("前の習得の保存確認が残っています");
-            skillTreeRelockJournal.writeNew(SkillTreeRelockReceipt.from(expected));
+        if (!skillTreeWrites.add(prepared.account()))
+            throw new SnapshotConflict("前のスキルツリー変更を処理中です");
+        try {
+            var ack = submitSnapshotWithAuthority(prepared.owner(), prepared.account(), plan.operation(), sections,
+                    false, basis.authority());
+            return plan.confirm(ack);
+        } catch (SnapshotConflict | RequestRejected rejected) {
+            throw rejected;
+        } catch (IOException uncertain) {
+            if (Thread.currentThread().isInterrupted()) throw uncertain;
+            return findSkillTreeRelockResult(plan).orElseThrow(() -> uncertain);
+        } finally {
+            skillTreeWrites.remove(prepared.account());
         }
-        var ack = submitSnapshotWithAuthority(prepared.owner(),prepared.account(),plan.operation(),sections,
-                false,basis.authority());
-        return plan.confirm(ack);
-    }
-
-    /** 成否不明の解除は保存せず照会だけを行う。読み直すまで保留記録を消さない。 */
-    Optional<SkillTreeRelockReceipt> recheckRecordedSkillTreeRelock(UUID account) throws IOException {
-        var tracked = skillTreeRelockJournal.read(account);
-        if (tracked.isEmpty()) return Optional.empty();
-        var expected = tracked.get();
-        var response = findInventorySnapshot(account,expected.operation());
-        return response != null && expected.matches(response) ? tracked : Optional.empty();
     }
 
     Optional<InventoryStore.View> findSkillTreeRelockResult(SkillTreeRelockSettlement.Plan plan) throws IOException {
@@ -1402,12 +1341,9 @@ public final class AstralApi {
     public Optional<ConfirmedFieldDeathExperience> applyFieldDeathExperience(UUID player, UUID account, UUID lease,
             UUID operation, java.util.function.BooleanSupplier current) throws IOException {
         if (!current.getAsBoolean()) return Optional.empty();
-        var recovery = fieldDeathExperience.recover(account);
-        if (recovery == FieldDeathExperienceJournal.Recovery.UNCONFIRMED) return Optional.empty();
         var result = fieldDeathExperience.apply(player, account, lease, operation, current);
         if (result != FieldDeathExperienceSave.Outcome.APPLIED
-                && result != FieldDeathExperienceSave.Outcome.ALREADY_APPLIED
-                && recovery != FieldDeathExperienceJournal.Recovery.CONFIRMED) return Optional.empty();
+                && result != FieldDeathExperienceSave.Outcome.ALREADY_APPLIED) return Optional.empty();
         if (!current.getAsBoolean()) return Optional.empty();
         var persisted = inventoryAccount(player, account);
         int level = persisted.get("level").getAsInt();
@@ -1416,16 +1352,13 @@ public final class AstralApi {
         return Optional.of(new ConfirmedFieldDeathExperience(level, persisted.get("totalExperience").getAsLong(), rebirth));
     }
 
-    @FunctionalInterface
-    interface FieldDeathReservation { void reserve() throws IOException; }
-
     static final class FieldDeathProgressRejected extends IOException {
         private FieldDeathProgressRejected(SnapshotConflict cause) { super(cause); }
     }
 
-    /** 通常死亡の準備済み差分を一度だけ送る。ゲーム実行経路には未接続。 */
+    /** 通常死亡の差分を送信し、通信断では同じ操作の受領を照会する。 */
     void savePreparedFieldDeathExperience(UUID player, UUID account, UUID lease, UUID operation, JsonObject progress,
-                                          FieldDeathReservation reservation) throws IOException {
+                                          java.util.function.BooleanSupplier current) throws IOException {
         if (account == null || operation == null || operation.equals(new UUID(0L, 0L)) || progress == null
                 || !Set.of("accountId", "clientRevision", "expectedProgressVersion", "level", "totalExperience",
                         "classId", "classLevel", "classExperience").equals(progress.keySet())
@@ -1437,13 +1370,20 @@ public final class AstralApi {
             throw new SnapshotConflict("現在の参加セッションでは保存できません");
         inventoryAccount(player, account);
         var proof = characterRuntime().proof(player, account, lease);
-        reservation.reserve();
+        if (!current.getAsBoolean()) throw new IOException("死亡時のキャラクターが変更されました");
         try {
             var receipt = submitSnapshotWithAuthority(player, account, operation, sections, false, proof);
             confirmSection(receipt, "accountProgress", progress, "expectedProgressVersion", "progressVersion");
         } catch (SnapshotConflict conflict) {
             if (conflict.rejectedProgress) throw new FieldDeathProgressRejected(conflict);
             throw conflict;
+        } catch (RequestRejected rejected) {
+            throw rejected;
+        } catch (IOException uncertain) {
+            if (Thread.currentThread().isInterrupted() || !current.getAsBoolean()
+                    || !findFieldDeathExperienceCommit(account, operation,
+                        progress.get("expectedProgressVersion").getAsInt(), progress.get("clientRevision").getAsLong()))
+                throw uncertain;
         }
     }
 

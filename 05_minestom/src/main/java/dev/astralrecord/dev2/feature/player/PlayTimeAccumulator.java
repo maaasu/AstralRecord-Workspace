@@ -23,11 +23,6 @@ final class PlayTimeAccumulator {
         this.clock = Objects.requireNonNull(clock);
     }
 
-    /** 未確認の捕捉を先頭に置き、その ACK が後続の未送信分に届かないように復元する。 */
-    synchronized void restore(long pendingSeconds, long unsentSeconds) {
-        earnedSeconds = Math.addExact(earnedSeconds, Math.addExact(pendingSeconds, unsentSeconds));
-    }
-
     /**
      * 確定した新セッションを開始します。旧セッションの未保存秒数と秒未満の端数を引き継ぎます。
      * @param token セッションを参照同一性で区別する非 null の識別子

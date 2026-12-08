@@ -432,11 +432,16 @@ final class PlayerSessions {
     }
 
     void shutdown(Function<Player, CompletableFuture<Void>> disconnect) {
-        CompletableFuture.allOf(
-                        connections.keySet().stream()
-                                .map(disconnect)
-                                .toArray(CompletableFuture[]::new))
-                .join();
+        var remaining = new java.util.ArrayList<CompletableFuture<?>>();
+        synchronized (this) {
+            for (var player : connections.keySet()) remaining.add(disconnect.apply(player));
+            java.util.Collections.addAll(remaining, currentDepartures());
+        }
+        try {
+            CompletableFuture.allOf(remaining.toArray(CompletableFuture[]::new)).orTimeout(40, TimeUnit.SECONDS).join();
+        } catch (java.util.concurrent.CompletionException unavailable) {
+            System.err.println("終了時のプレイヤー保存結果を確認できませんでした " + unavailable);
+        }
         requests.shutdown();
         try {
             if (!requests.awaitTermination(40, TimeUnit.SECONDS)) requests.shutdownNow();
