@@ -23,6 +23,8 @@ python3 summarize-dispatcher-jfr.py /tmp/dispatcher-jfr-new > /tmp/dispatcher-jf
 
 JDKイベントと独自区間イベントは取得できましたが、このshaded JARではネイティブの `minestom.ServerTickTime`・`minestom.ChunkGeneration`・`minestom.ChunkLoading` が記録されません。ピン留めMinestomの `EventsJFR.jfrAvailable()` は `org.graalvm.nativeimage.VMRuntime` が見つかるとネイティブイメージとみなして false を返し、AstralRecordのGraalJS同梱JARはこのクラスを含みます。したがってCSVのネイティブイベント列は**未取得の空欄**であり、「チャンク処理がゼロ」ではありません。この計測のためにJARクラス・JFR判定・本番設定は変更していません。
 
+その後の配布JARでは、`pom.xml` の shade 設定で `org/graalvm/nativeimage/VMRuntime.class` を除外し、ネイティブイベントを記録できるようにしました（GraalJS はネイティブイメージ専用の経路でしかこのクラスを参照しません）。依存の更新でこのクラスが戻ると、起動時に警告を出します。上の結果は除外前のJARによるものです。
+
 ## 結果
 
 [全9回の集計CSV](dispatcher-jfr.csv) · [実行条件と各回の生計測行](dispatcher-jfr-evidence.txt)

@@ -193,7 +193,7 @@ final class PetFollowers {
 
     private static void stopFrozen(LivingEntity entity) {
         if (entity instanceof net.minestom.server.entity.EntityCreature moving) moving.getNavigator().reset();
-        entity.setVelocity(net.minestom.server.coordinate.Vec.ZERO);
+        if (entity.getVelocity().lengthSquared() > 1e-8) entity.setVelocity(net.minestom.server.coordinate.Vec.ZERO);
     }
 
     private static void appearance(LivingEntity entity, Player owner, Master master, Pet pet) {

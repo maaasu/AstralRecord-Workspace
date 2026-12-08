@@ -1,12 +1,12 @@
 package dev.astralrecord.dev2.feature.mob;
 
+import dev.astralrecord.dev2.feature.effect.CueAudience;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.sound.Sound;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.EntityType;
-import net.minestom.server.instance.EntityTracker;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.network.packet.server.play.SoundEffectPacket;
 import net.minestom.server.particle.Particle;
@@ -27,12 +27,16 @@ final class MobHurtPresentation {
     static void playSound(CombatMob mob) {
         var sound = hurtSound(mob.getEntityType());
         if (sound == null) return;
-        var packet = new SoundEffectPacket(sound, Sound.Source.HOSTILE, mob.getPosition(), 1f, 1f,
+        var instance = mob.getInstance();
+        if (instance == null) return;
+        var position = mob.getPosition();
+        var packet = new SoundEffectPacket(sound, Sound.Source.HOSTILE, position, 1f, 1f,
                 ThreadLocalRandom.current().nextLong());
         // Geyser は既存の被弾通知を統合版の被弾イベントに変換し、統合版側で被ダメージ音が鳴る。
-        for (var viewer : mob.getViewers()) {
-            if (!BedrockInventoryBridge.isBedrock(viewer)) viewer.sendPacket(packet);
-        }
+        // Java 版は音量1の効果音が届く範囲の閲覧者だけに送る。
+        double range = CueAudience.javaSoundRange(1f);
+        CueAudience.send(CueAudience.viewers(instance, position, range, range,
+                viewer -> !BedrockInventoryBridge.isBedrock(viewer) && mob.isViewer(viewer)), packet);
     }
 
     private static SoundEvent hurtSound(EntityType type) {
@@ -46,9 +50,6 @@ final class MobHurtPresentation {
         double height = Math.max(.6, mob.getBoundingBox().height() * .5);
         var center = mob.getPosition().add(0, height, 0);
         var particle = new ParticlePacket(Particle.DAMAGE_INDICATOR, center, new Vec(.18, .25, .18), 0f, 6);
-        world.getEntityTracker().nearbyEntities(center, RADIUS + 1, EntityTracker.Target.PLAYERS, viewer -> {
-            if (viewer.isOnline() && viewer.getInstance() == world
-                    && viewer.getPosition().distanceSquared(center) <= RADIUS * RADIUS) viewer.sendPacket(particle);
-        });
+        CueAudience.send(CueAudience.viewers(world, center, RADIUS, CueAudience.javaParticleRange(0, particle)), particle);
     }
 }

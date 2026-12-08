@@ -362,7 +362,11 @@ public final class SkillConditions {
                 || shock != null && shock.controlEnd() > now;
         double speed = stopped ? 0d : state.conditions.containsKey(Type.CHILLED) ? 0.5d : 1d;
         if (state.slowUntil > now) speed = Math.min(speed, state.slow);
-        if (stopped) target.setVelocity(Vec.ZERO);
+        // 静止済みの対象へ同じ速度を送り直さない（setVelocity は値が同じでもイベントとパケットを出す）。
+        // 重力のあるMobは接地中も落下分の速度を持つため、省けるのは重力のない対象だけ。
+        // プレイヤーの移動はクライアントが持つため、従来どおり毎tick止める。
+        if (stopped && (target instanceof Player || target.getVelocity().lengthSquared() > 1e-8))
+            target.setVelocity(Vec.ZERO);
         if (speed == state.speed) return;
         state.speed = speed;
         var attribute = target.getAttribute(Attribute.MOVEMENT_SPEED);

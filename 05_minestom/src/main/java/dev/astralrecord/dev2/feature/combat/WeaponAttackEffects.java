@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.combat;
 
+import dev.astralrecord.dev2.feature.effect.CueAudience;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -182,12 +183,10 @@ final class WeaponAttackEffects {
     private void sendParticles(Instance instance, Pos position, int distance, Particles first, Particles second) {
         ParticlePacket primary = first.at(position);
         ParticlePacket secondary = second == null ? null : second.at(position);
-        instance.getEntityTracker().nearbyEntities(position, distance, EntityTracker.Target.PLAYERS, viewer -> {
-            if (!hasPack.test(viewer)) {
-                viewer.sendPacket(primary);
-                if (secondary != null) viewer.sendPacket(secondary);
-            }
-        });
+        var viewers = CueAudience.viewers(instance, position, distance,
+                CueAudience.javaParticleRange(0, primary, secondary), viewer -> !hasPack.test(viewer));
+        CueAudience.send(viewers, primary);
+        if (secondary != null) CueAudience.send(viewers, secondary);
     }
 
     private void showGlyph(

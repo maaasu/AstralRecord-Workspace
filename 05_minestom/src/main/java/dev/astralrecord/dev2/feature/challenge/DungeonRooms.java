@@ -44,6 +44,10 @@ final class DungeonRooms {
     private final Map<Integer, Pos> entranceLandings = new HashMap<>();
     private final List<List<Foe>> encounters = new ArrayList<>();
     private final JsonObject theme;
+    private final Palette floorPalette;
+    private final Palette corridorPalette;
+    private final Palette ceilingPalette;
+    private final Palette wallPalette;
     private final boolean indoor;
     private final Block supportMaterial;
     private final Block beamMaterial;
@@ -65,6 +69,10 @@ final class DungeonRooms {
         placements = map.plan(layout);
         mapCorridors = map.planCorridors(layout, placements);
         theme = object(raw, "theme");
+        floorPalette = themePalette("floor");
+        corridorPalette = themePalette("corridor");
+        ceilingPalette = themePalette("ceiling");
+        wallPalette = themePalette("wall");
         indoor = value(theme, "landscape") == null || !"PLAINS".equalsIgnoreCase(text(theme, "landscape"));
         var decorations = object(theme, "decorations");
         supportMaterial = decorationBlock(decorations, "supportMaterial", Block.OAK_LOG);
@@ -125,8 +133,10 @@ final class DungeonRooms {
                 }
             }
         }
-        groundDecorations = planGroundDecor(array(decorations, "rubble"), profiles, checkPreparing);
-        oreWalls = indoor ? planOreWalls(array(decorations, "accent"), checkPreparing) : Map.of();
+        groundDecorations = planGroundDecor(new Palette(array(decorations, "rubble"), Block.COBBLESTONE),
+                profiles, checkPreparing);
+        oreWalls = indoor ? planOreWalls(new Palette(array(decorations, "accent"), Block.COAL_ORE), checkPreparing)
+                : Map.of();
         var light = indoor ? Block.AIR : themeBlock("lightMaterial", Block.AIR);
         outdoorLight = light;
         // Match Paper: a collidable light replaces its support block; a passable one sits above it.
@@ -157,7 +167,7 @@ final class DungeonRooms {
                 for (int z = b.minZ() + 2; z <= b.maxZ() - 2; z++) {
                     var point = new Point(x, z);
                     if (!room.interior(x, z) || excluded.contains(point) || groundDecorations.containsKey(point)
-                            || !material("floor", x, layout.baseY(), z).solid()) continue;
+                            || !material(floorPalette, x, layout.baseY(), z).solid()) continue;
                     if (Math.floorMod(x - b.centerX(), LIGHT_SPACING) == 0
                             && Math.floorMod(z - b.centerZ(), LIGHT_SPACING) == 0) {
                         lights.add(point);
@@ -182,12 +192,12 @@ final class DungeonRooms {
 
     private boolean placeOutdoorCorridorLight(Point point, Set<Point> excluded, Set<Point> lights) {
         if (floors.containsKey(point) || excluded.contains(point)
-                || !material("corridor", point.x(), layout.baseY(), point.z()).solid()) return false;
+                || !material(corridorPalette, point.x(), layout.baseY(), point.z()).solid()) return false;
         lights.add(point);
         return true;
     }
 
-    private Map<Point, Block[]> planOreWalls(JsonArray accents, Runnable checkPreparing) {
+    private Map<Point, Block[]> planOreWalls(Palette accents, Runnable checkPreparing) {
         var result = new HashMap<Point, Block[]>();
         for (Room room : layout.rooms()) {
             if (room.type() != DungeonRoomType.ORE_CHAMBER) continue;
@@ -199,7 +209,7 @@ final class DungeonRooms {
                 var point = new Point(x, z);
                 for (int h = 1; h < layout.roomHeight() - 1; h++) {
                     if (random.nextDouble() >= .14) continue;
-                    Block material = paletteBlock(accents, random, Block.COAL_ORE);
+                    Block material = accents.draw(random);
                     // 旧版同様に入口も抽選順に含めるが、通路を壁材で埋め戻さない。
                     if (!corridors.containsKey(point) && material.solid())
                         result.computeIfAbsent(point, ignored -> new Block[layout.roomHeight()])[h] = material;
@@ -209,7 +219,7 @@ final class DungeonRooms {
         return Map.copyOf(result);
     }
 
-    private Map<Point, GroundDecor> planGroundDecor(JsonArray rubble,
+    private Map<Point, GroundDecor> planGroundDecor(Palette rubble,
             BiFunction<String, Integer, DungeonMobProfile> profiles, Runnable checkPreparing) {
         var result = new HashMap<Point, GroundDecor>();
         int clearHalfWidth = half() + 2;
@@ -231,10 +241,10 @@ final class DungeonRooms {
                     double roll = random.nextDouble();
                     GroundDecor decor = null;
                     if (roll < .015 && room.role() != DungeonLayout.RoomRole.BOSS) {
-                        Block stone = material("wall", x, layout.baseY() + 1, z);
+                        Block stone = material(wallPalette, x, layout.baseY() + 1, z);
                         boolean tall = random.nextBoolean();
                         if (stone.solid()) decor = new GroundDecor(stone, tall);
-                    } else if (roll < .12 && supportsVegetation(material("floor", x, layout.baseY(), z))) {
+                    } else if (roll < .12 && supportsVegetation(material(floorPalette, x, layout.baseY(), z))) {
                         var flower = switch (random.nextInt(6)) {
                             case 0 -> Block.DANDELION;
                             case 1 -> Block.OXEYE_DAISY;
@@ -267,14 +277,14 @@ final class DungeonRooms {
     }
 
     private void placeRubble(Map<Point, GroundDecor> result, Room room, Set<Point> spawnTiles,
-                             JsonArray rubble, SplittableRandom random) {
+                             Palette rubble, SplittableRandom random) {
         var b = room.bounds();
         int clear = half() + 1;
         for (int x = b.minX() + 1; x < b.maxX(); x++) for (int z = b.minZ() + 1; z < b.maxZ(); z++) {
             if (!room.contains(x, z) || Math.abs(x - b.centerX()) <= clear
                     || Math.abs(z - b.centerZ()) <= clear || random.nextDouble() >= .16) continue;
             if (!room.interior(x, z)) continue;
-            Block block = paletteBlock(rubble, random, Block.COBBLESTONE);
+            Block block = rubble.draw(random);
             var point = new Point(x, z);
             if (block.solid() && !corridors.containsKey(point) && !spawnTiles.contains(point))
                 result.put(point, new GroundDecor(block, false));
@@ -325,7 +335,7 @@ final class DungeonRooms {
                     if (!wall) {
                         // 屋外は部屋・通路の外も連続した地面にする。攻略範囲は見えない壁で分ける。
                         if (!indoor && x >= 0 && x < layout.areaWidth() && z >= 0 && z < layout.areaDepth()) {
-                            Block ground = material("floor", x, y, z);
+                            Block ground = material(floorPalette, x, y, z);
                             if (start.blockY() <= y - 1 && end.blockY() > y - 1)
                                 unit.modifier().setBlock(x, y - 1, z, ground);
                             if (start.blockY() <= y && end.blockY() > y)
@@ -348,9 +358,9 @@ final class DungeonRooms {
                 GroundDecor groundDecor = groundDecorations.get(point);
                 Block[] accents = oreWalls.get(point);
                 for (int h = Math.max(start.blockY(), y - 1); h <= Math.min(end.blockY() - 1, roof); h++) {
-                    String palette = h <= y ? (corridor && (indoor || path) ? "corridor" : "floor")
-                            : h == roof || corridor && h == corridorRoof ? "ceiling"
-                            : wall || corridor && h > corridorRoof ? "wall" : null;
+                    Palette palette = h <= y ? (corridor && (indoor || path) ? corridorPalette : floorPalette)
+                            : h == roof || corridor && h == corridorRoof ? ceilingPalette
+                            : wall || corridor && h > corridorRoof ? wallPalette : null;
                     if (!indoor && (h == roof || corridor && h >= corridorRoof
                             || wall && h > y + visibleWallHeight))
                         unit.modifier().setBlock(x, h, z, Block.BARRIER);
@@ -452,27 +462,124 @@ final class DungeonRooms {
         return value(theme, key) == null ? fallback : block(text(theme, key), fallback);
     }
 
-    private Block material(String key, int x, int h, int z) {
-        JsonArray palette = array(theme, key);
+    /** テーマの素材表。読めない値は従来どおり、その表から素材を引いたときに例外にする。 */
+    private Palette themePalette(String key) {
         Block fallback = key.equals("corridor") ? Block.COBBLESTONE : Block.STONE_BRICKS;
-        if (palette.isEmpty()) return fallback;
-        return paletteBlock(palette, new Random(layout.seed() ^ (x * 341873128712L) ^ (z * 132897987541L) ^ h),
-                fallback);
+        try {
+            return new Palette(array(theme, key), fallback);
+        } catch (RuntimeException failure) {
+            return new Palette(failure, fallback);
+        }
     }
 
-    private static Block paletteBlock(JsonArray palette, RandomGenerator random, Block fallback) {
-        if (palette.isEmpty()) {
-            random.nextInt(1); // 単一の既定素材も抽選を一回消費する。
-            return fallback;
+    /** 座標ごとに固定した種で素材を引く。結果は {@code new Random(種).nextInt(合計)} で引いた場合と同じ。 */
+    private Block material(Palette palette, int x, int h, int z) {
+        if (palette.empty()) return palette.fallback;
+        return palette.pick(SeededRoll.nextInt(layout.seed() ^ (x * 341873128712L) ^ (z * 132897987541L) ^ h,
+                palette.total()));
+    }
+
+    /**
+     * 重み付きの素材表。ブロックごとに引くため、JSON の解釈とブロック名の解決を構築時に一度だけ行う。
+     * 抽選の手順・乱数の消費・不正な値で例外になる時点は、行を毎回読み直していた従来の処理と同じにする。
+     */
+    private static final class Palette {
+        final Block fallback;
+        private final RuntimeException unreadable;
+        private final int size;
+        private final int[] weights;
+        /** 解決済みの {@link Block}、または素材名が読めなかったときの例外。 */
+        private final Object[] materials;
+        private final RuntimeException invalidWeights;
+        private final int total;
+
+        Palette(JsonArray rows, Block fallback) {
+            this.fallback = fallback;
+            unreadable = null;
+            size = rows.size();
+            weights = new int[size];
+            materials = new Object[size];
+            RuntimeException invalid = null;
+            int sum = 0;
+            try {
+                for (int i = 0; i < size; i++) {
+                    var entry = rows.get(i).getAsJsonObject();
+                    weights[i] = DungeonGeneration.weight(entry);
+                    sum = Math.addExact(sum, weights[i]);
+                    try {
+                        materials[i] = block(text(entry, "material"), fallback);
+                    } catch (RuntimeException failure) {
+                        materials[i] = failure;
+                    }
+                }
+            } catch (RuntimeException failure) {
+                invalid = failure;
+            }
+            invalidWeights = invalid;
+            total = sum;
         }
-        int total = 0;
-        for (var row : palette) total = Math.addExact(total, DungeonGeneration.weight(row.getAsJsonObject()));
-        int roll = random.nextInt(total);
-        for (var row : palette) {
-            var entry = row.getAsJsonObject();
-            if ((roll -= DungeonGeneration.weight(entry)) < 0) return block(text(entry, "material"), fallback);
+
+        Palette(RuntimeException unreadable, Block fallback) {
+            this.fallback = fallback;
+            this.unreadable = unreadable;
+            size = 0;
+            weights = new int[0];
+            materials = new Object[0];
+            invalidWeights = null;
+            total = 0;
         }
-        throw new IllegalStateException();
+
+        boolean empty() {
+            if (unreadable != null) throw unreadable;
+            return size == 0;
+        }
+
+        int total() {
+            if (invalidWeights != null) throw invalidWeights;
+            return total;
+        }
+
+        /** 共有の乱数から引く。空の表でも抽選を一回消費する。 */
+        Block draw(RandomGenerator random) {
+            if (empty()) {
+                random.nextInt(1);
+                return fallback;
+            }
+            return pick(random.nextInt(total()));
+        }
+
+        Block pick(int roll) {
+            for (int i = 0; i < size; i++) {
+                if ((roll -= weights[i]) < 0) {
+                    if (materials[i] instanceof RuntimeException failure) throw failure;
+                    return (Block) materials[i];
+                }
+            }
+            throw new IllegalStateException();
+        }
+    }
+
+    /** {@link Random#Random(long)} の直後に {@link Random#nextInt(int)} を一回呼んだ結果を、割り当てなしで求める。 */
+    private static final class SeededRoll {
+        private static final long MULTIPLIER = 0x5DEECE66DL;
+        private static final long ADDEND = 0xBL;
+        private static final long MASK = (1L << 48) - 1;
+
+        private SeededRoll() {}
+
+        static int nextInt(long seed, int bound) {
+            if (bound <= 0) throw new IllegalArgumentException("bound must be positive");
+            long state = (seed ^ MULTIPLIER) & MASK;
+            state = (state * MULTIPLIER + ADDEND) & MASK;
+            int r = (int) (state >>> 17);
+            int m = bound - 1;
+            if ((bound & m) == 0) return (int) ((bound * (long) r) >> 31);
+            for (int u = r; u - (r = u % bound) + m < 0; ) {
+                state = (state * MULTIPLIER + ADDEND) & MASK;
+                u = (int) (state >>> 17);
+            }
+            return r;
+        }
     }
 
     private static Block decorationBlock(JsonObject decorations, String key, Block fallback) {

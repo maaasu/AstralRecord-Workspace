@@ -101,7 +101,8 @@ public final class WeaponAttacks {
             Pos start,
             Vec direction,
             Predicate<LivingEntity> canHit) {
-        var candidates = nearbyTargets(instance, start, canHit);
+        // 判定の中心は start から最大で range＋1歩ぶん進むため、その範囲と重なりうる対象だけを集める。
+        var candidates = nearbyTargets(instance, start, attack.range + melee.stepDistance() + attack.hitRadius, canHit);
         BoundingBox area = hitBox(attack.hitRadius);
         Set<LivingEntity> selected = new LinkedHashSet<>();
         int steps = (int) Math.ceil(attack.range / melee.stepDistance());
@@ -132,11 +133,17 @@ public final class WeaponAttacks {
         }
     }
 
+    /**
+     * center の周囲3×3チャンクから、center±reach の立方体と当たり判定が重なる対象を集める。
+     * 重なりの判定は対象の条件判定より安いため先に行い、密集地で全員に条件判定を走らせない。
+     */
     private static List<LivingEntity> nearbyTargets(
-            Instance instance, Pos center, Predicate<LivingEntity> canHit) {
+            Instance instance, Pos center, double reach, Predicate<LivingEntity> canHit) {
+        BoundingBox reachable = hitBox(reach);
         List<LivingEntity> candidates = new ArrayList<>();
         instance.getEntityTracker().nearbyEntitiesByChunkRange(center, 1, EntityTracker.Target.ENTITIES, entity -> {
-            if (entity instanceof LivingEntity target && canHit.test(target)) candidates.add(target);
+            if (entity instanceof LivingEntity target && overlaps(target, center, reachable) && canHit.test(target))
+                candidates.add(target);
         });
         return candidates;
     }
@@ -219,7 +226,11 @@ public final class WeaponAttacks {
                 }
                 tick++;
 
-                List<LivingEntity> candidates = nearbyTargets(instance, position, canHit);
+                // このtickの移動量は現在の速さ（誘導後は projectile.speed()）以下なので、移動後の命中範囲と
+                // 誘導範囲を含む立方体と重なる対象だけを候補にする。
+                double reach = Math.max(velocity.length(), projectile.speed()) + attack.hitRadius + POSITION_EPSILON;
+                if (attack.kind() == NormalAttack.Kind.MAGIC) reach = Math.max(reach, HOMING_RANGE);
+                List<LivingEntity> candidates = nearbyTargets(instance, position, reach, canHit);
                 if (attack.kind() == NormalAttack.Kind.MAGIC) steer(candidates);
                 double length = velocity.length();
                 Vec step = length > attack.range - traveled

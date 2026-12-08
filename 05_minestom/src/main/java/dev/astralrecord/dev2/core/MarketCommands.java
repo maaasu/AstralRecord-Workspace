@@ -19,6 +19,8 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongConsumer;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
@@ -37,11 +39,24 @@ final class MarketCommands {
     private final PlayerSessions sessions;
     private final MarketService market;
     private final MarketMenus menus;
+    /** 保留がなかった接続は、次の Web 購入の確認をこの時間だけ遅らせる。 */
+    private static final long WEB_IDLE_NANOS = TimeUnit.SECONDS.toNanos(20);
+    /** 同じ時刻に参加した接続の確認が同じ周期に集まらないよう、待ち時間に足す最大幅。 */
+    private static final long WEB_JITTER_NANOS = TimeUnit.SECONDS.toNanos(10);
     private final ConcurrentHashMap<Player, Context> webInFlight = new ConcurrentHashMap<>();
+    /** 接続ごとの次回確認時刻。未登録、または別のキャラクター向けの時刻なら次の周期で確認する。 */
+    private final ConcurrentHashMap<Player, WebDue> webDue = new ConcurrentHashMap<>();
     private Task webPolling;
     private volatile boolean closing;
 
     private record Context(Player player, PlayerSessions.Session session, UUID account, long generation, String language) {}
+
+    /** {@code at} は {@link System#nanoTime()} 基準。同じ接続でキャラクターが替わった後は使わない。 */
+    private record WebDue(UUID account, long generation, long at) {
+        boolean waiting(Context context, long now) {
+            return account.equals(context.account()) && generation == context.generation() && now - at < 0;
+        }
+    }
 
     private static final class Denied extends IOException {
         private final String key;
@@ -88,6 +103,8 @@ final class MarketCommands {
     }
 
     private void openMarket(Context context) {
+        // マーケットを開いた接続は、待ち時間を打ち切って次の周期で Web 購入を確認する。
+        webDue.remove(context.player());
         browse(context, false, 1);
         GuiSound.OPEN.play(context.player());
     }
@@ -447,16 +464,30 @@ final class MarketCommands {
         closing = true;
         if (webPolling != null) webPolling.cancel();
         webInFlight.clear();
+        webDue.clear();
     }
 
+    /**
+     * 2秒周期で呼ばれ、確認時刻を迎えた接続だけ保留中の Web 購入を照会する。
+     * 参加・キャラクター切替の直後、マーケットを開いた直後、購入を処理した直後は次の周期で確認し、
+     * 保留がなければ 20〜30 秒待つ。
+     */
     void pollWebPurchases() {
         if (closing) return;
+        long now = System.nanoTime();
         webInFlight.values().removeIf(context -> !current(context));
+        webDue.keySet().removeIf(player -> !player.isOnline());
         sessions.forEach((player, session) -> {
             var context = context(player);
             var view = session.inventory.view();
-            if (context == null || view == null || !view.accountId().equals(context.account())
-                    || webInFlight.putIfAbsent(player, context) != null) return;
+            if (context == null || view == null || !view.accountId().equals(context.account())) {
+                webDue.remove(player);
+                return;
+            }
+            var due = webDue.get(player);
+            if (due != null && due.waiting(context, now) || webInFlight.putIfAbsent(player, context) != null) return;
+            webDue.put(player, new WebDue(context.account(), context.generation(),
+                    now + WEB_IDLE_NANOS + ThreadLocalRandom.current().nextLong(WEB_JITTER_NANOS)));
             economy.query(player, () -> market.pending(context.account()), pending -> {
                 var purchase = pending.stream().filter(x -> context.account().equals(x.account()))
                         .findFirst().orElse(null);
@@ -472,6 +503,8 @@ final class MarketCommands {
                 economy.external(player, latest, (before, operation) -> market.processWeb(purchase, before.playerId()),
                         ignored -> {
                             boolean show = ownsWebPoll(context);
+                            // 残りの保留も続けて処理できるよう、次の周期で再確認する。
+                            if (show) webDue.remove(player);
                             clearWebPoll(context);
                             if (show) send(context, "market_web_purchased");
                         }, failure -> clearWebPoll(context));
