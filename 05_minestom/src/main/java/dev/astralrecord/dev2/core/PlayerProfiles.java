@@ -205,10 +205,9 @@ final class PlayerProfiles {
         var updated = new CompletableFuture<Void>();
         IOException failed = null;
         try {
-            // オフラインでも退出時に保留された旧キャラクターを先に確定する。
+            // 退出中の保存とアカウント変更を直列化する。
             for (UUID user : users) {
                 sessions.awaitPriorDeparture(user);
-                transfers.retryDeparture(user);
             }
             for (var target : targets) {
                 if (!sessions.submit(target.session(), () -> transitionAccount(target, updated))) throw new ChangeBusy();
@@ -389,8 +388,6 @@ final class PlayerProfiles {
 
     private Loaded readState(Player player, Session session, boolean joining, JsonObject profile) throws IOException {
         UUID id = player.getUuid();
-        // 外部選択や管理コマンドで元のキャラクターに戻った場合も、所持品を読む前に退出保存を確定する。
-        transfers.retryDeparture(id);
         var snapshot = masters.snapshot();
         CharacterLoad loaded = api.loadCharacter(id, snapshot);
         CharacterState next = loaded.state();

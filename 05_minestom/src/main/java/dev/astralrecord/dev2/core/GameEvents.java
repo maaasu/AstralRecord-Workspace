@@ -306,7 +306,7 @@ final class GameEvents {
     }
 
     static void worlds(Worlds worlds, UserAccess access, AccountManagementApi accounts,
-                       PlayerSessions sessions, LobbyTransfers transfers, AstralApi api) {
+                       PlayerSessions sessions, AstralApi api) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(
                 ServerListPingEvent.class,
@@ -329,7 +329,7 @@ final class GameEvents {
                 AsyncPlayerConfigurationEvent.class,
                 event -> {
                     Player player = event.getPlayer();
-                    if (event.isFirstConfig() && !admit(player, access, accounts, sessions, transfers, api)) return;
+                    if (event.isFirstConfig() && !admit(player, access, accounts, sessions, api)) return;
                     event.setSpawningInstance(worlds.instance(Worlds.FIRST_WORLD));
                     player.setRespawnPoint(worlds.spawn(Worlds.FIRST_WORLD));
                     player.setGameMode(GameMode.ADVENTURE);
@@ -337,7 +337,7 @@ final class GameEvents {
     }
 
     private static boolean admit(Player player, UserAccess access, AccountManagementApi accounts,
-                                 PlayerSessions sessions, LobbyTransfers transfers, AstralApi api) {
+                                 PlayerSessions sessions, AstralApi api) {
         if (!api.characterRuntimeReady()) {
             player.kick(admissionFailure(api, access));
             System.err.println("[参加拒否] 共有APIの保存セッションが有効でないため " + player.getUsername() + " の参加を断りました。");
@@ -353,7 +353,6 @@ final class GameEvents {
             }
             sessions.awaitPriorDeparture(player.getUuid());
             if (!player.isOnline()) return false;
-            transfers.retryDeparture(player.getUuid());
             accounts.ensureSelected(player.getUuid(), player.getUsername());
             return player.isOnline();
         } catch (IOException | CompletionException unavailable) {

@@ -7,7 +7,6 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.time.LocalDate;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -28,60 +27,16 @@ public final class InventoryMemory {
     }
     private record Confirmation(Batch batch, View confirmed) {}
 
-    /** 退出後の再送で使う値だけを保存し、マスターの参照は起動時に結び直す。 */
-    public record SavedView(UUID player, UUID account, int level, int classLevel, String classId,
-                            Map<String, InventoryStore.Container> containers, Map<UUID, InventoryStore.Loadout> loadouts,
-                            Map<UUID, String> itemIds, int normalCapacity, Map<UUID, JsonObject> instances,
-                            Set<UUID> discardedEquipment, Set<UUID> discardedPets) {
-        private SavedView(View view) {
-            this(view.player, view.account, view.level, view.classLevel, view.classId, view.containers,
-                    view.loadouts, view.itemIds, view.normalCapacity, view.equipmentInstances,
-                    view.discardedEquipment, view.discardedPets);
-        }
-
-        private View restore(MasterData.Snapshot masters, UUID user, UUID character) throws IOException {
-            if (!user.equals(player) || !character.equals(account))
-                throw new IOException("所持品の保留記録の所有者が一致しません");
-            var view = new View(player, account, level, classLevel, classId, masters::item,
-                    containers, loadouts, itemIds, normalCapacity);
-            return view.withInstances(instances).withState(containers, loadouts, discardedEquipment, discardedPets);
-        }
-    }
-
-    public record DepartureBatch(UUID id, SavedView baseline, SavedView contents, SavedView later) {}
-
     @FunctionalInterface
     public interface BeforeSave { void record() throws IOException; }
     private BeforeSave beforeSave;
 
     public void beforeDepartureSave(BeforeSave record) { beforeSave = record; }
 
-    public synchronized DepartureBatch departureBatch() {
-        if (pending == null && savedContents != current) {
-            pending = new Batch(baseline, current, UUID.randomUUID());
-            unsubmittedDeparture = pending;
-        }
-        if (pending == null || questRewardPending() || waystoneUnlockPending() || skillPending()) return null;
-        return new DepartureBatch(pending.id(), new SavedView(pending.baseline()), new SavedView(pending.contents()),
-                current == pending.contents() ? null : new SavedView(current));
-    }
-
-    public synchronized void restoreDeparture(DepartureBatch batch, MasterData.Snapshot masters, UUID user, UUID account)
-            throws IOException {
-        if (batch.id() == null) throw new IOException("所持品の保留記録に操作IDがありません");
-        baseline = batch.baseline().restore(masters, user, account);
-        var contents = batch.contents().restore(masters, user, account);
-        savedContents = baseline;
-        current = batch.later() == null ? contents : batch.later().restore(masters, user, account);
-        pending = new Batch(baseline, contents, batch.id());
-    }
-
     private View baseline;
     private View current;
     private View savedContents;
     private Batch pending;
-    // 初回送信前に退出記録用のIDだけを割り当てたバッチ。復元後は必ず受領を照会する。
-    private Batch unsubmittedDeparture;
     private boolean saveQueued;
     private boolean blocked;
     private boolean questRewardReserved;
@@ -272,8 +227,7 @@ public final class InventoryMemory {
         boolean stale;
         synchronized (this) {
             if (!dirty()) return;
-            retry = pending != null && pending != unsubmittedDeparture;
-            unsubmittedDeparture = null;
+            retry = pending != null;
             stale = staleVersion;
             reload = needsInventoryRefresh() ? baseline : null;
             if (reload == null && pending == null) pending = new Batch(baseline, current, UUID.randomUUID());

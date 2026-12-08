@@ -155,7 +155,7 @@ public final class Dev2Server {
         long apiStartedAt = System.nanoTime();
         api = new AstralApi(root);
         api.connection().onFailure(() -> sessions.apiUnavailable(api.messages()));
-        sessions.playTime = new PlayerPlayTimeService(api, root);
+        sessions.playTime = new PlayerPlayTimeService(api);
         logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
 
         long masterStartedAt = System.nanoTime();
@@ -190,7 +190,7 @@ public final class Dev2Server {
         var storage = new StorageActions(api, sessions, inventories);
         var trash = new TrashActions(api, sessions, inventories);
         var petGrants = new ItemPetGrants(api, sessions, inventories);
-        transfers = new LobbyTransfers(api, sessions, login, inventories, root);
+        transfers = new LobbyTransfers(api, sessions, login, inventories);
         logStartupTime("接続・キャラクターの基本機能を初期化しました", playerFeaturesStartedAt);
 
         long worldsStartedAt = System.nanoTime();
@@ -464,7 +464,7 @@ public final class Dev2Server {
         GameEvents.combatDisplay(combatDisplay);
         dev.astralrecord.dev2.feature.world.WorldSpawnRing.register(worlds);
         new SpawnWorldMenus(worlds, sessions, api.messages()).register();
-        GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers, api);
+        GameEvents.worlds(worlds, userAccess, accounts, sessions, api);
         MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class,
                 event -> dps.clear(event.getPlayer().getUuid()));
         DiagnosticEffectCommands.register(sessions, api, adminAccess);
@@ -512,8 +512,6 @@ public final class Dev2Server {
             return session == null ? null : session.language;
         }, api.messages().withPackagedJapaneseFallback());
         inventories.scheduleSaves();
-        transfers.restoreDepartures();
-        transfers.retryDepartures();
         economy.scheduleRecovery();
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
         GameCommands.menus(inventories.menus, quests.menus, navigation, trash);
@@ -739,10 +737,6 @@ public final class Dev2Server {
                     }
                     if (result == ShutdownSequence.Result.HELD_JOURNAL) {
                         System.err.println("挑戦の報酬記録の書き込みが未完了のため停止を保留しました。挑戦の受付を再開しました。");
-                        continue;
-                    }
-                    if (result == ShutdownSequence.Result.HELD_SAVES) {
-                        System.err.println("所持品の保存が未確定のため停止を保留しました。保存結果を再確認しています。挑戦の受付を再開しました。");
                         continue;
                     }
                     defenseDeployment.close();
