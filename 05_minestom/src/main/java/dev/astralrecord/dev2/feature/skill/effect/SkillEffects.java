@@ -46,6 +46,7 @@ import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PhantomShotProgram;
 import dev.astralrecord.dev2.feature.scripting.ElementalArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.GroundTrapProgram;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
 import dev.astralrecord.dev2.feature.scripting.FireballProgram;
@@ -265,6 +266,7 @@ public final class SkillEffects {
         private RicochetArrowProgram.InheritedPlan ricochetArrowPlan;
         private boolean phantomShotStarted;
         private ElementalArrowProgram.Inherited elementalArrowPlan;
+        private GroundTrapProgram.Plan groundTrapPlan;
 
         private ActiveInvocation(Cast cast, boolean prismTagged, String implementationId) {
             this.cast = cast;
@@ -275,6 +277,15 @@ public final class SkillEffects {
         public Execution executeAllyRecoveryCircle(AllyRecoveryCircleProgram.Approved plan) {
             return Objects.requireNonNull(plan).binding().implementationId().equals(implementationId)
                     ? cast.magic().executeAllyRecoveryCircle(cast, plan) : Execution.FAILED;
+        }
+
+        public Execution executeGroundTrap(GroundTrapProgram program) {
+            if (!GroundTrapProgram.ID.equals(implementationId) || groundTrapPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            if (!CompiledGroundTrapEffect.start(cast, plan)) return Execution.FAILED;
+            groundTrapPlan = plan;
+            return Execution.of(true);
         }
 
         public Execution executeElementalArrow(ElementalArrowProgram program) {
@@ -612,6 +623,10 @@ public final class SkillEffects {
                 || ElementalArrowProgram.ICE_ID.equals(program.implementationId()))) {
             if (invocation.elementalArrowPlan == null) return Execution.FAILED;
             RangedNormalBow.grantElementalArrow(program.implementationId(), cast, invocation.elementalArrowPlan);
+        }
+        if (result.accepted() && GroundTrapProgram.ID.equals(program.implementationId())) {
+            if (invocation.groundTrapPlan == null) return Execution.FAILED;
+            RangedNormalBow.grantGroundTrap(cast, invocation.groundTrapPlan);
         }
         return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan,
                 invocation.piercingLinePlan, invocation.blastArrowPlan, invocation.arrowRainPlan, invocation.ricochetArrowPlan);

@@ -79,6 +79,12 @@ class ChallengeLoad {
         params.addProperty("conditionDurationTicks",fire ? 100 : 40);
         skill.add("params",params);
       }
+      if(id.equals("sharpshooter_glacial_trap")){
+        skill.add("params",JsonParser.parseString("""
+            {"range":16,"radius":3,"maxTargets":5,"damageRatio":0.9,"conditionChance":35,
+             "conditionTicks":40,"inheritanceDurationTicks":2980}
+            """).getAsJsonObject());
+      }
       if(id.equals("sharpshooter_phantom_shot")){
         skill.addProperty("maxLevel",10);
         skill.add("params",JsonParser.parseString("""
@@ -92,7 +98,9 @@ class ChallengeLoad {
         skill.add("params",JsonParser.parseString("""
             {"normalAttackDamageMultiplier":0.5,"inheritedSkillDamageMultiplier":0.5,
              "inheritanceBuffs":[{"buffId":"buff:hunter_arrow_rain_inheritance","durationConsumptionTicks":600,
-             "sourceSkillId":"skill:hunter_arrow_rain"}]}
+             "sourceSkillId":"skill:hunter_arrow_rain"},
+             {"buffId":"buff:sharpshooter_glacial_trap_inheritance","durationConsumptionTicks":600,
+              "sourceSkillId":"skill:sharpshooter_glacial_trap","consumeSourceSkillResources":true}]}
             """).getAsJsonObject());
       }
       if(id.equals("archer_starweave_followup")){

@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "c7db283a4d3daec4de217024292903c0c18ef3ce3ac3821f42f155087ebbfe7c";
+const approvedManifest = "68605a943afa455ebbaceed54f539f68575bacde05527702e2a1be7702c02957";
 const palette = [
     ["administrator_shield_recharge", "src/skills/administrator-shield-recharge.ts",
         "d0a6724b6e5041c1cdf20c658a1a4c6e844679ca7a044d4609b45f09e582becb"],
@@ -77,6 +77,8 @@ const palette = [
         "c0c6f3ac359f26348597480dcb86ad13344828a3e6928f73febad19e38d6333a"],
     ["sharpshooter_fire_arrow", "src/skills/sharpshooter-fire-arrow.ts",
         "33e47b990bb1fb2f4cc3c32b32f51dd4a5f3ebb16c0ca09de43b5a645f7e5ebe"],
+    ["sharpshooter_glacial_trap", "src/skills/sharpshooter-glacial-trap.ts",
+        "47cb7c62eb52ccd4ab8d84d4a66c9f8b375a08eda3638e81e612bcdcce368543"],
     ["sharpshooter_ice_arrow", "src/skills/sharpshooter-ice-arrow.ts",
         "1375c8154254279377e3a5303747afaf9f603af9d295139df41aaf3f4181ef82"],
     ["sharpshooter_inheritance_mastery", "src/skills/sharpshooter-inheritance-mastery.ts",
@@ -158,7 +160,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("同梱72スキルから承認済みマニフェストとJavaScriptの実バイトを再現できる",
+test("同梱73スキルから承認済みマニフェストとJavaScriptの実バイトを再現できる",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

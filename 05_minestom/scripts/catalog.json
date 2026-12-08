@@ -277,6 +277,11 @@
     },
     {
       "kind": "skill",
+      "id": "sharpshooter_glacial_trap",
+      "source": "src/skills/sharpshooter-glacial-trap.ts"
+    },
+    {
+      "kind": "skill",
       "id": "sharpshooter_ice_arrow",
       "source": "src/skills/sharpshooter-ice-arrow.ts"
     },
