@@ -44,6 +44,10 @@ public final class BuilderWorld extends InstanceContainer {
         return player.getGameMode() == GameMode.CREATIVE && mayBuild.test(player);
     }
 
+    public boolean trackCreativeInteraction(Player player, BooleanSupplier interaction) {
+        return canBuild(player) ? record(interaction) : interaction.getAsBoolean();
+    }
+
     @Override
     public boolean placeBlock(BlockHandler.Placement placement, boolean doBlockUpdates) {
         if (placement instanceof BlockHandler.PlayerPlacement playerPlacement && canBuild(playerPlacement.getPlayer())) {
@@ -130,13 +134,18 @@ public final class BuilderWorld extends InstanceContainer {
                 // AnvilLoader が書き込み例外を記録して戻る場合もあるので、変更箇所を実ファイルから確認する。
                 Chunk saved = getChunkLoader().loadChunk(this, chunk.getChunkX(), chunk.getChunkZ());
                 if (saved == null) throw new IllegalStateException("チャンクを読み戻せません");
-                for (BlockVec pos : changed) {
-                    Block expected = read(chunk, pos);
-                    Block actual = read(saved, pos);
-                    if (expected.stateId() != actual.stateId() || !expected.nbtOrEmpty().equals(actual.nbtOrEmpty())
-                            || !Objects.equals(handlerKey(expected), handlerKey(actual))) {
-                        throw new IllegalStateException("保存したブロックが一致しません " + pos);
+                saved.lockReadLock();
+                try {
+                    for (BlockVec pos : changed) {
+                        Block expected = read(chunk, pos);
+                        Block actual = read(saved, pos);
+                        if (expected.stateId() != actual.stateId() || !expected.nbtOrEmpty().equals(actual.nbtOrEmpty())
+                                || !Objects.equals(handlerKey(expected), handlerKey(actual))) {
+                            throw new IllegalStateException("保存したブロックが一致しません " + pos);
+                        }
                     }
+                } finally {
+                    saved.unlockReadLock();
                 }
                 dirty.remove(chunk);
             }
