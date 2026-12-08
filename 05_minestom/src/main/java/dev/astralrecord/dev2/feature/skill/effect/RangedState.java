@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.ElementalArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.GroundTrapProgram;
 import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
 import java.util.HashMap;
@@ -63,6 +64,7 @@ final class RangedState {
         final ArrowRainProgram.RainPlan arrowRainPlan;
         final RicochetArrowProgram.InheritedPlan ricochetArrowPlan;
         final ElementalArrowProgram.Inherited elementalArrowPlan;
+        final GroundTrapProgram.Plan groundTrapPlan;
         volatile long expires;
 
         Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
@@ -84,17 +86,21 @@ final class RangedState {
         Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
               PiercingLineProgram.InheritedPlan piercingLinePlan, BlastArrowProgram.InheritedPlan blastArrowPlan,
               ArrowRainProgram.RainPlan arrowRainPlan, RicochetArrowProgram.InheritedPlan ricochetArrowPlan) {
-            this(source, expires, crashArrowPlan, piercingLinePlan, blastArrowPlan, arrowRainPlan, ricochetArrowPlan, null);
+            this(source, expires, crashArrowPlan, piercingLinePlan, blastArrowPlan, arrowRainPlan, ricochetArrowPlan, null, null);
         }
 
         Grant(Cast source, long expires, ElementalArrowProgram.Inherited elementalArrowPlan) {
-            this(source, expires, null, null, null, null, null, elementalArrowPlan);
+            this(source, expires, null, null, null, null, null, elementalArrowPlan, null);
+        }
+
+        Grant(Cast source, long expires, GroundTrapProgram.Plan groundTrapPlan) {
+            this(source, expires, null, null, null, null, null, null, groundTrapPlan);
         }
 
         private Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
                       PiercingLineProgram.InheritedPlan piercingLinePlan, BlastArrowProgram.InheritedPlan blastArrowPlan,
                       ArrowRainProgram.RainPlan arrowRainPlan, RicochetArrowProgram.InheritedPlan ricochetArrowPlan,
-                      ElementalArrowProgram.Inherited elementalArrowPlan) {
+                      ElementalArrowProgram.Inherited elementalArrowPlan, GroundTrapProgram.Plan groundTrapPlan) {
             this.source = source;
             this.expires = expires;
             this.crashArrowPlan = crashArrowPlan;
@@ -103,6 +109,7 @@ final class RangedState {
             this.arrowRainPlan = arrowRainPlan;
             this.ricochetArrowPlan = ricochetArrowPlan;
             this.elementalArrowPlan = elementalArrowPlan;
+            this.groundTrapPlan = groundTrapPlan;
         }
 
         boolean active(long now) { return now < expires && source.present(); }

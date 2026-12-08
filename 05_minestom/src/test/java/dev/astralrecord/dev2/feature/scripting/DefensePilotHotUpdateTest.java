@@ -150,6 +150,7 @@ public final class DefensePilotHotUpdateTest {
             assertEquals(ActivePrograms.Route.SCRIPTED, active.resolve(original, PhantomShotProgram.ID).route());
             assertEquals(ActivePrograms.Route.SCRIPTED, active.resolve(original, ElementalArrowProgram.FIRE_ID).route());
             assertEquals(ActivePrograms.Route.SCRIPTED, active.resolve(original, ElementalArrowProgram.ICE_ID).route());
+            assertEquals(ActivePrograms.Route.SCRIPTED, active.resolve(original, GroundTrapProgram.ID).route());
             assertTrue(firstCapture.shieldRecharge().matches(original, first.generation()));
             assertEquals(new ShieldRechargeProgram.Plan(30, 160, 2), firstCapture.shieldRecharge().program()
                     .resolve(original.skill(ShieldRechargeProgram.ID).getAsJsonObject("params")));
@@ -272,10 +273,10 @@ public final class DefensePilotHotUpdateTest {
             newManifest = new String(java.util.Objects.requireNonNull(input).readAllBytes(), StandardCharsets.UTF_8);
         }
         var root = JsonParser.parseString(newManifest).getAsJsonObject();
-        assertEquals(72, root.getAsJsonArray("entries").size());
+        assertEquals(73, root.getAsJsonArray("entries").size());
         var legacy = new com.google.gson.JsonArray();
         for (var row : root.getAsJsonArray("entries")) {
-            if (Set.of(InheritanceMasteryProgram.ID, PhantomShotProgram.ID, ElementalArrowProgram.FIRE_ID, ElementalArrowProgram.ICE_ID)
+            if (Set.of(InheritanceMasteryProgram.ID, PhantomShotProgram.ID, ElementalArrowProgram.FIRE_ID, ElementalArrowProgram.ICE_ID, GroundTrapProgram.ID)
                     .contains(row.getAsJsonObject().get("id").getAsString())) continue;
             if (!Set.of(AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.ALPHA_KEY.id(), HealArrowPilot.NORMAL_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.REVENGE_KEY.id(), RipostePilot.NORMAL_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id(), SwordmasterCrescentDuetPilot.KEY.id(), SwordmasterMirageRetreatPilot.KEY.id(), SwordmasterBladeTempestPilot.KEY.id(), SwordmasterStarCleavePilot.KEY.id(), SwordmasterVortexEdgePilot.KEY.id(), MageFrostBlizzardPilot.KEY.id(), PaladinShieldImpactPilot.KEY.id(), SharpshooterRicochetArrowPilot.KEY.id(), AdventurerMeditationPilot.KEY.id(), PaladinDivineChaserPilot.KEY.id(), PhantomArcherSpectralAttunementPilot.KEY.id(), WizardPrismConditionPilot.KEY.id(), ConditionStrikePilot.BURN_METEOR.id(), ConditionStrikePilot.LIGHTNING.id(), ArcherAirShiftPilot.KEY.id(), BastionStrikePilot.KEY.id(), PhantomArcherWraithStepPilot.KEY.id(), WizardSpectralOrreryPilot.KEY.id(), AdministratorShieldRechargePilot.KEY.id(), PhantomArcherCurseWeavingPilot.KEY.id(), MeleeDualCrestPilot.KEY.id(), StarweaveFollowupPilot.KEY.id())
                     .contains(row.getAsJsonObject().get("id").getAsString())) legacy.add(row);
@@ -729,7 +730,7 @@ public final class DefensePilotHotUpdateTest {
                         {"master":{"schemaVersion":1,"id":"sharpshooter_fire_arrow","implementationId":"sharpshooter_fire_arrow","params":{"range":16,"damageRatio":1.15,"projectileSpeed":1.6,"projectileHitRadius":0.6,"conditionChance":24.5,"inheritedConditionChance":25,"conditionDurationTicks":100,"inheritanceDurationTicks":2980}}}
                         """,
                         """
-                        {"master":{"schemaVersion":1,"id":"sharpshooter_glacial_trap","implementationId":"sharpshooter_glacial_trap"}}
+                        {"master":{"schemaVersion":1,"id":"sharpshooter_glacial_trap","implementationId":"sharpshooter_glacial_trap","maxLevel":5,"resourceType":"MANA","resourceCost":32,"cooldownTicks":240,"params":{"range":16,"radius":3,"maxTargets":5,"damageRatio":0.9,"conditionChance":35,"conditionTicks":40,"inheritanceDurationTicks":2980}}}
                         """,
                         """
                         {"master":{"schemaVersion":1,"id":"sharpshooter_ice_arrow","implementationId":"sharpshooter_ice_arrow","params":{"range":16,"damageRatio":1.15,"projectileSpeed":1.6,"projectileHitRadius":0.6,"conditionChance":50,"inheritedConditionChance":50,"conditionDurationTicks":40,"inheritanceDurationTicks":2980}}}

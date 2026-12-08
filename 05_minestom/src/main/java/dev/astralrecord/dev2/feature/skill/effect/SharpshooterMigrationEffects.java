@@ -15,30 +15,6 @@ import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack.RANG
 final class SharpshooterMigrationEffects {
     private SharpshooterMigrationEffects() {}
 
-    static boolean glacialTrap(Cast cast) {
-        Vec clipped = RangedProjectiles.clipped(cast, cast.positive("range", 16));
-        Vec ground = RangedProjectiles.ground(cast, clipped, 2, 34);
-        armTrap(cast, ground == null ? clipped : ground, 1);
-        return true;
-    }
-
-    static void armTrap(Cast cast, Vec center, double multiplier) {
-        double radius = cast.positive("radius", 3);
-        SkillVisuals.ring(cast.instance(), center, radius, 24, Particle.SNOWFLAKE);
-        cast.sound(center, "block.amethyst_block.chime", 0.8f, 1.4f);
-        cast.later(12, () -> {
-            double ratio = cast.positive("damageRatio", 0.9) * multiplier;
-            for (var target : cast.targeting().sphere(cast.instance(), center, radius, cast.positiveInt("maxTargets", 5))) {
-                if (cast.hit(target, RANGED, Element.ICE, ratio)) {
-                    cast.condition(target, Type.FROZEN, cast.nonnegative("conditionChance", 35),
-                            cast.positiveInt("conditionTicks", 40), 0, RANGED);
-                }
-            }
-            SkillVisuals.ring(cast.instance(), center, radius, 24, Particle.ENCHANTED_HIT);
-            cast.sound(center, "block.glass.break", 0.95f, 0.7f);
-        });
-    }
-
     static void inheritedPierce(Cast cast, LivingEntity first, Vec impact, Vec direction, double multiplier) {
         int maxHits = cast.positiveInt("maxHits", 3);
         pierce(cast, first, impact, multiplier, 0);
