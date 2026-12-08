@@ -39,6 +39,7 @@ import net.minestom.server.network.packet.server.play.EntityMetaDataPacket;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.particle.Particle;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
@@ -398,6 +399,12 @@ public final class Gatherings implements AutoCloseable {
 
     boolean canManageTools(Player player) {
         return canAdmin(player) && inAdminMode(player);
+    }
+
+    /** 既存の設置権限がある採集スポナーの道具に、ブロック入力を許可する。 */
+    public boolean holdsAuthorizedPlacementTool(Player player) {
+        return (player.getItemInHand(PlayerHand.MAIN).getTag(SPAWNER_ITEM) != null
+                || player.getItemInHand(PlayerHand.OFF).getTag(SPAWNER_ITEM) != null) && canManageTools(player);
     }
 
     boolean canRemoveBySight(Player player) {

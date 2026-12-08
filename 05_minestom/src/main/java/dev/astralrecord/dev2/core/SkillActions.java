@@ -289,7 +289,7 @@ final class SkillActions {
 
     void register() {
         var events = MinecraftServer.getGlobalEventHandler();
-        ring.register(events);
+        ring.register(events, event -> challenges != null && challenges.useDungeonBlock(event));
         disks.register(events);
         events.addListener(PlayerChangeHeldSlotEvent.class, event -> {
             var state = players.get(event.getPlayer());

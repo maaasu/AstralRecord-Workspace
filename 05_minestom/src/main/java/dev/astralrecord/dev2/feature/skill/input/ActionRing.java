@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiPredicate;
@@ -28,6 +29,7 @@ import net.minestom.server.event.EventNode;
 import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.inventory.InventoryOpenEvent;
 import net.minestom.server.event.player.PlayerBlockInteractEvent;
+import net.minestom.server.event.player.PlayerChangeHeldSlotEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerPacketEvent;
@@ -175,7 +177,8 @@ public final class ActionRing {
     private final Map<Player, Session> sessions = new ConcurrentHashMap<>();
     private final Map<Player, Long> lastBedrockClick = new ConcurrentHashMap<>();
     private final Map<Player, Long> lastRingAttack = new ConcurrentHashMap<>();
-    private final Map<Player, Long> lastJavaUse = new ConcurrentHashMap<>();
+    private final Map<Player, Long> lastUse = new ConcurrentHashMap<>();
+    private final Set<Player> pendingBlockUse = ConcurrentHashMap.newKeySet();
     private final Map<Player, Long> lastNpcUse = new ConcurrentHashMap<>();
     private final HotbarProjection projection = new HotbarProjection();
 
@@ -202,14 +205,20 @@ public final class ActionRing {
 
     /** PLAY の同じ受信列で、実際の持ち替え・攻撃より先に選択中のパケットを消費する。 */
     public void register(EventNode<Event> events) {
+        register(events, ignored -> false);
+    }
+
+    /** ダンジョンなどが管理する直接のブロック操作を、武器の使用より先に処理する。 */
+    public void register(EventNode<Event> events, Predicate<PlayerBlockInteractEvent> priorityBlockUse) {
         events.addListener(PlayerPacketEvent.class, this::incoming);
         events.addListener(PlayerTickEvent.class, event -> tick(event.getPlayer()));
         events.addListener(PlayerTickEndEvent.class, event -> {
             Player player = event.getPlayer();
+            if (pendingBlockUse.remove(player)) use(player, context(player), true);
             confirmJava(player);
             // 同じサーバーtickで連続したクライアントtickが処理されても、後続の攻撃を独立して受け付ける。
             lastRingAttack.remove(player);
-            lastJavaUse.remove(player);
+            lastUse.remove(player);
             lastNpcUse.remove(player);
         });
         events.addListener(PlayerBlockInteractEvent.class, event -> {
@@ -217,13 +226,23 @@ public final class ActionRing {
             Player player = event.getPlayer();
             boolean selecting = sessions.containsKey(player);
             if (event.isBlockingItemUse() && !selecting) return;
+            if (event.getHand() == PlayerHand.MAIN && priorityBlockUse.test(event)) {
+                pendingBlockUse.remove(player);
+                lastUse.put(player, player.getAliveTicks());
+                event.setCancelled(true);
+                event.setBlockingItemUse(true);
+                return;
+            }
             Context current = event.getHand() == PlayerHand.MAIN ? context(player) : null;
             if (preserveNpcUse(player, player.getPosition(), current, selecting)) return;
-            boolean consumed = event.getHand() == PlayerHand.MAIN ? use(player, current, true) : selecting;
+            boolean consumed = event.getHand() == PlayerHand.MAIN ? useOnBlock(player, current) : selecting;
             if (consumed) {
                 event.setCancelled(true);
                 event.setBlockingItemUse(true);
             }
+        });
+        events.addListener(PlayerChangeHeldSlotEvent.class, event -> {
+            if (event.getOldSlot() != event.getNewSlot()) pendingBlockUse.remove(event.getPlayer());
         });
         events.addListener(InventoryOpenEvent.class, event -> {
             if (!event.isCancelled()) close(event.getPlayer());
@@ -252,7 +271,7 @@ public final class ActionRing {
         projection.clear(player, false);
         lastBedrockClick.remove(player);
         lastRingAttack.remove(player);
-        lastJavaUse.remove(player);
+        lastUse.remove(player);
         lastNpcUse.remove(player);
     }
 
@@ -267,6 +286,7 @@ public final class ActionRing {
         Session session = sessions.get(player);
         var packet = event.getPacket();
         if (packet instanceof ClientUseItemPacket use) {
+            if (use.hand() == PlayerHand.MAIN) pendingBlockUse.remove(player);
             Context current = use.hand() == PlayerHand.MAIN ? context(player) : null;
             if (preserveNpcUse(player, player.getPosition().withView(use.yaw(), use.pitch()), current,
                     session != null)) return;
@@ -349,21 +369,31 @@ public final class ActionRing {
         }
     }
 
+    private boolean useOnBlock(Player player, Context context) {
+        if (!sessions.containsKey(player) && context != null && context.holdSelect()
+                && !BedrockInventoryBridge.isBedrock(player) && context.configured().size() > 1) {
+            // 床などは同じクライアント tick に通常の使用も送るため、届くまでは長押しの機会を残す。
+            pendingBlockUse.add(player);
+            return true;
+        }
+        return use(player, context, true);
+    }
+
     private boolean use(Player player, Context context, boolean block) {
-        if (BedrockInventoryBridge.isBedrock(player)) return useBedrock(player, context);
         long tick = player.getAliveTicks();
-        if (lastJavaUse.getOrDefault(player, -1L) == tick) return true;
+        if (lastUse.getOrDefault(player, -1L) == tick) return true;
+        if (BedrockInventoryBridge.isBedrock(player)) return useBedrock(player, context);
         if (sessions.containsKey(player)) {
-            lastJavaUse.put(player, tick);
+            lastUse.put(player, tick);
             closeSelection(player, true);
             player.playSound(CLOSE);
             return true;
         }
         if (context == null) return false;
         List<Slot> configured = context.configured();
-        boolean holding = context.holdSelect() && configured.size() > 1;
-        if (block && holding) return false;
-        lastJavaUse.put(player, tick);
+        // ブロック使用だけが届く場合は、解除パケットを待たずクリックで選択する。
+        boolean holding = !block && context.holdSelect() && configured.size() > 1;
+        lastUse.put(player, tick);
         if (configured.isEmpty()) {
             unset(player);
         } else if (configured.size() == 1) {
@@ -550,6 +580,7 @@ public final class ActionRing {
     }
 
     private void closeSelection(Player player, boolean restore) {
+        pendingBlockUse.remove(player);
         Session removed = sessions.remove(player);
         if (removed instanceof BedrockSession) {
             projection.clear(player, restore);
