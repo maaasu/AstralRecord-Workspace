@@ -85,7 +85,8 @@ public final class TradeMenus {
                 ? withArt("processing", icon(Material.CLOCK, text(language, "trade_saving")))
                 : icon(Material.CHEST, text(language, "trade_send"), text(language, "trade_recipient", Component.text(target)),
                     text(language, "trade_send_no_approval")));
-        var close = withArt("close", icon(Material.BARRIER, text(language, "trade_close")));
+        var close = withArt("close", icon(Material.BARRIER, text(language, "trade_close")
+                .color(NamedTextColor.RED).decorate(TextDecoration.BOLD), text(language, "gui_close_help")));
         menu.setItemStack(BACK, close);
         menu.setItemStack(CLOSE, close);
         return menu;
@@ -113,7 +114,8 @@ public final class TradeMenus {
         menu.setItemStack(MAX, icon(Material.EMERALD_BLOCK, text(language, "trade_gold_use_max"),
                 text(language, "trade_gold_max", number(input.maximum()))));
         menu.setItemStack(BACK_GOLD, InventoryMenusPaperArt.navigation("back",
-                icon(Material.PLAYER_HEAD, text(language, "trade_back"))));
+                icon(Material.CHEST, text(language, "trade_back")
+                        .color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD), text(language, "gui_back_help"))));
         menu.setItemStack(CONFIRM_GOLD, withArt("confirm", icon(Material.LIME_CONCRETE,
                 text(language, "trade_confirm_amount"), text(language, "trade_gold_amount", number(input.amount())))));
         return menu;

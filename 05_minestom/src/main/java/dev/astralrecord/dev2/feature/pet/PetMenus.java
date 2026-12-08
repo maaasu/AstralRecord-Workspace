@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.pet;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.feature.pet.PetData.Account;
@@ -20,6 +21,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
@@ -116,12 +118,20 @@ final class PetMenus {
             menu.setItemStack(22, item(Material.GRAY_DYE,
                     label(player, screen.mode == Mode.BAG ? "pet_bag_empty" : "pet_facility_empty"), List.of()));
         }
+        var panel = InventoryMenusPaperArt.icon("panel",
+                item(Material.GRAY_STAINED_GLASS_PANE, Component.space(), List.of()));
+        for (int slot = 45; slot < 54; slot++) menu.setItemStack(slot, panel);
         if (screen.mode != Mode.BAG) renderFacility(player, state, screen, data, inventory, menu);
-        if (screen.page > 0) button(player, state, screen, menu, 45, item(Material.ARROW, label(player, "pet_previous"), List.of()),
-                () -> page(player, state, screen, -1));
-        if (screen.page + 1 < pages) button(player, state, screen, menu, 53, item(Material.ARROW, label(player, "pet_next"), List.of()),
-                () -> page(player, state, screen, 1));
-        button(player, state, screen, menu, 49, item(Material.BARRIER, label(player, screen.mode == Mode.BAG ? "pet_back" : "pet_close"), List.of()),
+        pageButton(player, state, screen, menu, 45, "previous", screen.page > 0, -1);
+        pageButton(player, state, screen, menu, 53, "next", screen.page + 1 < pages, 1);
+        var exit = screen.mode == Mode.BAG
+                ? InventoryMenusPaperArt.navigation("back", item(Material.NETHERITE_CHESTPLATE,
+                        label(player, "pet_back").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                        List.of(label(player, "gui_back_help"))))
+                : InventoryMenusPaperArt.icon("close", item(Material.BARRIER,
+                        label(player, "pet_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
+                        List.of(label(player, "gui_close_help"))));
+        button(player, state, screen, menu, 49, exit,
                 () -> {
                     if (!current(player, state, screen)) return;
                     state.screen = null;
@@ -134,6 +144,18 @@ final class PetMenus {
         if (BedrockInventoryBridge.open(player, menu) == null) return false;
         screen.menu = menu;
         return true;
+    }
+
+    private void pageButton(Player player, State state, Screen screen, ActionMenu menu,
+                            int slot, String role, boolean enabled, int direction) {
+        var base = enabled
+                ? item(Material.PLAYER_HEAD, label(player, "pet_" + role)
+                        .color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD), List.of())
+                : item(Material.PLAYER_HEAD, label(player, "gui_page_disabled"),
+                        List.of(label(player, "gui_page_disabled_help")));
+        var icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", base);
+        if (enabled) button(player, state, screen, menu, slot, icon, () -> page(player, state, screen, direction));
+        else menu.setItemStack(slot, icon);
     }
 
     private void button(Player player, State state, Screen screen, ActionMenu menu,
@@ -239,7 +261,8 @@ final class PetMenus {
             case REVIVE -> 52;
             case BAG -> throw new IllegalArgumentException("バッグの画面です。");
         };
-        button(player, state, screen, menu, actionSlot, item(screen.mode.icon, label(player, screen.mode.action), instructions),
+        Material actionIcon = screen.mode == Mode.HATCH && screen.target == null ? Material.GRAY_DYE : screen.mode.icon;
+        button(player, state, screen, menu, actionSlot, item(actionIcon, label(player, screen.mode.action), instructions),
                 () -> operate(player, state, screen));
     }
 

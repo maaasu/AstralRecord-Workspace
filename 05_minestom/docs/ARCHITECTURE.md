@@ -34,7 +34,7 @@ Dev2 のエントリーポイントは `dev.astralrecord.dev2.Main` です。起
 
 表示と操作判定には所持品を取得したときのマスターの版を使います。キャラクター再読み込み時に両方を揃えて更新します。
 
-GUIの役割・素材別モデル番号とナビゲーション用ヘッドの表は、画面実装と同じパッケージのJARリソースに置きます。プレイヤー向けの文言は `config/lang` で管理します。Paper から引き継いだ通知は同じメッセージID・書式・共通タグを使います。[GUIリソース](../src/main/resources/dev/astralrecord/dev2/feature/inventory/gui/) · [日本語辞書](../config/lang/)
+GUIの役割・素材別モデル番号とアイテム名に添える画像は、リソースパックの [GUIアイコン台帳](../../50_resourcepack/gui-icons.json) と [アイテムモデル台帳](../../50_resourcepack/item-models.json) をJARに同梱して参照します。パック未適用時のナビゲーション用ヘッドには[ヘッドのテクスチャ表](../src/main/resources/dev/astralrecord/dev2/feature/inventory/gui/inventory-navigation-heads.tsv)を使います。プレイヤー向けの文言は `config/lang` で管理します。Paper から引き継いだ通知は同じメッセージID・書式・共通タグを使います。[日本語辞書](../config/lang/)
 
 ## ビルドと配布で確認する箇所
 

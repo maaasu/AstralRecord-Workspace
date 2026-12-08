@@ -1,33 +1,21 @@
 package dev.astralrecord.dev2.feature.storage.gui;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
-import net.minestom.server.entity.Player;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
-import net.minestom.server.item.component.CustomModelData;
 
 final class StorageMenuAppearance {
     private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
-    private static final String GUI_RESOURCE = "/dev/astralrecord/dev2/feature/inventory/gui/";
-    // バッグ・装備と同じJAR内の台帳を参照する。
-    private static final Map<String, String> MODELS = table("inventory-menu-icons.tsv", true);
-    private static final Map<String, String> HEADS = table("inventory-navigation-heads.tsv", false);
 
     private StorageMenuAppearance() {}
 
@@ -40,16 +28,7 @@ final class StorageMenuAppearance {
     }
 
     static ItemStack themed(String role, ItemStack item) {
-        String model = MODELS.get(role + "/" + item.material().key().asString());
-        if (model == null) return item;
-        var data = new CustomModelData(List.of(Float.parseFloat(model)), List.of(), List.of(), List.of());
-        if (item.material() == Material.PLAYER_HEAD && HEADS.containsKey(role)) {
-            var appearance = new ItemAppearance("PLAYER_HEAD", HEADS.get(role), 64, 0, false,
-                    null, null, null);
-            var profile = appearance.stack(1, false).get(DataComponents.PROFILE);
-            if (profile != null) item = item.with(DataComponents.PROFILE, profile);
-        }
-        return item.with(DataComponents.CUSTOM_MODEL_DATA, data);
+        return InventoryMenusPaperArt.navigation(role, item);
     }
 
     static ItemStack storedItem(StorageMenuLayout.Row row, JsonObject instance, boolean javaPack, boolean bedrock,
@@ -70,21 +49,5 @@ final class StorageMenuAppearance {
 
     private static Component colored(String value) {
         return COLORS.deserialize(value.replace('§', '&')).decoration(TextDecoration.ITALIC, false);
-    }
-
-    private static Map<String, String> table(String file, boolean models) {
-        Map<String, String> entries = new HashMap<>();
-        try (var reader = new BufferedReader(new InputStreamReader(
-                Objects.requireNonNull(StorageMenuAppearance.class.getResourceAsStream(GUI_RESOURCE + file), file),
-                StandardCharsets.UTF_8))) {
-            for (String line : reader.lines().toList()) {
-                String[] columns = line.split("\t");
-                String key = models ? columns[0] + "/" + columns[1] : columns[0];
-                entries.put(key, columns[models ? 2 : 1]);
-            }
-        } catch (IOException failure) {
-            throw new IllegalStateException(file, failure);
-        }
-        return Map.copyOf(entries);
     }
 }

@@ -27,6 +27,7 @@ import dev.astralrecord.dev2.feature.challenge.panel.DungeonPanel;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.gui.GuiSound;
@@ -785,7 +786,11 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         String start = session.character.level() < definition.recommendedLevel()
                 ? message((CommandSender) player, "challenge_confirm_low_level", definition.recommendedLevel())
                 : message((CommandSender) player, "challenge_confirm_begin");
-        menu.button(11, ItemStack.of(Material.LIME_CONCRETE).withCustomName(Component.text(start)), () -> {
+        fillChallengePanel(menu);
+        menu.setItemStack(4, InventoryMenusPaperArt.icon("guide", ActionMenu.control(
+                ItemStack.of(Material.KNOWLEDGE_BOOK).withCustomName(Component.text(name)))));
+        menu.button(12, InventoryMenusPaperArt.icon("confirm",
+                ItemStack.of(Material.LIME_CONCRETE).withCustomName(Component.text(start))), () -> {
             player.closeInventory();
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                 if (!account.equals(account(player)) || !admissible(player, definition, commandEntry)) return;
@@ -796,8 +801,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 admission.confirmed(player, definition, group);
             });
         });
-        menu.button(15, ItemStack.of(Material.RED_CONCRETE).withCustomName(
-                Component.text(message((CommandSender) player, "challenge_entry_close"))), player::closeInventory);
+        menu.button(14, InventoryMenusPaperArt.icon("cancel", ItemStack.of(Material.RED_CONCRETE).withCustomName(
+                Component.text(message((CommandSender) player, "challenge_entry_close")))), player::closeInventory);
         BedrockInventoryBridge.open(player, menu);
     }
 
@@ -1268,8 +1273,9 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         boolean ending = run.state() == State.RESULT;
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW,
                 legacyChallengeMessage(player, boss ? "P_7726" : "P_7037"));
+        fillChallengePanel(menu);
         var label = boss ? (ending ? "P_7724" : "P_7722") : (ending ? "P_7729" : "P_7038");
-        menu.button(13, ItemStack.of(Material.BARRIER).withCustomName(legacyChallengeMessage(player, label))
+        menu.button(13, ItemStack.of(Material.RED_CONCRETE).withCustomName(legacyChallengeMessage(player, label))
                 .withLore(List.of(legacyChallengeMessage(player, boss ? (ending ? "P_7725" : "P_7723") : "P_7039"))), () -> {
             if (account == null || !account.equals(account(player)) || runs.find(player).orElse(null) != run
                     || !canOpenCancel(player, run) || run.leader() != player || ending != (run.state() == State.RESULT)) {
@@ -1293,6 +1299,12 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         }
         if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
         return true;
+    }
+
+    private static void fillChallengePanel(ActionMenu menu) {
+        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
+                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
+        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
     }
 
     private void sendChallengeSystem(Player viewer, String key) {

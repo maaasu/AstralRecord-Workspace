@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.teleporter;
 
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
@@ -10,6 +11,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
@@ -37,16 +39,32 @@ public final class WaystoneMenu {
         for (int index = first; index < last; index++) {
             var stone = ordered.get(index);
             Component name = LegacyComponentSerializer.legacyAmpersand().deserialize(stone.name().replace('§', '&'));
-            ItemStack item = stone.isUnlocked(unlocked)
-                    ? ItemStack.of(stone.displayIcon()).withCustomName(name)
-                    : ItemStack.of(Material.BARRIER).withCustomName(name.colorIfAbsent(NamedTextColor.RED))
-                            .withLore(messages.component(language, "P_5956", name, Component.text(stone.unlockGold())));
+            boolean available = stone.isUnlocked(unlocked);
+            var item = ItemStack.of(stone.displayIcon())
+                    .withCustomName(name.colorIfAbsent(available ? NamedTextColor.AQUA : NamedTextColor.DARK_GRAY)
+                            .decoration(TextDecoration.ITALIC, false));
+            item = available
+                    ? item.withLore(messages.component(language, "waystone_menu_click"))
+                    : item.withLore(messages.component(language, "waystone_menu_locked"),
+                            messages.component(language, "waystone_menu_unlock_cost", Component.text(stone.unlockGold())));
             menu.button(index - first, item, () -> select.accept(stone));
         }
-        if (page > 0) menu.button(45, ItemStack.of(Material.ARROW)
-                .withCustomName(messages.component(language, "trash_previous")), () -> turnPage.accept(page - 1));
-        if (last < ordered.size()) menu.button(53, ItemStack.of(Material.ARROW)
-                .withCustomName(messages.component(language, "trash_next")), () -> turnPage.accept(page + 1));
+        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
+                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
+        for (int slot = PAGE_SIZE + 1; slot < 53; slot++) menu.setItemStack(slot, panel);
+        pageButton(menu, messages, language, 45, "previous", page > 0, () -> turnPage.accept(page - 1));
+        pageButton(menu, messages, language, 53, "next", last < ordered.size(), () -> turnPage.accept(page + 1));
         BedrockInventoryBridge.open(player, menu);
+    }
+
+    private static void pageButton(ActionMenu menu, MessageCatalog messages, String language,
+                                   int slot, String role, boolean enabled, Runnable click) {
+        var name = messages.component(language, enabled ? "trash_" + role : "gui_page_disabled");
+        var base = ItemStack.of(Material.PLAYER_HEAD).withCustomName(enabled
+                ? name.color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD) : name);
+        if (!enabled) base = base.withLore(messages.component(language, "gui_page_disabled_help"));
+        var icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", ActionMenu.control(base));
+        if (enabled) menu.button(slot, icon, click);
+        else menu.setItemStack(slot, icon);
     }
 }

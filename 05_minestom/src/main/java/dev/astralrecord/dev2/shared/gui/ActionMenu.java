@@ -2,11 +2,13 @@ package dev.astralrecord.dev2.shared.gui;
 
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
@@ -87,11 +89,23 @@ public final class ActionMenu extends Inventory {
             icon.material(Material.PAPER);
             icon.set(DataComponents.ITEM_MODEL, item.get(DataComponents.ITEM_MODEL, model));
         }
-        return ItemAppearance.hideVanillaTooltip(icon.build());
+        return ItemAppearance.hideVanillaTooltip(decorativePane(icon.build(), name));
+    }
+
+    private static ItemStack decorativePane(ItemStack item, Component name) {
+        String role;
+        if (item.material() == Material.BLACK_STAINED_GLASS_PANE) role = "frame";
+        else if (item.material() == Material.GRAY_STAINED_GLASS_PANE) role = "panel";
+        else return item;
+
+        if (item.has(DataComponents.CUSTOM_DATA) || item.has(DataComponents.CUSTOM_MODEL_DATA)
+                || item.has(DataComponents.TOOLTIP_STYLE) || !item.get(DataComponents.LORE, List.of()).isEmpty()
+                || !PlainTextComponentSerializer.plainText().serialize(name).isBlank()) return item;
+        return GuiResourcePackIcons.apply(role, item);
     }
 
     private static Component noItalic(Component text) {
-        return text.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+        return text.decoration(TextDecoration.ITALIC, false);
     }
 
     /** 同じ型・タイトルを表示したまま、クリック処理と変化した表示枠を更新する。 */

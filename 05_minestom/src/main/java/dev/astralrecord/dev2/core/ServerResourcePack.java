@@ -47,6 +47,10 @@ final class ServerResourcePack {
                 && features.skillEffectsSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
+    static boolean javaSkillTooltipsReady(Player player, Features features) {
+        return javaPackApplied(player, features.skillTooltipsSha1());
+    }
+
     static boolean javaCampfireRecoveryReady(Player player, Features features) {
         return !BedrockInventoryBridge.isBedrock(player) && !features.campfireRecoverySha1().isEmpty()
                 && features.campfireRecoverySha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
@@ -104,12 +108,12 @@ final class ServerResourcePack {
                     boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1,
                     String dungeonClearSoundSha1, String campfireRecoverySha1, String levelUpSoundsSha1,
                     String mobOverheadSha1, String receptionDisplaySha1, String challengePanelSha1,
-                    String combatRewardPlaqueSha1) {
+                    String combatRewardPlaqueSha1, String skillTooltipsSha1) {
         Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
             this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
                     dodgeChargesHud, actionRingCooldown, false, false, false, false,
-                    "", "", "", "", "", "", "", "", "");
+                    "", "", "", "", "", "", "", "", "", "");
         }
         Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter) {
@@ -239,7 +243,8 @@ final class ServerResourcePack {
                 versionOneSha1(published, "mobOverhead", sha1),
                 versionOneSha1(published, "receptionDisplay", sha1),
                 versionOneSha1(published, "challengePanel", sha1),
-                versionOneSha1(published, "combatRewardPlaque", sha1));
+                versionOneSha1(published, "combatRewardPlaque", sha1),
+                versionOneSha1(published, "skillTooltips", sha1));
     }
 
     private static String versionOneSha1(JsonObject published, String key, String sha1) {

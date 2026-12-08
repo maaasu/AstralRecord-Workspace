@@ -67,6 +67,24 @@ public final class OrbPayments {
 
     public static View apply(View view, OrbRules.Plan plan, OrbRules.RuneChoice rune, OrbRules.Mutation mutation)
             throws IOException {
+        var changed = consumeNormal(view, paymentAllocation(view, plan, rune));
+        if (plan.gold() > 0) changed = GoldCurrency.change(changed, -plan.gold(), UUID.randomUUID());
+        if (mutation.returnedRune() != null) changed = returnRune(changed, rune);
+        return changed.withEquipment(plan.target().id(), mutation.equipment());
+    }
+
+    /** 実行時と同じ所持数・素材条件で、状態変化の決済エラーを表示用に調べる。 */
+    public static Rejected transitionPaymentDenial(View view, OrbRules.Plan plan) {
+        try {
+            paymentAllocation(view, plan, null);
+            return null;
+        } catch (Rejected failure) {
+            return failure;
+        }
+    }
+
+    private static Map<UUID, Long> paymentAllocation(View view, OrbRules.Plan plan, OrbRules.RuneChoice rune)
+            throws Rejected {
         String orb = plan.orb().id();
         if (owned(view, orb) < 1) throw new Rejected("P_5289", 0);
         if (gold(view) < plan.gold()) throw new Rejected("P_5299", plan.gold());
@@ -74,13 +92,7 @@ public final class OrbPayments {
         needed.merge(orb, 1L, Math::addExact);
         if (plan.boosts() > 0) needed.merge(OrbRules.BOOST_ITEM, (long) plan.boosts(), Math::addExact);
         if (rune != null && rune.slot() == null) needed.merge(rune.itemId(), 1L, Math::addExact);
-        var changed = consumeNormal(view, needed, plan.orb().type() == OrbRules.Type.TRANSCENDENCE ? "P_5291" : "P_5289");
-        if (plan.gold() > 0) changed = GoldCurrency.change(changed, -plan.gold(), UUID.randomUUID());
-        if (mutation.returnedRune() != null) changed = returnRune(changed, rune);
-        return changed.withEquipment(plan.target().id(), mutation.equipment());
-    }
-
-    private static View consumeNormal(View view, Map<String, Long> needed, String missing) throws IOException {
+        String missing = plan.orb().type() == OrbRules.Type.TRANSCENDENCE ? "P_5291" : "P_5289";
         var available = view.entries().stream().filter(OrbPayments::isNormal).sorted(CONSUMPTION_ORDER).toList();
         var amounts = new HashMap<UUID, Long>();
         for (var requirement : needed.entrySet()) {
@@ -94,6 +106,10 @@ public final class OrbPayments {
             }
             if (remaining != 0) throw new Rejected(missing, 0);
         }
+        return amounts;
+    }
+
+    private static View consumeNormal(View view, Map<UUID, Long> amounts) throws IOException {
         var changed = new HashMap<String, Container>();
         for (String type : List.of("BAG", "HOTBAR")) {
             Container holder = view.container(type);

@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.feature.skill.input.ActionRingIcons;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -19,18 +20,29 @@ final class BedrockSkillSpriteReadiness {
     private static final String CHANNEL = "astralrecord:network";
     private static final byte[] READY = utf("skill_effects_v2_ready");
     private static final Tag<Boolean> PACK = Tag.Transient("astralrecord:verified_skill_effect_sprite_pack");
+    private static final Tag<Boolean> ICON_PACK = Tag.Transient("astralrecord:verified_skill_icon_pack");
+    private static final byte[] ICON_READY = iconNotification(ActionRingIcons.bedrockRevision());
+    private static final Tag<Boolean> TOOLTIP_PACK = Tag.Transient("astralrecord:verified_skill_tooltip_pack");
+    private static final byte[] TOOLTIP_READY = utf("skill_tooltips_v1_ready");
     private final Predicate<Player> currentConnection;
+    private final boolean effectsEnabled;
 
     BedrockSkillSpriteReadiness(Predicate<Player> currentConnection) {
-        this.currentConnection = currentConnection;
+        this(currentConnection, true);
     }
 
-    /** 接続元を制限した Modern Forwarding と対象経路が運用で確認済みの場合だけ待ち受ける。 */
+    private BedrockSkillSpriteReadiness(Predicate<Player> currentConnection, boolean effectsEnabled) {
+        this.currentConnection = currentConnection;
+        this.effectsEnabled = effectsEnabled;
+    }
+
+    /** Velocity のパック通知を接続ごとに受ける。戦闘演出には運用環境での経路確認も必要。 */
     static BedrockSkillSpriteReadiness install() {
-        if (!safeRoute(Boolean.getBoolean(VERIFIED_ROUTE), MinecraftServer.process().auth()))
-            return new BedrockSkillSpriteReadiness(player -> false);
+        var auth = MinecraftServer.process().auth();
+        if (!(auth instanceof Auth.Velocity)) return new BedrockSkillSpriteReadiness(player -> false, false);
         var readiness = new BedrockSkillSpriteReadiness(player ->
-                MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player.getUuid()) == player);
+                MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player.getUuid()) == player,
+                safeRoute(Boolean.getBoolean(VERIFIED_ROUTE), auth));
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerPluginMessageEvent.class, event ->
                 readiness.accept(event.getPlayer(), event.getIdentifier(), event.getMessage()));
@@ -43,14 +55,25 @@ final class BedrockSkillSpriteReadiness {
     }
 
     boolean accept(Player player, String channel, byte[] message) {
-        if (!CHANNEL.equals(channel) || !Arrays.equals(READY, message) || !current(player)) return false;
-        player.setTag(PACK, true);
+        if (!CHANNEL.equals(channel) || !current(player)) return false;
+        if (effectsEnabled && Arrays.equals(READY, message)) player.setTag(PACK, true);
+        else if (Arrays.equals(ICON_READY, message)) player.setTag(ICON_PACK, true);
+        else if (Arrays.equals(TOOLTIP_READY, message)) player.setTag(TOOLTIP_PACK, true);
+        else return false;
         return true;
     }
 
     boolean ready(Player player) { return current(player) && Boolean.TRUE.equals(player.getTag(PACK)); }
 
-    void clear(Player player) { player.removeTag(PACK); }
+    boolean iconsReady(Player player) { return current(player) && Boolean.TRUE.equals(player.getTag(ICON_PACK)); }
+
+    boolean tooltipsReady(Player player) { return current(player) && Boolean.TRUE.equals(player.getTag(TOOLTIP_PACK)); }
+
+    void clear(Player player) {
+        player.removeTag(PACK);
+        player.removeTag(ICON_PACK);
+        player.removeTag(TOOLTIP_PACK);
+    }
 
     private boolean current(Player player) {
         return player.isOnline() && !player.isRemoved() && BedrockInventoryBridge.isBedrock(player)
@@ -64,4 +87,9 @@ final class BedrockSkillSpriteReadiness {
         return ByteBuffer.allocate(data.length + 2).putShort((short) data.length).put(data).array();
     }
 
+    static byte[] iconNotification(String revision) {
+        byte[] type = utf("action_ring_hud_ready");
+        byte[] version = utf(revision);
+        return ByteBuffer.allocate(type.length + version.length).put(type).put(version).array();
+    }
 }

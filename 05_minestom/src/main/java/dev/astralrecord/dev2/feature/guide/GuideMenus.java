@@ -16,6 +16,7 @@ import dev.astralrecord.dev2.feature.guide.GuideService.Signal;
 import dev.astralrecord.dev2.feature.guide.GuideService.Step;
 import dev.astralrecord.dev2.feature.guide.GuideService.Update;
 import dev.astralrecord.dev2.feature.guide.GuideService.View;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
@@ -379,10 +380,10 @@ public final class GuideMenus {
         }
         int slot = 0;
         for (ChapterView chapter : state.view.chapters()) {
-            menu.button(slot++, chapterItem(state.language, chapter),
+            menu.button(slot++, chapterItem(state.language, chapter, false),
                     () -> showChapter(player, state, chapter.chapter().id()));
         }
-        menu.button(BACK_SLOT, item(Material.ARROW, label(state.language, "guide_back"), List.of()),
+        menu.button(BACK_SLOT, backToMenu(state.language),
                 () -> menuAction.accept(player, "main"));
         return show(player, state, menu, null);
     }
@@ -398,13 +399,13 @@ public final class GuideMenus {
         Chapter chapter = view.chapter();
         String language = state.language;
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, chapterTitle(language, chapter));
-        menu.setItemStack(SUMMARY_SLOT, chapterItem(language, view));
+        menu.setItemStack(SUMMARY_SLOT, chapterItem(language, view, chapter.number() == 1));
         Step next = view.next();
         if (next == null) {
             menu.setItemStack(ACTION_SLOT, item(Material.EMERALD,
                     label(language, "guide_chapter_complete").color(NamedTextColor.GREEN), List.of()));
         } else {
-            ItemStack action = item(Material.COMPASS, masterText(next.text()), details(next, true));
+            ItemStack action = item(actionMaterial(chapter, next), masterText(next.text()), details(next, true));
             setStep(menu, ACTION_SLOT, action, next, player, state, id);
         }
         int number = 0;
@@ -417,16 +418,23 @@ public final class GuideMenus {
             Component title = label(language, done ? "guide_step_complete" : active ? "guide_step_current"
                     : "guide_step_pending", Component.text(number), masterText(step.text()));
             Material icon = done ? Material.LIME_DYE : active ? Material.NETHER_STAR : Material.GRAY_DYE;
-            ItemStack marker = item(icon, title, details(step, active));
+            ItemStack marker = item(icon, title, details(step, active)).withAmount(number);
             if (active) setStep(menu, slot, marker, step, player, state, id);
             else menu.setItemStack(slot, marker);
         }
         if (chapter.rewards().configured()) menu.setItemStack(REWARD_SLOT, rewardItem(language, view));
-        menu.button(CHAPTER_LIST_SLOT, item(Material.KNOWLEDGE_BOOK, label(language, "guide_chapter_list"), List.of()),
-                () -> showList(player, state));
-        menu.button(BACK_SLOT, item(Material.ARROW, label(language, "guide_back"), List.of()),
+        menu.button(CHAPTER_LIST_SLOT, InventoryMenusPaperArt.icon("guide",
+                item(Material.KNOWLEDGE_BOOK, label(language, "guide_chapter_list").color(NamedTextColor.AQUA),
+                        List.of(label(language, "gui_back_help")))), () -> showList(player, state));
+        menu.button(BACK_SLOT, backToMenu(language),
                 () -> menuAction.accept(player, "main"));
         show(player, state, menu, id);
+    }
+
+    private ItemStack backToMenu(String language) {
+        return InventoryMenusPaperArt.navigation("back", item(Material.PLAYER_HEAD,
+                label(language, "guide_back").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                List.of(label(language, "gui_back_help"))));
     }
 
     private boolean show(Player player, State state, ActionMenu menu, String chapter) {
@@ -452,7 +460,7 @@ public final class GuideMenus {
         });
     }
 
-    private ItemStack chapterItem(String language, ChapterView entry) {
+    private ItemStack chapterItem(String language, ChapterView entry, boolean tutorialSummary) {
         Chapter chapter = entry.chapter();
         Material icon = chapter.icon().isBlank() ? null : Material.fromKey(chapter.icon().toLowerCase(Locale.ROOT));
         var lore = new ArrayList<Component>();
@@ -461,7 +469,23 @@ public final class GuideMenus {
                 ? label(language, "guide_chapter_complete").color(NamedTextColor.GREEN)
                 : label(language, "guide_progress", Component.text(entry.completed().size()),
                         Component.text(chapter.steps().size())).color(NamedTextColor.GRAY));
-        return item(icon == null ? Material.BOOK : icon, chapterTitle(language, chapter), lore);
+        if (tutorialSummary) {
+            return InventoryMenusPaperArt.icon("guide", item(Material.KNOWLEDGE_BOOK, chapterTitle(language, chapter), lore));
+        }
+        return item(icon == null || icon == Material.AIR ? Material.WRITABLE_BOOK : icon,
+                chapterTitle(language, chapter), lore);
+    }
+
+    private static Material actionMaterial(Chapter chapter, Step step) {
+        if (chapter.number() != 1) return Material.COMPASS;
+        return switch (step.id()) {
+            case "receive_welcome_mail" -> Material.PAPER;
+            case "open_initial_bundle" -> Material.BUNDLE;
+            case "buy_starter_weapon" -> Material.GOLD_INGOT;
+            case "equip_starter_weapon" -> Material.WOODEN_SWORD;
+            case "defeat_grassboar" -> Material.STONE_SWORD;
+            default -> Material.COMPASS;
+        };
     }
 
     private Component chapterTitle(String language, Chapter chapter) {
@@ -478,7 +502,7 @@ public final class GuideMenus {
                     Component.text(reward.amount())));
         }
         lore.add(label(language, view.rewardSent() ? "guide_reward_delivered" : "guide_reward_delivery"));
-        return item(Material.CHEST, label(language, "guide_rewards"), lore);
+        return item(Material.PAPER, label(language, "guide_rewards"), lore);
     }
 
     private List<Component> details(Step step, boolean active) {
