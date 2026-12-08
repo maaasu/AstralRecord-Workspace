@@ -48,6 +48,7 @@ final class CharacterRuntime {
     private final long revision;
     private final UUID boot = UUID.randomUUID();
     private final Instant started = Instant.now();
+    UUID bootId() { return boot; }
     private final LongSupplier clock;
     private final BiConsumer<UUID,String> saveState;
     private final Map<UUID,Lease> leases = new ConcurrentHashMap<>();
@@ -191,6 +192,56 @@ final class CharacterRuntime {
         return valid(owner, account, expected)
                 ? options.map(choice -> new AstralApi.SkillTreeOffer(generation, check.stateVersion(), choice))
                 : Optional.empty();
+    }
+
+    Optional<SkillTreeViewEvaluation.RelockCheck> inspectSkillTreeRelock(UUID owner, UUID account, UUID expected,
+            SkillTreeViewEvaluation.Progress progress, String nodeId) throws IOException {
+        var lease = leases.get(account);
+        if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
+        JsonObject basis;
+        boolean firstVisit;
+        synchronized (lease) {
+            if (!ready() || !valid(owner, account, expected)) return Optional.empty();
+            firstVisit = lease.skillTree == null;
+            if (firstVisit && !lease.noSavedSkillTree) return Optional.empty();
+            basis = firstVisit ? emptyPreviewState(account) : lease.skillTree.deepCopy();
+        }
+        var definition = previewDefinition();
+        if (definition.isEmpty() || !previewLoginPatch(owner, account, expected).matchesSavedVersion(basis.get("version")))
+            return Optional.empty();
+        var check = definition.get().evaluation().inspectRelock(progress,basis,nodeId);
+        synchronized (lease) {
+            boolean unchanged = firstVisit ? lease.skillTree == null && lease.noSavedSkillTree : basis.equals(lease.skillTree);
+            return ready() && valid(owner, account, expected) && unchanged ? check : Optional.empty();
+        }
+    }
+
+    record PreparedSkillTreeRelock(UUID owner, UUID account, UUID lease, SkillTreeViewEvaluation.RelockDraft draft,
+                                   JsonObject authority) {
+        PreparedSkillTreeRelock { authority = authority.deepCopy(); }
+        @Override public JsonObject authority() { return authority.deepCopy(); }
+    }
+
+    Optional<PreparedSkillTreeRelock> prepareSkillTreeRelock(UUID owner, UUID account, UUID expected,
+            SkillTreeViewEvaluation.Progress progress, String nodeId) throws IOException {
+        var lease = leases.get(account);
+        if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
+        JsonObject basis;
+        synchronized (lease) {
+            if (!ready() || !valid(owner, account, expected) || lease.skillTree == null) return Optional.empty();
+            basis = lease.skillTree.deepCopy();
+        }
+        var definition = previewDefinition();
+        if (definition.isEmpty() || !previewLoginPatch(owner, account, expected).matchesSavedVersion(basis.get("version")))
+            return Optional.empty();
+        var draft = definition.get().evaluation().draftRelockWithoutLearnedSkill(progress, basis, nodeId);
+        synchronized (lease) {
+            if (draft.isEmpty() || !ready() || !valid(owner, account, expected) || !basis.equals(lease.skillTree))
+                return Optional.empty();
+            var save = skillTreeWriteBasis(owner, account, expected, draft.get().generation(),
+                    draft.get().expectedVersion(), null);
+            return Optional.of(new PreparedSkillTreeRelock(owner,account,expected,draft.get(),save.authority()));
+        }
     }
 
     record ValidatedSkillTreeUnlock(UUID owner, UUID account, UUID lease, String generation, int version,

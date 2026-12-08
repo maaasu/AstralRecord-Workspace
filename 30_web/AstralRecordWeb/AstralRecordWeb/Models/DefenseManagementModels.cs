@@ -5,6 +5,7 @@ public sealed class DefenseChannelState
     public string ServerId { get; init; } = string.Empty;
     public int Revision { get; init; }
     public bool DailyEnabled { get; init; }
+    public bool CanEditDailySchedule { get; init; } = true;
     public string? DailyStartTimeJst { get; init; }
     public DefenseConfiguration Configuration { get; init; } = new();
     public IReadOnlyList<string> MissingSettings { get; init; } = [];

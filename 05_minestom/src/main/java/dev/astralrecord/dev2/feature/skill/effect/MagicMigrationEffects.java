@@ -1,6 +1,8 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import dev.astralrecord.dev2.feature.scripting.AllyRecoveryCircleProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -11,8 +13,8 @@ import net.minestom.server.entity.Player;
 /** 魔法系追加スキルの登録と、そのサーバー内の魔法陣ライフサイクルを所有する。 */
 final class MagicMigrationEffects {
     private static final Set<String> ACTIVE = Set.of(
-            "mage_blink", "mage_frost_ball", "mage_sparking", "wizard_arcane_overload", "wizard_cinder_lance", "wizard_elemental_ball",
-            "wizard_elemental_prism", "wizard_emulate_spark", "wizard_meteor", "wizard_mana_veil", "wizard_rime_nova", "wizard_storm_chain",
+            "mage_blink", "mage_sparking", "wizard_cinder_lance", "wizard_elemental_ball",
+            "wizard_elemental_prism", "wizard_emulate_spark", "wizard_meteor",
             "wizard_triad_convergence", "archmage_starfall", "archmage_astral_spear", "archmage_gravity_nova",
             "archmage_orbital_volley", "archmage_astral_ray", "archmage_aegis_circle", "archmage_renewal_circle",
             "archmage_vigor_circle", "archmage_stasis_circle", "archmage_repulsion_circle", "archmage_meteor_circle",
@@ -37,17 +39,12 @@ final class MagicMigrationEffects {
         if (!supports(implementationId) || !cast.present()) return SkillEffects.Execution.FAILED;
         return SkillEffects.Execution.of(switch (implementationId) {
             case "mage_blink" -> MageBlinkEffects.blink(cast);
-            case "mage_frost_ball" -> MagicProjectileSpells.frostBall(cast);
             case "mage_sparking" -> MagicSparks.sparking(cast);
-            case "wizard_arcane_overload" -> WizardMigrationSpells.arcaneOverload(cast);
             case "wizard_cinder_lance" -> WizardMigrationSpells.cinderLance(cast);
             case "wizard_elemental_ball" -> MagicProjectileSpells.elementalBall(cast);
             case "wizard_elemental_prism" -> prisms.place(cast);
             case "wizard_emulate_spark" -> MagicSparks.emulateSpark(cast);
             case "wizard_meteor" -> meteors.meteor(cast);
-            case "wizard_mana_veil" -> WizardVeilEffects.cast(cast);
-            case "wizard_rime_nova" -> WizardMigrationSpells.rimeNova(cast);
-            case "wizard_storm_chain" -> WizardMigrationSpells.stormChain(cast);
             case "wizard_triad_convergence" -> WizardMigrationSpells.triadConvergence(cast);
             case "archmage_starfall" -> strikes.starfall(cast);
             case "archmage_astral_spear" -> strikes.astralSpear(cast);
@@ -69,12 +66,16 @@ final class MagicMigrationEffects {
         });
     }
 
+    SkillEffects.Execution executeAllyRecoveryCircle(SkillEffects.Cast cast, AllyRecoveryCircleProgram.Approved plan) {
+        return AllyRecoveryCircleEffect.execute(cast, circles, plan);
+    }
+
     void onConditionApplied(SkillEffects.Cast cast, LivingEntity target, SkillConditions.Type condition,
                             Predicate<SkillDefinition.Resolved> consume) {
         passives.conditionApplied(cast, target, condition, consume);
     }
 
-    void onMagicHit(SkillEffects.Cast cast, LivingEntity target, Set<SkillDamage.Element> elements,
+    void onMagicHit(SkillEffects.Cast cast, LivingEntity target, Map<SkillDamage.Element, Double> elements,
                     Predicate<SkillDefinition.Resolved> consume) {
         passives.onMagicHit(cast, target, elements, consume);
     }

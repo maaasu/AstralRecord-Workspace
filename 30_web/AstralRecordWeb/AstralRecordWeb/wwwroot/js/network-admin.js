@@ -49,7 +49,7 @@
         role.addEventListener('change', () => { channelRole = role.value; feedback.textContent = ''; updateButtons(); });
         form.querySelectorAll('[data-channel-label]').forEach(input => input.addEventListener('input', () => {
             const option = Array.from(channel.options).find(item => item.value === input.dataset.channelLabel);
-            if (option) option.textContent = input.value.trim() || '名前未設定のチャンネル';
+            if (option) option.textContent = input.value.trim() || '名前未設定の接続先';
         }));
         updateTarget();
         function playerText(player) {

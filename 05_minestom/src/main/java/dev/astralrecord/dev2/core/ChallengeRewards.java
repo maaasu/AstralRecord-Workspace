@@ -7,12 +7,14 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeLoot.Reward;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Run;
 import dev.astralrecord.dev2.feature.challenge.ChallengeType;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryRewardGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -24,8 +26,11 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.DoubleSupplier;
+import java.util.function.IntConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
@@ -38,11 +43,13 @@ final class ChallengeRewards {
     private final PlayerSessions sessions;
     private final InventoryActions inventory;
     private final AstralApi api;
+    private final FieldAfk afk;
     private final Map<Run, Map<Player, Rewards>> byRun = new ConcurrentHashMap<>();
 
     private static final class Rewards {
         final Session session;
         final UUID account;
+        final List<Reward> allocated;
         final Map<Integer, Reward> pending;
         boolean busy;
         ActionMenu menu;
@@ -50,29 +57,34 @@ final class ChallengeRewards {
         Rewards(Session session, UUID account, Map<Integer, Reward> pending) {
             this.session = session;
             this.account = account;
+            this.allocated = List.copyOf(pending.values());
             this.pending = pending;
         }
     }
 
-    ChallengeRewards(PlayerSessions sessions, InventoryActions inventory, AstralApi api) {
+    ChallengeRewards(PlayerSessions sessions, InventoryActions inventory, AstralApi api, FieldAfk afk) {
         this.sessions = sessions;
         this.inventory = inventory;
         this.api = api;
+        this.afk = afk;
     }
 
-    void cleared(Run run, List<Player> eligible, ChallengeCatalog catalog, double dropRatePercent) {
+    void cleared(Run run, List<Player> eligible, ChallengeCatalog catalog, double channelDropFactor) {
         if (run.state() != ChallengeRuns.State.RESULT || run.definition().type() == ChallengeType.DEFENSE) return;
         var claims = new IdentityHashMap<Player, Rewards>();
         for (Player player : eligible) {
-            if (!inResult(run, player)) continue;
+            if (!inResult(run, player) || !activeRecipient(run.definition().type(), player)) continue;
             Session session = sessions.get(player);
             var character = session == null ? null : session.character;
             if (character == null || !character.gameplay() || session.joining || session.transferring) continue;
             var pending = new LinkedHashMap<Integer, Reward>();
             var random = ThreadLocalRandom.current();
-            double luck = run.definition().type() == ChallengeType.DUNGEON
-                    ? FieldDefeatRewards.luck(player, character.combat(), random) : 0d;
-            for (var reward : catalog.rewardsFor(run.definition(), luck, dropRatePercent, random)) {
+            boolean dungeon = run.definition().type() == ChallengeType.DUNGEON;
+            double luck = dungeon ? FieldDefeatRewards.luck(player, character.combat(), random) : 0d;
+            DoubleSupplier dropRate = dungeon
+                    ? FieldDefeatRewards.dropRate(player, character.combat(), player.getHeldSlot(), channelDropFactor, random)
+                    : () -> channelDropFactor * 100d;
+            for (var reward : catalog.rewardsFor(run.definition(), luck, dropRate, random)) {
                 pending.put(pending.size(), reward);
             }
             claims.put(player, new Rewards(session, character.accountId(), pending));
@@ -86,6 +98,36 @@ final class ChallengeRewards {
         } else {
             claims.keySet().forEach(player -> open(player, run));
         }
+    }
+
+    /** 受取処理の成否に関係なく、当初確定した本人の報酬を再抽選せず表示する。 */
+    List<Component> resultRewardLines(Run run, Player player) {
+        var rewards = rewards(run, player);
+        if (rewards == null || !eligible(run, player, rewards) || rewards.allocated.isEmpty()) return List.of();
+        var definitions = inventory.definitions(rewards.session);
+        return rewards.allocated.stream().map(reward -> resultRewardLine(rewards.session, reward,
+                definitions.item(reward.itemId()))).toList();
+    }
+
+    List<Component> settledDefeatLines(Player player, ChallengeJournal.Event event) {
+        var session = sessions.get(player);
+        var character = session == null ? null : session.character;
+        if (character == null || !player.getUuid().equals(event.owner())
+                || !event.account().equals(character.accountId()) || !sessions.isCurrent(player, session)) return List.of();
+        var definitions = inventory.definitions(session);
+        List<Component> rows = new ArrayList<>();
+        if (event.experience() > 0)
+            rows.add(message(session, "challenge_result_defeat_exp", Component.text(event.experience())));
+        if (event.gold() > 0)
+            rows.add(message(session, "challenge_result_defeat_gold", Component.text(event.gold())));
+        event.drops().forEach(reward -> rows.add(resultRewardLine(session, reward, definitions.item(reward.itemId()))));
+        return List.copyOf(rows);
+    }
+
+    private Component resultRewardLine(Session session, Reward reward, JsonObject master) {
+        String label = master == null || !master.has("name") || master.get("name").isJsonNull()
+                ? reward.itemId() : master.get("name").getAsString();
+        return message(session, "challenge_result_reward_row", rewardName(label), Component.text(reward.amount()));
     }
 
     boolean open(Player player, Run run) {
@@ -134,19 +176,15 @@ final class ChallengeRewards {
         int page = Math.clamp(requestedPage, 0, count - 1);
         Session session = rewards.session;
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
-                message(session, "challenge_rewards_title", Component.text(run.definition().name())));
+                rewardTitle(api.messages(), session.language, run.definition().name()));
         for (int index = page * PAGE_SIZE; index < Math.min(items.size(), (page + 1) * PAGE_SIZE); index++) {
             var entry = items.get(index);
             menu.button(index % PAGE_SIZE, display(player, session, entry.getValue()),
                     () -> receive(run, player, rewards, entry.getKey(), menu, page));
         }
-        if (page > 0) menu.button(45, button(session, Material.ARROW, "challenge_previous_page"),
-                () -> nextPage(run, player, rewards, menu, page - 1));
-        menu.button(49, button(session, Material.CHEST, "challenge_rewards_take_all"),
-                () -> receive(run, player, rewards, null, menu, page));
-        menu.button(50, button(session, Material.OAK_DOOR, "challenge_entry_close"), player::closeInventory);
-        if (page + 1 < count) menu.button(53, button(session, Material.ARROW, "challenge_next_page"),
-                () -> nextPage(run, player, rewards, menu, page + 1));
+        addControls(menu, api.messages(), session.language, page, count,
+                requested -> nextPage(run, player, rewards, menu, requested),
+                () -> receive(run, player, rewards, null, menu, page), player::closeInventory);
         rewards.menu = menu;
         BedrockInventoryBridge.open(player, menu);
     }
@@ -162,7 +200,7 @@ final class ChallengeRewards {
     private void receive(Run run, Player player, Rewards rewards, Integer selected, ActionMenu source, int page) {
         Map<Integer, Reward> before;
         synchronized (rewards) {
-            if (rewards.busy || !eligible(run, player, rewards)
+            if (rewards.busy || !claimEligible(run, player, rewards)
                     || source != null && (rewards.menu != source || !menuOpen(player, source))) return;
             if (selected != null && !rewards.pending.containsKey(selected)) return;
             rewards.busy = true;
@@ -170,7 +208,7 @@ final class ChallengeRewards {
         }
 
         var planned = new AtomicReference<Claim>();
-        inventory.acceptReward(player, rewards.session, rewards.account, () -> eligible(run, player, rewards),
+        inventory.acceptReward(player, rewards.session, rewards.account, () -> claimEligible(run, player, rewards),
                 baseline -> {
                     Claim claim = plan(baseline, before, selected, source != null && selected == null);
                     planned.set(claim);
@@ -233,6 +271,14 @@ final class ChallengeRewards {
         return claims == null ? null : claims.get(player);
     }
 
+    private boolean claimEligible(Run run, Player player, Rewards rewards) {
+        return eligible(run, player, rewards) && activeRecipient(run.definition().type(), player);
+    }
+
+    boolean activeRecipient(ChallengeType type, Player player) {
+        return type != ChallengeType.DUNGEON || !afk.isAfk(player);
+    }
+
     private boolean eligible(Run run, Player player, Rewards rewards) {
         Session session = rewards.session;
         var character = session.character;
@@ -258,14 +304,51 @@ final class ChallengeRewards {
         ItemStack display = ItemAppearance.displayStack(master, reward.itemId(), label, reward.amount(),
                 master != null && master.has("equipment"), session.guiPackReady,
                 BedrockInventoryBridge.isBedrock(player), null, masters::item, masters::characterClass);
-        var lore = new ArrayList<>(display.get(DataComponents.LORE, List.of()));
-        lore.add(message(session, "challenge_rewards_take", Component.text(reward.amount()))
-                .decoration(TextDecoration.ITALIC, false));
-        return display.withLore(lore);
+        return withRewardInstructions(display, api.messages(), session.language, reward.amount());
     }
 
-    private ItemStack button(Session session, Material material, String key) {
-        return ItemStack.of(material).withCustomName(message(session, key).decoration(TextDecoration.ITALIC, false));
+    static Component rewardTitle(MessageCatalog messages, String language, String name) {
+        return messages.component(language, "challenge_rewards_title", rewardName(name));
+    }
+
+    private static Component rewardName(String label) {
+        return LegacyComponentSerializer.legacyAmpersand()
+                .deserialize(label.replace('§', '&').replace('\r', ' ').replace('\n', ' '));
+    }
+
+    static ItemStack withRewardInstructions(ItemStack item, MessageCatalog messages, String language, long count) {
+        var lore = new ArrayList<>(item.get(DataComponents.LORE, List.of()));
+        lore.add(Component.empty());
+        lore.add(messages.component(language, "challenge_rewards_quantity", Component.text(count))
+                .decoration(TextDecoration.ITALIC, false));
+        lore.add(messages.component(language, "challenge_rewards_take")
+                .decoration(TextDecoration.ITALIC, false));
+        return item.withLore(lore);
+    }
+
+    static void addControls(ActionMenu menu, MessageCatalog messages, String language, int page, int count,
+                            IntConsumer navigate, Runnable claimAll, Runnable close) {
+        addPageControl(menu, messages, language, 45, "previous", page > 0, () -> navigate.accept(page - 1));
+        menu.button(49, controlName(Material.HOPPER, messages, language, "challenge_rewards_take_all")
+                .withLore(List.of(messages.component(language, "challenge_rewards_take_all_help")
+                        .decoration(TextDecoration.ITALIC, false))), claimAll);
+        menu.button(50, controlName(Material.OAK_DOOR, messages, language, "challenge_entry_close"), close);
+        addPageControl(menu, messages, language, 53, "next", page + 1 < count, () -> navigate.accept(page + 1));
+    }
+
+    private static void addPageControl(ActionMenu menu, MessageCatalog messages, String language, int slot,
+                                       String role, boolean enabled, Runnable action) {
+        var icon = controlName(Material.PLAYER_HEAD, messages, language,
+                enabled ? "challenge_" + role + "_page" : "gui_page_disabled");
+        if (!enabled) icon = icon.withLore(List.of(messages.component(language, "gui_page_disabled_help")
+                .decoration(TextDecoration.ITALIC, false)));
+        icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", icon);
+        if (enabled) menu.button(slot, icon, action);
+        else menu.setItemStack(slot, ActionMenu.control(icon));
+    }
+
+    private static ItemStack controlName(Material material, MessageCatalog messages, String language, String key) {
+        return ItemStack.of(material).withCustomName(messages.component(language, key));
     }
 
     private Component message(Session session, String key, Component... args) {

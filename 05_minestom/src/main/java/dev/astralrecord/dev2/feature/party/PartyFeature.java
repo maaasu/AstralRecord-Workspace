@@ -10,21 +10,27 @@ import dev.astralrecord.dev2.feature.party.PartyRoster.Result;
 import dev.astralrecord.dev2.feature.party.PartyRoster.View;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
+import java.io.IOException;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.CommandContext;
@@ -41,24 +47,82 @@ public final class PartyFeature {
     private final Predicate<Player> ready;
     private final Predicate<Player> javaGuiPack;
     private final Function<Player, MemberDetails> memberDetails;
+    private final PublicChatRelay publicChatRelay;
+    private final Supplier<? extends Collection<Player>> publicAudience;
+
+    /** 外部送信を実装しない隔離用の境界。呼び出し先は自身の接続・送信先を検証する。 */
+    @FunctionalInterface
+    interface PublicChatRelay {
+        PublicChatRelay DISABLED = (sender, body) -> false;
+
+        /** false は未送信が確実な場合だけ。キュー受理後や送信成否不明なら true にする。 */
+        boolean takesDelivery(Player sender, String body);
+    }
+    private volatile Function<Player, ChatProfile> chatProfiles = player -> null;
     private final PartyRoster roster = new PartyRoster();
     private final PartyMenus menus = new PartyMenus(this, roster);
     private final Map<UUID, Player> listRequests = new ConcurrentHashMap<>();
 
     public PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready,
-                        Predicate<Player> administrator) {
+                        Predicate<Player> administrator) throws IOException {
         this(api, language, ready, administrator, player -> false, player -> null);
     }
 
     public PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready,
                         Predicate<Player> administrator, Predicate<Player> javaGuiPack,
-                        Function<Player, MemberDetails> memberDetails) {
+                        Function<Player, MemberDetails> memberDetails) throws IOException {
+        this(api, language, ready, administrator, javaGuiPack, memberDetails, PublicChatRelay.DISABLED, List::of);
+    }
+
+    PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready,
+                 Predicate<Player> administrator, Predicate<Player> javaGuiPack,
+                 Function<Player, MemberDetails> memberDetails, PublicChatRelay publicChatRelay,
+                 Supplier<? extends Collection<Player>> publicAudience) throws IOException {
         this.administrator = administrator;
-        this.messages = api.messages();
+        this.publicChatRelay = Objects.requireNonNull(publicChatRelay);
+        this.publicAudience = Objects.requireNonNull(publicAudience);
+        this.messages = api.messages().withPackagedJapaneseFallback();
         this.language = language;
         this.ready = ready;
         this.javaGuiPack = javaGuiPack;
         this.memberDetails = memberDetails;
+    }
+
+    public void challengePartyGuard(Predicate<UUID> guard) {
+        roster.challengePartyGuard(guard);
+    }
+
+    public record ChatProfile(String name, int slot, Component job, int level, boolean maximum, boolean afk,
+                              boolean accountOnly) {}
+
+    public void chatProfiles(Function<Player, ChatProfile> profiles) {
+        chatProfiles = Objects.requireNonNull(profiles);
+    }
+
+    Component chatLine(Player sender, Player recipient, String body) {
+        return chatLine(sender, recipient, "P_5942", body);
+    }
+
+    private Component chatLine(Player sender, Player recipient, String prefix, String body) {
+        ChatProfile profile = chatProfiles.apply(sender);
+        var label = Component.text();
+        if (profile == null) {
+            label.append(Component.text(sender.getUsername(), NamedTextColor.WHITE));
+        } else {
+            if (!profile.accountOnly()) {
+                var level = Component.text("Lv.", NamedTextColor.GRAY).append(profile.maximum()
+                        ? Component.text("max", NamedTextColor.RED, TextDecoration.BOLD)
+                        : Component.text(Math.max(1, profile.level()), NamedTextColor.YELLOW));
+                label.append(text(recipient, "P_5948", profile.job() == null
+                        ? text(recipient, "P_7122") : profile.job(), level)).append(Component.space());
+                if (profile.afk()) label.append(text(recipient, "P_7121")).append(Component.space());
+            }
+            label.append(Component.text(profile.name(), NamedTextColor.WHITE))
+                    .append(Component.text("#" + profile.slot(), NamedTextColor.GRAY));
+        }
+        return text(recipient, prefix).append(Component.space()).append(label.build())
+                .append(Component.text(": ", NamedTextColor.WHITE))
+                .append(Component.text(body, NamedTextColor.WHITE).decoration(TextDecoration.ITALIC, false));
     }
 
     public record MemberDetails(Component className, int classLevel, int playerLevel) {}
@@ -203,13 +267,31 @@ public final class PartyFeature {
         return party == null ? List.of() : party.members();
     }
 
-    /** パーティーチャット有効時は公開チャットへの配信を止め、現在のメンバーへ送る。 */
+    /** パーティー有効時は公開配信を止め、それ以外は既存の配信先のまま全体表示を整える。 */
     public void chat(PlayerChatEvent event) {
+        if (event.isCancelled()) return;
         Player player = event.getPlayer();
         View party = roster.chatParty(player.getUuid());
-        if (party == null || event.isCancelled()) return;
+        if (party == null) {
+            String body = chatBody(event.getRawMessage());
+            if (body.isBlank() || offerPublicChat(event, body)) event.setCancelled(true);
+            else event.setFormattedMessage(chatLine(player, player, "P_5941", body));
+            return;
+        }
         event.setCancelled(true);
         if (canUse(player)) publishChat(player, party, event.getRawMessage());
+    }
+
+    private boolean offerPublicChat(PlayerChatEvent event, String body) {
+        if (publicChatRelay == PublicChatRelay.DISABLED) return false;
+        Player sender = event.getPlayer();
+        if (!canUse(sender)) return false;
+        var recipients = event.getRecipients();
+        var audience = new HashSet<>(publicAudience.get());
+        // Proxy に渡すとサーバー内より配信範囲が広がる。既に限定された宛先は一切渡さない。
+        if (!audience.contains(sender) || recipients.size() != audience.size()
+                || !audience.equals(new HashSet<>(recipients))) return false;
+        return publicChatRelay.takesDelivery(sender, body);
     }
 
     private void publishChat(Player player, View party, String input) {
@@ -217,16 +299,18 @@ public final class PartyFeature {
             send(player, "P_5902");
             return;
         }
-        String body = input.replaceAll("\\p{Cc}", " ").strip();
+        String body = chatBody(input);
         if (body.isEmpty()) {
             send(player, "P_5946");
             return;
         }
         for (Player recipient : players(party.members())) {
-            recipient.sendMessage(text(recipient, "P_5942").append(Component.space())
-                    .append(Component.text(player.getUsername() + ": ", NamedTextColor.GRAY))
-                    .append(Component.text(body)));
+            recipient.sendMessage(chatLine(player, recipient, body));
         }
+    }
+
+    private static String chatBody(String input) {
+        return input.replaceAll("\\p{Cc}", " ").strip();
     }
 
     private void showList(Player player) {

@@ -29,7 +29,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.entity.Player;
 
-/** APIの全チャンネル状態と発動イベントを取得し、実時間で効果の期限を判定する。 */
+/** サーバー全体のブースト状態と発動イベントを取得し、実時間で効果の期限を判定する。 */
 public final class ChannelBoosts implements AutoCloseable {
     private static final System.Logger LOG = System.getLogger(ChannelBoosts.class.getName());
     private static final ZoneId JAPAN = ZoneId.of("Asia/Tokyo");
@@ -81,15 +81,15 @@ public final class ChannelBoosts implements AutoCloseable {
         MessageCatalog messages = api.messages();
         messages.sendSystem(player, language, "P_7611");
         Snapshot current = state;
-        if (current.channels().isEmpty()) {
-            messages.sendSystem(player, language, current.cursor() < 0 ? "channel_boost_loading" : "channel_boost_empty");
+        if (current.cursor() < 0) {
+            messages.sendSystem(player, language, "channel_boost_loading");
             return;
         }
+        var server = current.channels().get(channelId);
         Instant now = clock.instant();
-        current.channels().values().stream().sorted(Comparator.comparing(Channel::id)).forEach(channel ->
-                messages.sendSystem(player, language, "P_7612", Component.text(channel.id() + " EXP "
-                        + describe(messages, language, channel.exp(), now) + " / DROP "
-                        + describe(messages, language, channel.drop(), now))));
+        messages.sendSystem(player, language, "P_7612", Component.text("EXP "
+                + describe(messages, language, server == null ? null : server.currentExp(now), now) + " / DROP "
+                + describe(messages, language, server == null ? null : server.currentDrop(now), now)));
     }
 
     private static String describe(MessageCatalog messages, String language, Effect effect, Instant now) {
@@ -111,13 +111,19 @@ public final class ChannelBoosts implements AutoCloseable {
             JsonObject page = api.channelBoostEvents(deliveredCursor);
             List<Activation> events = activations(page, deliveredCursor);
             if (!events.isEmpty()) {
-                announce.accept(events);
+                var serverEvents = forServer(events, channelId);
+                if (!serverEvents.isEmpty()) announce.accept(serverEvents);
+                // 対象外の旧履歴も再取得しない。
                 deliveredCursor = events.getLast().cursor();
             }
         } catch (IOException | RuntimeException unavailable) {
             if (!poller.isShutdown())
                 LOG.log(System.Logger.Level.WARNING, "チャンネルブーストの更新結果を取得できませんでした。", unavailable);
         }
+    }
+
+    static List<Activation> forServer(List<Activation> entries, String serverId) {
+        return entries.stream().filter(event -> serverId.equalsIgnoreCase(event.channel())).toList();
     }
 
     private synchronized void publish(Snapshot snapshot) {
@@ -157,7 +163,7 @@ public final class ChannelBoosts implements AutoCloseable {
                 case "DONER" -> NamedTextColor.AQUA;
                 default -> NamedTextColor.WHITE;
             };
-            return messages.system(language, "P_7610", Component.text(name, color), Component.text(channel),
+            return messages.system(language, "P_7610", Component.text(name, color), Component.text("サーバー全体"),
                     Component.text(label), Component.text(decimal(multiplier)),
                     Component.text(EXPIRATION.format(expires)));
         }
@@ -193,15 +199,46 @@ public final class ChannelBoosts implements AutoCloseable {
         }
     }
 
-    record Channel(String id, Effect exp, Effect drop) {
+    record Channel(String id, Effect exp, Effect drop, List<Effect> expWindows, List<Effect> dropWindows) {
         Rates rates(Instant now) {
-            return new Rates(exp != null && exp.activeAt(now) ? exp.multiplier() : 1,
-                    drop != null && drop.activeAt(now) ? drop.multiplier() : 1);
+            var currentExp = currentExp(now);
+            var currentDrop = currentDrop(now);
+            return new Rates(currentExp == null ? 1 : currentExp.multiplier(), currentDrop == null ? 1 : currentDrop.multiplier());
+        }
+
+        Effect currentExp(Instant now) { return strongest(exp, expWindows, now); }
+        Effect currentDrop(Instant now) { return strongest(drop, dropWindows, now); }
+
+        private static Effect strongest(Effect baseline, List<Effect> windows, Instant now) {
+            var best = baseline != null && baseline.activeAt(now) ? baseline : null;
+            for (int i = 0; i < windows.size(); i++) {
+                var next = windows.get(i);
+                if (next.activeAt(now) && (best == null || next.multiplier() > best.multiplier()
+                        || next.multiplier() == best.multiplier() && next.expires().isAfter(best.expires()))) best = next;
+            }
+            return best;
         }
 
         static Channel parse(JsonObject row) {
             String id = value(row, "channelId").toLowerCase(Locale.ROOT);
-            return new Channel(id, Effect.parse(row.get("exp")), Effect.parse(row.get("drop")));
+            return new Channel(id, Effect.parse(row.get("exp")), Effect.parse(row.get("drop")),
+                    parseWindows(row.get("expWindows")), parseWindows(row.get("dropWindows")));
+        }
+
+        /** API の現サーバー1件＋旧64件を上限とする。古いAPIの単一効果も読める。 */
+        private static List<Effect> parseWindows(JsonElement raw) {
+            if (raw == null || raw.isJsonNull()) return List.of();
+            if (!raw.isJsonArray() || raw.getAsJsonArray().size() > 65)
+                throw new IllegalArgumentException("ブースト期間の形式または上限が不正です。");
+            var windows = new ArrayList<Effect>();
+            for (var entry : raw.getAsJsonArray()) {
+                var effect = Effect.parse(entry);
+                if (effect == null || !Double.isFinite(effect.multiplier())
+                        || effect.multiplier() < 1.1 || effect.multiplier() > 2.0)
+                    throw new IllegalArgumentException("ブースト期間の倍率が不正です。");
+                windows.add(effect);
+            }
+            return List.copyOf(windows);
         }
     }
 

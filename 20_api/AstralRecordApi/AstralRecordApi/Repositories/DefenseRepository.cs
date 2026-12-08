@@ -5,6 +5,7 @@ using System.Text.Json;
 using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
+using AstralRecordApi.Options;
 using AstralRecordApi.Services;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,7 +14,7 @@ namespace AstralRecordApi.Repositories;
 /// <summary>ManagementDBに開催と報酬を保存し、ゲームDBのメールへ冪等に配送します。</summary>
 public sealed class DefenseRepository(
     ManagementDbContext management, AstralRecordDbContext game, INetworkManagementRepository network,
-    IMobRepository mobs, IItemRepository items, TimeProvider clock) : IDefenseRepository
+    IMobRepository mobs, IItemRepository items, TimeProvider clock, ServerBoostScope? serverScope = null) : IDefenseRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly TimeZoneInfo Japan = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo");
@@ -29,12 +30,14 @@ public sealed class DefenseRepository(
         var registrationCurrent = channel?.RegistrationReportedAtUtc is DateTime reported
             && reported >= Now().AddSeconds(-30) && channel.LastRuntimeInstanceId is not null
             && channel.LastRuntimePollAtUtc is DateTime poll && poll >= Now().AddSeconds(-30);
+        var canEditDailySchedule = CreatesNewDaily(serverId);
         return new DefenseChannelResponse(serverId, channel?.Revision ?? 0, channel?.DailyEnabled ?? false,
             channel?.DailyStartTimeJst, configuration, Missing(configuration),
-            NextSchedule(channel, runs), runs.FirstOrDefault(x => ActiveStatuses.Contains(x.Status)) is { } active ? Map(active) : null,
+            canEditDailySchedule ? NextSchedule(channel, runs) : null, runs.FirstOrDefault(x => ActiveStatuses.Contains(x.Status)) is { } active ? Map(active) : null,
             runs.FirstOrDefault() is { } latest ? Map(latest) : null,
             registrationCurrent ? channel!.RegistrationStatus ?? "UNKNOWN" : "UNKNOWN",
-            registrationCurrent ? channel!.RegisteredCount : null);
+            registrationCurrent ? channel!.RegisteredCount : null)
+        { CanEditDailySchedule = canEditDailySchedule };
     }
 
     public async Task<DefenseChannelResponse> UpdateChannelAsync(string serverId, DefenseChannelUpdateRequest request, Guid actor)
@@ -42,16 +45,23 @@ public sealed class DefenseRepository(
         await EnsureGameChannelAsync(serverId);
         if (actor == Guid.Empty || request.ExpectedRevision < 0 || request.Configuration is null)
             throw new ArgumentException("設定と更新版番号を確認してください。");
-        if (request.DailyStartTimeJst is not null && !TimeOnly.TryParseExact(request.DailyStartTimeJst, "HH:mm", out _))
-            throw new ArgumentException("日次時刻は HH:mm 形式で指定してください。");
-        if (request.DailyEnabled && request.DailyStartTimeJst is null)
-            throw new ArgumentException("日次開催時刻を指定してください。");
+        var canEditDailySchedule = CreatesNewDaily(serverId);
+        if (canEditDailySchedule)
+        {
+            if (request.DailyStartTimeJst is not null && !TimeOnly.TryParseExact(request.DailyStartTimeJst, "HH:mm", out _))
+                throw new ArgumentException("日次時刻は HH:mm 形式で指定してください。");
+            if (request.DailyEnabled && request.DailyStartTimeJst is null)
+                throw new ArgumentException("日次開催時刻を指定してください。");
+        }
         if (JsonSerializer.Serialize(request.Configuration, JsonOptions).Length > 32768)
             throw new ArgumentException("設定が大きすぎます。");
         await WriteAsync(async () =>
         {
             var row = await LockedChannelAsync(serverId);
             if ((row?.Revision ?? 0) != request.ExpectedRevision) throw new DefenseConflictException("設定が更新されています。再読み込みしてください。");
+            if (!canEditDailySchedule && ((row?.DailyEnabled ?? false) != request.DailyEnabled
+                || !string.Equals(row?.DailyStartTimeJst, request.DailyStartTimeJst, StringComparison.Ordinal)))
+                throw new ArgumentException("日次開催の設定は現在のゲームサーバーでのみ変更できます。");
             if (row is null)
             {
                 row = new DefenseChannelEntity { ServerId = serverId };
@@ -438,8 +448,12 @@ public sealed class DefenseRepository(
         }
     }
 
+    private bool CreatesNewDaily(string serverId) => (serverScope ?? ServerBoostScope.Legacy).IsNewTarget(serverId);
+
     private async Task MaterializeDailyAsync(string serverId)
     {
+        // ポーリングと定期処理の共通入口。既存開催の期限切れ・報告・報酬は対象外。
+        if (!CreatesNewDaily(serverId)) return;
         var channel = await management.DefenseChannels.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == serverId);
         if (channel is null || !channel.DailyEnabled) return;
         var today = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Japan).Date;

@@ -15,6 +15,7 @@ import java.util.UUID;
 
 /** Paper と共有 API が持つ正規・旧ゴールド ID を、キャラクターの通貨欄で扱う。 */
 public final class GoldCurrency {
+    public static final String ASTRALD_ITEM_ID = "99a00008";
     public enum Denomination {
         NUGGET("99a00001", 1, "gold", "ast_gold"),
         COIN("99a00002", 10, "gold_coin"),
@@ -58,11 +59,11 @@ public final class GoldCurrency {
         return id == null ? null : DENOMINATIONS.get(id.toLowerCase(Locale.ROOT));
     }
 
-    static String canonicalId(String id) {
+    public static String canonicalId(String id) {
         String normalized = id.toLowerCase(Locale.ROOT);
         Denomination gold = denomination(normalized);
         if (gold != null) return gold.itemId();
-        return normalized.equals("astrald") ? "99a00008" : normalized;
+        return normalized.equals("astrald") ? ASTRALD_ITEM_ID : normalized;
     }
 
     public static List<Entry> rows(View view) {

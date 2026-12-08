@@ -15,17 +15,19 @@ import net.minestom.server.event.player.PlayerEntityInteractEvent;
 final class NavigationNpcActions {
     private NavigationNpcActions() {}
 
-    enum Action { SKILL_TREE, SKILL_TREE_BACK, GUIDE, SERVER_RECORD, CLASS }
+    enum Action { SKILL_TREE, SKILL_TREE_BACK, GUIDE, SERVER_RECORD, CLASS, RESTORE_STATUS }
 
     static void register(Worlds worlds, PlayerSessions sessions, BiConsumer<Player, Boolean> skillTree,
-                         Consumer<Player> guide, Consumer<Player> records, BiConsumer<Player, BooleanSupplier> classes) {
+                         Consumer<Player> guide, Consumer<Player> records, BiConsumer<Player, BooleanSupplier> classes,
+                         BiConsumer<Player, String> recovery) {
         MinecraftServer.getGlobalEventHandler().addListener(PlayerEntityInteractEvent.class, event -> {
             if (event.getHand() != PlayerHand.MAIN) return;
             var player = event.getPlayer();
             var target = event.getTarget();
             if (player.isDead() || player.getOpenInventory() != null || sessions.gameplay(player) == null
                     || !GameEvents.economyNpcInRange(player, target)) return;
-            var action = resolve(worlds.npc(target), "rightClick");
+            var npc = worlds.npc(target);
+            var action = resolve(npc, "rightClick");
             if (action == null) return;
             switch (action) {
                 case SKILL_TREE -> skillTree.accept(player, false);
@@ -33,6 +35,7 @@ final class NavigationNpcActions {
                 case GUIDE -> guide.accept(player);
                 case SERVER_RECORD -> records.accept(player);
                 case CLASS -> classes.accept(player, () -> GameEvents.economyNpcInRange(player, target));
+                case RESTORE_STATUS -> recovery.accept(player, text(npc, "name"));
             }
         });
     }
@@ -41,7 +44,10 @@ final class NavigationNpcActions {
         if (npc == null || !(npc.get("interactions") instanceof JsonObject set)
                 || !(set.get(click) instanceof JsonArray actions)) return null;
         for (var raw : actions) {
-            if (!(raw instanceof JsonObject action) || !(action.get("params") instanceof JsonObject parameters)) continue;
+            if (!(raw instanceof JsonObject action)) continue;
+            if ("rightClick".equals(click) && "restore_status".equalsIgnoreCase(text(action, "id")))
+                return Action.RESTORE_STATUS;
+            if (!(action.get("params") instanceof JsonObject parameters)) continue;
             if ("gui".equals(text(action, "id")) && "CLASS".equalsIgnoreCase(text(parameters, "type"))) return Action.CLASS;
             if (!"command".equals(text(action, "id"))) continue;
             Action known = switch (text(parameters, "command")) {

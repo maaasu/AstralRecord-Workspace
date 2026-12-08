@@ -68,6 +68,9 @@ final class PlayerSessions {
     }
 
     static final class Session {
+        private final UUID connectionIdentity = UUID.randomUUID();
+        UUID connectionIdentity() { return connectionIdentity; }
+
         UUID userId;
         volatile boolean departed;
         private PlayerPlayTimeService playTime;
@@ -416,6 +419,8 @@ final class PlayerSessions {
         departures.put(id, done);
         done.whenComplete((ignored, error) -> departures.remove(id, done));
     }
+
+    synchronized boolean draining() { return draining; }
 
     synchronized void setDraining(boolean draining) {
         this.draining = draining;

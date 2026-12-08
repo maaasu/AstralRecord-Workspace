@@ -85,6 +85,87 @@ public final class CombatMobsTest {
         worlds.forEach(MinecraftServer.getInstanceManager()::unregisterInstance);
     }
 
+    @Test public void queuedNormalHitIsCancelledIfTheTargetChangesBeforeImpact() throws IOException {
+        var instance = world();
+        var original = player(instance, ORIGIN.add(1, 0, 0));
+        var replacement = player(instance, ORIGIN.add(0, 0, 1));
+        var spec = new MobMaster.Definition("fixture", 1, EntityType.PIG, Component.text("fixture"),
+                20d, CombatDefense.NONE, boar().mob().behavior(),
+                new MobMaster.Offense(NormalAttack.Kind.MELEE, 5, 100, 0, 1, 2.5, 4));
+        var definition = new MobMaster.FieldDefinition(spec, "ENEMY", 0, new JsonObject(),
+                new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false);
+        var mob = new CombatMob(definition, ORIGIN, ignored -> true, ignored -> CombatDefense.NONE);
+        try {
+            mob.setInstance(instance, ORIGIN).join();
+            mob.setTarget(original);
+            float oldHealth = original.getHealth(), newHealth = replacement.getHealth();
+            long now = System.currentTimeMillis();
+            mob.tick(now);
+            assertSame(original, mob.getTarget());
+            mob.setTarget(replacement);
+            for (int i = 0; i < 3; i++) original.scheduler().processTick();
+            assertEquals(oldHealth, original.getHealth(), 0);
+            for (int i = 1; i <= 6; i++) {
+                mob.tick(now + i * 50L);
+                replacement.scheduler().processTick();
+            }
+            assertEquals(oldHealth, original.getHealth(), 0);
+            assertTrue("新しい標的への通常攻撃は継続する", replacement.getHealth() < newHealth);
+        } finally {
+            mob.remove();
+        }
+    }
+
+    @Test public void forestSpiderOnlyAppliesWeaknessOnDamageAndRespectsResistance() throws IOException {
+        assertWebShot(false, false, false, false);
+        assertWebShot(true, false, false, false);
+        assertWebShot(false, true, false, false);
+        assertWebShot(false, false, true, false);
+        assertWebShot(false, false, false, true);
+    }
+
+    private void assertWebShot(boolean wall, boolean resistant, boolean fullDefense, boolean absorbed) throws IOException {
+        var instance = world();
+        var victim = player(instance, ORIGIN.add(7, 0, 0));
+        var spec = new MobMaster.Definition("spider", 7, EntityType.SPIDER, Component.text("Spider"), 100d,
+                CombatDefense.NONE, boar().mob().behavior(),
+                new MobMaster.Offense(NormalAttack.Kind.RANGED, 8, 100, 0, 1.5, 7, 0),
+                Map.of(), "Spider", null, null, null, null, new MobWebSkill(9, 40, 10, .75, .90, .25, 100, 100));
+        var mob = new CombatMob(new MobMaster.FieldDefinition(spec, "ENEMY", 0, new JsonObject(),
+                new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false), ORIGIN,
+                ignored -> true, ignored -> fullDefense ? new CombatDefense(0, 1000, 0, 0, 0) : CombatDefense.NONE,
+                ignored -> Map.of());
+        mob.fieldConditionStats(ignored -> resistant ? Map.of("WEAKNESS_RESISTANCE", 100d) : Map.of());
+        if (absorbed) victim.eventNode().addListener(net.minestom.server.event.entity.EntityDamageEvent.class, event -> {
+            event.getDamage().setTag(dev.astralrecord.dev2.feature.combat.CombatLog.ABSORBED, 1d);
+            event.setCancelled(true);
+        });
+        try {
+            mob.setInstance(instance, ORIGIN).join();
+            mob.retaliateAgainst(victim);
+            long now = System.currentTimeMillis();
+            float initial = victim.getHealth();
+            for (int tick = 0; tick < 30; tick++) {
+                if (tick == 11 && wall) {
+                    instance.setBlock(ORIGIN.blockX() + 3, ORIGIN.blockY() + 1, ORIGIN.blockZ(), Block.STONE);
+                    instance.setBlock(ORIGIN.blockX() + 3, ORIGIN.blockY() + 2, ORIGIN.blockZ(), Block.STONE);
+                }
+                mob.tick(now + 50L * tick);
+                instance.scheduler().processTick();
+                victim.scheduler().processTick();
+                if (tick < 10) {
+                    assertEquals(initial, victim.getHealth(), 0);
+                    assertFalse(SkillConditions.has(victim, SkillConditions.Type.WEAKNESS));
+                }
+            }
+            assertEquals(!wall && !fullDefense && !absorbed, victim.getHealth() < initial);
+            assertEquals(!wall && !fullDefense && !resistant, SkillConditions.has(victim, SkillConditions.Type.WEAKNESS));
+        } finally {
+            SkillConditions.clear(victim);
+            mob.remove();
+        }
+    }
+
     @Test
     public void readsPlacementMasterLevelAndWrappedTimeWindows() throws Exception {
         var instance = world();
@@ -396,6 +477,58 @@ public final class CombatMobsTest {
         }
     }
 
+    @Test public void manualMobsCountTowardTheNearbySpawnerCap() throws Exception {
+        verifyManualMobCap(false);
+    }
+
+    @Test public void manualMobsCountTowardTheTypeCapAcrossWorlds() throws Exception {
+        verifyManualMobCap(true);
+    }
+
+    private void verifyManualMobCap(boolean typeCap) throws Exception {
+        var zone = world();
+        var manualWorld = typeCap ? world() : zone;
+        player(zone, ORIGIN);
+        var placements = fieldPlacements();
+        placements.getAsJsonArray("placements").remove(1);
+        var filebase = spawnerSource("master-data/runtime-filebase").getAsJsonObject();
+        var file = filebase.getAsJsonArray("files").get(0).getAsJsonObject();
+        file.addProperty("content", file.get("content").getAsString()
+                + (typeCap ? "spawnLimit: {maxAlivePerMob: 1}\n"
+                           : "spawnLimit: {maxAlivePerSpawner: 1, maxNearbyMobs: 1}\n"));
+        MasterData.Source source = path -> path.equals("master-data/runtime-filebase") ? filebase : spawnerSource(path);
+        try (var mobs = new CombatMobs(id -> zone, placements, source, p -> true, p -> CombatDefense.NONE,
+                System::nanoTime)) {
+            var manual = mobs.spawn(boar(), manualWorld, ORIGIN).join();
+            for (int i = 0; i < 16; i++) mobs.update();
+            assertEquals("manual mob already uses the cap", typeCap ? 0 : 1, population(zone));
+            manual.remove();
+            for (int i = 0; i < 16; i++) mobs.update();
+            assertEquals("natural spawning resumes when the mob is gone", 1, population(zone));
+        }
+    }
+
+    @Test public void usesRpgWorldTypeForMobDayNightFiltersButKeepsExplicitSpawnWindows() throws Exception {
+        verifyTimedSpawner(false, 18_000, new MobMaster.Window(0, 23_999), 1);
+        verifyTimedSpawner(true, 18_000, new MobMaster.Window(0, 23_999), 0);
+        verifyTimedSpawner(true, 1_000, new MobMaster.Window(0, 23_999), 1);
+        verifyTimedSpawner(false, 18_000, new MobMaster.Window(0, 5_000), 0);
+    }
+
+    private void verifyTimedSpawner(boolean frontier, long time, MobMaster.Window window, long expected) throws Exception {
+        var zone = world();
+        zone.setTime(time);
+        player(zone, ORIGIN);
+        var definition = new MobMaster.Spawner(2, java.util.Set.of(Block.GRASS_BLOCK),
+                List.of(new MobMaster.Candidate(boar(), 1, MobMaster.TimeOfDay.DAY)), List.of(window),
+                20, 100, 1, 1, 0, 1);
+        var placement = new MobMaster.Placement("timed-site", zone, ORIGIN, definition);
+        try (var mobs = new CombatMobs(List.of(placement), p -> true, p -> CombatDefense.NONE, world -> frontier)) {
+            for (int i = 0; i < 16; i++) mobs.update();
+            assertEquals(expected, population(zone));
+        }
+    }
+
     private static JsonObject fieldPlacements() {
         return JsonParser.parseString("""
                 {"revision":1,"placements":[
@@ -561,6 +694,35 @@ public final class CombatMobsTest {
             assertFalse(pig.isRemoved());
             assertEquals(List.of(new ChallengeLoot.Reward("gem", 1, 100d)),
                     fieldMobs(instance, "boar").getFirst().rollFieldLoot(0, () -> 100, new Random(1)));
+        }
+    }
+
+    @Test
+    public void stalePreparedPlacementDoesNotUndoLootRecoveryForTheSameRevision() throws Exception {
+        var instance = world();
+        player(instance, ORIGIN);
+        var now = new AtomicLong();
+        var outage = new AtomicBoolean(true);
+        var placements = fieldPlacements();
+        MasterData.Source source = path -> {
+            if (path.equals("Loot/table") && outage.get()) throw new IOException("一時的な配信停止");
+            return spawnerSource(path);
+        };
+        try (var mobs = new CombatMobs(id -> instance, placements, source, p -> true, p -> CombatDefense.NONE, now::get)) {
+            var preparedDuringOutage = mobs.preparePlacementReload(placements);
+            outage.set(false);
+            now.set(TimeUnit.SECONDS.toNanos(30));
+            awaitPopulation(mobs, instance, 2);
+            preparedDuringOutage.run();
+            fieldMobs(instance, "boar").getFirst().remove();
+            awaitPopulation(mobs, instance, 2);
+
+            // A fresh request after recovery must still apply, even on the same placement revision.
+            outage.set(true);
+            mobs.preparePlacementReload(placements).run();
+            fieldMobs(instance, "boar").getFirst().remove();
+            for (int step = 0; step < 20; step++) mobs.update();
+            assertEquals(1, population(instance));
         }
     }
 
@@ -852,6 +1014,45 @@ public final class CombatMobsTest {
     }
 
     @Test
+    public void challengeMobSendsBothHandItemsAndArmorToANewViewer() {
+        var instance = world();
+        var wire = new ArrayList<SendablePacket>();
+        var participant = player(instance, ORIGIN.add(0, 0, 2), wire);
+        // Same equipment configuration as the Charon world-boss master.
+        var source = JsonParser.parseString("""
+                {"id":"charon_ferryman","category":"BOSS","entityType":"BOGGED","level":20,
+                 "baseStats":[{"status":"MAX_HEALTH","value":192000}],
+                 "equipment":{"mainHand":"NETHERITE_SHOVEL","offHand":"SOUL_LANTERN",
+                  "helmet":"NETHERITE_HELMET","chestplate":"NETHERITE_CHESTPLATE",
+                  "leggings":"NETHERITE_LEGGINGS","boots":"NETHERITE_BOOTS",
+                  "trim":{"material":"AMETHYST","pattern":"SILENCE"}}}
+                """).getAsJsonObject();
+        var mob = CombatMob.challenge(source, 20, ORIGIN, player -> player == participant,
+                ignored -> CombatDefense.NONE, null, 1, 1, 0, 0);
+        try {
+            mob.setInstance(instance, ORIGIN).join();
+            var equipment = wire.stream().map(packet -> SendablePacket.extractServerPacket(ConnectionState.PLAY, packet))
+                    .filter(net.minestom.server.network.packet.server.play.EntityEquipmentPacket.class::isInstance)
+                    .map(net.minestom.server.network.packet.server.play.EntityEquipmentPacket.class::cast)
+                    .filter(packet -> packet.entityId() == mob.getEntityId()).findFirst().orElseThrow().equipments();
+            assertEquals(Material.NETHERITE_SHOVEL,
+                    equipment.get(net.minestom.server.entity.EquipmentSlot.MAIN_HAND).material());
+            assertEquals(Material.SOUL_LANTERN,
+                    equipment.get(net.minestom.server.entity.EquipmentSlot.OFF_HAND).material());
+            var helmet = equipment.get(net.minestom.server.entity.EquipmentSlot.HELMET);
+            assertEquals(Material.NETHERITE_HELMET, helmet.material());
+            assertEquals("minecraft:silence", ((net.minestom.server.registry.RegistryKey<?>)
+                    helmet.get(net.minestom.server.component.DataComponents.TRIM).pattern()).key().asString());
+            assertEquals(Material.NETHERITE_CHESTPLATE, equipment.get(net.minestom.server.entity.EquipmentSlot.CHESTPLATE).material());
+            assertEquals(Material.NETHERITE_LEGGINGS, equipment.get(net.minestom.server.entity.EquipmentSlot.LEGGINGS).material());
+            assertEquals(Material.NETHERITE_BOOTS, equipment.get(net.minestom.server.entity.EquipmentSlot.BOOTS).material());
+            assertEquals(192_000, mob.maximumHealth(), .01);
+        } finally {
+            mob.remove();
+        }
+    }
+
+    @Test
     public void challengeMobKeepsMasterHpAndRejectsDamageFromOutsideTheRun() {
         var instance = world();
         var participant = player(instance, ORIGIN.add(0, 0, 1));
@@ -909,7 +1110,7 @@ public final class CombatMobsTest {
         var spec = new MobMaster.Definition("archer", 2, EntityType.SKELETON, Component.text("Archer"),
                 100d, CombatDefense.NONE, base.behavior(),
                 new MobMaster.Offense(NormalAttack.Kind.RANGED, 6, 100, 0, 1.5, 10, 0),
-                Map.of(), "Archer", new MobProjectileSkill(14, 48, 16, 1, 1.25, .2));
+                Map.of(), "Archer", new MobBowSkill(14, 48, 16, 1, 1.25, .2));
         var mob = new CombatMob(new MobMaster.FieldDefinition(spec, "ENEMY", 0, new JsonObject(),
                 new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false), ORIGIN,
                 ignored -> true, ignored -> CombatDefense.NONE);
@@ -938,51 +1139,6 @@ public final class CombatMobsTest {
             if (blocked) assertEquals(initial, victim.getHealth(), 0);
             else assertTrue(victim.getHealth() < initial);
         } finally {
-            mob.remove();
-        }
-    }
-
-    @Test public void forestSpiderOnlyAppliesWeaknessOnDamageAndRespectsResistance() throws IOException {
-        assertWebShot(false, false, false);
-        assertWebShot(true, false, false);
-        assertWebShot(false, true, false);
-        assertWebShot(false, false, true);
-    }
-
-    private void assertWebShot(boolean wall, boolean resistant, boolean fullDefense) throws IOException {
-        var instance = world();
-        var victim = player(instance, ORIGIN.add(7, 0, 0));
-        var spec = new MobMaster.Definition("spider", 7, EntityType.SPIDER, Component.text("Spider"), 100d,
-                CombatDefense.NONE, boar().mob().behavior(),
-                new MobMaster.Offense(NormalAttack.Kind.RANGED, 8, 100, 0, 1.5, 7, 0),
-                Map.of(), "Spider", new MobProjectileSkill(9, 40, 10, .75, .90, .25,
-                    MobProjectileSkill.Kind.WEB, 100, 100));
-        var mob = new CombatMob(new MobMaster.FieldDefinition(spec, "ENEMY", 0, new JsonObject(),
-                new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false), ORIGIN,
-                ignored -> true, ignored -> fullDefense ? new CombatDefense(0, 1000, 0, 0, 0) : CombatDefense.NONE,
-                ignored -> resistant ? Map.of("WEAKNESS_RESISTANCE", 100d) : Map.of());
-        try {
-            mob.setInstance(instance, ORIGIN).join();
-            mob.retaliateAgainst(victim);
-            long now = System.currentTimeMillis();
-            float initial = victim.getHealth();
-            for (int tick = 0; tick < 30; tick++) {
-                if (tick == 11 && wall) {
-                    instance.setBlock(ORIGIN.blockX() + 3, ORIGIN.blockY() + 1, ORIGIN.blockZ(), Block.STONE);
-                    instance.setBlock(ORIGIN.blockX() + 3, ORIGIN.blockY() + 2, ORIGIN.blockZ(), Block.STONE);
-                }
-                mob.tick(now + 50L * tick);
-                instance.scheduler().processTick();
-                victim.scheduler().processTick();
-                if (tick < 10) {
-                    assertEquals(initial, victim.getHealth(), 0);
-                    assertFalse(SkillConditions.has(victim, SkillConditions.Type.WEAKNESS));
-                }
-            }
-            assertEquals(!wall && !fullDefense, victim.getHealth() < initial);
-            assertEquals(!wall && !fullDefense && !resistant, SkillConditions.has(victim, SkillConditions.Type.WEAKNESS));
-        } finally {
-            SkillConditions.clear(victim);
             mob.remove();
         }
     }
@@ -1085,6 +1241,32 @@ public final class CombatMobsTest {
             mob.kill();
             assertTrue(mob.isDead());
             assertFalse("命中・討伐コールバックは同tickで実体を参照できる", mob.isRemoved());
+        } finally {
+            mob.remove();
+        }
+    }
+
+    @Test public void ordinaryNonlethalHitSendsPaperParticlesOnceWithoutDuplicatingNativeDamage() throws Exception {
+        var world = world();
+        var wire = new ArrayList<SendablePacket>();
+        var attacker = player(world, ORIGIN.add(1, 0, 0), wire);
+        var elsewhere = new ArrayList<SendablePacket>();
+        player(world(), ORIGIN, elsewhere);
+        var mob = new CombatMob(boar(), ORIGIN, p -> true, ignored -> CombatDefense.NONE);
+        try {
+            mob.setInstance(world, ORIGIN).join();
+            mob.addViewer(attacker);
+            wire.clear();
+            elsewhere.clear();
+            assertTrue(mob.damage(Damage.fromPlayer(attacker, 5f)));
+            assertFalse(mob.isDead());
+            assertEquals(1L, damagePackets(wire, mob));
+            var cue = wire.stream().filter(ParticlePacket.class::isInstance).map(ParticlePacket.class::cast).toList();
+            assertEquals(1, cue.size());
+            assertEquals(Particle.DAMAGE_INDICATOR, cue.getFirst().particle());
+            assertEquals(6, cue.getFirst().particleCount());
+            assertEquals(ORIGIN.y() + Math.max(.6, mob.getBoundingBox().height() * .5), cue.getFirst().y(), .00001);
+            assertTrue(elsewhere.stream().noneMatch(ParticlePacket.class::isInstance));
         } finally {
             mob.remove();
         }

@@ -172,6 +172,23 @@ public final class CommerceSettlementTest {
     }
 
     @Test
+    public void sellPreviewCombinesStacksButKeepsTheSameTotalAndSourceRows() throws Exception {
+        var first = entry("BAG", 1, "ore", "material", 5);
+        var second = entry("HOTBAR", 2, "ore", "material", 8);
+        var view = inventory(3, null, first, second);
+        var selected = new java.util.LinkedHashMap<UUID, Long>();
+        selected.put(first.id(), 3L);
+        selected.put(second.id(), 7L);
+        var masters = saleMasters();
+
+        assertEquals(List.of(new SellSettlement.PreviewLine(first, 10, 70)),
+                SellSettlement.previewLines(view, masters, selected));
+        assertEquals(new SellSettlement.Total(10, 70), SellSettlement.total(view, masters, selected));
+        assertEquals(5, view.row(first.id()).quantity());
+        assertEquals(8, view.row(second.id()).quantity());
+    }
+
+    @Test
     public void astraldShopUsesLegacyTenderAndCreditsCurrencyInsteadOfBag() throws Exception {
         var legacy = entry("CURRENCY", null, "astrald", "currency", 300);
         var view = inventory(1, null, legacy, entry("BAG", 1, "ore", "material", 64));

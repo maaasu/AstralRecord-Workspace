@@ -7,19 +7,27 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /** 現在のサーバープロセス内で、所属・招待・参加申請を同じロックで更新する。 */
 final class PartyRoster {
     static final int MAX_MEMBERS = 6;
+    static final String RECRUITMENT_MESSAGE_UPDATED = "P_5970";
     private static final int MAX_RECRUITMENT_LENGTH = 50;
 
     private final Map<UUID, Party> parties = new LinkedHashMap<>();
     private final Map<UUID, Party> memberships = new HashMap<>();
     private final Map<UUID, Map<UUID, Party>> invites = new HashMap<>();
     private final Set<UUID> partyChat = new HashSet<>();
+    private Predicate<UUID> challengeGuard = ignored -> false;
+
+    synchronized void challengePartyGuard(Predicate<UUID> guard) {
+        challengeGuard = Objects.requireNonNull(guard);
+    }
 
     synchronized View party(UUID member) {
         Party party = memberships.get(member);
@@ -68,6 +76,7 @@ final class PartyRoster {
 
     synchronized Result invite(UUID inviter, UUID target) {
         if (inviter.equals(target)) return Result.of("P_5904");
+        if (blockedByChallenge(inviter, target)) return Result.of("P_7024");
         if (memberships.containsKey(target)) return Result.of("P_5906");
         Party party = memberships.get(inviter);
         if (party == null) party = createParty(inviter);
@@ -80,6 +89,7 @@ final class PartyRoster {
     }
 
     synchronized Result accept(UUID player, UUID inviter) {
+        if (blockedByChallenge(player, inviter)) return Result.of("P_7024");
         Party party = invites.getOrDefault(player, Map.of()).get(inviter);
         if (party == null) return Result.of("P_5911", inviter);
         if (memberships.containsKey(player)) return Result.of("P_5901");
@@ -169,7 +179,7 @@ final class PartyRoster {
             return Result.of("P_5972", MAX_RECRUITMENT_LENGTH);
         }
         party.recruitmentMessage = message;
-        return Result.of("P_5970");
+        return Result.of(RECRUITMENT_MESSAGE_UPDATED);
     }
 
     synchronized Result setRecruitmentApproval(UUID actor, boolean approvalRequired) {
@@ -199,6 +209,7 @@ final class PartyRoster {
         if (memberships.containsKey(requester)) return Result.of("P_5901");
         Party party = parties.get(partyId);
         if (party == null || !party.leader.equals(expectedLeader) || !party.joinable()) return Result.of("P_5977");
+        if (blockedByChallenge(requester, party.leader)) return Result.of("P_7024");
         PartyName name = new PartyName(party.leader);
         if (party.approvalRequired) {
             if (!party.requests.add(requester)) return Result.of("P_5983");
@@ -214,6 +225,7 @@ final class PartyRoster {
         Party party = memberships.get(actor);
         Result failure = leaderFailure(party, actor);
         if (failure != null) return failure;
+        if (blockedByChallenge(actor, requester)) return Result.of("P_7024");
         if (!party.requests.contains(requester)) return Result.of("P_5980", requester);
         if (!party.joinable()) return Result.of("P_5977");
         if (memberships.containsKey(requester)) return Result.of("P_5906");
@@ -264,6 +276,10 @@ final class PartyRoster {
 
     private void clearRequests(UUID requester) {
         for (Party party : parties.values()) party.requests.remove(requester);
+    }
+
+    private boolean blockedByChallenge(UUID first, UUID second) {
+        return challengeGuard.test(first) || challengeGuard.test(second);
     }
 
     private static Result leaderFailure(Party party, UUID player) {

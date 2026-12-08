@@ -23,7 +23,18 @@ public final class SkillTreeViewEvaluation {
     private enum Points { PASSIVE_POINT, CLASS_POINT }
     private record Node(String id, long sortId, Points points, int cost, String requiredClass, int requiredLevel,
                         List<StatusOption> statuses, double selectedValue, Map<String, Modifier> fixedModifiers, boolean grantsSkill) {}
-    private record Evaluation(SkillTreeViewPlan.Viewer viewer, Map<String, Long> classPointsLeft) {}
+    private record Evaluation(SkillTreeViewPlan.Viewer viewer, Map<String, Long> classPointsLeft, Set<String> unlocked) {}
+    public enum RelockCheck { ALLOWED, LOCKED_ALREADY, CONDITION_NOT_MET, WOULD_DISCONNECT }
+    public record RelockDraft(UUID account, String generation, String nodeId, int expectedVersion, long goldCost, JsonArray remaining) {
+        public RelockDraft {
+            java.util.Objects.requireNonNull(account);
+            if (generation == null || generation.isBlank() || nodeId == null || nodeId.isBlank() || expectedVersion < 1)
+                throw new IllegalArgumentException("invalid relock scope");
+            if (goldCost < 0) throw new IllegalArgumentException("negative relock cost");
+            remaining = remaining.deepCopy();
+        }
+        @Override public JsonArray remaining() { return remaining.deepCopy(); }
+    }
     public record UnlockChoice(String nodeId, String consumedClassId, String selectedStatus) {}
     public record StatusOption(String id, String icon, String label) {}
     public record ClassOption(String id, long remaining, boolean affordable) {}
@@ -58,17 +69,19 @@ public final class SkillTreeViewEvaluation {
     }
 
     private final String generation;
+    private final Long relockGoldCost;
     private final String rootId;
     private final InitialPoints initial;
     private final Map<String, Node> nodes;
     private final Map<String, Set<String>> adjacent;
     private final Map<String, Set<String>> parents;
 
-    private SkillTreeViewEvaluation(String generation, String rootId, InitialPoints initial, Map<String, Node> nodes,
+    private SkillTreeViewEvaluation(String generation, String rootId, InitialPoints initial, Long relockGoldCost, Map<String, Node> nodes,
                                     Map<String, Set<String>> adjacent, Map<String, Set<String>> parents) {
         this.generation = generation;
         this.rootId = rootId;
         this.initial = initial;
+        this.relockGoldCost = relockGoldCost;
         this.nodes = Map.copyOf(nodes);
         this.adjacent = Map.copyOf(adjacent);
         this.parents = Map.copyOf(parents);
@@ -99,9 +112,11 @@ public final class SkillTreeViewEvaluation {
                 var row = value.getAsJsonObject();
                 var id = text(row, "nodeId");
                 if (!id.matches("[0-9]+")) return Optional.empty();
-                var condition = row.getAsJsonObject("unlockCondition");
+                var rawCondition = row.get("unlockCondition");
+                var condition = rawCondition == null || rawCondition.isJsonNull() ? null : rawCondition.getAsJsonObject();
                 String requiredClass = condition == null ? null : optionalClass(condition, "classId");
-                int requiredLevel = condition == null || !condition.has("playerLevel") ? 0 : number(condition, "playerLevel");
+                var rawLevel = condition == null ? null : condition.get("playerLevel");
+                int requiredLevel = rawLevel == null || rawLevel.isJsonNull() ? 0 : number(condition, "playerLevel");
                 if (requiredClass != null && !parents.containsKey(requiredClass)) return Optional.empty();
                 var node = new Node(id, Long.parseLong(id), Points.valueOf(text(row, "pointType")), number(row, "pointCost"),
                         requiredClass, requiredLevel, choiceStatuses(row), selectedValue(row), fixedModifiers(row), grantsSkill(row));
@@ -125,7 +140,7 @@ public final class SkillTreeViewEvaluation {
             }
             if (!reachable(root, nodes.keySet(), adjacent).containsAll(nodes.keySet())) return Optional.empty();
             adjacent.replaceAll((id, other) -> Set.copyOf(other));
-            return Optional.of(new SkillTreeViewEvaluation(generation, root, initial, nodes, adjacent, parents));
+            return Optional.of(new SkillTreeViewEvaluation(generation, root, initial, goldCost(definition), nodes, adjacent, parents));
         } catch (RuntimeException invalid) {
             return Optional.empty();
         }
@@ -134,6 +149,50 @@ public final class SkillTreeViewEvaluation {
     /** Empty means unverified; callers must hide the view, not display guessed lock states. */
     public Optional<SkillTreeViewPlan.Viewer> evaluate(Progress progress, JsonObject retainedState) {
         return assess(progress, retainedState).map(Evaluation::viewer);
+    }
+
+    /** 解除で残る習得済みノードが起点から分断されないことを確認する。書き込みは行わない。 */
+    public Optional<RelockCheck> inspectRelock(Progress progress, JsonObject retainedState, String nodeId) {
+        var examined = assess(progress, retainedState);
+        if (nodeId == null || !nodes.containsKey(nodeId) || examined.isEmpty()) return Optional.empty();
+        var evaluated = examined.get();
+        if (!evaluated.unlocked().contains(nodeId)) return Optional.of(RelockCheck.LOCKED_ALREADY);
+        var presentation = evaluated.viewer().presentations().get(nodeId);
+        if (presentation != UNLOCKED && presentation != INACTIVE)
+            return Optional.of(RelockCheck.CONDITION_NOT_MET);
+        var kept = new HashSet<>(evaluated.unlocked());
+        kept.remove(nodeId);
+        boolean connected = kept.isEmpty() || kept.contains(rootId)
+                && reachable(rootId, kept, adjacent).containsAll(kept);
+        return Optional.of(connected ? RelockCheck.ALLOWED : RelockCheck.WOULD_DISCONNECT);
+    }
+
+    private static Long goldCost(JsonObject definition) {
+        if (!(definition.get("relockGoldCost") instanceof com.google.gson.JsonPrimitive value) || !value.isNumber())
+            return null;
+        try {
+            long amount = value.getAsBigDecimal().longValueExact();
+            return amount >= 0 ? amount : null;
+        } catch (ArithmeticException invalid) {
+            return null;
+        }
+    }
+
+    /** 共通の習得スキルを削除しないノードに限り、解除後の行を読み取り専用で組み立てる。 */
+    public Optional<RelockDraft> draftRelockWithoutLearnedSkill(Progress progress, JsonObject retainedState, String nodeId) {
+        if (relockGoldCost == null || inspectRelock(progress, retainedState, nodeId).orElse(null) != RelockCheck.ALLOWED
+                || nodes.get(nodeId).grantsSkill()) return Optional.empty();
+        if (!(retainedState.get("version") instanceof com.google.gson.JsonPrimitive raw) || !raw.isNumber())
+            return Optional.empty();
+        final int version;
+        try { version = raw.getAsBigDecimal().intValueExact(); }
+        catch (ArithmeticException invalid) { return Optional.empty(); }
+        if (version < 1 || version == Integer.MAX_VALUE) return Optional.empty();
+        var remaining = new JsonArray();
+        for (var row : retainedState.getAsJsonArray("unlockedNodes")) {
+            if (!nodeId.equals(text(row.getAsJsonObject(), "nodeId"))) remaining.add(row.deepCopy());
+        }
+        return Optional.of(new RelockDraft(progress.accountId(),generation,nodeId,version,relockGoldCost,remaining));
     }
 
     /** 選択した能力・消費元を、その時点の正本で再評価する。書込やUI反映は行わない。 */
@@ -221,6 +280,7 @@ public final class SkillTreeViewEvaluation {
             if (!levels.containsKey(current)) return Optional.empty();
             var classScope = reachable(current, parents.keySet(), parents);
             var unlocked = new HashSet<String>();
+            var chosen = new HashMap<String,SkillTreeViewPlan.SelectedEffect>();
             var spentPassive = new ArrayList<Node>();
             var spentClasses = new HashMap<String, List<Node>>();
             if (!(retainedState.get("unlockedNodes") instanceof JsonArray retained)) return Optional.empty();
@@ -229,6 +289,11 @@ public final class SkillTreeViewEvaluation {
                 var id = text(row, "nodeId");
                 var node = nodes.get(id);
                 if (node == null || !unlocked.add(id)) return Optional.empty();
+                var selected = row.has("selectedStatus") && row.get("selectedStatus").isJsonPrimitive()
+                        ? row.get("selectedStatus").getAsString() : null;
+                if (selected != null && node.statuses().stream().anyMatch(option -> option.id().equals(selected)))
+                    chosen.put(id,new SkillTreeViewPlan.SelectedEffect(selected.toUpperCase(Locale.ROOT),
+                            new Modifier(node.selectedValue(),0d)));
                 var source = optionalClass(row, "consumedClassId");
                 if (node.points() == Points.PASSIVE_POINT) {
                     if (source != null) return Optional.empty();
@@ -275,7 +340,7 @@ public final class SkillTreeViewEvaluation {
                 else affordable = node.cost() == 0 || cpLeft.values().stream().anyMatch(left -> left >= node.cost());
                 presentations.put(id, connected && affordable ? AVAILABLE : BLOCKED);
             }
-            return Optional.of(new Evaluation(new SkillTreeViewPlan.Viewer(generation, presentations), Map.copyOf(cpLeft)));
+            return Optional.of(new Evaluation(new SkillTreeViewPlan.Viewer(generation, presentations, chosen), Map.copyOf(cpLeft), Set.copyOf(unlocked)));
         } catch (RuntimeException invalid) {
             return Optional.empty();
         }
@@ -314,7 +379,7 @@ public final class SkillTreeViewEvaluation {
         return visited;
     }
 
-    private static boolean grantsSkill(JsonObject row) {
+    static boolean grantsSkill(JsonObject row) {
         if (!(row.get("effects") instanceof JsonArray effects)) return false;
         for (var element : effects) {
             if ("skill".equals(text(element.getAsJsonObject(), "type"))) return true;
@@ -322,7 +387,7 @@ public final class SkillTreeViewEvaluation {
         return false;
     }
 
-    private static Map<String, Modifier> fixedModifiers(JsonObject row) {
+    static Map<String, Modifier> fixedModifiers(JsonObject row) {
         var results = new HashMap<String, Modifier>();
         var effects = row.get("effects");
         if (effects == null || effects.isJsonNull()) return Map.of();

@@ -84,4 +84,18 @@ public final class InventoryStoreFixtures {
         return new InventoryStore.View(player, UUID.randomUUID(), 1, 1, "novice", id -> null,
                 Map.of(), Map.of(), Map.of(), 32);
     }
+
+    public static InventoryStore.View fridayLoginReward(UUID player, UUID account, UUID storedOrbEntry) throws java.io.IOException {
+        var model = new com.google.gson.JsonObject();
+        model.addProperty("id", "40a00002");
+        model.addProperty("category", "orb");
+        model.addProperty("maxStack", 64);
+        var stored = new InventoryStore.Entry(storedOrbEntry, "STORAGE", 1, "40a00002", "orb",
+                null, null, 69, null, "entry-version", null);
+        var storage = new InventoryStore.Container(UUID.randomUUID(), "STORAGE", 225, null,
+                "storage-version", java.util.List.of(stored));
+        return new InventoryStore.View(player, account, 1, 1, "adventurer",
+                id -> "40a00002".equals(id) ? model : null, java.util.Map.of("STORAGE", storage),
+                java.util.Map.of(), java.util.Map.of(), 0);
+    }
 }

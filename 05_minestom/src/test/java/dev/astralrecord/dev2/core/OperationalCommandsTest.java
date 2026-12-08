@@ -78,7 +78,7 @@ public final class OperationalCommandsTest {
             var manager = MinecraftServer.getCommandManager();
             assertSame(manager.getCommand("adminmessage"), manager.getCommand("adminmsg"));
             assertFalse(manager.createDeclareCommandsPacket(user).nodes().stream()
-                    .anyMatch(node -> "flyspeed".equals(node.name)));
+                    .anyMatch(node -> "flyspeed".equals(node.name())));
 
             execute(sessions, user, "flyspeed 200");
             execute(sessions, user, "adminmsg 30 Ignored");
@@ -102,7 +102,7 @@ public final class OperationalCommandsTest {
             assertEquals("Test  notice", PlainTextComponentSerializer.plainText().serialize(
                     ((BossBarPacket.AddAction) targetBars.getFirst()).title()));
             assertTrue(manager.createDeclareCommandsPacket(user).nodes().stream()
-                    .anyMatch(node -> "flyspeed".equals(node.name)));
+                    .anyMatch(node -> "flyspeed".equals(node.name())));
 
             permissions.put(userId, 0);
             execute(sessions, user, "flyspeed 400");

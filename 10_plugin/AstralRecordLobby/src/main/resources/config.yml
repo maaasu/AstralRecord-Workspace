@@ -14,7 +14,9 @@ discord:
   gameChannel: global
   minecraftPollTicks: 10
 selector:
-  title: "サーバー選択"
+  # 同じ環境のProxy routing.gameServer・Velocity [servers]・管理DBの既存ゲームIDに揃える。
+  gameServer: game
+  title: "ゲームに参加"
   size: 27
   npc:
     enabled: true
@@ -25,31 +27,15 @@ selector:
     yaw: 0.0
     pitch: 0.0
     type: VILLAGER
-    name: "サーバー選択"
+    name: "冒険の受付"
     raycastDistance: 6.0
     lookDistance: 8.0
-  entries:
-    ch1:
-      server: ch1
-      slot: 11
-      material: DIAMOND_SWORD
-      name: "ch1 に接続"
-      lore:
-        - "クリックして ch1 に移動します"
-    ch2:
-      server: ch2
-      slot: 13
-      material: GOLDEN_SWORD
-      name: "ch2 に接続"
-      lore:
-        - "クリックして ch2 に移動します"
-    dev:
-      server: dev
-      slot: 15
-      material: REDSTONE
-      name: "dev に接続"
-      lore:
-        - "開発・検証用サーバー"
+  entry:
+    slot: 13
+    material: COMPASS
+    name: "冒険へ出発"
+    lore:
+      - "クリックしてAstralRecordに参加します"
 # 既存の配置を引き継ぐため、Webログイン受付は従来の設定キーを使う。
 accountCreator:
   npc:

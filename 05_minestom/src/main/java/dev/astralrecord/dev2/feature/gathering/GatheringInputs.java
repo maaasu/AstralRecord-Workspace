@@ -44,7 +44,7 @@ final class GatheringInputs implements AutoCloseable {
     private final EventListener<PlayerPacketEvent> packet =
             EventListener.of(PlayerPacketEvent.class, this::packet);
     private final EventListener<PlayerDisconnectEvent> disconnect =
-            EventListener.of(PlayerDisconnectEvent.class, event -> lastRemoval.remove(event.getPlayer().getUuid()));
+            EventListener.of(PlayerDisconnectEvent.class, this::disconnect);
     private GlobalEventHandler events;
 
     GatheringInputs(Gatherings gatherings, BiConsumer<Player, Runnable> authorizePlacement) {
@@ -55,6 +55,11 @@ final class GatheringInputs implements AutoCloseable {
     void register(GlobalEventHandler events) {
         this.events = events;
         events.addListener(place).addListener(breakBlock).addListener(packet).addListener(disconnect);
+    }
+
+    private void disconnect(PlayerDisconnectEvent event) {
+        lastRemoval.remove(event.getPlayer().getUuid());
+        gatherings.previewStop(event.getPlayer());
     }
 
     private void place(PlayerBlockInteractEvent event) {
@@ -115,13 +120,28 @@ final class GatheringInputs implements AutoCloseable {
         if (event.isCancelled()) return;
         Player player = event.getPlayer();
         Instance instance = player.getInstance();
-        if (instance == null || !gatherings.canRemoveBySight(player) || player.getGameMode() == GameMode.SPECTATOR) return;
+        if (instance == null || player.getGameMode() == GameMode.SPECTATOR) return;
+        boolean placement = gatherings.canRemoveBySight(player);
         ClientPlayerActionPacket block = event.getPacket() instanceof ClientPlayerActionPacket action ? action : null;
         if (block == null && !(event.getPacket() instanceof ClientPunchPacket)) return;
         if (block != null && switch (block.status()) {
             case STARTED_DIGGING, FINISHED_DIGGING, CANCELLED_DIGGING, CHANGED_DIGGING_DIRECTION -> false;
             default -> true;
         }) return;
+        if (!placement) {
+            boolean claimed = block == null || block.status() == ClientPlayerActionPacket.Status.STARTED_DIGGING
+                    ? gatherings.previewStart(player) : gatherings.previewMining(player);
+            if (!claimed) return;
+            event.setCancelled(true);
+            if (block != null) {
+                if (player.getPosition().distanceSquared(block.blockPosition()) <= 64d) {
+                    Block original = loadedBlock(instance, block.blockPosition());
+                    if (original != null) player.sendPacket(new BlockChangePacket(block.blockPosition(), original));
+                }
+                player.sendPacket(new AcknowledgeBlockChangePacket(block.sequence()));
+            }
+            return;
+        }
         Site site = target(player, instance);
         long tick = player.getAliveTicks();
         Long previous = lastRemoval.get(player.getUuid());

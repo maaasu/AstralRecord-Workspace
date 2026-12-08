@@ -4,13 +4,15 @@ using System.Text.RegularExpressions;
 using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
+using AstralRecordApi.Options;
 using AstralRecordApi.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace AstralRecordApi.Repositories;
 
 public sealed class NetworkManagementRepository(
-    ManagementDbContext managementDb, AstralRecordDbContext gameDb, TimeProvider clock) : INetworkManagementRepository
+    ManagementDbContext managementDb, AstralRecordDbContext gameDb, TimeProvider clock,
+    ServerBoostScope? boostScope = null) : INetworkManagementRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -31,6 +33,7 @@ public sealed class NetworkManagementRepository(
             return (Copy(Deserialize(row), row.Revision, []), false);
         }
         var normalized = Normalize(request);
+        EnsureCanonicalGameServer(normalized);
         managementDb.NetworkSettings.Add(new ManagedNetworkSettingsEntity
         {
             Id = 1, Revision = 1, SettingsJson = Serialize(normalized), UpdatedAtUtc = Now(),
@@ -47,6 +50,7 @@ public sealed class NetworkManagementRepository(
         {
             var row = await LockSettingsAsync();
             if ((row?.Revision ?? 0) != request.Revision) throw new NetworkManagementConflictException();
+            EnsureCanonicalGameServer(normalized);
             var previous = row is null ? null : Deserialize(row);
             var newUserIds = AllUserIds(normalized).Except(previous is null ? [] : AllUserIds(previous)).ToArray();
             var knownIds = await gameDb.Users.AsNoTracking().Where(user => !user.IsDeleted && newUserIds.Contains(user.Uuid))
@@ -212,6 +216,13 @@ public sealed class NetworkManagementRepository(
             IsActive = row.IsBanned && (expiry is null || expiry > clock.GetUtcNow()),
             IsIndefinite = row.IsBanned && expiry is null, ExpiresAtUtc = expiry, Reason = row.Reason, ServerTimeUtc = clock.GetUtcNow(),
         };
+    }
+
+    private void EnsureCanonicalGameServer(ManagedNetworkSettings settings)
+    {
+        if (boostScope?.CanonicalId is not { } canonicalId) return;
+        if (!boostScope.GameChannels(settings).Any())
+            throw new ArgumentException($"正規ゲームサーバー（{canonicalId}）をゲーム接続先として残してください。");
     }
 
     private static ManagedNetworkSettings Normalize(ManagedNetworkSettings source)

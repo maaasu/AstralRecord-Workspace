@@ -8,6 +8,8 @@ import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -47,10 +49,19 @@ final class LoginBonusActions {
         var npc = worlds.npc(entity);
         if (npc != null && npc.has("template") && GameEvents.economyNpcInRange(player, entity)
                 && masters.snapshot().loginBonusForNpc(npc.get("template").getAsString(), click))
-            open(player);
+            openFromNpc(player, () -> worlds.npc(entity) == npc && GameEvents.economyNpcInRange(player, entity));
+    }
+
+    void openFromNpc(Player player, BooleanSupplier reachable) {
+        open(player, YearMonth.from(LoginBonusRewards.today(clock)), reachable);
     }
 
     private void open(Player player, YearMonth month) {
+        open(player, month, () -> true);
+    }
+
+    private void open(Player player, YearMonth month, BooleanSupplier reachable) {
+        if (!reachable.getAsBoolean()) return;
         var session = sessions.get(player);
         if (session == null || session.character == null) return;
         var account = session.character.accountId();
@@ -62,7 +73,7 @@ final class LoginBonusActions {
             try {
                 var dates = api.loginBonusClaimDates(account, month);
                 sessions.onTick(player, session, () -> {
-                    if (!current.getAsBoolean() || !page.getAsBoolean()) return;
+                    if (!current.getAsBoolean() || !page.getAsBoolean() || !reachable.getAsBoolean()) return;
                     var source = new ActionMenu[1];
                     var names = inventories.definitions(session);
                     var rendered = LoginBonusCalendar.render(month, LoginBonusRewards.today(clock), dates,
@@ -70,9 +81,17 @@ final class LoginBonusActions {
                                 var item = names.item(id);
                                 var name = item == null ? null : item.get("name");
                                 return rewardLabel(id, name, key -> api.messages().component(session.language, key));
-                            }, next -> open(player, next),
-                            date -> claim(player, session, account, current, source[0], date),
-                            session.guiPackReady && !BedrockInventoryBridge.isBedrock(player));
+                            }, next -> {
+                                if (!menuCurrent(player, current, source[0])) return;
+                                GuiSound.PAGE.play(player);
+                                open(player, next);
+                            }, date -> claim(player, session, account, current, source[0], date), date -> {
+                                if (!menuCurrent(player, current, source[0])) return;
+                                GuiSound.DENY.play(player);
+                                if (date.equals(LoginBonusRewards.today(clock)) && dates.contains(date))
+                                    message(player, session, "P_5075");
+                            }, session.guiPackReady && !BedrockInventoryBridge.isBedrock(player),
+                            () -> LoginBonusRewards.today(clock));
                     source[0] = rendered;
                     var previous = BedrockInventoryBridge.page(player.getOpenInventory());
                     if (!BedrockInventoryBridge.isBedrock(player) && previous instanceof ActionMenu same
@@ -81,7 +100,8 @@ final class LoginBonusActions {
                 });
             } catch (IOException | RuntimeException failure) {
                 sessions.onTick(player, session, () -> {
-                    if (current.getAsBoolean() && page.getAsBoolean()) message(player, session, "P_5074");
+                    if (current.getAsBoolean() && page.getAsBoolean() && reachable.getAsBoolean())
+                        message(player, session, "P_5074");
                 });
             }
         })) message(player, session, "request_pending");
@@ -94,15 +114,41 @@ final class LoginBonusActions {
         return switch (id) {
             case "99a00001" -> translate.apply("currency_name_99a00001");
             case "99a00008" -> translate.apply("currency_name_astrald");
-            case "40a00002" -> translate.apply("login_bonus_freya");
+            case LoginBonusRewards.FREYA_ORB -> translate.apply("login_bonus_freya");
             default -> Component.text(id);
         };
     }
 
+    static Component fridayStorageNotice(MessageCatalog messages, String language,
+                                        com.google.gson.JsonElement masterName, int amount) {
+        Component name = rewardLabel(LoginBonusRewards.FREYA_ORB, masterName, key -> {
+            try {
+                return messages.component(language, key);
+            } catch (IllegalArgumentException missing) {
+                return Component.text("フレイヤのオーブ");
+            }
+        });
+        try {
+            return messages.system(language, "P_5078", name, Component.text(amount));
+        } catch (IllegalArgumentException missing) {
+            // 報酬は確定済み。旧辞書で表示だけに失敗しても案内とカレンダー更新を止めない。
+            var colors = LegacyComponentSerializer.legacyAmpersand();
+            return colors.deserialize("&8[&6AstralRecord&8]&r &aログインボーナスの").append(name)
+                    .append(colors.deserialize("&aを&f" + amount + "個&aストレージに送りました。"));
+        }
+    }
+
     private void claim(Player player, PlayerSessions.Session session, UUID account, BooleanSupplier current,
                        ActionMenu source, LocalDate date) {
-        if (!current.getAsBoolean() || BedrockInventoryBridge.page(player.getOpenInventory()) != source
-                || !date.equals(LoginBonusRewards.today(clock)) || !claiming.add(account)) return;
+        if (!menuCurrent(player, current, source)) return;
+        if (!date.equals(LoginBonusRewards.today(clock))) {
+            open(player);
+            return;
+        }
+        if (!claiming.add(account)) {
+            GuiSound.DENY.play(player);
+            return;
+        }
         var month = YearMonth.from(date);
         var page = BedrockInventoryBridge.watchPageRequest(player);
         var operation = UUID.randomUUID();
@@ -118,19 +164,26 @@ final class LoginBonusActions {
                     feedback(player, session, current, page, month, "P_5075");
                     return;
                 }
-                inventories.saveLoginBonus(player, session, account, operation, date, clock, current, saved ->
+                inventories.saveLoginBonus(player, session, account, operation, date, clock, current, storedFreya ->
                         sessions.onTick(player, session, () -> {
                             if (!current.getAsBoolean()) return;
+                            if (storedFreya > 0) {
+                                var item = inventories.definitions(session).item(LoginBonusRewards.FREYA_ORB);
+                                player.sendMessage(fridayStorageNotice(api.messages(), session.language,
+                                        item == null ? null : item.get("name"), storedFreya));
+                            }
                             guide.record(player, "LOGIN_BONUS_CLAIMED", null);
                             player.playSound(Sound.sound(SoundEvent.ENTITY_PLAYER_LEVELUP, Sound.Source.PLAYER, 0.65f, 1.0f));
                             if (page.getAsBoolean()) open(player, month);
                         }), rejected);
             } catch (RewardUnavailable unavailable) {
-                feedback(player, session, current, page, month, switch (unavailable.getMessage()) {
-                    case "reward_pending" -> "request_pending";
-                    case "login_date_changed" -> null;
-                    default -> "P_5074";
-                });
+                if ("login_date_changed".equals(unavailable.getMessage())) {
+                    sessions.onTick(player, session, () -> {
+                        if (current.getAsBoolean() && page.getAsBoolean()) open(player);
+                    });
+                } else {
+                    feedback(player, session, current, page, month, claimFailureMessage(unavailable.getMessage()));
+                }
             } catch (IOException | RuntimeException failed) {
                 if (!session.inventory.rewardPending(operation)) rejected.run();
                 else sessions.onTick(player, session, () -> {
@@ -145,14 +198,29 @@ final class LoginBonusActions {
         }
     }
 
+    static String claimFailureMessage(String reason) {
+        if ("reward_pending".equals(reason)) return "request_pending";
+        if ("reward_no_space".equals(reason)) return "login_bonus_no_space";
+        return "P_5074";
+    }
+
     private void feedback(Player player, PlayerSessions.Session session, BooleanSupplier current, BooleanSupplier page,
                           YearMonth month, String key) {
-        sessions.onTick(player, session, () -> {
-            if (current.getAsBoolean() && page.getAsBoolean()) {
-                if (key != null) message(player, session, key);
-                open(player, month);
-            }
-        });
+        sessions.onTick(player, session, () -> deliverClaimFailure(current, page, () -> {
+            GuiSound.DENY.play(player);
+            if (key != null) message(player, session, key);
+        }, () -> open(player, month)));
+    }
+
+    static void deliverClaimFailure(BooleanSupplier current, BooleanSupplier page, Runnable feedback, Runnable refresh) {
+        if (!current.getAsBoolean()) return;
+        feedback.run();
+        if (page.getAsBoolean()) refresh.run();
+    }
+
+    private static boolean menuCurrent(Player player, BooleanSupplier current, ActionMenu source) {
+        return source != null && current.getAsBoolean()
+                && BedrockInventoryBridge.page(player.getOpenInventory()) == source;
     }
 
     private BooleanSupplier currentCharacter(Player player, PlayerSessions.Session session, UUID account) {

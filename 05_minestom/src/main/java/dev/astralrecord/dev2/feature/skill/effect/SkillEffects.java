@@ -3,9 +3,73 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
+import dev.astralrecord.dev2.feature.skill.DeferredSkillPayment;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
+import dev.astralrecord.dev2.feature.scripting.CurseWeavingProgram;
+import dev.astralrecord.dev2.feature.scripting.SpectralOrreryProgram;
+import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
+import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
+import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
+import dev.astralrecord.dev2.feature.scripting.GaleReaperProgram;
+import dev.astralrecord.dev2.feature.scripting.HeartseekerProgram;
+import dev.astralrecord.dev2.feature.scripting.MirageRetreatProgram;
+import dev.astralrecord.dev2.feature.scripting.StarCleaveProgram;
+import dev.astralrecord.dev2.feature.scripting.BladeTempestProgram;
+import dev.astralrecord.dev2.feature.scripting.VortexEdgeProgram;
+import dev.astralrecord.dev2.feature.scripting.CrescentDuetProgram;
+import dev.astralrecord.dev2.feature.scripting.ExeptStampProgram;
+import dev.astralrecord.dev2.feature.scripting.ShieldDrainProgram;
+import dev.astralrecord.dev2.feature.scripting.ShieldImpactProgram;
+import dev.astralrecord.dev2.feature.scripting.OverdriveProgram;
+import dev.astralrecord.dev2.feature.scripting.RiposteProgram;
+import dev.astralrecord.dev2.feature.scripting.FlameLotusProgram;
+import dev.astralrecord.dev2.feature.scripting.TrinityEdgeProgram;
+import dev.astralrecord.dev2.feature.scripting.CrimsonDriveProgram;
+import dev.astralrecord.dev2.feature.scripting.FrostBloomProgram;
+import dev.astralrecord.dev2.feature.scripting.FrostBlizzardProgram;
+import dev.astralrecord.dev2.feature.scripting.HealArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.SereneMendProgram;
+import dev.astralrecord.dev2.feature.scripting.ThunderLineProgram;
+import dev.astralrecord.dev2.feature.scripting.DynamicSkillBindings;
+import dev.astralrecord.dev2.feature.scripting.DivineChaserProgram;
+import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
+import dev.astralrecord.dev2.feature.scripting.MeleeDualCrestProgram;
+import dev.astralrecord.dev2.feature.scripting.ConditionStrikeProgram;
+import dev.astralrecord.dev2.feature.scripting.PrismConditionProgram;
+import dev.astralrecord.dev2.feature.scripting.HolySmiteProgram;
+import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.AllyRecoveryCircleProgram;
+import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
+import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.PhantomShotProgram;
+import dev.astralrecord.dev2.feature.scripting.ElementalArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.GroundTrapProgram;
+import dev.astralrecord.dev2.feature.scripting.SplitElementImpactProgram;
+import dev.astralrecord.dev2.feature.scripting.SpreadExplosionProgram;
+import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
+import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
+import dev.astralrecord.dev2.feature.scripting.FireballProgram;
+import dev.astralrecord.dev2.feature.scripting.FrostBallProgram;
+import dev.astralrecord.dev2.feature.scripting.HolySmashProgram;
+import dev.astralrecord.dev2.feature.scripting.ArcaneLanceProgram;
+import dev.astralrecord.dev2.feature.scripting.HunterBuildUpProgram;
+import dev.astralrecord.dev2.feature.scripting.ArcaneOverloadProgram;
+import dev.astralrecord.dev2.feature.scripting.ManaVeilProgram;
+import dev.astralrecord.dev2.feature.scripting.ManaBurstProgram;
+import dev.astralrecord.dev2.feature.scripting.FlameRushProgram;
+import dev.astralrecord.dev2.feature.scripting.ManaSiphonProgram;
+import dev.astralrecord.dev2.feature.scripting.PrismaticDartProgram;
+import dev.astralrecord.dev2.feature.scripting.AirShiftProgram;
+import dev.astralrecord.dev2.feature.scripting.RimeNovaProgram;
+import dev.astralrecord.dev2.feature.scripting.LightningBoltProgram;
+import dev.astralrecord.dev2.feature.scripting.FadeShotProgram;
+import dev.astralrecord.dev2.feature.scripting.QuickShotProgram;
+import dev.astralrecord.dev2.feature.scripting.SmashProgram;
+import dev.astralrecord.dev2.feature.scripting.StormChainProgram;
+import dev.astralrecord.dev2.feature.scripting.ChallengingRoarProgram;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +88,7 @@ import net.minestom.server.coordinate.Vec;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.particle.Particle;
 import net.minestom.server.tag.Tag;
@@ -42,15 +107,6 @@ public final class SkillEffects {
     public static final Tag<Boolean> MOVEMENT_BLOCKED = Tag.Transient("astralrecord.skill.movement_blocked");
     public static final Tag<Boolean> HEALING_BLOCKED = Tag.Transient("astralrecord.skill.healing_blocked");
 
-    private static final String ASTRAL_EDGE = "adventurer_astral_edge";
-    private static final String BLAST_ARROW = "adventurer_blast_arrow";
-    private static final String LIGHTNING_BOLT = "adventurer_lightning_bolt";
-    private static final String MANA_BURST = "adventurer_mana_burst";
-    private static final String QUICK_SHOT = "adventurer_quick_shot";
-    private static final String SMASH = "adventurer_smash";
-
-    private static final Set<String> IMPLEMENTATIONS = Set.of(
-            ASTRAL_EDGE, BLAST_ARROW, LIGHTNING_BOLT, MANA_BURST, QUICK_SHOT, SMASH);
     private static final Vec UP = new Vec(0, 1, 0);
     private static final double EPSILON = 1.0E-6;
     private final Function<Player, Map<String, Double>> supportTargetStats;
@@ -72,6 +128,7 @@ public final class SkillEffects {
 
         default double manaRatio(Player player) { return 0d; }
         default double recover(Player player, Resource resource, double amount) { return 0d; }
+        default double currentResourceMaximum(Player player, Resource resource) { return 0d; }
         default boolean consume(Player player, Map<Resource, Double> costs) { return false; }
         default double recoverShield(Player player, double amount) { return 0d; }
         default double currentShield(Player player) { return 0d; }
@@ -90,6 +147,11 @@ public final class SkillEffects {
             var stats = target.getTag(TARGET_STATS);
             return stats == null ? Map.of() : stats;
         }
+        default Set<Player> showHealArrowImpact(Player source, Vec center, String implementationId) { return Set.of(); }
+
+        default void showSpectralAttunementImpact(Player source, Vec center) {}
+
+        default Set<Player> showBlastArrowWallImpact(Player source, Vec center) { return Set.of(); }
         default void healed(Player source, Player target, float amount) {}
         default void hit(Player source, LivingEntity target, float applied, double finalDamage,
                          boolean critical, boolean defeated) {}
@@ -122,10 +184,9 @@ public final class SkillEffects {
     }
 
     public boolean supports(String implementationId) {
-        return implementationId != null && (IMPLEMENTATIONS.contains(implementationId)
-                || ClassSkillEffects.supports(implementationId) || MeleeMigrationEffects.supports(implementationId)
-                || RangedMigrationEffects.supports(implementationId) || MagicMigrationEffects.supports(implementationId)
-                || DefensiveMigrationEffects.supports(implementationId) || SwordsmanMigrationEffects.supports(implementationId));
+        return implementationId != null && (RangedMigrationEffects.supports(implementationId)
+                || MagicMigrationEffects.supports(implementationId)
+                || DefensiveMigrationEffects.supports(implementationId));
     }
 
     /** 成功時の固定CDは、正値のときだけ共通発動処理の計算済みCDを置き換える。 */
@@ -163,57 +224,508 @@ public final class SkillEffects {
                                    Set<String> sigils, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
                                    BooleanSupplier active, String weaponTag, BooleanSupplier weaponStillHeld,
                                    boolean rangedAttack) {
+        return executeResult(player, implementationId, params, stats, sigils, recoverEnergyRatio, recoverMana,
+                active, weaponTag, weaponStillHeld, rangedAttack, null, () -> null);
+    }
+
+    public Execution executeResult(Player player, String implementationId, JsonObject params, Map<String, Double> stats,
+                                   Set<String> sigils, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
+                                   BooleanSupplier active, String weaponTag, BooleanSupplier weaponStillHeld,
+                                   boolean rangedAttack, DivineChaserProgram chaser, Supplier<Resolved> chaserBinding) {
+        return executeResult(player, implementationId, params, stats, sigils, recoverEnergyRatio, recoverMana,
+                active, weaponTag, weaponStillHeld, rangedAttack, chaser, null, id ->
+                        chaser != null && DivineChaserProgram.ID.equals(id) ? chaserBinding.get() : resources.passive(player, id));
+    }
+
+    public Execution executeResult(Player player, String implementationId, JsonObject params, Map<String, Double> stats,
+                                   Set<String> sigils, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
+                                   BooleanSupplier active, String weaponTag, BooleanSupplier weaponStillHeld,
+                                   boolean rangedAttack, DivineChaserProgram chaser,
+                                   ConditionEvents conditionEvents, Function<String, Resolved> passiveLookup) {
         if (!supports(implementationId) || player.getInstance() == null) return Execution.FAILED;
         Objects.requireNonNull(sigils);
         var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana,
-                active, weaponTag, weaponStillHeld);
+                active, weaponTag, weaponStillHeld, passiveLookup, chaser, conditionEvents);
         if (!cast.present()) return Execution.FAILED;
-        Execution result = Execution.ACCEPTED;
-        switch (implementationId) {
-            case ASTRAL_EDGE -> astralEdge(cast);
-            case BLAST_ARROW -> blastArrow(cast);
-            case LIGHTNING_BOLT -> lightningBolt(cast);
-            case MANA_BURST -> manaBurst(cast);
-            case QUICK_SHOT -> quickShot(cast);
-            case SMASH -> smash(cast);
-            default -> {
-                if (RangedMigrationEffects.supports(implementationId))
-                    result = Execution.of(RangedMigrationEffects.execute(implementationId, cast));
-                else if (MagicMigrationEffects.supports(implementationId)) result = magic.execute(implementationId, cast);
-                else if (DefensiveMigrationEffects.supports(implementationId)) result = DefensiveMigrationEffects.execute(implementationId, cast);
-                else if (SwordsmanMigrationEffects.supports(implementationId)) result = Execution.of(SwordsmanMigrationEffects.execute(implementationId, cast));
-                else result = MeleeMigrationEffects.supports(implementationId)
-                        ? MeleeMigrationEffects.execute(implementationId, cast) : ClassSkillEffects.execute(implementationId, cast);
-            }
+        Execution result;
+        if (RangedMigrationEffects.supports(implementationId))
+            result = Execution.of(RangedMigrationEffects.execute(implementationId, cast));
+        else if (MagicMigrationEffects.supports(implementationId)) result = magic.execute(implementationId, cast);
+        else if (DefensiveMigrationEffects.supports(implementationId)) result = DefensiveMigrationEffects.execute(implementationId, cast);
+        else return Execution.FAILED;
+        return recordAccepted(implementationId, cast, result);
+    }
+
+    /** 検証済みのプログラムが使える、戦闘スレッド内の操作。プレイヤーやレジストリは公開しない。 */
+    public static final class ActiveInvocation {
+        private final Cast cast;
+        private final boolean prismTagged;
+        private final String implementationId;
+        private CrashArrowProgram.Values crashArrowPlan;
+        private PiercingLineProgram.LaunchPlan piercingLinePlan;
+        private BlastArrowProgram.InheritedPlan blastArrowPlan;
+        private ArrowRainProgram.RainPlan arrowRainPlan;
+        private RicochetArrowProgram.InheritedPlan ricochetArrowPlan;
+        private boolean phantomShotStarted;
+        private ElementalArrowProgram.Inherited elementalArrowPlan;
+        private GroundTrapProgram.Plan groundTrapPlan;
+        private SplitElementImpactProgram.Plan splitElementImpactPlan;
+        private SpreadExplosionProgram.Inherited spreadExplosionPlan;
+
+        private ActiveInvocation(Cast cast, boolean prismTagged, String implementationId) {
+            this.cast = cast;
+            this.prismTagged = prismTagged;
+            this.implementationId = implementationId;
         }
+
+        public Execution executeAllyRecoveryCircle(AllyRecoveryCircleProgram.Approved plan) {
+            return Objects.requireNonNull(plan).binding().implementationId().equals(implementationId)
+                    ? cast.magic().executeAllyRecoveryCircle(cast, plan) : Execution.FAILED;
+        }
+
+        public Execution executeSpreadExplosion(SpreadExplosionProgram program) {
+            if (!SpreadExplosionProgram.ID.equals(implementationId) || spreadExplosionPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            if (!CompiledSpreadExplosionEffect.start(cast, plan)) return Execution.FAILED;
+            spreadExplosionPlan = plan.inherited();
+            return Execution.of(true);
+        }
+
+        public Execution executeSplitElementImpact(SplitElementImpactProgram program) {
+            if (!SplitElementImpactProgram.ID.equals(implementationId) || splitElementImpactPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            if (!CompiledSplitElementImpactEffect.start(cast, plan)) return Execution.FAILED;
+            splitElementImpactPlan = plan;
+            return Execution.of(true);
+        }
+
+        public Execution executeGroundTrap(GroundTrapProgram program) {
+            if (!GroundTrapProgram.ID.equals(implementationId) || groundTrapPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            if (!CompiledGroundTrapEffect.start(cast, plan)) return Execution.FAILED;
+            groundTrapPlan = plan;
+            return Execution.of(true);
+        }
+
+        public Execution executeElementalArrow(ElementalArrowProgram program) {
+            if (!Objects.requireNonNull(program).id().equals(implementationId) || elementalArrowPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = program.resolve(cast.params());
+            if (!CompiledElementalArrowEffect.start(cast, plan)) return Execution.FAILED;
+            elementalArrowPlan = plan.inherited();
+            return Execution.of(true);
+        }
+
+        public Execution executePhantomShot(PhantomShotProgram program) {
+            if (!PhantomShotProgram.ID.equals(implementationId) || phantomShotStarted || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            phantomShotStarted = CompiledPhantomShotEffect.start(cast, plan);
+            return Execution.of(phantomShotStarted);
+        }
+
+        public Execution executeRicochetArrow(RicochetArrowProgram program) {
+            if (!RicochetArrowProgram.ID.equals(implementationId) || ricochetArrowPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            var result = CompiledRicochetArrowEffect.execute(cast, plan.direct());
+            if (result.accepted()) ricochetArrowPlan = plan.inherited();
+            return result;
+        }
+
+        public Execution executeCrashArrow(CrashArrowProgram program) {
+            if (!CrashArrowProgram.ID.equals(implementationId) || crashArrowPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            var result = CompiledCrashArrowEffect.execute(cast, plan, program.launch());
+            if (result.accepted()) crashArrowPlan = plan;
+            return result;
+        }
+
+        /** 直射本体と通常矢へ渡す追撃計画を同じ受理時点で解決する。 */
+        public Execution executePiercingLine(PiercingLineProgram program) {
+            if (!PiercingLineProgram.ID.equals(implementationId) || piercingLinePlan != null || !cast.present())
+                return Execution.FAILED;
+            var resolved = Objects.requireNonNull(program).launchPlan(cast.params());
+            var result = CompiledPiercingLineEffect.execute(cast, program, resolved);
+            if (result.accepted()) piercingLinePlan = resolved;
+            return result;
+        }
+
+        public Execution executeBlastArrow(BlastArrowProgram program) {
+            if (!BlastArrowProgram.ID.equals(implementationId) || blastArrowPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            var result = CompiledBlastArrowEffect.execute(cast, plan.direct());
+            if (result.accepted()) blastArrowPlan = plan.inherited();
+            return result;
+        }
+
+        public Execution executeHolySmite(HolySmiteProgram program) {
+            return HolySmiteProgram.ID.equals(implementationId)
+                    ? CompiledHolySmiteEffect.execute(cast, Objects.requireNonNull(program), PaladinFields::startCompiledHolySmite)
+                    : Execution.FAILED;
+        }
+
+        public Execution executeCrimsonDrive(CrimsonDriveProgram program) {
+            return CrimsonDriveProgram.ID.equals(implementationId)
+                    ? CompiledCrimsonDriveEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeFrostBloom(FrostBloomProgram program) {
+            return FrostBloomProgram.ID.equals(implementationId)
+                    ? CompiledFrostBloomEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeFlameLotus(FlameLotusProgram program) {
+            return FlameLotusProgram.ID.equals(implementationId)
+                    ? CompiledFlameLotusEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeTrinityEdge(TrinityEdgeProgram program) {
+            return TrinityEdgeProgram.ID.equals(implementationId)
+                    ? CompiledTrinityEdgeEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeExeptStamp(ExeptStampProgram program) {
+            return ExeptStampProgram.ID.equals(implementationId)
+                    ? SwordsmanMigrationEffects.executeStamp(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeShieldDrain(ShieldDrainProgram program) {
+            return ShieldDrainProgram.ID.equals(implementationId)
+                    ? CompiledShieldDrainEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeOverdrive(OverdriveProgram program) {
+            return OverdriveProgram.ID.equals(implementationId)
+                    ? CompiledOverdriveEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeRiposte(RiposteProgram program) {
+            return implementationId.equals(Objects.requireNonNull(program).implementationId())
+                    ? MeleeMigrationEffects.executeRiposte(cast, program) : Execution.FAILED;
+        }
+
+        public Execution executeGaleReaper(GaleReaperProgram program) {
+            return GaleReaperProgram.ID.equals(implementationId)
+                    ? CompiledGaleReaperEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeStarCleave(StarCleaveProgram program) {
+            return StarCleaveProgram.ID.equals(implementationId)
+                    ? SwordSkillEffects.executeStarCleave(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeShieldImpact(ShieldImpactProgram program) {
+            return ShieldImpactProgram.ID.equals(implementationId)
+                    ? CompiledShieldImpactEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeFrostBlizzard(FrostBlizzardProgram program) {
+            return FrostBlizzardProgram.ID.equals(implementationId)
+                    ? CompiledFrostBlizzardEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeVortexEdge(VortexEdgeProgram program) {
+            return VortexEdgeProgram.ID.equals(implementationId)
+                    ? CompiledVortexEdgeEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeBladeTempest(BladeTempestProgram program) {
+            return BladeTempestProgram.ID.equals(implementationId)
+                    ? CompiledBladeTempestEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeCrescentDuet(CrescentDuetProgram program) {
+            return CrescentDuetProgram.ID.equals(implementationId)
+                    ? CompiledCrescentDuetEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeMirageRetreat(MirageRetreatProgram program) {
+            return MirageRetreatProgram.ID.equals(implementationId)
+                    ? SwordSkillEffects.executeMirageRetreat(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeHeartseeker(HeartseekerProgram program) {
+            return HeartseekerProgram.ID.equals(implementationId)
+                    ? CompiledHeartseekerEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeSereneMend(SereneMendProgram program) {
+            return SereneMendProgram.ID.equals(implementationId)
+                    ? MeleeMigrationEffects.executeSereneMend(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        public Execution executeThunderLine(ThunderLineProgram program) {
+            return ThunderLineProgram.ID.equals(implementationId)
+                    ? CompiledThunderLineEffect.execute(cast, Objects.requireNonNull(program)) : Execution.FAILED;
+        }
+
+        /** 共有回復能力はマスター解決値だけを使い、不正値では発動しない。 */
+        public Execution executeSharedHeal(String authorizedId, DynamicSkillBindings.HealPlan plan) {
+            if (!implementationId.equals(authorizedId) || !cast.present()) return Execution.FAILED;
+            var percent = Objects.requireNonNull(plan).resolvedPercent(cast.params());
+            if (percent.isEmpty()) return Execution.FAILED;
+            var player = cast.player();
+            double maximum = player.getAttributeValue(Attribute.MAX_HEALTH);
+            if (!Double.isFinite(maximum) || maximum <= 0d) return Execution.FAILED;
+            MagicSkillEffects.heal(cast, player, maximum * percent.getAsDouble() / 100d, cast.stats());
+            return Execution.ACCEPTED;
+        }
+
+        public Execution executeHealArrow(HealArrowProgram program) {
+            return implementationId.equals(Objects.requireNonNull(program).implementationId())
+                    ? CompiledHealArrowEffect.execute(cast, program) : Execution.FAILED;
+        }
+
+        public Execution executeArrowRain(ArrowRainProgram program) {
+            if (!ArrowRainProgram.ID.equals(implementationId) || arrowRainPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            var result = CompiledArrowRainEffect.execute(cast, plan);
+            if (result.accepted()) arrowRainPlan = plan.rain();
+            return result;
+        }
+
+        public Execution executeSelfHeal(SelfHealProgram program) {
+            return CompiledSelfHealEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeHealAura(HealAuraProgram program) {
+            return CompiledHealAuraEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executePrismaticDart(PrismaticDartProgram program) {
+            return CompiledPrismaticDartEffect.execute(cast, Objects.requireNonNull(program), prismTagged);
+        }
+
+        public Execution executeFireball(FireballProgram program) {
+            return CompiledFireballEffect.execute(cast, Objects.requireNonNull(program), prismTagged);
+        }
+
+        public Execution executeManaSiphon(ManaSiphonProgram program) {
+            return CompiledManaSiphonEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeFrostBall(FrostBallProgram program) {
+            return CompiledFrostBallEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeHolySmash(HolySmashProgram program) {
+            return CompiledHolySmashEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeArcaneLance(ArcaneLanceProgram program) {
+            return CompiledArcaneLanceEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeHunterBuildUp(HunterBuildUpProgram program) {
+            return CompiledHunterBuildUpEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeManaBurst(ManaBurstProgram program) {
+            return CompiledManaBurstEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeFlameRush(FlameRushProgram program) {
+            return CompiledFlameRushEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeRimeNova(RimeNovaProgram program) {
+            if (!"wizard_rime_nova".equals(implementationId)) return Execution.FAILED;
+            return CompiledRimeNovaEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeLightningBolt(LightningBoltProgram program) {
+            if (!LightningBoltProgram.ID.equals(implementationId)) return Execution.FAILED;
+            return CompiledLightningBoltEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeStormChain(StormChainProgram program) {
+            if (!StormChainProgram.ID.equals(implementationId)) return Execution.FAILED;
+            return CompiledStormChainEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeChallengingRoar(ChallengingRoarProgram program) {
+            if (!ChallengingRoarProgram.ID.equals(implementationId)) return Execution.FAILED;
+            return CompiledChallengingRoarEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeQuickShot(QuickShotProgram program) {
+            if (!QuickShotProgram.ID.equals(implementationId)) return Execution.FAILED;
+            return CompiledQuickShotEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeAstralEdge(AstralEdgeProgram program) {
+            if (!AstralEdgeProgram.ID.equals(implementationId)) return Execution.FAILED;
+            return CompiledAstralEdgeEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeSmash(SmashProgram program) {
+            if (!SmashProgram.ID.equals(implementationId)) return Execution.FAILED;
+            return CompiledSmashEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeFadeShot(FadeShotProgram program) {
+            if (!FadeShotProgram.ID.equals(implementationId)) return Execution.FAILED;
+            return CompiledFadeShotEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeManaVeil(ManaVeilProgram program) {
+            return CompiledManaVeilEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+        public Execution executeArcaneOverload(ArcaneOverloadProgram program) {
+            return CompiledArcaneOverloadEffect.execute(cast, Objects.requireNonNull(program));
+        }
+
+    }
+
+    /** キュー投入時に取得した型付きプログラムだけを使い、共通の発動成立処理を同じ順序で行う。 */
+    public Execution executeActive(Player player, ActivePrograms.Program<ActiveInvocation, Execution> program,
+                                   JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                                   DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
+                                   String weaponTag, BooleanSupplier weaponStillHeld, boolean rangedAttack,
+                                   Function<String, Resolved> passiveLookup) {
+        return executeActive(player, program, params, stats, sigils, recoverEnergyRatio, recoverMana,
+                active, weaponTag, weaponStillHeld, rangedAttack, false, passiveLookup);
+    }
+
+    public Execution executeActive(Player player, ActivePrograms.Program<ActiveInvocation, Execution> program,
+                                   JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                                   DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
+                                   String weaponTag, BooleanSupplier weaponStillHeld, boolean rangedAttack,
+                                   boolean prismTagged, Function<String, Resolved> passiveLookup) {
+        return executeActive(player, program, params, stats, sigils, recoverEnergyRatio, recoverMana, active,
+                weaponTag, weaponStillHeld, rangedAttack, prismTagged, passiveLookup, null);
+    }
+
+    public Execution executeActive(Player player, ActivePrograms.Program<ActiveInvocation, Execution> program,
+                                   JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                                   DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
+                                   String weaponTag, BooleanSupplier weaponStillHeld, boolean rangedAttack,
+                                   boolean prismTagged, Function<String, Resolved> passiveLookup,
+                                   DivineChaserProgram chaser) {
+        return executeActive(player, program, params, stats, sigils, recoverEnergyRatio, recoverMana, active,
+                weaponTag, weaponStillHeld, rangedAttack, prismTagged, passiveLookup, chaser, null);
+    }
+
+    public Execution executeActive(Player player, ActivePrograms.Program<ActiveInvocation, Execution> program,
+                                   JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                                   DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
+                                   String weaponTag, BooleanSupplier weaponStillHeld, boolean rangedAttack,
+                                   boolean prismTagged, Function<String, Resolved> passiveLookup,
+                                   DivineChaserProgram chaser, ConditionEvents conditionEvents) {
+        Objects.requireNonNull(program);
+        Objects.requireNonNull(passiveLookup);
+        if (player.getInstance() == null) return Execution.FAILED;
+        var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana, active,
+                weaponTag, weaponStillHeld, passiveLookup, chaser, conditionEvents);
+        if (!cast.present()) return Execution.FAILED;
+        var invocation = new ActiveInvocation(cast, prismTagged, program.implementationId());
+        var result = Objects.requireNonNull(program.handler().execute(invocation));
+        // 承認済みの射撃で固定値を得られなければ、従来の継承効果だけを発行しない。
+        if (result.accepted() && CrashArrowProgram.ID.equals(program.implementationId()) && invocation.crashArrowPlan == null)
+            return Execution.FAILED;
+        if (result.accepted() && PiercingLineProgram.ID.equals(program.implementationId()) && invocation.piercingLinePlan == null)
+            return Execution.FAILED;
+        if (result.accepted() && BlastArrowProgram.ID.equals(program.implementationId()) && invocation.blastArrowPlan == null)
+            return Execution.FAILED;
+        if (result.accepted() && ArrowRainProgram.ID.equals(program.implementationId()) && invocation.arrowRainPlan == null)
+            return Execution.FAILED;
+        if (result.accepted() && RicochetArrowProgram.ID.equals(program.implementationId())
+                && invocation.ricochetArrowPlan == null) return Execution.FAILED;
+        if (result.accepted() && PhantomShotProgram.ID.equals(program.implementationId())
+                && !invocation.phantomShotStarted) return Execution.FAILED;
+        if (result.accepted() && (ElementalArrowProgram.FIRE_ID.equals(program.implementationId())
+                || ElementalArrowProgram.ICE_ID.equals(program.implementationId()))) {
+            if (invocation.elementalArrowPlan == null) return Execution.FAILED;
+            RangedNormalBow.grantElementalArrow(program.implementationId(), cast, invocation.elementalArrowPlan);
+        }
+        if (result.accepted() && GroundTrapProgram.ID.equals(program.implementationId())) {
+            if (invocation.groundTrapPlan == null) return Execution.FAILED;
+            RangedNormalBow.grantGroundTrap(cast, invocation.groundTrapPlan);
+        }
+        if (result.accepted() && SplitElementImpactProgram.ID.equals(program.implementationId())) {
+            if (invocation.splitElementImpactPlan == null) return Execution.FAILED;
+            RangedNormalBow.grantSplitElementImpact(cast, invocation.splitElementImpactPlan);
+        }
+        if (result.accepted() && SpreadExplosionProgram.ID.equals(program.implementationId())) {
+            if (invocation.spreadExplosionPlan == null) return Execution.FAILED;
+            RangedNormalBow.grantSpreadExplosion(cast, invocation.spreadExplosionPlan);
+        }
+        return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan,
+                invocation.piercingLinePlan, invocation.blastArrowPlan, invocation.arrowRainPlan, invocation.ricochetArrowPlan);
+    }
+
+    private static Execution recordAccepted(String implementationId, Cast cast, Execution result) {
+        return recordAccepted(implementationId, cast, result, null, null, null, null, null);
+    }
+
+    private static Execution recordAccepted(String implementationId, Cast cast, Execution result,
+                                            CrashArrowProgram.Values crashArrowPlan) {
+        return recordAccepted(implementationId, cast, result, crashArrowPlan, null, null, null, null);
+    }
+
+    private static Execution recordAccepted(String implementationId, Cast cast, Execution result,
+                                            CrashArrowProgram.Values crashArrowPlan,
+                                            PiercingLineProgram.LaunchPlan piercingLinePlan,
+                                            BlastArrowProgram.InheritedPlan blastArrowPlan,
+                                            ArrowRainProgram.RainPlan arrowRainPlan,
+                                            RicochetArrowProgram.InheritedPlan ricochetArrowPlan) {
         if (result.accepted()) {
-            RangedMigrationEffects.recordAccepted(implementationId, cast, rangedAttack);
-            MagicArcaneFlow.record(player, implementationId, cast.passive("mage_arcane_flow"));
+            if (crashArrowPlan != null) RangedNormalBow.grant(implementationId, cast, crashArrowPlan);
+            else if (piercingLinePlan != null) RangedNormalBow.grantPiercingLine(implementationId, cast, piercingLinePlan.inherited());
+            else if (blastArrowPlan != null) RangedNormalBow.grantBlastArrow(implementationId, cast, blastArrowPlan);
+            else if (arrowRainPlan != null) RangedNormalBow.grantArrowRain(implementationId, cast, arrowRainPlan);
+            else if (ricochetArrowPlan != null) RangedNormalBow.grantRicochetArrow(implementationId, cast, ricochetArrowPlan);
+            else RangedMigrationEffects.recordAccepted(implementationId, cast);
+            MagicArcaneFlow.record(cast.player(), implementationId, cast.passive("mage_arcane_flow"));
         }
         return result;
     }
 
-    public RangedNormalBow prepareNormalBow(Player player, Pos eye, Map<String, Double> stats, String weaponTag,
-                                             BooleanSupplier active, BooleanSupplier held, Predicate<String> spend) {
-        return RangedMigrationEffects.prepareNormalBow(normalCast(player, eye, stats, weaponTag, active, held), spend);
+    public RangedNormalBow prepareCompiledNormalBow(Player player, Pos eye, Map<String, Double> stats, String weaponTag,
+            BooleanSupplier active, BooleanSupplier held, ConditionEvents conditionEvents,
+            Function<String, Resolved> passiveLookup,
+            dev.astralrecord.dev2.feature.scripting.InheritanceMasteryProgram.Plan plan, boolean extraVolley) {
+        return RangedNormalBow.prepareCompiled(normalCast(player, eye, stats, weaponTag, active, held,
+                conditionEvents, passiveLookup), plan, extraVolley);
     }
 
     private Cast normalCast(Player player, Pos eye, Map<String, Double> stats, String weaponTag,
                             BooleanSupplier active, BooleanSupplier held) {
-        var cast = snapshot(player, new JsonObject(), stats, Set.of(), ignored -> {}, null, active, weaponTag, held);
+        return normalCast(player, eye, stats, weaponTag, active, held, null, id -> resources.passive(player, id));
+    }
+
+    private Cast normalCast(Player player, Pos eye, Map<String, Double> stats, String weaponTag,
+                            BooleanSupplier active, BooleanSupplier held, ConditionEvents conditionEvents,
+                            Function<String, Resolved> passiveLookup) {
+        var cast = snapshot(player, new JsonObject(), stats, Set.of(), ignored -> {}, null, active, weaponTag, held,
+                passiveLookup, null, conditionEvents);
         Vec forward = eye.direction().normalize();
         Vec right = forward.cross(UP);
         return new Cast(player, cast.instance(), cast.feet(), eye.asVec(), forward,
                 right.lengthSquared() > EPSILON ? right.normalize() : new Vec(1, 0, 0), cast.params(), cast.stats(),
                 cast.recoverEnergyRatio(), cast.recoverMana(), active, supportTargetStats, cast.targeting(),
-                cast.sigils(), resources, cast.manaRatio(), magic, weaponTag, held);
+                cast.sigils(), resources, cast.manaRatio(), magic, weaponTag, held, passiveLookup, null, conditionEvents);
     }
 
     public void normalHit(Player player, LivingEntity target, Pos eye, Map<String, Double> stats, String weaponTag,
                           boolean melee, BooleanSupplier active, BooleanSupplier held) {
-        var cast = normalCast(player, eye, stats, weaponTag, active, held);
+        normalHit(player, target, eye, stats, weaponTag, melee, active, held, null, id -> resources.passive(player, id));
+    }
+
+    public void normalHit(Player player, LivingEntity target, Pos eye, Map<String, Double> stats, String weaponTag,
+                          boolean melee, BooleanSupplier active, BooleanSupplier held,
+                          ConditionEvents conditionEvents, Function<String, Resolved> passiveLookup) {
+        var cast = normalCast(player, eye, stats, weaponTag, active, held, conditionEvents, passiveLookup);
         if (!cast.present()) return;
-        if (melee) MeleeMigrationEffects.directMeleeHit(cast, target);
+        if (melee) CompiledMeleeDualCrestEffect.directHit(cast, target);
         magic.onDirectMobHit(cast, target, true, () -> resources.maximum("wizard_meteor"));
     }
 
@@ -224,18 +736,41 @@ public final class SkillEffects {
 
     public boolean counter(Player player, LivingEntity attacker) { return MeleeMigrationEffects.counter(player, attacker); }
 
+    public static boolean orreryInProgress(Player player) {
+        return WizardPassiveEffects.orreryInProgress(player);
+    }
+
+    public static void revokeOrreryChain(Player player) {
+        WizardPassiveEffects.revokeOrreryChain(player);
+    }
+
     public void clear(Player player) {
         MeleeMigrationEffects.clear(player);
+        clearDualCrestMarks(player);
         DefensiveMigrationEffects.clear(player);
         MagicArcaneFlow.clear(player);
         magic.clear(player);
         RangedMigrationEffects.landed(player);
+        clearWraithStep(player);
     }
 
-    public boolean tryAirShift(Player player, JsonObject params, Map<String, Double> stats, Vec worldInput,
+    public boolean hasDualCrestMarks(Player player) { return CompiledMeleeDualCrestEffect.active(player); }
+
+    public void clearDualCrestMarks(Player player) { CompiledMeleeDualCrestEffect.clearMarks(player); }
+
+    public void forgetDualCrest(Player player) { CompiledMeleeDualCrestEffect.forget(player); }
+
+    public boolean hasWraithStepReservation(Player player) {
+        var state = RangedState.current(player);
+        return state != null && state.phantomArrow.get() != null;
+    }
+
+    public void clearWraithStep(Player player) { RangedState.clearWraith(player); }
+
+    public boolean tryAirShift(Player player, AirShiftProgram.Plan plan, Map<String, Double> stats, Vec worldInput,
                                BooleanSupplier active, BooleanSupplier spend, Runnable justDodge) {
-        return RangedMigrationEffects.tryAirShift(snapshot(player, params, stats, Set.of(), ignored -> {}, null,
-                active, "", active), worldInput, spend, justDodge);
+        return CompiledAirShiftEffect.apply(snapshot(player, new JsonObject(), stats, Set.of(), ignored -> {}, null,
+                active, "", active), plan, worldInput, spend, justDodge);
     }
 
     public static Map<String, Double> modifiers(Player player, Map<String, Double> base) {
@@ -249,6 +784,21 @@ public final class SkillEffects {
     private Cast snapshot(Player player, JsonObject params, Map<String, Double> stats, Set<String> sigils,
                           DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
                           String weaponTag, BooleanSupplier weaponStillHeld) {
+        return snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana, active, weaponTag,
+                weaponStillHeld, id -> resources.passive(player, id));
+    }
+
+    private Cast snapshot(Player player, JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                          DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
+                          String weaponTag, BooleanSupplier weaponStillHeld, Function<String, Resolved> passiveLookup) {
+        return snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana, active, weaponTag,
+                weaponStillHeld, passiveLookup, null, null);
+    }
+
+    private Cast snapshot(Player player, JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                          DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
+                          String weaponTag, BooleanSupplier weaponStillHeld, Function<String, Resolved> passiveLookup,
+                          DivineChaserProgram chaser, ConditionEvents conditionEvents) {
         Vec feet = player.getPosition().asVec();
         Vec eye = feet.add(0, player.getEyeHeight(), 0);
         Vec forward = player.getPosition().direction().normalize();
@@ -258,179 +808,7 @@ public final class SkillEffects {
                 && (!(target instanceof CombatMob mob) || mob.canBeAttackedBy(player)));
         return new Cast(player, player.getInstance(), feet, eye, forward, right,
                 params, Map.copyOf(stats), recoverEnergyRatio, recoverMana, active, supportTargetStats,
-                targeting, Set.copyOf(sigils), resources, resources.manaRatio(player), magic, weaponTag, weaponStillHeld);
-    }
-
-    private static void astralEdge(Cast cast) {
-        double reach = cast.positive("reach", 5.5);
-        int limit = cast.positiveInt("maxTargets", 5);
-        double sweepDamage = cast.ratioAt("damageRatios", 0, 1.2);
-        double thrustDamage = cast.ratioAt("damageRatios", 1, 0.6);
-        double energyRecovery = Math.min(1, cast.positive("energyRecoveryRatio", 0.05));
-        Set<UUID> hitIds = new HashSet<>();
-        int frames = 6;
-        double[] sweepRadii = {2.4, 3.9, 5.4};
-        cast.repeat(frames, frame -> {
-            double start = 55 - 110.0 * frame / frames;
-            double end = 55 - 110.0 * (frame + 1) / frames;
-            for (double radius : sweepRadii) {
-                SkillVisuals.arc(cast.instance, cast.eye, cast.forward, cast.right, radius * reach / 5.5,
-                        start, end, 5, Particle.CRIT);
-            }
-            List<LivingEntity> targets = cast.targeting.arc(cast.instance, cast.eye, cast.forward, cast.right,
-                    reach, start, end, limit);
-            for (LivingEntity target : targets) {
-                if (hitIds.size() >= limit) break;
-                if (!hitIds.add(target.getUuid())) continue;
-                if (cast.hit(target, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, sweepDamage)) {
-                    cast.recoverEnergyRatio.accept(energyRecovery);
-                }
-                cast.sound(SkillTargeting.center(target), "entity.player.attack.crit", 0.85f, 1.2f);
-                cast.later(4, () -> thrust(cast, target, thrustDamage, energyRecovery));
-            }
-        });
-        cast.sound(cast.eye, "entity.player.attack.sweep", 1, 1.05f);
-    }
-
-    private static void thrust(Cast cast, LivingEntity target, double ratio, double energyRecovery) {
-        if (!cast.targeting.canHit(cast.instance, target)) return;
-        Vec eye = cast.player.getPosition().asVec().add(0, cast.player.getEyeHeight(), 0);
-        Vec impact = SkillTargeting.center(target);
-        SkillVisuals.line(cast.instance, eye, impact, 0.38, Particle.SWEEP_ATTACK);
-        if (cast.hit(target, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, ratio)) {
-            cast.recoverEnergyRatio.accept(energyRecovery);
-        }
-        cast.sound(impact, "entity.player.attack.crit", 0.85f, 1.2f);
-    }
-
-    private static void blastArrow(Cast cast) {
-        double range = cast.positive("range", 14);
-        double radius = cast.positive("radius", 4.5);
-        double ratio = cast.positive("damageRatio", 1.74);
-        int limit = cast.positiveInt("maxTargets", 6);
-        double speed = cast.positive("projectileSpeed", 1.35);
-        double padding = cast.positive("projectileHitRadius", 0.45);
-        projectile(cast, range, speed, padding, Particle.FLAME, Particle.EXPLOSION,
-                (target, impact) -> detonate(cast, impact, impact, radius, ratio, limit),
-                (impact, inside) -> detonate(cast, impact, inside, radius, ratio, limit));
-        cast.sound(cast.eye, "entity.arrow.shoot", 1.15f, 0.90f);
-    }
-
-    private static void detonate(Cast cast, Vec display, Vec center, double radius, double ratio, int limit) {
-        SkillVisuals.point(cast.instance, display, Particle.EXPLOSION);
-        SkillVisuals.ring(cast.instance, display, radius, 18, Particle.FLAME);
-        cast.targeting.radius(cast.instance, center, radius, limit).forEach(target ->
-                cast.hit(target, SkillDamage.Attack.RANGED, SkillDamage.Element.NONE, ratio));
-        cast.sound(display, "entity.arrow.hit", 0.9f, 0.85f);
-        cast.sound(display, "entity.generic.explode", 0.55f, 1.65f);
-    }
-
-    private static void lightningBolt(Cast cast) {
-        double range = cast.positive("range", 14);
-        double ratio = cast.positive("damageRatio", 1.74);
-        double radius = cast.positive("chainRadius", 5);
-        double chainRatio = cast.positive("chainDamageRatio", 0.48);
-        int limit = cast.positiveInt("maxChainTargets", 2);
-        double speed = cast.positive("projectileSpeed", 2.8);
-        double padding = cast.positive("projectileHitRadius", 0.45);
-        projectile(cast, range, speed, padding, Particle.ELECTRIC_SPARK, Particle.ELECTRIC_SPARK,
-                (primary, impact) -> {
-                    cast.hit(primary, SkillDamage.Attack.MAGIC, SkillDamage.Element.LIGHTNING, ratio);
-                    cast.sound(impact, "entity.lightning_bolt.impact", 0.75f, 1.15f);
-                    cast.targeting.radius(cast.instance, impact, radius, Integer.MAX_VALUE).stream()
-                            .filter(target -> target != primary && Boolean.TRUE.equals(target.getTag(SHOCKED)))
-                            .limit(limit)
-                            .forEach(target -> {
-                                Vec center = SkillTargeting.center(target);
-                                SkillVisuals.line(cast.instance, impact, center, 0.22, Particle.ELECTRIC_SPARK);
-                                cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.LIGHTNING, chainRatio);
-                                cast.sound(center, "entity.lightning_bolt.impact", 0.55f, 1.55f);
-                            });
-                }, null);
-    }
-
-    private static void manaBurst(Cast cast) {
-        double range = cast.positive("range", 7);
-        double angle = Math.min(180, cast.positive("angle", 60));
-        double ratio = cast.positive("damageRatio", 1.32);
-        int limit = cast.positiveInt("maxTargets", 6);
-        Vec origin = cast.eye.add(cast.forward.mul(0.35)).add(0, -0.25, 0);
-        var block = SkillTargeting.blockHit(cast.instance, cast.eye, cast.forward.mul(range));
-        Vec end = block == null ? cast.eye.add(cast.forward.mul(range)) : block.position();
-        double extent = Math.max(0.5, origin.distance(end));
-        double last = 0;
-        for (double radius : new double[]{Math.min(1.8, extent), Math.min(3.6, extent), extent}) {
-            if (radius <= last + EPSILON) continue;
-            SkillVisuals.arc(cast.instance, origin, cast.forward, cast.right, radius,
-                    -angle / 2, angle / 2, 12, Particle.ENCHANT);
-            last = radius;
-        }
-        for (LivingEntity target : cast.targeting.cone(cast.instance, cast.feet, cast.eye, cast.forward,
-                range, angle, limit)) {
-            cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, ratio);
-            SkillVisuals.point(cast.instance, SkillTargeting.center(target), Particle.ENCHANTED_HIT);
-        }
-        cast.sound(origin, "block.amethyst_block.chime", 0.9f, 1.35f);
-    }
-
-    private static void quickShot(Cast cast) {
-        // Paperのクイックショットは、直接射撃の射程と威力をレベル補正から独立させる。
-        projectile(cast, 12, 2.2, 0.45, Particle.CRIT, Particle.CRIT,
-                (target, impact) -> cast.hit(target, SkillDamage.Attack.RANGED, SkillDamage.Element.NONE, 2.25), null);
-        cast.sound(cast.eye, "entity.arrow.shoot", 0.8f, 1.25f);
-    }
-
-    private static void smash(Cast cast) {
-        double primaryRadius = cast.positive("primaryRadius", 6);
-        double impactRadius = cast.positive("impactRadius", 3);
-        double ratio = cast.positive("damageRatio", 3.6);
-        double secondaryRatio = cast.positive("secondaryRatio", 0.576);
-        double knockback = cast.positive("secondaryKnockback", 1);
-        int delay = cast.nonnegativeInt("impactDelayTicks", 8);
-        int limit = cast.positiveInt("maxSecondaryTargets", 8);
-        var candidates = cast.targeting.radius(cast.instance, cast.eye, primaryRadius, Integer.MAX_VALUE);
-        LivingEntity primary = candidates.stream()
-                .filter(target -> Double.isFinite(SkillTargeting.rayDistance(target, cast.eye, cast.forward, primaryRadius)))
-                .findFirst().orElse(candidates.isEmpty() ? null : candidates.getFirst());
-        Vec impact = primary == null ? groundImpact(cast) : primary.getPosition().asVec().add(0, 0.05, 0);
-        Vec strike = impact == null ? cast.feet : impact;
-        Vec right = cast.player.getPosition().withPitch(0).direction().cross(UP).mul(1.8);
-        SkillVisuals.line(cast.instance, strike.add(right).add(0, 3, 0), strike, 1.25, Particle.ELECTRIC_SPARK);
-        cast.sound(cast.feet, "entity.player.attack.sweep", 1, 0.65f);
-        if (impact == null) return;
-        cast.later(delay, () -> {
-            if (primary != null) cast.hit(primary, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, ratio);
-            cast.targeting.radius(cast.instance, impact, impactRadius, Integer.MAX_VALUE).stream()
-                    .filter(target -> target != primary).limit(limit).forEach(target -> {
-                        if (cast.hit(target, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, secondaryRatio)) {
-                            knockback(cast, target, impact, knockback);
-                        }
-                    });
-            SkillVisuals.point(cast.instance, impact.add(0, 0.5, 0), Particle.CRIT);
-            cast.repeat(3, frame -> SkillVisuals.ring(cast.instance, impact, impactRadius * (frame + 1) / 3,
-                    8, Particle.SWEEP_ATTACK));
-            cast.sound(impact, "entity.player.attack.strong", 1.1f, 0.7f);
-        });
-    }
-
-    private static Vec groundImpact(Cast cast) {
-        Vec direction = cast.player.getPosition().withPitch(0).direction();
-        Vec start = cast.feet.add(0, 0.85, 0);
-        var wall = SkillTargeting.blockHit(cast.instance, start, direction.mul(3));
-        double clear = wall == null ? 3 : wall.clearDistance();
-        for (double distance = clear; distance > 0; distance -= 0.5) {
-            Vec probe = start.add(direction.mul(distance));
-            var ground = SkillTargeting.blockHit(cast.instance, probe, new Vec(0, -2.85, 0));
-            if (ground != null) return ground.position().add(0, 0.05, 0);
-        }
-        var ground = SkillTargeting.blockHit(cast.instance, start, new Vec(0, -8, 0));
-        return ground == null ? null : ground.position().add(0, 0.05, 0);
-    }
-
-    private static void knockback(Cast cast, LivingEntity target, Vec source, double strength) {
-        Vec away = target.getPosition().asVec().sub(source).withY(0);
-        if (away.lengthSquared() > EPSILON) away = away.normalize().mul(strength);
-        SkillMovement.applyMobVelocity(cast, target, away.withY(0.25));
+                targeting, Set.copyOf(sigils), resources, resources.manaRatio(player), magic, weaponTag, weaponStillHeld, passiveLookup, chaser, conditionEvents);
     }
 
     static void projectile(Cast cast, double range, double speed, double padding,
@@ -442,13 +820,33 @@ public final class SkillEffects {
 
     static void projectile(Cast cast, Vec origin, Vec aim, Projectile shot, int maximumHits,
                            BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact) {
+        projectile(cast, origin, aim, shot, maximumHits, hit, blockImpact, null, null);
+    }
+
+    static void projectile(Cast cast, Vec origin, Vec aim, Projectile shot, int maximumHits,
+                           BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact,
+                           java.util.function.Consumer<Vec> moveVisual, Runnable closeVisual) {
         cast.instance.scheduler().scheduleTask(new Supplier<>() {
             private Vec current = origin;
             private double remaining = shot.range;
             private final Set<UUID> struck = new HashSet<>();
 
             @Override public TaskSchedule get() {
-                if (!cast.present()) return TaskSchedule.stop();
+                try {
+                    return advance();
+                } catch (RuntimeException | Error failed) {
+                    if (closeVisual != null) closeVisual.run();
+                    throw failed;
+                }
+            }
+
+            private TaskSchedule stop() {
+                if (closeVisual != null) closeVisual.run();
+                return TaskSchedule.stop();
+            }
+
+            private TaskSchedule advance() {
+                if (!cast.present()) return stop();
                 double step = Math.min(remaining, shot.speed);
                 var block = SkillTargeting.blockHit(cast.instance, current, aim.mul(step));
                 double clear = block == null ? step : Math.min(step, current.distance(block.position()));
@@ -467,13 +865,13 @@ public final class SkillEffects {
                     hit.accept(target.entity(), next);
                     if (struck.size() == maximumHits) {
                         SkillVisuals.line(cast.instance, current, next, 0.65, shot.trail);
-                        return TaskSchedule.stop();
+                        return stop();
                     }
                 }
                 if (prismFirst) {
                     SkillVisuals.line(cast.instance, current, current.add(aim.mul(clear)), 0.65, shot.trail);
                     intercepted.onHit().run();
-                    return TaskSchedule.stop();
+                    return stop();
                 }
                 double visible = block == null ? step : Math.max(0, clear - 0.1);
                 Vec next = current.add(aim.mul(visible));
@@ -481,11 +879,13 @@ public final class SkillEffects {
                 if (block != null) {
                     if (blockImpact != null) blockImpact.accept(block.position(), next);
                     else SkillVisuals.point(cast.instance, block.position(), shot.impact);
-                    return TaskSchedule.stop();
+                    return stop();
                 }
                 current = next;
                 remaining -= step;
-                return remaining > EPSILON ? TaskSchedule.nextTick() : TaskSchedule.stop();
+                if (remaining <= EPSILON) return stop();
+                if (moveVisual != null) moveVisual.accept(next);
+                return TaskSchedule.nextTick();
             }
         }, TaskSchedule.nextTick());
     }
@@ -497,18 +897,132 @@ public final class SkillEffects {
         }
     }
 
+    /** パッシブを追加しても、発動・通常攻撃・複製に同じ一組の情報だけを渡す。 */
+    public record ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                                  SpectralOrreryProgram orrery, Object orreryPublication,
+                                  BooleanSupplier orreryMasterCurrent, BooleanSupplier orreryPublicationCurrent, WraithStepEvents wraithStep,
+                                  CurseWeavingEvents curseWeaving, DualCrestEvents dualCrest,
+                                  DeferredSkillPayment deferredPayment) {
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                               SpectralOrreryProgram orrery, Object publication, BooleanSupplier masterCurrent,
+                               BooleanSupplier publicationCurrent, WraithStepEvents wraithStep, CurseWeavingEvents curseWeaving,
+                               DualCrestEvents dualCrest) {
+            this(strikes, prism, orrery, publication, masterCurrent, publicationCurrent, wraithStep, curseWeaving, dualCrest, null);
+        }
+
+        public static ConditionEvents withDeferredPayment(ConditionEvents existing, DeferredSkillPayment payment) {
+            Objects.requireNonNull(payment);
+            var current = existing == null ? new ConditionEvents(null, () -> null) : existing;
+            return new ConditionEvents(current.strikes, current.prism, current.orrery, current.orreryPublication,
+                    current.orreryMasterCurrent, current.orreryPublicationCurrent, current.wraithStep,
+                    current.curseWeaving, current.dualCrest, payment);
+        }
+
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                               SpectralOrreryProgram orrery, Object publication, BooleanSupplier masterCurrent,
+                               BooleanSupplier publicationCurrent, WraithStepEvents wraithStep, CurseWeavingEvents curseWeaving) {
+            this(strikes, prism, orrery, publication, masterCurrent, publicationCurrent, wraithStep, curseWeaving, null);
+        }
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                               SpectralOrreryProgram orrery, Object publication, BooleanSupplier masterCurrent,
+                               BooleanSupplier publicationCurrent, WraithStepEvents wraithStep) {
+            this(strikes, prism, orrery, publication, masterCurrent, publicationCurrent, wraithStep, null);
+        }
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                               WraithStepEvents wraithStep, CurseWeavingEvents curseWeaving) {
+            this(strikes, prism, null, null, () -> false, () -> false, wraithStep, curseWeaving);
+        }
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism) {
+            this(strikes, prism, null, null, () -> false, () -> false, null);
+        }
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                               WraithStepEvents wraithStep) {
+            this(strikes, prism, null, null, () -> false, () -> false, wraithStep);
+        }
+        public ConditionEvents(ConditionStrikeProgram.Pair strikes, Supplier<PrismConditionProgram.Plan> prism,
+                               SpectralOrreryProgram orrery, Object publication,
+                               BooleanSupplier masterCurrent, BooleanSupplier publicationCurrent) {
+            this(strikes, prism, orrery, publication, masterCurrent, publicationCurrent, null);
+        }
+        public ConditionEvents {
+            Objects.requireNonNull(prism);
+            if (orrery != null) Objects.requireNonNull(orreryPublication);
+            Objects.requireNonNull(orreryMasterCurrent);
+            Objects.requireNonNull(orreryPublicationCurrent);
+        }
+    }
+
+    public record CurseWeavingEvents(Supplier<CurseWeavingProgram.Plan> current) {
+        public CurseWeavingEvents { Objects.requireNonNull(current); }
+    }
+
+    public record DualCrestEvents(Object owner, MeleeDualCrestProgram.Published rules,
+                                  Supplier<MeleeDualCrestProgram.Plan> plan, BooleanSupplier currentGeneration,
+                                  BooleanSupplier bound, java.util.function.DoubleSupplier energyReduction) {
+        public DualCrestEvents {
+            Objects.requireNonNull(owner);
+            Objects.requireNonNull(rules);
+            Objects.requireNonNull(plan);
+            Objects.requireNonNull(currentGeneration);
+            Objects.requireNonNull(bound);
+            Objects.requireNonNull(energyReduction);
+        }
+    }
+
+    public record WraithStepEvents(Supplier<WraithStepProgram.ArmPlan> armPlan, BooleanSupplier bound) {
+        public WraithStepEvents { Objects.requireNonNull(armPlan); Objects.requireNonNull(bound); }
+    }
+
     record Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
                 JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
                 BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
                 Set<String> sigils, Resources resources, double manaRatio, MagicMigrationEffects magic,
-                String weaponTag, BooleanSupplier retainedWeapon) {
+                String weaponTag, BooleanSupplier retainedWeapon, Function<String, Resolved> passiveLookup,
+                DivineChaserProgram divineChaser, ConditionEvents conditionEvents) {
+        Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
+             JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
+             BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
+             Set<String> sigils, Resources resources, double manaRatio, MagicMigrationEffects magic,
+             String weaponTag, BooleanSupplier retainedWeapon, Function<String, Resolved> passiveLookup,
+             DivineChaserProgram divineChaser) {
+            this(player, instance, feet, eye, forward, right, params, stats, recoverEnergyRatio, recoverMana,
+                    active, supportTargetStats, targeting, sigils, resources, manaRatio, magic, weaponTag, retainedWeapon,
+                    passiveLookup, divineChaser, null);
+        }
+
+        Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
+             JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
+             BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
+             Set<String> sigils, Resources resources, double manaRatio, MagicMigrationEffects magic,
+             String weaponTag, BooleanSupplier retainedWeapon, Function<String, Resolved> passiveLookup) {
+            this(player, instance, feet, eye, forward, right, params, stats, recoverEnergyRatio, recoverMana,
+                    active, supportTargetStats, targeting, sigils, resources, manaRatio, magic, weaponTag, retainedWeapon,
+                    passiveLookup, null);
+        }
+
+        Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
+             JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
+             BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
+             Set<String> sigils, Resources resources, double manaRatio, MagicMigrationEffects magic,
+             String weaponTag, BooleanSupplier retainedWeapon) {
+            this(player, instance, feet, eye, forward, right, params, stats, recoverEnergyRatio, recoverMana,
+                    active, supportTargetStats, targeting, sigils, resources, manaRatio, magic, weaponTag, retainedWeapon,
+                    id -> resources.passive(player, id));
+        }
+
         boolean present() {
             return player.isOnline() && !player.isDead() && player.getInstance() == instance && active.getAsBoolean();
         }
 
         boolean weaponStillHeld() { return present() && retainedWeapon.getAsBoolean(); }
 
-        Resolved passive(String skillId) { return present() ? resources.passive(player, skillId) : null; }
+        Resolved passive(String skillId) { return present() ? passiveLookup.apply(skillId) : null; }
+
+        Cast withDivineChaser(DivineChaserProgram policy) {
+            return new Cast(player, instance, feet, eye, forward, right, params, stats, recoverEnergyRatio, recoverMana,
+                    active, supportTargetStats, targeting, sigils, resources, manaRatio, magic, weaponTag, retainedWeapon,
+                    passiveLookup, policy, conditionEvents);
+        }
 
         boolean hit(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
             return strike(target, attack, element, ratio).damaged();
@@ -523,9 +1037,9 @@ public final class SkillEffects {
             var hit = SkillDamage.hit(targeting, player, target, stats, attack, ratios, resources.targetStats(target));
             reportHit(target, hit);
             if (hit.damaged() && attack == SkillDamage.Attack.MAGIC)
-                magic.onMagicHit(this, target, ratios.keySet(), this::consume);
+                magic.onMagicHit(this, target, ratios, this::consume);
             if (hit.damaged()) {
-                if (attack == SkillDamage.Attack.MELEE) MeleeMigrationEffects.directMeleeHit(this, target);
+                if (attack == SkillDamage.Attack.MELEE) CompiledMeleeDualCrestEffect.directHit(this, target);
                 magic.onDirectMobHit(this, target, false, () -> resources.maximum("wizard_meteor"));
             }
             return hit;
@@ -542,11 +1056,22 @@ public final class SkillEffects {
 
         boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration,
                           double strength, SkillDamage.Attack attack) {
+            return condition(target, type, chance, duration, strength, attack, SkillConditions.DurationPolicy.STANDARD);
+        }
+
+        boolean frostBallFreeze(LivingEntity target, double chance, long duration) {
+            return condition(target, SkillConditions.Type.FROZEN, chance, duration, 1, SkillDamage.Attack.MAGIC,
+                    SkillConditions.DurationPolicy.FROST_BALL);
+        }
+
+        private boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration,
+                                  double strength, SkillDamage.Attack attack, SkillConditions.DurationPolicy durationPolicy) {
             if (!present() || !targeting.canHit(instance, target)) return false;
             boolean applied = SkillConditions.apply(player, target, type, chance, duration, strength, attack, stats,
                     resources.targetStats(target), () -> present() && targeting.canHit(instance, target),
                     (victim, appliedDamage, finalDamage) ->
-                            resources.hit(player, victim, appliedDamage, finalDamage, false, victim.isDead()));
+                            resources.hit(player, victim, appliedDamage, finalDamage, false, victim.isDead()),
+                    durationPolicy);
             if (applied) {
                 resources.conditionApplied(player, target, type);
                 magic.onConditionApplied(this, target, type, this::consume);
@@ -585,6 +1110,10 @@ public final class SkillEffects {
 
         double hpRecoveryMultiplier() {
             return SkillEffects.hpRecoveryMultiplier(magic, player);
+        }
+
+        DeferredSkillPayment deferredPayment() {
+            return conditionEvents == null ? null : conditionEvents.deferredPayment();
         }
 
         boolean consume(Resolved skill) {

@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.mail;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.dev2.feature.currency.GoldCurrency;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.mail.MailService.Entry;
 import dev.astralrecord.dev2.feature.mail.MailService.Filter;
@@ -402,9 +403,7 @@ public final class MailMenus {
                 lore.add(section("attachment", NamedTextColor.GREEN));
                 for (var reward : entry.rewards()) {
                     var master = itemById.apply(reward.id());
-                    String rewardName = master != null && master.get("name") instanceof JsonPrimitive displayName
-                            && displayName.isString() ? displayName.getAsString()
-                            : messages.text(context.language(), "reward_unknown");
+                    String rewardName = rewardName(reward.id(), master);
                     Component line = noItalic(MailText.bodyColor(MailText.parse(messages.format(
                             context.language(), "reward", "name", rewardName, "amount", "&r&e&l" + reward.amount()))));
                     if (entry.read() && entry.receiveOnRead() && reward.amount() > 0)
@@ -432,6 +431,16 @@ public final class MailMenus {
             }
             return decorateTooltip(new ItemAppearance(entry.icon(), texture, 0, 0, !entry.read(), null, null, null)
                     .stack(1, false).withCustomName(noItalic(name)).withLore(lore));
+        }
+
+        private String rewardName(String itemId, JsonObject master) {
+            // 通貨報酬の数量は額面で表示する。組み込み通貨は配布マスターの有無に依存しない。
+            String currencyId = GoldCurrency.canonicalId(itemId);
+            if (GoldCurrency.Denomination.NUGGET.itemId().equals(currencyId)) return "ゴールド";
+            if (GoldCurrency.ASTRALD_ITEM_ID.equals(currencyId)) return "アストラルド";
+            if (master != null && master.get("name") instanceof JsonPrimitive name
+                    && name.isString() && !name.getAsString().isBlank()) return name.getAsString();
+            return messages.text(context.language(), "reward_unknown");
         }
 
         private boolean hasJavaPack() {

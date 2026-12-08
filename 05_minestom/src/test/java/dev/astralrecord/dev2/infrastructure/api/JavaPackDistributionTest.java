@@ -64,6 +64,18 @@ public class JavaPackDistributionTest {
         assertTrue(pack.get("gameplay_sounds").getAsBoolean());
     }
 
+    @Test public void managedPublicationKeepsTheFishingRodTipMarkerAsAVersionString() throws Exception {
+        for (String marker : new String[]{"\"1\"", "1", "false", "null"}) {
+            var pack = api(MANAGED, ignored -> new AstralApi.Reply(200, """
+                    {"java":{"sha1":"%s","actionRingPanel":"%s","fishingRodTip":%s}}
+                    """.formatted(SHA1, REVISION, marker))).resourcePack();
+            var features = pack.getAsJsonObject("published_features");
+            assertEquals(SHA1, features.get("sha1").getAsString());
+            if (marker.equals("\"1\"")) assertEquals("1", features.get("fishingRodTip").getAsString());
+            else assertFalse(features.has("fishingRodTip"));
+        }
+    }
+
     @Test public void fixedModeDoesNotCallManifestAndKeepsItsPolicy() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         var pack = api("""

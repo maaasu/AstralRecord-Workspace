@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /** NPCの転職条件と、既存の職業経験値を温存する保存内容。 */
 public final class ClassSelection {
@@ -26,6 +27,8 @@ public final class ClassSelection {
         public State { classes = Map.copyOf(classes); }
         public Progress progress(String id) { return classes.getOrDefault(id, new Progress(1, 0)); }
     }
+    private static final Pattern LEGACY_COLOR = Pattern.compile("(?i)[&§](?:#[0-9a-f]{6}|[0-9a-fk-orx])");
+
     private ClassSelection() {}
 
     /** 旧版と同じくGUIスロットが明示された職業だけ表示し、壊れた解放条件は無視せず除外する。 */
@@ -75,7 +78,38 @@ public final class ClassSelection {
     public static JsonObject plan(UUID account, State state, Choice target, boolean admin) {
         if (state.selected().equals(target.id()) || !target.allowed(state, admin))
             throw new IllegalArgumentException("unavailable class");
-        var classProgress = state.progress(target.id());
+        return plan(account, state, target.id(), false);
+    }
+
+    /** ADMIN コマンドだけが利用する。GUI専用の解放条件には依存しない。 */
+    public static JsonObject adminPlan(UUID account, State state, JsonObject master) {
+        String target = id(master, "id");
+        if (state.selected().equals(target)) throw new IllegalArgumentException("already selected");
+        return plan(account, state, target, true);
+    }
+
+    /** IDを優先。同名の候補が複数なら誤操作防止のためID指定を求める。 */
+    public static String resolveAdminClass(Map<String, JsonObject> masters, String input) {
+        String key = normalizeName(input);
+        if (key.isEmpty()) return null;
+        if (masters.containsKey(key)) return key;
+        String found = null;
+        for (var entry : masters.entrySet()) {
+            var name = entry.getValue().get("name");
+            if (name instanceof JsonPrimitive label && label.isString() && normalizeName(label.getAsString()).equals(key)) {
+                if (found != null) return null;
+                found = entry.getKey();
+            }
+        }
+        return found;
+    }
+
+    private static String normalizeName(String input) {
+        return LEGACY_COLOR.matcher(input).replaceAll("").strip().toLowerCase(Locale.ROOT);
+    }
+
+    private static JsonObject plan(UUID account, State state, String target, boolean preserveCurrent) {
+        var classProgress = state.progress(target);
         var section = new JsonObject();
         section.addProperty("accountId", account.toString());
         section.addProperty("expectedProgressVersion", state.version());
@@ -83,19 +117,23 @@ public final class ClassSelection {
         section.addProperty("level", state.level());
         section.addProperty("highestLevel", state.highest());
         section.addProperty("totalExperience", state.experience());
-        section.addProperty("classId", target.id());
+        section.addProperty("classId", target);
         section.addProperty("classLevel", classProgress.level());
         section.addProperty("classExperience", classProgress.experience());
-        if (!state.classes().containsKey(target.id())) {
-            var newClass = new JsonObject();
-            newClass.addProperty("classId", target.id());
-            newClass.addProperty("level", classProgress.level());
-            newClass.addProperty("experience", classProgress.experience());
-            var entries = new JsonArray();
-            entries.add(newClass);
-            section.add("classProgresses", entries);
-        }
+        var entries = new JsonArray();
+        // 旧データでは選択職の進行がアカウント直下にのみ保存され、APIが一覧を補完することがある。
+        if (preserveCurrent) entries.add(progressRow(state.selected(), state.progress(state.selected())));
+        if (!state.classes().containsKey(target)) entries.add(progressRow(target, classProgress));
+        if (!entries.isEmpty()) section.add("classProgresses", entries);
         return section;
+    }
+
+    private static JsonObject progressRow(String id, Progress progress) {
+        var row = new JsonObject();
+        row.addProperty("classId", id);
+        row.addProperty("level", progress.level());
+        row.addProperty("experience", progress.experience());
+        return row;
     }
 
     private static Progress progress(JsonObject row, String level, String exp) {

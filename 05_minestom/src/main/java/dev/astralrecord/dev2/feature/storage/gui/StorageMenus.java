@@ -94,8 +94,13 @@ public final class StorageMenus {
     private record Contents(Listing listing, Slice<Row> rows) {}
 
     private static final class Visit {
+        final BooleanSupplier currentCharacter;
         boolean ended;
         boolean changingPage;
+
+        Visit(BooleanSupplier currentCharacter) {
+            this.currentCharacter = currentCharacter;
+        }
     }
 
     private static final class Screen {
@@ -116,7 +121,7 @@ public final class StorageMenus {
 
     private record OpenPage(ActionMenu physical, ActionMenu logical, Screen screen) {
         boolean current() {
-            return screen.player.isOnline()
+            return !screen.visit.ended && screen.visit.currentCharacter.getAsBoolean() && screen.player.isOnline()
                     && screen.player.getOpenInventory() == physical
                     && BedrockInventoryBridge.logical(physical) == logical
                     && logical.getTag(SCREEN) == screen;
@@ -125,7 +130,17 @@ public final class StorageMenus {
 
     /** 所持品を非同期で読み込む場合だけロード画面を開く。 */
     public void open(Player player, boolean packReady, BooleanSupplier stillNear) {
-        if (!player.isOnline() || openPage(player) != null || !stillNear.getAsBoolean()) return;
+        open(player, packReady, stillNear, () -> true);
+    }
+
+    public void open(Player player, boolean packReady, BooleanSupplier stillNear, BooleanSupplier currentCharacter) {
+        if (!player.isOnline() || !currentCharacter.getAsBoolean() || !stillNear.getAsBoolean()) return;
+        var old = openPage(player);
+        if (old != null) {
+            if (old.screen().visit.currentCharacter.getAsBoolean()) return;
+            player.closeInventory();
+            if (player.getOpenInventory() != null) return;
+        }
         AbstractInventory origin = BedrockInventoryBridge.page(player.getOpenInventory());
         class Opening {
             OpenPage loadingPage;
@@ -134,13 +149,13 @@ public final class StorageMenus {
             boolean acceptReply() {
                 if (finished) return false;
                 finished = true;
-                return player.isOnline() && (loadingPage == null
+                return player.isOnline() && currentCharacter.getAsBoolean() && (loadingPage == null
                         ? BedrockInventoryBridge.page(player.getOpenInventory()) == origin
                         : loadingPage.current());
             }
         }
         var opening = new Opening();
-        var visit = new Visit();
+        var visit = new Visit(currentCharacter);
         dispatch.submit(player, null, result -> {
             if (!opening.acceptReply()) return;
             if (!stillNear.getAsBoolean()) {
@@ -174,11 +189,21 @@ public final class StorageMenus {
         boolean cancelled = event.isCancelled();
         event.setCancelled(true);
         Screen screen = open.screen();
+        if (!screen.visit.currentCharacter.getAsBoolean()) {
+            screen.player.closeInventory();
+            return true;
+        }
         if (cancelled || screen.pending.get() || !open.current()) return true;
 
         Amount amount = amount(event.getClick());
         int slot = event.getSlot();
-        if (amount == null || slot < 0) return true;
+        if (slot < 0) return true;
+        if (amount == null) {
+            boolean content = event.getInventory() == open.physical() && slot < CONTENT;
+            boolean owned = event.getInventory() == screen.player.getInventory() && slot < 36;
+            if (screen.contents != null && (content || owned)) GuiSound.DENY.play(screen.player);
+            return true;
+        }
         if (event.getInventory() == open.physical()) {
             Runnable control = screen.controls.get(slot);
             if (control != null) {
@@ -227,7 +252,11 @@ public final class StorageMenus {
     private void deposit(OpenPage open, int slot, Amount amount) {
         Screen screen = open.screen();
         InventoryStore.Entry nativeEntry = nativeSource.resolve(screen.player, slot);
-        if (nativeEntry == null || !open.current()) return;
+        if (!open.current()) return;
+        if (nativeEntry == null) {
+            GuiSound.DENY.play(screen.player);
+            return;
+        }
         Kind from = slot < 9 ? Kind.HOTBAR : Kind.BAG;
         View view = screen.contents.listing().view();
         Entry entry = view.entries(from).stream()
@@ -414,6 +443,14 @@ public final class StorageMenus {
             return;
         }
         Screen next = menu.getTag(SCREEN);
+        if (previous != null && previous.physical() != previous.logical()
+                && previous.screen().visit == next.visit && sameListingPage(previous.screen(), next)) {
+            // 入出庫による同じ一覧の再描画。統合版のウィンドウとカーソルはそのまま保持する。
+            previous.logical().setTag(SCREEN, next);
+            previous.logical().copyContents(menu.getItemStacks());
+            BedrockInventoryBridge.refresh(player, previous.logical());
+            return;
+        }
         if (previous == null || previous.screen().visit != next.visit) {
             BedrockInventoryBridge.open(player, menu);
             return;
@@ -427,6 +464,15 @@ public final class StorageMenus {
             OpenPage current = openPage(player);
             if (current == null || current.screen().visit != next.visit) endVisit(next, false);
         }
+    }
+
+    private static boolean sameListingPage(Screen current, Screen next) {
+        if (current.contents == null || next.contents == null) return false;
+        var from = current.contents;
+        var to = next.contents;
+        return from.rows().index() == to.rows().index()
+                && from.listing().options().equals(to.listing().options())
+                && from.listing().view().accountId().equals(to.listing().view().accountId());
     }
 
     private static OpenPage openPage(Player player) {

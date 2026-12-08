@@ -50,12 +50,14 @@ public final class ResourcePackConfigurationWireTest {
 
     @Test(timeout = 15000)
     public void declinedPackEndsConfigurationWithTheLocalizedReason() throws Exception {
-        runCase(Result.DECLINED);
+        assertFalse(stderrDuring(Result.DECLINED).contains("Javaリソースパックの適用に失敗しました"));
     }
 
     @Test(timeout = 15000)
     public void failedDownloadEndsConfigurationWithTheLocalizedReason() throws Exception {
-        runCase(Result.DOWNLOAD_FAILED);
+        var stderr = stderrDuring(Result.DOWNLOAD_FAILED);
+        assertTrue(stderr.contains("Javaリソースパックの適用に失敗しました"));
+        assertTrue(stderr.contains("FAILED_DOWNLOAD"));
     }
 
     @Test(timeout = 15000)
@@ -66,6 +68,18 @@ public final class ResourcePackConfigurationWireTest {
     @Test(timeout = 15000)
     public void disconnectedClientReleasesTheConfigurationWait() throws Exception {
         runCase(Result.DISCONNECT);
+    }
+
+    private String stderrDuring(Result result) throws Exception {
+        var original = System.err;
+        var captured = new java.io.ByteArrayOutputStream();
+        try (var stream = new java.io.PrintStream(captured, true, java.nio.charset.StandardCharsets.UTF_8)) {
+            System.setErr(stream);
+            runCase(result);
+        } finally {
+            System.setErr(original);
+        }
+        return captured.toString(java.nio.charset.StandardCharsets.UTF_8);
     }
 
     private void runCase(Result result) throws Exception {

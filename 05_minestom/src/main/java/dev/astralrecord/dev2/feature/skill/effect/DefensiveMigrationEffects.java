@@ -1,10 +1,9 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
-import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
-import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack;
 import dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
+import dev.astralrecord.dev2.feature.scripting.DivineChaserProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Execution;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -16,6 +15,7 @@ import java.util.function.Predicate;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.particle.Particle;
@@ -25,14 +25,15 @@ import net.minestom.server.timer.TaskSchedule;
 /** パラディンの攻撃、支援と一時的なダメージ保護。 */
 public final class DefensiveMigrationEffects {
     public record DamageShare(Player protector, double targetDamage, double protectorDamage) {}
-    public record ShieldRecharge(double bonusShield, long delayTicks, double percentPerSecond) {}
 
     private static final Set<String> ACTIVE = Set.of(
-            "paladin_blessed_lance", "paladin_holy_smash", "paladin_shield_bash", "paladin_fortress",
+            "paladin_blessed_lance", "paladin_shield_bash", "paladin_fortress",
             "paladin_guardian_chain", "paladin_guardian_bulwark", "paladin_guardian_renewal",
-            "paladin_holy_reprieve", "paladin_guardian_protect", "paladin_holy_field", "paladin_holy_smite",
+            "paladin_holy_reprieve", "paladin_guardian_protect", "paladin_holy_field",
             "paladin_holy_control", "paladin_shield");
     private static final Tag<GuardLink> PROTECTION = Tag.Transient("astralrecord.skill.guardian_protect");
+    private static final Tag<Boolean> INCOMING_MULTIPLIER_APPLIED =
+            Tag.<Boolean>Transient("astralrecord.skill.incoming_multiplier_applied").defaultValue(false);
     private static final Tag<Bulwark> BULWARK = Tag.Transient("astralrecord.skill.guardian_bulwark");
     private static final double EPSILON = 1.0e-8;
     private record GuardLink(Cast source, Instance world, long expires, double redirectRatio) {}
@@ -49,7 +50,6 @@ public final class DefensiveMigrationEffects {
         if (!cast.present()) return Execution.FAILED;
         return switch (id) {
             case "paladin_blessed_lance" -> Execution.of(blessedLance(cast));
-            case "paladin_holy_smash" -> holySmash(cast);
             case "paladin_shield_bash" -> Execution.of(shieldBash(cast));
             case "paladin_fortress" -> Execution.of(fortress(cast));
             case "paladin_guardian_chain" -> Execution.of(guardianChain(cast));
@@ -58,7 +58,6 @@ public final class DefensiveMigrationEffects {
             case "paladin_holy_reprieve" -> Execution.of(holyReprieve(cast));
             case "paladin_guardian_protect" -> Execution.of(guardianProtect(cast));
             case "paladin_holy_field" -> Execution.of(PaladinFields.holyField(cast));
-            case "paladin_holy_smite" -> Execution.of(PaladinFields.holySmite(cast));
             case "paladin_holy_control" -> PaladinFields.holyControl(cast);
             case "paladin_shield" -> Execution.of(paladinShield(cast));
             default -> Execution.FAILED;
@@ -79,6 +78,15 @@ public final class DefensiveMigrationEffects {
         return (state == null ? 1 : state.incoming()) * PaladinFields.damageTakenMultiplier(target);
     }
 
+    /** 発生元で補正済み。イベントリスナーを経由しない被弾でも補正そのものは維持する。 */
+    static void markIncomingMultiplierApplied(Damage damage) {
+        damage.setTag(INCOMING_MULTIPLIER_APPLIED, true);
+    }
+
+    public static double remainingIncomingMultiplier(LivingEntity target, Damage damage) {
+        return damage.getTag(INCOMING_MULTIPLIER_APPLIED) ? 1d : incomingMultiplier(target);
+    }
+
     public static double outgoingMultiplier(Player player) {
         var state = activeBulwark(player);
         return state == null ? 1 : state.outgoing();
@@ -92,55 +100,6 @@ public final class DefensiveMigrationEffects {
 
     public static void onHammerAttack(Player player) {
         PaladinFields.onHammerAttack(player);
-    }
-
-    public static ShieldRecharge shieldRecharge(Resolved passive) {
-        if (passive == null) return null;
-        var params = passive.params();
-        double shield = number(params, "maxShield", 0);
-        double delay = number(params, "rechargeDelaySeconds", 0);
-        double recovery = number(params, "rechargePercentPerSecond", 0);
-        return shield > 0 && delay > 0 && recovery > 0
-                ? new ShieldRecharge(shield, Math.max(1, (long) Math.ceil(delay * 20)), recovery) : null;
-    }
-
-    /**
-     * シールドを破壊する直接被弾の直前に呼び出す。成功時だけ呼出側で元のダメージを止め、
-     * 解決済みのバスティオンストライクへクールダウンを設定する。
-     */
-    public static boolean tryBastionStrike(Player player, Resolved passive, int learnedLevel, double currentMana,
-            Map<String, Double> stats, SkillEffects.Resources resources, Predicate<LivingEntity> hostile) {
-        Instance world = player.getInstance();
-        double maxMana = SkillDamage.value(stats, "MAX_MANA", 0);
-        if (passive == null || world == null || !player.isOnline() || player.isDead() || maxMana <= 0
-                || !Double.isFinite(currentMana)) return false;
-        var params = passive.params();
-        double threshold = learnedLevel < 5 ? 1 : Math.clamp(number(params, "levelFiveRequiredManaRatio", 0.80), 0, 1);
-        if (currentMana + 1.0e-6 < maxMana * threshold) return false;
-        double range = number(params, "range", 6);
-        double ratio = number(params, "damageRatio", 1.875);
-        Vec eye = player.getPosition().asVec().add(0, player.getEyeHeight(), 0);
-        Vec direction = player.getPosition().direction().normalize();
-        var targeting = new SkillTargeting(hostile);
-        var victim = targeting.firstHit(world, eye, direction, range, 0, false);
-        if (victim == null) return false;
-        var target = victim.entity();
-        var consume = params.get("consumeAllCurrentMana");
-        double spent = currentMana > 0 && consume instanceof com.google.gson.JsonPrimitive flag && flag.isBoolean()
-                && flag.getAsBoolean() ? currentMana : 0;
-        if (spent > 0 && !resources.consume(player, Map.of(Resource.MANA, spent))) return false;
-        var hit = SkillDamage.hit(targeting, player, target, stats, Attack.MELEE,
-                Map.of(Element.NONE, ratio), resources.targetStats(target));
-        if (!hit.damaged()) {
-            if (spent > 0) resources.recover(player, Resource.MANA, spent);
-            return false;
-        }
-        resources.recoverShield(player, Math.max(0, SkillDamage.value(stats, "MAX_SHIELD", 0)
-                - resources.currentShield(player)));
-        resources.hit(player, target, hit.applied(), hit.finalDamage(), hit.critical(), hit.killed());
-        SkillVisuals.line(world, eye, SkillTargeting.center(target), 0.20, Particle.SOUL_FIRE_FLAME);
-        SkillVisuals.sound(world, eye, "item.shield.block", 0.9f, 0.85f);
-        return true;
     }
 
     private static boolean blessedLance(Cast cast) {
@@ -160,32 +119,6 @@ public final class DefensiveMigrationEffects {
                     .limit(maxTargets).forEach(target -> strike(cast, target.entity(), ratio, "paladin_blessed_lance"));
         });
         return true;
-    }
-
-    private static Execution holySmash(Cast cast) {
-        double range = cast.positive("range", 6);
-        double angle = cast.positive("targetAngle", 60);
-        double ratio = cast.positive("damageRatio", 0.025);
-        boolean field = PaladinFields.withinOwnField(cast.player());
-        boolean rewarded = false;
-        SkillVisuals.arc(cast.instance(), cast.eye().add(0, -0.25, 0), cast.forward(), cast.right(),
-                range * 0.9, -angle * 0.42, angle * 0.42, 22, Particle.END_ROD);
-        for (var target : cast.targeting().cone(cast.instance(), cast.feet(), cast.eye(), cast.forward(), range,
-                angle, cast.positiveInt("maxTargets", 5))) {
-            var hit = strike(cast, target, ratio, "paladin_holy_smash");
-            if (!field || hit.evaded()) continue;
-            SkillDamage.shieldImpactDefenseDown(target, cast.positive("defenseReductionRatio", 30),
-                    cast.positiveInt("defenseDebuffDurationTicks", 20));
-            SkillVisuals.ring(cast.instance(), SkillTargeting.center(target), 0.7, 16, Particle.SMOKE);
-            if (!rewarded) {
-                cast.recoverEnergy(cast.player(), cast.positive("energyRecoveryAmount", 35));
-                rewarded = true;
-            }
-        }
-        if (!rewarded) return Execution.ACCEPTED;
-        long reduced = cast.positiveInt("reducedCooldownTicks", 60);
-        double reduction = Math.clamp(SkillDamage.value(cast.stats(), "COOLDOWN_REDUCTION", 0), 0, 50);
-        return new Execution(true, (long) Math.ceil(reduced * (1 - reduction / 100)));
     }
 
     private static boolean shieldBash(Cast cast) {
@@ -420,14 +353,15 @@ public final class DefensiveMigrationEffects {
 
     private static SkillDamage.Hit strike(Cast cast, LivingEntity target, double ratio, String source) {
         var hit = cast.strike(target, Attack.MELEE, Element.NONE, ratio);
-        if (hit.damaged() && ("paladin_blessed_lance".equals(source) || "paladin_holy_smash".equals(source)))
+        if (hit.damaged() && ("paladin_blessed_lance".equals(source)))
             chaseHolyHit(cast, target);
         return hit;
     }
 
     static void chaseHolyHit(Cast cast, LivingEntity target) {
-        var skill = cast.passive("paladin_divine_chaser");
-        if (skill != null) cast.later(1, () -> PaladinFields.divineChaser(cast, target, skill));
+        var skill = cast.passive(DivineChaserProgram.ID);
+        var program = cast.divineChaser();
+        if (skill != null && program != null) CompiledDivineChaserEffect.schedule(cast, target, program.resolve(skill));
     }
 
     private static double number(com.google.gson.JsonObject source, String key, double fallback) {

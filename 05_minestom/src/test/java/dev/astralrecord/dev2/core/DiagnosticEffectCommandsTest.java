@@ -84,11 +84,11 @@ public final class DiagnosticEffectCommandsTest {
         assertSame(manager.getCommand("particle"), manager.getCommand("p"));
 
         var adminTree = manager.createDeclareCommandsPacket(admin.player());
-        var adminNames = adminTree.nodes().stream().map(node -> node.name).toList();
+        var adminNames = adminTree.nodes().stream().map(node -> node.name()).toList();
         assertTrue(adminNames.containsAll(List.of("particle", "p", "sound")));
         var regularTree = manager.createDeclareCommandsPacket(nearby.player());
-        assertFalse(regularTree.nodes().stream().anyMatch(node -> "p".equals(node.name)
-                || "particle".equals(node.name) || "sound".equals(node.name)));
+        assertFalse(regularTree.nodes().stream().anyMatch(node -> "p".equals(node.name())
+                || "particle".equals(node.name()) || "sound".equals(node.name())));
 
         assertEquals(List.of("tutorial_waypoint"), suggestions(admin, "/p TUTORIAL-WAY"));
         assertEquals(List.of("1", "8", "16", "32", "64", "128", "256"), suggestions(admin, "/particle crit "));

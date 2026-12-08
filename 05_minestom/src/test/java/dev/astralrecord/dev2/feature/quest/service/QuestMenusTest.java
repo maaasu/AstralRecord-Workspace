@@ -8,6 +8,7 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -18,6 +19,7 @@ import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.packet.server.play.SoundEffectPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import org.junit.BeforeClass;
@@ -65,6 +67,59 @@ public final class QuestMenusTest {
         assertNull(player.getOpenInventory());
     }
 
+    @Test
+    public void openingQuestBoardAndChangingPagesHaveDistinctCues() throws Exception {
+        var sounds = new ArrayList<String>();
+        var player = player("Java", sounds);
+        var menus = menus();
+        menus.openBoard(player, scope.board(), scope.npc(), () -> true);
+        complete();
+        click(player, 53);
+        assertEquals("村長の依頼 (2/2)", title((ActionMenu) player.getOpenInventory()));
+        click(player, 45);
+        assertEquals("村長の依頼 (1/2)", title((ActionMenu) player.getOpenInventory()));
+        assertEquals(List.of("minecraft:block.chest.open", "minecraft:item.book.page_turn",
+                "minecraft:item.book.page_turn"), sounds);
+    }
+
+    @Test
+    public void questAcceptanceAndStaleBoardUseDifferentResultSounds() throws Exception {
+        var originalSounds = new ArrayList<String>();
+        var staleSounds = new ArrayList<String>();
+        var player = player("First", originalSounds);
+        var staleViewer = player("Second", staleSounds);
+        var menus = menus();
+        menus.openBoard(player, scope.board(), scope.npc(), () -> true);
+        complete();
+        menus.openBoard(staleViewer, scope.board(), scope.npc(), () -> true);
+        complete();
+        originalSounds.clear();
+        staleSounds.clear();
+
+        click(player, 21);
+        complete();
+        assertNotNull(service.load(scope.account(), 3).active("hunt"));
+        click(staleViewer, 21);
+        complete();
+        assertEquals(1, service.load(scope.account(), 3).count());
+        assertEquals(List.of("minecraft:ui.button.click"), originalSounds);
+        assertEquals(List.of("minecraft:block.note_block.bass"), staleSounds);
+    }
+
+    @Test
+    public void newerQuestListChoiceWinsBeforeOlderBoardLoads() throws Exception {
+        var sounds = new ArrayList<String>();
+        var player = player(".QuestRace", sounds);
+        var menus = menus();
+        menus.openBoard(player, scope.board(), scope.npc(), () -> true);
+        menus.openList(player);
+        complete();
+        complete();
+        var page = dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge.page(player.getOpenInventory());
+        assertEquals("受領中のクエスト", title((ActionMenu) page));
+        assertEquals(List.of("minecraft:block.chest.open"), sounds);
+    }
+
     private QuestMenus menus() throws Exception {
         return new QuestMenus(Path.of("."), service, (player, action) -> work.addLast(action),
                 (player, page) -> {}, player -> null, player -> false);
@@ -90,8 +145,14 @@ public final class QuestMenusTest {
     }
 
     private Player player(String name) {
+        return player(name, new ArrayList<>());
+    }
+
+    private Player player(String name, List<String> sounds) {
         var connection = new PlayerConnection() {
-            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public void sendPacket(SendablePacket packet) {
+                if (packet instanceof SoundEffectPacket sound) sounds.add(sound.soundEvent().key().asString());
+            }
             @Override public SocketAddress getRemoteAddress() {
                 return new InetSocketAddress("127.0.0.1", 0);
             }

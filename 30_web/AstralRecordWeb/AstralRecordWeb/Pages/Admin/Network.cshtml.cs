@@ -43,7 +43,7 @@ public sealed class NetworkModel(NetworkManagementApiClient networkManagementApi
 
     public IActionResult OnPostAddChannel()
     {
-        Input.Channels.Add(ManagedNetworkChannelInput.Create(Input.Channels.Count + 1));
+        Input.Channels.Add(ManagedNetworkChannelInput.Create(Input.Channels));
         return Page();
     }
 
@@ -166,12 +166,14 @@ public sealed class ManagedNetworkChannelInput
     public List<Guid> DebugUsers { get; set; } = [];
     public List<Guid> WhitelistUsers { get; set; } = [];
 
-    public static ManagedNetworkChannelInput Create(int index) => new()
+    public static ManagedNetworkChannelInput Create(IEnumerable<ManagedNetworkChannelInput> existing)
     {
-        ServerId = $"channel-{index}",
-        DisplayName = "新しいチャンネル",
-        IsGame = true,
-    };
+        var used = existing.Select(channel => channel.ServerId?.Trim() ?? string.Empty)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var index = 1;
+        while (used.Contains($"server-{index}")) index++;
+        return new() { ServerId = $"server-{index}", DisplayName = "新しい接続先" };
+    }
 
     public static ManagedNetworkChannelInput From(ManagedNetworkChannel channel) => new()
     {

@@ -4,7 +4,10 @@ import dev.astralrecord.dev2.feature.world.SpawnWorldNavigation;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,11 +27,13 @@ import net.minestom.server.item.Material;
 final class SpawnWorldMenus {
     private final Worlds worlds;
     private final PlayerSessions sessions;
+    private final MessageCatalog messages;
     private final Map<Player, Object> pending = new ConcurrentHashMap<>();
 
-    SpawnWorldMenus(Worlds worlds, PlayerSessions sessions) {
+    SpawnWorldMenus(Worlds worlds, PlayerSessions sessions, MessageCatalog messages) {
         this.worlds = worlds;
         this.sessions = sessions;
+        this.messages = messages;
     }
 
     void register() {
@@ -53,14 +58,69 @@ final class SpawnWorldMenus {
                 && session.character != null && session.character.gameplay();
     }
 
-    private boolean owns(Player player, String id) {
+    private long owned(Player player, String id) {
         var session = sessions.get(player);
-        if (session == null || session.character == null || session.inventory.blocked()) return false;
+        if (session == null || session.character == null || session.inventory.blocked()) return 0;
         var view = session.inventory.view();
-        if (view == null || !view.accountId().equals(session.character.accountId())) return false;
+        if (view == null || !view.accountId().equals(session.character.accountId())) return 0;
         var wallet = view.container("CURRENCY");
-        return wallet != null && wallet.enabled() && wallet.rows().stream().anyMatch(row -> row.quantity() > 0
-                && id.equalsIgnoreCase(row.itemId()) && "currency".equalsIgnoreCase(row.category()));
+        if (wallet == null || !wallet.enabled()) return 0;
+        long count = 0;
+        for (var row : wallet.rows()) {
+            if (row.quantity() > 0 && id.equalsIgnoreCase(row.itemId()) && "currency".equalsIgnoreCase(row.category()))
+                count += Math.min(row.quantity(), Long.MAX_VALUE - count);
+        }
+        return count;
+    }
+
+    private Component requirementName(Player player, String id) {
+        var session = sessions.get(player);
+        var definitions = session == null ? null : session.inventoryDefinitions;
+        var item = definitions == null || id == null || id.isBlank() ? null : definitions.item(id);
+        var name = item == null ? null : item.get("name");
+        if (name != null && name.isJsonPrimitive() && name.getAsJsonPrimitive().isString()
+                && !name.getAsString().isBlank())
+            return LegacyComponentSerializer.legacyAmpersand().deserialize(name.getAsString().replace('§', '&'));
+        return messages.component(sessions.language(player), "spawn_world_unknown_key");
+    }
+
+    static String entryHint(SpawnWorldNavigation.Destination destination, boolean mounted, long owned) {
+        if (!mounted) return "spawn_world_not_loaded";
+        if (destination.consumes()) return "spawn_world_consuming_unavailable";
+        if (destination.requirement() != null && destination.requirement().isBlank()) return "spawn_world_unknown_key";
+        if (destination.requirement() != null && owned == 0) return "spawn_world_missing_key";
+        return "spawn_world_click";
+    }
+
+    static List<Component> destinationLore(MessageCatalog messages, String language,
+            SpawnWorldNavigation.Destination destination, boolean mounted, long owned, Component requirementName) {
+        var lore = new ArrayList<Component>();
+        if (!destination.description().isBlank())
+            destination.description().lines().forEach(line -> lore.add(Component.text(line, NamedTextColor.GRAY)));
+        var guide = destination.guide();
+        if (guide != null) {
+            String level = range(guide.minLevel(), guide.maxLevel());
+            String party = range(guide.minParty(), guide.maxParty());
+            if (level != null) lore.add(messages.component(language, "spawn_world_recommended_level",
+                    Component.text("Lv." + level, NamedTextColor.GREEN)));
+            if (party != null) lore.add(messages.component(language, "spawn_world_recommended_party",
+                    Component.text(party + "人", NamedTextColor.GREEN)));
+            for (String note : guide.notes()) lore.add(Component.text("・", NamedTextColor.DARK_GRAY)
+                    .append(LegacyComponentSerializer.legacyAmpersand().deserialize(note.replace('§', '&'))));
+        }
+        if (destination.requirement() != null && !destination.requirement().isBlank() && !destination.consumes()) {
+            lore.add(Component.empty());
+            lore.add(messages.component(language, "spawn_world_requirement", requirementName, Component.text(owned)));
+            lore.add(messages.component(language, "spawn_world_keep_key"));
+        }
+        lore.add(messages.component(language, entryHint(destination, mounted, owned)));
+        return lore;
+    }
+
+    private static String range(Integer min, Integer max) {
+        if (min == null) return max == null ? null : "1-" + max;
+        if (max == null || max < min) return min + "+";
+        return min + "-" + max;
     }
 
     private boolean atOrigin(Player player, String origin) {
@@ -70,30 +130,37 @@ final class SpawnWorldMenus {
 
     private boolean canEnter(Player player, String destination) {
         return worlds.overworldDestinations().stream().filter(row -> row.id().equals(destination))
-                .anyMatch(row -> row.selectable(worlds.contains(destination), id -> owns(player, id)));
+                .anyMatch(row -> row.selectable(worlds.contains(destination), id -> owned(player, id) > 0));
     }
 
     private void open(Player player, String origin) {
+        var destinations = worlds.overworldDestinations();
+        if (destinations.isEmpty()) {
+            messages.sendSystem(player, sessions.language(player), "P_5769");
+            return;
+        }
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
                 Component.text("オーバーワールド転送", NamedTextColor.AQUA, TextDecoration.BOLD));
-        for (var destination : worlds.overworldDestinations()) {
+        for (var destination : destinations) {
             String icon = destination.icon().strip().toLowerCase(Locale.ROOT);
             Material material = icon.isBlank() ? null : Material.fromKey(icon.contains(":") ? icon : "minecraft:" + icon);
-            var lore = new ArrayList<Component>();
-            if (!destination.description().isBlank())
-                destination.description().lines().forEach(line -> lore.add(Component.text(line, NamedTextColor.GRAY)));
-            boolean enabled = destination.selectable(worlds.contains(destination.id()), id -> owns(player, id));
-            lore.add(Component.text(enabled ? "クリックで移動" : "このワールドへ移動できません",
-                    enabled ? NamedTextColor.GREEN : NamedTextColor.RED));
+            var lore = destinationLore(messages, sessions.language(player), destination,
+                    worlds.contains(destination.id()), destination.requirement() == null ? 0 : owned(player, destination.requirement()),
+                    requirementName(player, destination.requirement()));
             var item = ItemStack.of(material == null ? Material.FILLED_MAP : material)
                     .withCustomName(LegacyComponentSerializer.legacyAmpersand().deserialize(destination.name().replace('§', '&')))
                     .withLore(lore);
             menu.button(destination.slot(), item, () -> {
-                if (!atOrigin(player, origin)) return;
+                if (!atOrigin(player, origin)) { GuiSound.DENY.play(player); return; }
                 if (!canEnter(player, destination.id())) {
-                    player.sendMessage(Component.text("このワールドへ移動できません。", NamedTextColor.RED));
+                    GuiSound.DENY.play(player);
+                    String hint = entryHint(destination, worlds.contains(destination.id()),
+                            destination.requirement() == null ? 0 : owned(player, destination.requirement()));
+                    messages.sendSystem(player, sessions.language(player),
+                            "spawn_world_click".equals(hint) ? "world_unavailable" : hint);
                     return;
                 }
+                GuiSound.SELECT.play(player);
                 player.closeInventory();
                 move(player, destination.id(), () -> atOrigin(player, origin) && canEnter(player, destination.id()));
             });
@@ -102,12 +169,30 @@ final class SpawnWorldMenus {
     }
 
     private void move(Player player, String destination, BooleanSupplier permitted) {
+        var session = sessions.get(player);
+        var character = session == null ? null : session.character;
+        if (character == null || !ready(player)) return;
+        long generation = session.characterGeneration;
+        BooleanSupplier sameCharacter = () -> {
+            var current = session.character;
+            return sessions.isCurrent(player, session) && session.characterGeneration == generation
+                    && current != null && character.accountId().equals(current.accountId()) && ready(player);
+        };
         var guard = new Object();
         if (pending.putIfAbsent(player, guard) != null) return;
-        worlds.travelFromSpawn(player, destination, permitted).whenComplete((ignored, failure) ->
-            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                if (pending.remove(player, guard) && player.isOnline() && failure != null)
-                    player.sendMessage(Component.text("ワールドへ移動できませんでした。", NamedTextColor.RED));
-            }));
+        worlds.travelFromSpawn(player, destination, () -> sameCharacter.getAsBoolean() && permitted.getAsBoolean())
+                .whenComplete((ignored, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    if (pending.remove(player, guard) && failure != null && sameCharacter.getAsBoolean())
+                        player.sendMessage(travelFailure(session.language));
+                }));
+    }
+
+    private Component travelFailure(String language) {
+        try {
+            return messages.system(language, "P_7812");
+        } catch (IllegalArgumentException missing) {
+            return LegacyComponentSerializer.legacyAmpersand().deserialize(
+                    "&8[&6AstralRecord&8]&r &c移動できませんでした。時間をおいてもう一度お試しください。");
+        }
     }
 }

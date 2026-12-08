@@ -10,9 +10,29 @@ import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.item.Material;
 import org.junit.Test;
 
 public class ShopListingLoreTest {
+    @Test public void quantityControlsUseFourDistinctPaperIconsAndShowCurrentQuantity() throws Exception {
+        MinecraftServer.init();
+        var catalog = MessageCatalog.load(Path.of(""), "");
+        var materials = List.of(Material.REDSTONE, Material.REDSTONE_TORCH, Material.LIME_DYE, Material.EMERALD);
+        var steps = new int[]{-10, -1, 1, 10};
+        var plain = PlainTextComponentSerializer.plainText();
+        for (int i = 0; i < steps.length; i++) {
+            int step = steps[i];
+            var icon = ShopCommands.quantityControl(catalog, "ja", 7, step);
+            assertEquals(materials.get(i), icon.material());
+            assertEquals("数量 " + (step > 0 ? "+" : "") + step,
+                    plain.serialize(icon.get(DataComponents.CUSTOM_NAME)));
+            assertEquals(List.of("現在の数量: 7"),
+                    icon.get(DataComponents.LORE).stream().map(plain::serialize).toList());
+        }
+    }
+
     @Test public void saleShowsPaperSectionsAndSeparatesConfiguredPriceFromOwnedMaterials() throws Exception {
         var catalog = MessageCatalog.load(Path.of(""), "");
         var lore = ShopCommands.listingLore(catalog, "ja", false, 4,

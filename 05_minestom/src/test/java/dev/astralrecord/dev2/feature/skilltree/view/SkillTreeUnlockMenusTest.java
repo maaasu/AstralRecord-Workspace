@@ -43,8 +43,12 @@ public class SkillTreeUnlockMenusTest {
 
     @Test public void bedrockClassAndStatusUseTheSamePhysicalInventory() {
         MinecraftServer.init();
+        var sounds = new ArrayList<String>();
         var connection = new PlayerConnection() {
-            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public void sendPacket(SendablePacket packet) {
+                if (packet instanceof net.minestom.server.network.packet.server.play.SoundEffectPacket cue)
+                    sounds.add(cue.soundEvent().key().asString());
+            }
             @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
         };
         var player = new Player(connection, new GameProfile(new UUID(0, 987), ".TreeTest"));
@@ -61,6 +65,9 @@ public class SkillTreeUnlockMenusTest {
         assertTrue(picked.isEmpty());
         ActionMenu.click(new InventoryPreClickEvent(physical, player, new Click.Left(0)));
         assertEquals(List.of(new SkillTreeUnlockInteraction.Chosen(offer, "adventurer", "strength")), picked);
+        assertEquals(List.of("minecraft:block.chest.open", "minecraft:block.note_block.pling",
+                "minecraft:block.chest.open", "minecraft:block.note_block.pling"), sounds);
+        assertFalse(sounds.contains("minecraft:block.enchantment_table.use"));
         player.closeInventory();
     }
 

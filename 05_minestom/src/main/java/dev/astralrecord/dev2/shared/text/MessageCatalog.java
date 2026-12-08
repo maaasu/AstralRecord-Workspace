@@ -9,6 +9,9 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.Player;
 
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -49,9 +52,30 @@ public final class MessageCatalog {
         return new MessageCatalog(japanese, english, shared);
     }
 
+    /** 旧版辞書で不足するキーだけ、ビルド時の標準辞書を参照する。 opt-in の画面に限定する。 */
+    public MessageCatalog withPackagedJapaneseFallback() throws IOException {
+        try (var stream = MessageCatalog.class.getResourceAsStream("ja.json")) {
+            if (stream == null) throw new IOException("同梱の日本語辞書が見つかりません");
+            var bundled = new MessageCatalog(read(new InputStreamReader(stream, StandardCharsets.UTF_8)), Map.of(), null);
+            return withFallback(bundled);
+        }
+    }
+
+    private MessageCatalog withFallback(MessageCatalog fallback) {
+        return new MessageCatalog(japanese, english, shared == null ? fallback : shared.withFallback(fallback));
+    }
+
     private static Map<String, String> read(Path file) throws IOException {
+        try {
+            return read(Files.newBufferedReader(file));
+        } catch (IllegalStateException | IOException ex) {
+            throw new IOException("言語辞書 " + file.getFileName() + " を読み込めません: " + ex.getMessage(), ex);
+        }
+    }
+
+    private static Map<String, String> read(Reader source) throws IOException {
         Map<String, String> values = new LinkedHashMap<>();
-        try (JsonReader reader = new JsonReader(Files.newBufferedReader(file))) {
+        try (JsonReader reader = new JsonReader(source)) {
             reader.setStrictness(Strictness.STRICT);
             reader.beginObject();
             while (reader.hasNext()) {
@@ -61,8 +85,6 @@ public final class MessageCatalog {
             }
             reader.endObject();
             if (reader.peek() != JsonToken.END_DOCUMENT) throw new IOException("辞書の後ろに余分なデータがあります");
-        } catch (IllegalStateException | IOException ex) {
-            throw new IOException("言語辞書 " + file.getFileName() + " を読み込めません: " + ex.getMessage(), ex);
         }
         return Collections.unmodifiableMap(values);
     }

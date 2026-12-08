@@ -5,10 +5,12 @@ import static org.junit.Assert.*;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 import net.kyori.adventure.nbt.BinaryTagIO;
 import net.kyori.adventure.nbt.BinaryTagTypes;
@@ -77,6 +79,8 @@ public final class WorldsAnvilTest {
                 .resolve("dimensions/minecraft/overworld/region");
         Path region = regionDir.resolve("r.0.0.mca");
         byte[] expectedNbt = externalizeFirstChunk(region);
+        byte[] backupBytes = Files.readAllBytes(region);
+        Path backup = Files.write(regionDir.resolve("r.backup.0.mca"), backupBytes);
         startup.add("worlds", worldDefs);
         startup.add("npcs", new JsonArray());
 
@@ -107,12 +111,154 @@ public final class WorldsAnvilTest {
             assertArrayEquals(expectedNbt, readInternalZlib(normalized));
             assertEquals(0, AnvilCompatibility.prepare(regionDir));
             assertArrayEquals(normalized, Files.readAllBytes(region));
+            assertArrayEquals("座標名ではない退避ファイルは変更しない", backupBytes, Files.readAllBytes(backup));
         } finally {
             for (String id : worldIds) {
                 var instance = worlds.instance(id);
                 instance.unloadChunk(0, 0);
                 MinecraftServer.getInstanceManager().unregisterInstance(instance);
             }
+        }
+    }
+
+    @Test public void singleNonAirStatePaletteLoadsFrom26_3Anvil() throws Exception {
+        MinecraftServer.init();
+        Path worldRoot = temporary.getRoot().toPath();
+        BinaryTagIO.writer().write(CompoundBinaryTag.empty(), worldRoot.resolve("level.dat"),
+                BinaryTagIO.Compression.GZIP);
+
+        var manager = MinecraftServer.getInstanceManager();
+        var writer = manager.createInstanceContainer(new AnvilLoader(worldRoot, DimensionType.OVERWORLD.key()));
+        try {
+            var chunk = writer.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
+            // Create a non-air section so the reader result cannot silently look like
+            // a valid empty section when the palette entry shape is mishandled.
+            for (int x = 0; x < 16; x++) {
+                for (int z = 0; z < 16; z++) {
+                    for (int y = 0; y < 16; y++) {
+                        writer.setBlock(x, 64 + y, z, Block.STONE);
+                    }
+                }
+            }
+            writer.saveChunkToStorage(chunk).get(5, TimeUnit.SECONDS);
+        } finally {
+            writer.unloadChunk(0, 0);
+            manager.unregisterInstance(writer);
+        }
+
+        Path region = worldRoot.resolve("dimensions/minecraft/overworld/region/r.0.0.mca");
+        var chunkNbt = BinaryTagIO.reader().read(new ByteArrayInputStream(readInternalZlib(
+                Files.readAllBytes(region))));
+        var sections = ListBinaryTag.builder(BinaryTagTypes.COMPOUND);
+        boolean patched = false;
+        for (var rawSection : chunkNbt.getList("sections", BinaryTagTypes.COMPOUND)) {
+            var section = (CompoundBinaryTag) rawSection;
+            if (section.getByte("Y") == 4) {
+                var blockStates = section.getCompound("block_states");
+                assertEquals(1, blockStates.getList("palette").size());
+                var stringPalette = ListBinaryTag.builder(BinaryTagTypes.STRING)
+                        .add(StringBinaryTag.stringBinaryTag("minecraft:stone")).build();
+                var legacyStates = withTag(blockStates, "palette", stringPalette);
+                legacyStates = withoutTag(legacyStates, "data");
+                var legacySection = withTag(section, "block_states", legacyStates);
+                sections.add(legacySection);
+                patched = true;
+            } else {
+                sections.add(section);
+            }
+        }
+        assertTrue("expected to patch the all-stone section", patched);
+        writeRegionChunk(region, withTag(chunkNbt, "sections", sections.build()));
+
+        var rewritten = BinaryTagIO.reader().read(new ByteArrayInputStream(readInternalZlib(Files.readAllBytes(region))));
+        var stoneSection = rewritten.getList("sections", BinaryTagTypes.COMPOUND).stream()
+                .map(tag -> (CompoundBinaryTag) tag)
+                .filter(section -> section.getByte("Y") == 4)
+                .findFirst().orElseThrow();
+        assertTrue("fixture must emulate the 26.3 string block-state palette",
+                stoneSection.getCompound("block_states").getList("palette").get(0) instanceof StringBinaryTag);
+
+        var reader = manager.createInstanceContainer(new AnvilLoader(worldRoot, DimensionType.OVERWORLD.key()));
+        try {
+            reader.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
+            assertEquals(Block.STONE, reader.getBlock(8, 72, 8));
+        } finally {
+            reader.unloadChunk(0, 0);
+            manager.unregisterInstance(reader);
+        }
+    }
+
+    @Test public void canonicalNegativeRegionNameStillReportsDamagedHeader() throws Exception {
+        var root = temporary.getRoot().toPath();
+        var damaged = Files.write(root.resolve("r.-1.0.mca"), new byte[] {1});
+        var failure = assertThrows(java.io.IOException.class, () -> AnvilCompatibility.prepare(root));
+        assertTrue(failure.getMessage(), failure.getMessage().contains(damaged.getFileName().toString()));
+        assertArrayEquals(new byte[] {1}, Files.readAllBytes(damaged));
+    }
+
+    @Test public void emptyOptionalSpawnDoesNotCloseOtherWorlds() throws Exception {
+        checkMissingSpawn("arneria_island");
+    }
+
+    @Test public void emptyRequiredSpawnStillFailsStartupAndReleasesLoadedWorlds() throws Exception {
+        checkMissingSpawn("skill_tree");
+    }
+
+    private void checkMissingSpawn(String empty) throws Exception {
+        MinecraftServer.init();
+        Path root = temporary.getRoot().toPath();
+        var startup = new JsonObject();
+        var definitions = new JsonArray();
+        for (String id : java.util.List.of(Worlds.FIRST_WORLD, "skill_tree", "skyhaven_isle", "arneria_island")) {
+            Path terrain = Files.createDirectories(root.resolve(id));
+            BinaryTagIO.writer().write(CompoundBinaryTag.empty(), terrain.resolve("level.dat"),
+                    BinaryTagIO.Compression.GZIP);
+            Files.createDirectories(terrain.resolve("dimensions/minecraft/overworld/region"));
+            if (!id.equals(empty)) writeSpawn(terrain);
+            JsonObject row = new JsonObject();
+            row.addProperty("id", id);
+            row.addProperty("baseWorldPath", id);
+            row.addProperty("worldType", id.equals("arneria_island") ? "OVERWORLD" : "HUB");
+            row.addProperty("x", 0);
+            row.addProperty("y", 64);
+            row.addProperty("z", 0);
+            row.addProperty("yaw", 90);
+            row.addProperty("pitch", 0);
+            definitions.add(row);
+        }
+        startup.add("worlds", definitions);
+        startup.add("npcs", new JsonArray());
+        var manager = MinecraftServer.getInstanceManager();
+        var original = java.util.Set.copyOf(manager.getInstances());
+        try {
+            if (empty.equals("skill_tree")) {
+                var failure = assertThrows(IllegalStateException.class,
+                        () -> new Worlds(root, startup, definitions));
+                assertTrue(failure.getMessage().contains("skill_tree"));
+                assertEquals(original.size(), manager.getInstances().size());
+            } else {
+                var worlds = new Worlds(root, startup, definitions);
+                assertFalse(worlds.contains("arneria_island"));
+                assertEquals(3, worlds.names().size());
+                assertEquals(original.size() + 3, manager.getInstances().size());
+            }
+        } finally {
+            for (var instance : java.util.List.copyOf(manager.getInstances())) {
+                if (!original.contains(instance)) manager.unregisterInstance(instance);
+            }
+        }
+    }
+
+    private static void writeSpawn(Path folder) throws Exception {
+        var manager = MinecraftServer.getInstanceManager();
+        var instance = manager.createInstanceContainer(new AnvilLoader(folder, DimensionType.OVERWORLD.key()));
+        try {
+            var chunk = instance.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
+            instance.setBlock(0, 64, 0, Block.STONE);
+            instance.saveChunkToStorage(chunk).get(5, TimeUnit.SECONDS);
+        } finally {
+            instance.unloadChunk(0, 0);
+            manager.unregisterInstance(instance);
         }
     }
 
@@ -138,5 +284,40 @@ public final class WorldsAnvilTest {
         try (var input = new InflaterInputStream(new ByteArrayInputStream(original, offset + 5, size - 1))) {
             return input.readAllBytes();
         }
+    }
+
+    private static void writeRegionChunk(Path region, CompoundBinaryTag chunk) throws Exception {
+        var raw = new ByteArrayOutputStream();
+        BinaryTagIO.writer().write(chunk, raw);
+        var compressed = new ByteArrayOutputStream();
+        try (var deflater = new DeflaterOutputStream(compressed)) {
+            deflater.write(raw.toByteArray());
+        }
+        int sectors = Math.ceilDiv(compressed.size() + 5, SECTOR);
+        byte[] bytes = new byte[(2 + sectors) * SECTOR];
+        var buffer = ByteBuffer.wrap(bytes);
+        buffer.putInt(0, (2 << 8) | sectors);
+        buffer.putInt(SECTOR, 0);
+        int offset = 2 * SECTOR;
+        buffer.putInt(offset, compressed.size() + 1);
+        bytes[offset + 4] = 2;
+        System.arraycopy(compressed.toByteArray(), 0, bytes, offset + 5, compressed.size());
+        Files.write(region, bytes);
+    }
+
+    private static CompoundBinaryTag withTag(CompoundBinaryTag source, String key, net.kyori.adventure.nbt.BinaryTag value) {
+        var builder = CompoundBinaryTag.builder();
+        for (var entry : source) {
+            if (!entry.getKey().equals(key)) builder.put(entry.getKey(), entry.getValue());
+        }
+        return builder.put(key, value).build();
+    }
+
+    private static CompoundBinaryTag withoutTag(CompoundBinaryTag source, String key) {
+        var builder = CompoundBinaryTag.builder();
+        for (var entry : source) {
+            if (!entry.getKey().equals(key)) builder.put(entry.getKey(), entry.getValue());
+        }
+        return builder.build();
     }
 }

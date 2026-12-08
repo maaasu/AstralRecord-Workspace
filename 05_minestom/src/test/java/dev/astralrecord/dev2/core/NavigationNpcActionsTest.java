@@ -28,6 +28,15 @@ public class NavigationNpcActionsTest {
         assertNull(NavigationNpcActions.resolve(mira, "rightClick"));
     }
 
+    @Test public void dolphinCanRestoreResourcesOnRightClickWithoutParameters() {
+        var dolphin = JsonParser.parseString("""
+                {"interactions":{"rightClick":[{"id":"restore_status"}],
+                                 "leftClick":[{"id":"restore_status"}]}}
+                """).getAsJsonObject();
+        assertEquals(NavigationNpcActions.Action.RESTORE_STATUS, NavigationNpcActions.resolve(dolphin, "rightClick"));
+        assertNull(NavigationNpcActions.resolve(dolphin, "leftClick"));
+    }
+
     private static JsonObject npc(String command) {
         return JsonParser.parseString("""
                 {"interactions":{"rightClick":[{"id":"command","params":{"command":"%s"}}]}}

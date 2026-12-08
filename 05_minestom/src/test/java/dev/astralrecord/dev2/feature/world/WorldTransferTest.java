@@ -25,6 +25,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Chunk;
 import net.minestom.server.instance.ChunkLoader;
 import net.minestom.server.instance.InstanceContainer;
+import net.minestom.server.instance.block.Block;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.player.GameProfile;
@@ -41,6 +42,39 @@ public class WorldTransferTest {
         MinecraftServer.init();
     }
 
+    @Test public void flatBuilderSpawnUsesGroundBelowLegacyHeightAndPreservesView() throws Exception {
+        try (var fixture = new Fixture(5_000)) {
+            var requested = new Pos(1.5, 64, 1.5, 35, 5);
+            var safe = new Pos(1.5, -60, 1.5, 35, 5);
+            fixture.destination.loadChunk(0, 0).join();
+            fixture.destination.setBlock(1, -61, 1, Block.STONE);
+            var result = fixture.transfer.moveToBuilderSpawn(fixture.player, fixture.destination, requested, () -> true);
+            fixture.tickContinuation();
+            fixture.releaseNeighbor();
+            fixture.tickContinuation();
+            result.get(2, TimeUnit.SECONDS);
+            assertSame(fixture.destination, fixture.player.getInstance());
+            assertTrue(safe.samePoint(fixture.player.getPosition()));
+            assertEquals(safe, fixture.player.getRespawnPoint());
+            assertEquals(35f, fixture.player.getPosition().yaw(), 0f);
+        }
+    }
+
+    @Test public void builderSpawnWithOnlyLavaRejectsWithoutMovingThePlayer() throws Exception {
+        try (var fixture = new Fixture(5_000)) {
+            fixture.destination.loadChunk(0, 0).join();
+            fixture.destination.setBlock(1, -61, 1, Block.LAVA);
+            var result = fixture.transfer.moveToBuilderSpawn(fixture.player, fixture.destination, SPAWN, () -> true);
+            fixture.tickContinuation();
+            fixture.releaseNeighbor();
+            fixture.tickContinuation();
+            assertTrue(assertThrows(ExecutionException.class, () -> result.get(2, TimeUnit.SECONDS))
+                    .getCause() instanceof IllegalStateException);
+            assertSame(fixture.source, fixture.player.getInstance());
+            assertEquals(SPAWN, fixture.player.getRespawnPoint());
+        }
+    }
+
     @Test public void delayedNeighborSuccessMovesAndUpdatesRespawn() throws Exception {
         try (var fixture = new Fixture(5_000)) {
             var result = fixture.move();
@@ -50,6 +84,38 @@ public class WorldTransferTest {
             result.get(2, TimeUnit.SECONDS);
             assertSame(fixture.destination, fixture.player.getInstance());
             assertEquals(RESPAWN, fixture.player.getRespawnPoint());
+        }
+    }
+
+    @Test public void guardedMoveInTheSameWorldUsesTeleportInsteadOfSetInstance() throws Exception {
+        try (var fixture = new Fixture(5_000)) {
+            var target = new Pos(2.5, 65, 2.5, 45, 10);
+            var move = fixture.transfer.move(fixture.player, fixture.source, target, RESPAWN, () -> true);
+            fixture.tickContinuation();
+            move.get(2, TimeUnit.SECONDS);
+            assertSame(fixture.source, fixture.player.getInstance());
+            assertTrue(target.samePoint(fixture.player.getPosition()));
+            assertEquals(RESPAWN, fixture.player.getRespawnPoint());
+        }
+    }
+
+    @Test public void waystoneRechecksPermissionAndPreservesRespawnPoint() throws Exception {
+        try (var fixture = new Fixture(5_000)) {
+            var target = new Pos(2.5, 65, 2.5, 45, 10);
+            var allowed = new java.util.concurrent.atomic.AtomicBoolean(true);
+            var old = fixture.transfer.move(fixture.player, fixture.source, target, null, allowed::get);
+            allowed.set(false);
+            fixture.tickContinuation();
+            assertThrows(CancellationException.class, old::join);
+            assertTrue(SPAWN.samePoint(fixture.player.getPosition()));
+            assertEquals(SPAWN, fixture.player.getRespawnPoint());
+
+            allowed.set(true);
+            var current = fixture.transfer.move(fixture.player, fixture.source, target, null, allowed::get);
+            fixture.tickContinuation();
+            current.get(2, TimeUnit.SECONDS);
+            assertTrue(target.samePoint(fixture.player.getPosition()));
+            assertEquals(SPAWN, fixture.player.getRespawnPoint());
         }
     }
 

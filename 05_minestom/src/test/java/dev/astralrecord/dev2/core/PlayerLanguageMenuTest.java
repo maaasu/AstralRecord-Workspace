@@ -152,14 +152,36 @@ public final class PlayerLanguageMenuTest {
         assertEquals(1, fixture.commitCount());
     }
 
-    private void setup(String english) throws Exception {
+    @Test
+    public void changesStillSaveWhenTheConfirmationIsMissingFromAnOlderDictionary() throws Exception {
+        setup(null, "P_5321");
+        api.startCharacterRuntime();
+        session.character = api.loadCharacter(player.getUuid(), StorageTransportFixture.masterData().refresh()).state();
+        session.settings = api.loadPlayerSettings(player.getUuid());
+        var setting = dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.GUIDE_REMINDER;
+        menus.settings.save(player, session, java.util.Map.of(setting, "OFF"), true).get(5, TimeUnit.SECONDS);
+        assertEquals("OFF", api.loadPlayerSettings(player.getUuid()).explicit(setting));
+        assertEquals(1, fixture.commitCount());
+        assertTrue(chat.stream().map(PlainTextComponentSerializer.plainText()::serialize)
+                .anyMatch(text -> text.startsWith("[AstralRecord] ") && text.contains("OFF")));
+    }
+
+    private void setup(String english) throws Exception { setup(english, null); }
+
+    private void setup(String english, String omitJapaneseKey) throws Exception {
         MinecraftServer.init();
         var root = directory.getRoot().toPath();
         if (english != null) {
             var lang = Files.createDirectories(root.resolve("config/lang"));
             Files.writeString(lang.resolve("en.json"), english);
         }
-        api = fixture.connect(root);
+        if (omitJapaneseKey == null) {
+            api = fixture.connect(root);
+        } else {
+            var catalog = com.google.gson.JsonParser.parseString(Files.readString(Path.of("config/lang/ja.json"))).getAsJsonObject();
+            catalog.remove(omitJapaneseKey);
+            api = fixture.connect(root, catalog.toString());
+        }
         var connection = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {}
             @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }

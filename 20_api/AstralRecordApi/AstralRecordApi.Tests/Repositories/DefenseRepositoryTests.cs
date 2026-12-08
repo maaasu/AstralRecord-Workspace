@@ -1,6 +1,7 @@
 using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
+using AstralRecordApi.Options;
 using AstralRecordApi.Repositories;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,8 @@ namespace AstralRecordApi.Tests.Repositories;
 public sealed class DefenseRepositoryTests
 {
     private const string ServerId = "game-1";
+    private const string CanonicalId = "game-one";
+    private const string OtherId = "game-3";
     [Fact]
     public async Task RewardsUseMultiplesOfIntervalAndHighestApplicableTier()
     {
@@ -151,6 +154,111 @@ public sealed class DefenseRepositoryTests
         Assert.Single(await f.Game.PlayerMailDeliveries.ToListAsync());
     }
 
+    [Fact]
+    public async Task CanonicalScopeRestrictsBothRuntimeAndReconciliationFromCreatingLegacyDailyRows()
+    {
+        await using var f = await Fixture.Create();
+        foreach (var id in new[] { ServerId, CanonicalId, OtherId })
+        {
+            await f.Repository.UpdateChannelAsync(id, new()
+            {
+                ExpectedRevision = 0, DailyEnabled = true, DailyStartTimeJst = "09:00",
+                Configuration = Configuration(),
+            }, f.UserId);
+        }
+
+        f.UseScope(new ServerBoostScope(CanonicalId, [ServerId]));
+        var legacyRuntime = await f.Repository.RuntimeAsync(ServerId, Guid.NewGuid());
+        Assert.Null(legacyRuntime.PendingRun);
+        Assert.Null((await f.Repository.RuntimeAsync(OtherId, Guid.NewGuid())).PendingRun);
+        var canonical = Assert.IsType<DefenseRunResponse>(
+            (await f.Repository.RuntimeAsync(CanonicalId, Guid.NewGuid())).PendingRun);
+        Assert.Equal("DAILY", canonical.Source);
+        Assert.Equal(CanonicalId, canonical.ServerId);
+        Assert.Single(await f.Management.DefenseRuns.ToListAsync());
+        var legacySettings = await f.Repository.GetChannelAsync(ServerId);
+        Assert.True(legacySettings.DailyEnabled);
+        Assert.False(legacySettings.CanEditDailySchedule);
+        Assert.True((await f.Repository.GetChannelAsync(CanonicalId)).CanEditDailySchedule);
+        Assert.Null(legacySettings.NextScheduledAtUtc);
+
+        f.Clock.UtcNow = f.Clock.UtcNow.AddMinutes(1);
+        await f.Repository.ReconcileScheduleAsync(CancellationToken.None);
+        var existing = Assert.Single(await f.Management.DefenseRuns.ToListAsync());
+        Assert.Equal(canonical.RunId, existing.RunId);
+        Assert.Equal("SKIPPED", existing.Status); // Normal expiry of the previously created canonical run.
+        Assert.Empty(await f.Repository.RunsAsync(ServerId, 30));
+        Assert.Empty(await f.Repository.RunsAsync(OtherId, 30));
+    }
+
+    [Fact]
+    public async Task OnlyCanonicalCanChangeDailySettingsWithoutFreezingOtherLegacyOperations()
+    {
+        await using var f = await Fixture.Create();
+        var old = await f.Repository.UpdateChannelAsync(ServerId, Request(0, true, "09:00"), f.UserId);
+        Assert.True(old.CanEditDailySchedule);
+        f.UseScope(new ServerBoostScope(CanonicalId, [ServerId]));
+
+        var wrongTime = await Assert.ThrowsAsync<ArgumentException>(
+            () => f.Repository.UpdateChannelAsync(ServerId, Request(old.Revision, true, "10:00"), f.UserId));
+        Assert.Contains("現在のゲームサーバー", wrongTime.Message);
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => f.Repository.UpdateChannelAsync(ServerId, Request(old.Revision, false, "09:00"), f.UserId));
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => f.Repository.UpdateChannelAsync(OtherId, Request(0, true, "09:00"), f.UserId));
+        Assert.Equal(old.Revision, (await f.Repository.GetChannelAsync(ServerId)).Revision);
+        Assert.Equal("09:00", (await f.Repository.GetChannelAsync(ServerId)).DailyStartTimeJst);
+
+        var unchanged = await f.Repository.UpdateChannelAsync(ServerId, Request(old.Revision, true, "09:00"), f.UserId);
+        Assert.False(unchanged.CanEditDailySchedule);
+        Assert.Equal(old.Revision + 1, unchanged.Revision);
+        var canonical = await f.Repository.UpdateChannelAsync(CanonicalId, Request(0, true, "10:00"), f.UserId);
+        Assert.True(canonical.CanEditDailySchedule);
+        Assert.Equal("10:00", canonical.DailyStartTimeJst);
+
+        static DefenseChannelUpdateRequest Request(int revision, bool enabled, string time) => new()
+        {
+            ExpectedRevision = revision, DailyEnabled = enabled, DailyStartTimeJst = time,
+            Configuration = Configuration(),
+        };
+    }
+
+    [Fact]
+    public async Task CanonicalScopeKeepsClaimAndExpiryOfAlreadyCreatedLegacyDailyRuns()
+    {
+        await using var f = await Fixture.Create();
+        await f.Repository.UpdateChannelAsync(ServerId, new()
+        {
+            ExpectedRevision = 0, DailyEnabled = true, DailyStartTimeJst = "09:00",
+            Configuration = Configuration(),
+        }, f.UserId);
+        var owner = Guid.NewGuid();
+        var existing = Assert.IsType<DefenseRunResponse>(
+            (await f.Repository.RuntimeAsync(ServerId, owner)).PendingRun);
+        f.UseScope(new ServerBoostScope(CanonicalId, [ServerId]));
+        Assert.Equal(existing.RunId, (await f.Repository.RuntimeAsync(ServerId, owner)).PendingRun?.RunId);
+
+        f.Clock.UtcNow = f.Clock.UtcNow.AddMinutes(1);
+        await f.Repository.ReconcileScheduleAsync(CancellationToken.None);
+        var historical = Assert.Single(await f.Repository.RunsAsync(ServerId, 30));
+        Assert.Equal(existing.RunId, historical.RunId);
+        Assert.Equal("SKIPPED", historical.Status);
+    }
+
+    [Fact]
+    public async Task CanonicalScopeKeepsAnAlreadyRunningLegacyDefenseRewardAndHistory()
+    {
+        await using var f = await Fixture.Create();
+        var (runId, owner) = await f.StartRunningAsync();
+        f.UseScope(new ServerBoostScope(CanonicalId, [ServerId]));
+        Assert.Equal(runId, (await f.Repository.RuntimeAsync(ServerId, owner)).ActiveRun?.RunId);
+        await f.HeartbeatAsync(runId, owner, 5, 120);
+        Assert.Single(await f.Repository.RewardsAsync(ServerId, runId, f.Reward(owner, 5, 120)));
+        await f.Repository.ReportAsync(ServerId, runId, f.Report(owner, "ENDED", 5));
+        Assert.Equal(runId, (await f.Repository.GetChannelAsync(ServerId)).LatestRun?.RunId);
+        Assert.Single(await f.Game.PlayerMailDeliveries.ToListAsync());
+    }
+
     private static DefenseConfiguration Configuration() => new()
     {
         WorldName = "world", CoreX = 0, CoreY = 64, CoreZ = 0,
@@ -204,6 +312,9 @@ public sealed class DefenseRepositoryTests
             return f;
         }
 
+        public void UseScope(ServerBoostScope scope)
+            => Repository = new(Management, Game, new Network(), new Mobs(), new Items(), Clock, scope);
+
         public DefenseParticipant Participant(int activeSeconds = 0, bool eliminated = false)
             => new(UserId, AccountId, activeSeconds, false, eliminated);
 
@@ -256,7 +367,9 @@ public sealed class DefenseRepositoryTests
         public Task<ManagedNetworkSettings?> GetSettingsAsync(bool includePlayers = false)
             => Task.FromResult<ManagedNetworkSettings?>(new()
             {
-                Channels = [new ManagedNetworkChannel { ServerId = ServerId, DisplayName = "Game", IsGame = true }],
+                Channels = new[] { ServerId, CanonicalId, OtherId }
+                    .Select(id => new ManagedNetworkChannel { ServerId = id, DisplayName = "Game", IsGame = true })
+                    .ToArray(),
             });
         public Task<(ManagedNetworkSettings Settings, bool Created)> BootstrapAsync(ManagedNetworkSettings request) => throw new NotSupportedException();
         public Task<ManagedNetworkSettings> UpdateSettingsAsync(ManagedNetworkSettings request, Guid actorUuid) => throw new NotSupportedException();

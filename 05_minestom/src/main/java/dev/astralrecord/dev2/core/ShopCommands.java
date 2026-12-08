@@ -12,6 +12,7 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.ChestGuiTitle;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
@@ -23,8 +24,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.BooleanSupplier;
 import java.util.concurrent.atomic.AtomicBoolean;
-import net.kyori.adventure.key.Key;
-import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -127,14 +126,15 @@ final class ShopCommands {
                 return;
             }
             var page = new Page(view, definitions, shop);
-            if (shop.id().equals("weapon_craftsman_shop")) categories(player, page);
-            else browse(player, page, 1, null);
+            var opened = shop.id().equals("weapon_craftsman_shop") ? categories(player, page)
+                    : browse(player, page, 1, null);
+            if (opened) GuiSound.OPEN.play(player);
         }, failure -> {
             if (stillVisiting.getAsBoolean() && nearby.getAsBoolean()) tell(player, "inventory_retry");
         });
     }
 
-    private void categories(Player player, Page page) {
+    private boolean categories(Player player, Page page) {
         var menu = ChestGuiTitle.menu(InventoryType.CHEST_6_ROW, 6,
                 title(page).append(Component.text(" / ")).append(message(player, "P_5936")), themed(player));
         boolean any = false;
@@ -144,13 +144,13 @@ final class ShopCommands {
             any = true;
             var label = message(player, weaponKey(weapon));
             menu.button(weapon.slot, control(weapon.icon, label, message(player, "P_5938")),
-                    () -> browse(player, page, 1, weapon));
+                    () -> cue(player, GuiSound.SELECT, browse(player, page, 1, weapon)));
         }
         if (!any) menu.setItemStack(22, control(Material.BARRIER, message(player, "P_5937")));
-        BedrockInventoryBridge.open(player, menu);
+        return BedrockInventoryBridge.open(player, menu) != null;
     }
 
-    private void browse(Player player, Page page, int requestedPage, Weapon weapon) {
+    private boolean browse(Player player, Page page, int requestedPage, Weapon weapon) {
         var products = page.shop().products().stream()
                 .filter(product -> weapon == null || matches(page, product, weapon)).toList();
         int pageCount = weapon == null
@@ -171,13 +171,17 @@ final class ShopCommands {
             int first = (activePage - 1) * PRODUCTS_PER_PAGE;
             for (int i = first; i < Math.min(first + PRODUCTS_PER_PAGE, products.size()); i++)
                 productButton(player, page, menu, products.get(i), i - first, activePage, weapon);
-            menu.button(49, back(player), () -> categories(player, page));
+            menu.button(49, back(player), () -> cue(player, GuiSound.SELECT, categories(player, page)));
         }
         if (activePage > 1) menu.button(45, control(Material.ARROW, message(player, "trash_previous")),
-                () -> browse(player, page, activePage - 1, weapon));
+                () -> cue(player, GuiSound.PAGE, browse(player, page, activePage - 1, weapon)));
         if (activePage < pageCount) menu.button(53, control(Material.ARROW, message(player, "trash_next")),
-                () -> browse(player, page, activePage + 1, weapon));
-        BedrockInventoryBridge.open(player, menu);
+                () -> cue(player, GuiSound.PAGE, browse(player, page, activePage + 1, weapon)));
+        return BedrockInventoryBridge.open(player, menu) != null;
+    }
+
+    private static void cue(Player player, GuiSound sound, boolean opened) {
+        if (opened) sound.play(player);
     }
 
     private void productButton(Player player, Page page, ActionMenu menu, Product product,
@@ -193,7 +197,7 @@ final class ShopCommands {
             icon = addLore(icon, listingLore(api.messages(), settlement.language(player), page.shop().exchange(),
                     product.amount(), null, id -> itemName(page, id), ignored -> false));
         }
-        menu.button(slot, icon, () -> confirm(player, page, product, 1, previous, weapon));
+        menu.button(slot, icon, () -> cue(player, GuiSound.SELECT, confirm(player, page, product, 1, previous, weapon)));
     }
 
     static List<Component> listingLore(dev.astralrecord.dev2.shared.text.MessageCatalog messages, String language,
@@ -224,13 +228,14 @@ final class ShopCommands {
         return lore.stream().map(line -> line.decoration(TextDecoration.ITALIC, false)).toList();
     }
 
-    private void confirm(Player player, Page page, Product product, int quantity, int previous, Weapon weapon) {
+    private boolean confirm(Player player, Page page, Product product, int quantity, int previous, Weapon weapon) {
         Quote quote;
         try {
             quote = ShopSettlement.preview(page.view(), product, page.definitions().item(product.itemId()), quantity);
         } catch (IOException | RuntimeException invalid) {
             tell(player, "shop_item_unavailable");
-            return;
+            GuiSound.DENY.play(player);
+            return false;
         }
         var menu = ChestGuiTitle.menu(InventoryType.CHEST_3_ROW, 3, title(page).append(Component.text(" / "))
                 .append(message(player, page.shop().exchange() ? "shop_exchange_title" : "shop_buy_title")), themed(player));
@@ -240,7 +245,7 @@ final class ShopCommands {
         adjust(player, page, product, quantity, previous, weapon, menu, 16, 1);
         adjust(player, page, product, quantity, previous, weapon, menu, 17, 10);
         menu.button(18, back(player),
-                () -> browse(player, page, previous, weapon));
+                () -> cue(player, GuiSound.SELECT, browse(player, page, previous, weapon)));
         boolean exchange = page.shop().exchange();
         String error = error(quote);
         List<Component> lore = confirmationLore(api.messages(), settlement.language(player), exchange, quote, quantity,
@@ -254,43 +259,72 @@ final class ShopCommands {
                 .decorate(TextDecoration.BOLD);
         ItemStack icon = control(button, title, lore.toArray(Component[]::new));
         if (error != null) {
-            menu.setItemStack(22, icon);
+            menu.button(22, icon, () -> GuiSound.DENY.play(player));
         } else {
             var submitting = new AtomicBoolean();
             menu.button(22, icon, () -> {
-                if (submitting.compareAndSet(false, true))
-                    purchase(player, page, product, quantity, previous, weapon, menu, quote, submitting);
+                if (!submitting.compareAndSet(false, true)) return;
+                var pending = InventoryMenusPaperArt.icon("processing", control(Material.CLOCK,
+                        message(player, "shop_processing"), message(player, "shop_processing_wait")));
+                purchaseIcon(player, menu, pending);
+                purchase(player, page, product, quantity, previous, weapon, menu, quote, submitting, icon);
             });
         }
-        BedrockInventoryBridge.open(player, menu);
+        return BedrockInventoryBridge.open(player, menu) != null;
     }
 
     private void adjust(Player player, Page page, Product product, int quantity, int previous, Weapon weapon,
                         ActionMenu menu, int slot, int delta) {
         int limit = Integer.MAX_VALUE / product.amount();
         int next = (int) Math.clamp((long) quantity + delta, 1L, limit);
-        if (quantity == next) return;
-        String label = delta > 0 ? "+" + delta : Integer.toString(delta);
-        menu.button(slot, control(delta > 0 ? Material.LIME_DYE : Material.REDSTONE,
-                message(player, "shop_adjust", Component.text(label))),
-                () -> confirm(player, page, product, next, previous, weapon));
+        menu.button(slot, quantityControl(api.messages(), settlement.language(player), quantity, delta),
+                () -> {
+                    if (quantity == next) GuiSound.DENY.play(player);
+                    else cue(player, GuiSound.SELECT, confirm(player, page, product, next, previous, weapon));
+                });
+    }
+
+    static ItemStack quantityControl(dev.astralrecord.dev2.shared.text.MessageCatalog messages,
+                                     String language, int quantity, int delta) {
+        Material material = switch (delta) {
+            case -10 -> Material.REDSTONE;
+            case -1 -> Material.REDSTONE_TORCH;
+            case 1 -> Material.LIME_DYE;
+            case 10 -> Material.EMERALD;
+            default -> throw new IllegalArgumentException("Invalid shop quantity step");
+        };
+        String step = delta > 0 ? "+" + delta : Integer.toString(delta);
+        var title = messages.component(language, "shop_adjust",
+                        Component.text(step, delta > 0 ? NamedTextColor.GREEN : NamedTextColor.RED))
+                .color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false);
+        var lore = messages.component(language, "shop_adjust_current", Component.text(quantity, NamedTextColor.YELLOW))
+                .color(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false);
+        return control(material, title, lore);
+    }
+
+    private static void purchaseIcon(Player player, ActionMenu menu, ItemStack icon) {
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) != menu) return;
+        menu.setItemStack(22, ActionMenu.control(icon));
+        BedrockInventoryBridge.refresh(player, menu);
     }
 
     private void purchase(Player player, Page page, Product product, int quantity, int previous, Weapon weapon,
-                          ActionMenu menu, Quote quote, AtomicBoolean submitting) {
+                          ActionMenu menu, Quote quote, AtomicBoolean submitting, ItemStack idleIcon) {
         var item = page.definitions().item(product.itemId());
         settlement.local(player, page.view(),
                 (view, operation) -> ShopSettlement.purchase(view, product, item, quantity, operation), () -> {
                     tell(player, "shop_complete", itemName(page, product.itemId()), Component.text(quote.amount()));
-                    player.playSound(Sound.sound(Key.key("minecraft:entity.villager.trade"),
-                            Sound.Source.PLAYER, 0.75f, 1.1f));
+                    GuiSound.PURCHASE.play(player);
                     if (BedrockInventoryBridge.page(player.getOpenInventory()) != menu) return;
+                    purchaseIcon(player, menu, control(Material.EMERALD,
+                            message(player, page.shop().exchange() ? "shop_exchange_completed" : "shop_purchase_completed")));
                     settlement.read(player, view -> {
                         if (BedrockInventoryBridge.page(player.getOpenInventory()) == menu)
                             confirm(player, new Page(view, page.definitions(), page.shop()), product, quantity, previous, weapon);
                     }, failure -> tell(player, "inventory_retry"));
                 }, failure -> {
                     submitting.set(false);
+                    purchaseIcon(player, menu, idleIcon);
                     tell(player, failure instanceof ShopSettlement.Rejected rejected ? rejected.key() : "inventory_retry");
                 });
     }

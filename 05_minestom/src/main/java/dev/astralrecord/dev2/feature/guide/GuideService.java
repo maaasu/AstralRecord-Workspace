@@ -109,8 +109,10 @@ public final class GuideService {
             return chapter == null ? null : chapter.next();
         }
     }
-    record Update(View view, List<Step> newlyCompleted, List<Chapter> rewardsSent, boolean retryRewards,
-                  Set<Key> completed) {}
+    record Update(View view, List<Step> newlyCompleted, List<Chapter> rewardsSent, IOException rewardFailure,
+                  Set<Key> completed) {
+        boolean retryRewards() { return rewardFailure != null; }
+    }
     record Reminder(boolean showLink, ChapterView nextChapter) {}
     private record Catalogue(List<Chapter> chapters, Instant expiresAt) {}
 
@@ -126,19 +128,28 @@ public final class GuideService {
     }
 
     private final Requests requests;
+    private final GuideReminderDefinitions publishedDefinitions;
     private volatile Catalogue cached;
 
     public GuideService(Requests requests) {
+        this(requests, null);
+    }
+
+    public GuideService(Requests requests, GuideReminderDefinitions publishedDefinitions) {
         this.requests = Objects.requireNonNull(requests);
+        this.publishedDefinitions = publishedDefinitions;
     }
 
     /** カタログ取得後は対象外のイベントを接続キューに入れない。 */
     boolean tracks(Signal signal) {
-        Catalogue definitions = cached;
+        var latest = publishedDefinitions == null ? null : publishedDefinitions.current();
+        var legacy = cached;
+        List<Chapter> chapters = publishedDefinitions != null
+                ? latest == null ? null : latest.chapters()
+                : legacy == null || !Instant.now().isBefore(legacy.expiresAt()) ? null : legacy.chapters();
         return switch (signal.type()) {
             case "PLAYER_LOGGED_IN", "GUIDE_OPENED", "SKILL_UNBOUND", "PASSIVE_SKILL_UNBOUND" -> true;
-            default -> definitions == null || !Instant.now().isBefore(definitions.expiresAt())
-                    || definitions.chapters().stream().flatMap(chapter -> chapter.steps().stream()).anyMatch(step ->
+            default -> chapters == null || chapters.stream().flatMap(chapter -> chapter.steps().stream()).anyMatch(step ->
                             step.condition().matches(conditionSignal(signal)));
         };
     }
@@ -146,36 +157,45 @@ public final class GuideService {
     Update update(Context context, Progress progress, List<Signal> signals, boolean refresh,
                   BooleanSupplier current) throws IOException {
         if (!progress.accountId.equals(context.accountId())) throw new IllegalArgumentException("GUIDE account changed");
-        List<Chapter> chapters = catalogue();
+        var revision = publishedDefinitions == null ? null : publishedDefinitions.current();
+        if (publishedDefinitions != null && revision == null) throw definitionsPending();
+        List<Chapter> chapters = revision == null ? catalogue() : revision.chapters();
+        BooleanSupplier eligible = revision == null ? current
+                : () -> current.getAsBoolean() && publishedDefinitions.current() == revision;
         if (refresh || !progress.loaded) loadProgress(context, progress);
         for (Key key : LegacyGuideProgress.remaining(progress.completed)) {
-            if (!current.getAsBoolean()) break;
+            if (!eligible.getAsBoolean()) break;
             persist(context, progress, key);
         }
         for (Signal signal : signals) {
-            if (!current.getAsBoolean()) break;
+            if (!eligible.getAsBoolean()) break;
             rememberSkill(progress, signal);
-            if (signal.type().equals("SKILL_CAST")) applySkillState(context, chapters, progress, current);
-            apply(context, chapters, progress, signal, current);
+            if (signal.type().equals("SKILL_CAST")) applySkillState(context, chapters, progress, eligible);
+            apply(context, chapters, progress, signal, eligible);
         }
-        applySkillState(context, chapters, progress, current);
+        applySkillState(context, chapters, progress, eligible);
         var rewardsSent = new ArrayList<Chapter>();
-        boolean retryRewards = false;
+        IOException rewardFailure = null;
         for (Chapter chapter : chapters) {
-            if (!current.getAsBoolean()) break;
+            if (!eligible.getAsBoolean()) break;
             if (!chapter.rewards().configured() || !completed(chapter, progress.completed)
                     || progress.delivered.contains(chapter.id())) continue;
             try {
-                if (deliver(context, progress, chapter, current)) rewardsSent.add(chapter);
+                if (deliver(context, progress, chapter, eligible)) rewardsSent.add(chapter);
             } catch (IOException unavailable) {
-                retryRewards = true;
+                if (rewardFailure == null) rewardFailure = unavailable;
             }
         }
+        if (revision != null && publishedDefinitions.current() != revision) throw definitionsPending();
         List<Step> completedNow = List.copyOf(progress.announcements);
         progress.announcements.clear();
         Set<Key> completedKeys = Set.copyOf(progress.completed);
         return new Update(view(chapters, completedKeys, progress.delivered), completedNow, List.copyOf(rewardsSent),
-                retryRewards, completedKeys);
+                rewardFailure, completedKeys);
+    }
+
+    private static IOException definitionsPending() {
+        return new IOException("公開中のマスターに対応するガイド定義を確認中です。");
     }
 
     /** 公開中のマスターと読込済みの進行から定期通知を判定する。 */

@@ -22,30 +22,42 @@ public final class CharacterCombat {
             "ATTACK", "MELEE_ATTACK", "RANGED_ATTACK", "MAGIC_ATTACK", "STRENGTH", "DEXTERITY", "INTELLIGENCE",
             "ATTACK_SPEED", "AGILITY", "ATTACK_SPEED_RELATIVE_INCREASE",
             "COOLDOWN_REDUCTION", "COOLDOWN_REDUCTION_RELATIVE_INCREASE", "NORMAL_ATTACK_DEGRADATION_DELAY",
-            "NORMAL_ATTACK_DAMAGE_INCREASE", "NONE_DAMAGE_INCREASE", "FINAL_DAMAGE_MULTIPLIER", "FIXED_HEALTH_DAMAGE",
+            "NORMAL_ATTACK_DAMAGE_INCREASE", "NONE_DAMAGE_INCREASE", "FIRE_DAMAGE_INCREASE", "ICE_DAMAGE_INCREASE",
+            "FINAL_DAMAGE_MULTIPLIER", "FIXED_HEALTH_DAMAGE",
             "ACCURACY", "ACCURACY_RELATIVE_INCREASE", "LUCK", "CRITICAL_RATE", "CRITICAL_RATE_RELATIVE_INCREASE",
             "NORMAL_ATTACK_CRITICAL_RATE_RELATIVE_INCREASE", "CRITICAL_DAMAGE", "CRITICAL_DAMAGE_RELATIVE_INCREASE",
             "DEFENSE_PENETRATION_RATE", "MELEE_DEFENSE_PENETRATION_RATE", "RANGED_DEFENSE_PENETRATION_RATE",
             "MAGIC_DEFENSE_PENETRATION_RATE", "VITALITY", "EVASION", "DEFENSE", "MELEE_DEFENSE",
-            "RANGED_DEFENSE", "MAGIC_DEFENSE", "EXPERIENCE_GAIN_RATE", "DROP_RATE_INCREASE");
+            "RANGED_DEFENSE", "MAGIC_DEFENSE", "EXPERIENCE_GAIN_RATE", "DROP_RATE_INCREASE",
+            "CAST_DISTANCE", "FISHING_LEVEL", "GATHERING_LEVEL", "MINING_SPEED");
 
     public static final CharacterCombat EMPTY = new CharacterCombat(Map.of(), CombatDefense.NONE, Map.of(),
-            stats(Map.of(), Map.of(), Map.of()), Map.of());
+            stats(Map.of(), Map.of(), Map.of()), Map.of(), Map.of(), Map.of());
 
     private final Map<Integer, Weapon> weaponsByHeldSlot;
     private final CombatDefense defenseWithoutMainHand;
     private final Map<Integer, CombatDefense> defenseByHeldSlot;
     private final Map<String, Range> statsWithoutMainHand;
     private final Map<Integer, Map<String, Range>> rewardStatsByHeldSlot;
+    private final Map<Integer, Rod> rodsByHeldSlot;
+    private final Map<Integer, GatheringTool> gatheringByHeldSlot;
+
+    private record Rod(UUID instance, Range level, Range distance, Range attack) {}
+    private record GatheringTool(UUID instance, String tag, Range level, Range speed) {}
+    public record GatheringStats(String tag, int level, int miningDamage) {}
+    public record FishingStats(int level, double castDistance, double rodAttack) {}
 
     private CharacterCombat(Map<Integer, Weapon> weaponsByHeldSlot, CombatDefense defenseWithoutMainHand,
                             Map<Integer, CombatDefense> defenseByHeldSlot, Map<String, Range> statsWithoutMainHand,
-                            Map<Integer, Map<String, Range>> rewardStatsByHeldSlot) {
+                            Map<Integer, Map<String, Range>> rewardStatsByHeldSlot, Map<Integer, Rod> rodsByHeldSlot,
+                            Map<Integer, GatheringTool> gatheringByHeldSlot) {
         this.weaponsByHeldSlot = Map.copyOf(weaponsByHeldSlot);
         this.defenseWithoutMainHand = defenseWithoutMainHand;
         this.defenseByHeldSlot = Map.copyOf(defenseByHeldSlot);
         this.statsWithoutMainHand = statsWithoutMainHand;
         this.rewardStatsByHeldSlot = Map.copyOf(rewardStatsByHeldSlot);
+        this.rodsByHeldSlot = Map.copyOf(rodsByHeldSlot);
+        this.gatheringByHeldSlot = Map.copyOf(gatheringByHeldSlot);
     }
 
     public static CharacterCombat calculate(int mode, int level, String classId, int classLevel,
@@ -74,6 +86,8 @@ public final class CharacterCombat {
         var weapons = new HashMap<Integer, Weapon>();
         var defenseBySlot = new HashMap<Integer, CombatDefense>();
         var rewardsBySlot = new HashMap<Integer, Map<String, Range>>();
+        var rods = new HashMap<Integer, Rod>();
+        var gathering = new HashMap<Integer, GatheringTool>();
         for (var entry : hotbar.entrySet()) {
             int dbSlot = entry.getKey();
             if (dbSlot < 1 || dbSlot > 9) continue;
@@ -90,15 +104,51 @@ public final class CharacterCombat {
             Map<String, Range> slotStats = stats(classBonuses, bonuses, tree);
             defenseBySlot.put(dbSlot - 1, defense(slotStats));
             if (weapon) rewardsBySlot.put(dbSlot - 1, slotStats);
+            if ("TOOL".equals(main.slot()) && "FISHING_ROD".equalsIgnoreCase(EquipmentHealth.text(main.definition(), "tag")))
+                rods.put(dbSlot - 1, new Rod(main.id(), main.bonus().getOrDefault("FISHING_LEVEL", Range.ZERO),
+                        slotStats.get("CAST_DISTANCE"), main.bonus().getOrDefault("ATTACK", Range.ZERO)));
+            if ("TOOL".equals(main.slot())) {
+                gathering.put(dbSlot - 1, new GatheringTool(main.id(), EquipmentHealth.text(main.definition(), "tag"),
+                        main.bonus().getOrDefault("GATHERING_LEVEL", Range.ZERO),
+                        slotStats.getOrDefault("MINING_SPEED", Range.ZERO)));
+            }
             NormalAttack attack = weapon ? NormalAttack.fromTag(EquipmentHealth.text(main.definition(), "tag")) : null;
             if (attack != null) weapons.put(dbSlot - 1, new Weapon(main.id(), attack, slotStats));
         }
-        return new CharacterCombat(weapons, baseDefense, defenseBySlot, baseStats, rewardsBySlot);
+        return new CharacterCombat(weapons, baseDefense, defenseBySlot, baseStats, rewardsBySlot, rods, gathering);
     }
 
     /** Minestomの選択中ホットバー枠は0から8。 */
     public Weapon weapon(int heldSlot) {
         return weaponsByHeldSlot.get(heldSlot);
+    }
+
+    public boolean canHoldFishingRod(int heldSlot, UUID instance) {
+        var rod = rodsByHeldSlot.get(heldSlot);
+        return rod != null && rod.instance().equals(instance) && rod.distance().max() > 0;
+    }
+
+    /** 距離は全装備、攻撃と釣りレベルは選択した竿だけから取る。 */
+    public FishingStats fishingRod(int heldSlot, UUID instance, DoubleSupplier random) {
+        var rod = rodsByHeldSlot.get(heldSlot);
+        if (rod == null || !rod.instance().equals(instance)) return null;
+        double distance = roll(rod.distance(), random);
+        if (!Double.isFinite(distance) || distance <= 0) return null;
+        double attack = roll(rod.attack(), random);
+        double max = rod.level().max();
+        int level = Double.isFinite(max) ? (int)Math.max(0, Math.min(Integer.MAX_VALUE, Math.floor(max))) : 0;
+        return new FishingStats(level, distance, Double.isFinite(attack) && attack > 0 ? attack : 10d);
+    }
+
+    /** 検証済みの選択装備から採集レベルと採集速度を読む。装備が差し替わっていれば無効。 */
+    public GatheringStats gatheringTool(int heldSlot, UUID instance, DoubleSupplier random) {
+        var tool = gatheringByHeldSlot.get(heldSlot);
+        if (tool == null || !tool.instance().equals(instance)) return null;
+        double level = roll(tool.level(), random);
+        double speed = roll(tool.speed(), random);
+        return new GatheringStats(tool.tag(),
+                Double.isFinite(level) ? (int) Math.clamp(Math.floor(level), 0d, Integer.MAX_VALUE) : 0,
+                Double.isFinite(speed) ? (int) Math.clamp(Math.round(speed), 1L, Integer.MAX_VALUE) : 1);
     }
 
     public CombatDefense defense(int heldSlot) {
@@ -114,6 +164,12 @@ public final class CharacterCombat {
 
     public double rollDropRate(int heldSlot, DoubleSupplier random) {
         return roll(rewardStats(heldSlot).get("DROP_RATE_INCREASE"), random);
+    }
+
+    /** 装備条件と選択枠を反映した最大値。主人の統計を読むペット戦闘で使用する。 */
+    public double maximumEquipmentStat(int heldSlot, String stat) {
+        var value = rewardStats(heldSlot).get(stat);
+        return value == null ? 0d : value.max();
     }
 
     private Map<String, Range> rewardStats(int heldSlot) {
@@ -231,6 +287,21 @@ public final class CharacterCombat {
         public DamageRoll rollDamage(double ratio, double powerMultiplier, CombatDefense target, double criticalBonus,
                                      Set<String> elements, Map<String, Double> resistances, Map<String, Double> modifiers,
                                      DoubleSupplier random) {
+            return rollNormalDamage(ratio, powerMultiplier, target, criticalBonus,
+                    elements, Set.of(), resistances, modifiers, random);
+        }
+
+        /** 継承の属性は通常矢の無属性基礎を置き換えず、増加分だけ加算する。 */
+        public DamageRoll rollDamageWithInheritedElements(double ratio, double powerMultiplier, CombatDefense target,
+                double criticalBonus, Set<String> inheritedElements, Map<String, Double> resistances,
+                Map<String, Double> modifiers, DoubleSupplier random) {
+            return rollNormalDamage(ratio, powerMultiplier, target, criticalBonus,
+                    Set.of("NONE"), inheritedElements, resistances, modifiers, random);
+        }
+
+        private DamageRoll rollNormalDamage(double ratio, double powerMultiplier, CombatDefense target,
+                double criticalBonus, Set<String> elements, Set<String> inheritedElements,
+                Map<String, Double> resistances, Map<String, Double> modifiers, DoubleSupplier random) {
             if (!(ratio > 0d) || !(powerMultiplier > 0d)) return DamageRoll.NONE;
             double accuracy = roll("ACCURACY", random, modifiers);
             double chance = target.hitChance(accuracy);
@@ -258,20 +329,37 @@ public final class CharacterCombat {
             var resistance = new java.util.ArrayList<CombatLog.Resistance>();
             double affinity = 0d;
             for (String element : elements) {
-                double cap = resistances.getOrDefault(element + "_RESISTANCE_CAP", "NONE".equals(element) ? 50d : 75d);
-                double raw = resistances.getOrDefault(element + "_RESISTANCE", 0d);
-                double resist = Math.min(cap, raw);
-                resistance.add(new CombatLog.Resistance(element, raw, resist));
-                double increase = roll(element + "_DAMAGE_INCREASE", random, modifiers);
-                affinity += factor(increase) * Math.max(0d, 1d - resist / 100d);
+                double resist = resistanceMultiplier(element, resistances, resistance);
+                affinity += factor(roll(element + "_DAMAGE_INCREASE", random, modifiers)) * resist;
             }
             affinity = elements.isEmpty() ? 1d : affinity / elements.size();
+            Set<String> loggedElements = elements;
+            if (!inheritedElements.isEmpty()) {
+                var accounted = new java.util.LinkedHashSet<>(elements);
+                for (String element : inheritedElements.stream().sorted().toList()) {
+                    if ("NONE".equals(element)) continue;
+                    double increase = roll(element + "_DAMAGE_INCREASE", random, modifiers);
+                    if (!(increase > 0d)) continue;
+                    affinity += (increase / 100d) * resistanceMultiplier(element, resistances, resistance);
+                    accounted.add(element);
+                }
+                loggedElements = Set.copyOf(accounted);
+            }
             double total = damage * affinity
                     * Math.max(0d, roll("FINAL_DAMAGE_MULTIPLIER", random, modifiers)) / 100d
                     + Math.max(0d, roll("FIXED_HEALTH_DAMAGE", random, modifiers));
             return Double.isFinite(total) && total > 0d ? new DamageRoll(total, critical,
-                    CombatLog.attack(attack.kind(), elements, attackPower, target.effective(attack.kind(), 0, 0),
+                    CombatLog.attack(attack.kind(), loggedElements, attackPower, target.effective(attack.kind(), 0, 0),
                             target.effective(attack.kind(), penetration, typedPenetration), accuracy, target.evasion(), resistance, false), false) : DamageRoll.NONE;
+        }
+
+        private static double resistanceMultiplier(String element, Map<String, Double> resistances,
+                List<CombatLog.Resistance> report) {
+            double cap = resistances.getOrDefault(element + "_RESISTANCE_CAP", "NONE".equals(element) ? 50d : 75d);
+            double raw = resistances.getOrDefault(element + "_RESISTANCE", 0d);
+            double resist = Math.min(cap, raw);
+            report.add(new CombatLog.Resistance(element, raw, resist));
+            return Math.max(0d, 1d - resist / 100d);
         }
 
         private double roll(String stat, DoubleSupplier random, Map<String, Double> modifiers) {

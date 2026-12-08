@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.inventory.persistence;
 
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.feature.item.AdminItemCatalog;
+import dev.astralrecord.dev2.feature.storage.service.StorageService;
 import java.io.IOException;
 
 /** 挑戦マスターが参照するアイテムを、現在の所持品マスターで付与する。 */
@@ -15,6 +16,19 @@ public final class InventoryRewardGrant {
     /** メールのバッグ配置は解放枠数を上限にする。 */
     public static InventoryItemGrant.Result addWithinUnlockedBag(View view, String itemId, int amount) throws IOException {
         return add(view, itemId, amount, false);
+    }
+
+    /** ログイン報酬は旧版どおり、既存のオーブ収納をバッグより先に確認する。 */
+    public static InventoryItemGrant.Result addLoginBonus(View view, String itemId, int amount) throws IOException {
+        if (AdminItemCatalog.builtInCurrencyId(itemId) == null) {
+            var item = view.master.apply(itemId);
+            if (item != null && item.has("category") && item.get("category").isJsonPrimitive()
+                    && "orb".equalsIgnoreCase(item.get("category").getAsString())) {
+                var stored = StorageService.mergeRewardOrbIntoExistingStack(view, itemId, amount);
+                if (stored != view) return new InventoryItemGrant.Result(stored, amount);
+            }
+        }
+        return addWithinUnlockedBag(view, itemId, amount);
     }
 
     private static InventoryItemGrant.Result add(View view, String itemId, int amount, boolean respectBagCapacity)

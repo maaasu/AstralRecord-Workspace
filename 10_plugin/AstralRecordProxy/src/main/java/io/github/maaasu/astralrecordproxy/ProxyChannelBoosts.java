@@ -3,61 +3,48 @@ package io.github.maaasu.astralrecordproxy;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.TextDecoration;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
-/** Proxy TABとロビー用にAPIの全チャンネル状態を整形します。 */
+/** Proxy TABとロビーには、接続先のゲームに有効なブーストだけを表示する。 */
 final class ProxyChannelBoosts {
     private ProxyChannelBoosts() { }
 
-    /** 通常チャンネルも含めて表示行を作ります。 */
-    static List<String> lines(JsonObject snapshot, Instant now) {
-        if (snapshot == null || !snapshot.has("channels")) return List.of("ブースト情報を取得中");
-        List<String> lines = new ArrayList<>();
-        for (JsonElement element : snapshot.getAsJsonArray("channels")) {
-            JsonObject channel = element.getAsJsonObject();
-            lines.add(channel.get("channelId").getAsString() + " EXP " + boost(channel, "exp", now)
-                + " / DROP " + boost(channel, "drop", now));
-        }
-        lines.sort(Comparator.naturalOrder());
-        return List.copyOf(lines);
+    /** ゲームの現在のブースト情報を1行にまとめる。 */
+    static List<String> lines(JsonObject snapshot, Instant now, String gameServer) {
+        JsonObject game = gameBoost(snapshot, gameServer);
+        return game == null ? List.of("ブースト情報を取得中")
+            : List.of("EXP " + boost(game, "exp", now) + " / DROP " + boost(game, "drop", now));
     }
 
-    /** ネットワーク表示対象のうち、有効なブーストがあるチャンネルだけをTAB用に整形します。 */
-    static List<Component> tabRows(JsonObject snapshot, Instant now) {
-        if (snapshot == null || !snapshot.has("channels") || !snapshot.get("channels").isJsonArray()) return List.of();
-        List<JsonObject> enabled = new ArrayList<>();
+    /** 旧チャンネルの残留データを表示せず、有効な倍率だけをTABへ表示する。 */
+    static List<Component> tabRows(JsonObject snapshot, Instant now, String gameServer) {
+        JsonObject game = gameBoost(snapshot, gameServer);
+        if (game == null || !game.has("networkBoostEnabled") || game.get("networkBoostEnabled").isJsonNull()
+            || !game.get("networkBoostEnabled").getAsBoolean()) return List.of();
+        JsonObject exp = activeBoost(game, "exp", now);
+        JsonObject drop = activeBoost(game, "drop", now);
+        if (exp == null && drop == null) return List.of();
+        Component row = Component.empty();
+        if (exp != null) row = row.append(tabBoost(exp, "EXP", now));
+        if (drop != null) {
+            if (exp != null) row = row.append(Component.text("   ·   ", ProxyTabDisplay.MUTED));
+            row = row.append(tabBoost(drop, "DROP", now));
+        }
+        return List.of(row);
+    }
+
+    private static JsonObject gameBoost(JsonObject snapshot, String gameServer) {
+        if (snapshot == null || gameServer == null || gameServer.isBlank()
+            || !snapshot.has("channels") || !snapshot.get("channels").isJsonArray()) return null;
         for (JsonElement element : snapshot.getAsJsonArray("channels")) {
-            if (!element.isJsonObject()) continue;
-            JsonObject channel = element.getAsJsonObject();
-            JsonElement flag = channel.get("networkBoostEnabled");
-            if (flag != null && !flag.isJsonNull() && flag.getAsBoolean()) enabled.add(channel);
+            if (!(element instanceof JsonObject row)) continue;
+            var id = row.get("channelId");
+            if (id != null && id.isJsonPrimitive() && SingleGameRoute.isGameTarget(id.getAsString(), gameServer)) return row;
         }
-        enabled.sort(Comparator.comparing(channel -> channel.get("channelId").getAsString()));
-        List<Component> rows = new ArrayList<>();
-        for (JsonObject channel : enabled) {
-            JsonObject exp = activeBoost(channel, "exp", now);
-            JsonObject drop = activeBoost(channel, "drop", now);
-            if (exp == null && drop == null) continue;
-            JsonElement name = channel.get("displayName");
-            String displayName = name == null || name.isJsonNull() || name.getAsString().isBlank()
-                ? "CHANNEL" : name.getAsString().trim();
-            Component row = Component.empty()
-                .append(Component.text(displayName, ProxyTabDisplay.WHITE, TextDecoration.BOLD))
-                .append(Component.text("  ›  ", ProxyTabDisplay.MUTED));
-            if (exp != null) row = row.append(tabBoost(exp, "EXP", now));
-            if (drop != null) {
-                if (exp != null) row = row.append(Component.text("   ·   ", ProxyTabDisplay.MUTED));
-                row = row.append(tabBoost(drop, "DROP", now));
-            }
-            rows.add(row);
-        }
-        return List.copyOf(rows);
+        return null;
     }
 
     /** 指定時刻に有効なブーストだけを返します。 */

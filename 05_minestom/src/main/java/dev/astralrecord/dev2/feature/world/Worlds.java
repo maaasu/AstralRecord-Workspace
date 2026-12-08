@@ -55,6 +55,7 @@ public final class Worlds {
     private static final String PAPER_WORLDS_PREFIX = "plugins/AstralRecord/worlds/";
     private static final String OVERWORLD_REGIONS = "dimensions/minecraft/overworld/region";
     private final Path worldsRoot;
+    private final Set<String> unavailableStartupWorlds;
     private final Object entranceLoads = new Object();
     private final WorldTransfer worldTransfer = new WorldTransfer(
             task -> MinecraftServer.getSchedulerManager().scheduleNextTick(task), TimeUnit.SECONDS.toNanos(15));
@@ -63,6 +64,10 @@ public final class Worlds {
     private volatile NpcLayout npcs = new NpcLayout(-1L, Map.of(), Map.of());
 
     private record Area(InstanceContainer instance, Pos spawn) {}
+
+    private static final class MissingTerrainException extends IllegalStateException {
+        MissingTerrainException(String message) { super(message); }
+    }
 
     private record WorldLayout(Map<String, Area> areas, Map<String, String> aliases,
                                Map<String, String> types, Map<String, String> paperNames,
@@ -98,8 +103,31 @@ public final class Worlds {
                 .filter(id -> CORE_WORLDS.contains(id) || hasTerrain(worldsRoot.resolve(id))).toList();
     }
 
+    public enum MissingWorldReason { MASTER, TERRAIN }
+    public record MissingTravelWorld(String id, MissingWorldReason reason) {}
+    public record StartupTerrain(List<String> worldIds, List<MissingTravelWorld> missingTravelWorlds) {
+        public StartupTerrain {
+            worldIds = List.copyOf(worldIds);
+            missingTravelWorlds = List.copyOf(missingTravelWorlds);
+        }
+    }
+
+    public static StartupTerrain inspectStartupTerrain(Path worldsRoot, JsonArray definitions) {
+        var folders = worldFolders(worldsRoot,definitions);
+        var defined = new java.util.HashSet<String>();
+        for (var raw : definitions) {
+            if (raw instanceof JsonObject row && row.get("id") instanceof com.google.gson.JsonPrimitive id && id.isString())
+                defined.add(id.getAsString());
+        }
+        var missing = PLAYER_TRAVEL_WORLDS.stream()
+                .filter(id -> !CORE_WORLDS.contains(id) && !folders.containsKey(id))
+                .map(id -> new MissingTravelWorld(id,defined.contains(id) ? MissingWorldReason.TERRAIN : MissingWorldReason.MASTER))
+                .toList();
+        return new StartupTerrain(List.copyOf(folders.keySet()),missing);
+    }
+
     public static List<String> availableWorlds(Path worldsRoot, JsonArray definitions) {
-        return List.copyOf(worldFolders(worldsRoot, definitions).keySet());
+        return inspectStartupTerrain(worldsRoot,definitions).worldIds();
     }
 
     private static Map<String, Path> worldFolders(Path worldsRoot, JsonArray definitions) {
@@ -109,6 +137,8 @@ public final class Worlds {
             JsonObject definition = entry.getAsJsonObject();
             String id = definition.get("id").getAsString();
             if (!id.matches("[a-z0-9][a-z0-9_-]{0,63}")) continue;
+            // 会場テンプレートは平置きの場合も各挑戦の専用コピーだけで使う。
+            if (instanceBossTemplate(definition)) continue;
             Path categorized = categorizedFolder(worldsRoot, definition.get("baseWorldPath"));
             if (categorized != null && hasTerrain(categorized)) {
                 folders.put(id, categorized);
@@ -127,13 +157,25 @@ public final class Worlds {
         return folders;
     }
 
+    private static boolean instanceBossTemplate(JsonObject definition) {
+        var enabled = definition.get("instanceEnabled");
+        if (!(enabled instanceof com.google.gson.JsonPrimitive flag) || !flag.isBoolean() || !flag.getAsBoolean())
+            return false;
+        var type = definition.get("worldType");
+        if (type instanceof com.google.gson.JsonPrimitive value && value.isString()
+                && "BOSS_FIELD".equalsIgnoreCase(value.getAsString())) return true;
+        var source = definition.get("baseWorldPath");
+        return source instanceof com.google.gson.JsonPrimitive value && value.isString()
+                && normalize(value.getAsString()).toLowerCase(Locale.ROOT).startsWith(
+                        PAPER_WORLDS_PREFIX.toLowerCase(Locale.ROOT) + "boss_field/");
+    }
+
     private static Path categorizedFolder(Path worldsRoot, JsonElement baseWorldPath) {
         if (baseWorldPath == null || baseWorldPath.isJsonNull()) return null;
         String path = normalize(baseWorldPath.getAsString());
         if (!path.regionMatches(true, 0, PAPER_WORLDS_PREFIX, 0, PAPER_WORLDS_PREFIX.length())) return null;
         String relative = path.substring(PAPER_WORLDS_PREFIX.length());
         if (!relative.matches("[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)+")) return null;
-        // 会場は各挑戦の専用コピーから読み込む。
         if (relative.toLowerCase(Locale.ROOT).startsWith("boss_field/")) return null;
         return worldsRoot.resolve(relative);
     }
@@ -147,24 +189,47 @@ public final class Worlds {
     public Worlds(Path worldsRoot, JsonObject bootstrap, JsonArray definitions) throws IOException {
         this.worldsRoot = worldsRoot;
         var folders = worldFolders(worldsRoot, definitions);
-        Map<String, Area> loaded = new HashMap<>();
+        Map<String, Pos> spawns = new LinkedHashMap<>();
         for (JsonElement entry : bootstrap.getAsJsonArray("worlds")) {
             JsonObject world = entry.getAsJsonObject();
             String id = world.get("id").getAsString();
-            if (!folders.containsKey(id) || loaded.containsKey(id)) {
+            if (!folders.containsKey(id) || spawns.containsKey(id)) {
                 throw new IllegalArgumentException("未対応または重複したワールド ID: " + id);
             }
-            loaded.put(id, loadArea(folders.get(id), id, position(world)));
+            spawns.put(id, position(world));
         }
-        if (!loaded.keySet().equals(folders.keySet())) {
-            throw new IllegalStateException("起動に必要なワールドの定義が不足しています: " + loaded.keySet());
+        if (!spawns.keySet().equals(folders.keySet())) {
+            var missing = new LinkedHashSet<>(folders.keySet());
+            missing.removeAll(spawns.keySet());
+            throw new IllegalStateException("起動に必要なワールドの定義が不足しています: " + missing);
         }
-        layout = worldLayout(loaded, definitions);
-        JsonArray initialNpcs = bootstrap.getAsJsonArray("npcs");
-        prepareNpcs(initialNpcs);
-        JsonObject snapshot = bootstrap.getAsJsonObject("placementSnapshot");
-        if (snapshot == null) replaceNpcs(initialNpcs);
-        else replaceNpcs(snapshot.get("revision").getAsLong(), initialNpcs);
+        Map<String, Area> loaded = new HashMap<>();
+        Set<String> unavailable = new LinkedHashSet<>();
+        try {
+            for (var entry : spawns.entrySet()) {
+                String id = entry.getKey();
+                try {
+                    loaded.put(id, loadArea(folders.get(id), id, entry.getValue()));
+                } catch (IOException | MissingTerrainException terrainFailure) {
+                    if (CORE_WORLDS.contains(id)) throw terrainFailure;
+                    unavailable.add(id);
+                    System.getLogger(Worlds.class.getName()).log(System.Logger.Level.WARNING,
+                            "追加ワールド " + id + " の地形を読み込めません。移動を無効にします。",
+                            terrainFailure);
+                }
+            }
+            unavailableStartupWorlds = Set.copyOf(unavailable);
+            layout = worldLayout(loaded, definitions);
+            JsonArray initialNpcs = prepareInitialNpcs(bootstrap.getAsJsonArray("npcs"));
+            JsonObject snapshot = bootstrap.getAsJsonObject("placementSnapshot");
+            if (snapshot == null) replaceNpcs(initialNpcs);
+            else replaceNpcs(snapshot.get("revision").getAsLong(), initialNpcs);
+        } catch (IOException | RuntimeException startupFailure) {
+            for (var area : loaded.values()) {
+                MinecraftServer.getInstanceManager().unregisterInstance(area.instance());
+            }
+            throw startupFailure;
+        }
     }
 
     private static JsonArray definitionsFromBootstrap(JsonArray worlds) {
@@ -184,7 +249,7 @@ public final class Worlds {
         return definitions;
     }
 
-    private static WorldLayout worldLayout(Map<String, Area> loaded, JsonArray definitions) {
+    private WorldLayout worldLayout(Map<String, Area> loaded, JsonArray definitions) {
         Map<String, String> loadedAliases = new HashMap<>();
         Map<String, String> loadedTypes = new HashMap<>();
         Map<String, String> loadedPaperNames = new HashMap<>();
@@ -194,6 +259,7 @@ public final class Worlds {
         for (JsonElement entry : definitions) {
             JsonObject world = entry.getAsJsonObject();
             String id = world.get("id").getAsString();
+            if (unavailableStartupWorlds.contains(id) && !loaded.containsKey(id)) continue;
             String paperName = normalize(world.get("baseWorldPath").getAsString());
             String path = paperName.toLowerCase(Locale.ROOT);
             String folder = path.substring(path.lastIndexOf('/') + 1);
@@ -397,6 +463,16 @@ public final class Worlds {
         return mounted != null && "OVERWORLD".equalsIgnoreCase(current.types().get(mounted));
     }
 
+    public boolean isDungeon(Instance instance) {
+        if (instance == null) return false;
+        var current = layout;
+        for (var entry : current.areas().entrySet()) {
+            if (entry.getValue().instance() == instance)
+                return "DUNGEON".equalsIgnoreCase(current.types().get(entry.getKey()));
+        }
+        return false;
+    }
+
     /** 解除されたワールドや別インスタンスにはスポーン演出を送らない。 */
     public Pos particleSpawn(Instance instance) {
         var current = layout;
@@ -408,7 +484,18 @@ public final class Worlds {
     }
 
     public CompletableFuture<Void> travel(Player player, String id) {
-        return travel(player, id, spawn(id));
+        return travelToDefaultSpawn(player, id, false);
+    }
+
+    public CompletableFuture<Void> travelToDefaultSpawn(Player player, String id, boolean preserveView) {
+        String world = resolve(id);
+        var target = area(id);
+        Pos requested = preserveView ? target.spawn().withView(player.getPosition()) : target.spawn();
+        if ("builder_flat_world".equals(world)) {
+            return worldTransfer.moveToBuilderSpawn(player, target.instance(), requested,
+                    () -> player.getInstance() == target.instance() || travelGuard.test(player, world));
+        }
+        return travel(player, id, requested);
     }
 
     public CompletableFuture<Void> travel(Player player, String id, Pos position) {
@@ -426,6 +513,12 @@ public final class Worlds {
     /** 一般プレイヤーのスポーン入口用。ロード待ち後に同じ認可条件を検査します。 */
     public CompletableFuture<Void> travelFromSpawn(Player player, String destination,
                                                    java.util.function.BooleanSupplier permitted) {
+        return travelGuarded(player, destination, null, permitted);
+    }
+
+    /** 移動先の準備が済んだ時点で、キャラや訪問の所有者をもう一度確認する。 */
+    public CompletableFuture<Void> travelGuarded(Player player, String destination, Pos position,
+                                                  java.util.function.BooleanSupplier permitted) {
         Area target = area(destination);
         if (target.instance() == player.getInstance())
             return CompletableFuture.failedFuture(new IllegalStateException("移動先と現在位置が同じワールドです"));
@@ -437,7 +530,36 @@ public final class Worlds {
         };
         if (!guard.getAsBoolean())
             return CompletableFuture.failedFuture(new IllegalStateException("ワールドの移動条件を満たしていません"));
-        return worldTransfer.move(player, target.instance(), target.spawn(), target.spawn(), guard);
+        return worldTransfer.move(player, target.instance(), position == null ? target.spawn() : position, target.spawn(), guard);
+    }
+
+    /** 同じワールドのテレポーター向け。許可条件を移動直前に確認し、死亡時の復帰先は変更しない。 */
+    public CompletableFuture<Void> moveWithinWorldGuarded(Player player, String world, Pos position,
+                                                           java.util.function.BooleanSupplier permitted) {
+        Area target = area(world);
+        java.util.function.BooleanSupplier guard = () -> {
+            var current = layout;
+            var resolved = current.resolve(world);
+            return resolved != null && current.areas().get(resolved) == target
+                    && player.getInstance() == target.instance() && permitted.getAsBoolean();
+        };
+        if (!guard.getAsBoolean())
+            return CompletableFuture.failedFuture(new IllegalStateException("ワールドの移動条件を満たしていません"));
+        return worldTransfer.move(player, target.instance(), position, null, guard);
+    }
+
+    /** 再接続時だけ、同じキャラクターの通常死亡地点へ復帰する。ロード後に世界と状態を再検査する。 */
+    public CompletableFuture<Void> restoreFieldDeathLocation(Player player, UUID world, Pos at,
+                                                              java.util.function.BooleanSupplier permitted) {
+        var destination = layout.areas().entrySet().stream()
+                .filter(row -> row.getValue().instance().getUuid().equals(world)).findFirst().orElse(null);
+        if (destination == null || !permitted.getAsBoolean())
+            return CompletableFuture.failedFuture(new IllegalStateException("死亡地点を復元できません"));
+        var target = destination.getValue();
+        String id = destination.getKey();
+        return worldTransfer.move(player, target.instance(), at, target.spawn(),
+                () -> layout.areas().get(id) == target && permitted.getAsBoolean()
+                        && travelGuard.test(player, id));
     }
 
     /** 検査済みのスポーン地点と対応する世界名・種別をまとめて公開します。 */
@@ -473,17 +595,54 @@ public final class Worlds {
         return npcs.placements().size();
     }
 
-    /** ガイドの指定と一致する表示用NPCを、現在のワールドから優先して探す。 */
+    /** 同じインスタンスのNPCだけが、座標や発光による案内対象になる。 */
     public Entity locateNpc(Player player, String id) {
-        return npcs.interactions().entrySet().stream()
-                .filter(entry -> !entry.getKey().getEntityType().equals(EntityType.INTERACTION))
-                .filter(entry -> entry.getKey().isActive())
-                .filter(entry -> id.equals(entry.getValue().get("template").getAsString())
-                        || id.equals(entry.getValue().get("id").getAsString()))
-                .map(Map.Entry::getKey)
-                .min(java.util.Comparator.comparingDouble(npc -> npc.getInstance() == player.getInstance()
-                        ? npc.getDistanceSquared(player) : Double.POSITIVE_INFINITY))
-                .orElse(null);
+        Instance here = player.getInstance();
+        if (here == null || id == null || id.isBlank()) return null;
+        return npcs.placements().values().stream()
+                .filter(npc -> npc.entity().getInstance() == here && npc.active() && guideMatches(npc, id))
+                .min(java.util.Comparator.comparingDouble((Npc npc) -> npc.entity().getDistanceSquared(player))
+                        .thenComparing(npc -> guideValue(npc.data(), "id")))
+                .map(Npc::entity).orElse(null);
+    }
+
+    public record GuideNpcWorld(String npcName, String worldName) {}
+
+    /** 登録済みの固定ワールドの案内のみ。チャンクを読み込んだりNPCを生成したりしない。 */
+    public GuideNpcWorld locateNpcWorld(Instance origin, String id) {
+        if (id == null || id.isBlank()) return null;
+        WorldLayout current = layout;
+        return npcs.placements().values().stream()
+                .filter(npc -> guideMatches(npc, id))
+                .sorted(java.util.Comparator.comparing(npc -> guideValue(npc.data(), "id")))
+                .map(npc -> {
+                    String reference = guideValue(npc.data(), "world_id");
+                    String worldId = current.resolve(reference);
+                    if (worldId == null || current.areas().get(worldId).instance() == origin) return null;
+                    String type = current.types().get(worldId);
+                    if (type == null || "TEMP".equalsIgnoreCase(type)) return null;
+                    String name = guidePlainName(current.displayNames().get(worldId));
+                    if (name.isBlank() || name.equalsIgnoreCase(worldId) || name.equalsIgnoreCase(reference)) return null;
+                    return new GuideNpcWorld(guideValue(npc.data(), "name"), name);
+                })
+                .filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    private static boolean guideMatches(Npc placement, String id) {
+        return id.equalsIgnoreCase(guideValue(placement.data(), "template"))
+                || id.equalsIgnoreCase(guideValue(placement.data(), "id"));
+    }
+
+    private static String guideValue(JsonObject placement, String field) {
+        JsonElement value = placement.get(field);
+        return value == null || !value.isJsonPrimitive() ? "" : value.getAsString();
+    }
+
+    private static String guidePlainName(String value) {
+        if (value == null) return "";
+        var styled = LegacyComponentSerializer.legacyAmpersand().deserialize(value.replace('§', '&'));
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(styled).strip();
     }
 
     public JsonObject npc(Entity entity) {
@@ -538,15 +697,38 @@ public final class Worlds {
     }
 
     private static void requireTerrain(Chunk chunk, Pos position, String id) {
-        if (chunk == null) throw new IllegalStateException("配置先の地形を読み込めません: " + id + " " + position);
+        if (chunk == null) throw new MissingTerrainException("配置先の地形を読み込めません: " + id + " " + position);
         chunk.lockReadLock();
         try {
             if (!chunk.isLoaded() || chunk.getSections().stream().allMatch(section -> section.blockPalette().isEmpty())) {
-                throw new IllegalStateException("配置先の地形チャンクが空です: " + id + " " + position);
+                throw new MissingTerrainException("配置先の地形チャンクが空です: " + id + " " + position);
             }
         } finally {
             chunk.unlockReadLock();
         }
+    }
+
+    /** 起動時のみ追加ワールドの空チャンクにある配置を外す。稼働中の更新は全件検証する。 */
+    private JsonArray prepareInitialNpcs(JsonArray definitions) {
+        var prepared = new JsonArray();
+        var seen = new java.util.HashSet<String>();
+        for (JsonElement entry : definitions) {
+            var data = entry.getAsJsonObject();
+            String world = resolve(data.get("world_id").getAsString());
+            if (world == null) continue;
+            String id = data.get("id").getAsString();
+            if (!seen.add(id)) throw new IllegalArgumentException("NPC 配置 ID が重複しています: " + id);
+            try {
+                prepareNpc(world, position(data), data.get("entity_type").getAsString());
+                prepared.add(entry);
+            } catch (MissingTerrainException failure) {
+                if (CORE_WORLDS.contains(world)) throw failure;
+                System.getLogger(Worlds.class.getName()).log(System.Logger.Level.WARNING,
+                        "追加ワールド " + world + " の NPC " + id + " を配置できません。起動時に見送ります。",
+                        failure);
+            }
+        }
+        return prepared;
     }
 
     /** 公開処理の前に、追加・再生成される NPC の地形を読み込みます。 */
@@ -665,11 +847,13 @@ public final class Worlds {
         } else {
             EntityType kind = npcEntityType(type);
             if (kind == null) throw new IllegalArgumentException("NPC の種別が未定義です: " + type + " (" + id + ")");
-            LivingEntity living = new LivingEntity(kind, uuid);
+            var wander = WanderingNpc.Settings.read(npc);
+            LivingEntity living = wander == null ? new LivingEntity(kind, uuid)
+                    : new WanderingNpc(kind, uuid, pos, wander);
             living.setInvulnerable(true);
             if (living.getEntityMeta() instanceof MobMeta mob) mob.setNoAi(true);
             if (living.getEntityMeta() instanceof MannequinMeta mannequin) {
-                mannequin.setImmovable(true);
+                mannequin.setImmovable(wander == null);
                 mannequin.setDescription(null);
                 NpcSkin.profile(uuid, npc.get("skin")).ifPresent(mannequin::setProfile);
             }
@@ -688,14 +872,20 @@ public final class Worlds {
         var assembled = new java.util.ArrayList<>(presentation);
         assembled.add(label);
         presentation = List.copyOf(assembled);
-        entity.setHasPhysics(false);
-        entity.setNoGravity(true);
+        boolean wandering = entity instanceof WanderingNpc;
+        entity.setHasPhysics(wandering);
+        entity.setNoGravity(!wandering);
         entity.setSilent(true);
         try {
             mount(entity, instance, pos, id);
             if (hitbox != null) mount(hitbox, instance, pos, id);
             for (var visual : presentation) mount(visual, instance,
                     visual == label ? pos.add(0, labelHeight, 0) : pos, id);
+            if (entity instanceof WanderingNpc moving) {
+                var attached = new ArrayList<>(presentation);
+                if (hitbox != null) attached.add(hitbox);
+                moving.followWith(attached);
+            }
             return new Npc(npc.deepCopy(), entity, hitbox, presentation);
         } catch (RuntimeException failure) {
             entity.remove();

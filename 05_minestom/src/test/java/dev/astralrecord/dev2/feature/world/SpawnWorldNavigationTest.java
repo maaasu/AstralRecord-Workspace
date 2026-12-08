@@ -11,6 +11,19 @@ public class SpawnWorldNavigationTest {
         assertFalse(SpawnWorldNavigation.near(new Pos(5, 4, -6), new Pos(7, 4, -5.9)));
     }
 
+    @Test public void incompleteGuideDoesNotMakeDestinationUnselectable() {
+        var data = JsonParser.parseString("""
+                [{"id":"field","worldType":"OVERWORLD","overworldTeleportGui":{"slot":0},
+                  "adventureGuide":{"recommendedLevelMin":15,"recommendedLevelMax":"bad",
+                    "recommendedPartySizeMin":0,"recommendedPartySizeMax":6,
+                    "notes":[null,0," "," 海岸線を探索 "]}}]
+                """).getAsJsonArray();
+        var field = SpawnWorldNavigation.destinations(data).getFirst();
+        assertEquals(new SpawnWorldNavigation.AdventureGuide(15, null, null, 6, java.util.List.of("海岸線を探索")),
+                field.guide());
+        assertTrue(field.selectable(true, ignored -> false));
+    }
+
     @Test public void respectsMasterSlotsCurrencyAndUnsupportedConsumption() {
         var data = JsonParser.parseString("""
                 [

@@ -169,6 +169,10 @@ public class PlayerSettingMenuTest {
             assertEquals(dps, physical.getItemStack(15));
             click(bedrock, 49);
             assertSame(physical, bedrock.getOpenInventory());
+            assertSettingsReturnToOrigin(menus, bedrock);
+            assertSettingsReturnToOrigin(menus, player);
+            assertStaleSettingsCloseOnInput(menus, bedrock, bedrockSession);
+            assertStaleSettingsCloseOnInput(menus, player, session);
             sessions.remove(bedrock);
 
             // 別のクライアントが既存行を更新し、未知キーも追加している。
@@ -242,6 +246,43 @@ public class PlayerSettingMenuTest {
         var suggestion = new net.minestom.server.command.builder.suggestion.Suggestion(input, 0, 0);
         argument.getSuggestionCallback().apply(player, new net.minestom.server.command.builder.CommandContext(input), suggestion);
         return suggestion.getEntries().stream().map(net.minestom.server.command.builder.suggestion.SuggestionEntry::getEntry).toList();
+    }
+
+    private static void assertSettingsReturnToOrigin(PlayerMenus menus, Player player) {
+        var previous = new ActionMenu(net.minestom.server.inventory.InventoryType.CHEST_6_ROW, Component.text("元の画面"));
+        var physical = dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge.open(player, previous);
+        assertNotNull(physical);
+        menus.showSettings(player, false);
+        click(player, 51);
+        click(player, 49);
+        assertTrue(PlayerSettingMenu.isOpen(player));
+        menus.showSettings(player, false);
+        click(player, 49);
+        assertSame(previous, dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge.page(player.getOpenInventory()));
+        if (dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge.isBedrock(player))
+            assertSame(physical, player.getOpenInventory());
+    }
+
+    private static void assertStaleSettingsCloseOnInput(PlayerMenus menus, Player player,
+                                                         PlayerSessions.Session session) {
+        var previous = new ActionMenu(net.minestom.server.inventory.InventoryType.CHEST_6_ROW, Component.text("元の画面"));
+        assertNotNull(dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge.open(player, previous));
+        menus.showSettings(player, false);
+        var account = session.character.accountId();
+        PlayerSettingMenu.finish(player);
+        session.characterGeneration++;
+        assertEquals(account, session.character.accountId());
+        click(player, 49);
+        assertNull("再読込前のメニューは復元できない", player.getOpenInventory());
+
+        assertNotNull(dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge.open(player, previous));
+        menus.showSettings(player, false);
+        var saved = session.settings.value(NIGHT_VISION);
+        PlayerSettingMenu.finish(player);
+        session.characterGeneration++;
+        click(player, 22);
+        assertNull(player.getOpenInventory());
+        assertEquals(saved, session.settings.value(NIGHT_VISION));
     }
 
     private static String plain(Component value) { return PlainTextComponentSerializer.plainText().serialize(value); }

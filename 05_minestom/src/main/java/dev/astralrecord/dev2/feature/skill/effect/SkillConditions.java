@@ -6,6 +6,7 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleConsumer;
 import net.kyori.adventure.key.Key;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
@@ -55,25 +56,77 @@ public final class SkillConditions {
     }
 
     private record Condition(LivingEntity source, long end, long nextDamage, long nextControl, long controlEnd,
-                             double power, BooleanSupplier active, DamageListener onDamage) {}
+                             double power, BooleanSupplier active, DamageListener onDamage, DoubleConsumer customDamage) {}
+
+    enum DurationPolicy { STANDARD, FROST_BALL }
 
     private SkillConditions() {}
 
     static boolean apply(Player source, LivingEntity target, Type type, double chance, long duration, double strength,
                          SkillDamage.Attack attack, Map<String, Double> sourceStats, Map<String, Double> targetStats,
                          BooleanSupplier active, DamageListener onDamage) {
-        return applyFrom(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage);
+        return apply(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage,
+                DurationPolicy.STANDARD);
     }
 
+    static boolean apply(Player source, LivingEntity target, Type type, double chance, long duration, double strength,
+                         SkillDamage.Attack attack, Map<String, Double> sourceStats, Map<String, Double> targetStats,
+                         BooleanSupplier active, DamageListener onDamage, DurationPolicy durationPolicy) {
+        return applyFrom(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage,
+                null, durationPolicy);
+    }
+
+    /** Physical web only inflicts weakness after a confirmed hit. */
     public static boolean applyMobWeakness(CombatMob source, Player target, double chance, long duration,
-                                            Map<String, Double> sourceStats, Map<String, Double> targetStats) {
+                                           Map<String, Double> sourceStats, Map<String, Double> targetStats) {
         return applyFrom(source, target, Type.WEAKNESS, chance, duration, 1.0d, null, sourceStats, targetStats,
-                () -> true, (ignored, applied, finalDamage) -> {});
+                () -> true, (ignored, applied, finalDamage) -> {}, null);
+    }
+
+    /** Applies a magic condition after the caller confirms an effective hostile mob hit. */
+    public static boolean applyMobMagic(CombatMob source, Player target, Type type, double chance, long duration,
+                                        Map<String, Double> targetStats) {
+        if (target.getInstance() == null || !aliveIn(source, target.getInstance())
+                || !CombatMob.canReceiveFieldSpell(target)) return false;
+        var world = target.getInstance();
+        // Already inflicted conditions belong to this target and expire normally after the caster dies.
+        return applyFrom(source, target, type, chance, duration, 0, SkillDamage.Attack.MAGIC,
+                source.skillStats(), targetStats,
+                () -> target.getInstance() == world && CombatMob.canReceiveFieldSpell(target),
+                (victim, applied, finalDamage) -> dev.astralrecord.dev2.feature.history.PlayerActivityEvents.mobHit(
+                        target, source.mobId(), source.historyName(), applied, target.isDead() || target.getHealth() <= 0), null);
+    }
+
+    /** Applies an already accepted preview pet hit without touching the native health of its visual entity. */
+    public static boolean applyPreviewPetMagic(CombatMob source, LivingEntity target, Type type,
+                                                double chance, long duration, DoubleConsumer damage) {
+        var world = target.getInstance();
+        if (world == null || !world.getTag(CombatMob.PREVIEW_PET_WORLD) || source.inChallenge() || !aliveIn(source, world)
+                || (type != Type.FROZEN && type != Type.BURNING) || target instanceof Player || damage == null)
+            return false;
+        var binding = target.getTag(CombatMob.PREVIEW_PET_TARGET);
+        var owner = binding == null ? null : binding.owner();
+        if (owner == null || owner.getInstance() != world || !CombatMob.canReceiveFieldSpell(owner)) return false;
+        return applyFrom(source, target, type, chance, duration, 0, SkillDamage.Attack.MAGIC,
+                source.skillStats(), Map.of(),
+                () -> world.getTag(CombatMob.PREVIEW_PET_WORLD) && target.getInstance() == world
+                        && target.getTag(CombatMob.PREVIEW_PET_TARGET) == binding
+                        && binding.owner() == owner && owner.getInstance() == world && CombatMob.canReceiveFieldSpell(owner),
+                null, damage);
     }
 
     private static boolean applyFrom(LivingEntity source, LivingEntity target, Type type, double chance, long duration,
                                      double strength, SkillDamage.Attack attack, Map<String, Double> sourceStats,
-                                     Map<String, Double> targetStats, BooleanSupplier active, DamageListener onDamage) {
+                                     Map<String, Double> targetStats, BooleanSupplier active, DamageListener onDamage,
+                                     DoubleConsumer customDamage) {
+        return applyFrom(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage,
+                customDamage, DurationPolicy.STANDARD);
+    }
+
+    private static boolean applyFrom(LivingEntity source, LivingEntity target, Type type, double chance, long duration,
+                                     double strength, SkillDamage.Attack attack, Map<String, Double> sourceStats,
+                                     Map<String, Double> targetStats, BooleanSupplier active, DamageListener onDamage,
+                                     DoubleConsumer customDamage, DurationPolicy durationPolicy) {
         Instance world = target.getInstance();
         if (world == null || !aliveIn(target, world) || source.getInstance() != world || !active.getAsBoolean()) return false;
         String status = type.statusKey();
@@ -82,6 +135,9 @@ public final class SkillConditions {
         if (!Double.isFinite(rate) || ThreadLocalRandom.current().nextDouble(100) >= rate) return false;
         long base = duration > 0 ? duration : type.duration;
         long length = Math.round(base * (1d + Math.max(0, value(sourceStats, "CONDITION_DURATION_INCREASE")) / 100d));
+        // Paper と同じ順序で丸め、0 に縮んだ場合はデフォルトへ戻さず不成立にする。
+        if (durationPolicy == DurationPolicy.FROST_BALL && type == Type.FROZEN && target instanceof CombatMob mob
+                && "BOSS".equalsIgnoreCase(mob.mobCategory().trim())) length = Math.round(length * 0.25d);
         if (length <= 0) return false;
 
         long now = target.getAliveTicks();
@@ -92,13 +148,13 @@ public final class SkillConditions {
             long end = now + Math.min(length, Long.MAX_VALUE - now);
             if (old == null) {
                 long nextControl = type == Type.SHOCKED ? now + nextShockInterval() : Long.MAX_VALUE;
-                state.conditions.put(type, new Condition(source, end, now + 20, nextControl, 0, power, active, onDamage));
+                state.conditions.put(type, new Condition(source, end, now + 20, nextControl, 0, power, active, onDamage, customDamage));
             } else if (power > old.power() || !old.active().getAsBoolean()) {
                 state.conditions.put(type, new Condition(source, Math.max(end, old.end()), old.nextDamage(),
-                        old.nextControl(), old.controlEnd(), power, active, onDamage));
+                        old.nextControl(), old.controlEnd(), power, active, onDamage, customDamage));
             } else {
                 state.conditions.put(type, new Condition(old.source(), Math.max(end, old.end()), old.nextDamage(),
-                        old.nextControl(), old.controlEnd(), old.power(), old.active(), old.onDamage()));
+                        old.nextControl(), old.controlEnd(), old.power(), old.active(), old.onDamage(), old.customDamage()));
             }
             movement(target, state, now);
         }
@@ -135,17 +191,28 @@ public final class SkillConditions {
                 long damageAt = current.nextDamage();
                 long controlAt = current.nextControl();
                 long controlEnd = current.controlEnd();
-                if (current.power() > 0d && current.source() instanceof Player source && now >= damageAt) {
-                    var damage = Damage.fromPlayer(source, (float) Math.min(current.power(), Float.MAX_VALUE));
-                    double before = CombatLog.health(target);
-                    if (target.damage(damage)) {
-                        double after = CombatLog.health(target);
-                        double applied = before - after;
-                        if (applied > 0) {
-                            CombatLog.UNKNOWN.hit(source, true, applied, false, before, after, CombatLog.maximum(target));
-                            double finalDamage = target instanceof CombatMob mob
-                                    ? mob.toCombatHealth(damage.getAmount()) : damage.getAmount();
-                            current.onDamage().hit(target, (float) applied, finalDamage);
+                if (current.power() > 0d && now >= damageAt) {
+                    var source = current.source();
+                    double amount = current.power();
+                    if (source instanceof CombatMob mob)
+                        amount *= damageMultiplier(mob) * DefensiveMigrationEffects.incomingMultiplier(target);
+                    if (current.customDamage() != null) {
+                        if (amount > 0 && Double.isFinite(amount)) current.customDamage().accept(amount);
+                    } else {
+                        var damage = source instanceof Player player
+                                ? Damage.fromPlayer(player, (float) Math.min(amount, Float.MAX_VALUE))
+                                : Damage.fromEntity(source, (float) Math.min(amount, Float.MAX_VALUE));
+                        double before = CombatLog.health(target);
+                        if (amount > 0 && Double.isFinite(amount) && target.damage(damage)) {
+                            double after = CombatLog.health(target);
+                            double applied = before - after;
+                            if (applied > 0) {
+                                if (source instanceof Player player)
+                                    CombatLog.UNKNOWN.hit(player, true, applied, false, before, after, CombatLog.maximum(target));
+                                double finalDamage = target instanceof CombatMob mob
+                                        ? mob.toCombatHealth(damage.getAmount()) : damage.getAmount();
+                                current.onDamage().hit(target, (float) applied, finalDamage);
+                            }
                         }
                     }
                     damageAt = now + 20;
@@ -156,7 +223,7 @@ public final class SkillConditions {
                 }
                 if (damageAt != current.nextDamage() || controlAt != current.nextControl()) {
                     entry.setValue(new Condition(current.source(), current.end(), damageAt, controlAt,
-                            controlEnd, current.power(), current.active(), current.onDamage()));
+                            controlEnd, current.power(), current.active(), current.onDamage(), current.customDamage()));
                 }
             }
             if (state.conditions.isEmpty() && now >= state.slowUntil && now >= state.boundUntil) {
@@ -216,6 +283,19 @@ public final class SkillConditions {
             movement(target, state, now);
         }
         return true;
+    }
+
+    /** Clears only the bind-circle root. Other crowd control, slow and damage effects remain. */
+    public static boolean releaseBinding(LivingEntity target) {
+        var state = state(target);
+        if (state == null) return false;
+        synchronized (state) {
+            long now = target.getAliveTicks();
+            if (state.boundUntil <= now) return false;
+            state.boundUntil = 0;
+            movement(target, state, now);
+            return true;
+        }
     }
 
     public static boolean bound(LivingEntity target) {

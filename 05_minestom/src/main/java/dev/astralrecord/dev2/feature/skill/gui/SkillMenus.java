@@ -151,17 +151,24 @@ public final class SkillMenus {
     private void overlayBind(List<ItemStack> bottom, java.util.Map<Integer, Runnable> controls, int cell,
                              SkillLoadout.Preset preset, Slot category, int slot, String label, String binding,
                              boolean unlocked) {
-        var item = bindingIcon(binding).withLore(Component.text(label, NamedTextColor.AQUA),
-                Component.text(unlocked && preset.unlocked() ? "クリックで割り当て" : "未解放", NamedTextColor.GRAY));
+        var item = bindingSlotIcon(bindingIcon(binding), label, unlocked && preset.unlocked());
         overlayButton(bottom, controls, cell, item, preset.unlocked() && unlocked
                 ? () -> picker(preset, category, slot, label, 0) : null);
+    }
+
+    static ItemStack bindingSlotIcon(ItemStack skill, String label, boolean unlocked) {
+        var lore = new ArrayList<>(skill.get(DataComponents.LORE, List.of()));
+        if (!lore.isEmpty()) lore.add(Component.empty());
+        lore.add(Component.text(label, NamedTextColor.AQUA));
+        lore.add(Component.text(unlocked ? "クリックで割り当て" : "未解放", NamedTextColor.GRAY));
+        return skill.withLore(lore);
     }
 
     private ItemStack bindingIcon(String binding) {
         if (binding == null) return button(Material.GRAY_STAINED_GLASS_PANE, "未設定");
         if (binding.equals(SkillLoadout.NORMAL_ATTACK)) return button(Material.IRON_SWORD, "通常攻撃");
         var learned = loadout.learned(binding);
-        return learned == null ? button(Material.BARRIER, "未習得のスキル") : skillIcon(learned.id(), learned.level());
+        return learned == null ? button(Material.BARRIER, "未習得のスキル") : skillIcon(learned.id(), learned);
     }
 
     private void picker(SkillLoadout.Preset preset, Slot category, int slot, String title, int page) {
@@ -172,19 +179,38 @@ public final class SkillMenus {
                     return definition != null && (category == Slot.PASSIVE ? definition.passive() && definition.bindRequired()
                             : !definition.passive());
                 }).sorted(Comparator.comparing(CharacterState.Skill::id).thenComparing(CharacterState.Skill::level)).toList();
-        for (int i = page * PAGE_SIZE; i < Math.min(entries.size(), (page + 1) * PAGE_SIZE); i++) {
-            var skill = entries.get(i);
-            if (category == Slot.PASSIVE && preset.passive().contains(skill.learnedId().toString())
-                    && !skill.learnedId().toString().equals(preset.passive().get(slot))) continue;
-            menu.button(i % PAGE_SIZE, skillIcon(skill.id(), skill.level()),
+        var selection = pickerPage(entries, category, preset.passive(), slot, page);
+        for (int i = 0; i < selection.visible().size(); i++) {
+            var skill = selection.visible().get(i);
+            menu.button(i, skillIcon(skill.id(), skill),
                     () -> edit.accept(loadout.bind(preset.index(), category, slot, skill.learnedId().toString())));
         }
-        pages(menu, page, entries.size(), next -> picker(preset, category, slot, title, next), () -> open(preset.index()));
+        if (selection.total() == 0)
+            menu.setItemStack(22, button(Material.PAPER, "割り当て可能なスキルがありません"));
+        pages(menu, selection.index(), selection.total(), next -> picker(preset, category, slot, title, next),
+                () -> open(preset.index()));
         menu.button(47, button(Material.BARRIER, "割り当てを解除"),
                 () -> edit.accept(loadout.bind(preset.index(), category, slot, null)));
         if (category != Slot.PASSIVE) menu.button(51, button(Material.IRON_SWORD, "通常攻撃"),
                 () -> edit.accept(loadout.bind(preset.index(), category, slot, SkillLoadout.NORMAL_ATTACK)));
         show(menu);
+    }
+
+    record PickerPage(int index, int total, List<CharacterState.Skill> visible) {}
+
+    static PickerPage pickerPage(List<CharacterState.Skill> entries, Slot category, List<String> bound,
+                                 int slot, int page) {
+        if (category == Slot.PASSIVE) {
+            String current = bound.get(slot);
+            entries = entries.stream().filter(skill -> {
+                String id = skill.learnedId().toString();
+                return id.equals(current) || !bound.contains(id);
+            }).toList();
+        }
+        int index = Math.clamp(page, 0, Math.max(0, Math.ceilDiv(entries.size(), PAGE_SIZE) - 1));
+        int start = index * PAGE_SIZE;
+        return new PickerPage(index, entries.size(), List.copyOf(entries.subList(start,
+                Math.min(entries.size(), start + PAGE_SIZE))));
     }
 
     private record Listing(String id, CharacterState.Skill skill) {}
@@ -202,7 +228,7 @@ public final class SkillMenus {
         int page = Math.clamp(libraryPage, 0, Math.max(0, Math.ceilDiv(items.size(), PAGE_SIZE) - 1));
         for (int i = page * PAGE_SIZE; i < Math.min(items.size(), (page + 1) * PAGE_SIZE); i++) {
             Listing row = items.get(i);
-            menu.button(i % PAGE_SIZE, skillIcon(row.id(), row.skill() == null ? 0 : row.skill().level()),
+            menu.button(i % PAGE_SIZE, skillIcon(row.id(), row.skill()),
                     () -> details(row, () -> open(preset)));
         }
         pages(menu, page, items.size(), next -> { libraryPage = next; open(preset); }, back);
@@ -212,7 +238,7 @@ public final class SkillMenus {
         var menu = menu("スキルの詳細");
         var skill = row.skill();
         var definition = definition(row.id());
-        menu.setItemStack(13, skillIcon(row.id(), skill == null ? 0 : skill.level()));
+        menu.setItemStack(13, skillIcon(row.id(), skill));
         menu.button(49, button(Material.ARROW, "戻る"), back);
         Runnable details = () -> details(row, back);
         if (definition != null && skill == null && allowed.contains(row.id())) {
@@ -287,7 +313,7 @@ public final class SkillMenus {
             case ATTACH -> button(Material.LIME_DYE, "装着する").withLore(Component.text("装着用オーブとシジルを消費します"));
             case DETACH -> button(Material.LIME_DYE, "取り外す").withLore(Component.text("取り外し用オーブを消費します"));
         };
-        menu.setItemStack(13, skillIcon(definition.id(), 0));
+        menu.setItemStack(13, skillIcon(definition.id(), null));
         menu.button(20, confirm, () -> { GuiSound.CONFIRM.play(player); mutate.accept(mutation); });
         menu.button(24, button(Material.BARRIER, "キャンセル"), back);
         show(menu);
@@ -308,7 +334,8 @@ public final class SkillMenus {
         return row == null ? null : new SkillDefinition(row);
     }
 
-    private ItemStack skillIcon(String id, int level) {
+    private ItemStack skillIcon(String id, CharacterState.Skill learned) {
+        int level = learned == null ? 0 : learned.level();
         var row = masters.skill(id);
         if (row == null) return button(Material.BARRIER, id);
         var definition = new SkillDefinition(row);
@@ -316,6 +343,7 @@ public final class SkillMenus {
         var lore = new ArrayList<Component>();
         lore.add(Component.text(level == 0 ? "未習得" : "Lv." + level, NamedTextColor.AQUA));
         lore.add(definition.description());
+        lore.addAll(SkillPerformanceLore.rows(definition, learned, masters::item));
         if (!allowed.contains(id)) lore.add(Component.text("現在の職業・スキルツリー・装備では使用できません", NamedTextColor.RED));
         return item.withLore(lore);
     }

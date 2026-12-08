@@ -52,21 +52,23 @@ final class PlayerSettingMenu {
     private static final Tag<PlayerSettingMenu> PAGE = Tag.Transient("astralrecord.settings_page");
     private final Player player;
     private final Session session;
+    private final long generation;
     private final PlayerSettingActions settings;
     private final PlayerMenus navigation;
     private final boolean hud;
-    private final boolean backToMenu;
+    private final Runnable returnAction;
     private static final Tag<Runnable> REFRESH = Tag.Transient("astralrecord.settings_refresh");
     private final ActionMenu menu;
     private final Map<PlayerSettingKey, String> draft = new EnumMap<>(PlayerSettingKey.class);
 
-    PlayerSettingMenu(Player player, Session session, PlayerSettingActions settings, PlayerMenus navigation, boolean hud, boolean backToMenu) {
+    PlayerSettingMenu(Player player, Session session, PlayerSettingActions settings, PlayerMenus navigation, boolean hud, Runnable returnAction) {
         this.player = player;
         this.session = session;
+        this.generation = session.characterGeneration;
         this.settings = settings;
         this.navigation = navigation;
         this.hud = hud;
-        this.backToMenu = backToMenu;
+        this.returnAction = returnAction;
         menu = new ActionMenu(InventoryType.CHEST_6_ROW,
                 hud ? msg("P_6810") : msg("setting_title").color(NamedTextColor.AQUA));
     }
@@ -87,6 +89,18 @@ final class PlayerSettingMenu {
         });
         BedrockInventoryBridge.open(player, menu);
         if (standalone && BedrockInventoryBridge.page(player.getOpenInventory()) == menu) GuiSound.OPEN.play(player);
+    }
+
+    static boolean isOpen(Player player) {
+        return BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE);
+    }
+
+    static Runnable returnAction(Player player) {
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE)) {
+            var menu = page.getTag(PAGE);
+            if (menu.currentGeneration()) return menu.returnAction;
+        }
+        return null;
     }
 
     static void refresh(Player player) {
@@ -115,6 +129,10 @@ final class PlayerSettingMenu {
 
     private void commit(boolean notify) {
         synchronized (session) {
+            if (!currentGeneration()) {
+                draft.clear();
+                return;
+            }
             if (draft.isEmpty() || session.settings == null) return;
             var changes = new EnumMap<>(draft);
             session.settings.edit(changes);
@@ -124,11 +142,19 @@ final class PlayerSettingMenu {
         }
     }
 
+    private boolean currentGeneration() {
+        return session.characterGeneration == generation;
+    }
+
     private void button(int slot, ItemStack item, Runnable click) {
         menu.button(slot, item, () -> {
             synchronized (session) {
-                if (!session.transferring && !session.reloading
-                        && BedrockInventoryBridge.page(player.getOpenInventory()) == menu) click.run();
+                if (BedrockInventoryBridge.page(player.getOpenInventory()) != menu) return;
+                if (!currentGeneration()) {
+                    player.closeInventory();
+                    return;
+                }
+                if (!session.transferring && !session.reloading) click.run();
             }
         });
     }
@@ -143,16 +169,16 @@ final class PlayerSettingMenu {
         }
         menu.setItemStack(47, icon(Material.WRITABLE_BOOK, "setting_save_guide", msg("P_6819"),
                 List.of(msg("P_5328"), msg("P_6830"))));
-        boolean back = hud || backToMenu;
+        boolean back = hud || returnAction != null;
         button(49, InventoryMenusPaperArt.navigation(back ? "back" : "close",
                 ItemStack.of(hud ? Material.COMPARATOR : back ? Material.PLAYER_HEAD : Material.BARRIER)
                         .withCustomName(msg(hud ? "setting_back_general" : back ? "setting_back_menu" : "setting_close"))
                         .withLore(msg(back ? "setting_back_hint" : "setting_close_hint"))), () -> {
             if (hud) GuiSound.SELECT.play(player);
-            else if (!backToMenu) GuiSound.CLOSE.play(player);
+            else if (returnAction == null) GuiSound.CLOSE.play(player);
             save();
-            if (hud) navigation.showSettings(player, false, backToMenu);
-            else if (backToMenu) navigation.navigateMenu(player, "main");
+            if (hud) navigation.openSettingsPage(player, session, false, returnAction);
+            else if (returnAction != null) returnAction.run();
             else player.closeInventory();
         });
         if (!hud) {
@@ -160,7 +186,7 @@ final class PlayerSettingMenu {
                     List.of(msg("P_6811"), msg("P_6814"))), () -> {
                 GuiSound.SELECT.play(player);
                 save();
-                navigation.showSettings(player, true, backToMenu);
+                navigation.openSettingsPage(player, session, true, returnAction);
             });
             button(33, ItemStack.of(Material.WRITABLE_BOOK).withCustomName(msg("language_title"))
                     .withLore(msg("option_" + session.language),

@@ -33,15 +33,20 @@ import java.util.function.BooleanSupplier;
 public class ChallengeRunsTest {
     @Test
     public void preparingDungeonAbandonsIfRemainingPartyIsTooSmall() throws Exception {
-        checkPreparingDungeonAfterMemberSwitchesWorld(2);
+        checkPreparingDungeonAfterMemberSwitchesWorld(2, false);
     }
 
     @Test
     public void preparingDungeonKeepsEligiblePlayersIfMinimumIsMet() throws Exception {
-        checkPreparingDungeonAfterMemberSwitchesWorld(1);
+        checkPreparingDungeonAfterMemberSwitchesWorld(1, false);
     }
 
-    private void checkPreparingDungeonAfterMemberSwitchesWorld(int minimum) throws Exception {
+    @Test
+    public void countdownNotificationFailureDoesNotStrandTheReadyFuture() throws Exception {
+        checkPreparingDungeonAfterMemberSwitchesWorld(1, true);
+    }
+
+    private void checkPreparingDungeonAfterMemberSwitchesWorld(int minimum, boolean badNotice) throws Exception {
         ServerProcess process = MinecraftServer.updateProcess();
         process.dispatcher().start();
         try {
@@ -68,6 +73,8 @@ public class ChallengeRunsTest {
 
                 @Override public void notice(Player player, ChallengeRuns.Notice notice, int value) {
                     notices.add(player.getUsername() + ":" + notice + ":" + value);
+                    if (badNotice && notice == ChallengeRuns.Notice.COUNTDOWN_START)
+                        throw new IllegalArgumentException("fixture: challenge_countdown_announced is unavailable");
                 }
 
                 @Override public boolean isCurrent(Player player) { return true; }
@@ -91,12 +98,15 @@ public class ChallengeRunsTest {
             var ready = runs.start(definition(0, minimum), UUID.randomUUID(), List.of(leader, member), leader);
             var run = runs.find(member).orElseThrow();
             assertEquals(ChallengeRuns.State.PREPARING, run.state());
+            assertTrue(runs.partyMutationBlocked(leader.getUuid()));
+            assertTrue(runs.partyMutationBlocked(member.getUuid()));
             member.setInstance(other, destination).join();
             await(process, ready::isDone);
 
             assertSame(other, member.getInstance());
             assertTrue(destination.samePoint(member.getPosition()));
             assertTrue(runs.find(member).isEmpty());
+            assertFalse(runs.partyMutationBlocked(member.getUuid()));
             if (minimum == 2) {
                 assertTrue("必要人数を満たさなければ開始しない", ready.isCompletedExceptionally());
                 await(process, () -> run.state() == ChallengeRuns.State.CLOSED);
@@ -111,6 +121,7 @@ public class ChallengeRunsTest {
                 assertEquals(List.of(leader), run.members());
                 assertEquals(List.of(member), excluded);
                 assertEquals(ChallengeRuns.State.COUNTDOWN, run.state());
+                assertTrue(runs.partyMutationBlocked(leader.getUuid()));
                 assertTrue(countdowns.contains("Stays:10"));
                 assertEquals(List.of("Stays:COUNTDOWN_START:10"), notices);
                 assertTrue(countdowns.stream().allMatch(e -> e.startsWith("Stays:")));
@@ -120,6 +131,7 @@ public class ChallengeRunsTest {
             }
             assertSame(other, member.getInstance());
             assertTrue(runs.find(leader).isEmpty());
+            assertFalse(runs.partyMutationBlocked(leader.getUuid()));
             assertFalse(process.instance().getInstances().contains(run.instance()));
 
             member.remove();
@@ -172,7 +184,7 @@ public class ChallengeRunsTest {
                                 }
                             });
             var def = definition();
-            var fa = runs.start(def, new UUID(0, 17), List.of(first, ally), first);
+            var fa = runs.start(definition(2), new UUID(0, 17), List.of(first, ally), first);
             assertTrue(
                     runs.start(def, UUID.randomUUID(), List.of(first), first)
                             .isCompletedExceptionally());
@@ -200,6 +212,11 @@ public class ChallengeRunsTest {
             int normal = normalRoom(rooms);
             int bossRoom = rooms.layout.bossRoomId();
             assertEquals(DungeonMapRoomState.AVAILABLE, runs.dungeonMap(first, a).rooms().get(normal).state());
+            var availableGuide = runs.roomGuides(a).get(normal);
+            assertEquals(normal + 1, availableGuide.number());
+            assertEquals(DungeonMapRoomState.AVAILABLE, availableGuide.state());
+            assertTrue(availableGuide.position().y() > rooms.layout.baseY() + 1);
+            assertTrue(availableGuide.position().y() < rooms.layout.baseY() + rooms.layout.roomHeight() - 1);
             assertFalse(runs.teleportToClearedRoom(first, a, bossRoom));
             assertTrue(runs.teleportToClearedRoom(first, a, rooms.layout.startRoomId()));
             assertTrue(runs.spectate(viewer, a));
@@ -220,6 +237,7 @@ public class ChallengeRunsTest {
             runs.moved(second, bRooms.center(normalRoom(bRooms)));
             await(process, () -> mobs.size() == 2);
             assertEquals(DungeonMapRoomState.ACTIVE, runs.dungeonMap(first, a).rooms().get(normal).state());
+            assertEquals(DungeonMapRoomState.ACTIVE, runs.roomGuides(a).get(normal).state());
             assertFalse(runs.teleportToClearedRoom(first, a, rooms.layout.startRoomId()));
             var aGate = gateOfFixture(rooms);
             var bGate = gateOfFixture(bRooms);
@@ -229,7 +247,14 @@ public class ChallengeRunsTest {
             assertTrue(aGate.blocks(a.instance()));
             assertTrue(bGate.blocks(b.instance()));
             Entity firstMob = mobs.get(a.instance());
+            assertNull(a.victorySummary());
+            assertNull(a.victoryDefeatedMobId());
+            assertFalse(runs.recordDamage(second, firstMob, 90));
+            assertFalse(runs.recordDamage(first, firstMob, Float.NaN));
+            assertTrue(runs.recordDamage(first, firstMob, 4.5f));
+            assertTrue(runs.recordDamage(second, mobs.get(b.instance()), 30f));
             assertTrue(runs.defeated(firstMob, first));
+            assertFalse(a.finalRewardCandidate(firstMob.getUuid()));
             assertFalse(runs.defeated(firstMob, first));
             await(process, () -> a.stage() == 2);
             assertEquals(1, b.stage());
@@ -239,19 +264,64 @@ public class ChallengeRunsTest {
             assertTrue(bGate.blocks(b.instance()));
             assertFalse(runs.emergency(first, a, bossRoom).join());
             assertEquals(DungeonMapRoomState.CLEARED, runs.dungeonMap(first, a).rooms().get(normal).state());
+            assertEquals(DungeonMapRoomState.CLEARED, runs.roomGuides(a).get(normal).state());
+            assertEquals(DungeonMapRoomState.ACTIVE, runs.roomGuides(b).get(normalRoom(bRooms)).state());
             assertTrue(runs.teleportToClearedRoom(first, a, normal));
             assertEquals(rooms.center(normal), first.getPosition());
             runs.moved(first, rooms.center(bossRoom));
             await(process, () -> mobs.get(a.instance()) != firstMob);
             Entity boss = mobs.get(a.instance());
+            assertTrue(runs.recordTaken(first, 5.5));
+            assertTrue(runs.recordTaken(first, 1.25));
+            assertTrue(runs.recordTaken(second, 99));
+            assertFalse(runs.recordTaken(viewer, 10));
+            assertFalse(runs.recordTaken(first, Double.POSITIVE_INFINITY));
+            a.instance().loadChunk(ally.getPosition()).join();
+            assertTrue(runs.death(ally));
+            assertTrue(runs.reviveWithSkill(ally, ally.getPosition()));
+            assertTrue(runs.death(ally));
+            assertTrue(runs.death(ally)); // 入力が重複しても同じ死亡は一度だけ。
+            assertFalse(runs.recordHealing(first, ally, 20f)); // 観戦中は集計対象外。
+            assertFalse(runs.recordHealing(first, second, 20f)); // 別の挑戦。
+            assertFalse(runs.recordHealing(first, first, Float.NaN));
+            assertTrue(runs.recordHealing(first, first, 5.25f));
+            assertTrue(runs.recordDamage(first, boss, 7.25f));
             assertTrue(runs.defeated(boss, first));
             assertFalse(runs.defeated(boss, first));
             await(process, () -> a.state() == ChallengeRuns.State.RESULT);
+            var result = a.victorySummary();
+            assertNotNull(result);
+            assertEquals(boss.getUuid(), a.victoryDefeatedMobId());
+            assertTrue(a.finalRewardCandidate(boss.getUuid()));
+            assertFalse(b.finalRewardCandidate(boss.getUuid()));
+            assertNull(b.victoryDefeatedMobId());
+            assertEquals(11.75, result.damageFor(first.getUuid()), 0.0);
+            assertEquals(0.0, result.damageFor(second.getUuid()), 0.0);
+            assertEquals(1, result.deathsFor(ally.getUuid()));
+            assertEquals(0, result.deathsFor(first.getUuid()));
+            assertEquals(0, result.deathsFor(second.getUuid()));
+            assertEquals(5.25, result.healingFor(first.getUuid()), 0.0);
+            assertEquals(0.0, result.healingFor(ally.getUuid()), 0.0);
+            assertFalse(runs.recordHealing(first, first, 20f));
+            assertEquals(List.of(first.getUuid(), ally.getUuid()),
+                    result.roster().stream().map(ChallengeRuns.ResultMember::id).toList());
+            assertEquals(6.75, result.takenFor(first.getUuid()), 0.0);
+            assertEquals(0.0, result.takenFor(second.getUuid()), 0.0);
+            assertFalse(runs.recordTaken(first, 55d));
+            assertFalse(runs.recordDamage(first, boss, 8));
+            assertSame(result, a.victorySummary());
+            assertEquals(30, a.victoryReturnSeconds());
+            runs.tick(a);
+            assertEquals(29, a.victoryReturnSeconds());
+            assertSame(result, a.victorySummary());
+            assertNull(b.victorySummary());
             assertEquals(DungeonMapRoomState.CLEARED, runs.dungeonMap(first, a).rooms().get(bossRoom).state());
             assertEquals(Block.CHEST, a.instance().getBlock(a.rewardPosition()));
             runs.stop(a);
             runs.stop(a);
             await(process, () -> a.state() == ChallengeRuns.State.CLOSED);
+            assertTrue(runs.roomGuides(a).isEmpty());
+            assertFalse(runs.roomGuides(b).isEmpty());
             assertSame(lobby, first.getInstance());
             assertSame(lobby, viewer.getInstance());
             assertEquals(List.of(ChallengeRuns.Outcome.VICTORY), outcomes.get(a.id()));
@@ -434,6 +504,145 @@ public class ChallengeRunsTest {
             var shutdown = runs.shutdown();
             await(process, shutdown::isDone);
             returned.remove();
+            process.instance().unregisterInstance(lobby);
+        } finally {
+            process.stop();
+        }
+    }
+
+    @Test public void bossVictoryRevivesDownedMemberBeforeRewardsWithoutChangingOtherPlayers() throws Exception {
+        ServerProcess process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        try {
+            var lobby = process.instance().createInstanceContainer();
+            var fallen = player("FallenOnVictory");
+            var attacker = player("BossVictor");
+            fallen.setGameMode(GameMode.ADVENTURE);
+            attacker.setGameMode(GameMode.ADVENTURE);
+            fallen.setInstance(lobby, new Pos(1, 64, 1)).join();
+            attacker.setInstance(lobby, new Pos(2, 64, 1)).join();
+            var bossEntity = new java.util.concurrent.atomic.AtomicReference<Entity>();
+            var rewards = new java.util.concurrent.atomic.AtomicBoolean();
+            var runs = new ChallengeRuns(Path.of("."), null, new ChallengeRuns.Hooks() {
+                public boolean isCurrent(Player player) { return true; }
+                public CompletableFuture<Entity> spawn(Instance arena, String id, int level, Pos pos) {
+                    var mob = new Entity(EntityType.ZOMBIE);
+                    return mob.setInstance(arena, pos).thenApply(ignored -> { bossEntity.set(mob); return mob; });
+                }
+                public void resolved(ChallengeRuns.Run run, ChallengeRuns.Outcome outcome, List<Player> eligible) {
+                    if (outcome != ChallengeRuns.Outcome.VICTORY) return;
+                    assertTrue(eligible.contains(fallen));
+                    assertEquals(GameMode.ADVENTURE, fallen.getGameMode());
+                    assertEquals(GameMode.ADVENTURE, attacker.getGameMode());
+                    assertEquals(1, run.victorySummary().deathsFor(fallen.getUuid()));
+                    assertEquals(0, run.victorySummary().deathsFor(attacker.getUuid()));
+                    rewards.set(true);
+                }
+            });
+            var boss = new ChallengeCatalog.Definition(ChallengeType.BOSS, "test", "試験",
+                    new ChallengeCatalog.Entrance("lobby", Pos.ZERO, 5), "astral_observatory",
+                    new Pos(1, 64, 1), new Pos(6, 64, 6), 1, 2, 900, 3, 20, 1, new com.google.gson.JsonObject());
+            var started = runs.start(boss, UUID.randomUUID(), List.of(fallen, attacker), attacker);
+            await(process, started::isDone);
+            var run = started.join();
+            for (int index = 0; index < 10; index++) runs.tick(run);
+            await(process, () -> bossEntity.get() != null);
+            assertTrue(runs.death(fallen));
+            assertEquals(GameMode.SPECTATOR, fallen.getGameMode());
+            for (int second = 0; second < 20; second++) runs.tick(run);
+            assertEquals(GameMode.ADVENTURE, fallen.getGameMode());
+            assertTrue(runs.death(fallen));
+            assertEquals(GameMode.SPECTATOR, fallen.getGameMode());
+            assertTrue(runs.defeated(bossEntity.get(), attacker));
+            await(process, rewards::get);
+            assertTrue(run.finalRewardCandidate(bossEntity.get().getUuid()));
+            assertEquals(bossEntity.get().getUuid(), run.victoryDefeatedMobId());
+            assertEquals(ChallengeRuns.State.RESULT, run.state());
+            assertFalse(runs.skillRevivePending(fallen));
+            assertSame(run.instance(), fallen.getInstance());
+            var shutdown = runs.shutdown();
+            await(process, shutdown::isDone);
+            assertSame(lobby, fallen.getInstance());
+            fallen.remove();
+            attacker.remove();
+            process.instance().unregisterInstance(lobby);
+        } finally {
+            process.stop();
+        }
+    }
+
+    @Test public void returnGateRetainsMembershipOnFailureAndAllowsRetryAndRejoin() throws Exception {
+        ServerProcess process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        try {
+            var lobby = process.instance().createInstanceContainer();
+            var attempts = new java.util.concurrent.atomic.AtomicInteger();
+            var pendingFailure = new CompletableFuture<Void>();
+            var rejectRejoin = new java.util.concurrent.atomic.AtomicBoolean();
+            var first = new Player(connection(), new GameProfile(UUID.randomUUID(), "GateReturning")) {
+                @Override public CompletableFuture<Void> setInstance(Instance instance, Pos pos) {
+                    if (instance == lobby && getInstance() != null && getInstance() != lobby
+                            && attempts.getAndIncrement() == 0) return pendingFailure;
+                    if (instance != lobby && rejectRejoin.compareAndSet(true, false)) {
+                        return CompletableFuture.failedFuture(new IllegalStateException("rejoin fixture failure"));
+                    }
+                    return super.setInstance(instance, pos);
+                }
+            };
+            first.setHasPhysics(false);
+            first.setNoGravity(true);
+            var second = player("GateRemaining");
+            first.setInstance(lobby, new Pos(1, 64, 1)).join();
+            second.setInstance(lobby, new Pos(2, 64, 1)).join();
+            var notices = new ArrayList<ChallengeRuns.Notice>();
+            var runs = new ChallengeRuns(Path.of("."), null, new ChallengeRuns.Hooks() {
+                public boolean isCurrent(Player player) { return true; }
+                public CompletableFuture<Entity> spawn(Instance world, String id, int level, Pos pos) {
+                    return new CompletableFuture<>();
+                }
+                public void resolved(ChallengeRuns.Run run, ChallengeRuns.Outcome outcome, List<Player> eligible) {}
+                public void notice(Player player, ChallengeRuns.Notice notice, int value) {
+                    if (player == first) notices.add(notice);
+                }
+            });
+            var started = runs.start(definition(0, 1), UUID.randomUUID(), List.of(first, second), first);
+            await(process, started::isDone);
+            var run = started.join();
+            for (int i = 0; i < 10; i++) runs.tick(run);
+            assertEquals(ChallengeRuns.State.RUNNING, run.state());
+
+            assertTrue(runs.returnGate(first));
+            assertTrue(runs.returnGate(first));
+            assertEquals(1, attempts.get());
+            assertTrue(run.members().contains(first));
+            pendingFailure.completeExceptionally(new IllegalStateException("return destination fixture failure"));
+            await(process, () -> notices.contains(ChallengeRuns.Notice.RETURN_FAILED));
+            assertSame(run.instance(), first.getInstance());
+            assertTrue(run.members().contains(first));
+            assertSame(run, runs.find(first).orElseThrow());
+
+            assertTrue(runs.returnGate(first));
+            await(process, () -> notices.contains(ChallengeRuns.Notice.RETURNED));
+            assertSame(lobby, first.getInstance());
+            assertEquals(2, attempts.get());
+            assertFalse(run.members().contains(first));
+            assertTrue(run.members().contains(second));
+            assertEquals(ChallengeRuns.State.RUNNING, run.state());
+            rejectRejoin.set(true);
+            assertTrue(runs.rejoin(first, run, false));
+            await(process, () -> notices.contains(ChallengeRuns.Notice.TRANSFER_FAILED));
+            assertSame(lobby, first.getInstance());
+            assertTrue(runs.find(first).isEmpty());
+
+            assertTrue(runs.rejoin(first, run, false));
+            await(process, () -> notices.contains(ChallengeRuns.Notice.GATE_REJOINED));
+            assertSame(run.instance(), first.getInstance());
+            assertTrue(run.members().contains(first));
+
+            var stopped = runs.shutdown();
+            await(process, stopped::isDone);
+            first.remove();
+            second.remove();
             process.instance().unregisterInstance(lobby);
         } finally {
             process.stop();
@@ -629,7 +838,100 @@ public class ChallengeRunsTest {
         }
     }
 
+    @Test public void wholeServerSlotStaysReservedUntilCancelledPreparationReclaimsIt() throws Exception {
+        var process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        var resume = new CompletableFuture<Void>();
+        try {
+            var firstArea = process.instance().createInstanceContainer();
+            var secondArea = process.instance().createInstanceContainer();
+            var first = player("CapacityOne");
+            var second = player("CapacityTwo");
+            first.setInstance(firstArea, Pos.ZERO).join();
+            second.setInstance(secondArea, Pos.ZERO).join();
+            var runs = testRuns(ChallengeRuns.Limits.fromEnvironment(Map.of("ASTRAL_DUNGEON_RUN_LIMIT", "1")));
+            var preparing = new CompletableFuture<Void>();
+            var def = definition();
+            runs.start(def, UUID.randomUUID(), List.of(first), first, (id, level) -> {
+                preparing.complete(null);
+                resume.join();
+                return DungeonMobProfile.standard(id, level);
+            });
+            await(process, preparing::isDone);
+            var occupied = runs.find(first).orElseThrow();
+            var nextId = UUID.randomUUID();
+            var before = assertThrows(java.util.concurrent.CompletionException.class,
+                    () -> runs.start(def, nextId, List.of(second), second).join());
+            assertTrue(before.getCause() instanceof ChallengeRuns.CapacityReached);
+            runs.stop(occupied);
+            assertEquals(ChallengeRuns.State.CLOSING, occupied.state());
+            var closing = assertThrows(java.util.concurrent.CompletionException.class,
+                    () -> runs.start(def, nextId, List.of(second), second).join());
+            assertTrue(closing.getCause() instanceof ChallengeRuns.CapacityReached);
+            assertTrue(runs.find(second).isEmpty());
+            resume.complete(null);
+            await(process, () -> occupied.state() == ChallengeRuns.State.CLOSED);
+            var next = runs.start(def, nextId, List.of(second), second);
+            await(process, next::isDone);
+            assertEquals(nextId, next.join().id());
+            var stop = runs.shutdown();
+            await(process, stop::isDone);
+        } finally {
+            resume.complete(null);
+            process.stop();
+        }
+    }
+
+    @Test public void capacitySettingsAreOptionalAndRejectUnsafeValues() {
+        assertTrue(ChallengeRuns.Limits.fromEnvironment(Map.of()).bosses().isEmpty());
+        var configured = ChallengeRuns.Limits.fromEnvironment(Map.of(
+                "ASTRAL_BOSS_RUN_LIMIT", "0", "ASTRAL_DUNGEON_RUN_LIMIT", " 10 "));
+        assertEquals(0, configured.bosses().orElseThrow());
+        assertEquals(10, configured.dungeons().orElseThrow());
+        for (String bad : List.of("-1", "2.5", "", "2147483648")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> ChallengeRuns.Limits.fromEnvironment(Map.of("ASTRAL_BOSS_RUN_LIMIT", bad)));
+        }
+    }
+
+    @Test public void synchronousPreparationRejectionRollsBackReservation() throws Exception {
+        var process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        try {
+            var world = process.instance().createInstanceContainer();
+            var member = player("RetryCapacity");
+            member.setInstance(world, Pos.ZERO).join();
+            var reject = new java.util.concurrent.atomic.AtomicBoolean(true);
+            var runs = testRuns(ChallengeRuns.Limits.fromEnvironment(Map.of("ASTRAL_DUNGEON_RUN_LIMIT", "1")), work -> {
+                if (reject.getAndSet(false)) throw new java.util.concurrent.RejectedExecutionException("fixture");
+                return CompletableFuture.supplyAsync(work);
+            });
+            var id = UUID.randomUUID();
+            var error = assertThrows(java.util.concurrent.CompletionException.class,
+                    () -> runs.start(definition(), id, List.of(member), member).join());
+            assertTrue(error.getCause() instanceof java.util.concurrent.RejectedExecutionException);
+            assertTrue(runs.active().isEmpty());
+            assertTrue(runs.find(member).isEmpty());
+            var retried = runs.start(definition(), id, List.of(member), member);
+            await(process, retried::isDone);
+            assertEquals(ChallengeRuns.State.COUNTDOWN, retried.join().state());
+            var stop = runs.shutdown();
+            await(process, stop::isDone);
+        } finally {
+            process.stop();
+        }
+    }
+
     private static ChallengeRuns testRuns() {
+        return testRuns(ChallengeRuns.Limits.fromEnvironment(Map.of()));
+    }
+
+    private static ChallengeRuns testRuns(ChallengeRuns.Limits limits) {
+        return testRuns(limits, CompletableFuture::supplyAsync);
+    }
+
+    private static ChallengeRuns testRuns(ChallengeRuns.Limits limits,
+            java.util.function.Function<java.util.function.Supplier<ChallengeArena>, CompletableFuture<ChallengeArena>> prepareArena) {
         return new ChallengeRuns(Path.of("."), null, new ChallengeRuns.Hooks() {
             public boolean isCurrent(Player p) { return true; }
             public CompletableFuture<Entity> spawn(Instance instance, String id, int level, Pos pos) {
@@ -637,7 +939,7 @@ public class ChallengeRunsTest {
                 return mob.setInstance(instance, pos).thenApply(ignored -> mob);
             }
             public void resolved(ChallengeRuns.Run run, ChallengeRuns.Outcome outcome, List<Player> eligible) {}
-        });
+        }, limits, prepareArena);
     }
 
     private record GateFixture(Pos visual, Pos barrier, Vec forward) {
@@ -709,7 +1011,7 @@ public class ChallengeRunsTest {
         return player(name, UUID.randomUUID());
     }
 
-    private static Player player(String name, UUID playerId) {
+    private static PlayerConnection connection() {
         var connection =
                 new PlayerConnection() {
                     @Override
@@ -722,7 +1024,11 @@ public class ChallengeRunsTest {
                 };
         connection.setClientState(ConnectionState.PLAY);
         connection.setServerState(ConnectionState.PLAY);
-        Player p = new Player(connection, new GameProfile(playerId, name));
+        return connection;
+    }
+
+    private static Player player(String name, UUID playerId) {
+        Player p = new Player(connection(), new GameProfile(playerId, name));
         p.setHasPhysics(false);
         p.setNoGravity(true);
         return p;

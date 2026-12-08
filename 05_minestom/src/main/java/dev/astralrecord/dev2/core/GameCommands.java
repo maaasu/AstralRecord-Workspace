@@ -13,6 +13,7 @@ import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
@@ -181,23 +182,23 @@ final class GameCommands {
                             sender.sendMessage(Component.text(api.message("ja", "player_only")));
                             return;
                         }
-                        Session session = sessions.get(p);
+                        Session session = sessions.gameplay(p);
                         if (session == null) return;
-                        worlds.travel(p, world)
-                                .exceptionally(
-                                        error -> {
-                                            MinecraftServer.getSchedulerManager()
-                                                    .scheduleNextTick(
-                                                            () -> {
-                                                                if (p.isOnline())
-                                                                    p.sendMessage(
-                                                                            Component.text(
-                                                                                    api.message(
-                                                                                            session.language,
-                                                                                            "world_unavailable")));
-                                                            });
-                                            return null;
-                                        });
+                        var account = session.character.accountId();
+                        long generation = session.characterGeneration;
+                        BooleanSupplier permitted = () -> sessions.gameplay(p) == session
+                                && session.characterGeneration == generation && session.character != null
+                                && account.equals(session.character.accountId()) && !p.isDead();
+                        if (!permitted.getAsBoolean()) return;
+                        var travel = p.getInstance() == worlds.instance(world)
+                                ? worlds.moveWithinWorldGuarded(p, world, worlds.spawn(world), permitted)
+                                : worlds.travelFromSpawn(p, world, permitted);
+                        travel.whenComplete((unused, error) -> {
+                            if (error != null) MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                                if (permitted.getAsBoolean())
+                                    p.sendMessage(Component.text(api.message(session.language, "world_unavailable")));
+                            });
+                        });
                     },
                     Literal("world"),
                     Literal(world));

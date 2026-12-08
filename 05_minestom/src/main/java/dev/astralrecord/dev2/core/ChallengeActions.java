@@ -25,7 +25,9 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
+import dev.astralrecord.dev2.feature.challenge.selenea.SeleneaChallengeFight;
 import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.util.Arrays;
@@ -91,10 +93,13 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private final MasterData masters;
     private final Worlds worlds;
     private final PlayerSessions sessions;
+    private final ChallengeVictoryDisplays victoryDisplays = new ChallengeVictoryDisplays();
+    private final Map<UUID, ChallengeCancelMarker> cancelMarkers = new ConcurrentHashMap<>();
     private final ChallengeRuns runs;
     private final ChallengeRewards rewards;
     private final ChallengeProgress progress;
     private final DungeonCartograph cartograph;
+    private final DungeonRoomGuides roomGuides = new DungeonRoomGuides();
     private final QuestActions quests;
     private final GuideActions guide;
     private final PartyFeature parties;
@@ -112,22 +117,50 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private final ScheduledExecutorService masterReads = Executors.newSingleThreadScheduledExecutor(
             Thread.ofVirtual().name("dev2-challenge-masters").factory());
     private final Task admissionTimer;
+    private final Task dungeonReturnEffectsTimer;
     private final BedrockReceptionDisplay bedrockReceptions = new BedrockReceptionDisplay();
+    private final dev.astralrecord.dev2.feature.challenge.MorgrasChunkReceipts morgrasReceipts =
+            Boolean.getBoolean("astralrecord.boss.morgras.experimentalRitual")
+                    ? new dev.astralrecord.dev2.feature.challenge.MorgrasChunkReceipts() : null;
     private volatile ChallengeCatalog catalog = ChallengeCatalog.empty();
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
     private String appliedRevision;
     private volatile boolean challengeCountdownPack;
+    private volatile boolean dungeonClearSoundPack;
+    private volatile java.util.function.Predicate<Player> dungeonClearBedrockPack = player -> false;
+    private volatile java.util.function.Predicate<Player> challengeCountdownBedrockPack = player -> false;
+    private volatile boolean sunbirdPack;
+    private volatile boolean morgrasPack;
+    private volatile boolean seleneaPack;
+    private volatile java.util.function.Predicate<Player> seleneaBedrockPack=p->false;
+    private final MessageCatalog experimentalSeleneaMessages;
+
+    void enableSeleneaPack(boolean available) { seleneaPack=available; }
+    void enableSeleneaBedrockPack(java.util.function.Predicate<Player> ready) { seleneaBedrockPack=ready; }
+
+    void enableMorgrasPack(boolean available) { morgrasPack = available; }
+
+    void enableSunbirdPack(boolean available) { sunbirdPack = available; }
 
     void enableChallengeCountdownPack(boolean available) { challengeCountdownPack = available; }
+    void enableDungeonClearSound(boolean javaPack, java.util.function.Predicate<Player> bedrockPack) {
+        dungeonClearSoundPack = javaPack;
+        dungeonClearBedrockPack = Objects.requireNonNull(bedrockPack);
+    }
+
+    void enableChallengeCountdownBedrockPack(java.util.function.Predicate<Player> ready) {
+        challengeCountdownBedrockPack = Objects.requireNonNull(ready);
+    }
 
     ChallengeActions(Path root, AstralApi api, MasterData masters, Worlds worlds, PlayerSessions sessions,
                      InventoryActions inventory, QuestActions quests, PartyFeature parties,
                      AdminCommandAccess adminAccess, ChannelBoosts boosts, GuideActions guide, FieldAfk afk) {
         this.api = api;
+        this.experimentalSeleneaMessages = loadExperimentalSeleneaMessages(root);
         this.masters = masters;
         this.worlds = worlds;
         this.sessions = sessions;
-        runs = new ChallengeRuns(root.resolve("worlds"), worlds, this);
+        runs = new ChallengeRuns(root.resolve("worlds"), worlds, this, ChallengeRuns.Limits.fromEnvironment(System.getenv()));
         this.quests = quests;
         this.parties = parties;
         this.adminAccess = adminAccess;
@@ -135,14 +168,29 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         this.guide = guide;
         this.afk = afk;
         admission = new ChallengeAdmission(this);
-        rewards = new ChallengeRewards(sessions, inventory, api);
+        rewards = new ChallengeRewards(sessions, inventory, api, afk);
         progress = new ChallengeProgress(root, sessions, inventory);
         cartograph = new DungeonCartograph(inventory, sessions, masters, runs, api.messages());
+        runs.onDungeonMapChanged(this::refreshDungeonGuides);
         defense = new DefenseChallenges(root, api, runs, () -> catalog, this);
         ChallengeCommands.register(this);
         registerEvents();
         admissionTimer = MinecraftServer.getSchedulerManager().buildTask(admission::tick)
                 .delay(TaskSchedule.seconds(1)).repeat(TaskSchedule.seconds(1)).schedule();
+        var returnEffectInterval = TaskSchedule.tick(DungeonReturnEffects.INTERVAL_TICKS);
+        dungeonReturnEffectsTimer = MinecraftServer.getSchedulerManager().buildTask(this::showDungeonReturnEffects)
+                .delay(returnEffectInterval).repeat(returnEffectInterval).schedule();
+    }
+
+    private static MessageCatalog loadExperimentalSeleneaMessages(Path root) {
+        if (!Boolean.getBoolean(SeleneaChallengeFight.FLAG)) return null;
+        try {
+            return MessageCatalog.load(root,"selenea","P_7650","P_7656","P_7731");
+        } catch (java.io.IOException failed) {
+            System.getLogger(ChallengeActions.class.getName()).log(System.Logger.Level.WARNING,
+                    "セレネア試験用の言語辞書を読み込めません", failed);
+            return null;
+        }
     }
 
     void onSkillRevivePending(Consumer<Player> listener) {
@@ -150,6 +198,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     boolean inChallenge(Player player) { return runs.find(player).isPresent(); }
+
+    boolean partyMutationBlocked(UUID id) { return runs.partyMutationBlocked(id); }
 
     boolean skillRevivePending(Player player) {
         var run = runs.find(player).orElse(null);
@@ -166,15 +216,18 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     void start() {
+        if (morgrasReceipts != null) morgrasReceipts.start();
         bedrockReceptions.start(() -> allEntries(catalog), worlds::findInstance);
         masterReads.scheduleWithFixedDelay(this::refreshCatalog, 0, 15, TimeUnit.SECONDS);
     }
 
     private void refreshCatalog() {
+        if (masterReads.isShutdown()) return;
         String revision = masters.snapshot().revision();
         if (!revision.equals(appliedRevision)) {
             try {
                 var next = ChallengeCatalog.load(api, revision);
+                if (masterReads.isShutdown()) return;
                 // 公開時点で利用できる受付地形だけを読み込む。
                 var warnedWorlds = new HashSet<String>();
                 for (var definition : allEntries(next)) {
@@ -182,24 +235,37 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                     try {
                         worlds.prepareChallengeEntrance(entrance.world(), entrance.position());
                     } catch (Exception unavailable) {
+                        if (catalogCancellation(masterReads.isShutdown(), unavailable)) return;
                         if (warnedWorlds.add(entrance.world())) {
                             LOG.log(System.Logger.Level.WARNING, "挑戦受付の地形を読み込めません　"
                                     + entrance.world() + " (" + definition.id() + ")", unavailable);
                         }
                     }
                 }
+                if (masterReads.isShutdown()) return;
                 catalog = next;
                 appliedRevision = revision;
             } catch (Exception unavailable) {
-                LOG.log(System.Logger.Level.WARNING, "挑戦マスターを更新できません　" + unavailable.getMessage());
+                if (!catalogCancellation(masterReads.isShutdown(), unavailable))
+                    LOG.log(System.Logger.Level.WARNING, "挑戦マスターを更新できません　" + unavailable.getMessage());
             }
         }
+    }
+
+    /** 終了時に自分で中断した取得だけは正常な停止。稼働中の中断や通信失敗は警告を残す。 */
+    static boolean catalogCancellation(boolean shuttingDown, Throwable failure) {
+        if (!shuttingDown) return false;
+        for (int depth = 0; depth < 8 && failure != null; depth++, failure = failure.getCause()) {
+            if (failure instanceof InterruptedException) return true;
+        }
+        return false;
     }
 
     private void registerEvents() {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerDisconnectEvent.class, event -> {
             var player = event.getPlayer();
+            victoryDisplays.clear(player);
             cartograph.disconnect(player);
             admission.disconnected(player);
             defense.disconnected(player);
@@ -251,6 +317,14 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                         });
             }
         });
+        events.addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
+            var player = event.getPlayer();
+            if (event.getHand() != PlayerHand.MAIN || !player.isSneaking()) return;
+            var run = runs.find(player).orElse(null);
+            if (run == null) return;
+            var marker = cancelMarkers.get(run.id());
+            if (marker != null && marker.matches(event.getTarget())) openCancelFromDrop(player);
+        });
         events.addListener(PlayerMoveEvent.class, event -> {
             if (event.isCancelled()) return;
             var player = event.getPlayer();
@@ -259,7 +333,6 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             runs.find(player).ifPresent(run -> sessions.activity.moved(run, player, player.getInstance(),
                     player.getPosition(), requested));
             event.setNewPosition(runs.moved(player, requested));
-            defense.moved(player, event.getNewPosition());
         });
         events.addListener(PlayerUseItemEvent.class, event -> {
             if (!event.isCancelled() && event.getHand() == PlayerHand.MAIN && cartograph.rightClick(event.getPlayer())) event.setCancelled(true);
@@ -275,7 +348,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 event.setCancelled(true);
             } else if (run.returnPosition() != null && event.getBlockPosition().sameBlock(run.returnPosition())) {
                 event.setCancelled(true);
-                runs.returnGate(player);
+                if (player.isSneaking()) openCancelFromDrop(player);
+                else runs.returnGate(player);
             } else if (cartograph.rightClick(player)) {
                 event.setCancelled(true);
             }
@@ -284,41 +358,30 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             if (event.isCancelled() || !(event.getEntity() instanceof Player player)) return;
             Run run = runs.find(player).filter(value -> player.getInstance() == value.instance()).orElse(null);
             if (run == null) return;
-            boolean defenseRun = run.definition().type() == ChallengeType.DEFENSE;
-            if (run.state() != State.RUNNING || defenseRun && defense.protectedFromDamage(player)
-                    || run.definition().type() == ChallengeType.DUNGEON && runs.entryProtected(run, player)) {
+            if (blockedIncomingDamage(run, player)) {
                 event.setCancelled(true);
-            } else if (event.getDamage().getAmount() >= player.getHealth()) {
-                float healthBefore = player.getHealth();
-                boolean wasSpectator = player.getGameMode() == GameMode.SPECTATOR;
-                if (defenseRun ? defense.death(player) : runs.death(player)) {
-                    event.setCancelled(true);
-                    // 挑戦内の死亡は致死ダメージを取り消すため、PlayerDeathEvent が発火しない。
-                    CombatMob.forgetAttackerEverywhere(player.getUuid());
-                    if (!wasSpectator && run.definition().type() == ChallengeType.BOSS)
-                        sessions.activity.bossDeath(run, player);
-                    if (!wasSpectator && (player.getGameMode() == GameMode.SPECTATOR || run.state() != State.RUNNING)
-                            && event.getDamage().getAttacker() instanceof CombatMob mob)
-                        PlayerActivityEvents.mobHit(player, mob.mobId(), mob.historyName(), healthBefore, true);
-                    if (skillRevivePending(player) && runs.claimSkillReviveNotice(player)) {
-                        try {
-                            skillReviveNotice.accept(player);
-                        } catch (RuntimeException failure) {
-                            LOG.log(System.Logger.Level.WARNING, "挑戦中の死亡を復活陣へ通知できません", failure);
-                        }
-                    }
-                }
+                return;
+            }
+            float amount = event.getDamage().getAmount();
+            double available = player.getHealth() + (double) player.getAdditionalHearts();
+            if (Float.isFinite(amount) && amount > 0) runs.recordTaken(player, Math.min(amount, available));
+            if (amount >= available) {
+                confirmChallengeDeath(run,player,event.getDamage().getAttacker() instanceof CombatMob mob ? mob : null,
+                        ()->event.setCancelled(true));
             }
         });
         events.addListener(PlayerDisconnectEvent.class, event -> FieldRewardDisplay.clear(event.getPlayer()));
         events.addListener(PlayerDeathEvent.class, event -> FieldRewardDisplay.clear(event.getPlayer()));
         events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
-            if (event.getEntity() instanceof Player player) FieldRewardDisplay.clear(player);
+            if (event.getEntity() instanceof Player player) {
+                FieldRewardDisplay.clear(player);
+                victoryDisplays.clear(player);
+            }
         });
         events.addListener(EntityDeathEvent.class, event -> {
-            if (!(event.getEntity() instanceof CombatMob mob) || !mob.inChallenge()) return;
+            if (!(event.getEntity() instanceof CombatMob mob) || !mob.inChallenge() || mob.isFishingMob()) return;
             var damage = mob.getLastDamageSource();
-            Player killer = damage != null && damage.getAttacker() instanceof Player player ? player : null;
+            Player killer = damage == null ? null : challengeKiller(damage.getAttacker());
             Instance instance = mob.getInstance();
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                 Run run = runs.active().stream().filter(candidate -> candidate.instance() == instance)
@@ -330,7 +393,13 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 if (runs.defeated(instance, mob, killer)) {
                     for (Player recipient : recipients) {
                         try {
-                            settleDefeat(run, snapshot, mob, recipient);
+                            boolean morgrasScripture = MorgrasScriptureDrop.roll(run.definition().type(),
+                                    run.definition().id(), mob.mobId(), mob.mobCategory(),
+                                    run.finalRewardCandidate(mob.getUuid()) && mob.getUuid().equals(run.victoryDefeatedMobId()),
+                                    recipient == killer && recipient.isOnline() && run.containsMember(recipient)
+                                            && isCurrent(recipient) && recipient.getInstance() == instance,
+                                    ThreadLocalRandom.current()::nextDouble);
+                            settleDefeat(run, snapshot, mob, recipient, morgrasScripture);
                         } catch (RuntimeException invalid) {
                             LOG.log(System.Logger.Level.WARNING, "討伐報酬を処理できません　" + mob.mobId(), invalid);
                         }
@@ -338,6 +407,29 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 }
             });
         });
+    }
+
+    void recordEncounterDamage(Player player, CombatMob enemy, float applied) {
+        runs.recordDamage(player, enemy, applied);
+    }
+
+    boolean blocksIncomingDamage(Player player) {
+        return runs.find(player).filter(run -> player.getInstance() == run.instance())
+                .map(run -> blockedIncomingDamage(run, player)).orElse(false);
+    }
+
+    private boolean blockedIncomingDamage(Run run, Player player) {
+        return run.state() != State.RUNNING
+                || run.definition().type() == ChallengeType.DEFENSE && defense.protectedFromDamage(player)
+                || run.definition().type() == ChallengeType.DUNGEON && runs.entryProtected(run, player);
+    }
+
+    void recordEncounterTaken(Player target, double applied) {
+        runs.recordTaken(target, applied);
+    }
+
+    void recordEncounterHealing(Player source, Player target, float applied) {
+        runs.recordHealing(source, target, applied);
     }
 
     void fieldDefeated(Player killer, CombatMob mob) {
@@ -373,24 +465,72 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 position.x(), position.y(), position.z(), player.isOnline(), player.isDead(), account(player) != null);
     }
 
-    private void settleDefeat(Run run, ChallengeCatalog snapshot, CombatMob mob, Player recipient) {
-        quests.recordKill(recipient, mob.getUuid(), mob.mobId(), mob.mobLevel());
-        guide.defeated(recipient, mob.mobId(), mob.mobLevel());
-        var rates = boosts.rates();
-        var character = sessions.get(recipient).character;
-        long exp = challengeExperience(mob.experience(), character.level(), mob.mobLevel(), rates.exp());
-        JsonObject drops = mob.drops();
-        var random = ThreadLocalRandom.current();
-        long gold = rollGold(drops, random);
-        var items = run.definition().type() == ChallengeType.DUNGEON
-                ? snapshot.roll(drops, FieldDefeatRewards.luck(recipient, character.combat(), random), rates.drop() * 100, random)
-                : List.<ChallengeLoot.Reward>of();
-        progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold);
+    private static Player challengeKiller(Entity attacker) {
+        if (attacker instanceof Player player) return player;
+        var pet = attacker == null ? null : attacker.getTag(CombatMob.PREVIEW_PET_TARGET);
+        return pet == null ? null : pet.owner();
     }
 
-    static long challengeExperience(long experience, int playerLevel, int mobLevel, double expBoost) {
-        int gap = Math.abs(playerLevel - mobLevel);
-        return experience == 0 ? 0 : Math.max(1, Math.round(experience * Math.max(.1, 1 - gap * .05) * expBoost));
+    private void settleDefeat(Run run, ChallengeCatalog snapshot, CombatMob mob, Player recipient,
+                              boolean morgrasScripture) {
+        quests.recordKill(recipient, mob.getUuid(), mob.mobId(), mob.mobLevel());
+        guide.defeated(recipient, mob.mobId(), mob.mobLevel());
+        var type = run.definition().type();
+        var loot = challengeKillLoot(type, afk.isAfk(recipient), () -> {
+            var rates = boosts.rates();
+            var character = sessions.get(recipient).character;
+            JsonObject drops = mob.drops();
+            var random = ThreadLocalRandom.current();
+            long gold = rollGold(drops, random);
+            var rolled = type == ChallengeType.BOSS || type == ChallengeType.DUNGEON
+                    ? FieldDefeatRewards.rates(recipient, character.combat(), rates, random) : null;
+            long exp = challengeExperience(type, mob.experience(), character.level(), mob.mobLevel(),
+                    rolled == null ? rates.exp() * 100d : rolled.expPercent());
+            var items = type == ChallengeType.DUNGEON
+                    ? snapshot.roll(drops, rolled.luck(), rolled.dropPercent(), random)
+                    : List.<ChallengeLoot.Reward>of();
+            return new ChallengeKillLoot(exp, items, gold);
+        });
+        var defeated = mob.getUuid();
+        // 離席中でも討伐記録は渡す。クリア報酬の判定はこの経路とは別。
+        progress.recordDefeat(recipient, defeated, mob.mobId(), mob.mobCategory(), loot.experience(), loot.items(), loot.gold(),
+                run.finalRewardCandidate(defeated) ? event -> settledChallengeDefeat(run, defeated, recipient, event) : null,
+                morgrasScripture);
+    }
+
+    record ChallengeKillLoot(long experience, List<ChallengeLoot.Reward> items, long gold) {}
+
+    static ChallengeKillLoot challengeKillLoot(ChallengeType type, boolean afk,
+                                               java.util.function.Supplier<ChallengeKillLoot> roll) {
+        if (afk && (type == ChallengeType.BOSS || type == ChallengeType.DUNGEON))
+            return new ChallengeKillLoot(0, List.of(), 0);
+        return roll.get();
+    }
+
+    private void settledChallengeDefeat(Run run, UUID defeated, Player recipient, ChallengeJournal.Event event) {
+        if (!defeated.equals(run.victoryDefeatedMobId()) || !event.account().equals(account(recipient))
+                || recipient.getInstance() != run.instance() || !run.containsMember(recipient)
+                || run.state() != State.RESULT) return;
+        try {
+            var lines = rewards.settledDefeatLines(recipient, event);
+            if (lines.isEmpty()) return;
+            var result = run.victorySummary();
+            var language = sessions.language(recipient);
+            var clearRewards = rewards.resultRewardLines(run, recipient);
+            victoryDisplays.replacePages(run.id(), recipient, run.victoryReturnSeconds(),
+                    initial -> ChallengeVictoryNotice.plaqueBook(api.messages(), language,
+                            run.definition().type() == ChallengeType.BOSS,
+                            run.definition().name(), result, recipient.getUuid(), initial, clearRewards, lines));
+        } catch (RuntimeException presentation) {
+            LOG.log(System.Logger.Level.WARNING, "討伐報酬の受領表示を更新できません　" + run.id(), presentation);
+        }
+    }
+
+    static long challengeExperience(ChallengeType type, long experience, int playerLevel, int mobLevel, double ratePercent) {
+        if (type == ChallengeType.BOSS || type == ChallengeType.DUNGEON)
+            return FieldDefeatRewards.experience(experience, playerLevel, mobLevel, ratePercent);
+        long gap = Math.abs((long) playerLevel - mobLevel);
+        return experience <= 0 ? 0 : Math.max(1, Math.round(experience * Math.max(.1, 1 - gap * .05) * ratePercent / 100d));
     }
 
     private void settleFieldDefeat(CombatMob mob, Player recipient) {
@@ -459,6 +599,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
 
     @Override public UUID accountId(Player player) { return account(player); }
 
+    @Override public boolean isAfk(Player player) { return afk.isAfk(player); }
+
     @Override public CombatDefense defense(Player player) {
         var session = sessions.get(player);
         var character = session == null ? null : session.character;
@@ -495,11 +637,30 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         if (player.isOnline()) player.sendMessage(notice(player, key, args));
     }
 
+    static Component timedRunNotice(MessageCatalog messages, String language, ChallengeRuns.Notice notice, int value) {
+        boolean countdown = notice == ChallengeRuns.Notice.COUNTDOWN_START;
+        String key = countdown ? "challenge_countdown_announced" : "challenge_dungeon_doors_opened";
+        try {
+            return countdown ? playerNotice(messages, language, key, value) : playerNotice(messages, language, key);
+        } catch (IllegalArgumentException missing) {
+            var prefix = LEGACY.deserialize("&8[&6AstralRecord&8]&r");
+            var text = LEGACY.deserialize(countdown ? "&e挑戦を" + value + "秒後に開始します。"
+                    : "&a扉が開きました。次の部屋へ進んでください。");
+            return prefix.append(Component.space()).append(text);
+        }
+    }
+
     @Override public void notice(Player player, ChallengeRuns.Notice notice, int value) {
         switch (notice) {
-            case COUNTDOWN_START -> message(player, "challenge_countdown_announced", value);
-            case DOORS_OPENED -> message(player, "challenge_dungeon_doors_opened");
+            case COUNTDOWN_START, DOORS_OPENED -> {
+                if (player.isOnline())
+                    player.sendMessage(timedRunNotice(api.messages(), sessions.language(player), notice, value));
+            }
             case TRANSFER_FAILED -> message(player, "challenge_transfer_failed");
+            case RETURNED -> sendChallengeSystem(player, "P_7015");
+            case RETURN_FAILED -> sendChallengeSystem(player, "P_7017");
+            case GATE_REJOINED -> sendChallengeSystem(player, "P_7025");
+            case EMERGENCY_JOIN_FAILED -> sendChallengeSystem(player, "challenge_emergency_failed");
         }
     }
 
@@ -626,9 +787,28 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             runParties.remove(id);
             players.forEach(member -> {
                 enrolledAccounts.remove(member);
-                message(member, "challenge_start_failed");
+                message(member, failure instanceof ChallengeRuns.CapacityReached
+                        ? "challenge_server_capacity_full" : "challenge_start_failed");
             });
         });
+    }
+
+    private boolean confirmChallengeDeath(Run run,Player player,CombatMob cause,Runnable accepted) {
+        float healthBefore=player.getHealth();
+        boolean wasSpectator=player.getGameMode()==GameMode.SPECTATOR;
+        if (!(run.definition().type()==ChallengeType.DEFENSE ? defense.death(player) : runs.death(player))) return false;
+        accepted.run();
+        // The challenge death pathway owns revive state, history and notice even without a native PlayerDeathEvent.
+        CombatMob.forgetAttackerEverywhere(player.getUuid());
+        if (!wasSpectator && run.definition().type()==ChallengeType.BOSS)
+            sessions.activity.bossDeath(run,player);
+        if (!wasSpectator && (player.getGameMode()==GameMode.SPECTATOR || run.state()!=State.RUNNING) && cause!=null)
+            PlayerActivityEvents.mobHit(player,cause.mobId(),cause.historyName(),healthBefore,true);
+        if (skillRevivePending(player) && runs.claimSkillReviveNotice(player)) {
+            try { skillReviveNotice.accept(player); }
+            catch (RuntimeException failure) { LOG.log(System.Logger.Level.WARNING,"挑戦中の死亡を復活陣へ通知できません",failure); }
+        }
+        return true;
     }
 
     @Override public CompletableFuture<? extends Entity> spawn(Instance instance, String mobId, int level, Pos point) {
@@ -641,9 +821,99 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 player -> player.getGameMode() != GameMode.SPECTATOR && isCurrent(player)
                         && player.getInstance() == instance && run.members().contains(player),
                 this::defense, null, 1, 1, 0, 0);
-        if (run.definition().type() == ChallengeType.BOSS)
+        if (run.definition().type() == ChallengeType.DUNGEON && "morgras".equals(mobId)
+                && Boolean.getBoolean("astralrecord.boss.morgras.experimentalSlam")) {
+            var binding = dev.astralrecord.dev2.feature.challenge.MorgrasSlamBinding.from(master);
+            if (binding != null) {
+                var fight = new dev.astralrecord.dev2.feature.challenge.MorgrasSlamFight(
+                    mob, instance, run.id(), binding, () -> run.state() == State.RUNNING && run.instance() == instance,
+                    run::members, player -> isCurrent(player) && run.containsMember(player), run::inDungeonBossRoom,
+                    player -> {
+                        var session = sessions.get(player);
+                        return session == null || session.character == null ? java.util.Map.of()
+                                : dev.astralrecord.dev2.feature.status.CharacterSkillStats.from(
+                                        session.character, player.getHeldSlot(), masters.snapshot()).values();
+                    });
+                fight.enablePackArt(player -> morgrasPack && ServerResourcePack.isApplied(player));
+                fight.enableRootLane(dev.astralrecord.dev2.feature.challenge.MorgrasSlamBinding.rootLane(master));
+                fight.enableRings(dev.astralrecord.dev2.feature.challenge.MorgrasSlamBinding.briarRing(master),
+                        dev.astralrecord.dev2.feature.challenge.MorgrasSlamBinding.mossQuake(master));
+                fight.enableSpore(dev.astralrecord.dev2.feature.challenge.MorgrasSlamBinding.sporePool(master));
+                mob.attachMorgrasSlam(fight);
+            }
+        }
+        if (morgrasReceipts != null && run.definition().type() == ChallengeType.DUNGEON && "morgras".equals(mobId)) {
+            var ritual = new dev.astralrecord.dev2.feature.challenge.MorgrasRitualFight(
+                    mob, instance, point, run.id(), morgrasReceipts,
+                    () -> run.state() == State.RUNNING && run.instance() == instance,
+                    run::members, player -> isCurrent(player) && run.containsMember(player), run::inDungeonBossRoom,
+                    player -> {
+                        var session = sessions.get(player);
+                        return session == null || session.character == null ? java.util.Map.of()
+                                : dev.astralrecord.dev2.feature.status.CharacterSkillStats.from(
+                                        session.character, player.getHeldSlot(), masters.snapshot()).values();
+                    });
+            ritual.enableJavaModels(player -> morgrasPack && ServerResourcePack.isApplied(player));
+            mob.attachMorgrasRitual(ritual);
+        }
+        if (usesBossBody(run.definition().type(), mobId)) mob.enableBedrockBossBody();
+        boolean seleneaTrial=experimentalSeleneaMessages!=null && run.definition().type()==ChallengeType.BOSS
+                && SeleneaChallengeFight.enabled(mobId,run.definition().fieldWorld());
+        if(seleneaTrial) mob.useVerifiedSeleneaBedrockPack(seleneaBedrockPack);
+        if (morgrasPack && "morgras".equals(mobId)) mob.enableMorgrasJavaBody(ServerResourcePack::isApplied);
+        if (run.definition().type() == ChallengeType.BOSS) {
             mob.eventNode().addListener(EntityDamageEvent.class, event -> sessions.activity.bossDamage(run, mob, event));
-        return mob.setInstance(instance, point).thenApply(ignored -> mob);
+            if (Boolean.getBoolean("astralrecord.boss.sunbird.experimentalMechanics")
+                    && dev.astralrecord.dev2.feature.skill.effect.SunbirdStrikeEffects.MASTER_ID.equals(mobId)) {
+                if (sunbirdPack) mob.enableSunbirdJavaBody(ServerResourcePack::isApplied);
+                var fight = new dev.astralrecord.dev2.feature.challenge.sunbird.SunbirdArenaFight(
+                        mob, instance, point, () -> run.state() == State.RUNNING && run.instance() == instance, run::members,
+                        player -> isCurrent(player) && run.containsMember(player), player -> {
+                            var session = sessions.get(player);
+                            return session == null || session.character == null ? java.util.Map.of()
+                                    : dev.astralrecord.dev2.feature.status.CharacterSkillStats.from(
+                                            session.character, player.getHeldSlot(), masters.snapshot()).values();
+                        }, java.util.concurrent.ThreadLocalRandom.current());
+                fight.enablePackEffects(player -> sunbirdPack && ServerResourcePack.isApplied(player));
+                mob.attachSunbirdFight(fight);
+            }
+        }
+        return mob.setInstance(instance, point).thenApply(ignored -> {
+            if (seleneaTrial && run.state() == State.RUNNING && run.instance() == instance && !mob.isRemoved()) {
+                try {
+                    var fight=new SeleneaChallengeFight(mob,instance,point,
+                            () -> run.state() == State.RUNNING && run.instance() == instance, run::members,
+                            player -> isCurrent(player) && run.containsMember(player), player -> {
+                                var participant = sessions.get(player);
+                                return participant == null || participant.character == null ? java.util.Map.of()
+                                        : dev.astralrecord.dev2.feature.status.CharacterSkillStats.from(
+                                                participant.character,player.getHeldSlot(),masters.snapshot()).values();
+                            },experimentalSeleneaMessages,sessions::language,run.members().size());
+                    if(seleneaPack) fight.enableJavaPresentation(ServerResourcePack::isApplied);
+                    fight.enableBedrockPresentation(seleneaBedrockPack);
+                    mob.attachSeleneaFight(fight);
+                    if (Boolean.getBoolean(SeleneaChallengeFight.SUPPORT_FLAG)) {
+                        fight.enableSupport(roleId -> snapshot.mob(roleId).orElse(null),this::defense,
+                                experimentalSeleneaMessages,sessions::language,player -> {
+                                    if (run.state()==State.RUNNING && player.getInstance()==instance && isCurrent(player)
+                                            && run.containsMember(player) && !player.isDead() && !player.isInvulnerable()
+                                            && player.getGameMode()!=GameMode.SPECTATOR && player.getGameMode()!=GameMode.CREATIVE) {
+                                        confirmChallengeDeath(run,player,mob,()->{});
+                                    }
+                                });
+                    }
+                } catch (IllegalArgumentException unavailable) {
+                    System.getLogger(ChallengeActions.class.getName()).log(System.Logger.Level.WARNING,
+                            "セレネア試験用の会場が使用できません。通常のボスに戻します。", unavailable);
+                }
+            }
+            return mob;
+        });
+    }
+
+    static boolean usesBossBody(ChallengeType type, String mobId) {
+        // Morgras is the final room's boss in Moss Tomb, not a stand-alone boss run.
+        return type == ChallengeType.BOSS || "morgras".equals(mobId);
     }
 
     @Override public void rejoined(Run run, Player player) {
@@ -652,24 +922,125 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public void countdown(Run run, Player player, int seconds) {
-        var session = sessions.get(player);
-        boolean themed = challengeCountdownPack && session != null && session.guiPackReady
-                && !BedrockInventoryBridge.isBedrock(player);
-        ChallengeCountdownView.show(player, run.definition().name(), run.definition().type() == ChallengeType.BOSS, seconds, themed);
+        showCountdown(player, sessions.get(player), challengeCountdownPack, challengeCountdownBedrockPack,
+                run.definition().name(), run.definition().type() == ChallengeType.BOSS, seconds);
+    }
+
+    static void showCountdown(Player player, PlayerSessions.Session session, boolean supportsCountdown,
+                              java.util.function.Predicate<Player> bedrockPack, String name, boolean boss, int seconds) {
+        var style = ChallengeCountdownView.Style.FALLBACK;
+        if (session != null) {
+            if (BedrockInventoryBridge.isBedrock(player)) {
+                if (bedrockPack.test(player)) style = ChallengeCountdownView.Style.BEDROCK;
+            } else if (supportsCountdown && ServerResourcePack.isApplied(player)) {
+                style = ChallengeCountdownView.Style.JAVA;
+            }
+        }
+        ChallengeCountdownView.show(player, name, boss, seconds, style);
     }
 
     @Override public void started(Run run) {
         sessions.activity.started(run);
+        if (run.definition().type() == ChallengeType.DUNGEON) refreshDungeonGuides(run);
+        if (run.definition().type() == ChallengeType.BOSS || run.definition().type() == ChallengeType.DUNGEON)
+            showChallengeCancelMarker(run);
         if (run.definition().type() == ChallengeType.DEFENSE)
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> defense.started(run));
+    }
+
+    private void showDungeonReturnEffects() {
+        for (var run : runs.active()) {
+            if (run.definition().type() == ChallengeType.DUNGEON && DungeonReturnEffects.isVisible(run.state())) {
+                DungeonReturnEffects.show(run.instance(), run.returnPosition());
+            }
+        }
+    }
+
+    private void refreshDungeonGuides(Run run) {
+        if (run.instance() == null) return;
+        roomGuides.refresh(run.id(), run.instance(), runs.roomGuides(run), api.messages(), sessions.language(run.leader()));
+    }
+
+    private void showChallengeCancelMarker(Run run) {
+        var instance = run.instance();
+        var center = cancelCenter(run);
+        if (instance == null || center == null) return;
+        boolean boss = run.definition().type() == ChallengeType.BOSS;
+        ChallengeCancelMarker.bestEffort(() -> instance.loadChunk(center).whenComplete((chunk, failure) ->
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    if (!ChallengeCancelMarker.canAttach(instance, run.instance(), run.state())
+                            || cancelMarkers.containsKey(run.id())) return;
+                    ChallengeCancelMarker.bestEffort(() -> {
+                        if (failure != null) throw new IllegalStateException("中止装置の地形を読めません", failure);
+                        var text = cancelMarkerText(run, run.state() == State.RESULT);
+                        var marker = boss ? ChallengeCancelMarker.show(instance, center, text)
+                                : ChallengeCancelMarker.showHint(instance, center, text);
+                        if (marker != null) cancelMarkers.put(run.id(), marker);
+                    });
+                })));
+    }
+
+    private Component cancelMarkerText(Run run, boolean result) {
+        return challengeControlHint(run.definition().type() == ChallengeType.BOSS, result,
+                key -> legacyChallengeMessage(run.leader(), key));
+    }
+
+    static Component challengeControlHint(boolean boss, boolean result,
+                                          java.util.function.Function<String, Component> message) {
+        if (boss) return message.apply(result ? "P_7721" : "P_7720");
+        return Component.empty().append(message.apply("P_7034")).append(Component.newline())
+                .append(message.apply(result ? "P_7728" : "P_7036"));
     }
 
     @Override public void resolved(Run run, Outcome outcome, List<Player> eligible) {
         if (run.definition().type() == ChallengeType.DEFENSE)
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> defense.resolved(run, outcome));
         else if (outcome == Outcome.VICTORY) {
+            var marker = cancelMarkers.get(run.id());
+            if (marker != null) ChallengeCancelMarker.bestEffort(
+                    () -> marker.showResult(cancelMarkerText(run, true)));
+            var result = run.victorySummary();
+            if (result != null) {
+                for (var player : eligible) {
+                    if (player.getInstance() != run.instance()) continue;
+                    try {
+                        var language = sessions.language(player);
+                        boolean boss = run.definition().type() == ChallengeType.BOSS;
+                        String name = run.definition().name();
+                        player.sendMessage(ChallengeVictoryNotice.render(api.messages(), language, boss, name,
+                                result, player.getUuid()));
+                    } catch (RuntimeException rendering) {
+                        LOG.log(System.Logger.Level.WARNING, "勝利時の戦績を表示できません　" + run.id(), rendering);
+                    }
+                }
+            }
+            if (run.definition().type() == ChallengeType.DUNGEON) for (var player : eligible) {
+                if (!player.isOnline() || player.getInstance() != run.instance()) continue;
+                try {
+                    playDungeonClear(player, dungeonClearSoundPack, dungeonClearBedrockPack);
+                } catch (RuntimeException failed) {
+                    LOG.log(System.Logger.Level.WARNING, "ダンジョンクリア音を送信できません　" + run.id(), failed);
+                }
+            }
             sessions.activity.cleared(run);
-            rewards.cleared(run, eligible, runMasters.getOrDefault(run.id(), catalog), boosts.rates().drop() * 100);
+            rewards.cleared(run, eligible, runMasters.getOrDefault(run.id(), catalog), boosts.rates().drop());
+            if (result != null) for (var player : eligible) {
+                if (player.getInstance() != run.instance()) continue;
+                var owner = account(player);
+                if (owner == null) continue;
+                try {
+                    var language = sessions.language(player);
+                    boolean boss = run.definition().type() == ChallengeType.BOSS;
+                    var rewardLines = rewards.resultRewardLines(run, player);
+                    int initial = run.victoryReturnSeconds();
+                    victoryDisplays.show(run.id(), run.instance(), run.victoryNoticePosition(), player, initial,
+                            () -> owner.equals(account(player)) && run.containsMember(player),
+                            ChallengeVictoryNotice.plaqueBook(api.messages(), language, boss,
+                                    run.definition().name(), result, player.getUuid(), initial, rewardLines));
+                } catch (RuntimeException rendering) {
+                    LOG.log(System.Logger.Level.WARNING, "個人リザルトを表示できません　" + run.id(), rendering);
+                }
+            }
             if (run.definition().type() == ChallengeType.DUNGEON)
                 eligible.forEach(player -> {
                     progress.recordDungeonClear(player, run.id(), run.definition().id());
@@ -687,14 +1058,43 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         }
     }
 
+    static void playDungeonClear(Player player, boolean javaPack, java.util.function.Predicate<Player> bedrockPack) {
+        boolean custom = BedrockInventoryBridge.isBedrock(player) ? bedrockPack.test(player)
+                : javaPack && ServerResourcePack.isApplied(player);
+        var key = net.kyori.adventure.key.Key.key(custom
+                ? "astralrecord:dungeon.clear" : "minecraft:ui.toast.challenge_complete");
+        var position = player.getPosition();
+        player.playSound(net.kyori.adventure.sound.Sound.sound(key, net.kyori.adventure.sound.Sound.Source.PLAYER,
+                .9f, 1f), position.x(), position.y(), position.z());
+    }
+
+    @Override public void resultCountdown(Run run, int seconds) {
+        try {
+            victoryDisplays.tick(run.id(), seconds);
+        } catch (RuntimeException presentation) {
+            LOG.log(System.Logger.Level.WARNING, "帰還の残り時間を更新できません　" + run.id(), presentation);
+        }
+    }
+
+    @Override public String resultMemberName(Player player) {
+        var session = sessions.get(player);
+        var character = session == null ? null : session.character;
+        return character == null || !player.getUuid().equals(character.playerId())
+                ? player.getUsername() : character.name() + "#" + character.slotIndex();
+    }
+
     @Override public void entryExcluded(Run run, Player player) {
         enrolledAccounts.remove(player);
     }
 
     @Override public void closed(Run run) {
+        victoryDisplays.clearRun(run.id());
+        var marker = cancelMarkers.remove(run.id());
+        if (marker != null) ChallengeCancelMarker.bestEffort(marker::close);
         sessions.activity.closed(run.id());
         rewards.close(run);
         cartograph.closed(run);
+        roomGuides.close(run.id());
         runMasters.remove(run.id());
         runParties.remove(run.id());
         run.members().forEach(enrolledAccounts::remove);
@@ -735,14 +1135,17 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 && center.distanceSquared(player) <= 3.5 * 3.5;
     }
 
+    private static Pos cancelCenter(Run run) {
+        var type = run.definition().type();
+        if (type == ChallengeType.BOSS) return run.definition().bossSpawn();
+        if (type != ChallengeType.DUNGEON) return null;
+        var gate = run.returnPosition();
+        return gate == null ? null : gate.add(.5, 0, 0);
+    }
+
     private boolean canOpenCancel(Player player, Run run) {
-        Pos center = switch (run.definition().type()) {
-            case BOSS -> run.definition().bossSpawn();
-            case DUNGEON -> run.returnPosition() == null ? null : run.returnPosition().add(.5, 0, 0);
-            default -> null;
-        };
         return isCurrent(player) && !player.isDead()
-                && canOpenCancel(run.state(), player.getInstance(), run.instance(), player.getPosition(), center);
+                && canOpenCancel(run.state(), player.getInstance(), run.instance(), player.getPosition(), cancelCenter(run));
     }
 
     private boolean openCancelFromDrop(Player player) {
@@ -751,6 +1154,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         boolean boss = run.definition().type() == ChallengeType.BOSS;
         if (run.leader() != player) {
             sendChallengeSystem(player, boss ? "P_6526" : "P_7028");
+            GuiSound.DENY.play(player);
             return true;
         }
         UUID account = account(player);
@@ -767,9 +1171,20 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             }
             player.closeInventory();
             runs.stop(run);
-            if (!ending) sendChallengeSystem(player, boss ? "P_6528" : "P_7030");
+            String feedback = boss ? (ending ? "P_7727" : "P_6528") : (ending ? "P_7730" : "P_7030");
+            sendChallengeSystem(player, feedback);
+            if (boss) GuiSound.SUCCESS.play(player);
         });
-        BedrockInventoryBridge.open(player, menu);
+        if (!boss) {
+            var snapshot = runs.dungeonMap(player, run);
+            var button = ItemStack.of(Material.ENDER_PEARL).withCustomName(legacyChallengeMessage(player, "P_7092"))
+                    .withLore(List.of(legacyChallengeMessage(player, "P_7096"), legacyChallengeMessage(player, "P_7097"),
+                            legacyChallengeMessage(player, snapshot != null && snapshot.cooldown() > 0 ? "P_7095" : "P_7098")));
+            menu.button(26, button, () -> cartograph.openEmergencyFromCancel(player, run,
+                    sessions.language(player), 0, () -> account != null && account.equals(account(player))
+                            && runs.find(player).orElse(null) == run && run.leader() == player && canOpenCancel(player, run)));
+        }
+        if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
         return true;
     }
 
@@ -909,7 +1324,9 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             try {
                 admission.close();
                 defense.close();
-                suspendRuns(rewards::claiming, runs::shutdown, stopped);
+                suspendRuns(rewards::claiming, () -> runs.shutdown().whenComplete((unused, failure) -> {
+                    if (morgrasReceipts != null) morgrasReceipts.close();
+                }), stopped);
             } catch (RuntimeException failure) {
                 stopped.completeExceptionally(failure);
             }
@@ -949,6 +1366,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
 
     @Override public void finish() {
         admissionTimer.cancel();
+        dungeonReturnEffectsTimer.cancel();
         bedrockReceptions.close();
         masterReads.shutdownNow();
         progress.closeJournalWrites();

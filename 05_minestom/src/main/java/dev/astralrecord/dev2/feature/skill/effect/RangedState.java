@@ -1,10 +1,21 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
+import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
+import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.ElementalArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.GroundTrapProgram;
+import dev.astralrecord.dev2.feature.scripting.SplitElementImpactProgram;
+import dev.astralrecord.dev2.feature.scripting.SpreadExplosionProgram;
+import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
@@ -22,8 +33,7 @@ final class RangedState {
     volatile Timed<Double> rangedPower;
     volatile Timed<Double> evasion;
     volatile Timed<Boolean> healReceived;
-    volatile Timed<Boolean> spellStep;
-    volatile Timed<Double> phantomArrow;
+    final AtomicReference<WraithStepProgram.Grant> phantomArrow = new AtomicReference<>();
     volatile boolean airShiftUsed;
     volatile long starweaveUntil;
     volatile Object sentry;
@@ -38,6 +48,11 @@ final class RangedState {
         return next;
     }
 
+    static void clearWraith(Player player) {
+        var state = player.getTag(STATE);
+        if (state != null) state.phantomArrow.set(null);
+    }
+
     static RangedState current(Player player) {
         RangedState state = player.getTag(STATE);
         return state != null && state.owner.present() ? state : null;
@@ -45,11 +60,71 @@ final class RangedState {
 
     static final class Grant {
         final Cast source;
+        final CrashArrowProgram.Values crashArrowPlan;
+        final PiercingLineProgram.InheritedPlan piercingLinePlan;
+        final BlastArrowProgram.InheritedPlan blastArrowPlan;
+        final ArrowRainProgram.RainPlan arrowRainPlan;
+        final RicochetArrowProgram.InheritedPlan ricochetArrowPlan;
+        final ElementalArrowProgram.Inherited elementalArrowPlan;
+        final GroundTrapProgram.Plan groundTrapPlan;
+        final SplitElementImpactProgram.Plan splitElementImpactPlan;
+        final SpreadExplosionProgram.Inherited spreadExplosionPlan;
         volatile long expires;
 
-        Grant(Cast source, long expires) {
+        Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
+              PiercingLineProgram.InheritedPlan piercingLinePlan) {
+            this(source, expires, crashArrowPlan, piercingLinePlan, null);
+        }
+
+        Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
+              PiercingLineProgram.InheritedPlan piercingLinePlan, BlastArrowProgram.InheritedPlan blastArrowPlan) {
+            this(source, expires, crashArrowPlan, piercingLinePlan, blastArrowPlan, null);
+        }
+
+        Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
+              PiercingLineProgram.InheritedPlan piercingLinePlan, BlastArrowProgram.InheritedPlan blastArrowPlan,
+              ArrowRainProgram.RainPlan arrowRainPlan) {
+            this(source, expires, crashArrowPlan, piercingLinePlan, blastArrowPlan, arrowRainPlan, null);
+        }
+
+        Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
+              PiercingLineProgram.InheritedPlan piercingLinePlan, BlastArrowProgram.InheritedPlan blastArrowPlan,
+              ArrowRainProgram.RainPlan arrowRainPlan, RicochetArrowProgram.InheritedPlan ricochetArrowPlan) {
+            this(source, expires, crashArrowPlan, piercingLinePlan, blastArrowPlan, arrowRainPlan, ricochetArrowPlan, null, null, null, null);
+        }
+
+        Grant(Cast source, long expires, ElementalArrowProgram.Inherited elementalArrowPlan) {
+            this(source, expires, null, null, null, null, null, elementalArrowPlan, null, null, null);
+        }
+
+        Grant(Cast source, long expires, GroundTrapProgram.Plan groundTrapPlan) {
+            this(source, expires, null, null, null, null, null, null, groundTrapPlan, null, null);
+        }
+
+        Grant(Cast source, long expires, SplitElementImpactProgram.Plan splitElementImpactPlan) {
+            this(source, expires, null, null, null, null, null, null, null, splitElementImpactPlan, null);
+        }
+
+        Grant(Cast source, long expires, SpreadExplosionProgram.Inherited spreadExplosionPlan) {
+            this(source, expires, null, null, null, null, null, null, null, null, spreadExplosionPlan);
+        }
+
+        private Grant(Cast source, long expires, CrashArrowProgram.Values crashArrowPlan,
+                      PiercingLineProgram.InheritedPlan piercingLinePlan, BlastArrowProgram.InheritedPlan blastArrowPlan,
+                      ArrowRainProgram.RainPlan arrowRainPlan, RicochetArrowProgram.InheritedPlan ricochetArrowPlan,
+                      ElementalArrowProgram.Inherited elementalArrowPlan, GroundTrapProgram.Plan groundTrapPlan,
+                      SplitElementImpactProgram.Plan splitElementImpactPlan, SpreadExplosionProgram.Inherited spreadExplosionPlan) {
             this.source = source;
             this.expires = expires;
+            this.crashArrowPlan = crashArrowPlan;
+            this.piercingLinePlan = piercingLinePlan;
+            this.blastArrowPlan = blastArrowPlan;
+            this.arrowRainPlan = arrowRainPlan;
+            this.ricochetArrowPlan = ricochetArrowPlan;
+            this.elementalArrowPlan = elementalArrowPlan;
+            this.groundTrapPlan = groundTrapPlan;
+            this.splitElementImpactPlan = splitElementImpactPlan;
+            this.spreadExplosionPlan = spreadExplosionPlan;
         }
 
         boolean active(long now) { return now < expires && source.present(); }
@@ -92,8 +167,6 @@ final class RangedState {
     }
 
     boolean masteryBound() { return owner.passive(RangedMigrationEffects.MASTERY) != null; }
-
-    boolean spellStepBound() { return owner.passive("hunter_spell_step") != null; }
 
     static Map<String, Double> modified(Player player, Map<String, Double> base) {
         RangedState state = current(player);

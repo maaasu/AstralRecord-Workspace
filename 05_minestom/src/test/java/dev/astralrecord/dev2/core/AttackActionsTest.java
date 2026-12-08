@@ -17,6 +17,7 @@ import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
+import dev.astralrecord.dev2.feature.scripting.BundledAdventurerSkills;
 import dev.astralrecord.dev2.feature.status.CharacterCombat;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummies;
@@ -142,7 +143,8 @@ public final class AttackActionsTest {
             }
         });
         var stats = Map.of("ATTACK", 4d, "ACCURACY", 100d, "CRITICAL_RATE", -10d);
-        assertTrue(skill.execute(player, "adventurer_smash", new JsonObject(), stats, Set.of(), ignored -> {}, () -> true));
+        assertTrue(skill.executeActive(player, BundledAdventurerSkills.smash(), new JsonObject(), stats, Set.of(),
+                ignored -> {}, ignored -> {}, () -> true, "", () -> true, false, ignored -> null).accepted());
         advanceFlight(mob);
         assertTrue(mob.getHealth() < afterNormal);
         assertEquals(2, hits.size());
@@ -198,7 +200,8 @@ public final class AttackActionsTest {
         params.addProperty("damageRatio", 1d);
         var stats = Map.of("ATTACK", 21d, "STRENGTH", 0d, "ACCURACY", 100d, "CRITICAL_RATE", 0d);
 
-        assertTrue(skill.execute(player, "adventurer_smash", params, stats, Set.of(), ignored -> {}, () -> true));
+        assertTrue(skill.executeActive(player, BundledAdventurerSkills.smash(), params, stats, Set.of(),
+                ignored -> {}, ignored -> {}, () -> true, "", () -> true, false, ignored -> null).accepted());
         advanceFlight(mob);
 
         assertEquals(TARGET_HP - 11f, mob.currentHealth(), 0.001);
@@ -305,6 +308,9 @@ public final class AttackActionsTest {
 
         casting = Component.empty();
         session.guiPackReady = true;
+        new ServerResourcePack(com.google.gson.JsonParser.parseString("""
+                {"url":"https://example.invalid/pack.zip","sha1":"0000000000000000000000000000000000000000","gui_theme":false}
+                """).getAsJsonObject()).markApplied(player, true);
         combatDisplay.tick(player);
         assertTrue(plain(actionBar).endsWith("[DPS 12.6/s]"));
         var dps = actionBar.children().getLast();
@@ -324,6 +330,9 @@ public final class AttackActionsTest {
         combatDisplay(new ServerResourcePack.Features(false, false, false, 0, true, false));
         equip(weapon("SWORD", "IRON_SWORD"));
         session.guiPackReady = true;
+        new ServerResourcePack(com.google.gson.JsonParser.parseString("""
+                {"url":"https://example.invalid/pack.zip","sha1":"0000000000000000000000000000000000000000","gui_theme":false}
+                """).getAsJsonObject()).markApplied(player, true);
         var settings = new PlayerSettings(player.getUuid(), new JsonArray());
         settings.edit(Map.of(PlayerSettingKey.COMBAT_DPS_DISPLAY, "ON", PlayerSettingKey.QUEST_HUD_DISPLAY, "ON"));
         player.setTag(PlayerSettings.TAG, settings);
@@ -507,6 +516,26 @@ public final class AttackActionsTest {
         assertEquals(BASE_ATTACK * 1.5d * .5d, rolled.damage(), 0.001);
         assertEquals(0d, combat.weapon(0).rollDamage(1d, 1d, target, () -> .8d).damage(), 0d);
         assertEquals(new CombatDefense(3.5d, 10d, 0d, 0d, 8d), combat.defense(0));
+    }
+
+    @Test public void inheritedFireAndIceAddOnlyTheirIncreaseToTheNeutralBowDamage() {
+        var bow = weapon("BOW", "BOW");
+        var statuses = Map.of("ACCURACY", 100d, "CRITICAL_RATE", 0d, "NONE_DAMAGE_INCREASE", 50d,
+                "FIRE_DAMAGE_INCREASE", 40d, "ICE_DAMAGE_INCREASE", 20d);
+        var combat = CharacterCombat.calculate(0, 1, "adventurer", 1, statuses, List.of(),
+                Map.of(1, bow.instance()), ignored -> bow.master());
+        var wielded = combat.weapon(0);
+        var resistances = Map.of("NONE_RESISTANCE", 40d, "FIRE_RESISTANCE", 25d, "ICE_RESISTANCE", 50d);
+        var elements = Set.of("FIRE", "ICE");
+        // 1.5 * 0.6 + 0.4 * 0.75 + 0.2 * 0.5 = 1.3; neutral base is applied only once.
+        assertEquals(BASE_ATTACK * 1.3d, wielded.rollDamageWithInheritedElements(1d, 1d, CombatDefense.NONE,
+                0d, elements, resistances, Map.of(), () -> .5d).damage(), .001);
+        // Non-inherited paths retain their existing element behavior.
+        assertEquals(BASE_ATTACK * .825d, wielded.rollDamage(1d, 1d, CombatDefense.NONE,
+                0d, elements, resistances, Map.of(), () -> .5d).damage(), .001);
+        assertEquals(BASE_ATTACK * .9d, wielded.rollDamageWithInheritedElements(1d, 1d, CombatDefense.NONE,
+                0d, elements, resistances, Map.of("FIRE_DAMAGE_INCREASE", -100d, "ICE_DAMAGE_INCREASE", -100d),
+                () -> .5d).damage(), .001);
     }
 
     private void playerTick(long tick) {

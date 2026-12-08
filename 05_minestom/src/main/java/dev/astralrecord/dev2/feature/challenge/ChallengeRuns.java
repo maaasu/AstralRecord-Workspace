@@ -17,8 +17,11 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 public final class ChallengeRuns implements AutoCloseable {
     public enum State {
@@ -39,7 +42,7 @@ public final class ChallengeRuns implements AutoCloseable {
         STOPPED
     }
 
-    public enum Notice { COUNTDOWN_START, DOORS_OPENED, TRANSFER_FAILED }
+    public enum Notice { COUNTDOWN_START, DOORS_OPENED, TRANSFER_FAILED, RETURNED, RETURN_FAILED, GATE_REJOINED, EMERGENCY_JOIN_FAILED }
 
     public interface Hooks {
         boolean isCurrent(Player player);
@@ -57,7 +60,11 @@ public final class ChallengeRuns implements AutoCloseable {
 
         default void countdown(Run run, Player player, int seconds) {}
 
+        default void resultCountdown(Run run, int seconds) {}
+
         default void started(Run run) {}
+
+        default String resultMemberName(Player player) { return player.getUsername(); }
 
         default void notice(Player player, Notice notice, int value) {}
 
@@ -66,6 +73,23 @@ public final class ChallengeRuns implements AutoCloseable {
         default void closed(Run run) {}
 
         default void rejoined(Run run, Player player) {}
+    }
+
+    public record ResultMember(UUID id, String name) {}
+
+    /** 勝利時に固定する結果。報酬の状態や受取には影響させない。 */
+    public record VictorySummary(long elapsedSeconds, Map<UUID, Double> damageByPlayer, Map<UUID, Integer> deathsByPlayer, Map<UUID, Double> healingByPlayer, Map<UUID, Double> takenByPlayer, List<ResultMember> roster) {
+        public VictorySummary {
+            damageByPlayer = Map.copyOf(damageByPlayer);
+            deathsByPlayer = Map.copyOf(deathsByPlayer);
+            healingByPlayer = Map.copyOf(healingByPlayer);
+            takenByPlayer = Map.copyOf(takenByPlayer);
+            roster = List.copyOf(roster);
+        }
+        public double damageFor(UUID player) { return damageByPlayer.getOrDefault(player, 0.0); }
+        public int deathsFor(UUID player) { return deathsByPlayer.getOrDefault(player, 0); }
+        public double healingFor(UUID player) { return healingByPlayer.getOrDefault(player, 0.0); }
+        public double takenFor(UUID player) { return takenByPlayer.getOrDefault(player, 0.0); }
     }
 
     private record LiveFoe(Entity entity, int room) {}
@@ -104,12 +128,25 @@ public final class ChallengeRuns implements AutoCloseable {
         private final Set<UUID> spectatorReturns = new HashSet<>();
         private final Map<UUID, UUID> accounts = new HashMap<>();
         private final Map<UUID, Integer> emergencyInvitations = new HashMap<>();
+        private final Set<UUID> emergencyJoining = new HashSet<>();
         private final CompletableFuture<Run> ready = new CompletableFuture<>();
         private volatile ChallengeArena arena;
+        private boolean arenaUnregistered;
+        private CompletableFuture<Void> copyReclaim;
         private volatile State state = State.PREPARING;
         private Outcome outcome;
         private Task timer;
         private int seconds, deaths, pending = 1;
+        private long startedAtNanos = Long.MIN_VALUE;
+        private final Map<UUID, Double> encounterDamage = new HashMap<>();
+        private final Map<UUID, Integer> encounterDeaths = new HashMap<>();
+        private final Map<UUID, Double> encounterHealing = new HashMap<>();
+        private final Map<UUID, Double> encounterTaken = new HashMap<>();
+        private List<ResultMember> resultRoster = List.of();
+        private volatile VictorySummary victorySummary;
+        private Pos lastFoeDefeatPosition;
+        private UUID lastFoeDefeated;
+        private int lastFoeDefeatRoom = Integer.MIN_VALUE;
         private final Map<UUID, Integer> currentRooms = new HashMap<>();
         private final Map<UUID, Long> entryProtectionUntil = new HashMap<>();
         private final Set<Integer> launching = new HashSet<>();
@@ -148,12 +185,38 @@ public final class ChallengeRuns implements AutoCloseable {
             return List.copyOf(members.values());
         }
 
+        public synchronized boolean containsMember(Player player) {
+            return members.get(player.getUuid()) == player;
+        }
+
         public InstanceContainer instance() {
             return arena == null ? null : arena.instance();
         }
 
+        public boolean inDungeonBossRoom(net.minestom.server.coordinate.Point point) {
+            var current = arena;
+            if (current == null || current.rooms() == null || point == null) return false;
+            var rooms = current.rooms();
+            return rooms.roomAt(new Pos(point.x(), point.y(), point.z())) == rooms.layout.bossRoomId();
+        }
+
         public State state() {
             return state;
+        }
+
+        public VictorySummary victorySummary() { return victorySummary; }
+
+        public int victoryReturnSeconds() { return state == State.RESULT && victorySummary != null ? seconds : 0; }
+
+        public Pos victoryNoticePosition() { return victorySummary == null ? null : lastFoeDefeatPosition; }
+
+        public UUID victoryDefeatedMobId() { return victorySummary == null ? null : lastFoeDefeated; }
+
+        /** 最終敵の候補だけ受領表示を待つ。特定できても報酬表示は勝利の確定後に限る。 */
+        public boolean finalRewardCandidate(UUID foe) {
+            if (defense() || !foe.equals(lastFoeDefeated)) return false;
+            return dungeon() ? arena != null && arena.rooms() != null && lastFoeDefeatRoom == arena.rooms().layout.bossRoomId()
+                    : lastFoeDefeatRoom == -1;
         }
 
         /** ダンジョンで制圧した部屋数。 */
@@ -185,19 +248,91 @@ public final class ChallengeRuns implements AutoCloseable {
 
     }
 
+    /** 実測後に指定するゲームプロセス全体の同時実行上限。未指定は従来どおり。 */
+    public record Limits(OptionalInt bosses, OptionalInt dungeons) {
+        public Limits {
+            Objects.requireNonNull(bosses);
+            Objects.requireNonNull(dungeons);
+            if (bosses.orElse(0) < 0 || dungeons.orElse(0) < 0)
+                throw new IllegalArgumentException("挑戦上限は0以上で指定してください。");
+        }
+
+        public static Limits fromEnvironment(Map<String, String> environment) {
+            return new Limits(parse(environment, "ASTRAL_BOSS_RUN_LIMIT"), parse(environment, "ASTRAL_DUNGEON_RUN_LIMIT"));
+        }
+
+        private static OptionalInt parse(Map<String, String> input, String key) {
+            String value = input.get(key);
+            if (value == null) return OptionalInt.empty();
+            try {
+                int parsed = Integer.parseInt(value.strip());
+                if (parsed < 0) throw new NumberFormatException();
+                return OptionalInt.of(parsed);
+            } catch (NumberFormatException invalid) {
+                throw new IllegalArgumentException(key + " は0以上の整数で指定してください。", invalid);
+            }
+        }
+
+        private OptionalInt forType(ChallengeType type) {
+            return switch (type) {
+                case BOSS -> bosses;
+                case DUNGEON -> dungeons;
+                case DEFENSE -> OptionalInt.empty();
+            };
+        }
+    }
+
+    public static final class CapacityReached extends IllegalStateException {
+        private CapacityReached() { super("サーバーの挑戦会場が満員です。"); }
+    }
+
     private final Path root;
     private final Worlds worlds;
+    private final Limits limits;
+    private final Function<Supplier<ChallengeArena>, CompletableFuture<ChallengeArena>> prepareArena;
     private final Hooks hooks;
-    private final Map<UUID, Run> runs = new LinkedHashMap<>(), participants = new HashMap<>();
+    private final Function<ChallengeArena, CompletableFuture<Void>> reclaimCopy;
+    private final Map<UUID, Run> runs = new LinkedHashMap<>();
+    private final Map<UUID, Run> participants = new ConcurrentHashMap<>();
     private final Map<Instance, Run> byInstance = new HashMap<>();
     private Consumer<Run> dungeonMapChanged = run -> {};
     private boolean closed;
     private CompletableFuture<Void> stopped = new CompletableFuture<>();
 
     public ChallengeRuns(Path root, Worlds worlds, Hooks hooks) {
+        this(root, worlds, hooks, new Limits(OptionalInt.empty(), OptionalInt.empty()));
+    }
+
+    public ChallengeRuns(Path root, Worlds worlds, Hooks hooks, Limits limits) {
+        this(root, worlds, hooks, limits, CompletableFuture::supplyAsync);
+    }
+
+    ChallengeRuns(Path root, Worlds worlds, Hooks hooks, Limits limits,
+                  Function<Supplier<ChallengeArena>, CompletableFuture<ChallengeArena>> prepareArena) {
+        this(root, worlds, hooks, limits, prepareArena, ChallengeArena::removeCopyAsync);
+    }
+
+    ChallengeRuns(Path root, Worlds worlds, Hooks hooks, Limits limits,
+                  Function<Supplier<ChallengeArena>, CompletableFuture<ChallengeArena>> prepareArena,
+                  Function<ChallengeArena, CompletableFuture<Void>> reclaimCopy) {
         this.root = root;
         this.worlds = worlds;
         this.hooks = hooks;
+        this.limits = Objects.requireNonNull(limits);
+        this.prepareArena = Objects.requireNonNull(prepareArena);
+        this.reclaimCopy = Objects.requireNonNull(reclaimCopy);
+    }
+
+    // start のロック内で予約する。準備中・撤収中も数え、reclaim 完了時に初めて空ける。
+    private boolean atCapacity(ChallengeType type) {
+        var limit = limits.forType(type);
+        if (limit.isEmpty()) return false;
+        int remaining = limit.getAsInt();
+        if (remaining == 0) return true;
+        for (Run run : runs.values()) {
+            if (run.definition().type() == type && --remaining == 0) return true;
+        }
+        return false;
     }
 
     public synchronized Collection<Run> active() {
@@ -206,6 +341,16 @@ public final class ChallengeRuns implements AutoCloseable {
 
     public synchronized Optional<Run> find(Player player) {
         return Optional.ofNullable(participants.get(player.getUuid()));
+    }
+
+    /** Called while the party roster is locked; only read the concurrent index and volatile state. */
+    public boolean partyMutationBlocked(UUID id) {
+        Run run = participants.get(id);
+        if (run == null || run.definition().type() == ChallengeType.DEFENSE) return false;
+        return switch (run.state()) {
+            case PREPARING, COUNTDOWN, RUNNING, RESULT -> true;
+            case CLOSING, CLOSED -> false;
+        };
     }
 
     public synchronized CompletableFuture<Run> start(
@@ -227,6 +372,7 @@ public final class ChallengeRuns implements AutoCloseable {
                                 p -> !hooks.isCurrent(p) || participants.containsKey(p.getUuid())))
             return CompletableFuture.failedFuture(
                     new IllegalStateException("参加条件を満たさないか、別の挑戦に参加中です。"));
+        if (atCapacity(def.type())) return CompletableFuture.failedFuture(new CapacityReached());
         Run run = new Run(id, def, leader, players);
         for (Player p : players) {
             UUID account = hooks.accountId(p);
@@ -237,24 +383,30 @@ public final class ChallengeRuns implements AutoCloseable {
         }
         runs.put(id, run);
         players.forEach(p -> participants.put(p.getUuid(), run));
-        run.timer =
-                MinecraftServer.getSchedulerManager()
+        try {
+            run.timer = MinecraftServer.getSchedulerManager()
                         .buildTask(() -> tick(run))
                         .delay(TaskSchedule.seconds(1))
                         .repeat(TaskSchedule.seconds(1))
                         .schedule();
-        CompletableFuture.supplyAsync(
-                        () -> {
-                            try {
-                                return ChallengeArena.open(root, def, id, profiles, () -> {
-                                    if (run.state != State.PREPARING)
-                                        throw new java.util.concurrent.CancellationException();
-                                });
-                            } catch (Exception e) {
-                                throw new CompletionException(e);
-                            }
-                        })
-                .whenComplete((arena, error) -> main(() -> prepared(run, arena, error)));
+            prepareArena.apply(() -> {
+                try {
+                    return ChallengeArena.open(root, def, id, profiles, () -> {
+                        if (run.state != State.PREPARING)
+                            throw new java.util.concurrent.CancellationException();
+                    });
+                } catch (Exception e) {
+                    throw new CompletionException(e);
+                }
+            }).whenComplete((arena, error) -> main(() -> prepared(run, arena, error)));
+        } catch (RuntimeException rejected) {
+            // 非同期準備を開始できなければ、予約だけが残らないよう同じロックで戻す。
+            if (run.timer != null) run.timer.cancel();
+            runs.remove(id, run);
+            players.forEach(player -> participants.remove(player.getUuid(), run));
+            run.state = State.CLOSED;
+            run.ready.completeExceptionally(rejected);
+        }
         return run.ready;
     }
 
@@ -387,9 +539,16 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     private void tell(Run run, Notice notice, int value) {
-        for (var player : run.members())
-            if (player.isOnline() && player.getInstance() == run.instance() && sameAccount(run, player))
+        for (var player : run.members()) {
+            if (!player.isOnline() || player.getInstance() != run.instance() || !sameAccount(run, player)) continue;
+            try {
                 hooks.notice(player, notice, value);
+            } catch (RuntimeException failed) {
+                // 通知は進行状態に影響しない。失敗した通知だけを記録し、ほかの参加者へは続ける。
+                System.getLogger(ChallengeRuns.class.getName()).log(System.Logger.Level.WARNING,
+                        "挑戦の通知を送信できません: " + run.id() + " (" + notice + ")", failed);
+            }
+        }
     }
 
     private void countdown(Run run, int seconds) {
@@ -434,6 +593,9 @@ public final class ChallengeRuns implements AutoCloseable {
                     finish(run, Outcome.ABANDONED);
                     return;
                 }
+                if (!run.defense()) run.resultRoster = run.members().stream()
+                        .map(player -> new ResultMember(player.getUuid(), hooks.resultMemberName(player))).toList();
+                run.startedAtNanos = System.nanoTime();
                 run.state = State.RUNNING;
                 countdown(run, 0);
                 run.seconds = run.definition.timeLimitSeconds();
@@ -461,6 +623,7 @@ public final class ChallengeRuns implements AutoCloseable {
                     UUID uuid = entry.getKey();
                     PendingRevival pending = entry.getValue();
                     if (!pending.reviving && --pending.seconds <= 0 && run.revive.remove(uuid, pending)) {
+                        if (!run.dungeon() && !run.defense()) run.encounterDeaths.merge(uuid, 1, Integer::sum);
                         Player p = run.members.get(uuid);
                         if (p != null && hooks.isCurrent(p)) {
                             p.teleport(run.spawn());
@@ -469,7 +632,10 @@ public final class ChallengeRuns implements AutoCloseable {
                         }
                     }
                 }
-            } else if (run.state == State.RESULT && --run.seconds <= 0) beginClose(run);
+            } else if (run.state == State.RESULT) {
+                if (--run.seconds <= 0) beginClose(run);
+                else if (run.victorySummary != null) hooks.resultCountdown(run, run.seconds);
+            }
         } catch (RuntimeException e) {
             failure(run, e);
         }
@@ -549,6 +715,42 @@ public final class ChallengeRuns implements AutoCloseable {
                                         }));
     }
 
+    /** 命中処理で確定した実ダメージを、参加者と同じ会場の登録済み敵だけから受け付ける。 */
+    public synchronized boolean recordDamage(Player player, Entity enemy, float applied) {
+        if (!Float.isFinite(applied) || applied <= 0 || enemy == null) return false;
+        var run = participants.get(player.getUuid());
+        if (run == null || run.defense() || run.state != State.RUNNING || run.instance() != player.getInstance()
+                || !run.containsMember(player) || !sameAccount(run, player)) return false;
+        var foe = run.foes.get(enemy.getUuid());
+        if (foe == null || foe.entity() != enemy) return false;
+        run.encounterDamage.merge(player.getUuid(), (double) applied, Double::sum);
+        return true;
+    }
+
+    /** 実際に消費されたHPとシールドのみを、進行中の会場で個人別に集計する。 */
+    public synchronized boolean recordTaken(Player target, double applied) {
+        if (!Double.isFinite(applied) || applied <= 0) return false;
+        var run = participants.get(target.getUuid());
+        if (run == null || run.defense() || run.state != State.RUNNING || run.instance() != target.getInstance()
+                || !run.containsMember(target) || !sameAccount(run, target)
+                || target.getGameMode() == GameMode.SPECTATOR) return false;
+        run.encounterTaken.merge(target.getUuid(), applied, Double::sum);
+        return true;
+    }
+
+    /** 上限適用後の回復を、進行中の同一会場の正式な参加者同士だけに記録する。 */
+    public synchronized boolean recordHealing(Player source, Player target, float applied) {
+        if (!Float.isFinite(applied) || applied <= 0) return false;
+        var run = participants.get(source.getUuid());
+        if (run == null || run.defense() || run.state != State.RUNNING
+                || run.instance() != source.getInstance() || source.getInstance() != target.getInstance()
+                || participants.get(target.getUuid()) != run || !run.containsMember(source) || !run.containsMember(target)
+                || !sameAccount(run, source) || !sameAccount(run, target)
+                || source.getGameMode() == GameMode.SPECTATOR || target.getGameMode() == GameMode.SPECTATOR) return false;
+        run.encounterHealing.merge(source.getUuid(), (double) applied, Double::sum);
+        return true;
+    }
+
     public boolean defeated(Entity entity, Player killer) {
         return defeated(entity.getInstance(), entity, killer);
     }
@@ -558,6 +760,9 @@ public final class ChallengeRuns implements AutoCloseable {
         if (run == null || run.state != State.RUNNING) return false;
         var foe = run.foes.remove(entity.getUuid());
         if (foe == null) return false;
+        run.lastFoeDefeatPosition = entity.getPosition();
+        run.lastFoeDefeated = entity.getUuid();
+        run.lastFoeDefeatRoom = foe.room();
         checkCleared(run, foe.room());
         return true;
     }
@@ -633,6 +838,7 @@ public final class ChallengeRuns implements AutoCloseable {
         player.setHealth(20);
         player.setGameMode(GameMode.SPECTATOR);
         run.revive.put(player.getUuid(), pending);
+        if (run.dungeon()) run.encounterDeaths.merge(player.getUuid(), 1, Integer::sum);
         return true;
     }
 
@@ -668,6 +874,7 @@ public final class ChallengeRuns implements AutoCloseable {
             player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
             if (!run.revive.remove(id, pending)) return false;
             run.deaths--;
+            if (run.dungeon()) run.encounterDeaths.computeIfPresent(id, (key, count) -> count > 1 ? count - 1 : null);
             return true;
         } finally {
             pending.reviving = false;
@@ -737,7 +944,9 @@ public final class ChallengeRuns implements AutoCloseable {
         synchronized (run) {
             run.members.put(player.getUuid(), player);
         }
-        return transferExtra(run, player, run.spawn(), true);
+        // この再入場ボタンを処理済みにし、失敗しても新規挑戦の申込みに流さない。
+        transferExtra(run, player, run.spawn(), true, true);
+        return true;
     }
 
     private boolean sameAccount(Run run, Player player) {
@@ -770,12 +979,31 @@ public final class ChallengeRuns implements AutoCloseable {
         }
     }
 
+    public record RoomGuide(int number, Pos position, DungeonLayout.RoomRole role, DungeonMapRoomState state) {}
+
+    /** 地図と同じ状態から、読み込み済み部屋に出す案内の座標を返す。 */
+    public synchronized List<RoomGuide> roomGuides(Run run) {
+        if (runs.get(run.id()) != run || !run.dungeon() || run.progress == null
+                || run.state() != State.RUNNING && run.state() != State.RESULT) return List.of();
+        var rooms = run.arena.rooms();
+        var guides = new ArrayList<RoomGuide>();
+        double y = Math.min(rooms.layout.baseY() + 4.6, rooms.layout.baseY() + rooms.layout.roomHeight() - 1.5);
+        for (var room : rooms.layout.rooms()) {
+            var center = rooms.center(room.id());
+            var anchor = rooms.foes(room.id()).stream().map(DungeonRooms.Foe::position)
+                    .min(java.util.Comparator.comparingDouble(pos -> Math.abs(pos.x() - center.x())
+                            + Math.abs(pos.z() - center.z()))).orElse(center);
+            guides.add(new RoomGuide(guides.size() + 1, anchor.withY(y), room.role(), run.progress.state(room.id())));
+        }
+        return List.copyOf(guides);
+    }
+
     public record DungeonMap(List<MapRoom> rooms, int currentRoom, long cooldown,
                              List<MapCorridor> corridors) {}
 
     /** ダンジョン地図の表示側へ、部屋の状態と扉を更新した後に通知する。 */
     public synchronized void onDungeonMapChanged(Consumer<Run> listener) {
-        dungeonMapChanged = listener;
+        dungeonMapChanged = dungeonMapChanged.andThen(listener);
     }
 
     public synchronized DungeonMap dungeonMap(Player viewer, Run run) {
@@ -893,27 +1121,82 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     public synchronized boolean joinEmergency(Player player, Run run, int room) {
-        if (!run.dungeon()
-                || run.state != State.RUNNING
-                || run.members.get(player.getUuid()) != player
-                || player.getInstance() != run.instance()
-                || run.revive.containsKey(player.getUuid())
-                || !sameAccount(run, player)
-                || !emergencyTarget(run, room)
-                || !run.emergencyInvitations.remove(player.getUuid(), room)) return false;
-        player.teleport(run.arena.rooms().center(room));
+        UUID id = player.getUuid();
+        if (!canJoinEmergency(player, run, room) || !run.emergencyJoining.add(id)) return false;
+        run.pending++;
+        try {
+            player.teleport(run.arena.rooms().center(room))
+                    .whenComplete((ignored, failure) -> main(() -> completeEmergencyJoin(player, run, room, failure)));
+        } catch (RuntimeException failure) {
+            completeEmergencyJoin(player, run, room, failure);
+        }
         return true;
     }
 
+    private boolean canJoinEmergency(Player player, Run run, int room) {
+        UUID id = player.getUuid();
+        return canMap(player, run) && run.state == State.RUNNING && !player.isDead()
+                && !run.leaving.contains(id) && !run.transfers.contains(id)
+                && emergencyTarget(run, room) && Objects.equals(run.emergencyInvitations.get(id), room);
+    }
+
+    private synchronized void completeEmergencyJoin(Player player, Run run, int room, Throwable failure) {
+        UUID id = player.getUuid();
+        run.emergencyJoining.remove(id);
+        run.pending--;
+        try {
+            if (failure == null) {
+                if (run.members.get(id) == player) run.emergencyInvitations.remove(id, room);
+            } else if (player.isOnline() && canJoinEmergency(player, run, room)) {
+                hooks.notice(player, Notice.EMERGENCY_JOIN_FAILED, 0);
+            }
+        } finally {
+            reclaim(run);
+        }
+    }
+
     public synchronized boolean returnGate(Player player) {
-        Run run = participants.get(player.getUuid());
-        if (run == null
-                || !run.dungeon()
-                || !run.members.containsKey(player.getUuid())
+        UUID id = player.getUuid();
+        Run run = participants.get(id);
+        if (run == null || !run.dungeon() || run.members.get(id) != player
+                || player.getInstance() != run.instance()
                 || run.state != State.RUNNING && run.state != State.RESULT) return false;
-        run.gateUsers.add(player.getUuid());
-        depart(player, false);
+        if (run.leaving.contains(id) || run.transfers.contains(id)) return true;
+        var back = returnDestination(run, id);
+        if (back == null || back.instance() == run.instance()) {
+            hooks.notice(player, Notice.RETURN_FAILED, 0);
+            return true;
+        }
+
+        run.leaving.add(id);
+        run.pending++;
+        try {
+            player.setInstance(back.instance(), back.position()).whenComplete((ignored, error) ->
+                    main(() -> finishGateReturn(run, player, back)));
+        } catch (RuntimeException failed) {
+            finishGateReturn(run, player, back);
+        }
         return true;
+    }
+
+    private synchronized void finishGateReturn(Run run, Player player, Return destination) {
+        var id = player.getUuid();
+        if (!run.leaving.remove(id)) return;
+        run.pending--;
+        try {
+            if (run.members.get(id) != player || participants.get(id) != run || !player.isOnline()) return;
+            if (player.getInstance() != destination.instance()) {
+                if (run.state == State.RUNNING || run.state == State.RESULT)
+                    hooks.notice(player, Notice.RETURN_FAILED, 0);
+                return;
+            }
+            player.setGameMode(destination.mode());
+            if (run.state == State.RUNNING) run.gateUsers.add(id);
+            depart(player, false);
+            hooks.notice(player, Notice.RETURNED, 0);
+        } finally {
+            reclaim(run);
+        }
     }
 
     private void remember(Run run, Player p) {
@@ -922,38 +1205,46 @@ public final class ChallengeRuns implements AutoCloseable {
         run.returns.put(p.getUuid(), new Return(p.getInstance(), p.getPosition(), p.getGameMode()));
     }
 
-    private boolean transferExtra(Run run, Player p, Pos destination, boolean rejoined) {
-        UUID id = p.getUuid();
+    private boolean transferExtra(Run run, Player player, Pos destination, boolean rejoined) {
+        return transferExtra(run, player, destination, rejoined, false);
+    }
+
+    private boolean transferExtra(Run run, Player player, Pos destination, boolean rejoined, boolean gateRejoin) {
+        UUID id = player.getUuid();
         run.pending++;
         run.transfers.add(id);
         try {
-            p.setInstance(run.instance(), destination)
-                    .whenComplete(
-                            (v, e) ->
-                                    main(
-                                            () -> {
-                                                synchronized (this) {
-                                                    run.pending--;
-                                                    run.transfers.remove(id);
-                                                    if (e != null) {
-                                                        depart(p, false);
-                                                        hooks.notice(p, Notice.TRANSFER_FAILED, 0);
-                                                    } else if (!run.members.containsKey(id)
-                                                            && !run.spectators.contains(id))
-                                                        evacuate(run, p);
-                                                    else if (rejoined
-                                                            && run.state == State.RUNNING
-                                                            && sameAccount(run, p))
-                                                        hooks.rejoined(run, p);
-                                                    reclaim(run);
-                                                }
-                                            }));
+            player.setInstance(run.instance(), destination).whenComplete((ignored, error) ->
+                    main(() -> finishExtraTransfer(run, player, rejoined, gateRejoin, error)));
             return true;
-        } catch (RuntimeException e) {
-            run.pending--;
-            run.transfers.remove(id);
-            depart(p, false);
+        } catch (RuntimeException error) {
+            finishExtraTransfer(run, player, rejoined, gateRejoin, error);
             return false;
+        }
+    }
+
+    private synchronized void finishExtraTransfer(Run run, Player player, boolean rejoined,
+                                                  boolean gateRejoin, Throwable error) {
+        UUID id = player.getUuid();
+        if (!run.transfers.remove(id)) return;
+        run.pending--;
+        try {
+            if (error != null) {
+                if (participants.get(id) != run) return;
+                boolean restoreGate = gateRejoin && run.state == State.RUNNING
+                        && run.members.get(id) == player && player.isOnline() && sameAccount(run, player)
+                        && player.getInstance() != run.instance();
+                depart(player, false);
+                if (restoreGate && run.state == State.RUNNING) run.gateUsers.add(id);
+                hooks.notice(player, Notice.TRANSFER_FAILED, 0);
+            } else if (!run.members.containsKey(id) && !run.spectators.contains(id)) {
+                evacuate(run, player);
+            } else if (rejoined && run.state == State.RUNNING && sameAccount(run, player)) {
+                hooks.rejoined(run, player);
+                if (gateRejoin) hooks.notice(player, Notice.GATE_REJOINED, 0);
+            }
+        } finally {
+            reclaim(run);
         }
     }
 
@@ -1008,6 +1299,12 @@ public final class ChallengeRuns implements AutoCloseable {
     public synchronized void finish(Run run, Outcome outcome) {
         if (run.outcome != null || runs.get(run.id) != run) return;
         run.outcome = outcome;
+        if (outcome == Outcome.VICTORY && !run.defense()) {
+            long elapsed = run.startedAtNanos == Long.MIN_VALUE ? 0 :
+                    Math.max(0, (System.nanoTime() - run.startedAtNanos) / 1_000_000_000L);
+            run.victorySummary = new VictorySummary(elapsed, run.encounterDamage, run.encounterDeaths, run.encounterHealing,
+                    run.encounterTaken, run.resultRoster);
+        }
         run.state = State.RESULT;
         if (!run.ready.isDone())
             run.ready.completeExceptionally(new IllegalStateException("挑戦を開始できません: " + outcome));
@@ -1016,6 +1313,7 @@ public final class ChallengeRuns implements AutoCloseable {
         boolean win = outcome == Outcome.VICTORY;
         run.seconds = run.dungeon() ? 30 : 15;
         try {
+            if (win && !run.dungeon() && !run.defense()) recoverBossVictory(run);
             if (win && run.dungeon()) run.instance().setBlock(run.rewardPosition(), Block.CHEST);
             hooks.resolved(
                     run,
@@ -1023,6 +1321,29 @@ public final class ChallengeRuns implements AutoCloseable {
                     win ? run.members().stream().filter(hooks::isCurrent).toList() : List.of());
         } finally {
             if (!win) beginClose(run);
+        }
+    }
+
+    /** 討伐時に復帰待ちだった参加者も、報酬前に同じ会場で復活させる。 */
+    private void recoverBossVictory(Run run) {
+        Instance arena = run.instance();
+        for (var entry : List.copyOf(run.revive.entrySet())) {
+            var pending = entry.getValue();
+            var player = pending.player;
+            UUID id = entry.getKey();
+            if (arena == null || player.getInstance() != arena || !player.isOnline()
+                    || participants.get(id) != run || run.members.get(id) != player
+                    || !sameAccount(run, player) || run.leaving.contains(id)) continue;
+            try {
+                if (!player.setGameMode(pending.mode)) continue;
+                player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
+                if (run.revive.remove(id, pending)) run.deaths = Math.max(0, run.deaths - 1);
+                // 勝利済みの会場なので、移動できなくてもその場で報酬を受け取れる。
+                var spawn = run.spawn();
+                if (arena.isChunkLoaded(spawn)) player.teleport(spawn);
+            } catch (RuntimeException unavailable) {
+                System.err.println("討伐後の復帰を処理できません: " + run.id + " / " + unavailable);
+            }
         }
     }
 
@@ -1049,26 +1370,12 @@ public final class ChallengeRuns implements AutoCloseable {
                 p.setGameMode(back.mode());
             return;
         }
+        var destination = returnDestination(run, id);
+        if (destination == null || destination.instance() == run.instance()) return;
         run.leaving.add(id);
-        var entrance = run.definition.entrance();
-        Instance target;
-        Pos pos;
-        if (back != null
-                && !run.spectatorReturns.contains(id)
-                && worlds != null
-                && worlds.contains(entrance.world())) {
-            target = worlds.instance(entrance.world());
-            pos = entrance.position();
-        } else if (back != null) {
-            target = back.instance();
-            pos = back.position();
-        } else {
-            target = worlds.instance(Worlds.FIRST_WORLD);
-            pos = worlds.spawn(Worlds.FIRST_WORLD);
-        }
         if (back != null) p.setGameMode(back.mode());
         try {
-            p.setInstance(target, pos)
+            p.setInstance(destination.instance(), destination.position())
                     .whenComplete(
                             (v, e) ->
                                     main(
@@ -1088,19 +1395,52 @@ public final class ChallengeRuns implements AutoCloseable {
         }
     }
 
+    private Return returnDestination(Run run, UUID id) {
+        var back = run.returns.get(id);
+        var entrance = run.definition.entrance();
+        if (back != null) {
+            if (!run.spectatorReturns.contains(id) && worlds != null && worlds.contains(entrance.world())) {
+                return new Return(worlds.instance(entrance.world()), entrance.position(), back.mode());
+            }
+            return back;
+        }
+        return worlds == null ? null :
+                new Return(worlds.instance(Worlds.FIRST_WORLD), worlds.spawn(Worlds.FIRST_WORLD), GameMode.ADVENTURE);
+    }
+
     private void reclaim(Run run) {
         if (run.state != State.CLOSING || run.pending > 0) return;
         if (run.arena != null) {
-            for (Player p : List.copyOf(run.instance().getPlayers())) evacuate(run, p);
-            if (!run.instance().getPlayers().isEmpty() || !run.leaving.isEmpty()) return;
-            for (Entity e : List.copyOf(run.instance().getEntities())) e.remove();
-            try {
-                run.arena.release();
-            } catch (RuntimeException e) {
-                System.err.println("挑戦会場の解放を再試行します: " + run.id + " " + e);
-                return;
+            if (!run.arenaUnregistered) {
+                for (Player p : List.copyOf(run.instance().getPlayers())) evacuate(run, p);
+                if (!run.instance().getPlayers().isEmpty() || !run.leaving.isEmpty()) return;
+                for (Entity e : List.copyOf(run.instance().getEntities())) e.remove();
+                try {
+                    run.arena.unregister();
+                } catch (RuntimeException e) {
+                    System.err.println("挑戦会場の登録解除を再試行します: " + run.id + " " + e);
+                    return;
+                }
+                byInstance.remove(run.instance(), run);
+                run.arenaUnregistered = true;
             }
-            byInstance.remove(run.instance(), run);
+            if (run.arena.copy() != null) {
+                try {
+                    if (run.copyReclaim == null) {
+                        run.copyReclaim = Objects.requireNonNull(reclaimCopy.apply(run.arena));
+                    }
+                    if (!run.copyReclaim.isDone()) return;
+                    // 完了済みだけを読む。ロック下やtickスレッドで I/O 完了を待たない。
+                    run.copyReclaim.getNow(null);
+                } catch (java.util.concurrent.RejectedExecutionException busy) {
+                    // 有界キューが満杯の場合は予約を保持し、既存の毎秒tickで再投入する。
+                    return;
+                } catch (RuntimeException e) {
+                    run.copyReclaim = null;
+                    System.err.println("挑戦会場の一時データ削除を再試行します: " + run.id + " " + e);
+                    return;
+                }
+            }
         }
         runs.remove(run.id, run);
         run.returns.keySet().forEach(id -> participants.remove(id, run));

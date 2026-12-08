@@ -14,23 +14,46 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /** Paper の配置 YAML を検証して読み、Dev2 のデータディレクトリーへ保存する。 */
 public final class DisplayDataFile {
+    private static final System.Logger LOG = System.getLogger(DisplayDataFile.class.getName());
+
+    public enum Origin { MISSING, DEV2, PAPER_IMPORT }
+    record Read<T>(T value, Origin origin) {}
+
     private final Path file;
     private final Path previous;
 
     public DisplayDataFile(Path root, Path previousDirectory, String name) {
         file = root.resolve("data").resolve(name);
-        previous = previousDirectory.resolve(name);
+        previous = previousDirectory == null ? null : previousDirectory.resolve(name);
     }
 
     public <T> T read(Function<Map<?, ?>, T> decode) throws IOException {
+        return readWithOrigin(decode, false).value();
+    }
+
+    /** 表示だけは、旧版の配置の保存に失敗しても読めた内容を使う。 */
+    <T> Read<T> readPlacements(Function<Map<?, ?>, T> decode) throws IOException {
+        return readWithOrigin(decode, true);
+    }
+
+    private <T> Read<T> readWithOrigin(Function<Map<?, ?>, T> decode, boolean allowReadOnlyImport)
+            throws IOException {
         try {
-            boolean importPrevious = Files.notExists(file) && Files.exists(previous);
+            boolean importPrevious = previous != null && Files.notExists(file) && Files.exists(previous);
             Path source = importPrevious ? previous : file;
-            if (Files.notExists(source)) return decode.apply(Map.of());
+            if (Files.notExists(source)) return new Read<>(decode.apply(Map.of()), Origin.MISSING);
             String encoded = Files.readString(source);
             T result = decode.apply(parse(encoded));
-            if (importPrevious) save(encoded);
-            return result;
+            if (importPrevious) {
+                try {
+                    save(encoded);
+                } catch (IOException unavailable) {
+                    if (!allowReadOnlyImport) throw unavailable;
+                    LOG.log(System.Logger.Level.WARNING,
+                            "旧版の配置を Dev2 に保存できません。旧版の配置を読み込んで表示します: " + file, unavailable);
+                }
+            }
+            return new Read<>(result, importPrevious ? Origin.PAPER_IMPORT : Origin.DEV2);
         } catch (RuntimeException cause) {
             throw new IOException(file.getFileName() + " の内容を読み込めません。", cause);
         }

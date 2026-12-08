@@ -94,8 +94,10 @@ public record CharacterHealth(double maximumWithoutMainHand, Map<Integer, Double
         double maxVitality = baseVitality + (classVitality + equipped.vitality().max());
         double averageVitality = (minVitality + maxVitality) / 2d;
         double derivedHealth = SkillTreeStatOverlay.apply(tree, "VITALITY", averageVitality) * 2d;
-        return SkillTreeStatOverlay.apply(tree, "MAX_HEALTH",
-                20d + (healthBonus + equipped.health().average() + derivedHealth));
+        // Paper は直接の最大HPを補正してから、体力由来のHPを加える。
+        double directHealth = SkillTreeStatOverlay.apply(tree, "MAX_HEALTH",
+                20d + healthBonus + equipped.health().average());
+        return directHealth + derivedHealth;
     }
 
     /** 選択中の物理枠は0から8。ゲーム上の計算値は小数のまま返す。 */

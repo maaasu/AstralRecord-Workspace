@@ -26,11 +26,11 @@ import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.CommandContext;
 import net.minestom.server.command.builder.arguments.ArgumentWord;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
-import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.player.PlayerBlockInteractEvent;
 import net.minestom.server.event.player.PlayerUseItemEvent;
+import net.minestom.server.timer.TaskSchedule;
 
 /** ワールド管理コマンドと管理アイテムのゲーム内入口。 */
 final class WorldAdminCommands {
@@ -46,17 +46,19 @@ final class WorldAdminCommands {
     private final MessageCatalog messages;
     private final AtomicBoolean reloading = new AtomicBoolean();
 
-    private WorldAdminCommands(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access, JsonArray initial) {
+    private WorldAdminCommands(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access, JsonArray initial, Runnable refreshWorldDisplays) {
         this.worlds = worlds;
         this.sessions = sessions;
         this.api = api;
         messages = api.messages();
         this.access = access;
-        administration = new WorldAdministration(worlds, initial);
+        administration = new WorldAdministration(worlds, initial, refreshWorldDisplays);
     }
 
-    static void register(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access, JsonArray initial) {
-        var actions = new WorldAdminCommands(worlds, api, sessions, access, initial);
+    static void register(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access, JsonArray initial, Runnable refreshWorldDisplays) {
+        var actions = new WorldAdminCommands(worlds, api, sessions, access, initial, refreshWorldDisplays);
+        var clockPeriod = TaskSchedule.tick(WorldAdministration.COMMON_CLOCK_PERIOD);
+        MinecraftServer.getSchedulerManager().scheduleTask(actions.administration::tickCommonClock, clockPeriod, clockPeriod);
         MinecraftServer.getCommandManager().register(actions.worldCommand(), actions.teleportCommand(),
                 actions.itemCommand());
         var events = MinecraftServer.getGlobalEventHandler();
@@ -211,8 +213,7 @@ final class WorldAdminCommands {
             return;
         }
         var instance = worlds.instance(id);
-        Pos destination = worlds.spawn(id).withView(player.getPosition());
-        worlds.travel(player, id, destination).whenComplete((unused, error) -> sessions.onTick(player, session, () -> {
+        worlds.travelToDefaultSpawn(player, id, true).whenComplete((unused, error) -> sessions.onTick(player, session, () -> {
             if (!access.ready(player, session)) return;
             if (error == null && player.getInstance() == instance) {
                 send(player, session, "P_5761", definition == null ? Component.text(id) : definition.display());

@@ -20,7 +20,6 @@ final class BackendProtocol {
     static final String PRIVATE_CHAT = "private_chat";
     static final String DIRECT_MESSAGE = "direct_message";
     static final String OPEN_MENU = "open_menu";
-    static final String PREPARE_CONNECT = "prepare_connect";
     static final String CHANNEL_CONNECTION = "channel_connection";
     static final String CHALLENGE_COUNTDOWN_READY = "challenge_countdown_v1_ready";
     static final String DUNGEON_CLEAR_SOUND_READY = "dungeon_clear_sound_v1_ready";
@@ -32,6 +31,7 @@ final class BackendProtocol {
     static final String SKILL_EFFECTS_V2_READY = "skill_effects_v2_ready";
     static final String WEAPON_ATTACK_PROJECTILES_READY = "weapon_attack_projectiles_ready";
     static final String SELENEA_READY = "selenea_ready";
+    static final String FISHING_READY = "fishing_ready";
     static final String ARCHMAGE_PHOENIX_READY = "archmage_phoenix_ready";
     static final String NYXERON_READY = "nyxeron_ready";
     static final String COMBAT_REWARD_PLAQUE_READY = "combat_reward_plaque_ready";
@@ -200,6 +200,10 @@ final class BackendProtocol {
     }
 
     /** @return 対象プレイヤーの統合版パックがセレネアの描画に対応していることを伝える通知 */
+    static byte[] fishingReady() {
+        return outgoing(FISHING_READY, null);
+    }
+
     static byte[] seleneaReady() {
         return outgoing(SELENEA_READY, null);
     }
@@ -257,11 +261,6 @@ final class BackendProtocol {
             throw new IOException("Private chat payload has trailing data");
         }
         return Set.copyOf(participantIds);
-    }
-
-    /** RPG backendへ保存完了後のチャンネル接続要求を指示する。 */
-    static byte[] prepareConnect(String targetServer) {
-        return outgoing(PREPARE_CONNECT, targetServer);
     }
 
     /**

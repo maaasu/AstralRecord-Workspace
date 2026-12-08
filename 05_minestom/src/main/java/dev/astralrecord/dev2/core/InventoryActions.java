@@ -9,6 +9,7 @@ import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import dev.astralrecord.dev2.shared.item.ItemTooltip;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import net.minestom.server.component.DataComponents;
 import java.math.BigDecimal;
 
@@ -22,6 +23,8 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryItemGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryQuestRewards;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryRewardGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.dev2.feature.inventory.persistence.MorgrasScriptureGrant;
+import dev.astralrecord.dev2.feature.item.AdminItemCatalog;
 import dev.astralrecord.dev2.feature.loginbonus.LoginBonusRewards;
 import dev.astralrecord.dev2.feature.mail.MailMenus;
 import dev.astralrecord.dev2.feature.mail.MailService;
@@ -35,6 +38,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -56,6 +60,7 @@ final class InventoryActions {
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final MasterData masters;
+    private ConfirmedLevelUp levelUp = (player, level, rebirth, classLevel) -> {};
 
     InventoryActions(
             Path root,
@@ -79,6 +84,15 @@ final class InventoryActions {
                             return session != null && session.guiPackReady;
                         },
                         navigation::navigateMenu, navigation::mainOpened, navigation::equippedPet);
+    }
+
+    @FunctionalInterface
+    interface ConfirmedLevelUp {
+        void apply(Player player, int level, boolean rebirth, int classLevel);
+    }
+
+    void onLevelUp(ConfirmedLevelUp handler) {
+        levelUp = java.util.Objects.requireNonNull(handler);
     }
 
     @FunctionalInterface
@@ -109,11 +123,16 @@ final class InventoryActions {
         }
         try {
             UUID operation = UUID.randomUUID();
-            applyLocal(player, session, shown, current -> switch (change) {
+            var applied = applyLocal(player, session, shown, current -> switch (change) {
                 case InventoryMenus.Move move -> InventoryStore.moveLocal(current, move.from(), move.to(), operation);
                 case InventoryMenus.ApplyPreset preset -> InventoryStore.applyPresetLocal(current, preset.id(), operation);
             }, heldSlotAfterSave, render);
+            if (applied != shown && change instanceof InventoryMenus.Move move) {
+                var cue = equipmentMoveCue(move, heldSlotAfterSave != null && player.getHeldSlot() == heldSlotAfterSave.targetSlot());
+                if (cue != null) cue.play(player);
+            }
         } catch (InventoryStore.InvalidMove denied) {
+            GuiSound.DENY.play(player);
             var reason = denied.denial();
             message(player, session, reason.key(), reason.arguments().stream().map(Component::text)
                     .toArray(Component[]::new));
@@ -122,6 +141,15 @@ final class InventoryActions {
             if (!session.inventory.blocked()) message(player, session, "inventory_retry");
             redraw(player, expected, session, render);
         }
+    }
+
+    static GuiSound equipmentMoveCue(InventoryMenus.Move move, boolean mainHandSelected) {
+        if (soundEquipmentSlot(move.to()) || mainHandSelected) return GuiSound.EQUIP;
+        return soundEquipmentSlot(move.from()) ? GuiSound.UNEQUIP : null;
+    }
+
+    private static boolean soundEquipmentSlot(InventoryStore.Slot slot) {
+        return slot.gear() || ("HOTBAR".equals(slot.type()) && slot.index() == 10);
     }
 
     private void redraw(Player player, AbstractInventory expected, Session session,
@@ -135,17 +163,19 @@ final class InventoryActions {
     void readLocal(Player player, Consumer<InventoryStore.View> success, Consumer<Exception> failure) {
         Session session = sessions.get(player);
         var character = session == null ? null : session.character;
-        if (character == null || !character.gameplay() || session.transferring) {
+        if (character == null || !character.gameplay() || session.joining || session.reloading || session.transferring) {
             failure.accept(new IOException("所持品を表示できません"));
             return;
         }
+        long generation = session.characterGeneration;
+        var account = character.accountId();
         var cached = session.inventory.view();
         if (cached != null && character.accountId().equals(cached.accountId())) {
             success.accept(cached);
             return;
         }
         boolean queued = sessions.submit(session, () -> {
-            if (!sessions.isCurrent(player, session) || session.transferring) return;
+            if (!currentInventoryRead(player, session, account, generation)) return;
             try {
                 var definitions = masters.snapshot();
                 var loaded = store.load(player.getUuid(), character.accountId(), definitions);
@@ -153,9 +183,7 @@ final class InventoryActions {
                     InventoryStore.View view;
                     try {
                         synchronized (session) {
-                            if (session.character == null || session.transferring
-                                    || !session.character.accountId().equals(character.accountId()))
-                                throw new IOException("選択キャラクターが変わりました");
+                            if (!currentInventoryRead(player, session, account, generation)) return;
                             if (session.inventory.view() == null) {
                                 boolean writable = api.hasCharacterRuntime(player.getUuid(), character.accountId(),
                                         session.leaseId);
@@ -174,10 +202,19 @@ final class InventoryActions {
                     success.accept(view);
                 });
             } catch (IOException | RuntimeException unavailable) {
-                sessions.onTick(player, session, () -> failure.accept(unavailable));
+                sessions.onTick(player, session, () -> {
+                    if (currentInventoryRead(player, session, account, generation)) failure.accept(unavailable);
+                });
             }
         });
         if (!queued) failure.accept(new IOException("所持品の読み込みを開始できません"));
+    }
+
+    private boolean currentInventoryRead(Player player, Session session, UUID account, long generation) {
+        var selected = session.character;
+        return sessions.isCurrent(player, session) && player.isOnline() && session.characterGeneration == generation
+                && !session.joining && !session.reloading && !session.transferring
+                && selected != null && selected.gameplay() && account.equals(selected.accountId());
     }
 
     InventoryStore.View mutateLocal(Player player, InventoryStore.View expected, LocalMutation action)
@@ -386,10 +423,23 @@ final class InventoryActions {
 
     void saveAdventureItems(Player player, Session session, UUID account, UUID operation, String category,
                             List<Reward> drops) throws IOException {
+        saveAdventureItems(player, session, account, operation, category, drops, false);
+    }
+
+    void saveMorgrasScripture(Player player, Session session, UUID account, UUID operation) throws IOException {
+        saveAdventureItems(player, session, account, operation, null, List.of(), true);
+    }
+
+    private void saveAdventureItems(Player player, Session session, UUID account, UUID operation, String category,
+                                    List<Reward> drops, boolean morgrasScripture) throws IOException {
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
         flush(session);
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
-        if (api.findInventorySnapshot(account, operation) != null) return;
+        var receipt = api.findInventorySnapshot(account, operation);
+        if (receipt != null) {
+            if (morgrasScripture) MorgrasScriptureGrant.confirmReceipt(receipt, account, operation);
+            return;
+        }
         synchronized (session) {
             if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
             if (session.pendingPetGrant != null || !session.inventory.reserveQuestReward())
@@ -404,10 +454,15 @@ final class InventoryActions {
                 if (placement.amount() < reward.amount()) throw new RewardUnavailable("reward_no_space");
                 working = placement.view();
             }
+            if (morgrasScripture) working = MorgrasScriptureGrant.plan(working, operation);
             if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
             session.inventory.saveChallengeLoot(store, definitions(session), working, session.leaseId, operation,
-                    confirmed -> showQuestReward(player, session, confirmed, null, () ->
-                            announceDrops(player, definitions(session), category, drops)), () -> {});
+                    confirmed -> showQuestReward(player, session, confirmed, null, () -> {
+                        if (!morgrasScripture) announceDrops(player, definitions(session), category, drops);
+                        else if (sessions.isCurrent(player, session) && session.character != null
+                                && account.equals(session.character.accountId()))
+                            message(player, session, "challenge_morgras_scripture_received");
+                    }), () -> {});
             session.uncertainInventory = false;
         } catch (IOException failure) {
             if (session.inventory.rewardPending(operation) || session.inventory.questRewardPending())
@@ -429,10 +484,25 @@ final class InventoryActions {
         var grants = mail.receiveOnRead()
                 ? rewards.stream().filter(reward -> reward.amount() > 0).toList()
                 : List.<MailService.ClaimReward>of();
+        var existingEquipment = new HashSet<UUID>();
+        var existingIndividuals = new HashSet<UUID>();
         for (var reward : grants) {
             var item = masters.item(reward.itemId());
-            if (reward.instanceId() != null || petReward(reward.category()) || item == null
-                    || !(item.get("category") instanceof JsonPrimitive category) || !category.isString()
+            if (reward.instanceId() != null) {
+                boolean equipment = "equipment".equalsIgnoreCase(reward.category());
+                if (reward.amount() != 1 || !equipment && !petReward(reward.category())
+                        || item == null || !(item.get("category") instanceof JsonPrimitive kind) || !kind.isString()
+                        || !reward.category().equalsIgnoreCase(kind.getAsString())
+                        || !existingIndividuals.add(reward.instanceId()))
+                    throw new RewardUnavailable("claim_unsupported");
+                if (equipment) existingEquipment.add(reward.instanceId());
+                continue;
+            }
+            if (petReward(reward.category())) throw new RewardUnavailable("claim_unsupported");
+            // 標準通貨はマスター外にも存在し、受取時は InventoryRewardGrant が正規IDに解決する。
+            if (item == null && "currency".equalsIgnoreCase(reward.category())
+                    && AdminItemCatalog.isBuiltInCurrency(reward.itemId())) continue;
+            if (item == null || !(item.get("category") instanceof JsonPrimitive category) || !category.isString()
                     || category.getAsString().isBlank() || petReward(category.getAsString()))
                 throw new RewardUnavailable("claim_unsupported");
         }
@@ -449,7 +519,10 @@ final class InventoryActions {
             var working = session.inventory.questRewardBaseline();
             if (!account.equals(working.accountId())) throw new RewardUnavailable("read_only");
             for (var reward : grants) {
-                var placement = InventoryRewardGrant.addWithinUnlockedBag(working, reward.itemId(), reward.amount());
+                var placement = reward.instanceId() != null
+                        ? store.stageExistingMailIndividual(working, reward.itemId(), reward.instanceId(),
+                                reward.category().toLowerCase(java.util.Locale.ROOT))
+                        : InventoryRewardGrant.addWithinUnlockedBag(working, reward.itemId(), reward.amount());
                 if (placement.amount() < reward.amount()) throw new RewardUnavailable("reward_no_space");
                 working = placement.view();
             }
@@ -460,7 +533,7 @@ final class InventoryActions {
             section.addProperty("clientRevision", UUID.randomUUID().toString());
             section.addProperty("mailId", mail.id());
             section.addProperty("currencyAlreadyClaimed", mail.currencyClaimed());
-            session.inventory.saveMailClaim(store, masters, working, session.leaseId, operation, section, confirmed -> {
+            session.inventory.saveMailClaim(store, masters, working, session.leaseId, operation, section, existingEquipment, confirmed -> {
                 if (!grants.isEmpty()) showQuestReward(player, session, confirmed, null, () -> {});
                 applied.accept(!grants.isEmpty());
             }, rejected);
@@ -475,7 +548,7 @@ final class InventoryActions {
     }
 
     void saveLoginBonus(Player player, Session session, UUID account, UUID operation,
-                        LocalDate date, Clock clock, BooleanSupplier current, Consumer<InventoryStore.View> applied,
+                        LocalDate date, Clock clock, BooleanSupplier current, java.util.function.IntConsumer applied,
                         Runnable rejected) throws IOException {
         if (!current.getAsBoolean() || !canWriteInventory(player, session, account))
             throw new RewardUnavailable("read_only");
@@ -494,16 +567,16 @@ final class InventoryActions {
                     || !canWriteInventory(player, session, account))
                 throw new RewardUnavailable("read_only");
             if (!date.equals(LoginBonusRewards.today(clock))) throw new RewardUnavailable("login_date_changed");
-            var working = LoginBonusRewards.prepare(baseline, date, session.character.level());
-            if (working == null) throw new RewardUnavailable("reward_no_space");
+            var prepared = LoginBonusRewards.prepareWithDestination(baseline, date, session.character.level());
+            if (prepared == null) throw new RewardUnavailable("reward_no_space");
             if (!date.equals(LoginBonusRewards.today(clock))) throw new RewardUnavailable("login_date_changed");
             if (!current.getAsBoolean() || !canWriteInventory(player, session, account))
                 throw new RewardUnavailable("read_only");
             // 日付は account 内で一意。同じ送信の再確認は operation (snapshotId) で行う。
-            session.inventory.saveLoginBonus(store, definitions(session), working, session.leaseId, operation,
+            session.inventory.saveLoginBonus(store, definitions(session), prepared.view(), session.leaseId, operation,
                     date, date.toEpochDay(), confirmed -> {
                         showQuestReward(player, session, confirmed, null, () -> {});
-                        applied.accept(confirmed);
+                        applied.accept(prepared.storedFreya());
                     }, rejected);
             session.uncertainInventory = false;
         } catch (IOException failure) {
@@ -587,8 +660,15 @@ final class InventoryActions {
                         || !character.accountId().equals(confirmed.accountId())) return;
                 try {
                     var updated = current.project(character, progress);
-                    if (projectInventory(player, session, updated, null))
+                    if (projectInventory(player, session, updated, null)) {
+                        if (progress != null && !session.joining && !session.reloading) {
+                            int level = updated.level() > character.level() ? updated.level() : 0;
+                            int classLevel = updated.classLevel() > character.classLevel() ? updated.classLevel() : 0;
+                            if (level > 0 || classLevel > 0)
+                                levelUp.apply(player, level, character.rebirth(), classLevel);
+                        }
                         menus.projectBag(player, inventoryData(current, definitions(session), session, updated));
+                    }
                 } catch (IOException | RuntimeException invalid) {
                     menus.invalidate(player);
                     message(player, session, "inventory_retry");

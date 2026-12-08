@@ -38,7 +38,10 @@ final class SkillTreePermissions {
             for (var raw : array(definition, "nodes")) {
                 var node = raw.getAsJsonObject();
                 String id = node.get("nodeId").getAsString();
-                var condition = node.getAsJsonObject("unlockCondition");
+                var conditionValue = node.get("unlockCondition");
+                // Some valid nodes, including the initial node, have no condition.
+                var condition = conditionValue == null || conditionValue.isJsonNull() ? new JsonObject()
+                        : conditionValue.getAsJsonObject();
                 var grants = new ArrayList<String>();
                 for (var element : array(node, "effects")) {
                     var effect = element.getAsJsonObject();
@@ -131,6 +134,43 @@ final class SkillTreePermissions {
             return Set.copyOf(granted);
         } catch (RuntimeException invalid) {
             throw new IOException("解放済みスキルツリーの評価に失敗しました", invalid);
+        }
+    }
+
+    record SkillDelta(Set<String> added, Set<String> removed) {
+        SkillDelta { added = Set.copyOf(added); removed = Set.copyOf(removed); }
+    }
+
+    /**
+     * A read-only projection after a proposed node removal. Explicitly verified independent
+     * permissions (such as a skill book) are preserved, as are grants from other active nodes.
+     * Callers still need the separate graph, generation, account, and save-acknowledgement checks.
+     */
+    SkillDelta relockDelta(JsonObject state, JsonObject account, String nodeId, Set<String> independent) throws IOException {
+        try {
+            if (nodeId == null || !nodes.containsKey(nodeId)
+                    || !(state.get("unlockedNodes") instanceof JsonArray retained))
+                throw new IllegalArgumentException("Unknown skill tree node");
+            var other = new JsonArray();
+            int matches = 0;
+            for (var raw : retained) {
+                if (nodeId.equals(raw.getAsJsonObject().get("nodeId").getAsString())) matches++;
+                else other.add(raw.deepCopy());
+            }
+            if (matches != 1) throw new IllegalArgumentException("Missing or duplicated relock target");
+            var next = state.deepCopy();
+            next.add("unlockedNodes", other);
+            var before = new HashSet<>(unlockedSkills(state, account));
+            var after = new HashSet<>(unlockedSkills(next, account));
+            before.addAll(independent);
+            after.addAll(independent);
+            var added = new HashSet<>(after);
+            added.removeAll(before);
+            var removed = new HashSet<>(before);
+            removed.removeAll(after);
+            return new SkillDelta(added, removed);
+        } catch (RuntimeException invalid) {
+            throw new IOException("スキルツリー解除による使用許可の差分を評価できません", invalid);
         }
     }
 

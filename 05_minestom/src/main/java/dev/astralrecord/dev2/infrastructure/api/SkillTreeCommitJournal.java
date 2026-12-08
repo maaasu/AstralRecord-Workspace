@@ -36,16 +36,10 @@ final class SkillTreeCommitJournal {
     }
 
     Optional<Entry> read(UUID account) throws IOException {
-        var file = file(account);
-        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > 4_096)
-            throw new IOException("スキルツリーの保留記録が不正です");
         try {
-            var body = JSON.fromJson(Files.readString(file), JsonObject.class);
-            var hash = body.remove("sha256");
-            if (hash == null || !digest(body).equals(hash.getAsString()))
-                throw new IOException("スキルツリーの保留記録が破損しています");
-            var entry = JSON.fromJson(body, Entry.class);
+            var body = readVerified(file(account), 4_096);
+            if (body.isEmpty()) return Optional.empty();
+            var entry = JSON.fromJson(body.get(), Entry.class);
             if (!account.equals(entry.account())) throw new IOException("スキルツリーの保留記録の対象が不正です");
             return Optional.of(entry);
         } catch (RuntimeException invalid) {
@@ -55,17 +49,37 @@ final class SkillTreeCommitJournal {
 
     void writeNew(Entry entry) throws IOException {
         if (read(entry.account()).isPresent()) throw new IOException("スキルツリーの保存確認が残っています");
+        writeVerified(file(entry.account()), JSON.toJsonTree(entry).getAsJsonObject());
+    }
+
+    static Optional<JsonObject> readVerified(Path file, long maximum) throws IOException {
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > maximum)
+            throw new IOException("スキルツリーの保留記録が不正です");
+        try {
+            var body = JSON.fromJson(Files.readString(file), JsonObject.class);
+            var hash = body.remove("sha256");
+            if (hash == null || !digest(body).equals(hash.getAsString()))
+                throw new IOException("スキルツリーの保留記録が破損しています");
+            return Optional.of(body);
+        } catch (RuntimeException invalid) {
+            throw new IOException("スキルツリーの保留記録を読み込めません", invalid);
+        }
+    }
+
+    static void writeVerified(Path file, JsonObject source) throws IOException {
+        Path directory = file.getParent();
         Files.createDirectories(directory);
         var temporary = Files.createTempFile(directory, "receipt-", ".tmp");
         try {
-            var body = JSON.toJsonTree(entry).getAsJsonObject();
+            var body = source.deepCopy();
             body.addProperty("sha256", digest(body));
             var data = ByteBuffer.wrap(JSON.toJson(body).getBytes(StandardCharsets.UTF_8));
             try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
                 while (data.hasRemaining()) channel.write(data);
                 channel.force(true);
             }
-            Files.move(temporary, file(entry.account()), StandardCopyOption.ATOMIC_MOVE);
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE);
         } finally {
             Files.deleteIfExists(temporary);
         }

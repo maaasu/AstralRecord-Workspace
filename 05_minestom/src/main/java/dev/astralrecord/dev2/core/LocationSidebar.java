@@ -1,0 +1,128 @@
+package dev.astralrecord.dev2.core;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Locale;
+import java.util.function.Predicate;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.feature.skill.hud.EquippedSkillHud;
+import dev.astralrecord.dev2.feature.hud.StatusHud;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.minestom.server.entity.Player;
+import net.minestom.server.scoreboard.Sidebar;
+
+/** The player-private native scoreboard for clients without the custom location display. */
+final class LocationSidebar {
+    private Sidebar sidebar;
+    private Map<String, Component> shown = Map.of();
+
+    static boolean clockAvailable(Player player, Predicate<Player> bedrockClockReady) {
+        return !BedrockInventoryBridge.isBedrock(player) || bedrockClockReady.test(player);
+    }
+
+    static Map<String, Component> rows(EquippedSkillHud.Location location, EquippedSkillHud.Performance performance) {
+        return rows(location, performance, false);
+    }
+
+    static Map<String, Component> rows(EquippedSkillHud.Location location, EquippedSkillHud.Performance performance,
+                                       boolean clockReady) {
+        return rows(location, performance, clockReady, null);
+    }
+
+    static Map<String, Component> rows(EquippedSkillHud.Location location, EquippedSkillHud.Performance performance,
+                                       boolean clockReady, StatusHud.Profile profile) {
+        var rows = new LinkedHashMap<String, Component>();
+        if (location != null) {
+            if (location.world() != null && !location.world().isBlank()) {
+                var world = row("ワールド", NamedTextColor.BLUE, location.world(), NamedTextColor.WHITE);
+                if (clockReady && location.time() != null)
+                    world = world.append(Component.text(" " + location.time(), NamedTextColor.GRAY));
+                rows.put("world", world);
+            }
+            if (location.area() != null && !location.area().isBlank()) {
+                rows.put("area", row("エリア", NamedTextColor.GREEN, location.area(), NamedTextColor.WHITE));
+                rows.put("area_level", row("エリアレベル", NamedTextColor.GOLD,
+                        "Lv." + (location.areaLevel() == null ? 0 : location.areaLevel()), NamedTextColor.GOLD));
+            }
+        }
+        if (performance.showMspt() && Double.isFinite(performance.mspt()) && performance.mspt() >= 0)
+            rows.put("mspt", row("MSPT", NamedTextColor.GRAY,
+                    String.format(Locale.ROOT, "%.1f", performance.mspt()), msptColor(performance.mspt())));
+        if (performance.showPing() && performance.ping() >= 0)
+            rows.put("ping", row("PING", NamedTextColor.GRAY, performance.ping() + "ms", pingColor(performance.ping())));
+        if (profile != null) addProfile(rows, profile);
+        return rows;
+    }
+
+    private static void addProfile(Map<String, Component> rows, StatusHud.Profile profile) {
+        rows.put("profile", Component.text("◈─── player ───◈", NamedTextColor.DARK_AQUA));
+        rows.put("player_level", row("レベル", NamedTextColor.GOLD, "Lv." + profile.level(), NamedTextColor.YELLOW));
+        if (profile.className() != null && !profile.className().isBlank()) {
+            var name = LegacyComponentSerializer.legacyAmpersand().deserialize(profile.className().replace('§', '&'));
+            rows.put("class", Component.text("クラス", NamedTextColor.DARK_AQUA)
+                    .append(Component.text(": ", NamedTextColor.GRAY)).append(name)
+                    .append(Component.text(" Lv." + profile.classLevel(), NamedTextColor.GRAY)));
+        }
+        if (profile.classProgressPercent() != null) {
+            int percent = Math.clamp(profile.classProgressPercent(), 0, 100);
+            int filled = percent / 10;
+            rows.put("class_exp", Component.text("EXP ", NamedTextColor.DARK_GRAY)
+                    .append(Component.text("▰".repeat(filled), NamedTextColor.AQUA))
+                    .append(Component.text("▰".repeat(10 - filled), NamedTextColor.DARK_GRAY))
+                    .append(Component.text(" " + percent + "%", NamedTextColor.WHITE)));
+        }
+        if (profile.gold() != null)
+            rows.put("gold", row("Gold", NamedTextColor.GOLD,
+                    String.format(Locale.ROOT, "%,d", Math.max(0L, profile.gold())), NamedTextColor.WHITE)
+                    .append(Component.text(" G", NamedTextColor.YELLOW, TextDecoration.BOLD)));
+    }
+
+    private static NamedTextColor msptColor(double mspt) {
+        return mspt <= 25.0 ? NamedTextColor.GREEN : mspt <= 40.0 ? NamedTextColor.YELLOW : NamedTextColor.RED;
+    }
+
+    private static NamedTextColor pingColor(int ping) {
+        return ping < 50 ? NamedTextColor.GREEN : ping < 100 ? NamedTextColor.YELLOW : NamedTextColor.RED;
+    }
+
+    private static Component row(String name, NamedTextColor label, String value, NamedTextColor color) {
+        return Component.text(name, label).append(Component.text(": ", NamedTextColor.GRAY))
+                .append(Component.text(value, color));
+    }
+
+    void show(Player player, Map<String, Component> lines) {
+        if (lines.isEmpty()) { clear(player); return; }
+        if (sidebar == null) {
+            sidebar = new Sidebar(Component.text("ASTRAL RECORD", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD));
+            render(lines);
+            sidebar.addViewer(player);
+        } else render(lines);
+    }
+
+    private void render(Map<String, Component> lines) {
+        for (String id : shown.keySet()) if (!lines.containsKey(id)) sidebar.removeLine(id);
+        int score = lines.size();
+        for (var row : lines.entrySet()) {
+            String id = row.getKey();
+            Component content = row.getValue();
+            var old = sidebar.getLine(id);
+            if (old == null)
+                sidebar.createLine(new Sidebar.ScoreboardLine(id, content, score, Sidebar.NumberFormat.blank()));
+            else {
+                if (!content.equals(shown.get(id))) sidebar.updateLineContent(id, content);
+                if (old.getLine() != score) sidebar.updateLineScore(id, score);
+            }
+            score--;
+        }
+        shown = new LinkedHashMap<>(lines);
+    }
+
+    void clear(Player player) {
+        if (sidebar != null) sidebar.removeViewer(player);
+        sidebar = null;
+        shown = Map.of();
+    }
+}

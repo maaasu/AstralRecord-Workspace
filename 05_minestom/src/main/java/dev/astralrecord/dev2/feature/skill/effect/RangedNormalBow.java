@@ -1,110 +1,227 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import dev.astralrecord.dev2.feature.skill.SkillDefinition;
-import dev.astralrecord.dev2.feature.skill.effect.SkillConditions.Type;
+import dev.astralrecord.dev2.feature.scripting.InheritanceMasteryProgram;
+import dev.astralrecord.dev2.feature.scripting.InheritanceMasteryProgram.ImpactGate;
+import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
+import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
+import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.StarweaveFollowupProgram;
+import dev.astralrecord.dev2.feature.scripting.ElementalArrowProgram;
+import dev.astralrecord.dev2.feature.scripting.GroundTrapProgram;
+import dev.astralrecord.dev2.feature.scripting.SplitElementImpactProgram;
+import dev.astralrecord.dev2.feature.scripting.SpreadExplosionProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Predicate;
 import java.util.function.BooleanSupplier;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
-import net.minestom.server.particle.Particle;
+import net.minestom.server.entity.Player;
+import net.minestom.server.tag.Tag;
 
-import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack.RANGED;
-import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element.NONE;
 
 /** 一射に属する継承元と、最初の着弾で実行する追撃を保持する。 */
 public final class RangedNormalBow {
-    private static final String FOLLOWUP = "archer_starweave_followup";
+    private static final Tag<Long> STARWEAVE_COOLDOWN = Tag.Transient("astralrecord.starweave_cooldown");
     private static final String QUICK_SHOT = "adventurer_quick_shot";
-    private static final String FIRE_ARROW = "sharpshooter_fire_arrow";
-    private static final String ICE_ARROW = "sharpshooter_ice_arrow";
-    private static final String SPREAD = "sharpshooter_spreading_ambition";
-    private static final Set<String> SOURCES = Set.of(QUICK_SHOT, FIRE_ARROW, ICE_ARROW, SPREAD,
-            "adventurer_blast_arrow", "hunter_arrow_rain", "hunter_crash_arrow", "sharpshooter_phantom_shot",
-            "sharpshooter_piercing_line", "sharpshooter_thermal_break", "sharpshooter_ricochet_arrow",
-            "sharpshooter_glacial_trap");
+    private static final Set<String> SOURCES = Set.of(QUICK_SHOT, ElementalArrowProgram.FIRE_ID, ElementalArrowProgram.ICE_ID, SpreadExplosionProgram.ID,
+            BlastArrowProgram.ID, ArrowRainProgram.ID, CrashArrowProgram.ID, "sharpshooter_phantom_shot",
+            "sharpshooter_piercing_line", SplitElementImpactProgram.ID, RicochetArrowProgram.ID,
+            GroundTrapProgram.ID);
 
-    private record Inheritance(String source, RangedState.Grant grant, int duration, boolean resource) {}
+    private record Inheritance(String source, RangedState.Grant grant, int duration, boolean resource, ImpactGate gate) {}
     private final Cast cast;
     private final RangedState state;
     private final List<Inheritance> inherited;
-    private final Predicate<String> spend;
     private final double normalMultiplier;
     private final double inheritedMultiplier;
     private final int extraCount;
     private final int extraInterval;
     private final AtomicBoolean impacted = new AtomicBoolean();
+    private final boolean extraVolley;
 
-    private RangedNormalBow(Cast cast, RangedState state, List<Inheritance> inherited, Predicate<String> spend,
-                            double normalMultiplier, double inheritedMultiplier, int extraCount, int extraInterval) {
+    private RangedNormalBow(Cast cast, RangedState state, List<Inheritance> inherited,
+                            double normalMultiplier, double inheritedMultiplier, int extraCount, int extraInterval, boolean extraVolley) {
         this.cast = cast;
         this.state = state;
         this.inherited = List.copyOf(inherited);
-        this.spend = spend;
         this.normalMultiplier = normalMultiplier;
         this.inheritedMultiplier = inheritedMultiplier;
         this.extraCount = extraCount;
         this.extraInterval = extraInterval;
+        this.extraVolley = extraVolley;
+    }
+
+    public static boolean grantsInheritance(String implementationId) {
+        return implementationId != null && SOURCES.contains(implementationId);
     }
 
     static void grant(String id, Cast cast) {
+        grant(id, cast, null);
+    }
+
+    static void grant(String id, Cast cast, CrashArrowProgram.Values crashArrowPlan) {
+        if (SpreadExplosionProgram.ID.equals(id) || SplitElementImpactProgram.ID.equals(id) || GroundTrapProgram.ID.equals(id) || ElementalArrowProgram.FIRE_ID.equals(id) || ElementalArrowProgram.ICE_ID.equals(id)
+                || BlastArrowProgram.ID.equals(id) || ArrowRainProgram.ID.equals(id) || RicochetArrowProgram.ID.equals(id)
+                || CrashArrowProgram.ID.equals(id) != (crashArrowPlan != null)) return;
         if (!SOURCES.contains(id) || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         int fallback = id.startsWith("sharpshooter_") ? 2980 : 600;
         int duration = cast.positiveInt("inheritanceDurationTicks", fallback);
         var state = RangedState.of(cast);
-        state.inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration));
+        state.inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration, crashArrowPlan, null));
     }
 
-    static RangedNormalBow prepare(Cast cast, Predicate<String> spend) {
+    /** TS 承認済みホライゾンブレイカーの計画を通常矢の継承へ固定する。 */
+    static void grantPiercingLine(String id, Cast cast, PiercingLineProgram.InheritedPlan plan) {
+        if (!PiercingLineProgram.ID.equals(id) || plan == null || !SOURCES.contains(id)
+                || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        int duration = cast.positiveInt("inheritanceDurationTicks", 2980);
         var state = RangedState.of(cast);
-        var mastery = PhantomArcherMigrationEffects.bow(cast) ? cast.passive(RangedMigrationEffects.MASTERY) : null;
-        if (mastery == null) return new RangedNormalBow(cast, state, List.of(), spend, 1, 0.5, 0, 0);
+        state.inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration, null, plan));
+    }
+
+    static void grantBlastArrow(String id, Cast cast, BlastArrowProgram.InheritedPlan plan) {
+        if (!BlastArrowProgram.ID.equals(id) || plan == null
+                || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        int duration = cast.positiveInt("inheritanceDurationTicks", 600);
+        var state = RangedState.of(cast);
+        state.inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration,
+                null, null, plan));
+    }
+
+    static void grantArrowRain(String id, Cast cast, ArrowRainProgram.RainPlan plan) {
+        if (!ArrowRainProgram.ID.equals(id) || plan == null
+                || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        int duration = cast.positiveInt("inheritanceDurationTicks", 600);
+        RangedState.of(cast).inheritance.put(id, new RangedState.Grant(cast,
+                cast.player().getAliveTicks() + duration, null, null, null, plan));
+    }
+
+    static void grantRicochetArrow(String id, Cast cast, RicochetArrowProgram.InheritedPlan plan) {
+        if (!RicochetArrowProgram.ID.equals(id) || plan == null
+                || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        int duration = cast.positiveInt("inheritanceDurationTicks", 2980);
+        RangedState.of(cast).inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration,
+                null, null, null, null, plan));
+    }
+
+    static void grantElementalArrow(String id, Cast cast, ElementalArrowProgram.Inherited plan) {
+        if (plan == null || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        RangedState.of(cast).inheritance.put(id, new RangedState.Grant(cast,
+                cast.player().getAliveTicks() + plan.grantTicks(), plan));
+    }
+
+    static void grantGroundTrap(Cast cast, GroundTrapProgram.Plan plan) {
+        if (plan == null || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        RangedState.of(cast).inheritance.put(GroundTrapProgram.ID, new RangedState.Grant(cast,
+                cast.player().getAliveTicks() + plan.grantTicks(), plan));
+    }
+
+    static void grantSplitElementImpact(Cast cast, SplitElementImpactProgram.Plan plan) {
+        if (plan == null || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        RangedState.of(cast).inheritance.put(SplitElementImpactProgram.ID, new RangedState.Grant(cast,
+                cast.player().getAliveTicks() + plan.grantTicks(), plan));
+    }
+
+    static void grantSpreadExplosion(Cast cast, SpreadExplosionProgram.Inherited plan) {
+        if (plan == null || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        RangedState.of(cast).inheritance.put(SpreadExplosionProgram.ID, new RangedState.Grant(cast,
+                cast.player().getAliveTicks() + plan.grantTicks(), plan));
+    }
+
+    static RangedNormalBow prepareCompiled(Cast cast, InheritanceMasteryProgram.Plan plan, boolean extraVolley) {
+        var state = RangedState.of(cast);
+        if (plan == null || !PhantomArcherMigrationEffects.bow(cast) || cast.passive(RangedMigrationEffects.MASTERY) == null)
+            return new RangedNormalBow(cast, state, List.of(), 1, 0.5, 0, 0, extraVolley);
         var impact = new ArrayList<Inheritance>();
         int extraCount = 0;
         int interval = 0;
         long now = cast.player().getAliveTicks();
         state.hasInheritance(cast);
-        if (mastery.params().get("inheritanceBuffs") instanceof JsonArray config) {
-            for (var row : config) {
-                if (!(row instanceof JsonObject entry)) continue;
-                String source = SkillDefinition.reference(entry.get("sourceSkillId"));
-                var grant = state.inheritance.get(source);
-                if (grant == null || !grant.active(now)) continue;
-                int duration = intValue(entry, "durationConsumptionTicks", 600);
-                int extra = intValue(entry, "normalAttackExtraCount", 0);
-                int gap = intValue(entry, "normalAttackExtraIntervalTicks", 0);
-                boolean resource = !entry.has("consumeSourceSkillResources")
-                        || entry.get("consumeSourceSkillResources").getAsBoolean();
-                if (extra > 0) {
-                    if (wasAvailable(state, source, grant, now, duration)) {
-                        extraCount = extra;
-                        interval = gap;
-                    }
-                } else impact.add(new Inheritance(source, grant, duration, resource));
+        for (var rule : plan.rules()) {
+            var source = rule.sourceSkillId();
+            var grant = state.inheritance.get(source);
+            if (grant == null || !grant.active(now)) continue;
+            int duration = rule.durationConsumptionTicks();
+            if (rule.extraCount() > 0) {
+                if (!extraVolley && wasAvailable(state, source, grant, now, duration)) {
+                    extraCount = rule.extraCount();
+                    interval = rule.extraIntervalTicks();
+                }
+            } else {
+                impact.add(new Inheritance(source, grant, duration, rule.consumeSourceSkillResources(), rule.gate()));
             }
         }
-        return new RangedNormalBow(cast, state, impact, spend,
-                RangedMigrationEffects.number(mastery.params(), "normalAttackDamageMultiplier", 0.5),
-                RangedMigrationEffects.number(mastery.params(), "inheritedSkillDamageMultiplier", 0.5), extraCount, interval);
+        return new RangedNormalBow(cast, state, impact,
+                plan.normalBowDamageMultiplier(), plan.inheritedSkillDamageMultiplier(), extraCount, interval, extraVolley);
+    }
+
+    private dev.astralrecord.dev2.feature.scripting.SpectralAttunementProgram spectralAttunement;
+    private java.util.function.BooleanSupplier spectralMasterStillCurrent;
+
+    /** Pins the approved plan at launch; only replacement of its source master invalidates it. */
+    public void spectralAttunement(
+            dev.astralrecord.dev2.feature.scripting.SpectralAttunementProgram approved,
+            java.util.function.BooleanSupplier sameMaster) {
+        if (spectralAttunement != null) throw new IllegalStateException("Spectral Attunement is already pinned");
+        spectralMasterStillCurrent = java.util.Objects.requireNonNull(sameMaster);
+        spectralAttunement = java.util.Objects.requireNonNull(approved);
+    }
+
+    @FunctionalInterface
+    public interface SecondaryHit {
+        void hit(Player player, LivingEntity target, float applied, double finalDamage, boolean critical, boolean defeated);
+    }
+
+    private record Starweave(StarweaveFollowupProgram.Plan plan, BooleanSupplier sameShot, SecondaryHit hits) {}
+    private Starweave starweave;
+
+    /** null の計画も、TS 管理下の追矢を発射しないという確定結果として保持する。 */
+    public void compiledStarweave(StarweaveFollowupProgram.Plan plan, BooleanSupplier sameShot, SecondaryHit hits) {
+        if (starweave != null) throw new IllegalStateException("Starweave is already pinned");
+        starweave = new Starweave(plan, Objects.requireNonNull(sameShot), Objects.requireNonNull(hits));
+    }
+
+    public static void forgetStarweaveCooldown(Player player) { player.removeTag(STARWEAVE_COOLDOWN); }
+
+    private void launchCompiledStarweave(Starweave approved, LivingEntity target) {
+        if (approved.plan() == null) return;
+        var player = cast.player();
+        Long until = player.getTag(STARWEAVE_COOLDOWN);
+        if (until != null && player.getAliveTicks() < until) return;
+        if (CompiledStarweaveFollowupEffect.launch(approved.plan(), cast, state, target, approved.sameShot(),
+                (mob, hit) -> {
+                    if (!hit.killed()) mob.retaliateAgainst(player);
+                    approved.hits().hit(player, mob, hit.applied(), hit.finalDamage(), hit.critical(), hit.killed());
+                })) player.setTag(STARWEAVE_COOLDOWN, state.starweaveUntil);
     }
 
     public double damageMultiplier() { return normalMultiplier; }
     public int extraCount() { return extraCount; }
     public int extraInterval() { return extraInterval; }
-    public int spreadCount() { return captured(SPREAD) == null ? 1 : 5; }
-    public double spreadAngle() { return spreadCount() == 1 ? 0 : 20; }
+    public int spreadCount() {
+        var spread = captured(SpreadExplosionProgram.ID);
+        return spread == null || spread.grant.spreadExplosionPlan == null ? 1 : spread.grant.spreadExplosionPlan.shots();
+    }
+
+    public double spreadAngle() {
+        var spread = captured(SpreadExplosionProgram.ID);
+        var plan = spread == null ? null : spread.grant.spreadExplosionPlan;
+        return plan == null || plan.shots() == 1 ? 0d : plan.angle();
+    }
 
     public Set<String> elements() {
         var elements = new HashSet<String>();
-        if (captured(FIRE_ARROW) != null) elements.add("FIRE");
-        if (captured(ICE_ARROW) != null) elements.add("ICE");
+        for (var effect : inherited) {
+            var plan = effect.grant.elementalArrowPlan;
+            if (plan != null) elements.add(plan.palette().name());
+        }
         return Set.copyOf(elements);
     }
 
@@ -121,20 +238,53 @@ public final class RangedNormalBow {
     public void impact(LivingEntity target, Vec point, Vec direction, boolean effective) {
         if (!cast.present()) return;
         if (effective && target != null && PhantomArcherMigrationEffects.bow(cast)) {
-            if (cast.weaponStillHeld() && cast.passive(PhantomArcherMigrationEffects.ATTUNEMENT) != null) {
-                state.mark(cast, target);
+            if (spectralAttunement != null && spectralMasterStillCurrent.getAsBoolean()) {
+                CompiledSpectralAttunementEffect.hit(spectralAttunement, cast, state, target, true,
+                        (owner, center) -> owner.resources().showSpectralAttunementImpact(owner.player(), center));
             }
-            followup(target);
+            if (starweave != null) launchCompiledStarweave(starweave, target);
         }
-        if (!impacted.compareAndSet(false, true) || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        if (extraVolley || !impacted.compareAndSet(false, true) || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         long now = cast.player().getAliveTicks();
         for (var effect : inherited) {
-            if (!eligible(effect.source, target, effective)) continue;
+            if (!eligible(effect.gate, target, effective)) continue;
             var grant = effect.grant;
+            if (RicochetArrowProgram.ID.equals(effect.source) && grant.ricochetArrowPlan == null) continue;
+            // These primitive effects take an entity identity; a script may relax effectiveness, not invent a target.
+            if (target == null && (grant.piercingLinePlan != null || grant.ricochetArrowPlan != null
+                    || grant.splitElementImpactPlan != null)) continue;
+            if (grant.crashArrowPlan != null && !grant.source.targeting().canHit(grant.source.instance(), target)) continue;
             if (!wasAvailable(state, effect.source, grant, now, effect.duration,
-                    () -> !effect.resource || spend.test(effect.source))) continue;
-            inherit(effect.source, grant.source, target, point, direction, effective);
+                    () -> !effect.resource || pay(grant))) continue;
+            if (grant.crashArrowPlan != null) {
+                CompiledCrashArrowEffect.hit(grant.source, target, grant.crashArrowPlan, inheritedMultiplier);
+            } else if (grant.piercingLinePlan != null) {
+                var plan = grant.piercingLinePlan;
+                CompiledPiercingLineEffect.inherited(grant.source, target, point,
+                        direction.lengthSquared() > 1e-8 ? direction.normalize() : cast.forward(),
+                        inheritedMultiplier, plan.values(), plan.visual());
+            } else if (grant.blastArrowPlan != null) {
+                CompiledBlastArrowEffect.inherited(grant.source, point, inheritedMultiplier, grant.blastArrowPlan);
+            } else if (grant.arrowRainPlan != null) {
+                CompiledArrowRainEffect.rain(grant.source, point, point.y(), inheritedMultiplier, grant.arrowRainPlan);
+            } else if (grant.groundTrapPlan != null) {
+                CompiledGroundTrapEffect.arm(grant.source, point, inheritedMultiplier, grant.groundTrapPlan);
+            } else if (grant.elementalArrowPlan != null) {
+                CompiledElementalArrowEffect.inherited(grant.source, target, grant.elementalArrowPlan, effective);
+            } else if (grant.ricochetArrowPlan != null) {
+                CompiledRicochetArrowEffect.inherited(grant.source, target, point, inheritedMultiplier, grant.ricochetArrowPlan);
+            } else if (grant.splitElementImpactPlan != null) {
+                CompiledSplitElementImpactEffect.inherited(grant.source, target, point, inheritedMultiplier,
+                        grant.splitElementImpactPlan);
+            }
         }
+    }
+
+    private boolean pay(RangedState.Grant grant) {
+        var payment = grant.source.deferredPayment();
+        if (payment == null) return false;
+        return payment.consume(() -> cast.present() && grant.source.present(),
+                costs -> cast.resources().consume(cast.player(), costs));
     }
 
     private Inheritance captured(String id) {
@@ -155,89 +305,11 @@ public final class RangedNormalBow {
         }
     }
 
-    private static boolean eligible(String source, LivingEntity target, boolean effective) {
-        return switch (source) {
-            case "hunter_crash_arrow" -> target != null && !target.isDead();
-            case "sharpshooter_piercing_line", "sharpshooter_thermal_break", "sharpshooter_ricochet_arrow",
-                 "sharpshooter_glacial_trap" -> target != null && !target.isDead() && effective;
-            default -> true;
+    private static boolean eligible(ImpactGate gate, LivingEntity target, boolean effective) {
+        return switch (gate) {
+            case ANY_IMPACT -> true;
+            case LIVE_TARGET -> target != null && !target.isDead();
+            case EFFECTIVE_LIVE_TARGET -> target != null && !target.isDead() && effective;
         };
-    }
-
-    private void inherit(String id, Cast source, LivingEntity target, Vec point, Vec direction, boolean effective) {
-        switch (id) {
-            case FIRE_ARROW, ICE_ARROW -> {
-                if (target == null || !effective) return;
-                boolean fire = id.equals(FIRE_ARROW);
-                source.condition(target, fire ? Type.BURNING : Type.FROZEN,
-                        source.nonnegative("inheritedConditionChance", fire ? 25 : 50),
-                        source.positiveInt("conditionDurationTicks", fire ? 100 : 40), 0, RANGED);
-            }
-            case "hunter_arrow_rain" -> HunterMigrationEffects.rain(source, point, point.y(), inheritedMultiplier);
-            case "hunter_crash_arrow" -> HunterMigrationEffects.crashHit(source, target, inheritedMultiplier);
-            case "adventurer_blast_arrow" -> {
-                double radius = source.positive("radius", 4.5);
-                SkillVisuals.ring(source.instance(), point, radius, 24, Particle.FLAME);
-                source.sound(point, "entity.generic.explode", 0.9f, 1f);
-                source.targeting().radius(source.instance(), point, radius, source.positiveInt("maxTargets", 6)).forEach(victim ->
-                        source.hit(victim, RANGED, NONE, source.positive("damageRatio", 1.74) * inheritedMultiplier));
-            }
-            case "sharpshooter_piercing_line" -> SharpshooterMigrationEffects.inheritedPierce(source, target, point,
-                    direction.lengthSquared() > 1e-8 ? direction.normalize() : cast.forward(), inheritedMultiplier);
-            case "sharpshooter_thermal_break" -> SharpshooterMigrationEffects.thermalHit(source, target, point, inheritedMultiplier);
-            case "sharpshooter_ricochet_arrow" -> SharpshooterMigrationEffects.inheritedRicochet(source, target, point, inheritedMultiplier);
-            case "sharpshooter_glacial_trap" -> SharpshooterMigrationEffects.armTrap(source, point, inheritedMultiplier);
-            default -> { }
-        }
-    }
-
-    private void followup(LivingEntity target) {
-        var passive = cast.passive(FOLLOWUP);
-        if (passive == null || !cast.weaponStillHeld()) return;
-        long now = cast.player().getAliveTicks();
-        if (now < state.starweaveUntil) return;
-        double range = RangedMigrationEffects.number(passive.params(), "range", 30);
-        Cast launch = RangedProjectiles.liveAim(cast);
-        if (!targetable(launch, target, range)) return;
-        double ratio = RangedMigrationEffects.number(passive.params(), "followupRatio", 0.8);
-        if (state.marks(cast, target) > 0 || state.hasInheritance(cast)) {
-            ratio += RangedMigrationEffects.number(passive.params(), "comboBonusRatio", 0.4);
-        }
-        double damage = ratio;
-        state.starweaveUntil = now + passive.cooldownTicks();
-        int frames = Math.max(1, intValue(passive.params(), "flightTicks", 6) / 2);
-        Vec[] previous = {launch.eye()};
-        boolean[] flight = {true};
-        SkillVisuals.point(cast.instance(), launch.eye(), Particle.ENCHANT);
-        for (int i = 1; i <= frames; i++) {
-            int frame = i;
-            cast.later(2 * frame, () -> {
-                if (!flight[0]) return;
-                if (!cast.weaponStillHeld() || cast.passive(FOLLOWUP) == null || !targetable(launch, target, range)) {
-                    flight[0] = false;
-                    return;
-                }
-                Vec end = launch.eye().lerp(SkillTargeting.center(target), frame / (double) frames);
-                if (!SkillTargeting.visible(cast.instance(), previous[0], end)) {
-                    flight[0] = false;
-                    return;
-                }
-                SkillVisuals.line(cast.instance(), previous[0], end, 0.45, Particle.ENCHANT);
-                previous[0] = end;
-                if (frame == frames && cast.hit(target, RANGED, NONE, damage)) {
-                    SkillVisuals.point(cast.instance(), end, Particle.ENCHANTED_HIT);
-                }
-            });
-        }
-    }
-
-    private static boolean targetable(Cast cast, LivingEntity target, double range) {
-        return cast.targeting().canHit(cast.instance(), target)
-                && cast.player().getPosition().distanceSquared(SkillTargeting.center(target)) <= range * range;
-    }
-
-    private static int intValue(JsonObject object, String key, int fallback) {
-        double value = RangedMigrationEffects.number(object, key, fallback);
-        return value >= 0 && value <= Integer.MAX_VALUE && value == Math.rint(value) ? (int) value : fallback;
     }
 }

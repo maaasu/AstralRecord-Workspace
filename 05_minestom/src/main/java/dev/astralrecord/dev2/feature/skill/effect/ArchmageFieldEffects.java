@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.skill.effect;
 
 import java.util.Comparator;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Player;
@@ -48,9 +49,17 @@ final class ArchmageFieldEffects {
         int interval = cast.positiveInt("pulseTicks", field.pulse);
         if (duration < 10 || duration % 10 != 0 || interval < 10 || interval % 10 != 0) return false;
         Predicate<Player> influence = field.allies ? player -> inside(cast, player, center, radius, 2) : null;
-        var circle = circles.open(cast, field.name(), influence, null);
+        return openField(circles, cast, field.name(), center, radius, duration, interval, field.visual, influence,
+                () -> pulse(cast, field, center, radius, power));
+    }
+
+    /** 固定位置の陣でスケジューラー、表示、終了、置換の契約を一か所に保つ。 */
+    static boolean openField(MagicCircles circles, SkillEffects.Cast cast, String scope, Vec center,
+                             double radius, int duration, int interval, Particle visual,
+                             Predicate<Player> influence, BooleanSupplier pulse) {
+        var circle = circles.open(cast, scope, influence, null);
         cast.sound(center, "block.enchantment_table.use", 0.65f, 1.2f);
-        draw(cast, center, radius, field.visual, false);
+        draw(cast, center, radius, visual, false);
         int[] lastSoundAge = {-40};
         circle.repeat(duration / 10 + 1, 10, frame -> {
             int age = frame * 10;
@@ -59,8 +68,8 @@ final class ArchmageFieldEffects {
                 return false;
             }
             boolean isPulse = age % interval == 0;
-            draw(cast, center, radius, field.visual, isPulse);
-            if (isPulse && pulse(cast, field, center, radius, power) && age - lastSoundAge[0] >= 40) {
+            draw(cast, center, radius, visual, isPulse);
+            if (isPulse && pulse.getAsBoolean() && age - lastSoundAge[0] >= 40) {
                 cast.sound(center, "block.amethyst_block.chime", 0.45f, 1.15f);
                 lastSoundAge[0] = age;
             }
@@ -165,17 +174,17 @@ final class ArchmageFieldEffects {
         return any;
     }
 
-    private static java.util.stream.Stream<Player> players(SkillEffects.Cast cast, Vec center, double radius, double height) {
+    static java.util.stream.Stream<Player> players(SkillEffects.Cast cast, Vec center, double radius, double height) {
         return cast.instance().getPlayers().stream().filter(player -> inside(cast, player, center, radius, height))
                 .sorted(Comparator.comparingDouble((Player player) -> player.getPosition().distanceSquared(center))
                         .thenComparing(player -> player.getUuid().toString()));
     }
 
-    private static Map<String, Double> stats(SkillEffects.Cast cast, Player player) {
+    static Map<String, Double> stats(SkillEffects.Cast cast, Player player) {
         return player == cast.player() ? cast.stats() : cast.supportTargetStats().apply(player);
     }
 
-    private static boolean inside(SkillEffects.Cast cast, Player player, Vec center, double radius, double height) {
+    static boolean inside(SkillEffects.Cast cast, Player player, Vec center, double radius, double height) {
         if (!player.isOnline() || player.isDead() || player.getInstance() != cast.instance() || stats(cast, player) == null) {
             return false;
         }

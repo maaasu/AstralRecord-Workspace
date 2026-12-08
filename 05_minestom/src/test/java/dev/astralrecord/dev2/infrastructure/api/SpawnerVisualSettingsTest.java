@@ -80,6 +80,31 @@ public class SpawnerVisualSettingsTest {
         }
     }
 
+    @Test public void settingsReadRecoversOneTemporaryGatewayFailureButNotARealDenial() throws IOException {
+        var fixture = new StorageTransportFixture();
+        fixture.updateSettingOutsideSession("PARTICLE_DENSITY", "\"OFF\"");
+        var readCount = new java.util.concurrent.atomic.AtomicInteger();
+        var failures = new java.util.concurrent.atomic.AtomicInteger(1);
+        var status = new java.util.concurrent.atomic.AtomicInteger(503);
+        var api = fixture.connect(temporary.getRoot().toPath(), request -> {
+            if (request.method().equals("GET") && request.uri().getPath().equals("/api/player-setting")) {
+                readCount.incrementAndGet();
+                if (failures.getAndDecrement() > 0) return new AstralApi.Reply(status.get(), "{}");
+            }
+            return fixture.send(request);
+        });
+        assertEquals("OFF", api.loadPlayerSettings(fixture.playerId()).value(PARTICLE_DENSITY));
+        assertEquals(2, readCount.get());
+        failures.set(3);
+        var unavailable = assertThrows(IOException.class, () -> api.loadPlayerSettings(fixture.playerId()));
+        assertTrue(unavailable.getMessage().contains("HTTP 503"));
+        assertEquals(4, readCount.get());
+        status.set(403);
+        assertThrows(IOException.class, () -> api.loadPlayerSettings(fixture.playerId()));
+        assertEquals(5, readCount.get());
+        assertEquals(0, fixture.commitCount());
+    }
+
     @Test public void rejectsAnotherUsersSettingBeforeWriting() {
         JsonObject record = new JsonObject();
         record.addProperty("userId", UUID.randomUUID().toString());

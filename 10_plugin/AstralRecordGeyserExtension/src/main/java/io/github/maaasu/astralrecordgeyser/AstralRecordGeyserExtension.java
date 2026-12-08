@@ -256,6 +256,13 @@ public final class AstralRecordGeyserExtension implements Extension {
         return connection != null && selenea.ready(damagePacks, connection);
     }
 
+    /** 現在の接続で互換版の釣り表示パックが必須として適用済みの場合だけ通知します。 */
+    public boolean hasFishingVisuals(UUID playerId) {
+        var connection = geyserApi().connectionByUuid(playerId);
+        return fishingVisuals != null && connection != null && forcesResourcePacks()
+            && damagePacks.fishingVisualsReady(connection);
+    }
+
     /**
      * @param playerId 接続中プレイヤーの Java 側 UUID
      * @return 天球心臓ニクセロンの描画に対応するパックを登録し、ログインまで完了した場合は true

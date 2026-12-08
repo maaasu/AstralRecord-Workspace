@@ -97,7 +97,7 @@ public record QuestRewardProgress(JsonObject snapshot, int level, long experienc
         return level;
     }
 
-    private static long playerThreshold(UUID account, int level, boolean rebirth) {
+    public static long playerThreshold(UUID account, int level, boolean rebirth) {
         long total = 0;
         for (int n = 1; n < level; n++) total += playerCost(account, n, rebirth);
         return total;
@@ -133,6 +133,15 @@ public record QuestRewardProgress(JsonObject snapshot, int level, long experienc
         long earned = experience;
         for (int previous = 1; previous < level; previous++) earned -= classLevelCost(previous, rate);
         return (int) Math.floor(Math.clamp((double) earned / classLevelCost(level, rate), 0d, 1d) * 100);
+    }
+
+    /** 職業レベル到達時点の累計経験値。報酬・HUDと同じ段階ごとの端数処理を使う。 */
+    public static long classThreshold(int level, int rate) {
+        long total = 0;
+        for (int before = 1; before < level; before++) {
+            total = Math.addExact(total, classLevelCost(before, rate));
+        }
+        return total;
     }
 
     private static long classLevelCost(int level, int rate) {

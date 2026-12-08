@@ -8,8 +8,9 @@ import java.util.List;
 
 /** 配布物のURLは公開基点だけから組み立て、API応答のURLや認証情報は渡さない。 */
 final class JavaPackDistribution {
-    private static final List<String> HUD_VERSIONS = List.of("actionRingPanel", "actionRingLabel", "actionRingCooldownHud",
-            "questTrackingHud", "locationHud", "profileHud", "wideCombatMeter", "dodgeChargesHud", "challengeCountdown");
+    private static final List<String> FEATURE_VERSIONS = List.of("actionRingPanel", "actionRingLabel", "actionRingCooldownHud",
+            "questTrackingHud", "locationHud", "profileHud", "wideCombatMeter", "dodgeChargesHud", "challengeCountdown", "dungeonClearSound", "campfireRecovery", "sunbirdPresentation", "mossZombiePresentation",
+            "seleneaPresentation", "fishingRodTip", "skillEffects");
 
     private JavaPackDistribution() {}
 
@@ -60,7 +61,7 @@ final class JavaPackDistribution {
         // 配布先とHUDの判定を、同じアーカイブの検証済みマニフェストから固定する。
         JsonObject features = new JsonObject();
         features.addProperty("sha1", hash);
-        for (String key : HUD_VERSIONS) {
+        for (String key : FEATURE_VERSIONS) {
             String value = string(published, key);
             if (!value.isEmpty()) features.addProperty(key, value);
         }

@@ -52,7 +52,10 @@ public sealed record DefenseChannelResponse(
     string ServerId, int Revision, bool DailyEnabled, string? DailyStartTimeJst,
     DefenseConfiguration Configuration, IReadOnlyList<string> MissingSettings,
     DateTime? NextScheduledAtUtc, DefenseRunResponse? ActiveRun, DefenseRunResponse? LatestRun,
-    string RegistrationStatus, int? RegisteredCount);
+    string RegistrationStatus, int? RegisteredCount)
+{
+    public bool CanEditDailySchedule { get; init; } = true;
+}
 
 public sealed record DefenseRunResponse(
     Guid RunId, string ServerId, string Source, string Status, DateTime? ScheduledAtUtc,

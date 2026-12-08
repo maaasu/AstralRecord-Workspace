@@ -123,6 +123,13 @@ final class SkillTargeting {
                 .toList();
     }
 
+    /** Check one already selected body using the same range/LOS semantics as sphere(). */
+    boolean oneSphereTarget(Instance instance, LivingEntity target, Vec origin, double radius) {
+        if (!canHit(instance, target)) return false;
+        var body = body(target);
+        return body.distanceSquared(origin) <= radius * radius && visible(instance, origin, body.center);
+    }
+
     static double rayDistance(LivingEntity entity, Vec origin, Vec direction, double range) {
         return rayDistance(body(entity), origin, direction, range, 0);
     }

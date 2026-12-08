@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using System.Text.Json;
 using System.Net;
 using AstralRecordWeb.Options;
 using AstralRecordWeb.Services;
@@ -50,8 +51,19 @@ public sealed class PublicSiteRenderingTests
         Assert.DoesNotContain("mc.astralrecord.com", hero);
         Assert.DoesNotContain("data-copy-server", hero);
         Assert.Contains("data-server-status", connect);
-        Assert.Contains("data-server-players>17", connect);
-        Assert.Contains("data-server-maximum>100", connect);
+        Assert.Single(Regex.Matches(body, @"\bdata-server-status(?:\s|>)").Cast<Match>());
+        Assert.Contains("お使いの版（Java版・統合版）の接続情報", join);
+        Assert.DoesNotContain("RPGチャンネル", body);
+        var decodedConnect = WebUtility.HtmlDecode(connect);
+        Assert.Contains("入口が応答しています", decodedConnect);
+        Assert.Contains("ゲームへの参加可否は未確認です", decodedConnect);
+        Assert.DoesNotContain("公開中", decodedConnect);
+        Assert.DoesNotContain("参加人数", decodedConnect);
+        Assert.DoesNotContain("data-server-players", connect);
+        Assert.DoesNotContain("data-server-maximum", connect);
+        Assert.DoesNotContain("1.21.11", join);
+        Assert.DoesNotContain("推奨バージョン", join);
+        Assert.DoesNotContain("以上に対応", join);
         Assert.Contains("data-copy-value=\"mc.astralrecord.com\"", connect);
         Assert.Single(Regex.Matches(body, "class=\"ar-home-alpha-notice\"").Cast<Match>());
         Assert.Equal(2, Regex.Matches(body, @"data-copy-server(?:\s|>)").Count);
@@ -136,6 +148,27 @@ public sealed class PublicSiteRenderingTests
             Assert.DoesNotContain("オープンアルファ", legalBody);
             Assert.DoesNotContain("正式リリース時に引き継がれません", legalBody);
         }
+    }
+
+    [Theory]
+    [InlineData("online", "入口が応答しています")]
+    [InlineData("offline", "入口から応答がありません")]
+    [InlineData("unknown", "入口の応答を確認できません")]
+    public async Task Home_StatusJsonDescribesOnlyTheEntrance(string pingState, string entranceLabel)
+    {
+        await using var factory = new PublicSiteWebApplicationFactory("Release", pingState: pingState);
+        using var client = CreateClient(factory);
+        var response = await client.GetAsync("/?handler=ServerStatus");
+        response.EnsureSuccessStatusCode();
+        Assert.Contains("no-store", response.Headers.CacheControl!.ToString());
+
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var status = body.RootElement;
+        Assert.Equal(pingState, status.GetProperty("state").GetString());
+        Assert.Equal(entranceLabel, status.GetProperty("entranceLabel").GetString());
+        Assert.True(status.GetProperty("checkedAt").TryGetDateTimeOffset(out _));
+        foreach (var name in new[] { "label", "players", "maximumPlayers", "gameReady", "protocolVersion" })
+            Assert.False(status.TryGetProperty(name, out _), name);
     }
 
     [Fact]
@@ -298,12 +331,13 @@ public sealed class PublicSiteRenderingTests
         return html[start..(end + "</section>".Length)];
     }
 
-    private sealed class PublicSiteWebApplicationFactory(string phase, string? releaseNotesPath = null, int javaPort = 25565) : WebApplicationFactory<Program>
+    private sealed class PublicSiteWebApplicationFactory(string phase, string? releaseNotesPath = null,
+        int javaPort = 25565, string pingState = "online") : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.WithIsolatedWebDependencies();
-            builder.ConfigureServices(services => services.AddSingleton<IMinecraftStatusProbe, FixedOnlineStatusProbe>());
+            builder.ConfigureServices(services => services.AddSingleton<IMinecraftStatusProbe>(new EntranceProbe(pingState)));
             builder.ConfigureAppConfiguration((_, configurationBuilder) =>
             {
                 configurationBuilder.AddInMemoryCollection(new Dictionary<string, string?>
@@ -315,6 +349,12 @@ public sealed class PublicSiteRenderingTests
                 });
             });
         }
+    }
+
+    private sealed class EntranceProbe(string state) : IMinecraftStatusProbe
+    {
+        public Task<MinecraftServerStatus> QueryAsync(string host, int port, CancellationToken cancellationToken)
+            => Task.FromResult(new MinecraftServerStatus(state, 17, 100, DateTimeOffset.UtcNow));
     }
 }
 

@@ -75,6 +75,7 @@ final class AttackActions {
     private Predicate<Player> leftClick = player -> false;
     private Consumer<Player> onAttack = player -> {};
     private PrepareSkill prepareSkill = (player, weapon, slot, eye, active) -> AttackSkill.NONE;
+    private PrepareSkill prepareExtraBow = (player, weapon, slot, eye, active) -> AttackSkill.NONE;
 
     AttackActions(PlayerSessions sessions, Predicate<Entity> npc, BiConsumer<Player, Entity> npcInteraction,
                   MessageCatalog messages) {
@@ -88,6 +89,7 @@ final class AttackActions {
     }
 
     void prepareSkill(PrepareSkill prepareSkill) { this.prepareSkill = prepareSkill; }
+    void prepareExtraBow(PrepareSkill prepareExtraBow) { this.prepareExtraBow = prepareExtraBow; }
 
     AttackActions(PlayerSessions sessions, Predicate<Entity> npc, BiConsumer<Player, Entity> npcInteraction,
                   MessageCatalog messages, HitListener hits) {
@@ -254,11 +256,34 @@ final class AttackActions {
                 && (!(target instanceof CombatMob mob) || mob.canBeAttackedBy(player));
         var skill = prepareSkill.prepare(player, weapon.attack(), selection.slot(), eye, current);
         if (skill.replace()) return true;
+        player.swingMainHand();
+        double strikeMultiplier = strike.damageMultiplier();
+        launchNormalVolley(player, weapon, eye, strikeMultiplier, current, targetAllowed, skill);
+        var bow = skill.bow();
+        if (bow != null) {
+            int initialHeld = player.getHeldSlot();
+            for (int arrow = 1; arrow <= bow.extraCount(); arrow++) {
+                selection.instance().scheduler().scheduleTask(() -> {
+                    if (!current.getAsBoolean() || player.getHeldSlot() != initialHeld) return;
+                    var live = selected(player, session, selection.slot(), false);
+                    if (!selection.sameHand(live)) return;
+                    var extra = prepareExtraBow.prepare(player, weapon.attack(), selection.slot(), live.eye(), current);
+                    if (!extra.replace())
+                        launchNormalVolley(player, weapon, live.eye(), strikeMultiplier, current, targetAllowed, extra);
+                }, TaskSchedule.tick(arrow * Math.max(1, bow.extraInterval())), TaskSchedule.stop());
+            }
+        }
+        return true;
+    }
+
+    /** 1度の発射で放つ矢の集合。同じ発射の着弾順だけを共有する。 */
+    private void launchNormalVolley(Player player, Weapon weapon, Pos eye, double strikeMultiplier,
+                                            BooleanSupplier current, Predicate<LivingEntity> targetAllowed,
+                                            AttackSkill skill) {
         var bow = skill.bow();
         var elements = bow == null ? Set.of("NONE") : bow.elements();
         double criticalBonus = bow == null ? 0d : bow.criticalRateBonus();
         var impacts = bow == null ? null : new OrderedImpacts(player);
-        player.swingMainHand();
         WeaponAttacks.ProjectileHit hit = (target, ratio, point, direction) -> {
             var slot = impacts == null ? null : impacts.next();
             if (slot != null) player.scheduler().scheduleTask(() -> impacts.complete(slot, () -> {}),
@@ -273,11 +298,16 @@ final class AttackActions {
                     CombatMob mob = target instanceof CombatMob enemy ? enemy : null;
                     CombatDefense dummyDefense = dummies == null ? null : dummies.defense(target);
                     CombatDefense defense = dummyDefense != null ? dummyDefense : mob == null ? CombatDefense.NONE : mob.defense();
-                    double multiplier = strike.damageMultiplier() * SkillConditions.damageMultiplier(player)
+                    double multiplier = strikeMultiplier * SkillConditions.damageMultiplier(player)
                             * DefensiveMigrationEffects.outgoingMultiplier(player) * DefensiveMigrationEffects.incomingMultiplier(target)
                             * (bow == null ? 1d : bow.damageMultiplier());
-                    var roll = weapon.rollDamage(ratio, multiplier, defense, criticalBonus, elements,
-                            mob == null ? Map.of() : mob.skillStats(), skill.modifiers(), ThreadLocalRandom.current()::nextDouble);
+                    var resistances = mob == null ? Map.<String, Double>of() : mob.skillStats();
+                    var random = ThreadLocalRandom.current();
+                    var roll = bow != null && !elements.isEmpty()
+                            ? weapon.rollDamageWithInheritedElements(ratio, multiplier, defense, criticalBonus,
+                                    elements, resistances, skill.modifiers(), random::nextDouble)
+                            : weapon.rollDamage(ratio, multiplier, defense, criticalBonus,
+                                    elements, resistances, skill.modifiers(), random::nextDouble);
                     if (roll.missed()) roll.log().miss(player, true);
                     if (roll.damage() <= 0d) return;
                     if (dummyDefense != null) {
@@ -336,17 +366,6 @@ final class AttackActions {
             double offset = spread == 1 ? 0d : (i / (double) (spread - 1) - 0.5d) * bow.spreadAngle();
             attacks.cast(player, weapon.attack(), eye.withYaw(eye.yaw() + (float) offset), current, targetAllowed, hit, block);
         }
-        if (bow != null) {
-            int initialHeld = player.getHeldSlot();
-            for (int arrow = 1; arrow <= bow.extraCount(); arrow++) {
-                selection.instance().scheduler().scheduleTask(() -> {
-                    if (!current.getAsBoolean() || player.getHeldSlot() != initialHeld
-                            || !selection.sameHand(selected(player, session, selection.slot(), false))) return;
-                    attacks.cast(player, weapon.attack(), eye, current, targetAllowed, hit, block);
-                }, TaskSchedule.tick(arrow * Math.max(1, bow.extraInterval())), TaskSchedule.stop());
-            }
-        }
-        return true;
     }
 
     /** 地形と敵の最初の着弾順を、敵側のダメージ処理の順序から分離する。 */
@@ -398,7 +417,7 @@ final class AttackActions {
         session.attackInput.other(player.getAliveTicks());
     }
 
-    private static void restoreBlock(Player player, Instance instance, ClientPlayerActionPacket action) {
+    static void restoreBlock(Player player, Instance instance, ClientPlayerActionPacket action) {
         var position = action.blockPosition();
         if (player.getPosition().distanceSquared(position) <= 64d) {
             var chunk = instance.getChunkAt(position);

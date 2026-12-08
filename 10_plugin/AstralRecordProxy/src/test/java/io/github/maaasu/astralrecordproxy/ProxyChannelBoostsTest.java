@@ -21,12 +21,15 @@ class ProxyChannelBoostsTest {
             """).getAsJsonObject();
 
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
-        var rows = ProxyChannelBoosts.tabRows(state, now);
         var plain = PlainTextComponentSerializer.plainText();
-        assertEquals(2, rows.size());
-        assertEquals("第四  ›  DROP ×1.5 (10m left)", plain.serialize(rows.get(0)));
-        assertEquals("第五  ›  EXP ×2 (10m left)   ·   DROP ×3 (5m left)", plain.serialize(rows.get(1)));
-        assertEquals(5, ProxyChannelBoosts.lines(state, now).size());
-        assertTrue(ProxyChannelBoosts.tabRows(null, now).isEmpty());
+        var rows = ProxyChannelBoosts.tabRows(state, now, "CH5");
+        assertEquals(1, rows.size());
+        assertEquals("EXP ×2 (10m left)   ·   DROP ×3 (5m left)", plain.serialize(rows.getFirst()));
+        assertEquals("DROP ×1.5 (10m left)", plain.serialize(ProxyChannelBoosts.tabRows(state, now, "ch4").getFirst()));
+        assertTrue(ProxyChannelBoosts.tabRows(state, now, "ch2").isEmpty());
+        assertTrue(ProxyChannelBoosts.tabRows(state, now, "ch1").isEmpty());
+        assertEquals(java.util.List.of("EXP 通常 / DROP 通常"), ProxyChannelBoosts.lines(state, now, "ch1"));
+        assertEquals(java.util.List.of("ブースト情報を取得中"), ProxyChannelBoosts.lines(state, now, ""));
+        assertTrue(ProxyChannelBoosts.tabRows(null, now, "ch5").isEmpty());
     }
 }

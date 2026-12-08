@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,6 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
@@ -50,10 +52,13 @@ public final class CombatMobs implements AutoCloseable {
     private static final int OUT_OF_RANGE_MARGIN = 16;
 
     private List<Site> sites;
+    private Map<Instance, List<Site>> sitesByInstance;
     private final Predicate<Player> eligible;
     private final Function<Player, CombatDefense> playerDefense;
-    private final Function<Player, Map<String, Double>> conditionStats;
+    private Function<Player, Map<String, Double>> fieldSpellStats;
+    private Function<Player, Map<String, Double>> fieldConditionStats;
     private final Function<String, Instance> worldLookup;
+    private final Predicate<Instance> overworld;
     private final MasterData.Source source;
     private final LongSupplier nanoTime;
     private final ExecutorService loader = Executors.newSingleThreadExecutor(
@@ -66,12 +71,16 @@ public final class CombatMobs implements AutoCloseable {
     private Task task;
     private volatile boolean closed;
     private long tick;
+    private final AtomicLong placementReads = new AtomicLong();
     private long placementRevision = Long.MIN_VALUE;
+    private long publishedPlacementRead;
     private JsonObject pendingLootPlacements;
     private long nextLootRetry;
     private int firstSite;
 
-    private record PlacementUpdate(long revision, MobMaster.Snapshot masters, JsonObject pendingLootPlacements) {}
+    private record SpawnContext(List<Player> players, long time, boolean overworld) {}
+
+    private record PlacementUpdate(long revision, long readOrder, MobMaster.Snapshot masters, JsonObject pendingLootPlacements) {}
 
     public CombatMobs(Worlds worlds, JsonObject placements, MasterData.Source source) throws IOException {
         this(worlds, placements, source, player -> true, player -> CombatDefense.NONE);
@@ -79,25 +88,37 @@ public final class CombatMobs implements AutoCloseable {
 
     public CombatMobs(Worlds worlds, JsonObject placements, MasterData.Source source, Predicate<Player> eligible,
                       Function<Player, CombatDefense> playerDefense) throws IOException {
-        this(worlds, placements, source, eligible, playerDefense, ignored -> Map.of());
+        this(worlds::findInstance, placements, source, eligible, playerDefense, System::nanoTime, instance -> {
+            String id = worlds.id(instance);
+            return id != null && worlds.isOverworld(id);
+        });
     }
 
     public CombatMobs(Worlds worlds, JsonObject placements, MasterData.Source source, Predicate<Player> eligible,
                       Function<Player, CombatDefense> playerDefense,
-                      Function<Player, Map<String, Double>> conditionStats) throws IOException {
-        this(worlds::findInstance, placements, source, eligible, playerDefense, System::nanoTime, conditionStats);
+                      Function<Player, Map<String, Double>> fieldSpellStats) throws IOException {
+        this(worlds, placements, source, eligible, playerDefense);
+        this.fieldSpellStats = java.util.Objects.requireNonNull(fieldSpellStats);
+    }
+
+    public CombatMobs(Worlds worlds, JsonObject placements, MasterData.Source source, Predicate<Player> eligible,
+                      Function<Player, CombatDefense> playerDefense,
+                      Function<Player, Map<String, Double>> fieldSpellStats,
+                      Function<Player, Map<String, Double>> fieldConditionStats) throws IOException {
+        this(worlds, placements, source, eligible, playerDefense, fieldSpellStats);
+        this.fieldConditionStats = java.util.Objects.requireNonNull(fieldConditionStats);
     }
 
     CombatMobs(Function<String, Instance> worldLookup, JsonObject placements, MasterData.Source source,
                Predicate<Player> eligible, Function<Player, CombatDefense> playerDefense, LongSupplier nanoTime) throws IOException {
-        this(worldLookup, placements, source, eligible, playerDefense, nanoTime, ignored -> Map.of());
+        this(worldLookup, placements, source, eligible, playerDefense, nanoTime, CombatMobs::dimensionOverworld);
     }
 
     private CombatMobs(Function<String, Instance> worldLookup, JsonObject placements, MasterData.Source source,
                        Predicate<Player> eligible, Function<Player, CombatDefense> playerDefense, LongSupplier nanoTime,
-                       Function<Player, Map<String, Double>> conditionStats) throws IOException {
-        this.conditionStats = conditionStats;
+                       Predicate<Instance> overworld) throws IOException {
         this.worldLookup = worldLookup;
+        this.overworld = overworld;
         this.nanoTime = nanoTime;
         this.source = source;
         this.eligible = eligible;
@@ -109,14 +130,23 @@ public final class CombatMobs implements AutoCloseable {
 
     CombatMobs(List<MobMaster.Placement> placements, Predicate<Player> eligible,
                Function<Player, CombatDefense> playerDefense) {
-        this.sites = placements.stream().map(Site::new).toList();
+        this(placements, eligible, playerDefense, CombatMobs::dimensionOverworld);
+    }
+
+    CombatMobs(List<MobMaster.Placement> placements, Predicate<Player> eligible,
+               Function<Player, CombatDefense> playerDefense, Predicate<Instance> overworld) {
+        replaceSites(placements.stream().map(Site::new).toList());
         this.eligible = eligible;
         this.playerDefense = playerDefense;
-        conditionStats = ignored -> Map.of();
+        this.overworld = overworld;
         worldLookup = null;
         source = null;
         nanoTime = System::nanoTime;
         published = MobMaster.Snapshot.EMPTY;
+    }
+
+    private static boolean dimensionOverworld(Instance instance) {
+        return DimensionType.OVERWORLD.equals(instance.getDimensionType());
     }
 
     public synchronized void start() {
@@ -204,14 +234,18 @@ public final class CombatMobs implements AutoCloseable {
     }
 
     private PlacementUpdate preparePlacementUpdate(JsonObject snapshot) throws IOException {
+        // 同じ配置版でも、後から読んだ戦利品表で先に公開される場合がある。
+        long readOrder = placementReads.incrementAndGet();
         var masters = MobMaster.load(snapshot.getAsJsonArray("placements"), worldLookup, source);
-        return new PlacementUpdate(snapshot.get("revision").getAsLong(), masters,
+        return new PlacementUpdate(snapshot.get("revision").getAsLong(), readOrder, masters,
                 masters.awaitingLoot() ? snapshot.deepCopy() : null);
     }
 
     private synchronized int publish(PlacementUpdate update, JsonObject retryOf) {
         if (closed) throw new IllegalStateException("Mobサービスが終了しています");
-        if (update.revision() < placementRevision || retryOf != null && retryOf != pendingLootPlacements) {
+        if (update.revision() < placementRevision
+                || update.revision() == placementRevision && update.readOrder() < publishedPlacementRead
+                || retryOf != null && retryOf != pendingLootPlacements) {
             return published.mobs().size();
         }
         var next = update.masters();
@@ -230,10 +264,11 @@ public final class CombatMobs implements AutoCloseable {
         }
         previous.values().forEach(Site::clear);
         firstSite = 0;
-        sites = List.copyOf(updated);
+        replaceSites(updated);
         published = next;
         regions = MobRegions.build(next);
         placementRevision = update.revision();
+        publishedPlacementRead = update.readOrder();
         pendingLootPlacements = update.pendingLootPlacements();
         if (pendingLootPlacements != null) nextLootRetry = nanoTime.getAsLong() + LOOT_RETRY_NANOS;
         return next.mobs().size();
@@ -338,12 +373,13 @@ public final class CombatMobs implements AutoCloseable {
         }
         if (sites.isEmpty()) return;
         tick += STEP;
-        Map<Instance, List<Player>> playersByInstance = new HashMap<>();
+        Map<Instance, SpawnContext> byInstance = new HashMap<>();
 
         for (Site site : sites) {
-            List<Player> players = playersByInstance.computeIfAbsent(site.placement.instance(), instance ->
-                    instance.getPlayers().stream().filter(CombatMob::available).filter(eligible).toList());
-            site.refresh(players);
+            var context = byInstance.computeIfAbsent(site.placement.instance(), instance -> new SpawnContext(
+                    instance.getPlayers().stream().filter(CombatMob::available).filter(eligible).toList(),
+                    instance.getTime(), overworld.test(instance)));
+            site.refresh(context);
         }
 
         int budget = SPAWN_ATTEMPTS_PER_STEP;
@@ -352,7 +388,7 @@ public final class CombatMobs implements AutoCloseable {
             Site site = sites.get(index);
             if (tick < site.nextAttempt) continue;
             site.nextAttempt = tick + site.placement.spawner().interval();
-            if (site.canSpawn(playersByInstance.get(site.placement.instance())) && attempt(site)) budget--;
+            if (site.canSpawn(byInstance.get(site.placement.instance()).players()) && attempt(site)) budget--;
             if (budget == 0) firstSite = (index + 1) % sites.size();
         }
     }
@@ -376,25 +412,38 @@ public final class CombatMobs implements AutoCloseable {
     }
 
     private Spawned register(MobMaster.FieldDefinition definition, Instance instance, Pos position) {
-        var mob = new CombatMob(definition, position, eligible, playerDefense, conditionStats);
+        var mob = fieldSpellStats == null ? new CombatMob(definition, position, eligible, playerDefense)
+                : new CombatMob(definition, position, eligible, playerDefense, fieldSpellStats);
+        if (fieldConditionStats != null) mob.fieldConditionStats(fieldConditionStats);
         var registration = mob.setInstance(instance, position);
         registration.whenComplete((unused, failure) -> {
             if (closed || failure != null) mob.remove();
         });
-        return new Spawned(mob, position, registration);
+        return new Spawned(mob, instance, position, registration);
+    }
+
+    private void replaceSites(List<Site> updated) {
+        sites = List.copyOf(updated);
+        // 近傍上限は配置の Instance の同一性で判定する。Mob 本体の生死や位置は索引に含めない。
+        Map<Instance, List<Site>> index = new IdentityHashMap<>();
+        for (Site site : sites) {
+            index.computeIfAbsent(site.placement.instance(), ignored -> new ArrayList<>()).add(site);
+        }
+        sitesByInstance = index;
     }
 
     private long nearby(Site site) {
         double radius = site.placement.spawner().radius();
-        return sites.stream().filter(value -> value.placement.instance() == site.placement.instance())
-                .flatMap(value -> value.mobs.stream()).filter(Spawned::counted)
+        var instance = site.placement.instance();
+        var natural = sitesByInstance.getOrDefault(instance, List.of()).stream().flatMap(value -> value.mobs.stream());
+        return Stream.concat(manual.stream().filter(spawn -> spawn.instance() == instance), natural)
+                .filter(Spawned::counted)
                 .filter(spawn -> spawn.position().distanceSquared(site.placement.origin()) <= radius * radius)
                 .limit(site.placement.spawner().nearbyLimit()).count();
     }
 
     private long population(String id) {
-        return sites.stream().flatMap(site -> site.mobs.stream()).filter(Spawned::counted)
-                .filter(spawn -> spawn.mob().mobId().equals(id)).count();
+        return activeMobs().filter(spawn -> spawn.mob().mobId().equals(id)).count();
     }
 
     private static MobMaster.FieldDefinition choose(List<MobMaster.Candidate> candidates, ThreadLocalRandom random) {
@@ -450,7 +499,11 @@ public final class CombatMobs implements AutoCloseable {
         return true;
     }
 
-    private record Spawned(CombatMob mob, Pos initialPosition, CompletableFuture<Void> registration) {
+    private record Spawned(CombatMob mob, Instance initialInstance, Pos initialPosition, CompletableFuture<Void> registration) {
+        Instance instance() {
+            return registration.isDone() ? mob.getInstance() : initialInstance;
+        }
+
         boolean counted() {
             return !mob.isDead() && !mob.isRemoved() && !registration.isCompletedExceptionally();
         }
@@ -476,11 +529,10 @@ public final class CombatMobs implements AutoCloseable {
             mobs.clear();
         }
 
-        private void refresh(List<Player> players) {
-            var instance = placement.instance();
-            candidates = placement.spawner().candidatesAt(instance.getTime(), DimensionType.OVERWORLD.equals(instance.getDimensionType()));
+        private void refresh(SpawnContext context) {
+            candidates = placement.spawner().candidatesAt(context.time(), context.overworld());
             double range = placement.spawner().radius() + OUT_OF_RANGE_MARGIN;
-            boolean nearby = players.stream().anyMatch(player -> player.getPosition().distanceSquared(placement.origin()) <= range * range);
+            boolean nearby = context.players().stream().anyMatch(player -> player.getPosition().distanceSquared(placement.origin()) <= range * range);
             mobs.removeIf(spawn -> {
                 CombatMob mob = spawn.mob();
                 if (mob.isRemoved() || spawn.registration().isCompletedExceptionally()) return true;

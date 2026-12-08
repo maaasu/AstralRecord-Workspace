@@ -1,8 +1,10 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import java.util.Set;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.particle.Particle;
@@ -14,9 +16,37 @@ final class SkillVisuals {
     private SkillVisuals() {}
 
     static void point(Instance instance, Vec point, Particle particle) {
+        point(instance, point, particle, Set.of());
+    }
+
+    static void point(Instance instance, Vec point, Particle particle, Set<Player> alreadyShown) {
         var packet = new ParticlePacket(particle, point, Vec.ZERO, 0, 1);
         for (var viewer : instance.getPlayers()) {
-            if (viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) viewer.sendPacket(packet);
+            if (!alreadyShown.contains(viewer) && viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED)
+                viewer.sendPacket(packet);
+        }
+    }
+
+    /** 固定中心の点群は、中心の近くにいる同じ閲覧者にまとめて送る。 */
+    static void pattern(Instance instance, Vec center, java.util.List<Vec> points, Particle particle) {
+        pattern(instance, center, points, particle, Vec.ZERO, 0f, 1);
+    }
+
+    static void pattern(Instance instance, Vec center, java.util.List<Vec> points, Particle particle,
+                        Vec spread, float speed, int count) {
+        var viewers = instance.getPlayers().stream()
+                .filter(viewer -> viewer.getPosition().distanceSquared(center) <= VIEW_DISTANCE_SQUARED).toList();
+        if (viewers.isEmpty()) return;
+        for (var point : points) {
+            var packet = new ParticlePacket(particle, point, spread, speed, count);
+            for (var viewer : viewers) viewer.sendPacket(packet);
+        }
+    }
+
+    static void cloud(Instance instance, Vec center, Particle particle, Vec spread, float speed, int count) {
+        var packet = new ParticlePacket(particle, center, spread, speed, count);
+        for (var viewer : instance.getPlayers()) {
+            if (viewer.getPosition().distanceSquared(center) <= VIEW_DISTANCE_SQUARED) viewer.sendPacket(packet);
         }
     }
 

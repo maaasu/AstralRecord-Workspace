@@ -46,6 +46,8 @@ public final class SkillSnapshotTransportTest {
     private boolean lostBeforeReceipt, denySkillSave;
     private boolean dropAcknowledgement, invalidAcknowledgement, conflict;
     private int posts, probes;
+    private int learnedReads, presetReads, learnedFailures, presetFailures;
+    private int skillFailureStatus = 503;
 
     @Rule public final TemporaryFolder directory = new TemporaryFolder();
 
@@ -76,6 +78,30 @@ public final class SkillSnapshotTransportTest {
         assertEquals("fixture", api.resourcePackManifest().getAsJsonObject("java").get("actionRingPanel").getAsString());
         assertThrows(IOException.class, () -> api.readMaster("player-setting?user_id=" + player));
         assertThrows(IOException.class, () -> api.readMaster("resource-packs/manifest"));
+    }
+
+    @Test public void transientSkillReadErrorsRetryEachAffectedReadOnlyEndpoint() throws IOException {
+        learnedFailures = 1;
+        presetFailures = 1;
+        var loaded = api.loadSkillLoadout(character);
+        assertEquals(2, loaded.selectedPresetIndex());
+        assertEquals(learnedId, loaded.skills().getFirst().learnedId());
+        assertEquals(2, learnedReads);
+        assertEquals(2, presetReads);
+        assertEquals(0, posts);
+    }
+
+    @Test public void persistentOrForbiddenSkillReadsAreNotRetriedIndefinitely() throws IOException {
+        learnedFailures = 5;
+        assertThrows(IOException.class, () -> api.loadSkillLoadout(character));
+        assertEquals(2, learnedReads);
+        assertEquals(0, presetReads);
+        learnedReads = 0;
+        skillFailureStatus = 403;
+        assertEquals(403, assertThrows(AstralApi.RequestRejected.class,
+                () -> api.loadSkillLoadout(character)).status());
+        assertEquals(1, learnedReads);
+        assertEquals(0, posts);
     }
 
     @Test public void retainsPresetIdentityAndRecoversLostAcknowledgement() throws IOException {
@@ -391,11 +417,23 @@ public final class SkillSnapshotTransportTest {
                 [{"uuid":"%s","userId":"%s","isDeleted":false,"isActive":true,"slotIndex":0,
                   "mode":0,"level":1,"classLevel":1,"classId":"test"}]
                 """.formatted(account, player));
-        if (path.equals("/api/account-skills/" + account)) return ok("""
+        if (path.equals("/api/account-skills/" + account)) {
+            learnedReads++;
+            if (learnedFailures > 0) {
+                learnedFailures--;
+                return new AstralApi.Reply(skillFailureStatus, "{}");
+            }
+            return ok("""
                 [{"accountId":"%s","learnedSkillId":"%s","skillId":"known","level":2,"version":7,
                   "sigils":[{"learnedSkillSigilId":"%s","sigilId":"fixture-sigil","equipGroupId":"fixture","slotIndex":0}]}]
                 """.formatted(account, learnedId, learnedId));
+        }
         if (path.equals("/api/skill-bind-presets")) {
+            presetReads++;
+            if (presetFailures > 0) {
+                presetFailures--;
+                return new AstralApi.Reply(skillFailureStatus, "{}");
+            }
             var rows = new JsonArray();
             for (int index = 9; index >= 1; index--) {
                 var row = new JsonObject();

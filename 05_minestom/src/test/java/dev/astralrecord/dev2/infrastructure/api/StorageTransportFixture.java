@@ -34,7 +34,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     static final String HERB = "fixture-herb";
     static final String TOKEN = "99a00009";
     public static final String COIN = "fixture-coin";
-    static final String PET = "fixture-pet", PET_EGG = "fixture-pet-egg";
+    public static final String PET = "fixture-pet", PET_EGG = "fixture-pet-egg";
     static final String ORIGINAL_DATE = "2026-11-30T12:00:00";
     private static final String SNAPSHOTS = "/api/player-state/snapshots";
 
@@ -45,7 +45,13 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     private final Map<String, JsonObject> rows = new LinkedHashMap<>();
     private final Map<String, JsonObject> equipment = new LinkedHashMap<>();
     private final Map<String, PetInstance> pets = new LinkedHashMap<>();
+    private final Map<String, JsonObject> deliveredPets = new LinkedHashMap<>();
     private final Map<String, JsonObject> mail = new LinkedHashMap<>();
+    private String guideMailId;
+    private boolean guideStepComplete;
+    private boolean guideMailIssued;
+    private int guideRewardPosts;
+
     private final Map<String, Receipt> receipts = new LinkedHashMap<>();
     private final Map<String, ReceiptLookup> lostAck = new LinkedHashMap<>();
     final List<JsonObject> posts = new ArrayList<>();
@@ -53,6 +59,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     final List<Integer> postStatuses = new ArrayList<>();
     private final AtomicInteger inventoryReads = new AtomicInteger();
     private JsonObject questState;
+    private boolean questReadsUnavailable;
     private JsonObject accountProgress;
     private volatile AccountControls accountControls = new AccountControls(0, 0, 0, 0);
     private UUID selected = account;
@@ -134,6 +141,8 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         return player;
     }
 
+    public void failQuestReads() { questReadsUnavailable = true; }
+
     public UUID accountId() {
         return account;
     }
@@ -187,6 +196,86 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         row.addProperty("isRead", false);
         row.addProperty("currencyClaimed", currencyClaimed);
         mail.put(id, row);
+    }
+
+    public synchronized void guideRewardMailFixture(String id) {
+        mail.clear();
+        guideMailId = id;
+    }
+
+    public synchronized int guideRewardPosts() { return guideRewardPosts; }
+
+    public synchronized void removeBagFixtureItem(UUID row) {
+        var entry = rows.get(row.toString());
+        if (entry == null || !text(entry, "inventoryId").equals(inventory(Kind.BAG).toString()))
+            throw new AssertionError("バッグの検証用アイテムがありません");
+        rows.remove(row.toString());
+    }
+
+    private synchronized AstralApi.Reply guideMailReply(HttpRequest request, String path) throws IOException {
+        if (path.equals("/api/guide")) return ok(JsonParser.parseString("""
+                [{"id":"beginner_onboarding","schemaVersion":3,"title":"導入",
+                  "rewards":{"gold":0,"items":[{"itemId":"%s","category":"consumable","amount":62}]},
+                  "steps":[{"id":"open_menu","text":"開く","condition":{"type":"MAIN_MENU_OPENED"}}]}]
+                """.formatted(ORE)));
+        String progressPath = "/api/account-guide/" + account;
+        var step = new JsonObject();
+        step.addProperty("accountId", account.toString());
+        step.addProperty("guideId", "beginner_onboarding");
+        step.addProperty("stepId", "open_menu");
+        if (path.equals(progressPath)) {
+            var row = new JsonObject();
+            row.addProperty("accountId", account.toString());
+            var completed = new JsonArray();
+            if (guideStepComplete) completed.add(step);
+            row.add("completedSteps", completed);
+            return ok(row);
+        }
+        if (path.equals(progressPath + "/steps/complete")) {
+            if (!request.method().equals("POST")) throw new AssertionError(path);
+            guideStepComplete = true;
+            return ok(step);
+        }
+        String endpoint = progressPath + "/guides/beginner_onboarding/completion-reward";
+        if (path.equals(endpoint + "/claim")) {
+            if (!request.method().equals("POST")) throw new AssertionError(path);
+            guideRewardPosts++;
+            var claim = CharacterRuntimeFixtureTest.body(request);
+            assertEquals(player.toString(), claim.get("updatedBy").getAsString());
+            var rewards = claim.getAsJsonObject("expectedRewards").getAsJsonArray("items");
+            assertEquals(1, rewards.size());
+            assertEquals(ORE, rewards.get(0).getAsJsonObject().get("itemId").getAsString());
+            assertEquals(62, rewards.get(0).getAsJsonObject().get("amount").getAsInt());
+            if (guideMailIssued) throw new AssertionError("受取確定後に報酬メールを再送した");
+            guideMailIssued = true;
+            deliverMail(guideMailId, false);
+            // 共有APIでは報酬メールと受取記録が確定した後で応答を失う。
+            throw new IOException("fixture: ガイド報酬メール確定後に応答を失った");
+        }
+        if (path.equals(endpoint)) {
+            var row = new JsonObject();
+            row.addProperty("accountId", account.toString());
+            row.addProperty("guideId", "beginner_onboarding");
+            row.addProperty("claimed", guideMailIssued);
+            row.addProperty("canClaim", guideStepComplete && !guideMailIssued);
+            return ok(row);
+        }
+        if (path.equals("/api/mail")) {
+            if (!request.uri().getQuery().startsWith("account_id=" + account)) throw new AssertionError(request);
+            if (mail.isEmpty()) return ok(new JsonArray());
+            var state = mail.get(guideMailId);
+            var row = JsonParser.parseString("""
+                    {"id":"%s","icon":"PAPER","title":"ガイド章報酬","body":"章の達成報酬",
+                     "isDeleted":false,"canClaimCurrency":false,"receiveOnRead":true,
+                     "rewards":[{"itemId":"%s","category":"consumable","amount":62}]}
+                    """.formatted(guideMailId, ORE)).getAsJsonObject();
+            row.add("isRead", state.get("isRead"));
+            row.add("currencyClaimed", state.get("currencyClaimed"));
+            var result = new JsonArray();
+            result.add(row);
+            return ok(result);
+        }
+        throw new AssertionError("想定外のガイド報酬検証API " + path);
     }
 
     public synchronized boolean mailRead(String id) { return flag(mail.get(id), "isRead"); }
@@ -275,12 +364,42 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     }
 
     public UUID addEquipment(Kind kind, int slot, UUID instance, String metadata) {
+        return addEquipment(kind, slot, instance, BLADE, metadata);
+    }
+
+    public UUID addEquipment(Kind kind, int slot, UUID instance, String item, String metadata) {
         JsonObject owned = new JsonObject();
         owned.addProperty("accountId", account.toString());
         owned.addProperty("equipmentInstanceId", instance.toString());
-        owned.addProperty("itemId", BLADE);
+        owned.addProperty("itemId", item);
         equipment.put(instance.toString(), owned);
-        return seed(kind, slot, BLADE, 1, "EQUIPMENT", instance, metadata);
+        UUID row = seed(kind, slot, item, 1, "EQUIPMENT", instance, metadata);
+        rows.get(row.toString()).addProperty("itemCategory", "equipment");
+        return row;
+    }
+
+    public void deliveredEquipment(UUID instance, UUID owner, String item) {
+        var owned = new JsonObject();
+        owned.addProperty("accountId", owner.toString());
+        owned.addProperty("equipmentInstanceId", instance.toString());
+        owned.addProperty("itemId", item);
+        owned.addProperty("updatedAt", stamp());
+        owned.addProperty("durabilityMax", 100);
+        owned.addProperty("durabilityValue", 67);
+        equipment.put(instance.toString(), owned);
+    }
+
+    public void deliveredPet(UUID instance, UUID owner, boolean egg, String origin) {
+        String item = egg ? PET_EGG : PET;
+        var owned = new JsonObject();
+        owned.addProperty("accountId", owner.toString());
+        owned.addProperty("instanceId", instance.toString());
+        owned.addProperty("itemId", item);
+        owned.addProperty("isEgg", egg);
+        owned.addProperty("origin", origin);
+        owned.addProperty("version", 2);
+        deliveredPets.put(instance.toString(), owned);
+        pets.put(instance.toString(), new PetInstance(egg ? "PET_EGG" : "PET", item));
     }
 
     public void markEquipmentProtected(UUID instance) {
@@ -340,10 +459,43 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         return id;
     }
 
+    private volatile Runnable loginBonusRead;
+
+    public void onLoginBonusRead(Runnable hook) {
+        loginBonusRead = hook;
+    }
+
+    private volatile Runnable webMarketRead;
+    private final UUID webMarketOrder = UUID.randomUUID(), webMarketListing = UUID.randomUUID();
+    private final java.util.concurrent.atomic.AtomicInteger webMarketPosts = new java.util.concurrent.atomic.AtomicInteger();
+
+    public void onWebMarketRead(Runnable hook) { webMarketRead = hook; }
+    public int webMarketPosts() { return webMarketPosts.get(); }
+
     @Override
     public AstralApi.Reply send(HttpRequest request) throws IOException, InterruptedException {
         assertEquals("fixture", request.headers().firstValue("X-Api-Key").orElseThrow());
         String path = request.uri().getPath();
+        var webRead = webMarketRead;
+        if (webRead != null && request.method().equals("GET") && path.equals("/api/market/web-purchases/pending/" + account)) {
+            webRead.run();
+            return new AstralApi.Reply(200, """
+                    [{"operationId":"%s","buyerAccountId":"%s","listingId":"%s","quantity":1}]
+                    """.formatted(webMarketOrder, account, webMarketListing));
+        }
+        if (webRead != null && request.method().equals("POST") && path.equals("/api/market/web-purchases/" + webMarketOrder + "/process")) {
+            webMarketPosts.incrementAndGet();
+            return new AstralApi.Reply(200, """
+                    {"transactionId":"%s","listingId":"%s","buyerAccountId":"%s"}
+                    """.formatted(webMarketOrder, webMarketListing, account));
+        }
+        var bonusRead = loginBonusRead;
+        if (bonusRead != null && request.method().equals("GET") && path.equals("/api/login-bonus/claims")) {
+            bonusRead.run();
+            return new AstralApi.Reply(200, "[]");
+        }
+        if (guideMailId != null && (path.equals("/api/guide") || path.startsWith("/api/account-guide/")
+                || path.equals("/api/mail"))) return guideMailReply(request, path);
         if (path.equals(SNAPSHOTS) && request.method().equals("POST") && nextPost != null) {
             var observer = nextPost;
             nextPost = null;
@@ -410,7 +562,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
             if (accountProgress != null) accountProgress.entrySet().forEach(e -> active.add(e.getKey(), e.getValue()));
             return ok(array(List.of(active, character(otherCharacter, 1))));
         }
-        if (path.equals("/api/account-quest/" + account) && questState != null) return ok(questState);
+        if (path.equals("/api/account-quest/" + account)) {
+            if (questReadsUnavailable) throw new IOException("fixture: quest API unavailable");
+            if (questState != null) return ok(questState);
+        }
         if (path.equals("/api/equipment/loadouts") && (query.equals("account_id=" + account + "&loadout_profile=GAME")
                 || query.equals("account_id=" + otherCharacter + "&loadout_profile=GAME"))
                 || path.equals("/api/account-skills/" + account) || path.equals("/api/account-skills/" + otherCharacter)) {
@@ -429,6 +584,13 @@ public final class StorageTransportFixture implements AstralApi.Transport {
             if (path.equals("/api/Inventory/" + parent + "/entries")) {
                 return ok(array(rows.values().stream().filter(row -> liveIn(row, parent)).toList()));
             }
+        }
+        String petInstancePath = "/api/pet/instances/";
+        if (path.startsWith(petInstancePath)) {
+            var pet = deliveredPets.get(path.substring(petInstancePath.length()));
+            if (pet == null || !query.equals("account_id=" + text(pet, "accountId")))
+                return new AstralApi.Reply(404, "");
+            return ok(pet);
         }
         String instancePath = "/api/equipment/instances/";
         if (path.startsWith(instancePath)) {
@@ -641,8 +803,16 @@ public final class StorageTransportFixture implements AstralApi.Transport {
                     != progress.get("expectedProgressVersion").getAsInt()) return conflict();
             for (var key : Set.of("classId", "classLevel", "classExperience", "level", "totalExperience", "highestLevel"))
                 accountProgress.add(key, progress.get(key).deepCopy());
-            if (progress.get("classProgresses") instanceof JsonArray appended)
-                accountProgress.getAsJsonArray("classProgresses").addAll(appended.deepCopy());
+            if (progress.get("classProgresses") instanceof JsonArray entries) {
+                var saved = accountProgress.getAsJsonArray("classProgresses");
+                for (var entry : entries) {
+                    var id = text(entry.getAsJsonObject(), "classId");
+                    for (int index = saved.size() - 1; index >= 0; index--) {
+                        if (id.equalsIgnoreCase(text(saved.get(index).getAsJsonObject(), "classId"))) saved.remove(index);
+                    }
+                    saved.add(entry.deepCopy());
+                }
+            }
             accountProgress.addProperty("progressVersion", progress.get("expectedProgressVersion").getAsInt() + 1);
             ack.add("accountProgress", acceptedSection("progressVersion", accountProgress, progress));
         }
@@ -840,6 +1010,15 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     }
 
     public static MasterData masterDataWithItemsAndClasses(List<JsonObject> extra, List<JsonObject> moreClasses) {
+        return masterDataWithItemsAndClasses(extra, moreClasses, true);
+    }
+
+    public static MasterData masterDataWithoutBuiltInCurrencies() {
+        return masterDataWithItemsAndClasses(List.of(), List.of(), false);
+    }
+
+    private static MasterData masterDataWithItemsAndClasses(List<JsonObject> extra, List<JsonObject> moreClasses,
+                                                            boolean includeBuiltInCurrencies) {
         String revision = UUID.randomUUID().toString();
         return new MasterData(path -> {
             if (path.equals("master-data/health")) {
@@ -854,7 +1033,8 @@ public final class StorageTransportFixture implements AstralApi.Transport {
             if (path.startsWith("Skill/details?")) return detailPage(List.of());
             if (path.startsWith("Item/details?")) {
                 var items = new java.util.ArrayList<>(List.of(item(ORE, 64), item(HERB, 16), item(BLADE, 1), item(TOKEN, 64),
-                        item(COIN, 64), item(PET, 1), item(PET_EGG, 1), item("99a00001", 64), item("99a00002", 64)));
+                        item(COIN, 64), item(PET, 1), item(PET_EGG, 1)));
+                if (includeBuiltInCurrencies) items.addAll(List.of(item("99a00001", 64), item("99a00002", 64)));
                 items.addAll(extra);
                 return detailPage(items);
             }

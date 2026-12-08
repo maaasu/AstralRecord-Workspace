@@ -71,6 +71,69 @@ public final class GuideReminderTest {
         assertTrue(fixture.player.chat.subList(1, 3).stream().noneMatch(GuideReminderTest::runsGuide));
     }
 
+    @Test public void starterChapterDoesNotDuplicateJavaHudInChatButRetainsTheGuideLink() throws Exception {
+        var fixture = new Fixture(TUTORIAL, List.of());
+        fixture.load();
+
+        fixture.menus.sendReminder(fixture.player, ACCOUNT, "ja", fixture.reminderDefinitions, true);
+        assertEquals(List.of(LINK), fixture.messages());
+        assertTrue(runsGuide(fixture.player.chat.getFirst()));
+
+        fixture.player.chat.clear();
+        fixture.remind(); // No compatible HUD: the fallback returns without a reconnect.
+        assertEquals(List.of(LINK, CHAPTER, HINT), fixture.messages());
+    }
+
+    @Test public void loginNextStepUsesOneSystemPrefixAndStillOpensGuideWhenClicked() throws Exception {
+        var fixture = new Fixture(TUTORIAL, List.of());
+        fixture.menus.record(fixture.player, new Signal("PLAYER_LOGGED_IN", null));
+        fixture.finishLoad(false);
+
+        assertEquals(List.of("[AstralRecord] ガイドの次の手順　メインメニューを開く（クリックでガイドを開く）"),
+                fixture.messages());
+        assertTrue(runsGuide(fixture.player.chat.getFirst()));
+    }
+
+    @Test public void completedGuideStepPlaysOneLegacyCueAndDoesNotReplayAfterDuplicateSignal() throws Exception {
+        var fixture = new Fixture(TUTORIAL, List.of());
+        fixture.load();
+        fixture.allowStepWrites = true;
+        fixture.menus.record(fixture.player, new Signal("MAIN_MENU_OPENED", null));
+        fixture.finishLoad(false);
+
+        assertEquals(1, fixture.stepWrites);
+        assertEquals(List.of("minecraft:block.note_block.chime"), fixture.player.sounds);
+        assertTrue(fixture.messages().stream().anyMatch(message ->
+                message.equals("[AstralRecord] ガイド達成　メインメニューを開く")));
+        fixture.player.chat.clear();
+        fixture.menus.record(fixture.player, new Signal("MAIN_MENU_OPENED", null));
+        if (!fixture.queued.isEmpty()) fixture.finishLoad(false);
+        assertEquals(1, fixture.stepWrites);
+        assertEquals(1, fixture.player.sounds.size());
+        assertTrue(fixture.messages().isEmpty());
+    }
+
+    @Test
+    public void defersProgressWhileReloadingChapterConditionsAndUsesTheNewRule() throws Exception {
+        var f = new Fixture(TUTORIAL, List.of(), false, true);
+        f.load();
+        f.allowStepWrites = true;
+        f.revision = new UUID(0, 52);
+        f.definitions = JsonParser.parseString("[" + TUTORIAL
+                .replace("MAIN_MENU_OPENED", "NEW_MENU_OPENED") + "]");
+        assertTrue(f.masters.refreshIfChanged());
+
+        f.menus.record(f.player, new Signal("MAIN_MENU_OPENED", null));
+        f.menus.record(f.player, new Signal("NEW_MENU_OPENED", null));
+        f.finishLoad(false);
+        assertEquals("旧定義でステップを確定しない", 0, f.stepWrites);
+
+        f.reminderDefinitions.refresh();
+        f.menus.open(f.player); // 手動で開き直すと定期再試行を待たず同じ待機キューを処理する。
+        f.finishLoad(false);
+        assertEquals("更新後の条件で保留中のイベントを取り直す", 1, f.stepWrites);
+    }
+
     @Test
     public void eitherSettingOffSilencesBothMessages() throws Exception {
         var fixture = new Fixture(TUTORIAL, List.of());
@@ -277,6 +340,8 @@ public final class GuideReminderTest {
         int progressReads;
         boolean guideUnavailable;
         boolean loading;
+        boolean allowStepWrites;
+        int stepWrites;
         Runnable duringReminderFormatting = () -> {};
 
         Fixture(String chapters, List<String> completed) throws IOException {
@@ -284,6 +349,10 @@ public final class GuideReminderTest {
         }
 
         Fixture(String chapters, List<String> completed, boolean guideUnavailable) throws IOException {
+            this(chapters, completed, guideUnavailable, false);
+        }
+
+        Fixture(String chapters, List<String> completed, boolean guideUnavailable, boolean versioned) throws IOException {
             this.guideUnavailable = guideUnavailable;
             definitions = JsonParser.parseString("[" + chapters + "]");
             var progress = new JsonObject();
@@ -314,8 +383,16 @@ public final class GuideReminderTest {
                         return progress;
                     }
                 }
+                if (loading && allowStepWrites && method.equals("POST")
+                        && path.equals("account-guide/" + ACCOUNT + "/steps/complete")) {
+                    stepWrites++;
+                    var row = body.deepCopy();
+                    row.addProperty("accountId", ACCOUNT.toString());
+                    rows.add(row);
+                    return row;
+                }
                 throw new AssertionError("定期通知の実行中に API を呼び出しました: " + method + " " + path);
-            });
+            }, versioned ? reminderDefinitions : null);
             settings = new PlayerSettings(PLAYER, new JsonArray());
             player.setTag(PlayerSettings.TAG, settings);
             var messages = MessageCatalog.load(Path.of("."), "", "P_5600", "P_5185", "P_5186");
@@ -356,13 +433,17 @@ public final class GuideReminderTest {
         }
 
         void finishLoad() throws IOException {
+            finishLoad(true);
+        }
+
+        void finishLoad(boolean clearChat) throws IOException {
             loading = true;
             try {
                 queued.remove().run(new Context(PLAYER, ACCOUNT, "ja")).run();
             } finally {
                 loading = false;
             }
-            player.chat.clear();
+            if (clearChat) player.chat.clear();
         }
 
         void remind() { menus.sendReminder(player, ACCOUNT, "ja", reminderDefinitions); }
@@ -374,13 +455,22 @@ public final class GuideReminderTest {
 
     private static final class RecordingPlayer extends Player {
         final List<Component> chat = new ArrayList<>();
-        boolean online = true;
+        final List<String> sounds;
 
         RecordingPlayer() {
+            this(new ArrayList<>());
+        }
+        boolean online = true;
+
+        private RecordingPlayer(List<String> sounds) {
             super(new PlayerConnection() {
-                @Override public void sendPacket(SendablePacket packet) {}
+                @Override public void sendPacket(SendablePacket packet) {
+                    if (packet instanceof net.minestom.server.network.packet.server.play.SoundEffectPacket cue)
+                        sounds.add(cue.soundEvent().key().asString());
+                }
                 @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
             }, new GameProfile(PLAYER, "GuideReminder"));
+            this.sounds = sounds;
         }
 
         @Override public boolean isOnline() { return online; }

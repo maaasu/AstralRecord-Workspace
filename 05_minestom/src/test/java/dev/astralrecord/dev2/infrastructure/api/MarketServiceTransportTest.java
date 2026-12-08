@@ -6,6 +6,7 @@ import static org.junit.Assert.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.market.MarketInventory;
 import dev.astralrecord.dev2.feature.market.MarketService;
@@ -58,6 +59,131 @@ public final class MarketServiceTransportTest {
             if (request.method().equals("POST")) posted.add(CharacterRuntimeFixtureTest.body(request));
             return replies.removeFirst();
         }));
+    }
+
+    @Test
+    public void marketBackUsesPaperDestinationIconAndText() throws IOException {
+        MinecraftServer.init();
+        var menus = new MarketMenus(MessageCatalog.load(Path.of("."), ""));
+        assertMarketBack(menus, MarketMenus.BackDestination.BROWSE, Material.EMERALD, 910056f, "マーケット画面へ戻る");
+        assertMarketBack(menus, MarketMenus.BackDestination.OWN_LISTINGS, Material.CHEST, 910043f, "自分の出品一覧画面へ戻る");
+        assertMarketBack(menus, MarketMenus.BackDestination.ITEM_SELECTION, Material.CHEST, 910043f, "出品アイテム選択画面へ戻る");
+    }
+
+    @Test
+    public void ownListingSlotsDistinguishUsedAvailableAndLockedWithLegacyDictionary() throws IOException {
+        MinecraftServer.init();
+        var root = temp.newFolder().toPath();
+        var lang = Files.createDirectories(root.resolve("config/lang"));
+        Files.writeString(lang.resolve("ja.json"), """
+                {"market_own_title":"マーケット","market_title":"マーケット","market_empty":"表示できる出品がありません"}
+                """);
+        var menus = new MarketMenus(MessageCatalog.load(root, "").withPackagedJapaneseFallback());
+        var data = new MarketService.Page(List.of(), false, 37, 38, -1, -1, null);
+        for (boolean themed : new boolean[] {false, true}) {
+            var own = menus.listingPage("ja", true, themed, 2, data);
+            assertEquals(Material.BLACK_STAINED_GLASS_PANE, own.getItemStack(8).material());
+            assertSlot(own.getItemStack(9), Material.IRON_BARS, "使用中の出品枠");
+            assertSlot(own.getItemStack(10), Material.LIGHT_GRAY_STAINED_GLASS_PANE, "出品可能枠");
+            assertSlot(own.getItemStack(11), Material.IRON_BARS, "未開放の出品枠");
+            assertSlot(own.getItemStack(44), Material.IRON_BARS, "未開放の出品枠");
+            assertEquals(Material.GRAY_STAINED_GLASS_PANE, own.getItemStack(45).material());
+        }
+        var publicPage = menus.listingPage("ja", false, false, 1, data);
+        assertEquals(Material.PAPER, publicPage.getItemStack(22).material());
+        assertEquals(Material.GRAY_STAINED_GLASS_PANE, publicPage.getItemStack(9).material());
+    }
+
+    @Test
+    public void marketPaginationUsesPaperHeadsAndAnnouncesDestination() throws IOException {
+        MinecraftServer.init();
+        var root = temp.newFolder().toPath();
+        var lang = Files.createDirectories(root.resolve("config/lang"));
+        Files.writeString(lang.resolve("ja.json"), "{}");
+        var menus = new MarketMenus(MessageCatalog.load(root, "").withPackagedJapaneseFallback());
+        var plain = PlainTextComponentSerializer.plainText();
+        var previous = menus.pageButton("ja", true, 1);
+        var next = menus.pageButton("ja", false, 3);
+        assertEquals(Material.PLAYER_HEAD, previous.material());
+        assertEquals(Material.PLAYER_HEAD, next.material());
+        assertEquals(List.of(910003f), previous.get(DataComponents.CUSTOM_MODEL_DATA).floats());
+        assertEquals(List.of(910004f), next.get(DataComponents.CUSTOM_MODEL_DATA).floats());
+        assertNotNull(previous.get(DataComponents.PROFILE));
+        assertNotNull(next.get(DataComponents.PROFILE));
+        assertNotEquals(previous.get(DataComponents.PROFILE), next.get(DataComponents.PROFILE));
+        assertEquals("ページ: 1", plain.serialize(previous.get(DataComponents.LORE).getFirst()));
+        assertEquals("ページ: 3", plain.serialize(next.get(DataComponents.LORE).getFirst()));
+    }
+
+    @Test
+    public void marketQuantityButtonsUseSharedPackArtworkWithoutChangingShiftHelp() throws IOException {
+        MinecraftServer.init();
+        var menus = new MarketMenus(MessageCatalog.load(Path.of("."), ""));
+        var path = Path.of("..", "50_resourcepack", "gui-icons.json");
+        try (var file = Files.newBufferedReader(path)) {
+            var registry = JsonParser.parseReader(file).getAsJsonObject().getAsJsonArray("icons");
+            for (boolean increase : new boolean[] {false, true}) {
+                String role = increase ? "increase" : "decrease";
+                var item = menus.quantityButton("ja", increase);
+                assertEquals(increase ? Material.LIME_CONCRETE : Material.RED_CONCRETE, item.material());
+                var matching = new ArrayList<Float>();
+                for (var entry : registry) {
+                    var icon = entry.getAsJsonObject();
+                    if (role.equals(icon.get("role").getAsString())
+                            && item.material().key().asString().equals(icon.get("base_item").getAsString()))
+                        matching.add(icon.get("custom_model_data").getAsFloat());
+                }
+                assertEquals(1, matching.size());
+                assertEquals(matching, item.get(DataComponents.CUSTOM_MODEL_DATA).floats());
+                assertEquals("Shiftクリックで16個ずつ変更",
+                        PlainTextComponentSerializer.plainText().serialize(item.get(DataComponents.LORE).getFirst()));
+            }
+        }
+    }
+
+    private static void assertSlot(ItemStack item, Material material, String label) {
+        assertEquals(material, item.material());
+        assertEquals(label, PlainTextComponentSerializer.plainText().serialize(item.get(DataComponents.CUSTOM_NAME)));
+        assertEquals(1, item.get(DataComponents.LORE).size());
+    }
+
+    private static void assertMarketBack(MarketMenus menus, MarketMenus.BackDestination destination,
+                                         Material material, float model, String label) {
+        var item = menus.back("ja", destination);
+        var plain = PlainTextComponentSerializer.plainText();
+        assertEquals(material, item.material());
+        assertEquals(List.of(model), item.get(DataComponents.CUSTOM_MODEL_DATA).floats());
+        assertEquals(label, plain.serialize(item.get(DataComponents.CUSTOM_NAME)));
+        assertEquals("クリックして戻ります", plain.serialize(item.get(DataComponents.LORE).getFirst()));
+    }
+
+    @Test
+    public void listingExpiryMatchesPaperStateAndExactTimeBoundary() {
+        var deadline = Instant.parse("2026-12-06T16:00:00Z");
+        var active = listingAt("ACTIVE", deadline);
+        assertFalse(active.expiredAt(deadline.minusNanos(1)));
+        assertTrue(active.expiredAt(deadline));
+        assertTrue(active.expiredAt(deadline.plusNanos(1)));
+        assertFalse(listingAt("SUSPENDED", deadline).expiredAt(deadline.plusSeconds(1)));
+        assertFalse(listingAt("SOLD", deadline).expiredAt(deadline.plusSeconds(1)));
+        assertFalse(listingAt("CANCELED", deadline).expiredAt(deadline.plusSeconds(1)));
+        assertFalse(listingAt("ACTIVE", null).expiredAt(deadline));
+        assertTrue(listingAt("EXPIRED", null).expiredAt(deadline));
+    }
+
+    @Test
+    public void ordinaryCancellationMustShowNewConfirmationWhenDeadlinePasses() {
+        var deadline = Instant.parse("2026-12-06T16:00:00Z");
+        var active = listingAt("ACTIVE", deadline);
+        assertFalse(active.needsExpiryReconfirmation(false, deadline.minusNanos(1)));
+        assertTrue(active.needsExpiryReconfirmation(false, deadline));
+        assertFalse(active.needsExpiryReconfirmation(true, deadline));
+        assertFalse(listingAt("SUSPENDED", deadline).needsExpiryReconfirmation(false, deadline));
+    }
+
+    private MarketService.Listing listingAt(String status, Instant expiry) {
+        return new MarketService.Listing(listing, account, "fixture", "consumable", ORE, null, null,
+                1, 10, status, expiry, 0, 1, null, null, 0);
     }
 
     @Test

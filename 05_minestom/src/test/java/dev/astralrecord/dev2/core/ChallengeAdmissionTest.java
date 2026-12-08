@@ -124,6 +124,55 @@ public class ChallengeAdmissionTest {
         }
     }
 
+    @Test
+    public void rosterChangesKeepConsentForSamePlayersButRequireConsentFromNewPlayers() {
+        var process = MinecraftServer.updateProcess();
+        try {
+            var leader = player("Leader");
+            var member = player("Member");
+            var added = player("Added");
+            UUID partyId = UUID.randomUUID();
+            var original = new ChallengeAdmission.PartySnapshot(partyId, leader.getUuid(), List.of(leader, member));
+            var enlarged = new ChallengeAdmission.PartySnapshot(partyId, leader.getUuid(), List.of(leader, member, added));
+            var hooks = new State(original);
+            hooks.accounts.put(added, UUID.randomUUID());
+            var admission = new ChallengeAdmission(hooks);
+            var dungeon = definition(ChallengeType.DUNGEON, "ruins");
+            admission.confirmed(leader, dungeon, original);
+            hooks.party = enlarged;
+            admission.confirmed(member, dungeon, original);
+            assertEquals(0, hooks.starts);
+            assertTrue(admission.pending(leader));
+            admission.tick();
+            assertTrue(admission.pending(added));
+            assertEquals("challenge_admission_invite", hooks.last(added));
+            admission.confirmed(member, dungeon, enlarged);
+            assertEquals(0, hooks.starts);
+            admission.confirmed(added, dungeon, enlarged);
+            assertEquals(1, hooks.starts);
+            assertEquals(enlarged.players(), hooks.lastParty);
+
+            admission.confirmed(leader, dungeon, enlarged);
+            hooks.party = original;
+            admission.tick();
+            assertFalse(admission.pending(added));
+            assertTrue(admission.pending(leader));
+            admission.confirmed(member, dungeon, original);
+            assertEquals(2, hooks.starts);
+            assertEquals(original.players(), hooks.lastParty);
+
+            admission.confirmed(leader, dungeon, original);
+            hooks.accounts.put(leader, UUID.randomUUID());
+            hooks.party = enlarged;
+            admission.tick();
+            assertFalse(admission.pending(leader));
+            assertFalse(admission.pending(added));
+            assertEquals(2, hooks.starts);
+        } finally {
+            process.stop();
+        }
+    }
+
     private static final class State implements ChallengeAdmission.Hooks {
         final Map<Player, UUID> accounts = new HashMap<>();
         final Set<Player> busy = new HashSet<>();

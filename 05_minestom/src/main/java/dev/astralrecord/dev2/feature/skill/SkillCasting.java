@@ -4,6 +4,8 @@ import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.ENERG
 import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.GUARD;
 import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.MANA;
 
+import dev.astralrecord.dev2.feature.scripting.GuardConvertProgram;
+import dev.astralrecord.dev2.feature.scripting.MeditationProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
@@ -15,6 +17,8 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
@@ -28,6 +32,24 @@ import net.minestom.server.entity.attribute.AttributeOperation;
 public final class SkillCasting {
     public enum Result { ACCEPTED, BUSY, COOLDOWN, NO_MANA, NO_ENERGY, NO_GUARD, CANCELLED, FAILED }
     public record Vitals(double mana, double maxMana, double energy, double maxEnergy) {}
+
+    private final ToDoubleFunction<Player> hpRecoveryMultiplier;
+    private final Predicate<Player> campfirePackReady;
+    private long lastCampfireRecovery = -1;
+    private long lastCampfireSound = -1;
+    private static final Key CAMPFIRE_RECOVERY_SOUND = Key.key("astralrecord", "campfire.recover");
+
+    public SkillCasting() { this(player -> 1d); }
+
+    public SkillCasting(ToDoubleFunction<Player> hpRecoveryMultiplier) {
+        this(hpRecoveryMultiplier, player -> false);
+    }
+
+    public SkillCasting(ToDoubleFunction<Player> hpRecoveryMultiplier,
+                        Predicate<Player> campfirePackReady) {
+        this.hpRecoveryMultiplier = hpRecoveryMultiplier;
+        this.campfirePackReady = campfirePackReady;
+    }
 
     private static final Key CAST_SLOW = Key.key("astralrecord", "skill_cast_slow");
     private static final Key MEDITATION_SPEED = Key.key("astralrecord", "meditation_speed");
@@ -51,19 +73,25 @@ public final class SkillCasting {
     private double shield;
     private double temporaryShield;
     private long temporaryShieldUntil;
-    private int shieldRechargeTicks = 600;
-    private int shieldBaseRechargeTicks = 600;
+    private static final int SHIELD_BREAK_DELAY_TICKS = 600;
+    private enum ShieldRecharge { NONE, BROKEN, RETAINED }
+    private ShieldRecharge shieldRecharge = ShieldRecharge.NONE;
+    private int shieldBreakDelayTicks = SHIELD_BREAK_DELAY_TICKS;
+    private int shieldRetainedDelayTicks = SHIELD_BREAK_DELAY_TICKS;
+    private int shieldBaseRetainedDelayTicks = SHIELD_BREAK_DELAY_TICKS;
     private double shieldRechargePercent;
     private long shieldRechargeAt;
-    private long shieldLastRecharge;
     private double maxGuard;
+    private GuardConvertProgram guardProgram;
+    private int guardBoundLevel;
     private long guardGainedAt;
     private long guardDecayedAt;
     private double guardDecay;
     private Map<Resource, Double> reserved = Map.of();
     private long sneakedAt = -1;
     private boolean meditationCompleted;
-    private long meditationSpeedUntil;
+    private boolean meditationSpeedApplied;
+    private MeditationProgram.Plan meditationPlan;
 
     public synchronized long remaining(String key) {
         var cooldown = cooldowns.get(key);
@@ -142,7 +170,16 @@ public final class SkillCasting {
         return Result.ACCEPTED;
     }
 
-    public synchronized void tick(Player player, Map<String, Double> stats, Resolved meditation) {
+    /** 結合済み見本や外部呼び出し用。通常のオーナーtickでは組の割り当てを行わない。 */
+    public record BoundMeditation(Resolved resolved, MeditationProgram program) {}
+
+    public synchronized void tick(Player player, Map<String, Double> stats, BoundMeditation meditation) {
+        tick(player, stats, meditation == null ? null : meditation.resolved(),
+                meditation == null ? null : meditation.program());
+    }
+
+    public synchronized void tick(Player player, Map<String, Double> stats,
+                                  Resolved meditation, MeditationProgram meditationProgram) {
         tick++;
         double mana = Math.max(0d, stats.getOrDefault("MAX_MANA", 0d));
         double energy = Math.max(0d, stats.getOrDefault("MAX_ENERGY", 0d));
@@ -150,24 +187,55 @@ public final class SkillCasting {
         current.put(ENERGY, Math.min(energy, current.getOrDefault(ENERGY, energy)));
         maxMana = mana;
         maxEnergy = energy;
+        double previousMaxShield = maxShield;
         maxShield = Math.max(0d, stats.getOrDefault("MAX_SHIELD", 0d));
-        shieldRechargeTicks = (int) duration(shieldBaseRechargeTicks, stats.getOrDefault("SHIELD_RECHARGE_REDUCTION", 0d));
+        double reduction = stats.getOrDefault("SHIELD_RECHARGE_REDUCTION", 0d);
+        shieldBreakDelayTicks = (int) duration(SHIELD_BREAK_DELAY_TICKS, reduction);
+        shieldRetainedDelayTicks = (int) duration(shieldBaseRetainedDelayTicks, reduction);
         shield = Math.min(maxShield, shield);
         if (tick >= temporaryShieldUntil) temporaryShield = 0d;
-        if (tick >= shieldRechargeAt && !SkillConditions.healingBlocked(player)) {
-            if (shieldRechargePercent <= 0) shield = maxShield;
-            else if (tick - shieldLastRecharge >= 20) {
-                shield = Math.min(maxShield, shield + maxShield * shieldRechargePercent / 100d);
-                shieldLastRecharge = tick;
+        if (maxShield <= 0d || shield >= maxShield) {
+            shieldRecharge = ShieldRecharge.NONE;
+        } else if (maxShield > previousMaxShield && shieldRecharge != ShieldRecharge.BROKEN) {
+            if (shield <= 0d) {
+                shieldRecharge = ShieldRecharge.BROKEN;
+                shieldRechargeAt = tick + (tick == 1 ? 0 : shieldBreakDelayTicks);
+            } else {
+                startRetainedShieldRecharge();
             }
+        }
+        if (shieldRecharge != ShieldRecharge.NONE && tick >= shieldRechargeAt
+                && !SkillConditions.healingBlocked(player)) {
+            if (shieldRecharge == ShieldRecharge.BROKEN) {
+                shield = maxShield;
+            } else {
+                shield = Math.min(maxShield, shield + maxShield * shieldRechargePercent / 100d);
+                shieldRechargeAt = tick + 20;
+            }
+            if (shield >= maxShield) shieldRecharge = ShieldRecharge.NONE;
         }
         decayGuard();
 
-        double regenMultiplier = meditationMultiplier(player, meditation);
+        double regenMultiplier = meditationMultiplier(player, meditation, meditationProgram);
         if (tick % 20 == 0) {
             if (!SkillConditions.healingBlocked(player)) {
-                restore(MANA, stats.getOrDefault("MP_REGEN", 0d) / 5d * regenMultiplier, mana);
-                restore(ENERGY, stats.getOrDefault("ENERGY_REGEN", 0d) / 5d * regenMultiplier, energy);
+                double healthRecovery = stats.getOrDefault("HP_REGEN", 0d) / 5d;
+                double supportMultiplier = supportRecoveryMultiplier(stats);
+                double energyRecovery = stats.getOrDefault("ENERGY_REGEN", 0d) / 5d * regenMultiplier * supportMultiplier;
+                boolean needsHealth = healthRecovery > 0d && player.getHealth() > 0d && !player.isDead()
+                        && player.getHealth() < player.getAttributeValue(Attribute.MAX_HEALTH);
+                boolean needsEnergy = energyRecovery > 0d && available(ENERGY) < energy;
+                double campfire = (needsHealth || needsEnergy)
+                        && CampfireRecovery.litNearby(player.getInstance(), player.getPosition()) ? 5d : 1d;
+                double oldHealth = player.getHealth();
+                double oldEnergy = available(ENERGY);
+                if (needsHealth) restoreNaturalHealth(player, stats, healthRecovery * campfire);
+                restore(MANA, stats.getOrDefault("MP_REGEN", 0d) / 5d * regenMultiplier * supportMultiplier, mana);
+                restore(ENERGY, energyRecovery * campfire, energy);
+                if (campfire > 1d && (player.getHealth() > oldHealth || available(ENERGY) > oldEnergy)) {
+                    CampfireRecovery.present(player, campfirePackReady);
+                    playCampfireRecovery(player);
+                }
             }
             cooldowns.values().removeIf(value -> value.ends() <= tick);
         }
@@ -186,6 +254,34 @@ public final class SkillCasting {
         }
     }
 
+    private void playCampfireRecovery(Player player) {
+        if (!campfirePackReady.test(player)) {
+            lastCampfireRecovery = -1;
+            lastCampfireSound = -1;
+            return;
+        }
+        boolean continuing = lastCampfireRecovery >= 0 && tick - lastCampfireRecovery <= 30;
+        lastCampfireRecovery = tick;
+        if (continuing && lastCampfireSound >= 0 && tick - lastCampfireSound < 80) return;
+        lastCampfireSound = tick;
+        var at = player.getPosition();
+        player.playSound(Sound.sound(CAMPFIRE_RECOVERY_SOUND, Sound.Source.PLAYER, .15f, 1f),
+                at.x(), at.y(), at.z());
+    }
+
+    private static double supportRecoveryMultiplier(Map<String, Double> stats) {
+        return 1d + Math.max(0d, stats.getOrDefault("SUPPORT_POWER", 0d)) / 100d;
+    }
+
+    private void restoreNaturalHealth(Player player, Map<String, Double> stats, double recovery) {
+        double before = player.getHealth();
+        double maximum = player.getAttributeValue(Attribute.MAX_HEALTH);
+        double amount = recovery * supportRecoveryMultiplier(stats)
+                * (1d + Math.max(0d, stats.getOrDefault("HEALING_INCREASE", 0d)) / 100d)
+                * hpRecoveryMultiplier.applyAsDouble(player);
+        if (amount > 0d && Double.isFinite(amount)) player.setHealth((float) Math.min(maximum, before + amount));
+    }
+
     public synchronized void recoverEnergy(double ratio) { restore(ENERGY, maxEnergy * ratio, maxEnergy); }
     public synchronized void recoverMana(double amount) { restore(MANA, amount, maxMana); }
 
@@ -198,8 +294,10 @@ public final class SkillCasting {
     }
 
     public synchronized void shieldPolicy(int delayTicks, double percent) {
-        shieldBaseRechargeTicks = Math.max(1, delayTicks);
+        shieldBaseRetainedDelayTicks = Math.max(1, delayTicks);
         shieldRechargePercent = Math.max(0d, percent);
+        if (shieldRechargePercent <= 0d && shieldRecharge == ShieldRecharge.RETAINED)
+            shieldRecharge = ShieldRecharge.NONE;
     }
 
     public synchronized double recover(Resource resource, double amount) {
@@ -219,13 +317,48 @@ public final class SkillCasting {
         return shield - before;
     }
 
+    /** NPC の全回復。通常シールドだけを現在の上限に戻す。 */
+    public synchronized boolean refillFromNpc() {
+        if (tick == 0) return false;
+        current.put(MANA, maxMana);
+        current.put(ENERGY, maxEnergy);
+        shield = maxShield;
+        shieldRecharge = ShieldRecharge.NONE;
+        return true;
+    }
+
+    /** 通常死亡からの復帰。死亡前の一時バフを含まない現在の上限を使う。 */
+    public synchronized void refillAfterFieldDeath(Map<String, Double> stats, boolean shieldEnabled) {
+        maxMana = Math.max(0d, stats.getOrDefault("MAX_MANA", 0d));
+        maxEnergy = Math.max(0d, stats.getOrDefault("MAX_ENERGY", 0d));
+        maxShield = shieldEnabled ? Math.max(0d, stats.getOrDefault("MAX_SHIELD", 0d)) : 0d;
+        current.put(MANA, maxMana);
+        current.put(ENERGY, maxEnergy);
+        temporaryShield = 0d;
+        temporaryShieldUntil = 0L;
+        shield = maxShield;
+        shieldRecharge = ShieldRecharge.NONE;
+    }
+
+    /** レベル上昇は戦闘状態を解除せず、現在の上限まで回復する。 */
+    public synchronized void refillAfterLevelUp(Map<String, Double> stats, boolean shieldEnabled) {
+        maxMana = Math.max(0d, stats.getOrDefault("MAX_MANA", 0d));
+        maxEnergy = Math.max(0d, stats.getOrDefault("MAX_ENERGY", 0d));
+        maxShield = shieldEnabled ? Math.max(0d, stats.getOrDefault("MAX_SHIELD", 0d)) : 0d;
+        current.put(MANA, maxMana);
+        current.put(ENERGY, maxEnergy);
+        if (temporaryShield > 0d && tick < temporaryShieldUntil) return;
+        temporaryShield = 0d;
+        temporaryShieldUntil = 0L;
+        shield = maxShield;
+        shieldRecharge = ShieldRecharge.NONE;
+    }
+
     public synchronized double currentShield() { return shield + temporaryShield; }
 
     public synchronized boolean consumeShield(double amount) {
         if (!Double.isFinite(amount) || amount < 0d || currentShield() + 1.0e-6 < amount) return false;
-        double used = Math.min(temporaryShield, amount);
-        temporaryShield -= used;
-        shield = Math.max(0d, shield - (amount - used));
+        removeShield(amount, false);
         return true;
     }
 
@@ -255,36 +388,77 @@ public final class SkillCasting {
     }
 
     /** 最大ガードは有効なガードコンバートの最高レベルから更新する。 */
-    public synchronized void guardLevel(int level) {
-        maxGuard = Math.max(0d, level * 10d);
-        current.put(GUARD, Math.min(maxGuard, available(GUARD)));
-        if (level <= 0) guardDecay = 0d;
+    public synchronized void guardLevel(int level, GuardConvertProgram next) {
+        if (level <= 0 || next == null) {
+            if (guardProgram != null) {
+                current.put(GUARD, 0d);
+                maxGuard = 0d;
+                guardDecay = 0d;
+                guardProgram = null;
+                guardBoundLevel = 0;
+            }
+            return;
+        }
+        if (next == guardProgram && level == guardBoundLevel) return;
+        var plan = next.maximum(level, available(GUARD));
+        if (plan == null) return;
+        guardProgram = next;
+        guardBoundLevel = level;
+        maxGuard = plan.maximum();
+        current.put(GUARD, plan.current());
     }
 
     public synchronized double shieldDamage(double incoming) {
-        if (incoming <= 0 || (maxShield <= 0 && temporaryShield <= 0)) return incoming;
+        if (incoming <= 0d || Double.isNaN(incoming)) return incoming;
         double absorbed = Math.min(currentShield(), incoming);
-        consumeShield(absorbed);
-        if (maxShield > 0) shieldRechargeAt = tick + shieldRechargeTicks;
+        removeShield(absorbed, true);
         return incoming - absorbed;
     }
 
-    public synchronized void recordGuardDamage(double raw, double healthDamage, double maxHealth) {
-        if (maxGuard <= 0d || raw <= 0d || maxHealth <= 0d) return;
-        double gain = (Math.max(0, 1d - healthDamage / raw) + Math.max(0, healthDamage) / maxHealth) * 10d;
-        if (gain <= 0d) return;
-        restore(GUARD, gain, maxGuard);
-        guardGainedAt = tick;
-        guardDecayedAt = tick;
-        guardDecay = 0d;
+    /** 一時シールドだけの変化や通常シールド破壊後の追撃では時計を動かさない。 */
+    private void removeShield(double amount, boolean incomingDamage) {
+        double used = Math.min(temporaryShield, amount);
+        temporaryShield -= used;
+        double before = shield;
+        shield = Math.max(0d, shield - (amount - used));
+        if (shield >= before) return;
+        if (shield > 0d) {
+            startRetainedShieldRecharge();
+        } else if (incomingDamage && shieldRecharge != ShieldRecharge.BROKEN) {
+            shieldRecharge = ShieldRecharge.BROKEN;
+            shieldRechargeAt = tick + shieldBreakDelayTicks;
+        } else if (shieldRecharge == ShieldRecharge.RETAINED) {
+            // スキルで全量を使い切っても、被弾による通常破壊として扱わない。
+            shieldRecharge = ShieldRecharge.NONE;
+        }
+    }
+
+    private void startRetainedShieldRecharge() {
+        if (shieldRechargePercent > 0d) {
+            shieldRecharge = ShieldRecharge.RETAINED;
+            shieldRechargeAt = tick + shieldRetainedDelayTicks;
+        }
+    }
+
+    public synchronized void recordGuardDamage(double raw, double healthDamage, double maxHealth,
+                                               GuardConvertProgram expected) {
+        // バインドを検証済みのものと同じプランだけ。新しい世代を古い上限で処理しない。
+        if (expected == null || expected != guardProgram) return;
+        var plan = expected.gain(available(GUARD), maxGuard, raw, healthDamage, maxHealth, tick);
+        if (plan == null) return;
+        current.put(GUARD, plan.current());
+        guardGainedAt = plan.lastGainTick();
+        guardDecayedAt = plan.lastDecayTick();
+        guardDecay = plan.decayAmount();
     }
 
     private void decayGuard() {
-        double guard = available(GUARD);
-        if (guard <= 0 || tick - guardGainedAt < 200 || tick - guardDecayedAt < 20) return;
-        if (guardDecay == 0d) guardDecay = guard * 0.1d;
-        current.put(GUARD, Math.max(0d, guard - guardDecay));
-        guardDecayedAt = tick;
+        if (guardProgram == null) return;
+        var plan = guardProgram.decay(available(GUARD), tick, guardGainedAt, guardDecayedAt, guardDecay);
+        if (plan == null) return;
+        current.put(GUARD, plan.current());
+        guardDecayedAt = plan.lastDecayTick();
+        guardDecay = plan.decayAmount();
     }
 
     private double available(Resource type) { return current.getOrDefault(type, 0d); }
@@ -297,33 +471,36 @@ public final class SkillCasting {
         clearMeditationSpeed(player);
         sneakedAt = -1;
         meditationCompleted = false;
+        meditationPlan = null;
     }
 
-    private double meditationMultiplier(Player player, Resolved meditation) {
-        if (meditation == null || !player.isSneaking() || pending != null) {
+    private double meditationMultiplier(Player player, Resolved meditation, MeditationProgram program) {
+        if (meditation == null || program == null || !player.isSneaking() || pending != null) {
             interruptMeditation(player);
             return 1d;
         }
         if (meditationCompleted) return 1d;
-        if (sneakedAt < 0) sneakedAt = tick;
-        var params = meditation.params();
-        long elapsed = tick - sneakedAt - (long) SkillDefinition.number(params, "chargeTicks", 60);
-        if (elapsed < 0) return 1d;
-        long duration = (long) SkillDefinition.number(params, "activeDurationTicks", 140);
-        if (elapsed == 0) {
-            meditationSpeedUntil = tick + duration;
-            player.getAttribute(Attribute.MOVEMENT_SPEED).addModifier(
-                    new AttributeModifier(MEDITATION_SPEED, 1.2d, AttributeOperation.ADD_MULTIPLIED_TOTAL));
+        if (sneakedAt < 0) {
+            meditationPlan = program.resolve(meditation.params());
+            sneakedAt = tick;
         }
-        if (elapsed >= duration) {
+        var plan = meditationPlan;
+        long elapsed = tick - sneakedAt - plan.chargeTicks();
+        if (elapsed < 0) return 1d;
+        if (elapsed == 0) {
+            player.getAttribute(Attribute.MOVEMENT_SPEED).addModifier(new AttributeModifier(
+                    MEDITATION_SPEED, plan.movementBonus(), AttributeOperation.ADD_MULTIPLIED_TOTAL));
+            meditationSpeedApplied = true;
+        }
+        if (elapsed >= plan.durationTicks()) {
             clearMeditationSpeed(player);
-            current.put(MANA, maxMana);
-            current.put(ENERGY, maxEnergy);
+            if (plan.refillMana()) current.put(MANA, maxMana);
+            if (plan.refillEnergy()) current.put(ENERGY, maxEnergy);
             meditationCompleted = true;
+            meditationPlan = null;
             return 1d;
         }
-        return SkillDefinition.number(params, "initialRegenMultiplier", 2d)
-                + elapsed / 20 * SkillDefinition.number(params, "regenMultiplierIncrement", 0.5d);
+        return plan.multiplier(elapsed);
     }
 
     public synchronized void cancel(Player player) {
@@ -344,9 +521,9 @@ public final class SkillCasting {
     }
 
     private void clearMeditationSpeed(Player player) {
-        if (meditationSpeedUntil == 0) return;
+        if (!meditationSpeedApplied) return;
         player.getAttribute(Attribute.MOVEMENT_SPEED).removeModifier(MEDITATION_SPEED);
-        meditationSpeedUntil = 0;
+        meditationSpeedApplied = false;
     }
 
     private void clearCast(Player player) {

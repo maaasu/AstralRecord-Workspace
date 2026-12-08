@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.serverrecord;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -46,6 +47,46 @@ public final class ServerRecordContractTest {
         rankings.get(0).getAsJsonObject().addProperty("available", true);
         rankings.remove(0);
         assertThrows(IllegalArgumentException.class, () -> ServerRecords.decode(response, 10));
+    }
+
+    @Test
+    public void olderDictionaryStillSpawnsTheBoardAndKeepsAvailableOverrides() throws Exception {
+        var root = directory.getRoot().toPath();
+        var lang = Files.createDirectories(root.resolve("config/lang"));
+        Files.writeString(lang.resolve("ja.json"), "{\"P_7820\":\"手元の記録掲示\"}");
+        var data = Files.createDirectories(root.resolve("data"));
+        Files.writeString(data.resolve("server_records.yml"), """
+                placements:
+                - id: time
+                  type: play_time
+                  world: fixture
+                  x: 1
+                  y: 64
+                  z: 1
+                  yaw: 0
+                  pitch: 0
+                """);
+        net.minestom.server.MinecraftServer.init();
+        var manager = net.minestom.server.MinecraftServer.getInstanceManager();
+        var instance = manager.createInstanceContainer();
+        instance.loadChunk(new Pos(1, 64, 1)).join();
+        var messages = dev.astralrecord.dev2.shared.text.MessageCatalog.load(root, "");
+        try (var boards = new ServerRecords(world -> instance,
+                new DisplayDataFile(root, null, "server_records.yml"),
+                limit -> { throw new AssertionError("reader is not needed to load a board"); }, messages, 60, 10)) {
+            assertEquals(1, boards.placements().reload());
+            assertEquals(1, instance.getEntities().size());
+            var entity = instance.getEntities().iterator().next();
+            var meta = (net.minestom.server.entity.metadata.display.TextDisplayMeta) entity.getEntityMeta();
+            var text = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                    .serialize(meta.getText());
+            assertTrue(text.contains("手元の記録掲示"));
+            assertTrue(text.contains("累計プレイ時間"));
+            assertTrue(text.contains("記録を取得しています"));
+            assertTrue(text.contains("60秒ごとに自動更新"));
+        } finally {
+            manager.unregisterInstance(instance);
+        }
     }
 
     @Test

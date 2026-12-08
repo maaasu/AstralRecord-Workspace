@@ -127,9 +127,34 @@ public final class GuideServiceTest {
 
     @Test
     public void departureSavesTheObservedEventWhenOriginalWorkIsStillQueued() throws Exception {
+        checkDepartureSave(0, 0);
+    }
+
+    @Test
+    public void departureRetriesAfterATemporaryApiFailureWithoutLosingTheObservedEvent() throws Exception {
+        checkDepartureSave(1, 0);
+    }
+
+    @Test
+    public void repeatedDepartureSaveFailureRemainsVisibleWithoutALoop() throws Exception {
+        checkDepartureSave(2, 0);
+    }
+
+    @Test
+    public void departingGuideRetriesTemporaryRewardFailureWithoutResavingProgress() throws Exception {
+        checkDepartureSave(0, 1);
+    }
+
+    @Test
+    public void repeatedDepartureRewardFailureRemainsVisibleWithoutResavingProgress() throws Exception {
+        checkDepartureSave(0, 2);
+    }
+
+    private void checkDepartureSave(int failures, int rewardFailures) throws Exception {
         MinecraftServer.init();
         var api = new Api("""
                 [{"id":"beginner_onboarding","schemaVersion":3,"title":"導入",
+                  "rewards":{"gold":1500,"items":[]},
                   "steps":[{"id":"open_menu","text":"開く","condition":{"type":"MAIN_MENU_OPENED"}}]}]
                 """);
         var player = new Player(new PlayerConnection() {
@@ -149,10 +174,26 @@ public final class GuideServiceTest {
         assertNull(queued.remove().run(CONTEXT));
         assertTrue(api.saved.isEmpty());
 
-        assertNull(departure.run(CONTEXT));
-
-        assertEquals(Set.of(new Key(INTRO, "open_menu")), api.saved);
-        assertEquals(1, api.stepPosts);
+        api.stepFailuresBeforeCommit = failures;
+        api.rewardFailuresBeforeCommit = rewardFailures;
+        if (failures == 2) {
+            var error = assertThrows(IOException.class, () -> departure.run(CONTEXT));
+            assertEquals(1, error.getSuppressed().length);
+            assertTrue(api.saved.isEmpty());
+        } else if (rewardFailures == 2) {
+            var error = assertThrows(IOException.class, () -> departure.run(CONTEXT));
+            assertEquals(1, error.getSuppressed().length);
+            assertTrue(error.getMessage().contains("報酬API"));
+            assertEquals(Set.of(new Key(INTRO, "open_menu")), api.saved);
+            assertEquals(2, api.rewardPosts);
+            assertFalse(api.rewardSent);
+        } else {
+            assertNull(departure.run(CONTEXT));
+            assertEquals(Set.of(new Key(INTRO, "open_menu")), api.saved);
+            assertTrue(api.rewardSent);
+            assertEquals(rewardFailures + 1, api.rewardPosts);
+        }
+        assertEquals(failures == 0 ? 1 : 2, api.stepPosts);
         assertNull(menus.detach(player));
     }
 
@@ -165,7 +206,9 @@ public final class GuideServiceTest {
         final JsonElement chapters;
         UUID owner = ACCOUNT;
         int stepPosts;
+        int stepFailuresBeforeCommit;
         int rewardPosts;
+        int rewardFailuresBeforeCommit;
         boolean loseStep;
         boolean loseReward;
         boolean rewardSent;
@@ -190,6 +233,10 @@ public final class GuideServiceTest {
             if (method.equals("POST") && path.equals(PROGRESS + "/steps/complete")) {
                 assertEquals(PLAYER.toString(), body.get("updatedBy").getAsString());
                 stepPosts++;
+                if (stepFailuresBeforeCommit > 0) {
+                    stepFailuresBeforeCommit--;
+                    throw new IOException("fixture: 保存APIが一時的に利用できません");
+                }
                 var key = new Key(body.get("guideId").getAsString(), body.get("stepId").getAsString());
                 saved.add(key);
                 if (loseStep) throw new IOException("応答なし");
@@ -200,6 +247,10 @@ public final class GuideServiceTest {
             if (method.equals("POST") && path.equals(rewardPath + "/claim")) {
                 assertEquals(PLAYER.toString(), body.get("updatedBy").getAsString());
                 rewardPosts++;
+                if (rewardFailuresBeforeCommit > 0) {
+                    rewardFailuresBeforeCommit--;
+                    throw new IOException("fixture: 報酬APIが一時的に利用できません");
+                }
                 expectedReward = body.getAsJsonObject("expectedRewards");
                 rewardSent = true;
                 if (loseReward) throw new IOException("応答なし");

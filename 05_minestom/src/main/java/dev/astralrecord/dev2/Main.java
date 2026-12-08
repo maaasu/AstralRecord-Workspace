@@ -18,6 +18,7 @@ public final class Main {
     public static void main(String[] args) throws Exception {
         long startupStartedAt = System.nanoTime();
         TimestampedPrintStream.install();
+        StandardLogChannels.install();
         System.out.println("[起動] AstralRecord Dev2 の起動を開始します。");
         Path root =
                 Path.of(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI())

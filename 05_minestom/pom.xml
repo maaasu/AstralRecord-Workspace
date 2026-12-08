@@ -7,27 +7,29 @@
     <project.build.outputTimestamp>2026-12-04T01:41:59Z</project.build.outputTimestamp>
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- The first cutover packages both GraalJS and the reviewed initial TypeScript artifact. -->
+    <astralrecord.polyglot.scope>compile</astralrecord.polyglot.scope>
+    <astralrecord.graaljs.scope>runtime</astralrecord.graaljs.scope>
   </properties>
-  <repositories>
-    <repository>
-      <id>minestom-pr-snapshots</id>
-      <url>https://central.sonatype.com/repository/maven-snapshots/</url>
-      <releases><enabled>false</enabled></releases>
-      <snapshots><enabled>true</enabled></snapshots>
-    </repository>
-  </repositories>
   <dependencies>
-    <dependency><groupId>net.minestom</groupId><artifactId>minestom</artifactId><version>26_3-20261204.014159-14</version></dependency>
+    <dependency><groupId>net.minestom</groupId><artifactId>minestom</artifactId><version>2026.12.07b-26.3</version></dependency>
     <dependency><groupId>at.yawk.lz4</groupId><artifactId>lz4-java</artifactId><version>1.15.0</version></dependency>
     <dependency><groupId>com.google.code.gson</groupId><artifactId>gson</artifactId><version>2.15.0</version></dependency>
     <dependency><groupId>org.yaml</groupId><artifactId>snakeyaml</artifactId><version>2.5</version></dependency>
     <dependency><groupId>ch.qos.logback</groupId><artifactId>logback-classic</artifactId><version>1.6.8</version><scope>runtime</scope></dependency>
     <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><scope>test</scope></dependency>
+    <dependency><groupId>org.graalvm.polyglot</groupId><artifactId>polyglot</artifactId><version>25.0.5</version><scope>${astralrecord.polyglot.scope}</scope></dependency>
+    <dependency><groupId>org.graalvm.polyglot</groupId><artifactId>js-community</artifactId><version>25.0.5</version><type>pom</type><scope>${astralrecord.graaljs.scope}</scope></dependency>
   </dependencies>
   <build>
     <finalName>server</finalName>
     <resources>
       <resource><directory>src/main/resources</directory></resource>
+      <resource>
+        <directory>config/lang</directory>
+        <includes><include>ja.json</include></includes>
+        <targetPath>dev/astralrecord/dev2/shared/text</targetPath>
+      </resource>
       <resource>
         <directory>../40_filebase/76.shared.tag</directory>
         <includes><include>v1.tags.yml</include></includes>
@@ -47,6 +49,11 @@
         <directory>../50_resourcepack/hud-metadata</directory>
         <includes><include>class-name-glyph-advances.txt</include></includes>
         <targetPath>dev/astralrecord/dev2/feature/hud</targetPath>
+      </resource>
+      <resource>
+        <directory>../50_resourcepack</directory>
+        <includes><include>skill-effect-slots.txt</include></includes>
+        <targetPath>dev/astralrecord/dev2/core</targetPath>
       </resource>
     </resources>
     <plugins>
@@ -80,4 +87,13 @@
       </plugin>
     </plugins>
   </build>
+  <profiles>
+    <profile>
+      <id>script-engine</id>
+      <properties>
+        <astralrecord.polyglot.scope>compile</astralrecord.polyglot.scope>
+        <astralrecord.graaljs.scope>runtime</astralrecord.graaljs.scope>
+      </properties>
+    </profile>
+  </profiles>
 </project>

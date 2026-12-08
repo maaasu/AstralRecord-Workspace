@@ -39,6 +39,19 @@ public class ActionRingCooldownGlyphsTest {
         verify(capped, 4, 23, 112, 1);
     }
 
+    @Test public void sharesTheDodgeOffsetAcrossHubProgressAndAllCountdownDigits() {
+        int layout = 27;
+        int flag = layout << 3;
+        var capped = ActionRingCooldownGlyphs.render(List.of(entry(0, 20000, 20000, true)), layout);
+        verify(capped, 0, 12, 8, flag);
+        verify(capped, 2, 10, 112, flag);
+        verify(capped, 4, 23, 112, flag + 1);
+        var threeDigits = ActionRingCooldownGlyphs.render(List.of(entry(0, 2460, 2460, true)), layout);
+        verify(threeDigits, 4, 14, 112, flag + 4);
+        verify(threeDigits, 6, 15, 112, flag + 1);
+        verify(threeDigits, 8, 16, 112, flag + 5);
+    }
+
     private static ActionRingCooldownGlyphs.Entry entry(int slot, long remaining, long duration, boolean available) {
         return new ActionRingCooldownGlyphs.Entry(slot, remaining, duration, available);
     }

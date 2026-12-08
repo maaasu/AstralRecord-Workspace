@@ -1,10 +1,12 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.scripting.BundledAdventurerSkills;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.CombatDps;
@@ -65,8 +67,8 @@ public class SkillEffectsTest {
         var permitted = mob(5, 10, false);
         var selectedTargets = new SkillEffects(recipient -> null, target -> target != excluded);
 
-        assertTrue(selectedTargets.execute(player, "adventurer_quick_shot", new JsonObject(), STATS,
-                Set.of(), recovery::add, active::get));
+        assertTrue(selectedTargets.executeActive(player, BundledAdventurerSkills.quickShot(), new JsonObject(), STATS,
+                Set.of(), recovery::add, ignored -> {}, active::get, "", active::get, true, ignored -> null).accepted());
         tick(10);
         assertEquals(20, excluded.getHealth(), DELTA);
         assertEquals(20, invulnerable.getHealth(), DELTA);
@@ -79,8 +81,8 @@ public class SkillEffectsTest {
         var enemy = mob(5, 8, false);
         var allowed = new AtomicBoolean(true);
         var selectedTargets = new SkillEffects(recipient -> null, target -> target == enemy && allowed.get());
-        assertTrue(selectedTargets.execute(player, "adventurer_astral_edge", new JsonObject(), STATS,
-                Set.of(), recovery::add, active::get));
+        assertTrue(selectedTargets.executeActive(player, BundledAdventurerSkills.astralEdge(), new JsonObject(), STATS,
+                Set.of(), recovery::add, ignored -> {}, active::get, "", active::get, false, ignored -> null).accepted());
         tick(4);
         assertEquals(15.2, enemy.getHealth(), DELTA);
         allowed.set(false);
@@ -92,7 +94,8 @@ public class SkillEffectsTest {
     @Test public void delayedThrustStopsWhenATargetChangesInstanceOrBecomesInvulnerable() throws Exception {
         var moved = mob(5, 8, true);
         var protectedMob = mob(5.5, 8, true);
-        assertTrue(cast("adventurer_astral_edge"));
+        assertTrue(effects.executeActive(player, BundledAdventurerSkills.astralEdge(), new JsonObject(), STATS,
+                Set.of(), recovery::add, ignored -> {}, active::get, "", active::get, false, ignored -> null).accepted());
         tick(4);
         assertEquals(15.2, moved.getHealth(), DELTA);
         assertEquals(15.2, protectedMob.getHealth(), DELTA);
@@ -156,7 +159,16 @@ public class SkillEffectsTest {
         var params = new JsonObject();
         params.addProperty("damageRatio", 1d);
 
-        assertTrue(paladin.execute(player, "paladin_holy_smash", params, stats, Set.of(), recovery::add, active::get));
+        var plan = CompiledHolySmashParityTest.artifact();
+        var pinned = new dev.astralrecord.dev2.feature.scripting.ActivePrograms.Program<
+                SkillEffects.ActiveInvocation, SkillEffects.Execution>(
+                dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture.masterData().refresh(),
+                "fixture-generation", "paladin_holy_smash", "a".repeat(64), invocation -> invocation.executeHolySmash(plan));
+        var chaser = new Resolved(new JsonObject(), Map.of(), Set.of(), 0, 0, Map.of());
+        assertTrue(paladin.executeActive(player, pinned, params, stats, Set.of(), recovery::add,
+                ignored -> {}, active::get, "", () -> true, false, false,
+                id -> id.equals("paladin_divine_chaser") ? chaser : null,
+                CompiledDivineChaserParityTest.fixtureProgram()).accepted());
         assertEquals(List.of(4d), damage);
         assertEquals(0.4, dps.averageDps(player.getUuid(), account), DELTA);
 
@@ -166,23 +178,11 @@ public class SkillEffectsTest {
         assertEquals(0.6, dps.averageDps(player.getUuid(), account), DELTA);
     }
 
-    @Test public void healingUsesResolvedPercentAndOnlySupportEligiblePlayers() throws Exception {
+    @Test public void healAuraCannotHealWithoutAnApprovedActiveProgram() {
         player.setHealth(10);
-        var eligible = playerAt(new Pos(7, 64, 5));
-        eligible.setHealth(10);
-        var nonParticipant = playerAt(new Pos(4, 64, 5));
-        nonParticipant.setHealth(10);
-        var healing = new SkillEffects(target -> target == eligible ? Map.of("HEALING_INCREASE", 20d) : null);
-        var support = Map.of("SUPPORT_POWER", 50d, "HEALING_INCREASE", 20d);
-        var params = new JsonObject();
-        params.addProperty("healPercent", 20);
-        assertTrue(healing.execute(player, "wizard_self_heal", params, support, Set.of(), recovery::add, active::get));
-        assertEquals(17.2, player.getHealth(), DELTA);
-        assertTrue(healing.execute(player, "mage_heal_aura", new JsonObject(), support,
-                Set.of(), recovery::add, active::get));
-        assertEquals(20, player.getHealth(), DELTA);
-        assertEquals(19, eligible.getHealth(), DELTA);
-        assertEquals(10, nonParticipant.getHealth(), DELTA);
+        assertFalse(new SkillEffects().supports("mage_heal_aura"));
+        assertFalse(cast("mage_heal_aura"));
+        assertEquals(10, player.getHealth(), DELTA);
     }
 
     private boolean cast(String id) {

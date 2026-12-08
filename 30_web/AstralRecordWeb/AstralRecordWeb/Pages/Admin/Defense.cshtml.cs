@@ -55,7 +55,19 @@ public sealed class DefenseModel(NetworkManagementApiClient networkApi, DefenseM
             ErrorMessage = "入力値を確認してください。数値は半角数字で入力します。";
             return Page();
         }
-        if (Input.DailyEnabled && !TimeOnly.TryParseExact(Input.DailyStartTimeJst, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        if (State is { CanEditDailySchedule: false } previous)
+        {
+            if ((ModelState.ContainsKey("Input.DailyEnabled") && Input.DailyEnabled != previous.DailyEnabled)
+                || (ModelState.ContainsKey("Input.DailyStartTimeJst")
+                    && !string.Equals(Input.DailyStartTimeJst, previous.DailyStartTimeJst, StringComparison.Ordinal)))
+            {
+                ErrorMessage = "日次開催の設定は現在のゲームサーバーでのみ変更できます。";
+                return Page();
+            }
+            Input.DailyEnabled = previous.DailyEnabled;
+            Input.DailyStartTimeJst = previous.DailyStartTimeJst;
+        }
+        else if (Input.DailyEnabled && !TimeOnly.TryParseExact(Input.DailyStartTimeJst, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
         {
             ErrorMessage = "日次開催を有効にする場合は、日本時間の開始時刻を入力してください。";
             return Page();
@@ -178,7 +190,12 @@ public sealed class DefenseModel(NetworkManagementApiClient networkApi, DefenseM
         if (!TryGetActor(out var actor)) return (default, Challenge());
         var action = await LoadChannelsAsync(actor, ct);
         if (action is not null) return (actor, action);
-        var stateResult = await defenseApi.GetChannelAsync(actor, ServerId!, ct);
+        if (ServerId is null)
+        {
+            ErrorMessage = "防衛戦を操作するゲームサーバーを確認してください。";
+            return (actor, Page());
+        }
+        var stateResult = await defenseApi.GetChannelAsync(actor, ServerId, ct);
         if (!stateResult.Succeeded) return (actor, Failure(stateResult, "防衛戦の状態を取得できませんでした。"));
         State = stateResult.Value;
         await LoadRunsAsync(actor, ct);
@@ -194,11 +211,11 @@ public sealed class DefenseModel(NetworkManagementApiClient networkApi, DefenseM
         if (!result.Succeeded)
         {
             if (result.Status == HttpStatusCode.Forbidden) return Forbid();
-            ErrorMessage = "ネットワークのチャンネル一覧を取得できませんでした。";
+            ErrorMessage = "ゲームサーバーの接続先一覧を取得できませんでした。";
             return Page();
         }
         Channels = result.Value!.Channels.Where(channel => channel.IsGame).ToArray();
-        if (ServerId is null) ServerId = Channels.FirstOrDefault()?.ServerId;
+        if (ServerId is null && Channels is [var server]) ServerId = server.ServerId;
         if (ServerId is not null && !Channels.Any(channel => channel.ServerId == ServerId)) return NotFound();
         return null;
     }

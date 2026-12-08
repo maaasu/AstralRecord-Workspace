@@ -9,7 +9,7 @@
     <div class="ar-section-overlay"></div>
     <div class="container position-relative">
         <h1 class="ar-page-hero-title">防衛戦管理</h1>
-        <p class="ar-page-hero-sub">チャンネルごとの予定と戦況を確認し、防衛戦の開催設定を管理します。</p>
+        <p class="ar-page-hero-sub">ゲームサーバーの予定と戦況を確認し、防衛戦の開催設定を管理します。</p>
     </div>
 </section>
 
@@ -17,20 +17,32 @@
     <div class="container">
         @if (Model.StatusMessage is not null) { <div class="alert alert-success" role="status">@Model.StatusMessage</div> }
         @if (Model.ErrorMessage is not null) { <div class="ar-alert" role="alert">@Model.ErrorMessage</div> }
-        <form method="get" class="ar-panel ar-defense-selector">
-            <label for="serverId">対象チャンネル</label>
-            <select id="serverId" name="serverId">
-                @foreach (var channel in Model.Channels)
-                {
-                    <option value="@channel.ServerId" selected="@(channel.ServerId == Model.ServerId)">@channel.DisplayName（@channel.ServerId）</option>
-                }
-            </select>
-            <button type="submit" class="btn ar-btn-outline">表示する</button>
-            <a asp-page="/Admin/Network">ネットワーク設定</a>
-        </form>
-        @if (Model.Channels.Count == 0 && Model.ErrorMessage is null)
+        @if (Model.Channels.Count > 1)
         {
-            <div class="ar-panel">ゲームチャンネルがありません。ネットワーク設定でチャンネルを追加してください。</div>
+            <form method="get" class="ar-panel ar-defense-selector">
+                <label for="serverId">管理する接続先</label>
+                <select id="serverId" name="serverId" required>
+                    <option value="" selected="@(Model.ServerId is null)">接続先を選択</option>
+                    @foreach (var candidate in Model.Channels)
+                    {
+                        <option value="@candidate.ServerId" selected="@(candidate.ServerId == Model.ServerId)">@candidate.DisplayName（@candidate.ServerId）</option>
+                    }
+                </select>
+                <button type="submit" class="btn ar-btn-outline">表示する</button>
+                <a asp-page="/Admin/Network">ネットワーク設定</a>
+            </form>
+        }
+        else if (Model.Channels.Count == 1)
+        {
+            var server = Model.Channels[0];
+            <div class="ar-panel ar-defense-selector">
+                <span>対象サーバー：@server.DisplayName（@server.ServerId）</span>
+                <a asp-page="/Admin/Network">ネットワーク設定</a>
+            </div>
+        }
+        else if (Model.ErrorMessage is null)
+        {
+            <div class="ar-panel">ゲームサーバーが設定されていません。<a asp-page="/Admin/Network">ネットワーク設定を確認</a></div>
         }
         @if (Model.State is not null)
         {
@@ -38,9 +50,17 @@
                 <section class="ar-panel">
                     <h2>開催予定</h2>
                     <dl class="ar-defense-facts">
-                        <div><dt>日次開催</dt><dd>@(Model.State.DailyEnabled ? "有効" : "無効")</dd></div>
-                        <div><dt>毎日の開始時刻</dt><dd>@(Model.State.DailyStartTimeJst is null ? "未設定" : Model.State.DailyStartTimeJst + " JST")</dd></div>
-                        <div><dt>次回予定</dt><dd>@Model.Jst(Model.State.NextScheduledAtUtc)</dd></div>
+                        @if (Model.State.CanEditDailySchedule)
+                        {
+                            <div><dt>日次開催</dt><dd>@(Model.State.DailyEnabled ? "有効" : "無効")</dd></div>
+                            <div><dt>毎日の開始時刻</dt><dd>@(Model.State.DailyStartTimeJst is null ? "未設定" : Model.State.DailyStartTimeJst + " JST")</dd></div>
+                            <div><dt>次回予定</dt><dd>@Model.Jst(Model.State.NextScheduledAtUtc)</dd></div>
+                        }
+                        else
+                        {
+                            <div><dt>日次開催</dt><dd>この接続先では新規開催されません</dd></div>
+                            <div><dt>保存済みの旧時刻</dt><dd>@(Model.State.DailyStartTimeJst is null ? "未設定" : Model.State.DailyStartTimeJst + " JST")</dd></div>
+                        }
                         <div><dt>受付状態</dt><dd>@Model.RegistrationLabel(Model.State.RegistrationStatus) @if (Model.State.RegisteredCount is not null) { <span>（@Model.State.RegisteredCount 人）</span> }</dd></div>
                     </dl>
                     <p class="ar-portal-sub">予定時刻は日本時間です。開始準備を経て、ゲームサーバーが開始を報告した時点で防衛中になります。</p>
@@ -65,7 +85,7 @@
 
             <section class="ar-panel" aria-labelledby="defense-readiness-title">
                 <h2 id="defense-readiness-title">開始準備</h2>
-                <p class="ar-portal-sub">防衛Lvは全チャンネル共通でLv.1から30秒ごとに+1。開始時参加人数は最大30人で固定します。個人の1・2回目の死亡は蘇生が成立しなければ15秒後に復活します。3回目も15秒の蘇生猶予があり、成立すれば今回の死亡を取り消し、成立しなければ脱落します。</p>
+                <p class="ar-portal-sub">防衛LvはLv.1から30秒ごとに+1。開始時参加人数は最大30人で固定します。個人の1・2回目の死亡は蘇生が成立しなければ15秒後に復活します。3回目も15秒の蘇生猶予があり、成立すれば今回の死亡を取り消し、成立しなければ脱落します。</p>
                 @if (Model.State.MissingSettings.Count == 0)
                 {
                     <p class="ar-defense-ready">必須設定は揃っています。ゲームサーバー側の受付と参加者も開始時に確認されます。</p>
@@ -106,11 +126,18 @@
                 <input type="hidden" asp-for="Input.Revision" />
                 <section class="ar-panel">
                     <h2>開催予定</h2>
-                    <div class="ar-network-grid">
-                        <label>日次開催<select asp-for="Input.DailyEnabled"><option value="false">無効</option><option value="true">有効</option></select></label>
-                        <label>毎日の開始時刻（日本時間）<input asp-for="Input.DailyStartTimeJst" type="time" /></label>
-                    </div>
-                    <p class="ar-portal-sub">時刻は戦闘開始予定です。受付は設定した先行秒数だけ前に開始します。</p>
+                    @if (Model.State.CanEditDailySchedule)
+                    {
+                        <div class="ar-network-grid">
+                            <label>日次開催<select asp-for="Input.DailyEnabled"><option value="false">無効</option><option value="true">有効</option></select></label>
+                            <label>毎日の開始時刻（日本時間）<input asp-for="Input.DailyStartTimeJst" type="time" /></label>
+                        </div>
+                        <p class="ar-portal-sub">時刻は戦闘開始予定です。受付は設定した先行秒数だけ前に開始します。</p>
+                    }
+                    else
+                    {
+                        <p class="ar-portal-sub">日次開催の設定は現在のゲームサーバーでのみ変更できます。旧設定は切り戻し用に保持します。</p>
+                    }
                 </section>
 
                 <section class="ar-panel">
