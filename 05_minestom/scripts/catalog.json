@@ -297,6 +297,11 @@
     },
     {
       "kind": "skill",
+      "id": "sharpshooter_thermal_break",
+      "source": "src/skills/sharpshooter-thermal-break.ts"
+    },
+    {
+      "kind": "skill",
       "id": "sharpshooter_ricochet_arrow",
       "source": "src/skills/sharpshooter-ricochet-arrow.ts"
     },

@@ -31,7 +31,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
             "7eda53ee736d10811d00a14680a363c9930bb1ac5052a6b31f7f612dc78aa521";
     private final Optional<ScriptEngineBootstrap.TestDeployment> deployment;
     private static final String GAMEPLAY_SEED_FINGERPRINT =
-            "68605a943afa455ebbaceed54f539f68575bacde05527702e2a1be7702c02957";
+            "6ca8a7647a325ef4f635155ce705a6b6507a0437b7bdaf3833ad0abb0f298811";
     private final boolean gameplay;
     private static final String REUSE_CONTRACT = "declaration-host-v1";
     private static final Map<String, String> AUDITED_REUSE = auditedReuse();
@@ -51,7 +51,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
     }
     private static final Set<String> ACTIVE_MANAGED = Set.of(WizardSelfHealPilot.KEY.id(), MageHealAuraPilot.KEY.id(),
             WizardPrismaticDartPilot.KEY.id(), MageFireballPilot.KEY.id(), WizardManaSiphonPilot.KEY.id(),
-            MageFrostBallPilot.KEY.id(), PaladinHolySmashPilot.KEY.id(), WizardArcaneLancePilot.KEY.id(), HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id(), AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.NORMAL_KEY.id(), HealArrowPilot.ALPHA_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.NORMAL_KEY.id(), RipostePilot.REVENGE_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id(), SwordmasterMirageRetreatPilot.KEY.id(), SwordmasterCrescentDuetPilot.KEY.id(), SwordmasterStarCleavePilot.KEY.id(), SwordmasterBladeTempestPilot.KEY.id(), SwordmasterVortexEdgePilot.KEY.id(), PaladinShieldImpactPilot.KEY.id(), SharpshooterRicochetArrowPilot.KEY.id(), PhantomShotPilot.KEY.id(), ElementalArrowPilot.FIRE_KEY.id(), ElementalArrowPilot.ICE_KEY.id(), GroundTrapPilot.KEY.id(), MageFrostBlizzardPilot.KEY.id());
+            MageFrostBallPilot.KEY.id(), PaladinHolySmashPilot.KEY.id(), WizardArcaneLancePilot.KEY.id(), HunterBuildUpPilot.KEY.id(), WizardArcaneOverloadPilot.KEY.id(), WizardManaVeilPilot.KEY.id(), HunterCrashArrowPilot.KEY.id(), AdventurerManaBurstPilot.KEY.id(), SwordsmanFlameRushPilot.KEY.id(), WizardRimeNovaPilot.KEY.id(), PiercingLineProgram.ID, AdventurerLightningBoltPilot.KEY.id(), HunterFadeShotPilot.KEY.id(), WizardStormChainPilot.KEY.id(), SwordsmanChallengingRoarPilot.KEY.id(), AdventurerQuickShotPilot.KEY.id(), AdventurerSmashPilot.KEY.id(), AdventurerAstralEdgePilot.KEY.id(), AdventurerBlastArrowPilot.KEY.id(), HunterArrowRainPilot.KEY.id(), PaladinHolySmitePilot.KEY.id(), HealArrowPilot.NORMAL_KEY.id(), HealArrowPilot.ALPHA_KEY.id(), SwordmasterSereneMendPilot.KEY.id(), SwordmasterThunderLinePilot.KEY.id(), SwordmasterCrimsonDrivePilot.KEY.id(), SwordmasterFrostBloomPilot.KEY.id(), SwordmasterFlameLotusPilot.KEY.id(), SwordmasterTrinityEdgePilot.KEY.id(), SwordmasterOverdrivePilot.KEY.id(), RipostePilot.NORMAL_KEY.id(), RipostePilot.REVENGE_KEY.id(), SwordsmanExeptStampPilot.KEY.id(), SwordsmanShieldDrainPilot.KEY.id(), SwordmasterGaleReaperPilot.KEY.id(), SwordmasterHeartseekerPilot.KEY.id(), SwordmasterMirageRetreatPilot.KEY.id(), SwordmasterCrescentDuetPilot.KEY.id(), SwordmasterStarCleavePilot.KEY.id(), SwordmasterBladeTempestPilot.KEY.id(), SwordmasterVortexEdgePilot.KEY.id(), PaladinShieldImpactPilot.KEY.id(), SharpshooterRicochetArrowPilot.KEY.id(), PhantomShotPilot.KEY.id(), ElementalArrowPilot.FIRE_KEY.id(), ElementalArrowPilot.ICE_KEY.id(), GroundTrapPilot.KEY.id(), SplitElementImpactPilot.KEY.id(), MageFrostBlizzardPilot.KEY.id());
     /** 命令受付の一回の読み取りで、発動効果と詠唱ポリシーを同じ世代に固定する。 */
     public record CastRules(ActivePrograms.Snapshot<SkillEffects.ActiveInvocation, SkillEffects.Execution> active,
             ArcaneFlowProgram.Published arcaneFlow, GuardConvertProgram.Published guardConvert,
@@ -563,6 +563,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
             validateSkill(master, ElementalArrowPilot.FIRE_KEY, false);
             validateSkill(master, ElementalArrowPilot.ICE_KEY, false);
             validateSkill(master, GroundTrapPilot.KEY, false);
+            validateSkill(master, SplitElementImpactPilot.KEY, false);
             validateSkill(master, MageFrostBlizzardPilot.KEY, false);
             validateSkill(master, ShieldActivationLoader.KEY, true);
             validateSkill(master, MageArcaneFlowPilot.KEY, true);
@@ -610,7 +611,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
         var fixed = gameplay ? Set.of(KEY, WizardSelfHealPilot.KEY, ShieldActivationLoader.KEY, MageArcaneFlowPilot.KEY, MageHealAuraPilot.KEY, WizardPrismaticDartPilot.KEY, PaladinGuardConvertPilot.KEY,
                         MageFireballPilot.KEY, WizardManaSiphonPilot.KEY, HunterSpellStepPilot.KEY, AdventurerMeditationPilot.KEY, PaladinDivineChaserPilot.KEY, PhantomArcherSpectralAttunementPilot.KEY, WizardPrismConditionPilot.KEY, ConditionStrikePilot.BURN_METEOR, ConditionStrikePilot.LIGHTNING, ArcherAirShiftPilot.KEY, BastionStrikePilot.KEY, WizardSpectralOrreryPilot.KEY, PhantomArcherWraithStepPilot.KEY, MeleeDualCrestPilot.KEY, StarweaveFollowupPilot.KEY, InheritanceMasteryPilot.KEY, AdministratorShieldRechargePilot.KEY, PhantomArcherCurseWeavingPilot.KEY,
                         MageFrostBallPilot.KEY, PaladinHolySmashPilot.KEY, WizardArcaneLancePilot.KEY,
-                        HunterBuildUpPilot.KEY, WizardArcaneOverloadPilot.KEY, WizardManaVeilPilot.KEY, HunterCrashArrowPilot.KEY, AdventurerManaBurstPilot.KEY, SwordsmanFlameRushPilot.KEY, WizardRimeNovaPilot.KEY, HunterPiercingLinePilot.KEY, AdventurerLightningBoltPilot.KEY, HunterFadeShotPilot.KEY, WizardStormChainPilot.KEY, SwordsmanChallengingRoarPilot.KEY, AdventurerQuickShotPilot.KEY, AdventurerSmashPilot.KEY, AdventurerAstralEdgePilot.KEY, AdventurerBlastArrowPilot.KEY, HunterArrowRainPilot.KEY, PaladinHolySmitePilot.KEY, HealArrowPilot.NORMAL_KEY, HealArrowPilot.ALPHA_KEY, SwordmasterSereneMendPilot.KEY, SwordmasterThunderLinePilot.KEY, SwordmasterCrimsonDrivePilot.KEY, SwordmasterFrostBloomPilot.KEY, SwordmasterFlameLotusPilot.KEY, SwordmasterTrinityEdgePilot.KEY, SwordmasterOverdrivePilot.KEY, RipostePilot.NORMAL_KEY, RipostePilot.REVENGE_KEY, SwordsmanExeptStampPilot.KEY, SwordsmanShieldDrainPilot.KEY, SwordmasterGaleReaperPilot.KEY, SwordmasterHeartseekerPilot.KEY, SwordmasterMirageRetreatPilot.KEY, SwordmasterCrescentDuetPilot.KEY, SwordmasterStarCleavePilot.KEY, SwordmasterBladeTempestPilot.KEY, SwordmasterVortexEdgePilot.KEY, PaladinShieldImpactPilot.KEY, SharpshooterRicochetArrowPilot.KEY, PhantomShotPilot.KEY, ElementalArrowPilot.FIRE_KEY, ElementalArrowPilot.ICE_KEY, GroundTrapPilot.KEY, MageFrostBlizzardPilot.KEY) : Set.of(KEY);
+                        HunterBuildUpPilot.KEY, WizardArcaneOverloadPilot.KEY, WizardManaVeilPilot.KEY, HunterCrashArrowPilot.KEY, AdventurerManaBurstPilot.KEY, SwordsmanFlameRushPilot.KEY, WizardRimeNovaPilot.KEY, HunterPiercingLinePilot.KEY, AdventurerLightningBoltPilot.KEY, HunterFadeShotPilot.KEY, WizardStormChainPilot.KEY, SwordsmanChallengingRoarPilot.KEY, AdventurerQuickShotPilot.KEY, AdventurerSmashPilot.KEY, AdventurerAstralEdgePilot.KEY, AdventurerBlastArrowPilot.KEY, HunterArrowRainPilot.KEY, PaladinHolySmitePilot.KEY, HealArrowPilot.NORMAL_KEY, HealArrowPilot.ALPHA_KEY, SwordmasterSereneMendPilot.KEY, SwordmasterThunderLinePilot.KEY, SwordmasterCrimsonDrivePilot.KEY, SwordmasterFrostBloomPilot.KEY, SwordmasterFlameLotusPilot.KEY, SwordmasterTrinityEdgePilot.KEY, SwordmasterOverdrivePilot.KEY, RipostePilot.NORMAL_KEY, RipostePilot.REVENGE_KEY, SwordsmanExeptStampPilot.KEY, SwordsmanShieldDrainPilot.KEY, SwordmasterGaleReaperPilot.KEY, SwordmasterHeartseekerPilot.KEY, SwordmasterMirageRetreatPilot.KEY, SwordmasterCrescentDuetPilot.KEY, SwordmasterStarCleavePilot.KEY, SwordmasterBladeTempestPilot.KEY, SwordmasterVortexEdgePilot.KEY, PaladinShieldImpactPilot.KEY, SharpshooterRicochetArrowPilot.KEY, PhantomShotPilot.KEY, ElementalArrowPilot.FIRE_KEY, ElementalArrowPilot.ICE_KEY, GroundTrapPilot.KEY, SplitElementImpactPilot.KEY, MageFrostBlizzardPilot.KEY) : Set.of(KEY);
         var required = new java.util.HashSet<>(fixed);
         var dynamic = dynamic(master);
         if (dynamic != null) for (var candidate : dynamic.keys()) {
@@ -832,6 +833,10 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 ScriptCapabilityCompiler.Capability.inert(GroundTrapPilot.KEY, GroundTrapProgram.class,
                         new GroundTrapPilot(engine, limits, allocated::add));
 
+        private final ScriptCapabilityCompiler.Capability<SplitElementImpactProgram> splitElementImpact =
+                ScriptCapabilityCompiler.Capability.inert(SplitElementImpactPilot.KEY, SplitElementImpactProgram.class,
+                        new SplitElementImpactPilot(engine, limits, allocated::add));
+
         private final ScriptCapabilityCompiler.Capability<RicochetArrowProgram> ricochetArrow =
                 ScriptCapabilityCompiler.Capability.inert(SharpshooterRicochetArrowPilot.KEY, RicochetArrowProgram.class,
                         new SharpshooterRicochetArrowPilot(engine, limits, allocated::add));
@@ -926,7 +931,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
         @Override public Loaded load(ScriptBundle bundle) throws Exception {
             List<ScriptCapabilityCompiler.Capability<?>> builtIns = gameplay
                     ? List.of(defense, healing, shield, arcane, healAura, prismaticDart, guardConvert, fireball, manaSiphon, spellStep, meditation, divineChaser, spectralAttunement, prismCondition, burnMeteor, lightningStrike, airShift, bastionStrike, spectralOrrery, wraithStep, shieldRecharge, curseWeaving, dualCrest, starweaveFollowup,
-                            frostBall, holySmash, arcaneLance, hunterBuildUp, arcaneOverload, manaVeil, crashArrow, manaBurst, flameRush, rimeNova, piercingLine, lightningBolt, fadeShot, stormChain, challengingRoar, quickShot, smash, astralEdge, blastArrow, arrowRain, holySmite, healArrow, healArrowAlpha, sereneMend, thunderLine, crimsonDrive, frostBloom, flameLotus, trinityEdge, overdrive, riposte, revengeAccel, exeptStamp, shieldDrain, galeReaper, heartseeker, mirageRetreat, crescentDuet, starCleave, bladeTempest, vortexEdge, shieldImpact, ricochetArrow, phantomShot, fireArrow, iceArrow, groundTrap, frostBlizzard)
+                            frostBall, holySmash, arcaneLance, hunterBuildUp, arcaneOverload, manaVeil, crashArrow, manaBurst, flameRush, rimeNova, piercingLine, lightningBolt, fadeShot, stormChain, challengingRoar, quickShot, smash, astralEdge, blastArrow, arrowRain, holySmite, healArrow, healArrowAlpha, sereneMend, thunderLine, crimsonDrive, frostBloom, flameLotus, trinityEdge, overdrive, riposte, revengeAccel, exeptStamp, shieldDrain, galeReaper, heartseeker, mirageRetreat, crescentDuet, starCleave, bladeTempest, vortexEdge, shieldImpact, ricochetArrow, phantomShot, fireArrow, iceArrow, groundTrap, splitElementImpact, frostBlizzard)
                     : List.of(defense);
             var shared = gameplay ? DynamicSkillBindings.capabilities(dynamic, engine, limits)
                     : List.<ScriptCapabilityCompiler.Capability<DynamicSkillBindings.HealPlan>>of();
@@ -1003,6 +1008,7 @@ public final class DefensePilotDeployment implements AutoCloseable {
                             bind(version, fireArrow, plan -> invocation -> invocation.executeElementalArrow(plan)),
                             bind(version, iceArrow, plan -> invocation -> invocation.executeElementalArrow(plan)),
                             bind(version, groundTrap, plan -> invocation -> invocation.executeGroundTrap(plan)),
+                            bind(version, splitElementImpact, plan -> invocation -> invocation.executeSplitElementImpact(plan)),
                             bind(version, frostBlizzard, plan -> invocation -> invocation.executeFrostBlizzard(plan))) : List.of();
             var everyActive = new java.util.ArrayList<>(active);
             for (var capability : shared) {
@@ -1027,6 +1033,8 @@ public final class DefensePilotDeployment implements AutoCloseable {
                 icePlan.verifyInheritance(masteryPlan);
                 version.required(groundTrap).validateMaster(
                         new SkillDefinition(candidateMaster.skill(GroundTrapProgram.ID)), masteryPlan);
+                version.required(splitElementImpact).validateMaster(
+                        new SkillDefinition(candidateMaster.skill(SplitElementImpactProgram.ID)), masteryPlan);
             }
             var loaded = new Loaded(version.required(defense), List.copyOf(everyActive),
                     gameplay ? version.required(shield) : null,

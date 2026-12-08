@@ -13,7 +13,6 @@ public final class RangedMigrationEffects {
 
     private static final Map<String, Predicate<Cast>> HANDLERS = Map.ofEntries(
             Map.entry("sharpshooter_spreading_ambition", SharpshooterMigrationEffects::ambition),
-            Map.entry("sharpshooter_thermal_break", SharpshooterMigrationEffects::thermalBreak),
             Map.entry("phantom_archer_shadow_stitch", PhantomArcherMigrationEffects::shadowStitch),
             Map.entry("phantom_archer_soul_pierce", PhantomArcherMigrationEffects::soulPierce),
             Map.entry("phantom_archer_eclipse_shot", PhantomArcherMigrationEffects::eclipseShot),

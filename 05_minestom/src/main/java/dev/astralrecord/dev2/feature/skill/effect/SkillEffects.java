@@ -47,6 +47,7 @@ import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PhantomShotProgram;
 import dev.astralrecord.dev2.feature.scripting.ElementalArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.GroundTrapProgram;
+import dev.astralrecord.dev2.feature.scripting.SplitElementImpactProgram;
 import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
 import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
 import dev.astralrecord.dev2.feature.scripting.FireballProgram;
@@ -267,6 +268,7 @@ public final class SkillEffects {
         private boolean phantomShotStarted;
         private ElementalArrowProgram.Inherited elementalArrowPlan;
         private GroundTrapProgram.Plan groundTrapPlan;
+        private SplitElementImpactProgram.Plan splitElementImpactPlan;
 
         private ActiveInvocation(Cast cast, boolean prismTagged, String implementationId) {
             this.cast = cast;
@@ -277,6 +279,15 @@ public final class SkillEffects {
         public Execution executeAllyRecoveryCircle(AllyRecoveryCircleProgram.Approved plan) {
             return Objects.requireNonNull(plan).binding().implementationId().equals(implementationId)
                     ? cast.magic().executeAllyRecoveryCircle(cast, plan) : Execution.FAILED;
+        }
+
+        public Execution executeSplitElementImpact(SplitElementImpactProgram program) {
+            if (!SplitElementImpactProgram.ID.equals(implementationId) || splitElementImpactPlan != null || !cast.present())
+                return Execution.FAILED;
+            var plan = Objects.requireNonNull(program).resolve(cast.params());
+            if (!CompiledSplitElementImpactEffect.start(cast, plan)) return Execution.FAILED;
+            splitElementImpactPlan = plan;
+            return Execution.of(true);
         }
 
         public Execution executeGroundTrap(GroundTrapProgram program) {
@@ -627,6 +638,10 @@ public final class SkillEffects {
         if (result.accepted() && GroundTrapProgram.ID.equals(program.implementationId())) {
             if (invocation.groundTrapPlan == null) return Execution.FAILED;
             RangedNormalBow.grantGroundTrap(cast, invocation.groundTrapPlan);
+        }
+        if (result.accepted() && SplitElementImpactProgram.ID.equals(program.implementationId())) {
+            if (invocation.splitElementImpactPlan == null) return Execution.FAILED;
+            RangedNormalBow.grantSplitElementImpact(cast, invocation.splitElementImpactPlan);
         }
         return recordAccepted(program.implementationId(), cast, result, invocation.crashArrowPlan,
                 invocation.piercingLinePlan, invocation.blastArrowPlan, invocation.arrowRainPlan, invocation.ricochetArrowPlan);

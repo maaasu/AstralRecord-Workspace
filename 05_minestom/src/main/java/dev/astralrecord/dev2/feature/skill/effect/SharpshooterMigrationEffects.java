@@ -3,7 +3,6 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions.Type;
 import dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Element;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minestom.server.coordinate.Vec;
@@ -62,28 +61,5 @@ final class SharpshooterMigrationEffects {
 
     private static void ambitionHit(Cast cast, LivingEntity target, double ratio) {
         cast.hit(target, RANGED, Element.NONE, cast.hasCondition(target) ? 2 * ratio : ratio);
-    }
-
-    static boolean thermalBreak(Cast cast) {
-        var shot = RangedProjectiles.shot(cast, 18, 1.8, 0.6, Particle.ELECTRIC_SPARK, Particle.FLAME);
-        SkillEffects.projectile(cast, cast.eye(), cast.forward(), shot, 1,
-                (target, impact) -> thermalHit(cast, target, impact, 1),
-                (block, visible) -> thermalImpact(cast, visible));
-        cast.sound(cast.eye(), "entity.arrow.shoot", 1.05f, 0.9f);
-        return true;
-    }
-
-    static void thermalHit(Cast cast, LivingEntity target, Vec impact, double multiplier) {
-        boolean affected = cast.hasCondition(target, Type.BURNING) || cast.hasCondition(target, Type.FROZEN);
-        double ratio = (cast.positive("damageRatio", 1.2) + (affected ? cast.nonnegative("statusBonusRatio", 0.9) : 0))
-                * multiplier;
-        cast.strike(target, RANGED, Map.of(Element.FIRE, ratio * 0.5, Element.ICE, ratio * 0.5));
-        thermalImpact(cast, impact);
-    }
-
-    private static void thermalImpact(Cast cast, Vec point) {
-        SkillVisuals.ring(cast.instance(), point, 0.4, 12, Particle.SNOWFLAKE);
-        SkillVisuals.point(cast.instance(), point, Particle.FLAME);
-        cast.sound(point, "block.amethyst_block.chime", 0.9f, 0.9f);
     }
 }
