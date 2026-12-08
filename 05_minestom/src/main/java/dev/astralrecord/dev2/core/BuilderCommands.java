@@ -50,7 +50,9 @@ import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.CommandContext;
 import net.minestom.server.coordinate.Point;
 import net.minestom.server.entity.Player;
+import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
+import net.minestom.server.event.player.PlayerRespawnEvent;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.inventory.InventoryType;
@@ -83,10 +85,12 @@ final class BuilderCommands implements AutoCloseable {
     private final URI uploadPage;
     private final int maxBlocks;
     private Task poll;
+    private Task previewRefresh;
     private volatile boolean closed;
     private long lastPollWarning;
 
     private static final class State {
+        final BuilderSelectionPreview preview = new BuilderSelectionPreview();
         InstanceContainer selectionWorld;
         Cell first;
         Cell second;
@@ -134,9 +138,17 @@ final class BuilderCommands implements AutoCloseable {
         command.addSyntax(actions::execute, Literal("load"));
         MinecraftServer.getCommandManager().register(command);
         new BuilderWorldEditCommands(actions, access).register();
-        MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class,
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
+            if (event.getEntity() instanceof Player player) actions.hidePreview(player);
+        });
+        events.addListener(PlayerRespawnEvent.class, event -> actions.hidePreview(event.getPlayer()));
+        actions.previewRefresh = MinecraftServer.getSchedulerManager().scheduleTask(
+                () -> actions.states.forEach(actions::updatePreview), TaskSchedule.seconds(1), TaskSchedule.seconds(1));
+        events.addListener(PlayerDisconnectEvent.class,
                 event -> {
-                    actions.states.remove(event.getPlayer());
+                    var state = actions.states.remove(event.getPlayer());
+                    if (state != null) state.preview.clear(event.getPlayer());
                     actions.schematicRequests.remove(event.getPlayer());
                 });
         if (schematics != null) {
@@ -234,8 +246,41 @@ final class BuilderCommands implements AutoCloseable {
         Cell point = Cell.at(position);
         state.select(world, point, start);
         state.pending = null;
+        updatePreview(player, state);
         tell(player, session, "builder_point_set", start ? 1 : 2, point);
         return true;
+    }
+
+    void clearSelection(Player player, Session session) {
+        var state = states.get(player);
+        if (state != null) {
+            state.first = null;
+            state.second = null;
+            state.selectionWorld = null;
+            if (state.pending != null && state.pending.operation().usesSelection()) state.pending = null;
+            state.preview.clear(player);
+        }
+        tell(player, session, "builder_selection_cleared");
+    }
+
+    private void hidePreview(Player player) {
+        var state = states.get(player);
+        if (state != null) state.preview.clear(player);
+    }
+
+    private void updatePreview(Player player, State state) {
+        synchronized (state.preview) {
+            if (closed || states.get(player) != state || state.selectionWorld == null
+                    || player.getInstance() != state.selectionWorld || !access.ready(player, sessions.get(player))
+                    || !access.maySuggest(player)) {
+                state.preview.clear(player);
+                return;
+            }
+            var a = state.first == null ? state.second : state.first;
+            var b = state.second == null ? state.first : state.second;
+            state.preview.show(player, Region.between(a, b), state.first != null && state.second != null,
+                    BedrockInventoryBridge.isBedrock(player));
+        }
     }
 
     private void resize(Player player, Session session, int change) {
@@ -248,6 +293,7 @@ final class BuilderCommands implements AutoCloseable {
         Region resized = selection.resize(state.options.direction(), change);
         state.first = resized.min();
         state.second = resized.max();
+        updatePreview(player, state);
         state.pending = null;
         selection(player, session);
     }
@@ -455,6 +501,7 @@ final class BuilderCommands implements AutoCloseable {
             Region moved = request.selection().moved(request.options().direction(), request.options().amount());
             state.first = moved.min();
             state.second = moved.max();
+            updatePreview(player, state);
         }
         tell(player, session, result.saved() ? "builder_done" : "builder_save_failed", result.blocks());
     }
@@ -639,6 +686,8 @@ final class BuilderCommands implements AutoCloseable {
     @Override public void close() {
         closed = true;
         if (poll != null) poll.cancel();
+        if (previewRefresh != null) previewRefresh.cancel();
+        states.forEach((player, state) -> state.preview.clear(player));
         workers.shutdown();
         try {
             if (!workers.awaitTermination(15, TimeUnit.SECONDS)) workers.shutdownNow();

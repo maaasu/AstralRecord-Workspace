@@ -42,6 +42,7 @@ final class BuilderWorldEditCommands {
         var commands = MinecraftServer.getCommandManager();
         commands.register(
                 command("wand", "", (player, session, context) -> giveWand(player, session)),
+                command("desel", "", (player, session, context) -> builder.clearSelection(player, session)),
                 corner("pos1", true, false),
                 corner("pos2", false, false),
                 corner("hpos1", true, true),

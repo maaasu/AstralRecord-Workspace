@@ -1126,6 +1126,7 @@
   "builder_wand_use": "&a建築用の選択斧を持ち、左クリックで始点、右クリックで終点を指定します。",
   "builder_wand_creative": "&c選択斧はクリエイティブモードで使えます。",
   "builder_wand_full": "&c選択斧を受け取るには、所持品の空き枠が必要です。",
+  "builder_selection_cleared": "&a建築の選択範囲を解除しました。",
   "builder_worldedit_usage": "使い方　{0}",
   "builder_worldedit_block": "&c置換元のブロックIDと、設置できるブロックを確認してください。",
   "builder_expand": "指定方向へ範囲を拡張",
