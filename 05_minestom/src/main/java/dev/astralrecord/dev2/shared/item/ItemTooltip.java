@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.dev2.shared.gui.GuiResourcePackIcons;
 import dev.astralrecord.dev2.feature.item.PotionRecovery;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -54,8 +55,6 @@ public final class ItemTooltip {
     private static final String LABEL = "&#C5D0E1";
     private static final Component DIVIDER = text("&8◈───────────◈");
     private static final JsonArray EMPTY = new JsonArray();
-    private static final Map<String, Float> UNAVAILABLE_MODELS =
-            resource("equipment-state-icons.tsv", row -> Float.valueOf(row[1]));
     private static final Map<String, Status> STATUSES =
             resource("tooltip-statuses.tsv", row -> new Status(row[1], row[2], "%".equals(row[3])));
     private static final Map<String, String> SLOT_NAMES = Map.of(
@@ -514,7 +513,6 @@ public final class ItemTooltip {
     static ItemStack unavailable(ItemStack display, JsonObject master, Component reason, boolean broken) {
         String role = equipmentRole(object(master, "equipment"), display.material());
         String prefix = broken ? "equipment_broken_" : "equipment_unavailable_";
-        Float model = UNAVAILABLE_MODELS.get(prefix + role);
         var lore = new ArrayList<Component>();
         lore.add(reason.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
         lore.addAll(display.get(DataComponents.LORE, List.of()));
@@ -523,7 +521,9 @@ public final class ItemTooltip {
         if (title != null) icon = icon.withCustomName(title);
         String style = display.get(DataComponents.TOOLTIP_STYLE);
         if (style != null) icon = icon.with(DataComponents.TOOLTIP_STYLE, style);
-        return model == null ? icon : icon.withCustomModelData(List.of(model), List.of(), List.of(), List.of());
+        var tooltip = display.get(DataComponents.TOOLTIP_DISPLAY);
+        if (tooltip != null) icon = icon.with(DataComponents.TOOLTIP_DISPLAY, tooltip);
+        return GuiResourcePackIcons.apply(prefix + role, icon);
     }
 
     private static String equipmentRole(JsonObject gear, Material material) {
@@ -537,7 +537,7 @@ public final class ItemTooltip {
             case "SKILLBOOK" -> "skillbook";
             default -> {
                 String tag = upper(gear, "tag").toLowerCase(Locale.ROOT);
-                if (UNAVAILABLE_MODELS.containsKey("equipment_unavailable_" + tag)) yield tag;
+                if (GuiResourcePackIcons.modelId("equipment_unavailable_" + tag, Material.BARRIER) != null) yield tag;
                 if (List.of("cartograph", "hookshot", "skill_cast_disk", "dodge_cast_disk", "main_menu").contains(tag))
                     yield "special_tool";
                 yield materialRole(material, "TOOL".equals(slot) ? "special_tool" : "generic");
@@ -559,7 +559,7 @@ public final class ItemTooltip {
             default -> {
                 int separator = value.lastIndexOf('_');
                 String role = separator >= 0 ? value.substring(separator + 1) : value;
-                yield UNAVAILABLE_MODELS.containsKey("equipment_unavailable_" + role) ? role : fallback;
+                yield GuiResourcePackIcons.modelId("equipment_unavailable_" + role, Material.BARRIER) != null ? role : fallback;
             }
         };
     }
