@@ -61,6 +61,7 @@ public final class AstralApi {
     record Reply(int status, String body) {}
     interface Transport { Reply send(HttpRequest request) throws IOException, InterruptedException; }
     private final Transport transport;
+    private final ApiConnectionStatus connection = new ApiConnectionStatus();
     private final String apiKey;
     private final URI api;
     private final URI placements;
@@ -120,13 +121,24 @@ public final class AstralApi {
         pack = readObject(config.resolve("resource-pack.json"));
         JavaPackDistribution.validateConfig(pack);
         HttpClient http = local == null ? https(config) : null;
-        transport = local == null ? request -> {
+        Transport raw = local == null ? request -> {
             var response = http.send(request, HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofString(), 64L * 1024 * 1024));
             return new Reply(response.statusCode(), response.body());
         } : local;
+        transport = request -> {
+            if (!request.uri().toString().startsWith(api.toString())) return raw.send(request);
+            try {
+                var reply = raw.send(request);
+                connection.response(reply.status());
+                return reply;
+            } catch (IOException failure) {
+                connection.transportError(failure);
+                throw failure;
+            }
+        };
         JsonElement builderKey = settings.get("builder_dev_key");
         builderSchematics = http == null || builderKey == null || builderKey.isJsonNull() || builderKey.getAsString().isBlank()
-                ? null : new BuilderSchematicApi(api, http, apiKey, builderKey.getAsString());
+                ? null : new BuilderSchematicApi(api, http, apiKey, builderKey.getAsString(), connection);
     }
 
     public BuilderSchematicApi builderSchematics() {
@@ -134,6 +146,8 @@ public final class AstralApi {
     }
 
     public String serverId() { return serverId; }
+
+    public ApiConnectionStatus connection() { return connection; }
 
     public String channelName() { return channelName; }
 

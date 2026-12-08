@@ -154,6 +154,7 @@ public final class Dev2Server {
         dev.astralrecord.dev2.feature.skill.effect.PaladinDefenseDebuffs.install(MinecraftServer.getGlobalEventHandler());
         long apiStartedAt = System.nanoTime();
         api = new AstralApi(root);
+        api.connection().onFailure(() -> sessions.apiUnavailable(api.messages()));
         sessions.playTime = new PlayerPlayTimeService(api, root);
         logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
 
@@ -463,7 +464,7 @@ public final class Dev2Server {
         GameEvents.combatDisplay(combatDisplay);
         dev.astralrecord.dev2.feature.world.WorldSpawnRing.register(worlds);
         new SpawnWorldMenus(worlds, sessions, api.messages()).register();
-        GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers, api::characterRuntimeReady);
+        GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers, api);
         MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class,
                 event -> dps.clear(event.getPlayer().getUuid()));
         DiagnosticEffectCommands.register(sessions, api, adminAccess);

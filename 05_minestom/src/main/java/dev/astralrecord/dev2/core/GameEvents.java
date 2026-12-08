@@ -306,7 +306,7 @@ final class GameEvents {
     }
 
     static void worlds(Worlds worlds, UserAccess access, AccountManagementApi accounts,
-                       PlayerSessions sessions, LobbyTransfers transfers, java.util.function.BooleanSupplier saveReady) {
+                       PlayerSessions sessions, LobbyTransfers transfers, AstralApi api) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(
                 ServerListPingEvent.class,
@@ -314,7 +314,7 @@ final class GameEvents {
                         event.setStatus(
                                 Status.builder()
                                         .description(
-                                                Component.text(saveReady.getAsBoolean()
+                                                Component.text(api.characterRuntimeReady()
                                                         ? "AstralRecord Dev2 | Minestom 26.3"
                                                         : "AstralRecord Dev2 | 参加受付準備中"))
                                         .playerInfo(
@@ -329,7 +329,7 @@ final class GameEvents {
                 AsyncPlayerConfigurationEvent.class,
                 event -> {
                     Player player = event.getPlayer();
-                    if (event.isFirstConfig() && !admit(player, access, accounts, sessions, transfers, saveReady)) return;
+                    if (event.isFirstConfig() && !admit(player, access, accounts, sessions, transfers, api)) return;
                     event.setSpawningInstance(worlds.instance(Worlds.FIRST_WORLD));
                     player.setRespawnPoint(worlds.spawn(Worlds.FIRST_WORLD));
                     player.setGameMode(GameMode.ADVENTURE);
@@ -337,9 +337,9 @@ final class GameEvents {
     }
 
     private static boolean admit(Player player, UserAccess access, AccountManagementApi accounts,
-                                 PlayerSessions sessions, LobbyTransfers transfers, java.util.function.BooleanSupplier saveReady) {
-        if (!saveReady.getAsBoolean()) {
-            player.kick(access.unavailable());
+                                 PlayerSessions sessions, LobbyTransfers transfers, AstralApi api) {
+        if (!api.characterRuntimeReady()) {
+            player.kick(admissionFailure(api, access));
             System.err.println("[参加拒否] 共有APIの保存セッションが有効でないため " + player.getUsername() + " の参加を断りました。");
             return false;
         }
@@ -358,9 +358,14 @@ final class GameEvents {
             return player.isOnline();
         } catch (IOException | CompletionException unavailable) {
             System.err.println("参加に必要な登録情報を確認できませんでした。");
-            player.kick(access.unavailable());
+            player.kick(admissionFailure(api, access));
             return false;
         }
+    }
+
+    private static Component admissionFailure(AstralApi api, UserAccess access) {
+        return api.connection().unavailable() ? api.messages().component("ja", "api_connection_failed")
+                : access.unavailable();
     }
 
     static void connections(

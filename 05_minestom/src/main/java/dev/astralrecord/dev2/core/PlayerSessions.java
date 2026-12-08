@@ -12,6 +12,7 @@ import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.shared.gui.ChestGuiTitle;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -20,6 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -29,6 +31,7 @@ import net.minestom.server.entity.Player;
 /** 接続ごとに処理の順序を保ち、切断した接続へ非同期結果を配信しない。 */
 final class PlayerSessions {
     private static final int ADMIN_ACCOUNT_MODE = 2;
+    private static final ScopedValue<Session> REQUEST_SESSION = ScopedValue.newInstance();
 
     final PlayerActivityEvents activity = new PlayerActivityEvents(player -> {
         var session = get(player);
@@ -70,6 +73,7 @@ final class PlayerSessions {
 
     static final class Session {
         private final UUID connectionIdentity = UUID.randomUUID();
+        private final AtomicLong lastConnectionWarning = new AtomicLong();
         UUID connectionIdentity() { return connectionIdentity; }
 
         UUID userId;
@@ -247,7 +251,7 @@ final class PlayerSessions {
                     tail.handleAsync(
                             (ignored, previousError) -> {
                                 try {
-                                    action.run();
+                                    ScopedValue.where(REQUEST_SESSION, this).run(action);
                                 } finally {
                                     synchronized (this) {
                                         queued--;
@@ -263,7 +267,7 @@ final class PlayerSessions {
             tail =
                     tail.handleAsync(
                             (ignored, error) -> {
-                                cleanup.run();
+                                ScopedValue.where(REQUEST_SESSION, this).run(cleanup);
                                 return null;
                             },
                             executor);
@@ -398,6 +402,25 @@ final class PlayerSessions {
 
     void forEach(BiConsumer<Player, Session> visit) {
         connections.forEach(visit);
+    }
+
+    void apiUnavailable(MessageCatalog messages) {
+        Session requester = REQUEST_SESSION.orElse(null);
+        if (requester != null) {
+            var player = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(requester.userId);
+            if (player != null && isCurrent(player, requester)) warnConnection(player, requester, messages);
+        } else {
+            // ハートビート・定期保存など接続全体に関わる障害。
+            forEach((player, session) -> warnConnection(player, session, messages));
+        }
+    }
+
+    private void warnConnection(Player player, Session session, MessageCatalog messages) {
+        long previous = session.lastConnectionWarning.get();
+        long now = System.nanoTime();
+        if (previous != 0 && now - previous < TimeUnit.SECONDS.toNanos(30)) return;
+        if (session.lastConnectionWarning.compareAndSet(previous, now))
+            onTick(player, session, () -> messages.sendSystem(player, session.language, "api_connection_failed"));
     }
 
     void onTick(Player player, Session session, Runnable task) {
