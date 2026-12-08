@@ -7,14 +7,22 @@ import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.net.http.HttpTimeoutException;
 import java.nio.channels.ClosedChannelException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import javax.net.ssl.SSLException;
 
 /** 通信の成否を通知する。保存の再試行・確定判断は元の呼出元が行う。 */
 public final class ApiConnectionStatus {
+    private final ScopedValue<AtomicBoolean> admission = ScopedValue.newInstance();
     private volatile boolean unavailable;
     private volatile Runnable listener = () -> {};
 
-    public boolean unavailable() { return unavailable; }
+    public boolean unavailable() {
+        return unavailable || (admission.isBound() && admission.get().get());
+    }
+    public boolean checkAdmission(BooleanSupplier check) {
+        return ScopedValue.where(admission, new AtomicBoolean()).call(check::getAsBoolean);
+    }
     public void onFailure(Runnable action) { listener = action; }
 
     void response(int status) {
@@ -36,6 +44,11 @@ public final class ApiConnectionStatus {
 
     private void failed() {
         unavailable = true;
+        if (admission.isBound()) {
+            // 入場前の本人には切断理由で表示する。別スレッドの正常応答で理由を消さない。
+            admission.get().set(true);
+            return;
+        }
         try {
             listener.run();
         } catch (RuntimeException notificationFailure) {

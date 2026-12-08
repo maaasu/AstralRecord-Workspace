@@ -329,7 +329,8 @@ final class GameEvents {
                 AsyncPlayerConfigurationEvent.class,
                 event -> {
                     Player player = event.getPlayer();
-                    if (event.isFirstConfig() && !admit(player, access, accounts, sessions, api)) return;
+                    if (event.isFirstConfig() && !api.connection().checkAdmission(
+                            () -> admit(player, access, accounts, sessions, api))) return;
                     event.setSpawningInstance(worlds.instance(Worlds.FIRST_WORLD));
                     player.setRespawnPoint(worlds.spawn(Worlds.FIRST_WORLD));
                     player.setGameMode(GameMode.ADVENTURE);
