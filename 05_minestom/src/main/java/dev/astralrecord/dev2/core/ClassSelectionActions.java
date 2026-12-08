@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.core;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.playerclass.AdministrativeClassLevel;
 import dev.astralrecord.dev2.feature.playerclass.AdministrativeProgress;
 import dev.astralrecord.dev2.feature.playerclass.ClassSelection;
@@ -29,6 +30,7 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
 /** 職業案内NPCの一覧を開き、確定時に正本の職業・進行度を再検証する。 */
@@ -81,6 +83,14 @@ final class ClassSelectionActions {
         var classes = snapshot.classes();
         var slots = new HashSet<Integer>();
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, api.messages().component(owner.session().language, "class_selection_title"));
+        var frame = InventoryMenusPaperArt.icon("frame", ActionMenu.control(
+                ItemStack.of(Material.BLACK_STAINED_GLASS_PANE).withCustomName(Component.space())));
+        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
+                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
+        for (int slot = 0; slot < menu.getSize(); slot++) {
+            boolean border = slot < 9 || slot >= 45 || slot % 9 == 0 || slot % 9 == 8;
+            menu.setItemStack(slot, border ? frame : panel);
+        }
         boolean adminNow = admin.test(player);
         for (var model : classes.values()) {
             var target = ClassSelection.choice(model);
@@ -106,14 +116,15 @@ final class ClassSelectionActions {
                 var prior = classes.get(requirement.classId());
                 lore.add(LEGACY.deserialize(name(prior, requirement.classId())).append(Component.text(" Lv." + requirement.level(), colour)));
             }
-            String status = selected ? "class_selection_current" : target.allowed(state, adminNow)
+            String status = selected ? "class_selection_current" : available
                     ? "class_selection_click" : "class_selection_locked";
             lore.add(api.messages().component(owner.session().language, status));
             if (target.adminOnly()) lore.add(api.messages().component(owner.session().language, "class_selection_adjusting"));
             String material = value(model, "icon").toLowerCase(java.util.Locale.ROOT);
-            Material icon = material.isBlank() ? Material.IRON_SWORD : Material.fromKey(material);
+            Material icon = material.isBlank() ? null : Material.fromKey(material);
+            if (icon == null || icon == Material.AIR) icon = selected ? Material.NETHER_STAR : Material.IRON_SWORD;
             var appearance = new JsonObject();
-            appearance.addProperty("icon", icon == null ? "IRON_SWORD" : icon.key().value().toUpperCase(java.util.Locale.ROOT));
+            appearance.addProperty("icon", icon.key().asString());
             if (!value(model, "iconTexture").isBlank()) appearance.add("iconTexture", model.get("iconTexture"));
             var item = ItemAppearance.from(appearance).stack(1, false).withCustomName(label).withLore(lore);
             menu.button(target.slot(), item, () -> {

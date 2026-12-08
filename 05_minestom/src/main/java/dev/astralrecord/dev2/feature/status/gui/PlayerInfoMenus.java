@@ -10,6 +10,7 @@ import dev.astralrecord.dev2.feature.status.CharacterSkillStats;
 import dev.astralrecord.dev2.infrastructure.master.MasterData.Snapshot;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -33,6 +34,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.inventory.InventoryType;
@@ -345,10 +347,13 @@ public final class PlayerInfoMenus {
                 Material resolved = Material.fromKey(key.contains(":") ? key : "minecraft:" + key);
                 if (resolved != null && resolved != Material.AIR) material = resolved;
             }
-            return icon(material, text("class_detail").color(NamedTextColor.AQUA).decorate(TextDecoration.BOLD), List.of(
+            var card = icon(material, text("class_detail").color(NamedTextColor.AQUA).decorate(TextDecoration.BOLD), List.of(
                     text("class", className(character).append(Component.space()).append(
                             text("class_level", whole(character.classLevel())).color(NamedTextColor.AQUA))),
                     text("class_experience", whole(character.classExperience())).color(NamedTextColor.YELLOW)));
+            if (material != Material.PLAYER_HEAD) return card;
+            var profile = ItemAppearance.from(definition).stack(1, false).get(DataComponents.PROFILE);
+            return profile == null ? card : card.with(DataComponents.PROFILE, profile);
         }
 
         ItemStack buffItem(StatusValues values) {

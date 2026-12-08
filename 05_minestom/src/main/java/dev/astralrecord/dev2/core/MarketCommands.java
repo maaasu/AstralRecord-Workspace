@@ -4,6 +4,7 @@ import static dev.astralrecord.dev2.feature.market.MarketMenus.number;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.currency.GoldCurrency;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.feature.market.MarketInventory;
 import dev.astralrecord.dev2.feature.market.MarketMenus;
@@ -267,16 +268,20 @@ final class MarketCommands {
         }
         menu.setItemStack(7, menus.draftPrice(lang, draft.price(), draft.quantity(), draft.selection().minPrice(),
                 draft.maximumPrice(), draft.quote(), false));
-        if (group > 0) control(context, menu, 18, Material.ARROW, "market_previous",
+        if (group > 0) pageButton(context, menu, 18, true, group,
                 () -> editPrice(context, view, draft, group - 1));
-        if (group < 3) control(context, menu, 26, Material.ARROW, "market_next",
+        if (group < 3) pageButton(context, menu, 26, false, group + 2,
                 () -> editPrice(context, view, draft, group + 1));
         control(context, menu, 20, Material.PAPER, "market_minimum",
                 () -> editPrice(context, view, draft.price(draft.selection().minPrice()), group));
         if (draft.quote() != null) control(context, menu, 22, Material.GOLD_NUGGET, "market_suggested",
                 () -> editPrice(context, view, draft.price(draft.quote().suggested()), group));
-        control(context, menu, 24, Material.EMERALD_BLOCK, "market_price_done",
-                () -> listingConfirmation(context, view, draft));
+        var confirm = InventoryMenusPaperArt.icon("confirm", menus.icon(lang, Material.LIME_CONCRETE, "market_price_done"));
+        menu.button(24, confirm, () -> {
+            if (!shown(context, menu)) return;
+            GuiSound.SELECT.play(context.player());
+            listingConfirmation(context, view, draft);
+        });
         open(context, menu);
     }
 
@@ -284,8 +289,10 @@ final class MarketCommands {
                               LongConsumer change) {
         String lang = context.language();
         long gap = increase ? draft.maximumPrice() - draft.price() : draft.price() - draft.selection().minPrice();
-        var button = menus.icon(lang, increase ? Material.LIME_CONCRETE : Material.RED_CONCRETE,
-                increase ? "market_add" : "market_subtract", number(step)).withLore(menus.text(lang, "market_price_multiplier"));
+        var button = InventoryMenusPaperArt.icon(increase ? "increase" : "decrease",
+                menus.icon(lang, increase ? Material.LIME_CONCRETE : Material.RED_CONCRETE,
+                        increase ? "market_add" : "market_subtract", number(step))
+                        .withLore(menus.text(lang, "market_price_multiplier")));
         menu.buttonClick(slot, button, click -> {
             if (!shown(context, menu)) return;
             long multiplier = shift(click) ? 10 : click instanceof Click.Right ? 5 : 1;
@@ -406,9 +413,7 @@ final class MarketCommands {
         var icon = menus.icon(context.language(), type, label, args);
         menu.button(slot, icon, () -> {
             if (shown(context, menu)) {
-                if ("market_previous".equals(label) || "market_next".equals(label))
-                    GuiSound.PAGE.play(context.player());
-                else GuiSound.SELECT.play(context.player());
+                GuiSound.SELECT.play(context.player());
                 action.run();
             }
         });

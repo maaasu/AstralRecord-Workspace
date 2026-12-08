@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.world.SpawnWorldNavigation;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
@@ -141,14 +142,18 @@ final class SpawnWorldMenus {
         }
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
                 Component.text("オーバーワールド転送", NamedTextColor.AQUA, TextDecoration.BOLD));
+        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
+                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
+        for (int slot = 45; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
         for (var destination : destinations) {
             String icon = destination.icon().strip().toLowerCase(Locale.ROOT);
             Material material = icon.isBlank() ? null : Material.fromKey(icon.contains(":") ? icon : "minecraft:" + icon);
             var lore = destinationLore(messages, sessions.language(player), destination,
                     worlds.contains(destination.id()), destination.requirement() == null ? 0 : owned(player, destination.requirement()),
                     requirementName(player, destination.requirement()));
-            var item = ItemStack.of(material == null ? Material.FILLED_MAP : material)
-                    .withCustomName(LegacyComponentSerializer.legacyAmpersand().deserialize(destination.name().replace('§', '&')))
+            var item = ItemStack.of(material == null || material == Material.AIR ? Material.GRASS_BLOCK : material)
+                    .withCustomName(LegacyComponentSerializer.legacyAmpersand().deserialize(destination.name().replace('§', '&'))
+                            .decorate(TextDecoration.BOLD))
                     .withLore(lore);
             menu.button(destination.slot(), item, () -> {
                 if (!atOrigin(player, origin)) { GuiSound.DENY.play(player); return; }

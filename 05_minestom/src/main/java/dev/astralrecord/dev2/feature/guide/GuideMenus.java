@@ -16,6 +16,7 @@ import dev.astralrecord.dev2.feature.guide.GuideService.Signal;
 import dev.astralrecord.dev2.feature.guide.GuideService.Step;
 import dev.astralrecord.dev2.feature.guide.GuideService.Update;
 import dev.astralrecord.dev2.feature.guide.GuideService.View;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
@@ -382,7 +383,7 @@ public final class GuideMenus {
             menu.button(slot++, chapterItem(state.language, chapter),
                     () -> showChapter(player, state, chapter.chapter().id()));
         }
-        menu.button(BACK_SLOT, item(Material.ARROW, label(state.language, "guide_back"), List.of()),
+        menu.button(BACK_SLOT, backToMenu(state.language),
                 () -> menuAction.accept(player, "main"));
         return show(player, state, menu, null);
     }
@@ -422,11 +423,18 @@ public final class GuideMenus {
             else menu.setItemStack(slot, marker);
         }
         if (chapter.rewards().configured()) menu.setItemStack(REWARD_SLOT, rewardItem(language, view));
-        menu.button(CHAPTER_LIST_SLOT, item(Material.KNOWLEDGE_BOOK, label(language, "guide_chapter_list"), List.of()),
-                () -> showList(player, state));
-        menu.button(BACK_SLOT, item(Material.ARROW, label(language, "guide_back"), List.of()),
+        menu.button(CHAPTER_LIST_SLOT, InventoryMenusPaperArt.icon("guide",
+                item(Material.KNOWLEDGE_BOOK, label(language, "guide_chapter_list").color(NamedTextColor.AQUA),
+                        List.of(label(language, "gui_back_help")))), () -> showList(player, state));
+        menu.button(BACK_SLOT, backToMenu(language),
                 () -> menuAction.accept(player, "main"));
         show(player, state, menu, id);
+    }
+
+    private ItemStack backToMenu(String language) {
+        return InventoryMenusPaperArt.navigation("back", item(Material.PLAYER_HEAD,
+                label(language, "guide_back").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+                List.of(label(language, "gui_back_help"))));
     }
 
     private boolean show(Player player, State state, ActionMenu menu, String chapter) {
@@ -461,7 +469,8 @@ public final class GuideMenus {
                 ? label(language, "guide_chapter_complete").color(NamedTextColor.GREEN)
                 : label(language, "guide_progress", Component.text(entry.completed().size()),
                         Component.text(chapter.steps().size())).color(NamedTextColor.GRAY));
-        return item(icon == null ? Material.BOOK : icon, chapterTitle(language, chapter), lore);
+        ItemStack card = item(icon == null ? Material.BOOK : icon, chapterTitle(language, chapter), lore);
+        return InventoryMenusPaperArt.icon("guide", card);
     }
 
     private Component chapterTitle(String language, Chapter chapter) {
