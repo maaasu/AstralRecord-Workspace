@@ -318,6 +318,44 @@ it('defaults AstralArchitect to building only and starts deployment through a co
   expect(direct).not.toHaveBeenCalled()
 })
 
+it('requires a separate confirmation before starting a Web site deployment', async () => {
+  vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
+  const deployment = availablePlan({
+    id: 'web-deploy', toolId: '06',
+    paths: [{ label: 'Web 配布', source: 'C:/fixture/web-publish', destination: 'C:/fixture/live-web' }],
+    warnings: ['配布中は対象の Web サイトが一時停止します。'],
+    confirmations: [{ id: 'deploy', label: '配布先と対象サイトの一時停止による影響を確認した。' }],
+  })
+  const makePlan = vi.spyOn(toolJobApi, 'plan')
+    .mockResolvedValueOnce(availablePlan({ toolId: '06' }))
+    .mockResolvedValueOnce(deployment)
+  const start = vi.spyOn(toolJobApi, 'start').mockRejectedValue(new Error('配布結果を取得できません。'))
+  const direct = vi.spyOn(toolJobApi, 'startDirect')
+  render(<DesktopToolWorkspace {...props} page="06" />)
+
+  const action = screen.getByRole('button', { name: '実行' })
+  const review = screen.getByRole('button', { name: '実行計画を確認' })
+  const mode = screen.getByLabelText('実行方法')
+  expect(mode).toHaveValue('BuildOnly')
+  await waitFor(() => expect(review).toBeEnabled())
+  fireEvent.click(review)
+  fireEvent.click(await screen.findByRole('checkbox', { name: '出力先を確認しました' }))
+  expect(action).toBeEnabled()
+
+  fireEvent.change(mode, { target: { value: 'Deploy' } })
+  expect(action).toBeDisabled()
+  fireEvent.click(review)
+  expect(await screen.findByText('C:/fixture/live-web')).toBeVisible()
+  expect(action).toBeDisabled()
+  fireEvent.click(screen.getByRole('checkbox', { name: '配布先と対象サイトの一時停止による影響を確認した。' }))
+  fireEvent.click(action)
+  expect(await screen.findByRole('alert')).toHaveTextContent('配布結果を取得できません。')
+  expect(makePlan).toHaveBeenNthCalledWith(1, { toolId: '06', webMode: 'BuildOnly' })
+  expect(makePlan).toHaveBeenNthCalledWith(2, { toolId: '06', webMode: 'Deploy' })
+  expect(start).toHaveBeenCalledExactlyOnceWith('web-deploy', ['deploy'])
+  expect(direct).not.toHaveBeenCalled()
+})
+
 it('sends the confirmed plan and typed response, and opens the completed run in history', async () => {
   const runPlan = availablePlan({
     toolId: '16', summary: ['配布と起動確認'], confirmations: [{ id: 'serversStopped', label: 'サーバーを停止しました' }],

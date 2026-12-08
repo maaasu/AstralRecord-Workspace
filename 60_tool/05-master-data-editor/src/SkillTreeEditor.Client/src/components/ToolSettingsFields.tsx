@@ -15,6 +15,7 @@ export const defaultToolSettings: { [Id in ToolId]: Extract<ToolSettings, { tool
   '02': { toolId: '02' },
   '03': { toolId: '03', serverAlreadyRunning: false, recovery: 'Auto' },
   '05': { toolId: '05' },
+  '06': { toolId: '06', webMode: 'BuildOnly' },
   '01': { toolId: '01', pluginTestMode: 'All', recovery: 'Auto' },
   '09': { toolId: '09', architectMode: 'BuildOnly' },
   '12': { toolId: '12', networkTarget: 'All', skipTests: false },
@@ -95,6 +96,10 @@ export function ToolSettingsFields({ value, onChange, maintenanceScope, onMainte
       return <p className="tool-muted">DEV-01 で Dev2 を起動した Windows セッションから実行してください。</p>
     case '05':
       return <p className="tool-muted">Dev2 も更新する場合は、配布の成功を確認してから「01 Minestom Dev2 更新」を実行してください。</p>
+    case '06':
+      return <Choice label="実行方法" value={value.webMode}
+        choices={{ BuildOnly: 'ビルドのみ', Deploy: 'ビルドして配布' }}
+        onChange={webMode => onChange({ ...value, webMode })} />
     case '03':
       return <>
         <Choice label="Dev の稼働状態" value={value.serverAlreadyRunning ? 'running' : 'stopped'}

@@ -12,6 +12,7 @@
 | `paper-deploy-debug.bat`・03・10 | `01-deploy-debug/deploy-debug.local.json` → `deploy-debug.config.json` | [旧 Paper 更新と共有設定](01-deploy-debug/Paper.md) |
 | 04 | `04-db-rebuild/db-rebuild.local.json` → `db-rebuild.config.json` | BATがsource側の設定を指定する |
 | 05 | `01-deploy-debug/deploy-debug.local.json` → `deploy-debug.config.json` | API・パック配布用の設定を共用。[05番の手順](05-deploy-api-resourcepack/README.md) |
+| 06 | `01-deploy-debug/deploy-debug.local.json` → `deploy-debug.config.json` | Web のビルド・配置に共有設定の web セクションを使用。[06番の手順](06-deploy-web/README.md) |
 | 09 | `09-astralarchitect-build-deploy/astralarchitect-deploy.local.json` → `astralarchitect-deploy.config.json` | `-PluginsDirectory`が配置先を優先上書き |
 | 11 | `11-db-reset-except-release-notes/db-reset-except-release-notes.local.json` → `db-reset-except-release-notes.config.json` | BATがsource側の設定を指定する |
 | 13 | `13-db-migrate/db-migrate.local.json` → `db-migrate.config.json` | ゲームDBのmanifestを含む |
@@ -77,6 +78,8 @@ APIキー・migrationキーとDB接続文字列は、配置済みAPIの`appsetti
 - 10: APIの`token.txt`、API/Webのキー一致、URL、migrationキー分離、リリースノート同期設定を配置前に検査。秘密値はログへ表示しない。
 
 deploy-debug設定の`projectPath` / `buildOutputPath` / `fileDatabase.sourcePath`は絶対パスです。別チェックアウトをビルドするときは、そのチェックアウト用の完全なlocalを作り、全ソース・出力・migrationのproject/configパスを合わせて変更してください。配置先はソースの場所とは別に確認します。
+
+06 では既定のワークスペースを指す `web.projectPath` と `web.buildOutputPath` を呼び出し元の作業ツリーに読み替えます。配置先には `web.deployPath` を使います。
 
 API用Filebaseには2種類のパスが必要です。Toolの`fileDatabase.deployPath`はDEV-01から書き込む共有パス、APIの`FileDatabase:RootPath`はAPP-01自身が読むローカルパスです。同じディレクトリを指すように設定します。
 

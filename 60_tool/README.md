@@ -16,7 +16,7 @@
 
 | 目的 | 入口 | 責務・手順 |
 |---|---|---|
-| マスタ編集と更新ツールをアプリで使う | `AstralRecordMasterEditor.exe` | マスタ編集、Minestom Dev2 の更新、API・パックの配布、共有マスターや周辺ツールの計画・実行。[デスクトップ版](05-master-data-editor/DESKTOP.md) |
+| マスタ編集と更新ツールをアプリで使う | `AstralRecordMasterEditor.exe` | マスタ編集、Minestom Dev2 の更新、API・パックと Web の配布、共有マスターや周辺ツールの計画・実行。[デスクトップ版](05-master-data-editor/DESKTOP.md) |
 | 共有マスターを反映する | `03-master-data-reload.bat` | 共用のマスター反映処理で Filebase 同期・seed・再読込確認・パッチ公開を行います。[マスタ反映](03-master-data-reload/README.md) |
 | Claude・Codex の古い作業ツリーを整理する | `18-worktree-cleanup.bat` | 取り込み済みの作業ツリーとブランチを整理し、管理ファイルと最新ログを更新。日次実行はメインワークスペースで `18-worktree-cleanup/Register-WorktreeCleanupTask.ps1` を実行して登録する。[対象と登録手順](../.codex/skills/astralrecord-prune-codex-worktrees/SKILL.md#日次実行) |
 
@@ -35,6 +35,7 @@
 
 | 目的 | 入口 | 責務・手順 |
 |---|---|---|
+| Web サイトを更新する | `06-deploy-web.bat` | AstralRecord Web を Release ビルドし、設定された Web サイトへ配置します。`-BuildOnly` でビルドのみ実行します。[06番の手順](06-deploy-web/README.md) |
 | AstralArchitectを更新する | `09-astralarchitect-build-deploy.bat` | Mavenテスト・ビルド後、`AstralArchitect.jar`だけ配置。`-BuildOnly`で配置省略 |
 | API/Webだけ更新する | `10-release-management-deploy.bat` | Legacy運用のAPI/Web配布。`-PreflightOnly`で検査。[API/Web配布](10-release-management-deploy/README.md) |
 | プレイヤーを一括更新する | `17-player-patch-migration.bat` | 大きな仕様変更・復旧時のPreview/Commit。[一括更新](17-player-patch-migration/README.md) |
@@ -55,7 +56,7 @@
 
 `WorldPlacementDevDB` / `WorldPlacementDB` も長期保持対象です。スポナー・NPC・テレポーターの専用DB作成、Devの既存配置移行、API起動は [ワールド配置管理](world-placement/README.md) を使用します。04/11はこの2DBを含む既定3DB以外への接続設定を拒否します。
 
-API を配置する 05、`paper-deploy-debug.bat`、10 では、配置の前にゲーム・History・Management の migration を実行し、成功後に API を配置します。Web の配布は旧 Paper 更新と 10 が扱います。
+API を配置する 05、`paper-deploy-debug.bat`、10 では、配置の前にゲーム・History・Management の migration を実行し、成功後に API を配置します。06 は Web サイト単独の配置です。ManagementDB の移行を伴う場合は、Web の配置前に [管理DBの移行手順](14-management-db-migrate/README.md) を確認してください。
 
 ## 開発時だけ使う
 
@@ -89,7 +90,7 @@ API を配置する 05、`paper-deploy-debug.bat`、10 では、配置の前に�
 | `02-deploy-debug-plugin-only/HotSwap-MinestomDev2.ps1` | Minestom Dev2 の稼働中のメソッド差し替え | 02 |
 | `19-minestom-dev2-deploy/` | Minestom Dev2 のビルド・配布・復旧 | 01 |
 | `01-deploy-debug/dev-update.ps1` | 旧 Paper Dev 更新・共有マスター反映の状態管理 | `paper-deploy-debug.bat`・03 |
-| `01-deploy-debug/deploy-debug.ps1` | 共用のビルド、DB migration、ファイル配置、API/Web 配置前検査 | 旧 Paper Dev 更新・03・05・10 |
+| `01-deploy-debug/deploy-debug.ps1` | 共用のビルド、DB migration、ファイル配置、API/Web 配置前検査 | 旧 Paper Dev 更新・03・05・06・10 |
 | `02-deploy-debug-plugin-only/runs/` / `03-master-data-reload/runs/` | 従来の Paper プラグイン更新・マスタ反映の実行記録 | Paper 配布、03 |
 | `10-release-management-deploy/` | API/Web配布の手順 | 10 |
 | `16-maintenance/` | ファイル配布、診断、復旧、起動確認、パッチ公開の共通処理 | 16、Dev更新、17 |
@@ -100,17 +101,18 @@ API を配置する 05、`paper-deploy-debug.bat`、10 では、配置の前に�
 | `12-build-network-plugins/` | ネットワークPluginのビルド | 12 |
 | `05-deploy-api-resourcepack/` | API・Java 版・統合版パックの単独配布 | 05、エディタ |
 | `05-master-data-editor/` | マスタ編集アプリ、フロントエンド、デスクトップ版の配布ビルド | `AstralRecordMasterEditor.exe`、`Publish-Desktop.ps1` |
+| `06-deploy-web/` | AstralRecord Web のビルドと単独配布 | 06、エディタ |
 | `07-generate-status-types/` / `08-generate-tag-types/` | 共有カタログから型生成 | 07/08 |
 | `control-deploy/` / `control-gate/` | Controlの導入・共通gate | 管理者手順・保守入口 |
 | `03-master-data-reload/legacy/` | **旧詳細操作**のFilebase同期・API seed。03は使用しない | PS1直接実行のみ |
-| `invoke-powershell7.ps1` | PowerShell 7の検出・起動とビルド環境の設定 | 01/02/03/05/09/10/12/16/17 |
+| `invoke-powershell7.ps1` | PowerShell 7の検出・起動とビルド環境の設定 | 01/02/03/05/06/09/10/12/16/17 |
 | `tests/` | 複数のDBツールにまたがる保護・移行検証 | 開発時 |
 
 Control・ワールド解析・環境切替などの補助ツールは、それぞれの用途名で参照できます。番号付け前のローカル設定や履歴を移す手順は [設定ガイド](CONFIGURATION.md#番号付きディレクトリへの移行) を参照してください。
 
 ## 実行環境と設定
 
-01/02/03/05/09/10/12/16/17はPowerShell 7を使用します。PATHに`pwsh`がない場合は、Git管理外の`powershell7.local.json`に`{"executablePath":"C:\\path\\to\\pwsh.exe"}`を設定します。bootstrapはOSのPATH変更・インストールを行いません。
+01/02/03/05/06/09/10/12/16/17はPowerShell 7を使用します。PATHに`pwsh`がない場合は、Git管理外の`powershell7.local.json`に`{"executablePath":"C:\\path\\to\\pwsh.exe"}`を設定します。bootstrapはOSのPATH変更・インストールを行いません。
 
 bootstrapは子PowerShellを起動する間だけコンソール出力とPowerShellの外部コマンド出力をUTF-8へ揃え、終了時に元の設定へ戻します。CP932のコンソールから実行しても、.NETの日本語パスや診断を捕捉する配布ログが文字化けしないようにします。既存ログやSQLファイルの文字コードを再変換する処理は行いません。
 

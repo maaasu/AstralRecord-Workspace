@@ -211,6 +211,28 @@ function Get-RequiredJobPlan($Options) {
         $warnings.Add('配置中は API サイトが停止し、共有 API を使うサービスに影響します。')
         $warnings.Add('Dev2 の Java パックがマニフェスト方式なら、05 の成功後に 01 を実行すると新しいパックを読み込みます。固定 URL／SHA-1 方式では設定も更新してください。')
         $confirmations.Add(@{id='deploy';label='API とリソースパックの配布先、DB 更新、共有 API の一時停止による影響を確認した。'})
+    } elseif ($Options['toolId'] -ceq '06') {
+        $entry = Join-Path $toolRoot '06-deploy-web/Deploy-Web.ps1'
+        if (!(Test-Path -LiteralPath $entry -PathType Leaf)) { throw "既存ツールの起動ファイルがありません: $entry" }
+        if ($Options['webMode'] -cnotin @('BuildOnly', 'Deploy')) { throw 'Web サイトの実行方法を選択してください。' }
+        if ($Options['webMode'] -ceq 'BuildOnly') { $invoke.BuildOnly = $true }
+        $deployment = & $entry @invoke -Plan
+        $configPath = $deployment.ConfigPath
+        $invoke.ConfigPath = $configPath
+        $scriptFiles += @($deployment.ScriptFiles)
+        $settingsFiles += @($deployment.SettingsFiles)
+        $secureJson = @($configPath) + @($deployment.SettingsFiles | Where-Object { [IO.Path]::GetExtension($_) -ieq '.json' }) |
+            Sort-Object -Unique
+        $paths.Add(@{label='Web ビルド';source=$deployment.ProjectPath;destination=$deployment.BuildOutputPath})
+        $summary.Add('AstralRecord Web の Release 成果物を生成します。')
+        if ($invoke.BuildOnly) {
+            $confirmations.Add(@{id='build';label='ビルド元と成果物の出力先を確認した。'})
+        } else {
+            $paths.Add(@{label='Web 配布';source=$deployment.BuildOutputPath;destination=$deployment.DeployPath})
+            $summary.Add('ビルドが成功したら、設定された Web サイトへ成果物を配布します。')
+            $warnings.Add('配布中は対象の Web サイトが一時停止します。')
+            $confirmations.Add(@{id='deploy';label='配布先と対象サイトの一時停止による影響を確認した。'})
+        }
     } elseif ($Options['toolId'] -ceq '12') {
         $entry = Join-Path $toolRoot '12-build-network-plugins/build-network-plugins.ps1'
         $output = Join-Path $toolRoot '12-build-network-plugins/output'
@@ -545,7 +567,7 @@ function Get-RequiredJobPlan($Options) {
 }
 
 function Invoke-JobPlan($Plan, [string]$ToolId) {
-    if ($ToolId -cin @('05', '09', '12', 'minestom', '02')) { return }
+    if ($ToolId -cin @('05', '06', '09', '12', 'minestom', '02')) { return }
     $parameters = $Plan.Invoke.Clone()
     foreach ($name in @('ServersStopped','AutomaticWritersStopped','AdmissionClosed','Recovery','RecoveryChecked')) {
         $parameters.Remove($name)
@@ -634,7 +656,7 @@ try {
         Write-JobJson @{pid=$PID;startedAtTicks=$process.StartTime.ToUniversalTime().Ticks} (Join-Path $JobDirectory 'worker.json')
         $editorJobContext.Log = [IO.File]::Open((Join-Path $JobDirectory 'log.jsonl'), 'Append', 'Write', 'Read')
         $toolId = $editorJobContext.Run.toolId
-        if ($toolId -cnotin @('01', '03', '05', '09', '12', '16', 'minestom', '02', 'world-map')) { throw '対応する運用ツールを選択してください。' }
+        if ($toolId -cnotin @('01', '03', '05', '06', '09', '12', '16', 'minestom', '02', 'world-map')) { throw '対応する運用ツールを選択してください。' }
         try { $toolLock = [IO.File]::Open((Join-Path $root "active-$toolId.lock"), 'OpenOrCreate', 'ReadWrite', 'None') }
         catch [IO.IOException] { throw "$toolId は実行中です。完了後に再実行してください。" }
         $editorJobContext.Run.status = 'running'

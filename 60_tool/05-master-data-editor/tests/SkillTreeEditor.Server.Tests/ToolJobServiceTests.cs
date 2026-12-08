@@ -56,6 +56,15 @@ public sealed class ToolJobServiceTests
         Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("12", ArchitectMode: "Deploy")));
     }
 
+    [Fact]
+    public void WebModeDefaultsToBuildOnlyAndIsScopedToTool06()
+    {
+        Assert.Equal("BuildOnly", ToolJobService.Normalize(new ToolJobPlanRequest("06")).WebMode);
+        Assert.Equal("Deploy", ToolJobService.Normalize(new ToolJobPlanRequest("06", WebMode: "Deploy")).WebMode);
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("06", WebMode: "Invalid")));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("05", WebMode: "Deploy")));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -337,6 +346,9 @@ public sealed class ToolJobServiceTests
             var apiDeployment = await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(
                 new ToolJobDirectStartRequest(Guid.NewGuid(), new ToolJobPlanRequest("05")), token));
             Assert.Equal(400, apiDeployment.StatusCode);
+            var webDeployment = await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(
+                new ToolJobDirectStartRequest(Guid.NewGuid(), new ToolJobPlanRequest("06", WebMode: "Deploy")), token));
+            Assert.Equal(400, webDeployment.StatusCode);
 
             File.WriteAllText(config, "{}");
             var stale = await service.CreatePlanAsync(new ToolJobPlanRequest("01", PluginTestMode: "All"), token);

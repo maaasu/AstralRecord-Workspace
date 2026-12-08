@@ -6,6 +6,9 @@ param(
     [switch]$PreflightOnly,
     [switch]$ApiResourcePackOnly,
     [switch]$ApiResourcePackPlan,
+    [switch]$WebOnly,
+    [switch]$WebBuildOnly,
+    [switch]$WebPlan,
     [ValidateSet('All','Selected','Skip')][string]$TestMode,
     [string]$Tests,
     [string]$ConfigPath,
@@ -20,13 +23,14 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $scriptDir 'PluginTestSelection.ps1')
 $testSelection = Resolve-PluginTestSelection -TestMode $TestMode -Tests $Tests -PluginOnly:$PluginOnly `
     -TestsSpecified:($PSBoundParameters.ContainsKey('Tests')) `
-    -NoPlugin:($MasterDataOnly -or $ReleaseManagementOnly -or $PreflightOnly -or $ApiResourcePackOnly)
+    -NoPlugin:($MasterDataOnly -or $ReleaseManagementOnly -or $PreflightOnly -or $ApiResourcePackOnly -or $WebOnly)
 if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
     $ConfigPath = Join-Path $scriptDir "deploy-debug.config.json"
 }
 $encodingNormalizerPath = Join-Path $scriptDir "normalize-source-encoding.ps1"
 $script:iisResetCommand = $null
 $script:apiDeploymentLockName = '.astralrecord-api-deploy.lock'
+$script:webDeploymentLockName = '.astralrecord-web-deploy.lock'
 
 if ($PluginOnly -and $ReleaseManagementOnly) {
     throw "-PluginOnly and -ReleaseManagementOnly cannot be used together."
@@ -42,6 +46,11 @@ if (($ApiResourcePackPlan -and !$ApiResourcePackOnly) -or
     ($ApiResourcePackOnly -and ($PluginOnly -or $MasterDataOnly -or $ReleaseManagementOnly -or
         $PreflightOnly -or $WorkflowRunDirectory -or $WorkflowFingerprint))) {
     throw 'API とリソースパックの配布モードは他の配布モードと併用できません。'
+}
+if ((($WebBuildOnly -or $WebPlan) -and !$WebOnly) -or
+    ($WebOnly -and ($PluginOnly -or $MasterDataOnly -or $ReleaseManagementOnly -or
+        $PreflightOnly -or $ApiResourcePackOnly -or $WorkflowRunDirectory -or $WorkflowFingerprint))) {
+    throw 'Web 単独配布モードは他の配布モードと併用できません。'
 }
 if ([bool]$WorkflowRunDirectory -ne [bool]$WorkflowFingerprint -or
     ($WorkflowRunDirectory -and ($ReleaseManagementOnly -or $PreflightOnly))) {
@@ -151,7 +160,8 @@ function Invoke-RobocopyMirror {
         [string]$Source,
         [string]$Destination,
         [string[]]$ExcludeDirectories = @(),
-        [string[]]$ExcludeFiles = @()
+        [string[]]$ExcludeFiles = @(),
+        [switch]$ExcludeJunctions
     )
 
     Assert-PathExists -Label "Source path" -Path $Source
@@ -182,6 +192,7 @@ function Invoke-RobocopyMirror {
         $arguments += "/XF"
         $arguments += $ExcludeFiles
     }
+    if ($ExcludeJunctions) { $arguments += '/XJ' }
 
     # Robocopy uses exit codes 1–7 for successful copy results as well as 0.
     $PSNativeCommandUseErrorActionPreference = $false
@@ -197,17 +208,23 @@ function Invoke-RobocopyMirror {
 function Enter-ApiDeploymentLock {
     param([string]$Path, [switch]$BuildOutput)
 
+    Enter-DotNetDeploymentLock -Path $Path -Name 'API' -LockName $script:apiDeploymentLockName -BuildOutput:$BuildOutput
+}
+
+function Enter-DotNetDeploymentLock {
+    param([string]$Path, [string]$Name, [string]$LockName, [switch]$BuildOutput, [switch]$AllowOffline)
+
     if ($BuildOutput) {
         $null = [IO.Directory]::CreateDirectory($Path)
     } elseif (!(Test-Path -LiteralPath $Path -PathType Container)) {
-        throw "API 配置先が見つかりません: $Path"
+        throw "$Name 配置先が見つかりません: $Path"
     }
-    $lockPath = Join-Path $Path $script:apiDeploymentLockName
+    $lockPath = Join-Path $Path $LockName
     try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
-    catch { throw "API の排他ロックを取得できません: $lockPath。$($_.Exception.Message)" }
+    catch { throw "$Name の排他ロックを取得できません: $lockPath。$($_.Exception.Message)" }
     try {
-        if (!$BuildOutput -and (Test-Path -LiteralPath (Join-Path $Path 'app_offline.htm'))) {
-            throw 'API は app_offline.htm により既に停止しています。配布前に停止の理由と配置状態を確認してください。'
+        if (!$BuildOutput -and !$AllowOffline -and (Test-Path -LiteralPath (Join-Path $Path 'app_offline.htm'))) {
+            throw "$Name は app_offline.htm により既に停止しています。配布前に停止の理由と配置状態を確認してください。"
         }
         return $lock
     }
@@ -218,7 +235,12 @@ function Enter-ApiDeploymentLock {
 }
 
 function Backup-DeployTarget {
-    param($Component, [string[]]$AdditionalExcludedFiles = @())
+    param(
+        $Component,
+        [string[]]$AdditionalExcludedFiles = @(),
+        [string[]]$AdditionalExcludedDirectories = @(),
+        [switch]$ExcludeJunctions
+    )
 
     if (-not $Component.backup.enabled) {
         return
@@ -240,7 +262,8 @@ function Backup-DeployTarget {
     }
 
     Write-Step "Backing up $deployPath to $backupPath"
-    Invoke-RobocopyMirror -Source $deployPath -Destination $backupPath -ExcludeDirectories @($backupPath) -ExcludeFiles $excludeFiles
+    Invoke-RobocopyMirror -Source $deployPath -Destination $backupPath `
+        -ExcludeDirectories (@($backupPath) + $AdditionalExcludedDirectories) -ExcludeFiles $excludeFiles -ExcludeJunctions:$ExcludeJunctions
 }
 
 function Assert-TokenFileReady {
@@ -383,7 +406,7 @@ function Assert-ReleaseManagementReady {
 }
 
 function Enter-AppOffline {
-    param($Component, [string]$Name)
+    param($Component, [string]$Name, [switch]$NewOnly, [ref]$RecoveryRequired)
 
     $offlinePath = Join-Path $Component.deployPath "app_offline.htm"
     $content = @"
@@ -394,7 +417,19 @@ function Enter-AppOffline {
 "@
 
     Write-Step "Putting $Name offline"
-    Set-Content -LiteralPath $offlinePath -Value $content -Encoding UTF8
+    if ($NewOnly) {
+        try { $offlineFile = [IO.File]::Open($offlinePath, 'CreateNew', 'Write', 'Read') }
+        catch [IO.IOException] {
+            if (Test-Path -LiteralPath $offlinePath) { throw "$Name の app_offline.htm が既に存在します。" }
+            throw
+        }
+        try {
+            if ($RecoveryRequired) { $RecoveryRequired.Value = $true }
+            $offlineFile.Write([Text.Encoding]::UTF8.GetBytes($content))
+        } finally { $offlineFile.Dispose() }
+    } else {
+        Set-Content -LiteralPath $offlinePath -Value $content -Encoding UTF8
+    }
     Start-Sleep -Seconds 5
 
     return $offlinePath
@@ -1450,15 +1485,34 @@ function Cleanup-PluginWorkspace {
 }
 
 function Deploy-WebArtifact {
-    param($Component, [string]$Name, [switch]$RestoreOnFailure, [ref]$RecoveryRequired)
+    param(
+        $Component,
+        [string]$Name,
+        [switch]$RestoreOnFailure,
+        [ref]$RecoveryRequired,
+        [string]$DeploymentLockName,
+        [switch]$SiteOnly
+    )
 
     Assert-PathExists -Label "$Name build output" -Path $Component.buildOutputPath
     Assert-PathExists -Label "$Name deploy path" -Path $Component.deployPath
 
-    $deploymentLockExclusion = @(if ($Name -ceq 'API') { $script:apiDeploymentLockName })
-    Backup-DeployTarget -Component $Component -AdditionalExcludedFiles $deploymentLockExclusion
-    if ($RecoveryRequired) { $RecoveryRequired.Value = $true }
-    $offlinePath = Enter-AppOffline -Component $Component -Name $Name
+    $deploymentLockExclusion = @(if ($Name -ceq 'API') { $script:apiDeploymentLockName }
+        elseif ($DeploymentLockName) { $DeploymentLockName })
+    $backupOptions = @{}
+    $mirrorOptions = @{}
+    $offlineOptions = @{}
+    $backupExcludedFiles = $deploymentLockExclusion
+    if ($SiteOnly) {
+        $siteDirectories = @($Component.preserveDirectories | ForEach-Object { Join-Path $Component.deployPath $_ })
+        $backupOptions = @{ AdditionalExcludedDirectories = $siteDirectories; ExcludeJunctions = $true }
+        $backupExcludedFiles += @('app_offline.htm', 'appsettings*.json') + @($Component.preserveFilePatterns)
+        $mirrorOptions.ExcludeJunctions = $true
+        $offlineOptions = @{ NewOnly = $true; RecoveryRequired = $RecoveryRequired }
+    }
+    Backup-DeployTarget -Component $Component -AdditionalExcludedFiles $backupExcludedFiles @backupOptions
+    if (!$SiteOnly -and $RecoveryRequired) { $RecoveryRequired.Value = $true }
+    $offlinePath = Enter-AppOffline -Component $Component -Name $Name @offlineOptions
     $canStart = $true
 
     try {
@@ -1470,6 +1524,9 @@ function Deploy-WebArtifact {
         if ($null -ne $Component.preserveDirectories) {
             foreach ($directoryName in @($Component.preserveDirectories)) {
                 $excludeDirectories += (Join-Path $Component.deployPath $directoryName)
+                if ($SiteOnly) {
+                    $excludeDirectories += (Join-Path $Component.buildOutputPath $directoryName)
+                }
             }
         }
 
@@ -1487,7 +1544,7 @@ function Deploy-WebArtifact {
         }
 
         Write-Step "Deploying $Name to $($Component.deployPath)"
-        Invoke-RobocopyMirror -Source $Component.buildOutputPath -Destination $Component.deployPath -ExcludeDirectories $excludeDirectories -ExcludeFiles $excludeFiles
+        Invoke-RobocopyMirror -Source $Component.buildOutputPath -Destination $Component.deployPath -ExcludeDirectories $excludeDirectories -ExcludeFiles $excludeFiles @mirrorOptions
     }
     catch {
         if ($RestoreOnFailure) {
@@ -1496,7 +1553,7 @@ function Deploy-WebArtifact {
                 $backupPath = Join-Path $Component.deployPath $Component.backup.folderName
                 try {
                     Write-Step "配布前の $Name をバックアップから復元"
-                    Invoke-RobocopyMirror -Source $backupPath -Destination $Component.deployPath -ExcludeDirectories $excludeDirectories -ExcludeFiles $excludeFiles
+                    Invoke-RobocopyMirror -Source $backupPath -Destination $Component.deployPath -ExcludeDirectories $excludeDirectories -ExcludeFiles $excludeFiles @mirrorOptions
                     $canStart = $true
                 }
                 catch { Write-Warning "$Name の復元に失敗しました。バックアップと app_offline.htm を保持します。$($_.Exception.Message)" }
@@ -1738,7 +1795,15 @@ if (-not (Test-Path -LiteralPath $ConfigPath)) {
 }
 
 $configText = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8
-$config = $configText | ConvertFrom-Json
+try { $config = $configText | ConvertFrom-Json }
+catch { throw "配布設定の JSON を読み取れません: $ConfigPath" }
+if ($WebOnly) {
+    . (Join-Path $PSScriptRoot '../06-deploy-web/WebDeployment.ps1')
+    $plan = Get-WebDeploymentPlan -Configuration $config -ConfigPath (Resolve-Path -LiteralPath $ConfigPath).Path -BuildOnly:$WebBuildOnly
+    if ($WebPlan) { return $plan }
+    Invoke-WebDeployment -Component $config.web -ConfigText $configText -Plan $plan -BuildOnly:$WebBuildOnly
+    return
+}
 # Keep older local settings usable while an existing run still references its original config bytes.
 $toolRoot = Split-Path -Parent $PSScriptRoot
 foreach ($migration in @(
@@ -1838,6 +1903,8 @@ $progressLock=$null
 $pluginServerLock=$null
 $apiDeploymentLock=$null
 $apiBuildLock=$null
+$webDeploymentLock=$null
+$webBuildLock=$null
 $progressStage='Build'
 $script:devBuildIsolated=if ($WorkflowRunDirectory) { Test-DevBuildIsolation $config } else { $false }
 
@@ -1868,6 +1935,8 @@ try {
     }
 
     if ($config.web.enabled) {
+        $webDeploymentLock = Enter-DotNetDeploymentLock -Path $config.web.deployPath -Name 'Web' -LockName $script:webDeploymentLockName -AllowOffline
+        $webBuildLock = Enter-DotNetDeploymentLock -Path $config.web.buildOutputPath -Name 'Web' -LockName $script:webDeploymentLockName -BuildOutput
         Publish-DotNetProject -Component $config.web -Name "WEB"
     }
 
@@ -1903,7 +1972,7 @@ try {
     }
 
     if ($config.web.enabled) {
-        Deploy-WebArtifact -Component $config.web -Name "WEB"
+        Deploy-WebArtifact -Component $config.web -Name "WEB" -DeploymentLockName $script:webDeploymentLockName
     }
 
     if ($config.plugin.enabled) {
@@ -1935,6 +2004,8 @@ finally {
 Write-DevDeploymentProgress 'Completed' 'Completed'
 Write-Step "Deployment completed successfully"
 } finally {
+    if ($webBuildLock) { $webBuildLock.Dispose() }
+    if ($webDeploymentLock) { $webDeploymentLock.Dispose() }
     if ($apiBuildLock) { $apiBuildLock.Dispose() }
     if ($apiDeploymentLock) { $apiDeploymentLock.Dispose() }
     if ($pluginServerLock) { $pluginServerLock.Dispose() }
