@@ -38,6 +38,8 @@ function Build-MinestomProject {
         $launcherOutput = @(& $maven @argsForMaven "--log-file=$mavenLog" 2>&1)
         $mavenExit = $LASTEXITCODE
         if ($launcherOutput.Count -gt 0) { Add-Content -LiteralPath $mavenLog -Value $launcherOutput -Encoding UTF8 }
+        # 情報ストリームはエディタの実行ログに取り込まれ、通常の CLI では表示されない。
+        Get-Content -LiteralPath $mavenLog -Encoding UTF8 -ErrorAction Continue | ForEach-Object { Write-Information $_ }
         if ($mavenExit -ne 0) {
             throw "Maven のビルドまたはテストに失敗しました。終了コード $mavenExit。詳細は $mavenLog を確認してください。"
         }

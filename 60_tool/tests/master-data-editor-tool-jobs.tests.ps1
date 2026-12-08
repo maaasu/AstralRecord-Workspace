@@ -103,6 +103,44 @@ try {
     }
     Copy-Item -LiteralPath (Join-Path $source 'invoke-powershell7.ps1') -Destination $bootstrap
     Write-TestJson @{executablePath=(Get-Process -Id $PID).Path} (Join-Path $testTool 'powershell7.local.json')
+
+    $minestomTool = Join-Path $testTool '19-minestom-dev2-deploy'
+    $targetTools = Join-Path $workspace 'dev/tools'
+    $fixtureMaven = Join-Path $targetTools 'maven/bin'
+    $fixtureJdk = Join-Path $targetTools 'jdk25'
+    $minestomProject = Join-Path $workspace '05_minestom'
+    $null = New-Item -ItemType Directory -Force -Path $minestomTool, $fixtureMaven, (Join-Path $fixtureJdk 'bin'), $minestomProject
+    Copy-Item -LiteralPath (Join-Path $source '19-minestom-dev2-deploy/MinestomDeployment.psm1') -Destination $minestomTool
+    $deployFixture = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $source '19-minestom-dev2-deploy/Deploy-MinestomDev2.ps1')
+    $realTarget = '$target = ''C:\server\AstralRecord-Dev\99_Dev'''
+    Assert-JobTest ($deployFixture.Contains($realTarget)) 'The deployment fixture must replace the real Dev2 target.'
+    $deployFixture = $deployFixture.Replace($realTarget, '$target = Join-Path $repo ''dev''')
+    Set-Content -LiteralPath (Join-Path $minestomTool 'Deploy-MinestomDev2.ps1') -Encoding UTF8 -Value $deployFixture
+    Set-Content -LiteralPath (Join-Path $minestomProject 'pom.xml') -Encoding UTF8 -Value '<project/>'
+    Set-Content -LiteralPath (Join-Path $fixtureJdk 'release') -Encoding ascii -Value 'JAVA_VERSION="25"'
+    $null = New-Item -ItemType File -Path (Join-Path $fixtureJdk 'bin/javac.exe')
+    @'
+@echo off
+copy /y /b "%~dp0maven-output.txt" "%~dp0..\..\..\..\05_minestom\maven-verify.log" >nul || exit /b 90
+echo Fixture Maven launcher output 1>&2
+exit /b 3
+'@ | Set-Content -LiteralPath (Join-Path $fixtureMaven 'mvn.cmd') -Encoding ascii
+
+    $mavenOptions = @{toolId='minestom';minestomUpdateMode='BuildOnly'}
+    $mavenPlan = Invoke-TestPlan $mavenOptions
+    foreach ($mavenDetails in @('[ERROR] 日本語のコンパイル失敗', '[ERROR] 日本語のテスト失敗')) {
+        Set-Content -LiteralPath (Join-Path $fixtureMaven 'maven-output.txt') -Encoding UTF8 -Value @('[INFO] Fixture Maven', $mavenDetails)
+        $mavenJob = New-TestJob $mavenOptions $mavenPlan.fingerprint
+        $mavenWorker = Start-TestWorker $mavenJob
+        Assert-JobTest ($mavenWorker.WaitForExit(20000) -and $mavenWorker.ExitCode -eq 1) 'The editor worker must fail when Maven fails.'
+        $mavenState = Read-TestState $mavenJob
+        $mavenLog = @(Get-Content -Encoding UTF8 -LiteralPath (Join-Path $mavenJob 'log.jsonl') | ConvertFrom-Json)
+        Assert-JobTest ($mavenState.status -eq 'failed' -and $mavenState.exitCode -eq 1) 'The durable status must capture Maven failure.'
+        Assert-JobTest ($mavenLog[-1].stream -eq 'error' -and $mavenLog[-1].text.Contains('終了コード 3')) 'The failure summary must preserve the Maven exit code.'
+        $mavenLines = @($mavenLog.text | Where-Object { $_ -cmatch '^\[(INFO|ERROR)\] ' })
+        Assert-JobTest (($mavenLines -join "`n") -ceq ("[INFO] Fixture Maven`n" + $mavenDetails)) 'The run must contain the current Maven log in UTF-8.'
+        Assert-JobTest (@($mavenLog.text -clike '*Fixture Maven launcher output*').Count -eq 1) 'The run must include the Maven launcher output once.'
+    }
     $env:ProgramData = Join-Path $workspace 'fixture-program-data'
     $env:ASTRAL_JOB_TEST_API_KEY = 'secret-fixture-api-key'
     $config = Join-Path $testTool '01-deploy-debug/deploy-debug.local.json'
