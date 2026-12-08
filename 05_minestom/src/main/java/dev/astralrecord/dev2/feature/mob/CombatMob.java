@@ -657,7 +657,10 @@ public final class CombatMob extends EntityCreature {
         }
         float before = getHealth();
         boolean applied = super.damage(damage);
-        if (applied && !challenge && !isDead() && getHealth() < before) MobHurtPresentation.play(this);
+        if (applied && getHealth() < before) {
+            MobHurtPresentation.playSound(this);
+            if (!challenge && !isDead()) MobHurtPresentation.play(this);
+        }
         if (applied && fishingCombat != null) fishingCombat.hit(currentHealth(), isDead());
         if (applied && !isDead() && seleneaFight != null) seleneaFight.hurt(getAliveTicks());
         if (applied && !isDead() && sunbirdJavaBody != null) sunbirdJavaBody.hurt(getAliveTicks());
