@@ -32,9 +32,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
-import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -164,8 +162,8 @@ public final class CombatMob extends EntityCreature {
     private record BowCast(LivingEntity target, Pos origin, Vec direction, long startTick, long releaseTick) {}
     private record GroveCast(LivingEntity target, long startTick, long releaseTick) {}
 
-    private long displayedHealth = -1;
-    private final FieldMobOverhead overhead;
+    private final MobOverhead overhead = new MobOverhead();
+    private volatile boolean healthInBossBar;
     private final MobShield shield;
     private volatile Player tauntedBy;
     private volatile long tauntedUntil;
@@ -202,7 +200,6 @@ public final class CombatMob extends EntityCreature {
         this.eligible = eligible;
         this.playerDefense = playerDefense;
         this.challenge = challenge;
-        overhead = challenge ? null : new FieldMobOverhead();
         this.fieldLoot = fieldLoot;
         this.core = core;
         this.attackScale = attackScale;
@@ -218,7 +215,6 @@ public final class CombatMob extends EntityCreature {
         var movement = getAttribute(Attribute.MOVEMENT_SPEED);
         movement.setBaseValue(groundMovementSpeed(movement.getBaseValue(), definition.behavior()));
         getNavigator().setNodeFollower(() -> new CombatGroundFollower(this));
-        setCustomNameVisible(challenge);
         heal();
     }
 
@@ -452,6 +448,7 @@ public final class CombatMob extends EntityCreature {
         closeManagedFight(null);
         if (seleneaFight != null) seleneaFight.close();
         if (challenge) {
+            overhead.close();
             super.kill();
             return;
         }
@@ -498,7 +495,7 @@ public final class CombatMob extends EntityCreature {
         if (sunbirdFight != null) sunbirdFight.close();
         closeManagedFight(null);
         if (seleneaFight != null) seleneaFight.close();
-        if (overhead != null) overhead.close();
+        overhead.close();
         super.remove(permanent);
     }
 
@@ -541,6 +538,7 @@ public final class CombatMob extends EntityCreature {
                 new MobMaster.Offense(NormalAttack.Kind.MELEE, 0, 0, 0, 1, 0, 0));
         var core = new CombatMob(definition, point, player -> false, ignored -> CombatDefense.NONE,
                 true, null, null, 1, 1, 0, 0, null);
+        core.showHealthInBossBar();
         core.setNoGravity(true);
         core.getAttribute(Attribute.KNOCKBACK_RESISTANCE).setBaseValue(1);
         return core;
@@ -555,7 +553,7 @@ public final class CombatMob extends EntityCreature {
         var mob = new CombatMob(definition, home, player -> player == owner, ignored -> CombatDefense.NONE,
                 true, null, null, 1, 1, 0, 0, null);
         mob.fishingCombat = new FishingCombatBinding(owner, petOwner);
-        mob.setCustomNameVisible(false);
+        mob.showHealthInBossBar();
         return mob;
     }
 
@@ -715,20 +713,34 @@ public final class CombatMob extends EntityCreature {
                 : target instanceof LivingEntity pet && canTargetPet(pet, definition.behavior().deaggro());
     }
 
-    @Override
-    public void setHealth(float health) {
-        super.setHealth(health);
-        if (definition == null || nativeScale == 0 || !challenge) return;
-        long current = (long) Math.ceil(currentHealth());
-        if (current == displayedHealth) return;
-        displayedHealth = current;
-        long maximum = (long) Math.ceil(maximumHealth());
-        set(DataComponents.CUSTOM_NAME,
-                displayName().append(Component.text("  HP " + current + "/" + maximum, NamedTextColor.RED)));
+    public void setOverheadPackReadiness(Predicate<Player> ready) {
+        overhead.setPackReadiness(ready);
+    }
+
+    public void showHealthInBossBar() {
+        healthInBossBar = true;
     }
 
     @Override
     public void update(long time) {
+        try {
+            updateCombat(time);
+        } finally {
+            updateOverhead();
+        }
+    }
+
+    private synchronized void updateOverhead() {
+        if (isDead() || isRemoved() || getInstance() == null) return;
+        int castProgress = challenge ? -1 : fieldCastProgress(getAliveTicks());
+        String castName = castProgress < 0 ? null : groveCast != null ? "星角の樹光陣"
+                : definition.bow() != null ? "狙いを定める" : definition.hex() != null ? "呪灯弾"
+                : definition.ember() != null ? "灼氷弾" : "クモ糸射出";
+        overhead.update(this, currentHealth(), maximumHealth(), shield.current(), shield.displayCapacity(),
+                healthInBossBar, castProgress, castName);
+    }
+
+    private void updateCombat(long time) {
         var before = getPosition();
         updatingNativeMovement = true;
         try {
@@ -838,11 +850,6 @@ public final class CombatMob extends EntityCreature {
         if (!challenge && (tick + 1) % THREAT_DECAY_INTERVAL == 0) decayThreat();
         synchronized (this) {
             shield.update(tick, !SkillConditions.healingBlocked(this));
-            if (overhead != null) overhead.update(this, currentHealth(), maximumHealth(),
-                    shield.current(), shield.displayCapacity(), fieldCastProgress(tick),
-                    groveCast != null ? "星角の樹光陣"
-                            : definition.bow() != null ? "狙いを定める" : definition.hex() != null ? "呪灯弾"
-                            : definition.ember() != null ? "灼氷弾" : "クモ糸射出");
         }
         if (SkillConditions.movementBlocked(this)) {
             if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) {

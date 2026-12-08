@@ -213,6 +213,11 @@ final class DamagePackDistribution {
         return selection != null && selection.ready() && selection.forced() && selection.pack().dungeonClearSound();
     }
 
+    boolean mobOverheadReady(GeyserConnection connection) {
+        SessionPack selection = sessions.get(connection);
+        return selection != null && selection.ready() && selection.forced() && selection.pack().mobOverhead();
+    }
+
     /** 適用を確認できた必須パックが、レベルアップ音に対応するかを返します。 */
     boolean levelUpSoundsReady(GeyserConnection connection) {
         SessionPack selection = sessions.get(connection);

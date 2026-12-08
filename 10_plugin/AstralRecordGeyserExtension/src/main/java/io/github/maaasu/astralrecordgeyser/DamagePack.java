@@ -38,7 +38,7 @@ record DamagePack(
     Set<Integer> heldWeaponModels,
     Set<ItemModel> itemModels, Set<Integer> actionRingSprites, boolean worldDisplay, boolean itemTooltips, boolean skillTooltips,
     String actionRingHudRevision, boolean questHud, boolean receptionDisplay, boolean challengeCountdown,
-    boolean dungeonClearSound, boolean levelUpSounds
+    boolean dungeonClearSound, boolean levelUpSounds, boolean mobOverhead
 ) {
     private static final String ROOT = "../resource-packs/";
     private static final int MAX_MANIFEST_BYTES = 64 * 1024;
@@ -235,6 +235,7 @@ record DamagePack(
             boolean receptionDisplay;
             boolean challengeCountdown;
             boolean dungeonClearSound;
+            boolean mobOverhead;
             boolean levelUpSounds;
             Set<Integer> heldWeaponModels;
             Set<ItemModel> itemModels;
@@ -267,6 +268,7 @@ record DamagePack(
                 gameplaySounds = hasGameplaySounds(zip);
                 challengeCountdown = hasChallengeCountdown(zip);
                 dungeonClearSound = hasDungeonClearSound(zip);
+                mobOverhead = hasVersionOne(zip, "mob-overhead-version.txt") && present(zip.getEntry("font/glyph_EA.png"));
                 levelUpSounds = hasLevelUpSounds(zip);
                 sunbird = SUNBIRD_ENTRIES.stream().map(zip::getEntry).allMatch(DamagePack::present);
                 sunbirdMotion = sunbird
@@ -313,7 +315,7 @@ record DamagePack(
             return new DamagePack(sha256, file, pack, damageNumbers, actionRing, combatResult, combatRewardPlaqueVersion,
                 weaponAttack, weaponAttackProjectiles, skillEffectsV2, fishingVisuals, gameplaySounds, sunbird, sunbirdMotion, selenea, mossZombie,
                 archmagePhoenix, nyxeron, heldWeaponModels, itemModels, actionRingSprites, worldDisplay, itemTooltips, skillTooltips, actionRingHudRevision,
-                questHud, receptionDisplay, challengeCountdown, dungeonClearSound, levelUpSounds);
+                questHud, receptionDisplay, challengeCountdown, dungeonClearSound, levelUpSounds, mobOverhead);
         } finally {
             if (!keep) Files.deleteIfExists(file);
         }

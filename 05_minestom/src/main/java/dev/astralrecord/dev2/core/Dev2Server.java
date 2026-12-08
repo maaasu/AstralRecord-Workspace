@@ -289,6 +289,12 @@ public final class Dev2Server {
         var pack = bootstrap.getAsJsonObject("pack");
         var packs = new ServerResourcePack(pack);
         var packFeatures = ServerResourcePack.publishedFeatures(api, pack);
+        var challengeBedrockPack = ChallengeBedrockReadiness.install();
+        Predicate<Player> overheadPack = player -> ServerResourcePack.javaMobOverheadReady(player, packFeatures)
+                || challengeBedrockPack.mobOverheadReady(player);
+        MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.entity.EntitySpawnEvent.class, event -> {
+            if (event.getEntity() instanceof CombatMob mob) mob.setOverheadPackReadiness(overheadPack);
+        });
         guideHasPackHud = player -> packFeatures.questTracking() && ServerResourcePack.isApplied(player)
                 && player.isActive() && !player.isDead() && player.getGameMode() != net.minestom.server.entity.GameMode.SPECTATOR
                 && !dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge.isBedrock(player)
@@ -485,7 +491,6 @@ public final class Dev2Server {
                 party, adminAccess, channel.boosts, guide, afk);
         party.challengePartyGuard(challenges::partyMutationBlocked);
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
-        var challengeBedrockPack = ChallengeBedrockReadiness.install();
         challenges.enableChallengeCountdownBedrockPack(challengeBedrockPack::ready);
         challenges.enableDungeonClearSound(packFeatures.dungeonClearSound(), challengeBedrockPack::dungeonClearReady);
         challenges.enableSunbirdPack(packFeatures.sunbirdPresentation());

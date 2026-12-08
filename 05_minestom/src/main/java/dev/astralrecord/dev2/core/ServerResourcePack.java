@@ -51,6 +51,11 @@ final class ServerResourcePack {
                 && features.campfireRecoverySha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
+    static boolean javaMobOverheadReady(Player player, Features features) {
+        return !BedrockInventoryBridge.isBedrock(player) && !features.mobOverheadSha1().isEmpty()
+                && features.mobOverheadSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
+    }
+
     FishingViewCapabilities fishingCapabilities(Player player, Features features) {
         return fishingCapabilities(player, features, null);
     }
@@ -70,11 +75,11 @@ final class ServerResourcePack {
     }
 
     record Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
-                    boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation, boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1, boolean dungeonClearSound, String campfireRecoverySha1, String levelUpSoundsSha1) {
+                    boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation, boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1, boolean dungeonClearSound, String campfireRecoverySha1, String levelUpSoundsSha1, String mobOverheadSha1) {
         Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
             this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
-                    dodgeChargesHud, actionRingCooldown, false, false, false, false, "", "", false, "", "");
+                    dodgeChargesHud, actionRingCooldown, false, false, false, false, "", "", false, "", "", "");
         }
         Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter) {
@@ -209,7 +214,9 @@ final class ServerResourcePack {
                 published.get("campfireRecovery") instanceof com.google.gson.JsonPrimitive campfire
                         && campfire.isString() && "1".equals(campfire.getAsString()) ? sha1 : "",
                 published.get("levelUpSounds") instanceof com.google.gson.JsonPrimitive levelUp
-                        && levelUp.isString() && "1".equals(levelUp.getAsString()) ? sha1 : "");
+                        && levelUp.isString() && "1".equals(levelUp.getAsString()) ? sha1 : "",
+                published.get("mobOverhead") instanceof com.google.gson.JsonPrimitive overhead
+                        && overhead.isString() && "1".equals(overhead.getAsString()) ? sha1 : "");
     }
 
     private static String property(JsonObject published, String key) {

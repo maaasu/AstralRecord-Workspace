@@ -17,18 +17,22 @@ import net.minestom.server.tag.Tag;
 final class ChallengeBedrockReadiness {
     private static final String COUNTDOWN_ROUTE = "astralrecord.challengeCountdown.verifiedVelocityPackRoute";
     private static final String CLEAR_ROUTE = "astralrecord.dungeonClearSound.verifiedVelocityPackRoute";
+    private static final String OVERHEAD_ROUTE = "astralrecord.mobOverhead.verifiedVelocityPackRoute";
     private static final String CHANNEL = "astralrecord:network";
     private static final byte[] COUNTDOWN = utf("challenge_countdown_v1_ready");
     private static final byte[] CLEAR = utf("dungeon_clear_sound_v1_ready");
+    private static final byte[] OVERHEAD = utf("mob_overhead_v1_ready");
     private static final Tag<Boolean> COUNTDOWN_PACK = Tag.Transient("astralrecord:verified_challenge_countdown_pack");
     private static final Tag<Boolean> CLEAR_PACK = Tag.Transient("astralrecord:verified_dungeon_clear_pack");
+    private static final Tag<Boolean> OVERHEAD_PACK = Tag.Transient("astralrecord:verified_mob_overhead_pack");
     private final Predicate<Player> currentConnection;
-    private final boolean countdownEnabled, clearEnabled;
+    private final boolean countdownEnabled, clearEnabled, overheadEnabled;
 
-    ChallengeBedrockReadiness(Predicate<Player> currentConnection, boolean countdownEnabled, boolean clearEnabled) {
+    ChallengeBedrockReadiness(Predicate<Player> currentConnection, boolean countdownEnabled, boolean clearEnabled, boolean overheadEnabled) {
         this.currentConnection = currentConnection;
         this.countdownEnabled = countdownEnabled;
         this.clearEnabled = clearEnabled;
+        this.overheadEnabled = overheadEnabled;
     }
 
     /** 接続元を制限した Modern Forwarding と対象経路が運用で確認済みの場合だけ待ち受ける。 */
@@ -36,10 +40,11 @@ final class ChallengeBedrockReadiness {
         var auth = MinecraftServer.process().auth();
         boolean countdown = safeRoute(Boolean.getBoolean(COUNTDOWN_ROUTE), auth);
         boolean clear = safeRoute(Boolean.getBoolean(CLEAR_ROUTE), auth);
-        if (!countdown && !clear) return new ChallengeBedrockReadiness(player -> false, false, false);
+        boolean overhead = countdown || clear || safeRoute(Boolean.getBoolean(OVERHEAD_ROUTE), auth);
+        if (!countdown && !clear && !overhead) return new ChallengeBedrockReadiness(player -> false, false, false, false);
         var readiness = new ChallengeBedrockReadiness(player ->
                 MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player.getUuid()) == player,
-                countdown, clear);
+                countdown, clear, overhead);
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerPluginMessageEvent.class, event ->
                 readiness.accept(event.getPlayer(), event.getIdentifier(), event.getMessage()));
@@ -55,6 +60,7 @@ final class ChallengeBedrockReadiness {
         if (!CHANNEL.equals(channel) || !current(player)) return false;
         if (countdownEnabled && Arrays.equals(COUNTDOWN, message)) player.setTag(COUNTDOWN_PACK, true);
         else if (clearEnabled && Arrays.equals(CLEAR, message)) player.setTag(CLEAR_PACK, true);
+        else if (overheadEnabled && Arrays.equals(OVERHEAD, message)) player.setTag(OVERHEAD_PACK, true);
         else return false;
         return true;
     }
@@ -67,9 +73,14 @@ final class ChallengeBedrockReadiness {
         return clearEnabled && current(player) && Boolean.TRUE.equals(player.getTag(CLEAR_PACK));
     }
 
+    boolean mobOverheadReady(Player player) {
+        return overheadEnabled && current(player) && Boolean.TRUE.equals(player.getTag(OVERHEAD_PACK));
+    }
+
     void clear(Player player) {
         player.removeTag(COUNTDOWN_PACK);
         player.removeTag(CLEAR_PACK);
+        player.removeTag(OVERHEAD_PACK);
     }
 
     private boolean current(Player player) {

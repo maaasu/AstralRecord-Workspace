@@ -514,6 +514,9 @@ public final class AstralRecordProxyPlugin {
                     if (GeyserPackCapabilities.hasDungeonClearSound(update.playerId())) {
                         connection.sendPluginMessage(CHANNEL, BackendProtocol.dungeonClearSoundReady());
                     }
+                    if (GeyserPackCapabilities.hasMobOverhead(update.playerId())) {
+                        connection.sendPluginMessage(CHANNEL, BackendProtocol.mobOverheadReady());
+                    }
                     if (GeyserPackCapabilities.hasLevelUpSounds(update.playerId())) {
                         connection.sendPluginMessage(CHANNEL, BackendProtocol.levelUpSoundsReady());
                     }

@@ -23,6 +23,7 @@ final class BackendProtocol {
     static final String CHANNEL_CONNECTION = "channel_connection";
     static final String CHALLENGE_COUNTDOWN_READY = "challenge_countdown_v1_ready";
     static final String DUNGEON_CLEAR_SOUND_READY = "dungeon_clear_sound_v1_ready";
+    static final String MOB_OVERHEAD_READY = "mob_overhead_v1_ready";
     static final String LEVEL_UP_SOUNDS_READY = "level_up_sounds_v1_ready";
     static final String GAMEPLAY_SOUNDS_READY = "gameplay_sounds_ready";
     static final String ITEM_TOOLTIPS_READY = "item_tooltips_ready";
@@ -165,6 +166,10 @@ final class BackendProtocol {
     /** @return ダンジョンクリア音を収録したパックの対応通知 */
     static byte[] dungeonClearSoundReady() {
         return outgoing(DUNGEON_CLEAR_SOUND_READY, null);
+    }
+
+    static byte[] mobOverheadReady() {
+        return outgoing(MOB_OVERHEAD_READY, null);
     }
 
     /** 統合版のレベルアップ専用音を確認した接続に送る通知を作成します。 */
