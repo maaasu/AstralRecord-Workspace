@@ -48,7 +48,7 @@
     z-index: -1;
     inset: 0;
     clip-path: var(--ar-cut);
-    background: var(--ar-hairline) 0 1px / 100% 1px no-repeat, var(--tree-bg);
+    background: var(--ar-hairline) 0 1px / 100% 1px no-repeat, var(--tree-sanctum-surface, var(--tree-bg));
     box-shadow: inset 0 0 0 1px var(--tree-line), inset 0 -3px #0006;
     pointer-events: none;
 }
@@ -221,7 +221,7 @@
     cursor: grab;
     touch-action: none;
     user-select: none;
-    background: radial-gradient(circle, #b3ac9e26 1px, transparent 1.5px) 0 0 / 24px 24px, var(--tree-map);
+    background: radial-gradient(circle, #b3ac9e26 1px, transparent 1.5px) 0 0 / 24px 24px, var(--tree-map-surface, var(--tree-map));
 }
 .is-panning .ar-tree-viewport, .is-panning .ar-tree-node { cursor: grabbing; }
 .ar-tree-viewport:focus-visible { outline-offset: -3px; }
@@ -604,6 +604,59 @@
     background: currentColor;
 }
 [data-tree-zoom="in"] .ar-tree-zoom-icon::after { content: ''; transform: rotate(90deg); }
+
+/* Show the page backdrop through the editor without tinting its controls or node art. */
+.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded) {
+    --tree-sanctum-surface: color-mix(in srgb, var(--tree-bg) 28%, transparent);
+    --tree-map-surface: color-mix(in srgb, var(--tree-map) 56%, transparent);
+}
+:where(.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded)) .ar-tree-map-shell { background: transparent; }
+
+@media (width > 860px) {
+    /* Keep the review bar in its own row and float details only over the map row. */
+    :where(.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded)) .ar-tree-layout {
+        /* Keep the separator's width limits relative to the entire layout. */
+        --tree-detail-width: clamp(min(240px, 45cqw), var(--tree-detail-size, clamp(17rem, 26cqw, 22rem)), 45cqw);
+        container-type: inline-size;
+        grid-template-columns: var(--tree-rail-width) minmax(0, 1fr);
+    }
+    :where(.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded)) [data-tree-empty]:not([hidden]) ~ .ar-tree-layout .ar-tree-map-shell {
+        display: flex;
+    }
+    :where(.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded)) .ar-tree-map-shell { display: contents; }
+    :where(.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded)) .ar-tree-rail { grid-area: 1 / 1 / 3 / 2; }
+    :where(.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded)) .ar-tree-mapbar { grid-area: 1 / 2; }
+    :where(.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded)) .ar-tree-stage { grid-area: 2 / 2; }
+    :where(.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded)) :is(.ar-tree-detail, .ar-tree-detail-resize) {
+        grid-area: 2 / 2;
+        inset-block: calc(44px + 1.3rem) .65rem;
+    }
+    :where(.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded)) .ar-tree-detail {
+        position: absolute;
+        z-index: 3;
+        right: .65rem;
+        width: var(--tree-detail-width);
+        max-height: none;
+        border: 1px solid var(--tree-line-strong);
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--tree-panel) 88%, transparent);
+        backdrop-filter: blur(8px);
+        box-shadow: var(--tree-popover-shadow);
+    }
+    :where(.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded)) .ar-tree-detail-resize {
+        z-index: 4;
+        right: calc(.65rem + var(--tree-detail-width) - 7px);
+    }
+    :where(.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded)) .ar-tree-display-home .ar-tree-display-options { z-index: 5; }
+    :where(.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded)) [data-skilltree-viewer]:not(.is-detail-hidden) :is(.ar-tree-controls, .ar-tree-minimap) {
+        right: calc(var(--tree-detail-width) + 1.3rem);
+    }
+    :where(.ar-tree-sanctum[data-tree-mode="edit"]:not(.is-expanded)) [data-skilltree-viewer]:not(.is-detail-hidden) .ar-tree-control-group {
+        max-width: calc(100cqw - var(--tree-rail-width) - var(--tree-detail-width) - 1.95rem);
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+}
 
 @media (max-width: 860px) {
     .ar-tree-fullscreen-control, .ar-tree-entry-fullscreen { display: none !important; }

@@ -38,7 +38,11 @@ export function initializeStarfield(container, video) {
     let videoFailed = false;
     let videoRequest = 0;
 
-    const canAnimate = () => !disposed && !suspended && !paused && !motion?.matches && !doc.hidden && visible && width > 0 && height > 0;
+    const canAnimate = () => {
+        const siteMotion = doc.body?.dataset.motionState;
+        return !disposed && !suspended && !paused && !motion?.matches && !doc.hidden
+            && siteMotion !== 'paused' && siteMotion !== 'reduced' && visible && width > 0 && height > 0;
+    };
     const cancelFrame = () => {
         if (frame) win.cancelAnimationFrame(frame);
         frame = 0;
@@ -165,6 +169,8 @@ export function initializeStarfield(container, video) {
     } else {
         win.addEventListener('resize', resize);
     }
+    const siteMotionObserver = doc.body && win.MutationObserver ? new win.MutationObserver(sync) : null;
+    siteMotionObserver?.observe(doc.body, { attributes: true, attributeFilter: ['data-motion-state'] });
     onScroll();
     resize();
 
@@ -185,6 +191,7 @@ export function initializeStarfield(container, video) {
             video?.load();
             intersectionObserver?.disconnect();
             resizeObserver?.disconnect();
+            siteMotionObserver?.disconnect();
             win.removeEventListener('scroll', onScroll);
             win.removeEventListener('resize', resize);
             win.removeEventListener('pagehide', onPageHide);

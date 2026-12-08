@@ -153,6 +153,12 @@ export function initializeViewer(viewer, viewState) {
     const effects = nodeDetail.querySelector('[data-node-effects]');
     const detailToggle = viewer.querySelector('[data-tree-detail-toggle]');
     const resizeHandle = viewer.querySelector('[data-tree-detail-resize]');
+    const floatingDetailBounds = () => {
+        if (!editable || detail.hidden || mobile?.active() || sanctum.classList.contains('is-expanded')) return null;
+        const panel = detail.getBoundingClientRect();
+        const map = viewport.getBoundingClientRect();
+        return { left: panel.left - map.left, top: panel.top - map.top, right: panel.right - map.left, bottom: panel.bottom - map.top };
+    };
     let detailWidth = viewState?.detailWidth, resizing = null;
     if (detailWidth !== undefined) layout.style.setProperty('--tree-detail-size', `${detailWidth}px`);
     const detailLimits = () => {
@@ -170,6 +176,7 @@ export function initializeViewer(viewer, viewState) {
         detailWidth = Math.round(Math.min(max, Math.max(min, width)));
         layout.style.setProperty('--tree-detail-size', `${detailWidth}px`);
         updateResizeHandle();
+        if (editable) draw();
     };
     resizeHandle.addEventListener('pointerdown', event => {
         if (event.button !== 0 || resizing) return;
@@ -191,12 +198,15 @@ export function initializeViewer(viewer, viewState) {
         resizeDetail(widths[event.key]);
     });
     const setDetailVisible = visible => {
+        const focused = document.activeElement;
+        const restoreFocus = !visible && (detail.contains(focused) || editable && focused === resizeHandle);
         viewer.classList.toggle('is-detail-hidden', !visible);
         detail.hidden = !visible;
         detailToggle.textContent = visible ? '詳細を隠す' : '詳細を表示';
         detailToggle.setAttribute('aria-expanded', String(visible));
         if (visible) updateResizeHandle();
-        else if (detail.contains(document.activeElement)) detailToggle.focus({ preventScroll: true });
+        else if (restoreFocus) detailToggle.focus({ preventScroll: true });
+        if (editable) draw();
     };
     const svg = viewer.querySelector('.ar-tree-canvas');
     const summary = viewer.querySelector('.ar-tree-node-summary');
@@ -303,9 +313,11 @@ export function initializeViewer(viewer, viewState) {
                     [x + radius + gap, y - height / 2],
                     [x - radius - gap - width, y - height / 2],
                 ];
+                const panel = floatingDetailBounds();
                 position = placements.find(([left, top]) => {
                     const right = left + width, bottom = top + height;
                     if (left < margin || top < margin || right > viewportWidth - margin || bottom > viewportHeight - margin) return false;
+                    if (panel && right > panel.left && left < panel.right && bottom > panel.top && top < panel.bottom) return false;
                     for (const [id, visible] of visibleNodes) {
                         if (!visible || id === selectedId) continue;
                         const other = nodes.get(id);
@@ -373,7 +385,7 @@ export function initializeViewer(viewer, viewState) {
     };
     const draw = () => { if (!frame) frame = requestAnimationFrame(paint); };
     const focusNode = node => {
-        // A detail toggle can resize the map before ResizeObserver delivers its callback.
+        // The view layout can resize the map before ResizeObserver delivers its callback.
         viewportWidth = previousWidth = viewport.clientWidth;
         viewportHeight = previousHeight = viewport.clientHeight;
         cullBounds = null;
@@ -394,6 +406,9 @@ export function initializeViewer(viewer, viewState) {
                 y = Math.min(y, minimapTop - Math.min(radius, minimapTop / 2));
             }
         }
+        const panel = node.nodeId ? floatingDetailBounds() : null;
+        if (panel && x + radius > panel.left && y + radius > panel.top && y - radius < panel.bottom)
+            x = Math.min(x, panel.left / 2);
         camera.x = x - node.px * camera.zoom;
         camera.y = y - node.py * camera.zoom;
         draw();

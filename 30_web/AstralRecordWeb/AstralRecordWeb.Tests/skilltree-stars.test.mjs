@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { initializeStarfield } from '../AstralRecordWeb/wwwroot/js/skilltree-stars.mjs';
 
-function harness({ reduced = false, savedPause = false, observers = true, storageAvailable = true } = {}) {
+function harness({ reduced = false, savedPause = false, observers = true, storageAvailable = true, siteMotion } = {}) {
     function events(target = {}) {
         const listeners = new Map();
         return Object.assign(target, {
@@ -42,7 +42,7 @@ function harness({ reduced = false, savedPause = false, observers = true, storag
         requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
         cancelAnimationFrame(id) { frames.delete(id); },
     });
-    const doc = events({ hidden: false, defaultView: win, createElement: () => canvas });
+    const doc = events({ hidden: false, defaultView: win, createElement: () => canvas, body: { dataset: { motionState: siteMotion } } });
     const container = {
         ownerDocument: doc, children: [], getBoundingClientRect: () => rect,
         appendChild(child) { this.children.push(child); },
@@ -61,10 +61,17 @@ function harness({ reduced = false, savedPause = false, observers = true, storag
             disconnect() { this.disconnected = true; }
             resize() { this.callback(); }
         };
+        win.MutationObserver = class {
+            constructor(callback) { this.callback = callback; instances.push(this); }
+            observe(element, options) { this.element = element; this.options = options; }
+            disconnect() { this.disconnected = true; }
+            change() { if (!this.disconnected) this.callback(); }
+        };
     }
     const controller = initializeStarfield(container);
     return {
         controller, canvas, container, context, doc, draws, frames, instances, media, rect, storage, win,
+        setSiteMotion(value) { doc.body.dataset.motionState = value; instances[2]?.change(); },
         step(now) { const queued = [...frames.values()]; frames.clear(); queued.forEach(callback => callback(now)); },
     };
 }
@@ -124,6 +131,32 @@ test('pauses for saved preference, reduced motion, hidden document, offscreen vi
     h.win.emit('pageshow');
     assert.equal(h.frames.size, 1);
     h.controller.dispose();
+});
+
+test('site motion gates the starfield without changing the tree preference', () => {
+    const h = harness({ siteMotion: 'paused' });
+    const [,, siteObserver] = h.instances;
+    assert.equal(siteObserver.element, h.doc.body);
+    assert.deepEqual(siteObserver.options, { attributes: true, attributeFilter: ['data-motion-state'] });
+    assert.equal(h.frames.size, 0);
+    h.setSiteMotion('running');
+    assert.equal(h.frames.size, 1);
+    h.setSiteMotion('reduced');
+    assert.equal(h.frames.size, 0);
+    assert.equal(h.storage.get('astral-skilltree-motion-paused'), 'false');
+    h.controller.pause();
+    h.setSiteMotion('running');
+    assert.equal(h.frames.size, 0);
+    assert.equal(h.storage.get('astral-skilltree-motion-paused'), 'true');
+    h.setSiteMotion('paused');
+    h.controller.resume();
+    assert.equal(h.frames.size, 0);
+    h.setSiteMotion('running');
+    assert.equal(h.frames.size, 1);
+    h.controller.dispose();
+    assert.equal(siteObserver.disconnected, true);
+    h.setSiteMotion('running');
+    assert.equal(h.frames.size, 0);
 });
 
 test('fallback viewport tracking and resize keep animation bounded', () => {
