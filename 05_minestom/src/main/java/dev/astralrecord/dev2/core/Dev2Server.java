@@ -643,7 +643,7 @@ public final class Dev2Server {
         if (canonical == null || canonical.isBlank()) return;
         WebPaidPurchaseActions worker = null;
         try {
-            worker = new WebPaidPurchaseActions(root, api, canonical, api.webAstraldBootId(), sessions,
+            worker = new WebPaidPurchaseActions(api, canonical, api.webAstraldBootId(), sessions,
                     economy, channel.boosts, 4, 4096);
             var purchases = worker;
             var scheduler = MinecraftServer.getSchedulerManager();

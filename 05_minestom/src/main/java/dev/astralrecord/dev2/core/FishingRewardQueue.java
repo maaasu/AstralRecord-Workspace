@@ -1,12 +1,11 @@
 package dev.astralrecord.dev2.core;
 
-import dev.astralrecord.dev2.feature.fishing.service.FishingCatchOutbox;
+import dev.astralrecord.dev2.feature.fishing.service.FishingCatch;
 import dev.astralrecord.dev2.feature.fishing.service.FishingSession;
 import java.io.IOException;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minestom.server.entity.Player;
 
@@ -16,19 +15,15 @@ final class FishingRewardQueue {
 
     @FunctionalInterface
     interface Handler {
-        // 操作 ID の永続化と、確認済み結果だけの反映は処理先が所有する。
-        void resolve(Player player, PlayerSessions.Session session, FishingCatchOutbox.CatchProof caught) throws IOException;
+        // 操作 ID の照合と、確認済み結果だけの反映は処理先が所有する。
+        void resolve(Player player, PlayerSessions.Session session, FishingCatch.CatchProof caught) throws IOException;
     }
 
     private final PlayerSessions sessions;
-    private final FishingCatchOutbox outbox;
-    private final Executor writer;
     private final Handler handler;
 
-    FishingRewardQueue(PlayerSessions sessions, FishingCatchOutbox outbox, Executor writer, Handler handler) {
+    FishingRewardQueue(PlayerSessions sessions, Handler handler) {
         this.sessions = Objects.requireNonNull(sessions);
-        this.outbox = Objects.requireNonNull(outbox);
-        this.writer = Objects.requireNonNull(writer);
         this.handler = Objects.requireNonNull(handler);
     }
 
@@ -36,15 +31,15 @@ final class FishingRewardQueue {
         Objects.requireNonNull(caught);
         var session = sessions.get(player);
         if (!matches(player, session, caught.identity())) return CompletableFuture.completedFuture(Result.STALE);
-        // 成立済み釣果を、通常の保存待ちへ入れる前に専用の通信/I/Oワーカーで記録する。
-        return CompletableFuture.supplyAsync(() -> {
-            try { return outbox.reserve(caught); }
-            catch (IOException failure) { throw new CompletionException(failure); }
-        }, writer).thenCompose(proof -> stage(player, session, proof));
+        try {
+            return stage(player, session, FishingCatch.capture(caught));
+        } catch (IOException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
     }
 
     private CompletableFuture<Result> stage(Player player, PlayerSessions.Session session,
-                                            FishingCatchOutbox.CatchProof proof) {
+                                            FishingCatch.CatchProof proof) {
         if (!matches(player, session, proof.identity())) return CompletableFuture.completedFuture(Result.STALE);
         var dispatched = new AtomicBoolean();
         // 成立済み釣果は通常 GUI の受付件数制限で落とさず、既に並んでいる保存の後ろへ置く。

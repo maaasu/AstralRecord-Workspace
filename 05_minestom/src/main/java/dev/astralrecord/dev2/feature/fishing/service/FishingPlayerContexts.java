@@ -5,7 +5,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import net.minestom.server.entity.Player;
 import net.minestom.server.item.Material;
 
@@ -15,30 +14,15 @@ public final class FishingPlayerContexts implements FishingService.Contexts {
                              String itemRevision, FishingGeneration generation, boolean ready) {}
     private final Function<Player, PlayerView> source;
     private final DoubleSupplier random;
-    private final Predicate<UUID> recoveryPending;
 
     public FishingPlayerContexts(Function<Player, PlayerView> source, DoubleSupplier random) {
-        this(source, random, account -> false);
-    }
-
-    public FishingPlayerContexts(Function<Player, PlayerView> source, DoubleSupplier random,
-                                 Predicate<UUID> recoveryPending) {
         this.source = Objects.requireNonNull(source);
         this.random = Objects.requireNonNull(random);
-        this.recoveryPending = Objects.requireNonNull(recoveryPending);
-    }
-
-    /** 復旧待ちのキャラクターが、実際に使える釣り竿を持つ入力だけを識別する。 */
-    public boolean blockedByRecovery(Player player) {
-        var view = ready(player);
-        if (view == null || !recoveryPending.test(view.character().accountId())) return false;
-        var rod = heldRod(player, view.character());
-        return rod != null && view.character().combat().canHoldFishingRod(player.getHeldSlot(), rod);
     }
 
     @Override public FishingService.Context current(Player player) {
         var view = ready(player);
-        if (view == null || recoveryPending.test(view.character().accountId())
+        if (view == null
                 || view.generation() == null || view.worldId() == null
                 || !view.generation().revision().equals(view.itemRevision())) return null;
         var rod = heldRod(player,view.character());
@@ -51,7 +35,7 @@ public final class FishingPlayerContexts implements FishingService.Contexts {
 
     @Override public FishingService.Context live(Player player, FishingService.Launch launch) {
         var view = ready(player);
-        if (view == null || recoveryPending.test(view.character().accountId())) return null;
+        if (view == null) return null;
         var rod = heldRod(player,view.character());
         // 持ち替えやリース変更は検出するが、投げた時点の乱数・マスターは引き直さない。
         var captured = launch.context();

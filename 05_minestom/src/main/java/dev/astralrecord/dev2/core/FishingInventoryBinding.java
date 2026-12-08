@@ -1,49 +1,39 @@
 package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
-import dev.astralrecord.dev2.feature.fishing.service.FishingCatchOutbox;
+import dev.astralrecord.dev2.feature.fishing.service.FishingCatch;
 import dev.astralrecord.dev2.feature.inventory.persistence.FishingRewardLane;
 import java.io.IOException;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.concurrent.CompletableFuture;
 import net.minestom.server.entity.Player;
 
-/** 成立済み釣果を同じ所持品キュー内で確定し、確認できた待機記録だけを閉じる。 */
+/** 成立した釣果ごとに一つの確定処理を作り、既存の所持品キューで処理する。 */
 final class FishingInventoryBinding implements FishingRewardQueue.Handler {
     private final ExternalInventoryActions inventory;
-    private final FishingRewardLane lane;
-    private final FishingCatchOutbox outbox;
+    private final Supplier<FishingRewardLane> lanes;
     @FunctionalInterface
     interface Reports {
-        void observe(Player player, PlayerSessions.Session session, FishingCatchOutbox.CatchProof proof,
+        void observe(Player player, PlayerSessions.Session session, FishingCatch.CatchProof proof,
                      CompletableFuture<JsonObject> result);
     }
 
     private final Reports reports;
 
-    FishingInventoryBinding(ExternalInventoryActions inventory, FishingRewardLane lane, FishingCatchOutbox outbox,
+    FishingInventoryBinding(ExternalInventoryActions inventory, Supplier<FishingRewardLane> lanes,
                             Reports reports) {
         this.inventory = Objects.requireNonNull(inventory);
-        this.lane = Objects.requireNonNull(lane);
-        this.outbox = Objects.requireNonNull(outbox);
+        this.lanes = Objects.requireNonNull(lanes);
         this.reports = Objects.requireNonNull(reports);
     }
 
     @Override public void resolve(Player player, PlayerSessions.Session session,
-                                  FishingCatchOutbox.CatchProof proof) throws IOException {
-        var persisted = outbox.read(proof.operation());
-        if (!proof.equals(persisted)) throw new IOException("待機中の釣果の記録が一致しません");
+                                  FishingCatch.CatchProof proof) throws IOException {
+        var lane = lanes.get();
         if (!proof.identity().lease().equals(session.leaseId)) throw new IOException("釣果を獲得した権限が失効しました");
         var result = inventory.applyOnConnectionQueue(player, session, proof.identity().character(), true,
-                saved -> new FishingExternalRequest(lane, saved, proof, () -> session.leaseId))
-                .thenApply(receipt -> {
-                    // 確定結果を通知できても、記録の整理に失敗した場合は復旧対象として残す。
-                    if (receipt.has("fishingReceipt")) {
-                        try { outbox.releaseAfterConfirmation(lane.recover(proof.intent())); }
-                        catch (IOException unavailable) { System.getLogger(FishingInventoryBinding.class.getName()).log(System.Logger.Level.WARNING, "釣果の待機記録を整理できませんでした"); }
-                    }
-                    return receipt;
-                });
+                saved -> new FishingExternalRequest(lane, saved, proof, () -> session.leaseId));
         reports.observe(player, session, proof, result);
     }
 }

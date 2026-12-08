@@ -8,7 +8,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -25,20 +24,10 @@ public final class PlayerSettings {
     private volatile Map<PlayerSettingKey, String> values;
     private long revision;
     private final EnumMap<PlayerSettingKey, String> queued = new EnumMap<>(PlayerSettingKey.class);
-    private final EnumSet<PlayerSettingKey> insertOnly = EnumSet.noneOf(PlayerSettingKey.class);
     private Snapshot inFlight;
 
     public synchronized void edit(Map<PlayerSettingKey, String> changes) {
         var edit = expanded(changes);
-        insertOnly.removeAll(edit.keySet());
-        queued.putAll(edit);
-        values = overlay(values, edit);
-    }
-
-    public synchronized void editIfAbsent(Map<PlayerSettingKey, String> changes) {
-        var edit = expanded(changes);
-        edit.keySet().removeIf(key -> explicit(key) != null);
-        insertOnly.addAll(edit.keySet());
         queued.putAll(edit);
         values = overlay(values, edit);
     }
@@ -85,12 +74,6 @@ public final class PlayerSettings {
         var edits = new EnumMap<PlayerSettingKey, String>(PlayerSettingKey.class);
         if (inFlight != null) edits.putAll(inFlight.changes());
         edits.putAll(queued);
-        // 初回移行は共有行が無いときだけ作る。競合後に行があれば取り下げる。
-        insertOnly.removeIf(key -> {
-            if (!latest.rows.containsKey(key.name())) return false;
-            edits.remove(key);
-            return true;
-        });
         if (departed) {
             edits.keySet().removeIf(key -> {
                 var before = rows.get(key.name());
@@ -210,7 +193,7 @@ public final class PlayerSettings {
         var complete = new LinkedHashMap<>(rows);
         for (var key : PlayerSettingKey.values()) {
             Row old = rows.get(key.name());
-            if (key == LANGUAGE && old == null && !dirty.containsKey(key)) continue;
+            if ((key == LANGUAGE || key == SERVER_RECORD_RETURN) && old == null && !dirty.containsKey(key)) continue;
             if (departed && !dirty.containsKey(key)) continue;
             String json = key.encode(dirty.getOrDefault(key, value(key)));
             complete.put(key.name(), old == null ? new Row(UUID.randomUUID(), key.name(), json, 0)
@@ -261,7 +244,6 @@ public final class PlayerSettings {
         }
         rows.clear();
         rows.putAll(confirmed);
-        insertOnly.removeAll(sent.changes().keySet());
         if (inFlight == sent) inFlight = null;
         else values = overlay(values, sent.changes());
     }

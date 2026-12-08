@@ -1,17 +1,19 @@
 package dev.astralrecord.dev2.feature.serverrecord;
 
-import dev.astralrecord.dev2.feature.textdisplay.DisplayDataFile;
+import com.google.gson.Gson;
+import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.feature.textdisplay.DisplayLocation;
 import dev.astralrecord.dev2.feature.world.Worlds;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.ChunkRange;
 import net.minestom.server.coordinate.Pos;
@@ -54,20 +56,14 @@ public final class RecordVisits implements AutoCloseable {
     }
 
     private final Worlds worlds;
-    private final DisplayDataFile file;
+    private static final Gson JSON = new Gson();
+    private final Consumer<Player> scheduleSave;
     private final Map<UUID, Transfer> pending = new HashMap<>();
-    private Map<UUID, DisplayLocation> returns = new LinkedHashMap<>();
-    private boolean available;
     private boolean closed;
 
-    public RecordVisits(Worlds worlds, DisplayDataFile file) {
+    public RecordVisits(Worlds worlds, Consumer<Player> scheduleSave) {
         this.worlds = worlds;
-        this.file = file;
-    }
-
-    public synchronized void load() throws IOException {
-        returns = file.read(RecordVisits::decode);
-        available = true;
+        this.scheduleSave = scheduleSave;
     }
 
     public boolean isRecordWorld(Instance instance) {
@@ -84,22 +80,26 @@ public final class RecordVisits implements AutoCloseable {
     }
 
     public synchronized boolean rememberEntry(Player player) {
-        if (closed || !available) return false;
+        if (closed) return false;
         var transfer = pending.get(player.getUuid());
         if (transfer != null && transfer.player == player && transfer.switching) return true;
         String origin = worlds.id(player.getInstance());
         if (origin == null || WORLD.equals(origin)) return true;
         var location = new DisplayLocation(worlds.paperWorldName(origin), player.getPosition());
-        if (location.equals(returns.get(player.getUuid()))) return true;
-        var next = new LinkedHashMap<>(returns);
-        next.put(player.getUuid(), location);
-        return save(next);
+        return save(player, JSON.toJson(location.toRow()));
     }
 
     public synchronized CompletableFuture<Result> back(Player player, BooleanSupplier ready) {
         if (!canStart(player, ready) || !isRecordWorld(player.getInstance())) return result(Result.NONE);
-        if (!available) return result(Result.CANNOT_SAVE);
-        var saved = returns.get(player.getUuid());
+        var settings = player.getTag(PlayerSettings.TAG);
+        if (settings == null) return result(Result.CANNOT_SAVE);
+        DisplayLocation saved;
+        try {
+            var value = JsonParser.parseString(settings.value(PlayerSettingKey.SERVER_RECORD_RETURN)).getAsJsonObject();
+            saved = value.isEmpty() ? null : DisplayLocation.read(JSON.fromJson(value, Map.class), true);
+        } catch (RuntimeException malformed) {
+            return result(Result.CANNOT_SAVE);
+        }
         String target = saved == null ? null : worlds.resolve(saved.world());
         boolean fallback = target == null || WORLD.equals(target) || !worlds.contains(target);
         if (fallback) {
@@ -206,9 +206,7 @@ public final class RecordVisits implements AutoCloseable {
             complete(transfer, Result.NONE);
             return;
         }
-        var next = new LinkedHashMap<>(returns);
-        next.remove(player.getUuid());
-        complete(transfer, !save(next) ? Result.CANNOT_SAVE
+        complete(transfer, !save(player, "{}") ? Result.CANNOT_SAVE
                 : transfer.fallback ? Result.RETURNED_TO_SPAWN : Result.RETURNED);
     }
 
@@ -216,32 +214,14 @@ public final class RecordVisits implements AutoCloseable {
         if (pending.remove(transfer.player.getUuid(), transfer)) transfer.completed.complete(result);
     }
 
-    private boolean save(Map<UUID, DisplayLocation> next) {
-        var rows = new LinkedHashMap<String, Map<String, Object>>();
-        next.forEach((id, location) -> rows.put(id.toString(), location.toRow()));
-        try {
-            file.write(Map.of("returns", rows));
-            returns = next;
-            return true;
-        } catch (IOException | RuntimeException failure) {
-            System.err.println("サーバーレコードの帰還先を保存できませんでした。");
-            return false;
+    private boolean save(Player player, String json) {
+        var settings = player.getTag(PlayerSettings.TAG);
+        if (settings == null) return false;
+        if (!json.equals(settings.value(PlayerSettingKey.SERVER_RECORD_RETURN))) {
+            settings.edit(Map.of(PlayerSettingKey.SERVER_RECORD_RETURN, json));
+            scheduleSave.accept(player);
         }
-    }
-
-    static Map<UUID, DisplayLocation> decode(Map<?, ?> root) {
-        var result = new LinkedHashMap<UUID, DisplayLocation>();
-        if (root.isEmpty()) return result;
-        if (!(root.get("returns") instanceof Map<?, ?> rows)) {
-            throw new IllegalArgumentException("帰還先のマッピングが必要です。");
-        }
-        for (var entry : rows.entrySet()) {
-            if (!(entry.getKey() instanceof String id) || !(entry.getValue() instanceof Map<?, ?> row)
-                    || result.putIfAbsent(UUID.fromString(id), DisplayLocation.read(row, true)) != null) {
-                throw new IllegalArgumentException("帰還先が重複しているか無効です。");
-            }
-        }
-        return result;
+        return true;
     }
 
     private static CompletableFuture<Result> result(Result result) {

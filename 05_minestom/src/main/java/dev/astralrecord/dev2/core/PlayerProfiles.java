@@ -84,16 +84,10 @@ final class PlayerProfiles {
     }
 
     void begin(Player player, Session session) {
-        try {
-            PlayerSettingActions.readLocalLanguage(session, api);
-            if (session.localLanguage != null) session.language = session.localLanguage;
-        } catch (IOException invalid) {
-            System.err.println("表示言語を取得できないため日本語を使用します。");
-        }
         player.setTag(dev.astralrecord.dev2.feature.combat.CombatLog.MESSAGES,
                 (key, args) -> api.messages().sendSystem(player, session.language, key, args));
         session.onSettingsRebased = () -> sessions.onTick(player, session, () -> {
-            PlayerSettingActions.applyLoadedLanguage(player, session, api, sessions);
+            PlayerSettingActions.applyLoadedLanguage(session, api, sessions);
             if (!session.transferring && session.character != null) PlayerSettingActions.projectSettings(player, session.settings);
         });
         session.login = login.begin(player, () -> session.language);

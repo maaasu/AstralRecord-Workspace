@@ -11,7 +11,7 @@ import java.util.UUID;
 /** 保存済みの変更計画と現行 API を接続する。保存結果不明時に送信し直さない。 */
 public final class FishingSnapshotTransport implements FishingSettlement.Transport {
     @FunctionalInterface public interface SavedPlans {
-        /** 送出前に凍結して永続化済みの内容のみ返す。バッグの再計算を行わない。 */
+        /** 送出前に確定した計画のみ返す。バッグの再計算を行わない。 */
         FishingInventorySnapshot read(UUID operation) throws IOException;
     }
 

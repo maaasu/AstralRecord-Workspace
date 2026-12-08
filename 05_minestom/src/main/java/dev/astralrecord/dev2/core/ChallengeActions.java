@@ -1349,15 +1349,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         }
     }
 
-    @Override public void resume() {
-        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-            if (!runs.reopen()) return;
-            defense.reopen();
-            admission.reopen();
-        });
-    }
-
     @Override public void finish() {
+        defense.flushOnStop();
         admissionTimer.cancel();
         dungeonReturnEffectsTimer.cancel();
         bedrockReceptions.close();

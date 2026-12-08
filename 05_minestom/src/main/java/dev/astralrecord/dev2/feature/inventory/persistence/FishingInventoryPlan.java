@@ -1,7 +1,7 @@
 package dev.astralrecord.dev2.feature.inventory.persistence;
 
 import dev.astralrecord.dev2.feature.fishing.service.FishingCatalog;
-import dev.astralrecord.dev2.feature.fishing.service.FishingCatchOutbox;
+import dev.astralrecord.dev2.feature.fishing.service.FishingCatch;
 import dev.astralrecord.dev2.feature.fishing.service.FishingSession;
 import java.io.IOException;
 import java.util.UUID;
@@ -14,10 +14,10 @@ public final class FishingInventoryPlan {
                        long accepted, long discarded, int remainingBagSlots, boolean consumedBagSlot) {}
 
     public static Plan create(InventoryStore.View view, FishingSession.Catch caught) throws IOException {
-        return create(view, FishingCatchOutbox.capture(caught));
+        return create(view, FishingCatch.capture(caught));
     }
 
-    public static Plan create(InventoryStore.View view, FishingCatchOutbox.CatchProof caught) throws IOException {
+    public static Plan create(InventoryStore.View view, FishingCatch.CatchProof caught) throws IOException {
         var identity = caught.identity();
         if (!view.player.equals(identity.player()) || !view.account.equals(identity.character()))
             throw new IOException("釣果の保存先が一致しません");

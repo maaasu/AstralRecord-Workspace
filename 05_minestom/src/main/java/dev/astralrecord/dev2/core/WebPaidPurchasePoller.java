@@ -71,19 +71,6 @@ final class WebPaidPurchasePoller implements AutoCloseable {
         this.maxTracked = maxTracked;
     }
 
-    /** 起動時、成功応答を失った操作をホストの永続記録から復元する。 */
-    synchronized boolean restore(Pending operation) {
-        if (closed) return false;
-        var existing = slots.get(operation.account);
-        if (existing != null) return operation.equals(existing.operation);
-        if (slots.size() >= maxTracked) return false;
-        var slot = new Slot(null);
-        slot.operation = operation;
-        slot.outcome = Outcome.UNCERTAIN;
-        slots.put(operation.account, slot);
-        return true;
-    }
-
     /** スケジューラから一定間隔で呼ぶ。開始数と同時作業数を制限する。 */
     synchronized void poll(Iterable<Actor> roster) {
         if (closed) return;
@@ -189,7 +176,7 @@ final class WebPaidPurchasePoller implements AutoCloseable {
 
     @Override public synchronized void close() {
         closed = true;
-        // 進行中の確定は中断しない。サーバー停止後もホスト側の永続記録で照合する。
+        // 進行中の確定は中断しない。サーバー再開後は共有APIの未処理伝票を取得する。
         slots.clear();
     }
 }

@@ -2,7 +2,7 @@ package dev.astralrecord.dev2.core;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
-import dev.astralrecord.dev2.feature.fishing.service.FishingCatchOutbox;
+import dev.astralrecord.dev2.feature.fishing.service.FishingCatch;
 import dev.astralrecord.dev2.feature.fishing.service.FishingSession;
 import dev.astralrecord.dev2.feature.fishing.service.FishingSettlement;
 import dev.astralrecord.dev2.feature.inventory.persistence.FishingRewardLane;
@@ -17,17 +17,17 @@ final class FishingExternalRequest implements ExternalInventoryActions.Request {
     private static final Gson JSON = new Gson();
     private final FishingRewardLane lane;
     private final InventoryStore.View baseline;
-    private final FishingCatchOutbox.CatchProof caught;
+    private final FishingCatch.CatchProof caught;
     private final FishingSettlement.Intent intent;
     private final Supplier<UUID> activeLease;
 
     FishingExternalRequest(FishingRewardLane lane, InventoryStore.View baseline,
                            FishingSession.Catch caught, Supplier<UUID> activeLease) throws IOException {
-        this(lane, baseline, FishingCatchOutbox.capture(caught), activeLease);
+        this(lane, baseline, FishingCatch.capture(caught), activeLease);
     }
 
     FishingExternalRequest(FishingRewardLane lane, InventoryStore.View baseline,
-                           FishingCatchOutbox.CatchProof caught, Supplier<UUID> activeLease) {
+                           FishingCatch.CatchProof caught, Supplier<UUID> activeLease) {
         this.lane = Objects.requireNonNull(lane);
         this.baseline = Objects.requireNonNull(baseline);
         this.caught = Objects.requireNonNull(caught);
