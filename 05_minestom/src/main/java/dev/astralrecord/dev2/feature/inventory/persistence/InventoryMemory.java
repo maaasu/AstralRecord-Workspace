@@ -167,9 +167,9 @@ public final class InventoryMemory {
 
     public void saveAdventureReward(InventoryStore store, MasterData.Snapshot masters, View working,
                                     UUID lease, UUID operation, JsonObject adventure, JsonObject progress,
-                                    Consumer<View> applied) throws IOException {
+                                    Consumer<View> applied, Runnable rejected) throws IOException {
         saveConfirmedReward(store, masters, working, lease, operation,
-                new ConfirmedReward(null, adventure, progress, null, null, Set.of(), applied, () -> {}));
+                new ConfirmedReward(null, adventure, progress, null, null, Set.of(), applied, rejected));
     }
 
     public void saveMailClaim(InventoryStore store, MasterData.Snapshot masters, View working,

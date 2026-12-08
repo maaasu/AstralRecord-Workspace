@@ -10,12 +10,11 @@ import java.util.function.BooleanSupplier;
 final class ShutdownSequence {
     interface Challenges {
         CompletableFuture<Void> suspend();
-        boolean flush();
         void resume();
         void finish();
     }
 
-    enum Result { STOPPING, HELD_CHALLENGES, HELD_JOURNAL, HELD_SAVES }
+    enum Result { STOPPING, HELD_CHALLENGES, HELD_SAVES }
 
     private ShutdownSequence() {}
 
@@ -27,10 +26,6 @@ final class ShutdownSequence {
             return Result.HELD_CHALLENGES;
         }
 
-        if (!challenges.flush()) {
-            challenges.resume();
-            return Result.HELD_JOURNAL;
-        }
         if (!prepareSaves.getAsBoolean()) {
             challenges.resume();
             return Result.HELD_SAVES;

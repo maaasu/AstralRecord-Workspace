@@ -2,7 +2,6 @@ package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.feature.challenge.ChallengeType;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.UUID;
 import java.util.function.DoubleSupplier;
 
@@ -13,7 +12,6 @@ final class MorgrasScriptureDrop {
     private MorgrasScriptureDrop() {}
 
     static boolean isEligibleDefeat(String mob, String category) {
-        // Journal records the normalized mob category.
         return "morgras".equals(mob) && "BOSS".equals(category);
     }
 
@@ -25,14 +23,7 @@ final class MorgrasScriptureDrop {
         return draw >= 0d && draw < CHANCE;
     }
 
-    static ChallengeJournal.Event journal(ChallengeJournal.Event defeat) {
-        if (!isEligibleDefeat(defeat.subject(), defeat.category()) || defeat.morgrasScripture())
-            throw new IllegalArgumentException("ネクサスの聖典の討伐対象が一致しません");
-        return new ChallengeJournal.Event(operation(defeat.operation()), defeat.owner(), defeat.account(),
-                defeat.createdAt(), defeat.subject(), defeat.category(), 0L, List.of(), 0L, true, ChallengeJournal.Stage.FULL);
-    }
-
-    private static UUID operation(UUID defeatOperation) {
+    static UUID operation(UUID defeatOperation) {
         return UUID.nameUUIDFromBytes(("astralrecord:challenge:v1:morgras-scripture:" + defeatOperation)
                 .getBytes(StandardCharsets.UTF_8));
     }

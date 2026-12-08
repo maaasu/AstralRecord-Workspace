@@ -69,6 +69,7 @@ final class PlayerSessions {
     }
 
     static final class Session {
+        final DropReservations dropReservations = new DropReservations();
         private final UUID connectionIdentity = UUID.randomUUID();
         UUID connectionIdentity() { return connectionIdentity; }
 

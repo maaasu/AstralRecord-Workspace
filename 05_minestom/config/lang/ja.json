@@ -933,6 +933,7 @@
   "challenge_rewards_take_all": "&aすべて受け取る",
   "challenge_rewards_take_all_help": "&7全報酬を収納できる場合だけ一括で受け取ります",
   "challenge_rewards_received": "報酬を{0}個受け取りました。",
+  "mob_drops_discarded": "&cバッグに入りきらなかったドロップは取得できませんでした。",
   "challenge_rewards_full": "バッグの空きを作ってから受け取ってください。",
   "challenge_rewards_retry": "報酬を受け取れませんでした。少し待ってからお試しください。",
   "challenge_morgras_scripture_received": "&6ネクサスの聖典を獲得しました！",

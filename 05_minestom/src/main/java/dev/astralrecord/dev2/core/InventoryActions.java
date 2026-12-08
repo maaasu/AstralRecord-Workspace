@@ -375,7 +375,8 @@ final class InventoryActions {
 
     /** 接続の直列キュー上で、冒険記録とキャラクター進行を一つの保存に渡す。 */
     void saveAdventureReward(Player player, Session session, UUID account, UUID operation, JsonObject adventure,
-                             String category, long experience, List<Reward> drops, long gold) throws IOException {
+                             String category, long experience, DropReservations.Reservation reservation, long gold,
+                             Consumer<List<Reward>> presented) throws IOException {
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
         // 応答不明の保存があれば、同じ操作IDと内容を先に確定させる。
         flush(session);
@@ -395,22 +396,22 @@ final class InventoryActions {
             flush(session);
             var baseline = session.inventory.questRewardBaseline();
             var progress = adventureProgress(player, session, account, experience);
-            var working = InventoryQuestRewards.planProgress(baseline, progress, operation);
-            working = InventoryQuestRewards.planGold(working, gold, operation);
-            for (Reward reward : drops) {
-                var placement = InventoryRewardGrant.add(working, reward.itemId(), reward.amount());
-                if (placement.amount() < reward.amount()) throw new RewardUnavailable("reward_no_space");
-                working = placement.view();
-            }
+            var loot = InventoryQuestRewards.planDefeat(baseline, progress, operation, gold, reservation.drops());
+            var working = loot.view();
             if (progress != null) {
                 var clazz = definitions(session).characterClass(progress.snapshot().get("classId").getAsString());
                 working = working.withProgress(progress, clazz);
             }
             if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
             session.inventory.saveAdventureReward(store, definitions(session), working, session.leaseId, operation,
-                    adventure, progress == null ? null : progress.snapshot(), confirmed ->
-                            showQuestReward(player, session, confirmed, progress, () ->
-                                    announceDrops(player, definitions(session), category, drops)));
+                    adventure, progress == null ? null : progress.snapshot(), confirmed -> {
+                        reservation.release().run();
+                        showQuestReward(player, session, confirmed, progress, () -> {
+                            if (loot.bagFull() && !reservation.bagFull()) notifyDiscardedDrop(player, session);
+                            announceDrops(player, definitions(session), category, loot.received());
+                            presented.accept(loot.received());
+                        });
+                    }, reservation.release());
             session.uncertainInventory = false;
         } catch (IOException failure) {
             if (session.inventory.questRewardPending()) session.uncertainInventory = true;
@@ -421,23 +422,13 @@ final class InventoryActions {
         }
     }
 
-    void saveAdventureItems(Player player, Session session, UUID account, UUID operation, String category,
-                            List<Reward> drops) throws IOException {
-        saveAdventureItems(player, session, account, operation, category, drops, false);
-    }
-
     void saveMorgrasScripture(Player player, Session session, UUID account, UUID operation) throws IOException {
-        saveAdventureItems(player, session, account, operation, null, List.of(), true);
-    }
-
-    private void saveAdventureItems(Player player, Session session, UUID account, UUID operation, String category,
-                                    List<Reward> drops, boolean morgrasScripture) throws IOException {
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
         flush(session);
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
         var receipt = api.findInventorySnapshot(account, operation);
         if (receipt != null) {
-            if (morgrasScripture) MorgrasScriptureGrant.confirmReceipt(receipt, account, operation);
+            MorgrasScriptureGrant.confirmReceipt(receipt, account, operation);
             return;
         }
         synchronized (session) {
@@ -448,18 +439,11 @@ final class InventoryActions {
         long recovery = session.inventory.recoveryRevision();
         try {
             flush(session);
-            var working = session.inventory.questRewardBaseline();
-            for (Reward reward : drops) {
-                var placement = InventoryRewardGrant.add(working, reward.itemId(), reward.amount());
-                if (placement.amount() < reward.amount()) throw new RewardUnavailable("reward_no_space");
-                working = placement.view();
-            }
-            if (morgrasScripture) working = MorgrasScriptureGrant.plan(working, operation);
+            var working = MorgrasScriptureGrant.plan(session.inventory.questRewardBaseline(), operation);
             if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
             session.inventory.saveChallengeLoot(store, definitions(session), working, session.leaseId, operation,
                     confirmed -> showQuestReward(player, session, confirmed, null, () -> {
-                        if (!morgrasScripture) announceDrops(player, definitions(session), category, drops);
-                        else if (sessions.isCurrent(player, session) && session.character != null
+                        if (sessions.isCurrent(player, session) && session.character != null
                                 && account.equals(session.character.accountId()))
                             message(player, session, "challenge_morgras_scripture_received");
                     }), () -> {});
@@ -625,12 +609,8 @@ final class InventoryActions {
         }
     }
 
-    void notifyAdventureSpace(Player player, Session session, UUID account) {
-        sessions.onTick(player, session, () -> {
-            var character = session.character;
-            if (character != null && account.equals(character.accountId()))
-                message(player, session, "challenge_rewards_full");
-        });
+    void notifyDiscardedDrop(Player player, Session session) {
+        message(player, session, "mob_drops_discarded");
     }
 
     private QuestRewardProgress adventureProgress(Player player, Session session, UUID account, long experience)
