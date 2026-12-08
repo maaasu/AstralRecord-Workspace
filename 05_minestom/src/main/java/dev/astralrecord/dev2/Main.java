@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2;
 
 import dev.astralrecord.dev2.core.Dev2Server;
+import dev.astralrecord.dev2.feature.builder.BuilderPlacement;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -33,6 +34,7 @@ public final class Main {
         int port = Integer.parseInt(System.getenv().getOrDefault("DEV2_PORT", "25574"));
         MinecraftServer server = MinecraftServer.init(new Auth.Velocity(secret));
         registerBlockEntityHandlers(MinecraftServer.getBlockManager());
+        BuilderPlacement.register();
         MinecraftServer.setBrandName("AstralRecord Dev2");
         System.out.printf(Locale.ROOT,
                 "[起動] 設定と Minestom の初期化が完了しました（%.3f 秒）　Minecraft %s / プロトコル %d%n",
