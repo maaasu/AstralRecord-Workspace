@@ -11,6 +11,6 @@
 
 ## 検証
 
-Java 25 と Maven を使い、作業ルートから実行します。対象テストに絞る場合は `mvn -f 05_minestom/pom.xml "-Dtest=<TestClass>" test`、全テストは `mvn -f 05_minestom/pom.xml test` を使います。テストは `05_minestom/src/test/java` の JUnit に合わせ、共通処理と保存・通信・セッションなどの契約を既存テストや隔離したデータで確認します。
+Java 25 と Maven を使い、作業ルートから `mvn -f 05_minestom/pom.xml clean verify` を実行します。共通処理と保存・通信・セッションなどの契約は、対象の変更に応じて隔離したデータで確認します。
 
-JAR・辞書・起動スクリプトまで含む検証には `.\60_tool\01-deploy-debug.bat -BuildOnly` を使います。実行出力で警告、成功テスト件数、`05_minestom/target/server.jar` を確認します。依存がそろった環境では `-Offline` を併用できます。稼働中のサーバーでの配布と接続確認は、明示された環境と依頼範囲で行います。[01番の操作手順](../../../../60_tool/01-deploy-debug/README.md) · [ツールチェーンと配布](../../../../60_tool/19-minestom-dev2-deploy/README.md)
+JAR・辞書・起動スクリプトまで含む検証には `.\60_tool\01-deploy-debug.bat -BuildOnly` を使います。実行出力で警告と `05_minestom/target/server.jar` を確認します。依存がそろった環境では `-Offline` を併用できます。稼働中のサーバーでの配布と接続確認は、明示された環境と依頼範囲で行います。[01番の操作手順](../../../../60_tool/01-deploy-debug/README.md) · [ツールチェーンと配布](../../../../60_tool/19-minestom-dev2-deploy/README.md)
