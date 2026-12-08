@@ -100,11 +100,6 @@ final class PlayerSessions {
 
         // REST は接続キューで直列化する。tick からの編集は通信中も追記できる。
         boolean flushSettings(AstralApi api) throws IOException {
-            return flushSettings(api, null);
-        }
-
-        /** 言語だけの保留を後で再試行できる場合は false を返す。 */
-        boolean flushSettings(AstralApi api, InventoryMemory.BeforeSave beforeSave) throws IOException {
             try {
                 if (settings == null) {
                     synchronized (this) {
@@ -112,7 +107,7 @@ final class PlayerSessions {
                     }
                     settings = api.loadPlayerSettings(userId);
                 }
-                flushSettings(api, settings, beforeSave);
+                flushSettings(api, settings);
                 return true;
             } catch (IOException unavailable) {
                 if (character == null && unavailable instanceof AstralApi.NoSelectedAccount
@@ -122,7 +117,7 @@ final class PlayerSessions {
             }
         }
 
-        private void flushSettings(AstralApi api, PlayerSettings model, InventoryMemory.BeforeSave beforeSave)
+        private void flushSettings(AstralApi api, PlayerSettings model)
                 throws IOException {
             synchronized (this) {
                 // 読込直後の退出では、tick で反映する前に設定を保存する場合がある。
@@ -135,18 +130,18 @@ final class PlayerSessions {
             if (!model.pending()) return;
             var user = model.user();
             UUID destination = owner == null ? null : owner.accountId();
-            if (destination == null && beforeSave != null) destination = model.pendingAccount();
+            if (destination == null && departed) destination = model.pendingAccount();
             if (destination == null) destination = api.selectedSettingsAccount(user);
             int conflicts = 0;
             PlayerSettings.Snapshot pending;
-            while ((pending = model.nextSnapshot(destination, beforeSave != null)) != null) {
+            while ((pending = model.nextSnapshot(destination, departed)) != null) {
                 var account = pending.account();
                 var receipt = api.findInventorySnapshot(account, pending.id());
                 if (receipt == null) {
                     destination = api.selectedSettingsAccount(user);
                     if (!destination.equals(account)) {
                         if (++conflicts > 2) throw new IOException("設定の保存中にキャラクター選択が変わりました");
-                        model.rebase(api.loadPlayerSettings(user), beforeSave != null);
+                        model.rebase(api.loadPlayerSettings(user), departed);
                         onSettingsRebased.run();
                         continue;
                     }
@@ -165,13 +160,12 @@ final class PlayerSessions {
                                 lease = temporaryLease;
                             }
                         }
-                        if (beforeSave != null) beforeSave.record();
                         receipt = api.savePlayerSettings(user, account, lease, pending.id(), pending.section());
                     } catch (AstralApi.SnapshotConflict conflict) {
                         if (++conflicts > 2) throw conflict;
                         if (!conflict.selectionChanged() && !conflict.authorityLost()
                                 && api.hasCharacterRuntime(user, account, lease)) {
-                            model.rebase(api.loadPlayerSettings(user), beforeSave != null);
+                            model.rebase(api.loadPlayerSettings(user), departed);
                             onSettingsRebased.run();
                         }
                         continue;
