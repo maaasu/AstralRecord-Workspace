@@ -106,6 +106,53 @@ public final class CombatMobNavigationTest {
     }
 
     @Test
+    public void spreadsOnlyTheFirstObstructedPathAcrossTenTicks() {
+        try (var fixture = new Fixture(null, 0, 5)) {
+            for (int y = 70; y <= 72; y++) fixture.world.setBlock(8, y, 8, Block.STONE);
+            var mobs = new ArrayList<CombatMob>();
+            try {
+                for (int i = 0; i < 10; i++) mobs.add(fixture.addMob(1.6, 16, ignored -> true));
+                var starts = new java.util.HashSet<Integer>();
+                long now = System.currentTimeMillis();
+                for (var mob : mobs) {
+                    assertTrue(!mob.hasLineOfSight(fixture.target));
+                    int start = Math.floorMod(mob.getEntityId(), 10);
+                    starts.add(start);
+                    for (int tick = 0; tick <= start; tick++) {
+                        mob.tick(now + tick * 50L);
+                        assertSame("経路待ちでも標的はそのまま", fixture.target, mob.getTarget());
+                        if (tick < start) assertNull("自分の開始時刻までは経路を作らない", mob.getNavigator().getGoalPosition());
+                        else assertNotNull("開始時刻に経路を作る", mob.getNavigator().getGoalPosition());
+                    }
+                }
+                assertTrue("同じtickで標的を取っても開始時刻が分散する", starts.size() > 1);
+            } finally {
+                mobs.forEach(CombatMob::remove);
+            }
+        }
+    }
+
+    @Test
+    public void unobstructedPursuitIgnoresItsAssignedStartOffset() {
+        try (var fixture = new Fixture(null, 0, 5)) {
+            var mobs = new ArrayList<CombatMob>();
+            try {
+                long now = System.currentTimeMillis();
+                for (int i = 0; i < 10; i++) mobs.add(fixture.addMob(1.6, 16, ignored -> true));
+                assertTrue(mobs.stream().anyMatch(mob -> Math.floorMod(mob.getEntityId(), 10) > 0));
+                for (var mob : mobs) {
+                    assertTrue(mob.hasLineOfSight(fixture.target));
+                    mob.tick(now);
+                    assertSame(fixture.target, mob.getTarget());
+                    assertNotNull("直視できる標的への経路は初回tickで作る", mob.getNavigator().getGoalPosition());
+                }
+            } finally {
+                mobs.forEach(CombatMob::remove);
+            }
+        }
+    }
+
+    @Test
     public void takesAPathAroundCoverEvenInsideNormalStoppingDistance() {
         try (var fixture = new Fixture(null, 0, 2, 3)) {
             for (int y = 70; y <= 72; y++) fixture.world.setBlock(7, y, 8, Block.STONE);
@@ -259,14 +306,19 @@ public final class CombatMobNavigationTest {
                 }
             }
             target = addPlayer("fixture", origin.add(targetX, rise, 0));
+            mob = addMob(range, leash, eligibility);
+        }
+
+        CombatMob addMob(double range, double leash, Predicate<Player> eligibility) {
             var definition = new MobMaster.Definition("fixture", 1, EntityType.PIG, Component.text("fixture"), 20,
                     CombatDefense.NONE, new MobMaster.Behavior(10, 14, leash, false, 100),
                     new MobMaster.Offense(NormalAttack.Kind.MELEE, 0, 0, 0, 1, range, 0));
             var field = new MobMaster.FieldDefinition(definition, "ENEMY", 0, new JsonObject(),
                     new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false);
-            mob = new CombatMob(field, origin, eligibility, ignored -> CombatDefense.NONE);
-            mob.setInstance(world, origin).join();
-            mob.setTarget(target);
+            var spawned = new CombatMob(field, origin, eligibility, ignored -> CombatDefense.NONE);
+            spawned.setInstance(world, origin).join();
+            spawned.setTarget(target);
+            return spawned;
         }
 
         Player addPlayer(String username, Pos position) {

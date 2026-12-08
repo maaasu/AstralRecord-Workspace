@@ -92,6 +92,7 @@ public final class CombatMob extends EntityCreature {
     private static final int PATH_INTERVAL = 20;
     private static final double MAX_SPAWN_VERTICAL_DISTANCE = 8d;
     private static final int PATH_RESUME_INTERVAL = 3;
+    private static final int OBSTRUCTED_PURSUIT_SPREAD_TICKS = 10;
     private static final double RANGED_RETREAT_BUFFER = .25;
     private static final double RANGED_VERTICAL_LIMIT = 1.25;
     private static final int SEARCH_INTERVAL = 10;
@@ -130,6 +131,8 @@ public final class CombatMob extends EntityCreature {
     private Pos lastPathDestination;
     private boolean retreating;
     private LivingEntity pathTarget;
+    private boolean initialPursuit;
+    private long pursuitNotBefore;
     private boolean updatingNativeMovement;
     private boolean orientingMob;
     private long wanderAt;
@@ -899,6 +902,8 @@ public final class CombatMob extends EntityCreature {
         if (pathTarget != target) {
             if (pathTarget != null) clearPath();
             pathTarget = target;
+            pursuitNotBefore = tick;
+            initialPursuit = target != null && !challenge && core == null;
             if (target != null) nextPath = tick;
         }
         if (target == null) {
@@ -932,6 +937,7 @@ public final class CombatMob extends EntityCreature {
         Pos retreat = canSpace && (fieldRanged || closeEnough && visible)
                 ? rangedRetreat(targetPosition, attack, spacingRange) : null;
         if (retreat != null) {
+            finishInitialPursuit(tick);
             if (lastPathDestination != null && !retreating) stopCurrentPath(tick);
             if (tick >= nextPath && (!retreating || getNavigator().isComplete()
                     || retreat.distanceSquared(lastPathDestination) >= 1)) {
@@ -939,11 +945,12 @@ public final class CombatMob extends EntityCreature {
                 retreating = true;
             }
         } else if (visible && (fieldRanged ? canHold : closeEnough)) {
+            finishInitialPursuit(tick);
             if (lastPathDestination != null) stopCurrentPath(tick);
             if (fieldRanged && canSpace) strafeAtRange(targetPosition, spacingRange, tick);
         } else {
             if (retreating) stopCurrentPath(tick);
-            if (shouldRefreshPursuitPath(targetPosition, tick)) {
+            if (shouldRefreshPursuitPath(targetPosition, tick) && initialPursuitReady(target, tick)) {
                 // 壁越しに攻撃距離へ入っても到着扱いにせず、視線が通るまで経路を探す。
                 double stopDistance = !challenge && (closeEnough || canHold) && !visible
                         ? .5d : Math.max(.5d, holdRange * .75d);
@@ -1311,6 +1318,21 @@ public final class CombatMob extends EntityCreature {
         getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.23d * definition.behavior().speed() / 100d);
         wandering = false;
         wanderAt = tick + ThreadLocalRandom.current().nextInt(20, 61);
+    }
+
+    private void finishInitialPursuit(long tick) {
+        initialPursuit = false;
+        pursuitNotBefore = tick;
+    }
+
+    private boolean initialPursuitReady(LivingEntity target, long tick) {
+        if (initialPursuit) {
+            initialPursuit = false;
+            int offset = Math.floorMod(getEntityId(), OBSTRUCTED_PURSUIT_SPREAD_TICKS);
+            // 標的の選択・初撃は変えず、遮蔽物がある初回経路だけ最大9 tickに分散する。
+            if (offset != 0 && !hasLineOfSight(target)) pursuitNotBefore = tick + offset;
+        }
+        return tick >= pursuitNotBefore;
     }
 
     private boolean shouldRefreshPursuitPath(Pos target, long tick) {
