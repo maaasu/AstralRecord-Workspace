@@ -103,6 +103,13 @@ final class RangedProjectiles {
 
     static void ballistic(Cast cast, Vec origin, Ballistic shot, double ignoreBlocksAbove, Set<UUID> initialHits,
                           BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact) {
+        ballistic(cast, origin, shot, ignoreBlocksAbove, initialHits, hit, blockImpact, null);
+    }
+
+    /** 衝突処理はそのまま、実際に移動した区間だけに追加の軌跡を描く。 */
+    static void ballistic(Cast cast, Vec origin, Ballistic shot, double ignoreBlocksAbove, Set<UUID> initialHits,
+                          BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact,
+                          BiConsumer<Vec, Vec> segmentVisual) {
         cast.instance().scheduler().scheduleTask(new Supplier<>() {
             private final Set<UUID> struck = new HashSet<>(initialHits);
             private Vec position = origin;
@@ -128,26 +135,31 @@ final class RangedProjectiles {
                 for (var target : contacts) {
                     struck.add(target.entity().getUuid());
                     Vec impact = position.add(direction.mul(target.distance()));
-                    SkillVisuals.point(cast.instance(), impact, shot.impact());
+                    if (shot.impact() != null) SkillVisuals.point(cast.instance(), impact, shot.impact());
                     hit.accept(target.entity(), impact);
                     if (struck.size() == shot.maxHits()) {
-                        SkillVisuals.line(cast.instance(), position, impact, 0.8d, shot.trail());
+                        trail(position, impact);
                         return TaskSchedule.stop();
                     }
                 }
                 if (collision != null) {
                     Vec impact = collision.position();
                     Vec visible = position.add(direction.mul(Math.max(0, clear - 0.04d)));
-                    SkillVisuals.line(cast.instance(), position, visible, 0.8d, shot.trail());
-                    SkillVisuals.point(cast.instance(), visible, shot.impact());
+                    trail(position, visible);
+                    if (shot.impact() != null) SkillVisuals.point(cast.instance(), visible, shot.impact());
                     blockImpact.accept(impact, visible);
                     return TaskSchedule.stop();
                 }
-                SkillVisuals.line(cast.instance(), position, next, 0.8d, shot.trail());
+                trail(position, next);
                 position = next;
                 remaining -= step;
                 velocity = velocity.add(0, -shot.gravity(), 0);
                 return TaskSchedule.nextTick();
+            }
+
+            private void trail(Vec from, Vec to) {
+                SkillVisuals.line(cast.instance(), from, to, 0.8d, shot.trail());
+                if (segmentVisual != null) segmentVisual.accept(from, to);
             }
         }, TaskSchedule.nextTick());
     }

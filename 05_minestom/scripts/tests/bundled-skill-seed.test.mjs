@@ -9,7 +9,7 @@ import test from "node:test";
 
 const scripts = fileURLToPath(new URL("../", import.meta.url));
 const candidate = fileURLToPath(new URL("../../src/main/resources/dev/astralrecord/dev2/feature/scripting/seed/", import.meta.url));
-const approvedManifest = "68605a943afa455ebbaceed54f539f68575bacde05527702e2a1be7702c02957";
+const approvedManifest = "6ca8a7647a325ef4f635155ce705a6b6507a0437b7bdaf3833ad0abb0f298811";
 const palette = [
     ["administrator_shield_recharge", "src/skills/administrator-shield-recharge.ts",
         "d0a6724b6e5041c1cdf20c658a1a4c6e844679ca7a044d4609b45f09e582becb"],
@@ -89,6 +89,8 @@ const palette = [
         "11f264acdaf319b550c8f9f8815efccbbbd0591790a8a14ab282c38d7f40e49c"],
     ["sharpshooter_ricochet_arrow", "src/skills/sharpshooter-ricochet-arrow.ts",
         "eb989e5b57d740d13ff4cd8c1942da169750d1758ec0958ae29e6717b19a65ac"],
+    ["sharpshooter_thermal_break", "src/skills/sharpshooter-thermal-break.ts",
+        "13196c1594636946c42f18b3b8c59b701837bda53591c7b40329648eff008a2b"],
     ["swordmaster_blade_tempest", "src/skills/swordmaster-blade-tempest.ts",
         "0e0f716eca867a9898e470c85beb49e98c9c53921655382d0029ce0bc50f90f7"],
     ["swordmaster_crescent_duet", "src/skills/swordmaster-crescent-duet.ts",
@@ -160,7 +162,7 @@ const palette = [
 ];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-test("同梱73スキルから承認済みマニフェストとJavaScriptの実バイトを再現できる",
+test("同梱74スキルから承認済みマニフェストとJavaScriptの実バイトを再現できる",
     { timeout: 30_000 }, async t => {
         const scratch = await mkdtemp(join(tmpdir(), "astral-bundled-skill-seed-"));
         t.after(() => rm(scratch, { recursive: true, force: true }));

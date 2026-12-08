@@ -79,6 +79,12 @@ class ChallengeLoad {
         params.addProperty("conditionDurationTicks",fire ? 100 : 40);
         skill.add("params",params);
       }
+      if(id.equals("sharpshooter_thermal_break")){
+        skill.add("params",JsonParser.parseString("""
+            {"range":18,"projectileSpeed":1.8,"projectileHitRadius":0.6,"damageRatio":1.2,
+             "statusBonusRatio":0.9,"inheritanceDurationTicks":2980}
+            """).getAsJsonObject());
+      }
       if(id.equals("sharpshooter_glacial_trap")){
         skill.add("params",JsonParser.parseString("""
             {"range":16,"radius":3,"maxTargets":5,"damageRatio":0.9,"conditionChance":35,
@@ -100,7 +106,9 @@ class ChallengeLoad {
              "inheritanceBuffs":[{"buffId":"buff:hunter_arrow_rain_inheritance","durationConsumptionTicks":600,
              "sourceSkillId":"skill:hunter_arrow_rain"},
              {"buffId":"buff:sharpshooter_glacial_trap_inheritance","durationConsumptionTicks":600,
-              "sourceSkillId":"skill:sharpshooter_glacial_trap","consumeSourceSkillResources":true}]}
+              "sourceSkillId":"skill:sharpshooter_glacial_trap","consumeSourceSkillResources":true},
+             {"buffId":"buff:sharpshooter_thermal_break_inheritance","durationConsumptionTicks":600,
+              "sourceSkillId":"skill:sharpshooter_thermal_break","consumeSourceSkillResources":true}]}
             """).getAsJsonObject());
       }
       if(id.equals("archer_starweave_followup")){
