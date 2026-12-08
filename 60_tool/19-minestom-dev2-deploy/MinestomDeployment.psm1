@@ -174,7 +174,7 @@ function Read-StatusInteger([IO.Stream]$Stream) {
     throw 'Minecraft ステータス応答の長さが不正です。'
 }
 
-function Get-MinestomStatus {
+function Get-MinestomStatus([switch]$DuringStartup) {
     $client = [Net.Sockets.TcpClient]::new()
     try {
         try { $client.Connect([Net.IPAddress]::Loopback, $script:port) }
@@ -201,9 +201,11 @@ function Get-MinestomStatus {
         }
         $s = ConvertFrom-Json -AsHashtable -InputObject ([Text.Encoding]::UTF8.GetString($bytes))
         $motd = if ($s.description -is [string]) { $s.description } else { $s.description.text }
-        if ($motd -cne 'AstralRecord Dev2 | Minestom 26.3' -or $s.version.protocol -ne 777 -or
+        $preparing = $motd -ceq 'AstralRecord Dev2 | 参加受付準備中' -and $s.players.online -eq 0
+        if (($motd -cne 'AstralRecord Dev2 | Minestom 26.3' -and !($DuringStartup -and $preparing)) -or
+            $s.version.protocol -ne 777 -or
             $null -eq $s.players.online -or [int]$s.players.online -lt 0) { throw '25574 の応答を対象の Minestom Dev2 と確認できません。' }
-        return [pscustomobject]@{ Online=[int]$s.players.online }
+        return [pscustomobject]@{ Online=[int]$s.players.online; Preparing=$preparing }
     } finally { $client.Dispose() }
 }
 
@@ -215,8 +217,8 @@ function Test-MinestomWrapper {
     } catch [Threading.WaitHandleCannotBeOpenedException] { return $false }
 }
 
-function Stop-MinestomSafely([string]$Target) {
-    $s = Get-MinestomStatus
+function Stop-MinestomSafely([string]$Target, [switch]$DuringStartup) {
+    $s = Get-MinestomStatus -DuringStartup:$DuringStartup
     if (!$s -or $s.Online -ne 0) { throw 'Dev2 が無人であることを確認できないため停止しません。' }
     if (!(Test-MinestomWrapper)) { throw 'この Windows セッションの Dev2 通常起動ラッパーが見つかりません。' }
     Request-MinestomStop $Target
@@ -298,7 +300,10 @@ function Start-MinestomChecked([string]$Target, [string]$Transaction, [switch]$R
         while ($true) {
             if ($timer.Elapsed.TotalSeconds -ge 120) { throw "Dev2 の Minecraft 応答を確認できません ($prefix.log)。" }
             if ($proc.HasExited) { throw "Dev2 の起動処理が終了しました ($prefix.err.log)。" }
-            if ((Test-MinestomWrapper) -and (Get-MinestomStatus)) { break }
+            if (Test-MinestomWrapper) {
+                $status = Get-MinestomStatus -DuringStartup
+                if ($status -and !$status.Preparing) { break }
+            }
             Start-Sleep -Milliseconds 500
         }
         if (!$RequireSaveSession) { return }
@@ -409,11 +414,11 @@ function Restore-DeploymentCore {
             $changed += $i
         }
     }
-    $status = Get-MinestomStatus
     $owned = Test-OwnedMinestomStart $directory
+    $status = Get-MinestomStatus -DuringStartup:$owned
     # 配布自身が起動して確定前に失敗したプロセスは、成果物が同じでも残さず止めて配布前の状態から起動し直す。
     if ($status -and $owned) {
-        Stop-MinestomSafely $Target
+        Stop-MinestomSafely $Target -DuringStartup
         $status=$null
     } elseif (!$status -and (Test-MinestomWrapper)) {
         if (!$owned) { throw '別の Dev2 ラッパーが起動または停止中です。退避データを保持します。' }

@@ -7,25 +7,49 @@ try {
     & $module {
         param($root)
         function Check($condition,[string]$text) { if (!$condition) { throw "試験失敗: $text" } }
-        $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
-        $listener.Start()
-        $script:port=$listener.LocalEndpoint.Port
-        $job=Start-ThreadJob -ArgumentList $listener -ScriptBlock {
-            param($listener)
-            $socket=$listener.AcceptTcpClient()
-            try {
-                $stream=$socket.GetStream()
-                $request=[byte[]]::new(19)
-                $read=0
-                while($read -lt $request.Length){$n=$stream.Read($request,$read,$request.Length-$read); if(!$n){throw '接続終了'}; $read+=$n}
-                if ($request[0] -ne 16 -or $request[18] -ne 0) {throw 'Minecraft照会が不正です'}
-                $json='{"version":{"protocol":777},"players":{"online":2},"description":{"text":"AstralRecord Dev2 | Minestom 26.3"}}'
-                $data=[Text.Encoding]::UTF8.GetBytes($json)
-                $stream.Write([byte[]]@(($data.Length+2),0,$data.Length)); $stream.Write($data)
-            } finally { $socket.Dispose() }
+        function Invoke-StatusFixture([string]$Motd,[scriptblock]$Probe,[int]$Online = 2) {
+            $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
+            $listener.Start()
+            $script:port=$listener.LocalEndpoint.Port
+            $job=Start-ThreadJob -ArgumentList $listener,$Motd,$Online -ScriptBlock {
+                param($listener,$motd,$online)
+                $socket=$listener.AcceptTcpClient()
+                try {
+                    $stream=$socket.GetStream()
+                    $request=[byte[]]::new(19)
+                    $read=0
+                    while($read -lt $request.Length){$n=$stream.Read($request,$read,$request.Length-$read); if(!$n){throw '接続終了'}; $read+=$n}
+                    if ($request[0] -ne 16 -or $request[18] -ne 0) {throw 'Minecraft照会が不正です'}
+                    $json=@{version=@{protocol=777};players=@{online=$online};description=@{text=$motd}} | ConvertTo-Json -Compress
+                    $data=[Text.Encoding]::UTF8.GetBytes($json)
+                    $stream.Write([byte[]]@(($data.Length+2),0,$data.Length)); $stream.Write($data)
+                } finally { $socket.Dispose() }
+            }
+            try { & $Probe; $null=Receive-Job $job -Wait }
+            finally { $listener.Stop(); Remove-Job $job -Force }
         }
-        try { Check ((Get-MinestomStatus).Online -eq 2) '実プロトコルの接続者数'; $null=Receive-Job $job -Wait }
-        finally { $listener.Stop(); Remove-Job $job -Force }
+        Invoke-StatusFixture 'AstralRecord Dev2 | Minestom 26.3' {
+            Check ((Get-MinestomStatus).Online -eq 2) '実プロトコルの接続者数'
+        }
+        Invoke-StatusFixture 'AstralRecord Dev2 | Minestom 26.3' {
+            Check ((Get-MinestomStatus -DuringStartup).Online -eq 2) '起動待ちで準備完了の応答を認識'
+        }
+        Invoke-StatusFixture 'AstralRecord Dev2 | 参加受付準備中' {
+            $status = Get-MinestomStatus -DuringStartup
+            Check ($status.Preparing -and $status.Online -eq 0) '無人の準備中応答を待受中として識別'
+        } -Online 0
+        Invoke-StatusFixture 'AstralRecord Dev2 | 参加受付準備中' {
+            try { $null=Get-MinestomStatus -DuringStartup; throw '試験失敗: 参加者のいる準備中応答を拒否しない' }
+            catch { if ($_.Exception.Message -notlike '*対象の Minestom Dev2 と確認できません*') { throw } }
+        }
+        Invoke-StatusFixture 'AstralRecord Dev2 | 参加受付準備中' {
+            try { $null=Get-MinestomStatus; throw '試験失敗: 通常照会で参加受付準備中の応答を拒否しない' }
+            catch { if ($_.Exception.Message -notlike '*対象の Minestom Dev2 と確認できません*') { throw } }
+        }
+        Invoke-StatusFixture 'Other Minecraft Server' {
+            try { $null=Get-MinestomStatus -DuringStartup; throw '試験失敗: 起動待ちで他のサーバーの応答を拒否しない' }
+            catch { if ($_.Exception.Message -notlike '*対象の Minestom Dev2 と確認できません*') { throw } }
+        }
         Check ($null -eq (Get-MinestomStatus)) '停止中の応答'
         $identityDir=Join-Path $root 'identity'
         $null=[IO.Directory]::CreateDirectory($identityDir)
@@ -67,7 +91,7 @@ try {
         $script:launched=$false
         $script:saveSessionTimeoutSeconds=1
         function script:Test-MinestomWrapper { return $script:launched }
-        function script:Get-MinestomStatus { return [pscustomobject]@{Online=0} }
+        function script:Get-MinestomStatus { return [pscustomobject]@{Online=0;Preparing=$false} }
         function script:Start-Process {
             param($FilePath,$ArgumentList,$WorkingDirectory,$WindowStyle,$RedirectStandardOutput,$RedirectStandardError,[switch]$PassThru)
             $script:launched=$true
