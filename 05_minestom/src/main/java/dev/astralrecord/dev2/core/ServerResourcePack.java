@@ -74,17 +74,23 @@ final class ServerResourcePack {
         return new FishingViewCapabilities(baseline.client(),rodTip,false,loaded && guiSounds);
     }
 
+    /** 挑戦開始パネルは、同じ配布物を適用した Java 版の接続だけに出す。 */
+    static boolean javaChallengePanelReady(Player player, Features features) {
+        return !BedrockInventoryBridge.isBedrock(player) && !features.challengePanelSha1().isEmpty()
+                && features.challengePanelSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
+    }
+
     static boolean levelUpSoundsApplied(Player player, Features features) {
         return !BedrockInventoryBridge.isBedrock(player) && !features.levelUpSoundsSha1().isEmpty()
                 && features.levelUpSoundsSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
     record Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
-                    boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation, boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1, boolean dungeonClearSound, String campfireRecoverySha1, String levelUpSoundsSha1, String mobOverheadSha1, String receptionDisplaySha1) {
+                    boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown, boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation, boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1, boolean dungeonClearSound, String campfireRecoverySha1, String levelUpSoundsSha1, String mobOverheadSha1, String receptionDisplaySha1, String challengePanelSha1) {
         Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
             this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
-                    dodgeChargesHud, actionRingCooldown, false, false, false, false, "", "", false, "", "", "", "");
+                    dodgeChargesHud, actionRingCooldown, false, false, false, false, "", "", false, "", "", "", "", "");
         }
         Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter) {
@@ -217,7 +223,9 @@ final class ServerResourcePack {
                 published.get("mobOverhead") instanceof com.google.gson.JsonPrimitive overhead
                         && overhead.isString() && "1".equals(overhead.getAsString()) ? sha1 : "",
                 published.get("receptionDisplay") instanceof com.google.gson.JsonPrimitive reception
-                        && reception.isString() && "1".equals(reception.getAsString()) ? sha1 : "");
+                        && reception.isString() && "1".equals(reception.getAsString()) ? sha1 : "",
+                published.get("challengePanel") instanceof com.google.gson.JsonPrimitive panel
+                        && panel.isString() && "1".equals(panel.getAsString()) ? sha1 : "");
     }
 
     private static String property(JsonObject published, String key) {

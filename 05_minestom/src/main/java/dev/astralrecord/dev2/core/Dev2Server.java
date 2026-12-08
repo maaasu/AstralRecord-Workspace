@@ -508,6 +508,7 @@ public final class Dev2Server {
         party.challengePartyGuard(challenges::partyMutationBlocked);
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
         challenges.enableChallengeCountdownBedrockPack(challengeBedrockPack::ready);
+        challenges.enableChallengePanel(player -> ServerResourcePack.javaChallengePanelReady(player, packFeatures));
         challenges.enableDungeonClearSound(packFeatures.dungeonClearSound(), challengeBedrockPack::dungeonClearReady);
         challenges.enableSunbirdPack(packFeatures.sunbirdPresentation());
         challenges.enableMorgrasPack(packFeatures.morgrasPresentation());

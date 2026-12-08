@@ -883,6 +883,23 @@ if ($utf8.GetString($java['dungeon-generation-version.txt']) -cne '1') {
     throw 'Invalid dungeon generation version marker.'
 }
 
+# Dungeon and boss start panels draw art glyphs and pinned Noto Sans JP subsets. Bedrock keeps the countdown fallback.
+$challengePanelRoot = 'assets/astralrecord/font'
+$challengePanelEntries = @('challenge-panel-version.txt', "$challengePanelRoot/challenge_panel.json")
+$challengePanelEntries += @(Get-ChildItem -LiteralPath (Join-Path $root $challengePanelRoot) -Filter 'challenge_panel_*.json' |
+    Sort-Object Name | ForEach-Object { "$challengePanelRoot/$($_.Name)" })
+$challengePanelEntries += @(Get-ChildItem -LiteralPath (Join-Path $root "$challengePanelRoot/challenge_panel") -Filter '*.ttf' |
+    Sort-Object Name | ForEach-Object { "$challengePanelRoot/challenge_panel/$($_.Name)" })
+$challengePanelEntries += @(Get-ChildItem -LiteralPath (Join-Path $root 'assets/astralrecord/textures/font/challenge_panel') -Filter '*.png' |
+    Sort-Object Name | ForEach-Object { "assets/astralrecord/textures/font/challenge_panel/$($_.Name)" })
+if (@($challengePanelEntries | Where-Object { $_.EndsWith('.ttf') }).Count -ne 3) {
+    throw 'Challenge panel needs the three pinned Noto Sans JP weights.'
+}
+Add-PackEntries $java $root $challengePanelEntries
+if ($utf8.GetString($java['challenge-panel-version.txt']) -cne '1') {
+    throw 'Invalid challenge panel version marker.'
+}
+
 # Package Java-only recovery assets before deriving the shared sound list.
 $javaSoundPath = 'assets/astralrecord/sounds.json'
 Add-PackEntries $java $root @($javaSoundPath)
@@ -1047,6 +1064,21 @@ foreach ($base in $worldModelsByItem.Keys) {
         }
         [void] $java.Remove($path)
         Add-PackJson $java $path $definition
+    }
+}
+
+# Every challenge panel font file must resolve inside the Java pack, including the shared GUI mob heads.
+foreach ($fontPath in @($java.Keys | Where-Object { $_ -cmatch '^assets/astralrecord/font/challenge_panel(_[a-z0-9_]+)?\.json$' })) {
+    $panelFont = ConvertFrom-Json -InputObject ($utf8.GetString($java[$fontPath]))
+    foreach ($provider in @($panelFont.providers)) {
+        $reference = switch ($provider.type) {
+            'bitmap' { $provider.file -creplace '^astralrecord:', 'assets/astralrecord/textures/' }
+            'ttf' { $provider.file -creplace '^astralrecord:', 'assets/astralrecord/font/' }
+            default { $null }
+        }
+        if ($reference -and !$java.ContainsKey($reference)) {
+            throw "Challenge panel font $fontPath references a missing file: $($provider.file)"
+        }
     }
 }
 

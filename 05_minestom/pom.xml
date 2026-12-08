@@ -36,6 +36,14 @@
       </resource>
       <resource>
         <directory>../50_resourcepack/hud-metadata</directory>
+        <includes>
+          <include>challenge-panel.json</include>
+          <include>challenge-panel-advances.txt</include>
+        </includes>
+        <targetPath>dev/astralrecord/dev2/feature/challenge/panel</targetPath>
+      </resource>
+      <resource>
+        <directory>../50_resourcepack/hud-metadata</directory>
         <includes><include>action-ring-icons.json</include></includes>
         <targetPath>dev/astralrecord/dev2/feature/skill/input</targetPath>
       </resource>

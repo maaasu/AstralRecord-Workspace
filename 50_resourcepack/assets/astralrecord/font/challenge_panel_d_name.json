@@ -1,0 +1,15 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "astralrecord:challenge_panel/noto_sans_jp_700.ttf",
+      "size": 4.6,
+      "oversample": 16,
+      "shift": [
+        0,
+        -20.844
+      ],
+      "skip": ""
+    }
+  ]
+}

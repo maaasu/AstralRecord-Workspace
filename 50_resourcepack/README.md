@@ -462,6 +462,22 @@ Java 版の対応パックでは、ダンジョンへの転送後、開始カウ
 
 `50_resourcepack/` から `python scripts/generate-dungeon-generation.py --check` で再生成結果を照合できます（Pillow が必要）。`--preview <PNG または GIF>` で導入を描画できます。進行を確認する場合は、Java 側で `DungeonGenerationCutin.intro()` と `frame(i)` の `TextComponent.content()` を順番に UTF-8 の JSON 文字列配列へ書き出し、`--glyphs <JSON>` を指定します。`--pack <Java ZIP>` を追加するとビルド済みパックの定義とテクスチャで描画します。既定の描画倍率はタイトルと同じ 4 倍です。
 
+## 挑戦開始パネル
+
+Java 版の対応パックでは、ダンジョンとボスの開始カウントダウン中に、大型のパネルをタイトルとして表示します。ダンジョンは生成図、部屋数、ボス部屋の発見状況を表示します。ボスは頭部、称号、ボスマスタの説明文（伝承）、特徴タグを表示します。どちらも0.25秒ごとに更新します。互換版は `challenge-panel-version.txt` の `1` です。Java manifest では `challengePanel: "1"` で配布します。統合版とパック未適用の接続では、従来のカウントダウンを表示します。
+
+- 絵柄：`astralrecord:challenge_panel` のビットマップ字形です。1論理pxを8画素で描きます。256×256画素に収まらない枠と開始帯は分割しています。頭部は既存の `item/gui/gui_mob_head_*.png` を参照します。
+- 文字：`astralrecord:challenge_panel_<行>` の ttf 定義です。Noto Sans JP の可変フォントを、太さ500・700・800に固定して部分化しています（JIS X 0208 と ASCII）。行ごとの縦位置は `shift` で決めます。横位置は、サーバーが小数幅の空白字形で合わせます。
+- サーバー用の配置情報：`hud-metadata/challenge-panel.json` と `challenge-panel-advances.txt` です。Minestom のビルドで JAR に同梱します。字形を変えたら、パックと同じ版をサーバーにも配布します。
+
+再生成には、[google/fonts の固定コミット](https://github.com/google/fonts/tree/295d98a7a0c17c68f1341eaeea354e7960ea70d3/ofl/notosansjp) の `NotoSansJP[wght].ttf` を使います。SHA-256 は `c2f3b4d4…0fc68f` で、スクリプトで照合します。
+
+```powershell
+uv run --no-project --with pillow==13.0.0 --with fonttools==4.60.1 python 50_resourcepack/scripts/generate-challenge-panel.py <NotoSansJP[wght].ttf のパス>
+```
+
+`python 50_resourcepack/scripts/generate-challenge-panel.py --check` で、生成物の構成と参照先を照合できます。字形の割り当て（文字番号）が変わる再生成では、互換版を上げます。対象は、生成スクリプトの版、`build-resourcepack.ps1`、`deploy-debug.ps1`、Minestom の `ServerResourcePack` と `JavaPackDistribution`、配置情報の `version` です。JAR とパックは別の手順で配布されるため、版をそろえないと、配布の時差の間に表示が崩れます。ライセンスは既存の `licenses/OFL-NotoSansJP.txt` に含まれます。
+
 ## Bedrock reward and world-display compatibility
 
 Combat reward text, time, and item rows are rendered together as a Geyser nametag.
