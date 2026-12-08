@@ -2,11 +2,13 @@ package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog.Definition;
 import dev.astralrecord.dev2.feature.challenge.ChallengeType;
+import dev.astralrecord.dev2.feature.challenge.hud.ChallengeHud;
 
 import net.minestom.server.entity.Player;
 
 import java.time.Duration;
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 
 /** 通常の受付操作を本人の同意として扱い、全員の予約を会場側へ一括で引き渡す。 */
@@ -65,6 +67,24 @@ final class ChallengeAdmission implements AutoCloseable {
 
     synchronized boolean pending(Player player) {
         return byPlayer.containsKey(player.getUuid());
+    }
+
+    /** 現在の接続とキャラクターに属する受付だけを表示する。 */
+    synchronized ChallengeHud.Snapshot hud(Player player, Function<Player, String> memberName) {
+        var booking = byPlayer.get(player.getUuid());
+        if (booking == null || clock.getAsLong() - booking.deadline() >= 0
+                || !Objects.equals(booking.revision(), hooks.revision())) return null;
+        var viewer = booking.members().get(player.getUuid());
+        if (viewer.player() != player || !viewer.account().equals(hooks.account(player))) return null;
+        var members = new ArrayList<ChallengeHud.Participant>();
+        for (var entry : booking.members().entrySet()) {
+            var member = entry.getValue();
+            if (!member.account().equals(hooks.account(member.player()))) return null;
+            members.add(new ChallengeHud.Participant(memberName.apply(member.player()),
+                    !booking.confirmed().contains(entry.getKey())));
+        }
+        return new ChallengeHud.Snapshot(booking.definition(), ChallengeHud.Phase.CONFIRMING,
+                0, 0, 0, 0, 0, members);
     }
 
     /** 呼出元で通常の入口・推奨レベル確認を通したプレイヤーの意思だけを受け取る。 */

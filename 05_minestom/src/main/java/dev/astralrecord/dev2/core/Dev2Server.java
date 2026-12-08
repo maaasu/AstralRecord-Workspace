@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.CombatDps;
 import dev.astralrecord.dev2.feature.currency.GoldCurrency;
@@ -27,6 +28,7 @@ import dev.astralrecord.dev2.infrastructure.api.AccountManagementApi;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.hotswap.Dev2HotSwap;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import dev.astralrecord.dev2.feature.player.PlayerPlayTimeService;
 import java.io.BufferedReader;
@@ -35,6 +37,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -42,9 +45,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
@@ -80,14 +85,17 @@ public final class Dev2Server {
                     Thread.ofPlatform().name("astral-master-refresh").daemon(true).factory());
 
     private CombatDisplay.ResourceHud resourceHud(ServerResourcePack.Features features, QuestActions quests, Worlds worlds) {
-        return new CombatDisplay.ResourceHud(features, player -> quests.resourcePackTracking(player,
-                PlayerSettings.enabled(player, PlayerSettingKey.QUEST_HUD_DISPLAY),
-                worlds.worldId(player.getInstance()) == null ? null : guide.hud(player)),
-                (player, session) -> {
-                    var performance = hudPerformance(player);
-                    var label = hudLocation(player, worlds);
-                    return EquippedSkillHud.render(skills.resourcePackSkillEntries(player), performance,
-                            api.messages(), session.language, features.locationHudVersion(), label);
+        return new CombatDisplay.ResourceHud(features, player -> hideQuestHud(player, worlds)
+                ? Component.empty() : quests.resourcePackTracking(player,
+                        PlayerSettings.enabled(player, PlayerSettingKey.QUEST_HUD_DISPLAY),
+                        worlds.worldId(player.getInstance()) == null ? null : guide.hud(player)),
+                (player, session, challengeRows) -> {
+                    boolean spectating = player.getGameMode() == GameMode.SPECTATOR;
+                    var performance = spectating ? new EquippedSkillHud.Performance(false, false, 0, -1)
+                            : hudPerformance(player);
+                    return EquippedSkillHud.render(spectating ? List.of() : skills.resourcePackSkillEntries(player),
+                            performance, api.messages(), session.language, features.locationHudVersion(),
+                            spectating ? null : hudLocation(player, worlds), challengeRows);
                 },
                 (player, session, character, details) -> {
                     var vitals = skills.resourcePackVitals(player);
@@ -116,12 +124,18 @@ public final class Dev2Server {
         var session = sessions.get(player);
         if (session == null || session.character == null) return null;
         boolean javaProfile = features.profile() && ServerResourcePack.isApplied(player)
-                && !dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge.isBedrock(player);
+                && !BedrockInventoryBridge.isBedrock(player);
         return javaProfile ? null : hudProfile(session, session.character);
     }
 
-    private boolean hideBedrockQuest(Player player, Worlds worlds) {
-        return (challenges != null && challenges.inChallenge(player)) || worlds.isDungeon(player.getInstance());
+    private List<ChallengeHud.Row> challengeHudRows(Player player) {
+        return challenges == null ? List.of() : challenges.hudRows(player);
+    }
+
+    private boolean hideQuestHud(Player player, Worlds worlds) {
+        if (worlds.isDungeon(player.getInstance())) return true;
+        return challenges != null && (BedrockInventoryBridge.isBedrock(player)
+                ? challenges.inChallenge(player) : challenges.inBossOrDungeon(player));
     }
 
     private EquippedSkillHud.Performance hudPerformance(Player player) {
@@ -296,16 +310,17 @@ public final class Dev2Server {
         });
         guideHasPackHud = player -> packFeatures.questTracking() && ServerResourcePack.isApplied(player)
                 && player.isActive() && !player.isDead() && player.getGameMode() != net.minestom.server.entity.GameMode.SPECTATOR
-                && !dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge.isBedrock(player)
+                && !BedrockInventoryBridge.isBedrock(player)
                 && worlds.worldId(player.getInstance()) != null;
         var bedrockLocationClock = BedrockLocationClockReadiness.install();
         var bedrockQuestPanel = new BedrockQuestPanel(bedrockLocationClock::ready,
-                player -> hideBedrockQuest(player, worlds)
-                        ? " " : quests.bedrockTracking(player));
-        var combatDisplay = new CombatDisplay(sessions, quests::tracking, resourceHud(packFeatures, quests, worlds), dps,
+                player -> hideQuestHud(player, worlds) ? " " : quests.bedrockTracking(player));
+        var combatDisplay = new CombatDisplay(sessions,
+                player -> hideQuestHud(player, worlds) ? Component.empty() : quests.tracking(player),
+                resourceHud(packFeatures, quests, worlds), dps,
                 player -> LocationSidebar.rows(hudLocation(player, worlds), hudPerformance(player),
                         LocationSidebar.clockAvailable(player, bedrockLocationClock::ready),
-                        fallbackHudProfile(player, packFeatures)), bedrockQuestPanel);
+                        fallbackHudProfile(player, packFeatures)), bedrockQuestPanel, this::challengeHudRows);
         var displays = DisplayCommands.register(root, worlds, api, sessions, adminAccess, api::serverRecords);
         WorldAdminCommands.register(worlds, api, sessions, adminAccess, worldDefinitions, displays::refreshWorldDisplays);
         worlds.setTravelGuard(displays::allowTravel);

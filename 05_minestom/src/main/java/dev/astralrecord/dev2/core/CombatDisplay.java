@@ -4,6 +4,7 @@ import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.*;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
+import dev.astralrecord.dev2.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.combat.CombatDps;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
@@ -13,6 +14,7 @@ import java.math.RoundingMode;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -54,52 +56,53 @@ final class CombatDisplay {
         Component render(Player player, Session session, CharacterState character, Component details);
     }
 
-    record ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
-                       BiFunction<Player, Session, Component> location, StatusRenderer status,
-                       Function<Player, Component> casting, Function<Player, DodgeChargeHud.Display> dodge,
-                       BiFunction<Player, Integer, Component> ringCooldown) {
-        ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
-                    BiFunction<Player, Session, Component> location, StatusRenderer status,
-                    Function<Player, Component> casting) {
-            this(features, quest, location, status, casting, ignored -> DodgeChargeHud.Display.EMPTY, (ignored, layout) -> Component.empty());
-        }
+    @FunctionalInterface
+    interface LocationRenderer {
+        Component render(Player player, Session session, List<ChallengeHud.Row> challenges);
     }
+
+    record ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
+                       LocationRenderer location, StatusRenderer status,
+                       Function<Player, Component> casting, Function<Player, DodgeChargeHud.Display> dodge,
+                       BiFunction<Player, Integer, Component> ringCooldown) {}
 
     private final PlayerSessions sessions;
     private final Function<Player, Component> tracking;
     private final ResourceHud resourceHud;
     private final CombatDps dps;
-    private final Function<Player, java.util.Map<String, Component>> sidebarRows;
+    private final Function<Player, Map<String, Component>> sidebarRows;
     private final BedrockQuestPanel bedrockQuestPanel;
-
-    CombatDisplay(PlayerSessions sessions, Function<Player, Component> tracking, ResourceHud resourceHud, CombatDps dps) {
-        this(sessions, tracking, resourceHud, dps, ignored -> java.util.Map.of());
-    }
+    private final Function<Player, List<ChallengeHud.Row>> challengeRows;
 
     CombatDisplay(PlayerSessions sessions, Function<Player, Component> tracking, ResourceHud resourceHud, CombatDps dps,
-                  Function<Player, java.util.Map<String, Component>> sidebarRows) {
-        this(sessions, tracking, resourceHud, dps, sidebarRows, null);
-    }
-
-    CombatDisplay(PlayerSessions sessions, Function<Player, Component> tracking, ResourceHud resourceHud, CombatDps dps,
-                  Function<Player, java.util.Map<String, Component>> sidebarRows, BedrockQuestPanel bedrockQuestPanel) {
+                  Function<Player, Map<String, Component>> sidebarRows, BedrockQuestPanel bedrockQuestPanel,
+                  Function<Player, List<ChallengeHud.Row>> challengeRows) {
         this.sessions = sessions;
         this.tracking = tracking;
         this.resourceHud = resourceHud;
         this.dps = dps;
         this.sidebarRows = sidebarRows;
         this.bedrockQuestPanel = bedrockQuestPanel;
+        this.challengeRows = challengeRows;
     }
 
     void tick(Player player) {
         Session session = sessions.get(player);
         CharacterState character = session == null ? null : session.character;
-        if (!canDisplay(player, session, character)) {
+        if (!canShowHud(player, session, character)) {
             if (character == null) dps.clear(player.getUuid());
             reset(player);
             return;
         }
+        if (player.getGameMode() == GameMode.SPECTATOR) {
+            tickSpectator(player, session, character);
+            return;
+        }
         State state = state(player, session, character.accountId());
+        if (state.challengeOnly) {
+            state.challengeOnly = false;
+            state.nextHudTick = 0;
+        }
         long now = player.getAliveTicks();
         if (PlayerSettings.enabled(player, DAMAGE_LOG_DISPLAY)) {
             state.tickNumbers(player, now);
@@ -129,7 +132,8 @@ final class CombatDisplay {
         boolean fixedQuest = hudPack && resourceHud.features().questTracking();
         boolean bedrockQuest = bedrockQuestPanel != null
                 && bedrockQuestPanel.update(player, state.bedrockQuest, questHud && !session.reloading);
-        if (fallbackLocation) state.sidebar.show(player, sidebarRows.apply(player));
+        var challenge = session.reloading ? List.<ChallengeHud.Row>of() : challengeRows.apply(player);
+        if (fallbackLocation) state.sidebar.show(player, LocationSidebar.withChallenge(sidebarRows.apply(player), challenge));
         else state.sidebar.clear(player);
         boolean fixedProfile = hudPack && resourceHud.features().profile();
 
@@ -148,7 +152,7 @@ final class CombatDisplay {
             hud = join(health(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH), pack), details);
         }
         if (fixedQuest) hud = hud.append(resourceHud.quest().apply(player));
-        if (fixedLocation) hud = hud.append(resourceHud.location().apply(player, session));
+        if (fixedLocation) hud = hud.append(resourceHud.location().render(player, session, challenge));
         var dodge = hudPack && resourceHud.features().dodgeChargesHud()
                 ? resourceHud.dodge().apply(player) : DodgeChargeHud.Display.EMPTY;
         if (ringCooldown) hud = hud.append(resourceHud.ringCooldown().apply(player, dodge.layout()));
@@ -164,6 +168,36 @@ final class CombatDisplay {
         state.lastRingCooldown = ringCooldown;
         state.lastRingHeldSlot = heldSlot;
         state.nextHudTick = now + REFRESH_TICKS;
+    }
+
+    /** ダウンして観戦中の参加者には挑戦情報だけを表示する。 */
+    private void tickSpectator(Player player, Session session, CharacterState character) {
+        State previous = player.getTag(STATE);
+        long now = player.getAliveTicks();
+        boolean fixed = resourceHud.features().locationHudVersion() != 0 && ServerResourcePack.isApplied(player)
+                && !BedrockInventoryBridge.isBedrock(player);
+        if (!session.reloading && previous != null && previous.challengeOnly
+                && previous.matches(player, session, character.accountId())
+                && fixed == previous.lastFeatureHudPack && now < previous.nextHudTick) return;
+
+        var challenge = session.reloading ? List.<ChallengeHud.Row>of() : challengeRows.apply(player);
+        if (challenge.isEmpty()) {
+            reset(player);
+            return;
+        }
+
+        if (previous != null && !previous.challengeOnly) reset(player, false);
+        State current = state(player, session, character.accountId());
+        if (fixed) {
+            current.sidebar.clear(player);
+            player.sendActionBar(resourceHud.location().render(player, session, challenge));
+        } else {
+            current.sidebar.show(player, LocationSidebar.withChallenge(Map.of(), challenge));
+            if (!current.challengeOnly || current.lastFeatureHudPack) player.sendActionBar(Component.empty());
+        }
+        current.challengeOnly = true;
+        current.lastFeatureHudPack = fixed;
+        current.nextHudTick = now + REFRESH_TICKS;
     }
 
     private static Component join(Component first, Component second) {
@@ -268,8 +302,7 @@ final class CombatDisplay {
 
     private State state(Player player, Session session, UUID account) {
         State state = player.getTag(STATE);
-        if (state != null && state.session == session && state.account.equals(account)
-                && state.instance == player.getInstance()) return state;
+        if (state != null && state.matches(player, session, account)) return state;
 
         reset(player, false);
         State replacement = new State(session, account, player.getInstance());
@@ -346,9 +379,12 @@ final class CombatDisplay {
     }
 
     private static boolean canDisplay(Player player, Session session, CharacterState character) {
+        return canShowHud(player, session, character) && player.getGameMode() != GameMode.SPECTATOR;
+    }
+
+    private static boolean canShowHud(Player player, Session session, CharacterState character) {
         return character != null && character.gameplay() && !session.joining && !session.transferring
-                && player.isOnline() && player.isActive() && !player.isDead() && player.getInstance() != null
-                && player.getGameMode() != GameMode.SPECTATOR;
+                && player.isOnline() && player.isActive() && !player.isDead() && player.getInstance() != null;
     }
 
     private static Component health(double current, double maximum, boolean pack) {
@@ -438,6 +474,7 @@ final class CombatDisplay {
         long targetUntil;
         long numberUntil;
         long nextHudTick;
+        boolean challengeOnly;
         boolean lastHudUsedPack;
         boolean lastFeatureHudPack;
         boolean lastFallbackLocation;
@@ -454,6 +491,10 @@ final class CombatDisplay {
             this.session = session;
             this.account = account;
             this.instance = instance;
+        }
+
+        boolean matches(Player player, Session current, UUID accountId) {
+            return session == current && account.equals(accountId) && instance == player.getInstance();
         }
 
         private void tickNumbers(Player player, long now) {

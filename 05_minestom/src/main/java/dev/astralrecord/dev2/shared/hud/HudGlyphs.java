@@ -38,6 +38,21 @@ public final class HudGlyphs {
         return glyphs(text).map(HudGlyphs::advance).sum();
     }
 
+    /** 画素フォントで指定幅に収まる先頭部分の文字列インデックスを返す。 */
+    public static int pixelPrefixEnd(String text, int maxWidth) {
+        int width = 0;
+        int end = 0;
+        while (end < text.length()) {
+            int codePoint = text.codePointAt(end);
+            if (!Character.isISOControl(codePoint)) {
+                width += advance(supportedGlyph(codePoint));
+                if (width > maxWidth) break;
+            }
+            end += Character.charCount(codePoint);
+        }
+        return end;
+    }
+
     /** 指定行に本文を描き、字間の1pxを除くインクの右端を返す。 */
     public static int appendPixelText(TextComponent.Builder result, String text, int maxWidth, int x,
                                       int red, int row, boolean shadow) {
@@ -87,7 +102,11 @@ public final class HudGlyphs {
 
     private static java.util.stream.IntStream glyphs(String text) {
         return text.codePoints().filter(codePoint -> !Character.isISOControl(codePoint))
-                .map(codePoint -> ADVANCES.containsKey(codePoint) ? codePoint : '?');
+                .map(HudGlyphs::supportedGlyph);
+    }
+
+    private static int supportedGlyph(int codePoint) {
+        return ADVANCES.containsKey(codePoint) ? codePoint : '?';
     }
 
     private static int advance(int codePoint) {
