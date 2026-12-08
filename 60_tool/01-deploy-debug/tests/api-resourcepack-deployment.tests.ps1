@@ -98,7 +98,7 @@ try {
     Remove-Module $module
 
     $syntax = [System.Management.Automation.Language.Parser]::ParseFile($backend, [ref]$null, [ref]$null)
-    foreach ($name in @('Invoke-ApiResourcePackDeployment', 'Deploy-WebArtifact', 'Enter-ApiDeploymentLock',
+    foreach ($name in @('Invoke-ApiResourcePackDeployment', 'Deploy-WebArtifact', 'Enter-ApiDeploymentLock', 'Enter-DotNetDeploymentLock',
             'Invoke-RobocopyMirror', 'Backup-DeployTarget', 'Assert-ApiResourcePackMigrationTarget', 'Read-JsonFile')) {
         $definition = $syntax.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true)
         . ([scriptblock]::Create($definition.Extent.Text))

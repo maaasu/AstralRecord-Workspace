@@ -72,9 +72,15 @@ it('shows the Minestom operations before the separately labeled Paper action', a
   fireEvent.click(hotswap)
   expect(await screen.findByRole('button', { name: 'ホットスワップ' })).toBeVisible()
 
-  fireEvent.click(navigation.getByRole('button', { name: /05.*API・リソースパック配布/ }))
+  const apiPack = navigation.getByRole('button', { name: /05.*API・リソースパック配布/ })
+  fireEvent.click(apiPack)
   expect(await screen.findByRole('heading', { name: 'API・リソースパック配布' })).toBeVisible()
   await waitFor(() => expect(screen.getByRole('button', { name: '実行計画を確認' })).toBeEnabled())
+
+  const web = navigation.getByRole('button', { name: /06.*Web サイトのビルド・配布/ })
+  expect(apiPack.nextElementSibling).toBe(web)
+  fireEvent.click(web)
+  expect(await screen.findByRole('heading', { name: 'Web サイトのビルド・配布' })).toBeVisible()
 
   fireEvent.click(navigation.getByRole('button', { name: '旧 Paper Dev 更新' }))
   expect(await screen.findByRole('combobox', { name: 'Paper プラグインのテスト' })).toHaveValue('All')

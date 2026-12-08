@@ -249,6 +249,64 @@ New-Item -ItemType File -Path (Join-Path $PSScriptRoot 'deploy-started') | Out-N
     Assert-JobTest ($logs05.Contains('Fixture deployment output: [伏字]') -and !$logs05.Contains('fixture-deployment-secret')) '05 output must reach the editor log with secrets masked.'
     Assert-JobTest ($logs05.Contains('Fixture migration output: [伏字]') -and !$logs05.Contains('fixture-migration-secret')) '05 must also mask migration configuration secrets.'
 
+    $tool06 = Join-Path $testTool '06-deploy-web'
+    $config06 = Join-Path $tool06 'fixture.json'
+    $web06 = Join-Path $workspace 'fixture-web'
+    $marker06 = Join-Path $tool06 'deploy-started'
+    $buildOutput06 = Join-Path $workspace 'web-publish'
+    $null = New-Item -ItemType Directory -Path $tool06, $web06
+    Write-TestJson @{web='fixture'} $config06
+    Write-TestJson @{apiKey='fixture-web-secret'} (Join-Path $web06 'appsettings.json')
+    @'
+param([switch]$Plan, [switch]$BuildOnly, [string]$ConfigPath)
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$web = Join-Path $root 'fixture-web'
+$config = Join-Path $PSScriptRoot 'fixture.json'
+$output = Join-Path $root 'web-publish'
+$settings = Join-Path $web 'appsettings.json'
+if ($Plan) {
+    return [pscustomobject]@{
+        ConfigPath=$config
+        ProjectPath=(Join-Path $root 'Web.csproj')
+        BuildOutputPath=$output
+        DeployPath=$(if (!$BuildOnly) { $web })
+        ScriptFiles=@($PSCommandPath)
+        SettingsFiles=@($config; if (!$BuildOnly) { $settings })
+    }
+}
+if ($ConfigPath -cne $config) { throw '06 must use the confirmed configuration.' }
+$null = New-Item -ItemType Directory -Path $output -Force
+if (!$BuildOnly) {
+    $content = Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json
+    Write-Output "Fixture Web deployment: $($content.apiKey)"
+    $null = New-Item -ItemType File -Path (Join-Path $PSScriptRoot 'deploy-started')
+}
+'@ | Set-Content -LiteralPath (Join-Path $tool06 'Deploy-Web.ps1') -Encoding utf8
+
+    $options06Build = @{toolId='06';webMode='BuildOnly'}
+    $options06Deploy = @{toolId='06';webMode='Deploy'}
+    $plan06Build = Invoke-TestPlan $options06Build
+    $plan06Deploy = Invoke-TestPlan $options06Deploy
+    Assert-JobTest ($plan06Build.canRun -and @($plan06Build.paths).Count -eq 1 -and $plan06Build.paths[0].destination -eq $buildOutput06) '06 build-only must show only the local artifact destination.'
+    Assert-JobTest ($plan06Deploy.canRun -and $plan06Deploy.configurationPath -eq $config06 -and $plan06Deploy.paths[1].destination -eq $web06) '06 deploy must show the configured Web site.'
+    Assert-JobTest ('deploy' -in $plan06Deploy.confirmations.id -and !(Test-Path -LiteralPath $buildOutput06)) '06 planning must require deployment confirmation without starting the build.'
+
+    $build06Job = New-TestJob $options06Build $plan06Build.fingerprint
+    $build06 = Start-TestWorker $build06Job
+    Assert-JobTest ($build06.WaitForExit(20000) -and $build06.ExitCode -eq 0 -and (Test-Path -LiteralPath $buildOutput06) -and !(Test-Path -LiteralPath $marker06)) '06 must pass BuildOnly to the Web entry point.'
+    Write-TestJson @{apiKey='fixture-web-secret';changed=$true} (Join-Path $web06 'appsettings.json')
+    $stale06Job = New-TestJob $options06Deploy $plan06Deploy.fingerprint
+    $stale06 = Start-TestWorker $stale06Job
+    Assert-JobTest ($stale06.WaitForExit(20000) -and $stale06.ExitCode -eq 1 -and !(Test-Path -LiteralPath $marker06)) '06 must refuse a deployment after its settings changed.'
+
+    $plan06Deploy = Invoke-TestPlan $options06Deploy
+    $job06 = New-TestJob $options06Deploy $plan06Deploy.fingerprint
+    $worker06 = Start-TestWorker $job06
+    Assert-JobTest ($worker06.WaitForExit(20000) -and $worker06.ExitCode -eq 0 -and (Test-Path -LiteralPath $marker06)) '06 must invoke Web deployment with the confirmed settings.'
+    Assert-JobTest ((Read-TestState $job06).status -ceq 'succeeded') '06 completion must appear in job history.'
+    $log06 = @(Read-TestLog $job06).text -join "`n"
+    Assert-JobTest ($log06.Contains('Fixture Web deployment: [伏字]') -and !$log06.Contains('fixture-web-secret')) '06 must mask deployment secrets in the job log.'
+
     $config = Join-Path $testTool '01-deploy-debug/deploy-debug.local.json'
     $dev = Join-Path $workspace 'dev'
     $channel = Join-Path $workspace 'channel'
@@ -259,12 +317,18 @@ New-Item -ItemType File -Path (Join-Path $PSScriptRoot 'deploy-started') | Out-N
     $fixtureBin = Join-Path $workspace 'fixture-bin'
     $env:PATH = "$fixtureBin;$oldPath"
     Set-Content -LiteralPath (Join-Path $architectDir 'pom.xml') -Value '<project/>'
+    $architectResources = Join-Path $architectDir 'src/main/resources'
+    $null = New-Item -ItemType Directory -Path $architectResources -Force
+    $architectDescriptor = Join-Path $architectResources 'plugin.yml'
+    Set-Content -LiteralPath $architectDescriptor -Value "api-version: '1.21'"
+    $architectFixture = Join-Path $architectDir 'fixture.zip'
+    Compress-Archive -LiteralPath $architectDescriptor -DestinationPath $architectFixture
     @'
 @echo off
 if not "%*"=="clean package" exit /b 42
 if not exist dist mkdir dist
-echo test artifact>dist\AstralArchitect-test.jar
-exit /b 0
+copy /Y fixture.zip dist\AstralArchitect-test.jar >nul
+exit /b %ERRORLEVEL%
 '@ | Set-Content -LiteralPath (Join-Path $fixtureBin 'mvn.cmd') -Encoding ascii
 
     $options09Build = @{toolId='09';architectMode='BuildOnly'}
@@ -297,7 +361,7 @@ exit /b 0
     $deploy09Job = New-TestJob $options09Deploy $plan09Deploy.fingerprint
     $deploy09 = Start-TestWorker $deploy09Job
     Assert-JobTest ($deploy09.WaitForExit(20000) -and $deploy09.ExitCode -eq 0) "09 build and deploy should complete. $(Get-Content -Raw -LiteralPath (Join-Path $deploy09Job 'log.jsonl') -ErrorAction SilentlyContinue)"
-    Assert-JobTest ((Get-Content -Raw -LiteralPath $architectJar).Trim() -eq 'test artifact') '09 must publish AstralArchitect.jar at the confirmed destination.'
+    Assert-JobTest ((Get-FileHash -LiteralPath $architectJar).Hash -ceq (Get-FileHash -LiteralPath $architectFixture).Hash) '09 must publish AstralArchitect.jar at the confirmed destination.'
 
     $migration = @{enabled=$true;baseUrl='https://localhost:1';apiKeyEnvironmentVariable='ASTRAL_JOB_TEST_API_KEY';
         migrationKeyEnvironmentVariable='ASTRAL_JOB_TEST_MIGRATION_KEY';serverIds=@('Dev')}

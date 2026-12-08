@@ -25,6 +25,12 @@ export const toolSpecs = {
     action: '配布を開始',
     steps: ['配布先と共有 API への影響を確認', 'API と両版のパックをビルド', 'DB マイグレーション後に API を更新'],
   },
+  '06': {
+    label: 'Web サイトのビルド・配布',
+    description: '選択中のワークスペースから AstralRecord Web をビルドし、設定済みのサイトへ配布できます。',
+    action: '実行',
+    steps: ['ビルド元と成果物の出力先を確認', 'Release ビルドで成果物を生成', '配布を選んだ場合は対象サイトを更新'],
+  },
   '01': {
     label: '旧 Paper Dev 更新',
     description: '旧環境の移行・互換確認用です。配布設定に従って Paper プラグイン、API、Web、Filebase を更新します。',
@@ -51,7 +57,7 @@ export const toolSpecs = {
   },
 } satisfies Record<ToolId, { label: string; description: string; action: string; steps: string[] }>
 
-export const toolIds: readonly ToolId[] = ['minestom', '02', '03', '05', '09', '12', '16', '01']
+export const toolIds: readonly ToolId[] = ['minestom', '02', '03', '05', '06', '09', '12', '16', '01']
 
 export function toolNumber(id: ToolId) {
   return id === 'minestom' ? '01' : id

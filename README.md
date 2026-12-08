@@ -44,7 +44,8 @@ Lobby、Proxy、Geyser 拡張、AstralArchitect はそれぞれのプロジェ�
 - [ページ作成・変更手順](00_docs/10_AIパーソナライズ/Web/Razorページの作業ルール.md): ファイル構成、責務分割、UI・API契約・導線の確認。
 - [Razor Pages](30_web/AstralRecordWeb/AstralRecordWeb/Pages) と [Webの設定・認証](30_web/AstralRecordWeb/AstralRecordWeb/Program.cs)。
 - [Webログイン変更時の配置](60_tool/14-management-db-migrate/README.md#webログイン変更時の配置)。
-- [配置・DB更新手順](60_tool/README.md): API/Web配置前のmigrationと単独復旧。
+- [06 Web ビルド・配布](60_tool/06-deploy-web/README.md) から Web サイトを単独で更新できます。
+- [配置・DB更新手順](60_tool/README.md) に API/Web 配置前の migration と単独復旧の手順をまとめています。
 
 ## AstralRecord Filebase
 
