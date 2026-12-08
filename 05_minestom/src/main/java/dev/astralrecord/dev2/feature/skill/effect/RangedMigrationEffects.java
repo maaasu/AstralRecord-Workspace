@@ -12,8 +12,6 @@ public final class RangedMigrationEffects {
     static final String MASTERY = "sharpshooter_inheritance_mastery";
 
     private static final Map<String, Predicate<Cast>> HANDLERS = Map.ofEntries(
-            Map.entry("sharpshooter_fire_arrow", cast -> SharpshooterMigrationEffects.elemental(cast, true)),
-            Map.entry("sharpshooter_ice_arrow", cast -> SharpshooterMigrationEffects.elemental(cast, false)),
             Map.entry("sharpshooter_glacial_trap", SharpshooterMigrationEffects::glacialTrap),
             Map.entry("sharpshooter_spreading_ambition", SharpshooterMigrationEffects::ambition),
             Map.entry("sharpshooter_thermal_break", SharpshooterMigrationEffects::thermalBreak),

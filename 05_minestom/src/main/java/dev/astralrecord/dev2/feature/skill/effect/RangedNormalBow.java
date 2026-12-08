@@ -8,7 +8,7 @@ import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
 import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
 import dev.astralrecord.dev2.feature.scripting.StarweaveFollowupProgram;
-import dev.astralrecord.dev2.feature.skill.effect.SkillConditions.Type;
+import dev.astralrecord.dev2.feature.scripting.ElementalArrowProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -22,16 +22,13 @@ import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.tag.Tag;
 
-import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack.RANGED;
 
 /** 一射に属する継承元と、最初の着弾で実行する追撃を保持する。 */
 public final class RangedNormalBow {
     private static final Tag<Long> STARWEAVE_COOLDOWN = Tag.Transient("astralrecord.starweave_cooldown");
     private static final String QUICK_SHOT = "adventurer_quick_shot";
-    private static final String FIRE_ARROW = "sharpshooter_fire_arrow";
-    private static final String ICE_ARROW = "sharpshooter_ice_arrow";
     private static final String SPREAD = "sharpshooter_spreading_ambition";
-    private static final Set<String> SOURCES = Set.of(QUICK_SHOT, FIRE_ARROW, ICE_ARROW, SPREAD,
+    private static final Set<String> SOURCES = Set.of(QUICK_SHOT, ElementalArrowProgram.FIRE_ID, ElementalArrowProgram.ICE_ID, SPREAD,
             BlastArrowProgram.ID, ArrowRainProgram.ID, CrashArrowProgram.ID, "sharpshooter_phantom_shot",
             "sharpshooter_piercing_line", "sharpshooter_thermal_break", RicochetArrowProgram.ID,
             "sharpshooter_glacial_trap");
@@ -68,7 +65,8 @@ public final class RangedNormalBow {
     }
 
     static void grant(String id, Cast cast, CrashArrowProgram.Values crashArrowPlan) {
-        if (BlastArrowProgram.ID.equals(id) || ArrowRainProgram.ID.equals(id) || RicochetArrowProgram.ID.equals(id)
+        if (ElementalArrowProgram.FIRE_ID.equals(id) || ElementalArrowProgram.ICE_ID.equals(id)
+                || BlastArrowProgram.ID.equals(id) || ArrowRainProgram.ID.equals(id) || RicochetArrowProgram.ID.equals(id)
                 || CrashArrowProgram.ID.equals(id) != (crashArrowPlan != null)) return;
         if (!SOURCES.contains(id) || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         int fallback = id.startsWith("sharpshooter_") ? 2980 : 600;
@@ -109,6 +107,12 @@ public final class RangedNormalBow {
         int duration = cast.positiveInt("inheritanceDurationTicks", 2980);
         RangedState.of(cast).inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration,
                 null, null, null, null, plan));
+    }
+
+    static void grantElementalArrow(String id, Cast cast, ElementalArrowProgram.Inherited plan) {
+        if (plan == null || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
+        RangedState.of(cast).inheritance.put(id, new RangedState.Grant(cast,
+                cast.player().getAliveTicks() + plan.grantTicks(), plan));
     }
 
     static RangedNormalBow prepareCompiled(Cast cast, InheritanceMasteryProgram.Plan plan, boolean extraVolley) {
@@ -186,8 +190,10 @@ public final class RangedNormalBow {
 
     public Set<String> elements() {
         var elements = new HashSet<String>();
-        if (captured(FIRE_ARROW) != null) elements.add("FIRE");
-        if (captured(ICE_ARROW) != null) elements.add("ICE");
+        for (var effect : inherited) {
+            var plan = effect.grant.elementalArrowPlan;
+            if (plan != null) elements.add(plan.palette().name());
+        }
         return Set.copyOf(elements);
     }
 
@@ -233,10 +239,12 @@ public final class RangedNormalBow {
                 CompiledBlastArrowEffect.inherited(grant.source, point, inheritedMultiplier, grant.blastArrowPlan);
             } else if (grant.arrowRainPlan != null) {
                 CompiledArrowRainEffect.rain(grant.source, point, point.y(), inheritedMultiplier, grant.arrowRainPlan);
+            } else if (grant.elementalArrowPlan != null) {
+                CompiledElementalArrowEffect.inherited(grant.source, target, grant.elementalArrowPlan, effective);
             } else if (grant.ricochetArrowPlan != null) {
                 CompiledRicochetArrowEffect.inherited(grant.source, target, point, inheritedMultiplier, grant.ricochetArrowPlan);
             } else {
-                inherit(effect.source, grant.source, target, point, direction, effective);
+                inherit(effect.source, grant.source, target, point);
             }
         }
     }
@@ -274,15 +282,8 @@ public final class RangedNormalBow {
         };
     }
 
-    private void inherit(String id, Cast source, LivingEntity target, Vec point, Vec direction, boolean effective) {
+    private void inherit(String id, Cast source, LivingEntity target, Vec point) {
         switch (id) {
-            case FIRE_ARROW, ICE_ARROW -> {
-                if (target == null || !effective) return;
-                boolean fire = id.equals(FIRE_ARROW);
-                source.condition(target, fire ? Type.BURNING : Type.FROZEN,
-                        source.nonnegative("inheritedConditionChance", fire ? 25 : 50),
-                        source.positiveInt("conditionDurationTicks", fire ? 100 : 40), 0, RANGED);
-            }
             case "sharpshooter_thermal_break" -> SharpshooterMigrationEffects.thermalHit(source, target, point, inheritedMultiplier);
             case "sharpshooter_glacial_trap" -> SharpshooterMigrationEffects.armTrap(source, point, inheritedMultiplier);
             default -> { }

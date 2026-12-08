@@ -15,22 +15,6 @@ import static dev.astralrecord.dev2.feature.skill.effect.SkillDamage.Attack.RANG
 final class SharpshooterMigrationEffects {
     private SharpshooterMigrationEffects() {}
 
-    static boolean elemental(Cast cast, boolean fire) {
-        Element element = fire ? Element.FIRE : Element.ICE;
-        Type condition = fire ? Type.BURNING : Type.FROZEN;
-        Particle trail = fire ? Particle.FLAME : Particle.SNOWFLAKE;
-        Particle impact = fire ? Particle.FLAME : Particle.ENCHANTED_HIT;
-        var shot = RangedProjectiles.shot(cast, 16, 1.6, 0.6, trail, impact);
-        SkillEffects.projectile(cast, cast.eye(), cast.forward(), shot, 1, (target, ignored) -> {
-            if (cast.hit(target, RANGED, element, cast.positive("damageRatio", 1.15))) {
-                cast.condition(target, condition, cast.nonnegative("conditionChance", fire ? 24.5 : 50),
-                        cast.positiveInt("conditionDurationTicks", fire ? 100 : 40), 0, RANGED);
-            }
-        }, null);
-        cast.sound(cast.eye(), fire ? "entity.blaze.shoot" : "block.glass.break", 1.05f, fire ? 0.95f : 1.25f);
-        return true;
-    }
-
     static boolean glacialTrap(Cast cast) {
         Vec clipped = RangedProjectiles.clipped(cast, cast.positive("range", 16));
         Vec ground = RangedProjectiles.ground(cast, clipped, 2, 34);

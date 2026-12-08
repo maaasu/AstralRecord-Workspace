@@ -22,7 +22,8 @@ public final class CharacterCombat {
             "ATTACK", "MELEE_ATTACK", "RANGED_ATTACK", "MAGIC_ATTACK", "STRENGTH", "DEXTERITY", "INTELLIGENCE",
             "ATTACK_SPEED", "AGILITY", "ATTACK_SPEED_RELATIVE_INCREASE",
             "COOLDOWN_REDUCTION", "COOLDOWN_REDUCTION_RELATIVE_INCREASE", "NORMAL_ATTACK_DEGRADATION_DELAY",
-            "NORMAL_ATTACK_DAMAGE_INCREASE", "NONE_DAMAGE_INCREASE", "FINAL_DAMAGE_MULTIPLIER", "FIXED_HEALTH_DAMAGE",
+            "NORMAL_ATTACK_DAMAGE_INCREASE", "NONE_DAMAGE_INCREASE", "FIRE_DAMAGE_INCREASE", "ICE_DAMAGE_INCREASE",
+            "FINAL_DAMAGE_MULTIPLIER", "FIXED_HEALTH_DAMAGE",
             "ACCURACY", "ACCURACY_RELATIVE_INCREASE", "LUCK", "CRITICAL_RATE", "CRITICAL_RATE_RELATIVE_INCREASE",
             "NORMAL_ATTACK_CRITICAL_RATE_RELATIVE_INCREASE", "CRITICAL_DAMAGE", "CRITICAL_DAMAGE_RELATIVE_INCREASE",
             "DEFENSE_PENETRATION_RATE", "MELEE_DEFENSE_PENETRATION_RATE", "RANGED_DEFENSE_PENETRATION_RATE",
@@ -286,6 +287,21 @@ public final class CharacterCombat {
         public DamageRoll rollDamage(double ratio, double powerMultiplier, CombatDefense target, double criticalBonus,
                                      Set<String> elements, Map<String, Double> resistances, Map<String, Double> modifiers,
                                      DoubleSupplier random) {
+            return rollNormalDamage(ratio, powerMultiplier, target, criticalBonus,
+                    elements, Set.of(), resistances, modifiers, random);
+        }
+
+        /** 継承の属性は通常矢の無属性基礎を置き換えず、増加分だけ加算する。 */
+        public DamageRoll rollDamageWithInheritedElements(double ratio, double powerMultiplier, CombatDefense target,
+                double criticalBonus, Set<String> inheritedElements, Map<String, Double> resistances,
+                Map<String, Double> modifiers, DoubleSupplier random) {
+            return rollNormalDamage(ratio, powerMultiplier, target, criticalBonus,
+                    Set.of("NONE"), inheritedElements, resistances, modifiers, random);
+        }
+
+        private DamageRoll rollNormalDamage(double ratio, double powerMultiplier, CombatDefense target,
+                double criticalBonus, Set<String> elements, Set<String> inheritedElements,
+                Map<String, Double> resistances, Map<String, Double> modifiers, DoubleSupplier random) {
             if (!(ratio > 0d) || !(powerMultiplier > 0d)) return DamageRoll.NONE;
             double accuracy = roll("ACCURACY", random, modifiers);
             double chance = target.hitChance(accuracy);
@@ -313,20 +329,37 @@ public final class CharacterCombat {
             var resistance = new java.util.ArrayList<CombatLog.Resistance>();
             double affinity = 0d;
             for (String element : elements) {
-                double cap = resistances.getOrDefault(element + "_RESISTANCE_CAP", "NONE".equals(element) ? 50d : 75d);
-                double raw = resistances.getOrDefault(element + "_RESISTANCE", 0d);
-                double resist = Math.min(cap, raw);
-                resistance.add(new CombatLog.Resistance(element, raw, resist));
-                double increase = roll(element + "_DAMAGE_INCREASE", random, modifiers);
-                affinity += factor(increase) * Math.max(0d, 1d - resist / 100d);
+                double resist = resistanceMultiplier(element, resistances, resistance);
+                affinity += factor(roll(element + "_DAMAGE_INCREASE", random, modifiers)) * resist;
             }
             affinity = elements.isEmpty() ? 1d : affinity / elements.size();
+            Set<String> loggedElements = elements;
+            if (!inheritedElements.isEmpty()) {
+                var accounted = new java.util.LinkedHashSet<>(elements);
+                for (String element : inheritedElements.stream().sorted().toList()) {
+                    if ("NONE".equals(element)) continue;
+                    double increase = roll(element + "_DAMAGE_INCREASE", random, modifiers);
+                    if (!(increase > 0d)) continue;
+                    affinity += (increase / 100d) * resistanceMultiplier(element, resistances, resistance);
+                    accounted.add(element);
+                }
+                loggedElements = Set.copyOf(accounted);
+            }
             double total = damage * affinity
                     * Math.max(0d, roll("FINAL_DAMAGE_MULTIPLIER", random, modifiers)) / 100d
                     + Math.max(0d, roll("FIXED_HEALTH_DAMAGE", random, modifiers));
             return Double.isFinite(total) && total > 0d ? new DamageRoll(total, critical,
-                    CombatLog.attack(attack.kind(), elements, attackPower, target.effective(attack.kind(), 0, 0),
+                    CombatLog.attack(attack.kind(), loggedElements, attackPower, target.effective(attack.kind(), 0, 0),
                             target.effective(attack.kind(), penetration, typedPenetration), accuracy, target.evasion(), resistance, false), false) : DamageRoll.NONE;
+        }
+
+        private static double resistanceMultiplier(String element, Map<String, Double> resistances,
+                List<CombatLog.Resistance> report) {
+            double cap = resistances.getOrDefault(element + "_RESISTANCE_CAP", "NONE".equals(element) ? 50d : 75d);
+            double raw = resistances.getOrDefault(element + "_RESISTANCE", 0d);
+            double resist = Math.min(cap, raw);
+            report.add(new CombatLog.Resistance(element, raw, resist));
+            return Math.max(0d, 1d - resist / 100d);
         }
 
         private double roll(String stat, DoubleSupplier random, Map<String, Double> modifiers) {

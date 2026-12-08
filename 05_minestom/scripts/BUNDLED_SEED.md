@@ -4,9 +4,11 @@
 
 ## 検証
 
-05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで[catalog.json](catalog.json)の70件を再生成し、同梱マニフェスト、JSの実バイト、承認済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
+05_minestom/scripts で npm ci --ignore-scripts を実行後、node --test tests/bundled-skill-seed.test.mjs を実行します。専用の一時ディレクトリで[catalog.json](catalog.json)の72件を再生成し、同梱マニフェスト、JSの実バイト、承認済みSHA-256を照合します。稼働環境、REST API、外部スクリプトの承認設定は変更しません。
 
-- current.json: 7f40c3e1892ab90aae1daaf4697a461a7bd873fdc0b8c519f1a888a619dc49a3
+- current.json: c7db283a4d3daec4de217024292903c0c18ef3ce3ac3821f42f155087ebbfe7c
+- 火矢モジュール: 33e47b990bb1fb2f4cc3c32b32f51dd4a5f3ebb16c0ca09de43b5a645f7e5ebe
+- 氷矢モジュール: 1375c8154254279377e3a5303747afaf9f603af9d295139df41aaf3f4181ef82
 - ライトニングボルトモジュール: 793437edafc24085935087782b1b16dee70e853202b26b939e68e4f279f0f55e
 - フェードショットモジュール: 5c4e56550fc2a1f56c6824a9b27767ad86bfc50d015fa7f6006098f384814b50
 - クラッシュアローモジュール: f23a364a3aaeb992947a0482e1073befce34d36a875187d4576fd3a58b6eea19
@@ -106,3 +108,5 @@
 - ファントムショットモジュール: 0ba0196f1a0ea9a19840a20ba990990058a7ca9573749a290793c3144942e738
 
 ファントムショットの切り替えでは、配布前に対象環境のRESTマスタで `sharpshooter_phantom_shot.params.shotCount` を確認します。正本は `40_filebase/30.features.skill/v1.sharpshooter_phantom_shot.yml` の `3` です。値がないマスタでは承認組を作れません。この記録はライブのマスタ更新やサーバー配布を含みません。
+
+火矢・氷矢は既存RESTマスタの射程・威力・弾速・当たり判定・付与率・持続時間を使用します。継承中の通常矢には増加分だけを加え、初回着弾で既定の時間を消費します。新しいライブラリ・マスタ項目・配布方式の追加はありません。
