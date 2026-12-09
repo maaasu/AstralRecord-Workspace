@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { initializeStarfield } from '../AstralRecordWeb/wwwroot/js/skilltree-stars.mjs';
 
-function harness({ reduced = false, forcedColors = false, savedPause = false, observers = true, storageAvailable = true, siteMotion } = {}) {
+function harness({ reduced = false, forcedColors = false, savedPause = false, observers = true, storageAvailable = true, canvasAvailable = true, siteMotion } = {}) {
     function events(target = {}) {
         const listeners = new Map();
         return Object.assign(target, {
@@ -31,7 +31,7 @@ function harness({ reduced = false, forcedColors = false, savedPause = false, ob
     const canvas = {
         style: {}, attributes: {},
         setAttribute(name, value) { this.attributes[name] = value; },
-        getContext: () => context,
+        getContext: () => canvasAvailable ? context : null,
         remove() { container.children = container.children.filter(child => child !== this); },
     };
     const rect = { top: 0, left: 0, right: 1200, bottom: 800, width: 1200, height: 800 };
@@ -46,7 +46,7 @@ function harness({ reduced = false, forcedColors = false, savedPause = false, ob
         cancelAnimationFrame(id) { frames.delete(id); },
     });
     const doc = events({ hidden: false, defaultView: win, createElement: () => canvas, body: { dataset: { motionState: siteMotion } } });
-    const viewport = events();
+    const viewport = events({ style: {} });
     const container = {
         parentElement: viewport, ownerDocument: doc, children: [], getBoundingClientRect: () => rect,
         appendChild(child) { this.children.push(child); },
@@ -95,7 +95,7 @@ test('mounts an inert teal and gold canvas with bounded density and pixel ratio'
     assert.equal(h.canvas.width, 1800);
     assert.equal(h.canvas.height, 1200);
     assert.deepEqual(h.context.transform, [1.5, 0, 0, 1.5, 0, 0]);
-    assert.equal(h.frames.size, 0);
+    assert.equal(h.frames.size, 1);
     assert.ok(h.arcs.length > 0);
     assert.match(h.context.fillStyle, /rgba\((74, 109, 98|134, 98, 52),/);
     h.controller.dispose();
@@ -116,87 +116,119 @@ test('draws at no more than 30 fps and limits stars to 80', () => {
     h.controller.dispose();
 });
 
-test('parallax moves the local sky a few pixels without moving or restyling the view', () => {
+test('the map shows slow drift without pointer activity', () => {
     const h = harness();
+    h.step(100);
     const original = h.arcs.slice();
-    h.move(100, 100, 'touch');
-    h.move(250, 100, 'pen');
-    assert.equal(h.frames.size, 0);
-    h.move();
-    for (let time = 100; time <= 1500; time += 50) h.step(time);
-    assert.equal(h.frames.size, 0, 'a resting map schedules no redraws');
-    assert.equal(h.arcs.length, original.length);
-    for (const [index, star] of h.arcs.entries()) {
-        assert.equal(star.radius, original[index].radius);
-        assert.equal(star.color, original[index].color);
-        assert.ok(star.x > original[index].x && star.x - original[index].x <= 3);
-        assert.ok(star.y > original[index].y && star.y - original[index].y <= 2);
-    }
-
-    // A fullscreen resize keeps all movement and drawing attached to the local canvas.
-    Object.assign(h.rect, { top: 12, left: 20, right: 1460, bottom: 882, width: 1440, height: 870 });
-    h.doc.emit('fullscreenchange');
-    h.instances[1].resize();
-    for (let time = 1550; time <= 2900; time += 50) h.step(time);
-    const fullscreen = h.arcs.slice();
-    h.move(h.rect.left + 1, h.rect.top + 1);
-    h.step(2950);
-    assert.ok(h.arcs[0].x < fullscreen[0].x);
-    assert.ok(h.arcs[0].y < fullscreen[0].y);
-    h.viewport.emit('pointerleave');
-    for (let time = 3000; time <= 4400; time += 50) h.step(time);
-    assert.deepEqual(h.arcs, fullscreen);
+    for (let time = 150; time <= 2100; time += 50) h.step(time);
+    const distances = h.arcs.map((star, index) => Math.hypot(star.x - original[index].x, star.y - original[index].y));
+    const goldStars = distances.filter((_, index) => h.arcs[index].color.includes('134, 98, 52'));
+    const tealStars = distances.filter((_, index) => h.arcs[index].color.includes('74, 109, 98'));
+    assert.ok(goldStars.some(distance => distance >= 12 && distance <= 17));
+    assert.ok(tealStars.every(distance => distance >= 2 && distance <= 7));
+    assert.equal(h.frames.size, 1);
     h.controller.dispose();
 });
 
-test('saved pause, reduced motion, forced colors, and visibility stop the local parallax', () => {
-    const saved = harness({ savedPause: true });
-    assert.ok(saved.arcs.length > 0);
-    saved.move();
-    assert.equal(saved.frames.size, 0);
-    saved.controller.resume();
-    assert.equal(saved.storage.get('astral-skilltree-motion-paused'), 'false');
-    saved.move();
-    assert.equal(saved.frames.size, 1);
-    saved.controller.pause();
-    assert.equal(saved.storage.get('astral-skilltree-motion-paused'), 'true');
-    assert.equal(saved.frames.size, 0);
-    saved.controller.dispose();
+test('parallax moves only the local star canvas and follows fullscreen geometry', () => {
+    const h = harness();
+    const reference = harness();
+    const step = now => { h.step(now); reference.step(now); };
+    step(100);
+    h.move(100, 100, 'touch');
+    h.move(250, 100, 'pen');
+    step(150);
+    assert.deepEqual(h.arcs, reference.arcs);
+    h.move(700, 400);
+    reference.move(500, 400);
+    for (let time = 200; time <= 500; time += 50) step(time);
+    assert.equal(h.arcs.length, reference.arcs.length);
+    for (const [index, star] of h.arcs.entries()) {
+        const baseline = reference.arcs[index];
+        const dx = star.x - baseline.x;
+        assert.equal(star.radius, baseline.radius);
+        assert.equal(star.color, baseline.color);
+        assert.equal(star.y, baseline.y);
+        if (star.color.includes('134, 98, 52')) assert.ok(dx >= 5 && dx <= 7, dx);
+        else assert.ok(dx >= 2 && dx <= 3, dx);
+    }
+    assert.deepEqual(h.viewport.style, {});
+    assert.equal(h.canvas.style.transform, undefined);
 
+    for (const map of [h, reference]) {
+        Object.assign(map.rect, { top: 12, left: 20, right: 1460, bottom: 882, width: 1440, height: 870 });
+        map.doc.emit('fullscreenchange');
+        map.instances[1].resize();
+    }
+    for (let time = 550; time <= 1350; time += 50) step(time);
+    assert.deepEqual(h.arcs, reference.arcs);
+    h.move(h.rect.left + 1, h.rect.top + 1);
+    step(1400);
+    assert.ok(h.arcs[0].x < reference.arcs[0].x && h.arcs[0].y < reference.arcs[0].y);
+    h.viewport.emit('pointerleave');
+    for (let time = 1450; time <= 2250; time += 50) step(time);
+    assert.deepEqual(h.arcs, reference.arcs);
+    h.controller.dispose();
+    reference.controller.dispose();
+});
+
+test('saved pause and map controls stop drift and resume the last frame', () => {
+    const h = harness({ savedPause: true });
+    assert.ok(h.arcs.length > 0);
+    h.move();
+    assert.equal(h.frames.size, 0);
+    h.controller.resume();
+    assert.equal(h.storage.get('astral-skilltree-motion-paused'), 'false');
+    assert.equal(h.frames.size, 1);
+    h.step(100);
+    h.move();
+    h.step(150);
+    const before = h.arcs.slice();
+    h.controller.pause();
+    assert.equal(h.storage.get('astral-skilltree-motion-paused'), 'true');
+    assert.equal(h.frames.size, 0);
+    h.step(3000);
+    assert.deepEqual(h.arcs, before);
+    h.controller.resume();
+    h.step(3100);
+    assert.deepEqual(h.arcs, before);
+    h.controller.dispose();
+});
+
+test('reduced motion, forced colors and visibility stop the local starfield', () => {
     const h = harness({ reduced: true });
     assert.ok(h.arcs.length > 0);
     const stillSky = h.arcs.slice();
     h.move();
     assert.equal(h.frames.size, 0);
     h.media.matches = false; h.media.emit('change');
-    h.move();
     h.step(100);
-    assert.notDeepEqual(h.arcs, stillSky);
+    assert.deepEqual(h.arcs, stillSky);
+    h.step(150);
+    const latest = h.arcs.slice();
+    assert.ok(latest[0].x !== stillSky[0].x);
 
     h.contrast.matches = true; h.contrast.emit('change');
     h.move();
     assert.equal(h.frames.size, 0);
     h.contrast.matches = false; h.contrast.emit('change');
-    assert.deepEqual(h.arcs, stillSky);
-    h.move();
+    h.step(5000);
+    assert.deepEqual(h.arcs, latest);
     assert.equal(h.frames.size, 1);
 
     h.doc.hidden = true; h.doc.emit('visibilitychange');
     assert.equal(h.frames.size, 0);
     h.doc.hidden = false; h.doc.emit('visibilitychange');
-    h.move();
+    h.step(10000);
+    assert.deepEqual(h.arcs, latest);
     assert.equal(h.frames.size, 1);
     h.instances[0].show(false);
-    h.move();
     assert.equal(h.frames.size, 0);
     h.instances[0].show(true);
-    h.move();
     assert.equal(h.frames.size, 1);
     h.win.emit('pagehide');
-    h.move();
     assert.equal(h.frames.size, 0);
     h.win.emit('pageshow');
-    h.move();
     assert.equal(h.frames.size, 1);
     h.controller.dispose();
 });
@@ -279,6 +311,16 @@ test('fallback viewport tracking and resize keep animation bounded', () => {
     assert.equal(h.win.listenerCount('scroll'), 0);
     assert.equal(h.win.listenerCount('resize'), 0);
     assert.equal(h.container.children.length, 0);
+});
+
+test('without a canvas the starfield mounts no drawing loop', () => {
+    const h = harness({ canvasAvailable: false });
+    h.move();
+    h.step(100);
+    assert.equal(h.container.children.length, 0);
+    assert.equal(h.frames.size, 0);
+    assert.equal(h.draws.length, 0);
+    h.controller.dispose();
 });
 
 test('dispose disconnects observers and listeners and cannot restart animation', () => {
