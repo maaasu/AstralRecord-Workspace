@@ -76,7 +76,7 @@ public final class ChallengeRuns implements AutoCloseable {
 
         default void rejoined(Run run, Player player) {}
 
-        /** 新しい部屋に入って一時的に被ダメージを受けなくなったことを、表示側へ伝える。 */
+        /** 部屋入場や通常復帰の無敵時間を、表示側へ伝える。 */
         default void roomEntryProtected(Run run, Player player, int ticks) {}
     }
 
@@ -108,6 +108,7 @@ public final class ChallengeRuns implements AutoCloseable {
         int seconds;
         boolean notified;
         boolean reviving;
+        boolean counted;
 
         PendingRevival(Player player, int seconds) {
             this.player = player;
@@ -295,6 +296,7 @@ public final class ChallengeRuns implements AutoCloseable {
 
     /** 新しい部屋へ入った直後に被ダメージを受けない時間（tick）。 */
     public static final int ROOM_ENTRY_PROTECTION_TICKS = 60;
+    private static final int BOSS_REVIVAL_PROTECTION_TICKS = 100;
 
     private final Path root;
     private final Worlds worlds;
@@ -658,6 +660,9 @@ public final class ChallengeRuns implements AutoCloseable {
                 run.state = State.RUNNING;
                 countdown(run, 0);
                 run.seconds = run.definition.timeLimitSeconds();
+                if (run.dungeon()) {
+                    for (Player player : run.members()) protectDungeonEntry(run, player);
+                }
                 hooks.started(run);
                 if (run.state == State.RUNNING && run.dungeon()) cleared(run, run.arena.rooms().layout.startRoomId());
                 else if (run.state == State.RUNNING && !run.defense()) launch(run, -1);
@@ -681,15 +686,10 @@ public final class ChallengeRuns implements AutoCloseable {
                 for (var entry : List.copyOf(run.revive.entrySet())) {
                     UUID uuid = entry.getKey();
                     PendingRevival pending = entry.getValue();
-                    if (!pending.reviving && --pending.seconds <= 0 && run.revive.remove(uuid, pending)) {
-                        if (!run.dungeon() && !run.defense()) run.encounterDeaths.merge(uuid, 1, Integer::sum);
-                        Player p = run.members.get(uuid);
-                        if (p != null && hooks.isCurrent(p)) {
-                            p.teleport(run.spawn());
-                            p.setGameMode(run.returns.get(uuid).mode());
-                            p.setHealth(20);
-                        }
-                    }
+                    if (run.revive.get(uuid) != pending || pending.reviving || --pending.seconds > 0
+                            || run.transfers.contains(uuid)) continue;
+                    reviveNormally(run, uuid, pending);
+                    if (run.state != State.RUNNING) return;
                 }
             } else if (run.state == State.RESULT) {
                 if (--run.seconds <= 0) beginClose(run);
@@ -925,13 +925,23 @@ public final class ChallengeRuns implements AutoCloseable {
         UUID id = player.getUuid();
         if (room < 0) run.currentRooms.remove(id);
         else if (!Objects.equals(run.currentRooms.put(id, room), room)) {
-            run.entryProtectionUntil.put(id, player.getAliveTicks() + ROOM_ENTRY_PROTECTION_TICKS);
-            try {
-                hooks.roomEntryProtected(run, player, ROOM_ENTRY_PROTECTION_TICKS);
-            } catch (RuntimeException presentationFailed) {
-                // 表示の失敗で無敵時間そのものを止めない。
-                System.err.println("部屋入場の無敵表示を送信できません: " + run.id() + " / " + presentationFailed);
-            }
+            protectEntry(run, player, ROOM_ENTRY_PROTECTION_TICKS);
+        }
+    }
+
+    private void protectDungeonEntry(Run run, Player player) {
+        if (run.state == State.RUNNING && player.isOnline() && !player.isDead() && canMap(player, run)) {
+            recordRoomEntry(run, player, run.arena.rooms().roomAt(player.getPosition()));
+        }
+    }
+
+    private void protectEntry(Run run, Player player, int ticks) {
+        run.entryProtectionUntil.put(player.getUuid(), player.getAliveTicks() + ticks);
+        try {
+            hooks.roomEntryProtected(run, player, ticks);
+        } catch (RuntimeException presentationFailed) {
+            // 表示の失敗で無敵時間そのものを止めない。
+            System.err.println("挑戦中の無敵表示を送信できません: " + run.id() + " / " + presentationFailed);
         }
     }
 
@@ -943,9 +953,11 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     public synchronized boolean entryProtected(Run run, Player player) {
-        return run.state == State.RUNNING && run.members.get(player.getUuid()) == player
-                && run.instance() == player.getInstance()
-                && player.getAliveTicks() < run.entryProtectionUntil.getOrDefault(player.getUuid(), 0L);
+        UUID id = player.getUuid();
+        return run.state == State.RUNNING && run.members.get(id) == player && run.instance() == player.getInstance()
+                && (!run.defense() && run.revive.containsKey(id)
+                    || run.dungeon() && (run.transfers.contains(id) || run.emergencyJoining.contains(id))
+                    || player.getAliveTicks() < run.entryProtectionUntil.getOrDefault(id, 0L));
     }
 
     public synchronized boolean death(Player player) {
@@ -956,16 +968,86 @@ public final class ChallengeRuns implements AutoCloseable {
                 || player.getInstance() != run.instance()
                 || !sameAccount(run, player)) return false;
         if (run.revive.containsKey(player.getUuid())) return true;
-        if (++run.deaths > run.definition.deathLimit() && !run.defense()) {
-            finish(run, Outcome.DEFEAT);
-            return true;
-        }
         var pending = new PendingRevival(player, Math.max(1, run.definition.reviveDelaySeconds()));
+        run.revive.put(player.getUuid(), pending);
+        if (run.defense()) run.deaths++;
         player.setHealth(20);
         player.setGameMode(GameMode.SPECTATOR);
-        run.revive.put(player.getUuid(), pending);
-        if (run.dungeon()) run.encounterDeaths.merge(player.getUuid(), 1, Integer::sum);
         return true;
+    }
+
+    private void confirmDeath(Run run, UUID id, PendingRevival pending) {
+        if (run.defense() || pending.counted) return;
+        pending.counted = true;
+        run.encounterDeaths.merge(id, 1, Integer::sum);
+        if (++run.deaths > run.definition.deathLimit()) finish(run, Outcome.DEFEAT);
+    }
+
+    private boolean exceedsDeathLimit(Run run, PendingRevival pending) {
+        return !run.defense() && !pending.counted && run.deaths >= run.definition.deathLimit();
+    }
+
+    private void reviveNormally(Run run, UUID id, PendingRevival pending) {
+        Player player = run.members.get(id);
+        if (player == null) {
+            run.revive.remove(id, pending);
+            return;
+        }
+        if (!currentRevival(run, player, pending)) return;
+        if (exceedsDeathLimit(run, pending)) {
+            confirmDeath(run, id, pending);
+            return;
+        }
+
+        pending.reviving = true;
+        run.pending++;
+        try {
+            var transfer = player.teleport(run.spawn());
+            if (transfer.isDone()) {
+                transfer.whenComplete((ignored, error) -> completeNormalRevival(run, player, pending, error));
+            } else {
+                transfer.whenComplete((ignored, error) -> main(() -> completeNormalRevival(run, player, pending, error)));
+            }
+        } catch (RuntimeException error) {
+            completeNormalRevival(run, player, pending, error);
+        }
+    }
+
+    private synchronized void completeNormalRevival(Run run, Player player, PendingRevival pending, Throwable error) {
+        run.pending--;
+        UUID id = player.getUuid();
+        try {
+            if (!currentRevival(run, player, pending)) return;
+            if (exceedsDeathLimit(run, pending)) {
+                confirmDeath(run, id, pending);
+                return;
+            }
+            if (error != null) {
+                failure(run, error);
+                return;
+            }
+            GameMode mode = run.returns.get(id).mode();
+            if (!player.getPosition().samePoint(run.spawn()) || !player.setGameMode(mode) || player.getGameMode() != mode) {
+                failure(run, new IllegalStateException("挑戦の通常復帰先とゲームモードを確定できません"));
+                return;
+            }
+            if (!currentRevival(run, player, pending)) return;
+            player.setHealth(20);
+            confirmDeath(run, id, pending);
+            if (run.state != State.RUNNING) return;
+            if (run.dungeon()) {
+                run.currentRooms.put(id, run.arena.rooms().layout.startRoomId());
+                protectEntry(run, player, ROOM_ENTRY_PROTECTION_TICKS);
+            } else if (!run.defense()) {
+                protectEntry(run, player, BOSS_REVIVAL_PROTECTION_TICKS);
+            }
+            run.revive.remove(id, pending);
+        } catch (RuntimeException errorDuringRevival) {
+            failure(run, errorDuringRevival);
+        } finally {
+            pending.reviving = false;
+            reclaim(run);
+        }
     }
 
     public synchronized boolean skillRevivePending(Player player) {
@@ -999,8 +1081,7 @@ public final class ChallengeRuns implements AutoCloseable {
             if (!player.setGameMode(pending.mode) || !currentRevival(run, player, pending)) return false;
             player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
             if (!run.revive.remove(id, pending)) return false;
-            run.deaths--;
-            if (run.dungeon()) run.encounterDeaths.computeIfPresent(id, (key, count) -> count > 1 ? count - 1 : null);
+            if (run.defense()) run.deaths--;
             return true;
         } finally {
             pending.reviving = false;
@@ -1009,13 +1090,14 @@ public final class ChallengeRuns implements AutoCloseable {
 
     private PendingRevival pendingRevival(Run run, Player player) {
         var pending = run == null ? null : run.revive.get(player.getUuid());
-        return pending != null && !pending.reviving && player.getGameMode() == GameMode.SPECTATOR
+        return pending != null && pending.player == player && pending.mode != GameMode.SPECTATOR
+                && pending.seconds > 0 && !pending.reviving && player.getGameMode() == GameMode.SPECTATOR
                 && currentRevival(run, player, pending) ? pending : null;
     }
 
     private boolean currentRevival(Run run, Player player, PendingRevival pending) {
         UUID id = player.getUuid();
-        return pending.player == player && pending.mode != GameMode.SPECTATOR && run.state == State.RUNNING
+        return run.state == State.RUNNING
                 && participants.get(id) == run && run.members.get(id) == player && run.revive.get(id) == pending
                 && player.isOnline() && !player.isDead() && player.getInstance() == run.instance()
                 && !run.transfers.contains(id) && !run.leaving.contains(id) && sameAccount(run, player);
@@ -1048,13 +1130,18 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     public synchronized boolean reconnect(Player player) {
-        Run run = participants.get(player.getUuid());
+        UUID id = player.getUuid();
+        Run run = participants.get(id);
         if (run == null
                 || !sameAccount(run, player)
                 || run.state != State.RUNNING
-                || run.reconnectSeconds.remove(player.getUuid()) == null) return false;
+                || !run.reconnectSeconds.containsKey(id)) return false;
+        // ボスの復活待ちを引き継ぐ接続では、会場へ戻る前に観戦状態へ戻す。
+        if (!run.defense() && run.revive.containsKey(id) && player.getGameMode() != GameMode.SPECTATOR
+                && !player.setGameMode(GameMode.SPECTATOR)) return false;
+        run.reconnectSeconds.remove(id);
         synchronized (run) {
-            run.members.put(player.getUuid(), player);
+            run.members.put(id, player);
         }
         return transferExtra(run, player, run.spawn(), true);
     }
@@ -1272,7 +1359,10 @@ public final class ChallengeRuns implements AutoCloseable {
         run.pending--;
         try {
             if (failure == null) {
-                if (run.members.get(id) == player) run.emergencyInvitations.remove(id, room);
+                if (run.members.get(id) == player) {
+                    run.emergencyInvitations.remove(id, room);
+                    protectDungeonEntry(run, player);
+                }
             } else if (player.isOnline() && canJoinEmergency(player, run, room)) {
                 hooks.notice(player, Notice.EMERGENCY_JOIN_FAILED, 0);
             }
@@ -1367,9 +1457,13 @@ public final class ChallengeRuns implements AutoCloseable {
             } else if (!run.members.containsKey(id) && !run.spectators.contains(id)) {
                 evacuate(run, player);
             } else if (rejoined && run.state == State.RUNNING && sameAccount(run, player)) {
+                if (gateRejoin) protectDungeonEntry(run, player);
                 if (run.bossHealth.present()) refreshBossHealth(run);
                 hooks.rejoined(run, player);
                 if (gateRejoin) hooks.notice(player, Notice.GATE_REJOINED, 0);
+            } else if (rejoined && run.state == State.RESULT && run.outcome == Outcome.VICTORY
+                    && !run.dungeon() && !run.defense()) {
+                recoverVictoryParticipants(run);
             }
         } finally {
             reclaim(run);
@@ -1396,13 +1490,15 @@ public final class ChallengeRuns implements AutoCloseable {
         synchronized (run) {
             run.members.remove(player.getUuid());
         }
+        var pending = run.revive.get(id);
+        if (run.state == State.RUNNING && pending != null) confirmDeath(run, id, pending);
         if (disconnected
                 && run.state == State.RUNNING
-                && (run.defense() || !run.dungeon() && run.revive.containsKey(id))) {
+                && (run.defense() || !run.dungeon() && pending != null)) {
             int grace =
                     run.defense()
                             ? ChallengeMasterValues.integer(run.definition.raw(), "reconnectGraceSeconds", 0)
-                            : run.revive.get(id).seconds;
+                            : pending.seconds;
             if (grace > 0) {
                 run.reconnectSeconds.put(id, grace);
                 return;
@@ -1442,7 +1538,7 @@ public final class ChallengeRuns implements AutoCloseable {
         boolean win = outcome == Outcome.VICTORY;
         run.seconds = run.dungeon() ? 30 : 15;
         try {
-            if (win && !run.dungeon() && !run.defense()) recoverBossVictory(run);
+            if (win && !run.defense()) recoverVictoryParticipants(run);
             if (win && run.dungeon()) run.instance().setBlock(run.rewardPosition(), Block.CHEST);
             hooks.resolved(
                     run,
@@ -1453,25 +1549,25 @@ public final class ChallengeRuns implements AutoCloseable {
         }
     }
 
-    /** 討伐時に復帰待ちだった参加者も、報酬前に同じ会場で復活させる。 */
-    private void recoverBossVictory(Run run) {
+    /** 勝利時に復帰待ちだった参加者を、報酬前に会場の開始地点へ戻す。 */
+    private void recoverVictoryParticipants(Run run) {
         Instance arena = run.instance();
         for (var entry : List.copyOf(run.revive.entrySet())) {
             var pending = entry.getValue();
-            var player = pending.player;
             UUID id = entry.getKey();
-            if (arena == null || player.getInstance() != arena || !player.isOnline()
-                    || participants.get(id) != run || run.members.get(id) != player
+            var player = run.members.get(id);
+            if (arena == null || player == null || player.getInstance() != arena || !player.isOnline()
+                    || participants.get(id) != run
                     || !sameAccount(run, player) || run.leaving.contains(id)) continue;
             try {
                 if (!player.setGameMode(pending.mode)) continue;
                 player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
-                if (run.revive.remove(id, pending)) run.deaths = Math.max(0, run.deaths - 1);
-                // 勝利済みの会場なので、移動できなくてもその場で報酬を受け取れる。
+                run.revive.remove(id, pending);
+                // 開始地点へ戻せない場合も、会場内で移動と報酬の操作ができるようにする。
                 var spawn = run.spawn();
                 if (arena.isChunkLoaded(spawn)) player.teleport(spawn);
             } catch (RuntimeException unavailable) {
-                System.err.println("討伐後の復帰を処理できません: " + run.id + " / " + unavailable);
+                System.err.println("勝利後の復帰を処理できません: " + run.id + " / " + unavailable);
             }
         }
     }
