@@ -6,7 +6,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 
 const source = readFileSync(new URL('../AstralRecordWeb/wwwroot/js/astral-motion.js', import.meta.url), 'utf8');
 
-function harness({ reduced = false, forcedColors = false, savedPause = false, canvasAvailable = true, storageAvailable = true, viewport = false, width = 1200, height = 800, pixelRatio = 3, playResult = () => Promise.resolve() } = {}) {
+function harness({ reduced = false, forcedColors = false, savedPause = false, canvasAvailable = true, storageAvailable = true, viewport = false, paper = false, width = 1200, height = 800, pixelRatio = 3, playResult = () => Promise.resolve() } = {}) {
     const events = () => {
         const listeners = new Map();
         return {
@@ -19,16 +19,30 @@ function harness({ reduced = false, forcedColors = false, savedPause = false, ca
     };
     const frames = new Map();
     const arcs = [];
+    const strokes = [];
+    const marks = [];
+    const propertyWrites = [];
     let nextFrame = 0, draws = 0;
     const media = { ...events(), matches: reduced };
     const contrast = { ...events(), matches: forcedColors };
     const context = {
         setTransform() {},
-        clearRect() { draws++; arcs.length = 0; },
-        beginPath() {},
+        clearRect() { draws++; arcs.length = 0; strokes.length = 0; marks.length = 0; },
+        beginPath() { this.points = []; },
+        moveTo(x, y) { this.points.push([x, y]); },
+        lineTo(x, y) { this.points.push([x, y]); },
+        stroke() {
+            const { points, stops } = this.strokeStyle;
+            const color = stops ? { points, stops } : this.strokeStyle;
+            strokes.push({ points: this.points, color, width: this.lineWidth });
+        },
+        createLinearGradient(...points) {
+            const stops = [];
+            return { points, stops, addColorStop: (...stop) => stops.push(stop) };
+        },
         arc(x, y, radius) { arcs.push({ x, y, radius, color: this.fillStyle }); },
         fill() {},
-        fillRect() {},
+        fillRect(...points) { marks.push({ points, color: this.fillStyle }); },
     };
     const canvas = { getContext() { if (!canvasAvailable) throw new Error('Canvas unavailable'); return context; } };
     const video = {
@@ -43,21 +57,22 @@ function harness({ reduced = false, forcedColors = false, savedPause = false, ca
     const rect = { top: 0, bottom: height, width, height };
     const properties = new Map();
     const scene = {
-        dataset: viewport ? { astralScene: 'viewport' } : {}, style: { setProperty: (key, value) => properties.set(key, value) },
+        dataset: viewport ? { astralScene: 'viewport' } : {},
+        style: {
+            setProperty(key, value) {
+                properties.set(key, value);
+                propertyWrites.push([key, value]);
+            },
+        },
         getBoundingClientRect: () => viewport && contrast.matches ? { top: 0, bottom: 0, width: 0, height: 0 } : rect,
         querySelector: selector => selector === '[data-astral-video]' ? (viewport ? null : video) : canvas,
     };
     const label = { textContent: '' };
     const button = { ...events(), hidden: true, disabled: false, querySelector: () => label };
-    const body = { dataset: {}, classList: { add() {} }, append(child) { child.parentElement = this; } };
-    const layer = { parentElement: body };
-    const glow = { parentElement: layer, hidden: true, style: {} };
-    const orbit = { style: {} };
+    const body = { dataset: {}, classList: { add() {}, contains: name => name === 'ar-admin' && paper } };
     const document = {
-        ...events(), body, hidden: false, focused: true, hitTarget: null,
+        ...events(), body, hidden: false, focused: true,
         hasFocus() { return this.focused; },
-        elementFromPoint() { return this.hitTarget; },
-        querySelector: selector => selector === '[data-astral-cursor]' ? glow : selector === '.ar-cosmos__arc' ? orbit : null,
         querySelectorAll: selector => selector === '[data-astral-scene]' ? [scene] : selector === '[data-motion-toggle]' ? [button] : [],
     };
     const window = {
@@ -74,9 +89,8 @@ function harness({ reduced = false, forcedColors = false, savedPause = false, ca
     runInNewContext(source, { document, window, sessionStorage });
     return {
         window, document, media, contrast, button, label, body, scene, rect, frames, storage, canvas, video, properties,
-        arcs, orbit, glow, layer,
+        arcs, strokes, marks, propertyWrites,
         move(clientX, clientY, extra = {}) {
-            document.hitTarget = extra.target ?? null;
             window.emit('pointermove', { pointerType: 'mouse', clientX, clientY, ...extra });
         },
         get draws() { return draws; },
@@ -84,222 +98,159 @@ function harness({ reduced = false, forcedColors = false, savedPause = false, ca
     };
 }
 
-test('mouse movement attracts nearby stars and moves the glow and orbit with the existing frame cap', () => {
-    const baseline = harness({ viewport: true });
-    const h = harness({ viewport: true });
-    baseline.step(100);
-    h.step(100);
-    assert.equal(h.glow.hidden, true);
+test('the desktop and mobile skies contain distinct star layers and fine constellation lines', () => {
+    const desktop = harness({ viewport: true, width: 1440, height: 900 });
+    desktop.step(100);
+    assert.ok(desktop.arcs.length >= 200 && desktop.arcs.length <= 350);
+    assert.ok(new Set(desktop.arcs.map(star => star.color)).size >= 6);
+    assert.ok(Math.min(...desktop.arcs.map(star => star.radius)) < .7);
+    assert.ok(Math.max(...desktop.arcs.map(star => star.radius)) > 1.5);
+    assert.equal(desktop.strokes.length, 4);
+    assert.equal(desktop.marks.length, 8, 'only the four representative stars have rays');
+    for (const { points: [x, y, width, height] } of desktop.marks) {
+        assert.ok(desktop.arcs.some(star => star.radius === 1.8
+            && Math.abs(x + width / 2 - star.x) < .001 && Math.abs(y + height / 2 - star.y) < .001));
+    }
+    assert.ok(desktop.strokes.every(stroke => stroke.width < 1 && stroke.points.length >= 6));
+    const band = desktop.arcs.filter(star => {
+        const x = star.x / 1440;
+        return Math.abs(star.y / 900 - (.79 - .62 * x + .06 * Math.sin(x * 6))) < .16;
+    });
+    assert.ok(band.length > desktop.arcs.length / 2);
 
-    const first = baseline.arcs[0];
-    const x = first.x + 50;
-    const y = first.y + 20;
-    h.move(x, y);
+    const mobile = harness({ viewport: true, width: 390, height: 844 });
+    mobile.step(100);
+    assert.ok(mobile.arcs.length > 70 && mobile.arcs.length < desktop.arcs.length);
+    assert.ok(mobile.strokes.every(stroke => stroke.points.every(([x, y]) => x >= 0 && x <= 390 && y >= 0 && y <= 844)));
+
+    const admin = harness({ viewport: true, paper: true });
+    admin.step(100);
+    assert.ok(admin.arcs.some(star => star.color.startsWith('rgba(80, 98, 106')));
+    assert.ok(admin.strokes.every(stroke => stroke.color.startsWith('rgba(53, 108, 100')));
+});
+
+test('the pointer shifts stars and lines by a few pixels without changing their size, color, or count', () => {
+    const h = harness({ viewport: true });
+    h.step(100);
+    const fixed = h.arcs.slice();
+    const lines = h.strokes.slice();
+    const marks = h.marks.slice();
+    h.move(1, 1);
     h.step(116);
     assert.equal(h.draws, 1);
-    assert.equal(h.glow.hidden, true);
     h.step(150);
-    baseline.step(150);
+    assert.ok(Math.abs(h.arcs[0].x - fixed[0].x) < 1, 'the first frame eases into the movement');
+    for (let time = 200; time <= 1600; time += 50) h.step(time);
+    const left = h.arcs.slice();
+    const leftArc = h.properties.get('--ar-sky-shift');
+    assert.ok(left.every((star, index) => star.x < fixed[index].x && star.y < fixed[index].y));
+    assert.ok(new Set(left.map((star, index) => (star.x - fixed[index].x).toFixed(1))).size >= 3);
+    assert.notDeepEqual(h.strokes, lines);
+    for (const [index, mark] of h.marks.entries()) {
+        assert.equal(mark.color, marks[index].color);
+        assert.deepEqual(mark.points.slice(2), marks[index].points.slice(2));
+        assert.ok(mark.points[0] < marks[index].points[0]);
+    }
 
-    assert.ok(h.arcs[0].x > baseline.arcs[0].x + 10);
-    assert.ok(h.arcs[0].y > baseline.arcs[0].y);
-    assert.ok(h.arcs[0].radius > baseline.arcs[0].radius);
-    const distant = baseline.arcs.findIndex(star => Math.hypot(star.x - x, star.y - y) > 200);
-    assert.deepEqual(h.arcs[distant], baseline.arcs[distant]);
-    assert.equal(h.glow.hidden, false);
-    assert.equal(h.glow.style.transform, `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`);
-    const initialOrbit = h.orbit.style.translate;
-
-    h.move(1050, 690);
-    h.step(200);
-    baseline.step(200);
-    const [followX, followY] = h.glow.style.transform.match(/[\d.]+(?=px)/g).map(Number);
-    assert.ok(followX > x && followX < 1050);
-    assert.ok(followY > y && followY < 690);
-    assert.notEqual(h.orbit.style.translate, initialOrbit);
-    assert.deepEqual(h.arcs[0], baseline.arcs[0]);
-    assert.ok(h.arcs.some((star, i) => star.radius > baseline.arcs[i].radius));
+    h.move(1199, 799);
+    for (let time = 1650; time <= 3300; time += 50) h.step(time);
+    assert.notEqual(h.properties.get('--ar-sky-shift'), leftArc);
+    assert.equal(h.arcs.length, left.length);
+    for (const [index, star] of h.arcs.entries()) {
+        assert.equal(star.radius, left[index].radius);
+        assert.equal(star.color, left[index].color);
+        assert.ok(star.x > left[index].x && star.x - left[index].x <= 10);
+        assert.ok(star.y > left[index].y && star.y - left[index].y <= 7);
+    }
+    assert.equal(h.strokes.length, lines.length);
+    const draws = h.draws;
+    const writes = h.propertyWrites.length;
+    h.step(3350);
+    h.step(3400);
+    assert.equal(h.draws, draws, 'the settled sky keeps its previous drawing');
+    assert.equal(h.propertyWrites.length, writes);
     assert.equal(h.frames.size, 1);
 });
 
-test('touch and pen are ignored while a mouse works at a narrow viewport width', () => {
-    const h = harness({ viewport: true, width: 390 });
-    h.move(55, 180, { pointerType: 'touch' });
-    h.move(75, 230, { pointerType: 'pen' });
+test('touch, pen, and clicking leave the sky still; mouse exit clears the parallax', () => {
+    const h = harness({ viewport: true, width: 390, height: 844 });
     h.step(100);
-    assert.equal(h.glow.hidden, true);
-    h.move(125, 270);
+    const original = h.arcs.slice();
+    h.move(380, 60, { pointerType: 'touch' });
+    h.move(26, 130, { pointerType: 'pen' });
+    h.document.emit('click');
     h.step(150);
-    assert.equal(h.glow.style.transform, 'translate3d(125.00px, 270.00px, 0)');
+    assert.deepEqual(h.arcs, original);
+    h.move(350, 75);
+    h.step(200);
+    assert.notDeepEqual(h.arcs, original);
     h.window.emit('pointerout', { pointerType: 'mouse', relatedTarget: {} });
-    assert.equal(h.glow.hidden, false, 'moving between elements keeps the light');
-    h.window.emit('pointerdown', { pointerType: 'touch' });
-    h.move(160, 460, { pointerType: 'touch' });
-    h.step(200);
-    assert.equal(h.glow.hidden, true);
-});
-
-test('leaving the viewport, cancellation, and focus loss clear the effect until later mouse input', () => {
-    const h = harness({ viewport: true });
-    h.move(220, 270);
-    h.step(100);
-    h.window.emit('pointerout', { pointerType: 'mouse', relatedTarget: null });
-    assert.equal(h.glow.hidden, true);
-    assert.equal(h.orbit.style.translate, '');
-    h.move(230, 270);
-    h.step(150);
-    assert.equal(h.glow.hidden, false);
-    h.window.emit('pointercancel', { pointerType: 'mouse' });
-    assert.equal(h.glow.hidden, true);
-    h.move(240, 270);
-    h.step(200);
-    assert.equal(h.glow.hidden, false);
-    h.move(-8, 270);
-    assert.equal(h.glow.hidden, true, 'pointer capture can deliver positions outside the window');
-    h.move(250, 270);
     h.step(250);
-    h.document.focused = false;
-    h.window.emit('blur');
-    h.move(300, 270);
-    h.step(300);
-    assert.equal(h.glow.hidden, true);
-    h.document.focused = true;
-    h.move(310, 270);
-    h.step(350);
-    assert.equal(h.glow.style.transform, 'translate3d(310.00px, 270.00px, 0)');
+    assert.notDeepEqual(h.arcs, original);
+    h.window.emit('pointerout', { pointerType: 'mouse', relatedTarget: null });
+    for (let time = 300; time <= 1800; time += 50) h.step(time);
+    assert.deepEqual(h.arcs, original);
 });
 
-test('motion restrictions clear the light and discard mouse input until restored', () => {
-    const restrictions = [
-        { start: h => h.button.emit('click'), end: h => h.button.emit('click') },
-        { start: h => { h.media.matches = true; h.media.emit('change'); },
-            end: h => { h.media.matches = false; h.media.emit('change'); } },
-        { start: h => { h.contrast.matches = true; h.contrast.emit('change'); },
-            end: h => { h.contrast.matches = false; h.contrast.emit('change'); } },
-        { start: h => { h.document.hidden = true; h.document.emit('visibilitychange'); },
-            end: h => { h.document.hidden = false; h.document.emit('visibilitychange'); } },
-        { start: h => h.window.emit('pagehide'), end: h => h.window.emit('pageshow') },
-    ];
-    for (const { start, end } of restrictions) {
-        const h = harness({ viewport: true });
-        h.move(140, 270);
-        h.step(100);
-        assert.equal(h.glow.hidden, false);
-        start(h);
-        assert.equal(h.glow.hidden, true);
-        h.move(310, 430);
-        h.step(150);
-        assert.equal(h.frames.size, 0);
-        end(h);
-        h.step(200);
-        assert.equal(h.glow.hidden, true, 'resuming does not reuse stale mouse input');
-        h.move(390, 490);
-        h.step(250);
-        assert.equal(h.glow.style.transform, 'translate3d(390.00px, 490.00px, 0)');
+test('shooting stars travel with a fading tail independently of pointer movement', () => {
+    const h = harness({ viewport: true, width: 1440, height: 900 });
+    const noPointer = harness({ viewport: true, width: 1440, height: 900 });
+    h.step(100);
+    noPointer.step(100);
+    const starCount = h.arcs.length;
+    h.move(1439, 899);
+    for (let time = 150; time <= 4000; time += 50) {
+        h.step(time);
+        noPointer.step(time);
     }
+    assert.equal(h.arcs.length, starCount + 1);
+    const meteor = h.strokes.at(-1);
+    assert.equal(meteor.width, 1);
+    assert.deepEqual(meteor, noPointer.strokes.at(-1));
+    assert.deepEqual(h.arcs.at(-1), noPointer.arcs.at(-1));
+    assert.ok(Math.hypot(meteor.points[1][0] - meteor.points[0][0], meteor.points[1][1] - meteor.points[0][1]) > 100);
+    assert.match(meteor.color.stops[0][1], /, 0\)$/);
+    assert.equal(meteor.color.stops.at(-1)[0], 1);
+    h.button.emit('click');
+    assert.equal(h.frames.size, 0);
+    assert.equal(h.arcs.length, starCount, 'pausing clears a shooting star mid-flight');
+    assert.equal(h.strokes.length, 4);
+    h.button.emit('click');
+    h.step(4000);
+    assert.deepEqual(h.strokes.at(-1), meteor, 'the sky resumes from its paused animation time');
+    for (let time = 4050; time <= 4900; time += 50) h.step(time);
+    assert.equal(h.arcs.length, starCount);
+    assert.equal(h.strokes.length, 4);
 });
 
-test('the glow uses map coordinates in fullscreen and respects local pause and hub replacement', () => {
-    const h = harness({ viewport: true });
-    const button = { paused: false, contains: target => target === button, getAttribute: () => String(button.paused) };
-    const sanctum = { querySelector: () => button };
-    const rect = { left: 150, top: 60, width: 700, height: 500 };
-    const starStyles = new Map();
-    const stars = {
-        isConnected: true,
-        style: { setProperty: (name, value) => starStyles.set(name, value), removeProperty: name => starStyles.delete(name) },
-        append(child) { child.parentElement = this; },
-        getBoundingClientRect: () => rect,
-        closest: () => sanctum,
-    };
-    const viewport = { querySelector: () => stars };
-    const target = { closest: selector => selector === '.ar-tree-viewport' ? viewport : null };
-    h.move(280, 180, { target });
+test('paused and reduced-motion skies remain visible and ignore pointer changes', () => {
+    const h = harness({ viewport: true, savedPause: true });
+    assert.ok(h.arcs.length >= 200);
+    const original = h.arcs.slice();
+    const draws = h.draws;
+    h.move(1100, 760);
     h.step(100);
-    assert.equal(h.layer.parentElement, stars);
-    assert.equal(h.glow.style.transform, 'translate3d(130.00px, 120.00px, 0)');
+    assert.equal(h.draws, draws);
+    assert.equal(h.frames.size, 0);
 
-    h.document.hitTarget = null;
-    h.window.emit('scroll');
-    h.step(135);
-    assert.equal(h.layer.parentElement, h.body, 'scrolling can move the map out from under a stationary pointer');
-    assert.equal(h.glow.style.transform, 'translate3d(280.00px, 180.00px, 0)');
-    assert.equal(starStyles.has('--ar-tree-star-shift'), false);
-
-    h.document.hitTarget = target;
-    rect.top = 25;
-    h.window.emit('scroll');
-    h.step(175);
-    assert.equal(h.layer.parentElement, stars);
-    assert.equal(h.glow.style.transform, 'translate3d(130.00px, 155.00px, 0)');
-    assert.match(h.orbit.style.translate, /^-17/);
-    assert.ok(h.arcs[0].radius > 1.65);
-    const embeddedStarShift = starStyles.get('--ar-tree-star-shift');
-    assert.ok(embeddedStarShift);
-
-    h.document.fullscreenElement = sanctum;
-    h.document.emit('fullscreenchange');
-    assert.equal(h.glow.hidden, true);
-    h.move(390, 215, { target });
-    h.step(230);
-    assert.equal(h.layer.parentElement, stars);
-    assert.equal(h.glow.style.transform, 'translate3d(240.00px, 190.00px, 0)');
-    assert.notEqual(starStyles.get('--ar-tree-star-shift'), embeddedStarShift);
-
-    h.document.emit('click', { target: button });
-    button.paused = true;
-    h.move(410, 310, { target });
-    h.step(275);
-    assert.equal(h.glow.hidden, true);
-    assert.equal(starStyles.has('--ar-tree-star-shift'), false);
-    h.document.hitTarget = null;
-    h.window.emit('scroll');
-    h.step(320);
-    assert.equal(h.glow.style.transform, 'translate3d(410.00px, 310.00px, 0)');
-    h.document.hitTarget = target;
-    h.window.emit('scroll');
-    h.step(365);
-    assert.equal(h.layer.parentElement, stars);
-    assert.equal(h.glow.hidden, true, 'scrolling into a paused tree respects its local preference');
-    button.paused = false;
-    h.move(410, 310, { target });
-    h.step(410);
-    assert.equal(h.glow.hidden, false);
-
-    h.document.fullscreenElement = null;
-    h.document.emit('fullscreenchange');
-    assert.equal(h.layer.parentElement, h.body);
-    h.move(480, 400);
-    h.step(455);
-    assert.equal(h.glow.style.transform, 'translate3d(480.00px, 400.00px, 0)');
-
-    h.move(380, 280, { target });
-    h.step(500);
-    h.document.emit('playerhub:dispose', { target: { contains: element => element === stars } });
-    assert.equal(h.layer.parentElement, h.body);
-    assert.equal(h.glow.hidden, true);
-    assert.equal(starStyles.has('--ar-tree-star-shift'), false);
-});
-
-test('the same light moves into the home video backdrop and returns to the page after scroll', () => {
-    const h = harness({ viewport: true });
-    const backdrop = {
-        append(child) { child.parentElement = this; },
-        getBoundingClientRect: () => ({ top: -40, left: 20 }),
-    };
-    const stage = { querySelector: selector => selector === '.ar-home-stage__viewport' ? backdrop : null };
-    const target = { closest: selector => selector === '.ar-home-stage' ? stage : null };
-
-    h.move(590, 270, { target });
-    h.step(100);
-    assert.equal(h.layer.parentElement, backdrop);
-    assert.equal(h.glow.style.transform, 'translate3d(570.00px, 310.00px, 0)');
-
-    h.document.hitTarget = null;
-    h.window.emit('scroll');
+    h.button.emit('click');
     h.step(150);
-    assert.equal(h.layer.parentElement, h.body);
-    assert.equal(h.glow.style.transform, 'translate3d(590.00px, 270.00px, 0)');
+    h.move(1100, 760);
+    h.step(200);
+    assert.notDeepEqual(h.arcs, original);
+    h.media.matches = true;
+    h.media.emit('change');
+    assert.deepEqual(h.arcs, original);
+    assert.equal(h.frames.size, 0);
+    assert.equal(h.properties.get('--ar-sky-shift'), '0.00px 0.00px');
+
+    const reduced = harness({ viewport: true, reduced: true });
+    assert.deepEqual(reduced.arcs, original);
+    assert.equal(reduced.frames.size, 0);
+    reduced.rect.width = 390;
+    reduced.window.emit('resize');
+    assert.ok(reduced.arcs.length < original.length);
+    assert.equal(reduced.frames.size, 0);
 });
 
 test('pause cancels particle frames and survives navigation via session preference', () => {
@@ -374,7 +325,9 @@ test('forced colors stop the hidden viewport canvas and normal colors resume it'
     h.step(100);
     assert.equal(h.draws, 0);
     assert.equal(h.frames.size, 0);
-    assert.equal(h.body.dataset.motionState, 'running', 'the shared setting still allows page-specific media');
+    assert.equal(h.body.dataset.motionState, 'reduced');
+    assert.equal(h.button.disabled, true);
+    assert.equal(harness({ forcedColors: true }).video.playCalls, 0);
 
     h.contrast.matches = false;
     h.contrast.emit('change');
@@ -382,19 +335,20 @@ test('forced colors stop the hidden viewport canvas and normal colors resume it'
     assert.equal(h.draws, 1);
     assert.equal(h.frames.size, 1);
 
+    h.button.emit('click');
+    assert.equal(h.draws, 2, 'manual pause draws the still sky');
     h.contrast.matches = true;
     h.contrast.emit('change');
     h.step(200);
-    assert.equal(h.draws, 1);
+    assert.equal(h.draws, 2);
     assert.equal(h.frames.size, 0);
 
-    h.button.emit('click');
     h.contrast.matches = false;
     h.contrast.emit('change');
     assert.equal(h.frames.size, 0, 'a contrast change respects manual pause');
     h.button.emit('click');
     h.step(250);
-    assert.equal(h.draws, 2);
+    assert.equal(h.draws, 3);
 });
 
 test('the 4K viewport canvas stays within the pixel budget at high device density', () => {
@@ -420,14 +374,16 @@ test('the fixed background needs no video and stays active through a hub visit',
     h.document.emit('playerhub:ready', { target: hub });
     h.step(150);
     assert.equal(h.video.playCalls, 1);
-    assert.equal(h.draws, 2);
+    assert.equal(h.draws, 1, 'the fixed background is not redrawn for a hub visit');
+    assert.equal(h.frames.size, 1);
 
     h.document.emit('playerhub:dispose', { target: hub });
     assert.equal(h.video.paused, true);
     h.window.emit('scroll');
     h.step(200);
     assert.equal(h.video.playCalls, 1, 'the removed scene stays stopped');
-    assert.equal(h.draws, 3, 'the same background remains mounted');
+    assert.equal(h.draws, 1, 'the same background remains mounted');
+    assert.equal(h.frames.size, 1);
 
     h.button.emit('click');
     h.document.emit('playerhub:ready', { target: hub });
@@ -447,22 +403,41 @@ test('canvas and storage failures preserve controls and CSS effects', () => {
     assert.equal(h.body.dataset.motionState, 'paused');
 });
 
-test('the pointer light works without canvas and the shared frame stops after it settles', () => {
+test('the CSS orbit follows a mouse without canvas and the frame stops once it settles', () => {
     const h = harness({ viewport: true, canvasAvailable: false });
     h.step(100);
     assert.equal(h.frames.size, 0);
-    h.move(200, 250);
+    h.move(1199, 799);
+    assert.equal(h.frames.size, 1);
     h.step(150);
-    assert.equal(h.glow.style.transform, 'translate3d(200.00px, 250.00px, 0)');
-    assert.equal(h.frames.size, 0);
-
-    h.move(350, 450);
-    h.step(200);
-    assert.notEqual(h.glow.style.transform, 'translate3d(200.00px, 250.00px, 0)');
-    for (let time = 250; time <= 700; time += 50) h.step(time);
-    assert.equal(h.glow.style.transform, 'translate3d(350.00px, 450.00px, 0)');
+    assert.notEqual(h.properties.get('--ar-sky-shift'), '0.00px 0.00px');
+    for (let time = 200; time <= 1700; time += 50) h.step(time);
+    assert.equal(h.properties.get('--ar-sky-shift'), '3.99px 2.79px');
     assert.equal(h.frames.size, 0);
     assert.equal(h.draws, 0);
+
+    h.window.emit('pointerout', { pointerType: 'mouse', relatedTarget: null });
+    assert.equal(h.frames.size, 1);
+    for (let time = 1750; time <= 3400; time += 50) h.step(time);
+    assert.equal(h.properties.get('--ar-sky-shift'), '0.00px 0.00px');
+    assert.equal(h.frames.size, 0);
+
+    h.move(1199, 799);
+    h.step(3450);
+    h.button.emit('click');
+    h.move(1199, 799);
+    assert.equal(h.properties.get('--ar-sky-shift'), '0.00px 0.00px');
+    assert.equal(h.frames.size, 0);
+
+    h.button.emit('click');
+    h.step(3500);
+    h.move(1199, 799);
+    h.step(3550);
+    h.contrast.matches = true;
+    h.contrast.emit('change');
+    h.move(1199, 799);
+    assert.equal(h.properties.get('--ar-sky-shift'), '0.00px 0.00px');
+    assert.equal(h.frames.size, 0);
 });
 
 test('video starts muted with the appropriate asset and waits for playback before showing', () => {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { initializeStarfield } from '../AstralRecordWeb/wwwroot/js/skilltree-stars.mjs';
 
-function harness({ reduced = false, savedPause = false, observers = true, storageAvailable = true, siteMotion } = {}) {
+function harness({ reduced = false, forcedColors = false, savedPause = false, observers = true, storageAvailable = true, siteMotion } = {}) {
     function events(target = {}) {
         const listeners = new Map();
         return Object.assign(target, {
@@ -11,19 +11,22 @@ function harness({ reduced = false, savedPause = false, observers = true, storag
                 listeners.get(name).add(callback);
             },
             removeEventListener(name, callback) { listeners.get(name)?.delete(callback); },
-            emit(name) { for (const callback of listeners.get(name) ?? []) callback(); },
+            emit(name, event) { for (const callback of listeners.get(name) ?? []) callback(event); },
             listenerCount(name) { return listeners.get(name)?.size ?? 0; },
         });
     }
-    const frames = new Map(), draws = [];
+    const frames = new Map(), draws = [], arcs = [];
     let nextFrame = 0;
     const storage = new Map([['astral-skilltree-motion-paused', String(savedPause)]]);
     const media = events({ matches: reduced });
+    const contrast = events({ matches: forcedColors });
     const context = {
         arcCalls: 0,
         setTransform(...args) { this.transform = args; },
-        clearRect(...args) { draws.push(args); },
-        beginPath() {}, arc() { this.arcCalls++; }, fill() {}, fillRect() {},
+        clearRect(...args) { draws.push(args); arcs.length = 0; },
+        beginPath() {},
+        arc(x, y, radius) { this.arcCalls++; arcs.push({ x, y, radius, color: this.fillStyle }); },
+        fill() {},
     };
     const canvas = {
         style: {}, attributes: {},
@@ -34,7 +37,7 @@ function harness({ reduced = false, savedPause = false, observers = true, storag
     const rect = { top: 0, left: 0, right: 1200, bottom: 800, width: 1200, height: 800 };
     const win = events({
         innerWidth: 1200, innerHeight: 900, devicePixelRatio: 3,
-        matchMedia: () => media,
+        matchMedia: query => query === '(forced-colors: active)' ? contrast : media,
         sessionStorage: {
             getItem(key) { if (!storageAvailable) throw new Error('blocked'); return storage.get(key); },
             setItem(key, value) { if (!storageAvailable) throw new Error('blocked'); storage.set(key, value); },
@@ -43,8 +46,9 @@ function harness({ reduced = false, savedPause = false, observers = true, storag
         cancelAnimationFrame(id) { frames.delete(id); },
     });
     const doc = events({ hidden: false, defaultView: win, createElement: () => canvas, body: { dataset: { motionState: siteMotion } } });
+    const viewport = events();
     const container = {
-        ownerDocument: doc, children: [], getBoundingClientRect: () => rect,
+        parentElement: viewport, ownerDocument: doc, children: [], getBoundingClientRect: () => rect,
         appendChild(child) { this.children.push(child); },
     };
     const instances = [];
@@ -74,7 +78,10 @@ function harness({ reduced = false, savedPause = false, observers = true, storag
     });
     const controller = initializeStarfield(container, null, button);
     return {
-        controller, canvas, container, context, doc, draws, frames, instances, media, rect, storage, win, button,
+        controller, canvas, container, context, doc, draws, arcs, frames, instances, media, contrast, rect, storage, win, button, viewport,
+        move(clientX = rect.right - 1, clientY = rect.bottom - 1, pointerType = 'mouse') {
+            viewport.emit('pointermove', { clientX, clientY, pointerType });
+        },
         setSiteMotion(value) { doc.body.dataset.motionState = value; instances[2]?.change(); },
         step(now) { const queued = [...frames.values()]; frames.clear(); queued.forEach(callback => callback(now)); },
     };
@@ -88,8 +95,8 @@ test('mounts an inert teal and gold canvas with bounded density and pixel ratio'
     assert.equal(h.canvas.width, 1800);
     assert.equal(h.canvas.height, 1200);
     assert.deepEqual(h.context.transform, [1.5, 0, 0, 1.5, 0, 0]);
-    assert.equal(h.frames.size, 1);
-    h.step(100);
+    assert.equal(h.frames.size, 0);
+    assert.ok(h.arcs.length > 0);
     assert.match(h.context.fillStyle, /rgba\((74, 109, 98|134, 98, 52),/);
     h.controller.dispose();
 });
@@ -97,6 +104,8 @@ test('mounts an inert teal and gold canvas with bounded density and pixel ratio'
 test('draws at no more than 30 fps and limits stars to 80', () => {
     const h = harness();
     const initialDraws = h.draws.length;
+    h.move();
+    assert.equal(h.frames.size, 1);
     h.step(100);
     h.step(116);
     h.step(132);
@@ -107,11 +116,47 @@ test('draws at no more than 30 fps and limits stars to 80', () => {
     h.controller.dispose();
 });
 
-test('pauses for saved preference, reduced motion, hidden document, offscreen view, and page cache', () => {
+test('parallax moves the local sky a few pixels without moving or restyling the view', () => {
+    const h = harness();
+    const original = h.arcs.slice();
+    h.move(100, 100, 'touch');
+    h.move(250, 100, 'pen');
+    assert.equal(h.frames.size, 0);
+    h.move();
+    for (let time = 100; time <= 1500; time += 50) h.step(time);
+    assert.equal(h.frames.size, 0, 'a resting map schedules no redraws');
+    assert.equal(h.arcs.length, original.length);
+    for (const [index, star] of h.arcs.entries()) {
+        assert.equal(star.radius, original[index].radius);
+        assert.equal(star.color, original[index].color);
+        assert.ok(star.x > original[index].x && star.x - original[index].x <= 3);
+        assert.ok(star.y > original[index].y && star.y - original[index].y <= 2);
+    }
+
+    // A fullscreen resize keeps all movement and drawing attached to the local canvas.
+    Object.assign(h.rect, { top: 12, left: 20, right: 1460, bottom: 882, width: 1440, height: 870 });
+    h.doc.emit('fullscreenchange');
+    h.instances[1].resize();
+    for (let time = 1550; time <= 2900; time += 50) h.step(time);
+    const fullscreen = h.arcs.slice();
+    h.move(h.rect.left + 1, h.rect.top + 1);
+    h.step(2950);
+    assert.ok(h.arcs[0].x < fullscreen[0].x);
+    assert.ok(h.arcs[0].y < fullscreen[0].y);
+    h.viewport.emit('pointerleave');
+    for (let time = 3000; time <= 4400; time += 50) h.step(time);
+    assert.deepEqual(h.arcs, fullscreen);
+    h.controller.dispose();
+});
+
+test('saved pause, reduced motion, forced colors, and visibility stop the local parallax', () => {
     const saved = harness({ savedPause: true });
+    assert.ok(saved.arcs.length > 0);
+    saved.move();
     assert.equal(saved.frames.size, 0);
     saved.controller.resume();
     assert.equal(saved.storage.get('astral-skilltree-motion-paused'), 'false');
+    saved.move();
     assert.equal(saved.frames.size, 1);
     saved.controller.pause();
     assert.equal(saved.storage.get('astral-skilltree-motion-paused'), 'true');
@@ -119,20 +164,39 @@ test('pauses for saved preference, reduced motion, hidden document, offscreen vi
     saved.controller.dispose();
 
     const h = harness({ reduced: true });
+    assert.ok(h.arcs.length > 0);
+    const stillSky = h.arcs.slice();
+    h.move();
     assert.equal(h.frames.size, 0);
     h.media.matches = false; h.media.emit('change');
+    h.move();
+    h.step(100);
+    assert.notDeepEqual(h.arcs, stillSky);
+
+    h.contrast.matches = true; h.contrast.emit('change');
+    h.move();
+    assert.equal(h.frames.size, 0);
+    h.contrast.matches = false; h.contrast.emit('change');
+    assert.deepEqual(h.arcs, stillSky);
+    h.move();
     assert.equal(h.frames.size, 1);
+
     h.doc.hidden = true; h.doc.emit('visibilitychange');
     assert.equal(h.frames.size, 0);
     h.doc.hidden = false; h.doc.emit('visibilitychange');
+    h.move();
     assert.equal(h.frames.size, 1);
     h.instances[0].show(false);
+    h.move();
     assert.equal(h.frames.size, 0);
     h.instances[0].show(true);
+    h.move();
     assert.equal(h.frames.size, 1);
     h.win.emit('pagehide');
+    h.move();
     assert.equal(h.frames.size, 0);
     h.win.emit('pageshow');
+    h.move();
     assert.equal(h.frames.size, 1);
     h.controller.dispose();
 });
@@ -142,20 +206,26 @@ test('site motion gates the starfield without changing the tree preference', () 
     const [,, siteObserver] = h.instances;
     assert.equal(siteObserver.element, h.doc.body);
     assert.deepEqual(siteObserver.options, { attributes: true, attributeFilter: ['data-motion-state'] });
+    h.move();
     assert.equal(h.frames.size, 0);
     h.setSiteMotion('running');
+    h.move();
     assert.equal(h.frames.size, 1);
     h.setSiteMotion('reduced');
+    h.move();
     assert.equal(h.frames.size, 0);
     assert.equal(h.storage.get('astral-skilltree-motion-paused'), 'false');
     h.controller.pause();
     h.setSiteMotion('running');
+    h.move();
     assert.equal(h.frames.size, 0);
     assert.equal(h.storage.get('astral-skilltree-motion-paused'), 'true');
     h.setSiteMotion('paused');
     h.controller.resume();
+    h.move();
     assert.equal(h.frames.size, 0);
     h.setSiteMotion('running');
+    h.move();
     assert.equal(h.frames.size, 1);
     h.controller.dispose();
     assert.equal(siteObserver.disconnected, true);
@@ -194,6 +264,7 @@ test('fallback viewport tracking and resize keep animation bounded', () => {
     assert.equal(h.frames.size, 0);
     h.rect.top = 0; h.rect.bottom = 800;
     h.win.emit('scroll');
+    h.move();
     assert.equal(h.frames.size, 1);
     h.rect.width = 3000; h.rect.height = 2000;
     h.win.emit('resize');
@@ -218,6 +289,8 @@ test('dispose disconnects observers and listeners and cannot restart animation',
     assert.equal(h.instances.every(observer => observer.disconnected), true);
     assert.equal(h.doc.listenerCount('visibilitychange'), 0);
     assert.equal(h.media.listenerCount('change'), 0);
+    assert.equal(h.contrast.listenerCount('change'), 0);
+    assert.equal(h.viewport.listenerCount('pointermove'), 0);
     assert.equal(h.container.children.length, 0);
     h.doc.emit('visibilitychange');
     h.controller.resume();

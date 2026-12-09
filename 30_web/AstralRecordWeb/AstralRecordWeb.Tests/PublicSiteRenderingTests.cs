@@ -31,6 +31,7 @@ public sealed class PublicSiteRenderingTests
             @"(?s)<div class=""ar-cosmos"" aria-hidden=""true"" data-astral-scene=""viewport"">.*?</canvas>").Cast<Match>());
         Assert.Contains("data-astral-particles", background.Value);
         Assert.DoesNotContain("<video", background.Value);
+        Assert.DoesNotContain("data-astral-cursor", body);
         Assert.Single(Regex.Matches(body, @"\bdata-motion-toggle(?:\s|>)").Cast<Match>());
         var navigation = Regex.Match(body, @"(?s)<nav\b[^>]*class=""navbar ar-navbar fixed-top""[^>]*>.*?</nav>").Value;
         Assert.Contains("data-motion-toggle", navigation);
@@ -65,6 +66,7 @@ public sealed class PublicSiteRenderingTests
         Assert.Contains("/media/home-dusk-poster-640.webp", stage);
         Assert.Single(Regex.Matches(stage, @"\bdata-home-video(?:\s|>)").Cast<Match>());
         Assert.Single(Regex.Matches(stage, @"\bdata-home-video-scene(?:\s|>)").Cast<Match>());
+        Assert.DoesNotContain("data-astral-particles", stage);
         Assert.Contains(hero, stage);
         Assert.Contains(connect, stage);
         Assert.Contains(features, stage);
