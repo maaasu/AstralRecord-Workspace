@@ -307,8 +307,9 @@ public final class Dev2Server {
         var challengeBedrockPack = ChallengeBedrockReadiness.install();
         Predicate<Player> overheadPack = player -> ServerResourcePack.javaMobOverheadReady(player, packFeatures)
                 || challengeBedrockPack.mobOverheadReady(player);
+        Predicate<Player> combatCuesPack = player -> ServerResourcePack.javaMobCombatCuesReady(player, packFeatures);
         MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.entity.EntitySpawnEvent.class, event -> {
-            if (event.getEntity() instanceof CombatMob mob) mob.setOverheadPackReadiness(overheadPack);
+            if (event.getEntity() instanceof CombatMob mob) mob.setOverheadPackReadiness(overheadPack, combatCuesPack);
         });
         guideHasPackHud = player -> packFeatures.questTracking() && ServerResourcePack.isApplied(player)
                 && player.isActive() && !player.isDead() && player.getGameMode() != net.minestom.server.entity.GameMode.SPECTATOR

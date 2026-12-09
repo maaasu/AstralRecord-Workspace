@@ -503,6 +503,7 @@ function Publish-ResourcePacks {
     $levelUpSounds = $null
     $campfireRecovery = $null
     $mobOverhead = $null
+    $mobCombatCues = $null
     $profileHud = $null
     $questTrackingHud = $null
     $actionRingCooldownHud = $null
@@ -617,6 +618,26 @@ function Publish-ResourcePacks {
                 'assets/astralrecord/textures/font/mob_overhead.png')) {
                 $asset = $archive.GetEntry($path)
                 if ($null -eq $asset -or $asset.Length -eq 0) { throw "Missing mob overhead asset in Java pack: $path" }
+            }
+        }
+        # Thin gauges, the cast warning and ground telegraphs extend the mob overhead font (Java only).
+        $mobCombatCuesEntry = $archive.GetEntry('mob-combat-cues-version.txt')
+        if ($null -ne $mobCombatCuesEntry) {
+            if ($null -eq $mobOverhead) { throw 'Mob combat cues require the mob overhead assets.' }
+            if ($mobCombatCuesEntry.Length -ne 1) { throw 'Invalid mob combat cues version marker.' }
+            $reader = [IO.StreamReader]::new($mobCombatCuesEntry.Open())
+            try { $mobCombatCues = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ($mobCombatCues -cne '1') { throw 'Unsupported mob combat cues version.' }
+            $mobCombatCuesAssets = @('assets/astralrecord/textures/font/mob_overhead_warning.png',
+                'assets/astralrecord/textures/font/mob_overhead_gauge.png',
+                'assets/astralrecord/textures/font/mob_overhead_shield.png')
+            foreach ($name in @('mob_telegraph_lane', 'mob_telegraph_lane_fill', 'mob_telegraph_circle', 'mob_telegraph_circle_fill')) {
+                $mobCombatCuesAssets += "assets/astralrecord/items/$name.json", "assets/astralrecord/models/item/$name.json",
+                    "assets/astralrecord/textures/item/$name.png"
+            }
+            foreach ($path in $mobCombatCuesAssets) {
+                $asset = $archive.GetEntry($path)
+                if ($null -eq $asset -or $asset.Length -eq 0) { throw "Missing mob combat cues asset in Java pack: $path" }
             }
         }
         $campfireEntry = $archive.GetEntry('campfire-recovery-version.txt')
@@ -1255,6 +1276,7 @@ function Publish-ResourcePacks {
     if ($null -ne $levelUpSounds) { $javaManifest.levelUpSounds = $levelUpSounds }
     if ($null -ne $campfireRecovery) { $javaManifest.campfireRecovery = $campfireRecovery }
     if ($null -ne $mobOverhead) { $javaManifest.mobOverhead = $mobOverhead }
+    if ($null -ne $mobCombatCues) { $javaManifest.mobCombatCues = $mobCombatCues }
     if ($null -ne $receptionDisplay) {
         $javaManifest.receptionDisplay = $receptionDisplay
     }

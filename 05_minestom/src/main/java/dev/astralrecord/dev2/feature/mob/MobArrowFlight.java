@@ -22,6 +22,9 @@ import net.minestom.server.sound.SoundEvent;
 import net.minestom.server.timer.TaskSchedule;
 
 final class MobArrowFlight {
+    static final double HEX_RANGE = 16;
+    static final double HEX_HIT_RADIUS = .2;
+    private static final double HEX_SPEED = .65;
     private static final int LIFETIME = 100;
     private static final int VIEW_RANGE = 64;
     private static final BoundingBox POINT = new BoundingBox(Vec.ZERO, Vec.ZERO);
@@ -55,6 +58,15 @@ final class MobArrowFlight {
 
     private MobArrowFlight() {}
 
+    /** 弾が消えるまでに進める最大距離。寿命の間に進める距離と射程の短い方。 */
+    static double reach(double speed, double range) {
+        return Math.min(range, Math.max(.05, speed) * LIFETIME);
+    }
+
+    static double hexReach() {
+        return reach(HEX_SPEED, HEX_RANGE);
+    }
+
     static void launch(CombatMob mob, Instance instance, Pos origin, Vec direction, MobBowSkill skill,
                        Predicate<LivingEntity> eligible, Consumer<LivingEntity> hit) {
         launch(mob, instance, origin, direction, Math.max(.05, skill.projectileSpeed()),
@@ -71,7 +83,7 @@ final class MobArrowFlight {
     /** Cast-only magic bolt with its own flight range, effects and cancellation rules. */
     static void launchHex(CombatMob mob, Instance instance, Pos origin, Vec direction, BooleanSupplier valid,
                           Predicate<LivingEntity> eligible, Consumer<LivingEntity> hit) {
-        launch(mob, instance, origin, direction, .65, .2, 16, HEX, null, valid, eligible, hit);
+        launch(mob, instance, origin, direction, HEX_SPEED, HEX_HIT_RADIUS, HEX_RANGE, HEX, null, valid, eligible, hit);
     }
 
     /** Guided flight only; offensive effects at the first impact belong to the caller. */

@@ -55,16 +55,22 @@ final class MobGroveCircle {
         var bloom = ring(center, radius, true);
         publish(instance, center, radius, warnings);
         sound(instance, center, SoundEvent.BLOCK_AMETHYST_BLOCK_CHIME, .9f, .9f);
+        // 粒子の予告は全員に残し、対応パックの Java 接続には着弾時刻まで広がる床の円を重ねる。
+        var telegraph = MobTelegraph.circle(instance, center, radius, IMPACT_TICK, caster.combatCueReadiness());
         instance.scheduler().scheduleTask(new java.util.function.Supplier<TaskSchedule>() {
             private int elapsed;
 
             @Override public TaskSchedule get() {
-                if (!active(caster, instance) || !instance.isChunkLoaded(center)) return TaskSchedule.stop();
+                if (!active(caster, instance) || !instance.isChunkLoaded(center)) {
+                    telegraph.run();
+                    return TaskSchedule.stop();
+                }
                 elapsed += WARNING_TICK_STEP;
                 if (elapsed < IMPACT_TICK) {
                     publish(instance, center, radius, warnings);
                     return TaskSchedule.tick(WARNING_TICK_STEP);
                 }
+                telegraph.run();
                 publish(instance, center, radius, bloom);
                 sound(instance, center, SoundEvent.BLOCK_AZALEA_LEAVES_BREAK, 1, .75f);
                 Consumer<Entity> handle = entity -> {
