@@ -403,9 +403,9 @@ public final class Dev2Server {
             tree.register();
             SkillTreePreviewControls.register(api, sessions, inventories, tree, sourceOf, profiles, guide,
                     this::readySkills, relockDialog::get);
-            SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), tree::diagnose);
+            SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), worlds, tree::diagnose);
         } else {
-            SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), null);
+            SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), worlds, null);
         }
         skills.register();
         GameEvents.channelBoosts(channel, inventories.menus);
@@ -550,7 +550,7 @@ public final class Dev2Server {
         StatusBuffCommands.register(sessions, api.messages().withPackagedJapaneseFallback(), adminAccess);
         MinecraftServer.getCommandManager().register(party.command(), pets.feature.command());
         GameCommands.registerPlayerCommand("guide", guide::open);
-        var skillTreeTravel = SkillTreeRoute.register(worlds, sessions, api.messages());
+        var skillTreeTravel = SkillTreeRoute.register(worlds, sessions, api, api.messages().withPackagedJapaneseFallback());
         var classSelection = new ClassSelectionActions(sessions, api, inventories,
                 player -> profiles.load(player, sessions.get(player), false),
                 player -> adminAccess.permissionError(player, "P_5061", "P_5062") == null);

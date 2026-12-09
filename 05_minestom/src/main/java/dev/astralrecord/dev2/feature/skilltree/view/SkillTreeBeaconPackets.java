@@ -16,7 +16,8 @@ import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 final class SkillTreeBeaconPackets {
     static final double RANGE = 80;
     static final double WIDTH = .36, HEIGHT = 12, DEPTH = .08, OFFSET = 2.95;
-    record Beacon(Entity display, Pos site, double scale) {}
+    record Site(Pos position, Block color) {}
+    record Beacon(Entity display, Pos site, double scale, Block color) {}
 
     private SkillTreeBeaconPackets() {}
 
@@ -30,25 +31,26 @@ final class SkillTreeBeaconPackets {
         return Double.isFinite(distance) ? Math.clamp((distance-1)/4,0,1) : 0;
     }
 
-    static void reconcile(Player viewer, Map<String,Beacon> shown, Map<String,Pos> sites) {
+    static void reconcile(Player viewer, Map<String,Beacon> shown, Map<String,Site> sites) {
         final var position = viewer.getPosition();
         var removed = new ArrayList<Integer>();
         shown.entrySet().removeIf(entry -> {
             var next = sites.get(entry.getKey());
-            if (next != null && next.equals(entry.getValue().site()) && scale(next,position)>0) return false;
+            if (next != null && next.position().equals(entry.getValue().site()) && scale(next.position(),position)>0) return false;
             removed.add(entry.getValue().display().getEntityId());
             return true;
         });
         if (!removed.isEmpty() && viewer.isOnline()) viewer.sendPacket(new DestroyEntitiesPacket(removed));
-        sites.forEach((id,site) -> {
+        sites.forEach((id,target) -> {
+            var site = target.position();
             var next = scale(site,position);
             if (!(next > 0)) return;
             var old = shown.get(id);
-            if (old != null && Math.abs(old.scale()-next) < .0025) return;
+            if (old != null && old.color().equals(target.color()) && Math.abs(old.scale()-next) < .0025) return;
             var entity = old == null ? new Entity(EntityType.BLOCK_DISPLAY) : old.display();
             entity.editEntityMeta(BlockDisplayMeta.class,meta -> {
+                meta.setBlockState(target.color());
                 if (old == null) {
-                    meta.setBlockState(Block.YELLOW_STAINED_GLASS);
                     meta.setBillboardRenderConstraints(BillboardConstraints.FIXED);
                     meta.setBrightness(15,15);
                     meta.setViewRange(512);
@@ -59,7 +61,7 @@ final class SkillTreeBeaconPackets {
             });
             if (old == null) SkillTreeDisplays.send(viewer,entity,site.add(0,OFFSET,0));
             else viewer.sendPacket(entity.getMetadataPacket());
-            shown.put(id,new Beacon(entity,site,next));
+            shown.put(id,new Beacon(entity,site,next,target.color()));
         });
     }
 

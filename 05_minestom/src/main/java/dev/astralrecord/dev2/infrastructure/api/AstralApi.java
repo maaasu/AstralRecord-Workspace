@@ -607,6 +607,10 @@ public final class AstralApi {
                 : Optional.empty();
     }
 
+    public Optional<SkillTreeViewEvaluation.InitialPoints> skillTreeInitialPoints() {
+        return Optional.ofNullable(runtime).map(CharacterRuntime::skillTreeInitialPoints);
+    }
+
     public record SkillTreeOffer(String generation, int version, SkillTreeViewEvaluation.UnlockOptions options) {}
 
     public enum SkillTreeUnlockResult { REJECTED, SETTLING, APPLIED, RELOAD_REQUIRED }

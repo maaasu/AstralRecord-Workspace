@@ -91,6 +91,8 @@ final class CharacterRuntime {
         skillTreePermissions = new SkillTreePermissions(definition, settings);
     }
 
+    SkillTreeViewEvaluation.InitialPoints skillTreeInitialPoints() { return skillTreePermissions.initialPoints(); }
+
     private synchronized Optional<PreviewDefinition> previewDefinition() {
         if (previewDefinition != null) return previewDefinition;
         try {

@@ -424,7 +424,7 @@ public final class SkillTreeViewEvaluation {
         throw new IllegalArgumentException("invalid " + field);
     }
 
-    private static List<StatusOption> choiceStatuses(JsonObject row) {
+    static List<StatusOption> choiceStatuses(JsonObject row) {
         var raw = row.get("statusChoice");
         if (raw == null || raw.isJsonNull()) return List.of();
         var config = raw.getAsJsonObject();
