@@ -7,9 +7,15 @@
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const forcedColors = window.matchMedia('(forced-colors: active)');
     const controls = [...document.querySelectorAll('[data-motion-toggle]')];
+    const cursorGlow = document.querySelector('[data-astral-cursor]');
+    const cursorLayer = cursorGlow?.parentElement;
+    const orbit = document.querySelector('.ar-cosmos__arc');
+    const attractionRadius = 165;
+    const frameInterval = 1000 / 30;
     const storageKey = 'astral-motion-paused';
     const pixelBudget = 2_250_000;
     let motionReduced = reducedMotion.matches;
+    let colorsForced = forcedColors.matches;
     let paused = false;
     try { paused = sessionStorage.getItem(storageKey) === 'true'; } catch { /* Storage is optional. */ }
     let frame = 0;
@@ -17,6 +23,11 @@
     let elapsed = 0;
     let geometryDirty = true;
     let suspended = false;
+    let pointer = null;
+    let cursorPosition = null;
+    let cursorMap = null;
+    let cursorMapMotion = null;
+    let cursorTargetDirty = false;
 
     const scenes = new Set();
 
@@ -47,6 +58,89 @@
         frame = 0;
         lastTime = 0;
     };
+
+    function clearCursor() {
+        if (!cursorPosition) return;
+        cursorPosition = null;
+        cursorGlow.hidden = true;
+        cursorMap?.style.removeProperty('--ar-tree-star-shift');
+        if (orbit) orbit.style.translate = '';
+    }
+
+    function clearPointer() {
+        pointer = null;
+        cursorTargetDirty = false;
+        clearCursor();
+    }
+
+    function placeCursorLayer(host, map = null) {
+        if (cursorLayer.parentElement === host) return;
+        cursorMap?.style.removeProperty('--ar-tree-star-shift');
+        cursorMap = map;
+        cursorMapMotion = map?.closest('.ar-tree-sanctum')?.querySelector('[data-tree-motion]');
+        host.append(cursorLayer);
+    }
+
+    function movePointer(event) {
+        if (event.pointerType !== 'mouse' || !canMove() || colorsForced || !document.hasFocus()) return;
+        const { clientX: x, clientY: y } = event;
+        if (x < 0 || x >= window.innerWidth || y < 0 || y >= window.innerHeight) {
+            clearPointer();
+            return;
+        }
+        pointer = { x, y };
+        cursorTargetDirty = true;
+        requestFrame();
+    }
+
+    function cursorNeedsDraw() {
+        return pointer && (cursorTargetDirty || (cursorPosition && (cursorPosition.x !== pointer.x || cursorPosition.y !== pointer.y)));
+    }
+
+    function updateCursor(delta) {
+        if (!cursorNeedsDraw()) return;
+        if (cursorTargetDirty) {
+            const hit = document.elementFromPoint(pointer.x, pointer.y);
+            const map = hit?.closest('.ar-tree-viewport')?.querySelector('[data-tree-stars]');
+            const home = hit?.closest('.ar-home-stage')?.querySelector('.ar-home-stage__viewport');
+            placeCursorLayer(map ?? home ?? document.body, map);
+            cursorTargetDirty = false;
+        }
+        if (cursorMapMotion?.getAttribute('aria-pressed') === 'true') {
+            clearCursor();
+            return;
+        }
+        if (!cursorPosition) {
+            cursorPosition = { ...pointer };
+            cursorGlow.hidden = false;
+        } else {
+            const follow = 1 - Math.exp(-delta / 45);
+            const dx = pointer.x - cursorPosition.x;
+            const dy = pointer.y - cursorPosition.y;
+            cursorPosition.x = Math.abs(dx) < .5 ? pointer.x : cursorPosition.x + dx * follow;
+            cursorPosition.y = Math.abs(dy) < .5 ? pointer.y : cursorPosition.y + dy * follow;
+        }
+        const host = cursorLayer.parentElement;
+        const bounds = host === document.body ? null : host.getBoundingClientRect();
+        const x = cursorPosition.x - (bounds?.left ?? 0);
+        const y = cursorPosition.y - (bounds?.top ?? 0);
+        cursorGlow.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
+        if (cursorMap) {
+            const shiftX = pointerShift(x, bounds.width, 24);
+            const shiftY = pointerShift(y, bounds.height, 18);
+            cursorMap.style.setProperty('--ar-tree-star-shift', `${shiftX}px ${shiftY}px`);
+        }
+        if (orbit) {
+            const shiftX = pointerShift(cursorPosition.x, window.innerWidth, 66);
+            const shiftY = pointerShift(cursorPosition.y, window.innerHeight, 44);
+            orbit.style.translate = `${shiftX}px ${shiftY}px`;
+        }
+    }
+
+    function pointerShift(position, size, range) {
+        const progress = Math.min(1, Math.max(0, position / Math.max(1, size)));
+        return ((progress - .5) * range).toFixed(2);
+    }
 
     function syncVideo(scene) {
         const video = scene.video;
@@ -80,7 +174,7 @@
         scenes.forEach(scene => {
             const rect = scene.element.getBoundingClientRect();
             scene.visible = rect.width > 0 && rect.height > 0
-                && (scene.viewport || (rect.bottom > 0 && rect.top < window.innerHeight));
+                && (scene.viewport ? !colorsForced : rect.bottom > 0 && rect.top < window.innerHeight);
             if (!scene.viewport) {
                 scene.element.dataset.sceneVisible = String(scene.visible);
                 const progress = Math.max(0, Math.min(1, -rect.top / Math.max(1, rect.height)));
@@ -115,14 +209,24 @@
         context.clearRect(0, 0, scene.width, scene.height);
         const drift = scene.viewport ? 10 : 28;
         const pulse = scene.viewport ? .35 : .8;
+        const cursor = scene.viewport ? cursorPosition : null;
+        const span = scene.height + 40;
         scene.particles.forEach(particle => {
-            const x = particle.x * scene.width + Math.sin(elapsed * .25 + particle.phase) * drift;
-            const span = scene.height + 40;
-            const y = ((particle.y * span - elapsed * particle.speed) % span + span) % span - 20;
-            const alpha = .35 + (Math.sin(elapsed * pulse + particle.phase) + 1) * .25;
+            let x = particle.x * scene.width + Math.sin(elapsed * .25 + particle.phase) * drift;
+            let y = ((particle.y * span - elapsed * particle.speed) % span + span) % span - 20;
+            let pull = 0;
+            if (cursor) {
+                const dx = cursor.x - x;
+                const dy = cursor.y - y;
+                const proximity = Math.max(0, 1 - Math.hypot(dx, dy) / attractionRadius);
+                pull = proximity * proximity;
+                x += dx * pull * .85;
+                y += dy * pull * .85;
+            }
+            const alpha = Math.min(1, .35 + (Math.sin(elapsed * pulse + particle.phase) + 1) * .25 + pull * .5);
             context.fillStyle = `rgba(${particle.color}, ${alpha.toFixed(2)})`;
             context.beginPath();
-            context.arc(x, y, particle.size, 0, Math.PI * 2);
+            context.arc(x, y, particle.size + pull * 2, 0, Math.PI * 2);
             context.fill();
             if (particle.size > 2) {
                 context.fillStyle = `rgba(255, 238, 193, ${(alpha * .5).toFixed(2)})`;
@@ -135,16 +239,23 @@
     function tick(now) {
         frame = 0;
         if (!canMove()) return;
+        if (cursorMap && !cursorMap.isConnected) {
+            placeCursorLayer(document.body);
+            cursorTargetDirty = true;
+        }
         if (geometryDirty) updateGeometry();
         const visible = [...scenes].filter(scene => scene.visible && scene.context && scene.canvas.width > 0 && scene.canvas.height > 0);
-        if (!visible.length) { lastTime = 0; return; }
-        // Cap particle rendering at 30 fps and prevent jumps after tab restoration.
-        if (!lastTime || now - lastTime >= 1000 / 30) {
-            elapsed += lastTime ? Math.min(now - lastTime, 80) / 1000 : 0;
+        if (!visible.length && !cursorNeedsDraw()) { lastTime = 0; return; }
+        // Cap rendering at 30 fps and prevent jumps after tab restoration.
+        if (!lastTime || now - lastTime >= frameInterval) {
+            const delta = lastTime ? Math.min(now - lastTime, 80) : 0;
+            elapsed += delta / 1000;
             lastTime = now;
+            updateCursor(delta || frameInterval);
             visible.forEach(draw);
         }
-        frame = window.requestAnimationFrame(tick);
+        if (visible.length || cursorNeedsDraw()) frame = window.requestAnimationFrame(tick);
+        else lastTime = 0;
     }
 
     function requestFrame() {
@@ -153,6 +264,7 @@
 
     function refreshGeometry() {
         geometryDirty = true;
+        cursorTargetDirty = !!pointer;
         requestFrame();
     }
 
@@ -171,6 +283,7 @@
             }
         });
         if (!canMove()) {
+            clearPointer();
             stopFrame();
             scenes.forEach(syncVideo);
             if (motionReduced) scenes.forEach(scene => {
@@ -189,15 +302,50 @@
         updateState();
     }));
 
-    window.addEventListener('scroll', refreshGeometry, { passive: true });
-    window.addEventListener('resize', refreshGeometry, { passive: true });
-    forcedColors.addEventListener('change', refreshGeometry);
+    if (cursorGlow) {
+        const pointerOptions = { capture: true, passive: true };
+        window.addEventListener('pointermove', movePointer, pointerOptions);
+        window.addEventListener('pointerout', event => {
+            if (event.pointerType === 'mouse' && !event.relatedTarget) clearPointer();
+        }, pointerOptions);
+        window.addEventListener('pointercancel', event => {
+            if (event.pointerType === 'mouse') clearPointer();
+        }, pointerOptions);
+        window.addEventListener('pointerdown', event => {
+            if (event.pointerType !== 'mouse') clearPointer();
+        }, pointerOptions);
+        window.addEventListener('blur', clearPointer);
+        document.addEventListener('click', event => {
+            if (!cursorMapMotion?.contains(event.target)) return;
+            clearCursor();
+            refreshGeometry();
+        }, pointerOptions);
+        document.addEventListener('fullscreenchange', () => {
+            clearPointer();
+            placeCursorLayer(document.body);
+            refreshGeometry();
+        });
+    }
+    window.addEventListener('scroll', refreshGeometry, { capture: true, passive: true });
+    window.addEventListener('resize', () => {
+        clearPointer();
+        refreshGeometry();
+    }, { passive: true });
+    forcedColors.addEventListener('change', () => {
+        colorsForced = forcedColors.matches;
+        if (colorsForced) clearPointer();
+        refreshGeometry();
+    });
     document.addEventListener('visibilitychange', updateState);
     reducedMotion.addEventListener('change', updateState);
     window.addEventListener('pagehide', () => { suspended = true; updateState(); });
     window.addEventListener('pageshow', () => { suspended = false; updateState(); });
     // The viewport stays mounted while the hub replaces its page-specific scenes.
     document.addEventListener('playerhub:dispose', event => {
+        if (cursorMap && event.target.contains(cursorMap)) {
+            clearPointer();
+            placeCursorLayer(document.body);
+        }
         scenes.forEach(scene => {
             if (!event.target.contains(scene.element)) return;
             scene.visible = false;
