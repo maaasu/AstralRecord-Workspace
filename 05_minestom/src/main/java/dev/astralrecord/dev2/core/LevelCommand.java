@@ -7,6 +7,8 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.util.UUID;
+import java.util.List;
+import java.util.Locale;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
@@ -15,11 +17,25 @@ import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.ConsoleSender;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.arguments.ArgumentType;
+import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
 
-/** Paper の /level。対象が現在選択しているキャラクターの進行だけを書き換える。 */
+/** Paper の /level と /exp。対象が現在選択しているキャラクターの進行だけを書き換える。 */
 final class LevelCommand {
+    private enum Operation {
+        LEVEL("level", "level_command_usage", "level_command_unknown"),
+        EXPERIENCE("exp", "exp_command_usage", "exp_command_unknown");
+
+        final String name, usage, unknown;
+        Operation(String name, String usage, String unknown) {
+            this.name = name;
+            this.usage = usage;
+            this.unknown = unknown;
+        }
+    }
+
+    private final Operation operation;
     private final PlayerSessions sessions;
     private final InventoryActions inventory;
     private final BiConsumer<Player, PlayerSessions.Session> refresh;
@@ -30,8 +46,9 @@ final class LevelCommand {
     private record Target(Player player, PlayerSessions.Session session, UUID account, UUID lease, long generation) {}
     private record Issuer(CommandSender sender, PlayerSessions.Session session, long generation, Instance instance) {}
 
-    LevelCommand(PlayerSessions sessions, InventoryActions inventory, AdminCommandAccess admins, AstralApi api,
+    private LevelCommand(Operation operation, PlayerSessions sessions, InventoryActions inventory, AdminCommandAccess admins, AstralApi api,
                  MessageCatalog messages, BiConsumer<Player, PlayerSessions.Session> refresh) {
+        this.operation = operation;
         this.sessions = sessions;
         this.inventory = inventory;
         this.refresh = refresh;
@@ -42,19 +59,37 @@ final class LevelCommand {
 
     static void register(PlayerSessions sessions, InventoryActions inventory, PlayerProfiles profiles,
                          AdminCommandAccess admins, AstralApi api) throws IOException {
-        var handler = new LevelCommand(sessions, inventory, admins, api,
-                api.messages().withPackagedJapaneseFallback(), (player, session) -> profiles.load(player, session, false));
-        MinecraftServer.getCommandManager().register(handler.command());
+        var messages = api.messages().withPackagedJapaneseFallback();
+        for (var type : Operation.values()) {
+            var handler = new LevelCommand(type, sessions, inventory, admins, api, messages,
+                    (player, session) -> profiles.load(player, session, false));
+            MinecraftServer.getCommandManager().register(handler.command());
+        }
     }
 
     Command command() {
-        var command = new Command("level");
+        var command = new Command(operation.name);
         command.setCondition(admins.condition(true));
-        var value = ArgumentType.Word("level");
+        var value = ArgumentType.Word(operation == Operation.LEVEL ? "level" : "value");
         var player = ArgumentType.Word("player");
+        value.setSuggestionCallback((sender, ctx, suggestion) -> {
+            if (sender instanceof Player admin && !admins.maySuggest(admin)) return;
+            String prefix = GameCommands.suggestionPrefix(suggestion);
+            var examples = operation == Operation.LEVEL ? List.of("1", "10", "100", "+1", "-1")
+                    : List.of("100", "1000", "10000");
+            examples.stream().filter(input -> input.startsWith(prefix))
+                    .forEach(input -> suggestion.addEntry(new SuggestionEntry(input)));
+        });
+        player.setSuggestionCallback((sender, ctx, suggestion) -> {
+            if (sender instanceof Player admin && !admins.maySuggest(admin)) return;
+            String prefix = GameCommands.suggestionPrefix(suggestion);
+            MinecraftServer.getConnectionManager().getOnlinePlayers().stream().map(Player::getUsername)
+                    .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(prefix))
+                    .sorted(String.CASE_INSENSITIVE_ORDER).forEach(name -> suggestion.addEntry(new SuggestionEntry(name)));
+        });
         command.setDefaultExecutor((sender, ctx) -> authorize(sender, null, null, false));
-        command.addSyntax((sender, ctx) -> authorize(sender, ctx.get(value), null, true), value);
-        command.addSyntax((sender, ctx) -> authorize(sender, ctx.get(value), ctx.get(player), true), value, player);
+        command.addSyntax((sender, ctx) -> authorize(sender, ctx.get(value), null, GameCommands.hasTokenCount(ctx, 2)), value);
+        command.addSyntax((sender, ctx) -> authorize(sender, ctx.get(value), ctx.get(player), GameCommands.hasTokenCount(ctx, 3)), value, player);
         return command;
     }
 
@@ -74,14 +109,16 @@ final class LevelCommand {
     private void start(Issuer issuer, Target target, String value, String name, boolean syntax) {
         if (!issuerCurrent(issuer)) return;
         if (!syntax) {
-            send(issuer.sender(), "level_command_usage");
+            send(issuer.sender(), operation.usage);
             return;
         }
         LevelArgument argument;
         try {
-            argument = AdministrativeProgress.parseLevel(value);
+            argument = operation == Operation.EXPERIENCE
+                    ? new LevelArgument(AdministrativeProgress.parseExperience(value), false)
+                    : AdministrativeProgress.parseLevel(value);
         } catch (NumberFormatException invalid) {
-            send(issuer.sender(), "level_command_usage");
+            send(issuer.sender(), operation.usage);
             return;
         }
         if (name == null && !(issuer.sender() instanceof Player)) {
@@ -120,7 +157,9 @@ final class LevelCommand {
             inventory.flushLocal(target.session());
             if (!current.getAsBoolean()) return;
             var persisted = api.inventoryAccount(target.player().getUuid(), target.account());
-            var plan = AdministrativeProgress.level(target.account(), persisted, argument);
+            var plan = this.operation == Operation.EXPERIENCE
+                    ? AdministrativeProgress.experience(target.account(), persisted, Math.toIntExact(argument.value()))
+                    : AdministrativeProgress.level(target.account(), persisted, argument);
             if (!current.getAsBoolean()) return;
             if (issuer.sender() instanceof Player admin) {
                 String permission = admins.permissionError(admin, "P_5061", "command_effect_permission_unavailable");
@@ -130,15 +169,30 @@ final class LevelCommand {
                 }
             }
             attempted = true;
-            api.saveAdministrativeProgress(target.player().getUuid(), target.account(), operation, target.lease(),
-                    plan.snapshot(), current);
+            if (this.operation == Operation.EXPERIENCE) {
+                inventory.saveAdministrativeExperience(target.player(), target.session(), target.lease(), operation, plan,
+                        current, () -> {
+                            if (!targetCurrent(target)) return;
+                            send(target.player(), "P_7191", argument.value(), target.player().getUsername());
+                            if (issuer.sender() != target.player() && issuerCurrent(issuer))
+                                send(issuer.sender(), "P_7191", argument.value(), target.player().getUsername());
+                            if (!target.session().economyBusy) refresh.accept(target.player(), target.session());
+                        });
+            } else {
+                api.saveAdministrativeProgress(target.player().getUuid(), target.account(), operation, target.lease(),
+                        plan.snapshot(), current);
+            }
             confirmed = plan;
+        } catch (dev.astralrecord.dev2.feature.quest.service.QuestService.RewardUnavailable unavailable) {
+            attempted = false;
+            error = "reward_no_space".equals(unavailable.getMessage()) ? "exp_command_no_space" : "request_pending";
         } catch (ArithmeticException overflow) {
-            error = "level_command_usage";
+            error = this.operation.usage;
         } catch (AstralApi.SnapshotConflict | AstralApi.RequestRejected rejected) {
             attempted = false;
         } catch (IOException | RuntimeException failure) {
-            if (attempted) error = "level_command_unknown";
+            if (attempted && (this.operation == Operation.LEVEL || target.session().inventory.rewardPending(operation)))
+                error = this.operation.unknown;
         } finally {
             var receipt = confirmed;
             var feedback = error;
@@ -155,12 +209,12 @@ final class LevelCommand {
                 if (issuerCurrent(issuer)) send(issuer.sender(), "P_5814", target.player().getUsername());
                 return;
             }
-            if (confirmed != null) {
+            if (confirmed != null && operation == Operation.LEVEL) {
                 if (issuerCurrent(issuer) && issuer.sender() != target.player())
                     send(issuer.sender(), "P_5852", confirmed.previousLevel(), confirmed.level(), AdministrativeProgress.MAX_LEVEL);
                 send(target.player(), "P_5852", confirmed.previousLevel(), confirmed.level(), AdministrativeProgress.MAX_LEVEL);
-            } else if (issuerCurrent(issuer)) send(issuer.sender(), error);
-            if (refreshRequested) refresh.accept(target.player(), target.session());
+            } else if (confirmed == null && issuerCurrent(issuer)) send(issuer.sender(), error);
+            if (refreshRequested && (operation == Operation.LEVEL || confirmed != null)) refresh.accept(target.player(), target.session());
         }
     }
 

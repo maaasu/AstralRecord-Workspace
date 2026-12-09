@@ -127,6 +127,12 @@ public final class InventoryMemory {
                 new ConfirmedReward(null, adventure, progress, null, null, Set.of(), applied, rejected));
     }
 
+    public void saveProgressReward(InventoryStore store, MasterData.Snapshot masters, View working, UUID lease,
+                                   UUID operation, JsonObject progress, Consumer<View> applied) throws IOException {
+        saveConfirmedReward(store, masters, working, lease, operation,
+                new ConfirmedReward(null, null, progress, null, null, Set.of(), applied, () -> {}));
+    }
+
     public void saveMailClaim(InventoryStore store, MasterData.Snapshot masters, View working,
                               UUID lease, UUID operation, JsonObject mailClaim, Set<UUID> existingMailEquipment,
                               Consumer<View> applied, Runnable rejected) throws IOException {
@@ -284,6 +290,11 @@ public final class InventoryMemory {
             } else if (reward.adventure() != null) {
                 confirmed = store.saveAdventureReward(batch.baseline(), batch.contents(), lease, batch.id(),
                         reward.adventure(), reward.progress(), retry);
+            } else if (reward.progress() != null) {
+                var prepared = store.prepareGatheringReward(
+                        batch.baseline(), batch.contents(), batch.id(), null, reward.progress());
+                confirmed = retry ? prepared.reconcile() : null;
+                if (confirmed == null) confirmed = prepared.submit(lease);
             } else if (reward.mailClaim() != null) {
                 confirmed = store.saveMailClaim(batch.baseline(), batch.contents(), lease, batch.id(),
                         reward.mailClaim(), reward.existingMailEquipment(), retry);

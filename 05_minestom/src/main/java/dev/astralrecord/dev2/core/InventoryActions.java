@@ -23,13 +23,14 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryItemGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryQuestRewards;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryRewardGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
-import dev.astralrecord.dev2.feature.inventory.persistence.MorgrasScriptureGrant;
+import dev.astralrecord.dev2.feature.inventory.persistence.NexusScriptureGrant;
 import dev.astralrecord.dev2.feature.item.AdminItemCatalog;
 import dev.astralrecord.dev2.feature.loginbonus.LoginBonusRewards;
 import dev.astralrecord.dev2.feature.mail.MailMenus;
 import dev.astralrecord.dev2.feature.mail.MailService;
 import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
 import dev.astralrecord.dev2.feature.quest.service.QuestRewardProgress;
+import dev.astralrecord.dev2.feature.playerclass.AdministrativeProgress;
 import dev.astralrecord.dev2.feature.quest.service.QuestService.RewardUnavailable;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
@@ -327,6 +328,32 @@ final class InventoryActions {
         return true;
     }
 
+    void saveAdministrativeExperience(Player player, Session session, UUID lease, UUID operation,
+                                      AdministrativeProgress.Plan plan, java.util.function.BooleanSupplier current,
+                                      Runnable applied) throws IOException {
+        if (!session.inventory.reserveQuestReward()) throw new RewardUnavailable("reward_pending");
+        try {
+            var snapshot = plan.snapshot();
+            var progress = new QuestRewardProgress(snapshot, plan.level(), plan.experience(),
+                    snapshot.get("classLevel").getAsInt(), snapshot.get("classExperience").getAsLong(),
+                    plan.wasRebirth() && !plan.rebirthCompleted(), plan.expPoints(), plan.rebirthCompleted());
+            var masters = definitions(session);
+            var baseline = session.inventory.questRewardBaseline();
+            var working = InventoryQuestRewards.planAdministrativeExperience(baseline, progress, operation)
+                    .withProgress(progress, masters.characterClass(snapshot.get("classId").getAsString()));
+            if (!current.getAsBoolean()) throw new RewardUnavailable("read_only");
+            session.inventory.saveProgressReward(store, masters, working, lease, operation, snapshot, confirmed -> {
+                session.uncertainInventory = false;
+                showQuestReward(player, session, confirmed, progress, applied);
+            });
+        } catch (IOException failure) {
+            if (session.inventory.rewardPending(operation)) session.uncertainInventory = true;
+            throw failure;
+        } finally {
+            session.inventory.releaseQuestReward();
+        }
+    }
+
     void saveQuestReward(Player player, UUID operation, JsonObject questState, QuestCatalog.Quest quest,
                          long experience, Runnable refreshTracking) throws IOException {
         Session session = sessions.get(player);
@@ -423,12 +450,18 @@ final class InventoryActions {
     }
 
     void saveMorgrasScripture(Player player, Session session, UUID account, UUID operation) throws IOException {
+        saveScripture(player, session, account, operation, NexusScriptureGrant.Origin.MORGRAS,
+                () -> message(player, session, "challenge_morgras_scripture_received"));
+    }
+
+    void saveScripture(Player player, Session session, UUID account, UUID operation, NexusScriptureGrant.Origin origin,
+                       Runnable received) throws IOException {
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
         flush(session);
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
         var receipt = api.findInventorySnapshot(account, operation);
         if (receipt != null) {
-            MorgrasScriptureGrant.confirmReceipt(receipt, account, operation);
+            NexusScriptureGrant.confirmReceipt(receipt, account, operation);
             return;
         }
         synchronized (session) {
@@ -439,13 +472,13 @@ final class InventoryActions {
         long recovery = session.inventory.recoveryRevision();
         try {
             flush(session);
-            var working = MorgrasScriptureGrant.plan(session.inventory.questRewardBaseline(), operation);
+            var working = NexusScriptureGrant.plan(session.inventory.questRewardBaseline(), operation, origin);
             if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
             session.inventory.saveChallengeLoot(store, definitions(session), working, session.leaseId, operation,
                     confirmed -> showQuestReward(player, session, confirmed, null, () -> {
                         if (sessions.isCurrent(player, session) && session.character != null
                                 && account.equals(session.character.accountId()))
-                            message(player, session, "challenge_morgras_scripture_received");
+                            received.run();
                     }), () -> {});
             session.uncertainInventory = false;
         } catch (IOException failure) {
