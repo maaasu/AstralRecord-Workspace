@@ -33,7 +33,6 @@ AstralRecord のモノレポです。ゲームサーバーの新規開発と通�
 - Dev2 への参加、ローカルでの起動、ビルドとテストの手順を確認します。[Minestom の開発・運転](05_minestom/README.md)
 - 起動入口、各ゲーム機能、API 連携、辞書の実装場所を確認します。[Minestom の設計目次](05_minestom/docs/ARCHITECTURE.md)
 - コマンドの補完、プレイヤー状態の保存、GUI の設計判断を確認します。[ゲームサーバーの作業メモ](00_docs/10_AIパーソナライズ/プラグイン/README.md)
-- 旧 Paper 版の機能やデータの移行項目、既存環境の正式切替と切戻しを確認します。正式な運用切替は未実施です。[Paper からの移行台帳](05_minestom/PAPER_MIGRATION.md)
 
 Lobby、Proxy、Geyser 拡張、AstralArchitect はそれぞれのプロジェクトで開発・運用します。REST API、Filebase、Java／統合版のリソースパックは共用です。
 

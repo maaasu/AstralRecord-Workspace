@@ -20,7 +20,7 @@
 - 装備の絵柄は装備枠と種別タグに合わせます。カルトグラフやクロスボウなどの特殊ツールは共通の絵柄です。対応パックがない場合はバリアで表示します。
 - 差し替えは表示に限定し、実アイテム・保存データ・カーソルの内容を維持します。装備 GUI の移動やクリックを受けたときは、表示用のアイコンから実際の所持行を誤って更新しないことを確認します。
 
-Paper から移植するときは、旧版の `GuiItemState`、`SkillIconCatalog.presentation`、送信時の `EquipmentRequirementDisplay` と `GuiItemState.restoreEquipment` を確認します。[画面・入力の移行項目](../../../05_minestom/PAPER_MIGRATION.md#画面入力リソースパック)
+旧 Paper 版の仕様を照合する必要がある場合は、`GuiItemState`、`SkillIconCatalog.presentation`、`EquipmentRequirementDisplay` と `GuiItemState.restoreEquipment` を確認します。
 
 ## 関連
 

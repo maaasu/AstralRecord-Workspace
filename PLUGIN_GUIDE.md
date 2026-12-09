@@ -2,7 +2,7 @@
 
 `10_plugin/AstralRecord/` は廃止対象の旧 RPG サーバー実装です。以下は移行時に Paper 版の機能、設定、保存、表示の仕様を照合するための資料です。既存 Paper 環境の運転と復旧には専用手順を参照します。[旧 Paper 版の参照先](10_plugin/AstralRecord/README.md)
 
-ゲームサーバーの新規機能と通常修正は `05_minestom/` を対象とします。担当スキル、実装先、移行項目は各ガイドで確認します。[ワークスペースのスキル](.codex/skills/README.md) · [Minestom の設計目次](05_minestom/docs/ARCHITECTURE.md) · [Paper からの移行台帳](05_minestom/PAPER_MIGRATION.md)
+ゲームサーバーの新規機能と通常修正は `05_minestom/` を対象とします。担当スキルと実装先は各ガイドで確認します。[ワークスペースのスキル](.codex/skills/README.md) · [Minestom の設計目次](05_minestom/docs/ARCHITECTURE.md)
 
 ## 技術スタック
 

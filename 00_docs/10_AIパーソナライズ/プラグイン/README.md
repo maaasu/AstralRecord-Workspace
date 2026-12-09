@@ -1,6 +1,6 @@
 # ゲームサーバーの作業メモ
 
-`05_minestom/` の実装や Paper からの移植で引き継ぐ設計判断をまとめます。各機能の実装状況は Minestom の設計目次と移行台帳で確認します。[Minestom の設計目次](../../../05_minestom/docs/ARCHITECTURE.md) · [Paper からの移行台帳](../../../05_minestom/PAPER_MIGRATION.md)
+`05_minestom/` の実装で引き継ぐ設計判断をまとめます。各機能の実装場所は Minestom の設計目次で確認します。[Minestom の設計目次](../../../05_minestom/docs/ARCHITECTURE.md)
 
 | 読む場面 | メモ |
 |:--|:--|

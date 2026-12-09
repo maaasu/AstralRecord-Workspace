@@ -4,6 +4,8 @@
 /data/
 /logs/
 /server.jar
+/maven-verify.log
+/benchmarks/results/
 /config/api.json
 /config/api-ca.der
 /config/forwarding.secret

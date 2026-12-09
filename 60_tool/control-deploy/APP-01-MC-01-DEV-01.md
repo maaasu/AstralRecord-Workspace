@@ -1,6 +1,6 @@
 # APP-01 / MC-01 / DEV-01への導入
 
-APP-01・MC-01・DEV-01 の配置と Control 導入のメモです。Minestom Dev2 の配布・運転は [01 番](../01-deploy-debug/README.md) と [Minestom の運転手順](../../05_minestom/README.md#運転) を参照してください。秘密値は各ホストの設定で管理します。
+APP-01・MC-01・DEV-01 の配置と Control 導入のメモです。Minestom Dev2 の配布・運転は [01 番](../01-deploy-debug/README.md) と [Minestom の運転手順](../../05_minestom/README.md#ビルド配布運転) を参照してください。秘密値は各ホストの設定で管理します。
 
 ## 配置
 

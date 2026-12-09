@@ -22,7 +22,7 @@ Equipment は、装備中のステータス、武器タグに応じた通常攻�
 ## 装備可能数
 
 - 現行 Minestom の装備枠と装着動作はインベントリの実装・テストを参照します。[インベントリと装備の実装](../../../../05_minestom/src/main/java/dev/astralrecord/dev2/feature/inventory)
-- 移植時には、Paper の `ItemEquipmentSlot`、`AccessorySlotType` と比較し、互換性が必要な装着数や装備枠を確認します。[Paper からの移行台帳](../../../../05_minestom/PAPER_MIGRATION.md)
+- 必要に応じて旧 Paper の `ItemEquipmentSlot`、`AccessorySlotType` と比較し、互換性が必要な装着数や装備枠を確認します。
 - 装備可能数が多いカテゴリほど、1個あたりの性能配分を小さくします。
 
 ## 必要能力値

@@ -30,7 +30,7 @@ Filebase のキー・型・必須・列挙・参照・命名などの定義契�
 ## 手順
 
 1. 依頼を分類する。
-   - ゲームサーバーの実装・テスト → [Minestom のゲームサーバー実装](references/minestom-code.md) を使う。未移植の機能は、移行表の先行項目と旧版から引き継ぐ契約を特定してから Minestom 側に実装する。
+   - ゲームサーバーの実装・テスト → [Minestom のゲームサーバー実装](references/minestom-code.md) を使う。旧版との互換性確認が必要な機能は、引き継ぐ契約を特定してから Minestom 側に実装する。
    - API 実装 → [API コード規約](references/api-code.md) を使い、その後このスキルの一般手順を適用する。
    - Web 実装 → ルート `README.md` の「AstralRecord Web」節を使い、その後このスキルの一般手順を適用する。
    - データベース、ファイルベース、リソースパック の変更 → `00_docs/40_Database設計書/README.md` またはルート `README.md` の「AstralRecord Filebase」/「AstralRecord Resource Pack」節を使う。プロジェクトルールが別途定めない限り、生成物と実行時出力は対象外とする。

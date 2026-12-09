@@ -1,6 +1,6 @@
 # Minestom のゲームサーバー実装
 
-ゲームサーバーの新機能・修正の実装先は `05_minestom` です。旧 Paper 版の `10_plugin/AstralRecord` は移行元として、既存挙動、保存データ・マスター・API・クライアントの契約、演出を照合するために使います。未移植の機能は移行表の担当・先行項目と現行コードから、必要な実装と検証範囲を決めます。[Minestom README](../../../../05_minestom/README.md) · [設計目次](../../../../05_minestom/docs/ARCHITECTURE.md) · [Paper からの移行項目](../../../../05_minestom/PAPER_MIGRATION.md)
+ゲームサーバーの新機能・修正の実装先は `05_minestom` です。旧 Paper 版の `10_plugin/AstralRecord` は移行元として、既存挙動、保存データ・マスター・API・クライアントの契約、演出を照合するために使います。現行コードと設計目次から必要な実装と検証範囲を決めます。[Minestom README](../../../../05_minestom/README.md) · [設計目次](../../../../05_minestom/docs/ARCHITECTURE.md)
 
 ## 実装
 

@@ -11,6 +11,6 @@
 
 稼働中にメソッド本体だけを差し替えるには [02番](../02-deploy-debug-plugin-only/README.md) を使います。配布対象、失敗時の復旧は[Dev2の配布手順](../19-minestom-dev2-deploy/README.md)に従います。
 
-API やリソースパックも更新するときは [05 番](../05-deploy-api-resourcepack/README.md) の成功後に 01 を実行します。Dev2 がパックを固定 URL と SHA-1 で参照する環境では、[マニフェスト方式の設定](../../05_minestom/README.md#dev2-のリソースパック)を確認してください。
+API やリソースパックも更新するときは [05 番](../05-deploy-api-resourcepack/README.md) の成功後に 01 を実行します。Dev2 がパックを固定 URL と SHA-1 で参照する環境では、[マニフェスト方式の設定](../../05_minestom/docs/ARCHITECTURE.md#共有リソースと辞書)を確認してください。
 
 共有 Filebase は [03 番](../03-master-data-reload/README.md) で反映します。移行中の旧 Paper Dev を扱う場合は [Paper Dev の操作手順](Paper.md) を参照してください。

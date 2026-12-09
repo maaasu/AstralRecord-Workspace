@@ -97,7 +97,7 @@
 
 ## 反映時の作業
 
-旧 Paper のガイド別報酬の導入には [受取記録の移行SQL](../../../40_Database設計書/table-definitions/AstralRecord/migrations/20261125_guide_rewards_per_chapter.sql)を適用し、対応版の API・Paper プラグイン・Java 版パックとガイドマスターを同期します。旧版で請求済みの報酬は第1章の受取記録として引き継ぎます。Minestom の移植でもこの受取記録を扱います。[経済・交流・進行の移行項目](../../../../05_minestom/PAPER_MIGRATION.md#経済交流進行)
+旧 Paper のガイド別報酬の導入には [受取記録の移行SQL](../../../40_Database設計書/table-definitions/AstralRecord/migrations/20261125_guide_rewards_per_chapter.sql)を適用し、対応版の API・Paper プラグイン・Java 版パックとガイドマスターを同期します。旧版で請求済みの報酬は第1章の受取記録として引き継ぎます。Minestom でもこの受取記録を扱います。
 
 章構成の移行では、対象のゲームサーバーの対応を確認し、廃止した旧第3章のマスターを含めてガイドの差分同期を行います。ナイトボーン討伐依頼の報酬とドロップを反映するため、クエスト、モブ、ドロップ、アイテムのマスターと、チャームに対応する両版のリソースパックを同期します。
 

@@ -4,7 +4,7 @@
 
 AI ツール名の記載は現在使用する Codex と Claude Code に限ります。ほかの AI を使う場合も、この `AGENTS.md` から同じ共有ルールを参照します。機能別の作業指示と継続する判断は AIパーソナライズの対象領域に集約し、`AGENTS.md` と `CLAUDE.md` の新規配置はルートに限ります。
 
-Minecraft ゲームサーバーは [`05_minestom/`](05_minestom/README.md) を主系統とし、新規機能・修正・テストはここで行います。`10_plugin/AstralRecord/` の Paper 版は廃止対象です。既存機能・保存契約の照合、データ移行、切り戻しに使います。未移植の機能と本番切替の条件は [Paper 移行台帳](05_minestom/PAPER_MIGRATION.md) で確認します。
+Minecraft ゲームサーバーは [`05_minestom/`](05_minestom/README.md) を主系統とし、新規機能・修正・テストはここで行います。`10_plugin/AstralRecord/` の Paper 版は廃止対象です。既存機能・保存契約の照合、データ移行、切り戻しに使います。
 
 ## 実行ルール
 

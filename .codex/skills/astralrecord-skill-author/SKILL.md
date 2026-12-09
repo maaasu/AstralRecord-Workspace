@@ -49,7 +49,7 @@ Minecraft 内のゲームスキルを扱う。Codex 自体のスキル作成に�
 
 ## ゲーム内説明の作成・修正
 
-新規作成と既存修正の両方で、[Skill YAMLスキーマ](../../../40_filebase/30.features.skill/docs.skill.YAMLスキーマ定義.md) の「スキル説明の共通書式」と「RPGのスキル説明としての確認」を読み、`description`、`lore`、`conditionalLore[].lines` へ適用する。概要と詳細の色・ラベルを分け、参照能力値・属性・状態異常を強調する。数値の黄色と太字は実行側の共通表示で処理する契約を維持し、Minestom で未対応なら表示の移行項目として扱う。
+新規作成と既存修正の両方で、[Skill YAMLスキーマ](../../../40_filebase/30.features.skill/docs.skill.YAMLスキーマ定義.md) の「スキル説明の共通書式」と「RPGのスキル説明としての確認」を読み、`description`、`lore`、`conditionalLore[].lines` へ適用する。概要と詳細の色・ラベルを分け、参照能力値・属性・状態異常を強調する。数値の黄色と太字は実行側の共通表示で処理する契約を維持し、Minestom で未対応なら表示側の残件として扱う。
 
 - 技の役割、効果、対象、範囲、能力値の参照、属性、状態異常、持続、発動・中断条件を、プレイヤーが使い分けを判断できる説明にする。
 - 自身の跳躍・後退・突進・瞬間移動と入力、技固有の貫通・反射・跳弾・遅延・設置は残す。壁衝突、飛翔物の細かな物理挙動、粒子・音・描画API名などの実装説明はゲーム内テキストへ書かない。
@@ -59,8 +59,8 @@ Minecraft 内のゲームスキルを扱う。Codex 自体のスキル作成に�
 ## 手順
 
 1. 通常は `$astralrecord-code-version-commit-develop` の作業ツリー / 品質ゲートを使う。すでに準備済みの作業ツリーではこのスキルを担当として実行する。
-2. `AGENTS.md`、[Minestom のゲームサーバー実装](../astralrecord-code/references/minestom-code.md)、[移行項目](../../../05_minestom/PAPER_MIGRATION.md) の G6 と先行する U1・G4・G5、関係する Filebase を読む。演出・音を移植する範囲では U3・U4 も確認する。Filebase を変更する場合は [ファイルベースの作業ガイド](../../../00_docs/10_AIパーソナライズ/ファイルベース/README.md) から該当資料を選ぶ。
-3. 上流案の固定条件を整理し、近いスキルの ID・効果・入手・演出を確認する。`MasterData` のマスター読込、`CharacterRuntime` の保存連携、`PlayerControls` の入力経路から、習得・バインド・発動・戦闘までの接続を調べる。マスターや保存 API が取得できる段階と、操作して効果が発動する段階を確認する。未移植の共通処理は G6 の先行項目と担当に対応させ、依頼に必要な範囲を Minestom へ移植する。
+2. `AGENTS.md`、[Minestom のゲームサーバー実装](../astralrecord-code/references/minestom-code.md)、[Minestom の設計目次](../../../05_minestom/docs/ARCHITECTURE.md)、関係する Filebase を読む。Filebase を変更する場合は [ファイルベースの作業ガイド](../../../00_docs/10_AIパーソナライズ/ファイルベース/README.md) から該当資料を選ぶ。
+3. 上流案の固定条件を整理し、近いスキルの ID・効果・入手・演出を確認する。`MasterData` のマスター読込、`CharacterRuntime` の保存連携、`PlayerControls` の入力経路から、習得・バインド・発動・戦闘までの接続を調べる。マスターや保存 API が取得できる段階と、操作して効果が発動する段階を確認する。未対応の共通処理がある場合は不足箇所と先行作業を明示し、依頼に必要な範囲を Minestom へ実装する。
 4. 最小の一貫した変更を実装する。
    - スキル YAML、職業登録、必要な管理者登録、入手用ジェム・ショップを追加または更新する。
    - `05_minestom` の実行処理、カタログ・登録、辞書・共通演出を更新し、ID と発動経路を結び付ける。既存スキルを移植する場合は、習得・装着の保存値、`implementationId`、消費・中断・再使用の契約を照合する。

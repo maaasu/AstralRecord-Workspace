@@ -2,7 +2,7 @@
 
 Java Edition と Bedrock Edition に戦闘 HUD、討伐リザルト、ダメージ数値、アクションリング、アイテムモデル、武器通常攻撃と釣りの演出、GUI共通アイコンを配布します。配布するアイテムの外観は `item-models.json`、GUI専用の221種・269割り当ては `gui-icons.json` で管理します。
 
-両版のパックは Minestom と既存 Paper 環境で共用します。Minestom で表示できる画面・演出は機能ごとの実装で確認し、以下の Paper 版の画面構成と演出は移植時の照合に使います。[Minestom の設計目次](../05_minestom/docs/ARCHITECTURE.md) · [Paper からの移行台帳](../05_minestom/PAPER_MIGRATION.md)
+両版のパックは Minestom と既存 Paper 環境で共用します。Minestom で表示できる画面・演出は機能ごとの実装で確認し、以下の画面構成と演出は仕様照合に使います。[Minestom の設計目次](../05_minestom/docs/ARCHITECTURE.md)
 
 アクションリングとバフ HUD の台帳、クエストと職業名の字幅は [パックの HUD メタデータ](hud-metadata/) で管理します。画面を移植するときは既存の識別子と字幅を照合します。
 
@@ -420,7 +420,7 @@ Java 版の立体装備は、握りの中心と左右の一人称表示を配布
 
 ### Minestom Dev2
 
-両版のパックをビルドし、配布用アーカイブとハッシュを共有 API・Web の配布物に含めます。Dev2 の Java パックの配信設定と参加確認は、対象版の Minestom の手順に従います。統合版は独立した Proxy と Geyser 拡張の配布経路を確認します。[ビルド・配置の入口](../60_tool/README.md) · [Minestom の参加と確認](../05_minestom/README.md#参加と確認) · [Geyser 拡張](../10_plugin/AstralRecordGeyserExtension/README.md)
+両版のパックをビルドし、配布用アーカイブとハッシュを共有 API・Web の配布物に含めます。Dev2 の Java パックの配信設定と参加確認は、対象版の Minestom の手順に従います。統合版は独立した Proxy と Geyser 拡張の配布経路を確認します。[ビルド・配置の入口](../60_tool/README.md) · [Minestom の開発・運転](../05_minestom/README.md#ビルド配布運転) · [Geyser 拡張](../10_plugin/AstralRecordGeyserExtension/README.md)
 
 ### 既存 Paper チャネル
 
