@@ -87,6 +87,10 @@ public sealed class ResourcePacksControllerTests : IDisposable
     [InlineData("levelUpSounds", "null", null)]
     [InlineData("levelUpSounds", "\"1\"", "1")]
     [InlineData("levelUpSounds", "\"99\"", "99")]
+    [InlineData("menuPanel", null, null)]
+    [InlineData("menuPanel", "null", null)]
+    [InlineData("menuPanel", "\"1\"", "1")]
+    [InlineData("menuPanel", "\"2\"", "2")]
     public async Task ManifestRoundTripsOptionalJavaCapability(string capability, string? capabilityJson, string? expected)
     {
         var option = capabilityJson is null ? "" : $",\"{capability}\":{capabilityJson}";

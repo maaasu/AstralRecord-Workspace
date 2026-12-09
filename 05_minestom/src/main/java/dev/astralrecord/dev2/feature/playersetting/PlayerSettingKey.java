@@ -35,6 +35,7 @@ public enum PlayerSettingKey {
     SKILL_TREE_COMPACT_DISPLAY(false),
     ADVENTURE_RECORD_SUPER_MODE(false),
     SPAWNER_VISUAL_MODE("NORMAL", List.of("NORMAL", "LIGHT", "OFF"), List.of("通常", "軽量", "非表示")),
+    MENU_STYLE("PANEL", List.of("PANEL", "CHEST"), List.of("キー操作メニュー", "チェスト画面")),
     SERVER_RECORD_RETURN("{}", List.of(), List.of()),
     LANGUAGE("ja", List.of("ja", "en"), List.of("日本語", "English"));
 
@@ -56,6 +57,14 @@ public enum PlayerSettingKey {
     public List<String> choices() { return choices; }
     public String label(String value) { return labels.get(choices.indexOf(value)); }
     public String next(String value) { return choices.get((choices.indexOf(value) + 1) % choices.size()); }
+    /** @return 選択肢が ON と OFF の 2 つだけの項目なら true */
+    public boolean onOff() {
+        return choices.size() == 2 && choices.contains("ON") && choices.contains("OFF");
+    }
+
+    public String previous(String value) {
+        return choices.get((choices.indexOf(value) + choices.size() - 1) % choices.size());
+    }
     public String messageKey() { return "setting_" + name().toLowerCase(Locale.ROOT); }
 
     public static PlayerSettingKey find(String input) {
@@ -102,7 +111,7 @@ public enum PlayerSettingKey {
         return switch (this) {
             case ACTION_RING_COOLDOWN_DISPLAY, EQUIPPED_SKILL_COOLDOWN_DISPLAY, DODGE_CHARGE_DISPLAY,
                     WORLD_NAME_DISPLAY, AREA_NAME_DISPLAY, MSPT_DISPLAY, PING_DISPLAY,
-                    PERFORMANCE_INFO_DISPLAY -> false;
+                    PERFORMANCE_INFO_DISPLAY, MENU_STYLE -> false;
             default -> true;
         };
     }

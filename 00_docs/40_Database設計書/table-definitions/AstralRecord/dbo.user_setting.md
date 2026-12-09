@@ -35,6 +35,7 @@
 
 - `SPAWNER_VISUAL_MODE` は Mob・採集スポナー共通の管理表示設定。値は `{"value":"NORMAL"}` / `{"value":"LIGHT"}` / `{"value":"OFF"}` とし、user UUID 単位で全チャンネル・全アカウントから共有します。専用列や Player PDC からの移行は追加しません。
 - `LANGUAGE` は Dev2 の表示言語設定。値は `{"value":"ja"}` / `{"value":"en"}` とし、Paper 版は未知キーとして読み飛ばします。
+- `MENU_STYLE` は Dev2 の Java 版メインメニューの形式。値は `{"value":"PANEL"}`（キー操作メニュー）/ `{"value":"CHEST"}`（チェスト画面）とし、Paper 版は未知キーとして読み飛ばします（`W_5311` を記録）。
 
 - Plugin は設定変更をローカル cache へ即時反映し、user の設定を player-state snapshot の `playerSettings` section で保存します。
 - 要求に含まれる既存行は `version` を楽観ロックとして検証し、新規行は Plugin が採番した `user_setting_id` を同じ transaction で作成します。要求に含まれない有効行はそのまま残し、応答には要求に含まれた行を返します。新規行のキーが既存の有効行と一致する場合は、前後の空白と大文字・小文字の違いを無視して競合にします。

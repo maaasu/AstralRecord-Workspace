@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.player;
 
+import dev.astralrecord.dev2.shared.gui.InputSeat;
 import java.util.function.Predicate;
 import net.kyori.adventure.sound.Sound;
 import net.minestom.server.collision.CollisionUtils;
@@ -42,7 +43,7 @@ public final class DoubleJump {
 
     public void register(EventNode<Event> events) {
         events.addListener(PlayerInputEvent.class, event -> {
-            if (event.hasPressedJumpKey()) jump(event.getPlayer());
+            if (event.hasPressedJumpKey() && !InputSeat.active(event.getPlayer())) jump(event.getPlayer());
         });
         events.addListener(PlayerMoveEvent.class, this::move);
         events.addListener(PlayerTickEvent.class, event -> {

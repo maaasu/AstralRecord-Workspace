@@ -53,6 +53,7 @@ import dev.astralrecord.dev2.feature.status.CharacterSkillStats;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.InputSeat;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -1440,7 +1441,7 @@ final class SkillActions {
             if (!state.connection.inventory.skillPending() && SkillEffects.orreryInProgress(player))
                 reconcileOrrery(player, state, build);
             var guard = passive(state, build, GUARD);
-            var meditation = player.isSneaking() ? passive(state, build, MEDITATION) : null;
+            var meditation = player.isSneaking() && !InputSeat.active(player) ? passive(state, build, MEDITATION) : null;
             var stats = new HashMap<>(SkillEffects.modifiers(player, build.stats().values()));
             var rule = rechargeRule(state, build);
             if (rule != null) stats.merge("MAX_SHIELD", rule.bonusShield(), Double::sum);
@@ -1468,7 +1469,9 @@ final class SkillActions {
         boolean sneaking = player.isSneaking();
         if (!movement.needsSneakCheck(sneaking)) return;
         boolean blocked = state.connection.reloading || state.connection.inventory.skillPending() || state.casting.isCasting()
-                || SkillConditions.movementBlocked(player) || player.getOpenInventory() != null;
+                || SkillConditions.movementBlocked(player) || player.getOpenInventory() != null
+                // パネルを閉じる・戻るためのスニークを、回避の入力として扱わない。
+                || InputSeat.active(player);
         if (!movement.observeSneak(sneaking, blocked)) return;
         if (!sneaking) {
             var start = movement.release();

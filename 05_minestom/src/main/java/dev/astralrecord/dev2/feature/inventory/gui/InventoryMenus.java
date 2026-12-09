@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
@@ -136,6 +137,9 @@ public final class InventoryMenus {
     private Function<Data, List<Component>> currencyDetails = data -> List.of();
     private final MessageCatalog messages;
     private final Map<Player, State> states = new ConcurrentHashMap<>();
+    private Predicate<Player> panelMain = player -> false;
+    private static final Set<String> NAVIGABLE = Set.of(
+            "status", "settings", "quest", "mail", "trash", "guide", "party", "currency", "skill", "players");
 
     public InventoryMenus(
             Path root,
@@ -166,7 +170,23 @@ public final class InventoryMenus {
     }
 
     public void openMain(Player player) {
+        if (panelMain.test(player)) return;
         open(player, Screen.MAIN);
+    }
+
+    /** メインメニューをチェスト画面の代わりに開く処理。開いた場合に true を返す。 */
+    public void panelMain(Predicate<Player> open) {
+        panelMain = open;
+    }
+
+    /** @return メインメニューのボタンが、押すと画面を開ける（未実装の案内でない）場合 true */
+    public static boolean mainAvailable(String role) {
+        return "close".equals(role) || "equipment".equals(role) || NAVIGABLE.contains(role);
+    }
+
+    /** @return メインメニューの文言（書式記号を含む） */
+    public String mainText(String language, String key) {
+        return messages.text(language, key);
     }
 
     public Runnable returnToCurrent(Player player) {
@@ -657,13 +677,10 @@ public final class InventoryMenus {
                     button.slot(),
                     mainItem(p, s, role, button.material()),
                     () -> {
-                        switch (role) {
-                            case "close" -> p.closeInventory();
-                            case "equipment" -> draw(p, s, Screen.EQUIPMENT);
-                            case "status", "settings", "quest", "mail", "trash", "guide", "party", "currency", "skill", "players" ->
-                                    navigate.accept(p, role);
-                            default -> tell(p, s, "not_implemented");
-                        }
+                        if ("close".equals(role)) p.closeInventory();
+                        else if ("equipment".equals(role)) draw(p, s, Screen.EQUIPMENT);
+                        else if (mainAvailable(role)) navigate.accept(p, role);
+                        else tell(p, s, "not_implemented");
                     });
         }
         show(p, s, menu);
@@ -753,6 +770,7 @@ public final class InventoryMenus {
                         item(Material.PLAYER_HEAD, msg(s, "back_to_main"))
                                 .withLore(text(msg(s, "back_to_main_help")))),
                 () -> {
+                    if (panelMain.test(p)) return;
                     draw(p, s, Screen.MAIN);
                     if (displaying(p, s)) mainOpened.accept(p);
                 });

@@ -2,6 +2,8 @@ package dev.astralrecord.dev2.feature.challenge.panel;
 
 import dev.astralrecord.dev2.feature.challenge.DungeonLayout;
 import dev.astralrecord.dev2.feature.challenge.DungeonRoomShape;
+import dev.astralrecord.dev2.shared.hud.panel.PanelCanvas;
+import dev.astralrecord.dev2.shared.hud.panel.PanelGlyphs;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -49,13 +51,13 @@ public final class DungeonPanel {
     private static final int TEAL = 0x71E1DA;
     private static final int GOLD = 0xF3C970;
 
-    private final ChallengePanelGlyphs glyphs;
+    private final PanelGlyphs glyphs;
     private final Labels labels;
     private final List<TimedStep> steps;
     private final List<TimedRoom> rooms;
     private final int finish;
 
-    private DungeonPanel(ChallengePanelGlyphs glyphs, Labels labels, List<TimedStep> steps, List<TimedRoom> rooms,
+    private DungeonPanel(PanelGlyphs glyphs, Labels labels, List<TimedStep> steps, List<TimedRoom> rooms,
                          int finish) {
         this.glyphs = glyphs;
         this.labels = labels;
@@ -65,7 +67,7 @@ public final class DungeonPanel {
     }
 
     /** 確定済みの配置から時間割を作る。ワールドやプレイヤーにはアクセスしない。 */
-    public static DungeonPanel create(ChallengePanelGlyphs glyphs, DungeonLayout layout, Labels labels) {
+    public static DungeonPanel create(PanelGlyphs glyphs, DungeonLayout layout, Labels labels) {
         Projection projection = Projection.fit(layout);
         Map<Integer, Cell> roomCells = placeRooms(layout, projection);
         Map<Integer, Integer> arrivalTimes = new HashMap<>();

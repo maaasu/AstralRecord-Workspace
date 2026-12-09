@@ -172,15 +172,6 @@ def orbit(draw, x, y, width, height, tilt, color):
         draw.point((round(u), round(v)), color)
 
 
-def slot(draw, x, y):
-    draw.rectangle((x - 1, y - 1, x + 16, y + 16), CELL_DARK)
-    draw.rectangle((x, y, x + 15, y + 15), CELL)
-    draw.line((x, y + 16, x + 16, y + 16), CELL_LIP)
-    draw.line((x + 16, y, x + 16, y + 15), CELL_LIP)
-    draw.point((x - 1, y - 1), GOLD_DARK)
-    draw.point((x + 16, y + 16), GOLD)
-
-
 def bedrock_panel():
     draw = Raster(24, 24)
     frame(draw, 24, 24)
@@ -197,35 +188,126 @@ def recipe_icon():
     return draw
 
 
-LABEL_FACE = "#b6b8b4"
-LABEL_LIGHT = "#d3d3c6"
+# メニューから開く画面はバニラの灰色の盤面に、木の枠・金の金具・題名の赤い帯を重ねる。
+WOOD_TONES = ("#5a3a21", "#4b301b", "#6b4628")
+WOOD_LIGHT, WOOD_DARK = "#80603c", "#24160b"
+PANEL_FACE, PANEL_LIGHT, PANEL_SHADE = "#c6c6c6", "#ffffff", "#555555"
+SLOT_FACE, SLOT_SHADE = "#8b8b8b", "#373737"
+RIBBON, RIBBON_LIGHT, RIBBON_DARK, RIBBON_FOLD = "#a3262f", "#c9454c", "#6c1620", "#7c1b25"
+STITCH = "#e3b955"
+OUTLINE = "#140c04"
+FANTASY_CORNER = (
+    "OOOOOOO",
+    "OggGGGD",
+    "OgWGDD.",
+    "OGGG...",
+    "OGD....",
+    "OGD....",
+    "OD.....",
+)
+FANTASY_CORNER_COLORS = {"O": OUTLINE, "g": "#2fb7c6", "W": "#e8fdff", "G": "#d9a93a", "D": "#8c6420"}
+
+
+def wood_band(draw, box, seed):
+    """枠の木目。乱数は位置から決め、生成のたびに同じ画素にする。"""
+    left, top, right, bottom = box
+    for y in range(top, bottom + 1):
+        for x in range(left, right + 1):
+            value = ((x * 73856093) ^ (y * 19349663) ^ seed) % 100
+            draw.point((x, y), WOOD_TONES[1] if value < 20 else WOOD_TONES[2] if value >= 90 else WOOD_TONES[0])
+
+
+def fantasy_slot(draw, x, y):
+    draw.rectangle((x - 1, y - 1, x + 16, y + 16), SLOT_FACE)
+    draw.line((x - 1, y - 1, x + 15, y - 1), SLOT_SHADE)
+    draw.line((x - 1, y - 1, x - 1, y + 15), SLOT_SHADE)
+    draw.line((x, y + 16, x + 16, y + 16), PANEL_LIGHT)
+    draw.line((x + 16, y, x + 16, y + 16), PANEL_LIGHT)
+
+
+def ribbon(draw, width, top, bottom):
+    """題名の行（文字は y 6〜13）を覆う赤い帯。両端は燕尾に切り込む。"""
+    left, right = 4, width - 5
+    draw.rectangle((left, top, right, bottom), "#000000")
+    draw.rectangle((left + 1, top + 1, right - 1, bottom - 1), RIBBON)
+    draw.line((left + 1, top + 1, right - 1, top + 1), RIBBON_LIGHT)
+    draw.line((left + 1, bottom - 1, right - 1, bottom - 1), RIBBON_DARK)
+    for x in range(left + 3, right - 3, 4):
+        draw.line((x, top + 1, x + 1, top + 1), STITCH)
+        draw.line((x, bottom - 1, x + 1, bottom - 1), STITCH)
+    middle = (top + bottom) // 2
+    for y in range(top + 1, bottom):
+        depth = max(0, 2 - abs(y - middle))
+        for edge, step in ((left, 1), (right, -1)):
+            draw.point((edge + step, y), RIBBON_FOLD)
+            for d in range(depth + 1):
+                draw.point((edge + step * d, y), "#000000" if d == depth else PANEL_FACE)
+
+
+def fantasy_corners(draw, width, height):
+    for u, v in ((0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1)):
+        x_sign = 1 if u == 0 else -1
+        y_sign = 1 if v == 0 else -1
+        for y, row in enumerate(FANTASY_CORNER):
+            for x, pixel in enumerate(row):
+                if pixel in FANTASY_CORNER_COLORS:
+                    draw.point((u + x_sign * x, v + y_sign * y), FANTASY_CORNER_COLORS[pixel])
 
 
 def panel(rows: int) -> Raster:
     width, height = 176, 114 + 18 * rows
     draw = Raster(width, height)
-    frame(draw, width, height)
-    draw.rectangle((5, 5, 170, 14), INK)
-    draw.line((6, 15, 169, 15), GOLD_DARK)
-
-    # The lower inventory title is rendered in dark gray by the client.
-    # Keep a broad, bright, opaque field for localised player-inventory labels.
-    divider = 18 * rows + 17
-    cut_rect(draw, (6, divider, 169, divider + 12), BLUE)
-    cut_rect(draw, (6, divider + 1, 96, divider + 11), LABEL_FACE)
-    draw.line((8, divider + 1, 94, divider + 1), LABEL_LIGHT)
-    draw.paste(logo().pixels[:13], 98, divider)
+    # 外線・木の枠（上左が明るく下右が暗い）・内側の黒線。
+    draw.rectangle((0, 0, width - 1, height - 1), "#000000")
+    wood_band(draw, (1, 1, width - 2, height - 2), rows * 101)
+    draw.line((1, 1, width - 2, 1), WOOD_LIGHT)
+    draw.line((1, 1, 1, height - 2), WOOD_LIGHT)
+    draw.line((1, height - 2, width - 2, height - 2), WOOD_DARK)
+    draw.line((width - 2, 1, width - 2, height - 2), WOOD_DARK)
+    draw.rectangle((4, 4, width - 5, height - 5), "#000000")
+    # バニラの盤面（白い縁と灰色の影）。
+    draw.rectangle((5, 5, width - 6, height - 6), PANEL_FACE)
+    draw.line((5, 5, width - 7, 5), PANEL_LIGHT)
+    draw.line((5, 5, 5, height - 7), PANEL_LIGHT)
+    draw.line((6, height - 6, width - 6, height - 6), PANEL_SHADE)
+    draw.line((width - 6, 6, width - 6, height - 6), PANEL_SHADE)
+    ribbon(draw, width, 3, 15)
 
     content_y = (18 + 18 * row for row in range(rows))
     bag_top = 31 + 18 * rows
     inventory_y = [bag_top, bag_top + 18, bag_top + 36, bag_top + 58]
     for y in [*content_y, *inventory_y]:
         for column in range(9):
-            slot(draw, 8 + 18 * column, y)
+            fantasy_slot(draw, 8 + 18 * column, y)
 
-    gem(draw, 87, 2, 2)
-    gem(draw, 87, height - 3, 2)
-    corners(draw, width, height)
+    fantasy_corners(draw, width, height)
+    return draw
+
+
+def tooltip_background() -> Raster:
+    """アイテム説明の地（濃い紫）。位置と角の落とし方は以前の説明枠と同じ。"""
+    draw = Raster(100, 100)
+    cut_rect(draw, (8, 8, 91, 91), "#0e0812", 2)
+    cut_rect(draw, (10, 10, 89, 89), "#18101c", 0)
+    return draw
+
+
+def tooltip_frame() -> Raster:
+    """説明の縁：上の明るい金から下の暗い金へ。四隅の近くは光らせる。"""
+    draw = Raster(100, 100)
+    top, bottom = (0xe7, 0xc4, 0x5e), (0x7a, 0x5a, 0x22)
+
+    def shade(y):
+        t = (y - 9) / 81
+        return "#" + "".join(f"{round(a + (b - a) * t):02x}" for a, b in zip(top, bottom))
+
+    draw.line((10, 9, 89, 9), shade(9))
+    draw.line((10, 90, 89, 90), shade(90))
+    for y in range(10, 90):
+        draw.point((9, y), shade(y))
+        draw.point((90, y), shade(y))
+    for x, y in ((10, 9), (11, 9), (9, 10), (9, 11), (89, 9), (88, 9), (90, 10), (90, 11)):
+        draw.point((x, y), "#fff3b0")
     return draw
 
 
@@ -278,25 +360,24 @@ def chapter_label(draw, glyphs, text, center_x, y, color=CREAM):
 def chapter_panel(variant, glyphs):
     """Overlay only the upper 125 GUI pixels. Inventory and hotbar remain native."""
     base = panel(6)
-    base.rectangle((5, 17, 170, 124), NAVY)
-    # Clear the standard grid while retaining its gold frame and the title band.
-    base.rectangle((4, 16, 171, 124), NAVY)
+    # Clear the standard grid while retaining the wooden frame, the bevel and the title ribbon.
+    base.rectangle((6, 16, 169, 124), PANEL_FACE)
     def field(left, top, right, bottom, face):
-        cut_rect(base, (left, top, right, bottom), RIDGE, 2)
+        cut_rect(base, (left, top, right, bottom), GOLD_DARK, 2)
         cut_rect(base, (left+1, top+1, right-1, bottom-1), face, 2)
     def button_slot(index):
-        slot(base, 8 + 18 * (index % 9), 18 + 18 * (index // 9))
+        fantasy_slot(base, 8 + 18 * (index % 9), 18 + 18 * (index // 9))
     overview = variant == "list"
     if overview:
-        field(25, 17, 150, 88, BLUE)
-        field(66, 49, 109, 73, NAVY)
+        field(25, 17, 150, 88, "#3a2a1c")
+        field(66, 49, 109, 73, "#2b1d10")
         button_slot(22)
     else:
-        field(8, 17, 167, 36, BLUE)
+        field(8, 17, 167, 36, "#3a2a1c")
         # The book is physically in slot 4. Put the chapter name on its own line.
         button_slot(4)
-        field(8, 38, 167, 50, INK)
-        field(25, 53, 150, 70, "#254448")
+        field(8, 38, 167, 50, "#24160b")
+        field(25, 53, 150, 70, "#2f3a28")
         button_slot(22)
         for index in range(28, 34):
             button_slot(index)
@@ -315,8 +396,8 @@ def chapter_panel(variant, glyphs):
         chapter_label(art, glyphs, "完了" if variant == "complete" else "現在", 130, 22, BRIGHT)
         chapter_label(art, glyphs, CHAPTER_NAME, 88, 40)
         chapter_label(art, glyphs, "攻略結果" if variant == "complete" else "次のステップ", 52, 57)
-        chapter_label(art, glyphs, "一覧", 34, 112, "#bad9dd")
-    chapter_label(art, glyphs, "戻る", 106, 112, "#bad9dd")
+        chapter_label(art, glyphs, "一覧", 34, 112, SLATE)
+    chapter_label(art, glyphs, "戻る", 106, 112, SLATE)
     return art
 
 
@@ -348,6 +429,9 @@ def assets() -> dict[Path, bytes]:
     result[ROOT / "assets/astralrecord/font/gui.json"] = (
         json.dumps({"providers": providers}, ensure_ascii=True, indent=2) + "\n"
     ).encode("utf-8")
+    tooltip = ROOT / "assets/astralrecord/textures/gui/sprites/tooltip"
+    result[tooltip / "shared_item_background.png"] = png(tooltip_background().pixels)
+    result[tooltip / "shared_item_frame.png"] = png(tooltip_frame().pixels)
     bedrock = ROOT / "bedrock/textures/ui/astralrecord"
     result[bedrock / "inventory_panel.png"] = png(bedrock_panel().pixels)
     result[bedrock / "inventory_panel.json"] = (
@@ -432,7 +516,7 @@ def main() -> int:
         raise SystemExit("Out-of-date GUI assets: " + ", ".join(mismatches))
     if args.preview:
         preview(args.preview)
-    print("GUI panels: six Java layouts, font and Bedrock inventory artwork")
+    print("GUI panels: six Java layouts, tooltip, font and Bedrock inventory artwork")
     return 0
 
 

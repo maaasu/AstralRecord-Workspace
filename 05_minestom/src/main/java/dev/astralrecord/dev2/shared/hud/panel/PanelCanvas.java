@@ -1,4 +1,4 @@
-package dev.astralrecord.dev2.feature.challenge.panel;
+package dev.astralrecord.dev2.shared.hud.panel;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -12,25 +12,25 @@ import net.kyori.adventure.text.format.TextColor;
  * 描画位置は直前までの字送りの合計なので、置く前に小数の空白で目的の x まで戻す・進める。
  * 最後にパネル幅まで進め、タイトルの中央寄せがパネルの中央になるようにする。
  */
-final class PanelCanvas {
-    enum Align { LEFT, CENTER }
+public final class PanelCanvas {
+    public enum Align { LEFT, CENTER, RIGHT }
 
     private static final double QUANTUM = 0.125;
     private static final TextColor WHITE = TextColor.color(0xFFFFFF);
 
-    private final ChallengePanelGlyphs glyphs;
+    private final PanelGlyphs glyphs;
     private final List<Component> parts = new ArrayList<>();
     private final StringBuilder run = new StringBuilder();
     private Key runFont;
     private TextColor runColor;
     private double pen;
 
-    PanelCanvas(ChallengePanelGlyphs glyphs) {
+    public PanelCanvas(PanelGlyphs glyphs) {
         this.glyphs = glyphs;
     }
 
     /** 絵柄の字形を左端 x に置く。 */
-    PanelCanvas art(String name, double x) {
+    public PanelCanvas art(String name, double x) {
         var glyph = glyphs.glyph(name);
         moveTo(x);
         append(glyphs.artFont(), WHITE, glyph.character());
@@ -39,11 +39,15 @@ final class PanelCanvas {
     }
 
     /** 文字を置き、描いた幅（論理px）を返す。tracking は文字間に足す論理px。 */
-    double text(String styleName, String text, double x, Align align, int rgb, double tracking) {
+    public double text(String styleName, String text, double x, Align align, int rgb, double tracking) {
         var style = glyphs.style(styleName);
         String shown = supported(text);
         double width = width(styleName, shown, tracking);
-        double start = align == Align.CENTER ? x - width / 2 : x;
+        double start = switch (align) {
+            case LEFT -> x;
+            case CENTER -> x - width / 2;
+            case RIGHT -> x - width;
+        };
         moveTo(start);
         double cursor = start;
         var color = TextColor.color(rgb);
@@ -61,7 +65,7 @@ final class PanelCanvas {
         return width;
     }
 
-    double width(String styleName, String text, double tracking) {
+    public double width(String styleName, String text, double tracking) {
         var style = glyphs.style(styleName);
         String shown = supported(text);
         double width = 0;
@@ -76,7 +80,7 @@ final class PanelCanvas {
     }
 
     /** 幅に収まらない文字列を末尾の「…」で切り詰める。 */
-    String fit(String styleName, String text, double maxWidth, double tracking) {
+    public String fit(String styleName, String text, double maxWidth, double tracking) {
         String shown = supported(text);
         if (width(styleName, shown, tracking) <= maxWidth) return shown;
         int end = shown.length();
@@ -89,7 +93,7 @@ final class PanelCanvas {
     }
 
     /** 字形のない文字を中黒に置き換え、制御文字と装飾記号を除く。 */
-    String supported(String text) {
+    public String supported(String text) {
         var out = new StringBuilder(text.length());
         text.codePoints().forEach(codePoint -> {
             if (Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.FORMAT) return;
@@ -98,7 +102,32 @@ final class PanelCanvas {
         return out.toString();
     }
 
-    Component finish(double width) {
+    /** 幅に収まるよう、文字単位で折り返す。句読点と閉じ括弧は行頭に置かず前の行へ付ける。 */
+    public List<String> wrap(String styleName, String text, double maxWidth) {
+        var lines = new ArrayList<String>();
+        for (String source : text.split("\n", -1)) {
+            String paragraph = supported(source);
+            var line = new StringBuilder();
+            for (int i = 0; i < paragraph.length(); ) {
+                int codePoint = paragraph.codePointAt(i);
+                String next = line + new String(Character.toChars(codePoint));
+                if (!line.isEmpty() && width(styleName, next, 0) > maxWidth && "、。，．）」』！？".indexOf(codePoint) < 0) {
+                    lines.add(line.toString().stripTrailing());
+                    line.setLength(0);
+                    if (codePoint == ' ') {
+                        i += Character.charCount(codePoint);
+                        continue;
+                    }
+                }
+                line.appendCodePoint(codePoint);
+                i += Character.charCount(codePoint);
+            }
+            lines.add(line.toString());
+        }
+        return lines;
+    }
+
+    public Component finish(double width) {
         moveTo(width);
         flush();
         return Component.text().shadowColor(ShadowColor.none()).color(WHITE).append(parts).build();
