@@ -156,10 +156,13 @@ public final class CombatMob extends EntityCreature {
     private MorgrasSlamFight morgrasSlam;
     private MorgrasRitualFight morgrasRitual;
 
-    private record BowCast(LivingEntity target, Pos origin, Vec direction, long startTick, long releaseTick) {}
+    private record BowCast(LivingEntity target, Pos origin, Vec direction, long startTick, long releaseTick,
+                           MobTelegraph.Lane lane) {}
     private record GroveCast(LivingEntity target, long startTick, long releaseTick) {}
 
     private final MobOverhead overhead = new MobOverhead();
+    private final MobTelegraph telegraph = new MobTelegraph();
+    private volatile Predicate<Player> combatCues = player -> false;
     private volatile boolean healthInBossBar;
     private final MobShield shield;
     private volatile Player tauntedBy;
@@ -447,6 +450,7 @@ public final class CombatMob extends EntityCreature {
         if (seleneaFight != null) seleneaFight.close();
         if (challenge) {
             overhead.close();
+            telegraph.dispose();
             super.kill();
             return;
         }
@@ -459,6 +463,7 @@ public final class CombatMob extends EntityCreature {
         metadata.setNotifyAboutChanges(false);
         super.kill();
         overhead.close();
+        telegraph.dispose();
         MobDeathPresentation.play(instance, origin);
     }
 
@@ -494,6 +499,8 @@ public final class CombatMob extends EntityCreature {
         closeManagedFight(null);
         if (seleneaFight != null) seleneaFight.close();
         overhead.close();
+        if (permanent) telegraph.dispose();
+        else telegraph.close();
         super.remove(permanent);
     }
 
@@ -714,8 +721,14 @@ public final class CombatMob extends EntityCreature {
                 : target instanceof LivingEntity pet && canTargetPet(pet, definition.behavior().deaggro());
     }
 
-    public void setOverheadPackReadiness(Predicate<Player> ready) {
-        overhead.setPackReadiness(ready);
+    /** cues は細いゲージ・詠唱警告・地面の攻撃予告に対応したパックを適用済みの Java 接続。 */
+    public void setOverheadPackReadiness(Predicate<Player> ready, Predicate<Player> cues) {
+        overhead.setPackReadiness(ready, cues);
+        combatCues = cues;
+    }
+
+    Predicate<Player> combatCueReadiness() {
+        return combatCues;
     }
 
     public void showHealthInBossBar() {
@@ -739,6 +752,10 @@ public final class CombatMob extends EntityCreature {
                 : definition.ember() != null ? "灼氷弾" : "クモ糸射出";
         overhead.update(this, currentHealth(), maximumHealth(), shield.current(), shield.displayCapacity(),
                 healthInBossBar, castProgress, castName);
+        var cast = bowCast;
+        long tick = getAliveTicks();
+        telegraph.sync(getViewers(), getInstance(),
+                challenge || cast == null || tick >= cast.releaseTick() ? null : cast.lane(), combatCues, tick);
     }
 
     private void updateCombat(long time) {
@@ -1071,7 +1088,15 @@ public final class CombatMob extends EntityCreature {
             if (look.lengthSquared() <= 1e-6) return false;
             long time = (long) Math.ceil(castTicks * SkillConditions.castTimeMultiplier(this));
             nextBowCast = tick + Math.min(Long.MAX_VALUE - tick, Math.max(1L, cooldown));
-            bowCast = new BowCast(target, origin, look.normalize(), tick, tick + Math.min(Long.MAX_VALUE - tick, time));
+            long release = tick + Math.min(Long.MAX_VALUE - tick, time);
+            // 発射時と同じ優先順（弓、呪灯弾、灼氷弾、クモ糸）で弾の当たり半径と最大到達距離を決める。
+            double hitRadius = arrow != null ? arrow.hitRadius() : hex != null ? MobArrowFlight.HEX_HIT_RADIUS
+                    : ember != null ? ember.hitRadius() : web.hitRadius();
+            double reach = arrow != null ? MobArrowFlight.reach(arrow.projectileSpeed(), Double.POSITIVE_INFINITY)
+                    : hex != null ? MobArrowFlight.hexReach()
+                    : MobArrowFlight.reach(ember != null ? ember.speed() : web.projectileSpeed(), Double.POSITIVE_INFINITY);
+            bowCast = new BowCast(target, origin, look.normalize(), tick, release,
+                    castLane(getPosition(), target.getPosition(), range, reach, hitRadius, tick, release));
             preferGrove = definition.grove() != null;
         }
         var cast = bowCast;
@@ -1128,6 +1153,22 @@ public final class CombatMob extends EntityCreature {
         return Map.of("EVASION", defense.evasion(), "DEFENSE", defense.general(), "MAGIC_DEFENSE", defense.magic());
     }
 
+    /**
+     * 詠唱開始時に固定した射線を、Mob の足元から標的の足元へ向けて地面に描く予告。弾は同じ向きで
+     * 標的の先まで飛ぶため、標的距離と発動射程の大きい方より 4 ブロック先まで（弾の最大到達距離が上限）を示す。
+     * 誘導弾では最初の狙いを示す。
+     */
+    private static MobTelegraph.Lane castLane(Pos feet, Pos targetFeet, double range, double reach,
+                                              double hitRadius, long start, long release) {
+        var span = targetFeet.sub(feet).asVec();
+        double distance = span.length();
+        if (Math.hypot(span.x(), span.z()) < .5 || release <= start || !(reach > 0) || !Double.isFinite(reach)
+                || !Double.isFinite(range)) return null;
+        double length = Math.clamp(Math.max(distance, range) + 4, Math.min(3, reach), reach);
+        double width = Math.clamp(hitRadius * 2 + .6, .6, 2.4);
+        return new MobTelegraph.Lane(feet, span.div(distance), length, width, start, release);
+    }
+
     private int fieldCastProgress(long tick) {
         if (groveCast != null) return castProgress(tick, groveCast.startTick(), groveCast.releaseTick());
         if (bowCast != null) return castProgress(tick, bowCast.startTick(), bowCast.releaseTick());
@@ -1137,7 +1178,7 @@ public final class CombatMob extends EntityCreature {
     private static int castProgress(long tick, long start, long release) {
         if (tick >= release) return -1;
         double progress = (tick - start) / (double) Math.max(1L, release - start);
-        return (int) Math.round(Math.clamp(progress, 0d, 1d) * 12d);
+        return (int) Math.round(Math.clamp(progress, 0d, 1d) * MobOverhead.CAST_STEPS);
     }
 
     private boolean canBowHit(Player player, Instance instance) {

@@ -622,6 +622,27 @@ if ($utf8.GetString($java[$mobOverheadVersionMarker]) -cne '1') {
     throw 'Invalid mob overhead version marker in resource pack.'
 }
 $bedrock.Add($mobOverheadVersionMarker, $java[$mobOverheadVersionMarker])
+# Java-only thin gauges, cast warning and ground telegraphs (scripts/generate-mob-overhead.py).
+# The Bedrock EA page and its mob-overhead marker stay unchanged.
+$mobCombatCuesVersionMarker = 'mob-combat-cues-version.txt'
+$mobCombatCuesPaths = @(
+    $mobCombatCuesVersionMarker
+    'assets/astralrecord/textures/font/mob_overhead_warning.png'
+    'assets/astralrecord/textures/font/mob_overhead_gauge.png'
+    'assets/astralrecord/textures/font/mob_overhead_shield.png'
+    'assets/astralrecord/textures/item/mob_telegraph_lane.png.mcmeta'
+    'assets/astralrecord/textures/item/mob_telegraph_circle.png.mcmeta'
+)
+foreach ($name in @('mob_telegraph_lane', 'mob_telegraph_lane_fill', 'mob_telegraph_circle', 'mob_telegraph_circle_fill')) {
+    $mobCombatCuesPaths += "assets/astralrecord/items/$name.json"
+    $mobCombatCuesPaths += "assets/astralrecord/models/item/$name.json"
+    $mobCombatCuesPaths += "assets/astralrecord/textures/item/$name.png"
+}
+Add-PackEntries $java $root $mobCombatCuesPaths
+if ($utf8.GetString($java[$mobCombatCuesVersionMarker]) -cne '1' -or
+    $utf8.GetString($java['assets/astralrecord/font/mob_overhead.json']) -notmatch 'mob_overhead_gauge\.png') {
+    throw 'Invalid mob combat cues version marker or font in resource pack.'
+}
 
 # Orrery Heart Nyxeron: body (core poses, rings, petals, cage, motes) and the Java spell shapes.
 # The Bedrock-only nova ring has no Java model; Java draws its bullets one by one.
