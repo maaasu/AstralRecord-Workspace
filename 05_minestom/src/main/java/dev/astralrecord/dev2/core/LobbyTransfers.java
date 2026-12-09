@@ -17,8 +17,10 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
+import dev.astralrecord.dev2.feature.inventory.InventoryActions;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingMenu;
 
-final class LobbyTransfers {
+public final class LobbyTransfers {
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final LoginPresentation login;
@@ -26,7 +28,7 @@ final class LobbyTransfers {
     // sessions のロック内で、停止時の tick 回収と先に発生した切断のどちらかが引き取る。
     private final Map<Session, CompletableFuture<CompletableFuture<Void>>> shutdownCaptures = new HashMap<>();
 
-    LobbyTransfers(
+    public LobbyTransfers(
             AstralApi api,
             PlayerSessions sessions,
             LoginPresentation login,
@@ -37,7 +39,7 @@ final class LobbyTransfers {
         this.inventory = inventory;
     }
 
-    CompletableFuture<Void> endSession(Player player) {
+    public CompletableFuture<Void> endSession(Player player) {
         synchronized (sessions) {
             return queueDeparture(player);
         }
@@ -92,7 +94,7 @@ final class LobbyTransfers {
             throw new IOException("選択中のキャラクターが変更されました");
     }
 
-    void prepareShutdown() {
+    public void prepareShutdown() {
         var results = new ArrayList<CompletableFuture<?>>();
         synchronized (sessions) {
             sessions.setDraining(true);
@@ -121,7 +123,7 @@ final class LobbyTransfers {
         }
     }
 
-    void watchSelectedSlot() {
+    public void watchSelectedSlot() {
         // サーバー側の setHeldItemSlot はクライアントのスクロールイベントを発生させない。
         // 両方の入口を同じ周期で集約し、変更がある接続だけを保存する。
         MinecraftServer.getSchedulerManager()
@@ -166,7 +168,7 @@ final class LobbyTransfers {
                 .schedule();
     }
 
-    static PlayerControls.Values captureControls(Player player) {
+    public static PlayerControls.Values captureControls(Player player) {
         var position = player.getPosition();
         return new PlayerControls.Values(player.getHeldSlot(), position.yaw(), position.pitch());
     }
@@ -220,7 +222,7 @@ final class LobbyTransfers {
                 values.slot(), values.yaw(), values.pitch());
     }
 
-    void flushControls(
+    public void flushControls(
             Session session, CharacterState character, PlayerControls.Values values)
             throws IOException {
         if (session.leaseId == null || !hasControls(session, character)) return;
@@ -235,7 +237,7 @@ final class LobbyTransfers {
         }
     }
 
-    void returnToLobby(Player player, PlayerProfiles profiles, Runnable beforeTransfer) {
+    public void returnToLobby(Player player, PlayerProfiles profiles, Runnable beforeTransfer) {
         Session session = sessions.get(player);
         if (session == null) return;
         synchronized (session) {
@@ -310,7 +312,7 @@ final class LobbyTransfers {
                 });
     }
 
-    static byte[] lobbyPayload() {
+    public static byte[] lobbyPayload() {
         var bytes = new ByteArrayOutputStream();
         try (var data = new DataOutputStream(bytes)) {
             data.writeUTF("connect");

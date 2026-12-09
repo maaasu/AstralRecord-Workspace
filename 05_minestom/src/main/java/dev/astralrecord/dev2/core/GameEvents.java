@@ -53,16 +53,31 @@ import net.minestom.server.event.server.ServerListPingEvent;
 import net.minestom.server.inventory.PlayerInventory;
 import net.minestom.server.inventory.click.Click;
 import net.minestom.server.ping.Status;
+import dev.astralrecord.dev2.feature.channelboost.ChannelBoostActions;
+import dev.astralrecord.dev2.feature.combat.AttackActions;
+import dev.astralrecord.dev2.feature.combat.CombatDisplay;
+import dev.astralrecord.dev2.feature.currency.CurrencyCommands;
+import dev.astralrecord.dev2.feature.fishing.FishingPacketGate;
+import dev.astralrecord.dev2.feature.guide.GuideActions;
+import dev.astralrecord.dev2.feature.market.MarketCommands;
+import dev.astralrecord.dev2.feature.pet.PetActions;
+import dev.astralrecord.dev2.feature.player.FieldAfk;
+import dev.astralrecord.dev2.feature.quest.QuestActions;
+import dev.astralrecord.dev2.feature.sell.SellCommands;
+import dev.astralrecord.dev2.feature.shop.ShopCommands;
+import dev.astralrecord.dev2.feature.skill.SkillActions;
+import dev.astralrecord.dev2.feature.storage.StorageActions;
+import dev.astralrecord.dev2.shared.command.AdminCommandAccess;
 
 /** Minestomイベントを対応するゲーム機能に配線する。 */
-final class GameEvents {
+public final class GameEvents {
     private GameEvents() {}
 
-    static void inventory(PlayerSessions sessions, InventoryMenus inventories, StorageActions storage) {
+    public static void inventory(PlayerSessions sessions, InventoryMenus inventories, StorageActions storage) {
         inventory(sessions, inventories, storage, ignored -> false, ignored -> {}, ignored -> false, ignored -> false);
     }
 
-    static void inventory(PlayerSessions sessions, InventoryMenus inventories, StorageActions storage,
+    public static void inventory(PlayerSessions sessions, InventoryMenus inventories, StorageActions storage,
                           Predicate<InventoryPreClickEvent> clickTrash,
                           Consumer<InventoryCloseEvent> closeTrash,
                           Predicate<InventoryPreClickEvent> clickOrb,
@@ -116,7 +131,7 @@ final class GameEvents {
                 });
     }
 
-    static void channelBoosts(ChannelBoostActions channel, InventoryMenus inventories) {
+    public static void channelBoosts(ChannelBoostActions channel, InventoryMenus inventories) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerUseItemEvent.class, event -> {
             if (!event.isCancelled() && channel.useHeld(event.getPlayer(), event.getHand()))
@@ -133,14 +148,14 @@ final class GameEvents {
         });
     }
 
-    static void parties(PartyFeature party) {
+    public static void parties(PartyFeature party) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerChatEvent.class, party::chat);
         events.addListener(PlayerAnvilInputEvent.class, party::anvilInput);
         events.addListener(PlayerDisconnectEvent.class, event -> party.disconnect(event.getPlayer()));
     }
 
-    static void guides(GuideActions guide) {
+    public static void guides(GuideActions guide) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerTickEvent.class, event -> {
             Player player = event.getPlayer();
@@ -152,7 +167,7 @@ final class GameEvents {
         });
     }
 
-    static void pets(PetActions pets, Worlds worlds) {
+    public static void pets(PetActions pets, Worlds worlds) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerEntityInteractEvent.class, event -> {
             if (event.getHand() == PlayerHand.MAIN)
@@ -161,7 +176,7 @@ final class GameEvents {
         events.addListener(PlayerDisconnectEvent.class, event -> pets.feature.remove(event.getPlayer()));
     }
 
-    static void economy(Worlds worlds, MasterData masters, CurrencyCommands currency,
+    public static void economy(Worlds worlds, MasterData masters, CurrencyCommands currency,
                         SellCommands sell, ShopCommands shops, MarketCommands market) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerEntityInteractEvent.class, event -> {
@@ -175,7 +190,7 @@ final class GameEvents {
         });
     }
 
-    static void visitEconomy(Worlds worlds, MasterData masters, CurrencyCommands currency,
+    public static void visitEconomy(Worlds worlds, MasterData masters, CurrencyCommands currency,
                              SellCommands sell, ShopCommands shops, MarketCommands market,
                              Player player, Entity target, String click) {
         var npc = worlds.npc(target);
@@ -192,13 +207,13 @@ final class GameEvents {
         }
     }
 
-    static boolean economyNpcInRange(Player player, Entity target) {
+    public static boolean economyNpcInRange(Player player, Entity target) {
         return player.isOnline() && target.isActive() && !target.isRemoved()
                 && player.getInstance() != null && player.getInstance() == target.getInstance()
                 && player.getDistanceSquared(target) <= 36.0;
     }
 
-    static void storage(StorageActions storage, Function<Entity, JsonObject> npcLookup) {
+    public static void storage(StorageActions storage, Function<Entity, JsonObject> npcLookup) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerEntityInteractEvent.class, event -> {
             if (event.getHand() == PlayerHand.MAIN && isStorageNpc(npcLookup.apply(event.getTarget())))
@@ -210,7 +225,7 @@ final class GameEvents {
         });
     }
 
-    static void hintStorage(StorageActions storage, Function<Entity, JsonObject> npcLookup, Player player, Entity target) {
+    public static void hintStorage(StorageActions storage, Function<Entity, JsonObject> npcLookup, Player player, Entity target) {
         if (isStorageNpc(npcLookup.apply(target))) storage.hintNpc(player, target);
     }
 
@@ -219,7 +234,7 @@ final class GameEvents {
         return template != null && template.isJsonPrimitive() && "storage".equals(template.getAsString());
     }
 
-    static void quests(QuestActions quests, Worlds worlds) {
+    public static void quests(QuestActions quests, Worlds worlds) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(
                 PlayerEntityInteractEvent.class,
@@ -236,15 +251,15 @@ final class GameEvents {
                 });
     }
 
-    static void combat(AttackActions attacks) {
+    public static void combat(AttackActions attacks) {
         combat(attacks, null);
     }
 
-    static void combat(AttackActions attacks, FishingPacketGate fishing) {
+    public static void combat(AttackActions attacks, FishingPacketGate fishing) {
         combatListeners(attacks, () -> fishing, fishing != null);
     }
 
-    static void combatDynamic(AttackActions attacks, java.util.function.Supplier<FishingPacketGate> fishing) {
+    public static void combatDynamic(AttackActions attacks, java.util.function.Supplier<FishingPacketGate> fishing) {
         combatListeners(attacks, fishing, true);
     }
 
@@ -276,7 +291,7 @@ final class GameEvents {
         if (gate != null) gate.reset(player);
     }
 
-    static void combatDisplay(CombatDisplay display) {
+    public static void combatDisplay(CombatDisplay display) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerTickEvent.class, event -> display.tick(event.getPlayer()));
         events.addListener(PlayerDeathEvent.class, event -> display.reset(event.getPlayer()));
@@ -286,7 +301,7 @@ final class GameEvents {
         });
     }
 
-    static void fieldCombat(FieldAfk afk) {
+    public static void fieldCombat(FieldAfk afk) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerSpawnEvent.class, event -> afk.spawn(event.getPlayer(), event.isFirstSpawn()));
         events.addListener(PlayerDisconnectEvent.class, event -> afk.disconnect(event.getPlayer()));
@@ -299,13 +314,13 @@ final class GameEvents {
         CombatMob.registerThreatCleanup(events);
     }
 
-    static void doubleJump(PlayerSessions sessions, SkillActions skills) {
+    public static void doubleJump(PlayerSessions sessions, SkillActions skills) {
         var jump = new DoubleJump(player -> sessions.gameplay(player) != null,
                 player -> skills.isCasting(player) || SkillConditions.movementBlocked(player));
         jump.register(MinecraftServer.getGlobalEventHandler());
     }
 
-    static void worlds(Worlds worlds, UserAccess access, AccountManagementApi accounts,
+    public static void worlds(Worlds worlds, UserAccess access, AccountManagementApi accounts,
                        PlayerSessions sessions, AstralApi api) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(
@@ -368,7 +383,7 @@ final class GameEvents {
                 : access.unavailable();
     }
 
-    static void connections(
+    public static void connections(
             PlayerSessions sessions,
             PlayerProfiles profiles,
             LobbyTransfers transfers,
@@ -416,7 +431,7 @@ final class GameEvents {
         transfers.watchSelectedSlot();
     }
 
-    static void heldSlots(PlayerSessions sessions) {
+    public static void heldSlots(PlayerSessions sessions) {
         MinecraftServer.getGlobalEventHandler()
                 .addListener(
                         PlayerChangeHeldSlotEvent.class,
@@ -450,7 +465,7 @@ final class GameEvents {
                         });
     }
 
-    static void resourcePacks(
+    public static void resourcePacks(
             PlayerSessions sessions,
             InventoryMenus inventories,
             ServerResourcePack packs,

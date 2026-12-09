@@ -15,9 +15,10 @@ import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.timer.TaskSchedule;
+import dev.astralrecord.dev2.feature.player.FieldAfk;
 
 /** 全チャンネルのTabを描画するVelocityへ、確定済みの公開キャラクター情報だけを渡す。 */
-final class TabProfiles {
+public final class TabProfiles {
     private static final String CHANNEL = "astralrecord:network";
     private static final int REFRESH_INTERVAL = 5;
     private static final int ADMIN_MODE = 2;
@@ -30,11 +31,11 @@ final class TabProfiles {
     private final Map<Player, Sent> sent = new HashMap<>();
     private long cycle;
 
-    TabProfiles(PlayerSessions sessions, MasterData masters, String channelName, FieldAfk afk) {
+    public TabProfiles(PlayerSessions sessions, MasterData masters, String channelName, FieldAfk afk) {
         this(sessions, masters, channelName, afk, null);
     }
 
-    TabProfiles(PlayerSessions sessions, MasterData masters, String channelName, FieldAfk afk, TabAccountBenefits benefits) {
+    public TabProfiles(PlayerSessions sessions, MasterData masters, String channelName, FieldAfk afk, TabAccountBenefits benefits) {
         this.sessions = sessions;
         this.masters = masters;
         this.channelName = channelName;
@@ -42,7 +43,7 @@ final class TabProfiles {
         this.benefits = benefits;
     }
 
-    void register() {
+    public void register() {
         var scheduler = MinecraftServer.getSchedulerManager();
         var task = scheduler.scheduleTask(this::publish, TaskSchedule.tick(20), TaskSchedule.tick(20));
         scheduler.buildShutdownTask(() -> {
@@ -92,18 +93,18 @@ final class TabProfiles {
 
     private record Sent(PublicProfile profile, long cycle) {}
 
-    record PublicProfile(String name, int classLevel, String job, boolean afk, boolean classLevelMax,
+    public record PublicProfile(String name, int classLevel, String job, boolean afk, boolean classLevelMax,
                          boolean accountNameOnly, Integer playerLevel, TabAccountBenefits.Tier vipTier) {
-        PublicProfile(String name, int classLevel, String job, boolean afk, boolean classLevelMax,
+        public PublicProfile(String name, int classLevel, String job, boolean afk, boolean classLevelMax,
                       boolean accountNameOnly, Integer playerLevel) {
             this(name, classLevel, job, afk, classLevelMax, accountNameOnly, playerLevel, TabAccountBenefits.Tier.NONE);
         }
 
-        static PublicProfile from(CharacterState character, JsonObject master, boolean afk) {
+        public static PublicProfile from(CharacterState character, JsonObject master, boolean afk) {
             return from(character, master, afk, TabAccountBenefits.Tier.NONE);
         }
 
-        static PublicProfile from(CharacterState character, JsonObject master, boolean afk, TabAccountBenefits.Tier tier) {
+        public static PublicProfile from(CharacterState character, JsonObject master, boolean afk, TabAccountBenefits.Tier tier) {
             String name = character.name() + "#" + character.slotIndex();
             if (character.mode() == ADMIN_MODE)
                 return new PublicProfile(name, 0, "", false, false, true, character.level(), tier);
@@ -117,13 +118,13 @@ final class TabProfiles {
                     afk, max, false, character.level(), tier);
         }
 
-        static PublicProfile unselected(String mcid) {
+        public static PublicProfile unselected(String mcid) {
             return new PublicProfile(mcid, 0, "", false, false, true, null);
         }
     }
 
     /** PaperのBackendProtocol.sendMetadataと同じ順序。未取得の権限やVIPを推測しない。 */
-    static byte[] encode(UUID playerId, String mcid, String channel, PublicProfile profile) {
+    public static byte[] encode(UUID playerId, String mcid, String channel, PublicProfile profile) {
         var bytes = new ByteArrayOutputStream();
         try (var output = new DataOutputStream(bytes)) {
             output.writeUTF("metadata");

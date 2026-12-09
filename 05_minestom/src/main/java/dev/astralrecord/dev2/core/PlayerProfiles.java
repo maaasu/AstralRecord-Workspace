@@ -26,24 +26,30 @@ import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
+import dev.astralrecord.dev2.feature.inventory.InventoryActions;
+import dev.astralrecord.dev2.feature.inventory.TrashActions;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingActions;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingMenu;
+import dev.astralrecord.dev2.feature.sell.SellCommands;
+import dev.astralrecord.dev2.feature.trade.TradeCommands;
 
-final class PlayerProfiles {
+public final class PlayerProfiles {
     @FunctionalInterface
-    interface AccountChange<T> {
+    public interface AccountChange<T> {
         T run() throws IOException;
     }
 
-    static final class ChangeBusy extends IOException {}
+    public static final class ChangeBusy extends IOException {}
 
-    static final class ChangeCursor extends IOException {}
+    public static final class ChangeCursor extends IOException {}
 
-    static final class ChangeReloadFailed extends IOException {
-        ChangeReloadFailed(Throwable cause) { super(cause); }
+    public static final class ChangeReloadFailed extends IOException {
+        public ChangeReloadFailed(Throwable cause) { super(cause); }
     }
 
     private record AccountTransition(Player player, Session session, PlayerControls.Values controls,
                                      CompletableFuture<Void> prepared, CompletableFuture<Void> restored) {
-        AccountTransition(Player player, Session session) {
+        public AccountTransition(Player player, Session session) {
             this(player, session, LobbyTransfers.captureControls(player),
                     new CompletableFuture<>(), new CompletableFuture<>());
         }
@@ -62,7 +68,7 @@ final class PlayerProfiles {
     private Consumer<Player> profileReloadStarted = player -> {};
     private final Map<UUID, CompletableFuture<Void>> accountChanges = new ConcurrentHashMap<>();
 
-    PlayerProfiles(
+    public PlayerProfiles(
             AstralApi api,
             MasterData masters,
             InventoryActions inventory,
@@ -83,7 +89,7 @@ final class PlayerProfiles {
         this.characterReady = characterReady;
     }
 
-    void begin(Player player, Session session) {
+    public void begin(Player player, Session session) {
         player.setTag(dev.astralrecord.dev2.feature.combat.CombatLog.MESSAGES,
                 (key, args) -> api.messages().sendSystem(player, session.language, key, args));
         session.onSettingsRebased = () -> sessions.onTick(player, session, () -> {
@@ -103,15 +109,15 @@ final class PlayerProfiles {
             Boolean sameIp,
             int unread) {}
 
-    void initialLogin(Consumer<Player> listener) { initialLogin = listener; }
+    public void initialLogin(Consumer<Player> listener) { initialLogin = listener; }
 
-    void profileReloadStarted(Consumer<Player> listener) { profileReloadStarted = listener; }
+    public void profileReloadStarted(Consumer<Player> listener) { profileReloadStarted = listener; }
 
-    void load(Player player, Session session, boolean joining) {
+    public void load(Player player, Session session, boolean joining) {
         load(player, session, joining, () -> {});
     }
 
-    void reloadInventoryDefinitions(Player player, Session session, Runnable afterReload) {
+    public void reloadInventoryDefinitions(Player player, Session session, Runnable afterReload) {
         load(player, session, false, afterReload);
     }
 
@@ -179,11 +185,11 @@ final class PlayerProfiles {
     }
 
     /** オンラインの関係者を凍結し、接続ごとの保存キューを保持したまま変更を確定します。 */
-    <T> T changeAccounts(Set<UUID> users, AccountChange<T> change) throws IOException {
+    public <T> T changeAccounts(Set<UUID> users, AccountChange<T> change) throws IOException {
         return changeAccounts(users, change, null);
     }
 
-    <T> T changeLiveCharacter(Player target, AccountChange<T> change) throws IOException {
+    public <T> T changeLiveCharacter(Player target, AccountChange<T> change) throws IOException {
         return changeAccounts(Set.of(target.getUuid()), change, target);
     }
 
@@ -528,7 +534,7 @@ final class PlayerProfiles {
         return true;
     }
 
-    static void projectCharacter(
+    public static void projectCharacter(
             Player player, CharacterState character, boolean switched, boolean resetControls) {
         if (resetControls && !switched) {
             player.setHeldItemSlot((byte) character.selectedHotbarSlot());
@@ -541,7 +547,7 @@ final class PlayerProfiles {
         api.messages().sendSystem(player, session.language, key);
     }
 
-    void kickDuringShutdown(Player player) {
+    public void kickDuringShutdown(Player player) {
         player.kick(api.messages().component("ja", "server_stopping"));
     }
 

@@ -23,24 +23,24 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /** TAB向け特典の読取専用キャッシュ。読取の予約・結果反映はtickで、RESTは小さい専用キューで実行する。 */
-final class TabAccountBenefits implements AutoCloseable {
+public final class TabAccountBenefits implements AutoCloseable {
     private static final Duration REFRESH_AFTER = Duration.ofMinutes(1);
     private static final Duration RETRY_AFTER = Duration.ofSeconds(15);
 
     @FunctionalInterface
-    interface Reader { JsonObject load(UUID account) throws IOException; }
+    public interface Reader { JsonObject load(UUID account) throws IOException; }
 
-    enum Tier { NONE, DONER, ASTRALDER }
+    public enum Tier { NONE, DONER, ASTRALDER }
 
-    record Owner(UUID connection, UUID account, long generation) {
-        Owner {
+    public record Owner(UUID connection, UUID account, long generation) {
+        public Owner {
             Objects.requireNonNull(connection);
             Objects.requireNonNull(account);
         }
     }
 
-    record Snapshot(Tier confirmedTier, Instant donerExpires, Instant astralderExpires, long priorityUses) {
-        Tier tierAt(Instant now) {
+    public record Snapshot(Tier confirmedTier, Instant donerExpires, Instant astralderExpires, long priorityUses) {
+        public Tier tierAt(Instant now) {
             if (confirmedTier == Tier.ASTRALDER && active(astralderExpires, now)) return Tier.ASTRALDER;
             if (confirmedTier != Tier.NONE && active(donerExpires, now)) return Tier.DONER;
             return Tier.NONE;
@@ -52,11 +52,11 @@ final class TabAccountBenefits implements AutoCloseable {
     }
 
     private static final class Entry {
-        final Owner owner;
-        Instant nextRead = Instant.MIN;
-        CompletableFuture<Snapshot> pending;
-        Snapshot confirmed;
-        Entry(Owner owner) { this.owner = owner; }
+        public final Owner owner;
+        public Instant nextRead = Instant.MIN;
+        public CompletableFuture<Snapshot> pending;
+        public Snapshot confirmed;
+        public Entry(Owner owner) { this.owner = owner; }
     }
 
     private final Reader reader;
@@ -65,7 +65,7 @@ final class TabAccountBenefits implements AutoCloseable {
     private final Map<UUID, Entry> entries = new HashMap<>();
     private boolean closed;
 
-    TabAccountBenefits(Reader reader) {
+    public TabAccountBenefits(Reader reader) {
         this(reader, new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(32),
                 Thread.ofPlatform().daemon().name("astral-vip-read-", 0).factory()));
     }
@@ -74,7 +74,7 @@ final class TabAccountBenefits implements AutoCloseable {
         this(reader, executor, executor::shutdownNow);
     }
 
-    TabAccountBenefits(Reader reader, Executor executor) { this(reader, executor, () -> {}); }
+    public TabAccountBenefits(Reader reader, Executor executor) { this(reader, executor, () -> {}); }
 
     private TabAccountBenefits(Reader reader, Executor executor, Runnable shutdown) {
         this.reader = Objects.requireNonNull(reader);
@@ -83,7 +83,7 @@ final class TabAccountBenefits implements AutoCloseable {
     }
 
     /** 現アカウントだけ更新を予約する。別アカウントや世代の未確定値は引き継がない。 */
-    synchronized void refresh(Player player, Owner owner, Instant now) {
+    public synchronized void refresh(Player player, Owner owner, Instant now) {
         if (closed) return;
         var entry = entries.get(owner.connection());
         if (entry == null || !entry.owner.equals(owner)) {
@@ -117,13 +117,13 @@ final class TabAccountBenefits implements AutoCloseable {
     }
 
     /** 読むだけ。HTTP・書込・スケジュール登録を行わない。 */
-    synchronized Tier currentTier(Owner owner, Instant now) {
+    public synchronized Tier currentTier(Owner owner, Instant now) {
         var entry = entries.get(owner.connection());
         return entry == null || !entry.owner.equals(owner) || entry.confirmed == null
                 ? Tier.NONE : entry.confirmed.tierAt(now);
     }
 
-    synchronized void retainConnections(Set<UUID> liveConnections) { entries.keySet().retainAll(liveConnections); }
+    public synchronized void retainConnections(Set<UUID> liveConnections) { entries.keySet().retainAll(liveConnections); }
 
     @Override public synchronized void close() {
         closed = true;
@@ -131,7 +131,7 @@ final class TabAccountBenefits implements AutoCloseable {
         shutdown.run();
     }
 
-    static Snapshot parse(UUID expectedAccount, JsonObject reply) throws IOException {
+    public static Snapshot parse(UUID expectedAccount, JsonObject reply) throws IOException {
         try {
             if (reply == null || !expectedAccount.toString().equalsIgnoreCase(text(reply, "accountId")))
                 throw new IllegalArgumentException("unexpected account");
@@ -172,17 +172,17 @@ final class TabAccountBenefits implements AutoCloseable {
     }
 
     /** 日次特典の取得を配線する場合の要求。TABの更新とは独立し、API日付・購入残数を正本とする。 */
-    record DailyLogin(Owner owner, UUID operationId) {
-        static DailyLogin prepare(Owner owner) { return new DailyLogin(owner, UUID.randomUUID()); }
+    public record DailyLogin(Owner owner, UUID operationId) {
+        public static DailyLogin prepare(Owner owner) { return new DailyLogin(owner, UUID.randomUUID()); }
 
-        JsonObject body() {
+        public JsonObject body() {
             var body = new JsonObject();
             body.addProperty("operationId", operationId.toString());
             return body;
         }
 
         /** 呼び出し側が現在の選択を照合し、同一要求の成功通知を一度に制限する。 */
-        DailyResult confirmedFor(Owner currentOwner, JsonObject reply) throws IOException {
+        public DailyResult confirmedFor(Owner currentOwner, JsonObject reply) throws IOException {
             if (!owner.equals(currentOwner)) return null;
             try {
                 if (!operationId.toString().equalsIgnoreCase(text(reply, "operationId"))
@@ -195,5 +195,5 @@ final class TabAccountBenefits implements AutoCloseable {
         }
     }
 
-    record DailyResult(Snapshot benefits, int awardedUses) {}
+    public record DailyResult(Snapshot benefits, int awardedUses) {}
 }

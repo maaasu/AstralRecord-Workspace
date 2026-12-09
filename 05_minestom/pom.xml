@@ -84,7 +84,7 @@
       <resource>
         <directory>../50_resourcepack</directory>
         <includes><include>skill-effect-slots.txt</include><include>damage-number-motion.json</include></includes>
-        <targetPath>dev/astralrecord/dev2/core</targetPath>
+        <targetPath>dev/astralrecord/dev2/shared/effect</targetPath>
       </resource>
     </resources>
     <plugins>

@@ -30,9 +30,10 @@ import net.minestom.server.event.EventListener;
 import net.minestom.server.event.player.PlayerSpawnEvent;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
+import dev.astralrecord.dev2.shared.command.AdminCommandAccess;
 
 /** 管理者とコンソールの運用コマンドです。 */
-final class OperationalCommands implements AutoCloseable {
+public final class OperationalCommands implements AutoCloseable {
     private static final double DEFAULT_FLY_SPEED = 0.05;
     private static final int MAX_FLY_PERCENTAGE = 1_000;
     private static final int MAX_ANNOUNCEMENT_SECONDS = 86_400;
@@ -58,7 +59,7 @@ final class OperationalCommands implements AutoCloseable {
      * @param masterUpdates 定期更新と共用するワーカー
      * @param masterStatus 公開中のマスター版と件数を表示する処理
      */
-    OperationalCommands(
+    public OperationalCommands(
             MasterData masters,
             ScheduledExecutorService masterUpdates,
             Supplier<String> masterStatus) {
@@ -69,7 +70,7 @@ final class OperationalCommands implements AutoCloseable {
         MinecraftServer.getGlobalEventHandler().addListener(joins);
     }
 
-    void register(AdminCommandAccess access, MessageCatalog messages) {
+    public void register(AdminCommandAccess access, MessageCatalog messages) {
         var reload = new Command("masterdata");
         configure(reload, access, messages, this::requestMasterReload, Literal("reload"));
         var flySpeed = new Command("flyspeed");
@@ -108,7 +109,7 @@ final class OperationalCommands implements AutoCloseable {
     }
 
     /** 成功版が変わった場合だけ、既存の定期更新ワーカーでマスターを再読込します。 */
-    void refreshMastersIfChanged() {
+    public void refreshMastersIfChanged() {
         if (!closed && masterRefreshActive.compareAndSet(false, true)) refreshMasters(null);
     }
 
@@ -334,7 +335,7 @@ final class OperationalCommands implements AutoCloseable {
     }
 
     private record Caller(CommandSender sender, String language, MessageCatalog messages) {
-        void send(String key, Component... values) {
+        public void send(String key, Component... values) {
             if (sender instanceof Player player) messages.sendSystem(player, language, key, values);
             else sender.sendMessage(messages.component(language, key, values));
         }

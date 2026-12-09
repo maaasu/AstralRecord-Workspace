@@ -6,17 +6,17 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-final class ShutdownSequence {
-    interface Challenges {
+public final class ShutdownSequence {
+    public interface Challenges {
         CompletableFuture<Void> suspend();
         void finish();
     }
 
-    enum Result { STOPPING, HELD_CHALLENGES }
+    public enum Result { STOPPING, HELD_CHALLENGES }
 
     private ShutdownSequence() {}
 
-    static Result attempt(Challenges challenges, Runnable prepareSaves, Duration wait)
+    public static Result attempt(Challenges challenges, Runnable prepareSaves, Duration wait)
             throws InterruptedException {
         try {
             challenges.suspend().get(wait.toNanos(), TimeUnit.NANOSECONDS);

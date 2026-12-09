@@ -1,6 +1,5 @@
 package dev.astralrecord.dev2.feature.account;
 
-import dev.astralrecord.dev2.feature.account.ProgressionPreset;
 import dev.astralrecord.dev2.feature.account.ProgressionPreset.Checkpoint;
 import dev.astralrecord.dev2.feature.account.ProgressionPreset.Enchant;
 import dev.astralrecord.dev2.feature.account.ProgressionPreset.Equipment;

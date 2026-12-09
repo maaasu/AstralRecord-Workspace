@@ -27,17 +27,22 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
+import dev.astralrecord.dev2.feature.challenge.DropReservations;
+import dev.astralrecord.dev2.feature.combat.AttackActions;
+import dev.astralrecord.dev2.feature.inventory.ExternalInventoryActions;
+import dev.astralrecord.dev2.feature.inventory.ItemPetGrants;
+import dev.astralrecord.dev2.feature.quest.QuestActions;
 
 /** 接続ごとに処理の順序を保ち、切断した接続へ非同期結果を配信しない。 */
-final class PlayerSessions {
+public final class PlayerSessions {
     private static final int ADMIN_ACCOUNT_MODE = 2;
 
-    final PlayerActivityEvents activity = new PlayerActivityEvents(player -> {
+    public final PlayerActivityEvents activity = new PlayerActivityEvents(player -> {
         var session = get(player);
         return session == null ? null : session.character;
     });
 
-    static void withPlayTime(PlayerPlayTimeService service, Consumer<PlayerPlayTimeService> action) {
+    public static void withPlayTime(PlayerPlayTimeService service, Consumer<PlayerPlayTimeService> action) {
         if (service == null) return;
         try {
             action.accept(service);
@@ -47,19 +52,19 @@ final class PlayerSessions {
         }
     }
 
-    void startPlayTime() {
+    public void startPlayTime() {
         withPlayTime(playTime, PlayerPlayTimeService::start);
     }
 
-    void stopPlayTime() {
+    public void stopPlayTime() {
         withPlayTime(playTime, PlayerPlayTimeService::stop);
     }
 
-    boolean worldManagementReady(Player player) {
+    public boolean worldManagementReady(Player player) {
         return worldManagementReady(get(player));
     }
 
-    boolean adminCharacter(Player player) {
+    public boolean adminCharacter(Player player) {
         Session session = get(player);
         CharacterState character = session == null ? null : session.character;
         return character != null && worldManagementReady(session) && character.mode() == ADMIN_ACCOUNT_MODE;
@@ -70,36 +75,36 @@ final class PlayerSessions {
                 && !session.reloading && !session.transferring;
     }
 
-    static final class Session {
-        final DropReservations dropReservations = new DropReservations();
+    public static final class Session {
+        public final DropReservations dropReservations = new DropReservations();
         private final UUID connectionIdentity = UUID.randomUUID();
         private final AtomicLong lastConnectionWarning = new AtomicLong();
-        UUID connectionIdentity() { return connectionIdentity; }
+        public UUID connectionIdentity() { return connectionIdentity; }
 
-        UUID userId;
-        volatile boolean departed;
+        public UUID userId;
+        public volatile boolean departed;
         private PlayerPlayTimeService playTime;
 
-        synchronized void pausePlayTime() {
+        public synchronized void pausePlayTime() {
             withPlayTime(playTime, service -> service.pause(leaseAccount, leaseId));
         }
 
-        synchronized void resumePlayTime(CharacterState state) {
+        public synchronized void resumePlayTime(CharacterState state) {
             if (state != null && !transferring) withPlayTime(playTime, service -> service.resume(state, leaseId));
         }
 
-        void finishPlayTime() {
+        public void finishPlayTime() {
             withPlayTime(playTime, service -> service.finish(leaseAccount, leaseId));
         }
 
-        volatile String language = "ja";
-        String pendingLanguage;
-        volatile PlayerSettings settings;
-        Runnable onSettingsRebased = () -> {};
-        final AtomicBoolean settingsMaintenance = new AtomicBoolean();
+        public volatile String language = "ja";
+        public String pendingLanguage;
+        public volatile PlayerSettings settings;
+        public Runnable onSettingsRebased = () -> {};
+        public final AtomicBoolean settingsMaintenance = new AtomicBoolean();
 
         // REST は接続キューで直列化する。tick からの編集は通信中も追記できる。
-        boolean flushSettings(AstralApi api) throws IOException {
+        public boolean flushSettings(AstralApi api) throws IOException {
             try {
                 if (settings == null) {
                     synchronized (this) {
@@ -177,47 +182,47 @@ final class PlayerSessions {
             }
         }
 
-        boolean settingsSaveDue() {
+        public boolean settingsSaveDue() {
             return character != null && settings != null && settings.pending();
         }
-        volatile ItemPetGrants.Operation pendingPetGrant;
-        volatile CharacterState character;
-        volatile QuestActions.Tracking questTracking;
-        volatile QuestActions.GuideOverlay questGuideOverlay;
-        volatile boolean transferring;
-        volatile boolean joining = true;
-        volatile boolean reloading;
-        volatile boolean economyBusy;
-        boolean adminCommandsVisible;
-        boolean permissionCommandsVisible;
-        volatile long diagnosticWorldChanges;
-        final InventoryMemory inventory = new InventoryMemory();
-        volatile MasterData.Snapshot inventoryDefinitions;
-        final AttackActions.State attackInput = new AttackActions.State();
-        LoginPresentation.Attempt login;
-        PlayerControls controls;
-        boolean controlsConflict;
-        int observedSlot = -1;
-        long controlsDue;
-        volatile boolean uncertainInventory;
-        volatile ExternalInventoryActions.Pending externalInventory;
-        volatile long characterGeneration;
-        String guideMainHand;
+        public volatile ItemPetGrants.Operation pendingPetGrant;
+        public volatile CharacterState character;
+        public volatile QuestActions.Tracking questTracking;
+        public volatile QuestActions.GuideOverlay questGuideOverlay;
+        public volatile boolean transferring;
+        public volatile boolean joining = true;
+        public volatile boolean reloading;
+        public volatile boolean economyBusy;
+        public boolean adminCommandsVisible;
+        public boolean permissionCommandsVisible;
+        public volatile long diagnosticWorldChanges;
+        public final InventoryMemory inventory = new InventoryMemory();
+        public volatile MasterData.Snapshot inventoryDefinitions;
+        public final AttackActions.State attackInput = new AttackActions.State();
+        public LoginPresentation.Attempt login;
+        public PlayerControls controls;
+        public boolean controlsConflict;
+        public int observedSlot = -1;
+        public long controlsDue;
+        public volatile boolean uncertainInventory;
+        public volatile ExternalInventoryActions.Pending externalInventory;
+        public volatile long characterGeneration;
+        public String guideMainHand;
         // 権限を更新するのは接続キューで、所持品を操作するときはサーバーtickから参照する。
-        volatile UUID leaseAccount;
-        volatile UUID leaseId;
-        volatile UUID packRequestId;
-        final AtomicBoolean waitingForPack = new AtomicBoolean();
-        volatile boolean guiPackReady;
+        public volatile UUID leaseAccount;
+        public volatile UUID leaseId;
+        public volatile UUID packRequestId;
+        public final AtomicBoolean waitingForPack = new AtomicBoolean();
+        public volatile boolean guiPackReady;
         private CompletableFuture<Void> tail = CompletableFuture.completedFuture(null);
         private int queued;
         private CompletableFuture<Void> settingsSave;
 
-        boolean inventoryOperationPending() {
+        public boolean inventoryOperationPending() {
             return economyBusy || externalInventory != null || pendingPetGrant != null;
         }
 
-        synchronized boolean submit(ExecutorService executor, Runnable action) {
+        public synchronized boolean submit(ExecutorService executor, Runnable action) {
             if (queued >= 8) return false;
             queued++;
             tail =
@@ -236,7 +241,7 @@ final class PlayerSessions {
             return true;
         }
 
-        synchronized CompletableFuture<Void> finish(ExecutorService executor, Runnable cleanup) {
+        public synchronized CompletableFuture<Void> finish(ExecutorService executor, Runnable cleanup) {
             tail =
                     tail.handleAsync(
                             (ignored, error) -> {
@@ -247,7 +252,7 @@ final class PlayerSessions {
             return tail;
         }
 
-        boolean updateLease(AstralApi api, CharacterState next) {
+        public boolean updateLease(AstralApi api, CharacterState next) {
             if (reloading || next == null || !next.gameplay()) pausePlayTime();
             if (leaseId != null
                     && (next == null
@@ -280,7 +285,7 @@ final class PlayerSessions {
             }
         }
 
-        void closeLease(AstralApi api) {
+        public void closeLease(AstralApi api) {
             if (leaseId == null) return;
             try {
                 finishPlayTime();
@@ -294,14 +299,14 @@ final class PlayerSessions {
         }
     }
 
-    PlayerPlayTimeService playTime;
+    public PlayerPlayTimeService playTime;
     private final ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();
     private final ConcurrentHashMap<Player, Session> connections = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, CompletableFuture<Void>> departures =
             new ConcurrentHashMap<>();
     private boolean draining;
 
-    synchronized Session begin(Player player) {
+    public synchronized Session begin(Player player) {
         if (draining) return null;
         Session session = new Session();
         session.userId = player.getUuid();
@@ -313,23 +318,23 @@ final class PlayerSessions {
         return session;
     }
 
-    Session get(Player player) {
+    public Session get(Player player) {
         return connections.get(player);
     }
 
-    Session gameplay(Player player) {
+    public Session gameplay(Player player) {
         var session = get(player);
         var character = session == null ? null : session.character;
         return player.isOnline() && character != null && character.gameplay()
                 && !session.joining && !session.reloading && !session.transferring ? session : null;
     }
 
-    String language(Player player) {
+    public String language(Player player) {
         var session = get(player);
         return session == null ? "ja" : session.language;
     }
 
-    Session remove(Player player) {
+    public Session remove(Player player) {
         Session session = connections.remove(player);
         if (session != null) {
             session.departed = true;
@@ -338,19 +343,19 @@ final class PlayerSessions {
         return session;
     }
 
-    boolean isCurrent(Player player, Session session) {
+    public boolean isCurrent(Player player, Session session) {
         return session != null && connections.get(player) == session;
     }
 
-    boolean submit(Session session, Runnable task) {
+    public boolean submit(Session session, Runnable task) {
         return session.submit(requests, task);
     }
 
-    CompletableFuture<Void> finish(Session session, Runnable task) {
+    public CompletableFuture<Void> finish(Session session, Runnable task) {
         return session.finish(requests, task);
     }
 
-    CompletableFuture<Void> scheduleSettingsSave(Session session, AstralApi api, Runnable failed) {
+    public CompletableFuture<Void> scheduleSettingsSave(Session session, AstralApi api, Runnable failed) {
         synchronized (session) {
             if (session.settingsSave != null) return session.settingsSave;
             session.settingsSave = finish(session, () -> {
@@ -373,11 +378,11 @@ final class PlayerSessions {
         }
     }
 
-    void forEach(BiConsumer<Player, Session> visit) {
+    public void forEach(BiConsumer<Player, Session> visit) {
         connections.forEach(visit);
     }
 
-    void apiUnavailable(ApiConnectionStatus.Audience target, MessageCatalog messages) {
+    public void apiUnavailable(ApiConnectionStatus.Audience target, MessageCatalog messages) {
         if (target.user() == null) {
             forEach((player, session) -> warnConnection(player, session, target, messages));
             return;
@@ -397,7 +402,7 @@ final class PlayerSessions {
             });
     }
 
-    void onTick(Player player, Session session, Runnable task) {
+    public void onTick(Player player, Session session, Runnable task) {
         MinecraftServer.getSchedulerManager()
                 .scheduleNextTick(
                         () -> {
@@ -405,7 +410,7 @@ final class PlayerSessions {
                         });
     }
 
-    void awaitPriorDeparture(UUID id) {
+    public void awaitPriorDeparture(UUID id) {
         CompletableFuture<Void> prior;
         synchronized (this) {
             prior = departures.get(id);
@@ -413,22 +418,22 @@ final class PlayerSessions {
         if (prior != null) prior.join();
     }
 
-    void trackDeparture(UUID id, CompletableFuture<Void> done) {
+    public void trackDeparture(UUID id, CompletableFuture<Void> done) {
         departures.put(id, done);
         done.whenComplete((ignored, error) -> departures.remove(id, done));
     }
 
-    synchronized boolean draining() { return draining; }
+    public synchronized boolean draining() { return draining; }
 
-    synchronized void setDraining(boolean draining) {
+    public synchronized void setDraining(boolean draining) {
         this.draining = draining;
     }
 
-    CompletableFuture<?>[] currentDepartures() {
+    public CompletableFuture<?>[] currentDepartures() {
         return departures.values().toArray(CompletableFuture[]::new);
     }
 
-    void shutdown(Function<Player, CompletableFuture<Void>> disconnect) {
+    public void shutdown(Function<Player, CompletableFuture<Void>> disconnect) {
         var remaining = new java.util.ArrayList<CompletableFuture<?>>();
         synchronized (this) {
             for (var player : connections.keySet()) remaining.add(disconnect.apply(player));

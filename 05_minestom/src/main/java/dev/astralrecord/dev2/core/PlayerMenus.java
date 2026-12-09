@@ -30,8 +30,12 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import dev.astralrecord.dev2.feature.guide.GuideActions;
+import dev.astralrecord.dev2.feature.mail.MailActions;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingActions;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingMenu;
 
-final class PlayerMenus {
+public final class PlayerMenus {
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final QuestMenus questMenus;
@@ -47,47 +51,47 @@ final class PlayerMenus {
     private PartyFeature party;
     private GuideActions guide;
     private PetFeature pets;
-    PlayerSettingActions settings;
-    KeyMenus keyMenus;
+    public PlayerSettingActions settings;
+    public KeyMenus keyMenus;
 
-    PlayerMenus(AstralApi api, PlayerSessions sessions, QuestMenus questMenus, MailActions mail) {
+    public PlayerMenus(AstralApi api, PlayerSessions sessions, QuestMenus questMenus, MailActions mail) {
         this.api = api;
         this.sessions = sessions;
         this.questMenus = questMenus;
         this.mail = mail;
     }
 
-    void itemMenus(Consumer<Player> trash, BiConsumer<Player, String> orbs, BiConsumer<Player, Runnable> currency) {
+    public void itemMenus(Consumer<Player> trash, BiConsumer<Player, String> orbs, BiConsumer<Player, Runnable> currency) {
         trashMenu = trash;
         orbMenu = orbs;
         currencyMenu = currency;
     }
 
-    void skillMenu(Consumer<Player> skills) { this.skills = skills; }
+    public void skillMenu(Consumer<Player> skills) { this.skills = skills; }
 
-    void playerInfo(MasterData masters, Worlds worlds, Function<Player, CombatDefense> defense) {
+    public void playerInfo(MasterData masters, Worlds worlds, Function<Player, CombatDefense> defense) {
         this.masters = masters;
         this.worlds = worlds;
         playerInfo = new PlayerInfoMenus(api.messages(), defense);
     }
 
-    void gameMenus(InventoryMenus inventories, PartyFeature party, GuideActions guide, PetFeature pets) {
+    public void gameMenus(InventoryMenus inventories, PartyFeature party, GuideActions guide, PetFeature pets) {
         this.inventories = inventories;
         this.party = party;
         this.guide = guide;
         this.pets = pets;
     }
 
-    ItemStack equippedPet(Player player) {
+    public ItemStack equippedPet(Player player) {
         return pets == null ? null : pets.equippedItem(player);
     }
 
-    void mainOpened(Player player) {
+    public void mainOpened(Player player) {
         GuiSound.OPEN.play(player);
         if (guide != null) guide.record(player, "MAIN_MENU_OPENED", null);
     }
 
-    void navigateMenu(Player player, String target) {
+    public void navigateMenu(Player player, String target) {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
         if (inventories != null && !"main".equals(target) && inventories.returnToCurrent(player) != null)
@@ -129,7 +133,7 @@ final class PlayerMenus {
         }
     }
 
-    void showPlayerInfo(Player viewer, Player target, Material backIcon, Runnable back) {
+    public void showPlayerInfo(Player viewer, Player target, Material backIcon, Runnable back) {
         Session session = sessions.get(viewer);
         if (session == null || session.transferring || session.reloading) return;
         if (session.joining || session.character == null) {
@@ -173,19 +177,19 @@ final class PlayerMenus {
         return new PlayerInfoMenus.OnlinePlayer(player, session.character);
     }
 
-    void playerOnly(net.minestom.server.command.CommandSender sender) {
+    public void playerOnly(net.minestom.server.command.CommandSender sender) {
         sender.sendMessage(api.messages().system("ja", "P_5060"));
     }
 
     /** 利用可能なコマンド構文を実行者の表示言語で案内する。 */
-    void sendUsage(Player player, String usage) {
+    public void sendUsage(Player player, String usage) {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
         player.sendMessage(Component.text(
                 api.messages().format(session.language, "command_usage", "usage", usage)));
     }
 
-    void showLanguageMenu(Player player) {
+    public void showLanguageMenu(Player player) {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
         Runnable back = returnToPrevious(player, session);
@@ -244,11 +248,11 @@ final class PlayerMenus {
         };
     }
 
-    void showSettings(Player player, boolean hud) {
+    public void showSettings(Player player, boolean hud) {
         showSettings(player, hud, player.getOpenInventory() != null);
     }
 
-    void showSettings(Player player, boolean hud, boolean backToMenu) {
+    public void showSettings(Player player, boolean hud, boolean backToMenu) {
         var session = sessions.get(player);
         if (session == null || session.transferring) return;
         if (!PlayerSettingMenu.isOpen(player) && keyMenus != null && keyMenus.openSettings(player, hud, backToMenu)) return;
@@ -279,16 +283,16 @@ final class PlayerMenus {
         });
     }
 
-    void openSettingsPage(Player player, Session session, boolean hud, Runnable returnAction) {
+    public void openSettingsPage(Player player, Session session, boolean hud, Runnable returnAction) {
         if (!sessions.isCurrent(player, session) || session.transferring) return;
         new PlayerSettingMenu(player, session, settings, this, hud, returnAction).open();
     }
 
-    void changeLanguage(Player player, String language) {
+    public void changeLanguage(Player player, String language) {
         changeLanguage(player, language, () -> {}, null);
     }
 
-    void changeLanguage(Player player, String language, Runnable changed) {
+    public void changeLanguage(Player player, String language, Runnable changed) {
         changeLanguage(player, language, changed, null);
     }
 

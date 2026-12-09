@@ -26,57 +26,58 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.event.player.PlayerResourcePackStatusEvent;
 import net.minestom.server.tag.Tag;
 import net.minestom.server.timer.TaskSchedule;
+import dev.astralrecord.dev2.feature.fishing.FishingBedrockReadiness;
 
-final class ServerResourcePack {
+public final class ServerResourcePack {
     private static final Duration APPLY_TIMEOUT = Duration.ofSeconds(60);
     private static final Tag<Boolean> PACK_APPLIED = Tag.Boolean("astralrecord:server_pack_applied").defaultValue(false);
 
     private static final Tag<String> APPLIED_SHA1 = Tag.String("astralrecord:server_pack_applied_sha1").defaultValue("");
 
-    static boolean isApplied(Player player) { return player.getTag(PACK_APPLIED); }
+    public static boolean isApplied(Player player) { return player.getTag(PACK_APPLIED); }
 
-    void markApplied(Player player, boolean success) {
+    public void markApplied(Player player, boolean success) {
         player.setTag(PACK_APPLIED, success);
         player.setTag(APPLIED_SHA1, success ? hash : "");
         ChestGuiTitle.applied(player, success && guiTheme);
     }
 
     /** 専用スキル演出は、この接続が対応版を適用済みの場合だけ選ぶ。 */
-    static boolean javaSkillEffectsReady(Player player, Features features) {
+    public static boolean javaSkillEffectsReady(Player player, Features features) {
         return !BedrockInventoryBridge.isBedrock(player) && !features.skillEffectsSha1().isEmpty()
                 && features.skillEffectsSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
-    static boolean javaSkillTooltipsReady(Player player, Features features) {
+    public static boolean javaSkillTooltipsReady(Player player, Features features) {
         return javaPackApplied(player, features.skillTooltipsSha1());
     }
 
-    static boolean javaCampfireRecoveryReady(Player player, Features features) {
+    public static boolean javaCampfireRecoveryReady(Player player, Features features) {
         return !BedrockInventoryBridge.isBedrock(player) && !features.campfireRecoverySha1().isEmpty()
                 && features.campfireRecoverySha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
-    static boolean javaMobOverheadReady(Player player, Features features) {
+    public static boolean javaMobOverheadReady(Player player, Features features) {
         return !BedrockInventoryBridge.isBedrock(player) && !features.mobOverheadSha1().isEmpty()
                 && features.mobOverheadSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
     /** 細いゲージ・詠唱警告・地面の攻撃予告は、名札の専用字形と同じ配布物にだけ含まれる。 */
-    static boolean javaMobCombatCuesReady(Player player, Features features) {
+    public static boolean javaMobCombatCuesReady(Player player, Features features) {
         return javaMobOverheadReady(player, features) && !features.mobCombatCuesSha1().isEmpty()
                 && features.mobCombatCuesSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
-    static boolean javaReceptionDisplayReady(Player player, Features features) {
+    public static boolean javaReceptionDisplayReady(Player player, Features features) {
         return !BedrockInventoryBridge.isBedrock(player) && !features.receptionDisplaySha1().isEmpty()
                 && features.receptionDisplaySha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
-    FishingViewCapabilities fishingCapabilities(Player player, Features features) {
+    public FishingViewCapabilities fishingCapabilities(Player player, Features features) {
         return fishingCapabilities(player, features, null);
     }
 
-    FishingViewCapabilities fishingCapabilities(Player player, Features features, FishingBedrockReadiness bedrock) {
+    public FishingViewCapabilities fishingCapabilities(Player player, Features features, FishingBedrockReadiness bedrock) {
         var baseline = FishingViewCapabilities.fallback(player);
         if (baseline.client() != FishingViewCapabilities.Client.JAVA)
             return bedrock == null ? baseline : bedrock.capabilities(player);
@@ -86,26 +87,26 @@ final class ServerResourcePack {
     }
 
     /** 挑戦開始パネルは、同じ配布物を適用した Java 版の接続だけに出す。 */
-    static boolean javaChallengePanelReady(Player player, Features features) {
+    public static boolean javaChallengePanelReady(Player player, Features features) {
         return !BedrockInventoryBridge.isBedrock(player) && !features.challengePanelSha1().isEmpty()
                 && features.challengePanelSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
     /** キー操作メニューは、同じ配布物を適用した Java 版の接続だけに出す。 */
-    static boolean javaMenuPanelReady(Player player, Features features) {
+    public static boolean javaMenuPanelReady(Player player, Features features) {
         return !BedrockInventoryBridge.isBedrock(player) && !features.menuPanelSha1().isEmpty()
                 && features.menuPanelSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
-    static boolean javaCombatRewardPlaqueReady(Player player, Features features) {
+    public static boolean javaCombatRewardPlaqueReady(Player player, Features features) {
         return javaPackApplied(player, features.combatRewardPlaqueSha1());
     }
 
-    static boolean javaDungeonClearSoundReady(Player player, Features features) {
+    public static boolean javaDungeonClearSoundReady(Player player, Features features) {
         return javaPackApplied(player, features.dungeonClearSoundSha1());
     }
 
-    static boolean levelUpSoundsApplied(Player player, Features features) {
+    public static boolean levelUpSoundsApplied(Player player, Features features) {
         return javaPackApplied(player, features.levelUpSoundsSha1());
     }
 
@@ -114,7 +115,7 @@ final class ServerResourcePack {
                 && requiredSha1.equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
-    record Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
+    public record Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                     boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown,
                     boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation,
                     boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1,
@@ -122,17 +123,17 @@ final class ServerResourcePack {
                     String mobOverheadSha1, String receptionDisplaySha1, String challengePanelSha1,
                     String combatRewardPlaqueSha1, String skillTooltipsSha1, String mobCombatCuesSha1,
                     String menuPanelSha1) {
-        Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
+        public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
             this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
                     dodgeChargesHud, actionRingCooldown, false, false, false, false,
                     "", "", "", "", "", "", "", "", "", "", "", "");
         }
-        Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
+        public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter) {
             this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter, false, false);
         }
-        static final Features NONE = new Features(false, false, false, 0, false, false);
+        public static final Features NONE = new Features(false, false, false, 0, false, false);
     }
 
     private final URI url;
@@ -141,7 +142,7 @@ final class ServerResourcePack {
     private final boolean guiTheme;
     private final boolean guiSounds;
 
-    ServerResourcePack(JsonObject pack) throws IOException {
+    public ServerResourcePack(JsonObject pack) throws IOException {
         URI uri = URI.create(pack.get("url").getAsString());
         String sha1 = pack.get("sha1").getAsString();
         if (!"https".equalsIgnoreCase(uri.getScheme())
@@ -156,11 +157,11 @@ final class ServerResourcePack {
         guiSounds = pack.has("gameplay_sounds") && pack.get("gameplay_sounds").getAsBoolean();
     }
 
-    void configure(Player player, AstralApi api) {
+    public void configure(Player player, AstralApi api) {
         configure(player, api, APPLY_TIMEOUT);
     }
 
-    void configure(Player player, AstralApi api, Duration timeout) {
+    public void configure(Player player, AstralApi api, Duration timeout) {
         // 統合版パックの交渉はGeyser側。任意パックは従来通り入場後に案内する。
         if (!force || !player.isOnline() || BedrockInventoryBridge.isBedrock(player)) return;
         String language = configurationLanguage(api, player);
@@ -204,13 +205,13 @@ final class ServerResourcePack {
         }
     }
 
-    void disconnected(Player player) {
+    public void disconnected(Player player) {
         if (!force) return;
         var waiting = player.getResourcePackFuture();
         if (waiting != null) waiting.complete(null);
     }
 
-    static Features publishedFeatures(AstralApi api, JsonObject pack) {
+    public static Features publishedFeatures(AstralApi api, JsonObject pack) {
         try {
             String sha1 = pack.get("sha1").getAsString();
             if (pack.has("published_features")) {
@@ -223,7 +224,7 @@ final class ServerResourcePack {
         }
     }
 
-    static Features features(String sha1, JsonObject published) {
+    public static Features features(String sha1, JsonObject published) {
         if (published == null || !sha1.equalsIgnoreCase(property(published, "sha1"))) return Features.NONE;
         boolean pixelGlyphs = HudGlyphs.available();
         String location = property(published, "locationHud");
@@ -272,7 +273,7 @@ final class ServerResourcePack {
         return value != null && value.isJsonPrimitive() ? value.getAsString() : null;
     }
 
-    void offer(Player player, Session session) {
+    public void offer(Player player, Session session) {
         if (force || BedrockInventoryBridge.isBedrock(player)) return;
         UUID requestId = reserve(session);
         if (requestId == null) return;
@@ -309,7 +310,7 @@ final class ServerResourcePack {
         }
     }
 
-    void handle(
+    public void handle(
             PlayerResourcePackStatusEvent event,
             PlayerSessions sessions,
             InventoryMenus inventories,

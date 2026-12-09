@@ -40,13 +40,15 @@ import net.minestom.server.tag.Tag;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 import net.minestom.server.utils.inventory.PlayerInventoryUtils;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingActions;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingMenu;
 
 /**
  * Java 版のメインメニューとプレイヤー設定を、目の前のパネル（タイトル表示）として開き、
  * W A S D・スペース・スニークで操作する。メニューの形式の設定がチェスト画面のとき、
  * パックの新メニューを適用していないとき、統合版では従来のチェスト画面を使う。
  */
-final class KeyMenus {
+public final class KeyMenus {
     private static final Tag<Overlay> OPEN = Tag.Transient("astralrecord.key_menu");
     private static final Title.Times TIMES = Title.Times.times(Duration.ZERO, Duration.ofSeconds(30), Duration.ZERO);
     private static final String PANEL = "PANEL";
@@ -79,7 +81,7 @@ final class KeyMenus {
     private final Consumer<Player> closeActionRing;
     private final KeyMenuArt art;
 
-    KeyMenus(AstralApi api, PlayerSessions sessions, PlayerMenus navigation, InventoryMenus inventories, Worlds worlds,
+    public KeyMenus(AstralApi api, PlayerSessions sessions, PlayerMenus navigation, InventoryMenus inventories, Worlds worlds,
              Predicate<Player> packReady, Consumer<Player> closeActionRing) {
         this.api = api;
         this.sessions = sessions;
@@ -92,7 +94,7 @@ final class KeyMenus {
         art = glyphs == null ? null : new KeyMenuArt(glyphs);
     }
 
-    void register() {
+    public void register() {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerInputEvent.class, this::input);
         events.addListener(PlayerDisconnectEvent.class, event -> {
@@ -128,7 +130,7 @@ final class KeyMenus {
     }
 
     /** @return パネルでメインメニューを開いた場合 true。false ならチェスト画面で開く */
-    boolean openMain(Player player) {
+    public boolean openMain(Player player) {
         var overlay = player.getTag(OPEN);
         if (overlay != null) {
             if (!usable(player, overlay.session)) {
@@ -153,7 +155,7 @@ final class KeyMenus {
     }
 
     /** @return パネルでプレイヤー設定を開いた場合 true。false ならチェスト画面で開く */
-    boolean openSettings(Player player, boolean hud, boolean backToMenu) {
+    public boolean openSettings(Player player, boolean hud, boolean backToMenu) {
         var overlay = player.getTag(OPEN);
         if (overlay == null) {
             overlay = begin(player);
@@ -178,7 +180,7 @@ final class KeyMenus {
     }
 
     /** 設定やキャラクターの読み込み後に描き直す。 */
-    static void refresh(Player player) {
+    public static void refresh(Player player) {
         var overlay = player.getTag(OPEN);
         if (overlay == null) return;
         var owner = overlay.owner();
@@ -187,13 +189,13 @@ final class KeyMenus {
     }
 
     /** キャラクターの読み直しや移動の前に、未保存の変更を保存して閉じる。 */
-    static void finish(Player player) {
+    public static void finish(Player player) {
         var overlay = player.getTag(OPEN);
         if (overlay != null) overlay.owner().close(overlay, true);
     }
 
     /** 退出時に、未保存の変更を通知せずに設定へ反映して閉じる。 */
-    static void collect(Player player) {
+    public static void collect(Player player) {
         var overlay = player.getTag(OPEN);
         if (overlay == null) return;
         overlay.owner().commit(overlay, false);
@@ -644,34 +646,34 @@ final class KeyMenus {
     }
 
     private final class Overlay {
-        final Player player;
-        final Session session;
-        final long generation;
-        final InputSeat seat;
-        final Map<PlayerSettingKey, String> draft = new EnumMap<>(PlayerSettingKey.class);
-        Page page = Page.MAIN;
-        int selected;
-        int column;
-        boolean hud;
-        int row;
-        int offset;
-        boolean settingsReturn;
-        Component frame;
-        Task task;
-        int age;
-        Runnable closeForTitle;
-        int held;
-        int heldDirection;
-        boolean closed;
+        public final Player player;
+        public final Session session;
+        public final long generation;
+        public final InputSeat seat;
+        public final Map<PlayerSettingKey, String> draft = new EnumMap<>(PlayerSettingKey.class);
+        public Page page = Page.MAIN;
+        public int selected;
+        public int column;
+        public boolean hud;
+        public int row;
+        public int offset;
+        public boolean settingsReturn;
+        public Component frame;
+        public Task task;
+        public int age;
+        public Runnable closeForTitle;
+        public int held;
+        public int heldDirection;
+        public boolean closed;
 
-        Overlay(Player player, Session session, InputSeat seat) {
+        public Overlay(Player player, Session session, InputSeat seat) {
             this.player = player;
             this.session = session;
             this.generation = session.characterGeneration;
             this.seat = seat;
         }
 
-        KeyMenus owner() {
+        public KeyMenus owner() {
             return KeyMenus.this;
         }
     }

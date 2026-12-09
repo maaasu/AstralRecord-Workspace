@@ -21,14 +21,15 @@ import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.CommandContext;
 import net.minestom.server.command.builder.suggestion.Suggestion;
 import net.minestom.server.entity.Player;
+import dev.astralrecord.dev2.feature.inventory.TrashActions;
 
 /** プレイヤーコマンドの登録。状態の読み書きは各機能に委譲する。 */
-final class GameCommands {
+public final class GameCommands {
     private static final String MENU_USAGE = "/menu [status|players|mail|equipment|quest|setting|trash|guide|party|skill]";
 
     private GameCommands() {}
 
-    static void menus(InventoryMenus inventories, QuestMenus questMenus, PlayerMenus navigation, TrashActions trash) {
+    public static void menus(InventoryMenus inventories, QuestMenus questMenus, PlayerMenus navigation, TrashActions trash) {
         Command menu = new Command("menu");
         menu.setDefaultExecutor(
                 (sender, ctx) -> {
@@ -75,7 +76,7 @@ final class GameCommands {
         registerSettings(navigation);
     }
 
-    static void registerSettings(PlayerMenus navigation) {
+    public static void registerSettings(PlayerMenus navigation) {
         var actions = navigation.settings;
         String usage = "/setting [gui|<key> <value>|language <ja|en>]";
         Command settings = new Command("setting", "settings");
@@ -135,7 +136,7 @@ final class GameCommands {
         if (option.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(option));
     }
 
-    static void astral(
+    public static void astral(
             PlayerSessions sessions,
             PlayerMenus navigation,
             PlayerProfiles profiles,
@@ -214,7 +215,7 @@ final class GameCommands {
         MinecraftServer.getCommandManager().register(astral);
     }
 
-    static void registerPlayerCommand(String name, Consumer<Player> action, String... aliases) {
+    public static void registerPlayerCommand(String name, Consumer<Player> action, String... aliases) {
         Command command = new Command(name, aliases);
         command.setDefaultExecutor(
                 (sender, ctx) -> {
@@ -224,11 +225,11 @@ final class GameCommands {
     }
 
     /** 固定長の構文で、構文解析が読み飛ばした余分な引数も検出する。 */
-    static boolean hasTokenCount(CommandContext context, int count) {
+    public static boolean hasTokenCount(CommandContext context, int count) {
         return context.getInput().strip().split("\\s+").length == count;
     }
 
-    static String suggestionPrefix(Suggestion suggestion) {
+    public static String suggestionPrefix(Suggestion suggestion) {
         String input = suggestion.getInput();
         int start = input.lastIndexOf(' ') + 1;
         String prefix = input.substring(start).replace("\0", "");
