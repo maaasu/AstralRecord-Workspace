@@ -14,6 +14,7 @@ import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.gui.InputSeat;
+import dev.astralrecord.dev2.shared.hud.TitleYield;
 import dev.astralrecord.dev2.shared.hud.panel.PanelGlyphs;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -26,15 +27,18 @@ import net.kyori.adventure.title.Title;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
-import net.minestom.server.event.EventNode;
+import net.minestom.server.event.EventListener;
 import net.minestom.server.event.entity.EntityDamageEvent;
+import net.minestom.server.event.entity.EntityTeleportEvent;
 import net.minestom.server.event.inventory.InventoryOpenEvent;
+import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerInputEvent;
 import net.minestom.server.network.packet.server.play.CloseWindowPacket;
 import net.minestom.server.tag.Tag;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
+import net.minestom.server.utils.inventory.PlayerInventoryUtils;
 
 /**
  * Java 版のメインメニューとプレイヤー設定を、目の前のパネル（タイトル表示）として開き、
@@ -95,13 +99,25 @@ final class KeyMenus {
             commit(overlay, false);
             close(overlay, false);
         });
-        // 回避や無敵で取り消された被弾では閉じない。既存の処理が取り消した後に判定する。
-        var damage = EventNode.all("key-menu-damage").setPriority(Integer.MAX_VALUE);
-        damage.addListener(EntityDamageEvent.class, event -> {
+        // 攻撃を受けたら、盾・回避・無敵などで防いで取り消された場合も閉じる。
+        events.addListener(EventListener.builder(EntityDamageEvent.class).ignoreCancelled(false).handler(event -> {
             if (event.getEntity() instanceof Player player && player.getTag(OPEN) instanceof Overlay overlay)
                 close(overlay, true);
+        }).build());
+        // 他の機能に移動させられたら閉じる。移動は通知の後に反映されるため、先に降ろし、開いた位置へは戻さない。
+        events.addListener(EntityTeleportEvent.class, event -> {
+            if (event.getEntity() instanceof Player player && player.getTag(OPEN) instanceof Overlay overlay)
+                close(overlay, true, false);
         });
-        events.addChild(damage);
+        // パネルの上で開いた自分の所持品画面を操作したら閉じる（その画面はサーバーに通知されず、関門を通らないため）。
+        // 閉じるかどうかはクリックが反映されるかと関係ないため、取り消されたクリックでも判定する。
+        // 2×2 欄のメニューボタンは閉じずに、続くクリックの処理でパネルを描き直す（開いた直後に届く連打で閉じないようにする）。
+        events.addListener(EventListener.builder(InventoryPreClickEvent.class).ignoreCancelled(false).handler(event -> {
+            var player = event.getPlayer();
+            if (event.getInventory() == player.getInventory() && event.getSlot() != PlayerInventoryUtils.CRAFT_RESULT
+                    && player.getTag(OPEN) instanceof Overlay overlay)
+                close(overlay, true);
+        }).build());
         events.addListener(InventoryOpenEvent.class, event -> {
             var overlay = event.getPlayer().getTag(OPEN);
             if (overlay != null) close(overlay, true);
@@ -190,6 +206,9 @@ final class KeyMenus {
         if (seat == null) return null;
         var overlay = new Overlay(player, session, seat);
         player.setTag(OPEN, overlay);
+        // 他の機能がタイトルを出すときは、その表示を優先して閉じる（閉じるときの消去で相手のタイトルを消さない）。
+        overlay.closeForTitle = () -> close(overlay, true);
+        TitleYield.hold(player, overlay.closeForTitle);
         overlay.task = player.scheduler().buildTask(() -> tick(overlay)).repeat(TaskSchedule.tick(TICK)).schedule();
         return overlay;
     }
@@ -209,6 +228,7 @@ final class KeyMenus {
                 && !session.reloading && !session.transferring && !session.departed
                 && PANEL.equals(session.settings.value(MENU_STYLE)) && packReady.test(player)
                 && player.isOnline() && !player.isDead() && player.getGameMode() != GameMode.SPECTATOR
+                && !TitleYield.busy(player)
                 && (player.getVehicle() == null || player.hasTag(OPEN));
     }
 
@@ -430,14 +450,20 @@ final class KeyMenus {
     }
 
     private void close(Overlay overlay, boolean commit) {
+        close(overlay, commit, true);
+    }
+
+    /** @param restore 開いた位置へ戻す場合 true。他の機能が移動させる直前に閉じる場合は false */
+    private void close(Overlay overlay, boolean commit, boolean restore) {
         if (overlay.closed) return;
         if (commit && overlay.page == Page.SETTINGS) commit(overlay, true);
         overlay.closed = true;
         var player = overlay.player;
         if (player.getTag(OPEN) == overlay) player.removeTag(OPEN);
+        TitleYield.release(player, overlay.closeForTitle);
         if (overlay.task != null) overlay.task.cancel();
         if (player.isOnline()) player.clearTitle();
-        overlay.seat.release();
+        overlay.seat.release(restore);
     }
 
     private void draw(Overlay overlay) {
@@ -628,6 +654,7 @@ final class KeyMenus {
         Component frame;
         Task task;
         int age;
+        Runnable closeForTitle;
         int held;
         int heldDirection;
         boolean closed;

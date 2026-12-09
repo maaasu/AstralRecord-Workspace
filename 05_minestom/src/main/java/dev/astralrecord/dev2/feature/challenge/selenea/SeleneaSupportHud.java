@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.challenge.selenea;
 
+import dev.astralrecord.dev2.shared.hud.TitleYield;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.time.Duration;
 import java.util.HashMap;
@@ -55,6 +56,7 @@ final class SeleneaSupportHud {
             if(frame.seconds()==30 || frame.seconds()==10) player.playSound(sound("block.bell.use",1,.6f));
             else player.playSound(sound("block.note_block.pling",.8f,1+(5-frame.seconds())*.2f));
             if(frame.danger().contains(player.getUuid())) {
+                TitleYield.before(player,DANGER);
                 player.showTitle(Title.title(messages.component(lang,"P_7751"),
                         messages.component(lang,"P_7752",Component.text(frame.seconds())),DANGER));
                 player.playSound(sound("block.note_block.bass",1,.5f));
