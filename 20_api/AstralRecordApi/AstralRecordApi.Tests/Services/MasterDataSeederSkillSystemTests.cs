@@ -47,7 +47,7 @@ public class MasterDataSeederSkillSystemTests
     }
 
     /// <summary>
-    /// 設計入力: 00_docs/10_AIパーソナライズ/ファイルベース/feature/20-class.md
+    /// 設計入力: 40_filebase/docs/feature/20-class.md
     /// 検証契約: class の shortName は色・装飾コードを除いて ASCII 英大文字3文字だけを受け付ける。
     /// </summary>
     [Theory]
@@ -59,7 +59,7 @@ public class MasterDataSeederSkillSystemTests
     }
 
     /// <summary>
-    /// 設計入力: 00_docs/10_AIパーソナライズ/ファイルベース/feature/20-class.md
+    /// 設計入力: 40_filebase/docs/feature/20-class.md
     /// 検証契約: class の shortName は小文字・数字・記号を含む値を拒否する。
     /// </summary>
     [Theory]
