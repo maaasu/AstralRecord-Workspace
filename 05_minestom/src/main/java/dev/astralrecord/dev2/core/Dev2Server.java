@@ -308,7 +308,7 @@ public final class Dev2Server {
         var packs = new ServerResourcePack(pack);
         var packFeatures = ServerResourcePack.publishedFeatures(api, pack);
         var keyMenus = new KeyMenus(api, sessions, navigation, inventories.menus, worlds,
-                player -> ServerResourcePack.javaMenuPanelReady(player, packFeatures));
+                player -> ServerResourcePack.javaMenuPanelReady(player, packFeatures), this::closeActionRing);
         keyMenus.register();
         navigation.keyMenus = keyMenus;
         inventories.menus.panelMain(keyMenus::openMain);
@@ -615,6 +615,8 @@ public final class Dev2Server {
             publishNpcMetadata.run();
         };
     }
+
+    private void closeActionRing(Player player) { skills.closeActionRing(player); }
 
     private void detachSkills(Player player) { skills.forget(player); }
 
