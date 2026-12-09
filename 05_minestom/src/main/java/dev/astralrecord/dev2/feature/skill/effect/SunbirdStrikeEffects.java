@@ -1,7 +1,7 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
-import dev.astralrecord.dev2.feature.challenge.sunbird.SunbirdCastQueue;
-import dev.astralrecord.dev2.feature.challenge.sunbird.SunbirdImpact;
+import dev.astralrecord.dev2.feature.challenge.boss.sunbird.SunbirdCastQueue;
+import dev.astralrecord.dev2.feature.challenge.boss.sunbird.SunbirdImpact;
 import dev.astralrecord.dev2.feature.combat.CombatLog;
 import dev.astralrecord.dev2.feature.history.PlayerActivityEvents;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
@@ -14,6 +14,7 @@ import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.damage.Damage;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.DefensiveMigrationEffects;
 
 /** 旧版同様、サンバードの予兆を火属性の魔法スキル攻撃として共通戦闘計算に通す。 */
 public final class SunbirdStrikeEffects {
@@ -82,12 +83,12 @@ public final class SunbirdStrikeEffects {
         return resolved;
     }
 
-    static SkillDamage.Calculation calculate(Map<String, Double> caster, Map<String, Double> defender,
+    public static SkillDamage.Calculation calculate(Map<String, Double> caster, Map<String, Double> defender,
                                               SunbirdImpact.Strike strike, DoubleSupplier roll) {
         return calculate(caster, defender, strike, SkillDamage.Attack.MAGIC, roll);
     }
 
-    static SkillDamage.Calculation calculate(Map<String, Double> caster, Map<String, Double> defender,
+    public static SkillDamage.Calculation calculate(Map<String, Double> caster, Map<String, Double> defender,
                                       SunbirdImpact.Strike strike, SkillDamage.Attack kind, DoubleSupplier roll) {
         var stats = new HashMap<>(caster);
         stats.put("ACCURACY", Math.max(0, stats.getOrDefault("ACCURACY", 95d)) + strike.accuracyBonus());
@@ -95,7 +96,7 @@ public final class SunbirdStrikeEffects {
                 strike.multiplier(), 1, roll);
     }
 
-    static Vec push(Point origin, Point target, double strength) {
+    public static Vec push(Point origin, Point target, double strength) {
         var direction = new Vec(target.x() - origin.x(), 0, target.z() - origin.z());
         if (direction.lengthSquared() <= .001d) direction = new Vec(1, 0, 0);
         var horizontal = direction.normalize().mul(strength);

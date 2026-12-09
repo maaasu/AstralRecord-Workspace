@@ -129,7 +129,7 @@ public final class Dev2Server {
     private final Path root;
     private final AstralApi api;
     private final MasterData masters;
-    private final dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment defenseDeployment;
+    private final dev.astralrecord.dev2.feature.skill.scripting.DefensePilotDeployment defenseDeployment;
     private final Worlds worlds;
     private final Predicate<Player> guideHasPackHud;
     private final CombatMobs mobs;
@@ -233,7 +233,7 @@ public final class Dev2Server {
         // キー操作メニューの操作中の入力は、ブロック入力の制限を含む他のどの処理よりも先に止める。
         InputSeat.registerPacketGate();
         BlockReach.registerPacketLimit();
-        dev.astralrecord.dev2.feature.skill.effect.PaladinDefenseDebuffs.install(MinecraftServer.getGlobalEventHandler());
+        dev.astralrecord.dev2.feature.skill.effect.legacy.PaladinDefenseDebuffs.install(MinecraftServer.getGlobalEventHandler());
         long apiStartedAt = System.nanoTime();
         api = new AstralApi(root);
         api.connection().onFailure(target -> sessions.apiUnavailable(target, api.messages()));
@@ -242,8 +242,8 @@ public final class Dev2Server {
         logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
 
         long masterStartedAt = System.nanoTime();
-        defenseDeployment = dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment.gameplay(
-                dev.astralrecord.dev2.feature.scripting.ScriptDeploymentSettings.loadOptional(System::getProperty));
+        defenseDeployment = dev.astralrecord.dev2.feature.skill.scripting.DefensePilotDeployment.gameplay(
+                dev.astralrecord.dev2.infrastructure.scripting.ScriptDeploymentSettings.loadOptional(System::getProperty));
         masters = defenseDeployment.createMasterData(api::readMaster);
         masters.refresh(stage -> System.out.printf(
                 "[起動] マスターデータ %d%%　%s%n", stage.percent(), stage.description()));
@@ -589,7 +589,7 @@ public final class Dev2Server {
         challenges.enableSunbirdPack(packFeatures.sunbirdPresentation());
         challenges.enableMorgrasPack(packFeatures.morgrasPresentation());
         challenges.enableSeleneaPack(packFeatures.seleneaPresentation());
-        var seleneaBedrock = dev.astralrecord.dev2.feature.challenge.selenea.SeleneaBedrockReadiness.install();
+        var seleneaBedrock = dev.astralrecord.dev2.feature.challenge.boss.selenea.SeleneaBedrockReadiness.install();
         challenges.enableSeleneaBedrockPack(seleneaBedrock::ready);
         skills.connectChallenges(challenges);
         bundles.registerBlockInteraction();

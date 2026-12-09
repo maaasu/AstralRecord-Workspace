@@ -1,15 +1,16 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
-import dev.astralrecord.dev2.feature.scripting.AllyRecoveryCircleProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.AllyRecoveryCircleProgram;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.particle.Particle;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.ArchmageFieldEffects;
 
 /** 認可された陣だけを既存の配置・対象・タスク所有権と同じ経路で発動する。 */
-final class AllyRecoveryCircleEffect {
+public final class AllyRecoveryCircleEffect {
     private AllyRecoveryCircleEffect() {}
 
-    static SkillEffects.Execution execute(SkillEffects.Cast cast, MagicCircles circles,
+    public static SkillEffects.Execution execute(SkillEffects.Cast cast, MagicCircles circles,
                                           AllyRecoveryCircleProgram.Approved program) {
         if (!cast.present()) return SkillEffects.Execution.FAILED;
         var plan = program.resolve(cast.params()).orElse(null);

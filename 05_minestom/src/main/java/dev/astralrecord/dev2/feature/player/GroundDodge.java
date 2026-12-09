@@ -1,7 +1,7 @@
 package dev.astralrecord.dev2.feature.player;
 
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
-import dev.astralrecord.dev2.feature.skill.effect.RangedMigrationEffects;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.RangedMigrationEffects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 import net.kyori.adventure.sound.Sound;

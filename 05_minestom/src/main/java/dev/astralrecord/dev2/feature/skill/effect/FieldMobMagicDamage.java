@@ -9,6 +9,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.DoubleConsumer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.damage.Damage;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.DefensiveMigrationEffects;
 
 /** Resolves a field mob's elemental hit using the shared skill damage and shield path. */
 public final class FieldMobMagicDamage {

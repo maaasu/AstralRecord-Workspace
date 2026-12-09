@@ -1,12 +1,12 @@
 package dev.astralrecord.dev2.feature.hud;
 
-import dev.astralrecord.dev2.feature.challenge.BedrockBossBody;
+import dev.astralrecord.dev2.feature.challenge.boss.BedrockBossBody;
 import dev.astralrecord.dev2.feature.mob.MobOverhead;
 import dev.astralrecord.dev2.feature.skill.gui.SkillInventoryOverlay;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.feature.skill.input.HotbarProjection;
 import net.minestom.server.network.ConnectionState;
-import dev.astralrecord.dev2.feature.challenge.SunbirdJavaBody;
+import dev.astralrecord.dev2.feature.challenge.boss.sunbird.SunbirdJavaBody;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -23,7 +23,7 @@ import net.minestom.server.network.packet.server.play.EntityMetaDataPacket;
 import net.minestom.server.network.packet.server.play.UpdateHealthPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
-import dev.astralrecord.dev2.feature.challenge.CartographHeldDisplay;
+import dev.astralrecord.dev2.feature.challenge.dungeon.CartographHeldDisplay;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettingPresentation;
 
 /** Java版の本人向けパケットで、RPGの実HPをバニラHUDのハート1列に換算する。 */

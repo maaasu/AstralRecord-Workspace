@@ -28,7 +28,7 @@ import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.gui.InputSeat;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
-import dev.astralrecord.dev2.feature.challenge.selenea.SeleneaChallengeFight;
+import dev.astralrecord.dev2.feature.challenge.boss.selenea.SeleneaChallengeFight;
 import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.util.Arrays;
@@ -95,6 +95,15 @@ import dev.astralrecord.dev2.feature.player.FieldDefeatRewards;
 import dev.astralrecord.dev2.feature.quest.QuestActions;
 import dev.astralrecord.dev2.feature.world.BlockReach;
 import dev.astralrecord.dev2.shared.command.AdminCommandAccess;
+import dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasChunkReceipts;
+import dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasRitualFight;
+import dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasScriptureDrop;
+import dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasSlamBinding;
+import dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasSlamFight;
+import dev.astralrecord.dev2.feature.challenge.defense.DefenseChallenges;
+import dev.astralrecord.dev2.feature.challenge.dungeon.DungeonCartograph;
+import dev.astralrecord.dev2.feature.challenge.dungeon.DungeonReturnEffects;
+import dev.astralrecord.dev2.feature.challenge.dungeon.DungeonRoomGuides;
 
 /** コマンド・ゲーム入力・キャラクターセッションを挑戦ランタイムに接続する。 */
 public final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns.Hooks,
@@ -136,9 +145,9 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     private final Task admissionTimer;
     private final Task dungeonReturnEffectsTimer;
     private final ChallengeReceptionDisplay receptions;
-    private final dev.astralrecord.dev2.feature.challenge.MorgrasChunkReceipts morgrasReceipts =
+    private final dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasChunkReceipts morgrasReceipts =
             Boolean.getBoolean("astralrecord.boss.morgras.experimentalRitual")
-                    ? new dev.astralrecord.dev2.feature.challenge.MorgrasChunkReceipts() : null;
+                    ? new dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasChunkReceipts() : null;
     private volatile ChallengeCatalog catalog = ChallengeCatalog.empty();
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
     private String appliedRevision;
@@ -925,9 +934,9 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 this::defense, null, 1, 1, 0, 0);
         if (run.definition().type() == ChallengeType.DUNGEON && "morgras".equals(mobId)
                 && Boolean.getBoolean("astralrecord.boss.morgras.experimentalSlam")) {
-            var binding = dev.astralrecord.dev2.feature.challenge.MorgrasSlamBinding.from(master);
+            var binding = dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasSlamBinding.from(master);
             if (binding != null) {
-                var fight = new dev.astralrecord.dev2.feature.challenge.MorgrasSlamFight(
+                var fight = new dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasSlamFight(
                     mob, instance, run.id(), binding, () -> run.state() == State.RUNNING && run.instance() == instance,
                     run::members, player -> isCurrent(player) && run.containsMember(player), run::inDungeonBossRoom,
                     player -> {
@@ -937,15 +946,15 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                                         session.character, player.getHeldSlot(), masters.snapshot()).values();
                     });
                 fight.enablePackArt(player -> morgrasPack && ServerResourcePack.isApplied(player));
-                fight.enableRootLane(dev.astralrecord.dev2.feature.challenge.MorgrasSlamBinding.rootLane(master));
-                fight.enableRings(dev.astralrecord.dev2.feature.challenge.MorgrasSlamBinding.briarRing(master),
-                        dev.astralrecord.dev2.feature.challenge.MorgrasSlamBinding.mossQuake(master));
-                fight.enableSpore(dev.astralrecord.dev2.feature.challenge.MorgrasSlamBinding.sporePool(master));
+                fight.enableRootLane(dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasSlamBinding.rootLane(master));
+                fight.enableRings(dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasSlamBinding.briarRing(master),
+                        dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasSlamBinding.mossQuake(master));
+                fight.enableSpore(dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasSlamBinding.sporePool(master));
                 mob.attachMorgrasSlam(fight);
             }
         }
         if (morgrasReceipts != null && run.definition().type() == ChallengeType.DUNGEON && "morgras".equals(mobId)) {
-            var ritual = new dev.astralrecord.dev2.feature.challenge.MorgrasRitualFight(
+            var ritual = new dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasRitualFight(
                     mob, instance, point, run.id(), morgrasReceipts,
                     () -> run.state() == State.RUNNING && run.instance() == instance,
                     run::members, player -> isCurrent(player) && run.containsMember(player), run::inDungeonBossRoom,
@@ -968,7 +977,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             if (Boolean.getBoolean("astralrecord.boss.sunbird.experimentalMechanics")
                     && dev.astralrecord.dev2.feature.skill.effect.SunbirdStrikeEffects.MASTER_ID.equals(mobId)) {
                 if (sunbirdPack) mob.enableSunbirdJavaBody(ServerResourcePack::isApplied);
-                var fight = new dev.astralrecord.dev2.feature.challenge.sunbird.SunbirdArenaFight(
+                var fight = new dev.astralrecord.dev2.feature.challenge.boss.sunbird.SunbirdArenaFight(
                         mob, instance, point, () -> run.state() == State.RUNNING && run.instance() == instance, run::members,
                         player -> isCurrent(player) && run.containsMember(player), player -> {
                             var session = sessions.get(player);

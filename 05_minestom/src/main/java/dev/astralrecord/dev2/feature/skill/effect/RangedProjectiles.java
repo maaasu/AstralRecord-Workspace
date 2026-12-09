@@ -14,23 +14,23 @@ import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.particle.Particle;
 import net.minestom.server.timer.TaskSchedule;
 
-final class RangedProjectiles {
+public final class RangedProjectiles {
     private static final Vec UP = new Vec(0, 1, 0);
     private static final double EPSILON = 1e-6;
 
     private RangedProjectiles() {}
 
-    record Ballistic(Vec velocity, double gravity, int flightTicks, double range,
+    public record Ballistic(Vec velocity, double gravity, int flightTicks, double range,
                      double padding, int maxHits, Particle trail, Particle impact) {}
 
-    static Cast liveAim(Cast cast) {
+    public static Cast liveAim(Cast cast) {
         var pos = cast.player().getPosition();
         Vec feet = pos.asVec();
         Vec aim = pos.direction().normalize();
         return copy(cast, feet, feet.add(0, cast.player().getEyeHeight(), 0), aim, cast.stats());
     }
 
-    static Cast withStats(Cast cast, java.util.Map<String, Double> stats) {
+    public static Cast withStats(Cast cast, java.util.Map<String, Double> stats) {
         return copy(cast, cast.feet(), cast.eye(), cast.forward(), stats);
     }
 
@@ -43,7 +43,7 @@ final class RangedProjectiles {
                 cast.divineChaser(), cast.conditionEvents());
     }
 
-    static List<Vec> directions(Vec forward, int pellets, double spread) {
+    public static List<Vec> directions(Vec forward, int pellets, double spread) {
         Vec aim = forward.lengthSquared() <= EPSILON ? new Vec(0, 0, 1) : forward.normalize();
         Vec right = right(aim);
         var result = new ArrayList<Vec>(pellets);
@@ -60,35 +60,35 @@ final class RangedProjectiles {
         return right.lengthSquared() <= EPSILON ? new Vec(1, 0, 0) : right.normalize();
     }
 
-    static Projectile shot(Cast cast, double range, double speed, double radius, Particle trail, Particle impact) {
+    public static Projectile shot(Cast cast, double range, double speed, double radius, Particle trail, Particle impact) {
         return new Projectile(cast.positive("range", range), cast.positive("projectileSpeed", speed),
                 cast.positive("projectileHitRadius", radius), trail, impact);
     }
 
-    static Vec clipped(Cast cast, double range) {
+    public static Vec clipped(Cast cast, double range) {
         var block = SkillTargeting.blockHit(cast.instance(), cast.eye(), cast.forward().mul(range));
         return block == null ? cast.eye().add(cast.forward().mul(range)) : block.position();
     }
 
-    static Vec ground(Cast cast, Vec probe, double rise, double drop) {
+    public static Vec ground(Cast cast, Vec probe, double rise, double drop) {
         Vec above = probe.add(0, rise, 0);
         var block = SkillTargeting.blockHit(cast.instance(), above, new Vec(0, -drop, 0));
         return block == null ? null : block.position().add(0, 0.05d, 0);
     }
 
-    static Vec velocity(Vec origin, Vec target, int flightTicks, double gravity) {
+    public static Vec velocity(Vec origin, Vec target, int flightTicks, double gravity) {
         return target.sub(origin).div(flightTicks).add(0, gravity * (flightTicks - 1) * 0.5d, 0);
     }
 
     private static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved retainedPassive(Cast cast, String id) {
-        if (dev.astralrecord.dev2.feature.scripting.ConditionStrikeProgram.BURN_METEOR.equals(id)
-                || dev.astralrecord.dev2.feature.scripting.ConditionStrikeProgram.LIGHTNING.equals(id)
-                || dev.astralrecord.dev2.feature.scripting.PrismConditionProgram.ID.equals(id)
-                || dev.astralrecord.dev2.feature.scripting.DivineChaserProgram.ID.equals(id)) return cast.passive(id);
+        if (dev.astralrecord.dev2.feature.skill.scripting.program.ConditionStrikeProgram.BURN_METEOR.equals(id)
+                || dev.astralrecord.dev2.feature.skill.scripting.program.ConditionStrikeProgram.LIGHTNING.equals(id)
+                || dev.astralrecord.dev2.feature.skill.scripting.program.PrismConditionProgram.ID.equals(id)
+                || dev.astralrecord.dev2.feature.skill.scripting.program.DivineChaserProgram.ID.equals(id)) return cast.passive(id);
         return cast.resources().passive(cast.player(), id);
     }
 
-    static Cast retainWeapon(Cast cast) {
+    public static Cast retainWeapon(Cast cast) {
         return new Cast(cast.player(), cast.instance(), cast.feet(), cast.eye(), cast.forward(), cast.right(),
                 cast.params(), cast.stats(), cast.recoverEnergyRatio(), cast.recoverMana(), cast::weaponStillHeld,
                 cast.supportTargetStats(), cast.targeting(), cast.sigils(), cast.resources(), cast.manaRatio(),
@@ -96,18 +96,18 @@ final class RangedProjectiles {
                 cast.divineChaser(), cast.conditionEvents());
     }
 
-    static void ballistic(Cast cast, Vec origin, Ballistic shot, double ignoreBlocksAbove,
+    public static void ballistic(Cast cast, Vec origin, Ballistic shot, double ignoreBlocksAbove,
                           BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact) {
         ballistic(cast, origin, shot, ignoreBlocksAbove, Set.of(), hit, blockImpact);
     }
 
-    static void ballistic(Cast cast, Vec origin, Ballistic shot, double ignoreBlocksAbove, Set<UUID> initialHits,
+    public static void ballistic(Cast cast, Vec origin, Ballistic shot, double ignoreBlocksAbove, Set<UUID> initialHits,
                           BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact) {
         ballistic(cast, origin, shot, ignoreBlocksAbove, initialHits, hit, blockImpact, null);
     }
 
     /** 衝突処理はそのまま、実際に移動した区間だけに追加の軌跡を描く。 */
-    static void ballistic(Cast cast, Vec origin, Ballistic shot, double ignoreBlocksAbove, Set<UUID> initialHits,
+    public static void ballistic(Cast cast, Vec origin, Ballistic shot, double ignoreBlocksAbove, Set<UUID> initialHits,
                           BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact,
                           BiConsumer<Vec, Vec> segmentVisual) {
         cast.instance().scheduler().scheduleTask(new Supplier<>() {

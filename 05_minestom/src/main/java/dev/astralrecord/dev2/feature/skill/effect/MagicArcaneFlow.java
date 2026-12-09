@@ -1,6 +1,6 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
-import dev.astralrecord.dev2.feature.scripting.ArcaneFlowProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ArcaneFlowProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import net.minestom.server.entity.Player;

@@ -19,9 +19,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
+import dev.astralrecord.dev2.feature.challenge.boss.ObservatoryArena;
+import dev.astralrecord.dev2.feature.challenge.dungeon.DungeonRooms;
 
 /** Anvil は書込み可能なため、各挑戦が専有する一時コピーだけを渡す。 */
-record ChallengeArena(InstanceContainer instance, Path copy, DungeonRooms rooms) {
+public record ChallengeArena(InstanceContainer instance, Path copy, DungeonRooms rooms) {
     private static final ThreadPoolExecutor COPY_RECLAIMER = copyReclaimer();
 
     private static ThreadPoolExecutor copyReclaimer() {
@@ -33,11 +35,11 @@ record ChallengeArena(InstanceContainer instance, Path copy, DungeonRooms rooms)
         return executor;
     }
 
-    static ChallengeArena open(Path root, ChallengeCatalog.Definition definition, UUID id) throws IOException {
+    public static ChallengeArena open(Path root, ChallengeCatalog.Definition definition, UUID id) throws IOException {
         return open(root, definition, id, DungeonMobProfile::standard, () -> {});
     }
 
-    static ChallengeArena open(Path root, ChallengeCatalog.Definition definition, UUID id,
+    public static ChallengeArena open(Path root, ChallengeCatalog.Definition definition, UUID id,
                                BiFunction<String, Integer, DungeonMobProfile> profiles, Runnable checkPreparing)
             throws IOException {
         if (definition.type() == ChallengeType.DUNGEON) {
@@ -96,12 +98,12 @@ record ChallengeArena(InstanceContainer instance, Path copy, DungeonRooms rooms)
         }
     }
 
-    void unregister() {
+    public void unregister() {
         var manager = MinecraftServer.getInstanceManager();
         if (manager.getInstances().contains(instance)) manager.unregisterInstance(instance);
     }
 
-    CompletableFuture<Void> removeCopyAsync() {
+    public CompletableFuture<Void> removeCopyAsync() {
         if (copy == null) return CompletableFuture.completedFuture(null);
         // 作業キューに Minestom のインスタンスや Run を渡さない。
         Path privateCopy = copy;

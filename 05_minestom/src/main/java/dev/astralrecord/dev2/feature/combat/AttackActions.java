@@ -5,7 +5,7 @@ import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import dev.astralrecord.dev2.feature.skill.effect.RangedNormalBow;
-import dev.astralrecord.dev2.feature.skill.effect.DefensiveMigrationEffects;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.DefensiveMigrationEffects;
 import dev.astralrecord.dev2.feature.status.CharacterCombat.Weapon;
 import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummies;
 import dev.astralrecord.dev2.feature.world.NpcAttackTargeting;

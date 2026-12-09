@@ -7,12 +7,12 @@ import net.minestom.server.particle.Particle;
 import net.minestom.server.timer.TaskSchedule;
 
 /** 指定標的だけを追う。発射時の距離予算は増やさず、壁や所有者の失効で停止する。 */
-final class HomingTargetProjectile {
+public final class HomingTargetProjectile {
     private static final double EPSILON = 1.0e-8;
 
     private HomingTargetProjectile() {}
 
-    static void launch(SkillEffects.Cast cast, LivingEntity target, Vec source, double speed, double padding,
+    public static void launch(SkillEffects.Cast cast, LivingEntity target, Vec source, double speed, double padding,
                        double minimumRange, double trailSpacing, Particle trail, Runnable onHit) {
         cast.instance().scheduler().scheduleTask(new Supplier<>() {
             private Vec position = source;

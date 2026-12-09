@@ -10,33 +10,33 @@ import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.item.PotionRecovery;
-import dev.astralrecord.dev2.feature.scripting.CurseWeavingProgram;
-import dev.astralrecord.dev2.feature.scripting.DefensePrograms;
-import dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment.CastRules;
-import dev.astralrecord.dev2.feature.scripting.ConditionStrikeProgram;
-import dev.astralrecord.dev2.feature.scripting.PrismConditionProgram;
-import dev.astralrecord.dev2.feature.scripting.HunterSpellStepProgram;
-import dev.astralrecord.dev2.feature.scripting.HunterSpellStepPublication;
-import dev.astralrecord.dev2.feature.scripting.GuardConvertProgram;
-import dev.astralrecord.dev2.feature.scripting.ShieldRechargeProgram;
-import dev.astralrecord.dev2.feature.scripting.AirShiftProgram;
-import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
-import dev.astralrecord.dev2.feature.scripting.MeleeDualCrestProgram;
-import dev.astralrecord.dev2.feature.scripting.BastionStrikeProgram;
-import dev.astralrecord.dev2.feature.scripting.StarweaveFollowupProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.CurseWeavingProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.DefensePrograms;
+import dev.astralrecord.dev2.feature.skill.scripting.DefensePilotDeployment.CastRules;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ConditionStrikeProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.PrismConditionProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.HunterSpellStepProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.HunterSpellStepPublication;
+import dev.astralrecord.dev2.feature.skill.scripting.program.GuardConvertProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ShieldRechargeProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.AirShiftProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.WraithStepProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.MeleeDualCrestProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.BastionStrikeProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.StarweaveFollowupProgram;
 import dev.astralrecord.dev2.feature.skill.effect.RangedNormalBow;
-import dev.astralrecord.dev2.feature.skill.effect.CompiledBastionStrikeEffect;
-import dev.astralrecord.dev2.feature.scripting.MeditationProgram;
-import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
-import dev.astralrecord.dev2.feature.scripting.ActivePrograms.Route;
-import dev.astralrecord.dev2.feature.scripting.PassiveDefenseProgram.Owner;
-import dev.astralrecord.dev2.feature.scripting.ShieldActivationLoader;
-import dev.astralrecord.dev2.feature.scripting.ShieldActivationProgram;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledBastionStrikeEffect;
+import dev.astralrecord.dev2.feature.skill.scripting.program.MeditationProgram;
+import dev.astralrecord.dev2.infrastructure.scripting.ActivePrograms;
+import dev.astralrecord.dev2.infrastructure.scripting.ActivePrograms.Route;
+import dev.astralrecord.dev2.feature.skill.scripting.program.PassiveDefenseProgram.Owner;
+import dev.astralrecord.dev2.feature.skill.scripting.ShieldActivationLoader;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ShieldActivationProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import dev.astralrecord.dev2.feature.skill.effect.MagicArcaneFlow;
-import dev.astralrecord.dev2.feature.skill.effect.DefensiveMigrationEffects;
-import dev.astralrecord.dev2.feature.skill.effect.RangedMigrationEffects;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.DefensiveMigrationEffects;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.RangedMigrationEffects;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.ActiveInvocation;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Execution;
@@ -1206,7 +1206,7 @@ public final class SkillActions {
                                 () -> active.getAsBoolean() && sameCastOwner.getAsBoolean(),
                                 build.stats().weaponTag(), weaponStillHeld, ranged, chaser, pinnedConditionEvents, id -> {
                                     var lookup = conditionStrikeId(id)
-                                            || (chaser != null && dev.astralrecord.dev2.feature.scripting.DivineChaserProgram.ID.equals(id))
+                                            || (chaser != null && dev.astralrecord.dev2.feature.skill.scripting.program.DivineChaserProgram.ID.equals(id))
                                             ? state.build(state.connection.character, weaponSlot, build.masters()) : build(player, state);
                                     var bound = passive(state, lookup, id);
                                     return bound == null ? null : bound.resolved();
@@ -1547,7 +1547,7 @@ public final class SkillActions {
 
     private void reconcileOrrery(Player player, Runtime state, Build build) {
         if (state.loadout == null) return;
-        var id = dev.astralrecord.dev2.feature.scripting.SpectralOrreryProgram.ID;
+        var id = dev.astralrecord.dev2.feature.skill.scripting.program.SpectralOrreryProgram.ID;
         var bound = confirmedPassive(state, build, id, !state.treeSkillsConfirmed);
         if (bound == null || !id.equals(bound.definition().implementationId()))
             SkillEffects.revokeOrreryChain(player);

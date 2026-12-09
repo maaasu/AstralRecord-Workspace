@@ -7,7 +7,7 @@ import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
 
-final class SkillMovement {
+public final class SkillMovement {
     private static final double SEARCH_STEP = 0.25;
     private static final double EPSILON = 1.0e-8;
     private static final double[] BODY_HORIZONTAL = {-0.3, 0, 0.3};
@@ -16,15 +16,15 @@ final class SkillMovement {
 
     private SkillMovement() {}
 
-    static Vec backstep(SkillEffects.Cast cast, double range) {
+    public static Vec backstep(SkillEffects.Cast cast, double range) {
         return move(cast, range, true);
     }
 
-    static Vec dash(SkillEffects.Cast cast, double range) {
+    public static Vec dash(SkillEffects.Cast cast, double range) {
         return move(cast, range, false);
     }
 
-    static Vec backstepVelocity(SkillEffects.Cast cast, double speed) {
+    public static Vec backstepVelocity(SkillEffects.Cast cast, double speed) {
         Player player = cast.player();
         if (!cast.present() || SkillConditions.movementBlocked(player)) return null;
         Vec velocity = player.getPosition().withPitch(0).direction().mul(-speed);
@@ -32,7 +32,7 @@ final class SkillMovement {
         return velocity;
     }
 
-    static void applyMobVelocity(SkillEffects.Cast cast, LivingEntity target, Vec velocity) {
+    public static void applyMobVelocity(SkillEffects.Cast cast, LivingEntity target, Vec velocity) {
         Instance world = cast.instance();
         if (!cast.present() || !cast.targeting().canHit(world, target)) return;
         var stats = target.getTag(SkillEffects.TARGET_STATS);

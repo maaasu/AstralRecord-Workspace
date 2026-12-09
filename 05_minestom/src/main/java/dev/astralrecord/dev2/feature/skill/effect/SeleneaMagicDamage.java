@@ -9,6 +9,7 @@ import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.instance.Instance;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.DefensiveMigrationEffects;
 
 /** Connects a previously resolved Selenea hit to the shared neutral magic skill damage path. */
 public final class SeleneaMagicDamage {

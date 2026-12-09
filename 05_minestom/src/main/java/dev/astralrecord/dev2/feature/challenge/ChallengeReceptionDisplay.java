@@ -51,11 +51,11 @@ public final class ChallengeReceptionDisplay implements AutoCloseable {
         BOSS(0, 64 * 64, 2.85, "astralrecord:boss_reception_altar", Material.IRON_SWORD),
         DUNGEON(1, 48 * 48, 3.2, "astralrecord:dungeon_reception_gate", Material.OBSIDIAN);
 
-        final int wireId;
-        final int rangeSquared;
-        final double promptHeight;
-        final String itemModel;
-        final Material fallback;
+        public final int wireId;
+        public final int rangeSquared;
+        public final double promptHeight;
+        public final String itemModel;
+        public final Material fallback;
 
         Style(int wireId, int rangeSquared, double promptHeight, String itemModel, Material fallback) {
             this.wireId = wireId;
@@ -98,14 +98,14 @@ public final class ChallengeReceptionDisplay implements AutoCloseable {
                 .repeat(TaskSchedule.tick(10)).schedule();
     }
 
-    synchronized void chunkSent(Player player, int x, int z) {
+    public synchronized void chunkSent(Player player, int x, int z) {
         if (closed || player.getInstance() == null) return;
         Chunks chunks = sent.compute(player, (ignored, old) -> old != null && old.world() == player.getInstance()
                 ? old : new Chunks(player.getInstance(), new HashSet<>()));
         chunks.values().add(CoordConversion.chunkIndex(x, z));
     }
 
-    synchronized void chunkDiscarded(Player player, int x, int z) {
+    public synchronized void chunkDiscarded(Player player, int x, int z) {
         Chunks chunks = sent.get(player);
         if (chunks == null || chunks.world() != player.getInstance()) return;
         if (!chunks.values().remove(CoordConversion.chunkIndex(x, z))) return;
@@ -134,7 +134,7 @@ public final class ChallengeReceptionDisplay implements AutoCloseable {
         }
     }
 
-    synchronized void sync(Collection<Definition> definitions, Function<String, Instance> resolve) {
+    public synchronized void sync(Collection<Definition> definitions, Function<String, Instance> resolve) {
         if (closed) return;
         sent.entrySet().removeIf(entry -> entry.getKey().isRemoved()
                 || entry.getKey().getInstance() != entry.getValue().world());
@@ -205,7 +205,7 @@ public final class ChallengeReceptionDisplay implements AutoCloseable {
         private final Model javaModel;
         private final Model bedrockModel;
 
-        Reception(Position position, Style style) {
+        public Reception(Position position, Style style) {
             this.position = position;
             var marker = new Entity(EntityType.TEXT_DISPLAY);
             var fallback = new ItemEntity(ItemStack.of(style.fallback));
@@ -236,7 +236,7 @@ public final class ChallengeReceptionDisplay implements AutoCloseable {
             labelSpawn = spawn(label, origin.add(0, style.promptHeight, 0), label.getUuid());
         }
 
-        void update(Set<Player> next, Definition definition) {
+        public void update(Set<Player> next, Definition definition) {
             for (var viewer : List.copyOf(viewers.keySet())) {
                 if (!next.contains(viewer)) hide(viewer, true);
             }
@@ -269,14 +269,14 @@ public final class ChallengeReceptionDisplay implements AutoCloseable {
             return new SpawnEntityPacket(entity.getEntityId(), uuid, entity.getEntityType(), point, 0f, 0, Vec.ZERO);
         }
 
-        void hide(Player viewer, boolean sendDestroy) {
+        public void hide(Player viewer, boolean sendDestroy) {
             View old = viewers.remove(viewer);
             if (old == null || !sendDestroy || viewer.isRemoved()) return;
             viewer.sendPacket(labelDestroy);
             if (old.model() != null) viewer.sendPacket(old.model().destroy());
         }
 
-        void clear() {
+        public void clear() {
             for (Player viewer : List.copyOf(viewers.keySet())) hide(viewer, true);
         }
     }

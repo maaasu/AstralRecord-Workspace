@@ -4,8 +4,8 @@ import java.util.Objects;
 import net.minestom.server.coordinate.Vec;
 
 /** 発射時の経路設定を固定し、各フレームの命中可否を所有者スレッドで確認する。 */
-final class HomingFollowupFlight {
-    interface Hooks {
+public final class HomingFollowupFlight {
+    public interface Hooks {
         // 元の対象について、同一インスタンス・生存・現在の目との距離等を確認してから中心を返す。
         Vec authorizedTarget(double maxRange);
         boolean visible(Vec from, Vec to);
@@ -21,7 +21,7 @@ final class HomingFollowupFlight {
     private int frame;
     private boolean closed;
 
-    HomingFollowupFlight(Vec origin, double range, double multiplier, int frames) {
+    public HomingFollowupFlight(Vec origin, double range, double multiplier, int frames) {
         this.origin = this.previous = Objects.requireNonNull(origin);
         if (!Double.isFinite(range) || range <= 0 || !Double.isFinite(multiplier) || multiplier < 0 || frames < 1)
             throw new IllegalArgumentException("Invalid follow-up flight");
@@ -31,7 +31,7 @@ final class HomingFollowupFlight {
     }
 
     /** 継続する場合だけ真。中断や着弾後に再実行されても二重命中しない。 */
-    boolean step(Hooks hooks) {
+    public boolean step(Hooks hooks) {
         if (closed) return false;
         try {
             Vec target = hooks.authorizedTarget(range);

@@ -15,7 +15,7 @@ import net.minestom.server.instance.block.Block;
 import net.minestom.server.particle.Particle;
 
 /** 拡散する螺旋と地形を跳ねる雷弾の衝突判定。衝突後の残り時間も同じtick内で進める。 */
-final class MagicSparks {
+public final class MagicSparks {
     private static final double EPSILON = 1.0e-8;
     private static final BoundingBox RAY = new BoundingBox(Vec.ZERO, Vec.ZERO);
     private static final double GRAVITY = 0.04;
@@ -25,7 +25,7 @@ final class MagicSparks {
 
     private MagicSparks() {}
 
-    static boolean sparking(SkillEffects.Cast cast) {
+    public static boolean sparking(SkillEffects.Cast cast) {
         double range = cast.positive("range", 32);
         double speed = cast.positive("projectileSpeed", 2.45);
         double padding = cast.positive("projectileHitRadius", 1.60);
@@ -98,7 +98,7 @@ final class MagicSparks {
         });
     }
 
-    static boolean emulateSpark(SkillEffects.Cast cast) {
+    public static boolean emulateSpark(SkillEffects.Cast cast) {
         Vec horizontal = cast.forward().withY(0);
         if (horizontal.lengthSquared() <= EPSILON) horizontal = cast.player().getPosition().withPitch(0).direction();
         horizontal = horizontal.normalize();
@@ -187,7 +187,7 @@ final class MagicSparks {
         }
     }
 
-    static Surface surface(Instance instance, Vec start, Vec step) {
+    public static Surface surface(Instance instance, Vec start, Vec step) {
         var collision = CollisionUtils.handlePhysics(instance, instance.getChunkAt(start), RAY,
                 start.asPos(), step, null, true);
         if (!collision.hasCollision()) return null;
@@ -203,24 +203,24 @@ final class MagicSparks {
         return direction.sub(normal.mul(2 * direction.dot(normal))).normalize();
     }
 
-    record Surface(Vec position, Vec normal, double distance) {}
+    public record Surface(Vec position, Vec normal, double distance) {}
 
     private static final class Spiral {
-        Vec position;
-        Vec direction;
-        Vec radial;
-        Vec tangent;
-        double radius;
-        double angle;
+        public Vec position;
+        public Vec direction;
+        public Vec radial;
+        public Vec tangent;
+        public double radius;
+        public double angle;
 
-        Spiral(Vec position, Vec radial, Vec tangent) {
+        public Spiral(Vec position, Vec radial, Vec tangent) {
             this.position = position;
             direction = radial;
             this.radial = radial;
             this.tangent = tangent;
         }
 
-        double advance(double growth, double rotation) {
+        public double advance(double growth, double rotation) {
             double oldRadial = radius * Math.cos(angle);
             double oldTangent = radius * Math.sin(angle);
             radius += growth;
@@ -231,7 +231,7 @@ final class MagicSparks {
             return motion.length();
         }
 
-        void reflect(Vec normal) {
+        public void reflect(Vec normal) {
             direction = MagicSparks.reflect(direction, normal);
             radial = MagicSparks.reflect(radial, normal);
             tangent = MagicSparks.reflect(tangent, normal);
@@ -239,12 +239,12 @@ final class MagicSparks {
     }
 
     private static final class Bounce {
-        Vec position;
-        Vec horizontal;
-        double verticalSpeed;
-        final Entity display;
+        public Vec position;
+        public Vec horizontal;
+        public double verticalSpeed;
+        public final Entity display;
 
-        Bounce(Vec position, Vec horizontal, Entity display) {
+        public Bounce(Vec position, Vec horizontal, Entity display) {
             this.position = position;
             this.horizontal = horizontal;
             this.display = display;

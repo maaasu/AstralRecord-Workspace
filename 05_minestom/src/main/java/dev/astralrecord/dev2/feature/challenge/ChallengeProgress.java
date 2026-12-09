@@ -16,6 +16,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.timer.TaskSchedule;
 import dev.astralrecord.dev2.core.PlayerSessions;
 import dev.astralrecord.dev2.feature.inventory.InventoryActions;
+import dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasScriptureDrop;
 
 /** 討伐・踏破の抽選結果を参加中の接続キューから同じ操作IDで保存する。 */
 public final class ChallengeProgress {

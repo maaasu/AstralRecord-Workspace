@@ -6,8 +6,8 @@ import com.google.gson.*;
 import dev.astralrecord.dev2.feature.challenge.*;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
-import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
-import dev.astralrecord.dev2.feature.scripting.DefensePilotDeployment;
+import dev.astralrecord.dev2.infrastructure.scripting.ActivePrograms;
+import dev.astralrecord.dev2.feature.skill.scripting.DefensePilotDeployment;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import net.minestom.server.entity.attribute.Attribute;
@@ -48,7 +48,7 @@ class ChallengeLoad {
   static ActivePrograms.Program<SkillEffects.ActiveInvocation,SkillEffects.Execution> heal;
   static volatile boolean activeChallengeLoad;
   static ActivePrograms.Program<SkillEffects.ActiveInvocation,SkillEffects.Execution> approvedHeal() throws Exception {
-    var path="/dev/astralrecord/dev2/feature/scripting/seed/current.json";
+    var path="/dev/astralrecord/dev2/infrastructure/scripting/seed/current.json";
     JsonArray descriptors;
     try(var in=ChallengeLoad.class.getResourceAsStream(path)){
       if(in==null)throw new IllegalStateException("Missing bundled script manifest");

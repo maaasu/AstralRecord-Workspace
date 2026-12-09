@@ -10,15 +10,15 @@ import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 
 /** 魔法の短命なブロック表示をまとめて解放する。 */
-final class MagicDisplays implements AutoCloseable {
+public final class MagicDisplays implements AutoCloseable {
     private final Instance instance;
     private final List<Entity> entities = new ArrayList<>();
 
-    MagicDisplays(Instance instance) {
+    public MagicDisplays(Instance instance) {
         this.instance = instance;
     }
 
-    Entity add(Vec point, Block block, Vec scale, double yaw, double tilt) {
+    public Entity add(Vec point, Block block, Vec scale, double yaw, double tilt) {
         if (!instance.isChunkLoaded(point)) return null;
         var entity = new Entity(EntityType.BLOCK_DISPLAY);
         entity.setNoGravity(true);
@@ -35,7 +35,7 @@ final class MagicDisplays implements AutoCloseable {
         return entity;
     }
 
-    void update(Entity entity, Vec point, double yaw, double tilt) {
+    public void update(Entity entity, Vec point, double yaw, double tilt) {
         if (entity == null || entity.isRemoved() || entity.getInstance() != instance
                 || !instance.isChunkLoaded(point)) return;
         rotate((BlockDisplayMeta) entity.getEntityMeta(), yaw, tilt);

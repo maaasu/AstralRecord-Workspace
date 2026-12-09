@@ -7,23 +7,23 @@ import net.minestom.server.coordinate.Vec;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.particle.Particle;
 
-final class VerdantBurstVisual {
+public final class VerdantBurstVisual {
     private static final Particle TRAIL = Particle.DUST.withProperties(TextColor.color(78, 205, 76), 1.35f);
     private static final Particle RING = Particle.DUST.withProperties(TextColor.color(165, 240, 90), 1.65f);
 
     private VerdantBurstVisual() {}
 
-    static void launch(Cast cast, Vec point) {
+    public static void launch(Cast cast, Vec point) {
         SkillVisuals.cloud(cast.instance(), point, Particle.COMPOSTER, new Vec(.3, .25, .3), .04f, 20);
         cast.sound(point, "entity.arrow.shoot", 1.25f, .75f);
         cast.sound(point, "block.grass.break", .95f, 1.35f);
     }
 
-    static void flight(Cast cast, Vec from, Vec to) {
+    public static void flight(Cast cast, Vec from, Vec to) {
         SkillVisuals.cloud(cast.instance(), to, TRAIL, new Vec(.13, .13, .13), 0f, 7);
     }
 
-    static void impact(Cast cast, Vec point, boolean direct, double radius) {
+    public static void impact(Cast cast, Vec point, boolean direct, double radius) {
         var instance = cast.instance();
         if (direct) {
             SkillVisuals.cloud(instance, point, Particle.HAPPY_VILLAGER, new Vec(.3, .3, .3), .03f, 12);

@@ -1,17 +1,17 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
-import dev.astralrecord.dev2.feature.scripting.InheritanceMasteryProgram;
-import dev.astralrecord.dev2.feature.scripting.InheritanceMasteryProgram.ImpactGate;
-import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
-import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
-import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
-import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
-import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
-import dev.astralrecord.dev2.feature.scripting.StarweaveFollowupProgram;
-import dev.astralrecord.dev2.feature.scripting.ElementalArrowProgram;
-import dev.astralrecord.dev2.feature.scripting.GroundTrapProgram;
-import dev.astralrecord.dev2.feature.scripting.SplitElementImpactProgram;
-import dev.astralrecord.dev2.feature.scripting.SpreadExplosionProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.InheritanceMasteryProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.InheritanceMasteryProgram.ImpactGate;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ArrowRainProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.BlastArrowProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.CrashArrowProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.PiercingLineProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.RicochetArrowProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.StarweaveFollowupProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ElementalArrowProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.GroundTrapProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.SplitElementImpactProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.SpreadExplosionProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -24,6 +24,18 @@ import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.tag.Tag;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledArrowRainEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledBlastArrowEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledCrashArrowEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledElementalArrowEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledGroundTrapEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledPiercingLineEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledRicochetArrowEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledSpectralAttunementEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledSplitElementImpactEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledStarweaveFollowupEffect;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.PhantomArcherMigrationEffects;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.RangedMigrationEffects;
 
 
 /** 一射に属する継承元と、最初の着弾で実行する追撃を保持する。 */
@@ -62,11 +74,11 @@ public final class RangedNormalBow {
         return implementationId != null && SOURCES.contains(implementationId);
     }
 
-    static void grant(String id, Cast cast) {
+    public static void grant(String id, Cast cast) {
         grant(id, cast, null);
     }
 
-    static void grant(String id, Cast cast, CrashArrowProgram.Values crashArrowPlan) {
+    public static void grant(String id, Cast cast, CrashArrowProgram.Values crashArrowPlan) {
         if (SpreadExplosionProgram.ID.equals(id) || SplitElementImpactProgram.ID.equals(id) || GroundTrapProgram.ID.equals(id) || ElementalArrowProgram.FIRE_ID.equals(id) || ElementalArrowProgram.ICE_ID.equals(id)
                 || BlastArrowProgram.ID.equals(id) || ArrowRainProgram.ID.equals(id) || RicochetArrowProgram.ID.equals(id)
                 || CrashArrowProgram.ID.equals(id) != (crashArrowPlan != null)) return;
@@ -78,7 +90,7 @@ public final class RangedNormalBow {
     }
 
     /** TS 承認済みホライゾンブレイカーの計画を通常矢の継承へ固定する。 */
-    static void grantPiercingLine(String id, Cast cast, PiercingLineProgram.InheritedPlan plan) {
+    public static void grantPiercingLine(String id, Cast cast, PiercingLineProgram.InheritedPlan plan) {
         if (!PiercingLineProgram.ID.equals(id) || plan == null || !SOURCES.contains(id)
                 || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         int duration = cast.positiveInt("inheritanceDurationTicks", 2980);
@@ -86,7 +98,7 @@ public final class RangedNormalBow {
         state.inheritance.put(id, new RangedState.Grant(cast, cast.player().getAliveTicks() + duration, null, plan));
     }
 
-    static void grantBlastArrow(String id, Cast cast, BlastArrowProgram.InheritedPlan plan) {
+    public static void grantBlastArrow(String id, Cast cast, BlastArrowProgram.InheritedPlan plan) {
         if (!BlastArrowProgram.ID.equals(id) || plan == null
                 || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         int duration = cast.positiveInt("inheritanceDurationTicks", 600);
@@ -95,7 +107,7 @@ public final class RangedNormalBow {
                 null, null, plan));
     }
 
-    static void grantArrowRain(String id, Cast cast, ArrowRainProgram.RainPlan plan) {
+    public static void grantArrowRain(String id, Cast cast, ArrowRainProgram.RainPlan plan) {
         if (!ArrowRainProgram.ID.equals(id) || plan == null
                 || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         int duration = cast.positiveInt("inheritanceDurationTicks", 600);
@@ -103,7 +115,7 @@ public final class RangedNormalBow {
                 cast.player().getAliveTicks() + duration, null, null, null, plan));
     }
 
-    static void grantRicochetArrow(String id, Cast cast, RicochetArrowProgram.InheritedPlan plan) {
+    public static void grantRicochetArrow(String id, Cast cast, RicochetArrowProgram.InheritedPlan plan) {
         if (!RicochetArrowProgram.ID.equals(id) || plan == null
                 || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         int duration = cast.positiveInt("inheritanceDurationTicks", 2980);
@@ -111,31 +123,31 @@ public final class RangedNormalBow {
                 null, null, null, null, plan));
     }
 
-    static void grantElementalArrow(String id, Cast cast, ElementalArrowProgram.Inherited plan) {
+    public static void grantElementalArrow(String id, Cast cast, ElementalArrowProgram.Inherited plan) {
         if (plan == null || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         RangedState.of(cast).inheritance.put(id, new RangedState.Grant(cast,
                 cast.player().getAliveTicks() + plan.grantTicks(), plan));
     }
 
-    static void grantGroundTrap(Cast cast, GroundTrapProgram.Plan plan) {
+    public static void grantGroundTrap(Cast cast, GroundTrapProgram.Plan plan) {
         if (plan == null || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         RangedState.of(cast).inheritance.put(GroundTrapProgram.ID, new RangedState.Grant(cast,
                 cast.player().getAliveTicks() + plan.grantTicks(), plan));
     }
 
-    static void grantSplitElementImpact(Cast cast, SplitElementImpactProgram.Plan plan) {
+    public static void grantSplitElementImpact(Cast cast, SplitElementImpactProgram.Plan plan) {
         if (plan == null || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         RangedState.of(cast).inheritance.put(SplitElementImpactProgram.ID, new RangedState.Grant(cast,
                 cast.player().getAliveTicks() + plan.grantTicks(), plan));
     }
 
-    static void grantSpreadExplosion(Cast cast, SpreadExplosionProgram.Inherited plan) {
+    public static void grantSpreadExplosion(Cast cast, SpreadExplosionProgram.Inherited plan) {
         if (plan == null || cast.passive(RangedMigrationEffects.MASTERY) == null) return;
         RangedState.of(cast).inheritance.put(SpreadExplosionProgram.ID, new RangedState.Grant(cast,
                 cast.player().getAliveTicks() + plan.grantTicks(), plan));
     }
 
-    static RangedNormalBow prepareCompiled(Cast cast, InheritanceMasteryProgram.Plan plan, boolean extraVolley) {
+    public static RangedNormalBow prepareCompiled(Cast cast, InheritanceMasteryProgram.Plan plan, boolean extraVolley) {
         var state = RangedState.of(cast);
         if (plan == null || !PhantomArcherMigrationEffects.bow(cast) || cast.passive(RangedMigrationEffects.MASTERY) == null)
             return new RangedNormalBow(cast, state, List.of(), 1, 0.5, 0, 0, extraVolley);
@@ -162,12 +174,12 @@ public final class RangedNormalBow {
                 plan.normalBowDamageMultiplier(), plan.inheritedSkillDamageMultiplier(), extraCount, interval, extraVolley);
     }
 
-    private dev.astralrecord.dev2.feature.scripting.SpectralAttunementProgram spectralAttunement;
+    private dev.astralrecord.dev2.feature.skill.scripting.program.SpectralAttunementProgram spectralAttunement;
     private java.util.function.BooleanSupplier spectralMasterStillCurrent;
 
     /** Pins the approved plan at launch; only replacement of its source master invalidates it. */
     public void spectralAttunement(
-            dev.astralrecord.dev2.feature.scripting.SpectralAttunementProgram approved,
+            dev.astralrecord.dev2.feature.skill.scripting.program.SpectralAttunementProgram approved,
             java.util.function.BooleanSupplier sameMaster) {
         if (spectralAttunement != null) throw new IllegalStateException("Spectral Attunement is already pinned");
         spectralMasterStillCurrent = java.util.Objects.requireNonNull(sameMaster);

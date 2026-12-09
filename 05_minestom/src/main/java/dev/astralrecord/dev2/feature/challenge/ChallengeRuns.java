@@ -24,6 +24,13 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import dev.astralrecord.dev2.feature.challenge.boss.ChallengeBossHealth;
+import dev.astralrecord.dev2.feature.challenge.dungeon.DungeonLayout;
+import dev.astralrecord.dev2.feature.challenge.dungeon.DungeonMapLayoutPlanner;
+import dev.astralrecord.dev2.feature.challenge.dungeon.DungeonMapRoomState;
+import dev.astralrecord.dev2.feature.challenge.dungeon.DungeonProgress;
+import dev.astralrecord.dev2.feature.challenge.dungeon.DungeonRoomType;
+import dev.astralrecord.dev2.feature.challenge.dungeon.DungeonRooms;
 
 public final class ChallengeRuns implements AutoCloseable {
     public enum State {
@@ -102,15 +109,15 @@ public final class ChallengeRuns implements AutoCloseable {
     private record Return(Instance instance, Pos position, GameMode mode) {}
 
     private static final class PendingRevival {
-        final Player player;
-        final Pos position;
-        final GameMode mode;
-        int seconds;
-        boolean notified;
-        boolean reviving;
-        boolean counted;
+        public final Player player;
+        public final Pos position;
+        public final GameMode mode;
+        public int seconds;
+        public boolean notified;
+        public boolean reviving;
+        public boolean counted;
 
-        PendingRevival(Player player, int seconds) {
+        public PendingRevival(Player player, int seconds) {
             this.player = player;
             this.position = player.getPosition();
             this.mode = player.getGameMode();
@@ -319,12 +326,12 @@ public final class ChallengeRuns implements AutoCloseable {
         this(root, worlds, hooks, limits, CompletableFuture::supplyAsync);
     }
 
-    ChallengeRuns(Path root, Worlds worlds, Hooks hooks, Limits limits,
+    public ChallengeRuns(Path root, Worlds worlds, Hooks hooks, Limits limits,
                   Function<Supplier<ChallengeArena>, CompletableFuture<ChallengeArena>> prepareArena) {
         this(root, worlds, hooks, limits, prepareArena, ChallengeArena::removeCopyAsync);
     }
 
-    ChallengeRuns(Path root, Worlds worlds, Hooks hooks, Limits limits,
+    public ChallengeRuns(Path root, Worlds worlds, Hooks hooks, Limits limits,
                   Function<Supplier<ChallengeArena>, CompletableFuture<ChallengeArena>> prepareArena,
                   Function<ChallengeArena, CompletableFuture<Void>> reclaimCopy) {
         this.root = root;
@@ -626,7 +633,7 @@ public final class ChallengeRuns implements AutoCloseable {
         }
     }
 
-    synchronized void tick(Run run) {
+    public synchronized void tick(Run run) {
         try {
             if (run.state == State.CLOSED) return;
             if (run.state == State.CLOSING) {
@@ -1179,7 +1186,7 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     public record MapCorridor(int page, int slot, int openDirections, int closedDirections) {
-        static MapCorridor snapshot(DungeonMapLayoutPlanner.CorridorPlacement corridor,
+        public static MapCorridor snapshot(DungeonMapLayoutPlanner.CorridorPlacement corridor,
                                     DungeonLayout layout, DungeonProgress progress) {
             int open = 0;
             for (var entry : corridor.directionsByConnection().entrySet()) {

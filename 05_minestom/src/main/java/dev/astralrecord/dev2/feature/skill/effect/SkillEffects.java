@@ -7,70 +7,70 @@ import dev.astralrecord.dev2.feature.skill.DeferredSkillPayment;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
-import dev.astralrecord.dev2.feature.scripting.CurseWeavingProgram;
-import dev.astralrecord.dev2.feature.scripting.SpectralOrreryProgram;
-import dev.astralrecord.dev2.feature.scripting.ActivePrograms;
-import dev.astralrecord.dev2.feature.scripting.AstralEdgeProgram;
-import dev.astralrecord.dev2.feature.scripting.ArrowRainProgram;
-import dev.astralrecord.dev2.feature.scripting.GaleReaperProgram;
-import dev.astralrecord.dev2.feature.scripting.HeartseekerProgram;
-import dev.astralrecord.dev2.feature.scripting.MirageRetreatProgram;
-import dev.astralrecord.dev2.feature.scripting.StarCleaveProgram;
-import dev.astralrecord.dev2.feature.scripting.BladeTempestProgram;
-import dev.astralrecord.dev2.feature.scripting.VortexEdgeProgram;
-import dev.astralrecord.dev2.feature.scripting.CrescentDuetProgram;
-import dev.astralrecord.dev2.feature.scripting.ExeptStampProgram;
-import dev.astralrecord.dev2.feature.scripting.ShieldDrainProgram;
-import dev.astralrecord.dev2.feature.scripting.ShieldImpactProgram;
-import dev.astralrecord.dev2.feature.scripting.OverdriveProgram;
-import dev.astralrecord.dev2.feature.scripting.RiposteProgram;
-import dev.astralrecord.dev2.feature.scripting.FlameLotusProgram;
-import dev.astralrecord.dev2.feature.scripting.TrinityEdgeProgram;
-import dev.astralrecord.dev2.feature.scripting.CrimsonDriveProgram;
-import dev.astralrecord.dev2.feature.scripting.FrostBloomProgram;
-import dev.astralrecord.dev2.feature.scripting.FrostBlizzardProgram;
-import dev.astralrecord.dev2.feature.scripting.HealArrowProgram;
-import dev.astralrecord.dev2.feature.scripting.SereneMendProgram;
-import dev.astralrecord.dev2.feature.scripting.ThunderLineProgram;
-import dev.astralrecord.dev2.feature.scripting.DynamicSkillBindings;
-import dev.astralrecord.dev2.feature.scripting.DivineChaserProgram;
-import dev.astralrecord.dev2.feature.scripting.WraithStepProgram;
-import dev.astralrecord.dev2.feature.scripting.MeleeDualCrestProgram;
-import dev.astralrecord.dev2.feature.scripting.ConditionStrikeProgram;
-import dev.astralrecord.dev2.feature.scripting.PrismConditionProgram;
-import dev.astralrecord.dev2.feature.scripting.HolySmiteProgram;
-import dev.astralrecord.dev2.feature.scripting.BlastArrowProgram;
-import dev.astralrecord.dev2.feature.scripting.AllyRecoveryCircleProgram;
-import dev.astralrecord.dev2.feature.scripting.CrashArrowProgram;
-import dev.astralrecord.dev2.feature.scripting.PiercingLineProgram;
-import dev.astralrecord.dev2.feature.scripting.RicochetArrowProgram;
-import dev.astralrecord.dev2.feature.scripting.PhantomShotProgram;
-import dev.astralrecord.dev2.feature.scripting.ElementalArrowProgram;
-import dev.astralrecord.dev2.feature.scripting.PhantomMarkArrowProgram;
-import dev.astralrecord.dev2.feature.scripting.GroundTrapProgram;
-import dev.astralrecord.dev2.feature.scripting.SplitElementImpactProgram;
-import dev.astralrecord.dev2.feature.scripting.SpreadExplosionProgram;
-import dev.astralrecord.dev2.feature.scripting.SelfHealProgram;
-import dev.astralrecord.dev2.feature.scripting.HealAuraProgram;
-import dev.astralrecord.dev2.feature.scripting.FireballProgram;
-import dev.astralrecord.dev2.feature.scripting.FrostBallProgram;
-import dev.astralrecord.dev2.feature.scripting.HolySmashProgram;
-import dev.astralrecord.dev2.feature.scripting.ArcaneLanceProgram;
-import dev.astralrecord.dev2.feature.scripting.HunterBuildUpProgram;
-import dev.astralrecord.dev2.feature.scripting.ArcaneOverloadProgram;
-import dev.astralrecord.dev2.feature.scripting.ManaVeilProgram;
-import dev.astralrecord.dev2.feature.scripting.ManaBurstProgram;
-import dev.astralrecord.dev2.feature.scripting.FlameRushProgram;
-import dev.astralrecord.dev2.feature.scripting.ManaSiphonProgram;
-import dev.astralrecord.dev2.feature.scripting.PrismaticDartProgram;
-import dev.astralrecord.dev2.feature.scripting.AirShiftProgram;
-import dev.astralrecord.dev2.feature.scripting.RimeNovaProgram;
-import dev.astralrecord.dev2.feature.scripting.LightningBoltProgram;
-import dev.astralrecord.dev2.feature.scripting.FadeShotProgram;
-import dev.astralrecord.dev2.feature.scripting.QuickShotProgram;
-import dev.astralrecord.dev2.feature.scripting.SmashProgram;
-import dev.astralrecord.dev2.feature.scripting.StormChainProgram;
-import dev.astralrecord.dev2.feature.scripting.ChallengingRoarProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.CurseWeavingProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.SpectralOrreryProgram;
+import dev.astralrecord.dev2.infrastructure.scripting.ActivePrograms;
+import dev.astralrecord.dev2.feature.skill.scripting.program.AstralEdgeProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ArrowRainProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.GaleReaperProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.HeartseekerProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.MirageRetreatProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.StarCleaveProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.BladeTempestProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.VortexEdgeProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.CrescentDuetProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ExeptStampProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ShieldDrainProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ShieldImpactProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.OverdriveProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.RiposteProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.FlameLotusProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.TrinityEdgeProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.CrimsonDriveProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.FrostBloomProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.FrostBlizzardProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.HealArrowProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.SereneMendProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ThunderLineProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.DynamicSkillBindings;
+import dev.astralrecord.dev2.feature.skill.scripting.program.DivineChaserProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.WraithStepProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.MeleeDualCrestProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ConditionStrikeProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.PrismConditionProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.HolySmiteProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.BlastArrowProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.AllyRecoveryCircleProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.CrashArrowProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.PiercingLineProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.RicochetArrowProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.PhantomShotProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ElementalArrowProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.PhantomMarkArrowProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.GroundTrapProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.SplitElementImpactProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.SpreadExplosionProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.SelfHealProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.HealAuraProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.FireballProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.FrostBallProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.HolySmashProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ArcaneLanceProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.HunterBuildUpProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ArcaneOverloadProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ManaVeilProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ManaBurstProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.FlameRushProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ManaSiphonProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.PrismaticDartProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.AirShiftProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.RimeNovaProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.LightningBoltProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.FadeShotProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.QuickShotProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.SmashProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.StormChainProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.ChallengingRoarProgram;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -94,6 +94,64 @@ import net.minestom.server.instance.Instance;
 import net.minestom.server.particle.Particle;
 import net.minestom.server.tag.Tag;
 import net.minestom.server.timer.TaskSchedule;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledAirShiftEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledArcaneLanceEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledArcaneOverloadEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledArrowRainEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledAstralEdgeEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledBladeTempestEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledBlastArrowEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledChallengingRoarEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledCrashArrowEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledCrescentDuetEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledCrimsonDriveEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledElementalArrowEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledFadeShotEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledFireballEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledFlameLotusEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledFlameRushEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledFrostBallEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledFrostBlizzardEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledFrostBloomEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledGaleReaperEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledGroundTrapEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledHealArrowEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledHealAuraEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledHeartseekerEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledHolySmashEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledHolySmiteEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledHunterBuildUpEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledLightningBoltEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledManaBurstEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledManaSiphonEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledManaVeilEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledMeleeDualCrestEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledOverdriveEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledPhantomMarkArrowEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledPhantomShotEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledPiercingLineEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledPrismaticDartEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledQuickShotEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledRicochetArrowEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledRimeNovaEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledSelfHealEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledShieldDrainEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledShieldImpactEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledSmashEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledSplitElementImpactEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledSpreadExplosionEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledStormChainEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledThunderLineEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledTrinityEdgeEffect;
+import dev.astralrecord.dev2.feature.skill.effect.compiled.CompiledVortexEdgeEffect;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.DefensiveMigrationEffects;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.MagicMigrationEffects;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.MeleeMigrationEffects;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.PaladinFields;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.RangedMigrationEffects;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.SwordSkillEffects;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.SwordsmanMigrationEffects;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.WizardPassiveEffects;
 
 /** Java版・統合版の入力から共通に呼び出す発動スキルの効果。 */
 public final class SkillEffects {
@@ -160,7 +218,7 @@ public final class SkillEffects {
 
     public record DeathAnchor(Instance instance, Vec position, UUID deathId) {}
 
-    record ProjectileInterception(double distance, Runnable onHit) {}
+    public record ProjectileInterception(double distance, Runnable onHit) {}
 
     public SkillEffects() {
         this(player -> null);
@@ -192,10 +250,10 @@ public final class SkillEffects {
 
     /** 成功時の固定CDは、正値のときだけ共通発動処理の計算済みCDを置き換える。 */
     public record Execution(boolean accepted, long cooldownOverrideTicks) {
-        static final Execution ACCEPTED = new Execution(true, 0);
-        static final Execution FAILED = new Execution(false, 0);
+        public static final Execution ACCEPTED = new Execution(true, 0);
+        public static final Execution FAILED = new Execution(false, 0);
 
-        static Execution of(boolean accepted) {
+        public static Execution of(boolean accepted) {
             return accepted ? ACCEPTED : FAILED;
         }
     }
@@ -705,7 +763,7 @@ public final class SkillEffects {
     public RangedNormalBow prepareCompiledNormalBow(Player player, Pos eye, Map<String, Double> stats, String weaponTag,
             BooleanSupplier active, BooleanSupplier held, ConditionEvents conditionEvents,
             Function<String, Resolved> passiveLookup,
-            dev.astralrecord.dev2.feature.scripting.InheritanceMasteryProgram.Plan plan, boolean extraVolley) {
+            dev.astralrecord.dev2.feature.skill.scripting.program.InheritanceMasteryProgram.Plan plan, boolean extraVolley) {
         return RangedNormalBow.prepareCompiled(normalCast(player, eye, stats, weaponTag, active, held,
                 conditionEvents, passiveLookup), plan, extraVolley);
     }
@@ -824,19 +882,19 @@ public final class SkillEffects {
                 targeting, Set.copyOf(sigils), resources, resources.manaRatio(player), magic, weaponTag, weaponStillHeld, passiveLookup, chaser, conditionEvents);
     }
 
-    static void projectile(Cast cast, double range, double speed, double padding,
+    public static void projectile(Cast cast, double range, double speed, double padding,
                            Particle trail, Particle impactParticle, BiConsumer<LivingEntity, Vec> hit,
                            BiConsumer<Vec, Vec> blockImpact) {
         projectile(cast, cast.eye, cast.forward, new Projectile(range, speed, padding, trail, impactParticle),
                 1, hit, blockImpact);
     }
 
-    static void projectile(Cast cast, Vec origin, Vec aim, Projectile shot, int maximumHits,
+    public static void projectile(Cast cast, Vec origin, Vec aim, Projectile shot, int maximumHits,
                            BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact) {
         projectile(cast, origin, aim, shot, maximumHits, hit, blockImpact, null, null);
     }
 
-    static void projectile(Cast cast, Vec origin, Vec aim, Projectile shot, int maximumHits,
+    public static void projectile(Cast cast, Vec origin, Vec aim, Projectile shot, int maximumHits,
                            BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact,
                            java.util.function.Consumer<Vec> moveVisual, Runnable closeVisual) {
         cast.instance.scheduler().scheduleTask(new Supplier<>() {
@@ -903,9 +961,9 @@ public final class SkillEffects {
         }, TaskSchedule.nextTick());
     }
 
-    record Projectile(double range, double speed, double padding, Particle trail, Particle impact,
+    public record Projectile(double range, double speed, double padding, Particle trail, Particle impact,
                       SkillDamage.Element prismElement) {
-        Projectile(double range, double speed, double padding, Particle trail, Particle impact) {
+        public Projectile(double range, double speed, double padding, Particle trail, Particle impact) {
             this(range, speed, padding, trail, impact, null);
         }
     }
@@ -986,13 +1044,13 @@ public final class SkillEffects {
         public WraithStepEvents { Objects.requireNonNull(armPlan); Objects.requireNonNull(bound); }
     }
 
-    record Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
+    public record Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
                 JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
                 BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
                 Set<String> sigils, Resources resources, double manaRatio, MagicMigrationEffects magic,
                 String weaponTag, BooleanSupplier retainedWeapon, Function<String, Resolved> passiveLookup,
                 DivineChaserProgram divineChaser, ConditionEvents conditionEvents) {
-        Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
+        public Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
              JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
              BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
              Set<String> sigils, Resources resources, double manaRatio, MagicMigrationEffects magic,
@@ -1003,7 +1061,7 @@ public final class SkillEffects {
                     passiveLookup, divineChaser, null);
         }
 
-        Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
+        public Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
              JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
              BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
              Set<String> sigils, Resources resources, double manaRatio, MagicMigrationEffects magic,
@@ -1013,7 +1071,7 @@ public final class SkillEffects {
                     passiveLookup, null);
         }
 
-        Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
+        public Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
              JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
              BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
              Set<String> sigils, Resources resources, double manaRatio, MagicMigrationEffects magic,
@@ -1023,29 +1081,29 @@ public final class SkillEffects {
                     id -> resources.passive(player, id));
         }
 
-        boolean present() {
+        public boolean present() {
             return player.isOnline() && !player.isDead() && player.getInstance() == instance && active.getAsBoolean();
         }
 
-        boolean weaponStillHeld() { return present() && retainedWeapon.getAsBoolean(); }
+        public boolean weaponStillHeld() { return present() && retainedWeapon.getAsBoolean(); }
 
-        Resolved passive(String skillId) { return present() ? passiveLookup.apply(skillId) : null; }
+        public Resolved passive(String skillId) { return present() ? passiveLookup.apply(skillId) : null; }
 
-        Cast withDivineChaser(DivineChaserProgram policy) {
+        public Cast withDivineChaser(DivineChaserProgram policy) {
             return new Cast(player, instance, feet, eye, forward, right, params, stats, recoverEnergyRatio, recoverMana,
                     active, supportTargetStats, targeting, sigils, resources, manaRatio, magic, weaponTag, retainedWeapon,
                     passiveLookup, policy, conditionEvents);
         }
 
-        boolean hit(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
+        public boolean hit(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
             return strike(target, attack, element, ratio).damaged();
         }
 
-        SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
+        public SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
             return strike(target, attack, Map.of(element, ratio));
         }
 
-        SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, Map<SkillDamage.Element, Double> ratios) {
+        public SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, Map<SkillDamage.Element, Double> ratios) {
             if (!present()) return SkillDamage.Hit.MISSED;
             var hit = SkillDamage.hit(targeting, player, target, stats, attack, ratios, resources.targetStats(target));
             reportHit(target, hit);
@@ -1058,21 +1116,21 @@ public final class SkillEffects {
             return hit;
         }
 
-        void reportHit(LivingEntity target, SkillDamage.Hit hit) {
+        public void reportHit(LivingEntity target, SkillDamage.Hit hit) {
             if (hit.damaged())
                 resources.hit(player, target, hit.applied() + hit.shieldDamage(), hit.finalDamage(), hit.critical(), hit.killed());
         }
 
-        boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration, double strength) {
+        public boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration, double strength) {
             return condition(target, type, chance, duration, strength, SkillDamage.Attack.MAGIC);
         }
 
-        boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration,
+        public boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration,
                           double strength, SkillDamage.Attack attack) {
             return condition(target, type, chance, duration, strength, attack, SkillConditions.DurationPolicy.STANDARD);
         }
 
-        boolean frostBallFreeze(LivingEntity target, double chance, long duration) {
+        public boolean frostBallFreeze(LivingEntity target, double chance, long duration) {
             return condition(target, SkillConditions.Type.FROZEN, chance, duration, 1, SkillDamage.Attack.MAGIC,
                     SkillConditions.DurationPolicy.FROST_BALL);
         }
@@ -1092,48 +1150,48 @@ public final class SkillEffects {
             return applied;
         }
 
-        boolean hasCondition(LivingEntity target, SkillConditions.Type type) { return SkillConditions.has(target, type); }
+        public boolean hasCondition(LivingEntity target, SkillConditions.Type type) { return SkillConditions.has(target, type); }
 
-        boolean hasCondition(LivingEntity target) { return SkillConditions.hasAny(target); }
+        public boolean hasCondition(LivingEntity target) { return SkillConditions.hasAny(target); }
 
-        boolean clearCondition(LivingEntity target, SkillConditions.Type type) { return SkillConditions.remove(target, type); }
+        public boolean clearCondition(LivingEntity target, SkillConditions.Type type) { return SkillConditions.remove(target, type); }
 
-        void slow(LivingEntity target, double flatReduction, long duration) {
+        public void slow(LivingEntity target, double flatReduction, long duration) {
             if (present() && targeting.canHit(instance, target)) SkillConditions.slow(target, flatReduction, duration);
         }
 
-        boolean bind(LivingEntity target, long duration) {
+        public boolean bind(LivingEntity target, long duration) {
             return present() && targeting.canHit(instance, target) && SkillConditions.bind(target, duration);
         }
 
-        int clearNegativeEffects(Player target) {
+        public int clearNegativeEffects(Player target) {
             if (!present() || target.getInstance() != instance) return 0;
             int removed = resources.clearNegativeBuffs(target) + SkillBuffs.clearNegative(target);
             for (var type : SkillConditions.Type.values()) if (SkillConditions.remove(target, type)) removed++;
             return removed;
         }
 
-        boolean buff(LivingEntity target, String id, long duration, List<SkillBuffs.Modifier> modifiers, boolean negative) {
+        public boolean buff(LivingEntity target, String id, long duration, List<SkillBuffs.Modifier> modifiers, boolean negative) {
             return present() && target.getInstance() == instance && SkillBuffs.apply(target, id, duration, modifiers, negative);
         }
 
-        double recoverMana(Player target, double amount) { return restore(target, Resource.MANA, amount); }
+        public double recoverMana(Player target, double amount) { return restore(target, Resource.MANA, amount); }
 
-        double recoverEnergy(Player target, double amount) { return restore(target, Resource.ENERGY, amount); }
+        public double recoverEnergy(Player target, double amount) { return restore(target, Resource.ENERGY, amount); }
 
-        double hpRecoveryMultiplier() {
+        public double hpRecoveryMultiplier() {
             return SkillEffects.hpRecoveryMultiplier(magic, player);
         }
 
-        DeferredSkillPayment deferredPayment() {
+        public DeferredSkillPayment deferredPayment() {
             return conditionEvents == null ? null : conditionEvents.deferredPayment();
         }
 
-        boolean consume(Resolved skill) {
+        public boolean consume(Resolved skill) {
             return present() && resources.consume(player, SkillCasting.costs(skill, stats));
         }
 
-        double recoverShield(Player target, double amount) {
+        public double recoverShield(Player target, double amount) {
             return present() && target.getInstance() == instance ? resources.recoverShield(target, amount) : 0d;
         }
 
@@ -1141,15 +1199,15 @@ public final class SkillEffects {
             return present() && target.getInstance() == instance ? resources.recover(target, resource, amount) : 0d;
         }
 
-        void clearCooldown(String skillId) {
+        public void clearCooldown(String skillId) {
             if (present()) resources.clearCooldown(player, skillId);
         }
 
-        void sound(Vec point, String sound, float volume, float pitch) {
+        public void sound(Vec point, String sound, float volume, float pitch) {
             SkillVisuals.sound(instance, point, sound, volume, pitch);
         }
 
-        void later(int ticks, Runnable action) {
+        public void later(int ticks, Runnable action) {
             if (ticks == 0) {
                 if (present()) action.run();
                 return;
@@ -1159,15 +1217,15 @@ public final class SkillEffects {
             }, TaskSchedule.tick(ticks), TaskSchedule.stop());
         }
 
-        void repeat(int frames, IntConsumer action) {
+        public void repeat(int frames, IntConsumer action) {
             repeat(frames, 1, action);
         }
 
-        void repeat(int frames, int interval, IntConsumer action) {
+        public void repeat(int frames, int interval, IntConsumer action) {
             repeat(frames, interval, action, () -> {});
         }
 
-        void repeat(int frames, int interval, IntConsumer action, Runnable finished) {
+        public void repeat(int frames, int interval, IntConsumer action, Runnable finished) {
             instance.scheduler().scheduleTask(new Supplier<>() {
                 private int frame;
 
@@ -1187,26 +1245,26 @@ public final class SkillEffects {
             }, TaskSchedule.nextTick());
         }
 
-        double positive(String key, double fallback) {
+        public double positive(String key, double fallback) {
             double value = numeric(params.get(key), fallback);
             return value > 0 ? value : fallback;
         }
 
-        double nonnegative(String key, double fallback) {
+        public double nonnegative(String key, double fallback) {
             double value = numeric(params.get(key), fallback);
             return value >= 0 ? value : fallback;
         }
 
-        int positiveInt(String key, int fallback) {
+        public int positiveInt(String key, int fallback) {
             double value = numeric(params.get(key), fallback);
             return value >= 1 && value <= Integer.MAX_VALUE && value == Math.rint(value) ? (int) value : fallback;
         }
 
-        int nonnegativeInt(String key, int fallback) {
+        public int nonnegativeInt(String key, int fallback) {
             return numeric(params.get(key), fallback) == 0 ? 0 : positiveInt(key, fallback);
         }
 
-        double ratioAt(String key, int index, double fallback) {
+        public double ratioAt(String key, int index, double fallback) {
             var values = params.get(key);
             if (values == null || !values.isJsonArray() || index >= values.getAsJsonArray().size()) return fallback;
             double value = numeric(values.getAsJsonArray().get(index), fallback);

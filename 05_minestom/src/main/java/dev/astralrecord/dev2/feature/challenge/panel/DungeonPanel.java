@@ -1,7 +1,7 @@
 package dev.astralrecord.dev2.feature.challenge.panel;
 
-import dev.astralrecord.dev2.feature.challenge.DungeonLayout;
-import dev.astralrecord.dev2.feature.challenge.DungeonRoomShape;
+import dev.astralrecord.dev2.feature.challenge.dungeon.DungeonLayout;
+import dev.astralrecord.dev2.feature.challenge.dungeon.DungeonRoomShape;
 import dev.astralrecord.dev2.shared.hud.panel.PanelCanvas;
 import dev.astralrecord.dev2.shared.hud.panel.PanelGlyphs;
 import java.util.ArrayList;
@@ -285,7 +285,7 @@ public final class DungeonPanel {
 
     private record Projection(double midX, double midZ, double scaleX, double scaleZ) {
         /** 部屋の中心と通路全体を囲み、細長い形でも短軸がある程度読める縮尺を求める。 */
-        static Projection fit(DungeonLayout layout) {
+        public static Projection fit(DungeonLayout layout) {
             if (layout.rooms().isEmpty()) return new Projection(0, 0, 1, 1);
             var first = layout.rooms().getFirst().bounds();
             int minX = first.centerX();
@@ -313,7 +313,7 @@ public final class DungeonPanel {
                     Math.min(fitX, scale * 2), Math.min(fitZ, scale * 2));
         }
 
-        Cell project(int x, int z) {
+        public Cell project(int x, int z) {
             int column = Math.clamp((int) Math.round((x - midX) * scaleX + (COLUMNS - 1) / 2.0), 0, COLUMNS - 1);
             int row = Math.clamp((int) Math.round((z - midZ) * scaleZ + (ROWS - 1) / 2.0), 0, ROWS - 1);
             return new Cell(column, row);

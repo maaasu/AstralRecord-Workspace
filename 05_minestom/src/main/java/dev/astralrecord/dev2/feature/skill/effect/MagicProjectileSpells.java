@@ -3,10 +3,10 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.particle.Particle;
 
-final class MagicProjectileSpells {
+public final class MagicProjectileSpells {
     private MagicProjectileSpells() {}
 
-    static boolean elementalBall(SkillEffects.Cast cast) {
+    public static boolean elementalBall(SkillEffects.Cast cast) {
         double range = cast.positive("range", 16);
         double radius = cast.positive("radius", 2.25);
         double speed = cast.positive("projectileSpeed", 1.45);

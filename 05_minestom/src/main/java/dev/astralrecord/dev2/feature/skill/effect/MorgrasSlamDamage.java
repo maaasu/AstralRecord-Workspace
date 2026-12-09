@@ -1,6 +1,6 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
-import dev.astralrecord.dev2.feature.challenge.MorgrasSlamFight;
+import dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasSlamFight;
 import dev.astralrecord.dev2.feature.combat.CombatLog;
 import dev.astralrecord.dev2.feature.history.PlayerActivityEvents;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
@@ -12,6 +12,7 @@ import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.instance.Instance;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.DefensiveMigrationEffects;
 
 /** An ordinary, neutral skill using AstralRecord's damage, absorption, and knockback rules. */
 public final class MorgrasSlamDamage {

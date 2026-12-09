@@ -7,7 +7,7 @@ import net.minestom.server.coordinate.Vec;
 import net.minestom.server.particle.Particle;
 
 /** 火と氷の色が交差する軌跡。戦闘判定とは独立した描画プリミティブ。 */
-final class ParadoxBoltVisual {
+public final class ParadoxBoltVisual {
     private static final double TAU = 2d * Math.PI;
     private static final Vec UP = new Vec(0d, 1d, 0d);
     private static final Particle FIRE = Particle.DUST.withProperties(TextColor.color(255, 97, 39), 1.15f);
@@ -16,7 +16,7 @@ final class ParadoxBoltVisual {
 
     private ParadoxBoltVisual() {}
 
-    static void launch(Cast cast) {
+    public static void launch(Cast cast) {
         var center = cast.eye();
         var frame = basis(cast.forward());
         var fire = new ArrayList<Vec>(56);
@@ -32,7 +32,7 @@ final class ParadoxBoltVisual {
         cast.sound(center, "block.amethyst_block.chime", .55f, 1.6f);
     }
 
-    static void flight(Cast cast, Vec from, Vec to) {
+    public static void flight(Cast cast, Vec from, Vec to) {
         var offset = to.sub(from);
         if (offset.lengthSquared() < 1e-8) return;
         var frame = basis(offset.normalize());
@@ -48,7 +48,7 @@ final class ParadoxBoltVisual {
         show(cast, from, fire, ice);
     }
 
-    static void impact(Cast cast, Vec center) {
+    public static void impact(Cast cast, Vec center) {
         var fire = new ArrayList<Vec>(48);
         var ice = new ArrayList<Vec>(48);
         for (int ray = 0; ray < 8; ray++) {
@@ -77,7 +77,7 @@ final class ParadoxBoltVisual {
     }
 
     private record Frame(Vec forward, Vec right, Vec up) {
-        Vec at(Vec anchor, double advance, double x, double y) {
+        public Vec at(Vec anchor, double advance, double x, double y) {
             return anchor.add(forward.mul(advance)).add(right.mul(x)).add(up.mul(y));
         }
     }

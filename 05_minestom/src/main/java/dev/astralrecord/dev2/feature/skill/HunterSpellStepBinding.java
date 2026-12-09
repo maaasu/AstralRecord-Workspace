@@ -1,7 +1,7 @@
 package dev.astralrecord.dev2.feature.skill;
 
 import com.google.gson.JsonObject;
-import dev.astralrecord.dev2.feature.scripting.HunterSpellStepPublication;
+import dev.astralrecord.dev2.feature.skill.scripting.HunterSpellStepPublication;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoublePredicate;

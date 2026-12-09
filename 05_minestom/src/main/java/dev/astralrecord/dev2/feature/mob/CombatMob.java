@@ -1,12 +1,12 @@
 package dev.astralrecord.dev2.feature.mob;
 
-import dev.astralrecord.dev2.feature.challenge.BedrockBossBody;
-import dev.astralrecord.dev2.feature.challenge.selenea.SeleneaChallengeFight;
-import dev.astralrecord.dev2.feature.challenge.SunbirdJavaBody;
-import dev.astralrecord.dev2.feature.challenge.MorgrasJavaBody;
-import dev.astralrecord.dev2.feature.challenge.MorgrasSlamFight;
-import dev.astralrecord.dev2.feature.challenge.MorgrasRitualFight;
-import dev.astralrecord.dev2.feature.challenge.sunbird.SunbirdArenaFight;
+import dev.astralrecord.dev2.feature.challenge.boss.BedrockBossBody;
+import dev.astralrecord.dev2.feature.challenge.boss.selenea.SeleneaChallengeFight;
+import dev.astralrecord.dev2.feature.challenge.boss.sunbird.SunbirdJavaBody;
+import dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasJavaBody;
+import dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasSlamFight;
+import dev.astralrecord.dev2.feature.challenge.boss.morgras.MorgrasRitualFight;
+import dev.astralrecord.dev2.feature.challenge.boss.sunbird.SunbirdArenaFight;
 import dev.astralrecord.dev2.feature.combat.CombatLog;
 import dev.astralrecord.dev2.feature.history.PlayerActivityEvents;
 import com.google.gson.JsonObject;

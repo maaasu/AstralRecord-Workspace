@@ -6,10 +6,10 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.particle.Particle;
 
-final class MagicSkillEffects {
+public final class MagicSkillEffects {
     private MagicSkillEffects() {}
 
-    static boolean heal(SkillEffects.Cast cast, Player target, double baseAmount, Map<String, Double> targetStats) {
+    public static boolean heal(SkillEffects.Cast cast, Player target, double baseAmount, Map<String, Double> targetStats) {
         if (!cast.present() || target.isDead() || SkillConditions.healingBlocked(target)) {
             return false;
         }
@@ -21,7 +21,7 @@ final class MagicSkillEffects {
         return applyHealing(cast, target, result);
     }
 
-    static boolean applyHealing(SkillEffects.Cast cast, Player target, double result) {
+    public static boolean applyHealing(SkillEffects.Cast cast, Player target, double result) {
         float before = target.getHealth();
         if (result <= before) return false;
         target.setHealth((float) result);
@@ -30,7 +30,7 @@ final class MagicSkillEffects {
         return applied > 0;
     }
 
-    static void normalRing(SkillEffects.Cast cast, Vec center, double radius, Particle particle) {
+    public static void normalRing(SkillEffects.Cast cast, Vec center, double radius, Particle particle) {
         Vec up = cast.right().cross(cast.forward()).normalize();
         for (int index = 0; index < 16; index++) {
             double angle = Math.PI * 2 * index / 16;

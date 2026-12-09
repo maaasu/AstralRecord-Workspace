@@ -10,49 +10,51 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.tag.Tag;
 import net.minestom.server.timer.TaskSchedule;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.DefensiveMigrationEffects;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.PaladinDefenseDebuffs;
 
-final class SkillDamage {
+public final class SkillDamage {
     private static final double DEFENSE_EXPONENT = Math.log(0.5) / Math.log(0.6);
     private static final Tag<DefenseReduction> SHIELD_IMPACT_DEFENSE = Tag.Transient("astralrecord.skill.shield_impact_defense");
 
     private SkillDamage() {}
 
-    enum Attack {
+    public enum Attack {
         MELEE("STRENGTH"), RANGED("DEXTERITY"), MAGIC("INTELLIGENCE");
 
-        final String primary;
+        public final String primary;
 
         Attack(String primary) {
             this.primary = primary;
         }
     }
 
-    enum Element { NONE, FIRE, ICE, LIGHTNING, LIGHT, DARK, WIND, EARTH, WATER }
+    public enum Element { NONE, FIRE, ICE, LIGHTNING, LIGHT, DARK, WIND, EARTH, WATER }
 
-    record Hit(boolean damaged, boolean critical, boolean killed, boolean evaded,
+    public record Hit(boolean damaged, boolean critical, boolean killed, boolean evaded,
                float applied, float shieldDamage, double finalDamage) {
-        static final Hit MISSED = new Hit(false, false, false, true, 0f, 0f, 0d);
-        static final Hit BLOCKED = new Hit(false, false, false, false, 0f, 0f, 0d);
+        public static final Hit MISSED = new Hit(false, false, false, true, 0f, 0f, 0d);
+        public static final Hit BLOCKED = new Hit(false, false, false, false, 0f, 0f, 0d);
     }
 
-    record Calculation(double amount, boolean critical, boolean evaded, CombatLog log) {
+    public record Calculation(double amount, boolean critical, boolean evaded, CombatLog log) {
         private static final Calculation NO_DAMAGE = new Calculation(0, false, false, CombatLog.UNKNOWN);
     }
 
     private record DefenseReduction(double multiplier) {}
 
-    static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
+    public static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
                    Attack attack, Element element, double ratio) {
         return hit(targeting, player, target, stats, attack, Map.of(element, ratio));
     }
 
-    static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
+    public static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
                    Attack attack, Map<Element, Double> ratios) {
         Map<String, Double> defense = target.getTag(SkillEffects.TARGET_STATS);
         return hit(targeting, player, target, stats, attack, ratios, defense == null ? Map.of() : defense);
     }
 
-    static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
+    public static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
                    Attack attack, Map<Element, Double> ratios, Map<String, Double> defense) {
         if (!targeting.canHit(player.getInstance(), target)) return Hit.MISSED;
         DefenseReduction reduction = target.getTag(SHIELD_IMPACT_DEFENSE);
@@ -93,7 +95,7 @@ final class SkillDamage {
                         applied, shieldDamage, finalDamage) : Hit.BLOCKED;
     }
 
-    static void shieldImpactDefenseDown(LivingEntity target, double percent, int duration) {
+    public static void shieldImpactDefenseDown(LivingEntity target, double percent, int duration) {
         var world = target.getInstance();
         if (world == null || target.isDead()) return;
         var reduction = new DefenseReduction(1 - Math.clamp(percent, 0, 100) / 100);
@@ -103,12 +105,12 @@ final class SkillDamage {
         }, TaskSchedule.tick(duration), TaskSchedule.stop());
     }
 
-    static Calculation calculate(Map<String, Double> stats, Map<String, Double> defense, Attack attack,
+    public static Calculation calculate(Map<String, Double> stats, Map<String, Double> defense, Attack attack,
                                  Element element, double ratio, double defenseMultiplier, DoubleSupplier roll) {
         return calculate(stats, defense, attack, Map.of(element, ratio), defenseMultiplier, roll);
     }
 
-    static Calculation calculate(Map<String, Double> stats, Map<String, Double> defense, Attack attack,
+    public static Calculation calculate(Map<String, Double> stats, Map<String, Double> defense, Attack attack,
                                  Map<Element, Double> ratios, double defenseMultiplier, DoubleSupplier roll) {
         if (ratios.isEmpty()) return Calculation.NO_DAMAGE;
         double accuracy = Math.max(0, value(stats, "ACCURACY", 95));
@@ -160,7 +162,7 @@ final class SkillDamage {
         return Math.max(0, value(victim, key, 0)) * (1 - penetration / 100);
     }
 
-    static double attackPower(Map<String, Double> stats, Attack attack) {
+    public static double attackPower(Map<String, Double> stats, Attack attack) {
         return Math.max(0, (value(stats, "ATTACK", 8) + value(stats, attack + "_ATTACK", 0))
                 * (1 + value(stats, attack.primary, 5) / 100));
     }
@@ -174,7 +176,7 @@ final class SkillDamage {
         return Math.max(0, 1 + value(stats, key, 0) / 100);
     }
 
-    static double value(Map<String, Double> stats, String key, double fallback) {
+    public static double value(Map<String, Double> stats, String key, double fallback) {
         double stat = stats.getOrDefault(key, fallback);
         return Double.isFinite(stat) ? stat : fallback;
     }

@@ -18,6 +18,7 @@ import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.tag.Tag;
 import net.minestom.server.timer.TaskSchedule;
+import dev.astralrecord.dev2.feature.skill.effect.legacy.DefensiveMigrationEffects;
 
 /** スキルの状態異常を対象のインスタンスと存命期間に結び付ける。 */
 public final class SkillConditions {
@@ -40,36 +41,36 @@ public final class SkillConditions {
     private static final Key MOVEMENT = Key.key("astralrecord", "condition_movement");
 
     private static final class TargetState {
-        final Instance world;
-        final Map<Type, Condition> conditions = new EnumMap<>(Type.class);
-        double speed = 1d;
-        double slow = 1d;
-        long slowUntil;
-        long boundUntil;
+        public final Instance world;
+        public final Map<Type, Condition> conditions = new EnumMap<>(Type.class);
+        public double speed = 1d;
+        public double slow = 1d;
+        public long slowUntil;
+        public long boundUntil;
 
-        TargetState(Instance world) { this.world = world; }
+        public TargetState(Instance world) { this.world = world; }
     }
 
     @FunctionalInterface
-    interface DamageListener {
+    public interface DamageListener {
         void hit(LivingEntity target, float applied, double finalDamage);
     }
 
     private record Condition(LivingEntity source, long end, long nextDamage, long nextControl, long controlEnd,
                              double power, BooleanSupplier active, DamageListener onDamage, DoubleConsumer customDamage) {}
 
-    enum DurationPolicy { STANDARD, FROST_BALL }
+    public enum DurationPolicy { STANDARD, FROST_BALL }
 
     private SkillConditions() {}
 
-    static boolean apply(Player source, LivingEntity target, Type type, double chance, long duration, double strength,
+    public static boolean apply(Player source, LivingEntity target, Type type, double chance, long duration, double strength,
                          SkillDamage.Attack attack, Map<String, Double> sourceStats, Map<String, Double> targetStats,
                          BooleanSupplier active, DamageListener onDamage) {
         return apply(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage,
                 DurationPolicy.STANDARD);
     }
 
-    static boolean apply(Player source, LivingEntity target, Type type, double chance, long duration, double strength,
+    public static boolean apply(Player source, LivingEntity target, Type type, double chance, long duration, double strength,
                          SkillDamage.Attack attack, Map<String, Double> sourceStats, Map<String, Double> targetStats,
                          BooleanSupplier active, DamageListener onDamage, DurationPolicy durationPolicy) {
         return applyFrom(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage,
@@ -257,7 +258,7 @@ public final class SkillConditions {
         return state;
     }
 
-    static void slow(LivingEntity target, double amount, long duration) {
+    public static void slow(LivingEntity target, double amount, long duration) {
         Instance world = target.getInstance();
         if (world == null || !aliveIn(target, world) || !Double.isFinite(amount) || amount <= 0d || duration <= 0) return;
         var stats = target.getTag(SkillEffects.TARGET_STATS);
@@ -273,7 +274,7 @@ public final class SkillConditions {
         }
     }
 
-    static boolean bind(LivingEntity target, long duration) {
+    public static boolean bind(LivingEntity target, long duration) {
         var world = target.getInstance();
         if (world == null || duration <= 0 || !aliveIn(target, world)) return false;
         var state = activeState(target, world);

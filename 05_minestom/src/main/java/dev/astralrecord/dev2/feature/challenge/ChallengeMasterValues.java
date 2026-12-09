@@ -4,29 +4,29 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-final class ChallengeMasterValues {
+public final class ChallengeMasterValues {
     private ChallengeMasterValues() {}
 
-    static JsonElement value(JsonObject object, String key) {
+    public static JsonElement value(JsonObject object, String key) {
         JsonElement element = object.get(key);
         return element == null || element.isJsonNull() ? null : element;
     }
 
-    static JsonObject object(JsonObject object, String key) {
+    public static JsonObject object(JsonObject object, String key) {
         var element = value(object, key);
         return element == null ? new JsonObject() : element.getAsJsonObject();
     }
 
-    static JsonArray array(JsonObject object, String key) {
+    public static JsonArray array(JsonObject object, String key) {
         var element = value(object, key);
         return element == null ? new JsonArray() : element.getAsJsonArray();
     }
 
-    static String text(JsonObject object, String key) {
+    public static String text(JsonObject object, String key) {
         return text(object.get(key), key);
     }
 
-    static String text(JsonElement element, String field) {
+    public static String text(JsonElement element, String field) {
         if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()
                 || element.getAsString().isBlank()) {
             throw new IllegalArgumentException(field + " は空でない文字列が必要です");
@@ -34,7 +34,7 @@ final class ChallengeMasterValues {
         return element.getAsString();
     }
 
-    static String ref(JsonElement value, String type) {
+    public static String ref(JsonElement value, String type) {
         if (value instanceof JsonObject object) value = object.get("ref");
         String id = text(value, type);
         if (id.startsWith(type + ":")) id = id.substring(type.length() + 1);
@@ -42,7 +42,7 @@ final class ChallengeMasterValues {
         return id;
     }
 
-    static double number(JsonObject object, String key) {
+    public static double number(JsonObject object, String key) {
         var element = value(object, key);
         if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
             throw new IllegalArgumentException(key + " は数値が必要です");
@@ -52,18 +52,18 @@ final class ChallengeMasterValues {
         return number;
     }
 
-    static double number(JsonObject object, String key, double fallback) {
+    public static double number(JsonObject object, String key, double fallback) {
         return value(object, key) == null ? fallback : number(object, key);
     }
 
-    static int integer(JsonObject object, String key, int fallback) {
+    public static int integer(JsonObject object, String key, int fallback) {
         if (value(object, key) == null) return fallback;
         double number = number(object, key);
         if (number != (int) number) throw new IllegalArgumentException(key + " は整数が必要です");
         return (int) number;
     }
 
-    static void requireV1(JsonObject object) {
+    public static void requireV1(JsonObject object) {
         if (integer(object, "schemaVersion", 0) != 1) {
             throw new IllegalArgumentException("挑戦マスターの schemaVersion が不正です");
         }

@@ -4,22 +4,22 @@ import net.minestom.server.coordinate.Vec;
 import net.minestom.server.instance.Instance;
 
 /** 魔法陣の視線終点と地面を、読み込み済みのチャンク内で求める。 */
-final class MagicTerrain {
+public final class MagicTerrain {
     private MagicTerrain() {}
 
-    static Vec clipped(SkillEffects.Cast cast, double range) {
+    public static Vec clipped(SkillEffects.Cast cast, double range) {
         Vec offset = cast.forward().mul(range);
         var block = SkillTargeting.blockHit(cast.instance(), cast.eye(), offset);
         return block == null ? cast.eye().add(offset) : block.position();
     }
 
-    static Vec archmageGround(SkillEffects.Cast cast, double range) {
+    public static Vec archmageGround(SkillEffects.Cast cast, double range) {
         Vec ground = ground(cast.instance(), clipped(cast, range), 3, 32);
         if (ground == null || ground.distanceSquared(cast.eye()) > range * range) return null;
         return ground.add(0, 0.06, 0);
     }
 
-    static Vec ground(Instance instance, Vec probe, int up, int down) {
+    public static Vec ground(Instance instance, Vec probe, int up, int down) {
         if (!instance.isChunkLoaded(probe)) return null;
         int highest = probe.blockY() + up;
         int lowest = probe.blockY() - down;
@@ -32,7 +32,7 @@ final class MagicTerrain {
         return null;
     }
 
-    static boolean blocks(Instance instance, Vec point) {
+    public static boolean blocks(Instance instance, Vec point) {
         if (!instance.isChunkLoaded(point)) return true;
         var shape = instance.getBlock(point).collisionShape();
         return !shape.relativeStart().samePoint(shape.relativeEnd());

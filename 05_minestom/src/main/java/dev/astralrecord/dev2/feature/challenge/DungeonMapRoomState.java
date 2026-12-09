@@ -1,9 +1,0 @@
-package dev.astralrecord.dev2.feature.challenge;
-
-/** カルトグラフと部屋内表示へ公開する部屋進行状態です。 */
-public enum DungeonMapRoomState {
-    LOCKED,
-    AVAILABLE,
-    ACTIVE,
-    CLEARED
-}

@@ -32,14 +32,14 @@ public final class ChallengeLoot {
     public record Entry(String itemId, double rate, Range quantity, boolean luckAffected) {}
 
     public record Range(int min, int max) {
-        int roll(RandomGenerator random) {
+        public int roll(RandomGenerator random) {
             return min == max ? min : (int) random.nextLong(min, (long) max + 1);
         }
     }
 
     private final Map<String, Table> tables;
 
-    ChallengeLoot(Map<String, Table> tables) {
+    public ChallengeLoot(Map<String, Table> tables) {
         this.tables = Map.copyOf(tables);
     }
 
@@ -125,7 +125,7 @@ public final class ChallengeLoot {
         return List.copyOf(result);
     }
 
-    static Range range(JsonObject object, String field) {
+    public static Range range(JsonObject object, String field) {
         var value = value(object, field);
         if (value == null) return new Range(1, 1);
         if (!value.isJsonPrimitive()) throw new IllegalArgumentException(field + " の範囲が不正です");
@@ -139,12 +139,12 @@ public final class ChallengeLoot {
         return new Range(Math.min(first, last), Math.max(first, last));
     }
 
-    void validate(JsonObject drops) {
+    public void validate(JsonObject drops) {
         entries(drops, "items", "", false);
         requiredTable(drops);
     }
 
-    List<Reward> roll(JsonObject drops, double luck, DoubleSupplier dropRatePercent, RandomGenerator random) {
+    public List<Reward> roll(JsonObject drops, double luck, DoubleSupplier dropRatePercent, RandomGenerator random) {
         var rewards = new ArrayList<Reward>();
         rollDirect(entries(drops, "items", "", false), luck, dropRatePercent, random, rewards);
         Table table = requiredTable(drops);

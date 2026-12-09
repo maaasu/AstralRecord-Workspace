@@ -14,22 +14,22 @@ import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 
 /** 発動者の魔法陣と対応タスクを一緒に終了させる。 */
-final class MagicCircles {
+public final class MagicCircles {
     private final ConcurrentHashMap<UUID, Set<Circle>> circles = new ConcurrentHashMap<>();
 
-    int count(SkillEffects.Cast cast) {
+    public int count(SkillEffects.Cast cast) {
         var current = circles.get(cast.player().getUuid());
         if (current == null) return 0;
         return (int) current.stream().filter(circle -> circle.sameOwner(cast) && circle.active()).count();
     }
 
-    boolean affects(SkillEffects.Cast cast, Player recipient) {
+    public boolean affects(SkillEffects.Cast cast, Player recipient) {
         var current = circles.get(cast.player().getUuid());
         return current != null && current.stream().anyMatch(circle -> circle.sameOwner(cast) && circle.active()
                 && circle.influence != null && circle.influence.test(recipient));
     }
 
-    Circle open(SkillEffects.Cast cast, String scope, Predicate<Player> influence, Runnable onClose) {
+    public Circle open(SkillEffects.Cast cast, String scope, Predicate<Player> influence, Runnable onClose) {
         var circle = new Circle(cast, scope, influence, onClose);
         var replaced = new ArrayList<Circle>();
         circles.compute(cast.player().getUuid(), (owner, field) -> {
@@ -48,7 +48,7 @@ final class MagicCircles {
         return circle;
     }
 
-    final class Circle implements AutoCloseable {
+    public final class Circle implements AutoCloseable {
         private final SkillEffects.Cast cast;
         private final String scope;
         private final Predicate<Player> influence;
@@ -63,15 +63,15 @@ final class MagicCircles {
             this.onClose = onClose;
         }
 
-        boolean sameOwner(SkillEffects.Cast other) {
+        public boolean sameOwner(SkillEffects.Cast other) {
             return cast.player() == other.player() && cast.instance() == other.instance();
         }
 
-        boolean active() {
+        public boolean active() {
             return open.get() && cast.present();
         }
 
-        void repeat(int frames, int interval, IntPredicate action) {
+        public void repeat(int frames, int interval, IntPredicate action) {
             try {
                 task = cast.instance().scheduler().scheduleTask(new Supplier<>() {
                     private int frame;

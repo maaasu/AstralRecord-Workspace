@@ -4,8 +4,8 @@ import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.ENERG
 import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.GUARD;
 import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.MANA;
 
-import dev.astralrecord.dev2.feature.scripting.GuardConvertProgram;
-import dev.astralrecord.dev2.feature.scripting.MeditationProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.GuardConvertProgram;
+import dev.astralrecord.dev2.feature.skill.scripting.program.MeditationProgram;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;

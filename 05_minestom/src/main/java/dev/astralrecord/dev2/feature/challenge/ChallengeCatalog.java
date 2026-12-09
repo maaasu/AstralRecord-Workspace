@@ -70,7 +70,7 @@ public final class ChallengeCatalog {
         return load(api::readMaster, expectedRevision);
     }
 
-    static ChallengeCatalog load(MasterData.Source source, String expectedRevision) throws IOException {
+    public static ChallengeCatalog load(MasterData.Source source, String expectedRevision) throws IOException {
         try {
             String revision = MasterData.seedRevision(source);
             if (expectedRevision != null && !expectedRevision.equals(revision)) {

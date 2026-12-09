@@ -16,14 +16,14 @@ import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 
 /** 設置者の攻撃魔法を吸収し、設置時スキル値の追撃へ変換するプリズム。 */
-final class MagicPrisms {
+public final class MagicPrisms {
     private static final double HIT_HEIGHT = 1.45;
     private static final double HIT_RADIUS = 0.82;
     private final ConcurrentHashMap<UUID, Prism> placed = new ConcurrentHashMap<>();
 
-    record Contact(double distance, Runnable onHit) {}
+    public record Contact(double distance, Runnable onHit) {}
 
-    boolean place(SkillEffects.Cast cast) {
+    public boolean place(SkillEffects.Cast cast) {
         Vec base = placement(cast, cast.positive("placementRange", 3));
         if (base == null) return false;
         var state = new Prism(cast, base);
@@ -59,7 +59,7 @@ final class MagicPrisms {
         return true;
     }
 
-    Contact contact(SkillEffects.Cast source, SkillDamage.Element element, Vec origin, Vec direction,
+    public Contact contact(SkillEffects.Cast source, SkillDamage.Element element, Vec origin, Vec direction,
                     double range, double projectileRadius) {
         var state = placed.get(source.player().getUuid());
         if (state == null || !state.open || !state.cast.present() || state.cast.player() != source.player()
@@ -158,19 +158,19 @@ final class MagicPrisms {
     }
 
     private static final class Prism implements AutoCloseable {
-        final SkillEffects.Cast cast;
-        final Vec base;
-        final double radius;
-        final double ratio;
-        final int maxTargets;
-        final int shots;
-        final double speed;
-        final MagicDisplays displays;
-        volatile boolean open = true;
-        Entity top;
-        volatile Task task;
+        public final SkillEffects.Cast cast;
+        public final Vec base;
+        public final double radius;
+        public final double ratio;
+        public final int maxTargets;
+        public final int shots;
+        public final double speed;
+        public final MagicDisplays displays;
+        public volatile boolean open = true;
+        public Entity top;
+        public volatile Task task;
 
-        Prism(SkillEffects.Cast cast, Vec base) {
+        public Prism(SkillEffects.Cast cast, Vec base) {
             this.cast = cast;
             this.base = base;
             radius = cast.positive("radius", 6);
@@ -181,11 +181,11 @@ final class MagicPrisms {
             displays = new MagicDisplays(cast.instance());
         }
 
-        Vec hitCenter() {
+        public Vec hitCenter() {
             return base.add(0, HIT_HEIGHT, 0);
         }
 
-        void display() {
+        public void display() {
             displays.add(base.add(0, 0.14, 0), Block.AMETHYST_BLOCK, new Vec(0.62, 0.14, 0.62), 0, 0);
             displays.add(base.add(0, 1.90, 0), Block.PURPLE_STAINED_GLASS, new Vec(1.15, 0.30, 1.15), 0.78, 0);
             displays.add(base.add(0, 1.52, 0), Block.ORANGE_STAINED_GLASS, new Vec(0.82, 0.46, 0.82), 0.78, 0);
@@ -194,7 +194,7 @@ final class MagicPrisms {
             top = displays.add(base.add(0, 2.82, 0), Block.PURPLE_STAINED_GLASS, new Vec(0.40), 0, 0.78);
         }
 
-        void draw(int tick) {
+        public void draw(int tick) {
             double time = tick * 0.065;
             displays.update(top, base.add(0, 2.82 + Math.sin(time) * 0.18, 0), time, 0.78);
             SkillVisuals.ring(cast.instance(), base.add(0, 1.91, 0), 0.8, 12, Particle.ENCHANT);
