@@ -348,6 +348,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         events.addListener(PlayerDisconnectEvent.class, event -> {
             var player = event.getPlayer();
             victoryDisplays.clear(player);
+            entryGlow.clear(player);
             cartograph.disconnect(player);
             admission.disconnected(player);
             defense.disconnected(player);
@@ -453,6 +454,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             if (event.getEntity() instanceof Player player) {
                 FieldRewardDisplay.clear(player);
                 victoryDisplays.clear(player);
+                entryGlow.clear(player);
             }
         });
         events.addListener(EntityDeathEvent.class, event -> {
@@ -498,7 +500,15 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private boolean blockedIncomingDamage(Run run, Player player) {
         return run.state() != State.RUNNING
                 || run.definition().type() == ChallengeType.DEFENSE && defense.protectedFromDamage(player)
-                || run.definition().type() == ChallengeType.DUNGEON && runs.entryProtected(run, player);
+                || runs.entryProtected(run, player);
+    }
+
+    boolean handleRedirectedLethalDamage(Player player, double damage) {
+        if (damage < player.getHealth()) return false;
+        Run run = runs.find(player).filter(value -> player.getInstance() == value.instance()).orElse(null);
+        if (run == null) return false;
+        runs.recordTaken(player, player.getHealth());
+        return confirmChallengeDeath(run, player, null, () -> {});
     }
 
     void recordEncounterTaken(Player target, double applied) {
@@ -980,6 +990,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                                 experimentalSeleneaMessages,sessions::language,player -> {
                                     if (run.state()==State.RUNNING && player.getInstance()==instance && isCurrent(player)
                                             && run.containsMember(player) && !player.isDead() && !player.isInvulnerable()
+                                            && !blockedIncomingDamage(run, player)
                                             && player.getGameMode()!=GameMode.SPECTATOR && player.getGameMode()!=GameMode.CREATIVE) {
                                         confirmChallengeDeath(run,player,mob,()->{});
                                     }

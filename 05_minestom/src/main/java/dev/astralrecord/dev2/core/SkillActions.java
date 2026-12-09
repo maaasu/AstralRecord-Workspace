@@ -395,16 +395,19 @@ final class SkillActions {
         var share = DefensiveMigrationEffects.redirect(player, health);
         if (share != null && current(share.protector()) != null && AttackActions.canFight(share.protector())) {
             var protector = share.protector();
+            var encounter = player.getInstance();
             var log = event.getDamage().getTag(CombatLog.ATTACK.defaultValue(CombatLog.UNKNOWN));
             protector.scheduler().scheduleNextTick(() -> {
-                if (protector.getInstance() == player.getInstance() && AttackActions.canFight(protector)) {
-                    double before = CombatLog.health(protector);
-                    protector.setHealth((float) Math.max(0d, before - share.protectorDamage()));
-                    double after = CombatLog.health(protector);
-                    if (after < before) {
-                        if (challenges != null) challenges.recordEncounterTaken(protector, before - after);
-                        log.hit(protector, false, before - after, false, before, after, CombatLog.maximum(protector));
-                    }
+                if (encounter != protector.getInstance() || encounter != player.getInstance() || !AttackActions.canFight(protector)
+                        || protector.isInvulnerable()
+                        || challenges != null && challenges.blocksIncomingDamage(protector)) return;
+                double before = CombatLog.health(protector);
+                boolean defeated = challenges != null && challenges.handleRedirectedLethalDamage(protector, share.protectorDamage());
+                if (!defeated) protector.setHealth((float) Math.max(0d, before - share.protectorDamage()));
+                double after = defeated ? 0d : CombatLog.health(protector);
+                if (after < before) {
+                    if (challenges != null && !defeated) challenges.recordEncounterTaken(protector, before - after);
+                    log.hit(protector, false, before - after, false, before, after, CombatLog.maximum(protector));
                 }
             });
             health = share.targetDamage();
