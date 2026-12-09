@@ -338,6 +338,12 @@ final class TradeCommands {
                 && participant.account().equals(character.accountId());
     }
 
+    static boolean isTrading(Player target) {
+        if (draft(target) != null) return true;
+        return MinecraftServer.getConnectionManager().getOnlinePlayers().stream()
+                .map(TradeCommands::draft).anyMatch(draft -> draft != null && draft.target.player() == target);
+    }
+
     private static Draft draft(Player player) {
         var page = BedrockInventoryBridge.page(player.getOpenInventory());
         Draft draft = page instanceof ActionMenu menu ? menu.getTag(DRAFT) : null;

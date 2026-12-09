@@ -7,6 +7,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.dev2.feature.account.ProgressionBuild;
+import dev.astralrecord.dev2.feature.account.ProgressionPreset;
+import dev.astralrecord.dev2.feature.inventory.persistence.ProgressionInventory;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
@@ -72,6 +75,7 @@ public final class AstralApi {
     private final String placementEnvironment;
     private final MessageCatalog messages;
     private final JsonObject pack;
+    private final boolean progressionPresetsEnabled;
     private final Path configDirectory;
     private final FieldDeathExperienceSave fieldDeathExperience = new FieldDeathExperienceSave(this);
     private final Set<UUID> skillTreeWrites = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -104,6 +108,10 @@ public final class AstralApi {
         }
         channelName = validatedSetting(settings, "channel_name", "Dev2", "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}");
         placementEnvironment = validatedSetting(settings, "placement_environment", "dev", "dev|channels");
+        var enabled = settings.get("progression_presets_enabled");
+        if (enabled != null && (!(enabled instanceof JsonPrimitive flag) || !flag.isBoolean()))
+            throw new IOException("progression_presets_enabled には true または false を指定してください");
+        progressionPresetsEnabled = placementEnvironment.equals("dev") && enabled != null && enabled.getAsBoolean();
         JsonElement placementKey = settings.get("placement_write_key");
         placementWriteKey = placementKey == null || placementKey.isJsonNull() ? "" : placementKey.getAsString();
         if (placementWriteKey.chars().anyMatch(character -> character < 32 || character > 126)) {
@@ -484,7 +492,9 @@ public final class AstralApi {
         }
         if (!RUNTIME_FILEBASE.equals(uri.getRawPath())) return get(api, relativePath, false);
 
-        var directories = Arrays.stream(RuntimeFilebaseCategory.values()).map(RuntimeFilebaseCategory::directory).toList();
+        var directories = Arrays.stream(RuntimeFilebaseCategory.values())
+                .filter(category -> category != RuntimeFilebaseCategory.PROGRESSION_PRESET || progressionPresetsEnabled())
+                .map(RuntimeFilebaseCategory::directory).toList();
         var query = new StringBuilder(RUNTIME_FILEBASE).append("?scope=dev2");
         for (String directory : directories) {
             query.append("&category=").append(URLEncoder.encode(directory, StandardCharsets.UTF_8));
@@ -881,15 +891,9 @@ public final class AstralApi {
         throw new IllegalArgumentException("スキル枠の形式が不正です");
     }
 
-    /** 同じ変更を再照会する場合は、同じ操作IDとロードアウトを渡します。 */
-    public SkillLoadout saveSkillLoadout(CharacterState character, UUID leaseId, UUID operationId,
-            SkillLoadout proposed) throws IOException {
-        UUID accountId = character.accountId();
-        if (!character.gameplay() || !accountId.equals(proposed.accountId()) || !proposed.selectedPreset().unlocked()) {
-            throw new SnapshotConflict("保存対象のキャラクターまたはスキルプリセットが一致しません");
-        }
+    private static JsonObject skillBindingSection(SkillLoadout proposed) {
         var section = new JsonObject();
-        section.addProperty("accountId", accountId.toString());
+        section.addProperty("accountId", proposed.accountId().toString());
         section.addProperty("clientRevision", proposed.revision());
         section.addProperty("selectedPresetIndex", proposed.selectedPresetIndex());
         var presets = new JsonArray();
@@ -904,10 +908,25 @@ public final class AstralApi {
             presets.add(row);
         }
         section.add("presets", presets);
+        return section;
+    }
+
+    /** 同じ変更を再照会する場合は、同じ操作IDとロードアウトを渡します。 */
+    public SkillLoadout saveSkillLoadout(CharacterState character, UUID leaseId, UUID operationId,
+            SkillLoadout proposed) throws IOException {
+        UUID accountId = character.accountId();
+        if (!character.gameplay() || !accountId.equals(proposed.accountId()) || !proposed.selectedPreset().unlocked()) {
+            throw new SnapshotConflict("保存対象のキャラクターまたはスキルプリセットが一致しません");
+        }
+        var section = skillBindingSection(proposed);
         var sections = new JsonObject();
         sections.add("skillBindPresets", section);
+        var result = submitSnapshot(character.playerId(), accountId, leaseId, operationId, sections);
+        return confirmBindings(proposed, section, result);
+    }
+
+    private static SkillLoadout confirmBindings(SkillLoadout proposed, JsonObject section, JsonObject result) throws IOException {
         try {
-            var result = submitSnapshot(character.playerId(), accountId, leaseId, operationId, sections);
             var ack = result.getAsJsonObject("skillBindPresets");
             if (ack == null || !section.get("clientRevision").equals(ack.get("clientRevision"))) {
                 throw new IOException("スキルプリセット保存結果の操作版が一致しません");
@@ -933,7 +952,7 @@ public final class AstralApi {
                 confirmed.set(index - 1, new SkillLoadout.Preset(index, before.active(), before.leftClick(),
                         before.passive(), before.unlocked(), version));
             }
-            return new SkillLoadout(accountId, proposed.skills(), confirmed, proposed.selectedPresetIndex(),
+            return new SkillLoadout(proposed.accountId(), proposed.skills(), confirmed, proposed.selectedPresetIndex(),
                     proposed.revision(), proposed.activeSlotCount(), proposed.passiveSlotCount());
         } catch (RuntimeException invalid) {
             throw new IOException("スキルプリセットの保存結果が不正です", invalid);
@@ -1249,6 +1268,118 @@ public final class AstralApi {
         return characterRuntime().open(user, account);
     }
 
+    public boolean progressionPresetsEnabled() {
+        return progressionPresetsEnabled;
+    }
+
+    /** 対象の接続を凍結し保存を排出した後、全セクションを同じ版付き保存で確定する。 */
+    public void applyProgressionPreset(CharacterState character, UUID lease, MasterData.Snapshot masters,
+                                       ProgressionPreset preset, int level, java.util.function.BooleanSupplier current) throws IOException {
+        if (!progressionPresetsEnabled() || !character.gameplay() || !hasCharacterRuntime(character.playerId(), character.accountId(), lease))
+            throw new SnapshotConflict("現在の環境またはセッションでは進行プリセットを適用できません");
+        var owner = character.playerId();
+        var account = character.accountId();
+        var saved = inventoryAccount(owner, account);
+        var checkpoint = preset.atLevel(level);
+        var progress = ProgressionBuild.progress(account, saved, masters, preset.classId(), checkpoint.classLevel(), level);
+        var classes = new HashMap<String, Integer>();
+        for (var value : progress.getAsJsonArray("classProgresses")) {
+            var row = value.getAsJsonObject();
+            classes.put(row.get("classId").getAsString(), row.get("level").getAsInt());
+        }
+        var proposed = new SkillTreeViewEvaluation.Progress(account, level, progress.get("highestLevel").getAsInt(),
+                preset.classId(), classes);
+        var tree = characterRuntime().progressionTree(owner, account, lease, proposed, progress, checkpoint.nodes());
+        var clazz = masters.characterClass(preset.classId());
+        var inventory = new InventoryStore(this).load(owner, account, masters);
+        var operation = UUID.randomUUID();
+        var holdings = new ProgressionInventory(inventory, masters).prepare(checkpoint, level, clazz, operation);
+        var sections = holdings.sections().deepCopy();
+        var skills = loadSkillLoadout(character);
+        var permitted = new HashSet<>(tree.unlockedSkills());
+        addUsableSkills(permitted, clazz);
+        for (var item : checkpoint.equipment()) {
+            if (item.slot().equals("SKILLBOOK")) addUsableSkills(permitted,
+                    masters.item(item.item().substring("item:".length())).getAsJsonObject("equipment"));
+        }
+        var bindings = ProgressionBuild.skills(checkpoint, level, skills, permitted, masters);
+        var learned = skills.skills().equals(bindings.skills()) ? null : prepareSkillWrite(skills, bindings.skills(), null, inventory);
+        if (learned != null) sections.add("learnedSkills", learned.section());
+        sections.add("skillBindPresets", skillBindingSection(bindings));
+        sections.add("accountProgress", progress);
+        sections.add("skillTree", tree.section());
+        if (!checkpoint.completedGuideIds().isEmpty())
+            sections.add("guideProgress", progressionGuides(account, checkpoint.completedGuideIds()));
+        if (saved.get("selectedHotbarSlot").getAsInt() != 0) {
+            var controls = new JsonObject();
+            controls.addProperty("accountId", account.toString());
+            controls.add("expectedVersion", saved.get("controlsVersion"));
+            controls.addProperty("selectedHotbarSlot", 0);
+            controls.add("viewYaw", saved.get("viewYaw"));
+            controls.add("viewPitch", saved.get("viewPitch"));
+            sections.add("accountControls", controls);
+        }
+        var ack = submitCurrentSnapshot(owner, account, operation, lease, sections, current);
+        try {
+            confirmProgression(ack, sections, holdings, learned, bindings);
+        } catch (IOException incomplete) {
+            var receipt = findInventorySnapshot(account, operation);
+            if (receipt == null) throw incomplete;
+            confirmProgression(receipt, sections, holdings, learned, bindings);
+        }
+    }
+
+    private static void confirmProgression(JsonObject ack, JsonObject sections, ProgressionInventory.Plan holdings,
+                                           SkillWrite learned, SkillLoadout bindings) throws IOException {
+        holdings.confirm(ack);
+        if (learned != null) requireSkillAcknowledgement(learned, ack);
+        confirmBindings(bindings, sections.getAsJsonObject("skillBindPresets"), ack);
+        confirmSection(ack, "accountProgress", sections.getAsJsonObject("accountProgress"), "expectedProgressVersion", "progressVersion");
+        confirmSection(ack, "skillTree", sections.getAsJsonObject("skillTree"), "expectedVersion", "version");
+        if (sections.get("accountControls") instanceof JsonObject controls) {
+            if (!(ack.get("accountControls") instanceof JsonObject stored) || !controls.get("accountId").equals(stored.get("accountId"))
+                    || !receiptNumberEquals(stored.get("version"), controls.get("expectedVersion").getAsLong() + 1))
+                throw new IOException("操作状態の保存応答が不正です");
+        }
+        if (sections.get("guideProgress") instanceof JsonObject guides) {
+            var expected = guides.getAsJsonArray("completedStepKeys");
+            if (!(ack.get("guideProgress") instanceof JsonObject stored) || !guides.get("clientRevision").equals(stored.get("clientRevision"))
+                    || !(stored.get("completedStepKeys") instanceof JsonArray keys) || keys.size() != expected.size()
+                    || !new HashSet<>(keys.asList()).equals(new HashSet<>(expected.asList())))
+                throw new IOException("ガイド進行の保存応答が不正です");
+        }
+    }
+
+    private static void addUsableSkills(Set<String> permitted, JsonObject model) {
+        if (model.get("usableSkills") instanceof JsonArray rows)
+            rows.forEach(row -> permitted.add(SkillDefinition.reference(row)));
+    }
+
+    private JsonObject progressionGuides(UUID account, List<String> ids) throws IOException {
+        var pending = new HashSet<>(ids);
+        var steps = new JsonArray();
+        for (var raw : guideRequest("GET", "guide", null).getAsJsonArray()) {
+            var guide = raw.getAsJsonObject();
+            var guideId = guide.get("id").getAsString();
+            if (!pending.remove(guideId)) continue;
+            var rows = guide.getAsJsonArray("steps");
+            if (rows == null || rows.isEmpty()) throw new IOException("ガイドの手順がありません: " + guideId);
+            for (var step : rows) {
+                var key = new JsonObject();
+                key.addProperty("guideId", guideId);
+                key.add("stepId", step.getAsJsonObject().get("id"));
+                steps.add(key);
+            }
+        }
+        if (!pending.isEmpty()) throw new IOException("進行プリセットのガイドが見つかりません: " + pending);
+        var section = new JsonObject();
+        section.addProperty("accountId", account.toString());
+        section.addProperty("clientRevision", 1);
+        section.addProperty("isFullSnapshot", false);
+        section.add("completedStepKeys", steps);
+        return section;
+    }
+
     public UUID openCharacterRuntime(CharacterState state) throws IOException {
         if (!state.gameplay()) throw new IOException("通常プレイ用のキャラクターではありません");
         return openCharacterRuntime(state.playerId(),state.accountId());
@@ -1344,13 +1475,19 @@ public final class AstralApi {
         if (account == null || operation == null || operation.equals(new UUID(0L, 0L)) || progress == null
                 || !new JsonPrimitive(account.toString()).equals(progress.get("accountId")))
             throw new IOException("管理コマンドの進行保存先が一致しません");
+        var sections = new JsonObject();
+        sections.add("accountProgress", progress.deepCopy());
+        var receipt = submitCurrentSnapshot(player, account, operation, lease, sections, current);
+        confirmSection(receipt, "accountProgress", progress, "expectedProgressVersion", "progressVersion");
+    }
+
+    private JsonObject submitCurrentSnapshot(UUID player, UUID account, UUID operation, UUID lease, JsonObject sections,
+                                             java.util.function.BooleanSupplier current) throws IOException {
         if (!current.getAsBoolean() || !hasCharacterRuntime(player, account, lease))
             throw new SnapshotConflict("現在の参加セッションでは保存できません");
         inventoryAccount(player, account);
         var authority = characterRuntime().proof(player, account, lease);
         if (!current.getAsBoolean()) throw new SnapshotConflict("キャラクターの選択状態が変わりました");
-        var sections = new JsonObject();
-        sections.add("accountProgress", progress.deepCopy());
         JsonObject receipt;
         try {
             receipt = submitSnapshotWithAuthority(player, account, operation, sections, false, authority);
@@ -1362,7 +1499,7 @@ public final class AstralApi {
             receipt = findInventorySnapshot(account, operation);
             if (receipt == null) throw uncertain;
         }
-        confirmSection(receipt, "accountProgress", progress, "expectedProgressVersion", "progressVersion");
+        return receipt;
     }
 
     public record ConfirmedFieldDeathExperience(int level, long experience, boolean rebirth) {}

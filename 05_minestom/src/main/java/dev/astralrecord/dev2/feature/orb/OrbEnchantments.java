@@ -21,7 +21,7 @@ import java.util.random.RandomGenerator;
 import java.util.stream.IntStream;
 
 /** 既存の固定枠・重複判定を保ったまま、エンチャントの候補と結果を計算する。 */
-final class OrbEnchantments {
+public final class OrbEnchantments {
     private OrbEnchantments() {}
 
     private record Effect(JsonObject data, BigDecimal min, BigDecimal max, int weight) {
@@ -51,12 +51,7 @@ final class OrbEnchantments {
 
     static Function<RandomGenerator, JsonArray> plan(String operation, OrbRules.Target target, JsonObject master) {
         if (object(target.equipment(), "enchant") == null) return null;
-        String equipmentType = switch (text(target.equipment(), "slot")) {
-            case "WEAPON", "SUBWEAPON" -> "WEAPON";
-            case "HEAD", "CHEST", "LEGS", "FEET" -> "ARMOR";
-            case "ACCESSORY" -> "ACCESSORY";
-            default -> "";
-        };
+        String equipmentType = equipmentType(text(target.equipment(), "slot"));
         if (equipmentType.isEmpty()) return null;
         var existing = objects(target.instance(), "enchants");
         var unlocked = existing.stream().filter(row -> !bool(row, "isLocked")).toList();
@@ -81,6 +76,23 @@ final class OrbEnchantments {
         if (max <= 0) return null;
         if ("OVERWRITE_RANDOM".equals(operation)) return overwrite(existing, unlocked, effects, max, masterId);
         return fill(operation, existing, effects, max, masterId);
+    }
+
+    private static String equipmentType(String slot) {
+        return switch (slot) {
+            case "WEAPON", "SUBWEAPON" -> "WEAPON";
+            case "HEAD", "CHEST", "LEGS", "FEET" -> "ARMOR";
+            case "ACCESSORY" -> "ACCESSORY";
+            default -> "";
+        };
+    }
+
+    public static JsonObject presetEffect(JsonObject equipment, JsonObject master, String effectId, BigDecimal value, int slot) {
+        var effect = effects(master, equipmentType(text(equipment, "slot"))).stream()
+                .filter(candidate -> candidate.id().equalsIgnoreCase(effectId) && candidate.min().compareTo(value) <= 0
+                        && candidate.max().compareTo(value) >= 0)
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("エンチャントの対象または値が不正です"));
+        return row(effect, slot, text(master, "id"), value);
     }
 
     private static Function<RandomGenerator, JsonArray> reroll(
@@ -168,6 +180,10 @@ final class OrbEnchantments {
     }
 
     private static JsonObject row(Effect effect, int slot, String masterId, RandomGenerator random) {
+        return row(effect, slot, masterId, effect.roll(random));
+    }
+
+    private static JsonObject row(Effect effect, int slot, String masterId, Number value) {
         var row = new JsonObject();
         row.addProperty("enchantId", UUID.randomUUID().toString());
         row.addProperty("slotIndex", slot);
@@ -175,7 +191,7 @@ final class OrbEnchantments {
         row.addProperty("effectId", effect.id());
         row.addProperty("status", text(effect.data(), "status"));
         row.addProperty("type", text(effect.data(), "type"));
-        row.addProperty("value", effect.roll(random));
+        row.addProperty("value", value);
         row.addProperty("isLocked", false);
         return row;
     }

@@ -1,6 +1,9 @@
 package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.infrastructure.api.ApiConnectionStatus;
+import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.feature.inventory.persistence.ProgressionInventory;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
@@ -73,23 +76,27 @@ final class AccountManagementCommands {
     private final PlayerSessions sessions;
     private final PlayerProfiles profiles;
     private final AdminCommandAccess admin;
+    private final AstralApi api;
+    private final MasterData masters;
     private final Set<CommandSender> busyActors = ConcurrentHashMap.newKeySet();
     private final Set<UUID> busyUsers = new HashSet<>();
     private final ConcurrentHashMap<CommandSender, Confirmation> confirmations = new ConcurrentHashMap<>();
 
     private AccountManagementCommands(MessageCatalog messages, AccountManagementApi accounts,
-            PlayerSessions sessions, PlayerProfiles profiles, AdminCommandAccess admin) {
+            PlayerSessions sessions, PlayerProfiles profiles, AdminCommandAccess admin, AstralApi api, MasterData masters) {
         this.messages = messages;
         this.accounts = accounts;
         this.sessions = sessions;
         this.profiles = profiles;
         this.admin = admin;
+        this.api = api;
+        this.masters = masters;
     }
 
     static Command register(Path root, AccountManagementApi accounts,
-            PlayerSessions sessions, PlayerProfiles profiles, AdminCommandAccess admin) throws IOException {
+            PlayerSessions sessions, PlayerProfiles profiles, AdminCommandAccess admin, AstralApi api, MasterData masters) throws IOException {
         var commands = new AccountManagementCommands(
-                MessageCatalog.load(root, "account"), accounts, sessions, profiles, admin);
+                MessageCatalog.load(root, "account"), accounts, sessions, profiles, admin, api, masters);
         var account = commands.accountCommand();
         MinecraftServer.getCommandManager().register(account, commands.modeAlias());
         MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class,
@@ -98,7 +105,7 @@ final class AccountManagementCommands {
     }
 
     private Command accountCommand() {
-        var command = managementCommand("account", "account_usage");
+        var command = managementCommand("account", accountUsage());
         syntax(command, "create", this::create);
         syntax(command, "create", this::create, "player");
         syntax(command, "rename", this::rename, "name");
@@ -115,7 +122,17 @@ final class AccountManagementCommands {
         syntax(command, "clone", this::requestClone, "source", "target_or_source_slot", "slot_or_target");
         syntax(command, "clone", this::requestClone, "source_player", "source_slot_or_name", "target_player", "slot");
         syntax(command, "confirm", this::confirm, "token");
+        if (api.progressionPresetsEnabled()) {
+            addSyntax(command, "progression", this::captureProgression);
+            addSyntax(command, "progression", this::captureProgression, "preset_id");
+            addSyntax(command, "progression", this::captureProgression, "preset_id", "player_or_level");
+            addSyntax(command, "progression", this::captureProgression, "preset_id", "player_or_level", "level_or_player");
+        }
         return command;
+    }
+
+    private String accountUsage() {
+        return api.progressionPresetsEnabled() ? "account_usage" : "account_usage_standard";
     }
 
     private Command modeAlias() {
@@ -134,6 +151,11 @@ final class AccountManagementCommands {
     }
 
     private void syntax(Command command, String subcommand, Operation operation, String... fields) {
+        addSyntax(command, subcommand, (sender, values) -> dispatch(sender, operation, values), fields);
+    }
+
+    private void addSyntax(Command command, String subcommand, java.util.function.BiConsumer<CommandSender, String[]> executor,
+                           String... fields) {
         int offset = subcommand == null ? 0 : 1;
         var arguments = new Argument<?>[offset + fields.length];
         if (subcommand != null) arguments[0] = Literal(subcommand);
@@ -145,18 +167,39 @@ final class AccountManagementCommands {
         command.addSyntax((sender, context) -> {
             if (!GameCommands.hasTokenCount(context, arguments.length + 1)) {
                 dispatch(sender, (actor, ignored) -> send(actor,
-                        subcommand == null ? "account_mode_usage" : "account_usage"), new String[0]);
+                        subcommand == null ? "account_mode_usage" : accountUsage()), new String[0]);
                 return;
             }
             var values = new String[words.length];
             for (int index = 0; index < words.length; index++) values[index] = context.get(words[index]);
-            dispatch(sender, operation, values);
+            executor.accept(sender, values);
         }, arguments);
     }
 
     private ArgumentWord word(String name) {
         var argument = Word(name);
-        if (name.equals("mode_value") || name.contains("player") || name.equals("slot_or_target")) {
+        if (name.equals("preset_id") || name.equals("player_or_level") || name.equals("level_or_player")) {
+            argument.setSuggestionCallback((sender, context, suggestion) -> {
+                if (!(sender instanceof Player player) || !admin.maySuggest(player)) return;
+                var presets = masters.snapshot().progressionPresets();
+                var choices = new java.util.TreeSet<String>();
+                var parts = context.getInput().stripLeading().split("\\s+");
+                if (name.equals("preset_id")) choices.addAll(presets.keySet());
+                else if (parts.length >= 3) {
+                    var preset = presets.get(parts[2].toLowerCase(Locale.ROOT));
+                    boolean hasEarlier = name.equals("level_or_player") && parts.length > 3;
+                    if ((!hasEarlier || !ProgressionCommandArguments.isLevelArgument(parts[3])) && preset != null)
+                        preset.levels().forEach(row -> choices.add(Integer.toString(row.level())));
+                    if (!hasEarlier || ProgressionCommandArguments.isLevelArgument(parts[3]))
+                        MinecraftServer.getConnectionManager().getOnlinePlayers().forEach(p -> choices.add(p.getUsername()));
+                }
+                String input = suggestion.getInput();
+                String prefix = input.substring(input.lastIndexOf(' ') + 1).replace("\0", "").toLowerCase(Locale.ROOT);
+                if (input.endsWith("\0")) suggestion.setLength(0);
+                choices.stream().filter(value -> value.toLowerCase(Locale.ROOT).startsWith(prefix))
+                        .forEach(value -> suggestion.addEntry(new SuggestionEntry(value)));
+            });
+        } else if (name.equals("mode_value") || name.contains("player") || name.equals("slot_or_target")) {
             argument.setSuggestionCallback((sender, context, suggestion) -> {
                 if (sender instanceof Player player && !admin.maySuggest(player)) return;
                 String input = suggestion.getInput();
@@ -221,6 +264,73 @@ final class AccountManagementCommands {
         });
         send(actor, "account_created", "player", owner.mcid(), "slot", account.slot(), "name", account.name());
         notifyOther(actor, owner.id(), "account_created_target", "slot", account.slot(), "name", account.name());
+    }
+
+    private record Selection(Player player, Session session, UUID account, UUID lease, long generation) {}
+
+    private Selection capture(Player player) {
+        if (player == null) return null;
+        var session = sessions.get(player);
+        if (session == null) return null;
+        synchronized (session) {
+            var character = session.character;
+            if (!player.isOnline() || session.joining || session.transferring || session.reloading || character == null) return null;
+            return new Selection(player, session, character.accountId(), session.leaseId, session.characterGeneration);
+        }
+    }
+
+    private boolean current(Selection captured, boolean frozen) {
+        if (captured == null) return false;
+        var session = captured.session();
+        return captured.player().isOnline() && sessions.isCurrent(captured.player(), session)
+                && !session.joining && !session.transferring && session.reloading == frozen
+                && session.characterGeneration == captured.generation() + (frozen ? 1 : 0)
+                && session.character != null && captured.account().equals(session.character.accountId())
+                && Objects.equals(session.leaseId, captured.lease());
+    }
+
+    private void captureProgression(CommandSender sender, String[] args) {
+        var parsed = ProgressionCommandArguments.parse(args);
+        var issuer = capture(sender instanceof Player player ? player : null);
+        var target = parsed == null || parsed.playerName() == null ? issuer : capture(onlinePlayer(parsed.playerName()));
+        dispatch(sender, (actor, ignored) -> progression(actor, parsed, issuer, target), args);
+    }
+
+    private void progression(Actor actor, ProgressionCommandArguments parsed, Selection issuer, Selection targetSelection) throws IOException {
+        if (!(actor.sender() instanceof Player sender)) throw new CommandFailure("account_player_only");
+        if (parsed == null) throw new CommandFailure("account_progression_usage");
+        if (targetSelection == null && parsed.playerName() != null) throw new CommandFailure("account_user_not_found", "player", parsed.playerName());
+        if (!current(issuer, false) || !current(targetSelection, false) || targetSelection.lease() == null)
+            throw new CommandFailure("account_progression_unavailable");
+        var definitions = masters.snapshot();
+        var preset = definitions.progressionPresets().get(parsed.presetId().toLowerCase(Locale.ROOT));
+        if (preset == null) throw new CommandFailure("account_progression_unknown", "id", parsed.presetId());
+        Player target = targetSelection.player();
+        var session = targetSelection.session();
+        var account = targetSelection.account();
+        int level = parsed.level() == null ? preset.defaultLevel() : parsed.level();
+        withUsers(Set.of(target.getUuid()), () -> profiles.changeLiveCharacter(target, () -> {
+            checkAdmin(actor);
+            java.util.function.BooleanSupplier valid = () -> current(issuer, sender == target)
+                    && current(targetSelection, true) && !target.isDead() && definitions == masters.snapshot();
+            if (!valid.getAsBoolean()) throw new CommandFailure("account_progression_unavailable");
+            try {
+                api.applyProgressionPreset(session.character, targetSelection.lease(), definitions, preset, level, valid);
+            } catch (ProgressionInventory.BagFull full) {
+                throw new CommandFailure("account_progression_full");
+            } catch (IllegalArgumentException invalid) {
+                throw new CommandFailure("account_progression_invalid", "id", preset.id());
+            }
+            return null;
+        }));
+        sessions.onTick(target, session, () -> {
+            var current = session.character;
+            if (current != null && current.accountId().equals(account) && !target.isDead())
+                current.health().apply(target, true);
+        });
+        Object[] values = {"player", target.getUsername(), "preset", preset.name(), "level", level, "classLevel", preset.atLevel(level).classLevel()};
+        send(actor, "account_progression_applied", values);
+        notifyOther(actor, target.getUuid(), "account_progression_applied", values);
     }
 
     private void rename(Actor actor, String[] arguments) throws IOException {

@@ -495,6 +495,43 @@ final class CharacterRuntime {
         }
     }
 
+    record ProgressionTree(JsonObject section, Set<String> unlockedSkills) {}
+
+    ProgressionTree progressionTree(UUID owner, UUID account, UUID lease, SkillTreeViewEvaluation.Progress progress,
+                                    JsonObject proposedProgress, List<Integer> nodes) throws IOException {
+        var check = previewLoginPatch(owner, account, lease);
+        if (check.status() != LoginPatchStatus.CURRENT) throw new IOException("スキルツリーの公開世代を確認できません");
+        var root = JsonParser.parseString(canonical).getAsJsonObject().get("rootNodeId").getAsString();
+        boolean migrate = false;
+        JsonObject authority;
+        var retained = leases.get(account);
+        if (retained == null || !valid(owner, account, lease)) throw new IOException("参加セッションが無効です");
+        if (check.stateVersion() > 0 && retained.skillTree == null) {
+            // 保存済みで世代のない空ツリーだけを、新しい構成と同じトランザクションで移行する。
+            var legacy = readSkillTree(account, retained);
+            if (!account.toString().equalsIgnoreCase(savedString(legacy, "accountId"))
+                    || !(legacy.get("isSaved") instanceof JsonPrimitive saved) || !saved.isBoolean() || !saved.getAsBoolean()
+                    || !check.matchesSavedVersion(legacy.get("version"))
+                    || legacy.has("definitionGenerationId") && !legacy.get("definitionGenerationId").isJsonNull()
+                    || !(legacy.get("unlockedNodes") instanceof JsonArray nodesBefore) || !nodesBefore.isEmpty())
+                throw new IOException("旧スキルツリーの状態を安全に移行できません");
+            authority = proof(owner, account, lease);
+            migrate = true;
+        } else {
+            authority = skillTreeWriteBasis(owner, account, lease, generation, check.stateVersion(), root).authority();
+        }
+        var definition = previewDefinition().orElseThrow(() -> new IOException("スキルツリー定義を確認できません"));
+        var rows = definition.evaluation().progressionNodes(progress, nodes);
+        var section = authority.deepCopy();
+        if (migrate) section.addProperty("migrateLegacyState", true);
+        section.addProperty("accountId", account.toString());
+        section.addProperty("expectedVersion", check.stateVersion());
+        section.addProperty("targetVersion", Math.incrementExact(check.stateVersion()));
+        section.addProperty("clientRevision", (long) check.stateVersion() + 1);
+        section.add("unlockedNodes", rows);
+        return new ProgressionTree(section, skillTreePermissions.unlockedSkills(section, proposedProgress));
+    }
+
     record SkillTreeWriteBasis(JsonObject authority, JsonArray nodes) {}
 
     SkillTreeWriteBasis skillTreeWriteBasis(UUID owner, UUID account, UUID expected, String expectedGeneration,

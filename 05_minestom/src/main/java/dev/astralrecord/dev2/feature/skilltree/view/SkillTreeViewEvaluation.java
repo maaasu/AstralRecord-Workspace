@@ -146,6 +146,29 @@ public final class SkillTreeViewEvaluation {
         }
     }
 
+    /** 公開された配置・条件・獲得ポイントを使って、プリセットの全解放行を一括で検証する。 */
+    public JsonArray progressionNodes(Progress progress, List<Integer> ids) {
+        var state = new JsonObject();
+        state.addProperty("definitionGenerationId", generation);
+        state.addProperty("accountId", progress.accountId().toString());
+        var rows = new JsonArray();
+        for (int value : ids) {
+            var node = nodes.get(Integer.toString(value));
+            if (node == null) throw new IllegalArgumentException("進行プリセットのノードが存在しません: " + value);
+            var row = new JsonObject();
+            row.addProperty("nodeId", node.id());
+            if (node.points() == Points.CLASS_POINT && node.cost() > 0)
+                row.addProperty("consumedClassId", node.requiredClass() == null ? progress.currentClass() : node.requiredClass());
+            if (!node.statuses().isEmpty()) row.addProperty("selectedStatus", node.statuses().getFirst().id());
+            rows.add(row);
+        }
+        state.add("unlockedNodes", rows);
+        var view = evaluate(progress, state).orElseThrow(() -> new IllegalArgumentException("プリセットのノードが接続されていません"));
+        if (ids.stream().anyMatch(id -> view.presentations().get(id.toString()) != UNLOCKED))
+            throw new IllegalArgumentException("ノードの解放条件またはポイントが不足しています");
+        return rows;
+    }
+
     /** Empty means unverified; callers must hide the view, not display guessed lock states. */
     public Optional<SkillTreeViewPlan.Viewer> evaluate(Progress progress, JsonObject retainedState) {
         return assess(progress, retainedState).map(Evaluation::viewer);

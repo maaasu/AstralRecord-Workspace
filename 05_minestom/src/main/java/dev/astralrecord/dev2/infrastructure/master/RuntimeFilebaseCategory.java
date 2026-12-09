@@ -7,6 +7,7 @@ package dev.astralrecord.dev2.infrastructure.master;
  * API は Paper 向けの全件取得に含まれる既知カテゴリだけを受け付ける。
  */
 public enum RuntimeFilebaseCategory {
+    PROGRESSION_PRESET("90.shared.progression_preset"),
     QUEST("51.features.quest"),
     QUEST_BOARD("52.features.quest_board"),
     SHOP("45.features.shop"),

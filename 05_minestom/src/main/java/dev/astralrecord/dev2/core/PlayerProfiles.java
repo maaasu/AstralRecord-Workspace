@@ -180,21 +180,38 @@ final class PlayerProfiles {
 
     /** オンラインの関係者を凍結し、接続ごとの保存キューを保持したまま変更を確定します。 */
     <T> T changeAccounts(Set<UUID> users, AccountChange<T> change) throws IOException {
+        return changeAccounts(users, change, null);
+    }
+
+    <T> T changeLiveCharacter(Player target, AccountChange<T> change) throws IOException {
+        return changeAccounts(Set.of(target.getUuid()), change, target);
+    }
+
+    private <T> T changeAccounts(Set<UUID> users, AccountChange<T> change, Player liveTarget) throws IOException {
         var completed = new CompletableFuture<Void>();
         synchronized (accountChanges) {
             for (UUID user : users) if (accountChanges.containsKey(user)) throw new ChangeBusy();
             users.forEach(user -> accountChanges.put(user, completed));
         }
         try {
-            return changeConnectedAccounts(users, change);
+            return changeConnectedAccounts(users, change, liveTarget);
         } finally {
             users.forEach(user -> accountChanges.remove(user, completed));
             completed.complete(null);
         }
     }
 
-    private <T> T changeConnectedAccounts(Set<UUID> users, AccountChange<T> change) throws IOException {
-        var targets = result(nextTick(() -> beginAccountChanges(users)));
+    private <T> T changeConnectedAccounts(Set<UUID> users, AccountChange<T> change, Player liveTarget) throws IOException {
+        var targets = result(nextTick(() -> {
+            if (liveTarget != null) {
+                var session = sessions.gameplay(liveTarget);
+                if (session == null || !liveTarget.isOnline() || liveTarget.isDead() || session.inventoryOperationPending()
+                        || session.inventory.questRewardPending() || session.uncertainInventory
+                        || trash.isOpen(liveTarget) || SellCommands.isOpen(liveTarget) || TradeCommands.isTrading(liveTarget))
+                    throw new ChangeBusy();
+            }
+            return beginAccountChanges(users);
+        }));
         var scheduled = new ArrayList<AccountTransition>();
         var updated = new CompletableFuture<Void>();
         IOException failed = null;
@@ -204,7 +221,7 @@ final class PlayerProfiles {
                 sessions.awaitPriorDeparture(user);
             }
             for (var target : targets) {
-                if (!sessions.submit(target.session(), () -> transitionAccount(target, updated))) throw new ChangeBusy();
+                if (!sessions.submit(target.session(), () -> transitionAccount(target, updated, liveTarget != null))) throw new ChangeBusy();
                 scheduled.add(target);
             }
             for (var target : targets) result(target.prepared());
@@ -280,7 +297,7 @@ final class PlayerProfiles {
         }
     }
 
-    private void transitionAccount(AccountTransition target, CompletableFuture<Void> updated) {
+    private void transitionAccount(AccountTransition target, CompletableFuture<Void> updated, boolean keepLease) {
         var session = target.session();
         var player = target.player();
         boolean reload = false;
@@ -290,7 +307,9 @@ final class PlayerProfiles {
             inventory.flush(session);
             if (session.uncertainInventory) throw new ChangeBusy();
             transfers.flushControls(session, session.character, target.controls());
-            releaseAccountLease(session);
+            if (keepLease) {
+                if (!api.hasCharacterRuntime(player.getUuid(), session.character.accountId(), session.leaseId)) throw new ChangeBusy();
+            } else releaseAccountLease(session);
             reload = true;
             target.prepared().complete(null);
         } catch (ChangeReloadFailed failed) {
@@ -302,6 +321,10 @@ final class PlayerProfiles {
         try {
             updated.join();
             if (unconfirmedClose != null) throw unconfirmedClose;
+            if (reload && keepLease) {
+                releaseAccountLease(session);
+                session.controlsConflict = true;
+            }
             if (reload && isChanging(target)) {
                 var loaded = readState(player, session, false, null);
                 boolean restored = result(nextTick(() -> !isChanging(target) || show(player, session, false, loaded)));

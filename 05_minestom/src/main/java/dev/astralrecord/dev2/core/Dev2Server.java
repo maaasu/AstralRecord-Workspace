@@ -559,7 +559,7 @@ public final class Dev2Server {
                 classSelection::open, skills::restoreFromNpc);
         GameCommands.registerPlayerCommand("server-info", channel::show);
         UserManagementCommands.register(api, sessions, userAccess, adminAccess);
-        AccountManagementCommands.register(root, accounts, sessions, profiles, adminAccess);
+        AccountManagementCommands.register(root, accounts, sessions, profiles, adminAccess, api, masters);
         GameModeCommands.register(api, accounts, sessions, profiles, adminAccess);
         CommunicationCommands.register(sessions, api);
         ItemShareCommands.register(sessions, api, inventories.menus);
