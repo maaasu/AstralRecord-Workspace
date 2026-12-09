@@ -23,7 +23,7 @@ import net.minestom.server.item.Material;
 import net.minestom.server.tag.Tag;
 
 final class PlayerSettingMenu {
-    private record Entry(int slot, PlayerSettingKey key, Material material, String role, String... notes) {}
+    record Entry(int slot, PlayerSettingKey key, Material material, String role, String... notes) {}
     private static final List<Entry> GENERAL = List.of(
             new Entry(12, DAMAGE_LOG_DISPLAY, Material.REDSTONE, "setting_damage_log", "P_6831"),
             new Entry(13, DAMAGE_NUMBER_SIZE, Material.NAME_TAG, "setting_damage_size"),
@@ -37,7 +37,8 @@ final class PlayerSettingMenu {
             new Entry(25, ACTION_RING_HOLD_SELECT, Material.TRIDENT, "setting_action_ring", "P_5395", "P_6827", "P_6828"),
             new Entry(30, DROP_LOG_DISPLAY, Material.CHEST, "setting_drop_log"),
             new Entry(31, AUTO_SAVE_MESSAGE, Material.WRITABLE_BOOK, "setting_auto_save"),
-            new Entry(32, GUIDE_REMINDER, Material.KNOWLEDGE_BOOK, "guide"));
+            new Entry(32, GUIDE_REMINDER, Material.KNOWLEDGE_BOOK, "guide"),
+            new Entry(34, MENU_STYLE, Material.PLAYER_HEAD, "menu", "setting_menu_style_note", "setting_menu_style_pack"));
     private static final List<Entry> HUD = List.of(
             new Entry(12, QUEST_HUD_DISPLAY, Material.MAP, "quest"),
             new Entry(13, ACTION_RING_COOLDOWN_DISPLAY, Material.TRIDENT, "setting_action_ring_cooldown"),
@@ -49,6 +50,8 @@ final class PlayerSettingMenu {
             new Entry(23, DODGE_CHARGE_DISPLAY, Material.FEATHER, "setting_dodge_charge"),
             new Entry(30, MSPT_DISPLAY, Material.CLOCK, "setting_performance"),
             new Entry(31, PING_DISPLAY, Material.REDSTONE, "setting_ping"));
+    /** 表示言語のボタンの位置。キー操作の設定画面でも、この位置に当たる行へ表示言語を並べる。 */
+    static final int LANGUAGE_SLOT = 33;
     private static final Tag<PlayerSettingMenu> PAGE = Tag.Transient("astralrecord.settings_page");
     private final Player player;
     private final Session session;
@@ -91,6 +94,11 @@ final class PlayerSettingMenu {
         if (standalone && BedrockInventoryBridge.page(player.getOpenInventory()) == menu) GuiSound.OPEN.play(player);
     }
 
+    /** @return Java 版の各ページに並べる項目。キー操作の設定画面も同じ並びを使う。 */
+    static List<Entry> entries(boolean hud) {
+        return hud ? HUD : GENERAL;
+    }
+
     static boolean isOpen(Player player) {
         return BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE);
     }
@@ -104,16 +112,19 @@ final class PlayerSettingMenu {
     }
 
     static void refresh(Player player) {
+        KeyMenus.refresh(player);
         if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(REFRESH))
             page.getTag(REFRESH).run();
     }
 
     static void finish(Player player) {
+        KeyMenus.finish(player);
         if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE))
             page.getTag(PAGE).save();
     }
 
     static void collect(Player player) {
+        KeyMenus.collect(player);
         if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE))
             page.getTag(PAGE).commit(false);
     }
@@ -164,7 +175,8 @@ final class PlayerSettingMenu {
         heading(19, Material.CYAN_BANNER, NamedTextColor.AQUA, hud ? "P_6821" : "P_6817");
         heading(28, Material.YELLOW_BANNER, NamedTextColor.YELLOW, hud ? "P_6822" : "P_6818");
         for (var entry : hud ? HUD : GENERAL) {
-            if (entry.key == ACTION_RING_HOLD_SELECT && BedrockInventoryBridge.isBedrock(player)) continue;
+            if ((entry.key == ACTION_RING_HOLD_SELECT || entry.key == MENU_STYLE) && BedrockInventoryBridge.isBedrock(player))
+                continue;
             button(entry);
         }
         menu.setItemStack(47, icon(Material.WRITABLE_BOOK, "setting_save_guide", msg("P_6819"),
@@ -188,7 +200,7 @@ final class PlayerSettingMenu {
                 save();
                 navigation.openSettingsPage(player, session, true, returnAction);
             });
-            button(33, ItemStack.of(Material.WRITABLE_BOOK).withCustomName(msg("language_title"))
+            button(LANGUAGE_SLOT, ItemStack.of(Material.WRITABLE_BOOK).withCustomName(msg("language_title"))
                     .withLore(msg("option_" + session.language),
                             msg("ja".equals(session.language) && !settings.messages.englishAvailable()
                                     ? "option_unavailable" : "P_6825")), () ->
@@ -220,7 +232,7 @@ final class PlayerSettingMenu {
         var lore = new ArrayList<Component>();
         boolean changed = !chosen.equals(saved);
         var color = NamedTextColor.AQUA;
-        if (key.choices().size() == 2) color = chosen.equals("ON") ? NamedTextColor.GREEN : NamedTextColor.RED;
+        if (key.onOff()) color = chosen.equals("ON") ? NamedTextColor.GREEN : NamedTextColor.RED;
         lore.add(changed ? msg("P_5329", Component.text(key.label(saved)), Component.text(key.label(chosen)))
                 : msg("P_5396", Component.text(key.label(saved))).color(color));
         lore.add(msg(key == DAMAGE_NUMBER_SIZE ? "P_5397" : key == PARTICLE_DENSITY ? "P_6826" : "P_6825"));

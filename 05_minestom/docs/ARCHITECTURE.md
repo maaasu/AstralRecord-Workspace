@@ -12,7 +12,7 @@ Dev2 のエントリーポイントは `dev.astralrecord.dev2.Main` です。起
 | 所持品・装備の保存 | [feature/inventory/persistence](../src/main/java/dev/astralrecord/dev2/feature/inventory/persistence/) | 接続ごとの所持状態と保存済みの版、所有行・装備個体ID、交換・着替えの保存計画、旧Paperの補助データ |
 | 個人倉庫 | [feature/storage](../src/main/java/dev/astralrecord/dev2/feature/storage/)・[core/StorageActions](../src/main/java/dev/astralrecord/dev2/core/StorageActions.java) | 倉庫NPCからの入出庫、表示時点の所持行の版、移動元と移動先の一括保存 |
 | クエスト | [feature/quest/gui](../src/main/java/dev/astralrecord/dev2/feature/quest/gui/)・[feature/quest/service](../src/main/java/dev/astralrecord/dev2/feature/quest/service/) | 受付画面、受注条件、キャラクター別の進行と版付き保存 |
-| ログイン時の案内、言語設定 | [feature/login](../src/main/java/dev/astralrecord/dev2/feature/login/)・[feature/playersetting](../src/main/java/dev/astralrecord/dev2/feature/playersetting/) | 参加案内、ユーザー設定28キーの即時反映と版付き保存（不明な結果は同じIDで照会、版競合は最新の全行へ編集分を重ねて再送）、表示言語・ランキング会場の帰還位置をユーザー単位で共有APIに保存 |
+| ログイン時の案内、言語設定 | [feature/login](../src/main/java/dev/astralrecord/dev2/feature/login/)・[feature/playersetting](../src/main/java/dev/astralrecord/dev2/feature/playersetting/) | 参加案内、ユーザー設定29キーの即時反映と版付き保存（不明な結果は同じIDで照会、版競合は最新の全行へ編集分を重ねて再送）、表示言語・ランキング会場の帰還位置をユーザー単位で共有APIに保存 |
 | ワールド・NPC | [feature/world](../src/main/java/dev/astralrecord/dev2/feature/world/) | マスターのワールドID、スポーン・移動、地形形式の変換、通常NPCの配置 |
 | 既存REST APIとの通信 | [infrastructure/api](../src/main/java/dev/astralrecord/dev2/infrastructure/api/) | 内部CAと認証、所有者と選択キャラクターの照合、Dev2の保存権限、保存結果の確認 |
 | 配信マスター | [infrastructure/master](../src/main/java/dev/astralrecord/dev2/infrastructure/master/) | 世代を照合したマスター集合の読込と切り替え |

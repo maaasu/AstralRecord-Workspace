@@ -22,7 +22,7 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeReceptionDisplay;
 import dev.astralrecord.dev2.feature.challenge.DefenseChallenges;
 import dev.astralrecord.dev2.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.dev2.feature.challenge.panel.BossPanel;
-import dev.astralrecord.dev2.feature.challenge.panel.ChallengePanelGlyphs;
+import dev.astralrecord.dev2.shared.hud.panel.PanelGlyphs;
 import dev.astralrecord.dev2.feature.challenge.panel.DungeonPanel;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
@@ -31,6 +31,7 @@ import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.gui.GuiSound;
+import dev.astralrecord.dev2.shared.gui.InputSeat;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import dev.astralrecord.dev2.feature.challenge.selenea.SeleneaChallengeFight;
 import java.nio.file.Path;
@@ -383,7 +384,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             if (!(event.getPacket() instanceof ClientInputPacket input)) return;
             var player = event.getPlayer();
             if (!input.shift()) shifting.remove(player);
-            else if (shifting.add(player)) {
+            else if (shifting.add(player) && !InputSeat.active(player)) {
                 var run = runs.find(player).orElse(null);
                 if (run != null && run.definition().type() == ChallengeType.DUNGEON
                         && run.instance() == player.getInstance() && run.returnPosition() != null
@@ -1028,7 +1029,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         if (type != ChallengeType.DUNGEON && type != ChallengeType.BOSS) return false;
         if (sessions.get(player) == null || BedrockInventoryBridge.isBedrock(player)
                 || !challengePanelPack.test(player)) return false;
-        var glyphs = ChallengePanelGlyphs.loaded();
+        var glyphs = PanelGlyphs.challenge();
         if (glyphs == null) return false;
         var messages = api.messages();
         boolean shown = panels.play(run, player, sessions.language(player), seconds, language -> {

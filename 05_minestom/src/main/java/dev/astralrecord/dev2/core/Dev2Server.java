@@ -304,6 +304,11 @@ public final class Dev2Server {
         var pack = bootstrap.getAsJsonObject("pack");
         var packs = new ServerResourcePack(pack);
         var packFeatures = ServerResourcePack.publishedFeatures(api, pack);
+        var keyMenus = new KeyMenus(api, sessions, navigation, inventories.menus, worlds,
+                player -> ServerResourcePack.javaMenuPanelReady(player, packFeatures));
+        keyMenus.register();
+        navigation.keyMenus = keyMenus;
+        inventories.menus.panelMain(keyMenus::openMain);
         var challengeBedrockPack = ChallengeBedrockReadiness.install();
         Predicate<Player> overheadPack = player -> ServerResourcePack.javaMobOverheadReady(player, packFeatures)
                 || challengeBedrockPack.mobOverheadReady(player);

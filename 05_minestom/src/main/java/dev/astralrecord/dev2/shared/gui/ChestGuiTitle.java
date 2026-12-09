@@ -13,7 +13,8 @@ import net.minestom.server.tag.Tag;
 public final class ChestGuiTitle {
     private static final Tag<Boolean> APPLIED = Tag.Boolean("astralrecord:gui_theme_applied").defaultValue(false);
     private static final Key FONT = Key.key("astralrecord:gui");
-    private static final TextColor GOLD = TextColor.color(0xf7dea0);
+    // 赤い帯の上に置く見出し。キー操作メニューの見出しと同じ色にする。
+    private static final TextColor GOLD = TextColor.color(0xffe9a0);
 
     private ChestGuiTitle() {}
 

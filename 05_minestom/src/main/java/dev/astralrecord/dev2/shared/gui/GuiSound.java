@@ -9,6 +9,7 @@ import net.minestom.server.tag.Tag;
 public enum GuiSound {
     OPEN("open", "block.chest.open", .60f, 1.28f),
     SELECT("select", "ui.button.click", .60f, 1.40f),
+    CURSOR(null, "ui.button.click", .25f, 1.90f),
     PAGE("page", "item.book.page_turn", .55f, 1.30f),
     TOGGLE("toggle", "block.lever.click", .55f, 1.15f),
     CONFIRM("confirm", "block.note_block.pling", .65f, 1.35f),

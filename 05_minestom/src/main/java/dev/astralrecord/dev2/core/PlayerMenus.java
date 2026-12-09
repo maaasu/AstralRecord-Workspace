@@ -48,6 +48,7 @@ final class PlayerMenus {
     private GuideActions guide;
     private PetFeature pets;
     PlayerSettingActions settings;
+    KeyMenus keyMenus;
 
     PlayerMenus(AstralApi api, PlayerSessions sessions, QuestMenus questMenus, MailActions mail) {
         this.api = api;
@@ -250,6 +251,7 @@ final class PlayerMenus {
     void showSettings(Player player, boolean hud, boolean backToMenu) {
         var session = sessions.get(player);
         if (session == null || session.transferring) return;
+        if (!PlayerSettingMenu.isOpen(player) && keyMenus != null && keyMenus.openSettings(player, hud, backToMenu)) return;
         var previous = BedrockInventoryBridge.page(player.getOpenInventory());
         if (PlayerSettingMenu.isOpen(player)) {
             openSettingsPage(player, session, hud, PlayerSettingMenu.returnAction(player));

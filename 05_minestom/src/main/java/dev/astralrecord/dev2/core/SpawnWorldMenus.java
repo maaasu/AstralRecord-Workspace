@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.gui.GuiSound;
+import dev.astralrecord.dev2.shared.gui.InputSeat;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,7 +44,8 @@ final class SpawnWorldMenus {
         events.addListener(PlayerInputEvent.class, event -> {
             if (!event.hasPressedShiftKey()) return;
             var player = event.getPlayer();
-            if (!ready(player) || player.getOpenInventory() != null || pending.containsKey(player)) return;
+            if (!ready(player) || player.getOpenInventory() != null || InputSeat.active(player) || pending.containsKey(player))
+                return;
             var id = worlds.worldId(player.getInstance());
             if (id == null || !SpawnWorldNavigation.near(worlds.spawn(id), player.getPosition())) return;
             if (worlds.isBase(id)) open(player, id);

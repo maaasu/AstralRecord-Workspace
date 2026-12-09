@@ -1,0 +1,490 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/bg_menu_0.png",
+      "height": 31,
+      "ascent": 28,
+      "chars": [
+        "\ue000\ue001\ue002\ue003"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/bg_menu_1.png",
+      "height": 31,
+      "ascent": -3,
+      "chars": [
+        "\ue004\ue005\ue006\ue007"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/bg_settings_0.png",
+      "height": 31,
+      "ascent": 28,
+      "chars": [
+        "\ue008\ue009\ue00a\ue00b"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/bg_settings_1.png",
+      "height": 31,
+      "ascent": -3,
+      "chars": [
+        "\ue00c\ue00d\ue00e\ue00f"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/sel_0.png",
+      "height": 17,
+      "ascent": 17,
+      "chars": [
+        "\ue010"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/dim_0.png",
+      "height": 17,
+      "ascent": 17,
+      "chars": [
+        "\ue011"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/full_0.png",
+      "height": 17,
+      "ascent": 17,
+      "chars": [
+        "\ue012\ue013"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/arrow_0.png",
+      "height": 16,
+      "ascent": 16,
+      "chars": [
+        "\ue014\ue015"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/thumb_0.png",
+      "height": 17,
+      "ascent": 17,
+      "chars": [
+        "\ue016"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/sel_1.png",
+      "height": 12,
+      "ascent": 12,
+      "chars": [
+        "\ue017"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/dim_1.png",
+      "height": 12,
+      "ascent": 12,
+      "chars": [
+        "\ue018"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/full_1.png",
+      "height": 12,
+      "ascent": 12,
+      "chars": [
+        "\ue019\ue01a"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/arrow_1.png",
+      "height": 10,
+      "ascent": 10,
+      "chars": [
+        "\ue01b\ue01c"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/thumb_1.png",
+      "height": 12,
+      "ascent": 12,
+      "chars": [
+        "\ue01d"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/sel_2.png",
+      "height": 6,
+      "ascent": 6,
+      "chars": [
+        "\ue01e"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/dim_2.png",
+      "height": 6,
+      "ascent": 6,
+      "chars": [
+        "\ue01f"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/full_2.png",
+      "height": 6,
+      "ascent": 6,
+      "chars": [
+        "\ue020\ue021"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/arrow_2.png",
+      "height": 5,
+      "ascent": 5,
+      "chars": [
+        "\ue022\ue023"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/thumb_2.png",
+      "height": 6,
+      "ascent": 6,
+      "chars": [
+        "\ue024"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/sel_3.png",
+      "height": 6,
+      "ascent": 1,
+      "chars": [
+        "\ue025"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/dim_3.png",
+      "height": 6,
+      "ascent": 1,
+      "chars": [
+        "\ue026"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/full_3.png",
+      "height": 6,
+      "ascent": 1,
+      "chars": [
+        "\ue027\ue028"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/arrow_3.png",
+      "height": 3,
+      "ascent": 0,
+      "chars": [
+        "\ue029\ue02a"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/thumb_3.png",
+      "height": 6,
+      "ascent": 1,
+      "chars": [
+        "\ue02b"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/sel_4.png",
+      "height": 6,
+      "ascent": -4,
+      "chars": [
+        "\ue02c"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/dim_4.png",
+      "height": 6,
+      "ascent": -4,
+      "chars": [
+        "\ue02d"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/full_4.png",
+      "height": 6,
+      "ascent": -4,
+      "chars": [
+        "\ue02e\ue02f"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/arrow_4.png",
+      "height": 3,
+      "ascent": -5,
+      "chars": [
+        "\ue030\ue031"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/thumb_4.png",
+      "height": 6,
+      "ascent": -4,
+      "chars": [
+        "\ue032"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/sel_5.png",
+      "height": 6,
+      "ascent": -9,
+      "chars": [
+        "\ue033"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/dim_5.png",
+      "height": 6,
+      "ascent": -9,
+      "chars": [
+        "\ue034"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/full_5.png",
+      "height": 6,
+      "ascent": -9,
+      "chars": [
+        "\ue035\ue036"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/arrow_5.png",
+      "height": 3,
+      "ascent": -11,
+      "chars": [
+        "\ue037\ue038"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/thumb_5.png",
+      "height": 6,
+      "ascent": -9,
+      "chars": [
+        "\ue039"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/sel_6.png",
+      "height": 5,
+      "ascent": -15,
+      "chars": [
+        "\ue03a"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/dim_6.png",
+      "height": 5,
+      "ascent": -15,
+      "chars": [
+        "\ue03b"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/full_6.png",
+      "height": 5,
+      "ascent": -15,
+      "chars": [
+        "\ue03c\ue03d"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/arrow_6.png",
+      "height": 3,
+      "ascent": -16,
+      "chars": [
+        "\ue03e\ue03f"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/thumb_6.png",
+      "height": 6,
+      "ascent": -15,
+      "chars": [
+        "\ue040"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/sel_7.png",
+      "height": 6,
+      "ascent": -20,
+      "chars": [
+        "\ue041"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/dim_7.png",
+      "height": 6,
+      "ascent": -20,
+      "chars": [
+        "\ue042"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/full_7.png",
+      "height": 6,
+      "ascent": -20,
+      "chars": [
+        "\ue043\ue044"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/arrow_7.png",
+      "height": 3,
+      "ascent": -21,
+      "chars": [
+        "\ue045\ue046"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/thumb_7.png",
+      "height": 6,
+      "ascent": -20,
+      "chars": [
+        "\ue047"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/tab.png",
+      "height": 22,
+      "ascent": 22,
+      "chars": [
+        "\ue048"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/tab_sel.png",
+      "height": 22,
+      "ascent": 22,
+      "chars": [
+        "\ue049"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/key_keys_s.png",
+      "height": 4,
+      "ascent": -26,
+      "chars": [
+        "\ue04a"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/key_keys_w.png",
+      "height": 4,
+      "ascent": -26,
+      "chars": [
+        "\ue04b"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/key_act_s.png",
+      "height": 4,
+      "ascent": -20,
+      "chars": [
+        "\ue04c"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/key_act_w.png",
+      "height": 4,
+      "ascent": -20,
+      "chars": [
+        "\ue04d"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/menu_panel/icons.png",
+      "height": 15,
+      "ascent": 15,
+      "chars": [
+        "\ue04e\ue04f\ue050\ue051\ue052\ue053\ue054\ue055\ue056\ue057\ue058\ue059\ue05a\ue05b\ue05c\ue05d\ue05e\ue05f\ue060\ue061\ue062\ue063\ue064\ue065\ue066\ue067\ue068\ue069\ue06a\ue06b\ue06c\ue06d\ue06e\ue06f\ue070\ue071\ue072"
+      ]
+    },
+    {
+      "type": "space",
+      "advances": {
+        "\uf000": 0.125,
+        "\uf010": -0.125,
+        "\uf001": 0.25,
+        "\uf011": -0.25,
+        "\uf002": 0.5,
+        "\uf012": -0.5,
+        "\uf003": 1,
+        "\uf013": -1,
+        "\uf004": 2,
+        "\uf014": -2,
+        "\uf005": 4,
+        "\uf015": -4,
+        "\uf006": 8,
+        "\uf016": -8,
+        "\uf007": 16,
+        "\uf017": -16,
+        "\uf008": 32,
+        "\uf018": -32,
+        "\uf009": 64,
+        "\uf019": -64,
+        "\uf00a": 128,
+        "\uf01a": -128
+      }
+    }
+  ]
+}

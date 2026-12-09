@@ -1,30 +1,36 @@
-package dev.astralrecord.dev2.feature.challenge.panel;
+package dev.astralrecord.dev2.shared.hud.panel;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.kyori.adventure.key.Key;
 
 /**
- * generate-challenge-panel.py が書き出した字形・文字フォントの配置情報。
+ * パックの生成スクリプトが書き出した、タイトル用パネルの字形・文字フォントの配置情報。
+ * 挑戦開始パネル（generate-challenge-panel.py）とキー操作メニュー（generate-menu-panel.py）が同じ形式を使う。
  * 絵柄の字送りは Minecraft の bitmap 定義と同じ整数、文字の字送りは ttf 定義を自動ヒンティングした画素を
  * oversample で割った値で、パネル上の位置を論理px で計算する。
  */
-public final class ChallengePanelGlyphs {
+public final class PanelGlyphs {
     record Glyph(char character, int advance) {}
 
     record Style(Key font, int pixelsPerEm, int weightColumn, Map<Integer, Integer> overrides) {}
 
     record Space(double step, char positive, char negative) {}
 
-    private static final ChallengePanelGlyphs LOADED = load();
+    private static final String ADVANCES = "challenge-panel-advances.txt";
+    private static final PanelGlyphs CHALLENGE = load("challenge-panel.json", "挑戦開始パネル");
+    private static final PanelGlyphs MENU = load("menu-panel.json", "キー操作メニュー");
 
+    private final String label;
     private final Key artFont;
     private final int oversample;
     private final Map<String, Glyph> glyphs;
@@ -32,9 +38,11 @@ public final class ChallengePanelGlyphs {
     private final Map<String, Style> styles;
     private final List<Space> spaces;
     private final Map<Integer, int[]> advances;
+    private final JsonObject layout;
 
-    private ChallengePanelGlyphs(Key artFont, int oversample, Map<String, Glyph> glyphs, Map<String, String> heads,
-                                 Map<String, Style> styles, List<Space> spaces, Map<Integer, int[]> advances) {
+    private PanelGlyphs(String label, Key artFont, int oversample, Map<String, Glyph> glyphs, Map<String, String> heads,
+                        Map<String, Style> styles, List<Space> spaces, Map<Integer, int[]> advances, JsonObject layout) {
+        this.label = label;
         this.artFont = artFont;
         this.oversample = oversample;
         this.glyphs = Map.copyOf(glyphs);
@@ -42,11 +50,17 @@ public final class ChallengePanelGlyphs {
         this.styles = Map.copyOf(styles);
         this.spaces = List.copyOf(spaces);
         this.advances = Map.copyOf(advances);
+        this.layout = layout.deepCopy();
     }
 
-    /** @return 配置情報を読み込めた場合の共有インスタンス。JAR に同梱されていない場合は null */
-    public static ChallengePanelGlyphs loaded() {
-        return LOADED;
+    /** @return 挑戦開始パネルの配置情報。JAR に同梱されていない場合は null */
+    public static PanelGlyphs challenge() {
+        return CHALLENGE;
+    }
+
+    /** @return キー操作メニューの配置情報。JAR に同梱されていない場合は null */
+    public static PanelGlyphs menu() {
+        return MENU;
     }
 
     Key artFont() {
@@ -55,18 +69,23 @@ public final class ChallengePanelGlyphs {
 
     Glyph glyph(String name) {
         var glyph = glyphs.get(name);
-        if (glyph == null) throw new IllegalArgumentException("挑戦パネルの字形がありません: " + name);
+        if (glyph == null) throw new IllegalArgumentException(label + "の字形がありません: " + name);
         return glyph;
     }
 
+    /** @return 指定名の字形を持つ場合 true */
+    public boolean hasGlyph(String name) {
+        return glyphs.containsKey(name);
+    }
+
     /** @return ボスの頭アイコンの字形名。対応する画像がなければ null */
-    String head(String role) {
+    public String head(String role) {
         return role == null ? null : heads.get(role);
     }
 
     Style style(String name) {
         var style = styles.get(name);
-        if (style == null) throw new IllegalArgumentException("挑戦パネルの文字行がありません: " + name);
+        if (style == null) throw new IllegalArgumentException(label + "の文字行がありません: " + name);
         return style;
     }
 
@@ -88,9 +107,34 @@ public final class ChallengePanelGlyphs {
         return pixels / (double) oversample;
     }
 
-    private static ChallengePanelGlyphs load() {
-        try (var meta = ChallengePanelGlyphs.class.getResourceAsStream("challenge-panel.json");
-             var table = ChallengePanelGlyphs.class.getResourceAsStream("challenge-panel-advances.txt")) {
+    /** @return 生成スクリプトが書き出した配置の数値（論理px など） */
+    public double number(String key) {
+        return required(key).getAsDouble();
+    }
+
+    /** @return 生成スクリプトが書き出した配置の数値の並び */
+    public List<Double> numbers(String key) {
+        var values = new ArrayList<Double>();
+        for (var element : required(key).getAsJsonArray()) values.add(element.getAsDouble());
+        return List.copyOf(values);
+    }
+
+    /** @return 生成スクリプトが書き出した名前の並び */
+    public List<String> names(String key) {
+        var values = new ArrayList<String>();
+        for (var element : required(key).getAsJsonArray()) values.add(element.getAsString());
+        return List.copyOf(values);
+    }
+
+    private JsonElement required(String key) {
+        var value = layout.get(key);
+        if (value == null) throw new IllegalArgumentException(label + "の配置がありません: " + key);
+        return value;
+    }
+
+    private static PanelGlyphs load(String metadata, String label) {
+        try (var meta = PanelGlyphs.class.getResourceAsStream(metadata);
+             var table = PanelGlyphs.class.getResourceAsStream(ADVANCES)) {
             if (meta == null || table == null) return null;
             JsonObject root = JsonParser.parseReader(new InputStreamReader(meta, StandardCharsets.UTF_8)).getAsJsonObject();
             if (root.get("version").getAsInt() != 1) return null;
@@ -102,7 +146,7 @@ public final class ChallengePanelGlyphs {
             }
             Map<String, String> heads = new HashMap<>();
             for (var entry : root.getAsJsonObject("heads").entrySet()) heads.put(entry.getKey(), entry.getValue().getAsString());
-            List<Space> spaces = new java.util.ArrayList<>();
+            List<Space> spaces = new ArrayList<>();
             for (var element : root.getAsJsonArray("spaces")) {
                 var space = element.getAsJsonObject();
                 spaces.add(new Space(space.get("step").getAsDouble(), (char) space.get("positive").getAsInt(),
@@ -130,11 +174,12 @@ public final class ChallengePanelGlyphs {
                 advances.put(Integer.parseInt(fields[0], 16), new int[] {
                         Integer.parseInt(fields[1]), Integer.parseInt(fields[2]), Integer.parseInt(fields[3])});
             }
-            return new ChallengePanelGlyphs(Key.key(root.get("artFont").getAsString()), oversample, glyphs, heads,
-                    styles, spaces, advances);
+            var layout = root.has("layout") ? root.getAsJsonObject("layout") : new JsonObject();
+            return new PanelGlyphs(label, Key.key(root.get("artFont").getAsString()), oversample, glyphs, heads,
+                    styles, spaces, advances, layout);
         } catch (IOException | RuntimeException invalid) {
-            System.getLogger(ChallengePanelGlyphs.class.getName()).log(System.Logger.Level.WARNING,
-                    "挑戦パネルの配置情報を読み込めません", invalid);
+            System.getLogger(PanelGlyphs.class.getName()).log(System.Logger.Level.WARNING,
+                    label + "の配置情報を読み込めません", invalid);
             return null;
         }
     }

@@ -8,7 +8,7 @@ Java Edition と Bedrock Edition に戦闘 HUD、討伐リザルト、ダメー�
 
 ## GUI
 
-所持品、チェスト系メニュー、作業台などを、紺と金の枠と天体の装飾で揃えます。Java 版の Plugin 管理の1～6行チェストは、互換版1の管理パックの適用成功後に、暗いタイトル帯とクリーム色の文字を送信時だけ重ねます。通常のチェストや作業画面はクライアントのテクスチャを使います。統合版は Classic・Pocket の各画面に背景を指定し、チェストを使う Plugin メニューにも適用します。
+所持品と作業台などの標準の画面は、紺と金の枠と天体の装飾で揃えます。Java 版の Plugin 管理の1～6行チェストは、互換版1の管理パックの適用成功後に、木の外枠、赤いリボンの見出し帯、標準に近い灰色の面と金の角飾りの背景と、淡い金色の見出しを送信時だけ重ねます。ガイドの章画面も同じ配色です。背景は `scripts/generate-gui-panels.py` で生成します。通常のチェストや作業画面はクライアントのテクスチャを使います。統合版は Classic・Pocket の各画面に背景を指定し、チェストを使う Plugin メニューにも適用します。
 
 通常の所持品には「AstralRecord」の銘板を表示し、2×2 クラフト欄の矢印と見出しを隠します。Java 版は通常の所持品だけでレシピボタンを背景に溶け込ませ、作業台・かまど類では紺色の本として表示します。ボタンの操作は既存どおりです。統合版 Classic は緑の本を天体のアイコンに差し替え、Pocket はクラフトタブを使います。
 
@@ -287,7 +287,7 @@ JE で素材の振り分けだけを確認する場合は `/give @s minecraft:wo
 
 ### アイテムのツールチップ
 
-両版で濃紺の背景と金の枠を使い、対応するパックを適用した接続では、AstralRecord のアイテム名の先頭に種類を表す絵柄を表示します。絵柄は輪郭と明暗を描き分けた16×16 pxの原画で、剣・槌・槍・弓・ワンド・スタッフや、瓶入りのポーションなど18種類です。弓の派生型は同じ絵柄を使います。
+Java 版は黒紫の背景と、明るい金から暗い金へ移る枠を使います。統合版は濃紺の背景と金の枠です。対応するパックを適用した接続では、AstralRecord のアイテム名の先頭に種類を表す絵柄を表示します。絵柄は輪郭と明暗を描き分けた16×16 pxの原画で、剣・槌・槍・弓・ワンド・スタッフや、瓶入りのポーションなど18種類です。弓の派生型は同じ絵柄を使います。
 
 Java 版は `astralrecord:shared_item` で専用の背景と枠を選び、`astralrecord:tooltip_icons` で絵柄を描画します。統合版は `textures/ui/purpleBorder.png` を差し替えるため、この画像を参照する標準ツールチップや一部のチャット・ポーズ画面のUIにも同じ枠が適用されます。統合版の絵柄は `font/glyph_E6.png` に収録しています。両版のパックは機能の互換判定に使う `item-tooltips-version.txt` を含みます。[Minecraft Java Edition 1.21.2](https://www.minecraft.net/en-us/article/minecraft-java-edition-1-21-2) · [Mojang の統合版ツールチップ画像の伸縮設定](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/textures/ui/purpleBorder.json)
 
@@ -481,6 +481,20 @@ uv run --no-project --with pillow==13.0.0 --with fonttools==4.60.1 python 50_res
 ```
 
 `python 50_resourcepack/scripts/generate-challenge-panel.py --check` で、生成物の構成と参照先を照合できます。字形の割り当て（文字番号）が変わる再生成では、互換版を上げます。対象は、生成スクリプトの版、`build-resourcepack.ps1`、`deploy-debug.ps1`、Minestom の `ServerResourcePack` と `JavaPackDistribution`、配置情報の `version` です。JAR とパックは別の手順で配布されるため、版をそろえないと、配布の時差の間に表示が崩れます。ライセンスは既存の `licenses/OFL-NotoSansJP.txt` に含まれます。
+
+## キー操作メニュー
+
+Java 版の対応パックでは、メインメニューとプレイヤー設定を、目の前に表示する大型のパネル（タイトル）として開きます。W A S D で選び、スペースで決定、スニークで閉じる・戻ります。操作中は見えない座席に乗せて移動を止めます。プレイヤー設定は W S で項目、A D で値を選び、上端のタブ（一般・画面UI）は W で選びます。プレイヤー設定の「メニューの形式」でチェスト画面に戻せます。互換版は `menu-panel-version.txt` の `1` です。Java manifest では `menuPanel: "1"` で配布します。統合版、パック未適用の接続、チェスト画面を選んだ場合は、従来のチェスト画面を開きます。
+
+- 絵柄：`astralrecord:menu_panel` のビットマップ字形です。挑戦開始パネルと同じ 104×62 論理pxで、1論理pxを8画素で描きます。背景（見出しのリボン、ボタン、タブ、一覧、説明欄、操作案内）は横26論理pxずつに分割しています。選択枠、無効の陰、スクロールのつまみ、キーの台座、説明欄のアイコンは個別の字形です。アイコンは GUI アイコンの原画を使います。
+- 文字：`astralrecord:menu_panel_<行>` の ttf 定義です。挑戦開始パネルの部分化フォント（`challenge_panel/noto_sans_jp_<太さ>.ttf`）と字送り表を共有します。
+- サーバー用の配置情報：`hud-metadata/menu-panel.json` です。ボタンの並び、列と行の位置、説明欄の幅などの `layout` も含みます。Minestom のビルドで JAR に同梱します。
+
+```powershell
+uv run --no-project --with pillow==13.0.0 python 50_resourcepack/scripts/generate-menu-panel.py
+```
+
+`--check` で生成物の構成と参照先を照合できます。挑戦開始パネルの再生成で部分化フォントや字送り表が変わった場合も、こちらを再生成して照合します。字形の割り当てが変わる再生成では、挑戦開始パネルと同じ対象（生成スクリプト、`build-resourcepack.ps1`、`deploy-debug.ps1`、Minestom の `ServerResourcePack` と `JavaPackDistribution`、配置情報の `version`）で互換版を上げます。
 
 ## Bedrock reward and world-display compatibility
 

@@ -1,5 +1,7 @@
 package dev.astralrecord.dev2.feature.challenge.panel;
 
+import dev.astralrecord.dev2.shared.hud.panel.PanelCanvas;
+import dev.astralrecord.dev2.shared.hud.panel.PanelGlyphs;
 import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.Component;
@@ -33,13 +35,13 @@ public final class BossPanel {
     private static final int LORE_LINES = 5;
     private static final int GOLD = 0xF3C970;
 
-    private final ChallengePanelGlyphs glyphs;
+    private final PanelGlyphs glyphs;
     private final Labels labels;
     private final List<String> lore;
     private final int loreCharacters;
     private final String head;
 
-    private BossPanel(ChallengePanelGlyphs glyphs, Labels labels, List<String> lore) {
+    private BossPanel(PanelGlyphs glyphs, Labels labels, List<String> lore) {
         this.glyphs = glyphs;
         this.labels = labels;
         this.lore = List.copyOf(lore);
@@ -47,7 +49,7 @@ public final class BossPanel {
         this.head = glyphs.head(labels.headRole());
     }
 
-    public static BossPanel create(ChallengePanelGlyphs glyphs, Labels labels) {
+    public static BossPanel create(PanelGlyphs glyphs, Labels labels) {
         return new BossPanel(glyphs, labels, wrap(new PanelCanvas(glyphs), labels.lore()));
     }
 

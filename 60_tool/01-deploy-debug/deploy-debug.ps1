@@ -498,6 +498,7 @@ function Publish-ResourcePacks {
     $challengeCountdown = $null
     $challengeEntry = $null
     $challengePanel = $null
+    $menuPanel = $null
     $dungeonGeneration = $null
     $dungeonClearSound = $null
     $levelUpSounds = $null
@@ -704,6 +705,21 @@ function Publish-ResourcePacks {
                     'assets/astralrecord/textures/font/challenge_panel/panel_boss_0.png')) {
                 $entry = $archive.GetEntry($path)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing challenge panel asset in Java pack: $path" }
+            }
+        }
+        $menuPanelMarker = $archive.GetEntry('menu-panel-version.txt')
+        if ($null -ne $menuPanelMarker) {
+            if ($challengePanel -cne '1' -or $menuPanelMarker.Length -ne 1) { throw 'Invalid menu panel version marker.' }
+            $reader = [IO.StreamReader]::new($menuPanelMarker.Open())
+            try { $menuPanel = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ($menuPanel -cne '1') { throw 'Unsupported menu panel version.' }
+            foreach ($path in @('assets/astralrecord/font/menu_panel.json',
+                    'assets/astralrecord/font/menu_panel_title.json',
+                    'assets/astralrecord/font/menu_panel_row0.json',
+                    'assets/astralrecord/textures/font/menu_panel/bg_menu_0.png',
+                    'assets/astralrecord/textures/font/menu_panel/bg_settings_0.png')) {
+                $entry = $archive.GetEntry($path)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing menu panel asset in Java pack: $path" }
             }
         }
 
@@ -1271,6 +1287,7 @@ function Publish-ResourcePacks {
     if ($null -ne $challengeCountdown) { $javaManifest.challengeCountdown = $challengeCountdown }
     if ($null -ne $challengeEntry) { $javaManifest.challengeEntry = $challengeEntry }
     if ($null -ne $challengePanel) { $javaManifest.challengePanel = $challengePanel }
+    if ($null -ne $menuPanel) { $javaManifest.menuPanel = $menuPanel }
     if ($null -ne $dungeonGeneration) { $javaManifest.dungeonGeneration = $dungeonGeneration }
     if ($null -ne $dungeonClearSound) { $javaManifest.dungeonClearSound = $dungeonClearSound }
     if ($null -ne $levelUpSounds) { $javaManifest.levelUpSounds = $levelUpSounds }
