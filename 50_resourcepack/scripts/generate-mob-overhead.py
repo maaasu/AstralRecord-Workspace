@@ -12,7 +12,7 @@ import math
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,18 +22,8 @@ ITEMS = ROOT / "assets/astralrecord/items"
 MODELS = ROOT / "assets/astralrecord/models/item"
 ITEM_TEXTURES = ROOT / "assets/astralrecord/textures/item"
 BEDROCK_GLYPHS = ROOT.parent / "05_minestom/src/main/resources/mob-overhead-bedrock-glyphs.txt"
-MARK = (
-    "...oo...",
-    "..o++o..",
-    ".o+**+o.",
-    "o+*..*+o",
-    "o+*..*+o",
-    ".o+**+o.",
-    "..o++o..",
-    "...oo...",
-)
-PALETTE = {".": (0, 0, 0, 0), "o": (57, 42, 24, 255),
-           "+": (203, 151, 70, 255), "*": (255, 233, 162, 255)}
+RASTER_SCALE = 4
+NUMBER_CHARS = "0123456789./<"
 
 # Cast warning badge. White is tinted by the server; the exclamation mark and outline stay dark.
 WARNING = (
@@ -55,10 +45,6 @@ GAUGE_WIDTH = GAUGE_STEPS + 2
 GAUGE_COLUMNS = 7
 GAUGE_BASE = 0xE010
 SHIELD_BASE = 0xE040
-# Gauges are tinted by the text colour. Keep the outline dark and the trough below the fill.
-OUTLINE = (18, 14, 12, 255)
-FILL_TOP, FILL = (255, 255, 255, 255), (212, 212, 212, 255)
-TROUGH_TOP, TROUGH = (84, 84, 84, 255), (60, 60, 60, 255)
 
 TELEGRAPHS = ("mob_telegraph_lane", "mob_telegraph_lane_fill", "mob_telegraph_circle", "mob_telegraph_circle_fill")
 PULSE = (0.72, 0.86, 1.0, 0.86)
@@ -92,21 +78,49 @@ def main():
     return 0
 
 
+def jewel():
+    image = Image.new("RGBA", (32, 32))
+    draw = ImageDraw.Draw(image)
+    draw.polygon([(15, 0), (31, 15), (31, 17), (16, 31), (0, 17), (0, 14)], fill="#523521")
+    top, right, bottom, left, center = (15, 2), (29, 16), (16, 29), (2, 15), (15, 15)
+    for points, color in (([left, top, center], "#fff0a9"), ([top, right, center], "#f2bd65"),
+                          ([right, bottom, center], "#9d5c29"), ([bottom, left, center], "#d18b3e")):
+        draw.polygon(points, fill=color)
+    draw.polygon([(15, 8), (22, 15), (16, 23), (9, 16)], fill="#754423")
+    draw.polygon([(15, 10), (20, 15), (16, 20), (11, 16)], fill="#ffde86")
+    draw.line([(11, 15), (15, 10), (17, 12)], fill="#ffffda", width=2)
+    return image
+
+
+def numeric_glyphs():
+    # Keep the digit advances of the normal Minecraft font at 6 logical pixels (2 for a period).
+    font = ImageFont.truetype(str(FONT / "challenge_panel/noto_sans_jp_700.ttf"), size=36)
+    glyphs = {}
+    for char in NUMBER_CHARS:
+        alpha = Image.new("L", (40, 32))
+        ImageDraw.Draw(alpha).text((0, 28), char, fill=255, font=font, anchor="ls")
+        left, _, right, _ = alpha.getbbox()
+        width = RASTER_SCALE if char == "." else 5 * RASTER_SCALE
+        ink = alpha.crop((left, 0, right, 32)).resize((width, 32), Image.Resampling.LANCZOS)
+        glyph = Image.new("RGBA", (width, 32), "white")
+        glyph.putalpha(ink)
+        glyphs[char] = glyph
+    return glyphs
+
+
 def generate():
     outputs = {}
-    mark = Image.new("RGBA", (8, 8))
-    mark.putdata([PALETTE[pixel] for row in MARK for pixel in row])
-    full = Image.new("RGBA", (8, 8))
-    full.paste((255, 255, 255, 255), (0, 3, 4, 7))
-    empty = Image.new("RGBA", (8, 8))
-    empty.paste((205, 205, 205, 255), (0, 3, 4, 7))
-    empty.paste((70, 70, 70, 255), (1, 4, 3, 6))
-    symbols = (mark, full, empty)
-    atlas = Image.new("RGBA", (24, 8))
+    symbols = (jewel(), gauge(1, 4, width=4, steps=1), gauge(0, 4, width=4, steps=1))
+    digits = numeric_glyphs()
+    atlas = Image.new("RGBA", ((len(symbols) + len(digits)) * 32, 32))
     page = Image.new("RGBA", (256, 256))
     for index, glyph in enumerate(symbols):
-        atlas.paste(glyph, (index * 8, 0))
-        page.paste(glyph.resize((16, 16), Image.Resampling.NEAREST), (index * 16, 0))
+        cell = Image.new("RGBA", (32, 32))
+        cell.paste(glyph, (0, 0 if index == 0 else 12))
+        atlas.paste(cell, (index * 32, 0))
+        page.paste(cell.resize((16, 16), Image.Resampling.BOX), (index * 16, 0))
+    for index, glyph in enumerate(digits.values(), len(symbols)):
+        atlas.paste(glyph, (index * 32, 0))
     outputs[TEXTURE / "mob_overhead.png"] = atlas
 
     warning = Image.new("RGBA", (8, 8))
@@ -121,7 +135,7 @@ def generate():
             provider["ascent"] = 7
     font = {"providers": [
         {"type": "bitmap", "file": "astralrecord:font/mob_overhead.png", "height": 8, "ascent": 7,
-         "chars": ["\ue000\ue001\ue002"]},
+         "chars": ["\ue000\ue001\ue002" + NUMBER_CHARS]},
         {"type": "bitmap", "file": "astralrecord:font/mob_overhead_warning.png", "height": 8, "ascent": 7,
          "chars": [WARNING_CHAR]},
         # Bitmap ascent may not exceed height. The health gauge is centred on the 8px text rows and
@@ -146,7 +160,11 @@ def generate():
     if len(names) != len(set(names)) or len(names) + len(symbols) > 256:
         raise ValueError("Mob name glyphs exceed the available unique EA page positions")
     for index, char in enumerate(names, len(symbols)):
-        page.paste(glyphs[char], (index % 16 * 16, index // 16 * 16))
+        glyph = glyphs[char]
+        if char in digits:
+            number = digits[char]
+            glyph = number.resize((number.width // 2, 16), Image.Resampling.BOX)
+        page.paste(glyph, (index % 16 * 16, index // 16 * 16))
     outputs[ROOT / "bedrock/font/glyph_EA.png"] = page
 
     textures = {
@@ -166,28 +184,41 @@ def generate():
     return outputs
 
 
-def gauge(filled, height):
-    image = Image.new("RGBA", (GAUGE_WIDTH, height))
-    pixels = image.load()
-    for x in range(1, GAUGE_WIDTH - 1):
-        pixels[x, 0] = OUTLINE
-        pixels[x, height - 1] = OUTLINE
-    for y in range(1, height - 1):
-        pixels[0, y] = OUTLINE
-        pixels[GAUGE_WIDTH - 1, y] = OUTLINE
-        for x in range(1, GAUGE_WIDTH - 1):
-            if x <= filled:
-                pixels[x, y] = FILL_TOP if y == 1 else FILL
-            else:
-                pixels[x, y] = TROUGH_TOP if y == 1 else TROUGH
+def gauge(filled, height, width=GAUGE_WIDTH, steps=GAUGE_STEPS):
+    # A faceted rim and a narrow specular highlight stay legible when the billboard is close.
+    width *= RASTER_SCALE
+    height *= RASTER_SCALE
+    image = Image.new("RGBA", (width, height))
+    draw = ImageDraw.Draw(image)
+    bevel = height // 3
+    for y in range(height):
+        edge = min(y, height - 1 - y)
+        x = max(0, bevel - edge)
+        draw.line((x, y, width - 1 - x, y), fill="#201b1c")
+        if edge < 1:
+            continue
+        draw.line((x + 1, y, width - 2 - x, y), fill="#baa99b" if y < height // 2 else "#695b56")
+        if edge < 3:
+            continue
+        start, end = max(4, x + 3), min(width - 5, width - 4 - x)
+        if start > end:
+            continue
+        sheen = max(0., 1 - abs((y - 3) / (height - 6) - .22) * 2)
+        trough = round(46 + 32 * sheen)
+        draw.line((start, y, end, y), fill=(trough, trough, trough, 255))
+        stop = min(end, 3 + (width - 8) * filled // steps)
+        if start <= stop:
+            light = round(164 + 91 * sheen)
+            draw.line((start, y, stop, y), fill=(light, light, light, 255))
     return image
 
 
 def gauge_atlas(height):
     rows = math.ceil((GAUGE_STEPS + 1) / GAUGE_COLUMNS)
-    atlas = Image.new("RGBA", (GAUGE_WIDTH * GAUGE_COLUMNS, height * rows))
+    cell_width, cell_height = GAUGE_WIDTH * RASTER_SCALE, height * RASTER_SCALE
+    atlas = Image.new("RGBA", (cell_width * GAUGE_COLUMNS, cell_height * rows))
     for filled in range(GAUGE_STEPS + 1):
-        atlas.paste(gauge(filled, height), (filled % GAUGE_COLUMNS * GAUGE_WIDTH, filled // GAUGE_COLUMNS * height))
+        atlas.paste(gauge(filled, height), (filled % GAUGE_COLUMNS * cell_width, filled // GAUGE_COLUMNS * cell_height))
     return atlas
 
 
@@ -312,22 +343,23 @@ def preview(outputs):
     warning = outputs[TEXTURE / "mob_overhead_warning.png"]
 
     def cell(atlas, height, filled):
-        x, y = filled % GAUGE_COLUMNS * GAUGE_WIDTH, filled // GAUGE_COLUMNS * height
-        return atlas.crop((x, y, x + GAUGE_WIDTH, y + height))
+        width, height = GAUGE_WIDTH * RASTER_SCALE, height * RASTER_SCALE
+        x, y = filled % GAUGE_COLUMNS * width, filled // GAUGE_COLUMNS * height
+        return atlas.crop((x, y, x + width, y + height))
 
     rows = []
     for health, shield in ((40, None), (25, None), (6, None), (31, 18)):
-        row = Image.new("RGBA", (GAUGE_WIDTH + 2, 10))
+        row = Image.new("RGBA", ((GAUGE_WIDTH + 2) * RASTER_SCALE, 10 * RASTER_SCALE))
         row.alpha_composite(tinted(cell(gauges, 5, health), (255, 85, 85)), (0, 0))
         if shield is not None:
-            row.alpha_composite(tinted(cell(shields, 3, shield), (85, 255, 255)), (0, 6))
+            row.alpha_composite(tinted(cell(shields, 3, shield), (85, 255, 255)), (0, 6 * RASTER_SCALE))
         rows.append(row)
     for progress, colour in ((12, (255, 170, 0)), (34, (255, 85, 51))):
-        row = Image.new("RGBA", (GAUGE_WIDTH + 2, 10))
+        row = Image.new("RGBA", ((GAUGE_WIDTH + 2) * RASTER_SCALE, 10 * RASTER_SCALE))
         row.alpha_composite(tinted(cell(gauges, 5, progress), colour), (0, 0))
         rows.append(row)
-        icon = Image.new("RGBA", (GAUGE_WIDTH + 2, 10))
-        icon.alpha_composite(tinted(warning, colour), (0, 0))
+        icon = Image.new("RGBA", row.size)
+        icon.alpha_composite(tinted(warning, colour).resize((8 * RASTER_SCALE, 8 * RASTER_SCALE), Image.Resampling.NEAREST))
         rows.append(icon)
 
     textures = [outputs[ITEM_TEXTURES / f"{name}.png"] for name in TELEGRAPHS]
@@ -338,8 +370,7 @@ def preview(outputs):
     size = (circle_x + 192 + 16, max(16 + len(rows) * 12 * scale, 16 + 320) + 16)
     canvas = Image.new("RGBA", size, (78, 92, 70, 255))
     for index, row in enumerate(rows):
-        canvas.alpha_composite(row.resize((row.width * scale, row.height * scale), Image.Resampling.NEAREST),
-                               (16, 16 + index * 12 * scale))
+        canvas.alpha_composite(row, (16, 16 + index * 12 * scale))
     x = lane_x
     lane_preview = Image.new("RGBA", (32, 160))
     lane_preview.alpha_composite(lane_frame.resize((32, 160), Image.Resampling.NEAREST))
