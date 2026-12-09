@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.feature.world.Worlds;
+import dev.astralrecord.dev2.shared.hud.TitleYield;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.time.Duration;
 import java.util.UUID;
@@ -303,6 +304,7 @@ final class FieldDeathCountdown {
 
     private void show(Player player, long seconds) {
         String language = sessions.language(player);
+        TitleYield.before(player, TIMING);
         player.showTitle(Title.title(messages.component(language, "P_5080"),
                 messages.component(language, "P_5081", Component.text(seconds)), TIMING));
     }
@@ -316,7 +318,8 @@ final class FieldDeathCountdown {
         if (death.marker() != null) death.marker().close();
         if (online) {
             player.setEnableRespawnScreen(death.originalScreen());
-            if (clearTitle) player.clearTitle();
+            // キー操作メニューが表示を持っている間は、そのパネルを消さない。
+            if (clearTitle && !TitleYield.holding(player)) player.clearTitle();
         }
     }
 }

@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.shared.hud.TitleYield;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.time.Duration;
 import java.util.concurrent.ConcurrentHashMap;
@@ -74,6 +75,7 @@ final class FieldAfk {
         var displayed = new Activity(state.world(), state.anchor(), state.lastActive(), true);
         if (states.replace(player, state, displayed) && isAfk(player)) {
             // 短く表示して自然に消す。移動時に挑戦や死亡のタイトルまで消さない。
+            TitleYield.before(player, NOTICE_TIMES);
             player.showTitle(Title.title(messages.component(language, "P_7120"), Component.empty(), NOTICE_TIMES));
         }
     }

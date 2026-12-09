@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.skill.effect;
 
 import dev.astralrecord.dev2.feature.scripting.ExeptStampProgram;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
+import dev.astralrecord.dev2.shared.hud.TitleYield;
 import java.time.Duration;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
@@ -58,7 +59,8 @@ final class SwordsmanMigrationEffects {
         private TaskSchedule finish() {
             Player player = cast.player();
             player.removeTag(STAMP);
-            if (player.isOnline()) player.clearTitle();
+            // キー操作メニューが表示を持っている間は、そのパネルを消さない。
+            if (player.isOnline() && !TitleYield.holding(player)) player.clearTitle();
             return TaskSchedule.stop();
         }
     }
@@ -73,6 +75,7 @@ final class SwordsmanMigrationEffects {
         var flight = new Flight(cast, plan);
         player.setTag(STAMP, flight);
         var times = Title.Times.times(Duration.ZERO, Duration.ofMillis(50L * plan.timeout()), Duration.ZERO);
+        TitleYield.before(player, times);
         player.showTitle(Title.title(Component.empty(),
                 Component.text("空中でスニークすると急降下", NamedTextColor.YELLOW), times));
         cast.instance().scheduler().scheduleTask(flight, TaskSchedule.nextTick());

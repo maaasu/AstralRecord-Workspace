@@ -30,6 +30,7 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.hotswap.Dev2HotSwap;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.InputSeat;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import dev.astralrecord.dev2.feature.player.PlayerPlayTimeService;
 import java.io.BufferedReader;
@@ -166,6 +167,8 @@ public final class Dev2Server {
     public Dev2Server(Path root) throws Exception {
         this.root = root;
         MinecraftServer.getConnectionManager().setPlayerProvider(HudPlayer::new);
+        // キー操作メニューの操作中の入力は、ブロック入力の制限を含む他のどの処理よりも先に止める。
+        InputSeat.registerPacketGate();
         BlockReach.registerPacketLimit();
         dev.astralrecord.dev2.feature.skill.effect.PaladinDefenseDebuffs.install(MinecraftServer.getGlobalEventHandler());
         long apiStartedAt = System.nanoTime();

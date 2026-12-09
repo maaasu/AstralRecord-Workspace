@@ -22,6 +22,7 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeReceptionDisplay;
 import dev.astralrecord.dev2.feature.challenge.DefenseChallenges;
 import dev.astralrecord.dev2.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.dev2.feature.challenge.panel.BossPanel;
+import dev.astralrecord.dev2.shared.hud.TitleYield;
 import dev.astralrecord.dev2.shared.hud.panel.PanelGlyphs;
 import dev.astralrecord.dev2.feature.challenge.panel.DungeonPanel;
 import dev.astralrecord.dev2.feature.world.Worlds;
@@ -96,6 +97,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private static final net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer LEGACY =
             net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand();
     private static final String HOROLOGIUM = "horologium_clockwork_sovereign";
+    /** 毎秒のカウントダウン表示と、開始の瞬間に続けて送る挑戦パネルのコマ（約 1.5 秒）が消えるまでの tick 数。 */
+    private static final int COUNTDOWN_TITLE_TICKS = 32;
     private static final System.Logger LOG = System.getLogger(ChallengeActions.class.getName());
 
     private final AstralApi api;
@@ -1017,6 +1020,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public void countdown(Run run, Player player, int seconds) {
+        TitleYield.before(player, COUNTDOWN_TITLE_TICKS);
         if (showChallengePanel(run, player, seconds)) return;
         showCountdown(player, sessions.get(player), challengeCountdownPack, challengeCountdownBedrockPack,
                 run.definition().name(), run.definition().type() == ChallengeType.BOSS, seconds);

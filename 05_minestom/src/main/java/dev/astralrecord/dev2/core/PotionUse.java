@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import dev.astralrecord.dev2.feature.item.PotionRecovery;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.hud.TitleYield;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.time.Duration;
@@ -198,6 +199,7 @@ final class PotionUse {
             player.playSound(attempt.finished());
             if (attempt.particle() != null) player.sendPacketToViewersAndSelf(new ParticlePacket(attempt.particle(),
                     player.getPosition().add(0, 1, 0), new Vec(.35, .45, .35), .02f, 16));
+            TitleYield.before(player, RESULT);
             player.showTitle(Title.title(messages.component(attempt.session().language, "P_5268"),
                     messages.component(attempt.session().language, "P_5269", attempt.name()), RESULT));
         }, failure -> {
@@ -210,6 +212,7 @@ final class PotionUse {
         var language = attempt.session().language;
         var remaining = Component.text(seconds);
         attempt.bar().name(messages.component(language, "P_5267", attempt.name(), remaining));
+        TitleYield.before(player, COUNTDOWN);
         player.showTitle(Title.title(messages.component(language, "P_5265", attempt.name()),
                 messages.component(language, "P_5266", attempt.name(), remaining), COUNTDOWN));
     }
@@ -226,7 +229,8 @@ final class PotionUse {
         player.removeTag(PENDING);
         player.getAttribute(Attribute.MOVEMENT_SPEED).removeModifier(SLOW);
         player.hideBossBar(attempt.bar());
-        player.clearTitle();
+        // キー操作メニューが表示を持っている間は、そのパネルを消さない。
+        if (!TitleYield.holding(player)) player.clearTitle();
         if (notify) messages.sendSystem(player, attempt.session().language, "P_5263", attempt.name());
     }
 

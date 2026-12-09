@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.shared.hud.TitleYield;
 import java.time.Duration;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
@@ -20,6 +21,7 @@ final class LevelUpCues {
         var cue = cue(level, rebirth, classLevel, ServerResourcePack.levelUpSoundsApplied(player, features));
         var position = player.getPosition();
         player.playSound(cue.sound(), position.x(), position.y(), position.z());
+        TitleYield.before(player, cue.title().times());
         player.showTitle(cue.title());
         LevelUpParticles.play(player, level, rebirth);
     }
