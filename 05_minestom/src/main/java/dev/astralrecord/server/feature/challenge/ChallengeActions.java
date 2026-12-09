@@ -285,11 +285,8 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 && run.containsMember(player) ? run : null;
     }
 
-    public boolean inBossOrDungeon(Player player) {
-        return runs.find(player).map(run -> switch (run.definition().type()) {
-            case BOSS, DUNGEON -> true;
-            case DEFENSE -> false;
-        }).orElse(false);
+    public ChallengeType typeOf(Player player) {
+        return runs.find(player).map(run -> run.definition().type()).orElse(null);
     }
 
     public List<ChallengeHud.Row> hudRows(Player player) {

@@ -59,6 +59,7 @@ import net.minestom.server.timer.TaskSchedule;
 import dev.astralrecord.server.feature.account.AccountManagementCommands;
 import dev.astralrecord.server.feature.world.builder.BuilderCommands;
 import dev.astralrecord.server.feature.challenge.ChallengeActions;
+import dev.astralrecord.server.feature.challenge.ChallengeType;
 import dev.astralrecord.server.feature.challenge.ChallengeBedrockReadiness;
 import dev.astralrecord.server.feature.social.channelboost.ChannelBoostActions;
 import dev.astralrecord.server.feature.social.channelboost.WebPaidPurchaseActions;
@@ -150,10 +151,10 @@ public final class Dev2Server {
                     Thread.ofPlatform().name("astral-master-refresh").daemon(true).factory());
 
     private CombatDisplay.ResourceHud resourceHud(ServerResourcePack.Features features, QuestActions quests, Worlds worlds) {
-        return new CombatDisplay.ResourceHud(features, player -> hideQuestHud(player, worlds)
+        return new CombatDisplay.ResourceHud(features, player -> hideQuestHud(player)
                 ? Component.empty() : quests.resourcePackTracking(player,
                         PlayerSettings.enabled(player, PlayerSettingKey.QUEST_HUD_DISPLAY),
-                        worlds.worldId(player.getInstance()) == null ? null : guide.hud(player)),
+                        guideHudWorld(player, worlds) ? guide.hud(player) : null),
                 (player, session, challengeRows) -> {
                     boolean spectating = player.getGameMode() == GameMode.SPECTATOR;
                     var performance = spectating ? new EquippedSkillHud.Performance(false, false, 0, -1)
@@ -197,10 +198,15 @@ public final class Dev2Server {
         return challenges == null ? List.of() : challenges.hudRows(player);
     }
 
-    private boolean hideQuestHud(Player player, Worlds worlds) {
-        if (worlds.isDungeon(player.getInstance())) return true;
-        return challenges != null && (BedrockInventoryBridge.isBedrock(player)
-                ? challenges.inChallenge(player) : challenges.inBossOrDungeon(player));
+    private boolean hideQuestHud(Player player) {
+        var type = challenges == null ? null : challenges.typeOf(player);
+        return type == ChallengeType.BOSS || type == ChallengeType.DEFENSE && BedrockInventoryBridge.isBedrock(player);
+    }
+
+    private boolean guideHudWorld(Player player, Worlds worlds) {
+        // 挑戦ごとに生成するダンジョンは通常ワールドの一覧に登録されない。
+        return worlds.worldId(player.getInstance()) != null
+                || challenges != null && challenges.typeOf(player) == ChallengeType.DUNGEON;
     }
 
     private EquippedSkillHud.Performance hudPerformance(Player player) {
@@ -385,12 +391,12 @@ public final class Dev2Server {
         guideHasPackHud = player -> packFeatures.questTracking() && ServerResourcePack.isApplied(player)
                 && player.isActive() && !player.isDead() && player.getGameMode() != net.minestom.server.entity.GameMode.SPECTATOR
                 && !BedrockInventoryBridge.isBedrock(player)
-                && worlds.worldId(player.getInstance()) != null;
+                && !hideQuestHud(player) && guideHudWorld(player, worlds);
         var bedrockLocationClock = BedrockLocationClockReadiness.install();
         var bedrockQuestPanel = new BedrockQuestPanel(bedrockLocationClock::ready,
-                player -> hideQuestHud(player, worlds) ? " " : quests.bedrockTracking(player));
+                player -> hideQuestHud(player) ? " " : quests.bedrockTracking(player));
         var combatDisplay = new CombatDisplay(sessions,
-                player -> hideQuestHud(player, worlds) ? Component.empty() : quests.tracking(player),
+                player -> hideQuestHud(player) ? Component.empty() : quests.tracking(player),
                 resourceHud(packFeatures, quests, worlds), dps,
                 player -> LocationSidebar.rows(hudLocation(player, worlds), hudPerformance(player),
                         LocationSidebar.clockAvailable(player, bedrockLocationClock::ready),
