@@ -145,7 +145,7 @@ function Build-MinestomProject {
     $jar = Join-Path $Project 'target/server.jar'
     $zip = [IO.Compression.ZipFile]::OpenRead($jar)
     try {
-        if (!$zip.GetEntry('dev/astralrecord/dev2/Main.class') -or !$zip.GetEntry('net/minestom/server/MinecraftServer.class')) {
+        if (!$zip.GetEntry('dev/astralrecord/server/Main.class') -or !$zip.GetEntry('net/minestom/server/MinecraftServer.class')) {
             throw '生成された JAR に Dev2 または Minestom のクラスがありません。'
         }
     } finally { $zip.Dispose() }

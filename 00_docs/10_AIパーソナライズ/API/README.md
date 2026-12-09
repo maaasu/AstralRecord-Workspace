@@ -11,7 +11,7 @@ AstralRecord API は Minestom、Proxy、Lobby、Geyser 拡張、Web が共用し
    ```
 
 2. 入出力は [Models](../../../20_api/AstralRecordApi/AstralRecordApi/Models)、保存・整合性はControllerが使う [Repositories](../../../20_api/AstralRecordApi/AstralRecordApi/Repositories) や [Services](../../../20_api/AstralRecordApi/AstralRecordApi/Services) を辿ります。関連テストは [AstralRecordApi.Tests](../../../20_api/AstralRecordApi/AstralRecordApi.Tests) にあります。
-3. 利用側は Minestom の HTTP クライアントや関連機能、Web の API クライアントを対象ルートや DTO 名で検索します。必要に応じてネットワーク経路と、旧 Paper 側の契約も確認します。[Minestom の API 連携](../../../05_minestom/src/main/java/dev/astralrecord/dev2/infrastructure/api) · [Web の API クライアント](../../../30_web/AstralRecordWeb/AstralRecordWeb/Services) · [Proxy](../../../10_plugin/AstralRecordProxy) · [Lobby](../../../10_plugin/AstralRecordLobby) · [Geyser 拡張](../../../10_plugin/AstralRecordGeyserExtension)
+3. 利用側は Minestom の HTTP クライアントや関連機能、Web の API クライアントを対象ルートや DTO 名で検索します。必要に応じてネットワーク経路と、旧 Paper 側の契約も確認します。[Minestom の API 連携](../../../05_minestom/src/main/java/dev/astralrecord/server/infrastructure/api) · [Web の API クライアント](../../../30_web/AstralRecordWeb/AstralRecordWeb/Services) · [Proxy](../../../10_plugin/AstralRecordProxy) · [Lobby](../../../10_plugin/AstralRecordLobby) · [Geyser 拡張](../../../10_plugin/AstralRecordGeyserExtension)
 4. 依存性の登録と認可は [Program.cs](../../../20_api/AstralRecordApi/AstralRecordApi/Program.cs) と [Authentication](../../../20_api/AstralRecordApi/AstralRecordApi/Authentication)、接続・機能の設定名は [appsettings.json](../../../20_api/AstralRecordApi/AstralRecordApi/appsettings.json) を確認します。稼働中の通常APIでは `/openapi/v1.json` と `/scalar` でも操作を探せます。
 
 機能名からControllerを探すときは [機能索引](機能索引.md) を確認します。Controllerが分かっている場合は、対象実装からルートと入出力を確認します。

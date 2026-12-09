@@ -2,10 +2,10 @@
 // Does not claim the Dev2 ActionRing/SkillActions/session/REST path is under measurement.
 import com.google.gson.JsonParser;
 import com.sun.management.HotSpotDiagnosticMXBean;
-import dev.astralrecord.dev2.feature.combat.CombatDefense;
-import dev.astralrecord.dev2.feature.mob.CombatMob;
-import dev.astralrecord.dev2.feature.skill.SkillCasting;
-import dev.astralrecord.dev2.feature.skill.SkillDefinition;
+import dev.astralrecord.server.feature.combat.CombatDefense;
+import dev.astralrecord.server.feature.mob.CombatMob;
+import dev.astralrecord.server.feature.skill.SkillCasting;
+import dev.astralrecord.server.feature.skill.SkillDefinition;
 import java.lang.management.ManagementFactory;
 import java.net.InetSocketAddress;
 import java.nio.file.*;

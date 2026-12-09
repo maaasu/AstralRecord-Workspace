@@ -1,0 +1,453 @@
+package dev.astralrecord.server.feature.challenge.dungeon;
+
+import com.google.gson.JsonObject;
+
+import dev.astralrecord.server.feature.challenge.ChallengeRuns.DungeonMap;
+import dev.astralrecord.server.feature.challenge.ChallengeRuns.MapRoom;
+import dev.astralrecord.server.feature.challenge.ChallengeRuns.Run;
+import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
+import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.server.infrastructure.master.MasterData;
+import dev.astralrecord.server.shared.text.MessageCatalog;
+import dev.astralrecord.server.shared.gui.ActionMenu;
+import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.entity.Player;
+import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+import net.minestom.server.item.component.LodestoneTracker;
+import net.minestom.server.tag.Tag;
+
+import java.io.IOException;
+import java.util.*;
+import java.util.function.BooleanSupplier;
+import dev.astralrecord.server.core.PlayerSessions;
+import dev.astralrecord.server.feature.inventory.InventoryActions;
+import dev.astralrecord.server.feature.challenge.ChallengeRuns;
+
+/** 手に持つ装備個体を、現在選択中のキャラクター・挑戦の地図に登録する。 */
+public final class DungeonCartograph {
+    public static final int REGISTRATION_COST = 75;
+    private static final String[] DIRECTION_ROLES = {
+            "north", "north_east", "east", "south_east", "south", "south_west", "west", "north_west"
+    };
+    private static final String[] DIRECTION_FALLBACK = {
+            "↑ 北", "↗ 北東", "→ 東", "↘ 南東", "↓ 南", "↙ 南西", "← 西", "↖ 北西"
+    };
+    private static final Tag<MapView> MAP_VIEW = Tag.Transient("astralrecord.dungeon_map_view");
+    private final InventoryActions inventory;
+    private final PlayerSessions sessions;
+    private final MasterData masters;
+    private final ChallengeRuns runs;
+    private final MessageCatalog messages;
+    private final Set<Binding> registered = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public record Binding(UUID run, UUID player, UUID account, UUID equipment) {}
+
+    private record Held(UUID account, String item, UUID equipment, int slot) {}
+
+    private record MapView(Run run, int page, String language, BooleanSupplier hasCartograph) {}
+
+    public DungeonCartograph(
+            InventoryActions inventory,
+            PlayerSessions sessions,
+            MasterData masters,
+            ChallengeRuns runs, MessageCatalog messages) {
+        this.messages = messages;
+        this.inventory = inventory;
+        this.sessions = sessions;
+        this.masters = masters;
+        this.runs = runs;
+        runs.onDungeonMapChanged(this::refreshOpenMaps);
+    }
+
+    public boolean rightClick(Player player) {
+        Held held = held(player);
+        if (held == null) return false;
+        Run run = runs.find(player).orElse(null);
+        if (runs.dungeonMap(player, run) == null) {
+            tell(player, "P_7075");
+            return true;
+        }
+        inventory.readLocal(
+                player,
+                view -> {
+                    if (!held.equals(held(player))
+                            || !held.account().equals(view.accountId())
+                            || runs.dungeonMap(player, run) == null) return;
+                    try {
+                        register(player, run, held, view);
+                        var session = sessions.get(player);
+                        if (session != null) {
+                            openMap(player, run, 0, session.language, () -> held.equals(held(player)));
+                        }
+                    } catch (IOException failed) {
+                        tell(player, failed instanceof RegistrationError known ? known.key : "P_7063");
+                    }
+                },
+                failure -> tell(player, "P_7063"));
+        return true;
+    }
+
+    public void tickHeldDisplay(Player player) {
+        if (player.getAliveTicks() % 5 != 0) return;
+        if (player.isDead() || player.getOpenInventory() != null) {
+            CartographHeldDisplay.clear(player, true);
+            return;
+        }
+        var run = runs.find(player).orElse(null);
+        if (run != null && run.instance() == player.getInstance()) {
+            Held held = held(player);
+            if (held != null && registered.contains(new Binding(run.id(), player.getUuid(), held.account(), held.equipment()))) {
+                var session = sessions.get(player);
+                var view = session == null ? null : session.inventory.view();
+                var item = view == null ? null : view.equipmentInstance(held.equipment());
+                if (item != null && item.has("durabilityValue") && item.get("durabilityValue").getAsInt() > 0) {
+                    var layout = runs.heldMapLayout(player, run);
+                    if (layout != null) {
+                        CartographHeldDisplay.update(player, held.slot() - 1, held.equipment(), layout);
+                        return;
+                    }
+                }
+            }
+        }
+        CartographHeldDisplay.clear(player, true);
+    }
+
+    public void disconnect(Player player) {
+        CartographHeldDisplay.clear(player, false);
+    }
+
+    private Held held(Player player) {
+        var session = sessions.get(player);
+        if (session == null
+                || session.joining
+                || session.reloading
+                || session.transferring
+                || session.character == null
+                || !session.character.gameplay()) return null;
+        var character = session.character;
+        int slot = player.getHeldSlot() + 1;
+        var item = character.hotbar().get(slot);
+        if (item == null || !item.matches(player.getItemInMainHand())) return null;
+        var snapshot =
+                session.inventoryDefinitions == null
+                        ? masters.snapshot()
+                        : session.inventoryDefinitions;
+        if (!isCartograph(snapshot.item(item.id()))) return null;
+        return new Held(character.accountId(), item.id(), item.instanceId(), slot);
+    }
+
+    public static boolean isCartograph(JsonObject master) {
+        if (master == null || !master.has("equipment") || !master.get("equipment").isJsonObject())
+            return false;
+        JsonObject gear = master.getAsJsonObject("equipment");
+        return gear.has("slot")
+                && gear.has("tag")
+                && !gear.get("tag").isJsonNull()
+                && "TOOL".equalsIgnoreCase(gear.get("slot").getAsString())
+                && "CARTOGRAPH".equalsIgnoreCase(gear.get("tag").getAsString());
+    }
+
+    private synchronized void register(Player player, Run run, Held held, InventoryStore.View view)
+            throws IOException {
+        Binding binding = new Binding(run.id(), player.getUuid(), held.account(), held.equipment());
+        JsonObject gear = equipment(held, view);
+        if (!gear.has("durabilityValue") || gear.get("durabilityValue").getAsInt() <= 0)
+            throw new RegistrationError("P_7104");
+        if (registered.contains(binding)) return;
+        inventory.mutateLocal(
+                player,
+                view,
+                current -> {
+                    if (!held.equals(held(player)) || runs.dungeonMap(player, run) == null)
+                        throw new IOException("手に持っている装備、または参加中の挑戦が変わりました。");
+                    JsonObject instance = equipment(held, current);
+                    instance.addProperty(
+                            "durabilityValue",
+                            remainingAfterRegistration(instance.get("durabilityValue").getAsInt()));
+                    return current.withEquipment(held.equipment(), instance);
+                });
+        registered.add(binding);
+        tell(player, "P_7064");
+    }
+
+    private void tell(Player player, String key) {
+        var session = sessions.get(player);
+        messages.sendSystem(player, session == null ? "ja" : session.language, key);
+    }
+
+    private static final class RegistrationError extends IOException {
+        private final String key;
+
+        private RegistrationError(String key) {
+            super(key);
+            this.key = key;
+        }
+    }
+
+    public static int remainingAfterRegistration(int durability) throws IOException {
+        if (durability < REGISTRATION_COST) throw new RegistrationError("P_7062");
+        return durability - REGISTRATION_COST;
+    }
+
+    private static JsonObject equipment(Held held, InventoryStore.View view) throws IOException {
+        var entry = view.entryAt(new InventoryStore.Slot("HOTBAR", held.slot()));
+        var gear = view.equipmentInstance(held.equipment());
+        if (!held.account().equals(view.accountId())
+                || entry == null
+                || !"EQUIPMENT".equals(entry.instanceType())
+                || !held.equipment().equals(entry.instanceId())
+                || !held.item().equals(entry.itemId())
+                || gear == null) throw new IOException("手に持っているカルトグラフを確認できません。");
+        return gear;
+    }
+
+    public void openMap(Player player, Run run, int page, String language, BooleanSupplier hasCartograph) {
+        if (!hasCartograph.getAsBoolean()) return;
+        var snapshot = runs.dungeonMap(player, run);
+        if (snapshot == null) return;
+        var view = new MapView(run, page, language, hasCartograph);
+        var menu = renderMap(player, view, snapshot);
+        if (run.state() != ChallengeRuns.State.RESULT) menu.setTag(MAP_VIEW, view);
+        BedrockInventoryBridge.open(player, menu);
+    }
+
+    public static List<MapRoom> emergencyOptions(DungeonMap snapshot) {
+        return snapshot == null || snapshot.cooldown() > 0 ? List.of()
+                : snapshot.rooms().stream().filter(MapRoom::emergencyTarget).toList();
+    }
+
+    /** 通常地図の所持条件を変えず、挑戦操作から旧版の緊急転送だけを利用できるようにする。 */
+    public void openEmergencyFromCancel(Player player, Run run, String language, int page, BooleanSupplier allowed) {
+        if (!allowed.getAsBoolean() || run.state() != ChallengeRuns.State.RUNNING) {
+            tell(player, "dungeon_branch_emergency_unavailable");
+            return;
+        }
+        var snapshot = runs.dungeonMap(player, run);
+        var targets = emergencyOptions(snapshot);
+        if (targets.isEmpty()) {
+            tell(player, snapshot != null && snapshot.cooldown() > 0 ? "P_7095" : "dungeon_branch_emergency_unavailable");
+            return;
+        }
+        if (targets.size() == 1) {
+            emergency(player, run, targets.getFirst().id());
+            return;
+        }
+        BedrockInventoryBridge.open(player,
+                emergencyChooser(player, run, language, page, allowed, targets, snapshot.currentRoom()));
+    }
+
+    public ActionMenu emergencyChooser(Player player, Run run, String language, int page, BooleanSupplier allowed,
+                                List<MapRoom> targets, int currentRoom) {
+        int start = Math.clamp(page, 0, (targets.size() - 1) / 45) * 45;
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, messages.component(language, "P_7092"));
+        for (int index = start; index < Math.min(start + 45, targets.size()); index++) {
+            var room = targets.get(index);
+            menu.button(index - start, roomIcon(room, room.id() == currentRoom, language, "dungeon_branch_emergency"),
+                    () -> {
+                        if (allowed.getAsBoolean()) emergency(player, run, room.id());
+                        else tell(player, "dungeon_branch_emergency_unavailable");
+                    });
+        }
+        closeButton(menu, player, language);
+        pageButton(menu, 45, "previous", language, start > 0,
+                () -> openEmergencyFromCancel(player, run, language, start / 45 - 1, allowed));
+        pageButton(menu, 53, "next", language, start + 45 < targets.size(),
+                () -> openEmergencyFromCancel(player, run, language, start / 45 + 1, allowed));
+        return menu;
+    }
+
+    private void refreshOpenMaps(Run run) {
+        for (var player : run.members()) {
+            if (!player.isOnline()) continue;
+            // 現在開いている論理ページを参照する。閉じた画面・別メニューは更新対象から自然に外れる。
+            if (!(BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu menu)) continue;
+            var view = menu.getTag(MAP_VIEW);
+            if (view == null || view.run() != run) continue;
+            var snapshot = runs.dungeonMap(player, run);
+            if (run.state() == ChallengeRuns.State.RESULT) menu.removeTag(MAP_VIEW);
+            if (snapshot != null && menu.refreshFrom(renderMap(player, view, snapshot))) {
+                BedrockInventoryBridge.refresh(player, menu);
+            }
+        }
+    }
+
+    private ActionMenu renderMap(Player player, MapView view, DungeonMap snapshot) {
+        Run run = view.run();
+        int page = view.page();
+        String language = view.language();
+        var menu =
+                new ActionMenu(
+                        InventoryType.CHEST_6_ROW,
+                        Component.text("ダンジョン地図　" + run.definition().name()));
+        var rooms = snapshot.rooms();
+        for (var corridor : snapshot.corridors()) {
+            if (corridor.page() == page)
+                menu.setItemStack(corridor.slot(), corridorIcon(corridor, messages.text(language, "dungeon_branch_corridor")));
+        }
+        boolean fighting = rooms.stream().anyMatch(room -> room.id() == snapshot.currentRoom()
+                && room.state() == DungeonMapRoomState.ACTIVE);
+        for (var room : rooms) {
+            if (room.page() != page) continue;
+            boolean here = room.id() == snapshot.currentRoom();
+            if (!fighting && room.state() == DungeonMapRoomState.CLEARED) {
+                menu.button(room.slot(), mapRoomIcon(player, room, here, language, "dungeon_branch_travel"), () -> {
+                    if (view.hasCartograph().getAsBoolean() && runs.teleportToClearedRoom(player, run, room.id()))
+                        player.closeInventory();
+                });
+            } else if (room.emergencyTarget() && snapshot.cooldown() == 0) {
+                menu.button(room.slot(), mapRoomIcon(player, room, here, language, "dungeon_branch_emergency"), () -> {
+                    if (view.hasCartograph().getAsBoolean()) emergency(player, run, room.id());
+                });
+            } else menu.setItemStack(room.slot(), ActionMenu.control(mapRoomIcon(player, room, here, language, null)));
+        }
+        menu.setItemStack(47, ActionMenu.control(directionIcon(player.getPosition().yaw(), language)));
+        pageButton(menu, 45, "previous", language, page > 0,
+                () -> openMap(player, run, page - 1, language, view.hasCartograph()));
+        pageButton(menu, 51, "next", language, rooms.stream().anyMatch(room -> room.page() > page),
+                () -> openMap(player, run, page + 1, language, view.hasCartograph()));
+        closeButton(menu, player, language);
+        if (snapshot.cooldown() > 0)
+            menu.setItemStack(52, icon(Material.CLOCK, "緊急移動まで " + snapshot.cooldown() + " 秒"));
+        menu.button(50, icon(Material.MAP, "地図を更新"), () -> openMap(player, run, page, language, view.hasCartograph()));
+        return menu;
+    }
+
+    private ItemStack directionIcon(float yaw, String language) {
+        int direction = directionIndex(yaw);
+        Component name;
+        try {
+            name = messages.component(language, "P_" + (7080 + direction));
+        } catch (IllegalArgumentException outdatedDictionary) {
+            name = Component.text(DIRECTION_FALLBACK[direction], NamedTextColor.AQUA);
+        }
+        return InventoryMenusPaperArt.icon("cartograph_direction_" + DIRECTION_ROLES[direction],
+                ItemStack.of(Material.ARROW).withCustomName(name));
+    }
+
+    private static int directionIndex(float yaw) {
+        int octant = Math.floorMod((int) Math.floor((yaw + 22.5f) / 45f), 8);
+        return (octant + 4) % 8;
+    }
+
+    private ItemStack mapRoomIcon(Player player, MapRoom room, boolean here, String language, String action) {
+        var text = roomIcon(room, here, language, action);
+        boolean entrance = room.role() == DungeonLayout.RoomRole.START;
+        boolean locked = room.state() == DungeonMapRoomState.LOCKED;
+        Material material = entrance ? Material.EMERALD_BLOCK
+                : here && !locked ? Material.RECOVERY_COMPASS : switch (room.state()) {
+                    case LOCKED -> Material.BLACK_STAINED_GLASS_PANE;
+                    case AVAILABLE -> Material.YELLOW_STAINED_GLASS_PANE;
+                    case ACTIVE -> Material.ORANGE_STAINED_GLASS_PANE;
+                    case CLEARED -> Material.LIME_STAINED_GLASS_PANE;
+                };
+        var item = text.builder().material(material).build();
+        var facing = player.getPosition().withPitch(0);
+        String role = locked ? "locked" : here ? "current_" + DIRECTION_ROLES[directionIndex(facing.yaw())]
+                : entrance ? "entrance" : room.state().name().toLowerCase(Locale.ROOT);
+        if (material == Material.RECOVERY_COMPASS && player.getInstance() != null) {
+            var target = facing.add(facing.direction().mul(100));
+            item = item.with(DataComponents.LODESTONE_TRACKER,
+                    new LodestoneTracker(player.getInstance().getDimensionName(), target, false));
+        }
+        return InventoryMenusPaperArt.icon("cartograph_room_" + role, item);
+    }
+
+    private void closeButton(ActionMenu menu, Player player, String language) {
+        var close = ItemStack.of(Material.BARRIER).withCustomName(messages.component(language, "gui_close"))
+                .withLore(List.of(messages.component(language, "gui_close_help")));
+        menu.button(49, InventoryMenusPaperArt.icon("close", close), player::closeInventory);
+    }
+
+    private void pageButton(ActionMenu menu, int slot, String role, String language, boolean enabled, Runnable open) {
+        var name = messages.component(language, enabled ? "challenge_" + role + "_page" : "gui_page_disabled");
+        var base = ItemStack.of(Material.PLAYER_HEAD).withCustomName(name);
+        if (!enabled) base = base.withLore(List.of(messages.component(language, "gui_page_disabled_help")));
+        var icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", base);
+        if (enabled) menu.button(slot, icon, open);
+        else menu.setItemStack(slot, ActionMenu.control(icon));
+    }
+
+    private ItemStack roomIcon(MapRoom room, boolean here, String language, String action) {
+        var section = messages.component(language, "dungeon_branch_section", Component.text(displaySection(room.id())));
+        if (room.state() == DungeonMapRoomState.LOCKED) {
+            return ItemStack.of(Material.GRAY_STAINED_GLASS_PANE)
+                    .withCustomName(messages.component(language, "dungeon_branch_room_locked"))
+                    .withLore(List.of(section));
+        }
+        Material material = here ? Material.COMPASS : switch (room.state()) {
+            case CLEARED -> Material.GREEN_STAINED_GLASS_PANE;
+            case ACTIVE -> Material.RED_STAINED_GLASS_PANE;
+            case AVAILABLE -> Material.YELLOW_STAINED_GLASS_PANE;
+            case LOCKED -> throw new IllegalStateException();
+        };
+        var status = messages.component(language, "dungeon_branch_room_"
+                + (here ? "current" : room.state().name().toLowerCase(Locale.ROOT)));
+        var role = messages.component(language, "dungeon_branch_role_" + room.role().name().toLowerCase(Locale.ROOT));
+        var type = messages.component(language, "dungeon_branch_type_" + room.type().name().toLowerCase(Locale.ROOT));
+        var lore = new ArrayList<>(List.of(section, role, messages.component(language, "dungeon_branch_room_style", type)));
+        if (action != null) lore.add(messages.component(language, action));
+        return ItemStack.of(material).withCustomName(status).withLore(lore);
+    }
+
+    private static int displaySection(int roomId) {
+        return roomId + 1;
+    }
+
+    private void emergency(Player player, Run run, int room) {
+        var stillVisiting = BedrockInventoryBridge.watchPageRequest(player);
+        runs.emergency(player, run, room).thenAccept(success -> {
+            if (!success) {
+                tell(player, "dungeon_branch_emergency_unavailable");
+                return;
+            }
+            if (stillVisiting.getAsBoolean()) player.closeInventory();
+            for (var member : run.members())
+                if (member != player) messages.sendSystem(member, sessions.language(member),
+                        "dungeon_branch_emergency_announcement", Component.text(player.getUsername()),
+                        Component.text(displaySection(room)), messages.component(sessions.language(member), "dungeon_branch_emergency_join")
+                                .clickEvent(ClickEvent.runCommand("/dungeon emergency join " + run.id() + " " + room)));
+        });
+    }
+
+    public static ItemStack corridorIcon(ChallengeRuns.MapCorridor corridor, String title) {
+        String open = directions(corridor.openDirections());
+        String closed = directions(corridor.closedDirections());
+        String role;
+        if (open.isEmpty()) role = "closed_" + closed;
+        else if (closed.isEmpty()) role = "open_" + open;
+        else role = "mixed_" + open + "_" + closed;
+        Material pane = open.isEmpty() ? Material.GRAY_STAINED_GLASS_PANE : Material.WHITE_STAINED_GLASS_PANE;
+        return InventoryMenusPaperArt.icon("cartograph_path_" + role, icon(pane, title));
+    }
+
+    private static String directions(int mask) {
+        StringBuilder directions = new StringBuilder(4);
+        if ((mask & 1) != 0) directions.append('n');
+        if ((mask & 2) != 0) directions.append('e');
+        if ((mask & 4) != 0) directions.append('s');
+        if ((mask & 8) != 0) directions.append('w');
+        return directions.toString();
+    }
+
+    private static ItemStack icon(Material material, String title) {
+        return ItemStack.of(material).withCustomName(Component.text(title));
+    }
+
+    public void closed(Run run) {
+        for (var player : run.members()) {
+            CartographHeldDisplay.clear(player, true);
+            if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu menu) {
+                var view = menu.getTag(MAP_VIEW);
+                if (view != null && view.run() == run) menu.removeTag(MAP_VIEW);
+            }
+        }
+        registered.removeIf(binding -> binding.run().equals(run.id()));
+    }
+}

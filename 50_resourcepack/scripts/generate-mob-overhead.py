@@ -3,7 +3,7 @@
 The nameplate mark and the Bedrock EA page are shared by both editions. The thin gauges, the cast
 warning and the ground telegraphs are Java-only assets advertised by mob-combat-cues-version.txt.
 The code points and the gauge resolution are a contract with
-05_minestom/src/main/java/dev/astralrecord/dev2/feature/mob/MobOverhead.java.
+05_minestom/src/main/java/dev/astralrecord/server/feature/mob/MobOverhead.java.
 """
 
 import argparse
