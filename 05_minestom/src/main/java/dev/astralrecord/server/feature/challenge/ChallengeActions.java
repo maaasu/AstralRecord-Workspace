@@ -578,7 +578,13 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         quests.recordKill(recipient, mob.getUuid(), mob.mobId(), mob.mobLevel());
         guide.defeated(recipient, mob.mobId(), mob.mobLevel());
         var type = run.definition().type();
-        var loot = challengeKillLoot(type, afk.isAfk(recipient), () -> {
+        boolean idle = afk.isAfk(recipient);
+        var defeated = mob.getUuid();
+        boolean finalCandidate = run.finalRewardCandidate(defeated);
+        Consumer<ChallengeProgress.Event> presentation = null;
+        if (finalCandidate) presentation = event -> settledChallengeDefeat(run, defeated, recipient, event);
+        else if (type == ChallengeType.DUNGEON && !idle) presentation = defeatNotice(recipient, run.instance(), mob);
+        var loot = challengeKillLoot(type, idle, () -> {
             var rates = boosts.rates();
             var character = sessions.get(recipient).character;
             JsonObject drops = mob.drops();
@@ -593,11 +599,9 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                     : List.<ChallengeLoot.Reward>of();
             return new ChallengeKillLoot(exp, items, gold);
         });
-        var defeated = mob.getUuid();
         // 離席中でも討伐記録は渡す。クリア報酬の判定はこの経路とは別。
         progress.recordDefeat(recipient, defeated, mob.mobId(), mob.mobCategory(), loot.experience(), loot.items(), loot.gold(),
-                run.finalRewardCandidate(defeated) ? event -> settledChallengeDefeat(run, defeated, recipient, event) : null,
-                morgrasScripture);
+                presentation, morgrasScripture);
     }
 
     public record ChallengeKillLoot(long experience, List<ChallengeLoot.Reward> items, long gold) {}
@@ -647,6 +651,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         long gold = 0;
         List<ChallengeLoot.Reward> items = List.of();
         boolean idle = afk.isAfk(recipient);
+        var presentation = idle ? null : defeatNotice(recipient, mob.getInstance(), mob);
         if (!idle) {
             var random = ThreadLocalRandom.current();
             var rates = FieldDefeatRewards.rates(recipient, character.combat(), boosts.rates(), random);
@@ -654,24 +659,34 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             gold = mob.rollFieldGold(random);
             items = mob.rollFieldLoot(rates.luck(), rates.dropPercent(), random);
         }
-        var world = mob.getInstance();
-        var position = mob.getPosition();
+        progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold, presentation);
+    }
+
+    private Consumer<ChallengeProgress.Event> defeatNotice(Player recipient, Instance world, CombatMob mob) {
+        var session = sessions.get(recipient);
+        if (session == null) return null;
         var title = mob.displayName();
-        long generation = session.characterGeneration;
-        progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold,
-                idle || world == null ? null : receipt -> {
-                    if (session.characterGeneration != generation || recipient.getInstance() != world) return;
-                    var presentationMasters = session.inventoryDefinitions == null ? masters.snapshot() : session.inventoryDefinitions;
-                    boolean plaque = combatRewardPlaquePack.test(recipient);
-                    boolean rare = plaque && receipt.drops().stream().anyMatch(drop -> drop.rare(receipt.category()));
-                    var text = FieldRewardText.render(api.messages(), session.language, title,
-                            receipt.experience(), receipt.gold(), receipt.drops(), plaque, id -> {
-                                var item = presentationMasters.item(id);
-                                return item == null ? null : LEGACY.deserialize(item.get("name") instanceof com.google.gson.JsonPrimitive label
-                                        && label.isString() ? label.getAsString() : id);
-                            });
-                    FieldRewardDisplay.show(recipient, world, position, text, plaque, rare);
-                });
+        FieldRewardDisplay.Notice notice;
+        try {
+            notice = FieldRewardDisplay.defeated(recipient, world, mob.getPosition(),
+                    api.messages().component(session.language, "field_defeated", title));
+        } catch (RuntimeException failure) {
+            LOG.log(System.Logger.Level.WARNING, "討伐通知を表示できません　" + mob.mobId(), failure);
+            return null;
+        }
+        if (notice == null) return null;
+        return receipt -> {
+            var definitions = session.inventoryDefinitions == null ? masters.snapshot() : session.inventoryDefinitions;
+            boolean plaque = combatRewardPlaquePack.test(recipient);
+            boolean rare = plaque && receipt.drops().stream().anyMatch(drop -> drop.rare(receipt.category()));
+            var text = FieldRewardText.render(api.messages(), session.language, title,
+                    receipt.experience(), receipt.gold(), receipt.drops(), plaque, id -> {
+                        var item = definitions.item(id);
+                        return item == null ? null : LEGACY.deserialize(item.get("name") instanceof com.google.gson.JsonPrimitive label
+                                && label.isString() ? label.getAsString() : id);
+                    });
+            notice.received(text, plaque, rare);
+        };
     }
 
     private static long rollGold(JsonObject drops, ThreadLocalRandom random) {

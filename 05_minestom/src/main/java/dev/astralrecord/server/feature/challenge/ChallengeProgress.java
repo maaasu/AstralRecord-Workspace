@@ -71,12 +71,10 @@ public final class ChallengeProgress {
         var reservation = session.dropReservations.reserve(session.inventory.view(), account, generation, operation, drops);
         if (reservation == null) return;
         if (reservation.bagFull()) inventory.notifyDiscardedDrop(player, session);
-        long created = System.nanoTime();
         submit(player, session, account, generation, operation, reservation.release(), () ->
                 inventory.saveAdventureReward(player, session, account, operation, adventure(event),
                         category, experience, reservation, gold, received -> {
-                            if (presentation != null && System.nanoTime() - created < 8_000_000_000L
-                                    && current(player, session, account, generation))
+                            if (presentation != null && current(player, session, account, generation))
                                 presentation.accept(event.received(received));
                         }));
         if (scripture) {
