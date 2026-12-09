@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.mob;
 
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.feature.combat.CombatDisplay;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -42,6 +43,9 @@ public final class MobOverhead {
     private static final int TEXT_CELLS = 20;
     private static final TextColor CAST = TextColor.color(0xFFAA00);
     private static final TextColor CAST_IMMINENT = TextColor.color(0xFF5533);
+    private static final TextColor RUBY = TextColor.color(0xF47588);
+    private static final TextColor GOLD = TextColor.color(0xE8BD71);
+    private static final TextColor IVORY = TextColor.color(0xFFF1D1);
     private static final String BEDROCK_NAME_GLYPHS = loadBedrockNameGlyphs();
     private static final int TEXT = MetadataDef.TextDisplay.TEXT.index();
     private static final int OPACITY = MetadataDef.TextDisplay.TEXT_OPACITY.index();
@@ -118,6 +122,8 @@ public final class MobOverhead {
             meta.setLineWidth(240);
             meta.setViewRange(1f);
             meta.setShadow(true);
+            meta.setUseDefaultBackground(false);
+            meta.setBackgroundColor(0);
         });
         refresh(mob, label);
         var registration = label.setInstance(instance, mob.getPosition());
@@ -159,7 +165,6 @@ public final class MobOverhead {
         label.editEntityMeta(TextDisplayMeta.class, meta -> {
             meta.setText(labels[0]);
             meta.setTextOpacity(active ? (byte) -1 : (byte) 128);
-            meta.setBackgroundColor(active ? 0x40000000 : 0x20000000);
         });
     }
 
@@ -176,8 +181,7 @@ public final class MobOverhead {
     }
 
     /**
-     * 上から詠唱名・詠唱ゲージ（詠唱中のみ）、名前、HPゲージの順に積む。数値や見出しは置かず、
-     * ゲージの幅を名前より狭く保つ。シールドは対応パックではHPゲージの直下に重ね、それ以外は次の行に出す。
+     * 詠唱中は名前の上に詠唱名と進捗を表示する。HPは中央の実値を左右のゲージで挟む。
      */
     private Component text(CombatMob mob, Style style) {
         var name = mob.displayName();
@@ -199,18 +203,15 @@ public final class MobOverhead {
         lines.add(title);
         if (!values.nameOnly()) {
             int health = filled(values.health(), values.maxHealth(), CAST_STEPS);
-            if (values.maxShield() <= 0) lines.add(gauge(style, health, CAST_STEPS, NamedTextColor.RED));
-            else {
-                int shield = filled(values.shield(), values.maxShield(), CAST_STEPS);
-                if (style.cues()) {
-                    lines.add(gauge(style, health, CAST_STEPS, NamedTextColor.RED)
-                            .append(Component.text(CUE_GAUGE_BACK))
-                            .append(Component.text(Character.toString(CUE_SHIELD + shield), NamedTextColor.AQUA)));
-                } else {
-                    lines.add(gauge(style, health, CAST_STEPS, NamedTextColor.RED));
-                    lines.add(gauge(style, shield, CAST_STEPS, NamedTextColor.AQUA));
-                }
-            }
+            int shield = filled(values.shield(), values.maxShield(), CAST_STEPS);
+            var jewel = style.pack() ? Component.text(style.bedrock() ? BEDROCK_MARK : JAVA_MARK)
+                    : Component.text("◇", GOLD);
+            var amount = Component.text(" " + CombatDisplay.amount(values.health()), IVORY)
+                    .append(Component.text(" / ", GOLD)).append(Component.text(CombatDisplay.amount(values.maxHealth()) + " ", IVORY));
+            lines.add(jewel.append(healthHalf(style, health, shield, 0)).append(amount)
+                    .append(healthHalf(style, health, shield, CAST_STEPS / 2)).append(jewel));
+            if (values.maxShield() > 0 && !style.cues())
+                lines.add(gauge(style, shield, CAST_STEPS, NamedTextColor.AQUA));
         }
         Component label = Component.join(JoinConfiguration.newlines(), lines);
         if (style.pack() && !style.bedrock()) label = label.font(PACK_FONT);
@@ -228,6 +229,21 @@ public final class MobOverhead {
     private static Component gauge(Style style, int filled, int steps, TextColor color) {
         if (style.cues()) return Component.text(Character.toString(CUE_GAUGE + Math.clamp(filled, 0, CAST_STEPS)), color);
         int cells = style.pack() ? GLYPH_CELLS : TEXT_CELLS;
+        return cells(style, filled, steps, cells, color);
+    }
+
+    private Component healthHalf(Style style, int health, int shield, int start) {
+        int half = CAST_STEPS / 2;
+        int filled = Math.clamp(health - start, 0, half);
+        if (!style.cues()) return cells(style, filled, half, (style.pack() ? GLYPH_CELLS : TEXT_CELLS) / 2, RUBY);
+        var bar = gauge(style, filled * 2, CAST_STEPS, RUBY);
+        if (values.maxShield() <= 0) return bar;
+        int covered = Math.clamp(shield - start, 0, half) * 2;
+        return bar.append(Component.text(CUE_GAUGE_BACK))
+                .append(Component.text(Character.toString(CUE_SHIELD + covered), NamedTextColor.AQUA));
+    }
+
+    private static Component cells(Style style, int filled, int steps, int cells, TextColor color) {
         int lit = filled <= 0 ? 0 : filled >= steps ? cells
                 : Math.clamp(Math.round(filled * (float) cells / steps), 1, cells - 1);
         String full = !style.pack() ? "|" : style.bedrock() ? "\uEA01" : "\uE001";
