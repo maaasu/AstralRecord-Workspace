@@ -34,9 +34,6 @@ import net.minestom.server.network.packet.server.common.*;
 import net.minestom.server.network.packet.server.configuration.*;
 import net.minestom.server.network.packet.server.login.*;
 import net.minestom.server.network.packet.server.play.*;
-import dev.astralrecord.server.feature.challenge.ChallengeCatalog;
-import dev.astralrecord.server.feature.challenge.ChallengeRuns;
-import dev.astralrecord.server.feature.challenge.ChallengeType;
 
 class ChallengeLoad {
   static volatile List<InstanceContainer> worlds=List.of();

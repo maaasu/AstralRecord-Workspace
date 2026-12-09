@@ -4,7 +4,7 @@
 
 ## 実装
 
-- `05_minestom/src/main/java/dev/astralrecord/server` の `feature/<機能名>` に機能を置き、`core` のイベント・コマンド・接続処理から接続します。追加するタスクや Entity は、接続終了・インスタンス破棄・サーバー停止時の解除と回収も確認します。
+- `05_minestom/src/main/java/dev/astralrecord/server` の 12 ドメイン構成（`feature/<ドメイン名>`）に沿って機能を置き、`core` のイベント・コマンド・接続処理から接続します。追加するタスクや Entity は、接続終了・インスタンス破棄・サーバー停止時の解除と回収も確認します。
 - マスターは `infrastructure/master` の読込世代、API と保存は `infrastructure/api` と対象機能の保存境界を確認します。非同期の応答時には、接続中の本人・対象キャラクター・実行時セッション・状態の版を扱う既存処理に合わせます。
 - プレイヤー向け文言は `config/lang` の辞書と `shared/text/MessageCatalog` に合わせます。GUI の固定レイアウトやモデル識別子は対象機能の JAR リソースを確認します。両版表示に変更が及ぶ場合は Java 版の描画・操作と、Geyser 経由の統合版の表示・入力・代替表示を確認します。
 - Filebase の既存定義や API 契約を引き継ぎます。定義の意味、読込・変換、成長式を変更するときは、Filebase 編集サイトと実際の読込側の整合も確認します。[Filebase 編集サイトの同期規則](../../_shared/filebase-editor-sync.md)
