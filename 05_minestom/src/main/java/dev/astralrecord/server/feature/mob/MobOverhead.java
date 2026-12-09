@@ -206,8 +206,9 @@ public final class MobOverhead {
             int shield = filled(values.shield(), values.maxShield(), CAST_STEPS);
             var jewel = style.pack() ? Component.text(style.bedrock() ? BEDROCK_MARK : JAVA_MARK)
                     : Component.text("◇", GOLD);
-            var amount = Component.text(" " + CombatDisplay.amount(values.health()), IVORY)
+            Component amount = Component.text(" " + CombatDisplay.amount(values.health()), IVORY)
                     .append(Component.text(" / ", GOLD)).append(Component.text(CombatDisplay.amount(values.maxHealth()) + " ", IVORY));
+            if (style.bedrock() && style.pack()) amount = bedrockName(amount);
             lines.add(jewel.append(healthHalf(style, health, shield, 0)).append(amount)
                     .append(healthHalf(style, health, shield, CAST_STEPS / 2)).append(jewel));
             if (values.maxShield() > 0 && !style.cues())
