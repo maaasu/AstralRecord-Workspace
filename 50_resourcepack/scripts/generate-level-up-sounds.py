@@ -59,31 +59,39 @@ def player():
         + 0.035 * sweep(t, 330, 873, 0.59)
     ))
 
-    for offset, pitch, gain in ((0.48, 293.66, 0.27), (0.60, 440, 0.29), (0.71, 587.33, 0.38)):
-        place(mix, offset, 2.15 - offset, lambda t: gain * bell(t, pitch, 0.34, METAL))
-    place(mix, 0.76, 1.39, lambda t: 0.16 * bell(t, 146.83, 0.42, METAL))
-    return mix, 0.76
+    # D major: the rising bell call lands over an open fifth and a major third.
+    for offset, pitch, gain in ((0.02, 293.66, .27), (.20, 369.99, .31),
+                                (.40, 440, .33), (.70, 587.33, .44)):
+        place(mix, offset, 2.15 - offset, lambda t: gain * bell(t, pitch, .38, METAL))
+    for pitch, gain in ((146.83, .32), (220, .24), (369.99, .20)):
+        place(mix, .70, 1.45, lambda t: gain * bell(t, pitch, .48, CRYSTAL))
+    return mix, .80
 
 
 def reincarnation():
-    mix = np.zeros(round(1.24 * RATE))
-    place(mix, 0.04, 0.52, lambda t: 0.085 * np.sin(np.pi * t / 0.52) ** 2
-          * sweep(t, 550, 1150, 0.52))
-    for offset, pitch, gain in ((0, 659.25, 0.20), (0.12, 830.61, 0.25), (0.25, 1108.73, 0.29)):
-        place(mix, offset, 1.24 - offset, lambda t: gain * bell(t, pitch, 0.22, CRYSTAL))
-        place(mix, offset + 0.075, 1.165 - offset,
-              lambda t: gain * 0.20 * bell(t, pitch * 1.002, 0.24, CRYSTAL))
-    return mix, 0.40
+    mix = np.zeros(round(1.94 * RATE))
+    place(mix, 0, .71, lambda t: .11 * np.sin(np.pi * t / .71) ** 2 * sweep(t, 480, 1280, .71))
+    # The wide E–B leap and light delayed double give this cue a floating attack.
+    for offset, pitch, gain in ((0, 329.63, .27), (.15, 493.88, .29), (.30, 622.25, .30),
+                                (.50, 739.99, .32), (.75, 987.77, .31)):
+        place(mix, offset, 1.94 - offset, lambda t: gain * bell(t, pitch, .31, CRYSTAL))
+        echo = offset + .071
+        place(mix, echo, 1.94 - echo, lambda t: .22 * gain * bell(t, pitch * 1.002, .32, CRYSTAL))
+    for pitch in (329.63, 493.88):
+        place(mix, .75, 1.19, lambda t: .18 * bell(t, pitch, .47, CRYSTAL))
+    return mix, .68
 
 
 def class_level():
-    mix = np.zeros(round(0.91 * RATE))
-    brass = ((1, 1), (2, 0.38), (3, 0.14), (4, 0.05))
-    place(mix, 0, 0.19, lambda t: 0.31 * bell(t, 392, 0.07, brass))
-    place(mix, 0.14, 0.77, lambda t: 0.39 * bell(t, 523.25, 0.17, brass))
-    place(mix, 0.14, 0.77, lambda t: 0.23 * bell(t, 659.25, 0.15, brass))
-    place(mix, 0.14, 0.77, lambda t: 0.18 * bell(t, 261.63, 0.12, brass))
-    return mix, 0.57
+    mix = np.zeros(round(1.43 * RATE))
+    brass = ((1, 1), (2, .38), (3, .20), (4, .06))
+    # A clipped double strike, a rising third, then a full G-major cadence.
+    for offset, pitch, duration in ((0, 392, .12), (.10, 392, .14), (.30, 493.88, .23),
+                                    (.45, 587.33, .27), (.65, 783.99, .78)):
+        place(mix, offset, duration, lambda t: .34 * bell(t, pitch, .20, brass))
+    for pitch, gain in ((196, .30), (392, .24), (493.88, .18)):
+        place(mix, .65, .78, lambda t: gain * bell(t, pitch, .27, brass))
+    return mix, .70
 
 
 def encode(samples, peak, serial):
