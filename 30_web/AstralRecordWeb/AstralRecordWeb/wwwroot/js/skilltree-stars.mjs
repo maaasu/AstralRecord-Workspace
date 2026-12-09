@@ -36,7 +36,8 @@ export function initializeStarfield(container, video, motionButton) {
     let height = 0;
     let stars = [];
     let frame = 0;
-    let lastDraw = 0;
+    let lastDraw = null;
+    let elapsed = 0;
     let targetX = 0;
     let targetY = 0;
     let shiftX = 0;
@@ -55,10 +56,10 @@ export function initializeStarfield(container, video, motionButton) {
     const cancelFrame = () => {
         if (frame) win.cancelAnimationFrame(frame);
         frame = 0;
-        lastDraw = 0;
+        lastDraw = null;
     };
     const requestFrame = () => {
-        if (context && canAnimate() && !frame && (targetX !== shiftX || targetY !== shiftY)) {
+        if (context && canAnimate() && !frame) {
             frame = win.requestAnimationFrame(tick);
         }
     };
@@ -67,8 +68,9 @@ export function initializeStarfield(container, video, motionButton) {
         dirty = false;
         context.clearRect(0, 0, width, height);
         for (const star of stars) {
-            const x = star.x * width + shiftX * star.depth;
-            const y = star.y * height + shiftY * star.depth;
+            const phase = star.x * Math.PI * 2 + elapsed * (.18 + .1 * star.depth);
+            const x = star.x * width + shiftX * star.depth + Math.sin(phase) * (4 + 23 * star.depth);
+            const y = star.y * height + shiftY * star.depth + Math.cos(phase) * (3 + 14 * star.depth);
             context.fillStyle = star.color;
             context.beginPath();
             context.arc(x, y, star.size, 0, Math.PI * 2);
@@ -79,18 +81,18 @@ export function initializeStarfield(container, video, motionButton) {
     function tick(now) {
         frame = 0;
         if (!canAnimate()) return;
-        if (!lastDraw || now - lastDraw >= frameInterval) {
-            const delta = lastDraw ? Math.min(now - lastDraw, 80) : frameInterval;
-            const follow = 1 - Math.exp(-delta / 240);
+        if (lastDraw === null || now - lastDraw >= frameInterval) {
+            const delta = lastDraw === null ? 0 : Math.min(now - lastDraw, 80);
+            const follow = 1 - Math.exp(-delta / 120);
             const dx = targetX - shiftX;
             const dy = targetY - shiftY;
             shiftX = Math.abs(dx) < .02 ? targetX : shiftX + dx * follow;
             shiftY = Math.abs(dy) < .02 ? targetY : shiftY + dy * follow;
+            elapsed += delta / 1000;
             lastDraw = now;
             draw();
         }
         requestFrame();
-        if (!frame) lastDraw = 0;
     }
 
     function resetPointer() {
@@ -108,8 +110,8 @@ export function initializeStarfield(container, video, motionButton) {
             resetPointer();
             return;
         }
-        targetX = (x * 2 / rect.width - 1) * 3;
-        targetY = (y * 2 / rect.height - 1) * 2;
+        targetX = (x * 2 / rect.width - 1) * Math.min(20, Math.max(8, rect.width * .014));
+        targetY = (y * 2 / rect.height - 1) * Math.min(16, Math.max(6, rect.height * .014));
         requestFrame();
     }
 
@@ -137,7 +139,7 @@ export function initializeStarfield(container, video, motionButton) {
             y: random(),
             depth: index % 3 === 0 ? 1 : .4,
             size: index % 9 === 0 ? 1.7 : index % 3 === 0 ? 1.25 : .85,
-            color: index % 3 === 0 ? 'rgba(134, 98, 52, .5)' : 'rgba(74, 109, 98, .36)',
+            color: index % 3 === 0 ? 'rgba(134, 98, 52, .6)' : 'rgba(74, 109, 98, .36)',
         }));
         dirty = true;
         resetPointer();
@@ -174,9 +176,11 @@ export function initializeStarfield(container, video, motionButton) {
             cancelFrame();
             targetX = 0;
             targetY = 0;
-            dirty ||= shiftX !== 0 || shiftY !== 0;
-            shiftX = 0;
-            shiftY = 0;
+            if (motionRestriction() === 'reduced') {
+                dirty ||= shiftX !== 0 || shiftY !== 0;
+                shiftX = 0;
+                shiftY = 0;
+            }
         }
         if (context && dirty && !disposed && !suspended && !colorsForced && !doc.hidden && visible && width && height) draw();
         syncVideo();

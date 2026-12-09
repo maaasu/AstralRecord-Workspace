@@ -23,6 +23,7 @@ function harness({ reduced = false, forcedColors = false, savedPause = false, ca
     const marks = [];
     const propertyWrites = [];
     let nextFrame = 0, draws = 0;
+    let onClassChange;
     const media = { ...events(), matches: reduced };
     const contrast = { ...events(), matches: forcedColors };
     const context = {
@@ -69,7 +70,8 @@ function harness({ reduced = false, forcedColors = false, savedPause = false, ca
     };
     const label = { textContent: '' };
     const button = { ...events(), hidden: true, disabled: false, querySelector: () => label };
-    const body = { dataset: {}, classList: { add() {}, contains: name => name === 'ar-admin' && paper } };
+    const bodyClasses = new Set(paper ? ['ar-admin'] : []);
+    const body = { dataset: {}, classList: { add: name => bodyClasses.add(name), contains: name => bodyClasses.has(name) } };
     const document = {
         ...events(), body, hidden: false, focused: true,
         hasFocus() { return this.focused; },
@@ -80,6 +82,12 @@ function harness({ reduced = false, forcedColors = false, savedPause = false, ca
         matchMedia: query => query === '(forced-colors: active)' ? contrast : media,
         requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
         cancelAnimationFrame: id => frames.delete(id),
+        MutationObserver: class {
+            constructor(callback) { this.callback = callback; }
+            observe(target, options) {
+                if (target === body && options.attributes && options.attributeFilter?.includes('class')) onClassChange = this.callback;
+            }
+        },
     };
     const storage = new Map([['astral-motion-paused', String(savedPause)]]);
     const sessionStorage = {
@@ -92,6 +100,11 @@ function harness({ reduced = false, forcedColors = false, savedPause = false, ca
         arcs, strokes, marks, propertyWrites,
         move(clientX, clientY, extra = {}) {
             window.emit('pointermove', { pointerType: 'mouse', clientX, clientY, ...extra });
+        },
+        expandTree(expanded) {
+            if (expanded) bodyClasses.add('ar-tree-expanded');
+            else bodyClasses.delete('ar-tree-expanded');
+            onClassChange?.();
         },
         get draws() { return draws; },
         step(now) { const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach(callback => callback(now)); },
@@ -121,75 +134,126 @@ test('the desktop and mobile skies contain distinct star layers and fine constel
     const mobile = harness({ viewport: true, width: 390, height: 844 });
     mobile.step(100);
     assert.ok(mobile.arcs.length > 70 && mobile.arcs.length < desktop.arcs.length);
-    assert.ok(mobile.strokes.every(stroke => stroke.points.every(([x, y]) => x >= 0 && x <= 390 && y >= 0 && y <= 844)));
+    const mobileAnchors = mobile.arcs.filter(star => star.radius === 1.8);
+    assert.equal(mobileAnchors.length, 4);
+    assert.ok(mobileAnchors.every(({ x, y }) => x > 4 && x < 386 && y > 4 && y < 840));
+    assert.ok(mobile.strokes.every(stroke => stroke.points.some(([x, y]) => x >= 0 && x <= 390 && y >= 0 && y <= 844)));
 
     const admin = harness({ viewport: true, paper: true });
     admin.step(100);
     assert.ok(admin.arcs.some(star => star.color.startsWith('rgba(80, 98, 106')));
-    assert.ok(admin.strokes.every(stroke => stroke.color.startsWith('rgba(53, 108, 100')));
+    assert.ok(admin.strokes.every(stroke => stroke.color.startsWith('rgba(135, 95, 52')));
 });
 
-test('the pointer shifts stars and lines by a few pixels without changing their size, color, or count', () => {
-    const h = harness({ viewport: true });
-    h.step(100);
-    const fixed = h.arcs.slice();
-    const lines = h.strokes.slice();
-    const marks = h.marks.slice();
-    h.move(1, 1);
-    h.step(116);
-    assert.equal(h.draws, 1);
-    h.step(150);
-    assert.ok(Math.abs(h.arcs[0].x - fixed[0].x) < 1, 'the first frame eases into the movement');
-    for (let time = 200; time <= 1600; time += 50) h.step(time);
-    const left = h.arcs.slice();
-    const leftArc = h.properties.get('--ar-sky-shift');
-    assert.ok(left.every((star, index) => star.x < fixed[index].x && star.y < fixed[index].y));
-    assert.ok(new Set(left.map((star, index) => (star.x - fixed[index].x).toFixed(1))).size >= 3);
-    assert.notDeepEqual(h.strokes, lines);
-    for (const [index, mark] of h.marks.entries()) {
-        assert.equal(mark.color, marks[index].color);
-        assert.deepEqual(mark.points.slice(2), marks[index].points.slice(2));
-        assert.ok(mark.points[0] < marks[index].points[0]);
-    }
+const separation = (star, previous) => Math.hypot(star.x - previous.x, star.y - previous.y);
 
-    h.move(1199, 799);
-    for (let time = 1650; time <= 3300; time += 50) h.step(time);
-    assert.notEqual(h.properties.get('--ar-sky-shift'), leftArc);
-    assert.equal(h.arcs.length, left.length);
-    for (const [index, star] of h.arcs.entries()) {
-        assert.equal(star.radius, left[index].radius);
-        assert.equal(star.color, left[index].color);
-        assert.ok(star.x > left[index].x && star.x - left[index].x <= 10);
-        assert.ok(star.y > left[index].y && star.y - left[index].y <= 7);
+test('the stars drift at different speeds and the narrow gutter keeps a moving constellation visible', () => {
+    const width = 720;
+    const h = harness({ viewport: true, width, height: 800 });
+    h.step(100);
+    let previousStars = h.arcs.slice();
+    let previousLines = h.strokes.slice(0, 4);
+
+    for (let start = 100; start < 6100; start += 2000) {
+        for (let time = start + 50; time <= start + 2000; time += 50) {
+            const lastStars = h.arcs.slice(0, previousStars.length);
+            h.step(time);
+            assert.ok(lastStars.every((star, index) => separation(h.arcs[index], star) < .6));
+        }
+
+        const foreground = previousStars.findIndex(star => star.color.endsWith(', 0.91)'));
+        const background = previousStars.findIndex(star => star.color.endsWith(', 0.44)'));
+        const nearTravel = separation(h.arcs[foreground], previousStars[foreground]);
+        const farTravel = separation(h.arcs[background], previousStars[background]);
+        assert.ok(nearTravel >= 12 && nearTravel <= 24, nearTravel);
+        assert.ok(farTravel >= 2 && farTravel < 5, farTravel);
+
+        const stars = h.arcs.filter(star => star.radius === 1.8);
+        const priorAnchors = previousStars.filter(star => star.radius === 1.8);
+        const gutterStars = [stars[1], stars[2]];
+        assert.ok(gutterStars.every(star => width - star.x >= 9 && width - star.x <= 27));
+        assert.ok(h.strokes.slice(1, 3).every(line =>
+            line.points.some(([x]) => x <= width - 30) && line.points.some(([x]) => x > width - 27 && x < width)));
+        assert.ok(gutterStars.some((star, index) => separation(star, priorAnchors[index + 1]) >= 12));
+        for (const [index, star] of stars.entries()) {
+            const dx = star.x - priorAnchors[index].x;
+            const dy = star.y - priorAnchors[index].y;
+            const line = h.strokes[index];
+            assert.equal(line.color, previousLines[index].color);
+            assert.ok(line.points.every(([x, y], point) => {
+                const [oldX, oldY] = previousLines[index].points[point];
+                return Math.abs(x - oldX - dx) < .001 && Math.abs(y - oldY - dy) < .001;
+            }));
+        }
+        previousStars = h.arcs.slice(0, previousStars.length);
+        previousLines = h.strokes.slice(0, 4);
     }
-    assert.equal(h.strokes.length, lines.length);
-    const draws = h.draws;
-    const writes = h.propertyWrites.length;
-    h.step(3350);
-    h.step(3400);
-    assert.equal(h.draws, draws, 'the settled sky keeps its previous drawing');
-    assert.equal(h.propertyWrites.length, writes);
-    assert.equal(h.frames.size, 1);
 });
 
-test('touch, pen, and clicking leave the sky still; mouse exit clears the parallax', () => {
-    const h = harness({ viewport: true, width: 390, height: 844 });
-    h.step(100);
-    const original = h.arcs.slice();
+test('a 200px mouse move adds bounded parallax at the same elapsed time', () => {
+    for (const width of [390, 720, 1440]) {
+        const h = harness({ viewport: true, width });
+        const reference = harness({ viewport: true, width });
+        h.step(100);
+        reference.step(100);
+        h.move(width / 2 + 100, 400);
+        reference.move(width / 2 - 100, 400);
+        const buttonTitle = h.button.title;
+        const lineDelta = () => h.strokes[0].points[0][0] - reference.strokes[0].points[0][0];
+
+        h.step(116);
+        reference.step(116);
+        assert.equal(h.draws, 1);
+        h.step(150);
+        reference.step(150);
+        assert.ok(lineDelta() > 1 && lineDelta() < 5, 'the first frame eases into the movement');
+        for (let time = 200; time <= 450; time += 50) {
+            h.step(time);
+            reference.step(time);
+        }
+
+        assert.ok(lineDelta() >= 6 && lineDelta() <= 12, lineDelta());
+        const [orbitX, orbitY] = h.properties.get('--ar-sky-shift').split(' ').map(parseFloat);
+        const [restX, restY] = reference.properties.get('--ar-sky-shift').split(' ').map(parseFloat);
+        assert.ok(orbitX - restX >= 5 && orbitX - restX <= 8);
+        assert.ok(orbitY - restY >= 4 && orbitY - restY <= 7);
+        assert.equal(h.arcs.length, reference.arcs.length);
+        for (const [index, star] of h.arcs.entries()) {
+            const baseline = reference.arcs[index];
+            const dx = star.x - baseline.x;
+            assert.equal(star.radius, baseline.radius);
+            assert.equal(star.color, baseline.color);
+            assert.equal(star.y, baseline.y);
+            if (star.color.endsWith(', 0.44)')) assert.ok(dx >= 2 && dx <= 4, dx);
+            else if (star.color.endsWith(', 0.66)')) assert.ok(dx >= 4 && dx <= 7, dx);
+            else assert.ok(dx >= 6 && dx <= 12, dx);
+        }
+        assert.equal(h.button.title, buttonTitle);
+        assert.ok(h.propertyWrites.every(([key]) => key === '--ar-sky-shift'));
+        assert.equal(h.frames.size, 1);
+    }
+});
+
+test('touch, pen, and clicking leave the drift unchanged; mouse exit clears the parallax', () => {
+    const dimensions = { viewport: true, width: 390, height: 844 };
+    const h = harness(dimensions);
+    const reference = harness(dimensions);
+    const step = now => { h.step(now); reference.step(now); };
+    step(100);
     h.move(380, 60, { pointerType: 'touch' });
     h.move(26, 130, { pointerType: 'pen' });
     h.document.emit('click');
-    h.step(150);
-    assert.deepEqual(h.arcs, original);
+    step(150);
+    assert.deepEqual(h.arcs, reference.arcs);
     h.move(350, 75);
-    h.step(200);
-    assert.notDeepEqual(h.arcs, original);
+    step(200);
+    assert.ok(separation(h.arcs[0], reference.arcs[0]) > 1);
     h.window.emit('pointerout', { pointerType: 'mouse', relatedTarget: {} });
-    h.step(250);
-    assert.notDeepEqual(h.arcs, original);
+    step(250);
+    assert.ok(separation(h.arcs[0], reference.arcs[0]) > 1);
     h.window.emit('pointerout', { pointerType: 'mouse', relatedTarget: null });
-    for (let time = 300; time <= 1800; time += 50) h.step(time);
-    assert.deepEqual(h.arcs, original);
+    for (let time = 300; time <= 1200; time += 50) step(time);
+    assert.deepEqual(h.arcs, reference.arcs);
 });
 
 test('shooting stars travel with a fading tail independently of pointer movement', () => {
@@ -237,12 +301,25 @@ test('paused and reduced-motion skies remain visible and ignore pointer changes'
     h.step(150);
     h.move(1100, 760);
     h.step(200);
-    assert.notDeepEqual(h.arcs, original);
+    const running = h.arcs.slice();
+    const runningOrbit = h.properties.get('--ar-sky-shift');
+    assert.ok(separation(running[0], original[0]) > 1);
+    h.button.emit('click');
+    h.move(100, 40);
+    h.step(6000);
+    assert.deepEqual(h.arcs, running);
+    assert.equal(h.properties.get('--ar-sky-shift'), runningOrbit);
+    h.button.emit('click');
+    h.step(6100);
+    assert.deepEqual(h.arcs, running, 'resume continues from the last drawn frame');
+    assert.equal(h.properties.get('--ar-sky-shift'), runningOrbit);
     h.media.matches = true;
     h.media.emit('change');
-    assert.deepEqual(h.arcs, original);
     assert.equal(h.frames.size, 0);
     assert.equal(h.properties.get('--ar-sky-shift'), '0.00px 0.00px');
+    const reducedFrame = h.arcs.slice();
+    h.step(6500);
+    assert.deepEqual(h.arcs, reducedFrame);
 
     const reduced = harness({ viewport: true, reduced: true });
     assert.deepEqual(reduced.arcs, original);
@@ -251,6 +328,26 @@ test('paused and reduced-motion skies remain visible and ignore pointer changes'
     reduced.window.emit('resize');
     assert.ok(reduced.arcs.length < original.length);
     assert.equal(reduced.frames.size, 0);
+});
+
+test('the sky resumes from the last animation time after a hidden tab', () => {
+    const h = harness({ viewport: true });
+    h.step(100);
+    h.step(150);
+    const before = h.arcs.slice();
+    h.document.hidden = true;
+    h.document.emit('visibilitychange');
+    h.step(5000);
+    assert.deepEqual(h.arcs, before);
+    assert.equal(h.frames.size, 0);
+
+    h.document.hidden = false;
+    h.document.emit('visibilitychange');
+    h.step(18000);
+    assert.deepEqual(h.arcs, before);
+    h.step(18050);
+    const travel = separation(h.arcs[0], before[0]);
+    assert.ok(travel > 0 && travel < .6, travel);
 });
 
 test('pause cancels particle frames and survives navigation via session preference', () => {
@@ -348,7 +445,7 @@ test('forced colors stop the hidden viewport canvas and normal colors resume it'
     assert.equal(h.frames.size, 0, 'a contrast change respects manual pause');
     h.button.emit('click');
     h.step(250);
-    assert.equal(h.draws, 3);
+    assert.equal(h.draws, 4);
 });
 
 test('the 4K viewport canvas stays within the pixel budget at high device density', () => {
@@ -374,7 +471,7 @@ test('the fixed background needs no video and stays active through a hub visit',
     h.document.emit('playerhub:ready', { target: hub });
     h.step(150);
     assert.equal(h.video.playCalls, 1);
-    assert.equal(h.draws, 1, 'the fixed background is not redrawn for a hub visit');
+    assert.equal(h.draws, 2, 'the fixed background continues to draw once per frame');
     assert.equal(h.frames.size, 1);
 
     h.document.emit('playerhub:dispose', { target: hub });
@@ -382,13 +479,77 @@ test('the fixed background needs no video and stays active through a hub visit',
     h.window.emit('scroll');
     h.step(200);
     assert.equal(h.video.playCalls, 1, 'the removed scene stays stopped');
-    assert.equal(h.draws, 1, 'the same background remains mounted');
+    assert.equal(h.draws, 3, 'the same background remains mounted');
     assert.equal(h.frames.size, 1);
 
     h.button.emit('click');
     h.document.emit('playerhub:ready', { target: hub });
     assert.equal(h.frames.size, 0, 'arrival respects the current pause preference');
     assert.equal(h.video.playCalls, 1);
+});
+
+test('the covered background sleeps until fullscreen ends or the hub leaves the tree', () => {
+    const h = harness({ viewport: true });
+    h.step(100);
+    h.step(150);
+    const visible = h.arcs.slice();
+
+    h.expandTree(true);
+    assert.equal(h.frames.size, 0);
+    h.move(1190, 790);
+    h.window.emit('resize');
+    h.window.emit('scroll');
+    h.step(10000);
+    assert.equal(h.draws, 2);
+    assert.equal(h.body.dataset.motionState, 'running');
+    assert.equal(h.storage.get('astral-motion-paused'), 'false');
+
+    h.expandTree(false);
+    assert.equal(h.frames.size, 1);
+    h.step(10100);
+    assert.deepEqual(h.arcs, visible);
+    h.step(10150);
+    assert.ok(separation(h.arcs[0], visible[0]) > 0);
+
+    h.expandTree(true);
+    h.document.emit('playerhub:dispose', { target: { contains: () => false } });
+    h.expandTree(false);
+    h.document.emit('playerhub:ready', { target: { querySelectorAll: () => [] } });
+    assert.equal(h.frames.size, 1);
+    h.step(20100);
+    assert.equal(h.draws, 5);
+    assert.equal(h.storage.get('astral-motion-paused'), 'false');
+});
+
+test('page scenery videos also pause while the expanded tree covers them', () => {
+    const h = harness();
+    assert.equal(h.video.playCalls, 1);
+    h.expandTree(true);
+    assert.equal(h.video.paused, true);
+    assert.equal(h.frames.size, 0);
+    h.video.paused = false;
+    h.video.emit('playing');
+    assert.equal(h.video.paused, true);
+    h.expandTree(false);
+    h.step(100);
+    assert.equal(h.video.paused, false);
+    assert.equal(h.video.playCalls, 2);
+});
+
+test('fullscreen visibility does not override the site motion settings', () => {
+    const h = harness({ viewport: true, savedPause: true, canvasAvailable: false });
+    h.expandTree(true);
+    h.expandTree(false);
+    h.move(1190, 790);
+    assert.equal(h.frames.size, 0);
+    assert.equal(h.body.dataset.motionState, 'paused');
+    h.media.matches = true;
+    h.media.emit('change');
+    h.expandTree(true);
+    h.expandTree(false);
+    assert.equal(h.frames.size, 0);
+    assert.equal(h.body.dataset.motionState, 'reduced');
+    assert.equal(h.storage.get('astral-motion-paused'), 'true');
 });
 
 test('canvas and storage failures preserve controls and CSS effects', () => {
@@ -410,9 +571,10 @@ test('the CSS orbit follows a mouse without canvas and the frame stops once it s
     h.move(1199, 799);
     assert.equal(h.frames.size, 1);
     h.step(150);
-    assert.notEqual(h.properties.get('--ar-sky-shift'), '0.00px 0.00px');
     for (let time = 200; time <= 1700; time += 50) h.step(time);
-    assert.equal(h.properties.get('--ar-sky-shift'), '3.99px 2.79px');
+    const [x, y] = h.properties.get('--ar-sky-shift').split(' ').map(parseFloat);
+    assert.ok(x > 15 && x <= 21);
+    assert.ok(y > 20 && y <= 34);
     assert.equal(h.frames.size, 0);
     assert.equal(h.draws, 0);
 
@@ -423,16 +585,28 @@ test('the CSS orbit follows a mouse without canvas and the frame stops once it s
     assert.equal(h.frames.size, 0);
 
     h.move(1199, 799);
-    h.step(3450);
+    for (let time = 3450; time <= 4400; time += 50) h.step(time);
+    const parked = h.properties.get('--ar-sky-shift');
+    assert.notEqual(parked, '0.00px 0.00px');
     h.button.emit('click');
-    h.move(1199, 799);
-    assert.equal(h.properties.get('--ar-sky-shift'), '0.00px 0.00px');
+    h.move(1, 1);
+    h.step(8000);
+    assert.equal(h.properties.get('--ar-sky-shift'), parked);
     assert.equal(h.frames.size, 0);
 
     h.button.emit('click');
-    h.step(3500);
+    h.step(8100);
+    assert.equal(h.properties.get('--ar-sky-shift'), parked);
+    h.step(8150);
+    const resumed = parseFloat(h.properties.get('--ar-sky-shift'));
+    assert.ok(resumed > 0 && resumed < parseFloat(parked));
+    for (let time = 8200; time <= 9200; time += 50) h.step(time);
+    assert.equal(h.properties.get('--ar-sky-shift'), '0.00px 0.00px');
+    assert.equal(h.frames.size, 0);
+
     h.move(1199, 799);
-    h.step(3550);
+    h.step(9250);
+    h.step(9300);
     h.contrast.matches = true;
     h.contrast.emit('change');
     h.move(1199, 799);

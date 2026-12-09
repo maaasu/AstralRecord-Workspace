@@ -45,10 +45,15 @@
     border-radius: 50%;
 }
 .ar-cosmos__arc::after { inset: 12% 0 0 6%; opacity: .6; }
+.ar-motion-ready .ar-cosmos__arc { animation: astral-sky-orbit 9s -4.5s ease-in-out infinite alternate; }
 .ar-motion-ready .ar-cosmos__glow { animation: astral-drift 34s ease-in-out infinite alternate; }
 .ar-motion-ready .ar-cosmos__glow--warm { animation-direction: alternate-reverse; animation-duration: 41s; }
 .ar-cosmos .ar-astral-particles { opacity: .94; }
 .ar-admin .ar-cosmos .ar-astral-particles { opacity: .64; }
+@keyframes astral-sky-orbit {
+    from { transform: translateY(-16px) rotate(-13.35deg); }
+    to { transform: translateY(16px) rotate(-12.65deg); }
+}
 @keyframes astral-drift { to { transform: translate3d(7%, 5%, 0) scale(1.05); } }
 
 .ar-journal .ar-legal-hero .container { z-index: 2; }
@@ -115,7 +120,8 @@
 .ar-motion-ready .ar-star-trails i:nth-child(4) { animation-delay: 4s; animation-duration: 9s; }
 .ar-motion-ready .ar-star-trails i:nth-child(5) { animation-delay: .5s; animation-duration: 10s; }
 
-/* Freeze continuous effects outside the viewport, on hidden tabs, or at the user's request. */
+/* Freeze continuous effects when covered, offscreen, hidden, or at the user's request. */
+.ar-motion-ready.ar-tree-expanded [data-astral-scene] *,
 .ar-motion-ready [data-astral-scene][data-scene-visible="false"] *,
 .ar-motion-ready[data-motion-state="paused"] [data-astral-scene] *,
 .ar-motion-ready[data-motion-state="reduced"] [data-astral-scene] * { animation-play-state: paused; }

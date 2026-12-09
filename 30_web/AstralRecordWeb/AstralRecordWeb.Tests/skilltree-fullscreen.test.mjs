@@ -110,6 +110,7 @@ test('expands on navigation and restores toolbar, panels and focus on Escape', a
     page.detail.hidden = true;
     const fullscreen = page.initialize();
     assert.equal(requests, 0);
+    assert.equal(document.body.classList.contains('ar-tree-expanded'), true);
     assert.equal(page.label.textContent, '全画面を終了');
     assert.equal(page.escapeNote.hidden, false);
     assert.equal(page.options.parent, page.toolbar);
@@ -119,6 +120,7 @@ test('expands on navigation and restores toolbar, panels and focus on Escape', a
     page.toolsToggle.click();
     assert.equal(page.rail.hidden, false);
     page.escape();
+    assert.equal(document.body.classList.contains('ar-tree-expanded'), false);
     assert.equal(page.label.textContent, '全画面で編集');
     assert.equal(page.escapeNote.hidden, true);
     assert.equal(page.options.parent, page.stage);
@@ -128,8 +130,16 @@ test('expands on navigation and restores toolbar, panels and focus on Escape', a
     assert.deepEqual(page.scrolls, [{ left: 12, top: 34, behavior: 'instant' }]);
     page.expand.click();
     assert.equal(requests, 1);
+    assert.equal(document.body.classList.contains('ar-tree-expanded'), true);
     await document.exitFullscreen();
+    assert.equal(document.body.classList.contains('ar-tree-expanded'), false);
     assert.equal(page.label.textContent, '全画面で編集');
     assert.equal(fullscreen.viewState().fullscreenTools, true);
+    page.sanctum.requestFullscreen = async () => { throw new Error('Native fullscreen unavailable'); };
+    page.expand.click();
+    await Promise.resolve();
+    assert.equal(document.body.classList.contains('ar-tree-expanded'), true);
+    fullscreen.leave(false);
+    assert.equal(document.body.classList.contains('ar-tree-expanded'), false);
     page.lifecycle.abort();
 });
