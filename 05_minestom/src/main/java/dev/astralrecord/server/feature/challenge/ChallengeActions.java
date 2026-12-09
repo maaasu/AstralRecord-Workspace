@@ -1046,10 +1046,17 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     }
 
     @Override public void countdown(Run run, Player player, int seconds) {
-        TitleYield.before(player, COUNTDOWN_TITLE_TICKS);
-        if (showChallengePanel(run, player, seconds)) return;
-        showCountdown(player, sessions.get(player), challengeCountdownPack, challengeCountdownBedrockPack,
-                run.definition().name(), run.definition().type() == ChallengeType.BOSS, seconds);
+        var style = countdownStyle(player);
+        try {
+            TitleYield.before(player, COUNTDOWN_TITLE_TICKS);
+            if (!showChallengePanel(run, player, seconds)) {
+                var definition = run.definition();
+                player.showTitle(ChallengeCountdownView.title(definition.name(), definition.type() == ChallengeType.BOSS,
+                        seconds, style));
+            }
+        } finally {
+            ChallengeCountdownView.playSound(player, seconds, style != ChallengeCountdownView.Style.FALLBACK);
+        }
     }
 
     /** ダンジョンとボスでは、パネルの字形を持つ Java 版の参加者に生成・討伐前の演出を送る。 */
@@ -1062,33 +1069,26 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         var glyphs = PanelGlyphs.challenge();
         if (glyphs == null) return false;
         var messages = api.messages();
-        boolean shown = panels.play(run, player, sessions.language(player), seconds, language -> {
+        return panels.play(run, player, sessions.language(player), seconds, language -> {
             if (type == ChallengeType.BOSS)
                 return BossPanel.create(glyphs, ChallengePanelLabels.boss(messages, language, definition))::frame;
             var layout = runs.plannedLayout(run);
             return layout == null ? null
                     : DungeonPanel.create(glyphs, layout, ChallengePanelLabels.dungeon(messages, language, definition))::frame;
         });
-        if (shown) ChallengeCountdownView.playSound(player, seconds,
-                challengeCountdownPack && ServerResourcePack.isApplied(player));
-        return shown;
     }
 
     @Override public void roomEntryProtected(Run run, Player player, int ticks) {
         entryGlow.show(player, ticks);
     }
 
-    public static void showCountdown(Player player, PlayerSessions.Session session, boolean supportsCountdown,
-                              java.util.function.Predicate<Player> bedrockPack, String name, boolean boss, int seconds) {
-        var style = ChallengeCountdownView.Style.FALLBACK;
-        if (session != null) {
-            if (BedrockInventoryBridge.isBedrock(player)) {
-                if (bedrockPack.test(player)) style = ChallengeCountdownView.Style.BEDROCK;
-            } else if (supportsCountdown && ServerResourcePack.isApplied(player)) {
-                style = ChallengeCountdownView.Style.JAVA;
-            }
-        }
-        ChallengeCountdownView.show(player, name, boss, seconds, style);
+    private ChallengeCountdownView.Style countdownStyle(Player player) {
+        if (sessions.get(player) == null) return ChallengeCountdownView.Style.FALLBACK;
+        if (BedrockInventoryBridge.isBedrock(player))
+            return challengeCountdownBedrockPack.test(player) ? ChallengeCountdownView.Style.BEDROCK
+                    : ChallengeCountdownView.Style.FALLBACK;
+        return challengeCountdownPack && ServerResourcePack.isApplied(player) ? ChallengeCountdownView.Style.JAVA
+                : ChallengeCountdownView.Style.FALLBACK;
     }
 
     @Override public void started(Run run) {

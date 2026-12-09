@@ -14,12 +14,6 @@ public final class ChallengeCountdownView {
 
     private ChallengeCountdownView() {}
 
-    public static void show(Player player, String name, boolean boss, int seconds, Style style) {
-        if (seconds < 0 || seconds > 10) return;
-        player.showTitle(title(name, boss, seconds, style));
-        playSound(player, seconds, style != Style.FALLBACK);
-    }
-
     /** 秒ごとの短音だけを鳴らす。挑戦開始パネルを表示する場合も同じ音を使う。 */
     public static void playSound(Player player, int seconds, boolean themed) {
         if (seconds < 0 || seconds > 10) return;

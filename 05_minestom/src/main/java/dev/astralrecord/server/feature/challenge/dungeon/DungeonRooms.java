@@ -6,11 +6,16 @@ import dev.astralrecord.server.feature.challenge.dungeon.DungeonLayout.Connectio
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonLayout.Point;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonLayout.Room;
 import dev.astralrecord.server.feature.mob.DungeonMobProfile;
+import net.kyori.adventure.sound.Sound;
 import net.minestom.server.collision.ShapeImpl;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.instance.generator.GenerationUnit;
+import net.minestom.server.network.packet.server.play.ParticlePacket;
+import net.minestom.server.particle.Particle;
+import net.minestom.server.sound.SoundEvent;
 
 import java.util.*;
 import java.util.function.BiFunction;
@@ -430,9 +435,32 @@ public final class DungeonRooms {
 
     public void gate(InstanceContainer instance, int connection, boolean open) {
         var plane = gatePlane(connection);
+        var fragments = new ArrayList<ParticlePacket>();
         for (int w = -half(); w <= half(); w++) {
-            fill(instance, plane.at(w, 0), open ? Block.AIR : themeBlock("gateMaterial", Block.IRON_BARS));
+            var visible = plane.at(w, 0);
+            if (open) {
+                for (int h = 1; h <= generation.corridorHeight(); h++) {
+                    var center = new Pos(visible.x() + .5, layout.baseY() + h + .5, visible.z() + .5);
+                    var block = instance.getBlock(center);
+                    if (!block.air() && !block.compare(Block.BARRIER))
+                        fragments.add(new ParticlePacket(Particle.BLOCK.withBlock(block), center,
+                                new Vec(.32, .42, .32), .04f, 18));
+                }
+            }
+            fill(instance, visible, open ? Block.AIR : themeBlock("gateMaterial", Block.IRON_BARS));
             fill(instance, plane.at(w, 1), open ? Block.AIR : Block.BARRIER);
+        }
+        if (!fragments.isEmpty()) {
+            var center = new Pos(plane.center().x() + .5, layout.baseY() + 1.5, plane.center().z() + .5);
+            var sound = Sound.sound(SoundEvent.BLOCK_IRON_BREAK, Sound.Source.BLOCK, .9f, 1f);
+            for (var viewer : instance.getPlayers()) {
+                var position = viewer.getPosition();
+                for (var fragment : fragments) {
+                    if (position.distanceSquared(fragment.x(), fragment.y(), fragment.z()) <= 64 * 64)
+                        viewer.sendPacket(fragment);
+                }
+                if (position.distanceSquared(center) <= 16 * 16) viewer.playSound(sound, center);
+            }
         }
     }
 
