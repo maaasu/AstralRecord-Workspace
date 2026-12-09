@@ -266,7 +266,7 @@ Java 版の管理パックには、回復時の暖色の光を描くビットマ
 
 ## アイテムモデル
 
-Filebase の `icon` が基本素材、`customModelData` がモデル番号です。Minestom のアイテム表示はマスターの番号をアイテムのコンポーネントに反映します。[アイテム表示の実装](../05_minestom/src/main/java/dev/astralrecord/dev2/shared/item/ItemAppearance.java)
+Filebase の `icon` が基本素材、`customModelData` がモデル番号です。Minestom のアイテム表示はマスターの番号をアイテムのコンポーネントに反映します。[アイテム表示の実装](../05_minestom/src/main/java/dev/astralrecord/server/shared/item/ItemAppearance.java)
 
 ビルドは `item-models.json` をもとに、JE 用の振り分けと、Geyser が BE 用パックから読み込む登録情報を生成します。パックとマスターの番号が一致すると、両版で該当アイテムの立体モデルまたは2Dアイコンを使います。未登録の番号は各版の基本素材で表示します。
 

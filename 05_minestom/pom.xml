@@ -40,22 +40,22 @@
       <resource>
         <directory>../50_resourcepack</directory>
         <includes><include>gui-icons.json</include></includes>
-        <targetPath>dev/astralrecord/dev2/shared/gui</targetPath>
+        <targetPath>dev/astralrecord/server/shared/gui</targetPath>
       </resource>
       <resource>
         <directory>config/lang</directory>
         <includes><include>ja.json</include></includes>
-        <targetPath>dev/astralrecord/dev2/shared/text</targetPath>
+        <targetPath>dev/astralrecord/server/shared/text</targetPath>
       </resource>
       <resource>
         <directory>../50_resourcepack</directory>
         <includes><include>item-models.json</include></includes>
-        <targetPath>dev/astralrecord/dev2/shared/item</targetPath>
+        <targetPath>dev/astralrecord/server/shared/item</targetPath>
       </resource>
       <resource>
         <directory>../40_filebase/76.shared.tag</directory>
         <includes><include>v1.tags.yml</include></includes>
-        <targetPath>dev/astralrecord/dev2/shared/item</targetPath>
+        <targetPath>dev/astralrecord/server/shared/item</targetPath>
       </resource>
       <resource>
         <directory>../50_resourcepack/hud-metadata</directory>
@@ -64,27 +64,27 @@
           <include>challenge-panel-advances.txt</include>
           <include>menu-panel.json</include>
         </includes>
-        <targetPath>dev/astralrecord/dev2/shared/hud/panel</targetPath>
+        <targetPath>dev/astralrecord/server/shared/hud/panel</targetPath>
       </resource>
       <resource>
         <directory>../50_resourcepack/hud-metadata</directory>
         <includes><include>action-ring-icons.json</include></includes>
-        <targetPath>dev/astralrecord/dev2/feature/skill/input</targetPath>
+        <targetPath>dev/astralrecord/server/feature/skill/input</targetPath>
       </resource>
       <resource>
         <directory>../50_resourcepack/hud-metadata</directory>
         <includes><include>quest-hud-pixel-advances.txt</include></includes>
-        <targetPath>dev/astralrecord/dev2/shared/hud</targetPath>
+        <targetPath>dev/astralrecord/server/shared/hud</targetPath>
       </resource>
       <resource>
         <directory>../50_resourcepack/hud-metadata</directory>
         <includes><include>class-name-glyph-advances.txt</include></includes>
-        <targetPath>dev/astralrecord/dev2/feature/hud</targetPath>
+        <targetPath>dev/astralrecord/server/feature/player/hud</targetPath>
       </resource>
       <resource>
         <directory>../50_resourcepack</directory>
         <includes><include>skill-effect-slots.txt</include><include>damage-number-motion.json</include></includes>
-        <targetPath>dev/astralrecord/dev2/shared/effect</targetPath>
+        <targetPath>dev/astralrecord/server/shared/effect</targetPath>
       </resource>
     </resources>
     <plugins>
@@ -110,10 +110,10 @@
             <transformers>
               <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
               <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                <mainClass>dev.astralrecord.dev2.Main</mainClass>
+                <mainClass>dev.astralrecord.server.Main</mainClass>
                 <manifestEntries>
                   <Multi-Release>true</Multi-Release>
-                  <Premain-Class>dev.astralrecord.dev2.infrastructure.hotswap.Dev2HotSwap</Premain-Class>
+                  <Premain-Class>dev.astralrecord.server.infrastructure.hotswap.Dev2HotSwap</Premain-Class>
                   <Can-Redefine-Classes>true</Can-Redefine-Classes>
                 </manifestEntries>
               </transformer>
