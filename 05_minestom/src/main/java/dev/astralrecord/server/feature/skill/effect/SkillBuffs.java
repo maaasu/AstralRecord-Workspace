@@ -21,6 +21,7 @@ public final class SkillBuffs {
 
     private record Buff(Instance world, long ends, List<Modifier> modifiers, boolean negative) {}
     private static final Tag<Map<String, Buff>> STATE = Tag.Transient("astralrecord.skill.buffs");
+    private static final Tag<Map<String, Double>> ATTRIBUTE_BASE = Tag.Transient("astralrecord.skill.attribute_base");
 
     private static final Key ATTRIBUTE_BONUS = Key.key("astralrecord", "temporary_status_buff");
     private static final String RELATIVE = "_RELATIVE_INCREASE";
@@ -158,10 +159,22 @@ public final class SkillBuffs {
         refreshAttributes(target);
     }
 
+    /** 装備・職業・手持ちを反映済みの不変スナップショットをバフの基準にする。 */
+    public static void setAttributeBase(LivingEntity target, Map<String, Double> base) {
+        if (target.getTag(ATTRIBUTE_BASE) == base) return;
+        if (base == null) target.removeTag(ATTRIBUTE_BASE);
+        else target.setTag(ATTRIBUTE_BASE, base);
+        refreshAttributes(target);
+    }
+
     /** 実HPと移動は Minecraft 属性を使うため、同じ補正結果を適用・上書き・解除時に反映する。 */
     public static void refreshAttributes(LivingEntity target) {
         double health = target.getAttribute(Attribute.MAX_HEALTH).getBaseValue();
-        var stats = values(target, Map.of("MAX_HEALTH", health, "MOVEMENT_SPEED", 100d));
+        var base = target.getTag(ATTRIBUTE_BASE);
+        if (base == null) base = Map.of();
+        var stats = values(target, Map.of("MAX_HEALTH", health, "VITALITY", base.getOrDefault("VITALITY", 0d),
+                "MOVEMENT_SPEED", base.getOrDefault("MOVEMENT_SPEED", 100d), "AGILITY", base.getOrDefault("AGILITY", 0d),
+                "MOVEMENT_SPEED_CAP", base.getOrDefault("MOVEMENT_SPEED_CAP", 0d)));
         double speed = stats.get("MOVEMENT_SPEED");
         double cap = stats.getOrDefault("MOVEMENT_SPEED_CAP", 0d);
         if (cap > 0d) speed = Math.min(speed, cap);

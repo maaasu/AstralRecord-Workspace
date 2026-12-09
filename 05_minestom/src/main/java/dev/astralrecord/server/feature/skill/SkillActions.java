@@ -612,6 +612,7 @@ public final class SkillActions {
             state = new Runtime(player, connection, character.accountId(), new SkillCasting(effects::hpRecoveryMultiplier, campfireSoundReady));
             players.put(player, state);
         }
+        SkillBuffs.setAttributeBase(player, state.build(character, player.getHeldSlot(), masters.snapshot()).stats().values());
         reload(player, state);
     }
 
@@ -1446,6 +1447,7 @@ public final class SkillActions {
             }
             long generation = state.connection.characterGeneration;
             Build build = build(player, state);
+            SkillBuffs.setAttributeBase(player, build.stats().values());
             if (!state.connection.inventory.skillPending() && SkillEffects.orreryInProgress(player))
                 reconcileOrrery(player, state, build);
             var guard = passive(state, build, GUARD);
@@ -1604,6 +1606,7 @@ public final class SkillActions {
         ring.forget(player);
         SkillConditions.clear(player);
         SkillBuffs.clear(player);
+        SkillBuffs.setAttributeBase(player, null);
         effects.clear(player);
         effects.forgetDualCrest(player);
         RangedNormalBow.forgetStarweaveCooldown(player);
