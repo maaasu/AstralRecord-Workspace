@@ -43,6 +43,7 @@
     height: 100svh;
     opacity: .87;
 }
+.ar-home-stage__viewport .ar-cursor-light { position: absolute; z-index: 0; }
 .ar-journal .ar-home-hero {
     position: relative;
     display: flex;
@@ -66,6 +67,7 @@ video.ar-home-media { opacity: 0; }
 video.ar-home-media[data-video-ready="true"] { opacity: 1; }
 .ar-home-stage .ar-home-media img, .ar-home-stage video.ar-home-media { object-position: 50% 48%; }
 .ar-home-stage__shade {
+    z-index: 1;
     --ar-home-shade-top: #080a0eaa;
     --ar-home-shade-near: #080a0ebd;
     --ar-home-shade-middle: #080a0eaa;

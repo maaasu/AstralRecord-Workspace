@@ -20,6 +20,34 @@
     --ar-cosmos-arc: #8662343d;
     background: var(--ar-grid), #dfd6c5;
 }
+/* The light shares the background layer beneath the page content. */
+.ar-cursor-light {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: clip;
+    pointer-events: none;
+}
+.ar-tree-stars .ar-cursor-light { position: absolute; z-index: 0; }
+.ar-tree-stars > canvas { translate: var(--ar-tree-star-shift, none); }
+.ar-tree-sanctum:has([data-tree-motion][aria-pressed="true"]) .ar-cursor-light { display: none; }
+.ar-cursor-light__glow {
+    --ar-cursor-core: #ffe6aa52;
+    --ar-cursor-warm: #d5ad7033;
+    --ar-cursor-cool: #6cd1c438;
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: clamp(250px, 30vw, 390px);
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    background: radial-gradient(circle, var(--ar-cursor-core), var(--ar-cursor-warm) 17%,
+        var(--ar-cursor-cool) 36%, transparent 70%);
+}
+.ar-admin .ar-cursor-light__glow {
+    --ar-cursor-core: #ae783250;
+    --ar-cursor-warm: #b48a433d;
+    --ar-cursor-cool: #478a8038;
+}
 .ar-cosmos__glow { position: absolute; width: 90%; height: 105%; }
 .ar-cosmos__glow--cool {
     inset: -30% auto auto -26%;
@@ -47,6 +75,7 @@
 .ar-motion-ready .ar-cosmos__glow { animation: astral-drift 34s ease-in-out infinite alternate; }
 .ar-motion-ready .ar-cosmos__glow--warm { animation-direction: alternate-reverse; animation-duration: 41s; }
 .ar-motion-ready .ar-cosmos__arc { animation: astral-arc 46s ease-in-out infinite alternate; }
+.ar-motion-ready[data-motion-state="running"] .ar-cosmos__arc { transition: translate 260ms ease-out; }
 .ar-cosmos .ar-astral-particles { opacity: .72; }
 .ar-admin .ar-cosmos .ar-astral-particles { filter: brightness(.45) saturate(1.5); opacity: .42; }
 @keyframes astral-drift { to { transform: translate3d(25%, 24%, 0) scale(1.16); } }
@@ -147,10 +176,10 @@
     .ar-aurora-ribbons { filter: blur(14px); opacity: .3; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .ar-astral-particles, .ar-star-trails, .ar-scene-video, .ar-aurora-ribbons, .ar-magic-ripples { display: none; }
+    .ar-cursor-light, .ar-astral-particles, .ar-star-trails, .ar-scene-video, .ar-aurora-ribbons, .ar-magic-ripples { display: none; }
     .ar-motion-ready .ar-journal-landscape { transform: none; opacity: 1; }
     .ar-astrolabe { opacity: .18; }
 }
 @media (forced-colors: active) {
-    .ar-cosmos, .ar-motion-control::before { display: none; }
+    .ar-cosmos, .ar-cursor-light, .ar-motion-control::before { display: none; }
 }
