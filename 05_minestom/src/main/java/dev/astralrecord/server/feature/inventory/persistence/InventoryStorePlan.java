@@ -131,7 +131,8 @@ final class InventoryStorePlan {
     }
 
     private void returnToBag(Entry entry) throws IOException {
-        for (int i = 1; i <= view.normalCapacity; i++) {
+        int slots = view.unlockedBagSlots();
+        for (int i = 1; i <= slots; i++) {
             var candidate = new Slot("BAG", i);
             if (!board.containsKey(candidate)) {
                 allow(entry, candidate);
@@ -166,7 +167,7 @@ final class InventoryStorePlan {
         if (container != null && !container.enabled()) throw invalid("移動先の所持欄が無効です");
         if (dest.type().equals("BAG")) {
             if (dest.index() < 1
-                    || dest.index() > view.normalCapacity && !original.containsKey(dest))
+                    || dest.index() > view.unlockedBagSlots() && !original.containsKey(dest))
                 throw invalid("バッグの容量を超えています");
             return;
         }
@@ -280,7 +281,7 @@ final class InventoryStorePlan {
                         switch (physical.type()) {
                             case "HOTBAR", "ACCESSORY_SLOT" -> 10;
                             case "EQUIP_SLOT" -> 7;
-                            default -> view.normalCapacity;
+                            default -> view.unlockedBagSlots();
                         };
                 cs.put(
                         physical.type(),

@@ -157,7 +157,7 @@ public final class PlayerInfoMenus {
         var base = new HashMap<>(masters == null ? character.classBonuses()
                 : CharacterSkillStats.from(character, heldSlot, masters).values());
         double maximumHealth = player.getAttributeValue(Attribute.MAX_HEALTH);
-        base.put("MAX_HEALTH", maximumHealth);
+        base.put("MAX_HEALTH", player.getAttribute(Attribute.MAX_HEALTH).getBaseValue());
         base.put("QUEST_LIMIT", (double) character.questLimit());
         var weapon = character.combat().weapon(heldSlot);
         if (weapon != null) base.putAll(weapon.normalAttackValues());

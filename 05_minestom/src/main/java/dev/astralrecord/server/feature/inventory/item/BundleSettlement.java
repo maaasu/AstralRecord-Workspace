@@ -11,7 +11,6 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 
 /** バンドルの消費と確定報酬を一つの新しい所持品状態として作る。保存は呼び出し側に任せる。 */
@@ -55,7 +54,7 @@ public final class BundleSettlement {
         if (expected == null || !"HOTBAR".equals(expected.container()) || expected.instanceId() != null
                 || expected.instanceType() != null && !expected.instanceType().isBlank()
                 || !"bundle".equalsIgnoreCase(expected.category()) || expected.quantity() < 1
-                || !Objects.equals(before.row(expected.id()), expected))
+                || !Entry.sameContents(before.row(expected.id()), expected))
             throw new IOException("開封するバンドルが変わりました");
         var after = InventoryStore.discard(before, Map.of(expected.id(), 1L));
         for (var reward : definition.rewards()) {

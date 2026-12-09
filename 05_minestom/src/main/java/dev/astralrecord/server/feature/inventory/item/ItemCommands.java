@@ -231,7 +231,7 @@ public final class ItemCommands {
             return;
         }
         try {
-            var changed = InventoryItemGrant.grant(view, item.model(), amount);
+            var changed = InventoryItemGrant.grantAdmin(view, item.model(), amount);
             if (changed.amount() == 0) {
                 send(sender, "P_5241");
                 return;

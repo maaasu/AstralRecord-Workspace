@@ -317,7 +317,8 @@ public final class CharacterCombat {
                     * (1d + roll(primary, random, modifiers) / 100d);
             double damage = Math.max(0d, attackPower) * ratio * powerMultiplier
                     * factor(roll("NORMAL_ATTACK_DAMAGE_INCREASE", random, modifiers));
-            double criticalChance = Math.clamp(roll("CRITICAL_RATE", random, modifiers) + criticalBonus, 0d, 100d);
+            double criticalChance = Math.clamp(roll("CRITICAL_RATE", random, modifiers)
+                    * factor(modifiers.getOrDefault("NORMAL_ATTACK_CRITICAL_RATE_RELATIVE_INCREASE", 0d)) + criticalBonus, 0d, 100d);
             boolean critical = damage > 0d && criticalChance > 0d && random.getAsDouble() * 100d < criticalChance;
             if (critical) {
                 double criticalDamage = roll("CRITICAL_DAMAGE", random, modifiers);

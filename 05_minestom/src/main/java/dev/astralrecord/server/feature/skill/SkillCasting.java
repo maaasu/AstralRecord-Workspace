@@ -240,6 +240,9 @@ public final class SkillCasting {
             cooldowns.values().removeIf(value -> value.ends() <= tick);
         }
 
+        int food = energy > 0d ? (int) Math.round(Math.clamp(available(ENERGY) / energy, 0d, 1d) * 20d) : 0;
+        if (player.getFood() != food) player.setFood(food);
+
         Attempt attempt = pending;
         if (attempt == null) return;
         if (!attempt.valid().getAsBoolean()) {

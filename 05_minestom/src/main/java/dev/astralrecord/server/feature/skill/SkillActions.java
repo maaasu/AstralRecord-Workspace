@@ -144,6 +144,7 @@ public final class SkillActions {
     public interface SkillSignal { void record(Player player, String type, String id); }
 
     private static final class Runtime {
+        public final Player player;
         public final Session connection;
         public final UUID account;
         public final SkillCasting casting;
@@ -163,7 +164,8 @@ public final class SkillActions {
         private SkillLoadout definitionLoadout;
         private final Map<String, PreparedSkill> prepared = new HashMap<>();
 
-        public Runtime(Session connection, UUID account, SkillCasting casting) {
+        public Runtime(Player player, Session connection, UUID account, SkillCasting casting) {
+            this.player = player;
             this.connection = connection;
             this.account = account;
             this.casting = casting;
@@ -607,9 +609,10 @@ public final class SkillActions {
         Runtime state = players.get(player);
         if (state == null || state.connection != connection || !character.accountId().equals(state.account)) {
             forget(player);
-            state = new Runtime(connection, character.accountId(), new SkillCasting(effects::hpRecoveryMultiplier, campfireSoundReady));
+            state = new Runtime(player, connection, character.accountId(), new SkillCasting(effects::hpRecoveryMultiplier, campfireSoundReady));
             players.put(player, state);
         }
+        SkillBuffs.setAttributeBase(player, state.build(character, player.getHeldSlot(), masters.snapshot()).stats().values());
         reload(player, state);
     }
 
@@ -1444,6 +1447,7 @@ public final class SkillActions {
             }
             long generation = state.connection.characterGeneration;
             Build build = build(player, state);
+            SkillBuffs.setAttributeBase(player, build.stats().values());
             if (!state.connection.inventory.skillPending() && SkillEffects.orreryInProgress(player))
                 reconcileOrrery(player, state, build);
             var guard = passive(state, build, GUARD);
@@ -1570,7 +1574,8 @@ public final class SkillActions {
             for (var skill : loadout.skills()) if (id.equals(skill.id()) && skill.learnedId() != null
                     && (selected == null || skill.level() > selected.level())) selected = skill;
         } else {
-            for (int index = 0; index < loadout.passiveSlotCount(); index++) {
+            int slots = loadout.usablePassiveSlots(state.player);
+            for (int index = 0; index < slots; index++) {
                 var skill = loadout.learned(loadout.selectedPreset().passive().get(index));
                 if (skill != null && id.equals(skill.id()) && (selected == null || skill.level() > selected.level())) selected = skill;
             }
@@ -1601,6 +1606,7 @@ public final class SkillActions {
         ring.forget(player);
         SkillConditions.clear(player);
         SkillBuffs.clear(player);
+        SkillBuffs.setAttributeBase(player, null);
         effects.clear(player);
         effects.forgetDualCrest(player);
         RangedNormalBow.forgetStarweaveCooldown(player);
@@ -1761,8 +1767,8 @@ public final class SkillActions {
         if (!preset.unlocked()) return;
         recordBindings(player, saved, oldPreset.active().subList(0, SkillLoadout.RING_SLOTS),
                 preset.active().subList(0, SkillLoadout.RING_SLOTS), "SKILL_BOUND");
-        recordBindings(player, saved, oldPreset.passive().subList(0, previous.passiveSlotCount()),
-                preset.passive().subList(0, saved.passiveSlotCount()), "PASSIVE_SKILL_BOUND");
+        recordBindings(player, saved, oldPreset.passive().subList(0, previous.usablePassiveSlots(player)),
+                preset.passive().subList(0, saved.usablePassiveSlots(player)), "PASSIVE_SKILL_BOUND");
     }
 
     private void recordBindings(Player player, SkillLoadout saved, List<String> previous, List<String> bindings, String type) {

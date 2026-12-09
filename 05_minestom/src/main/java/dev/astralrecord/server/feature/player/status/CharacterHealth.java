@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.player.status;
 
+import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.skill.tree.view.SkillTreeViewEvaluation.Modifier;
 import java.util.HashMap;
@@ -109,6 +110,7 @@ public record CharacterHealth(double maximumWithoutMainHand, Map<Integer, Double
     public void apply(Player player, boolean restore) {
         double maximum = maximumHealth(player.getHeldSlot());
         player.getAttribute(Attribute.MAX_HEALTH).setBaseValue(Math.clamp(maximum, 1d, 1024d));
+        SkillBuffs.refreshAttributes(player);
         float projected = (float) player.getAttributeValue(Attribute.MAX_HEALTH);
         player.setHealth(restore ? projected : Math.min(player.getHealth(), projected));
     }

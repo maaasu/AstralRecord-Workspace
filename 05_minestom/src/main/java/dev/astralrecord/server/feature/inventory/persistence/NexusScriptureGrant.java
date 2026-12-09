@@ -90,7 +90,7 @@ public final class NexusScriptureGrant {
     }
 
     private static int bagSlot(InventoryStore.View view, InventoryStore.Container bag) throws IOException {
-        int limit = Math.min(view.unlockedBagSlots(), Objects.requireNonNullElse(bag.capacity(), Integer.MAX_VALUE));
+        int limit = view.unlockedBagSlots(bag);
         var used = new HashSet<Integer>();
         int overflow = limit;
         int unassigned = 0;

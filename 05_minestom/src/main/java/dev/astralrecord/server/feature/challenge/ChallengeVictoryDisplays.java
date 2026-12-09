@@ -25,54 +25,60 @@ import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 /** 参加者本人だけに送る、同一平面のリザルト。 */
 public final class ChallengeVictoryDisplays {
     public static final long ALIGNED_PLAQUE_TAG = 0xa57ac2e570000002L;
-    private static final int RESULT_LINES = 6; // 見出し、戦績4行、帰還タイマー
     private static final int DURATION_SHIFT = 5;
     private static final int MAX_DURATION_TICKS = 65_535;
-    private static final int PLAQUE_BACKGROUND = 0x2c0d1522;
+    private static final int BEDROCK_BASE_WIDTH = 192;
+    private static final int BEDROCK_DEFAULT_DURATION_TICKS = 120;
+    private static final int PLAQUE_BACKGROUND = 0xb00d1522;
     private final Map<Player, Display> viewers = new HashMap<>();
 
     private record Display(UUID run, Instance arena, Pos defeat, Visual visual, int initialSeconds,
                            BooleanSupplier allowed, boolean plaqueReady, PlaqueBook book) {}
 
     private record Visual(Entity body, Entity frame, Layout layout) {
-        public static Visual create(Layout layout) {
+        public static Visual create(Layout layout, boolean bedrock) {
             var body = new Entity(EntityType.TEXT_DISPLAY);
             body.setNoGravity(true);
-            if (layout == null) {
+            if (layout == null || bedrock) {
                 body.editEntityMeta(TextDisplayMeta.class, meta -> {
                     meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
-                    meta.setLineWidth(280);
+                    meta.setLineWidth(440);
                     meta.setShadow(true);
                     meta.setSeeThrough(false);
                     meta.setUseDefaultBackground(false);
-                    meta.setBackgroundColor(PLAQUE_BACKGROUND);
+                    meta.setBackgroundColor(layout == null ? PLAQUE_BACKGROUND : 0);
                     meta.setAlignment(TextDisplayMeta.Alignment.LEFT);
                 });
             }
-            return new Visual(body, layout == null ? null : layout.createFrame(), layout);
+            return new Visual(body, layout == null || bedrock ? null : layout.createFrame(), layout);
         }
     }
 
     public synchronized void show(UUID run, Instance arena, Pos defeat, Player player, int seconds,
                            BooleanSupplier allowed, boolean plaqueReady, PlaqueBook book) {
         if (seconds <= 0 || arena == null || defeat == null || !player.isOnline() || player.isDead() || player.getInstance() != arena
-                || !allowed.getAsBoolean() || !arena.isChunkLoaded(defeat)
-                || player.getPosition().distanceSquared(defeat) > 32 * 32) return;
-        var visual = Visual.create(plaqueLayout(plaqueReady, book));
+                || !allowed.getAsBoolean() || !arena.isChunkLoaded(defeat)) return;
+        boolean bedrock = BedrockInventoryBridge.isBedrock(player);
+        var visual = Visual.create(plaqueLayout(player, plaqueReady, seconds, book), bedrock);
         clear(player);
         spawn(player, new Display(run, arena, defeat, visual, seconds, allowed, plaqueReady, book), seconds);
     }
 
-    private static Layout plaqueLayout(boolean ready, PlaqueBook book) {
-        return ready ? CombatRewardPlaque.measure(book.measurementPages(), false) : null;
+    private static Layout plaqueLayout(Player player, boolean javaReady, int seconds, PlaqueBook book) {
+        boolean bedrock = BedrockInventoryBridge.isBedrock(player);
+        if (!bedrock && !javaReady) return null;
+        var layout = CombatRewardPlaque.measure(book.measurementPages(), false);
+        if (bedrock && layout != null && !ChallengeBedrockReadiness.combatRewardPlaqueReady(player,
+                seconds * 20L > BEDROCK_DEFAULT_DURATION_TICKS, layout.frameWidth() > BEDROCK_BASE_WIDTH)) return null;
+        return layout;
     }
 
     private void spawn(Player player, Display display, int seconds) {
         render(display, seconds);
         viewers.put(player, display);
         var body = display.visual().body();
-        var packet = BedrockInventoryBridge.isBedrock(player)
-                ? bedrockSpawn(body.getEntityId(), display.defeat(), seconds)
+        var packet = BedrockInventoryBridge.isBedrock(player) && display.visual().layout() != null
+                ? bedrockSpawn(body.getEntityId(), display.defeat(), seconds, display.visual().layout())
                 : nativeSpawn(body.getEntityId(), body.getUuid(), display.defeat());
         var frame = display.visual().frame();
         if (frame == null) player.sendPackets(packet, body.getMetadataPacket());
@@ -81,18 +87,19 @@ public final class ChallengeVictoryDisplays {
     }
 
     private static void render(Display display, int seconds) {
-        var text = display.book().text().apply(seconds);
         var visual = display.visual();
         visual.body().editEntityMeta(TextDisplayMeta.class, meta -> {
-            if (visual.layout() == null) meta.setText(text);
-            else visual.layout().applyBody(meta, text);
+            if (visual.layout() == null) meta.setText(display.book().fallback().apply(seconds));
+            else if (visual.frame() == null) meta.setText(display.book().text().apply(seconds));
+            else visual.layout().applyBody(meta, display.book().text().apply(seconds));
         });
     }
 
-    private static SpawnEntityPacket bedrockSpawn(int entityId, Pos defeat, int seconds) {
+    private static SpawnEntityPacket bedrockSpawn(int entityId, Pos defeat, int seconds, Layout layout) {
         long ticks = Math.clamp(seconds * 20L, 1L, MAX_DURATION_TICKS);
         // Geyserの同一平面表示：上位32bitはレイアウト、下位32bitはJava側エンティティID。
-        long flags = (ticks << DURATION_SHIFT) | RESULT_LINES;
+        long widthSteps = Math.ceilDiv(layout.frameWidth() - BEDROCK_BASE_WIDTH, 8);
+        long flags = (widthSteps << 21) | (ticks << DURATION_SHIFT) | layout.lineCount();
         var id = new UUID(ALIGNED_PLAQUE_TAG, (flags << 32) | Integer.toUnsignedLong(entityId));
         return nativeSpawn(entityId, id, defeat);
     }
@@ -128,9 +135,9 @@ public final class ChallengeVictoryDisplays {
         if (seconds <= 0 || display == null || !display.run().equals(run) || !viewer.isOnline()
                 || viewer.getInstance() != display.arena() || !display.allowed().getAsBoolean()) return false;
         var book = pages.apply(display.initialSeconds());
-        var layout = plaqueLayout(display.plaqueReady(), book);
+        var layout = plaqueLayout(viewer, display.plaqueReady(), seconds, book);
         boolean reuse = Objects.equals(layout, display.visual().layout());
-        var visual = reuse ? display.visual() : Visual.create(layout);
+        var visual = reuse ? display.visual() : Visual.create(layout, BedrockInventoryBridge.isBedrock(viewer));
         var updated = new Display(run, display.arena(), display.defeat(), visual, display.initialSeconds(),
                 display.allowed(), display.plaqueReady(), book);
         if (reuse) {

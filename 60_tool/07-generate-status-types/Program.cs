@@ -20,6 +20,10 @@ CatalogValidator.Validate(catalog);
 
 var targets = new Dictionary<string, string>
 {
+    [Path.Combine(options.RepositoryRoot, "05_minestom", "src", "main", "resources",
+        "dev", "astralrecord", "server", "shared", "item", "tooltip-statuses.tsv")] =
+        string.Join("\n", catalog.Statuses.Select(status =>
+            string.Join("\t", status.Id, status.DisplayName, status.Category, status.Suffix.Length == 0 ? "-" : status.Suffix))),
     [Path.Combine(
         options.RepositoryRoot,
         "20_api", "AstralRecordApi", "AstralRecordApi", "Models", "StatusType.generated.cs")] =

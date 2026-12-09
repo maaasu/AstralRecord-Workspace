@@ -285,11 +285,8 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 && run.containsMember(player) ? run : null;
     }
 
-    public boolean inBossOrDungeon(Player player) {
-        return runs.find(player).map(run -> switch (run.definition().type()) {
-            case BOSS, DUNGEON -> true;
-            case DEFENSE -> false;
-        }).orElse(false);
+    public ChallengeType typeOf(Player player) {
+        return runs.find(player).map(run -> run.definition().type()).orElse(null);
     }
 
     public List<ChallengeHud.Row> hudRows(Player player) {
@@ -581,7 +578,13 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         quests.recordKill(recipient, mob.getUuid(), mob.mobId(), mob.mobLevel());
         guide.defeated(recipient, mob.mobId(), mob.mobLevel());
         var type = run.definition().type();
-        var loot = challengeKillLoot(type, afk.isAfk(recipient), () -> {
+        boolean idle = afk.isAfk(recipient);
+        var defeated = mob.getUuid();
+        boolean finalCandidate = run.finalRewardCandidate(defeated);
+        Consumer<ChallengeProgress.Event> presentation = null;
+        if (finalCandidate) presentation = event -> settledChallengeDefeat(run, defeated, recipient, event);
+        else if (type == ChallengeType.DUNGEON && !idle) presentation = defeatNotice(recipient, run.instance(), mob);
+        var loot = challengeKillLoot(type, idle, () -> {
             var rates = boosts.rates();
             var character = sessions.get(recipient).character;
             JsonObject drops = mob.drops();
@@ -596,11 +599,9 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                     : List.<ChallengeLoot.Reward>of();
             return new ChallengeKillLoot(exp, items, gold);
         });
-        var defeated = mob.getUuid();
         // 離席中でも討伐記録は渡す。クリア報酬の判定はこの経路とは別。
         progress.recordDefeat(recipient, defeated, mob.mobId(), mob.mobCategory(), loot.experience(), loot.items(), loot.gold(),
-                run.finalRewardCandidate(defeated) ? event -> settledChallengeDefeat(run, defeated, recipient, event) : null,
-                morgrasScripture);
+                presentation, morgrasScripture);
     }
 
     public record ChallengeKillLoot(long experience, List<ChallengeLoot.Reward> items, long gold) {}
@@ -625,7 +626,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             victoryDisplays.replacePages(run.id(), recipient, run.victoryReturnSeconds(),
                     initial -> ChallengeVictoryNotice.plaqueBook(api.messages(), language,
                             run.definition().type() == ChallengeType.BOSS,
-                            run.definition().name(), result, recipient.getUuid(), initial, clearRewards, lines));
+                            run.definition().name(), result, initial, clearRewards, lines));
         } catch (RuntimeException presentation) {
             LOG.log(System.Logger.Level.WARNING, "討伐報酬の受領表示を更新できません　" + run.id(), presentation);
         }
@@ -650,6 +651,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         long gold = 0;
         List<ChallengeLoot.Reward> items = List.of();
         boolean idle = afk.isAfk(recipient);
+        var presentation = idle ? null : defeatNotice(recipient, mob.getInstance(), mob);
         if (!idle) {
             var random = ThreadLocalRandom.current();
             var rates = FieldDefeatRewards.rates(recipient, character.combat(), boosts.rates(), random);
@@ -657,24 +659,34 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             gold = mob.rollFieldGold(random);
             items = mob.rollFieldLoot(rates.luck(), rates.dropPercent(), random);
         }
-        var world = mob.getInstance();
-        var position = mob.getPosition();
+        progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold, presentation);
+    }
+
+    private Consumer<ChallengeProgress.Event> defeatNotice(Player recipient, Instance world, CombatMob mob) {
+        var session = sessions.get(recipient);
+        if (session == null) return null;
         var title = mob.displayName();
-        long generation = session.characterGeneration;
-        progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold,
-                idle || world == null ? null : receipt -> {
-                    if (session.characterGeneration != generation || recipient.getInstance() != world) return;
-                    var presentationMasters = session.inventoryDefinitions == null ? masters.snapshot() : session.inventoryDefinitions;
-                    boolean plaque = combatRewardPlaquePack.test(recipient);
-                    boolean rare = plaque && receipt.drops().stream().anyMatch(drop -> drop.rare(receipt.category()));
-                    var text = FieldRewardText.render(api.messages(), session.language, title,
-                            receipt.experience(), receipt.gold(), receipt.drops(), plaque, id -> {
-                                var item = presentationMasters.item(id);
-                                return item == null ? null : LEGACY.deserialize(item.get("name") instanceof com.google.gson.JsonPrimitive label
-                                        && label.isString() ? label.getAsString() : id);
-                            });
-                    FieldRewardDisplay.show(recipient, world, position, text, plaque, rare);
-                });
+        FieldRewardDisplay.Notice notice;
+        try {
+            notice = FieldRewardDisplay.defeated(recipient, world, mob.getPosition(),
+                    api.messages().component(session.language, "field_defeated", title));
+        } catch (RuntimeException failure) {
+            LOG.log(System.Logger.Level.WARNING, "討伐通知を表示できません　" + mob.mobId(), failure);
+            return null;
+        }
+        if (notice == null) return null;
+        return receipt -> {
+            var definitions = session.inventoryDefinitions == null ? masters.snapshot() : session.inventoryDefinitions;
+            boolean plaque = combatRewardPlaquePack.test(recipient);
+            boolean rare = plaque && receipt.drops().stream().anyMatch(drop -> drop.rare(receipt.category()));
+            var text = FieldRewardText.render(api.messages(), session.language, title,
+                    receipt.experience(), receipt.gold(), receipt.drops(), plaque, id -> {
+                        var item = definitions.item(id);
+                        return item == null ? null : LEGACY.deserialize(item.get("name") instanceof com.google.gson.JsonPrimitive label
+                                && label.isString() ? label.getAsString() : id);
+                    });
+            notice.received(text, plaque, rare);
+        };
     }
 
     private static long rollGold(JsonObject drops, ThreadLocalRandom random) {
@@ -1034,10 +1046,17 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     }
 
     @Override public void countdown(Run run, Player player, int seconds) {
-        TitleYield.before(player, COUNTDOWN_TITLE_TICKS);
-        if (showChallengePanel(run, player, seconds)) return;
-        showCountdown(player, sessions.get(player), challengeCountdownPack, challengeCountdownBedrockPack,
-                run.definition().name(), run.definition().type() == ChallengeType.BOSS, seconds);
+        var style = countdownStyle(player);
+        try {
+            TitleYield.before(player, COUNTDOWN_TITLE_TICKS);
+            if (!showChallengePanel(run, player, seconds)) {
+                var definition = run.definition();
+                player.showTitle(ChallengeCountdownView.title(definition.name(), definition.type() == ChallengeType.BOSS,
+                        seconds, style));
+            }
+        } finally {
+            ChallengeCountdownView.playSound(player, seconds, style != ChallengeCountdownView.Style.FALLBACK);
+        }
     }
 
     /** ダンジョンとボスでは、パネルの字形を持つ Java 版の参加者に生成・討伐前の演出を送る。 */
@@ -1050,33 +1069,26 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         var glyphs = PanelGlyphs.challenge();
         if (glyphs == null) return false;
         var messages = api.messages();
-        boolean shown = panels.play(run, player, sessions.language(player), seconds, language -> {
+        return panels.play(run, player, sessions.language(player), seconds, language -> {
             if (type == ChallengeType.BOSS)
                 return BossPanel.create(glyphs, ChallengePanelLabels.boss(messages, language, definition))::frame;
             var layout = runs.plannedLayout(run);
             return layout == null ? null
                     : DungeonPanel.create(glyphs, layout, ChallengePanelLabels.dungeon(messages, language, definition))::frame;
         });
-        if (shown) ChallengeCountdownView.playSound(player, seconds,
-                challengeCountdownPack && ServerResourcePack.isApplied(player));
-        return shown;
     }
 
     @Override public void roomEntryProtected(Run run, Player player, int ticks) {
         entryGlow.show(player, ticks);
     }
 
-    public static void showCountdown(Player player, PlayerSessions.Session session, boolean supportsCountdown,
-                              java.util.function.Predicate<Player> bedrockPack, String name, boolean boss, int seconds) {
-        var style = ChallengeCountdownView.Style.FALLBACK;
-        if (session != null) {
-            if (BedrockInventoryBridge.isBedrock(player)) {
-                if (bedrockPack.test(player)) style = ChallengeCountdownView.Style.BEDROCK;
-            } else if (supportsCountdown && ServerResourcePack.isApplied(player)) {
-                style = ChallengeCountdownView.Style.JAVA;
-            }
-        }
-        ChallengeCountdownView.show(player, name, boss, seconds, style);
+    private ChallengeCountdownView.Style countdownStyle(Player player) {
+        if (sessions.get(player) == null) return ChallengeCountdownView.Style.FALLBACK;
+        if (BedrockInventoryBridge.isBedrock(player))
+            return challengeCountdownBedrockPack.test(player) ? ChallengeCountdownView.Style.BEDROCK
+                    : ChallengeCountdownView.Style.FALLBACK;
+        return challengeCountdownPack && ServerResourcePack.isApplied(player) ? ChallengeCountdownView.Style.JAVA
+                : ChallengeCountdownView.Style.FALLBACK;
     }
 
     @Override public void started(Run run) {
@@ -1147,8 +1159,8 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                         var language = sessions.language(player);
                         boolean boss = run.definition().type() == ChallengeType.BOSS;
                         String name = run.definition().name();
-                        player.sendMessage(ChallengeVictoryNotice.render(api.messages(), language, boss, name,
-                                result, player.getUuid()));
+                        ChallengeVictoryNotice.chatLines(api.messages(), language, boss, name, result)
+                                .forEach(player::sendMessage);
                     } catch (RuntimeException rendering) {
                         LOG.log(System.Logger.Level.WARNING, "勝利時の戦績を表示できません　" + run.id(), rendering);
                     }
@@ -1177,7 +1189,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                             () -> owner.equals(account(player)) && run.containsMember(player),
                             combatRewardPlaquePack.test(player),
                             ChallengeVictoryNotice.plaqueBook(api.messages(), language, boss,
-                                    run.definition().name(), result, player.getUuid(), initial, rewardLines));
+                                    run.definition().name(), result, initial, rewardLines, List.of()));
                 } catch (RuntimeException rendering) {
                     LOG.log(System.Logger.Level.WARNING, "個人リザルトを表示できません　" + run.id(), rendering);
                 }

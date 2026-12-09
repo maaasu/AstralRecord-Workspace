@@ -125,7 +125,7 @@ public final class SkillMenus {
         for (int offset = 0; offset < 7; offset++) {
             int passive = passiveOffset + offset;
             if (passive < SkillLoadout.PASSIVE_SLOTS) overlayBind(bottom, controls, 19 + offset, preset, Slot.PASSIVE,
-                    passive, "パッシブ " + (passive + 1), preset.passive().get(passive), passive < loadout.passiveSlotCount());
+                    passive, "パッシブ " + (passive + 1), preset.passive().get(passive), passive < loadout.usablePassiveSlots(player));
             int active = activeOffset + offset;
             if (active < SkillLoadout.ACTIVE_SLOTS) overlayBind(bottom, controls, 28 + offset, preset, Slot.ACTIVE,
                     active, (active < SkillLoadout.RING_SLOTS ? "リング " : "アクティブ ") + (active + 1),
@@ -213,7 +213,11 @@ public final class SkillMenus {
         for (int i = 0; i < selection.visible().size(); i++) {
             var skill = selection.visible().get(i);
             menu.button(i, skillIcon(skill.id(), skill),
-                    () -> edit.accept(loadout.bind(preset.index(), category, slot, skill.learnedId().toString())));
+                    () -> {
+                        int usable = loadout.usablePassiveSlots(player);
+                        if (category == Slot.PASSIVE && slot >= usable) open(preset.index());
+                        else edit.accept(loadout.bind(preset.index(), category, slot, skill.learnedId().toString(), usable));
+                    });
         }
         if (selection.total() == 0)
             menu.setItemStack(22, button(Material.PAPER, "割り当て可能なスキルがありません"));

@@ -20,7 +20,7 @@ public record CharacterSkillStats(String weaponTag, Map<String, Double> values, 
             Map.entry("STRENGTH", 5d), Map.entry("DEXTERITY", 5d), Map.entry("INTELLIGENCE", 5d),
             Map.entry("VITALITY", 5d), Map.entry("AGILITY", 5d), Map.entry("LUCK", 5d),
             Map.entry("ATTACK", 8d), Map.entry("ATTACK_SPEED", 100d), Map.entry("HP_REGEN", 1d), Map.entry("MP_REGEN", 0.5d),
-            Map.entry("ENERGY_REGEN", 5d), Map.entry("MAX_MANA", 10d), Map.entry("MAX_ENERGY", 100d),
+            Map.entry("ENERGY_REGEN", 5d), Map.entry("MAX_MANA", 10d), Map.entry("MAX_ENERGY", 100d), Map.entry("MOVEMENT_SPEED", 100d),
             Map.entry("CRITICAL_RATE", 5d), Map.entry("CRITICAL_DAMAGE", 150d),
             Map.entry("SUPER_CRITICAL_DAMAGE", 30d), Map.entry("ACCURACY", 95d),
             Map.entry("FINAL_DAMAGE_MULTIPLIER", 100d));
@@ -33,6 +33,7 @@ public record CharacterSkillStats(String weaponTag, Map<String, Double> values, 
             "LIGHTNING_DAMAGE_INCREASE", "FIRE_PENETRATION", "ICE_PENETRATION", "LIGHTNING_PENETRATION",
             "DEFENSE_PENETRATION_RATE", "MELEE_DEFENSE_PENETRATION_RATE", "RANGED_DEFENSE_PENETRATION_RATE",
             "MAGIC_DEFENSE_PENETRATION_RATE", "FINAL_DAMAGE_MULTIPLIER", "FIXED_HEALTH_DAMAGE",
+            "MOVEMENT_SPEED", "MOVEMENT_SPEED_CAP",
             "MAX_MANA", "MAX_ENERGY", "HP_REGEN", "MP_REGEN", "ENERGY_REGEN", "MANA_COST_REDUCTION", "ENERGY_COST_REDUCTION",
             "CAST_TIME_REDUCTION", "COOLDOWN_REDUCTION", "SUPPORT_POWER", "HEALING_INCREASE");
 
@@ -84,6 +85,7 @@ public record CharacterSkillStats(String weaponTag, Map<String, Double> values, 
         values.merge("MAX_MANA", intelligence, Double::sum);
         values.merge("MP_REGEN", intelligence * 0.1d, Double::sum);
         values.merge("HP_REGEN", values.get("VITALITY") * 0.1d, Double::sum);
+        values.merge("MOVEMENT_SPEED", values.get("AGILITY") * 0.1d, Double::sum);
         values.merge("CRITICAL_RATE", values.get("LUCK") * 0.1d, Double::sum);
         values.put("MAX_HEALTH", state.health().maximumHealth(heldSlot));
         return new CharacterSkillStats(weaponAllowed ? text(weapon, "tag") : "", Map.copyOf(values), Set.copyOf(permissions));

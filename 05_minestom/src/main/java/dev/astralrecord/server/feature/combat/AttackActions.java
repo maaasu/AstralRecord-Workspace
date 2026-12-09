@@ -4,6 +4,7 @@ import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
+import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.skill.effect.RangedNormalBow;
 import dev.astralrecord.server.feature.skill.effect.legacy.DefensiveMigrationEffects;
 import dev.astralrecord.server.feature.player.status.CharacterCombat.Weapon;
@@ -233,8 +234,11 @@ public final class AttackActions {
         State state = session.attackInput;
         Weapon weapon = selection.weapon();
         var random = ThreadLocalRandom.current();
-        var strike = state.chain.begin(tick, now, weapon.attack().cooldownTicks(), weapon.attackSpeed(random::nextDouble),
-                weapon.cooldownReduction(random::nextDouble), weapon.degradationDelay(), !"adventurer".equalsIgnoreCase(selection.classId()));
+        var timing = SkillBuffs.values(player, Map.of("ATTACK_SPEED", weapon.attackSpeed(random::nextDouble),
+                "COOLDOWN_REDUCTION", weapon.cooldownReduction(random::nextDouble),
+                "NORMAL_ATTACK_DEGRADATION_DELAY", weapon.degradationDelay()));
+        var strike = state.chain.begin(tick, now, weapon.attack().cooldownTicks(), timing.get("ATTACK_SPEED"),
+                timing.get("COOLDOWN_REDUCTION"), timing.get("NORMAL_ATTACK_DEGRADATION_DELAY"), !"adventurer".equalsIgnoreCase(selection.classId()));
         if (strike == null) return false;
         onAttack.accept(player);
         long generation = state.generation;

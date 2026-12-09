@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.player.status;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
+import dev.astralrecord.server.shared.item.ItemTooltip;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,7 +23,8 @@ import dev.astralrecord.server.shared.command.AdminCommandAccess;
 public final class StatusBuffCommands {
     private static final double MAX_VALUE = 1000;
     private static final int MAX_SECONDS = 300;
-    private static final String USAGE = "/statusbuff <HP_REGEN|DEFENSE> <value> <seconds> [player]";
+    private static final List<String> STATUSES = ItemTooltip.statusLabels().keySet().stream().sorted().toList();
+    private static final String USAGE = "/statusbuff <statusId> <value> <seconds> [player]";
     private final PlayerSessions sessions;
     private final MessageCatalog messages;
     private final AdminCommandAccess admins;
@@ -51,7 +53,7 @@ public final class StatusBuffCommands {
             String partial = input.substring(input.lastIndexOf(' ') + 1).replace("\0", "");
             suggestion.setLength(partial.length());
             String prefix = normalize(partial);
-            for (String id : List.of("DEFENSE", "HP_REGEN"))
+            for (String id : STATUSES)
                 if (id.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(id));
         });
         var value = Word("value");
@@ -79,7 +81,7 @@ public final class StatusBuffCommands {
                 return;
             }
             String status = normalize(input[1]);
-            if (!"HP_REGEN".equals(status) && !"DEFENSE".equals(status)) {
+            if (!STATUSES.contains(status)) {
                 send(admin, "status_buff_unsupported", input[1]);
                 return;
             }

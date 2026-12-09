@@ -48,7 +48,7 @@ public final class ProgressionInventory {
         var bag = InventoryItemGrant.container(view, "BAG");
         var hotbar = InventoryItemGrant.container(view, "HOTBAR");
         if (!bag.enabled() || !hotbar.enabled()) throw new InvalidMove("バッグまたはホットバーが無効です");
-        var capacity = bag.capacity() == null ? view.normalCapacity : Math.min(view.normalCapacity, bag.capacity());
+        var capacity = view.unlockedBagSlots(bag);
         var pets = view.entries().stream().filter(e -> e.instanceId() != null &&
                 ("PET".equals(e.instanceType()) || "PET_EGG".equals(e.instanceType()))).toList();
         var rules = new HashMap<String, ProgressionPresetHoldingPlan.StackRule>();

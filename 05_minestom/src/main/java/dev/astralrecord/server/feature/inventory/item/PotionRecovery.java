@@ -10,7 +10,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.DoubleSupplier;
 
 /** 回復系消耗品のマスター入力を解釈する。バフやアカウント特典は別の処理に委ねる。 */
@@ -73,7 +72,7 @@ public record PotionRecovery(long waitTicks, long cooldownTicks, int consumeAmou
     }
 
     public static View consume(View before, Entry expected, PotionRecovery plan) throws IOException {
-        if (!matches(expected, plan) || !Objects.equals(before.row(expected.id()), expected))
+        if (!matches(expected, plan) || !Entry.sameContents(before.row(expected.id()), expected))
             throw new IOException("使用するポーションが変わりました");
         return InventoryStore.discard(before, Map.of(expected.id(), (long) plan.consumeAmount()));
     }

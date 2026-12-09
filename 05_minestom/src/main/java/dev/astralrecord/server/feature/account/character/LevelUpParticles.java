@@ -16,7 +16,7 @@ import net.minestom.server.timer.TaskSchedule;
 import dev.astralrecord.server.feature.player.hud.HudPlayer;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingPresentation;
 
-/** 昇格地点の旧版演出。形状全体を閲覧者ごとの密度で均等に間引く。 */
+/** 昇格地点の軌跡と光輪。形状全体を閲覧者ごとの密度で均等に間引く。 */
 public final class LevelUpParticles {
     public static final int BEDROCK_LIMIT = 96;
     private static final int RANGE = 64;
@@ -45,44 +45,77 @@ public final class LevelUpParticles {
     }
 
     public static boolean stillNearby(Player source, Instance world, Pos origin) {
-        return source.isOnline() && !source.isRemoved() && source.getInstance() == world
+        return source.isOnline() && !source.isRemoved() && !source.isDead() && source.getInstance() == world
                 && source.getPosition().distanceSquared(origin) <= 16 * 16;
     }
 
     public static List<Frame> frames(int level, boolean rebirth) {
-        if (level <= 0) return List.of(new Frame(0, ring(.8, .2, 16, VIOLET)),
-                new Frame(4, sparks(.25, VIOLET)), new Frame(8, sparks(.68, LAVENDER)));
-        if (rebirth) return List.of(new Frame(0, ring(.48, .18, 12, BLUE)),
-                new Frame(5, ring(.84, .27, 12, AQUA)));
-
-        var burst = new ArrayList<>(ring(1.15, .13, 24, GOLD));
-        for (int spoke = 0; spoke < 4; spoke++) {
-            double angle = Math.PI * spoke / 2 + Math.PI / 4;
-            for (int step = 0; step < 6; step++)
-                burst.add(point(angle, 1.03 + step * .094, .16 + step * .37, GOLD));
+        var result = new ArrayList<Frame>();
+        if (level <= 0) {
+            // 四隅の紫の光を上げ、最後にクラスの紋章を描く。
+            result.add(new Frame(0, ring(.85, .15, 16, VIOLET)));
+            for (int step = 0; step < 4; step++) {
+                double progress = (step + 1) / 4d;
+                result.add(new Frame(2 + step * 3, trails(4, progress * Math.PI / 4,
+                        1.1 - .48 * progress, .3 + 1.65 * progress, VIOLET, LAVENDER)));
+            }
+            var crest = new ArrayList<Point>();
+            for (int i = 0; i < 32; i++) {
+                double a = Math.PI * 2 * i / 32;
+                crest.add(point(a, .4 + .65 * Math.pow(Math.cos(2 * a), 4), 2.20, LAVENDER));
+            }
+            result.add(new Frame(13, List.copyOf(crest)));
+        } else if (rebirth) {
+            // 二筋の軌跡をらせん状に立ち上げ、頭上から水色の輪を広げる。
+            result.add(new Frame(0, ring(1.12, .16, 20, BLUE)));
+            for (int step = 0; step < 6; step++) {
+                double progress = (step + 1) / 6d;
+                result.add(new Frame(2 + step * 2, trails(2, progress * Math.PI * 2,
+                        1.22 - .65 * progress, .32 + 2.05 * progress, BLUE, AQUA)));
+            }
+            result.add(new Frame(15, ring(.83, 2.52, 20, AQUA)));
+            result.add(new Frame(19, ring(1.30, 2.64, 24, AQUA)));
+        } else {
+            // 金色の光柱が広がり、和音に合わせて弧を描く火花が外へ開く。
+            result.add(new Frame(0, ring(.7, .12, 20, AMBER)));
+            for (int step = 0; step < 4; step++) {
+                double progress = (step + 1) / 4d;
+                result.add(new Frame(2 + step * 3, trails(5, progress * .85,
+                        1.2 - .55 * progress, .35 + 1.85 * progress, AMBER, GOLD)));
+            }
+            for (int step = 0; step < 3; step++) {
+                var crown = new ArrayList<Point>();
+                for (int ray = 0; ray < 8; ray++) {
+                    double angle = ray * Math.PI / 4;
+                    for (int dot = 0; dot < 4; dot++) {
+                        double t = (step + dot / 4d) / 3d;
+                        crown.add(point(angle, .62 + 1.65 * t, 2.22 + Math.sin(Math.PI * t) * .72 - .4 * t,
+                                dot == 3 ? GOLD : AMBER));
+                    }
+                }
+                result.add(new Frame(14 + step * 3, List.copyOf(crown)));
+            }
         }
-        var embers = new ArrayList<Point>();
-        for (int ordinal = 0; ordinal < 16; ordinal++)
-            embers.add(point(Math.PI * 2 * ordinal / 16, 1.35 + .28 * (ordinal % 4),
-                    .19 + .14 * (ordinal % 3), AMBER));
-        return List.of(new Frame(0, ring(.48, .12, 12, AMBER)), new Frame(3, List.copyOf(burst)),
-                new Frame(6, ring(1.95, .15, 32, GOLD)), new Frame(11, ring(2.6, .13, 32, AMBER)),
-                new Frame(17, List.copyOf(embers)));
+        return List.copyOf(result);
+    }
+
+    private static List<Point> trails(int arms, double rotation, double radius, double height,
+                                      Particle tail, Particle tip) {
+        var points = new ArrayList<Point>();
+        for (int arm = 0; arm < arms; arm++) {
+            double angle = rotation + arm * Math.PI * 2 / arms;
+            for (int dot = 0; dot < 6; dot++) {
+                double lag = (5 - dot) / 5d;
+                points.add(point(angle - .62 * lag, radius + .12 * lag, height - .32 * lag,
+                        dot >= 4 ? tip : tail));
+            }
+        }
+        return List.copyOf(points);
     }
 
     private static List<Point> ring(double radius, double height, int size, Particle color) {
         var points = new ArrayList<Point>();
         for (int index = 0; index < size; index++) points.add(point(Math.PI * 2 * index / size, radius, height, color));
-        return List.copyOf(points);
-    }
-
-    private static List<Point> sparks(double height, Particle color) {
-        var points = new ArrayList<Point>();
-        for (int step = 0; step < 4; step++) {
-            double offset = .84 + .17 * height + .055 * step, rise = height + .12 * step;
-            points.add(new Point(new Vec(offset, rise, offset * .54), color));
-            points.add(new Point(new Vec(-offset, rise, -offset * .54), color));
-        }
         return List.copyOf(points);
     }
 

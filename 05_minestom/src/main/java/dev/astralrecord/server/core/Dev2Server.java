@@ -59,6 +59,7 @@ import net.minestom.server.timer.TaskSchedule;
 import dev.astralrecord.server.feature.account.AccountManagementCommands;
 import dev.astralrecord.server.feature.world.builder.BuilderCommands;
 import dev.astralrecord.server.feature.challenge.ChallengeActions;
+import dev.astralrecord.server.feature.challenge.ChallengeType;
 import dev.astralrecord.server.feature.challenge.ChallengeBedrockReadiness;
 import dev.astralrecord.server.feature.social.channelboost.ChannelBoostActions;
 import dev.astralrecord.server.feature.social.channelboost.WebPaidPurchaseActions;
@@ -107,6 +108,7 @@ import dev.astralrecord.server.feature.skill.tree.SkillTreeDiagnosticCommand;
 import dev.astralrecord.server.feature.skill.tree.SkillTreePreviewControls;
 import dev.astralrecord.server.feature.skill.tree.SkillTreeRoute;
 import dev.astralrecord.server.feature.player.status.StatusBuffCommands;
+import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.inventory.storage.StorageActions;
 import dev.astralrecord.server.feature.economy.trade.TradeCommands;
 import dev.astralrecord.server.feature.account.user.GameModeCommands;
@@ -150,10 +152,10 @@ public final class Dev2Server {
                     Thread.ofPlatform().name("astral-master-refresh").daemon(true).factory());
 
     private CombatDisplay.ResourceHud resourceHud(ServerResourcePack.Features features, QuestActions quests, Worlds worlds) {
-        return new CombatDisplay.ResourceHud(features, player -> hideQuestHud(player, worlds)
+        return new CombatDisplay.ResourceHud(features, player -> hideQuestHud(player)
                 ? Component.empty() : quests.resourcePackTracking(player,
                         PlayerSettings.enabled(player, PlayerSettingKey.QUEST_HUD_DISPLAY),
-                        worlds.worldId(player.getInstance()) == null ? null : guide.hud(player)),
+                        guideHudWorld(player, worlds) ? guide.hud(player) : null),
                 (player, session, challengeRows) -> {
                     boolean spectating = player.getGameMode() == GameMode.SPECTATOR;
                     var performance = spectating ? new EquippedSkillHud.Performance(false, false, 0, -1)
@@ -197,10 +199,15 @@ public final class Dev2Server {
         return challenges == null ? List.of() : challenges.hudRows(player);
     }
 
-    private boolean hideQuestHud(Player player, Worlds worlds) {
-        if (worlds.isDungeon(player.getInstance())) return true;
-        return challenges != null && (BedrockInventoryBridge.isBedrock(player)
-                ? challenges.inChallenge(player) : challenges.inBossOrDungeon(player));
+    private boolean hideQuestHud(Player player) {
+        var type = challenges == null ? null : challenges.typeOf(player);
+        return type == ChallengeType.BOSS || type == ChallengeType.DEFENSE && BedrockInventoryBridge.isBedrock(player);
+    }
+
+    private boolean guideHudWorld(Player player, Worlds worlds) {
+        // 挑戦ごとに生成するダンジョンは通常ワールドの一覧に登録されない。
+        return worlds.worldId(player.getInstance()) != null
+                || challenges != null && challenges.typeOf(player) == ChallengeType.DUNGEON;
     }
 
     private EquippedSkillHud.Performance hudPerformance(Player player) {
@@ -385,12 +392,12 @@ public final class Dev2Server {
         guideHasPackHud = player -> packFeatures.questTracking() && ServerResourcePack.isApplied(player)
                 && player.isActive() && !player.isDead() && player.getGameMode() != net.minestom.server.entity.GameMode.SPECTATOR
                 && !BedrockInventoryBridge.isBedrock(player)
-                && worlds.worldId(player.getInstance()) != null;
+                && !hideQuestHud(player) && guideHudWorld(player, worlds);
         var bedrockLocationClock = BedrockLocationClockReadiness.install();
         var bedrockQuestPanel = new BedrockQuestPanel(bedrockLocationClock::ready,
-                player -> hideQuestHud(player, worlds) ? " " : quests.bedrockTracking(player));
+                player -> hideQuestHud(player) ? " " : quests.bedrockTracking(player));
         var combatDisplay = new CombatDisplay(sessions,
-                player -> hideQuestHud(player, worlds) ? Component.empty() : quests.tracking(player),
+                player -> hideQuestHud(player) ? Component.empty() : quests.tracking(player),
                 resourceHud(packFeatures, quests, worlds), dps,
                 player -> LocationSidebar.rows(hudLocation(player, worlds), hudPerformance(player),
                         LocationSidebar.clockAvailable(player, bedrockLocationClock::ready),
@@ -516,7 +523,7 @@ public final class Dev2Server {
                     if (active == null || !AttackActions.canFight(player)) return null;
                     var combat = active.character.combat();
                     int held = player.getHeldSlot();
-                    return stat -> combat.maximumEquipmentStat(held, stat);
+                    return stat -> SkillBuffs.values(player, java.util.Map.of(stat, combat.maximumEquipmentStat(held, stat))).get(stat);
                 }, target -> AttackActions.combatTarget(target, isNpc),
                         (owner, target, damage, health, critical, defeated) ->
                                 hits.hit(owner, target, (float) Math.min(damage, Float.MAX_VALUE), health, critical, defeated),
@@ -542,8 +549,11 @@ public final class Dev2Server {
                     if (item == null || !item.matches(player.getInventory().getItemStack(held))) return null;
                     var tool = state.combat().gatheringTool(held, item.instanceId(), java.util.concurrent.ThreadLocalRandom.current()::nextDouble);
                     if (tool == null || session.character != state || session.characterGeneration != generation) return null;
+                    var effective = SkillBuffs.values(player, java.util.Map.of("GATHERING_LEVEL", (double) tool.level(),
+                            "MINING_SPEED", (double) tool.miningDamage()));
                     return new Gatherings.HeldTool(state.accountId(), session.connectionIdentity(), generation, item.id(), item.instanceId(),
-                            tool.tag(), tool.level(), tool.miningDamage());
+                            tool.tag(), (int) Math.clamp(effective.get("GATHERING_LEVEL"), 0d, (double) Integer.MAX_VALUE),
+                            (int) Math.clamp(Math.round(effective.get("MINING_SPEED")), 1L, Integer.MAX_VALUE));
                 });
             });
         }

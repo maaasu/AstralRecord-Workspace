@@ -3,6 +3,7 @@ package dev.astralrecord.server.shared.gui;
 import dev.astralrecord.server.feature.account.character.CharacterState;
 import java.util.function.Predicate;
 import net.minestom.server.entity.Player;
+import net.minestom.server.event.EventNode;
 import net.minestom.server.event.GlobalEventHandler;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.event.item.ItemDropEvent;
@@ -33,9 +34,12 @@ public final class DisplayedItems {
                 event.setCancelled(true);
             }
         });
-        events.addListener(PlayerUseItemEvent.class, event -> {
+        // 地図などの独自操作が判定を終えた後、投影アイテムのバニラ使用を抑止する。
+        var protection = EventNode.all("projected-item-use-protection").setPriority(Integer.MAX_VALUE);
+        protection.addListener(PlayerUseItemEvent.class, event -> {
             if (CharacterState.isProjected(event.getItemStack())) event.setCancelled(true);
         });
+        events.addChild(protection);
         events.addListener(PlayerBlockPlaceEvent.class, event -> {
             if (CharacterState.isProjected(event.getPlayer().getItemInHand(event.getHand()))) event.setCancelled(true);
         });
