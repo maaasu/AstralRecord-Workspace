@@ -8,6 +8,7 @@ export function initializeStarfield(container, video, motionButton) {
     if (!container?.ownerDocument) throw new TypeError('A DOM container is required');
     const doc = container.ownerDocument;
     const win = doc.defaultView;
+    const viewport = container.parentElement;
     const canvas = doc.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true');
     canvas.style.position = 'absolute';
@@ -23,6 +24,9 @@ export function initializeStarfield(container, video, motionButton) {
     if (!context) canvas.remove();
 
     const motion = win.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const contrast = win.matchMedia?.('(forced-colors: active)');
+    let motionReduced = motion?.matches;
+    let colorsForced = contrast?.matches;
     let paused = false;
     try { paused = win.sessionStorage?.getItem(pauseKey) === 'true'; } catch { /* Storage is optional. */ }
     let disposed = false;
@@ -33,14 +37,18 @@ export function initializeStarfield(container, video, motionButton) {
     let stars = [];
     let frame = 0;
     let lastDraw = 0;
-    let elapsed = 0;
+    let targetX = 0;
+    let targetY = 0;
+    let shiftX = 0;
+    let shiftY = 0;
+    let dirty = true;
     let videoRequested = false;
     let videoFailed = false;
     let videoRequest = 0;
 
     const motionRestriction = () => {
         const siteMotion = doc.body?.dataset.motionState;
-        if (motion?.matches || siteMotion === 'reduced') return 'reduced';
+        if (motionReduced || colorsForced || siteMotion === 'reduced') return 'reduced';
         return siteMotion === 'paused' ? 'paused' : null;
     };
     const canAnimate = () => !disposed && !suspended && !paused && !motionRestriction() && !doc.hidden && visible && width > 0 && height > 0;
@@ -50,25 +58,21 @@ export function initializeStarfield(container, video, motionButton) {
         lastDraw = 0;
     };
     const requestFrame = () => {
-        if (context && canAnimate() && !frame) frame = win.requestAnimationFrame(tick);
+        if (context && canAnimate() && !frame && (targetX !== shiftX || targetY !== shiftY)) {
+            frame = win.requestAnimationFrame(tick);
+        }
     };
 
     function draw() {
+        dirty = false;
         context.clearRect(0, 0, width, height);
         for (const star of stars) {
-            const x = star.x * width + Math.sin(elapsed * .22 + star.phase) * 11;
-            const span = height + 24;
-            const y = ((star.y * span - elapsed * star.speed) % span + span) % span - 12;
-            const alpha = .2 + (Math.sin(elapsed * .7 + star.phase) + 1) * .15;
-            context.fillStyle = `rgba(${star.color}, ${alpha.toFixed(2)})`;
+            const x = star.x * width + shiftX * star.depth;
+            const y = star.y * height + shiftY * star.depth;
+            context.fillStyle = star.color;
             context.beginPath();
             context.arc(x, y, star.size, 0, Math.PI * 2);
             context.fill();
-            if (star.size > 2) {
-                context.fillStyle = `rgba(${star.color}, ${(alpha * .35).toFixed(2)})`;
-                context.fillRect(x - 5, y - .5, 10, 1);
-                context.fillRect(x - .5, y - 5, 1, 10);
-            }
         }
     }
 
@@ -76,10 +80,36 @@ export function initializeStarfield(container, video, motionButton) {
         frame = 0;
         if (!canAnimate()) return;
         if (!lastDraw || now - lastDraw >= frameInterval) {
-            elapsed += lastDraw ? Math.min(now - lastDraw, 80) / 1000 : 0;
+            const delta = lastDraw ? Math.min(now - lastDraw, 80) : frameInterval;
+            const follow = 1 - Math.exp(-delta / 240);
+            const dx = targetX - shiftX;
+            const dy = targetY - shiftY;
+            shiftX = Math.abs(dx) < .02 ? targetX : shiftX + dx * follow;
+            shiftY = Math.abs(dy) < .02 ? targetY : shiftY + dy * follow;
             lastDraw = now;
             draw();
         }
+        requestFrame();
+        if (!frame) lastDraw = 0;
+    }
+
+    function resetPointer() {
+        targetX = 0;
+        targetY = 0;
+        requestFrame();
+    }
+
+    function onPointerMove(event) {
+        if (event.pointerType !== 'mouse' || !canAnimate()) return;
+        const rect = container.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        if (x < 0 || x >= rect.width || y < 0 || y >= rect.height) {
+            resetPointer();
+            return;
+        }
+        targetX = (x * 2 / rect.width - 1) * 3;
+        targetY = (y * 2 / rect.height - 1) * 2;
         requestFrame();
     }
 
@@ -97,15 +127,20 @@ export function initializeStarfield(container, video, motionButton) {
         canvas.height = Math.floor(height * ratio);
         context?.setTransform(ratio, 0, 0, ratio, 0, 0);
         const count = Math.min(80, Math.max(16, Math.round(width * height / 9000)));
+        let seed = 21851;
+        const random = () => {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            return seed / 4294967296;
+        };
         stars = Array.from({ length: count }, (_, index) => ({
-            x: ((index * 73 + 17) % 101) / 101,
-            y: ((index * 47 + 31) % 103) / 103,
-            speed: 6 + (index % 7) * 2,
-            size: index % 9 === 0 ? 2.3 : index % 3 === 0 ? 1.5 : .9,
-            color: index % 3 === 0 ? '134, 98, 52' : '74, 109, 98',
-            phase: index * 1.7,
+            x: random(),
+            y: random(),
+            depth: index % 3 === 0 ? 1 : .4,
+            size: index % 9 === 0 ? 1.7 : index % 3 === 0 ? 1.25 : .85,
+            color: index % 3 === 0 ? 'rgba(134, 98, 52, .5)' : 'rgba(74, 109, 98, .36)',
         }));
-        if (context && visible && !doc.hidden) draw();
+        dirty = true;
+        resetPointer();
         sync();
     }
 
@@ -135,7 +170,15 @@ export function initializeStarfield(container, video, motionButton) {
 
     function sync() {
         if (canAnimate()) requestFrame();
-        else cancelFrame();
+        else {
+            cancelFrame();
+            targetX = 0;
+            targetY = 0;
+            dirty ||= shiftX !== 0 || shiftY !== 0;
+            shiftX = 0;
+            shiftY = 0;
+        }
+        if (context && dirty && !disposed && !suspended && !colorsForced && !doc.hidden && visible && width && height) draw();
         syncVideo();
     }
 
@@ -150,6 +193,8 @@ export function initializeStarfield(container, video, motionButton) {
     }
 
     function onMotionChange() {
+        motionReduced = motion?.matches;
+        colorsForced = contrast?.matches;
         sync();
         renderMotionButton();
     }
@@ -171,12 +216,20 @@ export function initializeStarfield(container, video, motionButton) {
         visible = rect.bottom > 0 && rect.top < win.innerHeight && rect.right > 0 && rect.left < win.innerWidth;
         sync();
     };
+    const pointerOptions = { capture: true, passive: true };
+    viewport?.addEventListener('pointermove', onPointerMove, pointerOptions);
+    viewport?.addEventListener('pointerleave', resetPointer, { passive: true });
+    viewport?.addEventListener('pointercancel', resetPointer, { passive: true });
+    win.addEventListener('blur', resetPointer);
+    doc.addEventListener('fullscreenchange', resetPointer);
     doc.addEventListener('visibilitychange', onVisibility);
     win.addEventListener('pagehide', onPageHide);
     win.addEventListener('pageshow', onPageShow);
     motionButton?.addEventListener('click', onToggleClick);
     motion?.addEventListener?.('change', onMotionChange);
     if (!motion?.addEventListener) motion?.addListener?.(onMotionChange);
+    contrast?.addEventListener?.('change', onMotionChange);
+    if (!contrast?.addEventListener) contrast?.addListener?.(onMotionChange);
 
     let intersectionObserver;
     if (win.IntersectionObserver) {
@@ -215,12 +268,19 @@ export function initializeStarfield(container, video, motionButton) {
             siteMotionObserver?.disconnect();
             win.removeEventListener('scroll', onScroll);
             win.removeEventListener('resize', resize);
+            viewport?.removeEventListener('pointermove', onPointerMove, true);
+            viewport?.removeEventListener('pointerleave', resetPointer);
+            viewport?.removeEventListener('pointercancel', resetPointer);
+            win.removeEventListener('blur', resetPointer);
+            doc.removeEventListener('fullscreenchange', resetPointer);
             win.removeEventListener('pagehide', onPageHide);
             win.removeEventListener('pageshow', onPageShow);
             doc.removeEventListener('visibilitychange', onVisibility);
             motionButton?.removeEventListener('click', onToggleClick);
             motion?.removeEventListener?.('change', onMotionChange);
             if (!motion?.removeEventListener) motion?.removeListener?.(onMotionChange);
+            contrast?.removeEventListener?.('change', onMotionChange);
+            if (!contrast?.removeEventListener) contrast?.removeListener?.(onMotionChange);
             canvas.remove();
         },
     };

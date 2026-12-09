@@ -7,10 +7,6 @@
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const forcedColors = window.matchMedia('(forced-colors: active)');
     const controls = [...document.querySelectorAll('[data-motion-toggle]')];
-    const cursorGlow = document.querySelector('[data-astral-cursor]');
-    const cursorLayer = cursorGlow?.parentElement;
-    const orbit = document.querySelector('.ar-cosmos__arc');
-    const attractionRadius = 165;
     const frameInterval = 1000 / 30;
     const storageKey = 'astral-motion-paused';
     const pixelBudget = 2_250_000;
@@ -23,13 +19,33 @@
     let elapsed = 0;
     let geometryDirty = true;
     let suspended = false;
-    let pointer = null;
-    let cursorPosition = null;
-    let cursorMap = null;
-    let cursorMapMotion = null;
-    let cursorTargetDirty = false;
+    let pointerX = 0;
+    let pointerY = 0;
+    let shiftX = 0;
+    let shiftY = 0;
 
     const scenes = new Set();
+    const starLayers = [
+        { depth: 1.4, radius: [.55, .9], alpha: .44 },
+        { depth: 3, radius: [.8, 1.22], alpha: .66 },
+        { depth: 5, radius: [1.03, 1.68], alpha: .91 },
+    ];
+    const skyColors = ['180, 208, 235', '142, 219, 221', '255, 227, 175'];
+    const paperColors = ['80, 98, 106', '53, 108, 100', '135, 95, 52'];
+    // Centers use the viewport; each pattern keeps its shape on a narrow screen.
+    const constellations = [
+        { x: .18, y: .29, points: [[-.09, .032], [-.047, -.047], [.024, -.068], [.068, -.033], [.054, .031], [.096, .063]], branches: [[0, 1, 2, 3, 4, 1], [4, 5]] },
+        { x: .76, y: .23, points: [[-.066, .018], [-.037, -.05], [.021, -.037], [.071, -.066], [.105, -.01], [.042, .043]], branches: [[0, 1, 2, 3, 4], [2, 5]] },
+        { x: .84, y: .66, points: [[-.09, -.032], [-.046, .018], [.011, .004], [.037, -.042], [.074, -.08], [.11, -.071]], branches: [[0, 1, 2, 3, 4, 5], [2, 4]] },
+        { x: .26, y: .76, points: [[-.095, -.018], [-.052, .042], [.006, .028], [.034, -.044], [.092, -.026], [.03, .077]], branches: [[0, 1, 2, 3, 4], [2, 5]] },
+    ];
+    const meteorDuration = 1.28;
+    const meteorRoutes = [
+        { time: 3.4, x: .81, y: .17, dx: -.87, dy: .5 },
+        { time: 11.9, x: .12, y: .2, dx: .88, dy: .48 },
+        { time: 21.7, x: .89, y: .45, dx: -.97, dy: .25 },
+        { time: 29, x: .47, y: .08, dx: -.75, dy: .66 },
+    ];
 
     function mountScene(element) {
         const canvas = element.querySelector('[data-astral-particles]');
@@ -38,7 +54,9 @@
         try { context = canvas?.getContext('2d') ?? null; } catch { /* CSS effects work without canvas. */ }
         const scene = {
             element, canvas, context, video, viewport: element.dataset.astralScene === 'viewport',
-            videoRequested: false, videoFailed: false, videoRequest: 0, width: 0, height: 0, visible: false, particles: [],
+            videoRequested: false, videoFailed: false, videoRequest: 0, width: 0, height: 0, ratio: 0,
+            visible: false, particles: [], dirty: true, meteorVisible: false, orbitShift: '',
+            palette: document.body.classList.contains('ar-admin') ? paperColors : skyColors,
         };
         scenes.add(scene);
         video?.addEventListener('playing', () => {
@@ -52,94 +70,42 @@
         });
     }
 
-    const canMove = () => !paused && !motionReduced && !document.hidden && !suspended;
+    const motionLimited = () => motionReduced || colorsForced;
+    const canMove = () => !paused && !motionLimited() && !document.hidden && !suspended;
     const stopFrame = () => {
         if (frame) window.cancelAnimationFrame(frame);
         frame = 0;
         lastTime = 0;
     };
 
-    function clearCursor() {
-        if (!cursorPosition) return;
-        cursorPosition = null;
-        cursorGlow.hidden = true;
-        cursorMap?.style.removeProperty('--ar-tree-star-shift');
-        if (orbit) orbit.style.translate = '';
-    }
+    const pointerMoving = () => shiftX !== pointerX || shiftY !== pointerY;
 
     function clearPointer() {
-        pointer = null;
-        cursorTargetDirty = false;
-        clearCursor();
-    }
-
-    function placeCursorLayer(host, map = null) {
-        if (cursorLayer.parentElement === host) return;
-        cursorMap?.style.removeProperty('--ar-tree-star-shift');
-        cursorMap = map;
-        cursorMapMotion = map?.closest('.ar-tree-sanctum')?.querySelector('[data-tree-motion]');
-        host.append(cursorLayer);
+        pointerX = 0;
+        pointerY = 0;
+        if (pointerMoving()) requestFrame();
     }
 
     function movePointer(event) {
-        if (event.pointerType !== 'mouse' || !canMove() || colorsForced || !document.hasFocus()) return;
-        const { clientX: x, clientY: y } = event;
-        if (x < 0 || x >= window.innerWidth || y < 0 || y >= window.innerHeight) {
+        if (event.pointerType !== 'mouse' || !canMove() || !document.hasFocus()) return;
+        const { clientX, clientY } = event;
+        if (clientX < 0 || clientX >= window.innerWidth || clientY < 0 || clientY >= window.innerHeight) {
             clearPointer();
             return;
         }
-        pointer = { x, y };
-        cursorTargetDirty = true;
-        requestFrame();
+        pointerX = clientX * 2 / window.innerWidth - 1;
+        pointerY = clientY * 2 / window.innerHeight - 1;
+        if (pointerMoving()) requestFrame();
     }
 
-    function cursorNeedsDraw() {
-        return pointer && (cursorTargetDirty || (cursorPosition && (cursorPosition.x !== pointer.x || cursorPosition.y !== pointer.y)));
-    }
-
-    function updateCursor(delta) {
-        if (!cursorNeedsDraw()) return;
-        if (cursorTargetDirty) {
-            const hit = document.elementFromPoint(pointer.x, pointer.y);
-            const map = hit?.closest('.ar-tree-viewport')?.querySelector('[data-tree-stars]');
-            const home = hit?.closest('.ar-home-stage')?.querySelector('.ar-home-stage__viewport');
-            placeCursorLayer(map ?? home ?? document.body, map);
-            cursorTargetDirty = false;
-        }
-        if (cursorMapMotion?.getAttribute('aria-pressed') === 'true') {
-            clearCursor();
-            return;
-        }
-        if (!cursorPosition) {
-            cursorPosition = { ...pointer };
-            cursorGlow.hidden = false;
-        } else {
-            const follow = 1 - Math.exp(-delta / 45);
-            const dx = pointer.x - cursorPosition.x;
-            const dy = pointer.y - cursorPosition.y;
-            cursorPosition.x = Math.abs(dx) < .5 ? pointer.x : cursorPosition.x + dx * follow;
-            cursorPosition.y = Math.abs(dy) < .5 ? pointer.y : cursorPosition.y + dy * follow;
-        }
-        const host = cursorLayer.parentElement;
-        const bounds = host === document.body ? null : host.getBoundingClientRect();
-        const x = cursorPosition.x - (bounds?.left ?? 0);
-        const y = cursorPosition.y - (bounds?.top ?? 0);
-        cursorGlow.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
-        if (cursorMap) {
-            const shiftX = pointerShift(x, bounds.width, 24);
-            const shiftY = pointerShift(y, bounds.height, 18);
-            cursorMap.style.setProperty('--ar-tree-star-shift', `${shiftX}px ${shiftY}px`);
-        }
-        if (orbit) {
-            const shiftX = pointerShift(cursorPosition.x, window.innerWidth, 66);
-            const shiftY = pointerShift(cursorPosition.y, window.innerHeight, 44);
-            orbit.style.translate = `${shiftX}px ${shiftY}px`;
-        }
-    }
-
-    function pointerShift(position, size, range) {
-        const progress = Math.min(1, Math.max(0, position / Math.max(1, size)));
-        return ((progress - .5) * range).toFixed(2);
+    function followPointer(delta) {
+        if (!pointerMoving()) return false;
+        const follow = 1 - Math.exp(-delta / 260);
+        const dx = pointerX - shiftX;
+        const dy = pointerY - shiftY;
+        shiftX = Math.abs(dx) < .004 ? pointerX : shiftX + dx * follow;
+        shiftY = Math.abs(dy) < .004 ? pointerY : shiftY + dy * follow;
+        return true;
     }
 
     function syncVideo(scene) {
@@ -174,59 +140,180 @@
         scenes.forEach(scene => {
             const rect = scene.element.getBoundingClientRect();
             scene.visible = rect.width > 0 && rect.height > 0
-                && (scene.viewport ? !colorsForced : rect.bottom > 0 && rect.top < window.innerHeight);
+                && !colorsForced && (scene.viewport || (rect.bottom > 0 && rect.top < window.innerHeight));
             if (!scene.viewport) {
                 scene.element.dataset.sceneVisible = String(scene.visible);
                 const progress = Math.max(0, Math.min(1, -rect.top / Math.max(1, rect.height)));
-                scene.element.style.setProperty('--ar-scene-shift', `${(progress * 65).toFixed(1)}px`);
+                scene.element.style.setProperty('--ar-scene-shift', canMove() ? `${(progress * 65).toFixed(1)}px` : '0px');
             }
             syncVideo(scene);
-            if (!scene.context || (scene.width === rect.width && scene.height === rect.height)) return;
+            if (!scene.context) return;
+            const ratio = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(pixelBudget / Math.max(1, rect.width * rect.height)));
+            if (scene.width === rect.width && scene.height === rect.height && scene.ratio === ratio) return;
 
             scene.width = rect.width;
             scene.height = rect.height;
-            const ratio = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(pixelBudget / Math.max(1, rect.width * rect.height)));
+            scene.ratio = ratio;
+            scene.dirty = true;
             scene.canvas.width = Math.floor(rect.width * ratio);
             scene.canvas.height = Math.floor(rect.height * ratio);
             scene.context.setTransform(ratio, 0, 0, ratio, 0, 0);
-            const count = scene.viewport ? (rect.width < 768 ? 32 : 72) : (rect.width < 768 ? 42 : 96);
-            const cool = scene.viewport ? '137, 218, 246' : '137, 246, 225';
+            if (scene.viewport) {
+                scene.particles = createSky(scene);
+                return;
+            }
+
+            const count = rect.width < 768 ? 42 : 96;
             scene.particles = Array.from({ length: count }, (_, index) => ({
                 x: ((index * 73 + 17) % 101) / 101,
                 y: ((index * 47 + 31) % 103) / 103,
-                speed: scene.viewport ? 2 + (index % 7) * .7 : 16 + (index % 7) * 5,
-                size: scene.viewport ? (index % 7 === 0 ? 1.65 : .8) : (index % 6 === 0 ? 3 : 1.3),
-                color: index % 3 === 0 ? cool : '255, 231, 166',
+                speed: 16 + (index % 7) * 5,
+                size: index % 6 === 0 ? 3 : 1.3,
+                color: index % 3 === 0 ? '137, 246, 225' : '255, 231, 166',
                 phase: index * 1.7,
             }));
         });
         geometryDirty = false;
     }
 
-    function draw(scene) {
-        const context = scene.context;
-        if (!context || !scene.width || !scene.height) return;
-        context.clearRect(0, 0, scene.width, scene.height);
-        const drift = scene.viewport ? 10 : 28;
-        const pulse = scene.viewport ? .35 : .8;
-        const cursor = scene.viewport ? cursorPosition : null;
-        const span = scene.height + 40;
-        scene.particles.forEach(particle => {
-            let x = particle.x * scene.width + Math.sin(elapsed * .25 + particle.phase) * drift;
-            let y = ((particle.y * span - elapsed * particle.speed) % span + span) % span - 20;
-            let pull = 0;
-            if (cursor) {
-                const dx = cursor.x - x;
-                const dy = cursor.y - y;
-                const proximity = Math.max(0, 1 - Math.hypot(dx, dy) / attractionRadius);
-                pull = proximity * proximity;
-                x += dx * pull * .85;
-                y += dy * pull * .85;
+    function createSky(scene) {
+        const count = Math.min(318, Math.max(82, Math.round(scene.width * scene.height / 4800)));
+        let seed = 42751;
+        const random = () => {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            return seed / 4294967296;
+        };
+        const layers = starLayers.map(layer => scene.palette.map(color => ({
+            ...layer, color: `rgba(${color}, ${layer.alpha})`, stars: [],
+        })));
+        for (let index = 0; index < count; index++) {
+            const x = random();
+            // A loose, curved diagonal band collects some of the stars.
+            const band = .79 - .62 * x + .06 * Math.sin(x * 6);
+            const y = random() < .45 ? band + (random() + random() + random() - 1.5) * .28 : random();
+            const distance = random();
+            const tint = random();
+            const group = layers[distance < .64 ? 0 : distance < .91 ? 1 : 2][tint < .59 ? 0 : tint < .81 ? 1 : 2];
+            group.stars.push({
+                x: x * scene.width,
+                y: Math.max(0, Math.min(1, y)) * scene.height,
+                radius: group.radius[0] + random() * (group.radius[1] - group.radius[0]),
+            });
+        }
+        return layers.flat();
+    }
+
+    function drawConstellations(scene) {
+        const { context, width, height, palette } = scene;
+        const scale = Math.min(width, height);
+        const ox = shiftX * 3;
+        const oy = shiftY * 2;
+        context.lineWidth = .8;
+        context.strokeStyle = `rgba(${palette[1]}, .35)`;
+        const starColor = `rgba(${palette[0]}, .85)`;
+        const rayColor = `rgba(${palette[0]}, .48)`;
+        for (const figure of constellations) {
+            const centerX = figure.x * width + ox;
+            const centerY = figure.y * height + oy;
+            context.beginPath();
+            for (const branch of figure.branches) {
+                const [x, y] = figure.points[branch[0]];
+                context.moveTo(centerX + x * scale, centerY + y * scale);
+                for (let index = 1; index < branch.length; index++) {
+                    const [endX, endY] = figure.points[branch[index]];
+                    context.lineTo(centerX + endX * scale, centerY + endY * scale);
+                }
             }
-            const alpha = Math.min(1, .35 + (Math.sin(elapsed * pulse + particle.phase) + 1) * .25 + pull * .5);
+            context.stroke();
+
+            const [brightX, brightY] = figure.points[2];
+            const rayX = centerX + brightX * scale;
+            const rayY = centerY + brightY * scale;
+            context.fillStyle = rayColor;
+            context.fillRect(rayX - 3.5, rayY - .35, 7, .7);
+            context.fillRect(rayX - .35, rayY - 3.5, .7, 7);
+            context.fillStyle = starColor;
+            context.beginPath();
+            figure.points.forEach(([x, y], index) => {
+                const radius = index === 2 ? 1.8 : 1.22;
+                const px = centerX + x * scale;
+                const py = centerY + y * scale;
+                context.moveTo(px + radius, py);
+                context.arc(px, py, radius, 0, Math.PI * 2);
+            });
+            context.fill();
+        }
+    }
+
+    function drawMeteor(scene, route) {
+        const { context, width, height, palette } = scene;
+        const progress = (elapsed % 37 - route.time) / meteorDuration;
+        const intensity = Math.min(1, progress * 6) * (1 - progress ** 2);
+        const size = Math.min(width, height);
+        const distance = Math.min(520, size * .67) * progress;
+        const tail = Math.min(distance, Math.min(205, size * .34)) * (1 - .38 * progress);
+        const x = route.x * width + route.dx * distance;
+        const y = route.y * height + route.dy * distance;
+        if (tail < 1) return;
+        const tailX = x - route.dx * tail;
+        const tailY = y - route.dy * tail;
+        const gradient = context.createLinearGradient(tailX, tailY, x, y);
+        gradient.addColorStop(0, `rgba(${palette[1]}, 0)`);
+        gradient.addColorStop(.68, `rgba(${palette[1]}, ${intensity * .36})`);
+        gradient.addColorStop(1, `rgba(${palette[2]}, ${intensity * .91})`);
+        context.strokeStyle = gradient;
+        context.lineWidth = 1;
+        context.beginPath();
+        context.moveTo(tailX, tailY);
+        context.lineTo(x, y);
+        context.stroke();
+        context.fillStyle = `rgba(${palette[2]}, ${intensity})`;
+        context.beginPath();
+        context.arc(x, y, 1.35, 0, Math.PI * 2);
+        context.fill();
+    }
+
+    function shiftOrbit(scene) {
+        const orbitShift = `${(shiftX * 4).toFixed(2)}px ${(shiftY * 2.8).toFixed(2)}px`;
+        if (scene.orbitShift !== orbitShift) {
+            scene.element.style.setProperty('--ar-sky-shift', orbitShift);
+            scene.orbitShift = orbitShift;
+        }
+    }
+
+    function drawViewport(scene, meteor) {
+        const context = scene.context;
+        context.clearRect(0, 0, scene.width, scene.height);
+        drawConstellations(scene);
+        for (const group of scene.particles) {
+            context.fillStyle = group.color;
+            context.beginPath();
+            const ox = shiftX * group.depth;
+            const oy = shiftY * group.depth * .7;
+            for (const star of group.stars) {
+                const x = star.x + ox;
+                const y = star.y + oy;
+                context.moveTo(x + star.radius, y);
+                context.arc(x, y, star.radius, 0, Math.PI * 2);
+            }
+            context.fill();
+        }
+        if (meteor) drawMeteor(scene, meteor);
+        scene.meteorVisible = Boolean(meteor);
+        scene.dirty = false;
+    }
+
+    function drawParticles(scene) {
+        const { context, width, height } = scene;
+        context.clearRect(0, 0, width, height);
+        const span = height + 40;
+        scene.particles.forEach(particle => {
+            const x = particle.x * width + Math.sin(elapsed * .25 + particle.phase) * 28;
+            const y = ((particle.y * span - elapsed * particle.speed) % span + span) % span - 20;
+            const alpha = .35 + (Math.sin(elapsed * .8 + particle.phase) + 1) * .25;
             context.fillStyle = `rgba(${particle.color}, ${alpha.toFixed(2)})`;
             context.beginPath();
-            context.arc(x, y, particle.size + pull * 2, 0, Math.PI * 2);
+            context.arc(x, y, particle.size, 0, Math.PI * 2);
             context.fill();
             if (particle.size > 2) {
                 context.fillStyle = `rgba(255, 238, 193, ${(alpha * .5).toFixed(2)})`;
@@ -236,25 +323,31 @@
         });
     }
 
+    const hasCanvas = scene => scene.visible && scene.context && scene.canvas.width > 0 && scene.canvas.height > 0;
+
     function tick(now) {
         frame = 0;
         if (!canMove()) return;
-        if (cursorMap && !cursorMap.isConnected) {
-            placeCursorLayer(document.body);
-            cursorTargetDirty = true;
-        }
         if (geometryDirty) updateGeometry();
-        const visible = [...scenes].filter(scene => scene.visible && scene.context && scene.canvas.width > 0 && scene.canvas.height > 0);
-        if (!visible.length && !cursorNeedsDraw()) { lastTime = 0; return; }
+        const activeScenes = [...scenes].filter(scene => scene.visible);
+        const visible = activeScenes.filter(hasCanvas);
+        const orbitScene = activeScenes.find(scene => scene.viewport);
+        if (!visible.length && !(orbitScene && pointerMoving())) { lastTime = 0; return; }
         // Cap rendering at 30 fps and prevent jumps after tab restoration.
         if (!lastTime || now - lastTime >= frameInterval) {
             const delta = lastTime ? Math.min(now - lastTime, 80) : 0;
             elapsed += delta / 1000;
             lastTime = now;
-            updateCursor(delta || frameInterval);
-            visible.forEach(draw);
+            const shifted = followPointer(delta || frameInterval);
+            if (orbitScene) shiftOrbit(orbitScene);
+            const time = elapsed % 37;
+            const meteor = meteorRoutes.find(route => time >= route.time && time < route.time + meteorDuration);
+            for (const scene of visible) {
+                if (!scene.viewport) drawParticles(scene);
+                else if (scene.dirty || shifted || meteor || scene.meteorVisible) drawViewport(scene, meteor);
+            }
         }
-        if (visible.length || cursorNeedsDraw()) frame = window.requestAnimationFrame(tick);
+        if (visible.length || (orbitScene && pointerMoving())) requestFrame();
         else lastTime = 0;
     }
 
@@ -264,88 +357,78 @@
 
     function refreshGeometry() {
         geometryDirty = true;
-        cursorTargetDirty = !!pointer;
-        requestFrame();
+        if (canMove()) requestFrame();
+    }
+
+    function drawStaticSky() {
+        updateGeometry();
+        for (const scene of scenes) {
+            if (scene.viewport && hasCanvas(scene)) drawViewport(scene);
+        }
     }
 
     function updateState() {
-        // Sample the live query on state changes so a frame cannot consume a pending change notification.
+        // Read media queries during state changes so Chrome can deliver its change events.
         motionReduced = reducedMotion.matches;
-        const state = motionReduced ? 'reduced' : canMove() ? 'running' : 'paused';
+        colorsForced = forcedColors.matches;
+        const limited = motionLimited();
+        const state = limited ? 'reduced' : canMove() ? 'running' : 'paused';
         document.body.dataset.motionState = state;
         controls.forEach(button => {
             button.hidden = false;
-            button.disabled = motionReduced;
+            button.disabled = limited;
             const label = button.querySelector('[data-motion-label]');
             if (label) {
-                label.textContent = motionReduced ? '動きを控えて表示中' : paused ? '演出を再生' : '演出を一時停止';
+                label.textContent = limited ? '動きを控えて表示中' : paused ? '演出を再生' : '演出を一時停止';
                 button.title = label.textContent;
             }
         });
         if (!canMove()) {
             clearPointer();
+            shiftX = 0;
+            shiftY = 0;
+            scenes.forEach(scene => {
+                scene.dirty = true;
+                if (scene.viewport) shiftOrbit(scene);
+            });
             stopFrame();
             scenes.forEach(syncVideo);
-            if (motionReduced) scenes.forEach(scene => {
-                scene.element.style.setProperty('--ar-scene-shift', '0px');
-            });
+            if (!document.hidden && !suspended) drawStaticSky();
             return;
         }
         refreshGeometry();
     }
 
     controls.forEach(button => button.addEventListener('click', () => {
-        if (motionReduced) return;
+        if (motionLimited()) return;
         paused = !paused;
         if (!paused) scenes.forEach(scene => { scene.videoFailed = false; });
         try { sessionStorage.setItem(storageKey, String(paused)); } catch { /* Storage is optional. */ }
         updateState();
     }));
 
-    if (cursorGlow) {
-        const pointerOptions = { capture: true, passive: true };
-        window.addEventListener('pointermove', movePointer, pointerOptions);
-        window.addEventListener('pointerout', event => {
-            if (event.pointerType === 'mouse' && !event.relatedTarget) clearPointer();
-        }, pointerOptions);
-        window.addEventListener('pointercancel', event => {
-            if (event.pointerType === 'mouse') clearPointer();
-        }, pointerOptions);
-        window.addEventListener('pointerdown', event => {
-            if (event.pointerType !== 'mouse') clearPointer();
-        }, pointerOptions);
-        window.addEventListener('blur', clearPointer);
-        document.addEventListener('click', event => {
-            if (!cursorMapMotion?.contains(event.target)) return;
-            clearCursor();
-            refreshGeometry();
-        }, pointerOptions);
-        document.addEventListener('fullscreenchange', () => {
-            clearPointer();
-            placeCursorLayer(document.body);
-            refreshGeometry();
-        });
-    }
+    const pointerOptions = { capture: true, passive: true };
+    window.addEventListener('pointermove', movePointer, pointerOptions);
+    window.addEventListener('pointerout', event => {
+        if (event.pointerType === 'mouse' && !event.relatedTarget) clearPointer();
+    }, pointerOptions);
+    window.addEventListener('pointercancel', event => {
+        if (event.pointerType === 'mouse') clearPointer();
+    }, pointerOptions);
+    window.addEventListener('blur', clearPointer);
+    document.addEventListener('fullscreenchange', clearPointer);
     window.addEventListener('scroll', refreshGeometry, { capture: true, passive: true });
     window.addEventListener('resize', () => {
-        clearPointer();
-        refreshGeometry();
+        if (canMove()) refreshGeometry();
+        else if (!document.hidden && !suspended) drawStaticSky();
     }, { passive: true });
-    forcedColors.addEventListener('change', () => {
-        colorsForced = forcedColors.matches;
-        if (colorsForced) clearPointer();
-        refreshGeometry();
-    });
+    forcedColors.addEventListener('change', updateState);
     document.addEventListener('visibilitychange', updateState);
     reducedMotion.addEventListener('change', updateState);
     window.addEventListener('pagehide', () => { suspended = true; updateState(); });
     window.addEventListener('pageshow', () => { suspended = false; updateState(); });
     // The viewport stays mounted while the hub replaces its page-specific scenes.
     document.addEventListener('playerhub:dispose', event => {
-        if (cursorMap && event.target.contains(cursorMap)) {
-            clearPointer();
-            placeCursorLayer(document.body);
-        }
         scenes.forEach(scene => {
             if (!event.target.contains(scene.element)) return;
             scene.visible = false;
