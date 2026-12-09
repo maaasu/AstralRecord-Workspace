@@ -124,7 +124,7 @@ public final class ProgressionInventory {
         UUID instanceId = null;
         if (category.equalsIgnoreCase("equipment")) {
             var equipment = item.getAsJsonObject("equipment");
-            if (equipment == null || MorgrasScriptureGrant.ITEM_ID.equalsIgnoreCase(id))
+            if (equipment == null || NexusScriptureGrant.ITEM_ID.equalsIgnoreCase(id))
                 throw new InvalidMove("専用の作成処理が必要な装備です");
             var enchants = new JsonArray();
             for (var spec : configured) {
