@@ -43,7 +43,8 @@ public final class ChallengeBedrockReadiness {
         boolean countdown = safeRoute(Boolean.getBoolean(COUNTDOWN_ROUTE), auth);
         boolean clear = safeRoute(Boolean.getBoolean(CLEAR_ROUTE), auth);
         boolean overhead = countdown || clear || safeRoute(Boolean.getBoolean(OVERHEAD_ROUTE), auth);
-        if (!countdown && !clear && !overhead) return new ChallengeBedrockReadiness(player -> false, false, false, false);
+        // 戦績プレートの通知は、ほかの演出の有効化とは独立して Velocity から届く。
+        if (!(auth instanceof Auth.Velocity)) return new ChallengeBedrockReadiness(player -> false, false, false, false);
         var readiness = new ChallengeBedrockReadiness(player ->
                 MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player.getUuid()) == player,
                 countdown, clear, overhead);
