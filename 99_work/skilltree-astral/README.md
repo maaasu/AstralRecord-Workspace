@@ -1,6 +1,6 @@
 # スキルツリー（astral）の生成と検証
 
-共有 Filebase の `astral` データを生成するための作業資料です。配分とプリセットの照合には移植元の Paper 版のポイント計算を使います。Minestom へ習得・保存・ポイント計算を移す作業は、移行台帳の G4 で扱います。[Paper からの移行台帳](../../05_minestom/PAPER_MIGRATION.md)
+共有 Filebase の `astral` データを生成するための作業資料です。配分とプリセットの照合には旧 Paper 版のポイント計算も参照できます。Minestom 側の実装は [Minestom の設計目次](../../05_minestom/docs/ARCHITECTURE.md) と現行コードを確認します。
 
 リポジトリルートから順番に実行します。Python 3.12 の標準ライブラリを使います。
 

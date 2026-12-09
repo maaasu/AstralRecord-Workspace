@@ -29,7 +29,7 @@
 | 旧 Paper Dev を運用・照合する | `paper-deploy-debug.bat` | API・Web・Paper プラグイン・Filebase の配布・seed・パッチ公開。Paper プラグインのみを更新する場合は `-PluginOnly` を指定します。[旧 Paper Dev の手順](01-deploy-debug/Paper.md) |
 | 現行チャネルやネットワークへ配布する | `16-maintenance.bat` | 旧 RPG 環境の JAR・配置データ・ワールドと、ネットワークプラグインの配布。[メンテナンス配布](16-maintenance/README.md) |
 
-旧 Paper Dev の更新では `devWorkflow.controlDevLifecycle.enabled=true` で Dev の正常停止・起動を Control に任せられます。16 の停止・起動と入場制限は運用者が管理し、プレイヤーデータの更新は次回ログイン時に行います。Minestom への本番切替は [移行計画](../05_minestom/PAPER_MIGRATION.md) の R2 を参照してください。
+旧 Paper Dev の更新では `devWorkflow.controlDevLifecycle.enabled=true` で Dev の正常停止・起動を Control に任せられます。16 の停止・起動と入場制限は運用者が管理し、プレイヤーデータの更新は次回ログイン時に行います。Minestom への切替・復旧手順は [単一ゲーム構成の切替・復旧手順](control-deploy/SINGLE-GAME-CUTOVER.md) を参照してください。
 
 ## 限定した配布・復旧
 

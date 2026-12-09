@@ -12,7 +12,7 @@
 
 ## 確認元と変更先
 
-対象の `40_filebase/**/docs.*.YAMLスキーマ定義.md`、JSON Schema、近隣マスター、Minestom / API の読込・変換元を対応付ける。`05_minestom` で未移植の値は移行表で先行項目を確認し、旧 Paper 版は引き継ぐ定義と移行中の互換性を照合する。資料と実装の不一致を推測で埋めず、実行時に採用される型・値・意味まで追う。
+対象の `40_filebase/**/docs.*.YAMLスキーマ定義.md`、JSON Schema、近隣マスター、Minestom / API の読込・変換元を対応付ける。旧 Paper 版との互換性確認が必要な場合は、引き継ぐ定義と実装の差異を照合する。資料と実装の不一致を推測で埋めず、実行時に採用される型・値・意味まで追う。
 
 以下は `60_tool/05-master-data-editor/` からの相対パス。すべてを毎回変更するのではなく、影響する箇所を同じ変更で更新する。
 
@@ -27,7 +27,7 @@
 
 画面の固定キー、項目説明、数値 / 文字列などの型表示は日本語で説明する。保存するキー・ID・参照・列挙値は元の表記を保つ。`implementationId`、RPC、実装固有 `params` の名前などは無理に翻訳せず、確認できる型・意味だけ説明する。不明な自由形式項目を既知の構造と決めつけたり、保存時に削除したりしない。
 
-成長グラフの式を変更する際は、Minestom の `CharacterLoader` や対象機能で実際に使う計算まで確認する。G3 の未移植部分では、旧 Paper 版の `AccountService.requiredExperienceForNextLevel` / `stableHash`、`PlayerClassService.requiredClassExperienceForNextLevel` / `getStatusBonus` を移行元の計算として照合する。UUID・職業・経験値配分・転職・転生に依存する結果や仮定を、単一の確定値として表示しない。
+成長グラフの式を変更する際は、Minestom の `CharacterLoader` や対象機能で実際に使う計算まで確認する。互換性を確認する際は、旧 Paper 版の `AccountService.requiredExperienceForNextLevel` / `stableHash`、`PlayerClassService.requiredClassExperienceForNextLevel` / `getStatusBonus` も照合する。UUID・職業・経験値配分・転職・転生に依存する結果や仮定を、単一の確定値として表示しない。
 
 ## 完了確認
 

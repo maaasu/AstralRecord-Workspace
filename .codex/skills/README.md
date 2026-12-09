@@ -37,7 +37,7 @@
 
 ## 旧 Paper 版の移行作業
 
-`10_plugin/AstralRecord` の旧版を対象とする移行対応が明示されたときに使います。機能の移植先は `05_minestom` です。[Paper からの移行項目](../../05_minestom/PAPER_MIGRATION.md)
+`10_plugin/AstralRecord` の旧版を対象とする移行・互換確認が明示されたときに使います。ゲームサーバーの実装先は `05_minestom` です。[Minestom README](../../05_minestom/README.md)
 
 | 旧版の目的 | スキル |
 |:--|:--|

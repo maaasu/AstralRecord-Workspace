@@ -1,2 +1,0 @@
-tcpPlayers,concurrentRuns,bossRuns,dungeonRuns,mobsAliveAtSampleStart,totalFixtureSpawns,hostSkillCasts,prepAndWarmSeconds,wallSeconds,estimatedTPS,msptP50,msptP95,msptP99,msptMax,processCpuCoresIncludingClients,gcMxBeanMillis,heapUsedMiB,downFrames,downWireBytes,upMovementFrames,runsClosed
-20,4,2,2,14,14,160,13.549,8.057,19.98,3.415,21.532,45.142,176.094,0.258,0,230.4,42488,1913138,640,4

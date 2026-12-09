@@ -2,7 +2,7 @@
 
 ## 役割
 
-Skilltree は、skill や能力解放の順序、前提関係、選択分岐を定義します。ノード定義と配置・接続構造は filebase JSON を正本とし、プレイヤー別の解放状態は `account-skilltree` API / DB を正本とします。Paper の表示、習得、保存の契約は Minestom への移植時に照合します。[スキルツリー・習得の移行項目 G4](../../../../05_minestom/PAPER_MIGRATION.md#所持品成長戦闘生活)
+Skilltree は、skill や能力解放の順序、前提関係、選択分岐を定義します。ノード定義と配置・接続構造は filebase JSON を正本とし、プレイヤー別の解放状態は `account-skilltree` API / DB を正本とします。表示・習得・保存の挙動は Minestom の現行実装を確認します。
 
 ## 設計方針
 

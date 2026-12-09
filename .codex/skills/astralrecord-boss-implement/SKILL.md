@@ -33,7 +33,7 @@ description: 99_work/boss-design 配下のボス設計書に書かれたとお�
 ### 1. 準備
 
 1. ルートの `AGENTS.md` を読む。作業ツリーは統合入口 `$astralrecord-code-version-commit-develop` の手順1に従う（既に専用の作業ツリーにいれば、それを使う）。
-2. 設計書を最後まで読み、ランタイムの実装先が `05_minestom` であることを確認する。旧 Paper 版向けの設計書や未確定の共通処理がある場合は、`$astralrecord-boss-design-author` で W3 と先行項目に合わせて設計を更新する。
+2. 設計書を最後まで読み、ランタイムの実装先が `05_minestom` であることを確認する。旧 Paper 版向けの設計書や未確定の共通処理がある場合は、`$astralrecord-boss-design-author` で Minestom の現行実装に合わせて設計を更新する。
 3. 設計書を検査する。エラーが1件でもあれば実装を始めず、エラー内容を報告して終了する。
 
    ```powershell
@@ -41,7 +41,7 @@ description: 99_work/boss-design 配下のボス設計書に書かれたとお�
    ```
 
 4. 「0. 概要」の設計基準コミットと現在の `develop` の差分のうち、「7. 統合箇所」の変更ファイルに関係するものを `git log --oneline <設計基準コミット>..develop -- <ファイル>` で確認する。変更があれば、該当箇所が設計書の記述と食い違っていないか読む。
-5. [Minestom のゲームサーバー実装](../astralrecord-code/references/minestom-code.md) と [移行項目](../../../05_minestom/PAPER_MIGRATION.md) の W3・関連項目を読み、設計書の登録・寿命・終了時の契約を確かめる。
+5. [Minestom のゲームサーバー実装](../astralrecord-code/references/minestom-code.md) と [Minestom の設計目次](../../../05_minestom/docs/ARCHITECTURE.md) を読み、設計書の登録・寿命・終了時の契約を確かめる。
 
 ### 2. 実装
 
