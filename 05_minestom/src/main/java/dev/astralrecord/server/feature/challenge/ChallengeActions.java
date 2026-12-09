@@ -622,7 +622,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             victoryDisplays.replacePages(run.id(), recipient, run.victoryReturnSeconds(),
                     initial -> ChallengeVictoryNotice.plaqueBook(api.messages(), language,
                             run.definition().type() == ChallengeType.BOSS,
-                            run.definition().name(), result, recipient.getUuid(), initial, clearRewards, lines));
+                            run.definition().name(), result, initial, clearRewards, lines));
         } catch (RuntimeException presentation) {
             LOG.log(System.Logger.Level.WARNING, "討伐報酬の受領表示を更新できません　" + run.id(), presentation);
         }
@@ -1144,8 +1144,8 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                         var language = sessions.language(player);
                         boolean boss = run.definition().type() == ChallengeType.BOSS;
                         String name = run.definition().name();
-                        player.sendMessage(ChallengeVictoryNotice.render(api.messages(), language, boss, name,
-                                result, player.getUuid()));
+                        ChallengeVictoryNotice.chatLines(api.messages(), language, boss, name, result)
+                                .forEach(player::sendMessage);
                     } catch (RuntimeException rendering) {
                         LOG.log(System.Logger.Level.WARNING, "勝利時の戦績を表示できません　" + run.id(), rendering);
                     }
@@ -1174,7 +1174,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                             () -> owner.equals(account(player)) && run.containsMember(player),
                             combatRewardPlaquePack.test(player),
                             ChallengeVictoryNotice.plaqueBook(api.messages(), language, boss,
-                                    run.definition().name(), result, player.getUuid(), initial, rewardLines));
+                                    run.definition().name(), result, initial, rewardLines, List.of()));
                 } catch (RuntimeException rendering) {
                     LOG.log(System.Logger.Level.WARNING, "個人リザルトを表示できません　" + run.id(), rendering);
                 }

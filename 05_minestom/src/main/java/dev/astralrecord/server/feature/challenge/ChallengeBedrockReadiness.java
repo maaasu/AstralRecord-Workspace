@@ -22,6 +22,8 @@ public final class ChallengeBedrockReadiness {
     private static final byte[] COUNTDOWN = utf("challenge_countdown_v1_ready");
     private static final byte[] CLEAR = utf("dungeon_clear_sound_v1_ready");
     private static final byte[] OVERHEAD = utf("mob_overhead_v1_ready");
+    private static final byte[] REWARD_PLAQUE = utf("combat_reward_plaque_ready");
+    private static final Tag<Boolean> REWARD_PACK = Tag.Transient("astralrecord:verified_combat_reward_plaque");
     private static final Tag<Boolean> COUNTDOWN_PACK = Tag.Transient("astralrecord:verified_challenge_countdown_pack");
     private static final Tag<Boolean> CLEAR_PACK = Tag.Transient("astralrecord:verified_dungeon_clear_pack");
     private static final Tag<Boolean> OVERHEAD_PACK = Tag.Transient("astralrecord:verified_mob_overhead_pack");
@@ -61,6 +63,7 @@ public final class ChallengeBedrockReadiness {
         if (countdownEnabled && Arrays.equals(COUNTDOWN, message)) player.setTag(COUNTDOWN_PACK, true);
         else if (clearEnabled && Arrays.equals(CLEAR, message)) player.setTag(CLEAR_PACK, true);
         else if (overheadEnabled && Arrays.equals(OVERHEAD, message)) player.setTag(OVERHEAD_PACK, true);
+        else if (Arrays.equals(REWARD_PLAQUE, message)) player.setTag(REWARD_PACK, true);
         else return false;
         return true;
     }
@@ -78,9 +81,14 @@ public final class ChallengeBedrockReadiness {
     }
 
     public void clear(Player player) {
+        player.removeTag(REWARD_PACK);
         player.removeTag(COUNTDOWN_PACK);
         player.removeTag(CLEAR_PACK);
         player.removeTag(OVERHEAD_PACK);
+    }
+
+    public static boolean combatRewardPlaqueReady(Player player) {
+        return Boolean.TRUE.equals(player.getTag(REWARD_PACK));
     }
 
     private boolean current(Player player) {
