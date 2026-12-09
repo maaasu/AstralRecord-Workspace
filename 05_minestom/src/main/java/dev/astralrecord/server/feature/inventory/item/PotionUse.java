@@ -13,7 +13,6 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiConsumer;
@@ -167,7 +166,7 @@ public final class PotionUse {
         }
         if (!eligible.test(player) || player.getOpenInventory() != null || player.getHeldSlot() != attempt.slot()
                 || attempt.origin().distanceSquared(player.getPosition()) > attempt.distanceSquared()
-                || !Objects.equals(attempt.entry(), held.entry(player))) {
+                || !Entry.sameContents(attempt.entry(), held.entry(player))) {
             cancel(player, true);
             return;
         }

@@ -28,7 +28,7 @@ final class InventoryStoreRebase {
         for (UUID id : keys(baselineRows, localRows, latestRows)) {
             var original = baselineRows.get(id);
             var saved = latestRows.get(id);
-            var row = select(original, localRows.get(id), saved, InventoryStoreRebase::sameRow);
+            var row = select(original, localRows.get(id), saved, Entry::sameContents);
             if (row == null) continue;
             if (row.instanceId() != null) {
                 var previous = possessions.putIfAbsent(row.instanceId(), row);
@@ -131,10 +131,6 @@ final class InventoryStoreRebase {
         return local;
     }
 
-    private static boolean sameRow(Entry left, Entry right) {
-        return left == right || left != null && right != null && left.withVersion(right.updatedAt()).equals(right);
-    }
-
     private static boolean sameParent(Container left, Container right) {
         return left == right || left != null && right != null && left.id().equals(right.id())
                 && left.type().equals(right.type()) && left.enabled() == right.enabled()
@@ -154,7 +150,7 @@ final class InventoryStoreRebase {
         if (size(left) != size(right)) return false;
         var rows = new HashMap<UUID, Entry>();
         for (var row : left.rows()) rows.put(row.id(), row);
-        return right.rows().stream().allMatch(row -> sameRow(rows.get(row.id()), row));
+        return right.rows().stream().allMatch(row -> Entry.sameContents(rows.get(row.id()), row));
     }
 
     private static boolean sameLoadout(Loadout left, Loadout right) {

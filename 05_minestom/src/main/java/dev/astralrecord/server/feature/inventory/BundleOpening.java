@@ -10,7 +10,6 @@ import dev.astralrecord.server.feature.inventory.item.BundleSettlement;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
-import java.util.Objects;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -134,7 +133,7 @@ public final class BundleOpening {
             clear(player);
             return;
         }
-        if (pending.window().moved(player.getPosition()) || !Objects.equals(pending.entry(), held.entry(player))) {
+        if (pending.window().moved(player.getPosition()) || !Entry.sameContents(pending.entry(), held.entry(player))) {
             clear(player);
             notices.accept(player, "bundle_cancelled");
             return;

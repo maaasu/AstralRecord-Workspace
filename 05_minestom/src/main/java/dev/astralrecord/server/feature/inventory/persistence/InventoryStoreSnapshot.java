@@ -100,7 +100,7 @@ final class InventoryStoreSnapshot {
         old.rows().forEach(e -> previousRows.put(e.id(), e));
         for (var row : current.rows()) {
             var previous = previousRows.get(row.id());
-            if (previous == null || !previous.withVersion(row.updatedAt()).equals(row)) return false;
+            if (!Entry.sameContents(previous, row)) return false;
         }
         return true;
     }
@@ -143,7 +143,7 @@ final class InventoryStoreSnapshot {
         if (!checkOnly)
             for (var row : current.rows().stream().sorted(Comparator.comparing(Entry::id)).toList()) {
                 var previous = rows.get(row.id());
-                if (!delta || previous == null || !previous.withVersion(row.updatedAt()).equals(row))
+                if (!delta || !Entry.sameContents(previous, row))
                     next.add(entryPayload(row, previous));
             }
         snapshot.add("entries", next);

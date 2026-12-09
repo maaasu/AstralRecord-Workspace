@@ -126,6 +126,11 @@ public final class InventoryStore {
                     version, createdAt);
         }
 
+        /** 表示中の行と保存確定後の行を、API が発行する更新時刻を除いて照合する。 */
+        public static boolean sameContents(Entry left, Entry right) {
+            return left == right || left != null && right != null && left.withVersion(right.updatedAt()).equals(right);
+        }
+
         public Entry withQuantity(long amount) {
             return new Entry(id, container, slot, itemId, category, instanceId, instanceType, amount, metadata,
                     updatedAt, createdAt);
