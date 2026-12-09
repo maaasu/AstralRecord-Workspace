@@ -167,6 +167,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
         player.setLevel(level);
         player.setExp(progress);
         if (switched) {
+            if (!gameplay() && player.getFood() != 20) player.setFood(20);
             player.setView(yaw,pitch);
             player.setHeldItemSlot((byte)selectedHotbarSlot);
         }
@@ -196,6 +197,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
         }
         player.setLevel(0);
         player.setExp(0);
+        if (player.getFood() != 20) player.setFood(20);
         player.getAttribute(Attribute.MAX_HEALTH).setBaseValue(20);
         player.setHealth(Math.min(player.getHealth(), 20));
     }
