@@ -39,6 +39,6 @@ public final class InventoryRewardGrant {
         }
         var definition = view.master.apply(itemId);
         if (definition == null) throw new IOException("報酬アイテムの定義を確認できません");
-        return InventoryItemGrant.grant(view, definition, amount, respectBagCapacity);
+        return InventoryItemGrant.grant(view, definition, amount, respectBagCapacity, null);
     }
 }

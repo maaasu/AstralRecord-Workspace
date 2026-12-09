@@ -27,8 +27,6 @@ public final class InventoryItemGrant {
     public record Result(View view, int amount) {}
     record BagGrant(View view, long amount) {}
 
-    private static final String NEXUS_SCRIPTURE = "20a00474";
-
     private InventoryItemGrant() {}
 
     /** 個体用の外部APIに先行する保存で、新規キャラクターにも BAG を作る。 */
@@ -36,18 +34,17 @@ public final class InventoryItemGrant {
         return view.container("BAG") == null ? view.withContainers(Map.of("BAG", container(view, "BAG"))) : view;
     }
 
-    public static Result grant(View view, JsonObject model, int requested) throws IOException {
-        return grant(view, model, requested, true);
+    public static Result grantAdmin(View view, JsonObject model, int requested) throws IOException {
+        return grant(view, model, requested, true, NexusScriptureGrant.Origin.TEST_A);
     }
 
-    static Result grant(View view, JsonObject model, int requested, boolean respectBagCapacity) throws IOException {
+    static Result grant(View view, JsonObject model, int requested, boolean respectBagCapacity,
+                        NexusScriptureGrant.Origin scriptureOrigin) throws IOException {
         String id = text(model, "id");
         String category = text(model, "category");
         if (requested <= 0 || id == null || id.isBlank() || category == null || category.isBlank())
             throw new IOException("アイテムの定義または付与数が不正です");
         category = category.toLowerCase(Locale.ROOT);
-        if (category.equals("equipment") && NEXUS_SCRIPTURE.equalsIgnoreCase(id))
-            return new Result(view, 0);
         if (category.equals("currency")) return currency(view, id, requested);
         switch (category) {
             case "pet", "pet_egg" -> throw new IOException("ペット個体の作成には専用APIが必要です");
@@ -56,7 +53,7 @@ public final class InventoryItemGrant {
                 if (stored != view) return new Result(stored, requested);
             }
         }
-        var placed = addToBag(view, model, id, category, requested, UUID.randomUUID(), respectBagCapacity);
+        var placed = addToBag(view, model, id, category, requested, UUID.randomUUID(), respectBagCapacity, scriptureOrigin);
         return new Result(placed.view(), Math.toIntExact(placed.amount()));
     }
 
@@ -83,14 +80,17 @@ public final class InventoryItemGrant {
     /** クエスト報酬も同じ空き枠・最大スタックを使い、全量入るときだけ結果を採用する。 */
     static BagGrant addToBag(View view, JsonObject model, String itemId, String category, long requested,
                              UUID operation) throws IOException {
-        return addToBag(view, model, itemId, category, requested, operation, true);
+        return addToBag(view, model, itemId, category, requested, operation, true, null);
     }
 
     private static BagGrant addToBag(View view, JsonObject model, String itemId, String category, long requested,
-                                    UUID operation, boolean respectBagCapacity) throws IOException {
+                                    UUID operation, boolean respectBagCapacity, NexusScriptureGrant.Origin scriptureOrigin)
+            throws IOException {
         var bag = container(view, "BAG");
         if (!bag.enabled()) return new BagGrant(view, 0);
         boolean equipment = category.equals("equipment");
+        boolean scripture = equipment && NexusScriptureGrant.ITEM_ID.equalsIgnoreCase(itemId);
+        if (scripture && scriptureOrigin == null) return new BagGrant(view, 0);
         var slots = bagSlots(view, bag, respectBagCapacity);
         long maxStack = equipment ? 1 : Math.max(1, Objects.requireNonNullElse(integer(model, "maxStack"), 64));
         long remaining = requested;
@@ -112,7 +112,11 @@ public final class InventoryItemGrant {
         while (remaining > 0 && free-- > 0) {
             while (slots.occupied().contains(slot)) slot++;
             UUID id = equipment ? UUID.randomUUID() : null;
-            if (equipment) instances.put(id, InventoryEquipmentCreation.create(model, id, view.accountId(), createdAt));
+            if (equipment) {
+                var gear = InventoryEquipmentCreation.create(model, id, view.accountId(), createdAt);
+                if (scripture) gear.getAsJsonArray("nexusOrigins").add(scriptureOrigin.id);
+                instances.put(id, gear);
+            }
             long added = Math.min(remaining, maxStack);
             rows.add(new Entry(stable(operation + ":BAG:" + slot + ":" + itemId), "BAG", slot++, itemId, category, id,
                     equipment ? "EQUIPMENT" : null, added, null, null, createdAt));
