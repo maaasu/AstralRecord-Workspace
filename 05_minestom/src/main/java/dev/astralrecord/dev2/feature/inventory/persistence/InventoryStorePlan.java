@@ -151,6 +151,16 @@ final class InventoryStorePlan {
         InventoryStore.compactBag(rows).forEach(entry -> board.put(new Slot("BAG", entry.slot()), entry));
     }
 
+    View replaceProgressionSlots(Map<Slot, Entry> replacement) throws IOException {
+        for (var row : replacement.entrySet()) {
+            var slot = row.getKey();
+            if (slot.gear() || slot.equals(new Slot("HOTBAR", 1))) allow(row.getValue(), slot);
+        }
+        board.clear();
+        board.putAll(replacement);
+        return result();
+    }
+
     private void allow(Entry item, Slot dest) throws IOException {
         var container = view.container(dest.mirror().type());
         if (container != null && !container.enabled()) throw invalid("移動先の所持欄が無効です");

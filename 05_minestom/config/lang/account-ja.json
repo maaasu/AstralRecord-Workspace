@@ -1,5 +1,12 @@
 {
   "account_usage": "/account <create|rename|mode|delete|switch|uuid|clone|confirm|progression> ...",
+  "account_usage_standard": "/account <create|rename|mode|delete|switch|uuid|clone|confirm> ...",
+  "account_progression_usage": "/account progression <プリセットID> [プレイヤー名] [レベル 1〜50]",
+  "account_progression_unknown": "進行プリセット「{id}」が見つかりません。",
+  "account_progression_unavailable": "対象のプレイヤーが操作できる状態になってから実行してください。",
+  "account_progression_invalid": "進行プリセット「{id}」の定義と適用条件を確認してください。",
+  "account_progression_full": "進行プリセットの所持品とペットを配置するバッグの空き枠が足りません。",
+  "account_progression_applied": "{player} に「{preset}」を適用しました。プレイヤー Lv.{level}、職業 Lv.{classLevel}",
   "account_mode_usage": "/am <PLAYER|ADMIN|0|2> [プレイヤー名|UUID]",
   "account_permission": "このコマンドはサーバー管理者が実行できます。",
   "account_target_required": "対象プレイヤーを指定してください。",

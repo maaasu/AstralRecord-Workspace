@@ -54,8 +54,8 @@ final class InventoryStoreSnapshot {
                     throw new IOException("新規装備個体と所持行が一致しません");
                 updated.addProperty("isNew", true);
                 updated.addProperty("itemId", itemId);
-                if (MorgrasScriptureGrant.ITEM_ID.equalsIgnoreCase(itemId))
-                    updated.addProperty("nexusOrigin", MorgrasScriptureGrant.creationOrigin(current));
+                if (NexusScriptureGrant.ITEM_ID.equalsIgnoreCase(itemId))
+                    updated.addProperty("nexusOrigin", NexusScriptureGrant.creationOrigin(current));
                 updated.add("statRolls", equipmentRows(current, "statRolls",
                         List.of("statRollId", "status", "min", "max", "sortOrder")));
             } else {

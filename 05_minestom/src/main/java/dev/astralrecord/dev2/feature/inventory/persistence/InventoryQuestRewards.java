@@ -93,6 +93,17 @@ public final class InventoryQuestRewards {
         return result;
     }
 
+    /** Paper の管理EXPでも転生報酬のオーブは所持倉庫を優先する。 */
+    public static View planAdministrativeExperience(View baseline, QuestRewardProgress progress, UUID operation)
+            throws IOException {
+        var working = baseline;
+        if (progress.expPoints() > 0) working = add(working, EXP_POINT_ITEM, progress.expPoints(), operation);
+        if (!progress.rebirthCompleted()) return working;
+        var orb = InventoryRewardGrant.addLoginBonus(working, REBIRTH_ORB, 1);
+        if (orb.amount() != 1) throw new RewardUnavailable("reward_no_space");
+        return orb.view();
+    }
+
     public static View planGold(View baseline, long gold, UUID operation) throws IOException {
         var result = baseline;
         long denomination = 1_000_000;

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /** Projects a validated, generation-pinned definition; this class does not evaluate unlock rules or spawn entities. */
@@ -29,8 +30,15 @@ public final class SkillTreeViewPlan {
     }
     public record Node(String id, String name, String icon, Position position, Presentation presentation,
                        int requiredLevel, PointCost cost, boolean grantsSkill,
-                       Map<String, SkillTreeViewEvaluation.Modifier> effects) {
-        public Node { effects = Map.copyOf(effects); }
+                       Map<String, SkillTreeViewEvaluation.Modifier> effects, Set<String> filterStatuses) {
+        public Node {
+            effects = Map.copyOf(effects);
+            filterStatuses = Set.copyOf(filterStatuses);
+        }
+        public Node(String id, String name, String icon, Position position, Presentation presentation, int requiredLevel,
+                    PointCost cost, boolean grantsSkill, Map<String, SkillTreeViewEvaluation.Modifier> effects) {
+            this(id, name, icon, position, presentation, requiredLevel, cost, grantsSkill, effects, effects.keySet());
+        }
         public Node(String id, String name, String icon, Position position, Presentation presentation, int requiredLevel,
                     PointCost cost, boolean grantsSkill) {
             this(id, name, icon, position, presentation, requiredLevel, cost, grantsSkill, Map.of());
@@ -63,7 +71,7 @@ public final class SkillTreeViewPlan {
     }
 
     private record Appearance(String name, String icon, int requiredLevel, PointCost cost, boolean grantsSkill,
-                              Map<String, SkillTreeViewEvaluation.Modifier> effects) {}
+                              Map<String, SkillTreeViewEvaluation.Modifier> effects, Set<String> filterStatuses) {}
     private record Placed(String id, Appearance appearance, Position position) {}
     private record Link(String left, String right) {}
 
@@ -85,8 +93,11 @@ public final class SkillTreeViewPlan {
         for (var raw : array(definition, "nodes")) {
             var node = raw.getAsJsonObject();
             var id = nodeId(string(node, "nodeId"));
+            var effects = SkillTreeViewEvaluation.fixedModifiers(node);
+            var statuses = new HashSet<>(effects.keySet());
+            SkillTreeViewEvaluation.choiceStatuses(node).forEach(option -> statuses.add(option.id()));
             if (appearances.putIfAbsent(id, new Appearance(string(node, "name"), string(node, "icon"), requiredLevel(node), pointCost(node),
-                    SkillTreeViewEvaluation.grantsSkill(node), SkillTreeViewEvaluation.fixedModifiers(node))) != null) {
+                    SkillTreeViewEvaluation.grantsSkill(node), effects, Set.copyOf(statuses))) != null) {
                 throw invalid("duplicate node " + id);
             }
         }
@@ -138,7 +149,7 @@ public final class SkillTreeViewPlan {
                 effects = combined;
             }
             displayed.put(row.id(), new Node(row.id(), row.appearance().name(), row.appearance().icon(),
-                    row.position(), state, row.appearance().requiredLevel(), row.appearance().cost(), row.appearance().grantsSkill(),effects));
+                    row.position(), state, row.appearance().requiredLevel(), row.appearance().cost(), row.appearance().grantsSkill(), effects, row.appearance().filterStatuses()));
         }
         var edges = new ArrayList<Edge>();
         for (var link : links) {

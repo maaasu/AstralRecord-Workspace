@@ -29,7 +29,7 @@ Dev2 に既にある処理・残差、担当ファイル、共有ファイルの
 
 | 探すもの | 正本と照合方法 |
 |---|---|
-| コマンド・権限 | [CommandRegister.java](../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/core/CommandRegister.java) の動的登録は別名込み74件。実行クラスからサブコマンド、補完、権限、コンソール可否、GUI と同じ処理に至る経路を拾う。管理・診断用の `/test`、`/testskilltree` にも維持・代替・廃止の判断を残す。 |
+| コマンド・権限 | [CommandRegister.java](../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/core/CommandRegister.java) の動的登録は別名込み74件。ビルダー系の2名称を除く72名称を照合し、`/exp` と `/test` の入口を追加した。`/account progression`、スキルツリーの表示設定、`/testskilltree [world]`、コンソールの `/level` と `/class` にも対応。[使い方と設定](README.md#ユーザーとキャラクターの管理) |
 | コマンド外の起動経路 | [AstralRecord.java](../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/AstralRecord.java) の初期化、イベント、executor、タイマー、再読込、停止処理を辿る。同階層の `core`、`shared`、`infrastructure`、[plugin.yml](../10_plugin/AstralRecord/src/main/resources/plugin.yml) と突き合わせる。クリック、パケット、NPC、定期処理、外部 API からしか始まらない操作も担当行に割り当てる。 |
 | コンテンツと資産 | [Paper の feature 一覧](../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature) の Java・Kotlin、[filebase](../40_filebase)、[リソースパック](../50_resourcepack) を照合する。各担当は登録された個別 ID と定義上の ID を突き合わせ、未登録・孤立・重複と意図的な例外を記録する。UI と音は第4節も適用する。 |
 | データ境界 | 動的データは [共有 API](../20_api/AstralRecordApi) 経由、マスター原稿は `40_filebase`、DB の契約は [Database 設計書](../00_docs/40_Database設計書)。配置 API の環境と手動再読込はマスター自動再読込と別に照合する。設定・辞書・個人設定・地形の実体も移送対象を個別に決める。 |

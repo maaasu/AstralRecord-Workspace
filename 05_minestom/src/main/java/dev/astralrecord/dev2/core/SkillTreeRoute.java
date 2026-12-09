@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.feature.world.Worlds;
+import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -123,7 +124,7 @@ final class SkillTreeRoute<C> {
         return CompletableFuture.completedFuture(result);
     }
 
-    static java.util.function.BiConsumer<Player, Boolean> register(Worlds worlds, PlayerSessions sessions, MessageCatalog messages) {
+    static java.util.function.BiConsumer<Player, Boolean> register(Worlds worlds, PlayerSessions sessions, AstralApi api, MessageCatalog messages) {
         var route = new SkillTreeRoute<>(new Gateway<Player>() {
             @Override public String currentWorld(Player player) { return worlds.id(player.getInstance()); }
             @Override public Pos position(Player player) { return player.getPosition(); }
@@ -170,6 +171,7 @@ final class SkillTreeRoute<C> {
                 messages.sendSystem(player, sessions.language(player), "skilltree_route_usage");
             }
         }, Literal("back"));
+        SkillTreeDisplayCommands.add(command, sessions, api, messages);
         MinecraftServer.getCommandManager().register(command);
         MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class, event -> route.forget(event.getPlayer()));
         return travel;

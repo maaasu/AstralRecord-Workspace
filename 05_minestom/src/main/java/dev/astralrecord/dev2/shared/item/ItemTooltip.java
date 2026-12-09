@@ -506,6 +506,12 @@ public final class ItemTooltip {
                         active ? NamedTextColor.GREEN : NamedTextColor.GRAY));
     }
 
+    /** スキルツリーのステータス絞り込みでもツールチップと同じ識別子・表示名を使う。 */
+    public static Map<String, String> statusLabels() {
+        return STATUSES.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                Map.Entry::getKey, entry -> entry.getValue().label()));
+    }
+
     private static Status status(String code) {
         return STATUSES.getOrDefault(code.toUpperCase(Locale.ROOT), new Status(code, "", false));
     }

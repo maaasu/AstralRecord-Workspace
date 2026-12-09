@@ -16,14 +16,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** モルグラス最終討伐の専用保存だけが起源付きの聖典を作成できる。 */
-public final class MorgrasScriptureGrant {
+/** 討伐報酬と管理コマンドから、起源付きの聖典とバッグ所持行を同じ保存で作成する。 */
+public final class NexusScriptureGrant {
     static final String ITEM_ID = "20a00474";
-    private static final String ORIGIN = "morgras";
+    public enum Origin {
+        MORGRAS("morgras"), TEST_A("test_a"), TEST_B("test_b");
 
-    private MorgrasScriptureGrant() {}
+        final String id;
+        Origin(String id) { this.id = id; }
+    }
 
-    public static InventoryStore.View plan(InventoryStore.View view, UUID operation) throws IOException {
+    private NexusScriptureGrant() {}
+
+    public static InventoryStore.View plan(InventoryStore.View view, UUID operation, Origin origin) throws IOException {
         var model = view.master.apply(ITEM_ID);
         if (model == null || !ITEM_ID.equals(text(model, "id")) || !"equipment".equalsIgnoreCase(text(model, "category")))
             throw new IOException("ネクサスの聖典の定義を確認できません");
@@ -40,7 +45,7 @@ public final class MorgrasScriptureGrant {
 
         var createdAt = Instant.now().toString();
         var gear = InventoryEquipmentCreation.create(model, instanceId, view.accountId(), createdAt);
-        gear.getAsJsonArray("nexusOrigins").add(ORIGIN);
+        gear.getAsJsonArray("nexusOrigins").add(origin.id);
         var instances = new HashMap<>(view.equipmentInstances);
         instances.put(instanceId, gear);
         var rows = new ArrayList<>(bag.rows());
@@ -52,9 +57,11 @@ public final class MorgrasScriptureGrant {
     static String creationOrigin(JsonObject gear) throws IOException {
         if (!(gear.get("nexusOrigins") instanceof JsonArray origins)
                 || origins.size() != 1 || !origins.get(0).isJsonPrimitive()
-                || !origins.get(0).getAsJsonPrimitive().isString() || !ORIGIN.equals(origins.get(0).getAsString()))
+                || !origins.get(0).getAsJsonPrimitive().isString())
             throw new IOException("新規のネクサスの聖典に有効な起源がありません");
-        return ORIGIN;
+        String id = origins.get(0).getAsString();
+        for (Origin origin : Origin.values()) if (origin.id.equals(id)) return id;
+        throw new IOException("新規のネクサスの聖典の起源が不正です");
     }
 
     /** 再開時も同じ操作が個体と BAG 所持行を同時に確定したことを検証する。 */

@@ -61,7 +61,7 @@ public final class Dev2Server {
     private static final int GUIDE_REMINDER_TICKS = 10 * 60 * 20;
     private static final Set<String> CONSOLE_COMMANDS =
             Set.of("uuid", "web", "user", "uperm", "ban", "whitelist", "wl", "account", "am", "worldplacements",
-                    "gamemode", "masterdata", "flyspeed", "adminmessage", "adminmsg", "setting", "settings");
+                    "gamemode", "exp", "level", "masterdata", "flyspeed", "adminmessage", "adminmsg", "setting", "settings");
     private final Path root;
     private final AstralApi api;
     private final MasterData masters;
@@ -403,9 +403,9 @@ public final class Dev2Server {
             tree.register();
             SkillTreePreviewControls.register(api, sessions, inventories, tree, sourceOf, profiles, guide,
                     this::readySkills, relockDialog::get);
-            SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), tree::diagnose);
+            SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), worlds, tree::diagnose);
         } else {
-            SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), null);
+            SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), worlds, null);
         }
         skills.register();
         GameEvents.channelBoosts(channel, inventories.menus);
@@ -546,10 +546,11 @@ public final class Dev2Server {
         GameCommands.menus(inventories.menus, quests.menus, navigation, trash);
         CharacterCommands.register(sessions, api, channel.boosts, navigation);
         LevelCommand.register(sessions, inventories, profiles, adminAccess, api);
+        DiagnosticTestCommand.register(sessions, inventories, adminAccess, api.messages().withPackagedJapaneseFallback());
         StatusBuffCommands.register(sessions, api.messages().withPackagedJapaneseFallback(), adminAccess);
         MinecraftServer.getCommandManager().register(party.command(), pets.feature.command());
         GameCommands.registerPlayerCommand("guide", guide::open);
-        var skillTreeTravel = SkillTreeRoute.register(worlds, sessions, api.messages());
+        var skillTreeTravel = SkillTreeRoute.register(worlds, sessions, api, api.messages().withPackagedJapaneseFallback());
         var classSelection = new ClassSelectionActions(sessions, api, inventories,
                 player -> profiles.load(player, sessions.get(player), false),
                 player -> adminAccess.permissionError(player, "P_5061", "P_5062") == null);
@@ -558,7 +559,7 @@ public final class Dev2Server {
                 classSelection::open, skills::restoreFromNpc);
         GameCommands.registerPlayerCommand("server-info", channel::show);
         UserManagementCommands.register(api, sessions, userAccess, adminAccess);
-        AccountManagementCommands.register(root, accounts, sessions, profiles, adminAccess);
+        AccountManagementCommands.register(root, accounts, sessions, profiles, adminAccess, api, masters);
         GameModeCommands.register(api, accounts, sessions, profiles, adminAccess);
         CommunicationCommands.register(sessions, api);
         ItemShareCommands.register(sessions, api, inventories.menus);
@@ -741,7 +742,8 @@ public final class Dev2Server {
             String commandText = line.strip();
             if (commandText.startsWith("/")) commandText = commandText.substring(1);
             String commandName = commandText.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
-            if (commandName.equals("item") || commandName.equals("enhance") || commandName.equals("boss")) {
+            if (commandName.equals("item") || commandName.equals("enhance") || commandName.equals("boss")
+                    || commandName.equals("class") || commandName.equals("testskilltree")) {
                 String command = commandText;
                 MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                     var manager = MinecraftServer.getCommandManager();
@@ -790,7 +792,7 @@ public final class Dev2Server {
                             System.err.println(
                                     "ホットスワップ要求が失敗しました　" + failed.getClass().getSimpleName());
                         }
-                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、scripts status、worldplacements reload、uuid、web login、item、enhance、flyspeed、adminmessage、user、uperm、ban、whitelist（wl）、account、am、boss instances、stop");
+                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、scripts status、worldplacements reload、uuid、web login、item、enhance、flyspeed、adminmessage、user、uperm、ban、whitelist（wl）、account、am、level、exp、class、testskilltree、boss instances、stop");
                 }
             }
         }

@@ -34,6 +34,13 @@ import net.minestom.server.item.Material;
 
 /** 売却を確定するまで、操作画面には売却対象の数量だけを保持する。 */
 final class SellCommands {
+    private static final net.minestom.server.tag.Tag<Boolean> SELL = net.minestom.server.tag.Tag.Boolean("astralrecord.sell_menu");
+
+    static boolean isOpen(Player player) {
+        var page = BedrockInventoryBridge.page(player.getOpenInventory());
+        return page instanceof ActionMenu menu && Boolean.TRUE.equals(menu.getTag(SELL));
+    }
+
     private static final int ITEMS_PER_PAGE = 45;
     private final AstralApi api;
     private final PlayerSessions sessions;
@@ -312,6 +319,7 @@ final class SellCommands {
 
     static ActionMenu stageLayout(Component title) {
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
+        menu.setTag(SELL, true);
         var panel = blankPanel();
         for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
         return menu;
@@ -319,6 +327,7 @@ final class SellCommands {
 
     static ActionMenu confirmationLayout(Component title) {
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW, title);
+        menu.setTag(SELL, true);
         var panel = blankPanel();
         for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
         return menu;

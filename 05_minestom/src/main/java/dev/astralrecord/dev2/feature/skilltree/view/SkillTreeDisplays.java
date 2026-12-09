@@ -245,17 +245,19 @@ public final class SkillTreeDisplays {
         refreshLabelDetails(player,entry.packets,viewerPosition,lightweight);
         if (bedrock) sendBedrockEdges(player, instance, entry);
         else sendJavaEdges(player, entry);
-        var sites = new HashMap<String,Pos>();
+        var sites = new HashMap<String,SkillTreeBeaconPackets.Site>();
+        var highlight = SkillTreeHighlight.get(player);
         var currentPosition = player.getPosition();
         active.plan().project(world, p -> {
             var at = position(p);
             return SkillTreeBeaconPackets.horizontalDistanceSquared(at,currentPosition) <= SkillTreeBeaconPackets.RANGE * SkillTreeBeaconPackets.RANGE
                     && instance.isChunkLoaded(at);
-        }, active.viewer()).ifPresent(visible -> visible.nodes().stream().filter(SkillTreeViewPlan.Node::grantsSkill)
+        }, active.viewer()).ifPresent(visible -> visible.nodes().stream().filter(node -> highlight.beam(node) != null)
                 .sorted(Comparator.comparingDouble((SkillTreeViewPlan.Node n) ->
                                 SkillTreeBeaconPackets.horizontalDistanceSquared(position(n.position()),currentPosition))
                         .thenComparing(SkillTreeViewPlan.Node::id))
-                .limit(MAX_SKILL_BEACONS).forEach(node -> sites.put(node.id(),position(node.position()))));
+                .limit(MAX_SKILL_BEACONS).forEach(node -> sites.put(node.id(),
+                        new SkillTreeBeaconPackets.Site(position(node.position()), highlight.beam(node)))));
         SkillTreeBeaconPackets.reconcile(player,entry.beacons,sites);
     }
 
@@ -351,7 +353,7 @@ public final class SkillTreeDisplays {
                 || !entry.scope.instanceId().equals(instance.getUuid()) || entry.load.current().isEmpty()) {
             return new Diagnostic(DiagnosticState.WAITING, 0, 0, 0, 0, 0, bedrock);
         }
-        int labels = (int) entry.packets.values().stream().filter(visual -> visual.label() != null).count();
+        int labels = (int) entry.packets.values().stream().filter(visual -> visual.detail() != LabelDetail.HIDDEN).count();
         int edges = (int) entry.edges.keySet().stream().filter(edge ->
                 entry.packets.containsKey(edge.first()) && entry.packets.containsKey(edge.second())).count();
         return new Diagnostic(DiagnosticState.READY, entry.packets.size(), labels, edges,

@@ -1,9 +1,13 @@
 package dev.astralrecord.dev2.infrastructure.master;
 
+import dev.astralrecord.dev2.feature.account.ProgressionPreset;
+import dev.astralrecord.dev2.feature.account.ProgressionPresetRepository;
+
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -250,7 +254,8 @@ public final class MasterData {
             Map<String,JsonObject> quests = new LinkedHashMap<>(), boards = new LinkedHashMap<>();
             Map<String,JsonObject> shops = new LinkedHashMap<>(), recipes = new LinkedHashMap<>();
             Map<String, JsonObject> gathering = new LinkedHashMap<>(), gatheringSpawners = new LinkedHashMap<>();
-            loadFilebase(Map.of(
+            Map<String, ProgressionPreset> progressionPresets = new LinkedHashMap<>();
+            loadFilebase(progressionPresets, Map.of(
                     RuntimeFilebaseCategory.QUEST.directory(), new FilebaseCategory("QUEST", quests),
                     RuntimeFilebaseCategory.QUEST_BOARD.directory(), new FilebaseCategory("QUEST_BOARD", boards),
                     RuntimeFilebaseCategory.SHOP.directory(), new FilebaseCategory("SHOP", shops),
@@ -258,11 +263,16 @@ public final class MasterData {
                     RuntimeFilebaseCategory.GATHERING.directory() + "/harvesting", new FilebaseCategory("GATHERING", gathering),
                     RuntimeFilebaseCategory.GATHERING.directory() + "/mining", new FilebaseCategory("GATHERING", gathering),
                     RuntimeFilebaseCategory.GATHERING_SPAWNER.directory(), new FilebaseCategory("GATHERING_SPAWNER", gatheringSpawners)));
+            for (var preset : progressionPresets.values())
+                for (var checkpoint : preset.levels())
+                    for (var equipment : checkpoint.equipment())
+                        for (var effect : equipment.enchants())
+                            loadEnchant(enchants, effect.enchantMasterId().substring("enchant:".length()));
             progress.accept(LoadStage.FILEBASE_LOADED);
             checkReferences(quests, boards, items.rows());
             NpcMenus menus = loadNpcMenus(boards, shops);
             Snapshot ready = new Snapshot(revision, generation, classes.rows(), items.rows(), skills.rows(),
-                    quests, boards, enchants, shops, recipes, menus, gathering, gatheringSpawners, sets);
+                    quests, boards, enchants, shops, recipes, menus, gathering, gatheringSpawners, sets, progressionPresets);
             var attached = prepareCandidate(ready);
             // 追加データ準備中にも切り替わり得るため、最後に共有側の版を照合する。
             // Seeder と API 内の詳細キャッシュは別の版を持つ。両方が最後まで一定だった場合のみ公開する。
@@ -295,16 +305,19 @@ public final class MasterData {
             if (!(item.get("orb") instanceof JsonObject orb)
                     || !(orb.get("effect") instanceof JsonObject effect)) continue;
             String id = optionalReference(effect.get("enchantMasterId"));
-            if (id == null) continue;
-            id = id.toLowerCase(Locale.ROOT);
-            if (result.containsKey(id)) continue;
-            if (!id.matches("[a-zA-Z0-9_-]+")) throw new IOException("エンチャントの参照IDが不正です");
-            var master = source.get("enchant/" + id).getAsJsonObject();
-            requireV1(master);
-            if (!id.equals(requiredText(master, "id"))) throw new IOException("エンチャントの参照IDが一致しません");
-            result.put(id, master);
+            if (id != null) loadEnchant(result, id);
         }
-        return Map.copyOf(result);
+        return result;
+    }
+
+    private void loadEnchant(Map<String, JsonObject> result, String id) throws IOException {
+        id = id.toLowerCase(Locale.ROOT);
+        if (result.containsKey(id)) return;
+        if (!id.matches("[a-zA-Z0-9_-]+")) throw new IOException("エンチャントの参照IDが不正です");
+        var master = source.get("enchant/" + id).getAsJsonObject();
+        requireV1(master);
+        if (!id.equals(requiredText(master, "id"))) throw new IOException("エンチャントの参照IDが一致しません");
+        result.put(id, master);
     }
 
     private DetailPage details(String type, String generation) throws IOException {
@@ -365,7 +378,7 @@ public final class MasterData {
 
     private record FilebaseCategory(String type, Map<String, JsonObject> rows) {}
 
-    private void loadFilebase(Map<String, FilebaseCategory> categories) throws IOException {
+    private void loadFilebase(Map<String, ProgressionPreset> presets, Map<String, FilebaseCategory> categories) throws IOException {
         JsonObject runtime = source.get("master-data/runtime-filebase").getAsJsonObject();
         requireV1(runtime);
         LoaderOptions options = new LoaderOptions();
@@ -376,6 +389,18 @@ public final class MasterData {
             String path = requiredText(file, "path");
             int slash = path.lastIndexOf('/');
             if (slash < 0 || !path.endsWith(".yml")) continue;
+            if (path.substring(0, slash).equals(RuntimeFilebaseCategory.PROGRESSION_PRESET.directory())) {
+                if (!(runtime.get("categories") instanceof JsonArray published)
+                        || !published.contains(new JsonPrimitive(RuntimeFilebaseCategory.PROGRESSION_PRESET.directory()))) continue;
+                var raw = yaml.load(requiredText(file, "content"));
+                if (!(raw instanceof Map<?, ?> fields)) throw new IOException("進行プリセットの定義が不正です: " + path);
+                var preset = ProgressionPresetRepository.parse(fields);
+                if (!path.substring(slash + 1).equals("v1." + preset.id() + ".yml")
+                        || presets.values().stream().anyMatch(old -> old.classId().equals(preset.classId()) && old.buildId().equals(preset.buildId()))
+                        || presets.putIfAbsent(preset.id(), preset) != null)
+                    throw new IOException("進行プリセットのファイル名・ID・ビルドが不正です: " + path);
+                continue;
+            }
             FilebaseCategory category = categories.get(path.substring(0, slash));
             if (category == null) continue;
             JsonObject doc;
@@ -509,6 +534,7 @@ public final class MasterData {
     public static final class Snapshot {
         private final String revision, generation;
         private final Map<String,JsonObject> classes, items, skills, quests, boards, enchants, shops, recipes, sets;
+        private final Map<String, ProgressionPreset> progressionPresets;
         private final NpcMenus menus;
         private final Map<String, JsonObject> gathering, gatheringSpawners;
         // 候補の準備中は未設定。公開前にだけ書込でき、利用側は MasterData.snapshot() から取得する。
@@ -519,7 +545,8 @@ public final class MasterData {
                          Map<String,JsonObject> enchants, Map<String,JsonObject> shops,
                          Map<String,JsonObject> recipes, NpcMenus menus,
                          Map<String, JsonObject> gathering, Map<String, JsonObject> gatheringSpawners,
-                         Map<String, JsonObject> sets) {
+                         Map<String, JsonObject> sets, Map<String, ProgressionPreset> progressionPresets) {
+            this.progressionPresets = Map.copyOf(progressionPresets);
             this.revision = revision;
             this.generation = generation;
             this.classes = classes;
@@ -550,6 +577,7 @@ public final class MasterData {
 
         public String revision() { return revision; }
         public String generation() { return generation; }
+        public Map<String, ProgressionPreset> progressionPresets() { return progressionPresets; }
         public int classCount() { return classes.size(); }
         public int itemCount() { return items.size(); }
         public int skillCount() { return skills.size(); }

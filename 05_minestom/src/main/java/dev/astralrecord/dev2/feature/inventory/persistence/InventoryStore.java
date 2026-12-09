@@ -418,7 +418,11 @@ public final class InventoryStore {
         public View withProgress(QuestRewardProgress progress, JsonObject clazz) throws IOException {
             int nextLevel = progress.level();
             int nextClassLevel = progress.classLevel();
-            if (level == nextLevel && classLevel == nextClassLevel) return this;
+            return withClassLevels(classId, nextLevel, nextClassLevel, clazz);
+        }
+
+        View withClassLevels(String classId, int nextLevel, int nextClassLevel, JsonObject clazz) throws IOException {
+            if (level == nextLevel && classLevel == nextClassLevel && this.classId.equals(classId)) return this;
             return new View(player, account, nextLevel, nextClassLevel, classId, master, containers, loadouts, itemIds,
                     bagSlots(nextLevel, nextClassLevel, clazz), equipmentInstances, classBonuses(clazz, nextClassLevel),
                     discardedEquipment, discardedPets, setMaster);
