@@ -4,6 +4,7 @@ import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
 import dev.astralrecord.dev2.feature.world.NpcAttackTargeting;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.InputSeat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -259,7 +260,7 @@ public final class ActionRing {
         return use(player, context(player), false);
     }
 
-    /** 転送、キャラクター切替、死亡、ウィンドウ表示に先立って、本人の実ホットバーへ戻す。 */
+    /** 転送、キャラクター切替、死亡、メニュー表示に先立って、本人の実ホットバーへ戻す。 */
     public void close(Player player) {
         closeSelection(player, player.isOnline());
         projection.clear(player, player.isOnline());
@@ -276,7 +277,8 @@ public final class ActionRing {
     }
 
     private Context context(Player player) {
-        if (player.isDead() || player.getInstance() == null || player.getOpenInventory() != null) return null;
+        if (player.isDead() || player.getInstance() == null || player.getOpenInventory() != null || InputSeat.active(player))
+            return null;
         return current.apply(player);
     }
 

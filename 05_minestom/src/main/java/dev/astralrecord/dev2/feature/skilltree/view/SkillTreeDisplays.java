@@ -50,13 +50,13 @@ public final class SkillTreeDisplays {
     private static final String PREVIEW = "astralrecord.skilltree.preview";
     private static final String TREE = "skill_tree";
     private static final int REFRESH_TICKS = 10; // Paper viewer cadence.
-    private static final int RADIUS = 27; // Paper's default view distance.
+    private static final int RADIUS = 36;
     private static final int MAX_JAVA_EDGES = 96;
     private static final int MAX_SKILL_BEACONS = 48;
     private static final double EDGE_Y_OFFSET = .02;
     private static final double EDGE_WIDTH = .045;
     private static final float NODE_INTERACTION_SIZE = 1.8f; // Paper node hitbox.
-    private static final int MAX_NODES = 48; // Probe safety cap, not a master value.
+    private static final int MAX_NODES = 72;
 
     public record Source(CharacterState character, UUID lease, long characterGeneration) {
         Key key() {
@@ -474,8 +474,8 @@ public final class SkillTreeDisplays {
 
     static LabelDetail labelDetail(Pos viewer, Pos site, boolean lightweight) {
         double distance = viewer.distanceSquared(site);
-        if (lightweight) return distance <= 10d * 10d ? LabelDetail.SIMPLE : LabelDetail.HIDDEN;
-        return distance <= 14d * 14d ? LabelDetail.DETAILED : LabelDetail.COMPACT;
+        if (distance <= 14d * 14d) return lightweight ? LabelDetail.SIMPLE : LabelDetail.DETAILED;
+        return lightweight ? LabelDetail.HIDDEN : LabelDetail.COMPACT;
     }
 
     private static void refreshLabelDetails(Player player, Map<String, Visual> packets,Pos viewer,boolean lightweight) {

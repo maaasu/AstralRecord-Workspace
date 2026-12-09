@@ -1572,8 +1572,12 @@ final class SkillActions {
         return state.prepare(build.masters(), loadout, selected);
     }
 
-    void interrupt(Player player) {
+    void closeActionRing(Player player) {
         ring.close(player);
+    }
+
+    void interrupt(Player player) {
+        closeActionRing(player);
         SkillConditions.clear(player);
         SkillBuffs.clear(player);
         effects.clear(player);

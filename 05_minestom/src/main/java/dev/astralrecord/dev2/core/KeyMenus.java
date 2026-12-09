@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -75,16 +76,18 @@ final class KeyMenus {
     private final InventoryMenus inventories;
     private final Worlds worlds;
     private final Predicate<Player> packReady;
+    private final Consumer<Player> closeActionRing;
     private final KeyMenuArt art;
 
     KeyMenus(AstralApi api, PlayerSessions sessions, PlayerMenus navigation, InventoryMenus inventories, Worlds worlds,
-             Predicate<Player> packReady) {
+             Predicate<Player> packReady, Consumer<Player> closeActionRing) {
         this.api = api;
         this.sessions = sessions;
         this.navigation = navigation;
         this.inventories = inventories;
         this.worlds = worlds;
         this.packReady = packReady;
+        this.closeActionRing = closeActionRing;
         var glyphs = PanelGlyphs.menu();
         art = glyphs == null ? null : new KeyMenuArt(glyphs);
     }
@@ -204,6 +207,8 @@ final class KeyMenus {
         if (player.getOpenInventory() != null || player.hasTag(OPEN)) return null;
         var seat = InputSeat.take(player);
         if (seat == null) return null;
+        // パネルは InventoryOpenEvent を通らない。タイトルを描く前にリングの表示と選択を片付ける。
+        closeActionRing.accept(player);
         var overlay = new Overlay(player, session, seat);
         player.setTag(OPEN, overlay);
         // 他の機能がタイトルを出すときは、その表示を優先して閉じる（閉じるときの消去で相手のタイトルを消さない）。
