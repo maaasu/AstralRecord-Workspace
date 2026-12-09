@@ -1,6 +1,8 @@
 package dev.astralrecord.server.feature.skill;
 
 import dev.astralrecord.server.feature.account.character.CharacterState;
+import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
+import net.minestom.server.entity.Player;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -74,12 +76,20 @@ public record SkillLoadout(UUID accountId, List<CharacterState.Skill> skills, Li
         return presetIndex == selectedPresetIndex ? this : changed(presets, presetIndex);
     }
 
+    public int usablePassiveSlots(Player player) {
+        return SkillBuffs.slots(player, "PASSIVE_SKILL_SLOTS", passiveSlotCount, PASSIVE_SLOTS);
+    }
+
     public SkillLoadout bind(int presetIndex, Slot slot, int index, String binding) {
+        return bind(presetIndex, slot, index, binding, passiveSlotCount);
+    }
+
+    public SkillLoadout bind(int presetIndex, Slot slot, int index, String binding, int usablePassiveSlots) {
         Preset preset = requireUnlocked(presetIndex);
         String value = normalize(binding);
         int max = switch (slot) {
             case ACTIVE -> value == null ? ACTIVE_SLOTS : activeSlotCount;
-            case PASSIVE -> value == null ? PASSIVE_SLOTS : passiveSlotCount;
+            case PASSIVE -> value == null ? PASSIVE_SLOTS : Math.min(usablePassiveSlots, PASSIVE_SLOTS);
             case LEFT_CLICK -> 1;
         };
         if (index < 0 || index >= max) throw new IllegalArgumentException("使用できないスキル枠です");

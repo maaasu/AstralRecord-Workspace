@@ -89,14 +89,12 @@ public final class StorageService {
     public static final class View {
         private final MasterData.Snapshot masters;
         private final InventoryStore.View inventory;
-        private final int bagSlots;
         private final Set<UUID> equipped;
         private final int maxPages;
 
         private View(InventoryStore.View inventory, MasterData.Snapshot masters) {
             this.masters = masters;
             this.inventory = inventory;
-            bagSlots = inventory.unlockedBagSlots();
             var active = new HashSet<UUID>();
             for (var equipment : inventory.equipped()) active.add(equipment.instanceId());
             var pet = inventory.equippedPet();
@@ -315,10 +313,11 @@ public final class StorageService {
     private static long withdrawBag(View shown, StorageSnapshot snapshot, StorageSnapshot.Edit target,
                                     Entry source, long requested, long maxStack) {
         var rows = target.rows();
+        int bagSlots = shown.inventory.unlockedBagSlots();
         long remaining = requested;
         for (var row : rows) {
             if (remaining == 0) break;
-            if (!sameStack(row, source) || row.slot() == null || row.slot() < 1 || row.slot() > shown.bagSlots
+            if (!sameStack(row, source) || row.slot() == null || row.slot() < 1 || row.slot() > bagSlots
                     || row.quantity() >= maxStack) continue;
             long moved = Math.min(remaining, maxStack - row.quantity());
             target.put(row.withQuantity(row.quantity() + moved));
@@ -329,10 +328,10 @@ public final class StorageService {
         for (var row : rows) {
             Integer existing = row.slot();
             if (existing == null) unassigned++;
-            else if (existing >= 1 && existing <= shown.bagSlots) occupied.add(existing);
+            else if (existing >= 1 && existing <= bagSlots) occupied.add(existing);
         }
         // 旧データの未配置行は枠を使い、明示的な容量外の退避行は枠を使わない。
-        int free = shown.bagSlots - occupied.size() - unassigned;
+        int free = bagSlots - occupied.size() - unassigned;
         int slot = 1;
         String metadata = source.stack() ? withoutAcquiredAt(source.metadataJson()) : source.metadataJson();
         while (remaining > 0 && free-- > 0) {

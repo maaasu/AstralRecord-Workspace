@@ -108,6 +108,7 @@ import dev.astralrecord.server.feature.skill.tree.SkillTreeDiagnosticCommand;
 import dev.astralrecord.server.feature.skill.tree.SkillTreePreviewControls;
 import dev.astralrecord.server.feature.skill.tree.SkillTreeRoute;
 import dev.astralrecord.server.feature.player.status.StatusBuffCommands;
+import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.inventory.storage.StorageActions;
 import dev.astralrecord.server.feature.economy.trade.TradeCommands;
 import dev.astralrecord.server.feature.account.user.GameModeCommands;
@@ -522,7 +523,7 @@ public final class Dev2Server {
                     if (active == null || !AttackActions.canFight(player)) return null;
                     var combat = active.character.combat();
                     int held = player.getHeldSlot();
-                    return stat -> combat.maximumEquipmentStat(held, stat);
+                    return stat -> SkillBuffs.values(player, java.util.Map.of(stat, combat.maximumEquipmentStat(held, stat))).get(stat);
                 }, target -> AttackActions.combatTarget(target, isNpc),
                         (owner, target, damage, health, critical, defeated) ->
                                 hits.hit(owner, target, (float) Math.min(damage, Float.MAX_VALUE), health, critical, defeated),
@@ -548,8 +549,11 @@ public final class Dev2Server {
                     if (item == null || !item.matches(player.getInventory().getItemStack(held))) return null;
                     var tool = state.combat().gatheringTool(held, item.instanceId(), java.util.concurrent.ThreadLocalRandom.current()::nextDouble);
                     if (tool == null || session.character != state || session.characterGeneration != generation) return null;
+                    var effective = SkillBuffs.values(player, java.util.Map.of("GATHERING_LEVEL", (double) tool.level(),
+                            "MINING_SPEED", (double) tool.miningDamage()));
                     return new Gatherings.HeldTool(state.accountId(), session.connectionIdentity(), generation, item.id(), item.instanceId(),
-                            tool.tag(), tool.level(), tool.miningDamage());
+                            tool.tag(), (int) Math.clamp(effective.get("GATHERING_LEVEL"), 0d, (double) Integer.MAX_VALUE),
+                            (int) Math.clamp(Math.round(effective.get("MINING_SPEED")), 1L, Integer.MAX_VALUE));
                 });
             });
         }

@@ -20,7 +20,7 @@ public record CharacterSkillStats(String weaponTag, Map<String, Double> values, 
             Map.entry("STRENGTH", 5d), Map.entry("DEXTERITY", 5d), Map.entry("INTELLIGENCE", 5d),
             Map.entry("VITALITY", 5d), Map.entry("AGILITY", 5d), Map.entry("LUCK", 5d),
             Map.entry("ATTACK", 8d), Map.entry("ATTACK_SPEED", 100d), Map.entry("HP_REGEN", 1d), Map.entry("MP_REGEN", 0.5d),
-            Map.entry("ENERGY_REGEN", 5d), Map.entry("MAX_MANA", 10d), Map.entry("MAX_ENERGY", 100d),
+            Map.entry("ENERGY_REGEN", 5d), Map.entry("MAX_MANA", 10d), Map.entry("MAX_ENERGY", 100d), Map.entry("MOVEMENT_SPEED", 100d),
             Map.entry("CRITICAL_RATE", 5d), Map.entry("CRITICAL_DAMAGE", 150d),
             Map.entry("SUPER_CRITICAL_DAMAGE", 30d), Map.entry("ACCURACY", 95d),
             Map.entry("FINAL_DAMAGE_MULTIPLIER", 100d));

@@ -65,8 +65,7 @@ public final class InventoryItemGrant {
     private record BagSlots(int limit, Set<Integer> occupied, int free) {}
 
     private static BagSlots bagSlots(View view, Container bag, boolean respectBagCapacity) {
-        int limit = view.unlockedBagSlots();
-        if (respectBagCapacity && bag.capacity() != null) limit = Math.min(limit, bag.capacity());
+        int limit = respectBagCapacity ? view.unlockedBagSlots(bag) : view.unlockedBagSlots();
         var occupied = new HashSet<Integer>();
         int unassigned = 0;
         for (var row : bag.rows()) {

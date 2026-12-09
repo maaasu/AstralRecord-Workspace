@@ -120,7 +120,7 @@
   "command_usage": "使い方　{usage}",
   "command_status_health": "HP {current} / {maximum}",
   "status_buff_usage": "&e使い方: {0}",
-  "status_buff_unsupported": "&c対応する能力値は HP_REGEN と DEFENSE です: &e{0}",
+  "status_buff_unsupported": "&c未定義のステータスIDです: &e{0}",
   "status_buff_invalid": "&c上昇値は0より大きく1000以下、持続時間は1〜300秒にしてください。",
   "status_buff_target_unavailable": "&c対象のキャラクターを確認できません: &e{0}",
   "status_buff_applied": "&a{0} に {1} +{2} を {3}秒付与しました。",

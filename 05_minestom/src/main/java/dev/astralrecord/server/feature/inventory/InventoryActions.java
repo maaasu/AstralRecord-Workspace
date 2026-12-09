@@ -56,6 +56,7 @@ import net.minestom.server.sound.SoundEvent;
 import dev.astralrecord.server.core.PlayerMenus;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.challenge.DropReservations;
+import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingActions;
 
 public final class InventoryActions {
@@ -77,7 +78,13 @@ public final class InventoryActions {
         this.api = api;
         this.sessions = sessions;
         this.masters = masters;
-        this.store = new InventoryStore(api);
+        this.store = new InventoryStore(api, (owner, account) -> base -> {
+            var player = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(owner);
+            var session = player == null ? null : sessions.get(player);
+            var character = session == null ? null : session.character;
+            return character != null && account.equals(character.accountId())
+                    ? SkillBuffs.slots(player, "INVENTORY_SLOTS", base, Integer.MAX_VALUE) : base;
+        });
         this.external = new ExternalInventoryActions(api, sessions, this);
         this.menus =
                 new InventoryMenus(

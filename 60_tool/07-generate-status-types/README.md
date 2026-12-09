@@ -1,6 +1,6 @@
 # Status Catalog Code Generator
 
-`40_filebase/75.shared.status/v1.status_types.yml` を検証し、API とマスタデータエディタ向けの型と表示メタデータを生成する .NET ツールです。
+`40_filebase/75.shared.status/v1.status_types.yml` を検証し、Minestom のコマンド・画面で使うステータス一覧、API とマスタデータエディタ向けの型と表示メタデータを生成する .NET ツールです。
 
 通常はリポジトリルートから`60_tool`配下のラッパースクリプトを実行します。
 

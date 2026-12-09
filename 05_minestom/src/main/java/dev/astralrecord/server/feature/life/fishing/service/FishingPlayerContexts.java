@@ -1,6 +1,8 @@
 package dev.astralrecord.server.feature.life.fishing.service;
 
 import dev.astralrecord.server.feature.account.character.CharacterState;
+import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.DoubleSupplier;
@@ -29,8 +31,11 @@ public final class FishingPlayerContexts implements FishingService.Contexts {
         if (rod == null) return null;
         var stats = view.character().combat().fishingRod(player.getHeldSlot(),rod,random);
         if (stats == null) return null;
-        return new FishingService.Context(identity(view,rod),view.generation().catalog().find(view.worldId(),stats.level()),
-                stats.castDistance(),stats.rodAttack(),true);
+        var effective = SkillBuffs.values(player, Map.of("FISHING_LEVEL", (double) stats.level(),
+                "CAST_DISTANCE", stats.castDistance(), "ATTACK", stats.rodAttack()));
+        int level = (int) Math.clamp(effective.get("FISHING_LEVEL"), 0d, (double) Integer.MAX_VALUE);
+        return new FishingService.Context(identity(view,rod),view.generation().catalog().find(view.worldId(),level),
+                effective.get("CAST_DISTANCE"),effective.get("ATTACK"),true);
     }
 
     @Override public FishingService.Context live(Player player, FishingService.Launch launch) {

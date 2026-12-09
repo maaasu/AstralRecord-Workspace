@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.quest;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.core.PlayerSessions.Session;
+import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.social.channelboost.ChannelBoosts;
 import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.feature.quest.gui.QuestMenus;
@@ -115,7 +116,7 @@ public final class QuestActions {
         if (!sessions.submit(session, () -> {
             if (!sameCharacter(player, session, character.accountId()) || session.characterGeneration != generation) return;
             try {
-                cache(player, service.load(character.accountId(), character.questLimit()));
+                cache(player, service.load(character.accountId(), SkillBuffs.slots(player, "QUEST_LIMIT", character.questLimit(), Integer.MAX_VALUE)));
             } catch (IOException unavailable) {
                 if (session.questTracking == null)
                     reportUnavailable(player, session, character.accountId(), generation, unavailable);
@@ -151,7 +152,7 @@ public final class QuestActions {
                     || !lease.equals(session.leaseId) || !api.hasCharacterRuntime(player.getUuid(), account, lease))
                 return;
             try {
-                var page = service.recordKill(player.getUuid(), account, lease, character.questLimit(),
+                var page = service.recordKill(player.getUuid(), account, lease, SkillBuffs.slots(player, "QUEST_LIMIT", character.questLimit(), Integer.MAX_VALUE),
                         defeat.operation(), defeat.mobId(), defeat.level(), defeat.occurredAt());
                 cache(player, page);
                 if ("stale".equals(page.notice()) && page.tracksKill(defeat.mobId(), defeat.level(), defeat.occurredAt()))
@@ -266,7 +267,7 @@ public final class QuestActions {
                                                 player.getUuid(),
                                                 character.accountId(),
                                                 lease,
-                                                character.questLimit(),
+                                                SkillBuffs.slots(player, "QUEST_LIMIT", character.questLimit(), Integer.MAX_VALUE),
                                                 session.language);
                                 sessions.onTick(
                                         player,

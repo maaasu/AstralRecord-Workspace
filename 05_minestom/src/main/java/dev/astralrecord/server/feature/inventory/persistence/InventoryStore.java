@@ -20,6 +20,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.function.Function;
+import java.util.function.IntUnaryOperator;
+import java.util.function.BiFunction;
 
 /** 所有済みの行を読み込み、表示スロットに対応するメモリ上の変更を計画する。 */
 public final class InventoryStore {
@@ -55,8 +57,15 @@ public final class InventoryStore {
     private static final Semaphore INSTANCE_REQUESTS = new Semaphore(16, true);
     private final AstralApi api;
 
+    private final BiFunction<UUID, UUID, IntUnaryOperator> bagAllowance;
+
     public InventoryStore(AstralApi api) {
+        this(api, (player, account) -> IntUnaryOperator.identity());
+    }
+
+    public InventoryStore(AstralApi api, BiFunction<UUID, UUID, IntUnaryOperator> bagAllowance) {
         this.api = Objects.requireNonNull(api);
+        this.bagAllowance = Objects.requireNonNull(bagAllowance);
     }
 
     public record Slot(String type, int index) {
@@ -181,7 +190,8 @@ public final class InventoryStore {
         final Set<UUID> discardedEquipment, discardedPets;
         final Loadout active;
         final int normalCapacity;
-        private final int bagCapacity;
+        private final int occupiedBagSlots;
+        private final IntUnaryOperator bagAllowance;
 
         View(
                 UUID player,
@@ -196,7 +206,7 @@ public final class InventoryStore {
                 int normalCapacity)
                 throws IOException {
             this(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
-                    normalCapacity, Map.of(), Map.of(), Set.of(), Set.of(), ignored -> null);
+                    normalCapacity, Map.of(), Map.of(), Set.of(), Set.of(), ignored -> null, IntUnaryOperator.identity());
         }
 
         private View(UUID player, UUID account, int level, int classLevel, String classId,
@@ -204,7 +214,7 @@ public final class InventoryStore {
                      Map<UUID, Loadout> loadouts, Map<UUID, String> itemIds, int normalCapacity,
                      Map<UUID, JsonObject> instances, Map<String, Double> classBonuses,
                      Set<UUID> discardedEquipment, Set<UUID> discardedPets,
-                     Function<String, JsonObject> setMaster) throws IOException {
+                     Function<String, JsonObject> setMaster, IntUnaryOperator bagAllowance) throws IOException {
             this.player = player;
             this.account = account;
             this.level = level;
@@ -232,10 +242,15 @@ public final class InventoryStore {
                                     .filter(Objects::nonNull)
                                     .max(Integer::compare)
                                     .orElse(0);
-            this.bagCapacity = Math.max(normalCapacity, maxSlot);
+            this.occupiedBagSlots = maxSlot;
+            this.bagAllowance = bagAllowance;
         }
 
-        public int unlockedBagSlots() { return normalCapacity; }
+        public int unlockedBagSlots() { return bagAllowance.applyAsInt(normalCapacity); }
+
+        int unlockedBagSlots(Container bag) {
+            return bagAllowance.applyAsInt(bag.capacity() == null ? normalCapacity : Math.min(normalCapacity, bag.capacity()));
+        }
 
         public UUID playerId() { return player; }
         public UUID accountId() { return account; }
@@ -280,7 +295,7 @@ public final class InventoryStore {
             equipmentInstances.keySet().forEach(ids::remove);
             instances.forEach((id, instance) -> ids.put(id, text(instance, "itemId")));
             return new View(player, account, level, classLevel, classId, master, containers, loadouts, ids,
-                    normalCapacity, instances, classBonuses, discardedEquipment, discardedPets, setMaster);
+                    normalCapacity, instances, classBonuses, discardedEquipment, discardedPets, setMaster, bagAllowance);
         }
 
         public Entry row(UUID id) {
@@ -308,7 +323,7 @@ public final class InventoryStore {
                     && this.discardedEquipment.equals(discardedEquipment) && this.discardedPets.equals(discardedPets))
                 return this;
             return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
-                    normalCapacity, equipmentInstances, classBonuses, discardedEquipment, discardedPets, setMaster);
+                    normalCapacity, equipmentInstances, classBonuses, discardedEquipment, discardedPets, setMaster, bagAllowance);
         }
 
         public Entry equippedPet() {
@@ -358,7 +373,7 @@ public final class InventoryStore {
         }
 
         public int bagCapacity() {
-            return bagCapacity;
+            return Math.max(occupiedBagSlots, unlockedBagSlots());
         }
 
         public List<Entry> entries() {
@@ -430,7 +445,7 @@ public final class InventoryStore {
             if (level == nextLevel && classLevel == nextClassLevel && this.classId.equals(classId)) return this;
             return new View(player, account, nextLevel, nextClassLevel, classId, master, containers, loadouts, itemIds,
                     bagSlots(nextLevel, nextClassLevel, clazz), equipmentInstances, classBonuses(clazz, nextClassLevel),
-                    discardedEquipment, discardedPets, setMaster);
+                    discardedEquipment, discardedPets, setMaster, bagAllowance);
         }
 
         /** キャラクターの進行情報を維持し、所持品・装備とその能力値を同じ表示版から作る。 */
@@ -637,7 +652,7 @@ public final class InventoryStore {
                         classBonuses(masters.characterClass(classId), classLevel),
                         Set.of(),
                         Set.of(),
-                        masters::equipmentSet);
+                        masters::equipmentSet, bagAllowance.apply(player, account));
         view.currentGear();
         return view;
     }
