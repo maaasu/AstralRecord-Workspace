@@ -24,7 +24,7 @@
 
 - SQL Server 定義は `E:\AstralRecord-Workspace\00_docs\40_Database設計書` を参照する。
 - file 系マスタデータは `E:\AstralRecord-Workspace\40_filebase` を参照する。
-- APIのルートと利用側は [APIの探し方](00_docs/10_AIパーソナライズ/API/README.md) から探す。
+- APIのルートと利用側は [APIの探し方](20_api/AstralRecordApi/README.md) から探す。
 
 移行対象の SkillTree node/structure、shop、recipe、quest/quest_board、gathering/gathering spawner、mob spawner、dungeon は API の `GET /api/master-data/runtime-filebase` から一括取得する。Plugin は起動時に非同期で取得し、マスタ再読込時にも取得し直す。元の YAML/JSON テキストをメモリ上で既存 parser に渡し、Plugin 側へマスタのファイルコピーを作らない。取得・解析・検証を終えた準備 snapshot だけを一括公開し、失敗時は旧 snapshot を維持する。Plugin 自身の `config.yml`、world/map、および `worldPlacements.mode: local` の未移行サーバーの管理者配置情報は引き続き Plugin が管理する。
 
@@ -79,7 +79,7 @@ Plugin 設定の `database.sqlserver`、`database.file`、`database.pool` と SQ
 
 ## コマンド引数規約
 
-- 引数を取るコマンドを追加・変更するときは、[コマンドのタブ補完](00_docs/10_AIパーソナライズ/プラグイン/コマンドのタブ補完.md) に従う。
+- 引数を取るコマンドを追加・変更するときは、[コマンドのタブ補完](05_minestom/docs/コマンドのタブ補完.md) に従う。
 - 番号と名称で列挙管理されている値（権限・モードなど）は、引数を名称（英語ID）の予測変換優先で受け取る。数値指定も許容する。
 - プレイヤー（または対象主体）指定は引数の **最後** に置く。
 - プレイヤー指定を省略した場合は実行者自身を対象とする。

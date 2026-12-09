@@ -171,6 +171,7 @@ E:\AstralRecord-Workspace\60_tool\09-astralarchitect-build-deploy.bat -PluginsDi
 
 ## 開発上の注意
 
+- 設計・実装・テスト時の継続方針は [作業ルール](WORKING_RULES.md) を参照してください。
 - `source.schem`のSHA-256不一致は改ざんとして拒否します。
 - 適用前に、変更対象の現在ブロックが`source.schem`と一致することを確認します。
 - ロールバック前に、変更対象の現在ブロックが適用済み候補と一致することを確認します。

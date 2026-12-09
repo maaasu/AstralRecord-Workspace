@@ -4,6 +4,8 @@ Java Edition と Bedrock Edition に戦闘 HUD、討伐リザルト、ダメー�
 
 両版のパックは Minestom と既存 Paper 環境で共用します。Minestom で表示できる画面・演出は機能ごとの実装で確認し、以下の画面構成と演出は仕様照合に使います。[Minestom の設計目次](../05_minestom/docs/ARCHITECTURE.md)
 
+作業時の規約・確認方法は [作業ルール](docs/作業ルール.md) · [描画の確認](docs/描画の確認.md) · [装備の見た目](docs/装備の見た目.md) を参照してください。
+
 アクションリングとバフ HUD の台帳、クエストと職業名の字幅は [パックの HUD メタデータ](hud-metadata/) で管理します。画面を移植するときは既存の識別子と字幅を照合します。
 
 ## GUI

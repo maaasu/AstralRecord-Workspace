@@ -59,7 +59,7 @@ Minecraft 内のゲームスキルを扱う。Codex 自体のスキル作成に�
 ## 手順
 
 1. 通常は `$astralrecord-code-version-commit-develop` の作業ツリー / 品質ゲートを使う。すでに準備済みの作業ツリーではこのスキルを担当として実行する。
-2. `AGENTS.md`、[Minestom のゲームサーバー実装](../astralrecord-code/references/minestom-code.md)、[Minestom の設計目次](../../../05_minestom/docs/ARCHITECTURE.md)、関係する Filebase を読む。Filebase を変更する場合は [ファイルベースの作業ガイド](../../../00_docs/10_AIパーソナライズ/ファイルベース/README.md) から該当資料を選ぶ。
+2. `AGENTS.md`、[Minestom のゲームサーバー実装](../astralrecord-code/references/minestom-code.md)、[Minestom の設計目次](../../../05_minestom/docs/ARCHITECTURE.md)、関係する Filebase を読む。Filebase を変更する場合は [ファイルベースの作業ガイド](../../../40_filebase/README.md) から該当資料を選ぶ。
 3. 上流案の固定条件を整理し、近いスキルの ID・効果・入手・演出を確認する。`MasterData` のマスター読込、`CharacterRuntime` の保存連携、`PlayerControls` の入力経路から、習得・バインド・発動・戦闘までの接続を調べる。マスターや保存 API が取得できる段階と、操作して効果が発動する段階を確認する。未対応の共通処理がある場合は不足箇所と先行作業を明示し、依頼に必要な範囲を Minestom へ実装する。
 4. 最小の一貫した変更を実装する。
    - スキル YAML、職業登録、必要な管理者登録、入手用ジェム・ショップを追加または更新する。
