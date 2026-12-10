@@ -6,7 +6,7 @@
       "height": 8,
       "ascent": 7,
       "chars": [
-        "\ue000\ue001\ue0020123456789./<"
+        "\ue000\ue001\ue002"
       ]
     },
     {
@@ -21,8 +21,8 @@
     {
       "type": "bitmap",
       "file": "astralrecord:font/mob_overhead_gauge.png",
-      "height": 5,
-      "ascent": 5,
+      "height": 7,
+      "ascent": 7,
       "chars": [
         "\ue010\ue011\ue012\ue013\ue014\ue015\ue016",
         "\ue017\ue018\ue019\ue01a\ue01b\ue01c\ue01d",
@@ -35,7 +35,7 @@
     {
       "type": "bitmap",
       "file": "astralrecord:font/mob_overhead_shield.png",
-      "height": 3,
+      "height": 5,
       "ascent": -1,
       "chars": [
         "\ue040\ue041\ue042\ue043\ue044\ue045\ue046",
@@ -47,9 +47,23 @@
       ]
     },
     {
+      "type": "bitmap",
+      "file": "astralrecord:font/mob_overhead_cast.png",
+      "height": 5,
+      "ascent": 5,
+      "chars": [
+        "\ue070\ue071\ue072\ue073\ue074\ue075\ue076",
+        "\ue077\ue078\ue079\ue07a\ue07b\ue07c\ue07d",
+        "\ue07e\ue07f\ue080\ue081\ue082\ue083\ue084",
+        "\ue085\ue086\ue087\ue088\ue089\ue08a\ue08b",
+        "\ue08c\ue08d\ue08e\ue08f\ue090\ue091\ue092",
+        "\ue093\ue094\ue095\ue096\ue097\ue098\u0000"
+      ]
+    },
+    {
       "type": "space",
       "advances": {
-        "\ue00f": -43
+        "\ue00f": -56
       }
     },
     {

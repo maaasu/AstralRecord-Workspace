@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Bedrock HUD hotbar textures without changing its layout or inputs."""
+"""Generate dark-fantasy pixel-art Bedrock HUD hotbar textures without changing its layout or inputs."""
 
 from __future__ import annotations
 
@@ -13,33 +13,45 @@ PANELS = run_path(str(SCRIPTS / "generate-gui-panels.py"))
 Raster = PANELS["Raster"]
 png = PANELS["png"]
 
-FRAME = "#26343e"
-EDGE = "#627b89"
-HIGHLIGHT = "#adc3c6"
-FACE = "#364a55"
-SHADE = "#31414d"
-GOLD = "#bf9656"
+OUTLINE = "#120a06"
+WOOD_LIGHT = "#634128"
+WOOD_0 = "#2d1b0f"
+WOOD_DARK = "#1b1008"
+SLOT_FACE = "#24201d"
+SLOT_MID = "#2c2724"
+SLOT_DEEP = "#1e1a18"
+SLOT_SHADE = "#13100e"
+SLOT_LIGHT = "#544d46"
+BRONZE = "#825a1f"
+GOLD_BRIGHT = "#ebd082"
 
 
 def slot() -> Raster:
     image = Raster(20, 22)
-    image.rectangle((0, 0, 19, 21), fill=FRAME)
-    image.rectangle((1, 1, 18, 20), fill=EDGE)
-    image.rectangle((2, 2, 17, 19), fill=FACE)
-    image.line((2, 2, 17, 2), fill=HIGHLIGHT)
-    image.line((2, 3, 2, 19), fill=SHADE)
-    image.line((3, 19, 17, 19), fill=SHADE)
+    image.rectangle((0, 0, 19, 21), fill=OUTLINE)
+    image.rectangle((1, 1, 18, 20), fill=WOOD_0)
+    image.line((1, 1, 18, 1), fill=WOOD_LIGHT)
+    image.line((1, 20, 18, 20), fill=WOOD_DARK)
+    image.rectangle((2, 2, 17, 19), fill=SLOT_SHADE)
+    for y in range(3, 19):
+        for x in range(3, 17):
+            h = ((x * 37) ^ (y * 19)) % 9
+            image.point((x, y), fill=SLOT_MID if h == 0 else (SLOT_DEEP if h == 1 else SLOT_FACE))
+    image.line((3, 19, 17, 19), fill=SLOT_LIGHT)
+    image.line((17, 3, 17, 19), fill=SLOT_LIGHT)
     for x in (1, 18):
-        image.point((x, 1), fill=GOLD)
-        image.point((x, 20), fill=GOLD)
+        image.point((x, 1), fill=GOLD_BRIGHT)
+        image.point((x, 20), fill=BRONZE)
     return image
 
 
 def cap() -> Raster:
     image = Raster(1, 22)
-    image.line((0, 0, 0, 21), fill=EDGE)
-    image.point((0, 0), fill=FRAME)
-    image.point((0, 21), fill=FRAME)
+    image.line((0, 0, 0, 21), fill=WOOD_0)
+    image.point((0, 0), fill=OUTLINE)
+    image.point((0, 1), fill=GOLD_BRIGHT)
+    image.point((0, 20), fill=BRONZE)
+    image.point((0, 21), fill=OUTLINE)
     return image
 
 
@@ -73,7 +85,7 @@ def main() -> None:
             path.write_bytes(expected)
 
     if args.preview:
-        preview = Raster(192, 30 * frame_count, (29, 38, 46, 255))
+        preview = Raster(192, 30 * frame_count, (22, 20, 18, 255))
         for index, frame in enumerate(frames):
             top = index * 30 + 4
             for column in range(9):
