@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import dev.astralrecord.server.feature.inventory.item.PotionRecovery;
+import dev.astralrecord.server.feature.inventory.persistence.NexusScriptureGrant;
 import dev.astralrecord.server.shared.gui.GuiResourcePackIcons;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -290,6 +291,13 @@ public final class ItemTooltip {
         section(lore, "&b❖ 装備情報");
         String slot = upper(gear, "slot");
         if (!slot.isEmpty()) lore.add(row("スロット", "&f" + SLOT_NAMES.getOrDefault(slot, "不明")));
+        if (instance != null) {
+            var origins = nexusOrigins(instance);
+            if (!origins.isEmpty()) {
+                lore.add(row("起源", "&f" + String.join("、", origins.stream().map(NexusScriptureGrant::originName).toList())));
+                lore.add(row("登録枠", "&f" + array(instance, "nexusRegisteredBooks").size() + "/" + origins.size()));
+            }
+        }
         String accessory = ACCESSORY_NAMES.get(upper(gear, "tag"));
         if ("ACCESSORY".equals(slot) && accessory != null) lore.add(row("アクセサリ枠", "&f" + accessory));
         if ("WEAPON".equals(slot) || "TOOL".equals(slot))
@@ -362,17 +370,45 @@ public final class ItemTooltip {
 
         var runes = sockets(instance, "runes");
         int runeCapacity = integer(instance, "runeMaxSlots");
-        if (runeCapacity <= 0 && runes.isEmpty()) return;
-        lore.add(Component.empty());
-        lore.add(text("&a◆ ルーンスロット  &f" + runes.size() + "&7/" + runeCapacity));
-        for (JsonObject rune : runes) {
-            String id = value(rune, "itemId");
-            String name = id.isBlank() ? "" : value(itemMaster.apply(id), "name");
-            if (name.isBlank()) name = id.isBlank() ? "不明なルーン" : id;
-            lore.add(text("&8 [" + (integer(rune, "slotIndex") + 1) + "] &a● &f" + name));
+        if (runeCapacity > 0 || !runes.isEmpty()) {
+            lore.add(Component.empty());
+            lore.add(text("&a◆ ルーンスロット  &f" + runes.size() + "&7/" + runeCapacity));
+            for (JsonObject rune : runes) {
+                String id = value(rune, "itemId");
+                String name = id.isBlank() ? "" : value(itemMaster.apply(id), "name");
+                if (name.isBlank()) name = id.isBlank() ? "不明なルーン" : id;
+                lore.add(text("&8 [" + (integer(rune, "slotIndex") + 1) + "] &a● &f" + name));
+            }
+            int empty = runeCapacity - runes.size();
+            if (empty > 0) lore.add(text("&8 ○ &7空きスロット" + (empty == 1 ? "" : " ×" + empty)));
         }
-        int empty = runeCapacity - runes.size();
-        if (empty > 0) lore.add(text("&8 ○ &7空きスロット" + (empty == 1 ? "" : " ×" + empty)));
+
+        var origins = nexusOrigins(instance);
+        if (!origins.isEmpty()) {
+            var registered = array(instance, "nexusRegisteredBooks");
+            lore.add(Component.empty());
+            lore.add(text("&6❖ 登録スキルブック  &f" + registered.size() + "&7/" + origins.size()));
+            for (JsonElement element : registered) {
+                if (!(element instanceof JsonObject book)) continue;
+                String bookId = value(book, "itemId");
+                String bookName = bookId.isBlank() ? "" : value(itemMaster.apply(bookId), "name");
+                if (bookName.isBlank()) bookName = bookId.isBlank() ? "不明なスキルブック" : bookId;
+                lore.add(text("&8 ▸ &f" + bookName));
+            }
+            int empty = origins.size() - registered.size();
+            if (empty > 0) lore.add(text("&8 ○ &7空き登録枠" + (empty == 1 ? "" : " ×" + empty)));
+        }
+    }
+
+    private static List<String> nexusOrigins(JsonObject instance) {
+        var origins = new ArrayList<String>();
+        for (JsonElement element : array(instance, "nexusOrigins")) {
+            if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+                String id = element.getAsString().strip();
+                if (!id.isEmpty()) origins.add(id);
+            }
+        }
+        return origins;
     }
 
     private static List<JsonObject> sockets(JsonObject instance, String key) {

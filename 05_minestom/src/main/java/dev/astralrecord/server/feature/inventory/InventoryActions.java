@@ -467,6 +467,11 @@ public final class InventoryActions {
 
     public void saveScripture(Player player, Session session, UUID account, UUID operation, NexusScriptureGrant.Origin origin,
                        Runnable received) throws IOException {
+        saveScripture(player, session, account, operation, origin.id(), received);
+    }
+
+    public void saveScripture(Player player, Session session, UUID account, UUID operation, String origin,
+                       Runnable received) throws IOException {
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
         flush(session);
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");

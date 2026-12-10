@@ -178,7 +178,8 @@ public sealed class EquipmentNexusOperationRepository(
         if (origins.Intersect(materialOrigins, StringComparer.Ordinal).Any())
             return Result(request, "DUPLICATE_ORIGIN");
         var combined = origins.Concat(materialOrigins).ToArray();
-        if (combined.Length > NexusScripture.MaximumOrigins)
+        var combinedJson = JsonSerializer.Serialize(combined);
+        if (combined.Length > NexusScripture.MaximumOrigins || combinedJson.Length > NexusScripture.MaxOriginsJsonLength)
             return Result(request, "CAPACITY_FULL");
 
         var incoming = await dbContext.EquipmentNexusRegistrations
@@ -201,7 +202,7 @@ public sealed class EquipmentNexusOperationRepository(
             incoming[index].NexusInstanceId = target.EquipmentInstanceId;
             incoming[index].Position = freePositions[index];
         }
-        target.NexusOriginsJson = JsonSerializer.Serialize(combined);
+        target.NexusOriginsJson = combinedJson;
         DecrementEntry(bookEntry, request.AccountId, now);
         DecrementEntry(orb, request.AccountId, now);
         book.IsDeleted = true;

@@ -7,6 +7,8 @@ internal static class NexusScripture
     internal const string ItemId = "20a00474";
     internal const string OrbItemId = "40a00044";
     internal const int MaximumOrigins = 3;
+    internal const int MaxOriginLength = 30;
+    internal const int MaxOriginsJsonLength = 100;
 
     internal static bool IsScripture(string? itemId) =>
         string.Equals(itemId?.Trim(), ItemId, StringComparison.OrdinalIgnoreCase);
@@ -18,10 +20,15 @@ internal static class NexusScripture
             return origin is null;
 
         var normalized = origin?.Trim().ToLowerInvariant();
-        if (normalized is not ("morgras" or "test_a" or "test_b"))
+        if (string.IsNullOrEmpty(normalized) || normalized.Length > MaxOriginLength
+            || normalized.Any(char.IsWhiteSpace) || normalized.Any(char.IsControl))
             return false;
 
-        originsJson = JsonSerializer.Serialize(new[] { normalized });
+        var serialized = JsonSerializer.Serialize(new[] { normalized });
+        if (serialized.Length > MaxOriginsJsonLength)
+            return false;
+
+        originsJson = serialized;
         return true;
     }
 

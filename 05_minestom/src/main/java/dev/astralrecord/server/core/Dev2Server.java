@@ -87,6 +87,8 @@ import dev.astralrecord.server.feature.inventory.ItemPetGrants;
 import dev.astralrecord.server.feature.inventory.TrashActions;
 import dev.astralrecord.server.feature.inventory.item.ItemCommands;
 import dev.astralrecord.server.feature.inventory.item.ItemShareCommands;
+import dev.astralrecord.server.feature.inventory.item.NexusScriptureCommand;
+import dev.astralrecord.server.feature.inventory.item.NexusScriptureMenus;
 import dev.astralrecord.server.feature.inventory.item.PotionUse;
 import dev.astralrecord.server.feature.economy.loginbonus.LoginBonusActions;
 import dev.astralrecord.server.feature.economy.mail.MailActions;
@@ -321,8 +323,10 @@ public final class Dev2Server {
         mail.guideSignals(guide::record);
         var loginBonus = new LoginBonusActions(api, sessions, inventories, guide);
         pets = new PetActions(api, sessions, inventories, adminAccess, guide, inventories.menus::openEquipment);
+        var nexusMenus = new NexusScriptureMenus(api, sessions, inventories);
+        nexusMenus.register();
         var orbs = new OrbActions(api, sessions, inventories, pets.feature::openReviveOrb,
-                (player, orb) -> guide.record(player, "ORB_USED", orb));
+                (player, orb) -> guide.record(player, "ORB_USED", orb), nexusMenus::openFusion);
         navigation.gameMenus(inventories.menus, party, guide, pets.feature);
         quests.bindInventory(inventories, channel.boosts, guide::recordQuests);
         var dps = new CombatDps(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
@@ -610,6 +614,7 @@ public final class Dev2Server {
         skills.connectChallenges(challenges);
         bundles.registerBlockInteraction();
         potions.registerBlockInteraction();
+        nexusMenus.registerBlockInteraction();
         var fieldDeaths = new FieldDeathCountdown(sessions, worlds, challenges::inChallenge, api.messages(), System::nanoTime,
                 skills::refillAfterFieldDeath)
                 .onAcceptedDeath(new FieldDeathExperienceActions(sessions, api::applyFieldDeathExperience)::start);
@@ -629,6 +634,7 @@ public final class Dev2Server {
         CharacterCommands.register(sessions, api, channel.boosts, navigation);
         LevelCommand.register(sessions, inventories, profiles, adminAccess, api);
         DiagnosticTestCommand.register(sessions, inventories, adminAccess, api.messages().withPackagedJapaneseFallback());
+        NexusScriptureCommand.register(sessions, inventories, adminAccess, api.messages().withPackagedJapaneseFallback());
         StatusBuffCommands.register(sessions, api.messages().withPackagedJapaneseFallback(), adminAccess);
         MinecraftServer.getCommandManager().register(party.command(), pets.feature.command());
         GameCommands.registerPlayerCommand("guide", guide::open);

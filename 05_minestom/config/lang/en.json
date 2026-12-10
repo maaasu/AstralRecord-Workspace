@@ -1969,5 +1969,13 @@
   "adventure_drop_rate": "Drop Rate: {0}",
   "adventure_drop_rate_hidden": "Drop Rate: ??? (Defeat more to reveal)",
   "adventure_back_list": "Back to Adventure Record",
-  "adventure_back_detail": "Back to Mob Detail"
+  "adventure_back_detail": "Back to Mob Detail",
+  "P_5998": "&cTarget Nexus Scripture not found.",
+  "P_6002": "&aNexus Scripture operation completed.",
+  "P_6003": "&cCould not edit Nexus Scripture: {0}",
+  "nexus_command_usage": "&eUsage: /nexus <origin>",
+  "nexus_command_invalid_origin": "&cOrigin must be 1 to {0} characters without spaces or control characters (within storage limits).",
+  "nexus_scripture_granted": "&aGranted Nexus Scripture with origin &e{0}&r&a.",
+  "nexus_grant_confirming": "Confirming the Nexus Scripture grant result.",
+  "nexus_scripture_grant_failed": "&cCould not grant the Nexus Scripture."
 }

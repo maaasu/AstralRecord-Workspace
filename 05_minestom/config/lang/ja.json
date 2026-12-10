@@ -1969,5 +1969,13 @@
   "adventure_drop_rate": "ドロップ率: {0}",
   "adventure_drop_rate_hidden": "ドロップ率: ???（討伐数を増やすと判明）",
   "adventure_back_list": "冒険記録一覧へ戻る",
-  "adventure_back_detail": "モブ詳細へ戻る"
+  "adventure_back_detail": "モブ詳細へ戻る",
+  "P_5998": "&c対象のネクサスの聖典が見つかりません。",
+  "P_6002": "&aネクサスの聖典の操作が完了しました。",
+  "P_6003": "&cネクサスの聖典を操作できませんでした。 {0}",
+  "nexus_command_usage": "&e使い方: /nexus <起源>",
+  "nexus_command_invalid_origin": "&c起源は空白・制御文字を含まない1～{0}文字（保存上限以内）で指定してください。",
+  "nexus_scripture_granted": "&a起源 &e{0}&r&a のネクサスの聖典を付与しました。",
+  "nexus_grant_confirming": "ネクサスの聖典の付与結果を確認しています。",
+  "nexus_scripture_grant_failed": "&cネクサスの聖典を付与できませんでした。"
 }

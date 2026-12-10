@@ -12,23 +12,80 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
 /** 討伐報酬と管理コマンドから、起源付きの聖典とバッグ所持行を同じ保存で作成する。 */
 public final class NexusScriptureGrant {
-    static final String ITEM_ID = "20a00474";
+    public static final String ITEM_ID = "20a00474";
+    public static final String ORB_ID = "40a00044";
+    public static final int MAX_ORIGINS = 3;
+    public static final int MAX_ORIGIN_LENGTH = 30;
+    public static final List<String> DUNGEON_ORIGINS = List.of("morgras");
+
     public enum Origin {
         MORGRAS("morgras"), TEST_A("test_a"), TEST_B("test_b");
 
         final String id;
         Origin(String id) { this.id = id; }
+        public String id() { return id; }
     }
 
     private NexusScriptureGrant() {}
 
+    public static String normalizeOrigin(String origin) {
+        if (origin == null) return null;
+        String trimmed = origin.strip().toLowerCase(Locale.ROOT);
+        if (trimmed.isEmpty() || trimmed.length() > MAX_ORIGIN_LENGTH) return null;
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (Character.isWhitespace(c) || Character.isISOControl(c)) return null;
+        }
+        if (encodedOriginsJsonLength(List.of(trimmed)) > 100) return null;
+        return trimmed;
+    }
+
+    /** API側(System.Text.Json 既定エンコーダ + NVARCHAR(100))と一致するJSON長を計算する。 */
+    public static int encodedOriginsJsonLength(List<String> origins) {
+        int total = 2; // '[' と ']'
+        for (int i = 0; i < origins.size(); i++) {
+            if (i > 0) total += 1; // ','
+            total += 2; // '"' と '"'
+            String value = origins.get(i);
+            for (int j = 0; j < value.length(); j++) {
+                char c = value.charAt(j);
+                if (c < 0x20 || c >= 0x7F || c == '"' || c == '\\' || c == '<' || c == '>'
+                        || c == '&' || c == '+' || c == '\'') {
+                    total += (c == '"' ? 6 : c == '\\' ? 2 : 6);
+                } else {
+                    total += 1;
+                }
+            }
+        }
+        return total;
+    }
+
+    public static String originName(String origin) {
+        if (origin == null) return "";
+        return switch (origin) {
+            case "morgras" -> "苔骸の墓守 モルグラス";
+            case "test_a" -> "A";
+            case "test_b" -> "B";
+            default -> origin;
+        };
+    }
+
     public static InventoryStore.View plan(InventoryStore.View view, UUID operation, Origin origin) throws IOException {
+        return plan(view, operation, Objects.requireNonNull(origin).id);
+    }
+
+    public static InventoryStore.View plan(InventoryStore.View view, UUID operation, String rawOrigin)
+            throws IOException {
+        String originId = normalizeOrigin(rawOrigin);
+        if (originId == null) throw new IOException("ネクサスの聖典の起源が不正です");
         var model = view.master.apply(ITEM_ID);
         if (model == null || !ITEM_ID.equals(text(model, "id")) || !"equipment".equalsIgnoreCase(text(model, "category")))
             throw new IOException("ネクサスの聖典の定義を確認できません");
@@ -45,7 +102,7 @@ public final class NexusScriptureGrant {
 
         var createdAt = Instant.now().toString();
         var gear = InventoryEquipmentCreation.create(model, instanceId, view.accountId(), createdAt);
-        gear.getAsJsonArray("nexusOrigins").add(origin.id);
+        gear.getAsJsonArray("nexusOrigins").add(originId);
         var instances = new HashMap<>(view.equipmentInstances);
         instances.put(instanceId, gear);
         var rows = new ArrayList<>(bag.rows());
@@ -59,8 +116,8 @@ public final class NexusScriptureGrant {
                 || origins.size() != 1 || !origins.get(0).isJsonPrimitive()
                 || !origins.get(0).getAsJsonPrimitive().isString())
             throw new IOException("新規のネクサスの聖典に有効な起源がありません");
-        String id = origins.get(0).getAsString();
-        for (Origin origin : Origin.values()) if (origin.id.equals(id)) return id;
+        String id = normalizeOrigin(origins.get(0).getAsString());
+        if (id != null) return id;
         throw new IOException("新規のネクサスの聖典の起源が不正です");
     }
 
@@ -108,6 +165,23 @@ public final class NexusScriptureGrant {
         }
         if (overflow == Integer.MAX_VALUE) throw new IOException("バッグ溢れ枠の上限に達しました");
         return overflow + 1;
+    }
+
+    public record ReturnSlot(UUID inventoryId, int slotIndex) {}
+
+    public static ReturnSlot firstEmptyBagSlot(InventoryStore.View view) {
+        var bag = view.container("BAG");
+        if (bag == null || !bag.enabled()) return null;
+        int limit = view.unlockedBagSlots(bag);
+        if (bag.capacity() != null) limit = Math.min(limit, bag.capacity());
+        var used = new HashSet<Integer>();
+        for (var row : bag.rows()) {
+            if (row.slot() != null && row.slot() > 0) used.add(row.slot());
+        }
+        for (int slot = 1; slot <= limit; slot++) {
+            if (!used.contains(slot)) return new ReturnSlot(bag.id(), slot);
+        }
+        return null;
     }
 
     static UUID instanceId(UUID operation) { return derived(operation, "equipment"); }

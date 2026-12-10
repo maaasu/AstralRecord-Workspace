@@ -72,6 +72,9 @@ public record CharacterHealth(double maximumWithoutMainHand, Map<Integer, Double
             int dbSlot = entry.getKey();
             // DBの10番枠は副手のミラーで、集計元はロードアウトの副手。
             if (dbSlot < 1 || dbSlot > 9) continue;
+            JsonObject definition = EquipmentHealth.definition(entry.getValue(), itemMaster);
+            String slot = EquipmentHealth.text(definition, "slot").strip();
+            if (!"WEAPON".equalsIgnoreCase(slot) && !"TOOL".equalsIgnoreCase(slot)) continue;
             EquipmentHealth main = EquipmentHealth.resolve(entry.getValue(), requirements, itemMaster);
             if (main == null) continue;
             EquipmentHealth.Bonus equipped = main.disablesSubweapon() ? withoutSubweapon : all;

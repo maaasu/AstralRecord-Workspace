@@ -67,7 +67,8 @@ public sealed partial class PlayerStateSnapshotRepositoryTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("forged-origin")]
+    [InlineData("forged origin")]
+    [InlineData("0123456789012345678901234567890")]
     public async Task SaveAsync_MorgrasScriptureInvalidOriginCannotLeaveInventoryOrReceipt(string? invalidOrigin)
     {
         await using var fixture = await SnapshotFixture.CreateAsync();

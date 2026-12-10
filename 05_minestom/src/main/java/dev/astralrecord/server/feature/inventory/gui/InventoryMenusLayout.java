@@ -122,7 +122,8 @@ final class InventoryMenusLayout {
             Stack source,
             Map<Slot, Stack> slots,
             int explicitlySelected,
-            Predicate<Slot> mergeable) {
+            Predicate<Slot> mergeable,
+            boolean allowEquipment) {
         if (master == null) return null;
         String category = field(master, "category").toUpperCase(Locale.ROOT);
         if (category.equals("EQUIPMENT")) {
@@ -130,13 +131,13 @@ final class InventoryMenusLayout {
             String slot = field(equipment, "slot").toUpperCase(Locale.ROOT);
             switch (slot) {
                 case "HEAD", "CHEST", "LEGS", "FEET", "SKILLBOOK" -> {
-                    return new Slot(slot, 0);
+                    return allowEquipment ? new Slot(slot, 0) : null;
                 }
                 case "SUBWEAPON", "OFF_HAND" -> {
-                    return accessory(0);
+                    return allowEquipment ? accessory(0) : null;
                 }
                 case "ACCESSORY" -> {
-                    return emptyAccessory(field(equipment, "tag"), slots);
+                    return allowEquipment ? emptyAccessory(field(equipment, "tag"), slots) : null;
                 }
                 case "WEAPON", "TOOL" -> {}
                 default -> {
@@ -160,6 +161,14 @@ final class InventoryMenusLayout {
             }
         }
         return null;
+    }
+
+    static Slot scriptureHotbarDestination(Map<Slot, Stack> slots, int preferredHotbar, int heldHotbar) {
+        if (emptyHotbar(preferredHotbar, slots)) return hotbar(preferredHotbar);
+        if (emptyHotbar(heldHotbar, slots)) return hotbar(heldHotbar);
+        for (int n = 1; n <= 9; n++) if (emptyHotbar(n, slots)) return hotbar(n);
+        int selected = preferredHotbar >= 1 && preferredHotbar <= 9 ? preferredHotbar : heldHotbar;
+        return selected >= 1 && selected <= 9 ? hotbar(selected) : null;
     }
 
     private static boolean emptyHotbar(int n, Map<Slot, Stack> slots) {

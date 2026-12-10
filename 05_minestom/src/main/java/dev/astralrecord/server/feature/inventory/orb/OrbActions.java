@@ -56,15 +56,23 @@ public final class OrbActions {
     private final InventoryActions inventory;
     private final BiConsumer<Player, UUID> revivePet;
     private final BiConsumer<Player, String> guideUse;
+    private final Consumer<Player> openNexusFusion;
 
     public OrbActions(AstralApi api, PlayerSessions sessions, InventoryActions inventory) {
-        this(api, sessions, inventory, (player, entry) -> {}, (player, orb) -> {});
+        this(api, sessions, inventory, (player, entry) -> {}, (player, orb) -> {}, player -> {});
     }
 
     public OrbActions(AstralApi api, PlayerSessions sessions, InventoryActions inventory,
                BiConsumer<Player, UUID> revivePet, BiConsumer<Player, String> guideUse) {
+        this(api, sessions, inventory, revivePet, guideUse, player -> {});
+    }
+
+    public OrbActions(AstralApi api, PlayerSessions sessions, InventoryActions inventory,
+               BiConsumer<Player, UUID> revivePet, BiConsumer<Player, String> guideUse,
+               Consumer<Player> openNexusFusion) {
         this.revivePet = revivePet;
         this.guideUse = guideUse;
+        this.openNexusFusion = openNexusFusion;
         this.api = api;
         this.sessions = sessions;
         this.inventory = inventory;
@@ -136,6 +144,11 @@ public final class OrbActions {
                         GuiSound.DENY.play(player);
                         send(player, session, "pet_revive_bag");
                     });
+            return;
+        }
+        if (orb.type() == OrbRules.Type.NEXUS_FUSION) {
+            if (viewingOwn(player)) GuiSound.SELECT.play(player);
+            openNexusFusion.accept(player);
             return;
         }
         if (!orb.type().equipment()) {

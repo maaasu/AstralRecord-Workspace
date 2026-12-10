@@ -92,7 +92,7 @@ public final class CharacterCombat {
             int dbSlot = entry.getKey();
             if (dbSlot < 1 || dbSlot > 9) continue;
             Equipped main = equipped(entry.getValue(), requirements, itemMaster);
-            if (main == null) continue;
+            if (main == null || (!"WEAPON".equals(main.slot()) && !"TOOL".equals(main.slot()))) continue;
 
             boolean weapon = "WEAPON".equals(main.slot());
             boolean twoHanded = weapon && "TWO".equalsIgnoreCase(EquipmentHealth.text(main.definition(), "handType").strip());

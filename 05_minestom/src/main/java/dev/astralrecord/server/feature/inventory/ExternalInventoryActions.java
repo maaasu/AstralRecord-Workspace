@@ -220,6 +220,8 @@ public final class ExternalInventoryActions {
     }
 
     private static boolean requiresRefresh(JsonObject receipt) {
+        var result = receipt.get("result");
+        if (result != null && !result.isJsonNull()) return "SUCCESS".equals(result.getAsString());
         var status = receipt.get("status");
         var failure = receipt.get("failure");
         return (status == null || "COMPLETED".equals(status.getAsString()) || "RELOAD_ONLY".equals(status.getAsString()))
