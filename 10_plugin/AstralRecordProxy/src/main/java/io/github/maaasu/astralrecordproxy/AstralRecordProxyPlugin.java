@@ -11,6 +11,7 @@ import com.velocitypowered.api.event.connection.LoginEvent;
 import com.velocitypowered.api.event.EventTask;
 import com.velocitypowered.api.event.ResultedEvent;
 import com.velocitypowered.api.event.player.PlayerChooseInitialServerEvent;
+import com.velocitypowered.api.event.player.PlayerResourcePackStatusEvent;
 import com.velocitypowered.api.event.player.KickedFromServerEvent;
 import com.velocitypowered.api.event.player.ServerConnectedEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
@@ -97,6 +98,7 @@ public final class AstralRecordProxyPlugin {
     private final Map<String, AtomicInteger> serverReservations = new ConcurrentHashMap<>();
     private final Map<String, ServerMetric> serverMspt = new ConcurrentHashMap<>();
     private final Map<UUID, Map<UUID, PlayerMetadata>> tabDisplayCache = new ConcurrentHashMap<>();
+    private final Set<UUID> javaResourcePackLoaded = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean discordPollRunning = new AtomicBoolean();
     private final AtomicLong discordSequence = new AtomicLong();
     private final AtomicReference<String> discordGenerationId = new AtomicReference<>();
@@ -407,6 +409,7 @@ public final class AstralRecordProxyPlugin {
     public void onDisconnect(DisconnectEvent event) {
         questHudUpdates.remove(event.getPlayer().getUniqueId());
         pendingLogins.remove(event.getPlayer().getUniqueId());
+        javaResourcePackLoaded.remove(event.getPlayer().getUniqueId());
         NetworkSettings settings = settings();
         if (settings == null) return;
         UUID playerId = event.getPlayer().getUniqueId();
@@ -1296,6 +1299,37 @@ public final class AstralRecordProxyPlugin {
         return (int) Math.floorMod(System.nanoTime() / TimeUnit.MILLISECONDS.toNanos(100L), 10_000L);
     }
 
+    /** Javaクライアントのリソースパック適用完了を検知し、ダークファンタジーTABへ切り替える。 */
+    @Subscribe
+    public void onPlayerResourcePackStatus(PlayerResourcePackStatusEvent event) {
+        if (event == null || event.getPlayer() == null) return;
+        Player player = event.getPlayer();
+        UUID playerId = player.getUniqueId();
+        if (!player.isActive() || isBedrockPlayer(playerId)) {
+            javaResourcePackLoaded.remove(playerId);
+            return;
+        }
+        PlayerResourcePackStatusEvent.Status status = event.getStatus();
+        if (status == PlayerResourcePackStatusEvent.Status.SUCCESSFUL) {
+            javaResourcePackLoaded.add(playerId);
+        } else if (status != PlayerResourcePackStatusEvent.Status.ACCEPTED
+            && status != PlayerResourcePackStatusEvent.Status.DOWNLOADED
+            && player.getAppliedResourcePacks().isEmpty()) {
+            javaResourcePackLoaded.remove(playerId);
+        }
+    }
+
+    private boolean isBedrockPlayer(UUID playerId) {
+        return proxy.getPluginManager().isLoaded("geyser")
+            && GeyserPackCapabilities.isBedrockConnection(playerId);
+    }
+
+    private boolean isJavaTabResourcePackReady(Player viewer) {
+        if (viewer == null || !viewer.isActive() || isBedrockPlayer(viewer.getUniqueId())) return false;
+        return javaResourcePackLoaded.contains(viewer.getUniqueId())
+            || !viewer.getAppliedResourcePacks().isEmpty();
+    }
+
     /** 演出だけを更新し、オンライン一覧の再構築は通常のTab同期周期に任せる。 */
     private synchronized void advanceTabAnimation() {
         NetworkSettings settings = settings();
@@ -1306,19 +1340,23 @@ public final class AstralRecordProxyPlugin {
         List<Component> boostRows = ProxyChannelBoosts.tabRows(boostSnapshot, Instant.now(), gameServer(settings));
         long nowNanos = System.nanoTime();
         TabServerSnapshot serverSnapshot = connectedServerSnapshot(connectedPlayers);
-        Map<UUID, Component> astralderNames = new HashMap<>();
+        Map<UUID, Component> astralderNamesPlain = new HashMap<>();
+        Map<UUID, Component> astralderNamesStyled = new HashMap<>();
         for (Player target : connectedPlayers) {
             PlayerMetadata value = metadata.get(target.getUniqueId());
             if (value != null && value.vipTier() == VipTier.ASTRALDER) {
-                astralderNames.put(target.getUniqueId(), tabEntryDisplayName(value, tabAnimationFrame));
+                astralderNamesPlain.put(target.getUniqueId(), tabEntryDisplayName(value, tabAnimationFrame, false));
+                astralderNamesStyled.put(target.getUniqueId(), tabEntryDisplayName(value, tabAnimationFrame, true));
             }
         }
         for (Player viewer : connectedPlayers) {
+            boolean packReady = isJavaTabResourcePackReady(viewer);
             ProxyTabDisplay.HeaderFooter headerFooter = renderTab(viewer, settings, serverSnapshot,
-                connectedPlayers.size(), boostRows, nowNanos);
+                connectedPlayers.size(), boostRows, nowNanos, packReady);
             viewer.sendPlayerListHeaderAndFooter(headerFooter.header(), headerFooter.footer());
             TabList tabList = viewer.getTabList();
-            for (Map.Entry<UUID, Component> animated : astralderNames.entrySet()) {
+            Map<UUID, Component> animatedNames = packReady ? astralderNamesStyled : astralderNamesPlain;
+            for (Map.Entry<UUID, Component> animated : animatedNames.entrySet()) {
                 tabList.getEntry(animated.getKey()).ifPresent(entry -> {
                     if (!animated.getValue().equals(entry.getDisplayNameComponent().orElse(null))) {
                         entry.setDisplayName(animated.getValue());
@@ -1334,28 +1372,33 @@ public final class AstralRecordProxyPlugin {
         List<Player> connectedPlayers = List.copyOf(proxy.getAllPlayers());
         Set<UUID> onlineIds = new HashSet<>();
         connectedPlayers.forEach(player -> onlineIds.add(player.getUniqueId()));
+        javaResourcePackLoaded.retainAll(onlineIds);
         int totalPlayers = onlineIds.size();
         List<Component> boostRows = ProxyChannelBoosts.tabRows(boostSnapshot, Instant.now(), gameServer(settings));
         long nowNanos = System.nanoTime();
         TabServerSnapshot serverSnapshot = connectedServerSnapshot(connectedPlayers);
         serverMspt.entrySet().removeIf(entry -> resolveServerMspt(entry.getValue(), nowNanos) == null);
         Map<UUID, PlayerMetadata> displayMetadata = new HashMap<>();
-        Map<UUID, Component> displayNames = new HashMap<>();
+        Map<UUID, Component> displayNamesPlain = new HashMap<>();
+        Map<UUID, Component> displayNamesStyled = new HashMap<>();
         for (Player target : connectedPlayers) {
             PlayerMetadata value = metadata.getOrDefault(
                 target.getUniqueId(), lobbyMetadata(target, settings.lobbyServer()));
             displayMetadata.put(target.getUniqueId(), value);
-            displayNames.put(target.getUniqueId(), tabEntryDisplayName(value, tabAnimationFrame));
+            displayNamesPlain.put(target.getUniqueId(), tabEntryDisplayName(value, tabAnimationFrame, false));
+            displayNamesStyled.put(target.getUniqueId(), tabEntryDisplayName(value, tabAnimationFrame, true));
         }
         for (Player viewer : connectedPlayers) {
+            boolean packReady = isJavaTabResourcePackReady(viewer);
             ProxyTabDisplay.HeaderFooter headerFooter = renderTab(viewer, settings, serverSnapshot,
-                totalPlayers, boostRows, nowNanos);
+                totalPlayers, boostRows, nowNanos, packReady);
             viewer.sendPlayerListHeaderAndFooter(headerFooter.header(), headerFooter.footer());
             TabList tabList = viewer.getTabList();
             removeStaleTabEntries(tabList, onlineIds);
             Map<UUID, PlayerMetadata> cached =
                 tabDisplayCache.computeIfAbsent(viewer.getUniqueId(), ignored -> new ConcurrentHashMap<>());
             cached.keySet().removeIf(playerId -> !onlineIds.contains(playerId));
+            Map<UUID, Component> displayNames = packReady ? displayNamesStyled : displayNamesPlain;
             for (Player target : connectedPlayers) {
                 PlayerMetadata value = displayMetadata.get(target.getUniqueId());
                 Component displayName = displayNames.get(target.getUniqueId());
@@ -1400,12 +1443,14 @@ public final class AstralRecordProxyPlugin {
 
     private ProxyTabDisplay.HeaderFooter renderTab(Player viewer, NetworkSettings settings,
                                                     TabServerSnapshot serverSnapshot, int totalPlayers,
-                                                    List<Component> boostRows, long nowNanos) {
+                                                    List<Component> boostRows, long nowNanos,
+                                                    boolean resourcePackReady) {
         String serverId = serverSnapshot.serverByPlayer().getOrDefault(viewer.getUniqueId(), "");
         String channelName = serverId.isEmpty() ? "CONNECTING" : settings.channelName(serverId);
         return ProxyTabDisplay.render(config.tabServerAddress(), channelName,
             serverSnapshot.counts().getOrDefault(serverId, 0), viewer.getPing(),
-            resolveServerMspt(serverMspt.get(serverId), nowNanos), totalPlayers, boostRows, tabAnimationFrame);
+            resolveServerMspt(serverMspt.get(serverId), nowNanos), totalPlayers, boostRows,
+            tabAnimationFrame, resourcePackReady);
     }
 
     private record TabServerSnapshot(Map<UUID, String> serverByPlayer, Map<String, Integer> counts) {
@@ -1455,7 +1500,57 @@ public final class AstralRecordProxyPlugin {
 
     /** Tab専用のCLvと、アカウント名・PLvをまとめたタグを生成する。 */
     static Component tabEntryDisplayName(PlayerMetadata value, int frame) {
-        return playerDisplayName(value, frame, true);
+        return tabEntryDisplayName(value, frame, false);
+    }
+
+    /** Java版リソースパック適用時はダークファンタジー配色とCinzelフォントを適用する。 */
+    static Component tabEntryDisplayName(PlayerMetadata value, int frame, boolean resourcePackReady) {
+        if (!resourcePackReady) {
+            return playerDisplayName(value, frame, true);
+        }
+        Component prefix = ProxyTabDisplay.tabText("[", ProxyTabDisplay.STONE_DIM)
+            .append(ProxyTabDisplay.tabText(value.channel(), ProxyTabDisplay.SILVER))
+            .append(ProxyTabDisplay.tabText("] ", ProxyTabDisplay.STONE_DIM));
+        if (value.accountNameOnly()) {
+            return prefix.append(darkFantasyTabAccountDisplayName(value, frame));
+        }
+        if (value.level() == null || value.className() == null) {
+            return prefix.append(ProxyTabDisplay.tabText(value.mcid(), ProxyTabDisplay.PARCHMENT));
+        }
+        Component className = LEGACY_SERIALIZER.deserialize(value.className())
+            .colorIfAbsent(ProxyTabDisplay.DIAMOND)
+            .font(ProxyTabDisplay.FONT_TEXT);
+        Component classTag = ProxyTabDisplay.tabText("[", ProxyTabDisplay.STONE_DIM)
+            .append(className);
+        if (value.classLevelMax()) {
+            classTag = classTag
+                .append(ProxyTabDisplay.tabText(" ", ProxyTabDisplay.STONE_MUTED))
+                .append(ProxyTabDisplay.decorText(ProxyTabDisplay.ICON_GOLD_STAR))
+                .append(ProxyTabDisplay.tabText("MAX", ProxyTabDisplay.GOLD_BRIGHT));
+        } else {
+            classTag = classTag
+                .append(ProxyTabDisplay.tabText(" CLv.", ProxyTabDisplay.STONE_MUTED))
+                .append(ProxyTabDisplay.tabText(String.valueOf(value.level()), ProxyTabDisplay.GOLD_BRIGHT));
+        }
+        classTag = classTag.append(ProxyTabDisplay.tabText("] ", ProxyTabDisplay.STONE_DIM));
+        Component afk = value.afk()
+            ? ProxyTabDisplay.tabText("[", ProxyTabDisplay.STONE_DIM)
+                .append(ProxyTabDisplay.decorText(ProxyTabDisplay.ICON_CRIMSON_GEM))
+                .append(ProxyTabDisplay.tabText("AFK", NamedTextColor.RED))
+                .append(ProxyTabDisplay.tabText("] ", ProxyTabDisplay.STONE_DIM))
+            : Component.empty();
+        return prefix
+            .append(classTag)
+            .append(afk)
+            .append(darkFantasyTabAccountDisplayName(value, frame));
+    }
+
+    private static Component darkFantasyTabAccountDisplayName(PlayerMetadata value, int frame) {
+        return accountDisplayName(value, frame).font(ProxyTabDisplay.FONT_TEXT)
+            .append(ProxyTabDisplay.tabText(" PLv.", ProxyTabDisplay.STONE_MUTED))
+            .append(ProxyTabDisplay.tabText(
+                value.playerLevel() == null ? "--" : String.valueOf(Math.max(1, value.playerLevel())),
+                ProxyTabDisplay.GOLD_BRIGHT));
     }
 
     /** 用途とアニメーションフレームを独立して判定し、名前の装飾を組み立てる。 */

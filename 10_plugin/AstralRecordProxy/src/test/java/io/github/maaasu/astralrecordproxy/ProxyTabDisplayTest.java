@@ -289,6 +289,65 @@ class ProxyTabDisplayTest {
         assertEquals(List.of(DISCONNECTED_PLAYER_ID, DISCONNECTED_PLAYER_ID), removedIds);
     }
 
+    @Test
+    void rendersDarkFantasyHeaderAndFooterWithWebTitleAndCustomFonts() {
+        List<Component> boosts = List.of(Component.text("EXP ×2 (30m left)"));
+        ProxyTabDisplay.HeaderFooter display = ProxyTabDisplay.render(
+            "mc.astralrecord.com", "Dev2", 3, 18L, 12.4D, 4, boosts, 0, true);
+
+        String headerPlain = PLAIN.serialize(display.header());
+        String footerPlain = PLAIN.serialize(display.footer());
+        assertTrue(headerPlain.contains("Astral Record"));
+        assertTrue(headerPlain.contains("mc.astralrecord.com"));
+        assertTrue(footerPlain.contains("REALM Dev2"));
+        assertTrue(footerPlain.contains("ONLINE 3"));
+        assertTrue(footerPlain.contains("TOTAL 4"));
+        assertTrue(footerPlain.contains("ACTIVE BOOSTS"));
+        assertTrue(footerPlain.contains("MSPT 12.4"));
+        assertTrue(footerPlain.contains("PING 18ms"));
+        assertTrue(containsFont(display.header(), ProxyTabDisplay.FONT_DECOR));
+        assertTrue(containsFont(display.header(), ProxyTabDisplay.FONT_TITLE));
+        assertTrue(containsFont(display.header(), ProxyTabDisplay.FONT_TEXT));
+        assertTrue(containsFont(display.footer(), ProxyTabDisplay.FONT_DECOR));
+        assertTrue(containsFont(display.footer(), ProxyTabDisplay.FONT_TEXT));
+    }
+
+    @Test
+    void animatesDarkFantasyHeaderAndFooterAcrossFrames() {
+        ProxyTabDisplay.HeaderFooter first = ProxyTabDisplay.render(
+            "mc.astralrecord.com", "Dev2", 3, 18L, 12.4D, 4, List.of(), 0, true);
+        ProxyTabDisplay.HeaderFooter next = ProxyTabDisplay.render(
+            "mc.astralrecord.com", "Dev2", 3, 18L, 12.4D, 4, List.of(), 2, true);
+
+        assertFalse(first.header().equals(next.header()));
+        assertFalse(first.footer().equals(next.footer()));
+    }
+
+    @Test
+    void rendersDarkFantasyTabEntryWithCustomFontAndKeepsFallbackPlain() {
+        PlayerMetadata maxedAfk = new PlayerMetadata(
+            PLAYER_ID, "test-account", "rpg-1", "Dev2", "astral#2", 100, "§b星詠み", true, 0, true, false,
+            VipTier.ASTRALDER, 84);
+
+        Component styled = AstralRecordProxyPlugin.tabEntryDisplayName(maxedAfk, 0, true);
+        Component fallback = AstralRecordProxyPlugin.tabEntryDisplayName(maxedAfk, 0, false);
+
+        assertTrue(containsFont(styled, ProxyTabDisplay.FONT_TEXT));
+        assertTrue(containsFont(styled, ProxyTabDisplay.FONT_DECOR));
+        assertTrue(PLAIN.serialize(styled).contains("MAX"));
+        assertTrue(PLAIN.serialize(styled).contains("AFK"));
+        assertFalse(containsFont(fallback, ProxyTabDisplay.FONT_DECOR));
+        assertFalse(PLAIN.serialize(fallback).contains(ProxyTabDisplay.ICON_GOLD_STAR));
+    }
+
+    private static boolean containsFont(Component component, net.kyori.adventure.key.Key font) {
+        if (font.equals(component.font())) return true;
+        for (Component child : component.children()) {
+            if (containsFont(child, font)) return true;
+        }
+        return false;
+    }
+
     private static TabList recordingTabList(List<UUID> removedIds, TabListEntry... entries) {
         return (TabList) Proxy.newProxyInstance(
             TabList.class.getClassLoader(),

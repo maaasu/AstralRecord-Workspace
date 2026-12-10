@@ -135,6 +135,18 @@ uv run --no-project --with pillow==13.0.0 python 50_resourcepack/scripts/generat
 
 `--check` で生成物の構成と参照先を照合できます。挑戦開始パネルの再生成で部分化フォントや字送り表が変わった場合も、こちらを再生成して照合します。字形の割り当てが変わる再生成では、挑戦開始パネルと同じ対象（生成スクリプト、`build-resourcepack.ps1`、`deploy-debug.ps1`、Minestom の `ServerResourcePack` と `JavaPackDistribution`、配置情報の `version`）で互換版を上げます。
 
+## TAB リスト（Java版ダークファンタジー）
+
+Java 版でサーバーリソースパック適用済みの接続に対し、Velocity Proxy（`AstralRecordProxy`）がダークファンタジー調の TAB ヘッダー・フッターおよびプレイヤー行を描画します。Bedrock Edition およびパック未適用時はテキスト版のフォールバックを表示します。互換版マーカーは `versions/tab-list-version.txt` の `1` です。
+
+- 装飾：`astralrecord:tab_decor` のビットマップ字形です。Web サイト（`30_web/AstralRecordWeb/AstralRecordWeb/wwwroot/images/icon.png`）のブランドアイコンを角欠け金枠に収めた上部エンブレム（8フレーム: `\uE000`〜`\uE007`）、蒼光・金光の走査パルス付き区切り線（12フレーム: `\uE010`〜`\uE01B`）、下部フィニアル（8フレーム: `\uE020`〜`\uE027`）、ミニアイコン（`\uE030`〜`\uE033`）を収録します。
+- 文字：`astralrecord:tab_title`（見出し `Astral Record` 用、サイズ 13.0）と `astralrecord:tab_text`（本文・ラベル・プレイヤー行用、サイズ 9.0）で Web サイトと同じ Cinzel Bold（`assets/astralrecord/font/tab_list/cinzel_bold.ttf`、ライセンス `licenses/OFL-Cinzel.txt`）を使用し、日本語や非ラテン記号は `minecraft:default` へフォールバックします。
+
+```powershell
+python 50_resourcepack/scripts/generators/generate-tab-list.py
+python 50_resourcepack/scripts/generators/generate-tab-list.py --check
+```
+
 ## Bedrock reward and world-display compatibility
 
 Combat reward text, time, and item rows are rendered together as a Geyser nametag.

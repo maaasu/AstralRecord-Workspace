@@ -931,6 +931,21 @@ if ($utf8.GetString($java['challenge-panel-version.txt']) -cne '1') {
     throw 'Invalid challenge panel version marker.'
 }
 
+# Java-only dark fantasy Tab list assets (Web Cinzel Bold title/text + animated ornaments).
+Add-PackEntries $java $versionsRoot @('tab-list-version.txt')
+$tabListEntries = @(
+    'assets/astralrecord/font/tab_decor.json'
+    'assets/astralrecord/font/tab_title.json'
+    'assets/astralrecord/font/tab_text.json'
+    'assets/astralrecord/font/tab_list/cinzel_bold.ttf'
+    'licenses/OFL-Cinzel.txt'
+)
+$tabListEntries += @(Get-ChildItem -LiteralPath (Join-Path $root 'assets/astralrecord/textures/font/tab_list') -Filter '*.png' |
+    Sort-Object Name | ForEach-Object { "assets/astralrecord/textures/font/tab_list/$($_.Name)" })
+Add-PackEntries $java $root $tabListEntries
+if ($utf8.GetString($java['tab-list-version.txt']) -cne '1') {
+    throw 'Invalid tab list version marker.'
+}
 # Package Java-only recovery assets before deriving the shared sound list.
 $javaSoundPath = 'assets/astralrecord/sounds.json'
 Add-PackEntries $java $root @($javaSoundPath)
