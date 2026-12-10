@@ -52,7 +52,26 @@ try {
             $start.Environment['DEV2_PAPER_DATA'] = $paperData
         }
     }
-    foreach ($argValue in @('-Dfile.encoding=UTF-8', '-Xms256m', '-Xmx2g', "-javaagent:$runningJar", '-jar', $runningJar)) {
+    $compilerDir = Join-Path $PSScriptRoot 'graal-compiler'
+    foreach ($compilerJar in @('compiler.jar', 'collections.jar', 'word.jar', 'truffle-compiler.jar')) {
+        $compilerJarPath = Join-Path $compilerDir $compilerJar
+        if (!(Test-Path -LiteralPath $compilerJarPath -PathType Leaf)) {
+            [Console]::Error.WriteLine("[警告] Graal コンパイラ JAR が見つからないため JIT 最適化が無効になる可能性があります ($compilerJarPath)。")
+        }
+    }
+    $jvmArgs = @(
+        '-Dfile.encoding=UTF-8',
+        '-Xms256m',
+        '-Xmx2g',
+        '--enable-native-access=ALL-UNNAMED',
+        '-XX:+UnlockExperimentalVMOptions',
+        '-XX:+EnableJVMCI',
+        "--upgrade-module-path=$compilerDir",
+        "-javaagent:$runningJar",
+        '-jar',
+        $runningJar
+    )
+    foreach ($argValue in $jvmArgs) {
         $start.ArgumentList.Add($argValue)
     }
     [void]$process.Start()

@@ -1,7 +1,9 @@
 #requires -Version 7.2
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/en.json', 'Start-Minestom.ps1')
+$script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/en.json', 'Start-Minestom.ps1',
+    'graal-compiler/compiler.jar', 'graal-compiler/collections.jar', 'graal-compiler/word.jar', 'graal-compiler/truffle-compiler.jar')
+$script:previousFiles = @('server.jar', 'config/lang/ja.json', 'config/lang/en.json', 'Start-Minestom.ps1')
 # 旧版（機能別辞書分割時）の中断記録を復旧するためのファイル順定義。
 $script:legacyFiles = @('server.jar', 'config/lang/ja.json', 'config/lang/quest-ja.json', 'Start-Minestom.ps1',
     'config/lang/inventory-ja.json', 'config/lang/login-ja.json', 'config/lang/mail-ja.json',
@@ -150,6 +152,12 @@ function Build-MinestomProject {
             throw '生成された JAR に Dev2 または Minestom のクラスがありません。'
         }
     } finally { $zip.Dispose() }
+    foreach ($compilerJar in $script:files.Where({ $_ -like 'graal-compiler/*.jar' })) {
+        $compilerPath = Join-Path $Project "target/$compilerJar"
+        if (!(Test-Path -LiteralPath $compilerPath -PathType Leaf)) {
+            throw "生成された Graal コンパイラ JAR が見つかりません ($compilerPath)。"
+        }
+    }
     foreach ($relative in $script:files.Where({ $_ -like 'config/lang/*.json' })) {
         $data = ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText((Join-Path $Project $relative)))
         if ($data -isnot [Collections.IDictionary] -or !$data.Count) { throw "言語辞書の形式が不正です ($relative)。" }
@@ -344,7 +352,7 @@ function Assert-ProductionTarget([string]$Target) {
 
 function Assert-LocalDeploymentPaths([string]$Target) {
     if (!(Test-Path -LiteralPath $Target -PathType Container)) { throw "Dev2 のディレクトリが存在しません ($Target)。" }
-    $paths = @($Target,(Join-Path $Target 'config'),(Join-Path $Target 'config/lang'),(Join-Path $Target 'logs'),(Join-Path $Target '.minestom-deploy'),(Join-Path $Target '.minestom-save-session.json'))
+    $paths = @($Target,(Join-Path $Target 'config'),(Join-Path $Target 'config/lang'),(Join-Path $Target 'graal-compiler'),(Join-Path $Target 'logs'),(Join-Path $Target '.minestom-deploy'),(Join-Path $Target '.minestom-save-session.json'))
     $paths += @((@($script:files) + @($script:legacyFiles) | Select-Object -Unique) | ForEach-Object { Join-Path $Target $_ })
     $parent = [IO.Directory]::GetParent($Target)
     while ($parent) { $paths += $parent.FullName; $parent = $parent.Parent }
@@ -382,6 +390,10 @@ function Clear-Transaction([string]$directory) {
 }
 
 function Write-DeploymentFile([string]$Source, [string]$Destination, [string]$Directory) {
+    $parent = Split-Path -Parent $Destination
+    if ($parent -and !(Test-Path -LiteralPath $parent -PathType Container)) {
+        $null = [IO.Directory]::CreateDirectory($parent)
+    }
     $swap = Join-Path $Directory 'swap'
     [IO.File]::Copy($Source,$swap,$true)
     if ((Get-FileHash -LiteralPath $Source).Hash -cne (Get-FileHash -LiteralPath $swap).Hash) {
@@ -404,9 +416,11 @@ function Restore-DeploymentCore {
     $count = $plan.oldHashes.Count
     if ($plan.ContainsKey('files')) {
         $planFiles = @($plan.files)
-        if ($plan.wasRunning -isnot [bool] -or $planFiles.Count -ne $script:files.Count -or
-            $count -ne $planFiles.Count -or $plan.newHashes.Count -ne $count -or
-            (($planFiles -join "`n") -cne ($script:files -join "`n"))) { throw '配布の復旧記録が不正です。' }
+        $joined = $planFiles -join "`n"
+        $matchesCurrent = ($planFiles.Count -eq $script:files.Count) -and ($joined -ceq ($script:files -join "`n"))
+        $matchesPrevious = ($planFiles.Count -eq $script:previousFiles.Count) -and ($joined -ceq ($script:previousFiles -join "`n"))
+        if ($plan.wasRunning -isnot [bool] -or (!$matchesCurrent -and !$matchesPrevious) -or
+            $count -ne $planFiles.Count -or $plan.newHashes.Count -ne $count) { throw '配布の復旧記録が不正です。' }
     } else {
         if ($plan.wasRunning -isnot [bool] -or $count -notin @(4, 6, 7, 9, $script:legacyFiles.Count) -or $plan.newHashes.Count -ne $count) { throw '配布の復旧記録が不正です。' }
         $planFiles = @($script:legacyFiles[0..($count - 1)])
@@ -501,7 +515,7 @@ function Publish-DeploymentCore {
         $newHashes = [Collections.Generic.List[string]]::new()
         for ($i=0; $i -lt $script:files.Count; $i++) {
             $rel=$script:files[$i]
-            $src= if ($i -eq 0) {Join-Path $Project 'target/server.jar'} else {Join-Path $Project $rel}
+            $src= if ($rel -eq 'server.jar' -or $rel -like 'graal-compiler/*') {Join-Path $Project "target/$rel"} else {Join-Path $Project $rel}
             [IO.File]::Copy($src,(Join-Path $directory "new$i"))
             $stagedHash=(Get-FileHash -LiteralPath (Join-Path $directory "new$i")).Hash
             if ($stagedHash -cne (Get-FileHash -LiteralPath $src).Hash) { throw "配布元が準備中に変化しました ($rel)。" }
@@ -535,7 +549,7 @@ function Publish-DeploymentCore {
         throw "配布に失敗したため旧版に戻しました ($failure)。"
     }
     Clear-Transaction $directory
-    Write-Host 'Dev2 のサーバー JAR、言語辞書、起動スクリプトを配布しました。'
+    Write-Host 'Dev2 のサーバー JAR、言語辞書、起動スクリプト、Graal コンパイラ JAR を配布しました。'
 }
 
 function Restore-MinestomDeployment([string]$Target) {

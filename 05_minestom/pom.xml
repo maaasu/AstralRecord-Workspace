@@ -10,6 +10,7 @@
     <!-- The first cutover packages both GraalJS and the reviewed initial TypeScript artifact. -->
     <astralrecord.polyglot.scope>compile</astralrecord.polyglot.scope>
     <astralrecord.graaljs.scope>runtime</astralrecord.graaljs.scope>
+    <graal.version>25.0.4</graal.version>
   </properties>
   <repositories>
     <repository>
@@ -30,8 +31,8 @@
     <dependency><groupId>com.google.code.gson</groupId><artifactId>gson</artifactId><version>2.15.0</version></dependency>
     <dependency><groupId>org.yaml</groupId><artifactId>snakeyaml</artifactId><version>2.5</version></dependency>
     <dependency><groupId>ch.qos.logback</groupId><artifactId>logback-classic</artifactId><version>1.6.8</version><scope>runtime</scope></dependency>
-    <dependency><groupId>org.graalvm.polyglot</groupId><artifactId>polyglot</artifactId><version>25.0.5</version><scope>${astralrecord.polyglot.scope}</scope></dependency>
-    <dependency><groupId>org.graalvm.polyglot</groupId><artifactId>js-community</artifactId><version>25.0.5</version><type>pom</type><scope>${astralrecord.graaljs.scope}</scope></dependency>
+    <dependency><groupId>org.graalvm.polyglot</groupId><artifactId>polyglot</artifactId><version>${graal.version}</version><scope>${astralrecord.polyglot.scope}</scope></dependency>
+    <dependency><groupId>org.graalvm.polyglot</groupId><artifactId>js-community</artifactId><version>${graal.version}</version><type>pom</type><scope>${astralrecord.graaljs.scope}</scope></dependency>
   </dependencies>
   <build>
     <finalName>server</finalName>
@@ -119,6 +120,26 @@
             </transformers>
           </configuration>
         </execution></executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId><artifactId>maven-dependency-plugin</artifactId><version>3.7.0</version>
+        <executions>
+          <execution>
+            <id>copy-graal-compiler</id>
+            <phase>package</phase>
+            <goals><goal>copy</goal></goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/graal-compiler</outputDirectory>
+              <stripVersion>true</stripVersion>
+              <artifactItems>
+                <artifactItem><groupId>org.graalvm.compiler</groupId><artifactId>compiler</artifactId><version>${graal.version}</version></artifactItem>
+                <artifactItem><groupId>org.graalvm.sdk</groupId><artifactId>collections</artifactId><version>${graal.version}</version></artifactItem>
+                <artifactItem><groupId>org.graalvm.sdk</groupId><artifactId>word</artifactId><version>${graal.version}</version></artifactItem>
+                <artifactItem><groupId>org.graalvm.truffle</groupId><artifactId>truffle-compiler</artifactId><version>${graal.version}</version></artifactItem>
+              </artifactItems>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>
