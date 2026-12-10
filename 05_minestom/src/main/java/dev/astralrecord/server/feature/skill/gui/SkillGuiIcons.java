@@ -18,6 +18,8 @@ import net.minestom.server.item.Material;
 public final class SkillGuiIcons {
     public enum Tooltip { NONE, JAVA, BEDROCK }
 
+    private static final String TOOLTIP_STYLE_ID = "astralrecord:shared_item";
+
     private SkillGuiIcons() {}
 
     public static ItemStack skill(String id, ItemStack fallback, boolean learned, Component reason, boolean pack) {
@@ -46,11 +48,39 @@ public final class SkillGuiIcons {
         if (presentation == Tooltip.NONE) return item;
         var name = item.get(DataComponents.CUSTOM_NAME);
         if (name == null) return item;
+        return applyTooltipName(item, id, name, presentation);
+    }
+
+    /**
+     * 既にツールチップ字形が付いている可能性がある名前に対して、字形を必ず先頭に保ったまま接頭辞を差し込む。
+     */
+    public static ItemStack prependSlotLabel(ItemStack item, Component prefix) {
+        var current = item.get(DataComponents.CUSTOM_NAME);
+        if (current == null) return item.withCustomName(noItalic(prefix));
+        // tooltip() は Component.empty().append(glyph).append(space).append(name) の3子要素で構成される。
+        var children = current.children();
+        if (children.size() == 3 && children.get(1).equals(Component.space())) {
+            Component glyph = children.get(0);
+            Component body = children.get(2);
+            Component rebuilt = Component.empty().append(glyph).append(Component.space())
+                    .append(prefix).append(body);
+            return item.withCustomName(noItalic(rebuilt));
+        }
+        return item.withCustomName(noItalic(Component.empty().append(prefix).append(current)));
+    }
+
+    /** 枠ロックなどでベース素材を差し替える際も TOOLTIP_STYLE を失わないように引き継ぐ。 */
+    public static ItemStack copyTooltipStyle(ItemStack source, ItemStack target) {
+        String style = source.get(DataComponents.TOOLTIP_STYLE);
+        return style == null ? target : target.with(DataComponents.TOOLTIP_STYLE, style);
+    }
+
+    private static ItemStack applyTooltipName(ItemStack item, String id, Component name, Tooltip presentation) {
         String glyph = ActionRingIcons.tooltipGlyph(id);
         var icon = Component.text(glyph == null ? "\uE600" : glyph, NamedTextColor.WHITE);
         if (presentation == Tooltip.JAVA) {
             icon = icon.font(Key.key(glyph == null ? "astralrecord:tooltip_icons" : "astralrecord:skill_tooltip"));
-            item = item.with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item");
+            item = item.with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE_ID);
         }
         return item.withCustomName(noItalic(Component.empty().append(icon).append(Component.space()).append(name)));
     }

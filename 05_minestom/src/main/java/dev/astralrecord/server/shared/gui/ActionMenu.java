@@ -77,12 +77,18 @@ public final class ActionMenu extends Inventory {
 
     /** 操作アイコンに画面の名前と説明だけを表示する。 */
     public static ItemStack control(ItemStack item) {
-        if (item.isAir() || !TooltipDisplay.EMPTY.equals(item.get(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.EMPTY)))
-            return item;
+        if (item.isAir()) return item;
         var name = item.get(DataComponents.CUSTOM_NAME);
+        var lore = item.get(DataComponents.LORE);
+        if (!TooltipDisplay.EMPTY.equals(item.get(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.EMPTY))) {
+            if (name == null && lore == null) return item;
+            var icon = item.builder();
+            if (name != null) icon.set(DataComponents.CUSTOM_NAME, noItalic(name));
+            if (lore != null) icon.set(DataComponents.LORE, lore.stream().map(ActionMenu::noItalic).toList());
+            return icon.build();
+        }
         if (name == null) return item;
         var icon = item.builder().set(DataComponents.CUSTOM_NAME, noItalic(name));
-        var lore = item.get(DataComponents.LORE);
         if (lore != null) icon.set(DataComponents.LORE, lore.stream().map(ActionMenu::noItalic).toList());
         String model = item.material().key().asString();
         if (model.endsWith("_smithing_template") || model.endsWith("_banner_pattern")) {

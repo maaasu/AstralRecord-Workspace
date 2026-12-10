@@ -67,6 +67,21 @@ public final class ItemTooltip {
 
     private ItemTooltip() {}
 
+    /** 共有ステータス定義からプレイヤー向けの日本語表示名を返す。 */
+    public static String statusLabel(String statusId) {
+        if (statusId == null || statusId.isBlank()) return "";
+        Status entry = STATUSES.get(statusId.trim().toUpperCase(Locale.ROOT));
+        return entry != null && !entry.label().isBlank() ? entry.label() : statusId;
+    }
+
+    /** 共有ステータス定義の単位（% など）に合わせて数値を整形する。 */
+    public static String formatStatusValue(String statusId, double value) {
+        Status entry = statusId == null ? null : STATUSES.get(statusId.trim().toUpperCase(Locale.ROOT));
+        String number = java.math.BigDecimal.valueOf(value).setScale(2, java.math.RoundingMode.HALF_UP)
+                .stripTrailingZeros().toPlainString();
+        return entry != null && entry.percent() ? number + "%" : number;
+    }
+
     static ItemStack decorate(ItemStack item, JsonObject master, String id, String name,
                               boolean javaPack, boolean bedrock, JsonObject instance,
                               Function<String, JsonObject> itemMaster) {
