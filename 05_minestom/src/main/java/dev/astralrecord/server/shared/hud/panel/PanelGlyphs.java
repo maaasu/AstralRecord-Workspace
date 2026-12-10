@@ -15,7 +15,7 @@ import net.kyori.adventure.key.Key;
 
 /**
  * パックの生成スクリプトが書き出した、タイトル用パネルの字形・文字フォントの配置情報。
- * 挑戦開始パネル（generate-challenge-panel.py）とキー操作メニュー（generate-menu-panel.py）が同じ形式を使う。
+ * 挑戦開始パネル（generate-challenge-panel.py）が使用する。
  * 絵柄の字送りは Minecraft の bitmap 定義と同じ整数、文字の字送りは ttf 定義を自動ヒンティングした画素を
  * oversample で割った値で、パネル上の位置を論理px で計算する。
  */
@@ -28,7 +28,6 @@ public final class PanelGlyphs {
 
     private static final String ADVANCES = "challenge-panel-advances.txt";
     private static final PanelGlyphs CHALLENGE = load("challenge-panel.json", "挑戦開始パネル");
-    private static final PanelGlyphs MENU = load("menu-panel.json", "キー操作メニュー");
 
     private final String label;
     private final Key artFont;
@@ -56,11 +55,6 @@ public final class PanelGlyphs {
     /** @return 挑戦開始パネルの配置情報。JAR に同梱されていない場合は null */
     public static PanelGlyphs challenge() {
         return CHALLENGE;
-    }
-
-    /** @return キー操作メニューの配置情報。JAR に同梱されていない場合は null */
-    public static PanelGlyphs menu() {
-        return MENU;
     }
 
     Key artFont() {

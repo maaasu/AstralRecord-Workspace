@@ -30,7 +30,8 @@ public final class ActionRingIcons {
     public static ItemStack apply(ItemStack fallback, String skillId) {
         int sprite = sprite(skillId);
         return sprite == 0 ? fallback : fallback.builder().material(Material.PAPER)
-                .build().without(net.minestom.server.component.DataComponents.ITEM_MODEL)
+                .set(net.minestom.server.component.DataComponents.ITEM_MODEL, Material.PAPER.key().asString())
+                .build()
                 .withCustomModelData(List.of((float) (MODEL_DATA_BASE + sprite)),
                         List.of(), List.of(), List.of());
     }

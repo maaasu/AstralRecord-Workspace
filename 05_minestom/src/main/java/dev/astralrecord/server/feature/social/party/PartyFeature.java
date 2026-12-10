@@ -59,7 +59,6 @@ public final class PartyFeature {
         boolean takesDelivery(Player sender, String body);
     }
     private volatile Function<Player, ChatProfile> chatProfiles = player -> null;
-    private volatile Predicate<Player> dialogMode = player -> false;
     private final PartyRoster roster = new PartyRoster();
     private final PartyMenus menus = new PartyMenus(this, roster);
     private final Map<UUID, Player> listRequests = new ConcurrentHashMap<>();
@@ -97,14 +96,6 @@ public final class PartyFeature {
 
     public void chatProfiles(Function<Player, ChatProfile> profiles) {
         chatProfiles = Objects.requireNonNull(profiles);
-    }
-
-    public void dialogMode(Predicate<Player> mode) {
-        dialogMode = mode == null ? player -> false : mode;
-    }
-
-    boolean useDialog(Player player) {
-        return dialogMode.test(player);
     }
 
     MemberDetails detailsOf(UUID member) {

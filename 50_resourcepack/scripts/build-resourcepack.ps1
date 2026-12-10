@@ -931,18 +931,6 @@ if ($utf8.GetString($java['challenge-panel-version.txt']) -cne '1') {
     throw 'Invalid challenge panel version marker.'
 }
 
-# The key-driven main menu and player settings draw their own art glyphs and reuse the challenge panel text subsets.
-Add-PackEntries $java $versionsRoot @('menu-panel-version.txt')
-$menuPanelEntries = @("$challengePanelRoot/menu_panel.json")
-$menuPanelEntries += @(Get-ChildItem -LiteralPath (Join-Path $root $challengePanelRoot) -Filter 'menu_panel_*.json' |
-    Sort-Object Name | ForEach-Object { "$challengePanelRoot/$($_.Name)" })
-$menuPanelEntries += @(Get-ChildItem -LiteralPath (Join-Path $root 'assets/astralrecord/textures/font/menu_panel') -Filter '*.png' |
-    Sort-Object Name | ForEach-Object { "assets/astralrecord/textures/font/menu_panel/$($_.Name)" })
-Add-PackEntries $java $root $menuPanelEntries
-if ($utf8.GetString($java['menu-panel-version.txt']) -cne '1') {
-    throw 'Invalid menu panel version marker.'
-}
-
 # Package Java-only recovery assets before deriving the shared sound list.
 $javaSoundPath = 'assets/astralrecord/sounds.json'
 Add-PackEntries $java $root @($javaSoundPath)
@@ -1110,8 +1098,8 @@ foreach ($base in $worldModelsByItem.Keys) {
     }
 }
 
-# Every challenge and menu panel font file must resolve inside the Java pack, including the shared GUI mob heads.
-foreach ($fontPath in @($java.Keys | Where-Object { $_ -cmatch '^assets/astralrecord/font/(challenge|menu)_panel(_[a-z0-9_]+)?\.json$' })) {
+# Every challenge panel font file must resolve inside the Java pack, including the shared GUI mob heads.
+foreach ($fontPath in @($java.Keys | Where-Object { $_ -cmatch '^assets/astralrecord/font/challenge_panel(_[a-z0-9_]+)?\.json$' })) {
     $panelFont = ConvertFrom-Json -InputObject ($utf8.GetString($java[$fontPath]))
     foreach ($provider in @($panelFont.providers)) {
         $reference = switch ($provider.type) {

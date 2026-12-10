@@ -1,14 +1,11 @@
 package dev.astralrecord.server.core;
 
-import static dev.astralrecord.server.feature.player.setting.PlayerSettingKey.LANGUAGE;
-import static dev.astralrecord.server.feature.player.setting.PlayerSettingKey.MENU_STYLE;
+import static dev.astralrecord.server.feature.player.setting.PlayerSettingKey.*;
 
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingActions;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
-import dev.astralrecord.server.feature.player.setting.PlayerSettingMenu;
-import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.shared.gui.DialogMenus;
 import dev.astralrecord.server.shared.gui.GuiSound;
@@ -16,7 +13,6 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -29,77 +25,89 @@ import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 
 /**
- * Java 版のメインメニュー・プレイヤー設定・言語選択をネイティブ Dialog で提供する。
- * 統合版やチェスト形式選択時は既存のチェスト画面へ、キー操作メニュー選択時は {@link KeyMenus} へ委譲する。
+ * Java 版のプレイヤー設定をネイティブ Dialog で提供する。
+ * Minecraft の設定画面に倣い、トップ画面からカテゴリ別ページへ遷移し、
+ * 各項目は同一幅のサイクルボタンで揃えて表示する。統合版は従来のチェスト画面へ委譲する。
  */
 public final class DialogMainMenus {
-    public static final String STYLE_DIALOG = "DIALOG";
-    public static final String STYLE_CHEST = "CHEST";
+    private static final int OPTION_WIDTH = 240;
     private static final TextColor GOLD_TITLE = TextColor.color(0xFFE9A0);
     private static final TextColor ACCENT = TextColor.color(0x7FD4DC);
     private static final TextColor MUTED = TextColor.color(0xC8BEAA);
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
 
-    /** メインメニューに表示する役割順（2列グリッドで見やすいペア配置）。 */
-    private static final List<String> MAIN_ROLES = List.of(
-            "status", "equipment",
-            "skill", "currency",
-            "quest", "guide",
-            "party", "players",
-            "mail", "settings",
-            "trash");
+    private enum Category {
+        DAMAGE("damage", "ダメージ設定", "ダメージ数値・ログ・DPSの表示を設定します", "settings", false, List.of(
+                DAMAGE_LOG_DISPLAY,
+                DAMAGE_NUMBER_SIZE,
+                DAMAGE_LOG_MESSAGE,
+                COMBAT_DPS_DISPLAY)),
+        HUD("hud", "画面UI・HUD設定", "クエスト・エリア名・バフ・回避チャージなどの画面表示を設定します", "setting_screen_hud", false, List.of(
+                QUEST_HUD_DISPLAY,
+                GUIDE_DISPLAY,
+                WORLD_NAME_DISPLAY,
+                AREA_NAME_DISPLAY,
+                BUFF_SIDEBAR_DISPLAY,
+                DODGE_CHARGE_DISPLAY)),
+        SKILL("skill", "スキル・操作設定", "アクションリングやスキルCT・スキルツリー表示を設定します", "skill", false, List.of(
+                ACTION_RING_HOLD_SELECT,
+                ACTION_RING_COOLDOWN_DISPLAY,
+                EQUIPPED_SKILL_COOLDOWN_DISPLAY,
+                SKILL_TREE_COMPACT_DISPLAY)),
+        VISUAL("visual", "描画・演出設定", "パーティクル密度・防具表示・暗視・装備詳細表示を設定します", "equipment", false, List.of(
+                PARTICLE_DENSITY,
+                ARMOR_DISPLAY,
+                NIGHT_VISION,
+                RANDOM_STATUS_RANGE_DISPLAY)),
+        NOTIFY("notify", "通知・ログ設定", "ドロップログやオートセーブ通知・ガイド通知を設定します", "mail", false, List.of(
+                DROP_LOG_DISPLAY,
+                AUTO_SAVE_MESSAGE,
+                GUIDE_REMINDER)),
+        SYSTEM("system", "システム・言語設定", "表示言語やパフォーマンス情報（MSPT / Ping）を設定します", "guide", true, List.of(
+                MSPT_DISPLAY,
+                PING_DISPLAY));
 
-    /** 押下後に Dialog のまま遷移する役割（画面のちらつきを防ぐ）。 */
-    private static final List<String> DIALOG_DESTINATIONS = List.of(
-            "status", "party", "players", "mail", "settings");
+        final String id;
+        final String label;
+        final String description;
+        final String iconRole;
+        final boolean includeLanguage;
+        final List<PlayerSettingKey> keys;
+
+        Category(String id, String label, String description, String iconRole, boolean includeLanguage,
+                 List<PlayerSettingKey> keys) {
+            this.id = id;
+            this.label = label;
+            this.description = description;
+            this.iconRole = iconRole;
+            this.includeLanguage = includeLanguage;
+            this.keys = keys;
+        }
+    }
 
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final PlayerMenus navigation;
     private final InventoryMenus inventories;
-    private final Worlds worlds;
 
     public DialogMainMenus(AstralApi api, PlayerSessions sessions, PlayerMenus navigation,
-                           InventoryMenus inventories, Worlds worlds) {
+                           InventoryMenus inventories) {
         this.api = api;
         this.sessions = sessions;
         this.navigation = navigation;
         this.inventories = inventories;
-        this.worlds = worlds;
-    }
-
-    /** メインメニュー／設定を Dialog 形式で開く設定になっているか。 */
-    public boolean isDialogStyle(Player player, Session session) {
-        return usable(player, session) && STYLE_DIALOG.equals(session.settings.value(MENU_STYLE));
-    }
-
-    /** メール・パーティーなど Dialog 向きの個別画面で Dialog を使うか（チェスト明示選択と統合版以外）。 */
-    public static boolean prefersSubDialogs(Player player, Session session) {
-        if (!DialogMenus.canUse(player) || session == null || session.settings == null) return false;
-        return !STYLE_CHEST.equals(session.settings.value(MENU_STYLE));
-    }
-
-    /** @return Dialog でメインメニューを開いた場合 true */
-    public boolean openMain(Player player) {
-        Session session = sessions.gameplay(player);
-        if (!isDialogStyle(player, session)) return false;
-        showMain(player, session, !DialogMenus.isOpen(player));
-        return true;
     }
 
     /** @return Dialog でプレイヤー設定を開いた場合 true */
     public boolean openSettings(Player player, boolean hud, boolean backToMenu) {
         Session session = sessions.gameplay(player);
-        if (!isDialogStyle(player, session)) return false;
-        showSettings(player, session, hud, backToMenu, !DialogMenus.isOpen(player));
-        return true;
-    }
-
-    /** @return Dialog で言語選択を開いた場合 true */
-    public boolean openLanguage(Player player, Runnable back) {
-        Session session = sessions.get(player);
-        if (session == null || session.transferring || !prefersSubDialogs(player, session)) return false;
-        showLanguage(player, session, back);
+        if (!usable(player, session)) return false;
+        boolean playOpenSound = !DialogMenus.isOpen(player);
+        if (hud) {
+            showCategory(player, session, Category.HUD, backToMenu, playOpenSound);
+        } else {
+            showSettingsHub(player, session, backToMenu, playOpenSound);
+        }
         return true;
     }
 
@@ -111,89 +119,65 @@ public final class DialogMainMenus {
                 && !player.isDead() && player.getGameMode() != GameMode.SPECTATOR;
     }
 
-    private void showMain(Player player, Session session, boolean playOpenSound) {
-        if (!usable(player, session)) return;
-        String language = session.language;
-        var character = session.character;
-        String worldRaw = worlds.displayName(worlds.worldId(player.getInstance()));
-        Component worldName = worldRaw == null || worldRaw.isBlank()
-                ? Component.text("-", MUTED)
-                : parseLegacy(worldRaw);
-        Component className = parseLegacy(character.className());
-
-        Component headerInfo = Component.text(player.getUsername(), NamedTextColor.WHITE, TextDecoration.BOLD)
-                .append(Component.text("  ・  ", NamedTextColor.DARK_GRAY))
-                .append(className)
-                .append(Component.text(" Lv." + character.level(), NamedTextColor.GOLD))
-                .append(Component.newline())
-                .append(Component.text("現在地: ", MUTED))
-                .append(worldName);
-
-        var builder = DialogMenus.builder(Component.text("AstralRecord メニュー", GOLD_TITLE, TextDecoration.BOLD))
-                .category("main")
-                .afterAction(DialogAfterAction.NONE)
-                .onRefresh(() -> {
-                    Session current = sessions.gameplay(player);
-                    if (isDialogStyle(player, current)) showMain(player, current, false);
-                })
-                .bodyItem(DialogMenus.playerHead(player), headerInfo)
-                .bodyText(Component.text("開きたい項目をクリックしてください。カーソルを合わせると説明を確認できます。", MUTED));
-
-        for (String role : MAIN_ROLES) {
-            boolean available = InventoryMenus.mainAvailable(role);
-            Component rawLabel = parseLegacy(inventories.mainText(language, "main_" + role));
-            Component help = parseLegacy(inventories.mainText(language, "main_" + role + "_help"));
-            Component label = DialogMenus.iconLabel(player, role,
-                    available ? rawLabel : rawLabel.color(NamedTextColor.DARK_GRAY));
-            Component tooltip = available ? help
-                    : help.append(Component.newline())
-                            .append(Component.text(text(language, "menu_panel_unavailable"), NamedTextColor.RED));
-            if (!available) {
-                builder.button(label, tooltip, DialogMenus.DEFAULT_BUTTON_WIDTH, () -> GuiSound.DENY.play(player));
-            } else if (DIALOG_DESTINATIONS.contains(role)) {
-                builder.button(label, tooltip, DialogMenus.DEFAULT_BUTTON_WIDTH, () -> {
-                    if (!usable(player, session)) {
-                        DialogMenus.close(player);
-                        return;
-                    }
-                    GuiSound.SELECT.play(player);
-                    navigation.navigateMenu(player, role);
-                });
-            } else {
-                builder.buttonAndClose(label, tooltip, DialogMenus.DEFAULT_BUTTON_WIDTH, () -> {
-                    if (!usable(player, session)) return;
-                    GuiSound.SELECT.play(player);
-                    navigation.navigateMenu(player, role);
-                });
-            }
-        }
-
-        // 従来のチェストメニューを直接開けるショートカット（スクリーンショットの導線に対応）
-        Component chestLabel = DialogMenus.iconLabel(player, "menu",
-                Component.text(text(language, "dialog_open_chest_menu"), NamedTextColor.GRAY));
-        Component chestTip = parseLegacy(text(language, "dialog_open_chest_menu_help"));
-        builder.buttonAndClose(chestLabel, chestTip, DialogMenus.DEFAULT_BUTTON_WIDTH, () -> {
-            if (!usable(player, session)) return;
-            GuiSound.SELECT.play(player);
-            inventories.openMainChest(player);
-        });
-
-        Component closeLabel = DialogMenus.iconLabel(player, "close",
-                Component.text(text(language, "menu_panel_key_close"), NamedTextColor.RED, TextDecoration.BOLD));
-        builder.exitAndClose(closeLabel, Component.text("メニューを閉じます", NamedTextColor.GRAY),
-                DialogMenus.WIDE_BUTTON_WIDTH, () -> GuiSound.CLOSE.play(player));
-
-        if (builder.showMultiAction(player, 2) != 0L && playOpenSound) {
-            navigation.mainOpened(player);
-        }
-    }
-
-    private void showSettings(Player player, Session session, boolean hud, boolean backToMenu, boolean playOpenSound) {
+    private void showSettingsHub(Player player, Session session, boolean backToMenu, boolean playOpenSound) {
         if (!usable(player, session)) return;
         String language = session.language;
         long generation = session.characterGeneration;
-        String tabName = text(language, hud ? "setting_tab_hud" : "setting_tab_general");
-        Component title = Component.text(text(language, "setting_title") + " ─ " + tabName,
+        Component title = Component.text(plainLegacy(text(language, "setting_title")), GOLD_TITLE, TextDecoration.BOLD);
+
+        var builder = DialogMenus.builder(title)
+                .category("settings")
+                .afterAction(DialogAfterAction.NONE)
+                .onRefresh(() -> {
+                    Session current = sessions.gameplay(player);
+                    if (validSettingsSession(player, current, generation)) {
+                        showSettingsHub(player, current, backToMenu, false);
+                    }
+                })
+                .bodyText(Component.text("変更したい設定カテゴリを選択してください。", MUTED));
+
+        for (Category category : Category.values()) {
+            Component label = DialogMenus.iconLabel(player, category.iconRole,
+                    Component.text(category.label, NamedTextColor.WHITE));
+            Component tip = Component.text(category.description, NamedTextColor.GRAY);
+            builder.button(label, tip, DialogMenus.DEFAULT_BUTTON_WIDTH, () -> {
+                if (!validSettingsSession(player, session, generation)) {
+                    DialogMenus.close(player);
+                    return;
+                }
+                GuiSound.SELECT.play(player);
+                showCategory(player, session, category, backToMenu, false);
+            });
+        }
+
+        if (backToMenu) {
+            Component backLabel = DialogMenus.iconLabel(player, "back",
+                    Component.text(plainLegacy(text(language, "setting_back_menu")), NamedTextColor.WHITE));
+            builder.exitAndClose(backLabel, Component.text("メインメニューへ戻ります", NamedTextColor.GRAY),
+                    DialogMenus.WIDE_BUTTON_WIDTH, () -> {
+                        GuiSound.SELECT.play(player);
+                        if (validSettingsSession(player, session, generation)) {
+                            inventories.openMain(player);
+                        }
+                    });
+        } else {
+            Component closeLabel = DialogMenus.iconLabel(player, "close",
+                    Component.text(plainLegacy(text(language, "setting_close")), NamedTextColor.RED));
+            builder.exitAndClose(closeLabel, Component.text("設定画面を閉じます", NamedTextColor.GRAY),
+                    DialogMenus.WIDE_BUTTON_WIDTH, () -> GuiSound.CLOSE.play(player));
+        }
+
+        if (builder.showMultiAction(player, 2) != 0L && playOpenSound) {
+            GuiSound.OPEN.play(player);
+        }
+    }
+
+    private void showCategory(Player player, Session session, Category category, boolean backToMenu,
+                              boolean playOpenSound) {
+        if (!usable(player, session)) return;
+        String language = session.language;
+        long generation = session.characterGeneration;
+        Component title = Component.text(plainLegacy(text(language, "setting_title")) + " ─ " + category.label,
                 GOLD_TITLE, TextDecoration.BOLD);
 
         var builder = DialogMenus.builder(title)
@@ -201,21 +185,17 @@ public final class DialogMainMenus {
                 .afterAction(DialogAfterAction.NONE)
                 .onRefresh(() -> {
                     Session current = sessions.gameplay(player);
-                    if (isDialogStyle(player, current) && current.characterGeneration == generation) {
-                        showSettings(player, current, hud, backToMenu, false);
+                    if (validSettingsSession(player, current, generation)) {
+                        showCategory(player, current, category, backToMenu, false);
                     }
-                });
+                })
+                .bodyText(Component.text(category.description, ACCENT)
+                        .append(Component.newline())
+                        .append(Component.text("クリックして値を切り替え、「設定を保存」または「保存して戻る」で反映します。", MUTED)));
 
-        Component tabHelp = parseLegacy(text(language, hud ? "P_6811" : "setting_general_help"));
-        builder.bodyText(tabHelp.colorIfAbsent(ACCENT)
-                .append(Component.newline())
-                .append(Component.text("項目を変更した後、「設定を保存」を押すと反映されます。", MUTED)));
-
-        var entries = PlayerSettingMenu.entries(hud);
         var activeKeys = new ArrayList<PlayerSettingKey>();
         var unavailableNames = new ArrayList<String>();
-        for (var entry : entries) {
-            PlayerSettingKey key = entry.key();
+        for (PlayerSettingKey key : category.keys) {
             if (!PlayerSettingActions.available(player, key)) {
                 unavailableNames.add(plainLegacy(text(language, key.messageKey())));
                 continue;
@@ -223,31 +203,26 @@ public final class DialogMainMenus {
             activeKeys.add(key);
             String currentValue = session.settings.value(key);
             Component label = Component.text(plainLegacy(text(language, key.messageKey())), NamedTextColor.WHITE);
-            if (key.onOff()) {
-                builder.input(new DialogInput.Boolean(inputKey(key), label, "ON".equals(currentValue), "ON", "OFF"));
-            } else {
-                var options = new ArrayList<DialogInput.SingleOption.Option>();
-                for (String choice : key.choices()) {
-                    options.add(new DialogInput.SingleOption.Option(
-                            choice,
-                            Component.text(key.label(choice)),
-                            choice.equals(currentValue)));
-                }
-                builder.input(new DialogInput.SingleOption(inputKey(key), 240, options, label, true));
+            var options = new ArrayList<DialogInput.SingleOption.Option>();
+            for (String choice : key.choices()) {
+                Component optionText = key.onOff()
+                        ? Component.text(key.label(choice), "ON".equals(choice) ? NamedTextColor.GREEN : NamedTextColor.RED)
+                        : Component.text(key.label(choice), NamedTextColor.YELLOW);
+                options.add(new DialogInput.SingleOption.Option(choice, optionText, choice.equals(currentValue)));
             }
+            builder.input(new DialogInput.SingleOption(inputKey(key), OPTION_WIDTH, options, label, true));
         }
 
-        boolean includeLanguage = !hud;
-        if (includeLanguage) {
+        if (category.includeLanguage) {
             var langOptions = new ArrayList<DialogInput.SingleOption.Option>();
             langOptions.add(new DialogInput.SingleOption.Option(
-                    "ja", Component.text(LANGUAGE.label("ja")), "ja".equals(language)));
+                    "ja", Component.text(LANGUAGE.label("ja"), NamedTextColor.YELLOW), "ja".equals(language)));
             if (api.englishAvailable()) {
                 langOptions.add(new DialogInput.SingleOption.Option(
-                        "en", Component.text(LANGUAGE.label("en")), "en".equals(language)));
+                        "en", Component.text(LANGUAGE.label("en"), NamedTextColor.YELLOW), "en".equals(language)));
             }
-            builder.input(new DialogInput.SingleOption("lang", 240, langOptions,
-                    Component.text(text(language, "language_title"), NamedTextColor.WHITE), true));
+            builder.input(new DialogInput.SingleOption("lang", OPTION_WIDTH, langOptions,
+                    Component.text(plainLegacy(text(language, "language_title")), NamedTextColor.WHITE), true));
         }
 
         if (!unavailableNames.isEmpty()) {
@@ -263,111 +238,39 @@ public final class DialogMainMenus {
                         DialogMenus.close(player);
                         return;
                     }
-                    boolean changed = applyForm(player, session, generation, activeKeys, includeLanguage, payload);
+                    boolean changed = applyForm(player, session, generation, activeKeys, category.includeLanguage, payload);
                     (changed ? GuiSound.SUCCESS : GuiSound.SELECT).play(player);
-                    String style = session.settings.value(MENU_STYLE);
-                    if (STYLE_DIALOG.equals(style)) {
-                        showSettings(player, session, hud, backToMenu, false);
-                    } else {
-                        DialogMenus.close(player);
-                        navigation.showSettings(player, hud, backToMenu);
-                    }
+                    showCategory(player, session, category, backToMenu, false);
                 });
 
-        String otherTabRole = hud ? "settings" : "setting_screen_hud";
-        String otherTabLabelText = text(language, hud ? "setting_tab_general" : "setting_tab_hud") + "へ切替";
-        Component switchLabel = DialogMenus.iconLabel(player, otherTabRole,
-                Component.text(otherTabLabelText, NamedTextColor.AQUA));
-        builder.submitButton(switchLabel, Component.text("現在の変更を保存してタブを切り替えます", NamedTextColor.GRAY),
+        Component saveBackLabel = DialogMenus.iconLabel(player, "back",
+                Component.text("保存して戻る", NamedTextColor.AQUA));
+        builder.submitButton(saveBackLabel, Component.text("変更を保存して設定カテゴリ一覧へ戻ります", NamedTextColor.GRAY),
                 DialogMenus.DEFAULT_BUTTON_WIDTH, payload -> {
                     if (!validSettingsSession(player, session, generation)) {
                         DialogMenus.close(player);
                         return;
                     }
-                    applyForm(player, session, generation, activeKeys, includeLanguage, payload);
-                    GuiSound.PAGE.play(player);
-                    String style = session.settings.value(MENU_STYLE);
-                    if (STYLE_DIALOG.equals(style)) {
-                        showSettings(player, session, !hud, backToMenu, false);
-                    } else {
-                        DialogMenus.close(player);
-                        navigation.showSettings(player, !hud, backToMenu);
-                    }
+                    boolean changed = applyForm(player, session, generation, activeKeys, category.includeLanguage, payload);
+                    (changed ? GuiSound.SUCCESS : GuiSound.SELECT).play(player);
+                    showSettingsHub(player, session, backToMenu, false);
                 });
 
-        if (backToMenu) {
-            Component backLabel = DialogMenus.iconLabel(player, "back",
-                    Component.text(text(language, "setting_back_menu"), NamedTextColor.WHITE));
-            builder.exitAction(backLabel, Component.text("変更せずにメインメニューへ戻ります", NamedTextColor.GRAY),
-                    DialogMenus.WIDE_BUTTON_WIDTH, () -> {
-                        GuiSound.SELECT.play(player);
-                        if (!validSettingsSession(player, session, generation)) {
-                            DialogMenus.close(player);
-                            return;
-                        }
-                        if (isDialogStyle(player, session)) showMain(player, session, false);
-                        else {
-                            DialogMenus.close(player);
-                            inventories.openMain(player);
-                        }
-                    });
-        } else {
-            Component closeLabel = DialogMenus.iconLabel(player, "close",
-                    Component.text(text(language, "setting_close"), NamedTextColor.RED));
-            builder.exitAndClose(closeLabel, Component.text("設定画面を閉じます", NamedTextColor.GRAY),
-                    DialogMenus.WIDE_BUTTON_WIDTH, () -> GuiSound.CLOSE.play(player));
-        }
+        Component backLabel = DialogMenus.iconLabel(player, "back",
+                Component.text("カテゴリ一覧へ戻る", NamedTextColor.WHITE));
+        builder.exitAction(backLabel, Component.text("変更せずに設定カテゴリ一覧へ戻ります", NamedTextColor.GRAY),
+                DialogMenus.WIDE_BUTTON_WIDTH, () -> {
+                    GuiSound.SELECT.play(player);
+                    if (!validSettingsSession(player, session, generation)) {
+                        DialogMenus.close(player);
+                        return;
+                    }
+                    showSettingsHub(player, session, backToMenu, false);
+                });
 
         if (builder.showMultiAction(player, 2) != 0L && playOpenSound) {
             GuiSound.OPEN.play(player);
         }
-    }
-
-    private void showLanguage(Player player, Session session, Runnable back) {
-        String language = session.language;
-        var builder = DialogMenus.builder(Component.text(text(language, "language_title"), GOLD_TITLE, TextDecoration.BOLD))
-                .category("language")
-                .afterAction(DialogAfterAction.NONE)
-                .bodyText(Component.text("使用する表示言語を選択してください。", MUTED));
-
-        for (String option : List.of("ja", "en")) {
-            boolean unavailable = "en".equals(option) && !api.englishAvailable();
-            boolean selected = !unavailable && option.equals(language);
-            String titleKey = unavailable ? "option_en_unavailable" : "option_" + option;
-            String stateKey = unavailable ? "option_unavailable" : selected ? "option_current" : "option_select";
-            Component label = DialogMenus.iconLabel(player, "settings",
-                    Component.text(text(language, titleKey) + (selected ? "（現在）" : ""),
-                            unavailable ? NamedTextColor.DARK_GRAY : selected ? NamedTextColor.GOLD : NamedTextColor.WHITE));
-            Component tip = Component.text(text(language, stateKey), unavailable ? NamedTextColor.RED : NamedTextColor.GRAY);
-            if (unavailable) {
-                builder.button(label, tip, DialogMenus.DEFAULT_BUTTON_WIDTH, () -> GuiSound.DENY.play(player));
-            } else {
-                builder.button(label, tip, DialogMenus.DEFAULT_BUTTON_WIDTH, () -> {
-                    if (!sessions.isCurrent(player, session) || session.transferring) {
-                        DialogMenus.close(player);
-                        return;
-                    }
-                    GuiSound.TOGGLE.play(player);
-                    navigation.changeLanguage(player, option, () -> showLanguage(player, session, back));
-                });
-            }
-        }
-
-        if (back != null) {
-            builder.exitAndClose(DialogMenus.iconLabel(player, "back",
-                    Component.text(text(language, "language_back"), NamedTextColor.WHITE)),
-                    Component.text(text(language, "gui_back_help"), NamedTextColor.GRAY),
-                    DialogMenus.WIDE_BUTTON_WIDTH, () -> {
-                        GuiSound.SELECT.play(player);
-                        back.run();
-                    });
-        } else {
-            builder.exitAndClose(DialogMenus.iconLabel(player, "close",
-                    Component.text(text(language, "gui_close"), NamedTextColor.RED)),
-                    Component.text(text(language, "gui_close_help"), NamedTextColor.GRAY),
-                    DialogMenus.WIDE_BUTTON_WIDTH, () -> GuiSound.CLOSE.play(player));
-        }
-        builder.showMultiAction(player, 2);
     }
 
     private boolean validSettingsSession(Player player, Session session, long generation) {
@@ -384,15 +287,9 @@ public final class DialogMainMenus {
             if (!validSettingsSession(player, session, generation)) return false;
             for (PlayerSettingKey key : keys) {
                 String saved = session.settings.value(key);
-                String chosen;
-                if (key.onOff()) {
-                    boolean enabled = DialogMenus.readBoolean(payload, inputKey(key), "ON".equals(saved));
-                    chosen = enabled ? "ON" : "OFF";
-                } else {
-                    String raw = DialogMenus.readString(payload, inputKey(key), saved);
-                    String parsed = key.parse(raw);
-                    chosen = parsed == null ? saved : parsed;
-                }
+                String raw = DialogMenus.readString(payload, inputKey(key), saved);
+                String parsed = key.parse(raw);
+                String chosen = parsed == null ? saved : parsed;
                 if (!saved.equals(chosen)) changes.put(key, chosen);
             }
             if (includeLanguage) {
@@ -418,26 +315,12 @@ public final class DialogMainMenus {
     }
 
     private String text(String language, String key) {
-        return api.messages().text(language, key);
-    }
-
-    private static Component parseLegacy(String raw) {
-        return LEGACY.deserialize(raw.replace('§', '&')).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+        return api.message(language, key);
     }
 
     private static String plainLegacy(String raw) {
-        var out = new StringBuilder();
-        for (int i = 0; i < raw.length(); i++) {
-            char c = raw.charAt(i);
-            if ((c == '&' || c == '§') && i + 1 < raw.length()) {
-                char code = Character.toLowerCase(raw.charAt(i + 1));
-                if ("0123456789abcdefklmnor".indexOf(code) >= 0) {
-                    i++;
-                    continue;
-                }
-            }
-            out.append(c);
-        }
-        return out.toString();
+        if (raw == null || raw.isEmpty()) return "";
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(LEGACY.deserialize(raw.replace('§', '&')));
     }
 }
