@@ -55,6 +55,8 @@ public sealed partial class LiveTransportTests
         Assert.Contains($"登録版 {target.DesiredRevision}", ready);
         Assert.DoesNotContain("適用", ready);
         Assert.Contains("停止中。起動できます。", ready);
+        Assert.Contains("state-badge is-offline\">停止中<", ready);
+        Assert.DoesNotContain("応答なし", ready);
         Assert.Contains($"href=\"/Servers/{target.ServerId}/GameLogs\"", ActionLinks(ready));
         Assert.Contains($"href=\"/Servers/{target.ServerId}\"", ActionLinks(ready));
         var managedLinks = ActionLinks(ServerRow(firstPage, "Dev"));
@@ -109,6 +111,7 @@ public sealed partial class LiveTransportTests
         state = Dev2InteractiveResult.ReadyToStop;
         var running = ServerRow(await owner.GetStringAsync("/Servers", timeout.Token), "Dev2");
         Assert.Contains("稼働中。正常停止できます。", running);
+        Assert.Contains("state-badge is-pending\">起動中<", running);
         Assert.Contains("disabled", Button(running, "Start"));
         Assert.DoesNotContain("disabled", Button(running, "Stop"));
         using (var response = await SubmitAsync(target, Guid.NewGuid(), "Stop", csrf))
@@ -117,6 +120,7 @@ public sealed partial class LiveTransportTests
 
         state = Dev2InteractiveResult.Unavailable;
         var unavailable = ServerRow(await owner.GetStringAsync("/Servers", timeout.Token), "Dev2");
+        Assert.Contains("state-badge is-warning\">確認不能<", unavailable);
         Assert.Contains("起動・停止を利用できません。DEV-01 のサインインと接続を確認してください。", unavailable);
         Assert.Contains("disabled", Button(unavailable, "Start"));
         Assert.Contains("disabled", Button(unavailable, "Stop"));

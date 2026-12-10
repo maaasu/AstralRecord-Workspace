@@ -201,9 +201,11 @@ public sealed class IndexModel(ControlDbContext db, InventoryStore store, Invent
 
     public HostResources Resources(InventoryHost host) => ControlJson.Deserialize<HostResources>(host.ResourcesJson);
     public ServerConfig Configuration(InventoryServer server) => ControlJson.Deserialize<ServerConfig>(server.DesiredConfigJson);
-    public ControlDisplay.RuntimeStatus Status(InventoryServer server) => observedGames.TryGetValue(server.ServerId, out var report)
-        ? ControlDisplay.ExternalJavaState(report)
-        : ControlDisplay.ServerState(Hosts.FirstOrDefault(h => h.HostId == server.HostId), runtime.GetValueOrDefault(server.ServerId), ObservedAtUtc);
+    public ControlDisplay.RuntimeStatus Status(InventoryServer server) => IsDev2Interactive(server)
+        ? ControlDisplay.Dev2InteractiveState(Dev2ActionState(server), observedGames.GetValueOrDefault(server.ServerId))
+        : observedGames.TryGetValue(server.ServerId, out var report)
+            ? ControlDisplay.ExternalJavaState(report)
+            : ControlDisplay.ServerState(Hosts.FirstOrDefault(h => h.HostId == server.HostId), runtime.GetValueOrDefault(server.ServerId), ObservedAtUtc);
     public ProcessControlAvailability Actions(InventoryServer server)
     {
         var config = Configuration(server);

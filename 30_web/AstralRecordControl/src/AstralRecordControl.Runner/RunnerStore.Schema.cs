@@ -50,6 +50,17 @@ public sealed partial class RunnerStore
         transaction.Commit();
     }
 
+    public void ReconcileUnmanagedExitedSessions()
+    {
+        lock (sync)
+        {
+            if (disposed) return;
+            using var transaction = database.BeginTransaction();
+            ReconcileExitedSessions(transaction);
+            transaction.Commit();
+        }
+    }
+
     private void ReconcileExitedSessions(SqliteTransaction transaction)
     {
         var candidates = new List<(ServerConfig Server, int Pid, DateTimeOffset Created)>();
@@ -58,7 +69,7 @@ public sealed partial class RunnerStore
             FROM Servers s JOIN ServerSessions x ON x.sessionId=s.currentSessionId AND x.serverId=s.id
             WHERE s.processState='Unmanaged' AND x.pid>0 AND x.processCreatedUtc IS NOT NULL
                 AND NOT EXISTS(SELECT 1 FROM ExecutionLedger WHERE serverId=s.id AND status='NeedsAttention')
-                AND NOT EXISTS(SELECT 1 FROM DataOperationLedger WHERE serverId=s.id AND status='NeedsAttention');
+                AND NOT EXISTS(SELECT 1 FROM DataOperationLedger WHERE serverId=s.id AND status IN ('Accepted','Running','NeedsAttention'));
             """, transaction))
         using (var reader = command.ExecuteReader())
             while (reader.Read())

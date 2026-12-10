@@ -17,6 +17,7 @@
     <h2>運転状態</h2>
     <p id="server-operation-status">プロセス <strong id="server-process-state">@(Model.Runtime?.ProcessState switch { ProcessState.Stopped => "停止中", ProcessState.Starting => "起動中", ProcessState.Running => "稼働中", ProcessState.Stopping => "停止処理中", ProcessState.Unmanaged => "管理外・要確認", _ => "確認不能" })</strong></p>
     @if (Model.Error != null) { <p class="status-note is-warning" role="alert">@Model.Error</p> }
+    @if (Model.RecoveryMessage != null) { <p class="status-note is-online" role="status">@Model.RecoveryMessage</p> }
     <div class="status-note operation-guidance">
         <p id="server-availability" role="status" aria-live="polite">@(availability.Reason ?? (availability.CanStart ? "停止中です。起動できます。" : "稼働中です。正常停止または再起動できます。"))</p>
         <a id="server-workflow-link" asp-page="/Workflows" asp-route-workflowId="@availability.WorkflowId" hidden="@(availability.WorkflowId is null)">対象の操作・保守履歴を開く</a>
@@ -43,6 +44,36 @@
             <button type="submit" name="kind" value="Kill" class="operation-kill" aria-describedby="server-availability" disabled="@(!availability.CanRun)">プロセスを強制終了</button>
         </details>
     </form>
+    @if (Model.Runtime?.ProcessState == ProcessState.Unmanaged)
+    {
+        var inspection = Model.UnmanagedInspection;
+        var canKillUnmanaged = inspection is { ProcessAlive: true, IdentityMatches: true };
+        var recommendedAction = canKillUnmanaged ? WorkflowRecoveryAction.KillAfterInspection : WorkflowRecoveryAction.AbortAfterInspection;
+        var actionLabel = canKillUnmanaged ? "残存プロセスを強制終了して停止へ戻す" : "終了確認済みとして停止へ戻す";
+        <section class="status-note is-warning" id="unmanaged-recovery-panel">
+            <h3>管理外プロセスの確認・復旧</h3>
+            @if (inspection is not null)
+            {
+                <p>
+                    対象 Session: <code>@(inspection.Runtime.CurrentSessionId?.ToString() ?? "なし")</code>
+                    / 記録 PID: <code>@(inspection.Session?.ProcessId?.ToString() ?? "なし")</code>
+                    / 実プロセス: <strong>@(inspection.ProcessAlive ? (inspection.IdentityMatches ? "残存プロセスが生存中" : "別プロセスへPID再利用（元プロセス終了済み）") : "終了済み")</strong>
+                </p>
+                <form method="post" asp-page-handler="RecoverUnmanaged">
+                    <input type="hidden" name="serverId" value="@Model.Server.ServerId" />
+                    <input type="hidden" name="expectedServerSessionId" value="@inspection.Runtime.CurrentSessionId" />
+                    <input type="hidden" name="action" value="@recommendedAction" />
+                    <label>復旧理由 <input name="reason" maxlength="1024" required value="@(canKillUnmanaged ? "管理画面から残存プロセスを確認して強制終了" : "管理画面からプロセス終了を確認して停止状態へ復旧")" /></label>
+                    <label><input type="checkbox" name="confirmRecover" value="true" required /> 上記の Session と実プロセスの状態を確認し、停止状態へ復旧することを了承しました</label>
+                    <button type="submit" class="operation-kill" disabled="@(!Model.Enabled)">@actionLabel</button>
+                </form>
+            }
+            else
+            {
+                <p>配置PCの Agent から管理外プロセスの詳細を取得できませんでした。配置PCの接続状態を確認してから再読み込みしてください。</p>
+            }
+        </section>
+    }
     <form method="post" asp-page-handler="Operate" data-operation-form id="server-maintenance-start" hidden="@(maintenanceStart is null)">
         <input type="hidden" name="serverId" value="@Model.Server.ServerId" />
         <input type="hidden" name="requestKey" value="@Guid.NewGuid()" />

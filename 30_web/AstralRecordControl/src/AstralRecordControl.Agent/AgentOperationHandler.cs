@@ -119,6 +119,17 @@ public sealed partial class AgentOperationHandler(AgentConfiguration configurati
         return await runner.InspectRecoveryAsync(request.ServerId, cancellationToken);
     }
 
+    public async Task<RecoveryInspection> RecoverAsync(AgentRecoverRequest request, Guid activeEpoch, CancellationToken cancellationToken)
+    {
+        RequireEpoch(request.ConnectionEpoch, activeEpoch);
+        if (processGate?.Enabled == false) throw new AgentFault(ErrorCode.UnsupportedCapability);
+        if (request.Request is null || request.Request.ServerId == Guid.Empty || request.Request.Action == WorkflowRecoveryAction.Resume || string.IsNullOrWhiteSpace(request.Request.Reason))
+            throw new AgentFault(ErrorCode.ProtocolMismatch);
+        await gate.WaitAsync(cancellationToken);
+        try { return await runner.RecoverAsync(request.Request, cancellationToken); }
+        finally { gate.Release(); }
+    }
+
     public async Task RefreshOutstandingAsync(CancellationToken cancellationToken)
     {
         foreach (var pending in store.ReadNonTerminalOperations())

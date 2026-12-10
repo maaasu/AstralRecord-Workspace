@@ -24,6 +24,7 @@ public interface IAgentOperationTransport
         => Task.FromResult<Dev2ServerLogsSnapshot?>(null);
     Task<LogBatch> ReadLogsAsync(Guid hostId, ReadLogsRequest request, CancellationToken cancellationToken);
     Task<RecoveryInspection> InspectRecoveryAsync(Guid hostId, Guid serverId, CancellationToken cancellationToken);
+    Task<RecoveryInspection> RecoverAsync(Guid hostId, RunnerRecoveryRequest request, CancellationToken cancellationToken) => throw new InventoryFault(409, "UnsupportedCapability");
     Task<BackupPage> ListBackupsAsync(Guid hostId, Guid serverId, CancellationToken cancellationToken, Guid? cursor = null, int limit = 100, Guid? backupId = null) => throw new InventoryFault(409, "UnsupportedCapability");
     Task<ExecutionSnapshot> ResumeDataAsync(Guid hostId, Guid operationId, string reason, CancellationToken cancellationToken) => throw new InventoryFault(409, "UnsupportedCapability");
 }
@@ -158,6 +159,20 @@ public sealed class AgentOperationTransport(IHubContext<AgentHub> hub, AgentConn
         var current = await RequireAsync(hostId);
         using var timeout = Deadline(cancellationToken);
         return await hub.Clients.Client(current.ConnectionId).InvokeAsync<RecoveryInspection>("InspectRecovery", new AgentInspectRecoveryRequest(current.Epoch, serverId), timeout.Token);
+    }
+    public async Task<RecoveryInspection> RecoverAsync(Guid hostId, RunnerRecoveryRequest request, CancellationToken cancellationToken)
+    {
+        var current = await RequireAsync(hostId);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(35));
+        try
+        {
+            return await hub.Clients.Client(current.ConnectionId).InvokeAsync<RecoveryInspection>("Recover", new AgentRecoverRequest(current.Epoch, request), timeout.Token);
+        }
+        catch (HubException fault) when (Enum.TryParse<ErrorCode>(fault.Message, out _))
+        {
+            throw new InventoryFault(409, fault.Message);
+        }
     }
     public async Task<BackupPage> ListBackupsAsync(Guid hostId, Guid serverId, CancellationToken cancellationToken, Guid? cursor = null, int limit = 100, Guid? backupId = null)
     {

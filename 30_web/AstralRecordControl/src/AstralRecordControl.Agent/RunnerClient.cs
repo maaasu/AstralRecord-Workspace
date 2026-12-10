@@ -17,6 +17,7 @@ public interface IRunnerClient
     Task<ExecutionSnapshot> GetExecutionAsync(Guid operationId, CancellationToken cancellationToken) => throw new AgentFault(ErrorCode.UnsupportedCapability);
     Task<LogBatch> ReadLogsAsync(ReadLogsRequest request, CancellationToken cancellationToken) => throw new AgentFault(ErrorCode.UnsupportedCapability);
     Task<RecoveryInspection> InspectRecoveryAsync(Guid serverId, CancellationToken cancellationToken) => throw new AgentFault(ErrorCode.UnsupportedCapability);
+    Task<RecoveryInspection> RecoverAsync(RunnerRecoveryRequest request, CancellationToken cancellationToken) => throw new AgentFault(ErrorCode.UnsupportedCapability);
     Task<ExecutionSnapshot> BeginDataOperationAsync(ExecuteRequest request, CancellationToken cancellationToken) => throw new AgentFault(ErrorCode.UnsupportedCapability);
     Task<ExecutionSnapshot> VerifyDataOperationAsync(Guid operationId, CancellationToken cancellationToken) => throw new AgentFault(ErrorCode.UnsupportedCapability);
     Task<ExecutionSnapshot> MarkDataReadyForRestartAsync(Guid operationId, CancellationToken cancellationToken) => throw new AgentFault(ErrorCode.UnsupportedCapability);
@@ -41,6 +42,7 @@ public sealed class RunnerClient(AgentConfiguration configuration) : IRunnerClie
     public Task<ExecutionSnapshot> GetExecutionAsync(Guid operationId, CancellationToken cancellationToken) => SendAsync<ExecutionSnapshot>("GetExecution", new GetExecutionRequest(operationId), cancellationToken);
     public Task<LogBatch> ReadLogsAsync(ReadLogsRequest request, CancellationToken cancellationToken) => SendAsync<LogBatch>("ReadLogs", request, cancellationToken);
     public Task<RecoveryInspection> InspectRecoveryAsync(Guid serverId, CancellationToken cancellationToken) => SendAsync<RecoveryInspection>("InspectRecovery", new InspectRecoveryRequest(serverId), cancellationToken);
+    public Task<RecoveryInspection> RecoverAsync(RunnerRecoveryRequest request, CancellationToken cancellationToken) => SendAsync<RecoveryInspection>("Recover", request, cancellationToken);
     public Task<ExecutionSnapshot> BeginDataOperationAsync(ExecuteRequest request, CancellationToken cancellationToken) => SendAsync<ExecutionSnapshot>("BeginDataOperation", request, cancellationToken);
     public Task<ExecutionSnapshot> VerifyDataOperationAsync(Guid operationId, CancellationToken cancellationToken) => SendAsync<ExecutionSnapshot>("VerifyDataOperation", new VerifyDataOperationRequest(operationId), cancellationToken);
     public Task<ExecutionSnapshot> MarkDataReadyForRestartAsync(Guid operationId, CancellationToken cancellationToken) => SendAsync<ExecutionSnapshot>("MarkDataReadyForRestart", new MarkDataReadyForRestartRequest(operationId), cancellationToken);
@@ -50,8 +52,9 @@ public sealed class RunnerClient(AgentConfiguration configuration) : IRunnerClie
     private async Task<T> SendAsync<T>(string method, object body, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(5));
-        using var pipe = new NamedPipeClientStream(".", configuration.RunnerPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        timeout.CancelAfter(TimeSpan.FromSeconds(method == "Recover" ? 35 : 5));
+        using var pipe = new NamedPipeClientStream(".", configuration.RunnerPipeName, PipeDirection.InOut, PipeOptions.Asynchronous,
+            method == "Recover" ? System.Security.Principal.TokenImpersonationLevel.Impersonation : System.Security.Principal.TokenImpersonationLevel.Identification);
         await pipe.ConnectAsync(timeout.Token);
         var request = new IpcRequest(ControlProtocol.Version, Guid.NewGuid(), method, ControlJson.Element(body));
         var json = Encoding.UTF8.GetBytes(ControlJson.Serialize(request));

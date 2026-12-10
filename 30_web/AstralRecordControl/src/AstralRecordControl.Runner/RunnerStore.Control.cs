@@ -256,8 +256,19 @@ public sealed partial class RunnerStore
             var matches = false;
             if (session?.ProcessId is int pid)
             {
-                try { using var process = Process.GetProcessById(pid); alive = !process.HasExited; matches = IdentityMatches(process, session); }
-                catch (ArgumentException) { }
+                try
+                {
+                    using var process = Process.GetProcessById(pid);
+                    alive = !process.HasExited;
+                    matches = alive && IdentityMatches(process, session);
+                }
+                catch (Exception exception) when (exception is ArgumentException or InvalidOperationException) { }
+                catch (Win32Exception)
+                {
+                    // Access denied indicates the PID belongs to another security boundary (e.g. reused by a system process).
+                    alive = true;
+                    matches = false;
+                }
             }
             var recovery = Convert.ToInt64(Scalar("SELECT recoveryRequired FROM Servers WHERE id=$server;", null, ("$server", request.ServerId.ToString()))) != 0;
             return new RecoveryInspection(runtime, session, alive, matches, recovery);
@@ -288,11 +299,16 @@ public sealed partial class RunnerStore
             }
             else if (request.Action == WorkflowRecoveryAction.AbortAfterInspection && inspected.ProcessAlive)
             {
-                // A mismatching executable is not proof of exit; a different creation time is.
-                using var process = Process.GetProcessById(inspected.Session!.ProcessId!.Value);
+                // A mismatching executable is not proof of exit; a different creation time or inaccessible system PID is.
                 bool pidReused;
-                try { pidReused = inspected.Session.ProcessCreatedAtUtc is DateTimeOffset created && Math.Abs((process.StartTime.ToUniversalTime() - created.UtcDateTime).TotalMilliseconds) > 1; }
-                catch (System.ComponentModel.Win32Exception) { throw new RunnerFault(ErrorCode.RecoveryRequired); }
+                try
+                {
+                    using var process = Process.GetProcessById(inspected.Session!.ProcessId!.Value);
+                    pidReused = inspected.Session.ProcessCreatedAtUtc is DateTimeOffset created
+                        && Math.Abs((process.StartTime.ToUniversalTime() - created.UtcDateTime).TotalMilliseconds) > 1;
+                }
+                catch (Exception exception) when (exception is ArgumentException or InvalidOperationException) { pidReused = true; }
+                catch (Win32Exception exception) when (exception.NativeErrorCode == 5) { pidReused = !inspected.IdentityMatches && !ownedProcesses.ContainsKey(request.ServerId); }
                 var unresolved = Convert.ToInt64(Scalar("SELECT COUNT(*) FROM ExecutionLedger WHERE serverId=$server AND status='NeedsAttention' AND kind<>'ConsoleCommand';", null, ("$server", request.ServerId.ToString())));
                 var unresolvedData = Convert.ToInt64(Scalar("SELECT COUNT(*) FROM DataOperationLedger WHERE serverId=$server AND status IN ('Accepted','Running','NeedsAttention');", null, ("$server", request.ServerId.ToString())));
                 var acknowledgeConsole = inspected.IdentityMatches && ownedProcesses.ContainsKey(request.ServerId) && unresolved == 0 && unresolvedData == 0;
