@@ -367,7 +367,13 @@ def main():
     if args.check:
         mismatches = []
         for path, expected in outputs.items():
-            if not path.exists() or path.read_bytes() != expected:
+            if not path.exists():
+                mismatches.append(str(path.relative_to(PACK)))
+                continue
+            actual = path.read_bytes()
+            if path.suffix in (".json", ".txt"):
+                actual = actual.replace(b"\r\n", b"\n")
+            if actual != expected:
                 mismatches.append(str(path.relative_to(PACK)))
         if mismatches:
             raise SystemExit("tab_list assets out of date:\n" + "\n".join(mismatches))
