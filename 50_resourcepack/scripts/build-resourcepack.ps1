@@ -938,7 +938,6 @@ Add-PackEntries $java $versionsRoot @('tab-list-version.txt')
 $tabListEntries = @(
     'assets/astralrecord/font/tab_decor.json'
     'assets/astralrecord/font/tab_title.json'
-    'assets/astralrecord/font/tab_text.json'
     'assets/astralrecord/font/tab_list/cinzel_bold.ttf'
     'licenses/OFL-Cinzel.txt'
 )

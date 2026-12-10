@@ -29,6 +29,12 @@ HEADER_FRAMES = 8
 DIVIDER_FRAMES = 12
 FINIAL_FRAMES = 8
 
+# Minecraft のフォントアトラスは 256x256 のため、ビットマップ字形は幅 256px 未満にする。
+# これを超えると字形が読み込まれず豆腐（□）になる。
+GLYPH_MAX_WIDTH = 240
+HEADER_GLYPH_SIZE = (240, 24)
+DIVIDER_GLYPH_SIZE = (240, 10)
+
 # AstralRecord ダークファンタジー・パレット (site.css / generate-menu-panel.py 準拠)
 OBS = (13, 8, 4, 255)
 IRON_DARK = (24, 22, 28, 255)
@@ -93,7 +99,7 @@ def load_notched_brand_icon(size=32):
 
 
 def build_header_crest(frame_idx, brand_icon):
-    """上部エンブレム (384x36, height=18 論理px で描画)。"""
+    """上部エンブレム (384x36 で描画し 240x24 へ縮小、height=12 論理px)。"""
     w, h = 384, 36
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(im)
@@ -168,7 +174,7 @@ def build_header_crest(frame_idx, brand_icon):
 
 
 def build_divider(frame_idx):
-    """ルーン光の走査アニメーション付き区切り線 (384x14, height=7 論理px)。"""
+    """ルーン光の走査アニメーション付き区切り線 (384x14 で描画し 240x10 へ縮小、height=5 論理px)。"""
     w, h = 384, 14
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(im)
@@ -264,6 +270,12 @@ def build_icons_sheet():
     return im
 
 
+def fit_glyph(im, size):
+    """フォントアトラスに収まる大きさへ縮小する。"""
+    assert size[0] <= GLYPH_MAX_WIDTH
+    return im.resize(size, Image.Resampling.LANCZOS)
+
+
 def png_bytes(im):
     buf = BytesIO()
     im.save(buf, format="PNG", optimize=True)
@@ -281,23 +293,23 @@ def build_all_outputs():
     decor_providers = []
     for i in range(HEADER_FRAMES):
         name = f"header_crest_{i}.png"
-        outputs[TEXTURE_DIR / name] = png_bytes(build_header_crest(i, brand_icon))
+        outputs[TEXTURE_DIR / name] = png_bytes(fit_glyph(build_header_crest(i, brand_icon), HEADER_GLYPH_SIZE))
         decor_providers.append({
             "type": "bitmap",
             "file": f"astralrecord:font/tab_list/{name}",
-            "ascent": 14,
-            "height": 18,
+            "ascent": 9,
+            "height": 12,
             "chars": [chr(0xE000 + i)],
         })
 
     for i in range(DIVIDER_FRAMES):
         name = f"divider_{i}.png"
-        outputs[TEXTURE_DIR / name] = png_bytes(build_divider(i))
+        outputs[TEXTURE_DIR / name] = png_bytes(fit_glyph(build_divider(i), DIVIDER_GLYPH_SIZE))
         decor_providers.append({
             "type": "bitmap",
             "file": f"astralrecord:font/tab_list/{name}",
-            "ascent": 6,
-            "height": 7,
+            "ascent": 4,
+            "height": 5,
             "chars": [chr(0xE010 + i)],
         })
 
@@ -330,22 +342,6 @@ def build_all_outputs():
                 "size": 13.0,
                 "oversample": 8.0,
                 "shift": [0.0, 1.5],
-                "skip": "",
-            },
-            {
-                "type": "reference",
-                "id": "minecraft:default",
-            },
-        ]
-    })
-    outputs[FONT_DIR / "tab_text.json"] = json_bytes({
-        "providers": [
-            {
-                "type": "ttf",
-                "file": "astralrecord:tab_list/cinzel_bold.ttf",
-                "size": 9.0,
-                "oversample": 8.0,
-                "shift": [0.0, 0.5],
                 "skip": "",
             },
             {

@@ -307,9 +307,9 @@ class ProxyTabDisplayTest {
         assertTrue(footerPlain.contains("PING 18ms"));
         assertTrue(containsFont(display.header(), ProxyTabDisplay.FONT_DECOR));
         assertTrue(containsFont(display.header(), ProxyTabDisplay.FONT_TITLE));
-        assertTrue(containsFont(display.header(), ProxyTabDisplay.FONT_TEXT));
+        assertFalse(containsFont(display.header(), TAB_TEXT_FONT));
         assertTrue(containsFont(display.footer(), ProxyTabDisplay.FONT_DECOR));
-        assertTrue(containsFont(display.footer(), ProxyTabDisplay.FONT_TEXT));
+        assertFalse(containsFont(display.footer(), TAB_TEXT_FONT));
     }
 
     @Test
@@ -332,13 +332,15 @@ class ProxyTabDisplayTest {
         Component styled = AstralRecordProxyPlugin.tabEntryDisplayName(maxedAfk, 0, true);
         Component fallback = AstralRecordProxyPlugin.tabEntryDisplayName(maxedAfk, 0, false);
 
-        assertTrue(containsFont(styled, ProxyTabDisplay.FONT_TEXT));
+        assertFalse(containsFont(styled, TAB_TEXT_FONT));
         assertTrue(containsFont(styled, ProxyTabDisplay.FONT_DECOR));
         assertTrue(PLAIN.serialize(styled).contains("MAX"));
         assertTrue(PLAIN.serialize(styled).contains("AFK"));
         assertFalse(containsFont(fallback, ProxyTabDisplay.FONT_DECOR));
         assertFalse(PLAIN.serialize(fallback).contains(ProxyTabDisplay.ICON_GOLD_STAR));
     }
+
+    private static final net.kyori.adventure.key.Key TAB_TEXT_FONT = net.kyori.adventure.key.Key.key("astralrecord", "tab_text");
 
     private static boolean containsFont(Component component, net.kyori.adventure.key.Key font) {
         if (font.equals(component.font())) return true;
