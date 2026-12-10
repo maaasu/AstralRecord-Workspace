@@ -2034,8 +2034,8 @@
   "astralrecord:stone_moss_hammer": {
     "thirdperson_righthand": {"position": [0, -0.8328, 1.4742], "up": [0, 0.9848, -0.1736]},
     "thirdperson_lefthand": {"position": [0, -0.8328, 1.4742], "up": [0, 0.9848, -0.1736]},
-    "firstperson_righthand": {"position": [-0.01104, 0.77239, -1.12], "up": [0.09592, 0.92899, 0.35746], "front": [0.32068, 0.31113, -0.89463]},
-    "firstperson_lefthand": {"position": [0.01104, 0.77239, -1.12], "up": [-0.09592, 0.92899, 0.35746], "front": [-0.32068, 0.31113, -0.89463]}
+    "firstperson_righthand": {"position": [-0.39415, 0.25683, 0.37923], "up": [0.04323, 0.89218, -0.4496], "front": [0.97815, 0.05381, 0.20083]},
+    "firstperson_lefthand": {"position": [0.39415, 0.25683, 0.37923], "up": [-0.04323, 0.89218, -0.4496], "front": [-0.97815, 0.05381, 0.20083]}
   },
   "astralrecord:stone_moss_spear": {
     "thirdperson_righthand": {"position": [0, -2.1559, 1.5854], "up": [0, 0.9848, -0.1736]},
