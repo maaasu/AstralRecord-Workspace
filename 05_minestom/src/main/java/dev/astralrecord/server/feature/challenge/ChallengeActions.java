@@ -7,6 +7,8 @@ import dev.astralrecord.server.feature.challenge.ChallengeCatalog.Definition;
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.combat.FieldRewardDisplay;
 import dev.astralrecord.server.feature.combat.FieldRewardText;
+import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
+import dev.astralrecord.server.feature.player.setting.PlayerSettings;
 import dev.astralrecord.server.feature.account.history.PlayerActivityEvents;
 import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.mob.DungeonMobProfile;
@@ -664,34 +666,30 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
 
     private Consumer<ChallengeProgress.Event> defeatNotice(Player recipient, Instance world, CombatMob mob) {
         var session = sessions.get(recipient);
-        if (session == null) return null;
-        var title = mob.displayName();
-        boolean lookingAtDefeat = FieldRewardDisplay.isLookingAt(recipient, mob.getPosition());
-        FieldRewardDisplay.Notice notice;
-        try {
-            notice = FieldRewardDisplay.defeated(recipient, world, mob.getPosition(),
-                    api.messages().component(session.language, "field_defeated", title));
-        } catch (RuntimeException failure) {
-            LOG.log(System.Logger.Level.WARNING, "討伐通知を表示できません　" + mob.mobId(), failure);
+        if (session == null || "OFF".equals(PlayerSettings.value(recipient, PlayerSettingKey.DEFEAT_LOG_DISPLAY)))
             return null;
-        }
-        if (notice == null) return null;
+        var title = mob.displayName();
+        var death = mob.getPosition();
+        String mobId = mob.mobId();
+        boolean inFocus = FieldRewardDisplay.isInFocus(recipient, death);
         return receipt -> {
+            String mode = PlayerSettings.value(recipient, PlayerSettingKey.DEFEAT_LOG_DISPLAY);
+            boolean hasDrop = !receipt.drops().isEmpty();
             boolean hasRare = receipt.drops().stream().anyMatch(drop -> drop.rare(receipt.category()));
-            if (!lookingAtDefeat && !hasRare) {
-                notice.keepSimple();
-                return;
-            }
+            if (!FieldRewardDisplay.shouldShow(mode, inFocus, hasDrop, hasRare)) return;
             var definitions = session.inventoryDefinitions == null ? masters.snapshot() : session.inventoryDefinitions;
             boolean plaque = combatRewardPlaquePack.test(recipient);
-            boolean rare = plaque && hasRare;
             var text = FieldRewardText.render(api.messages(), session.language, title,
                     receipt.experience(), receipt.gold(), receipt.drops(), plaque, id -> {
                         var item = definitions.item(id);
                         return item == null ? null : LEGACY.deserialize(item.get("name") instanceof com.google.gson.JsonPrimitive label
                                 && label.isString() ? label.getAsString() : id);
                     });
-            notice.received(text, plaque, rare);
+            try {
+                FieldRewardDisplay.show(recipient, world, death, text, plaque, hasRare);
+            } catch (RuntimeException failure) {
+                LOG.log(System.Logger.Level.WARNING, "討伐通知を表示できません　" + mobId, failure);
+            }
         };
     }
 

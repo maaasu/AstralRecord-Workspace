@@ -12,6 +12,7 @@ public enum PlayerSettingKey {
     DAMAGE_LOG_MESSAGE(false),
     PARTICLE_DENSITY("NORMAL", List.of("OFF", "VERY_LOW", "LOW", "NORMAL", "HIGH", "VERY_HIGH"), List.of("非表示", "とても少ない", "少ない", "標準", "多い", "とても多い")),
     DROP_LOG_DISPLAY(true),
+    DEFEAT_LOG_DISPLAY("DROP", List.of("DROP", "ALL", "RARE", "OFF"), List.of("ドロップ時", "すべて", "レアのみ", "非表示")),
     TEMP_DROP_DISPLAY(true),
     TEMP_BLOCK_DISPLAY(true),
     PERFORMANCE_INFO_DISPLAY(false),

@@ -1293,6 +1293,7 @@
   "setting_damage_log_message": "Damage Detail Messages",
   "setting_particle_density": "Particle Density",
   "setting_drop_log_display": "Drop Log",
+  "setting_defeat_log_display": "Defeat Log",
   "setting_temp_drop_display": "Temp Drop Display",
   "setting_temp_block_display": "Temp BlockDisplay",
   "setting_performance_info_display": "MSPT & Ping Display",
