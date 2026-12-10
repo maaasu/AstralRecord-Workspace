@@ -20,23 +20,35 @@ import net.minestom.server.timer.TaskSchedule;
 
 /** 報酬を受けたプレイヤーのみに見せる短命な表示。データ保存は行わない。 */
 public final class FieldRewardDisplay {
-    private static final int MAX_DISPLAYS = 4;
-    private static final int DURATION_TICKS = 120;
-    /** 討伐地点に視点を合わせているとみなす視野角（中心から ±45°）の余弦。 */
-    private static final double LOOKING_COS_THRESHOLD = Math.cos(Math.toRadians(45.0));
-    private static final Tag<ArrayDeque<Notice>> DISPLAYS = Tag.Transient("astralrecord:field_reward_displays");
+    private static final int MAX_DISPLAYS = 2;
+    private static final int NORMAL_DURATION_TICKS = 70;
+    private static final int RARE_DURATION_TICKS = 120;
+    /** 討伐地点に視点を合わせているとみなす視野角（中心から ±30°）の余弦。 */
+    private static final double LOOKING_COS_THRESHOLD = Math.cos(Math.toRadians(30.0));
+    private static final double FOCUS_RANGE_SQUARED = 24.0 * 24.0;
+    private static final double MAX_RANGE_SQUARED = 48.0 * 48.0;
+    private static final Tag<ArrayDeque<Display>> DISPLAYS = Tag.Transient("astralrecord:field_reward_displays");
 
     private FieldRewardDisplay() {}
 
-    /** プレイヤーの視線が討伐地点の方向（中心から ±45° 以内）を向いているかを O(1) で判定する。 */
-    public static boolean isLookingAt(Player player, Pos target) {
+    /** プレイヤーの視線が討伐地点の方向（中心から ±30° かつ 24m 以内）を向いているかを O(1) で判定する。 */
+    public static boolean isInFocus(Player player, Pos target) {
         if (player == null || target == null) return false;
         Pos pos = player.getPosition();
         Vec toTarget = target.add(0, 1.0, 0).sub(pos.add(0, player.getEyeHeight(), 0)).asVec();
         double lenSq = toTarget.lengthSquared();
+        if (lenSq > FOCUS_RANGE_SQUARED) return false;
         if (lenSq < 1e-6) return true;
         Vec look = pos.direction();
         return look.dot(toTarget) / Math.sqrt(lenSq) >= LOOKING_COS_THRESHOLD;
+    }
+
+    /** プレイヤー設定と討伐状況から、討伐ログを表示すべきかを判定する。 */
+    public static boolean shouldShow(String mode, boolean inFocus, boolean hasDrop, boolean hasRare) {
+        if ("OFF".equals(mode)) return false;
+        if ("RARE".equals(mode)) return hasRare;
+        if ("ALL".equals(mode)) return hasRare || inFocus;
+        return hasRare || (hasDrop && inFocus);
     }
 
     public static boolean show(Player player, Instance scene, Pos death, Component text) {
@@ -44,67 +56,23 @@ public final class FieldRewardDisplay {
     }
 
     public static boolean show(Player player, Instance scene, Pos death, Component text, boolean plaque, boolean rare) {
-        return open(player, scene, death, text, plaque, rare, false) != null;
-    }
-
-    /** 討伐時に表示枠を確保する。受領待ちの間はアイテム・経験値・ゴールドを表示しない。 */
-    public static Notice defeated(Player player, Instance scene, Pos death, Component text) {
-        return open(player, scene, death, text, false, false, true);
-    }
-
-    private static Notice open(Player player, Instance scene, Pos death, Component text,
-                               boolean plaque, boolean rare, boolean awaitingReward) {
         var anchor = death.add(0, 1.9, 0);
-        if (!canShow(player, scene, anchor)) return null;
-        var notice = new Notice(player, scene, anchor, create(text, plaque, rare), awaitingReward);
+        if (!canShow(player, scene, anchor)) return false;
+        var display = create(text, plaque, rare);
+        int durationTicks = rare ? RARE_DURATION_TICKS : NORMAL_DURATION_TICKS;
         synchronized (player) {
+            if (!canShow(player, scene, anchor)) return false;
             var owned = player.getTag(DISPLAYS);
             if (owned == null) {
                 owned = new ArrayDeque<>();
                 player.setTag(DISPLAYS, owned);
             }
-            owned.removeIf(old -> !old.awaitingReward && old.display.removed());
-            if (owned.size() >= MAX_DISPLAYS) owned.removeFirst().display.remove();
-            owned.addLast(notice);
-            notice.display.spawn(player, scene, anchor);
+            owned.removeIf(Display::removed);
+            if (owned.size() >= MAX_DISPLAYS) owned.removeFirst().remove();
+            owned.addLast(display);
+            display.spawn(player, scene, anchor, durationTicks);
         }
-        return notice;
-    }
-
-    public static final class Notice {
-        private final Player player;
-        private final Instance scene;
-        private final Pos anchor;
-        private Display display;
-        private boolean awaitingReward;
-
-        private Notice(Player player, Instance scene, Pos anchor, Display display, boolean awaitingReward) {
-            this.player = player;
-            this.scene = scene;
-            this.anchor = anchor;
-            this.display = display;
-            this.awaitingReward = awaitingReward;
-        }
-
-        /** 視点を向けておらずレアドロップもないため、簡素な討伐テキストのまま確定させる。 */
-        public void keepSimple() {
-            synchronized (player) {
-                awaitingReward = false;
-            }
-        }
-
-        /** 同じ討伐の枠を1回だけ更新する。退出・死亡・表示上限で回収された枠は復活させない。 */
-        public void received(Component text, boolean plaque, boolean rare) {
-            synchronized (player) {
-                var owned = player.getTag(DISPLAYS);
-                if (!awaitingReward || owned == null || !owned.contains(this)) return;
-                awaitingReward = false;
-                if (!canShow(player, scene, anchor)) return;
-                display.remove();
-                display = create(text, plaque, rare);
-                display.spawn(player, scene, anchor);
-            }
-        }
+        return true;
     }
 
     private static Display create(Component text, boolean plaque, boolean rare) {
@@ -131,13 +99,13 @@ public final class FieldRewardDisplay {
             var displays = player.getTag(DISPLAYS);
             if (displays == null) return;
             player.removeTag(DISPLAYS);
-            displays.forEach(notice -> notice.display.remove());
+            displays.forEach(Display::remove);
         }
     }
 
     private static boolean canShow(Player player, Instance scene, Pos anchor) {
         return player.isOnline() && !player.isDead() && scene != null && player.getInstance() == scene
-                && scene.isChunkLoaded(anchor) && player.getPosition().distanceSquared(anchor) <= 48 * 48;
+                && scene.isChunkLoaded(anchor) && player.getPosition().distanceSquared(anchor) <= MAX_RANGE_SQUARED;
     }
 
     private static final class Display {
@@ -170,7 +138,7 @@ public final class FieldRewardDisplay {
             poses.forEach(pose -> pose.frame(.65, -.24, 96, 0));
         }
 
-        private void spawn(Player player, Instance scene, Pos anchor) {
+        private void spawn(Player player, Instance scene, Pos anchor, int durationTicks) {
             CompletableFuture<Void> placement = CompletableFuture.completedFuture(null);
             for (var part : parts) {
                 placement = placement.thenCompose(ignored -> {
@@ -196,7 +164,7 @@ public final class FieldRewardDisplay {
                     scheduleFrame(1, 1.04, .02, 235, 6);
                     scheduleFrame(7, 1, 0, 255, 6);
                     MinecraftServer.getSchedulerManager().buildTask(this::remove)
-                            .delay(TaskSchedule.tick(DURATION_TICKS)).schedule();
+                            .delay(TaskSchedule.tick(durationTicks)).schedule();
                 } catch (RuntimeException unavailable) {
                     remove();
                     MinecraftServer.getExceptionManager().handleException(unavailable);

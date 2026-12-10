@@ -98,7 +98,7 @@ public final class ChallengeVictoryDisplays {
     private static SpawnEntityPacket bedrockSpawn(int entityId, Pos defeat, int seconds, Layout layout) {
         long ticks = Math.clamp(seconds * 20L, 1L, MAX_DURATION_TICKS);
         // Geyserの同一平面表示：上位32bitはレイアウト、下位32bitはJava側エンティティID。
-        long widthSteps = Math.ceilDiv(layout.frameWidth() - BEDROCK_BASE_WIDTH, 8);
+        long widthSteps = Math.ceilDiv(Math.max(0, layout.frameWidth() - BEDROCK_BASE_WIDTH), 8);
         long flags = (widthSteps << 21) | (ticks << DURATION_SHIFT) | layout.lineCount();
         var id = new UUID(ALIGNED_PLAQUE_TAG, (flags << 32) | Integer.toUnsignedLong(entityId));
         return nativeSpawn(entityId, id, defeat);

@@ -38,7 +38,8 @@ public final class PlayerSettingMenu {
             new Entry(25, ACTION_RING_HOLD_SELECT, Material.TRIDENT, "setting_action_ring", "P_5395", "P_6827", "P_6828"),
             new Entry(30, DROP_LOG_DISPLAY, Material.CHEST, "setting_drop_log"),
             new Entry(31, AUTO_SAVE_MESSAGE, Material.WRITABLE_BOOK, "setting_auto_save"),
-            new Entry(32, GUIDE_REMINDER, Material.KNOWLEDGE_BOOK, "guide"));
+            new Entry(32, GUIDE_REMINDER, Material.KNOWLEDGE_BOOK, "guide"),
+            new Entry(34, DEFEAT_LOG_DISPLAY, Material.OAK_SIGN, "setting_defeat_log"));
     private static final List<Entry> HUD = List.of(
             new Entry(12, QUEST_HUD_DISPLAY, Material.MAP, "quest"),
             new Entry(13, ACTION_RING_COOLDOWN_DISPLAY, Material.TRIDENT, "setting_action_ring_cooldown"),

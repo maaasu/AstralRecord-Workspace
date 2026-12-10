@@ -1293,6 +1293,7 @@
   "setting_damage_log_message": "ダメージ詳細メッセージ",
   "setting_particle_density": "パーティクル密度",
   "setting_drop_log_display": "ドロップログ表示",
+  "setting_defeat_log_display": "討伐ログ表示",
   "setting_temp_drop_display": "Temp ドロップ表示",
   "setting_temp_block_display": "Temp BlockDisplay 表示",
   "setting_performance_info_display": "MSPT・Ping表示",

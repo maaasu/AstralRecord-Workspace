@@ -59,8 +59,9 @@ public final class DialogMainMenus {
                 ARMOR_DISPLAY,
                 NIGHT_VISION,
                 RANDOM_STATUS_RANGE_DISPLAY)),
-        NOTIFY("notify", "通知・ログ設定", "ドロップログやオートセーブ通知・ガイド通知を設定します", "mail", false, List.of(
+        NOTIFY("notify", "通知・ログ設定", "ドロップログや討伐ログ・オートセーブ通知・ガイド通知を設定します", "mail", false, List.of(
                 DROP_LOG_DISPLAY,
+                DEFEAT_LOG_DISPLAY,
                 AUTO_SAVE_MESSAGE,
                 GUIDE_REMINDER)),
         SYSTEM("system", "システム・言語設定", "表示言語やパフォーマンス情報（MSPT / Ping）を設定します", "guide", true, List.of(
