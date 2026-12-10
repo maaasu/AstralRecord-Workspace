@@ -2,13 +2,19 @@ package dev.astralrecord.server.feature.player.status;
 
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
+import dev.astralrecord.server.core.GameCommands;
+import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
+import dev.astralrecord.server.shared.command.AdminCommandAccess;
 import dev.astralrecord.server.shared.item.ItemTooltip;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
@@ -16,14 +22,25 @@ import net.minestom.server.command.builder.CommandContext;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
-import dev.astralrecord.server.core.PlayerSessions;
-import dev.astralrecord.server.shared.command.AdminCommandAccess;
 
 /** 管理者が検証時に使う一時バフ。キャラクターデータには保存しない。 */
 public final class StatusBuffCommands {
     private static final double MAX_VALUE = 1000;
     private static final int MAX_SECONDS = 300;
-    private static final List<String> STATUSES = ItemTooltip.statusLabels().keySet().stream().sorted().toList();
+    private static final Map<String, String> STATUS_LABELS = ItemTooltip.statusLabels();
+    private static final Map<String, String> STATUS_IDS_BY_LABEL = STATUS_LABELS.entrySet().stream()
+            .filter(entry -> !entry.getValue().isBlank())
+            .collect(Collectors.toUnmodifiableMap(
+                    entry -> entry.getValue().toUpperCase(Locale.ROOT),
+                    Map.Entry::getKey,
+                    (first, second) -> first));
+    private static final List<String> STATUS_SUGGESTIONS = STATUS_LABELS.entrySet().stream()
+            .flatMap(entry -> entry.getValue().isBlank()
+                    ? Stream.of(entry.getKey())
+                    : Stream.of(entry.getKey(), entry.getValue()))
+            .sorted()
+            .distinct()
+            .toList();
     private static final String USAGE = "/statusbuff <statusId> <value> <seconds> [player]";
     private final PlayerSessions sessions;
     private final MessageCatalog messages;
@@ -49,12 +66,8 @@ public final class StatusBuffCommands {
         var status = Word("status");
         status.setSuggestionCallback((sender, ctx, suggestion) -> {
             if (!(sender instanceof Player player) || !admins.maySuggest(player)) return;
-            String input = suggestion.getInput();
-            String partial = input.substring(input.lastIndexOf(' ') + 1).replace("\0", "");
-            suggestion.setLength(partial.length());
-            String prefix = normalize(partial);
-            for (String id : STATUSES)
-                if (id.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(id));
+            String prefix = GameCommands.suggestionPrefix(suggestion);
+            for (String candidate : suggestStatuses(prefix)) suggestion.addEntry(new SuggestionEntry(candidate));
         });
         var value = Word("value");
         var seconds = Word("seconds");
@@ -80,8 +93,8 @@ public final class StatusBuffCommands {
                 send(admin, "status_buff_usage", USAGE);
                 return;
             }
-            String status = normalize(input[1]);
-            if (!STATUSES.contains(status)) {
+            String status = resolveStatus(input[1]);
+            if (status == null) {
                 send(admin, "status_buff_unsupported", input[1]);
                 return;
             }
@@ -140,6 +153,26 @@ public final class StatusBuffCommands {
         } catch (NumberFormatException invalid) {
             return null;
         }
+    }
+
+    static List<String> suggestStatuses(String partial) {
+        String source = partial == null ? "" : partial.strip();
+        String normalized = normalize(source);
+        String upper = source.toUpperCase(Locale.ROOT);
+        var matches = new ArrayList<String>();
+        for (String candidate : STATUS_SUGGESTIONS) {
+            String prefix = STATUS_LABELS.containsKey(candidate) ? normalized : upper;
+            if (candidate.toUpperCase(Locale.ROOT).startsWith(prefix)) matches.add(candidate);
+        }
+        return matches;
+    }
+
+    static String resolveStatus(String token) {
+        if (token == null || token.isBlank()) return null;
+        String trimmed = token.strip();
+        String normalized = normalize(trimmed);
+        if (STATUS_LABELS.containsKey(normalized)) return normalized;
+        return STATUS_IDS_BY_LABEL.get(trimmed.toUpperCase(Locale.ROOT));
     }
 
     private static String normalize(String status) {
