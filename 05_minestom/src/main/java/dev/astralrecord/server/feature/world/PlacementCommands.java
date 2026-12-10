@@ -50,9 +50,13 @@ import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
 import dev.astralrecord.server.feature.world.teleporter.WaystoneViewCache;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
+import dev.astralrecord.server.shared.text.MessageCatalog;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 /** 管理者による配置再読込と、プレイヤーが使用するウェイストーンを接続する。 */
 public final class PlacementCommands implements AutoCloseable {
+    private static final LegacyComponentSerializer COLORS =
+            LegacyComponentSerializer.builder().character('&').hexColors().build();
     private static final String TELEPORTER_USAGE =
             "/teleporter <set <名前> <true|false> <解除ゴールド> [アイコン]|remove <ID>|list|reload>";
     private static final String RELOAD_USAGE = "/worldplacements reload";
@@ -239,7 +243,7 @@ public final class PlacementCommands implements AutoCloseable {
                     var current = api.worldPlacements();
                     return api.saveWaystonePlacement(current.get("revision").getAsString(), placement);
                 },
-                data -> send(player, session, "P_5959", definition.id(), definition.name()));
+                data -> send(player, session, "P_5959", definition.id(), colored(definition.name())));
     }
 
     private void remove(Player player, Session session, String id) {
@@ -268,7 +272,7 @@ public final class PlacementCommands implements AutoCloseable {
                 .sorted(Comparator.comparing(WaystoneDefinition::id)).toList();
         send(player, session, "P_5958", waystones.size());
         for (var stone : waystones)
-            send(player, session, "P_5961", stone.id(), stone.name(), stone.worldName(), stone.lockEnabled(),
+            send(player, session, "P_5961", stone.id(), colored(stone.name()), stone.worldName(), stone.lockEnabled(),
                     stone.unlockGold(), stone.displayIcon().key().value());
     }
 
@@ -456,7 +460,7 @@ public final class PlacementCommands implements AutoCloseable {
                 } else if (rightClick) {
                     unlock(visit);
                 } else {
-                    send(visit.player(), visit.session(), "P_5956", visit.source().name(), visit.source().unlockGold());
+                    send(visit.player(), visit.session(), "P_5956", colored(visit.source().name()), visit.source().unlockGold());
                 }
             });
         } catch (IOException unavailable) {
@@ -530,7 +534,7 @@ public final class PlacementCommands implements AutoCloseable {
                 if (session.inventory.view() != view) inventories.refreshPersistedInventory(visit.player(), session);
             }
             interactionResult(visit, () -> {
-                send(visit.player(), session, "P_5952", visit.source().name(), cost);
+                send(visit.player(), session, "P_5952", colored(visit.source().name()), cost);
                 playUnlockSound(visit);
             });
         } catch (IOException | RuntimeException failure) {
@@ -596,7 +600,7 @@ public final class PlacementCommands implements AutoCloseable {
                 .whenComplete((unused, failure) ->
                 sessions.onTick(player, visit.session(), () -> {
                     if (!currentCharacter(visit)) return;
-                    if (failure == null) send(player, visit.session(), "P_5953", target.name());
+                    if (failure == null) send(player, visit.session(), "P_5953", colored(target.name()));
                     else send(player, visit.session(), "P_5954");
                 }));
     }
@@ -617,8 +621,18 @@ public final class PlacementCommands implements AutoCloseable {
     private void send(CommandSender sender, Session session, String key, Object... arguments) {
         if (sender instanceof Player player && (!player.isOnline()
                 || session != null && !sessions.isCurrent(player, session))) return;
-        var values = Arrays.stream(arguments).map(value -> Component.text(String.valueOf(value))).toArray(Component[]::new);
-        sender.sendMessage(api.messages().system(language(session), key, values));
+        sender.sendMessage(formatSystemMessage(api.messages(), language(session), key, arguments));
+    }
+
+    static Component formatSystemMessage(MessageCatalog messages, String language, String key, Object... arguments) {
+        var values = Arrays.stream(arguments)
+                .map(value -> value instanceof Component component ? component : Component.text(String.valueOf(value)))
+                .toArray(Component[]::new);
+        return messages.system(language, key, values);
+    }
+
+    static Component colored(String text) {
+        return text == null ? Component.empty() : COLORS.deserialize(text.replace('§', '&'));
     }
 
     @Override
