@@ -6,6 +6,7 @@ import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.infrastructure.master.MasterData;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.hud.TitleYield;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -135,6 +136,7 @@ public final class PotionUse {
         var name = Component.text(ItemAppearance.plainName(model, entry.itemId(), rawName, null));
         long remaining = remaining(player, key);
         if (remaining > 0) {
+            GuiSound.DENY.play(player);
             messages.sendSystem(player, session.language, "P_5264", name,
                     Component.text(String.format(Locale.ROOT, "%.1f秒", remaining / 1_000_000_000d)));
             return true;

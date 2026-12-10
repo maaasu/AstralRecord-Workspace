@@ -230,10 +230,7 @@ public final class PlayerMenus {
             menu.button(
                     option.equals("ja") ? 2 : 6,
                     item,
-                    () -> {
-                        (unavailable ? GuiSound.DENY : GuiSound.SELECT).play(player);
-                        changeLanguage(player, option, () -> {}, player::closeInventory);
-                    });
+                    () -> changeLanguage(player, option, () -> {}, player::closeInventory));
         }
         var messages = api.messages();
         String language = session.language;
@@ -329,9 +326,11 @@ public final class PlayerMenus {
         synchronized (session) {
             if (session.transferring || !sessions.isCurrent(player, session)) return;
             if ("en".equals(language) && !api.englishAvailable()) {
+                GuiSound.DENY.play(player);
                 player.sendMessage(Component.text(api.message(session.language, "language_en_unavailable")));
                 return;
             }
+            GuiSound.TOGGLE.play(player);
             Runnable failed = () -> sessions.onTick(player, session, () ->
                     player.sendMessage(Component.text(api.message(session.language, "setting_failed"))));
             session.language = language;

@@ -47,7 +47,10 @@ public final class SkillTreeUnlockInteraction {
         }
         var page = new net.minestom.server.inventory.AbstractInventory[1];
         Runnable cancel = () -> {
-            if (page[0] != null && BedrockInventoryBridge.page(player.getOpenInventory()) == page[0]) player.closeInventory();
+            if (page[0] != null && BedrockInventoryBridge.page(player.getOpenInventory()) == page[0]) {
+                GuiSound.CANCEL.play(player);
+                player.closeInventory();
+            }
         };
         var menu = SkillTreeUnlockMenus.chooseStatus(options, statusNow, picked -> {
             if (page[0] != null && BedrockInventoryBridge.page(player.getOpenInventory()) == page[0]
