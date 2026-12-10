@@ -10,7 +10,7 @@
 
 - **Java**: Java 25
 - **フレームワーク**: Minestom 26.3（プロトコル 777）
-- **ビルド**: Maven（`pom.xml`、配布成果物は `target/server.jar`）
+- **ビルド**: Maven（`pom.xml`、配布成果物は `target/server.jar` および `target/graal-compiler/*.jar`）
 - **スキル定義**: TypeScript → JS バンドル（`scripts/`、サーバー実行時は GraalJS を同梱し Node.js 不要）
 
 ## ディレクトリ構成

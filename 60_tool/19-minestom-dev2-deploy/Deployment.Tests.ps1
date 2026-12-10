@@ -137,11 +137,13 @@ try {
         }
         $source=Join-Path $root 'source'
         $target=Join-Path $root '99_Dev'
-        foreach($d in @("$source/target","$source/config/lang","$target/config/lang","$target/worlds")){ $null=[IO.Directory]::CreateDirectory($d) }
+        foreach($d in @("$source/target","$source/target/graal-compiler","$source/config/lang","$target/config/lang","$target/worlds")){ $null=[IO.Directory]::CreateDirectory($d) }
         foreach($rel in $script:files){
-            $src=if($rel -eq 'server.jar'){"$source/target/server.jar"}else{Join-Path $source $rel}
+            $src=if($rel -eq 'server.jar' -or $rel -like 'graal-compiler/*'){"$source/target/$rel"}else{Join-Path $source $rel}
             [IO.File]::WriteAllText($src,"new:"+$rel)
-            [IO.File]::WriteAllText((Join-Path $target $rel),"old:"+$rel)
+            if ($rel -notlike 'graal-compiler/*') {
+                [IO.File]::WriteAllText((Join-Path $target $rel),"old:"+$rel)
+            }
         }
         [IO.File]::WriteAllText("$target/config/api.json",'keep')
         [IO.File]::WriteAllText("$target/worlds/terrain",'keep')
@@ -153,14 +155,22 @@ try {
         $script:online=0; $script:failStart=$true
         try { Publish-DeploymentCore $source $target; throw '試験失敗: 起動失敗を検出できません' }
         catch { if ($_.Exception.Message -notlike '*試験用起動失敗*'){throw} }
-        foreach($rel in $script:files){Check ([IO.File]::ReadAllText((Join-Path $target $rel)) -ceq "old:$rel") "失敗後の復旧 $rel"}
+        foreach($rel in $script:files){
+            $dstPath = Join-Path $target $rel
+            if ($rel -like 'graal-compiler/*') { Check (!(Test-Path -LiteralPath $dstPath)) "初回失敗後に新規ファイルを削除 $rel" }
+            else { Check ([IO.File]::ReadAllText($dstPath) -ceq "old:$rel") "失敗後の復旧 $rel" }
+        }
         Check ($script:online -eq 0 -and $script:starts -eq 1) '旧版の再起動'
 
         $script:failSaveSession=$true; $script:requireSaveSessionCalls=@(); $oldStops=$script:stops
         try { Publish-DeploymentCore $source $target; throw '試験失敗: 保存セッション未確認の配布を許可' }
         catch { if ($_.Exception.Message -notlike '*旧版に戻しました*保存セッション登録を確認できません*') { throw } }
         Check (($script:requireSaveSessionCalls -join ',') -ceq 'True,False') '配布の起動だけに保存セッション登録を要求'
-        foreach($rel in $script:files){Check ([IO.File]::ReadAllText((Join-Path $target $rel)) -ceq "old:$rel") "保存セッション未確認後の復旧 $rel"}
+        foreach($rel in $script:files){
+            $dstPath = Join-Path $target $rel
+            if ($rel -like 'graal-compiler/*') { Check (!(Test-Path -LiteralPath $dstPath)) "保存セッション未確認後に新規ファイルを削除 $rel" }
+            else { Check ([IO.File]::ReadAllText($dstPath) -ceq "old:$rel") "保存セッション未確認後の復旧 $rel" }
+        }
         Check ($script:stops -eq $oldStops+2 -and $script:online -eq 0 -and !(Test-Path "$target/.minestom-deploy")) '登録待ちの新版を停止して旧版を復旧'
         $script:failSaveSession=$false; $script:ownerMatch=$false
 
@@ -214,8 +224,23 @@ try {
         [IO.File]::Copy("$pending/old1","$target/config/lang/ja.json",$true)
         Restore-DeploymentCore $target
         Check ([IO.File]::ReadAllText("$target/server.jar") -ceq 'before-0' -and !(Test-Path $pending)) 'プロセス中断後に旧版を復旧'
-        # 統合版の配布一覧に日本語・英語辞書が含まれることと、旧版の復旧記録の互換性を確認する。
-        Check (($script:files -join ',') -ceq 'server.jar,config/lang/ja.json,config/lang/en.json,Start-Minestom.ps1') '統合後の配布一覧（ja.json / en.json）'
+        # 統合版の配布一覧に日本語・英語辞書と Graal コンパイラ JAR が含まれること、旧版復旧記録の互換性を確認する。
+        Check (($script:files -join ',') -ceq 'server.jar,config/lang/ja.json,config/lang/en.json,Start-Minestom.ps1,graal-compiler/compiler.jar,graal-compiler/collections.jar,graal-compiler/word.jar,graal-compiler/truffle-compiler.jar') '統合後の配布一覧（ja.json / en.json / graal-compiler）'
+        $prevPending=Join-Path $target '.minestom-deploy'
+        $null=[IO.Directory]::CreateDirectory($prevPending)
+        $prevOld=@(); $prevNew=@()
+        for($i=0;$i -lt $script:previousFiles.Count;$i++){
+            $file=Join-Path $target $script:previousFiles[$i]
+            [IO.File]::WriteAllText($file,"prev-before-$i")
+            [IO.File]::Copy($file,(Join-Path $prevPending "old$i"))
+            $prevOld+=(Get-FileHash $file).Hash
+            $staged=Join-Path $prevPending "new$i";[IO.File]::WriteAllText($staged,"prev-after-$i")
+            $prevNew+=(Get-FileHash $staged).Hash
+        }
+        [IO.File]::WriteAllText((Join-Path $prevPending 'plan'),(@{wasRunning=$false;files=$script:previousFiles;oldHashes=$prevOld;newHashes=$prevNew}|ConvertTo-Json -Compress))
+        [IO.File]::Copy("$prevPending/new0","$target/server.jar",$true)
+        Restore-DeploymentCore $target
+        Check ([IO.File]::ReadAllText("$target/server.jar") -ceq 'prev-before-0' -and !(Test-Path $prevPending)) '4ファイル旧planの復旧互換'
         foreach ($oldCount in @(4, 6, 7, 9, 13)) {
             $pending=Join-Path $target '.minestom-deploy'
             $null=[IO.Directory]::CreateDirectory($pending)

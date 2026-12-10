@@ -181,6 +181,19 @@ New-Item -ItemType Directory -Force -Path $classesDir | Out-Null
 
 $jarCopy = Join-Path $resolvedOut 'server.jar'
 Copy-Item -LiteralPath $resolvedJar -Destination $jarCopy -Force
+$graalJvmArgs = @('--enable-native-access=ALL-UNNAMED')
+$sourceCompilerDir = Join-Path (Split-Path -Parent $resolvedJar) 'graal-compiler'
+if (Test-Path -LiteralPath $sourceCompilerDir -PathType Container) {
+    $compilerJars = @(Get-ChildItem -LiteralPath $sourceCompilerDir -Filter '*.jar' -File)
+    if ($compilerJars.Count -gt 0) {
+        $compilerCopy = Join-Path $resolvedOut 'graal-compiler'
+        New-Item -ItemType Directory -Force -Path $compilerCopy | Out-Null
+        foreach ($compilerJar in $compilerJars) {
+            Copy-Item -LiteralPath $compilerJar.FullName -Destination (Join-Path $compilerCopy $compilerJar.Name) -Force
+        }
+        $graalJvmArgs += @('-XX:+UnlockExperimentalVMOptions', '-XX:+EnableJVMCI', "--upgrade-module-path=$compilerCopy")
+    }
+}
 $jarHash = (Get-FileHash -LiteralPath $jarCopy -Algorithm SHA256).Hash.ToLowerInvariant()
 $cpSep = [System.IO.Path]::PathSeparator
 $classpath = "$jarCopy$cpSep$classesDir"
@@ -248,7 +261,7 @@ if ($Mode -eq 'split-combat') {
     New-Item -ItemType Directory -Force -Path $controlDir, $graalServer, $graalClient | Out-Null
 
     $serverArgs = @('-XX:-UsePerfData', '-Xms384m', '-Xmx1024m', "-Dpolyglot.engine.userResourceCache=$graalServer") +
-        $extraJvm.ToArray() +
+        $graalJvmArgs + $extraJvm.ToArray() +
         @('-cp', $classpath, 'SplitCombatLoad', 'server', $controlDir, "$clientCount", "$mobCount", "$WarmSeconds", "$SampleSeconds")
     $clientArgs = @('-XX:-UsePerfData', '-Xms256m', '-Xmx512m', "-Dpolyglot.engine.userResourceCache=$graalClient",
         '-cp', $classpath, 'SplitCombatLoad', 'client', $controlDir, "$clientCount", "$mobCount", "$WarmSeconds", "$SampleSeconds")
@@ -366,7 +379,7 @@ $runArgs = switch ($Mode) {
     }
     'challenge' {
         $clientCount = [int]$Clients
-        @('-XX:-UsePerfData', '-Xms384m', '-Xmx1024m', "-Dpolyglot.engine.userResourceCache=$graalDir") + $extraJvm.ToArray() +
+        @('-XX:-UsePerfData', '-Xms384m', '-Xmx1024m', "-Dpolyglot.engine.userResourceCache=$graalDir") + $graalJvmArgs + $extraJvm.ToArray() +
         @('-cp', $classpath, 'ChallengeLoad', "$clientCount", '1', '1', "$WarmSeconds", "$SampleSeconds", "$Challenges")
     }
 }

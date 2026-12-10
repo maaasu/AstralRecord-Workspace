@@ -33,10 +33,11 @@ try {
     # JAR 以外の配布物は通常の再起動付き配布で更新する。
     foreach ($relative in @(Get-MinestomDeploymentFiles).Where({ $_ -ne 'server.jar' })) {
         $liveFile = Join-Path $target $relative
+        $sourceFile = if ($relative -like 'graal-compiler/*') { Join-Path $project "target/$relative" } else { Join-Path $project $relative }
         Assert-RegularPath $liveFile
         if (!(Test-Path -LiteralPath $liveFile -PathType Leaf) -or
-            (Get-FileHash -LiteralPath $liveFile).Hash -cne (Get-FileHash -LiteralPath (Join-Path $project $relative)).Hash) {
-            throw "起動スクリプトまたは辞書の変更があります。01番で更新してください ($relative)。"
+            (Get-FileHash -LiteralPath $liveFile).Hash -cne (Get-FileHash -LiteralPath $sourceFile).Hash) {
+            throw "起動スクリプト、辞書、または Graal コンパイラ JAR の変更があります。01番で更新してください ($relative)。"
         }
     }
     try { $signal = [Threading.EventWaitHandle]::OpenExisting('Local\AstralRecord.Minestom.25574.HotSwap') }
