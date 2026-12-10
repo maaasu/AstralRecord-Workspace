@@ -1,8 +1,9 @@
 #requires -Version 7.2
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-# 配布途中の旧版の記録も復旧するため、既存の番号は変えずに末尾に追加する。
-$script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/quest-ja.json', 'Start-Minestom.ps1',
+$script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/en.json', 'Start-Minestom.ps1')
+# 旧版（機能別辞書分割時）の中断記録を復旧するためのファイル順定義。
+$script:legacyFiles = @('server.jar', 'config/lang/ja.json', 'config/lang/quest-ja.json', 'Start-Minestom.ps1',
     'config/lang/inventory-ja.json', 'config/lang/login-ja.json', 'config/lang/mail-ja.json',
     'config/lang/user-management-ja.json', 'config/lang/account-ja.json',
     'config/lang/mob-ja.json', 'config/lang/npc-ja.json', 'config/lang/dummy-ja.json', 'config/lang/gathering-ja.json')
@@ -344,7 +345,7 @@ function Assert-ProductionTarget([string]$Target) {
 function Assert-LocalDeploymentPaths([string]$Target) {
     if (!(Test-Path -LiteralPath $Target -PathType Container)) { throw "Dev2 のディレクトリが存在しません ($Target)。" }
     $paths = @($Target,(Join-Path $Target 'config'),(Join-Path $Target 'config/lang'),(Join-Path $Target 'logs'),(Join-Path $Target '.minestom-deploy'),(Join-Path $Target '.minestom-save-session.json'))
-    $paths += @($script:files | ForEach-Object { Join-Path $Target $_ })
+    $paths += @((@($script:files) + @($script:legacyFiles) | Select-Object -Unique) | ForEach-Object { Join-Path $Target $_ })
     $parent = [IO.Directory]::GetParent($Target)
     while ($parent) { $paths += $parent.FullName; $parent = $parent.Parent }
     foreach ($path in $paths) {
@@ -356,8 +357,9 @@ function Assert-LocalDeploymentPaths([string]$Target) {
 function Get-TransactionDirectory([string]$Target) {
     $path = Join-Path $Target '.minestom-deploy'
     if (Test-Path -LiteralPath $path) {
+        $maxCount = [Math]::Max($script:files.Count, $script:legacyFiles.Count)
         $allowed = @('swap','plan','prepared','owner','committed') + @(
-            foreach ($i in 0..($script:files.Count - 1)) { "new$i"; "old$i" }
+            foreach ($i in 0..($maxCount - 1)) { "new$i"; "old$i" }
         )
         foreach ($entry in Get-ChildItem -LiteralPath $path -Force) {
             if ($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
@@ -371,7 +373,8 @@ function Get-TransactionDirectory([string]$Target) {
 
 function Clear-Transaction([string]$directory) {
     # 確定印は最後に片付けるため、途中で終了しても成功済みの配置を戻さない。
-    $copies = foreach ($i in 0..($script:files.Count - 1)) { "new$i"; "old$i" }
+    $maxCount = [Math]::Max($script:files.Count, $script:legacyFiles.Count)
+    $copies = foreach ($i in 0..($maxCount - 1)) { "new$i"; "old$i" }
     foreach ($name in (@('plan','prepared','swap') + $copies + @('owner','committed'))) {
         [IO.File]::Delete((Join-Path $directory $name))
     }
@@ -399,18 +402,26 @@ function Restore-DeploymentCore {
     }
     $plan = ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText($planPath))
     $count = $plan.oldHashes.Count
-    if ($plan.wasRunning -isnot [bool] -or $count -notin @(4, 6, 7, 9, $script:files.Count) -or $plan.newHashes.Count -ne $count) { throw '配布の復旧記録が不正です。' }
+    if ($plan.ContainsKey('files')) {
+        $planFiles = @($plan.files)
+        if ($plan.wasRunning -isnot [bool] -or $planFiles.Count -ne $script:files.Count -or
+            $count -ne $planFiles.Count -or $plan.newHashes.Count -ne $count -or
+            (($planFiles -join "`n") -cne ($script:files -join "`n"))) { throw '配布の復旧記録が不正です。' }
+    } else {
+        if ($plan.wasRunning -isnot [bool] -or $count -notin @(4, 6, 7, 9, $script:legacyFiles.Count) -or $plan.newHashes.Count -ne $count) { throw '配布の復旧記録が不正です。' }
+        $planFiles = @($script:legacyFiles[0..($count - 1)])
+    }
     $changed = @()
     for ($i = 0; $i -lt $count; $i++) {
         $old = Join-Path $directory "old$i"
         $hash = $plan.oldHashes[$i]
         if ($hash -and (!(Test-Path -LiteralPath $old -PathType Leaf) -or (Get-FileHash -LiteralPath $old).Hash -cne $hash)) {
-            throw "復旧用のバックアップを確認できません ($($script:files[$i]))。"
+            throw "復旧用のバックアップを確認できません ($($planFiles[$i]))。"
         }
-        $dest = Join-Path $Target $script:files[$i]
+        $dest = Join-Path $Target $planFiles[$i]
         $actual = if (Test-Path -LiteralPath $dest -PathType Leaf) { (Get-FileHash -LiteralPath $dest).Hash } else { '' }
         if ($actual -cne $hash) {
-            if ($actual -cne $plan.newHashes[$i]) { throw "旧版・配布版のどちらにも一致しない変更を保持します ($($script:files[$i]))。" }
+            if ($actual -cne $plan.newHashes[$i]) { throw "旧版・配布版のどちらにも一致しない変更を保持します ($($planFiles[$i]))。" }
             $changed += $i
         }
     }
@@ -428,7 +439,7 @@ function Restore-DeploymentCore {
     if ($changed.Count -gt 0) {
         if ($status) { throw '配布外で起動した Dev2 を保持しました。配布前の状態に戻すには無人時に通常停止して -RecoverOnly を実行してください。' }
         foreach ($i in $changed) {
-            $dest=Join-Path $Target $script:files[$i]
+            $dest=Join-Path $Target $planFiles[$i]
             if ($plan.oldHashes[$i]) { Write-DeploymentFile (Join-Path $directory "old$i") $dest $directory }
             else { [IO.File]::Delete($dest) }
         }
@@ -504,7 +515,7 @@ function Publish-DeploymentCore {
                 $hashes.Add($hash)
             } else { $hashes.Add('') }
         }
-        $state = @{wasRunning=[bool]$status; oldHashes=$hashes.ToArray(); newHashes=$newHashes.ToArray()} | ConvertTo-Json -Compress
+        $state = @{wasRunning=[bool]$status; files=$script:files; oldHashes=$hashes.ToArray(); newHashes=$newHashes.ToArray()} | ConvertTo-Json -Compress
         $tmp=Join-Path $directory 'prepared'
         [IO.File]::WriteAllText($tmp,$state)
         [IO.File]::Move($tmp,(Join-Path $directory 'plan'))
@@ -524,7 +535,7 @@ function Publish-DeploymentCore {
         throw "配布に失敗したため旧版に戻しました ($failure)。"
     }
     Clear-Transaction $directory
-    Write-Host 'Dev2 のサーバー JAR、日本語辞書、起動スクリプトを配布しました。'
+    Write-Host 'Dev2 のサーバー JAR、言語辞書、起動スクリプトを配布しました。'
 }
 
 function Restore-MinestomDeployment([string]$Target) {

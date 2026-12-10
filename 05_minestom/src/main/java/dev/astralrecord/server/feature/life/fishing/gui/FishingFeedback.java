@@ -29,7 +29,7 @@ public final class FishingFeedback implements FishingEffects {
     public FishingFeedback(Path root,Function<Player,String> language) throws IOException {this(root,language,new FishingPresentation());}
     public FishingFeedback(Path root,Function<Player,String> language,FishingPresentation visuals) throws IOException {
         this.visuals=Objects.requireNonNull(visuals);
-        this.language=language;messages=MessageCatalog.load(root,"fishing","P_9700","P_9707","P_9715","save_pending");
+        this.language=language;messages=MessageCatalog.load(root).requireKeys("P_9700","P_9707","P_9715","save_pending");
     }
     public Component text(Player player,String key,Object...values) {
         Component[] arguments=Arrays.stream(values).map(value->COLORS.deserialize(String.valueOf(value))).toArray(Component[]::new);
@@ -96,7 +96,7 @@ public final class FishingFeedback implements FishingEffects {
     public void saved(Player player,FishingReceipt receipt) {
         message(player,"P_9707");
         if(receipt.discarded().values().stream().anyMatch(n->n>0) && receipt.remainingBagSlots()==0) {
-            message(player,"P_5241");deny(player);
+            message(player,"fishing_inventory_full");deny(player);
         }
         if(receipt.consumedBagSlot() && receipt.remainingBagSlots()==3) {message(player,"P_5244",receipt.remainingBagSlots());deny(player);}
         if(receipt.accepted().values().stream().anyMatch(n->n>0))sound(player,player.getPosition(),"entity.item.pickup",Sound.Source.PLAYER,.45f,1.35f,false);

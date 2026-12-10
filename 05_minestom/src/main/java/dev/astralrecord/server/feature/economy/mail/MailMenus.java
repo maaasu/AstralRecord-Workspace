@@ -136,11 +136,11 @@ public final class MailMenus {
         this.itemById = itemById;
         this.javaGuiPack = javaGuiPack;
         this.dialogMode = dialogMode == null ? player -> false : dialogMode;
-        this.messages = MessageCatalog.load(root, "mail",
-                "list", "detail", "empty", "all", "unread", "read", "filter", "filter_selected", "filter_next",
+        this.messages = MessageCatalog.load(root).requireKeys(
+                "mail_list", "mail_detail", "mail_empty", "all", "unread", "read", "filter", "filter_selected", "filter_next",
                 "page", "previous", "next", "back_to_list", "open_body", "body_here", "published", "expires",
-                "attachment", "currency_claimed", "unavailable", "missing", "read_failed", "busy",
-                "info", "state", "body", "operations", "close", "close_hint", "back_main", "back_hint",
+                "attachment", "currency_claimed", "mail_unavailable", "missing", "read_failed", "busy",
+                "mail_info", "state", "body", "operations", "close", "close_hint", "back_main", "back_hint",
                 "preview_more", "reward", "reward_unknown", "currency_web",
                 "claim_hint", "claimed", "claim_no_space", "claim_failed", "claim_unsupported", "claim_confirming",
                 "received");
@@ -190,7 +190,7 @@ public final class MailMenus {
                 try {
                     result = context.current().getAsBoolean() ? load.run() : null;
                 } catch (IOException unavailable) {
-                    result = () -> player.sendMessage(label("unavailable"));
+                    result = () -> player.sendMessage(label("mail_unavailable"));
                 }
                 Runnable display = result;
                 return () -> {
@@ -214,7 +214,7 @@ public final class MailMenus {
         void list(Inbox inbox, int index) {
             int pages = pages(inbox.entries().size(), MAILS_PER_PAGE);
             int shown = Math.clamp(index, 0, pages - 1);
-            ActionMenu menu = menu("list", shown, pages);
+            ActionMenu menu = menu("mail_list", shown, pages);
             int start = shown * MAILS_PER_PAGE;
             List<Entry> visible = inbox.entries().subList(start, Math.min(start + MAILS_PER_PAGE, inbox.entries().size()));
             LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
@@ -228,7 +228,7 @@ public final class MailMenus {
                             }
                         });
             }
-            if (visible.isEmpty()) menu.setItemStack(BODY, ActionMenu.control(item(Material.PAPER, label("empty"))));
+            if (visible.isEmpty()) menu.setItemStack(BODY, ActionMenu.control(item(Material.PAPER, label("mail_empty"))));
             Filter filter = inbox.filter();
             var control = item(Material.HOPPER, label("filter").color(NamedTextColor.AQUA)).withLore(List.of(
                     label("filter_selected", "filter", messages.text(context.language(), filter.key)).color(NamedTextColor.YELLOW),
@@ -277,7 +277,7 @@ public final class MailMenus {
 
             boolean show(int page) {
                 int pages = pages(lines.size(), LINES_PER_BODY);
-                ActionMenu menu = menu("detail", page, pages);
+                ActionMenu menu = menu("mail_detail", page, pages);
                 menu.setItemStack(BODY, bodyCard(page));
                 menu.setItemStack(4, ActionMenu.control(item(Material.BOOK, label("body_here"))));
                 menu.button(BACK, backButton(Material.CHEST, "back_to_list"), () -> load(menu, filter, listIndex));
@@ -396,7 +396,7 @@ public final class MailMenus {
             Component name = entry.read() ? Component.text(title, NamedTextColor.GRAY)
                     : Component.text(title, NamedTextColor.GOLD, TextDecoration.BOLD);
             var lore = new ArrayList<Component>();
-            lore.add(section("info", NamedTextColor.AQUA));
+            lore.add(section("mail_info", NamedTextColor.AQUA));
             lore.add(label("state", "status", messages.text(context.language(), entry.read() ? "read" : "unread"))
                     .color(entry.read() ? NamedTextColor.GRAY : NamedTextColor.YELLOW));
             dateLine(lore, "published", entry.publishFrom(), now);
@@ -548,7 +548,7 @@ public final class MailMenus {
                     Inbox inbox = context.current().getAsBoolean() ? service.load(context.accountId(), filter) : null;
                     result = inbox == null ? null : () -> showList(inbox, index);
                 } catch (IOException unavailable) {
-                    result = () -> player.sendMessage(label("unavailable"));
+                    result = () -> player.sendMessage(label("mail_unavailable"));
                 }
                 Runnable display = result;
                 return () -> {
@@ -572,7 +572,7 @@ public final class MailMenus {
             String filterName = messages.text(context.language(), filter.key);
             String nextFilterName = messages.text(context.language(), filter.next().key);
 
-            Component title = Component.text(messages.text(context.language(), "list"),
+            Component title = Component.text(messages.text(context.language(), "mail_list"),
                     TextColor.color(0xFFE9A0), TextDecoration.BOLD);
             if (pages > 1) {
                 title = title.append(Component.text(" " + (shown + 1) + "/" + pages, NamedTextColor.GRAY));
@@ -590,7 +590,7 @@ public final class MailMenus {
             int start = shown * DIALOG_MAILS_PER_PAGE;
             List<Entry> visible = inbox.entries().subList(start, Math.min(start + DIALOG_MAILS_PER_PAGE, total));
             if (visible.isEmpty()) {
-                builder.bodyText(label("empty").color(NamedTextColor.GRAY));
+                builder.bodyText(label("mail_empty").color(NamedTextColor.GRAY));
             }
 
             // フィルター切替と再読み込み
@@ -701,7 +701,7 @@ public final class MailMenus {
                         };
                     }
                 } catch (IOException unavailable) {
-                    result = () -> player.sendMessage(label("unavailable").color(NamedTextColor.RED));
+                    result = () -> player.sendMessage(label("mail_unavailable").color(NamedTextColor.RED));
                 }
                 Runnable display = result;
                 return () -> {

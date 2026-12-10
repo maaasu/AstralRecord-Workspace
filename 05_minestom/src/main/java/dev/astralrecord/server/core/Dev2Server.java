@@ -353,10 +353,10 @@ public final class Dev2Server {
                             : dev.astralrecord.server.feature.player.status.CharacterSkillStats.from(
                                     session.character, player.getHeldSlot(), masters.snapshot()).values();
                 }, this::mobConditionStats);
-        MessageCatalog mobMessages = MessageCatalog.load(root, "mob");
-        var npcManagement = new NpcManagement(api, worlds, bootstrap, MessageCatalog.load(root, "npc"),
+        MessageCatalog mobMessages = MessageCatalog.load(root);
+        var npcManagement = new NpcManagement(api, worlds, bootstrap, mobMessages,
                 worldAdmin, adminCharacter, adminAccess::runWorld);
-        var dummies = new TrainingDummies(root, worlds, MessageCatalog.load(root, "dummy"),
+        var dummies = new TrainingDummies(root, worlds, mobMessages,
                 worldAdmin, adminAccess::runWorld);
         var gatherings = new Gatherings(root.resolve("data"), () -> {
             var snapshot = masters.snapshot();
@@ -365,7 +365,7 @@ public final class Dev2Server {
             String id = worlds.worldId(instance);
             return id == null ? null : worlds.worldName(id);
         }, worlds::findInstance, worldAdmin, adminCharacter, spawnerViewer,
-                sessions::language, MessageCatalog.load(root, "gathering"));
+                sessions::language, mobMessages);
 
         spawnerDisplays = new SpawnerDisplays(mobs::displaySites,
                 () -> gatherings.displaySites().stream()

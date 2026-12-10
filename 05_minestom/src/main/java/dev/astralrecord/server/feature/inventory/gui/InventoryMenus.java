@@ -166,7 +166,7 @@ public final class InventoryMenus {
         this.selectHeldSlot = selectHeldSlot;
         this.javaGuiPack = javaGuiPack;
         this.navigate = navigate;
-        messages = MessageCatalog.load(root, "inventory");
+        messages = MessageCatalog.load(root);
     }
 
     public void openMain(Player player) {
@@ -1003,7 +1003,7 @@ public final class InventoryMenus {
         Stack stack = state.cells.get(slot);
         String title = slotTitle(state, slot);
         if (stack == null)
-            return item(Material.LIGHT_GRAY_STAINED_GLASS_PANE, title).withLore(text(msg(state, "empty")));
+            return item(Material.LIGHT_GRAY_STAINED_GLASS_PANE, title).withLore(text(msg(state, "inventory_empty")));
         JsonObject master = itemMaster(state, stack.itemId());
         String name = master == null ? stack.itemId() : field(master, "name");
         if (name == null) name = title;

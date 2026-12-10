@@ -228,7 +228,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     private static MessageCatalog loadExperimentalSeleneaMessages(Path root) {
         if (!Boolean.getBoolean(SeleneaChallengeFight.FLAG)) return null;
         try {
-            return MessageCatalog.load(root,"selenea","P_7650","P_7656","P_7731");
+            return MessageCatalog.load(root).requireKeys("P_7650","P_7656","P_7731");
         } catch (java.io.IOException failed) {
             System.getLogger(ChallengeActions.class.getName()).log(System.Logger.Level.WARNING,
                     "セレネア試験用の言語辞書を読み込めません", failed);

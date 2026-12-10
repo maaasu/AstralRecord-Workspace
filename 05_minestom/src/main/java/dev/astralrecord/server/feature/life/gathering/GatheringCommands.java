@@ -120,7 +120,7 @@ final class GatheringCommands {
             return;
         }
         if (!HotbarItems.add(player.getInventory(), item, amount)) {
-            gatherings.tell(player, "P_5241");
+            gatherings.tell(player, "gathering_hotbar_full");
             return;
         }
         gatherings.tell(player, "P_5714", gatherings.spawnerName(id), Component.text(amount));

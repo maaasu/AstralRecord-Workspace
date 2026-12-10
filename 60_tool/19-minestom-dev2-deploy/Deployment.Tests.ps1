@@ -197,7 +197,7 @@ try {
                 $staged=Join-Path $pending "new$i";[IO.File]::WriteAllText($staged,"after-$i")
                 $new+=(Get-FileHash $staged).Hash
             }
-            [IO.File]::WriteAllText((Join-Path $pending 'plan'),(@{wasRunning=$false;oldHashes=$old;newHashes=$new}|ConvertTo-Json -Compress))
+            [IO.File]::WriteAllText((Join-Path $pending 'plan'),(@{wasRunning=$false;files=$script:files;oldHashes=$old;newHashes=$new}|ConvertTo-Json -Compress))
             return $pending
         }
         $pending=New-PendingFixture
@@ -214,23 +214,27 @@ try {
         [IO.File]::Copy("$pending/old1","$target/config/lang/ja.json",$true)
         Restore-DeploymentCore $target
         Check ([IO.File]::ReadAllText("$target/server.jar") -ceq 'before-0' -and !(Test-Path $pending)) 'プロセス中断後に旧版を復旧'
-        # 旧版の復旧は記録に含まれるファイルだけに適用する。
-        Check ($script:files[6] -ceq 'config/lang/mail-ja.json') 'メール辞書を既存の配布順の末尾に追加'
-        Check (($script:files[7..8] -join ',') -ceq 'config/lang/user-management-ja.json,config/lang/account-ja.json') 'ユーザー管理・キャラクター管理辞書を末尾に追加'
-        foreach ($oldCount in @(4, 6, 7, 9)) {
-            $pending=New-PendingFixture
-            $planFile=Join-Path $pending 'plan'
-            $oldPlan=ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText($planFile))
-            $indices=0..($oldCount-1)
-            $oldPlan.oldHashes=@($oldPlan.oldHashes[$indices])
-            $oldPlan.newHashes=@($oldPlan.newHashes[$indices])
-            [IO.File]::WriteAllText($planFile,($oldPlan|ConvertTo-Json -Compress))
+        # 統合版の配布一覧に日本語・英語辞書が含まれることと、旧版の復旧記録の互換性を確認する。
+        Check (($script:files -join ',') -ceq 'server.jar,config/lang/ja.json,config/lang/en.json,Start-Minestom.ps1') '統合後の配布一覧（ja.json / en.json）'
+        foreach ($oldCount in @(4, 6, 7, 9, 13)) {
+            $pending=Join-Path $target '.minestom-deploy'
+            $null=[IO.Directory]::CreateDirectory($pending)
+            $old=@(); $new=@()
+            for($i=0;$i -lt $oldCount;$i++){
+                $file=Join-Path $target $script:legacyFiles[$i]
+                [IO.File]::WriteAllText($file,"before-$i")
+                [IO.File]::Copy($file,(Join-Path $pending "old$i"))
+                $old+=(Get-FileHash $file).Hash
+                $staged=Join-Path $pending "new$i";[IO.File]::WriteAllText($staged,"after-$i")
+                $new+=(Get-FileHash $staged).Hash
+            }
+            [IO.File]::WriteAllText((Join-Path $pending 'plan'),(@{wasRunning=$false;oldHashes=$old;newHashes=$new}|ConvertTo-Json -Compress))
             [IO.File]::Copy("$pending/new0","$target/server.jar",$true)
-            $extraFile=Join-Path $target $script:files[$oldCount]
+            $extraFile=if($oldCount -lt $script:legacyFiles.Count){Join-Path $target $script:legacyFiles[$oldCount]}else{Join-Path $target 'config/lang/en.json'}
             [IO.File]::WriteAllText($extraFile,'editor-change')
             Restore-DeploymentCore $target
             Check ([IO.File]::ReadAllText("$target/server.jar") -ceq 'before-0' -and
-                [IO.File]::ReadAllText($extraFile) -ceq 'editor-change') "${oldCount}ファイル版の復旧"
+                [IO.File]::ReadAllText($extraFile) -ceq 'editor-change') "${oldCount}ファイル旧版の復旧"
         }
         $pending=New-PendingFixture
         [IO.File]::Copy("$pending/new0","$target/server.jar",$true)
