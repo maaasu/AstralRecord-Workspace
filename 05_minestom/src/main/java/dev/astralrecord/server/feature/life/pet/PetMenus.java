@@ -12,6 +12,7 @@ import dev.astralrecord.server.feature.life.pet.PetData.Species;
 import dev.astralrecord.server.feature.life.pet.PetFeature.State;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -67,6 +68,7 @@ final class PetMenus {
     private void open(Player player, State state, Account data, Screen screen) {
         state.screen = screen;
         if (!render(player, state, data, screen)) state.screen = null;
+        else GuiSound.OPEN.play(player);
     }
 
     void refresh(Player player, State state, Account data) {
@@ -102,7 +104,12 @@ final class PetMenus {
             Pet equipped = data.equipped(inventory);
             if (equipped == null) menu.setItemStack(4, item(Material.SADDLE, label(player, "pet_current_empty"), List.of()));
             else button(player, state, screen, menu, 4, profile(player, master, equipped, "pet_unequip"),
-                    () -> { if (current(player, state, screen)) feature.equip(player, state, null, true); });
+                    () -> {
+                        if (current(player, state, screen)) {
+                            GuiSound.SELECT.play(player);
+                            feature.equip(player, state, null, true);
+                        }
+                    });
         } else if (screen.orbEntry == null) {
             facilityTab(player, state, screen, menu, Mode.HATCH, 0);
             facilityTab(player, state, screen, menu, Mode.BREED, 1);
@@ -115,8 +122,8 @@ final class PetMenus {
                     () -> choose(player, state, screen, pet));
         }
         if (candidates.isEmpty()) {
-            menu.setItemStack(22, item(Material.GRAY_DYE,
-                    label(player, screen.mode == Mode.BAG ? "pet_bag_empty" : "pet_facility_empty"), List.of()));
+            menu.setItemStack(22, InventoryMenusPaperArt.icon("unset", item(Material.GRAY_DYE,
+                    label(player, screen.mode == Mode.BAG ? "pet_bag_empty" : "pet_facility_empty"), List.of())));
         }
         var panel = InventoryMenusPaperArt.icon("panel",
                 item(Material.GRAY_STAINED_GLASS_PANE, Component.space(), List.of()));
@@ -135,8 +142,13 @@ final class PetMenus {
                 () -> {
                     if (!current(player, state, screen)) return;
                     state.screen = null;
-                    if (screen.mode == Mode.BAG) returnToEquipment.accept(player);
-                    else player.closeInventory();
+                    if (screen.mode == Mode.BAG) {
+                        GuiSound.SELECT.play(player);
+                        returnToEquipment.accept(player);
+                    } else {
+                        GuiSound.CLOSE.play(player);
+                        player.closeInventory();
+                    }
                 });
         if (screen.menu != null && current(player, state, screen) && !BedrockInventoryBridge.isBedrock(player)) {
             return screen.menu.refreshFrom(menu);
@@ -191,6 +203,7 @@ final class PetMenus {
         if (screen.mode == mode) menu.setItemStack(slot, tab);
         else button(player, state, screen, menu, slot, tab, () -> {
             if (!current(player, state, screen)) return;
+            GuiSound.SELECT.play(player);
             screen.mode = mode;
             screen.page = 0;
             screen.target = screen.male = screen.female = null;
@@ -200,6 +213,7 @@ final class PetMenus {
 
     private void page(Player player, State state, Screen screen, int direction) {
         if (!current(player, state, screen)) return;
+        GuiSound.PAGE.play(player);
         screen.page += direction;
         render(player, state, state.data, screen);
     }
@@ -207,6 +221,7 @@ final class PetMenus {
     private void choose(Player player, State state, Screen screen, Pet pet) {
         if (!current(player, state, screen)) return;
         if (screen.mode == Mode.BAG) {
+            GuiSound.SELECT.play(player);
             feature.equip(player, state, pet, true);
             return;
         }
@@ -214,12 +229,14 @@ final class PetMenus {
             if ("MALE".equals(pet.sex())) screen.male = pet.id();
             else if ("FEMALE".equals(pet.sex())) screen.female = pet.id();
             else {
+                GuiSound.DENY.play(player);
                 feature.tell(player, "P_9609");
                 return;
             }
         } else {
             screen.target = pet.id();
         }
+        GuiSound.SELECT.play(player);
         render(player, state, state.data, screen);
     }
 
@@ -261,19 +278,21 @@ final class PetMenus {
             case REVIVE -> 52;
             case BAG -> throw new IllegalArgumentException("バッグの画面です。");
         };
-        Material actionIcon = screen.mode == Mode.HATCH && screen.target == null ? Material.GRAY_DYE : screen.mode.icon;
-        button(player, state, screen, menu, actionSlot, item(actionIcon, label(player, screen.mode.action), instructions),
-                () -> operate(player, state, screen));
+        boolean unset = screen.mode == Mode.HATCH && screen.target == null;
+        ItemStack actionItem = item(unset ? Material.GRAY_DYE : screen.mode.icon, label(player, screen.mode.action), instructions);
+        if (unset) actionItem = InventoryMenusPaperArt.icon("unset", actionItem);
+        button(player, state, screen, menu, actionSlot, actionItem, () -> operate(player, state, screen));
     }
 
     private void choice(Player player, State state, Screen screen, ActionMenu menu, int slot, Pet pet,
                         String empty, Runnable clear) {
         if (pet == null) {
-            menu.setItemStack(slot, item(Material.GRAY_DYE, label(player, empty), List.of()));
+            menu.setItemStack(slot, InventoryMenusPaperArt.icon("unset", item(Material.GRAY_DYE, label(player, empty), List.of())));
             return;
         }
         button(player, state, screen, menu, slot, profile(player, state.data.master(), pet, "pet_clear_target"), () -> {
             if (!current(player, state, screen)) return;
+            GuiSound.SELECT.play(player);
             clear.run();
             render(player, state, state.data, screen);
         });
@@ -287,6 +306,7 @@ final class PetMenus {
             if (!current(player, state, screen) || action != screen.mode || !java.util.Objects.equals(target, screen.target)
                     || !java.util.Objects.equals(male, screen.male) || !java.util.Objects.equals(female, screen.female)) return;
             if (!screen.nearby.getAsBoolean()) {
+                GuiSound.DENY.play(player);
                 feature.tell(player, "P_9602");
                 return;
             }
@@ -308,12 +328,14 @@ final class PetMenus {
         switch (action) {
             case HATCH -> {
                 if (target == null) {
+                    GuiSound.DENY.play(player);
                     feature.tell(player, "P_9620");
                     return;
                 }
                 Pet pet = lookup(data, target);
                 Entry egg = data.bagRow(view, pet);
                 if (egg == null || !pet.egg()) {
+                    GuiSound.DENY.play(player);
                     feature.tell(player, "P_9615");
                     return;
                 }
@@ -323,11 +345,13 @@ final class PetMenus {
             case BREED -> {
                 Pet father = lookup(data, male), mother = lookup(data, female);
                 if (father == null || mother == null || !father.species().equals(mother.species())) {
+                    GuiSound.DENY.play(player);
                     feature.tell(player, "P_9609");
                     return;
                 }
                 Entry maleRow = data.bagRow(view, father), femaleRow = data.bagRow(view, mother);
                 if (maleRow == null || femaleRow == null) {
+                    GuiSound.DENY.play(player);
                     feature.tell(player, "P_9607");
                     return;
                 }
@@ -339,22 +363,26 @@ final class PetMenus {
             }
             case REVIVE -> {
                 if (target == null) {
+                    GuiSound.DENY.play(player);
                     feature.tell(player, "P_9621");
                     return;
                 }
                 Pet pet = lookup(data, target);
                 Entry selected = data.bagRow(view, pet);
                 if (selected == null && (pet == null || !pet.equals(data.equipped(view)))) {
+                    GuiSound.DENY.play(player);
                     feature.tell(player, "P_9615");
                     return;
                 }
                 if (!pet.dead()) {
+                    GuiSound.DENY.play(player);
                     feature.tell(player, "P_9613");
                     return;
                 }
                 if (selected != null) required.add(selected.id());
                 if (screen.orbEntry != null) {
                     if (!PetFeature.validOrb(view.row(screen.orbEntry), data.master())) {
+                        GuiSound.DENY.play(player);
                         feature.tell(player, "P_9614");
                         return;
                     }
@@ -365,6 +393,7 @@ final class PetMenus {
             }
             default -> throw new IllegalArgumentException("ペット施設の操作ではありません。");
         }
+        GuiSound.CONFIRM.play(player);
         feature.submit(player, state, "POST", suffix, body, true, Set.copyOf(required), "P_9601", null);
     }
 
@@ -398,7 +427,7 @@ final class PetMenus {
     private static Pet lookup(Account data, UUID id) { return id == null ? null : data.pets().get(id); }
 
     private static ItemStack item(Material material, Component title, List<Component> lore) {
-        return ItemStack.of(material).withCustomName(title).withLore(lore);
+        return ActionMenu.control(ItemStack.of(material).withCustomName(title).withLore(lore));
     }
 
     static final class Screen {

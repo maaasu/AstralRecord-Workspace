@@ -743,6 +743,18 @@ public final class InventoryStore {
         return view.withContainers(Map.of("BAG", bag.withRows(packed)));
     }
 
+    /** 装備個体の保護フラグを切り替える。 */
+    public static View setEquipmentProtected(View view, UUID instanceId, boolean protectedFlag) throws IOException {
+        if (instanceId == null) throw new InvalidMove("対象の装備が見つかりません");
+        var instance = view.equipmentInstance(instanceId);
+        if (instance == null) throw new InvalidMove("対象の装備が見つかりません");
+        boolean current = instance.has("isProtected") && !instance.get("isProtected").isJsonNull()
+                && instance.get("isProtected").getAsBoolean();
+        if (current == protectedFlag) return view;
+        instance.addProperty("isProtected", protectedFlag);
+        return view.withEquipment(instanceId, instance);
+    }
+
     /** 確認画面で選ばれた所有行だけを破棄する。 */
     public static View discard(View view, Map<UUID, Long> amounts) throws IOException {
         return discard(view, amounts, false);

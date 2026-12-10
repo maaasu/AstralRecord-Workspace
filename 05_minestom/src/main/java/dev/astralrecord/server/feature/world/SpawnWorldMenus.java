@@ -173,7 +173,7 @@ public final class SpawnWorldMenus {
                 move(player, destination.id(), () -> atOrigin(player, origin) && canEnter(player, destination.id()));
             });
         }
-        BedrockInventoryBridge.open(player, menu);
+        if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
     }
 
     private void move(Player player, String destination, BooleanSupplier permitted) {

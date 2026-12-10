@@ -11,6 +11,7 @@ import dev.astralrecord.server.feature.player.status.CharacterSkillStats;
 import dev.astralrecord.server.infrastructure.master.MasterData.Snapshot;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.BufferedReader;
@@ -41,11 +42,13 @@ import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import net.minestom.server.tag.Tag;
 
 /** Paper のプレイヤー詳細画面とオンライン一覧。対象の保存データは変更しない。 */
 public final class PlayerInfoMenus {
     private static final int HEAD = 4, EQUIPMENT = 22, CLASS = 30, SKILL = 31, BUFF = 32;
     private static final int PAGE_SIZE = 45, PREVIOUS = 45, BACK = 49, NEXT = 53;
+    private static final Tag<Boolean> OWN_MENU = Tag.Transient("astralrecord.player_info_menu");
     private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
     private static final Component SEPARATOR = Component.text("◇════════════════◇", NamedTextColor.DARK_GRAY);
     private static final List<Status> STATUSES = readStatuses();
@@ -88,6 +91,7 @@ public final class PlayerInfoMenus {
         Runnable details = () -> open(viewer, character, masters, language, gold, world, backIcon, back, equipment);
         for (Category category : Category.values()) {
             menu.button(category.slot, profile.category(category, entries(category, values), values), () -> {
+                GuiSound.SELECT.play(viewer);
                 StatusValues latest = statusValues(viewer, character, masters);
                 profile.openStatus(viewer, category, entries(category, latest), latest, 0, details);
             });
@@ -95,14 +99,21 @@ public final class PlayerInfoMenus {
 
         if (equipment != null) menu.button(EQUIPMENT, InventoryMenusPaperArt.icon("equipment",
                 icon(Material.NETHERITE_CHESTPLATE, profile.text("equipment").color(NamedTextColor.GOLD),
-                        List.of(profile.text("open_equipment").color(NamedTextColor.YELLOW)))), equipment);
+                        List.of(profile.text("open_equipment").color(NamedTextColor.YELLOW)))), () -> {
+            GuiSound.SELECT.play(viewer);
+            equipment.run();
+        });
         menu.setItemStack(CLASS, profile.classItem(character, masters));
-        menu.button(SKILL, icon(Material.ENCHANTED_BOOK, profile.text("skill").color(NamedTextColor.AQUA)
-                        .decorate(TextDecoration.BOLD), List.of(profile.text("skill_open").color(NamedTextColor.YELLOW))),
-                () -> profile.openSkills(viewer, character, masters, 0, details));
+        menu.button(SKILL, InventoryMenusPaperArt.icon("skill",
+                        icon(Material.ENCHANTING_TABLE, profile.text("skill").color(NamedTextColor.AQUA)
+                                .decorate(TextDecoration.BOLD), List.of(profile.text("skill_open").color(NamedTextColor.YELLOW)))),
+                () -> {
+                    GuiSound.SELECT.play(viewer);
+                    profile.openSkills(viewer, character, masters, 0, details);
+                });
         menu.setItemStack(BUFF, profile.buffItem(values));
         profile.back(menu, backIcon, profile.destination(backIcon), back);
-        BedrockInventoryBridge.open(viewer, menu);
+        profile.show(menu);
     }
 
     /** 一覧操作ごとに接続中の候補を取り直し、開いたページ番号を選択処理に渡す。 */
@@ -126,11 +137,14 @@ public final class PlayerInfoMenus {
             lore.add(profile.text("open").color(NamedTextColor.GREEN));
             ItemStack head = InventoryMenusPaperArt.head(entry.player(),
                     icon(Material.PLAYER_HEAD, characterName(entry.character()), lore));
-            menu.button(index - range.start(), head, () -> select.accept(targetId, range.index()));
+            menu.button(index - range.start(), head, () -> {
+                GuiSound.SELECT.play(viewer);
+                select.accept(targetId, range.index());
+            });
         }
         profile.paging(menu, range, Material.PLAYER_HEAD, profile.destination(Material.PLAYER_HEAD), back,
                 requested -> openList(viewer, players, language, requested, back, select));
-        BedrockInventoryBridge.open(viewer, menu);
+        profile.show(menu);
     }
 
     /** 他プレイヤーには従来のコマンドで公開していた名前、レベル、クラスだけを表示する。 */
@@ -145,7 +159,7 @@ public final class PlayerInfoMenus {
                 List.of(profile.level(character), profile.text("class", className(character)).color(NamedTextColor.GRAY),
                         profile.text("class_level", whole(character.classLevel())).color(NamedTextColor.AQUA)))));
         profile.back(menu, backIcon, profile.destination(backIcon), back);
-        BedrockInventoryBridge.open(viewer, menu);
+        profile.show(menu);
     }
 
     private static List<Status> entries(Category category, StatusValues values) {
@@ -277,7 +291,15 @@ public final class PlayerInfoMenus {
         }
 
         ActionMenu menu(Component title) {
-            return new ActionMenu(InventoryType.CHEST_6_ROW, title);
+            var menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
+            menu.setTag(OWN_MENU, true);
+            return menu;
+        }
+
+        void show(ActionMenu menu) {
+            boolean fresh = !(BedrockInventoryBridge.page(viewer.getOpenInventory()) instanceof ActionMenu existing
+                    && Boolean.TRUE.equals(existing.getTag(OWN_MENU)));
+            if (BedrockInventoryBridge.open(viewer, menu) != null && fresh) GuiSound.OPEN.play(viewer);
         }
 
         Component level(CharacterState character) {
@@ -295,12 +317,18 @@ public final class PlayerInfoMenus {
                 ItemStack close = icon(Material.BARRIER,
                         messages.component(language, "gui_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
                         List.of(messages.component(language, "gui_close_help")));
-                menu.button(BACK, InventoryMenusPaperArt.icon("close", close), viewer::closeInventory);
+                menu.button(BACK, InventoryMenusPaperArt.icon("close", close), () -> {
+                    GuiSound.CLOSE.play(viewer);
+                    viewer.closeInventory();
+                });
                 return;
             }
             ItemStack back = icon(material, messages.component(language, "gui_back_to", destination),
                     List.of(messages.component(language, "gui_back_help")));
-            menu.button(BACK, InventoryMenusPaperArt.navigation("back", back), action);
+            menu.button(BACK, InventoryMenusPaperArt.navigation("back", back), () -> {
+                GuiSound.SELECT.play(viewer);
+                action.run();
+            });
         }
 
         void paging(ActionMenu menu, Page page, Material backIcon, Component destination, Runnable back, IntConsumer go) {
@@ -314,7 +342,10 @@ public final class PlayerInfoMenus {
             ItemStack item = InventoryMenusPaperArt.navigation(enabled ? direction : "disabled",
                     icon(Material.PLAYER_HEAD, text(direction)
                             .color(enabled ? NamedTextColor.WHITE : NamedTextColor.DARK_GRAY), List.of()));
-            if (enabled) menu.button(slot, item, action);
+            if (enabled) menu.button(slot, item, () -> {
+                GuiSound.PAGE.play(viewer);
+                action.run();
+            });
             else menu.setItemStack(slot, item);
         }
 
@@ -387,7 +418,7 @@ public final class PlayerInfoMenus {
             if (entries.isEmpty()) empty(menu);
             paging(menu, range, Material.PLAYER_HEAD, text("profile"), back,
                     requested -> openStatus(viewer, category, entries, values, requested, back));
-            BedrockInventoryBridge.open(viewer, menu);
+            show(menu);
         }
 
         void openSkills(Player viewer, CharacterState character, Snapshot masters, int page, Runnable back) {
@@ -412,7 +443,7 @@ public final class PlayerInfoMenus {
             if (skills.isEmpty()) empty(menu);
             paging(menu, range, Material.PLAYER_HEAD, text("profile"), back,
                     requested -> openSkills(viewer, character, masters, requested, back));
-            BedrockInventoryBridge.open(viewer, menu);
+            show(menu);
         }
 
         void empty(ActionMenu menu) {

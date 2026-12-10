@@ -14,6 +14,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -117,26 +118,39 @@ public final class OrbActions {
     private void start(Player player, Session session, View view, MasterData.Snapshot definitions, String itemId) {
         var orb = OrbRules.from(definitions.item(itemId));
         if (orb == null || OrbPayments.owned(view, itemId) == 0) {
+            GuiSound.DENY.play(player);
             send(player, session, "P_5289");
             return;
         }
         if (orb.type() == OrbRules.Type.ENHANCE_BOOST) {
+            GuiSound.DENY.play(player);
             send(player, session, "P_5997");
             return;
         }
         if (orb.type() == OrbRules.Type.PET_REVIVE) {
             view.entries().stream().filter(row -> itemId.equals(row.itemId()) && "BAG".equals(row.container()))
-                    .findFirst().ifPresentOrElse(row -> revivePet.accept(player, row.id()),
-                            () -> send(player, session, "pet_revive_bag"));
+                    .findFirst().ifPresentOrElse(row -> {
+                        GuiSound.SELECT.play(player);
+                        revivePet.accept(player, row.id());
+                    }, () -> {
+                        GuiSound.DENY.play(player);
+                        send(player, session, "pet_revive_bag");
+                    });
             return;
         }
         if (!orb.type().equipment()) {
+            GuiSound.DENY.play(player);
             send(player, session, "orb_unsupported_effect");
             return;
         }
         var selection = new Selection(view, definitions, orb, 0, 1, 0);
-        if (targets(player, selection).isEmpty()) send(player, session, "P_5288");
-        else showTargets(player, session, selection);
+        if (targets(player, selection).isEmpty()) {
+            GuiSound.DENY.play(player);
+            send(player, session, "P_5288");
+        } else {
+            if (viewingOwn(player)) GuiSound.SELECT.play(player);
+            showTargets(player, session, selection);
+        }
     }
 
     private void showOwned(Player player, Session session, View view, MasterData.Snapshot definitions,
@@ -164,16 +178,19 @@ public final class OrbActions {
                     click -> withdraw(player, session, view, definitions, entry, page.index(), click));
             else left(menu, slot, shown, () -> start(player, session, view, definitions, entry.orb().id()));
         }
-        menu.setItemStack(INFO, control(Material.CHEST, title,
-                Component.text("ページ: " + (page.index() + 1) + " / " + page.total(), NamedTextColor.GRAY)));
+        menu.setItemStack(INFO, InventoryMenusPaperArt.icon("inventory", control(Material.CHEST, title,
+                Component.text("ページ: " + (page.index() + 1) + " / " + page.total(), NamedTextColor.GRAY))));
         if (remote) {
             var toggle = message(session, storage ? "P_5990" : "P_5989");
             var toggleIcon = ActionMenu.control(ItemStack.of(storage ? Material.CHEST : Material.ENDER_CHEST)
                     .withCustomName(toggle));
             left(menu, 51, InventoryMenusPaperArt.icon(storage ? "inventory" : "storage", toggleIcon),
-                    () -> showOwned(player, session, view, definitions, !storage, 0));
+                    () -> {
+                        GuiSound.TOGGLE.play(player);
+                        showOwned(player, session, view, definitions, !storage, 0);
+                    });
         }
-        navigation(menu, session, page, next -> showOwned(player, session, view, definitions, storage, next));
+        navigation(player, menu, session, page, next -> showOwned(player, session, view, definitions, storage, next));
         show(player, menu);
     }
 
@@ -216,6 +233,7 @@ public final class OrbActions {
         };
         if (amount == null) return;
         if (!OrbPayments.hasRemoteToken(view)) {
+            GuiSound.DENY.play(player);
             send(player, session, "P_5993");
             return;
         }
@@ -224,11 +242,14 @@ public final class OrbActions {
             var moved = StorageService.transfer(shown, UUID.randomUUID(), StorageService.Kind.STORAGE,
                     entry.storageEntry(), amount);
             var updated = inventory.mutateLocal(player, view, current -> moved.inventory());
+            GuiSound.SELECT.play(player);
             send(player, session, "P_5995", moved.moved());
             showOwned(player, session, updated, definitions, true, currentPage);
         } catch (StorageService.MoveRejected denied) {
+            GuiSound.DENY.play(player);
             send(player, session, denied.reason() == StorageService.Reason.NO_SPACE ? "P_5992" : "P_5289");
         } catch (IOException unavailable) {
+            GuiSound.DENY.play(player);
             send(player, session, "P_5290");
             open(player, null);
         }
@@ -257,15 +278,26 @@ public final class OrbActions {
                 Component.text("所持数: " + owned, NamedTextColor.AQUA),
                 Component.text("使用数: " + selection.amount(), NamedTextColor.YELLOW),
                 Component.text("クリックしてオーブ一覧へ", NamedTextColor.GRAY));
-        left(menu, INFO, orbIcon, () -> showOwned(player, session, selection.view(), selection.masters(), false, 0));
+        left(menu, INFO, orbIcon, () -> {
+            GuiSound.SELECT.play(player);
+            showOwned(player, session, selection.view(), selection.masters(), false, 0);
+        });
         if (selection.orb().type().batch()) {
             int max = (int) Math.clamp(owned, 1, MAX_BATCH);
-            if (selection.amount() > 1) left(menu, 48, control(Material.RED_DYE, "使用数を減らす"),
-                    () -> showTargets(player, session, new Selection(selection.view(), selection.masters(), selection.orb(),
-                            page.index(), selection.amount() - 1, selection.boost())));
-            if (selection.amount() < max) left(menu, 50, control(Material.LIME_DYE, "使用数を増やす"),
-                    () -> showTargets(player, session, new Selection(selection.view(), selection.masters(), selection.orb(),
-                            page.index(), selection.amount() + 1, selection.boost())));
+            if (selection.amount() > 1) left(menu, 48,
+                    InventoryMenusPaperArt.icon("decrease", control(Material.RED_CONCRETE, "使用数を減らす")),
+                    () -> {
+                        GuiSound.TOGGLE.play(player);
+                        showTargets(player, session, new Selection(selection.view(), selection.masters(), selection.orb(),
+                                page.index(), selection.amount() - 1, selection.boost()));
+                    });
+            if (selection.amount() < max) left(menu, 50,
+                    InventoryMenusPaperArt.icon("increase", control(Material.LIME_CONCRETE, "使用数を増やす")),
+                    () -> {
+                        GuiSound.TOGGLE.play(player);
+                        showTargets(player, session, new Selection(selection.view(), selection.masters(), selection.orb(),
+                                page.index(), selection.amount() + 1, selection.boost()));
+                    });
         }
         long available = OrbPayments.owned(selection.view(), OrbRules.BOOST_ITEM);
         JsonObject blackstone = selection.masters().item(OrbRules.BOOST_ITEM);
@@ -282,11 +314,16 @@ public final class OrbActions {
                     case Click.RightShift ignored -> 0;
                     default -> selection.boost();
                 };
-                if (selected != selection.boost()) showTargets(player, session, new Selection(selection.view(),
-                        selection.masters(), selection.orb(), page.index(), selection.amount(), selected));
+                if (selected != selection.boost()) {
+                    GuiSound.TOGGLE.play(player);
+                    showTargets(player, session, new Selection(selection.view(),
+                            selection.masters(), selection.orb(), page.index(), selection.amount(), selected));
+                } else {
+                    GuiSound.DENY.play(player);
+                }
             });
         }
-        navigation(menu, session, page, next -> showTargets(player, session, new Selection(selection.view(),
+        navigation(player, menu, session, page, next -> showTargets(player, session, new Selection(selection.view(),
                 selection.masters(), selection.orb(), next, selection.amount(), selection.boost())));
         show(player, menu);
     }
@@ -318,8 +355,14 @@ public final class OrbActions {
 
     private void selectTarget(Player player, Session session, Selection selection, Plan plan) {
         switch (selection.orb().type()) {
-            case TRANSCENDENCE -> confirmTransition(player, session, selection, plan);
-            case RUNE_ATTACH, RUNE_DETACH -> showRunes(player, session, selection, plan, 0);
+            case TRANSCENDENCE -> {
+                GuiSound.SELECT.play(player);
+                confirmTransition(player, session, selection, plan);
+            }
+            case RUNE_ATTACH, RUNE_DETACH -> {
+                GuiSound.SELECT.play(player);
+                showRunes(player, session, selection, plan, 0);
+            }
             default -> execute(player, session, selection, plan.target(), null);
         }
     }
@@ -346,10 +389,17 @@ public final class OrbActions {
                 Component.text(gold + " / " + plan.gold(), hasGold ? NamedTextColor.GRAY : NamedTextColor.RED)));
         var confirm = denial == null
                 ? InventoryMenusPaperArt.icon("confirm", control(Material.LIME_CONCRETE, plan.transitionName() + "へ状態変化"))
-                : ActionMenu.control(ItemStack.of(Material.BARRIER).withCustomName("P_5299".equals(denial.key())
-                        ? message(session, denial.key(), denial.gold()) : message(session, denial.key())));
-        left(menu, 15, confirm, () -> execute(player, session, selection, target, null));
-        left(menu, 22, back(session, Material.CHEST, "オーブ対象一覧"), () -> showTargets(player, session, selection));
+                : InventoryMenusPaperArt.icon("cancel", ActionMenu.control(ItemStack.of(Material.RED_CONCRETE)
+                        .withCustomName("P_5299".equals(denial.key())
+                                ? message(session, denial.key(), denial.gold()) : message(session, denial.key()))));
+        left(menu, 15, confirm, () -> {
+            if (denial == null) GuiSound.CONFIRM.play(player);
+            execute(player, session, selection, target, null);
+        });
+        left(menu, 22, back(session, Material.CHEST, "オーブ対象一覧"), () -> {
+            GuiSound.SELECT.play(player);
+            showTargets(player, session, selection);
+        });
         show(player, menu);
     }
 
@@ -372,10 +422,16 @@ public final class OrbActions {
         for (int index = 0; index < page.entries().size(); index++) {
             RuneChoice chosen = page.entries().get(index);
             var icon = item(player, session, chosen.master(), 1, null);
-            left(menu, index, icon, () -> confirmRune(player, session, selection, plan, chosen, page.index()));
+            left(menu, index, icon, () -> {
+                GuiSound.SELECT.play(player);
+                confirmRune(player, session, selection, plan, chosen, page.index());
+            });
         }
-        left(menu, INFO, back(session, Material.CHEST, "オーブ対象一覧"), () -> showTargets(player, session, selection));
-        navigation(menu, session, page, next -> showRunes(player, session, selection, plan, next));
+        left(menu, INFO, back(session, Material.CHEST, "オーブ対象一覧"), () -> {
+            GuiSound.SELECT.play(player);
+            showTargets(player, session, selection);
+        });
+        navigation(player, menu, session, page, next -> showRunes(player, session, selection, plan, next));
         show(player, menu);
     }
 
@@ -385,14 +441,22 @@ public final class OrbActions {
         var menu = menu(player, InventoryType.CHEST_3_ROW, attach ? "ルーン装着" : "ルーン脱着");
         menu.setItemStack(10, item(player, session, target.master(), 1, target.instance()));
         menu.setItemStack(13, item(player, session, rune.master(), 1, null));
-        left(menu, 16, control(Material.LIME_DYE, attach ? "装着する" : "取り外す"),
-                () -> execute(player, session, selection, target, rune));
-        left(menu, 25, back(session, Material.AMETHYST_SHARD, "ルーン一覧"), () -> showRunes(player, session, selection, plan, page));
+        left(menu, 16, InventoryMenusPaperArt.icon("confirm",
+                        control(Material.LIME_CONCRETE, attach ? "装着する" : "取り外す")),
+                () -> {
+                    GuiSound.CONFIRM.play(player);
+                    execute(player, session, selection, target, rune);
+                });
+        left(menu, 25, back(session, Material.AMETHYST_SHARD, "ルーン一覧"), () -> {
+            GuiSound.SELECT.play(player);
+            showRunes(player, session, selection, plan, page);
+        });
         show(player, menu);
     }
 
     private void execute(Player player, Session session, Selection selection, Target target, RuneChoice rune) {
         if (inventory.definitions(session) != selection.masters()) {
+            GuiSound.DENY.play(player);
             send(player, session, "P_6007");
             open(player, selection.orb().id());
             return;
@@ -403,18 +467,24 @@ public final class OrbActions {
             updated = inventory.mutateLocal(player, selection.view(),
                     current -> use(current, selection, target, rune, operations));
         } catch (OrbPayments.Rejected declined) {
+            GuiSound.DENY.play(player);
             if (declined.key().equals("P_5299")) send(player, session, declined.key(), declined.gold());
             else send(player, session, declined.key());
             return;
         } catch (IOException stale) {
+            GuiSound.DENY.play(player);
             send(player, session, "P_5290");
             open(player, selection.orb().id());
             return;
         } catch (RuntimeException unexpected) {
+            GuiSound.DENY.play(player);
             send(player, session, "orb_operation_error");
             System.err.println("オーブの操作結果を確認できません　" + unexpected.getClass().getSimpleName());
             return;
         }
+        boolean allFailed = !operations.isEmpty() && operations.stream()
+                .allMatch(op -> op.plan().orb().type() == OrbRules.Type.ENHANCE && !op.result().enhancementSucceeded());
+        (allFailed ? GuiSound.DENY : GuiSound.SUCCESS).play(player);
         notifyUse(player, session, selection, updated, operations);
         if (operations.stream().anyMatch(OrbActions::advancesWeaponGuide))
             guideUse.accept(player, selection.orb().id());
@@ -531,18 +601,21 @@ public final class OrbActions {
         return new Page<>(entries.subList(first, Math.min(entries.size(), first + size)), index, total);
     }
 
-    private void navigation(ActionMenu menu, Session session, Page<?> page, IntConsumer select) {
-        pageButton(menu, session, PREVIOUS, "previous", page.index() > 0, () -> select.accept(page.index() - 1));
-        pageButton(menu, session, NEXT, "next", page.index() + 1 < page.total(), () -> select.accept(page.index() + 1));
+    private void navigation(Player player, ActionMenu menu, Session session, Page<?> page, IntConsumer select) {
+        pageButton(player, menu, session, PREVIOUS, "previous", page.index() > 0, () -> select.accept(page.index() - 1));
+        pageButton(player, menu, session, NEXT, "next", page.index() + 1 < page.total(), () -> select.accept(page.index() + 1));
     }
 
-    private void pageButton(ActionMenu menu, Session session, int slot, String role, boolean enabled, Runnable select) {
+    private void pageButton(Player player, ActionMenu menu, Session session, int slot, String role, boolean enabled, Runnable select) {
         var name = message(session, enabled ? "trash_" + role : "gui_page_disabled");
         var base = ItemStack.of(Material.PLAYER_HEAD).withCustomName(enabled ? name.color(NamedTextColor.YELLOW) : name);
         if (!enabled) base = base.withLore(message(session, "gui_page_disabled_help"));
         var icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", ActionMenu.control(base));
-        if (enabled) left(menu, slot, icon, select);
-        else menu.setItemStack(slot, icon);
+        if (enabled) left(menu, slot, icon, () -> {
+            GuiSound.PAGE.play(player);
+            select.run();
+        });
+        else left(menu, slot, icon, () -> GuiSound.DENY.play(player));
     }
 
     private ItemStack back(Session session, Material destination, String screen) {
@@ -560,6 +633,11 @@ public final class OrbActions {
         return menu;
     }
 
+    private static boolean viewingOwn(Player player) {
+        return player.getOpenInventory() instanceof ActionMenu display
+                && BedrockInventoryBridge.logical(display).hasTag(CONTROLS);
+    }
+
     private static void show(Player player, ActionMenu menu) {
         var current = player.getOpenInventory();
         if (current instanceof ActionMenu display && display == BedrockInventoryBridge.logical(display)
@@ -567,7 +645,10 @@ public final class OrbActions {
                 && display.getInventoryType() == menu.getInventoryType()) {
             display.setTag(CONTROLS, menu.getTag(CONTROLS));
             display.copyContents(menu.getItemStacks());
-        } else BedrockInventoryBridge.open(player, menu);
+        } else {
+            boolean fresh = !viewingOwn(player);
+            if (BedrockInventoryBridge.open(player, menu) != null && fresh) GuiSound.OPEN.play(player);
+        }
     }
 
     private static void left(ActionMenu menu, int slot, ItemStack item, Runnable action) {

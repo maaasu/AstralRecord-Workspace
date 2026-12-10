@@ -169,6 +169,7 @@ public final class MarketCommands {
     private void chooseListing(Context context, Listing listing, boolean own, int page, ActionMenu origin) {
         if (!shown(context, origin)) return;
         if (!own && context.account().equals(listing.seller())) {
+            GuiSound.DENY.play(context.player());
             send(context, "market_self");
             return;
         }
@@ -211,6 +212,7 @@ public final class MarketCommands {
     private void quote(Context context, View view, UUID source, int ownPage, int sourcePage) {
         var selection = MarketInventory.selection(view, economy.definitions(context.player()), source);
         if (selection == null) {
+            GuiSound.DENY.play(context.player());
             send(context, "market_item_denied");
             return;
         }
@@ -253,9 +255,10 @@ public final class MarketCommands {
         var price = menus.draftPrice(lang, draft.price(), draft.quantity(), draft.selection().minPrice(),
                 draft.maximumPrice(), draft.quote(), true);
         menu.button(15, price, () -> editPrice(context, view, draft, 0));
-        back(context, menu, 21, BackDestination.ITEM_SELECTION,
+        back(context, menu, 21, BackDestination.ITEM_SELECTION, GuiSound.CANCEL,
                 () -> selectSource(context, draft.ownPage(), draft.sourcePage()));
-        control(context, menu, 23, Material.EMERALD_BLOCK, "market_create_confirm", () -> submit(context, view,
+        control(context, menu, 23, "confirm", Material.LIME_CONCRETE, "market_create_confirm", GuiSound.CONFIRM,
+                () -> submit(context, view,
                 (before, operation) -> {
                     var selection = MarketInventory.selection(before, definitions, row.id());
                     if (selection == null || draft.quantity() > selection.maxQuantity()
@@ -336,8 +339,9 @@ public final class MarketCommands {
                         menus.text(lang, "market_balance", number(GoldCurrency.balance(view)))));
         quantityControls(context, menu, quantity, max,
                 amount -> purchaseConfirmation(context, view, listing, page, amount));
-        back(context, menu, 21, BackDestination.BROWSE, () -> browse(context, false, page));
-        control(context, menu, 23, Material.EMERALD_BLOCK, "market_purchase_confirm", () -> submit(context, view,
+        back(context, menu, 21, BackDestination.BROWSE, GuiSound.CANCEL, () -> browse(context, false, page));
+        control(context, menu, 23, "confirm", Material.LIME_CONCRETE, "market_purchase_confirm", GuiSound.CONFIRM,
+                () -> submit(context, view,
                 (before, operation) -> {
                     if (GoldCurrency.balance(before) < total) throw new Denied("market_insufficient_gold");
                     if (!MarketInventory.canReceive(before, definitions, listing, quantity, true))
@@ -352,8 +356,9 @@ public final class MarketCommands {
         var definitions = economy.definitions(context.player());
         var menu = menus.menu(context.language(), expired ? "market_expired_title" : "market_cancel_title", false);
         showListing(context, menu, listing, true);
-        back(context, menu, 21, BackDestination.OWN_LISTINGS, () -> browse(context, true, page));
-        control(context, menu, 23, Material.ORANGE_CONCRETE, expired ? "market_return_confirm" : "market_cancel_confirm",
+        back(context, menu, 21, BackDestination.OWN_LISTINGS, GuiSound.CANCEL, () -> browse(context, true, page));
+        control(context, menu, 23, "cancel", Material.RED_CONCRETE,
+                expired ? "market_return_confirm" : "market_cancel_confirm", GuiSound.CANCEL,
                 () -> {
                     if (listing.needsExpiryReconfirmation(expired, Instant.now())) {
                         cancelConfirmation(context, view, listing, page);
@@ -371,8 +376,9 @@ public final class MarketCommands {
     private void claimConfirmation(Context context, View view, Listing listing, int page) {
         var menu = menus.menu(context.language(), "market_claim_title", false);
         showListing(context, menu, listing, true);
-        back(context, menu, 21, BackDestination.OWN_LISTINGS, () -> browse(context, true, page));
-        control(context, menu, 23, Material.EMERALD_BLOCK, "market_claim_confirm", () -> submit(context, view,
+        back(context, menu, 21, BackDestination.OWN_LISTINGS, GuiSound.CANCEL, () -> browse(context, true, page));
+        control(context, menu, 23, "confirm", Material.LIME_CONCRETE, "market_claim_confirm", GuiSound.CONFIRM,
+                () -> submit(context, view,
                 (before, operation) -> market.claim(listing, before.accountId()), "market_claimed", true, page),
                 number(listing.proceeds()));
         open(context, menu);
@@ -387,11 +393,13 @@ public final class MarketCommands {
         menu.setItemStack(11, menus.icon(context.language(), Material.HOPPER, "market_quantity", number(quantity), number(max)));
         if (quantity > 1) {
             quantityControl(context, menu, 10, false, quantity, max, change);
-            control(context, menu, 9, Material.RED_CONCRETE, "market_min_quantity", () -> change.accept(1));
+            control(context, menu, 9, "decrease", Material.RED_CONCRETE, "market_min_quantity", GuiSound.SELECT,
+                    () -> change.accept(1));
         }
         if (quantity < max) {
             quantityControl(context, menu, 16, true, quantity, max, change);
-            control(context, menu, 17, Material.LIME_CONCRETE, "market_max_quantity", () -> change.accept(max));
+            control(context, menu, 17, "increase", Material.LIME_CONCRETE, "market_max_quantity", GuiSound.SELECT,
+                    () -> change.accept(max));
         }
     }
 
@@ -410,9 +418,14 @@ public final class MarketCommands {
     }
 
     private void back(Context context, ActionMenu menu, int slot, BackDestination destination, Runnable action) {
+        back(context, menu, slot, destination, GuiSound.SELECT, action);
+    }
+
+    private void back(Context context, ActionMenu menu, int slot, BackDestination destination, GuiSound sound,
+                      Runnable action) {
         menu.button(slot, menus.back(context.language(), destination), () -> {
             if (!shown(context, menu)) return;
-            GuiSound.SELECT.play(context.player());
+            sound.play(context.player());
             action.run();
         });
     }
@@ -431,6 +444,17 @@ public final class MarketCommands {
         menu.button(slot, icon, () -> {
             if (shown(context, menu)) {
                 GuiSound.SELECT.play(context.player());
+                action.run();
+            }
+        });
+    }
+
+    private void control(Context context, ActionMenu menu, int slot, String role, Material type, String label,
+                         GuiSound sound, Runnable action, Component... args) {
+        var icon = InventoryMenusPaperArt.icon(role, menus.icon(context.language(), type, label, args));
+        menu.button(slot, icon, () -> {
+            if (shown(context, menu)) {
+                sound.play(context.player());
                 action.run();
             }
         });

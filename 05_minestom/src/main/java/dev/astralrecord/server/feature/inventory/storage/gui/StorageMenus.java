@@ -10,6 +10,7 @@ import static dev.astralrecord.server.feature.inventory.storage.gui.StorageMenuL
 import static dev.astralrecord.server.feature.inventory.storage.gui.StorageMenuLayout.PREVIOUS;
 import static dev.astralrecord.server.feature.inventory.storage.gui.StorageMenuLayout.SIZE;
 
+import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.feature.inventory.storage.gui.StorageMenuLayout.Choice;
@@ -343,12 +344,14 @@ public final class StorageMenus {
                 showChoices(screen, filter, filter.choices(tags), 0);
             });
         }
-        menu.setItemStack(GUIDE, control(Material.PAPER, "ストレージガイド", NamedTextColor.YELLOW,
-                text("下の所持品クリックで収納", NamedTextColor.GRAY),
-                text("上の一覧クリックで取り出し", NamedTextColor.GRAY),
-                text("左: 1個 / 右: 半分", NamedTextColor.GRAY),
-                text("Shift+左: 1スタック / Shift+右: 全部", NamedTextColor.GRAY),
-                text("容量: 最大 " + listing.view().maxPages() + "ページ", NamedTextColor.AQUA)));
+        menu.setItemStack(GUIDE, InventoryMenusPaperArt.icon("guide",
+                control(Material.KNOWLEDGE_BOOK, "ストレージガイド", NamedTextColor.YELLOW,
+                        text("下の所持品クリックで収納", NamedTextColor.GRAY),
+                        text("上の一覧クリックで取り出し", NamedTextColor.GRAY),
+                        text("左: 1個 / 右: 半分", NamedTextColor.GRAY),
+                        text("Shift+左: 1スタック / Shift+右: 全部", NamedTextColor.GRAY),
+                        text("容量: 最大 " + listing.view().maxPages() + "ページ", NamedTextColor.AQUA)))
+                .with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item"));
         show(player, menu);
     }
 

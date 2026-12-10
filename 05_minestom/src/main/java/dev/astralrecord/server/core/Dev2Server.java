@@ -28,6 +28,8 @@ import dev.astralrecord.server.feature.skill.tree.view.SkillTreeDisplays;
 import dev.astralrecord.server.infrastructure.api.AccountManagementApi;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.hotswap.Dev2HotSwap;
+import dev.astralrecord.server.feature.inventory.gui.ItemProtectionMenus;
+import dev.astralrecord.server.feature.quest.record.AdventureRecordMenus;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.InputSeat;
@@ -277,6 +279,8 @@ public final class Dev2Server {
         MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.inventory.InventoryCloseEvent.class,
                 PlayerSettingMenu::closed);
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
+        navigation.itemProtection = new ItemProtectionMenus(api, masters, sessions, inventories);
+        navigation.adventureRecord = new AdventureRecordMenus(api, masters, sessions);
         mail.inventories = inventories;
         var storage = new StorageActions(api, sessions, inventories);
         var trash = new TrashActions(api, sessions, inventories);

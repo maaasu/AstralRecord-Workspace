@@ -4,6 +4,7 @@ import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.combat.dummy.TrainingDummyStore.Definition;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.Arrays;
 import java.util.Locale;
@@ -35,25 +36,55 @@ final class TrainingDummyMenu {
     }
 
     ActionMenu create(Player player, Definition definition, Consumer<Change> change) {
+        if (!(BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu open
+                && hasDummy(open, definition.id()))) {
+            GuiSound.OPEN.play(player);
+        }
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW,
                 text("dummy_title", Component.text(definition.id())));
         menu.setTag(DUMMY, definition.id());
+        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
+                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
+        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
         menu.setItemStack(11, item(Material.APPLE, text("dummy_health", number(TrainingDummyStore.MAX_HEALTH)), "dummy_health_fixed"));
-        menu.button(14, item(Material.RED_DYE, text("dummy_defense_down")), () -> change.accept(Change.DEFENSE_DOWN));
+        menu.button(14, InventoryMenusPaperArt.icon("decrease", item(Material.RED_CONCRETE, text("dummy_defense_down"))), () -> {
+            GuiSound.SELECT.play(player);
+            change.accept(Change.DEFENSE_DOWN);
+        });
         menu.setItemStack(15, item(Material.IRON_CHESTPLATE, text("dummy_defense", number(definition.defense())), "dummy_defense_info"));
-        menu.button(16, item(Material.LIME_DYE, text("dummy_defense_up")), () -> change.accept(Change.DEFENSE_UP));
-        menu.button(19, item(Material.RED_DYE, text("dummy_magic_defense_down")), () -> change.accept(Change.MAGIC_DOWN));
+        menu.button(16, InventoryMenusPaperArt.icon("increase", item(Material.LIME_CONCRETE, text("dummy_defense_up"))), () -> {
+            GuiSound.SELECT.play(player);
+            change.accept(Change.DEFENSE_UP);
+        });
+        menu.button(19, InventoryMenusPaperArt.icon("decrease", item(Material.RED_CONCRETE, text("dummy_magic_defense_down"))), () -> {
+            GuiSound.SELECT.play(player);
+            change.accept(Change.MAGIC_DOWN);
+        });
         menu.setItemStack(20, item(Material.ENCHANTED_BOOK, text("dummy_magic_defense", number(definition.magicDefense())), "dummy_magic_defense_info"));
-        menu.button(21, item(Material.LIME_DYE, text("dummy_magic_defense_up")), () -> change.accept(Change.MAGIC_UP));
+        menu.button(21, InventoryMenusPaperArt.icon("increase", item(Material.LIME_CONCRETE, text("dummy_magic_defense_up"))), () -> {
+            GuiSound.SELECT.play(player);
+            change.accept(Change.MAGIC_UP);
+        });
         Component shield = text(definition.shield() ? "dummy_shield_on" : "dummy_shield_off");
         menu.button(23, item(definition.shield() ? Material.SHIELD : Material.BARRIER, text("dummy_shield", shield),
-                "dummy_shield_toggle"), () -> change.accept(Change.TOGGLE_SHIELD));
+                "dummy_shield_toggle"), () -> {
+            GuiSound.TOGGLE.play(player);
+            change.accept(Change.TOGGLE_SHIELD);
+        });
         menu.button(SHIELD_AMOUNT_SLOT, item(Material.PRISMARINE_SHARD, text("dummy_shield_max", number(definition.shieldMax())),
-                "dummy_shield_up", "dummy_shield_down"), () -> change.accept(Change.SHIELD_UP));
-        menu.setTag(SHIFT, () -> change.accept(Change.SHIELD_DOWN));
+                "dummy_shield_up", "dummy_shield_down"), () -> {
+            GuiSound.SELECT.play(player);
+            change.accept(Change.SHIELD_UP);
+        });
+        menu.setTag(SHIFT, () -> {
+            GuiSound.SELECT.play(player);
+            change.accept(Change.SHIELD_DOWN);
+        });
         menu.button(26, InventoryMenusPaperArt.icon("close", item(Material.BARRIER,
-                text("dummy_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD), "gui_close_help")),
-                player::closeInventory);
+                text("dummy_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD), "gui_close_help")), () -> {
+            GuiSound.CLOSE.play(player);
+            player.closeInventory();
+        });
         return menu;
     }
 

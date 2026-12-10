@@ -45,26 +45,44 @@ public final class CurrencyCommands {
     }
 
     public void open(Player player, Runnable back) {
-        list(player, 0, back);
+        list(player, 0, back, true);
     }
 
     public List<Component> summary(InventoryMenus.Data data) {
         return menus.summary(data.language(), data.view(), data.masters());
     }
 
-    private void list(Player player, int page, Runnable back) {
+    private void list(Player player, int page, Runnable back, boolean initial) {
         var pageRequest = BedrockInventoryBridge.watchPageRequest(player);
         economy.read(player, view -> {
             if (!pageRequest.getAsBoolean()) return;
             var session = sessions.get(player);
             var menu = menus.list(economy.language(player), view, economy.definitions(player), page,
                     session != null && session.guiPackReady, BedrockInventoryBridge.isBedrock(player), back != null,
-                    target -> list(player, target, back), () -> exchange(player),
-                    back == null ? player::closeInventory : back);
-            menu.setTag(PAGE, new Page(view, () -> list(player, page, back)));
-            BedrockInventoryBridge.open(player, menu);
+                    target -> {
+                        GuiSound.PAGE.play(player);
+                        list(player, target, back, false);
+                    },
+                    () -> {
+                        GuiSound.SELECT.play(player);
+                        exchange(player);
+                    },
+                    back == null
+                            ? () -> {
+                                GuiSound.CLOSE.play(player);
+                                player.closeInventory();
+                            }
+                            : () -> {
+                                GuiSound.SELECT.play(player);
+                                back.run();
+                            });
+            menu.setTag(PAGE, new Page(view, () -> list(player, page, back, false)));
+            if (BedrockInventoryBridge.open(player, menu) != null && initial) GuiSound.OPEN.play(player);
         }, error -> {
-            if (pageRequest.getAsBoolean()) message(player, "inventory_retry");
+            if (pageRequest.getAsBoolean()) {
+                if (initial) GuiSound.DENY.play(player);
+                message(player, "inventory_retry");
+            }
         });
     }
 
@@ -93,8 +111,12 @@ public final class CurrencyCommands {
         if (amount == 0) return true;
         boolean all = event.getClick() instanceof Click.RightShift;
         economy.local(player, page.view(), (current, operation) -> GoldCurrency.deposit(current, entry.id(), amount, all, operation),
-                () -> refresh(player, menu, page),
+                () -> {
+                    GuiSound.SUCCESS.play(player);
+                    refresh(player, menu, page);
+                },
                 error -> {
+                    GuiSound.DENY.play(player);
                     message(player, "currency_deposit_denied");
                     refresh(player, menu, page);
                 });
@@ -133,7 +155,10 @@ public final class CurrencyCommands {
                                 message(player, "currency_exchange_denied");
                                 GuiSound.DENY.play(player);
                                 if (BedrockInventoryBridge.page(player.getOpenInventory()) == opened) exchange(player, false, () -> true);
-                            }), player::closeInventory);
+                            }), () -> {
+                        GuiSound.CLOSE.play(player);
+                        player.closeInventory();
+                    });
             if (BedrockInventoryBridge.open(player, menu) != null && initial) GuiSound.OPEN.play(player);
         }, error -> {
             if (!pageRequest.getAsBoolean() || !reachable.getAsBoolean()) return;

@@ -1585,6 +1585,18 @@ public final class AstralApi {
         return submitSnapshot(player, account, lease, operation, sections);
     }
 
+    public JsonArray adventureMobRecords(UUID account, String category) throws IOException {
+        String path = "adventure-record/mob?account_id=" + account;
+        if (category != null && !category.isBlank()) {
+            path += "&category=" + URLEncoder.encode(category, StandardCharsets.UTF_8);
+        }
+        return get(api, path, false).getAsJsonArray();
+    }
+
+    public JsonArray adventureDungeonRecords(UUID account) throws IOException {
+        return get(api, "adventure-record/dungeon?account_id=" + account, false).getAsJsonArray();
+    }
+
     public Set<LocalDate> loginBonusClaimDates(UUID account, YearMonth month) throws IOException {
         var result = get(api, "login-bonus/claims?account_id=" + account
                 + "&from=" + month.atDay(1) + "&to=" + month.atEndOfMonth(), false);

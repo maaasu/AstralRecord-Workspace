@@ -64,7 +64,7 @@ public final class MarketMenus {
 
     public ActionMenu loading(String lang) {
         var menu = menu(lang, "market_title", false);
-        menu.setItemStack(13, icon(lang, Material.CLOCK, "market_loading"));
+        menu.setItemStack(13, InventoryMenusPaperArt.icon("processing", icon(lang, Material.CLOCK, "market_loading")));
         return menu;
     }
 

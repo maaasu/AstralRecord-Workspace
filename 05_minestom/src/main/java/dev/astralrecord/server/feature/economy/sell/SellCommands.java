@@ -19,8 +19,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.Objects;
 import java.util.function.BiFunction;
-import net.kyori.adventure.key.Key;
-import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
@@ -169,15 +167,20 @@ public final class SellCommands {
         } catch (IOException invalid) {
             value = message(player, "inventory_retry");
         }
-        menu.setItemStack(46, control(Material.PAPER, message(player, "sell_stage_guide"),
+        menu.setItemStack(46, InventoryMenusPaperArt.icon("guide", control(Material.KNOWLEDGE_BOOK,
+                message(player, "sell_stage_guide"),
                 message(player, "sell_stage_pick_one"), message(player, "sell_stage_pick_stack"),
                 message(player, "sell_stage_pick_all"), message(player, "sell_stage_pick_half"), value,
-                message(player, "sell_stage_guide_confirm")));
-        menu.button(49, control(Material.GOLD_INGOT, message(player, "sell_stage_preview"),
-                        message(player, "sell_stage_preview_help")),
+                message(player, "sell_stage_guide_confirm"))).with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item"));
+        ItemStack proceed = chosen.isEmpty()
+                ? InventoryMenusPaperArt.icon("close", control(Material.BARRIER,
+                        message(player, "sell_stage_close"), message(player, "sell_stage_close_help")))
+                : InventoryMenusPaperArt.icon("confirm", control(Material.LIME_CONCRETE,
+                        message(player, "sell_stage_preview"), value, message(player, "sell_stage_preview_help")));
+        menu.button(49, proceed,
                 () -> {
                     if (draft.submitting) return;
-                    if (chosen.isEmpty()) player.closeInventory();
+                    if (chosen.isEmpty()) { GuiSound.CLOSE.play(player); player.closeInventory(); }
                     else showConfirmation(player, draft, current);
                 });
         var logical = menu;
@@ -294,6 +297,8 @@ public final class SellCommands {
             var summary = message(player, "sell_summary", Component.text(total.quantity()), Component.text(total.gold()));
             var lines = new java.util.ArrayList<Component>();
             lines.add(summary);
+            lines.add(Component.empty());
+            lines.add(message(player, "sell_confirm_items_header"));
             var preview = SellSettlement.previewLines(draft.inventory, draft.definitions, draft.selected);
             for (var line : preview.subList(0, Math.min(preview.size(), 18))) {
                 var row = line.representative();
@@ -303,11 +308,17 @@ public final class SellCommands {
             }
             if (preview.size() > 18)
                 lines.add(message(player, "sell_stage_more", Component.text(preview.size() - 18)));
+            lines.add(Component.empty());
+            lines.add(message(player, "sell_confirm_caution"));
             var menu = confirmationLayout(ChestGuiTitle.plain(message(player, "sell_confirm_title")));
-            menu.setItemStack(4, control(Material.GOLD_INGOT, message(player, "sell_preview"), lines.toArray(Component[]::new)));
+            menu.setItemStack(4, InventoryMenusPaperArt.navigation("currency",
+                    control(Material.PLAYER_HEAD, message(player, "sell_preview"), lines.toArray(Component[]::new)))
+                    .with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item"));
             menu.button(22, confirmationBack(message(player, "sell_stage_back"), message(player, "gui_back_help")),
-                    () -> { if (!draft.submitting) showItems(player, draft, previousPage, false); });
-            menu.button(26, control(Material.EMERALD, message(player, "sell_confirm"), summary),
+                    () -> { if (!draft.submitting) { GuiSound.CANCEL.play(player); showItems(player, draft, previousPage, false); } });
+            menu.button(26, InventoryMenusPaperArt.icon("confirm",
+                            control(Material.LIME_CONCRETE, message(player, "sell_confirm"),
+                                    message(player, "sell_confirm_help"), summary, message(player, "sell_confirm_caution"))),
                     () -> finish(player, draft, menu, total));
             if (BedrockInventoryBridge.open(player, menu) != null) {
                 projectSelection(player, draft, menu);
@@ -362,10 +373,10 @@ public final class SellCommands {
                 (view, operation) -> SellSettlement.sell(view, draft.definitions, selected, operation), () -> {
                     if (BedrockInventoryBridge.page(player.getOpenInventory()) == menu) player.closeInventory();
                     tell(player, "P_5604", Component.text(total.quantity()), Component.text(total.gold()));
-                    player.playSound(Sound.sound(Key.key("minecraft:entity.villager.trade"),
-                            Sound.Source.PLAYER, 0.65f, 0.85f));
+                    GuiSound.PURCHASE.play(player);
                 }, failure -> {
                     draft.submitting = false;
+                    GuiSound.DENY.play(player);
                     if (failure instanceof SellSettlement.Rejected denial) tell(player, denial.key());
                     else tell(player, "inventory_retry");
                 });

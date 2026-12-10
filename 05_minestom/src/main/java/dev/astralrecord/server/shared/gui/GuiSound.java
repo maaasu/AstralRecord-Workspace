@@ -5,23 +5,31 @@ import net.kyori.adventure.sound.Sound;
 import net.minestom.server.entity.Player;
 import net.minestom.server.tag.Tag;
 
-/** Paper と同じ操作音。画像のテーマとは独立して、接続に適用済みの音源だけを選ぶ。 */
+/** ダークファンタジー RPG 調の共通操作音。接続に適用済みのカスタム音源を優先し、未適用時は落ち着いたバニラ音へフォールバックする。 */
 public enum GuiSound {
-    OPEN("open", "block.chest.open", .60f, 1.28f),
-    SELECT("select", "ui.button.click", .60f, 1.40f),
-    CURSOR(null, "ui.button.click", .25f, 1.90f),
-    PAGE("page", "item.book.page_turn", .55f, 1.30f),
-    TOGGLE("toggle", "block.lever.click", .55f, 1.15f),
-    CONFIRM("confirm", "block.note_block.pling", .65f, 1.35f),
-    PURCHASE("purchase", "entity.villager.trade", .75f, 1.10f),
-    SUCCESS("success", "entity.player.levelup", .65f, 1.15f),
-    DENY("deny", "block.note_block.bass", .50f, .70f),
-    SKILL_LEARN(null, "block.enchantment_table.use", .70f, 1.25f),
-    GUIDE_STEP(null, "block.note_block.chime", .65f, 1.45f),
-    EQUIP(null, "item.armor.equip_generic", .70f, 1.0f),
-    UNEQUIP(null, "item.armor.equip_leather", .60f, .90f),
-    DUMMY("dummy", "block.note_block.hat", .28f, .85f),
-    CLOSE("close", "block.chest.close", .60f, 1.16f);
+    OPEN("open", "block.chest.open", .50f, .92f),
+    SELECT("select", "ui.button.click", .50f, 1.15f),
+    CURSOR(null, "ui.button.click", .25f, 1.65f),
+    PAGE("page", "item.book.page_turn", .60f, 1.05f),
+    TOGGLE("toggle", "block.lever.click", .50f, .95f),
+    CONFIRM("confirm", "block.amethyst_block.chime", .65f, 1.05f),
+    CANCEL("close", "block.iron_trapdoor.close", .45f, 1.10f),
+    PURCHASE("purchase", "item.armor.equip_chain", .65f, 1.25f),
+    SUCCESS("success", "entity.player.levelup", .55f, .92f),
+    DENY("deny", "block.note_block.bass", .48f, .62f),
+    DISCARD(null, "block.grindstone.use", .42f, .80f),
+    PROTECT_LOCK(null, "block.iron_trapdoor.close", .58f, .82f),
+    PROTECT_UNLOCK(null, "block.iron_trapdoor.open", .55f, 1.05f),
+    QUEST_ACCEPT("confirm", "item.book.page_turn", .70f, .88f),
+    QUEST_COMPLETE("success", "ui.toast.challenge_complete", .52f, 1.05f),
+    QUEST_ABANDON("close", "item.book.page_turn", .55f, .65f),
+    RING_SWITCH("ring_switch", "item.book.page_turn", .42f, 1.55f),
+    SKILL_LEARN(null, "block.enchantment_table.use", .68f, 1.05f),
+    GUIDE_STEP(null, "block.amethyst_block.chime", .60f, 1.20f),
+    EQUIP(null, "item.armor.equip_generic", .70f, .95f),
+    UNEQUIP(null, "item.armor.equip_leather", .60f, .88f),
+    DUMMY("dummy", "block.note_block.hat", .26f, .80f),
+    CLOSE("close", "block.chest.close", .50f, .85f);
 
     private static final Tag<Boolean> APPLIED = Tag.Boolean("astralrecord:gui_sounds_applied").defaultValue(false);
     private final Key packed;
@@ -49,9 +57,17 @@ public enum GuiSound {
         var pos = player.getPosition();
         player.playSound(Sound.sound(custom ? packed : vanilla, Sound.Source.PLAYER,
                 volume, custom ? 1f : vanillaPitch), pos.x(), pos.y(), pos.z());
-        if (this == PURCHASE && !custom) {
-            player.playSound(Sound.sound(Key.key("minecraft", "block.note_block.chime"), Sound.Source.PLAYER,
-                    .85f, 1.5f), pos.x(), pos.y(), pos.z());
+        if (!custom) {
+            if (this == PURCHASE) {
+                player.playSound(Sound.sound(Key.key("minecraft", "block.amethyst_block.chime"), Sound.Source.PLAYER,
+                        .55f, 1.35f), pos.x(), pos.y(), pos.z());
+            } else if (this == PROTECT_LOCK) {
+                player.playSound(Sound.sound(Key.key("minecraft", "block.amethyst_block.chime"), Sound.Source.PLAYER,
+                        .38f, .90f), pos.x(), pos.y(), pos.z());
+            } else if (this == QUEST_ACCEPT) {
+                player.playSound(Sound.sound(Key.key("minecraft", "block.amethyst_block.chime"), Sound.Source.PLAYER,
+                        .45f, 1.12f), pos.x(), pos.y(), pos.z());
+            }
         }
     }
 }

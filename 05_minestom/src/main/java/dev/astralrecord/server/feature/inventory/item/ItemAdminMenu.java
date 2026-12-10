@@ -8,6 +8,7 @@ import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.inventory.item.AdminItemCatalog.Entry;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.ArrayList;
@@ -87,7 +88,7 @@ public final class ItemAdminMenu {
 
     public static void open(Player player, MessageCatalog messages, String language, List<Entry> items,
                             BiConsumer<Entry, Integer> grant) {
-        new ItemAdminMenu(player, messages, language, items, grant).showItems(0);
+        new ItemAdminMenu(player, messages, language, items, grant).showItems(0, GuiSound.OPEN);
     }
 
     /** 下段やカーソルへの移動を防ぎ、実際に表示した枠から配布対象と数量を解決する。 */
@@ -111,12 +112,15 @@ public final class ItemAdminMenu {
                 case Click.LeftShift ignored -> item.stackSize();
                 default -> 0;
             };
-            if (amount > 0) page.grant().accept(item.entry(), amount);
+            if (amount > 0) {
+                GuiSound.SELECT.play(player);
+                page.grant().accept(item.entry(), amount);
+            }
         } else ActionMenu.click(event);
         return true;
     }
 
-    private void showItems(int index) {
+    private void showItems(int index, GuiSound openSound) {
         Page<Listed> page = page(items.stream().filter(this::visible).toList(), index);
         var menu = menu(text("item_admin_title"), page.entries());
         for (int slot = 0; slot < page.entries().size(); slot++) {
@@ -132,20 +136,20 @@ public final class ItemAdminMenu {
                     Component.text(size)));
             menu.setItemStack(slot, icon.withLore(lore));
         }
-        navigation(menu, page, this::showItems);
+        navigation(menu, page, next -> showItems(next, GuiSound.PAGE));
         for (Filter filter : Filter.values()) {
             Choice choice = selected.get(filter);
             var title = text("item_admin_filter_current", text(filter.label), choice == null
                     ? text("item_admin_all") : Component.text(choice.label())).colorIfAbsent(filter.color);
             var icon = control(filter.icon, title, text("option_select"));
             if (choice != null) icon = icon.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
-            menu.button(filter.slot, icon, () -> showChoices(filter, choices(filter), 0, page.index()));
+            menu.button(filter.slot, icon, () -> showChoices(filter, choices(filter), 0, page.index(), GuiSound.SELECT));
         }
         menu.setItemStack(GUIDE, control(Material.PAPER, text("item_admin_guide"), text("item_admin_guide_steps")));
-        BedrockInventoryBridge.open(player, menu);
+        if (BedrockInventoryBridge.open(player, menu) != null && openSound != null) openSound.play(player);
     }
 
-    private void showChoices(Filter filter, List<Choice> choices, int index, int listIndex) {
+    private void showChoices(Filter filter, List<Choice> choices, int index, int listIndex, GuiSound openSound) {
         var page = page(choices, index);
         var menu = menu(text("item_admin_filter_title", text(filter.label)).colorIfAbsent(filter.color), List.of());
         for (int slot = 0; slot < page.entries().size(); slot++) {
@@ -159,13 +163,13 @@ public final class ItemAdminMenu {
             menu.button(slot, icon, () -> {
                 if (choice.value() == null) selected.remove(filter);
                 else selected.put(filter, choice);
-                showItems(0);
+                showItems(0, GuiSound.TOGGLE);
             });
         }
-        navigation(menu, page, next -> showChoices(filter, choices, next, listIndex));
+        navigation(menu, page, next -> showChoices(filter, choices, next, listIndex, GuiSound.PAGE));
         menu.button(BACK, InventoryMenusPaperArt.navigation("back",
-                control(Material.PLAYER_HEAD, text("item_admin_back"))), () -> showItems(listIndex));
-        BedrockInventoryBridge.open(player, menu);
+                control(Material.PLAYER_HEAD, text("item_admin_back"))), () -> showItems(listIndex, GuiSound.SELECT));
+        if (BedrockInventoryBridge.open(player, menu) != null && openSound != null) openSound.play(player);
     }
 
     private boolean visible(Listed item) {
