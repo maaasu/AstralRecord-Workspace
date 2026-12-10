@@ -104,19 +104,19 @@ public sealed class OperationsModel(ControlDbContext db, ControlOperationsServic
             return Page();
         }
     }
-    public async Task<IActionResult> OnPostRecoverUnmanagedAsync(Guid serverId, Guid? expectedServerSessionId, WorkflowRecoveryAction? action, string? reason, bool confirmRecover = false)
+    public async Task<IActionResult> OnPostRecoverUnmanagedAsync(Guid serverId, Guid? expectedServerSessionId, WorkflowRecoveryAction? recoveryAction, string? reason, bool confirmRecover = false)
     {
         try
         {
             if (!ModelState.IsValid)
                 throw new InventoryFault(400, "入力内容を確認できません。画面を再読み込みしてください。");
-            if (action is not (WorkflowRecoveryAction.KillAfterInspection or WorkflowRecoveryAction.AbortAfterInspection))
+            if (recoveryAction is not (WorkflowRecoveryAction.KillAfterInspection or WorkflowRecoveryAction.AbortAfterInspection))
                 throw new InventoryFault(400, "復旧種別を確認できません。画面を再読み込みしてください。");
             if (!confirmRecover)
                 throw new InventoryFault(400, "対象セッションとプロセスの状態を確認したうえでチェックを入れてください。");
             if (string.IsNullOrWhiteSpace(reason))
                 throw new InventoryFault(400, "復旧理由を入力してください。");
-            await operations.RecoverUnmanagedServerAsync(serverId, expectedServerSessionId, action.Value, reason, HttpContext.RequestAborted);
+            await operations.RecoverUnmanagedServerAsync(serverId, expectedServerSessionId, recoveryAction.Value, reason, HttpContext.RequestAborted);
             RecoveryMessage = "管理外プロセスの復旧を完了しました。現在の稼働状態を確認してください。";
             return RedirectToPage(new { serverId });
         }

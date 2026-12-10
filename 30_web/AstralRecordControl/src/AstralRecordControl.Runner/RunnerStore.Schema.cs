@@ -102,6 +102,7 @@ public sealed partial class RunnerStore
         Process process;
         try { process = Process.GetProcessById(pid); }
         catch (ArgumentException) { return true; } // The OS no longer lists this PID.
+        catch (Win32Exception exception) when (exception.NativeErrorCode == 5) { return true; } // Reused by another user/system process.
         catch (Win32Exception) { return false; }
 
         using (process)
@@ -112,7 +113,9 @@ public sealed partial class RunnerStore
                 return delta.TotalMilliseconds > 1 ||
                     (Math.Abs(delta.TotalMilliseconds) <= 1 && process.HasExited);
             }
-            catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+            catch (Win32Exception exception) when (exception.NativeErrorCode == 5) { return true; }
+            catch (InvalidOperationException) { return true; }
+            catch (Win32Exception)
             {
                 return false;
             }

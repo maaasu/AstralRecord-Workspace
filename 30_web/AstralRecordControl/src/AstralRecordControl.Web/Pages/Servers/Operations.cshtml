@@ -62,7 +62,7 @@
                 <form method="post" asp-page-handler="RecoverUnmanaged">
                     <input type="hidden" name="serverId" value="@Model.Server.ServerId" />
                     <input type="hidden" name="expectedServerSessionId" value="@inspection.Runtime.CurrentSessionId" />
-                    <input type="hidden" name="action" value="@recommendedAction" />
+                    <input type="hidden" name="recoveryAction" value="@recommendedAction" />
                     <label>復旧理由 <input name="reason" maxlength="1024" required value="@(canKillUnmanaged ? "管理画面から残存プロセスを確認して強制終了" : "管理画面からプロセス終了を確認して停止状態へ復旧")" /></label>
                     <label><input type="checkbox" name="confirmRecover" value="true" required /> 上記の Session と実プロセスの状態を確認し、停止状態へ復旧することを了承しました</label>
                     <button type="submit" class="operation-kill" disabled="@(!Model.Enabled)">@actionLabel</button>
