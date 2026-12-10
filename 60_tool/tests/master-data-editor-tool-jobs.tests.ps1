@@ -424,6 +424,21 @@ exit /b %ERRORLEVEL%
     $detailedPlan = Invoke-TestPlan $options16
     Assert-JobTest ($detailedPlan.canRun -and $detailedPlan.paths.Count -eq 1 -and
         $detailedPlan.paths[0].destination -eq (Join-Path $workspace 'alternate/plugins/Fixture.jar')) 'Detailed planning must include exactly the selected server and tolerate unselected missing files.'
+    $networkOnlyPlan = Invoke-TestPlan @{toolId='16';distributionSelection=@('n1');distributionConfigurationDigest=$maintenanceOptions.configurationDigest;recovery='Auto'}
+    Assert-JobTest ($networkOnlyPlan.canRun -and $networkOnlyPlan.paths.Count -eq 1 -and
+        $networkOnlyPlan.paths[0].destination -eq (Join-Path $channel 'plugins/AstralRecordLobby.jar') -and
+        ($networkOnlyPlan.summary -join ' ').Contains('チャンネルの起動確認とパッチ公開は行いません') -and
+        !($networkOnlyPlan.summary -join ' ').Contains('公開先 API:') -and
+        !($networkOnlyPlan.summary -join ' ').Contains('Dev')) 'Network-only planning must omit Dev and API publication from its scope and summary.'
+    $maintenance.migration.enabled = $false
+    Write-TestJson $maintenance $maintenancePath
+    $disabledMigOptions = Get-TestMaintenanceOptions
+    $disabledMigNetworkPlan = Invoke-TestPlan @{toolId='16';distributionSelection=@('n1');distributionConfigurationDigest=$disabledMigOptions.configurationDigest;recovery='Auto'}
+    Assert-JobTest ($disabledMigNetworkPlan.canRun) 'Network-only planning must succeed even when migration is disabled.'
+    $maintenance.migration.enabled = $true
+    Write-TestJson $maintenance $maintenancePath
+    $maintenanceOptions = Get-TestMaintenanceOptions
+    $options16 = @{toolId='16';distributionSelection=@('d1-t2');distributionConfigurationDigest=$maintenanceOptions.configurationDigest;recovery='Auto'}
     try {
         $staleOptions = $options16.Clone()
         $staleOptions.distributionConfigurationDigest = '0' * 64

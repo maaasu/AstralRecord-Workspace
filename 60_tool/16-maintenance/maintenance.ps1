@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [ValidateSet('Workflow','Plan','Deploy','Restore')]
@@ -78,7 +78,7 @@ try {
     }
     $configuredRunRoot=if ($config['workflow']) { $config.workflow['runRoot'] }
     if ($Phase -eq 'Workflow') {
-        if (!$config.ContainsKey('workflow') -or !$config.migration.enabled) { throw 'Configure workflow and enable patch publication in migration before using the guided maintenance workflow.' }
+        if (!$config.ContainsKey('workflow')) { throw 'Configure workflow and enable patch publication in migration before using the guided maintenance workflow.' }
         $workflow=$config.workflow
         $workflow['runRoot']=Resolve-MaintenanceWorkflowRunRoot -ToolRoot (Split-Path -Parent $PSScriptRoot) -ConfigPath $ConfigPath -ConfiguredRunRoot $configuredRunRoot
     }
@@ -97,16 +97,20 @@ try {
             $config.networkPlugins['sourceDirectory']=Get-MaintenanceAbsolutePath (Join-Path $PSScriptRoot '../network-plugin-build/output')
         }
     }
+    $gateScope = $null
+    $selectedConfigForGate = $null
     if ($Phase -ne 'Plan') {
         Import-Module (Join-Path $PSScriptRoot '../control-gate/Control.Gate.psm1') -Force
+        $gateMode = Get-ControlGateMode $config
         $resume=$null
-        if ($Phase -eq 'Workflow' -and (Get-ControlGateMode $config) -eq 'Managed') {
+        if ($Phase -eq 'Workflow' -and $gateMode -eq 'Managed') {
             $gateRunRoot=$workflow.runRoot
             $resume=Get-ControlGateResumeIdentity $gateRunRoot
         }
         $promptForScope = $Phase -eq 'Workflow' -and !$NetworkOnly -and !$hasDetail -and $WorldCopy -eq 'Ask' -and $NetworkPlugins -eq 'Ask' -and ![Console]::IsInputRedirected
         $pendingRun = if ($Phase -eq 'Workflow' -and !$resume) { Get-PendingUpdateRun $workflow.runRoot }
-        if ($NetworkOnly -and ($resume -or $pendingRun)) {
+        $skipPendingPrecheck = ($gateMode -eq 'Legacy' -and $null -ne $pendingRun)
+        if (($NetworkOnly -or $hasDetail) -and ($resume -or ($pendingRun -and !$skipPendingPrecheck))) {
             # Check explicit scope before Control or recovery can change the active run.
             $existingRun = if ($resume) { $resume.RunReference } else { $pendingRun.Directory }
             Assert-MaintenanceDistributionIdsMatch $distributionIds (Get-MaintenanceDeploymentSelectionRecord $existingRun -ConfigurationDigest $configDigest)
@@ -114,30 +118,25 @@ try {
         if ($Phase -eq 'Workflow' -and !$resume -and !$pendingRun) {
             # A cancelled or invalid new selection should not create a Control reservation.
             if ($promptForScope) { $distributionIds = @(Select-MaintenanceDistributionScope $config) }
-            if ($null -ne $distributionIds) {
-                $null = Get-MaintenanceNonemptyPlan (Get-MaintenanceSelectedConfig $config $planChoice $networkChoice -DistributionIds $distributionIds)
-            }
+            $null = Get-MaintenanceNonemptyPlan (Get-MaintenanceSelectedConfig $config $planChoice $networkChoice -DistributionIds $distributionIds)
         }
-        $resumeReference=if ($resume) { $resume.RunReference } elseif ($Phase -eq 'Workflow' -and (Get-ControlGateMode $config) -eq 'Managed') { New-ControlGateRunReference $gateRunRoot } else { $RunDirectory }
+        if ($skipPendingPrecheck) {
+            $gatePaths = @()
+            $gateServerIds = @()
+        } else {
+            $gateSelectionRun = if ($resume) { $resume.RunReference } elseif ($Phase -in @('Deploy','Restore')) { $RunDirectory } else { '' }
+            $gateDigest = if (($resume -and $resume.Completed) -or $Phase -eq 'Restore') { '' } else { $configDigest }
+            $selectedConfigForGate = Get-MaintenanceRunSelectedConfig -Config $config -RunDirectory $gateSelectionRun -WorldCopy $planChoice -NetworkPlugins $networkChoice -DistributionIds $distributionIds -ConfigurationDigest $gateDigest
+            $migrationIdsForGate = if ($config.migration.enabled) { @($normalizedMigration.ServerIds) } else { @() }
+            $gateScope = Get-MaintenanceControlGateScope -Config $config -SelectedConfig $selectedConfigForGate -MigrationServerIds $migrationIdsForGate -MigrationEnabled:([bool]$config.migration.enabled) -GateMode $gateMode
+            if ($Phase -eq 'Workflow' -and !$gateScope.NetworkOnly -and !$config.migration.enabled) {
+                throw 'Configure workflow and enable patch publication in migration before using the guided maintenance workflow.'
+            }
+            $gatePaths=$gateScope.AffectedPaths
+            $gateServerIds=$gateScope.RuntimeServerIds
+        }
+        $resumeReference=if ($resume) { $resume.RunReference } elseif ($Phase -eq 'Workflow' -and $gateMode -eq 'Managed') { New-ControlGateRunReference $gateRunRoot } else { $RunDirectory }
         $resumeWorkflowId=if ($resume) { $resume.WorkflowId } else { '' }
-        # Server resource keys make Runner include the corresponding server root directories.
-        $gatePaths=@()
-        $gateServerIds=@($config.servers | Where-Object enabled | ForEach-Object { [string]$_.id })
-        if ($config.migration.enabled) { $gateServerIds+=@($normalizedMigration.ServerIds) }
-        if ($config.ContainsKey('networkPlugins') -and $config.networkPlugins) {
-            foreach ($networkEntry in $config.networkPlugins.destinations) {
-                if ([string]::IsNullOrWhiteSpace($networkEntry.deployDirectory)) { continue }
-                $networkPath=Get-MaintenanceAbsolutePath $networkEntry.deployDirectory
-                $gatePaths+=$networkPath
-                if ((Get-ControlGateMode $config) -eq 'Managed') {
-                    $networkBindings=@($config.controlGate.bindings.paths | Where-Object { [string]$_.path -ieq $networkPath })
-                    if ($networkBindings.Count -ne 1 -or ![string]$networkBindings[0].runtimeServerId) { throw 'Managed network destination requires one path binding with runtimeServerId.' }
-                    $gateServerIds+=[string]$networkBindings[0].runtimeServerId
-                }
-            }
-            if ($config.networkPlugins['sourceDirectory']) { $gatePaths+=Get-MaintenanceAbsolutePath $config.networkPlugins['sourceDirectory'] }
-            else { $gatePaths+=Get-MaintenanceAbsolutePath (Join-Path $PSScriptRoot '../12-build-network-plugins/output') }
-        }
         $gateContext=Enter-ControlGate -Configuration $config -Operation '16' -RuntimeServerIds $gateServerIds `
             -AffectedPaths $gatePaths -RequiredState 'Stopped' -RunReference $resumeReference -WorkflowId $resumeWorkflowId `
             -ReservationId $(if ($resume) { $resume.ReservationId } else { '' }) -CompletedRun:([bool]($resume -and $resume.Completed)) `
@@ -156,10 +155,12 @@ try {
     if ($Phase -eq 'Workflow') {
         . (Join-Path $PSScriptRoot 'UpdateWorkflow.ps1')
         if ($RunDirectory) { throw 'Workflow manages its own run directory. Use explicit phases only for advanced recovery.' }
-        # All configured roots are protected; artifact checks run after selection.
-        $networkRoots=@(Assert-MaintenanceNetworkRunBoundary $config $workflow.runRoot -PassThru)
-        $roots=@($config.servers | Where-Object enabled | ForEach-Object { Get-MaintenanceAbsolutePath $_.rootPath })
-        $roots+=$networkRoots
+        # Check runRoot overlap against all configured network paths; verify selected roots when scope is known upfront.
+        $null = Assert-MaintenanceNetworkRunBoundary $config $workflow.runRoot
+        $roots = if ($skipPendingPrecheck) { @() } else {
+            $networkRoots=@(Assert-MaintenanceNetworkRunBoundary $selectedConfigForGate $workflow.runRoot -PassThru)
+            @($config.servers | Where-Object { $_.enabled -and $_.id -in $gateScope.OrdinaryServerIds } | ForEach-Object { Get-MaintenanceAbsolutePath $_.rootPath }) + $networkRoots
+        }
         $fingerprint=Get-SkillTreeMigrationSha256 ($configDigest + '|Channels')
         $entryScript=$PSCommandPath
         $pwsh=(Get-Process -Id $PID).Path
@@ -193,22 +194,56 @@ try {
                 Tee-Object -FilePath (Join-Path $RunDirectory 'recovery-restore.log') -Append | Out-Host
             if ($LASTEXITCODE -ne 0) { throw "ファイル復旧に失敗しました。停止を維持し $RunDirectory の記録を確認してください。" }
         }
-        $workflowResult=Invoke-UpdateWorkflow -WorkflowConfig $workflow -MigrationConfig $config.migration -ConfigurationFingerprint $fingerprint `
-            -ServerRoots $roots -DeployAction $deployAction -PrepareRunAction $prepareRunAction -ServersStopped:$ServersStopped -AdmissionClosed:$AdmissionClosed -Label 'Channels' `
-            -RestoreAction $restoreAction -Recovery $Recovery -RecoveryChecked:$RecoveryChecked -GateContext $gateContext -PreferredRunDirectory $resumeReference
+        $workflowParams = @{
+            WorkflowConfig = $workflow
+            MigrationConfig = $config.migration
+            ConfigurationFingerprint = $fingerprint
+            ServerRoots = $roots
+            DeployAction = $deployAction
+            PrepareRunAction = $prepareRunAction
+            ServersStopped = $ServersStopped
+            AdmissionClosed = $AdmissionClosed
+            Label = 'Channels'
+            RestoreAction = $restoreAction
+            Recovery = $Recovery
+            RecoveryChecked = $RecoveryChecked
+            GateContext = $gateContext
+            PreferredRunDirectory = $resumeReference
+        }
+        if ($gateScope -and $gateScope.NetworkOnly) { $workflowParams.DeploymentOnly = $true }
+        if ($pendingRun -and !$resume) {
+            $migrationIdsForResolve = if ($config.migration.enabled) { @($normalizedMigration.ServerIds) } else { @() }
+            $workflowParams.ResolveScopeAction = {
+                param($RunDirectory)
+                $resolvedSelected = Get-MaintenanceSelectedConfig $config $selection.choices.worldCopy $selection.choices.networkPlugins -DistributionIds $selection.choices.distributionIds
+                $resolvedScope = Get-MaintenanceControlGateScope -Config $config -SelectedConfig $resolvedSelected -MigrationServerIds $migrationIdsForResolve -MigrationEnabled:([bool]$config.migration.enabled) -GateMode $gateMode
+                if (!$resolvedScope.NetworkOnly -and !$config.migration.enabled) {
+                    throw 'Configure workflow and enable patch publication in migration before using the guided maintenance workflow.'
+                }
+                $resolvedNetworkRoots = @(Assert-MaintenanceNetworkRunBoundary $resolvedSelected $workflow.runRoot -PassThru)
+                $resolvedRoots = @($config.servers | Where-Object { $_.enabled -and $_.id -in $resolvedScope.OrdinaryServerIds } | ForEach-Object { Get-MaintenanceAbsolutePath $_.rootPath })
+                $resolvedRoots += $resolvedNetworkRoots
+                return @{ DeploymentOnly = $resolvedScope.NetworkOnly; ServerRoots = $resolvedRoots }
+            }
+        }
+        $workflowResult = Invoke-UpdateWorkflow @workflowParams
         if ($workflowResult.Status -cne 'COMPLETED') { throw 'Control gate retained: workflow did not reach completion.' }
         Complete-ControlGate $gateContext $workflowResult.RunDirectory
         exit 0
     }
     if ($Phase -eq 'Plan') {
         $config=Get-MaintenanceSelectedConfig $config $planChoice $networkChoice -DistributionIds $distributionIds
+        $isNetworkOnlyPlan = Test-MaintenanceNetworkOnlyConfig $config
         if ($NetworkOnly) { Write-Host '配布範囲: ネットワークのみ' }
         else { Write-Host "World copy: $planChoice; Network plugins: $networkChoice (plan only)" }
         $plan = @(Get-MaintenancePlan $config)
         foreach ($op in $plan) { Write-Host "$($op.kind): $($op.source) -> $($op.destination)" }
         Write-Host "Distribution targets: $($plan.Count)"
+        if ($isNetworkOnlyPlan) {
+            Write-Host 'Network-only distribution: channel startup readiness and patch publication are skipped.'
+        }
         Write-Host "Patch publication enabled: $($config.migration.enabled). Player data is updated at login; bulk migration is available only through 17-player-patch-migration.bat."
-        if ($config.migration.enabled) {
+        if (!$isNetworkOnlyPlan -and $config.migration.enabled) {
             Write-Host "API endpoint: $($normalizedMigration.BaseUrl)"
             Write-Host "Private-IP-only TLS verification bypass: $($normalizedMigration.AllowPrivateApiInsecureTls)"
             if ($normalizedMigration.ApiSettingsPath) { Write-Host "Authentication source: API settings file $($normalizedMigration.ApiSettingsPath)" }
@@ -248,7 +283,8 @@ try {
     if ($Phase -in @('Deploy','Restore')) {
         # A server lock coordinates separate configs/run directories using this tool.
         $roots = if ($Phase -eq 'Deploy') {
-            @($plan | ForEach-Object { $_.root }) + @($config.servers | Where-Object enabled | ForEach-Object { Get-MaintenanceAbsolutePath $_.rootPath })
+            $deployScope = Get-MaintenanceControlGateScope -Config $config -SelectedConfig $config -MigrationEnabled:$false -GateMode 'Legacy'
+            @($plan | ForEach-Object { $_.root }) + @($config.servers | Where-Object { $_.enabled -and $_.id -in $deployScope.OrdinaryServerIds } | ForEach-Object { Get-MaintenanceAbsolutePath $_.rootPath })
         } else {
             $journal = Get-Content -Raw -Encoding utf8 -LiteralPath (Join-Path $RunDirectory 'deployment.json') | ConvertFrom-Json -AsHashtable
             @($journal.operations | ForEach-Object { Get-MaintenanceAbsolutePath $_.root })

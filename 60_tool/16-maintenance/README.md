@@ -68,6 +68,8 @@ $digest = '一覧に表示されたSHA-256をここに貼り付け'
 
 `-NetworkOnly` は `networkPlugins.destinations` に設定した配布先だけを選びます。配布先が空なら処理を開始できません。同じ設定の読み取りから対象IDとSHA-256を取得するため、ダイジェストの入力は不要です。`-WorldCopy`、`-NetworkPlugins`、`-DistributionSelection` とは併用できません。
 
+`-NetworkOnly` や `-DistributionSelection` 等でネットワークプラグイン（Lobby・Proxy・Geyser拡張）のみを更新する場合は、選択した配布先に対応するサーバー（`Lobby`・`Proxy`）とパスだけを停止確認・Control予約し、配布後にチャンネルの起動確認やパッチ公開は行わず完了します（`migration.enabled=false` のままでも実行できます）。通常配布でネットワークプラグインを選択しない場合は、`Lobby`・`Proxy` を予約・停止対象に含めません。
+
 マスタデータエディタでは「ビルド・反映」から「メンテナンス配布」を開き、配布範囲を選びます。「ネットワークのみ」は Lobby・Proxy・Geyser 拡張の配布先を初期選択します。「配布先ごとに選ぶ」では全種類から個別に選択でき、未完了runの選択も「前回の選択を適用」で読み込めます。「実行計画を確認」で配布先と運用条件を確認してください。
 
 選択は実行フォルダーの `deployment-selection.json` に保存され、子Deployへ渡ります。途中再開では保存済みの選択を使用し、同じrunでの選択変更を拒否します。選択記録のない旧runは全配布の設定を使用します。個別選択でネットワークの一部を配布したrunは、配布対象を指定せずに再開するか、同じIDを指定してください。Restoreは実際の配布journalを読み取ります。設定JSONや実行記録は手で書き換えないでください。
@@ -177,7 +179,7 @@ Restoreは適用済み/途中の項目を逆順で復元し、新しい側も `d
 
 Lobby の `deployDirectory` は、Paper では `plugins/`、PatchBukkit では `plugins/data/patchbukkit/patchbukkit-plugins/` を指定します。Minecraft 26 系 API を要求する Bukkit JAR は、PatchBukkit の `[paper].version` または Paper/Purpur の `version_history.json` で配布先の版を照合します。必要な版を確認できない配布先を含むと計画・配布は停止します。1.21.11 のチャンネルを残す間は対応済みの配布先だけを選択してください。
 
-各JARは従来の配布と同じスナップショット・バックアップ・復元対象です。他のPluginやconfigは変更しません。複数のLobby/Proxyへ配る場合は同じartifactの行を追加して配置先を指定します。起動確認APIはチャンネルのスキルツリーruntimeだけを確認するため、Lobby/Proxy/Geyserの起動成否まで自動検証するものではありません。
+各JARは従来の配布と同じスナップショット・バックアップ・復元対象です。他のPluginやconfigは変更しません。複数のLobby/Proxyへ配る場合は同じartifactの行を追加して配置先を指定します。起動確認APIはチャンネルのスキルツリーruntimeだけを確認するため、Lobby/Proxy/Geyserの起動成否まで自動検証するものではありません。ネットワークプラグインのみを配布する場合はこの起動確認とパッチ公開をスキップし、Lobby/Proxyの起動は運用者が行います。
 
 実行記録・バックアップは自動削除しません。設定や実行記録は信頼できる運用者だけが変更できる場所で保管してください。運用確認後の保持期間・削除は別途管理します。テストは一時fixtureとmock APIだけで行い、本番配布・パッチ公開は行いません。
 

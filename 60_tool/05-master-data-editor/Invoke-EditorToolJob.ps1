@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Plan','Run','MaintenanceOptions')][string]$Mode,
@@ -289,6 +289,8 @@ function Get-RequiredJobPlan($Options) {
             (Join-Path $toolRoot 'control-gate/Control.DevLifecycle.ps1'))
         $settingsFiles += Join-Path $env:ProgramData 'AstralRecordControl/managed-operations.enabled'
         $automatic = $false
+        $migration = $null
+        $networkOnlyWorkflow = $false
 
         if ($Options['toolId'] -ceq '16') {
             $entry = Join-Path $toolRoot '16-maintenance/maintenance.ps1'
@@ -297,11 +299,17 @@ function Get-RequiredJobPlan($Options) {
             $configuration = Get-JobMaintenanceConfiguration $configPath
             $config = $configuration.config
             $maintenanceDigest = $configuration.digest
-            if (!$config['workflow'] -or $config['migration']['enabled'] -ne $true) {
+            if (!$config['workflow']) {
                 throw '通常のメンテナンスを実行するには workflow とパッチ公開を設定してください。'
             }
             $modeName = Get-ControlGateMode $config
-            $migration = ConvertTo-SkillTreeRuntimeConfig $config.migration
+            if (!$config.ContainsKey('migration') -or $null -eq $config['migration'] -or $config.migration['enabled'] -isnot [bool]) {
+                throw 'メンテナンス配布の設定を読み取れません。maintenance.local.json を確認してください。'
+            }
+            $migrationEnabled = $config.migration['enabled'] -eq $true
+            if ($migrationEnabled) {
+                $migration = ConvertTo-SkillTreeRuntimeConfig $config.migration
+            }
             $distributionIds = $Options['distributionSelection']
             if ($null -ne $distributionIds) {
                 if ($Options['distributionConfigurationDigest'] -cne $maintenanceDigest) {
@@ -323,29 +331,21 @@ function Get-RequiredJobPlan($Options) {
             foreach ($op in $distributionPaths) {
                 $paths.Add(@{label=$op.kind;source=$op.source;destination=$op.destination})
             }
-            $serverList = @($config.servers | Where-Object enabled | ForEach-Object { [string]$_.id }) + @($migration.ServerIds)
-            $gatePaths = @()
-            if ($config['networkPlugins']) {
-                foreach ($network in $config.networkPlugins.destinations) {
-                    if (![string]$network.deployDirectory) { continue }
-                    $networkPath = Get-MaintenanceAbsolutePath $network.deployDirectory
-                    $gatePaths += $networkPath
-                    if ($modeName -ceq 'Managed') {
-                        $bindings = @($config.controlGate.bindings.paths | Where-Object { [string]$_.path -ieq $networkPath })
-                        if ($bindings.Count -ne 1 -or ![string]$bindings[0].runtimeServerId) {
-                            throw '配布先と Control のネットワークサーバーの対応を確認してください。'
-                        }
-                        $serverList += [string]$bindings[0].runtimeServerId
-                    } else {
-                        $serverList += $networkPath
-                    }
-                }
-                $gatePaths += Get-MaintenanceAbsolutePath $(if ($config.networkPlugins['sourceDirectory']) {
-                    $config.networkPlugins['sourceDirectory']
-                } else { Join-Path $toolRoot '12-build-network-plugins/output' })
+            $migrationIds = if ($migrationEnabled) { @($migration.ServerIds) } else { @() }
+            $gateScope = Get-MaintenanceControlGateScope -Config $config -SelectedConfig $selectedConfig `
+                -MigrationServerIds $migrationIds -MigrationEnabled:([bool]$migrationEnabled) -GateMode $modeName
+            $networkOnlyWorkflow = $gateScope.NetworkOnly
+            if ($distributionPaths.Count -and !$networkOnlyWorkflow -and !$migrationEnabled) {
+                throw '通常のメンテナンスを実行するには workflow とパッチ公開を設定してください。'
             }
+            $serverList = @($gateScope.DisplayServerNames)
+            $gatePaths = @($gateScope.AffectedPaths)
             $runRoot = $config.workflow['runRoot']
-            $summary.Add('配布から起動確認、パッチ公開までを既存のメンテナンス手順で実行します。サーバーの停止と起動は運用者が行います。')
+            if ($networkOnlyWorkflow) {
+                $summary.Add('選択したネットワークプラグインだけを配布します。チャンネルの起動確認とパッチ公開は行いません。サーバーの停止と起動は運用者が行います。')
+            } else {
+                $summary.Add('配布から起動確認、パッチ公開までを既存のメンテナンス手順で実行します。サーバーの停止と起動は運用者が行います。')
+            }
             $summary.Add('配布済みの処理は既存の記録を使って再開します。再開時は前回と同じ配布対象を選択してください。')
         } elseif ($Options['toolId'] -cin @('01','03')) {
             $entry = Join-Path $toolRoot '01-deploy-debug/dev-update.ps1'
@@ -454,9 +454,11 @@ function Get-RequiredJobPlan($Options) {
                 else { 'サーバーの停止と起動は運用者が行います。起動後にパッチを公開します。' }))
         } else { throw '対応する運用ツールを選択してください。' }
 
-        if ($migration.ApiSettingsPath) { $secureJson += $migration.ApiSettingsPath }
-        foreach ($name in @($migration.ApiKeyEnvironmentVariable, $migration.MigrationKeyEnvironmentVariable)) {
-            if ($name) { Add-JobSecret ([Environment]::GetEnvironmentVariable($name)) }
+        if ($migration) {
+            if ($migration.ApiSettingsPath) { $secureJson += $migration.ApiSettingsPath }
+            foreach ($name in @($migration.ApiKeyEnvironmentVariable, $migration.MigrationKeyEnvironmentVariable)) {
+                if ($name) { Add-JobSecret ([Environment]::GetEnvironmentVariable($name)) }
+            }
         }
         $settingsFiles += $configPath
         $invoke.ConfigPath = $configPath
@@ -466,7 +468,9 @@ function Get-RequiredJobPlan($Options) {
         $requiredState = if ($Options['serverAlreadyRunning']) { 'Running' } else { 'Stopped' }
         $runtimeNames = (@($serverList | Sort-Object -Unique) -join ', ')
         $summary.Add("対象範囲: $runtimeNames / $modeName")
-        $summary.Add("公開先 API: $($migration.BaseUrl)")
+        if ($migration -and !$networkOnlyWorkflow) {
+            $summary.Add("公開先 API: $($migration.BaseUrl)")
+        }
         $runRoot = if ($Options['toolId'] -ceq '16') {
             Resolve-MaintenanceWorkflowRunRoot -ToolRoot $toolRoot -ConfigPath $configPath -ConfiguredRunRoot $runRoot
         } else {

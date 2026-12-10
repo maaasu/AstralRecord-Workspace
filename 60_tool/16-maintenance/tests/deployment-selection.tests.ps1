@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot '../UpdateWorkflow.ps1')
@@ -14,8 +14,8 @@ function Put([string]$Path,[string]$Value) {New-Item -ItemType Directory -Path (
 function New-Run([string]$Name) {$p=Join-Path $fixture $Name; New-Item -ItemType Directory -Path $p | Out-Null; return $p}
 function Entry([string[]]$Arguments,[bool]$Success=$true,[string]$Pattern,[string]$ScriptPath=(Join-Path $PSScriptRoot '../maintenance.ps1'),[switch]$PassThru) {
     $output = & (Get-Process -Id $PID).Path -NoProfile -File $ScriptPath @Arguments 2>&1 | Out-String
-    Assert (($LASTEXITCODE -eq 0) -eq $Success) 'entry exit code'
     Write-Host $output
+    Assert (($LASTEXITCODE -eq 0) -eq $Success) 'entry exit code'
     if ($Pattern) { Assert ($output -match $Pattern) "Expected entry message: $Pattern" }
     if ($PassThru) { return $output }
 }
@@ -140,6 +140,7 @@ try {
 
 function Invoke-UpdateWorkflowHttp {
     param($Method,$Uri,$Headers,$Body,$ApiBaseUrl,[switch]$AllowPrivateApiInsecureTls,[datetime]$StartupPollDeadlineUtc)
+    if ($env:MOCK_SEL_BASELINE_500 -eq '1' -and $StartupPollDeadlineUtc -eq [DateTime]::MinValue) { return @{StatusCode=500;Body=$null} }
     if ($StartupPollDeadlineUtc -gt [DateTime]::MinValue) { return @{StatusCode=401;Body=$null} }
     if ($Method -ne 'GET') { throw 'Unexpected fixture request.' }
     return @{StatusCode=404;Body=$null}
@@ -147,16 +148,19 @@ function Invoke-UpdateWorkflowHttp {
 '@
     $env:SELECTION_TEST_API='test-api'; $env:SELECTION_TEST_MIGRATION='test-migration'
     $networkRunRoot=New-Run 'network-workflow'
-    $config['workflow']=@{runRoot=$networkRunRoot;startupTimeoutSeconds=1;pollIntervalSeconds=1;seedMasterData=$false}
-    $config.migration=@{enabled=$true;baseUrl='http://127.0.0.1:1';serverIds=@('test');apiKeyEnvironmentVariable='SELECTION_TEST_API';migrationKeyEnvironmentVariable='SELECTION_TEST_MIGRATION'}
+    $config['workflow']=@{runRoot=$networkRunRoot;startupTimeoutSeconds=1;pollIntervalSeconds=1;seedMasterData=$true}
+    $config.migration=@{enabled=$false;baseUrl='http://127.0.0.1:1';serverIds=@('test');apiKeyEnvironmentVariable='SELECTION_TEST_API';migrationKeyEnvironmentVariable='SELECTION_TEST_MIGRATION'}
     $networkPath=Join-Path $fixture 'network-config.json'; Write-MaintenanceJson $config $networkPath
     $networkArgs=@('-ConfigPath',$networkPath,'-ServersStopped','-AdmissionClosed')
     $fixtureEntry="$fixtureTools/16-maintenance/maintenance.ps1"
     [IO.File]::Delete("$source/plugins/AstralRecord.jar")
     $missingJarPlan = Entry @('-Phase','Plan','-ConfigPath',$networkPath,'-NetworkOnly') -PassThru
-    Assert ($missingJarPlan -match 'Distribution targets: 2') 'network plan succeeds with ordinary JAR missing'
-    Entry ($networkArgs + '-NetworkOnly') $false 'runtime API did not accept' $fixtureEntry
-    $networkRun=(Get-PendingUpdateRun $networkRunRoot).Directory
+    Assert ($missingJarPlan -match 'Distribution targets: 2' -and $missingJarPlan -match 'startup readiness and patch publication are skipped') 'network plan succeeds with ordinary JAR missing'
+    $networkDoneOutput = Entry ($networkArgs + '-NetworkOnly') $true '配布を完了しました' $fixtureEntry -PassThru
+    Assert ($networkDoneOutput -match 'APPLIED') 'network-only workflow deploys and completes without channel startup wait or patch publication'
+    $networkActive = Get-Content -Raw -Encoding UTF8 -LiteralPath "$networkRunRoot/active-run.json" | ConvertFrom-Json
+    Assert ($networkActive.status -ceq 'Completed') 'network-only workflow marks active run Completed immediately'
+    $networkRun = Join-Path $networkRunRoot $networkActive.relativeRunDirectory
     $networkDigest=(Get-FileHash -LiteralPath $networkPath).Hash
     $record = Get-MaintenanceDeploymentSelectionRecord $networkRun -ConfigurationDigest $networkDigest
     Assert (($record.distributionIds -join ',') -ceq 'n1,n2') 'network-only IDs frozen in workflow record and accepted by child'
@@ -164,18 +168,252 @@ function Invoke-UpdateWorkflowHttp {
     Assert ($journal.status -eq 'Deployed' -and $journal.operations.Count -eq 2 -and
         !@($journal.operations | Where-Object { [IO.Path]::GetFileName($_.destination) -ne 'AstralRecordLobby.jar' }).Count) 'only network operations reach workflow journal'
     Assert ([IO.File]::ReadAllText("$target/plugins/AstralRecord.jar") -eq 'old-plugin' -and [IO.File]::ReadAllText("$lobby/plugins/AstralRecordLobby.jar") -eq 'new-lobby') 'workflow only replaces network JARs'
-    $resumeOutput=Entry $networkArgs $false 'runtime API did not accept' $fixtureEntry -PassThru
-    Assert ($resumeOutput -match 'Resuming update' -and $resumeOutput -notmatch 'CAPTURE|PREPARE|APPLIED') 'automatic resume keeps selection and does not redeploy'
-    $selectionPath=Join-Path $networkRun 'deployment-selection.json'
-    $savedBytes=[IO.File]::ReadAllBytes($selectionPath)
-    Write-MaintenanceJson @{schemaVersion=2;worldCopy='Include';networkPlugins='Include';configurationDigest=$networkDigest;distributionIds=@('d1-t1','n2')} $selectionPath
-    Entry ($networkArgs + '-NetworkOnly') $false 'selections cannot change' $fixtureEntry | Out-Null
-    [IO.File]::Delete($selectionPath)
-    Entry ($networkArgs + '-NetworkOnly') $false 'selections cannot change' $fixtureEntry | Out-Null
-    Assert (!(Test-Path -LiteralPath $selectionPath)) 'legacy run is rejected before recovery or a new record'
-    [IO.File]::WriteAllBytes($selectionPath,$savedBytes)
     Entry @('-Phase','Restore','-ConfigPath',$networkPath,'-RunDirectory',$networkRun,'-ServersStopped')
     Assert ([IO.File]::ReadAllText("$lobby/plugins/AstralRecordLobby.jar") -eq 'old-lobby') 'network-only workflow is restorable from its journal'
+
+    # Mixed/ordinary selection still waits for channel startup and preserves resume/selection-guard checks.
+    Put "$source/plugins/AstralRecord.jar" 'new-plugin'
+    Put "$lobby/plugins/AstralRecordLobby.jar" 'old-lobby'
+    Put "$otherLobby/plugins/AstralRecordLobby.jar" 'old-other-lobby'
+    $mixedRunRoot=New-Run 'mixed-workflow'
+    $config['workflow']=@{runRoot=$mixedRunRoot;startupTimeoutSeconds=1;pollIntervalSeconds=1;seedMasterData=$false}
+    $config.migration=@{enabled=$true;baseUrl='http://127.0.0.1:1';serverIds=@('test');apiKeyEnvironmentVariable='SELECTION_TEST_API';migrationKeyEnvironmentVariable='SELECTION_TEST_MIGRATION'}
+    $mixedPath=Join-Path $fixture 'mixed-config.json'; Write-MaintenanceJson $config $mixedPath
+    $mixedDigest=(Get-FileHash -LiteralPath $mixedPath).Hash
+    $mixedArgs=@('-ConfigPath',$mixedPath,'-ServersStopped','-AdmissionClosed')
+    Entry ($mixedArgs + @('-DistributionSelection','d1-t1,n2','-DistributionConfigurationDigest',$mixedDigest)) $false 'runtime API did not accept' $fixtureEntry
+    $mixedRun=(Get-PendingUpdateRun $mixedRunRoot).Directory
+    $resumeOutput=Entry ($mixedArgs + @('-DistributionSelection','d1-t1,n2','-DistributionConfigurationDigest',$mixedDigest)) $false 'runtime API did not accept' $fixtureEntry -PassThru
+    Assert ($resumeOutput -match 'Resuming update' -and $resumeOutput -notmatch 'CAPTURE|PREPARE|APPLIED') 'automatic resume keeps selection and does not redeploy'
+    $selectionPath=Join-Path $mixedRun 'deployment-selection.json'
+    $savedBytes=[IO.File]::ReadAllBytes($selectionPath)
+    Write-MaintenanceJson @{schemaVersion=2;worldCopy='Include';networkPlugins='Include';configurationDigest=$mixedDigest;distributionIds=@('d1-t1','n1')} $selectionPath
+    Entry ($mixedArgs + @('-DistributionSelection','d1-t1,n2','-DistributionConfigurationDigest',$mixedDigest)) $false 'selections cannot change' $fixtureEntry | Out-Null
+    [IO.File]::Delete($selectionPath)
+    Entry ($mixedArgs + '-NetworkOnly') $false 'selections cannot change' $fixtureEntry | Out-Null
+    Assert (!(Test-Path -LiteralPath $selectionPath)) 'legacy run is rejected before recovery or a new record'
+    [IO.File]::WriteAllBytes($selectionPath,$savedBytes)
+    Entry @('-Phase','Restore','-ConfigPath',$mixedPath,'-RunDirectory',$mixedRun,'-ServersStopped')
+    Assert ([IO.File]::ReadAllText("$target/plugins/AstralRecord.jar") -eq 'old-plugin' -and [IO.File]::ReadAllText("$otherLobby/plugins/AstralRecordLobby.jar") -eq 'old-other-lobby') 'mixed workflow is restorable from its journal'
+
+    # Managed Control gate scopes server/path reservations to the selected targets and skips Publish for network-only runs.
+    $priorLocalAppData = $env:LOCALAPPDATA
+    $priorGateProgramData = $env:ProgramData
+    try {
+        $gateTemp = New-Run 'managed-gate'
+        $env:ProgramData = $gateTemp; $env:LOCALAPPDATA = $gateTemp
+        $markerRoot = Join-Path $gateTemp 'AstralRecordControl'; New-Item -ItemType Directory -Path $markerRoot | Out-Null
+        @{schemaVersion=1;toolRoot=$fixtureTools;hashes=@{}} | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $markerRoot 'managed-operations.enabled')
+        $envId=[Guid]::NewGuid().ToString('D'); $hostId=[Guid]::NewGuid().ToString('D'); $rootId=[Guid]::NewGuid().ToString('D')
+        $srcSrvId=[Guid]::NewGuid().ToString('D'); $tgtSrvId=[Guid]::NewGuid().ToString('D'); $othSrvId=[Guid]::NewGuid().ToString('D')
+        $migSrvId=[Guid]::NewGuid().ToString('D'); $lobby1SrvId=[Guid]::NewGuid().ToString('D'); $lobby2SrvId=[Guid]::NewGuid().ToString('D')
+        $mockGateCli = Join-Path $gateTemp 'mock-cli.ps1'
+        @'
+$ErrorActionPreference='Stop'
+$command=($args[0..1] -join ' ')
+Add-Content -Encoding UTF8 -LiteralPath $env:MOCK_SEL_GATE_LOG -Value ($args -join '|')
+$leaseFile=$args[[array]::IndexOf($args,'--lease-file')+1]
+if ($command -eq 'gate acquire') {
+    $req=Get-Content -Raw -Encoding UTF8 -LiteralPath $args[[array]::IndexOf($args,'--request-file')+1] | ConvertFrom-Json
+    Copy-Item -LiteralPath $args[[array]::IndexOf($args,'--request-file')+1] -Destination (Join-Path (Split-Path $env:MOCK_SEL_GATE_LOG) 'last-acquire.json') -Force
+    $keys=@($req.resourceKeys | ForEach-Object { $_.Trim().ToLowerInvariant() } | Sort-Object -CaseSensitive)
+    $lease=@{workflowId=$req.workflowId;reservationId=[Guid]::NewGuid().ToString('D');resourceKeys=$keys;fences=@(@{hostId=$env:MOCK_SEL_HOST;fence=1});status='Prepared';adapterId=$req.adapterId;runReference=$req.runReference}
+    $central=Join-Path (Split-Path $env:MOCK_SEL_GATE_LOG) ("central-$($lease.reservationId).json")
+    $lease | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 -LiteralPath $leaseFile
+    $lease | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 -LiteralPath $central
+    $lease | ConvertTo-Json -Depth 8
+} elseif ($command -eq 'gate validate') {
+    Write-Output 'Gate validated.'
+} elseif ($command -in @('gate inspect','gate release')) {
+    $lease=Get-Content -Raw -Encoding UTF8 -LiteralPath $leaseFile | ConvertFrom-Json
+    $central=Join-Path (Split-Path $env:MOCK_SEL_GATE_LOG) ("central-$($lease.reservationId).json")
+    $current=Get-Content -Raw -Encoding UTF8 -LiteralPath $central | ConvertFrom-Json
+    if ($command -eq 'gate release') {
+        $current.status='Released'; $current | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 -LiteralPath $central
+        $lease.status='Released'; $lease | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 -LiteralPath $leaseFile
+        Write-Output 'Gate released.'
+    } else { $current | ConvertTo-Json -Depth 8 }
+}
+$global:LASTEXITCODE=0
+'@ | Set-Content -Encoding UTF8 -LiteralPath $mockGateCli
+        $env:MOCK_SEL_GATE_LOG = Join-Path $gateTemp 'commands.log'
+        $env:MOCK_SEL_HOST = $hostId
+        $gateRunRoot = New-Run 'managed-network-runs'
+        $managedConfig = @{
+            schemaVersion=1
+            workflow=@{runRoot=$gateRunRoot;startupTimeoutSeconds=1;pollIntervalSeconds=1;seedMasterData=$true}
+            servers=@(@{id='source';rootPath=$source;enabled=$true},@{id='target';rootPath=$target;enabled=$true},@{id='other';rootPath=$other;enabled=$true})
+            distributions=@(@{enabled=$true;kind='Jar';source='source';relativePath='plugins/AstralRecord.jar';targets=@('target','other')})
+            networkPlugins=@{sourceDirectory=$network;destinations=@(@{artifact='AstralRecordLobby.jar';deployDirectory="$lobby/plugins"},@{artifact='AstralRecordLobby.jar';deployDirectory="$otherLobby/plugins"})}
+            migration=@{enabled=$true;baseUrl='http://127.0.0.1:1';serverIds=@('test');apiKeyEnvironmentVariable='SELECTION_TEST_API';migrationKeyEnvironmentVariable='SELECTION_TEST_MIGRATION'}
+            controlGate=@{
+                mode='Managed';cliPath=$mockGateCli;serverUrl='https://control.example.test';environmentId=$envId
+                bindings=@{
+                    servers=@(
+                        @{runtimeServerId='source';serverId=$srcSrvId},@{runtimeServerId='target';serverId=$tgtSrvId},
+                        @{runtimeServerId='other';serverId=$othSrvId},@{runtimeServerId='test';serverId=$migSrvId},
+                        @{runtimeServerId='Lobby1';serverId=$lobby1SrvId},@{runtimeServerId='Lobby2';serverId=$lobby2SrvId}
+                    )
+                    paths=@(
+                        @{path=$network;accessRoot=$fixture;hostId=$hostId;managedRootId=$rootId;relativePath='network'},
+                        @{path="$lobby/plugins";accessRoot=$fixture;hostId=$hostId;managedRootId=$rootId;relativePath='lobby/plugins';runtimeServerId='Lobby1'},
+                        @{path="$otherLobby/plugins";accessRoot=$fixture;hostId=$hostId;managedRootId=$rootId;relativePath='other-lobby/plugins';runtimeServerId='Lobby2'}
+                    )
+                }
+            }
+        }
+        $managedPath = Join-Path $gateTemp 'managed-config.json'; Write-MaintenanceJson $managedConfig $managedPath
+        $managedDigest = (Get-FileHash -LiteralPath $managedPath).Hash
+        Put "$lobby/plugins/AstralRecordLobby.jar" 'old-lobby'
+        Put "$otherLobby/plugins/AstralRecordLobby.jar" 'old-other-lobby'
+        [IO.File]::Delete("$source/plugins/AstralRecord.jar")
+        Entry @('-ConfigPath',$managedPath,'-ServersStopped','-AdmissionClosed','-DistributionSelection','n1','-DistributionConfigurationDigest',$managedDigest) $true '配布を完了しました' $fixtureEntry
+        $acquired = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $gateTemp 'last-acquire.json') | ConvertFrom-Json
+        Assert (@($acquired.serverConditions).Count -eq 1 -and $acquired.serverConditions[0].serverId -ceq $lobby1SrvId -and $acquired.serverConditions[0].requiredState -ceq 'Stopped') 'network-only selection must require only the selected network server stopped'
+        Assert (@($acquired.resourceKeys | Where-Object { $_ -like 'server:*' }).Count -eq 1) 'unselected ordinary/migration/other network servers must not be reserved'
+        $gateCommands = @(Get-Content -Encoding UTF8 -LiteralPath $env:MOCK_SEL_GATE_LOG)
+        Assert (!@($gateCommands | Where-Object { $_ -match '\|Publish\||\|WaitForStartup\||\|Seed\|' }).Count -and @($gateCommands | Where-Object { $_ -like 'gate|release|*' }).Count -eq 1) 'network-only workflow must release Control gate without WaitForStartup or Publish'
+        Assert ([IO.File]::ReadAllText("$lobby/plugins/AstralRecordLobby.jar") -eq 'new-lobby' -and [IO.File]::ReadAllText("$otherLobby/plugins/AstralRecordLobby.jar") -eq 'old-other-lobby') 'only selected network target updated under managed gate'
+
+        # Ordinary selection without network items must not reserve Lobby1 or Lobby2.
+        Put "$source/plugins/AstralRecord.jar" 'new-plugin'
+        Remove-Item -LiteralPath $env:MOCK_SEL_GATE_LOG -Force
+        $ordinaryRunRoot = New-Run 'managed-ordinary-runs'
+        $managedConfig.workflow.runRoot = $ordinaryRunRoot
+        $managedConfig.workflow.seedMasterData = $false
+        Write-MaintenanceJson $managedConfig $managedPath
+        $ordinaryDigest = (Get-FileHash -LiteralPath $managedPath).Hash
+        Entry @('-ConfigPath',$managedPath,'-ServersStopped','-AdmissionClosed','-DistributionSelection','d1-t1','-DistributionConfigurationDigest',$ordinaryDigest) $false 'runtime API did not accept' $fixtureEntry
+        $ordinaryAcquired = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $gateTemp 'last-acquire.json') | ConvertFrom-Json
+        $reservedServerIds = @($ordinaryAcquired.serverConditions | ForEach-Object { $_.serverId })
+        Assert ($lobby1SrvId -cnotin $reservedServerIds -and $lobby2SrvId -cnotin $reservedServerIds -and $othSrvId -cnotin $reservedServerIds) 'ordinary-only selection must omit unselected network and target servers'
+        Assert ($srcSrvId -cin $reservedServerIds -and $tgtSrvId -cin $reservedServerIds -and $migSrvId -cin $reservedServerIds) 'ordinary selection must still include source, selected target and migration servers'
+
+        # AR-CODE-002: mismatched -DistributionSelection must be rejected before release recovery of a completed run.
+        $pendingOrdinaryRun = (Get-PendingUpdateRun $ordinaryRunRoot).Directory
+        Entry @('-ConfigPath',$managedPath,'-ServersStopped','-AdmissionClosed','-DistributionSelection','n1','-DistributionConfigurationDigest',$ordinaryDigest) $false 'selections cannot change' $fixtureEntry | Out-Null
+        $completedGateRunRoot = New-Run 'managed-completed-release'
+        $managedConfig.workflow.runRoot = $completedGateRunRoot
+        Write-MaintenanceJson $managedConfig $managedPath
+        $completedDigest = (Get-FileHash -LiteralPath $managedPath).Hash
+        $completedRelative = 'run-20261210T000000Z-' + [Guid]::NewGuid().ToString('N')
+        $completedRun = Join-Path $completedGateRunRoot $completedRelative
+        New-Item -ItemType Directory -Path $completedRun -Force | Out-Null
+        $cWfId=[Guid]::NewGuid().ToString('D'); $cResId=[Guid]::NewGuid().ToString('D')
+        Write-MaintenanceJson @{schemaVersion=1;relativeRunDirectory=$completedRelative;status='Completed'} (Join-Path $completedGateRunRoot 'active-run.json')
+        Write-MaintenanceJson @{schemaVersion=1;status='Completed'} (Join-Path $completedRun 'workflow-state.json')
+        Write-MaintenanceJson @{schemaVersion=1;workflowId=$cWfId;reservationId=$cResId;adapterId='16'} (Join-Path $completedRun 'control-gate-run.json')
+        Write-MaintenanceJson @{schemaVersion=2;worldCopy='Include';networkPlugins='Include';configurationDigest=$completedDigest.ToUpperInvariant();distributionIds=@('d1-t1')} (Join-Path $completedRun 'deployment-selection.json')
+        $cLease = @{workflowId=$cWfId;reservationId=$cResId;adapterId='16';runReference=$completedRun;resourceKeys=@(('environment:'+$envId),('server:'+$srcSrvId),('server:'+$tgtSrvId),('server:'+$migSrvId));fences=@(@{hostId=$hostId;fence=1});status='Prepared'}
+        $cLeaseDir = Join-Path $gateTemp 'AstralRecordControl/GateLeases'
+        New-Item -ItemType Directory -Path $cLeaseDir -Force | Out-Null
+        Write-MaintenanceJson $cLease (Join-Path $cLeaseDir "$cResId.json")
+        $cLeaseCentral = $cLease.Clone(); $cLeaseCentral.status = 'Released'
+        Write-MaintenanceJson $cLeaseCentral (Join-Path (Split-Path $env:MOCK_SEL_GATE_LOG) "central-$cResId.json")
+        Remove-Item -LiteralPath $env:MOCK_SEL_GATE_LOG -Force
+        Entry @('-ConfigPath',$managedPath,'-ServersStopped','-AdmissionClosed','-DistributionSelection','n1','-DistributionConfigurationDigest',$completedDigest) $false 'selections cannot change' $fixtureEntry | Out-Null
+        Assert (!(Test-Path -LiteralPath (Join-Path $completedRun 'control-gate-released.json')) -and !(Test-Path -LiteralPath $env:MOCK_SEL_GATE_LOG)) 'mismatched -DistributionSelection must fail before Control release recovery'
+
+        # AR-CODE-006: Managed mode must persist active-run.json before baseline API calls so failures retain and resume the reservation.
+        $baselineFailRoot = New-Run 'managed-baseline-failure'
+        $managedConfig.workflow.runRoot = $baselineFailRoot
+        Write-MaintenanceJson $managedConfig $managedPath
+        $baselineDigest = (Get-FileHash -LiteralPath $managedPath).Hash
+        Remove-Item -LiteralPath $env:MOCK_SEL_GATE_LOG -Force -ErrorAction SilentlyContinue
+        $env:MOCK_SEL_BASELINE_500 = '1'
+        Entry @('-ConfigPath',$managedPath,'-ServersStopped','-AdmissionClosed','-DistributionSelection','d1-t1','-DistributionConfigurationDigest',$baselineDigest) $false 'runtime API did not accept' $fixtureEntry
+        Remove-Item Env:MOCK_SEL_BASELINE_500 -ErrorAction SilentlyContinue
+        Import-Module (Join-Path $fixtureTools 'control-gate/Control.Gate.psm1') -Force
+        $baselineIdentity = Get-ControlGateResumeIdentity $baselineFailRoot
+        Assert ($null -ne $baselineIdentity -and !$baselineIdentity.Completed) 'Managed baseline failure must preserve active-run.json with Control reservation identity'
+        $acquireCountBefore = @((Get-Content -Encoding UTF8 -LiteralPath $env:MOCK_SEL_GATE_LOG) | Where-Object { $_ -like 'gate|acquire|*' }).Count
+        Entry @('-ConfigPath',$managedPath,'-ServersStopped','-AdmissionClosed','-DistributionSelection','d1-t1','-DistributionConfigurationDigest',$baselineDigest) $false 'runtime API did not accept' $fixtureEntry
+        $acquireCountAfter = @((Get-Content -Encoding UTF8 -LiteralPath $env:MOCK_SEL_GATE_LOG) | Where-Object { $_ -like 'gate|acquire|*' }).Count
+        Assert ($acquireCountBefore -eq 1 -and $acquireCountAfter -eq 1) 'Retry after Managed baseline failure must resume the existing reservation without reacquiring'
+    } finally {
+        $env:ProgramData = $priorGateProgramData
+        $env:LOCALAPPDATA = $priorLocalAppData
+        Remove-Item Env:MOCK_SEL_GATE_LOG,Env:MOCK_SEL_HOST,Env:MOCK_SEL_BASELINE_500 -ErrorAction SilentlyContinue
+    }
+
+    # AR-CODE-001: legacy recovery switching between network-only and ordinary selections must recompute DeploymentOnly and server roots.
+    $legacySwitchRoot = New-Run 'legacy-switch-workflow'
+    $legacySwitchConfig = @{
+        schemaVersion=1
+        workflow=@{runRoot=$legacySwitchRoot;startupTimeoutSeconds=1;pollIntervalSeconds=1;seedMasterData=$false}
+        servers=@(@{id='source';rootPath=$source;enabled=$true},@{id='target';rootPath=$target;enabled=$true})
+        distributions=@(@{enabled=$true;kind='World';source='source';relativePath='world';targets=@('target')})
+        networkPlugins=@{sourceDirectory=$network;destinations=@(@{artifact='AstralRecordLobby.jar';deployDirectory="$lobby/plugins"})}
+        migration=@{enabled=$true;baseUrl='http://127.0.0.1:1';serverIds=@('test');apiKeyEnvironmentVariable='SELECTION_TEST_API';migrationKeyEnvironmentVariable='SELECTION_TEST_MIGRATION'}
+    }
+    $legacySwitchPath = Join-Path $fixture 'legacy-switch.json'; Write-MaintenanceJson $legacySwitchConfig $legacySwitchPath
+    $legacySwitchDigest = (Get-FileHash -LiteralPath $legacySwitchPath).Hash
+    $oldNetRel = 'run-20261210T010101Z-' + [Guid]::NewGuid().ToString('N')
+    $oldNetRun = Join-Path $legacySwitchRoot $oldNetRel
+    Put "$target/world/level.dat" 'old-world'
+    Put "$lobby/plugins/AstralRecordLobby.jar" 'old-lobby'
+    Entry @('-Phase','Deploy','-ConfigPath',$legacySwitchPath,'-RunDirectory',$oldNetRun,'-ServersStopped','-DistributionSelection','n1','-DistributionConfigurationDigest',$legacySwitchDigest)
+    Entry @('-Phase','Restore','-ConfigPath',$legacySwitchPath,'-RunDirectory',$oldNetRun,'-ServersStopped')
+    Write-MaintenanceJson @{schemaVersion=1;relativeRunDirectory=$oldNetRel;configurationFingerprint=('1'*64);status='Created'} (Join-Path $legacySwitchRoot 'active-run.json')
+    Write-MaintenanceJson @{schemaVersion=1;configurationFingerprint=('1'*64);label='Channels';status='DeploymentFailed';deploymentOnly=$true;seedStatus='PENDING'} (Join-Path $oldNetRun 'workflow-state.json')
+    Entry @('-ConfigPath',$legacySwitchPath,'-ServersStopped','-AdmissionClosed','-WorldCopy','Include','-NetworkPlugins','Include') $false 'runtime API did not accept' $fixtureEntry
+    $switchedOrdRun = (Get-PendingUpdateRun $legacySwitchRoot).Directory
+    Assert ($switchedOrdRun -cne $oldNetRun -and [IO.File]::ReadAllText("$target/world/level.dat") -eq 'new-world') 'switching from restored network-only run to ordinary selection must not inherit DeploymentOnly'
+    Entry @('-Phase','Restore','-ConfigPath',$legacySwitchPath,'-RunDirectory',$switchedOrdRun,'-ServersStopped')
+
+    # Conversely, switching from a restored ordinary run to network-only (WorldCopy Skip when only World ordinary distribution exists) must complete without API calls.
+    $oldOrdRel = 'run-20261210T020202Z-' + [Guid]::NewGuid().ToString('N')
+    $oldOrdRun = Join-Path $legacySwitchRoot $oldOrdRel
+    Put "$lobby/plugins/AstralRecordLobby.jar" 'old-lobby'
+    Entry @('-Phase','Deploy','-ConfigPath',$legacySwitchPath,'-RunDirectory',$oldOrdRun,'-ServersStopped','-WorldCopy','Include','-NetworkPlugins','Skip')
+    Entry @('-Phase','Restore','-ConfigPath',$legacySwitchPath,'-RunDirectory',$oldOrdRun,'-ServersStopped')
+    Write-MaintenanceJson @{schemaVersion=1;relativeRunDirectory=$oldOrdRel;configurationFingerprint=('2'*64);status='Created'} (Join-Path $legacySwitchRoot 'active-run.json')
+    Write-MaintenanceJson @{schemaVersion=1;configurationFingerprint=('2'*64);label='Channels';status='DeploymentFailed';seedStatus='PENDING'} (Join-Path $oldOrdRun 'workflow-state.json')
+    Entry @('-ConfigPath',$legacySwitchPath,'-ServersStopped','-AdmissionClosed','-WorldCopy','Skip','-NetworkPlugins','Include') $true '配布を完了しました' $fixtureEntry
+    $switchedNetActive = Get-Content -Raw -Encoding UTF8 -LiteralPath "$legacySwitchRoot/active-run.json" | ConvertFrom-Json
+    Assert ($switchedNetActive.status -ceq 'Completed' -and $switchedNetActive.relativeRunDirectory -cne $oldOrdRel -and [IO.File]::ReadAllText("$lobby/plugins/AstralRecordLobby.jar") -eq 'new-lobby') 'switching from restored ordinary run to network-only selection must complete via DeploymentOnly'
+
+    # AR-CODE-004: Legacy config change must reach UpdateWorkflowRecovery (diagnostic for WaitingForStartup, archival + new run for Restored).
+    $cfgChangeRoot = New-Run 'legacy-config-change'
+    $cfgChangeConfig = $legacySwitchConfig.Clone()
+    $cfgChangeConfig.workflow = @{runRoot=$cfgChangeRoot;startupTimeoutSeconds=1;pollIntervalSeconds=1;seedMasterData=$false}
+    $cfgChangePath = Join-Path $fixture 'legacy-cfg-change.json'; Write-MaintenanceJson $cfgChangeConfig $cfgChangePath
+    $cfgChangeDigest = (Get-FileHash -LiteralPath $cfgChangePath).Hash
+    Put "$lobby/plugins/AstralRecordLobby.jar" 'old-lobby'
+    Entry @('-ConfigPath',$cfgChangePath,'-ServersStopped','-AdmissionClosed','-WorldCopy','Include','-NetworkPlugins','Include') $false 'runtime API did not accept' $fixtureEntry
+    $cfgWaitRun = (Get-PendingUpdateRun $cfgChangeRoot).Directory
+    $cfgChangeConfig.workflow.pollIntervalSeconds = 2
+    Write-MaintenanceJson $cfgChangeConfig $cfgChangePath
+    Entry @('-ConfigPath',$cfgChangePath,'-ServersStopped','-AdmissionClosed','-NetworkOnly') $false '前回の状態: WaitingForStartup' $fixtureEntry
+    $cfgChangeConfig.workflow.pollIntervalSeconds = 1
+    Write-MaintenanceJson $cfgChangeConfig $cfgChangePath
+    Entry @('-Phase','Restore','-ConfigPath',$cfgChangePath,'-RunDirectory',$cfgWaitRun,'-ServersStopped')
+    $cfgChangeConfig.workflow.pollIntervalSeconds = 2
+    Write-MaintenanceJson $cfgChangeConfig $cfgChangePath
+    Put "$lobby/plugins/AstralRecordLobby.jar" 'old-lobby'
+    Entry @('-ConfigPath',$cfgChangePath,'-ServersStopped','-AdmissionClosed','-NetworkOnly') $true '配布を完了しました' $fixtureEntry
+    Assert ([IO.File]::ReadAllText("$lobby/plugins/AstralRecordLobby.jar") -eq 'new-lobby') 'Restored legacy run after config change must allow -NetworkOnly new run'
+
+    # AR-CODE-005: Failed ResolveScopeAction after legacy archival must not leave an orphaned Created run blocking subsequent -NetworkOnly execution.
+    $orphanRoot = New-Run 'legacy-no-orphan'
+    $orphanConfig = $legacySwitchConfig.Clone()
+    $orphanConfig.workflow = @{runRoot=$orphanRoot;startupTimeoutSeconds=1;pollIntervalSeconds=1;seedMasterData=$false}
+    $orphanConfig.migration = @{enabled=$false}
+    $orphanPath = Join-Path $fixture 'legacy-no-orphan.json'; Write-MaintenanceJson $orphanConfig $orphanPath
+    $orphanDigest = (Get-FileHash -LiteralPath $orphanPath).Hash
+    $oldOrphanRel = 'run-20261210T030303Z-' + [Guid]::NewGuid().ToString('N')
+    $oldOrphanRun = Join-Path $orphanRoot $oldOrphanRel
+    Put "$lobby/plugins/AstralRecordLobby.jar" 'old-lobby'
+    Entry @('-Phase','Deploy','-ConfigPath',$orphanPath,'-RunDirectory',$oldOrphanRun,'-ServersStopped','-DistributionSelection','n1','-DistributionConfigurationDigest',$orphanDigest)
+    Entry @('-Phase','Restore','-ConfigPath',$orphanPath,'-RunDirectory',$oldOrphanRun,'-ServersStopped')
+    Write-MaintenanceJson @{schemaVersion=1;relativeRunDirectory=$oldOrphanRel;configurationFingerprint=('3'*64);status='Created'} (Join-Path $orphanRoot 'active-run.json')
+    Write-MaintenanceJson @{schemaVersion=1;configurationFingerprint=('3'*64);label='Channels';status='DeploymentFailed';deploymentOnly=$true;seedStatus='PENDING'} (Join-Path $oldOrphanRun 'workflow-state.json')
+    Entry @('-ConfigPath',$orphanPath,'-ServersStopped','-AdmissionClosed','-WorldCopy','Include','-NetworkPlugins','Include') $false 'enable patch publication' $fixtureEntry
+    $orphanDirs = @(Get-ChildItem -LiteralPath $orphanRoot -Directory | Where-Object { $_.Name -cne $oldOrphanRel })
+    Assert ($orphanDirs.Count -eq 0) 'Failed scope validation must clean up the unactivated run directory instead of orphaning a Created run'
+    Put "$lobby/plugins/AstralRecordLobby.jar" 'old-lobby'
+    Entry @('-ConfigPath',$orphanPath,'-ServersStopped','-AdmissionClosed','-NetworkOnly') $true '配布を完了しました' $fixtureEntry
+    Assert ([IO.File]::ReadAllText("$lobby/plugins/AstralRecordLobby.jar") -eq 'new-lobby') 'Subsequent -NetworkOnly execution must succeed after failed ordinary scope switch'
 
     # The workflow fixes selections under its root lock before baseline/API/deploy and binds them to state.
     $env:SELECTION_TEST_API='test-api'; $env:SELECTION_TEST_MIGRATION='test-migration'
