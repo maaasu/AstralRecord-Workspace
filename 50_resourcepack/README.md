@@ -17,7 +17,7 @@ Java Edition と Bedrock Edition に戦闘 HUD、討伐リザルト、ダメー�
 | `hud-metadata/` | サーバー・Geyser 拡張・ツールと共用する HUD 台帳・字幅データ |
 | `licenses/` | 同梱ライセンス・出典文書（`NOTICE-GUI.txt` を含む） |
 | `blockbench/` | Blockbench 編集元と 32×32 ピクセル原画 |
-| `scripts/` | ビルド入口（`build-resourcepack.ps1`）、ビルド部品（`build/`）、生成器（`generators/`）、検証器（`validators/`） |
+| `scripts/` | ビルド入口（`build-resourcepack.ps1`）、ビルド部品（`builders/`）、生成器（`generators/`）、検証器（`validators/`） |
 | `docs/` | 作業ルール、確認手順、機能別の詳細仕様書 |
 | `dist/` | ビルド生成物（`AstralRecordResourcePack.zip` / `.mcpack`、`.gitignore` 対象） |
 
