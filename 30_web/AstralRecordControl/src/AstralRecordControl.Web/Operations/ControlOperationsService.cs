@@ -266,6 +266,38 @@ public sealed class ControlOperationsService(ControlDbContext db, InventoryStore
         return await agents.ReadLogsAsync(server.HostId, request, token);
     }
 
+    public async Task<RecoveryInspection> InspectServerRecoveryAsync(Guid serverId, CancellationToken token = default)
+    {
+        var server = await db.Servers.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == serverId, token) ?? throw new InventoryFault(404, "NotFound");
+        return await agents.InspectRecoveryAsync(server.HostId, serverId, token);
+    }
+
+    public async Task<RecoveryInspection> RecoverUnmanagedServerAsync(Guid serverId, Guid? expectedSessionId, WorkflowRecoveryAction action, string reason, CancellationToken token = default)
+    {
+        if (configuration?.GetValue<bool>("Control:EnableProcessControl") != true) throw new InventoryFault(409, "UnsupportedCapability");
+        if (action is not (WorkflowRecoveryAction.KillAfterInspection or WorkflowRecoveryAction.AbortAfterInspection)) throw new InventoryFault(400, "InvalidInput");
+        var trimmed = reason?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(trimmed) || trimmed.Length > 1024 || trimmed.Any(c => c is '\r' or '\n' or '\0')) throw new InventoryFault(400, "InvalidInput");
+        var server = await db.Servers.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == serverId, token) ?? throw new InventoryFault(404, "NotFound");
+        var inspection = await agents.RecoverAsync(server.HostId, new RunnerRecoveryRequest(serverId, expectedSessionId, action, trimmed), token);
+        try
+        {
+            var snapshot = await agents.SnapshotAsync(server.HostId, token);
+            await store.WriteAsync(async () =>
+            {
+                var host = await db.Hosts.SingleOrDefaultAsync(x => x.HostId == server.HostId, token);
+                if (host is not null)
+                {
+                    host.RuntimeSnapshotJson = ControlJson.Serialize(snapshot.Servers);
+                    host.LastSeenAtUtc = clock.GetUtcNow();
+                }
+                return true;
+            });
+        }
+        catch { }
+        return inspection;
+    }
+
     public async Task ReconcileSingleOperationReleaseAsync(Guid workflowId, CancellationToken token = default)
     {
         if (!await db.Workflows.AsNoTracking().AnyAsync(x => x.WorkflowId == workflowId && x.Kind == "SingleOperation", token)) return;

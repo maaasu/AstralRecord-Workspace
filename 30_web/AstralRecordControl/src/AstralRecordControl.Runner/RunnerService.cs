@@ -17,14 +17,22 @@ public sealed class RunnerService(RunnerConfiguration configuration, RunnerDispa
             try
             {
                 await pipe.WaitForConnectionAsync(stoppingToken);
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(5));
-                var json = await PipeProtocol.ReadAsync(pipe, timeout.Token);
+                using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                readTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+                var json = await PipeProtocol.ReadAsync(pipe, readTimeout.Token);
                 var request = ControlJson.Deserialize<IpcRequest>(json);
                 var administrator = false;
                 if (request.Method == "Recover")
-                    pipe.RunAsClient(() => administrator = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator));
-                await PipeProtocol.WriteAsync(pipe, dispatcher.Dispatch(request, administrator), timeout.Token);
+                    pipe.RunAsClient(() =>
+                    {
+                        using var identity = WindowsIdentity.GetCurrent();
+                        administrator = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)
+                            || (configuration.EnableProcessControl && identity.User == new SecurityIdentifier(configuration.AgentSid));
+                    });
+                var response = dispatcher.Dispatch(request, administrator);
+                using var writeTimeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                writeTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+                await PipeProtocol.WriteAsync(pipe, response, writeTimeout.Token);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception) when (exception is IOException or OperationCanceledException or ArgumentException or System.Text.Json.JsonException or RunnerFault)

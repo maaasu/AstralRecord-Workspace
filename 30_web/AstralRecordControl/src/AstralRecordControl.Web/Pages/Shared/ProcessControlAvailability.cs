@@ -101,7 +101,7 @@ public sealed record ProcessControlAvailability(bool Enabled, ServerRuntimeSnaps
                 ? "新しい設定は未適用です。正常停止後に適用を待ってください。" : null,
             ProcessState.Starting => "起動処理中です。完了を待ってください。",
             ProcessState.Stopping => "停止処理中です。完了を待ってください。",
-            ProcessState.Unmanaged => "Runner が管理できないプロセスを検出しました。配置 PC で状態を確認してください。",
+            ProcessState.Unmanaged => "Runner が管理できないプロセスを検出しました。操作・ログから状態を確認・復旧できます。",
             _ => "プロセスとセッションの状態を照合できません。次の状態報告を待ってください。"
         };
         return new(enabled, runtime, false, false, appliedSettingsAvailable, processReason, null);

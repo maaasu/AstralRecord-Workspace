@@ -1,45 +1,45 @@
 # AstralRecord Monorepo Guide
 
-まず依頼が質問・診断か、変更を伴う作業かを判定し、下の実行ルールで入口を選んでください。対象プロジェクトと各プロジェクトの入口資料はルート [README.md](README.md) のプロジェクト一覧から直接選びます。
+まず依頼が **質問・診断** か **変更を伴う作業** かを判定し、下のルールで入口を選びます。各プロジェクトの入口資料はルート [README.md](README.md) のプロジェクト一覧から直接参照します。
 
-AI ツール名の記載は現在使用する Codex と Claude Code に限ります。ほかの AI を使う場合も、この `AGENTS.md` から同じ共有ルールを参照します。プロジェクト固有の作業ルールや判断メモは各プロジェクト配下の `README.md` / `docs/` に置き、`AGENTS.md` と `CLAUDE.md` の新規配置はルートに限ります。
+- AI ツール名の記載は現在使用する Codex と Claude Code に限る。ほかの AI もこの `AGENTS.md` の共有ルールに従う。
+- プロジェクト固有のルールや設計判断は各プロジェクト配下の `README.md` / `docs/` に簡潔に追記する（`AGENTS.md` / `CLAUDE.md` の新規配置はルートのみ。汎用メモ集や多段索引は作らない）。
+- Minecraft ゲームサーバーは [`05_minestom/`](05_minestom/README.md) を主系統とし、新規機能・修正・テストはここで行う。`10_plugin/AstralRecord/`（旧 Paper 版）は廃止対象であり、仕様照合・移行・切り戻しのみに使う。
 
-Minecraft ゲームサーバーは [`05_minestom/`](05_minestom/README.md) を主系統とし、新規機能・修正・テストはここで行います。`10_plugin/AstralRecord/` の Paper 版は廃止対象です。既存機能・保存契約の照合、データ移行、切り戻しに使います。
+## 実行環境・リモート操作
 
-## 実行ルール
+実機の確認や配置が必要な場合だけ以下を参照し、アクセスできなければローカルで継続します。詳細は [配置先の正本](60_tool/CONFIGURATION.md#配置先の正本) と [APP-01 / MC-01 / DEV-01 導入メモ](60_tool/control-deploy/APP-01-MC-01-DEV-01.md) を参照します。
 
-- 資料・画面・コードは既存の規約と同種の例に揃える。改善案は理由と適用範囲を示してユーザーの承認を得てから、対象の新規・既存箇所と規約・見本に反映する。
-- 質問、説明、診断、読み取り専用レビューは、変更・commit・buildを伴わない限り worktree を作らない。
-- 差分を作る実装・設計書・filebase・skill変更は、原則 `$astralrecord-code-version-commit-develop` を入口にする。既存 task worktree の差分commitだけなら `$astralrecord-commit-current-diff` を使う。
-- 通常の変更はローカルの専用作業ツリーで実装・検証し、統合入口に従ってローカル `develop` に反映する。
-- リポジトリ内の資料・スクリプトは、各工程で `git rev-parse --show-toplevel` が返す作業ルートから解決する。既存資料の Windows 固定パスは、そのリポジトリ内を指す場合に限り作業ルートに読み替える。外部配置先は実行環境の設定を使う。
-- 例外として、指定filebaseを明示的な単一ライター作業で直接更新する場合は `$astralrecord-master-data-create-direct` の適用条件を確認する。コード変更・複数project変更・並列編集や、branch/worktree/merge方式の指定がある場合は統合入口を使う。
-- **ブランチを `develop` にマージするときは、必ず `git merge --no-ff` でマージコミットを残す。** 早送り（`--ff-only`）マージ、squash、ブランチの履歴を消す取り込みは使わない。リベースでブランチを最新の `develop` に揃えてからマージコミットを作る。この規則は全ブランチ・全スキルに共通で、例外はユーザーが明示した場合だけ。
-- 並列編集では task ごとに専用 branch / git worktree を使う。worktreeを省略するために同じ作業ツリーを共有してはいけない。
-- 無関係な未コミット差分だけを理由にコミット・マージを停止しない。対象外の内容とステージ状態を保持し、[Git スキルの分離・競合確認](.codex/skills/astralrecord-git-worktree-develop/references/unrelated-changes.md)に従う。
-- skillを使うときは `.codex/skills/README.md` のカタログで候補を絞り、対象 `SKILL.md` と必要な参照だけを読む。無関係なskill、プロジェクトガイド、参照資料を先読みしない。
-- 詳細なレビュー、build、test、Git、filebase検証の規則は各skillを正本とする。ここに重複して書かない。
-- 参考用・確認用のプレビューには、背景や合成素材を含め、画像生成AIを使わない。対象の実素材や描画定義を使ってレンダリングするか、再現した実行環境でキャプチャを取得し、どちらで作成したかを明記する。
-- 実行環境や配置先が必要な場合だけ、各PCの共有先（`\\APP-01\app-01`＝Web・API、`\\MC-01\mc-01`＝MCサーバー、`\\DEV-01\AstralRecord-Dev`＝開発サーバー。詳細は [配置先の正本](60_tool/CONFIGURATION.md#配置先の正本) と [APP-01 / MC-01 / DEV-01 導入メモ](60_tool/control-deploy/APP-01-MC-01-DEV-01.md)）を確認し、アクセスできなければローカルで継続する。
+| PC | 共有パス | 役割 | SSH エイリアス（管理者） |
+|---|---|---|---|
+| `APP-01` | `\\APP-01\app-01` | Web・API・Control Web・Filebase | `ssh app-01` |
+| `MC-01` | `\\MC-01\mc-01` | MC サーバー（Proxy / Lobby / Channel / Build） | `ssh mc-01` |
+| `DEV-01` | `\\DEV-01\AstralRecord-Dev` | 開発サーバー（Minestom Dev2 等） | ローカル実行 |
 
-## 仕様と継続判断の扱い
+- `DEV-01` から `ssh mc-01 "<command>"` / `ssh app-01 "<command>"` で管理者権限コマンドを実行できる（新規セットアップ手順は [AstralRecordControl README](30_web/AstralRecordControl/README.md#ローカル-pc-への管理者-ssh-リモート実行セットアップ手順)）。
+- 実機に対する破壊的操作（ファイル削除・サービス再起動・DB 変更・設定上書き等）は、対象と影響を明示してユーザーの承認を得てから実行する。
 
+## 開発・Git 実行ルール
+
+- 資料・画面・コードは既存の規約と同種の例に揃える。改善案は理由と適用範囲を示してユーザーの承認を得てから反映する。
 - 現行動作の根拠は、各プロジェクトのコード・テスト・設定と共有マスターから直接確認する。
-- 継続する要望や設計判断を残す場合は、対象プロジェクト配下の `README.md` または `docs/` に簡潔に追記する（汎用的な独立メモ集や多段索引は作らない）。
+- 質問・説明・診断・読み取り専用レビューは、変更・commit・build を伴わない限り worktree を作らない。
+- 差分を作る作業は原則 `$astralrecord-code-version-commit-develop` を入口とし、ローカルの専用作業ツリー（branch / git worktree）で実装・検証してローカル `develop` に反映する。既存 task worktree の差分 commit のみなら `$astralrecord-commit-current-diff` を使う。
+  - 例外: 指定 filebase の単一ライター直接更新は `$astralrecord-master-data-create-direct` の適用条件を確認する。
+- **マージ規則**: ブランチを `develop` に取り込むときは、最新 `develop` へリベースしてから **必ず `git merge --no-ff` でマージコミットを残す**（`--ff-only`・squash 禁止。例外はユーザー明示時のみ）。
+- 並列編集では task ごとに専用 branch / git worktree を使い、作業ツリーを共有しない。
+- 無関係な未コミット差分だけを理由に停止せず、内容とステージ状態を保持して [Git スキルの分離・競合確認](.codex/skills/astralrecord-git-worktree-develop/references/unrelated-changes.md) に従う。
+- リポジトリ内の資料・スクリプトは `git rev-parse --show-toplevel` から解決し、既存資料の Windows 固定パスは同一リポジトリ内に限り作業ルートへ読み替える。
+- 参考・確認用プレビューに画像生成 AI を使わない（実素材・描画定義でレンダリングするか実行環境でキャプチャし、作成方法を明記する）。
 
-## サブエージェント利用方針
+## Skill・サブエージェント方針
 
-- ルートの `AGENTS.md`、対象プロジェクトの資料、担当スキルを確認したら、独立して進められる作業を判断し、必要なサブエージェントを起動する。前提の共有や成果物の統合が難しく品質を損なう場合は、理由を進捗報告に示してメインエージェントが担当する。
-- 委譲時は担当範囲と所有ファイルを明示する。編集担当はファイル単位で分け、メインエージェントは結果の統合と最終確認を行う。レビューなど、差分ができてから着手できる担当はその時点で起動する。
-- Skill にサブエージェントの起動条件や分担がある場合は、その規則を優先する。
+- Skill は `.codex/skills/README.md` で候補を絞り、対象 `SKILL.md` と必要な参照だけを読む（無関係な資料を先読みしない）。
+- 統合入口を使う変更では分類後に対象 worker を読む（`.codex/skills` 変更は `$skill-creator`、レビュー修正は対応する fix skill）。`$astralrecord-code-version-commit-develop/references/task-routing.md` は差分あり作業でのみ読む。
+- レビュー・build・test・Git・filebase 検証の詳細は各 skill を正本とし、ここへ重複記載しない。
+- 独立して進められる調査・実装・レビューはサブエージェントを活用し、所有ファイルと担当範囲を明示する。前提共有や統合で品質を損なう場合は理由を示してメインエージェントが担当する。
 
 ## 文字コード
 
-- PowerShellでUTF-8を読むときは `Get-Content -Raw -Encoding UTF8 -LiteralPath '<absolute-path>'` を使う。
-- `Select-String` でも `-Encoding UTF8` を指定する。
-- 既存ファイルを文字コード変換目的で再保存しない。
-
-## Skillの選択
-
-- 統合入口を使う変更では、そこで分類した後に対象workerを読む。`.codex/skills` の変更は `$skill-creator`、レビュー指摘の修正は対応するfix skillを使う。
-- `$astralrecord-code-version-commit-develop/references/task-routing.md` は統合入口を使う変更でだけ読む。差分のない質問・説明・診断・読み取り専用レビューでは読まない。
+- PowerShell で UTF-8 を読むときは `Get-Content -Raw -Encoding UTF8 -LiteralPath '<absolute-path>'`、`Select-String` でも `-Encoding UTF8` を指定する。
+- 既存ファイルを文字コード変換目的だけで再保存しない。

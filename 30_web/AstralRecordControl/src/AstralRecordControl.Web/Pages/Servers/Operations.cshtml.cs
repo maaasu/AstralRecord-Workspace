@@ -23,6 +23,8 @@ public sealed class OperationsModel(ControlDbContext db, ControlOperationsServic
     public ControlOperation[] Recent { get; private set; } = [];
     public GateLease[] MaintenanceLeases { get; private set; } = [];
     public LogBatch? Logs { get; private set; }
+    public RecoveryInspection? UnmanagedInspection { get; private set; }
+    [TempData] public string? RecoveryMessage { get; set; }
     public bool Enabled => Availability.Enabled;
     public bool OperationPending => Availability.OperationPending;
     public string? Error { get; private set; }
@@ -102,6 +104,34 @@ public sealed class OperationsModel(ControlDbContext db, ControlOperationsServic
             return Page();
         }
     }
+    public async Task<IActionResult> OnPostRecoverUnmanagedAsync(Guid serverId, Guid? expectedServerSessionId, WorkflowRecoveryAction? action, string? reason, bool confirmRecover = false)
+    {
+        try
+        {
+            if (!ModelState.IsValid)
+                throw new InventoryFault(400, "入力内容を確認できません。画面を再読み込みしてください。");
+            if (action is not (WorkflowRecoveryAction.KillAfterInspection or WorkflowRecoveryAction.AbortAfterInspection))
+                throw new InventoryFault(400, "復旧種別を確認できません。画面を再読み込みしてください。");
+            if (!confirmRecover)
+                throw new InventoryFault(400, "対象セッションとプロセスの状態を確認したうえでチェックを入れてください。");
+            if (string.IsNullOrWhiteSpace(reason))
+                throw new InventoryFault(400, "復旧理由を入力してください。");
+            await operations.RecoverUnmanagedServerAsync(serverId, expectedServerSessionId, action.Value, reason, HttpContext.RequestAborted);
+            RecoveryMessage = "管理外プロセスの復旧を完了しました。現在の稼働状態を確認してください。";
+            return RedirectToPage(new { serverId });
+        }
+        catch (InventoryFault fault) when (fault.Status == 404)
+        {
+            return NotFound();
+        }
+        catch (Exception exception) when (exception is InventoryFault or ArgumentException or IOException or OperationCanceledException or HubException)
+        {
+            Error = exception is InventoryFault fault ? ControlDisplay.OperationError(fault.Code) : "管理外プロセスの復旧を完了できませんでした。配置PCの状態を確認してください。";
+            if (!await LoadAsync(serverId)) return NotFound();
+            await ReadInitialLogsAsync(0);
+            return Page();
+        }
+    }
     private async Task<bool> LoadAsync(Guid serverId)
     {
         var server = await db.Servers.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == serverId);
@@ -112,6 +142,11 @@ public sealed class OperationsModel(ControlDbContext db, ControlOperationsServic
         Kind = config.Kind;
         (Availability, MaintenanceLeases) = await LoadAvailabilityAsync(Server, host, config);
         Recent = await ReadRecentOperationsAsync(serverId);
+        if (Runtime?.ProcessState == ProcessState.Unmanaged && ProcessControlAvailability.HasCurrentReport(host, clock.GetUtcNow()))
+        {
+            try { UnmanagedInspection = await operations.InspectServerRecoveryAsync(serverId, HttpContext.RequestAborted); }
+            catch (Exception exception) when (exception is InventoryFault or IOException or OperationCanceledException or HubException) { UnmanagedInspection = null; }
+        }
         return true;
     }
 

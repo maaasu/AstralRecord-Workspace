@@ -56,6 +56,7 @@ public sealed record AgentExecutionRequest(Guid ConnectionEpoch, Guid OperationI
 public sealed record AgentReadLogsRequest(Guid ConnectionEpoch, ReadLogsRequest Query);
 public sealed record AgentSnapshotRequest(Guid ConnectionEpoch);
 public sealed record AgentInspectRecoveryRequest(Guid ConnectionEpoch, Guid ServerId);
+public sealed record AgentRecoverRequest(Guid ConnectionEpoch, RunnerRecoveryRequest Request);
 
 public sealed record ReadLogsRequest
 {

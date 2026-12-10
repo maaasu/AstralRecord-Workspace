@@ -44,6 +44,19 @@ public static class ControlDisplay
         _ => new("確認不能", "is-warning", "Agentからゲームの状態を取得できません", null)
     };
 
+    public static RuntimeStatus Dev2InteractiveState(Dev2InteractiveResult state, ExternalJavaStatusResponse? report) => report switch
+    {
+        { PlayerCount: int count } => new("稼働中", "is-online", $"ゲーム応答あり（{count}人）", null),
+        _ => state switch
+        {
+            Dev2InteractiveResult.ReadyToStart => new("停止中", "is-offline", "プロセスは停止しています", null),
+            Dev2InteractiveResult.ReadyToStop => new("起動中", "is-pending", "ゲームの応答を待っています", null),
+            Dev2InteractiveResult.Busy => new("処理中", "is-pending", "配布・運転処理を実行中です", null),
+            Dev2InteractiveResult.Conflict or Dev2InteractiveResult.Failed => new("要確認", "is-warning", "DEV-01のプロセスまたは操作ログを確認してください", null),
+            _ => new("確認不能", "is-warning", "DEV-01の操作受付から状態を取得できません", null)
+        }
+    };
+
     public static RuntimeStatus ServerState(InventoryHost? host, ServerRuntimeSnapshot? runtime, DateTimeOffset now)
     {
         if (host == null || !host.Enabled || host.ConnectionState != HostConnectionState.Online ||
