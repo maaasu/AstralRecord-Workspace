@@ -242,7 +242,15 @@ try {
     $overlap=$false
     try { Invoke-UpdateWorkflow -WorkflowConfig @{runRoot=$f.Server;startupTimeoutSeconds=1;pollIntervalSeconds=1;seedMasterData=$false} -MigrationConfig (New-WorkflowMigration @('alpha')) -ConfigurationFingerprint ('7'*64) -ServerRoots @($f.Server) -DeployAction {} -ServersStopped -AdmissionClosed -HttpInvoker { throw 'must not call API' } | Out-Null } catch { $overlap=$_.Exception.Message -match 'overlaps' }
     Assert-Workflow $overlap 'runRoot must not overlap a server/source root.'
-    Write-Host 'PASS: update workflow initial/offline/runtime readiness/seed/recovery/fingerprint/path tests.'
+
+    # DeploymentOnly mode completes after verified deployment without API or patch publication calls.
+    $f=New-WorkflowFixture; $script:deployOnlyCalls=0
+    $deployOnlyResult=Invoke-UpdateWorkflow -WorkflowConfig @{runRoot=$f.Run;startupTimeoutSeconds=1;pollIntervalSeconds=1;seedMasterData=$true} -MigrationConfig @{enabled=$false} -ConfigurationFingerprint ('e'*64) -ServerRoots @($f.Source) -DeployAction { param($RunDirectory) $script:deployOnlyCalls++; Save-UpdateWorkflowJson @{version=1;status='Deployed';operations=@()} (Join-Path $RunDirectory 'deployment.json') } -ServersStopped -AdmissionClosed -Label Channels -DeploymentOnly -HttpInvoker { throw 'DeploymentOnly must never contact API' }
+    Assert-Workflow ($deployOnlyResult.Status -eq 'COMPLETED' -and $null -eq $deployOnlyResult.PatchPublicationResult -and $script:deployOnlyCalls -eq 1) 'DeploymentOnly workflow must complete without API calls.'
+    $deployOnlyState=Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $deployOnlyResult.RunDirectory 'workflow-state.json') | ConvertFrom-Json
+    Assert-Workflow ($deployOnlyState.status -eq 'Completed' -and $deployOnlyState.deploymentOnly -eq $true -and $deployOnlyState.seedStatus -eq 'PENDING') 'DeploymentOnly must persist completed state without seed or patch publication.'
+
+    Write-Host 'PASS: update workflow initial/offline/runtime readiness/seed/recovery/fingerprint/path/deployment-only tests.'
 } finally {
     foreach ($fixturePath in $script:workflowFixtures) {
         if (Test-Path -LiteralPath $fixturePath) {

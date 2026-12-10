@@ -1,4 +1,4 @@
-function Select-MaintenanceDistributionOption {
+﻿function Select-MaintenanceDistributionOption {
     param([string]$Label, [ValidateSet('Ask','Include','Skip')][string]$Requested = 'Ask', [scriptblock]$PromptAction)
     if ($Requested -eq 'Include') { return 'Include' }
     if ($Requested -eq 'Skip') { return 'Skip' }
@@ -290,5 +290,119 @@ function Assert-MaintenanceNetworkRunBoundary([hashtable]$Config, [string]$RunRo
             if (Test-MaintenanceOverlap $RunRoot $boundary) { throw 'Run directory overlaps a network source/server root.' }
             if ($PassThru -and (Test-Path -LiteralPath $boundary -PathType Container)) { $boundary }
         }
+    }
+}
+
+function Test-MaintenanceNetworkOnlyConfig([hashtable]$Config) {
+    $options = @(Get-MaintenanceDistributionOptions $Config)
+    return ($options.Count -gt 0 -and @($options | Where-Object { $_.kind -cne 'Network' }).Count -eq 0)
+}
+
+function Get-MaintenanceRunSelectedConfig {
+    param(
+        [Parameter(Mandatory)][hashtable]$Config,
+        [string]$RunDirectory = '',
+        [ValidateSet('Include','Skip')][string]$WorldCopy = 'Include',
+        [ValidateSet('Include','Skip')][string]$NetworkPlugins = 'Include',
+        [string[]]$DistributionIds = $null,
+        [string]$ConfigurationDigest = ''
+    )
+    if ($RunDirectory) {
+        $saved = if ($ConfigurationDigest) {
+            Get-MaintenanceDeploymentSelectionRecord $RunDirectory -ConfigurationDigest $ConfigurationDigest
+        } else {
+            Get-MaintenanceDeploymentSelectionRecord $RunDirectory
+        }
+        if ($saved) {
+            return Get-MaintenanceSelectedConfig $Config $saved.worldCopy $saved.networkPlugins -DistributionIds $saved.distributionIds
+        }
+        if ((Test-Path -LiteralPath (Join-Path $RunDirectory 'workflow-state.json')) -or
+            (Test-Path -LiteralPath (Join-Path $RunDirectory 'deployment.json')) -or
+            (Test-Path -LiteralPath (Join-Path $RunDirectory 'config-digest.json'))) {
+            return Get-MaintenanceSelectedConfig $Config 'Include' 'Include'
+        }
+    }
+    return Get-MaintenanceSelectedConfig $Config $WorldCopy $NetworkPlugins -DistributionIds $DistributionIds
+}
+
+function Get-MaintenanceControlGateScope {
+    param(
+        [Parameter(Mandatory)][hashtable]$Config,
+        [Parameter(Mandatory)][hashtable]$SelectedConfig,
+        [string[]]$MigrationServerIds = @(),
+        [bool]$MigrationEnabled = $false,
+        [ValidateSet('Managed','Legacy')][string]$GateMode = 'Legacy'
+    )
+    $networkOnly = Test-MaintenanceNetworkOnlyConfig $SelectedConfig
+    $enabledServers = @{}
+    foreach ($server in $Config.servers) {
+        if ($server.enabled) { $enabledServers[[string]$server.id] = $true }
+    }
+    $ordinaryServerIds = [Collections.Generic.List[string]]::new()
+    $runtimeServerIds = [Collections.Generic.List[string]]::new()
+    $displayServerNames = [Collections.Generic.List[string]]::new()
+    $affectedPaths = [Collections.Generic.List[string]]::new()
+    if (!$networkOnly) {
+        foreach ($entry in $SelectedConfig.distributions) {
+            if (!$entry.enabled) { continue }
+            if ($enabledServers.ContainsKey([string]$entry.source)) {
+                $ordinaryServerIds.Add([string]$entry.source)
+                $runtimeServerIds.Add([string]$entry.source)
+                $displayServerNames.Add([string]$entry.source)
+            }
+            foreach ($targetId in $entry.targets) {
+                if ($enabledServers.ContainsKey([string]$targetId)) {
+                    $ordinaryServerIds.Add([string]$targetId)
+                    $runtimeServerIds.Add([string]$targetId)
+                    $displayServerNames.Add([string]$targetId)
+                }
+            }
+        }
+        if ($MigrationEnabled) {
+            foreach ($migrationServerId in $MigrationServerIds) {
+                if (![string]::IsNullOrWhiteSpace($migrationServerId)) {
+                    $runtimeServerIds.Add([string]$migrationServerId)
+                    $displayServerNames.Add([string]$migrationServerId)
+                }
+            }
+        }
+    }
+    if ($SelectedConfig.ContainsKey('networkPlugins') -and $null -ne $SelectedConfig.networkPlugins) {
+        $hasNetworkDestinations = $false
+        foreach ($networkEntry in $SelectedConfig.networkPlugins.destinations) {
+            if ([string]::IsNullOrWhiteSpace($networkEntry.deployDirectory)) { continue }
+            $hasNetworkDestinations = $true
+            $networkPath = Get-MaintenanceAbsolutePath $networkEntry.deployDirectory
+            $affectedPaths.Add($networkPath)
+            if ($GateMode -ceq 'Managed') {
+                $networkBindings = @($Config.controlGate.bindings.paths | Where-Object {
+                    [IO.Path]::IsPathFullyQualified([string]$_.path) -and
+                    [IO.Path]::GetFullPath([string]$_.path).TrimEnd('\', '/') -ieq $networkPath
+                })
+                if ($networkBindings.Count -ne 1 -or ![string]$networkBindings[0].runtimeServerId) {
+                    throw 'Managed network destination requires one path binding with runtimeServerId.'
+                }
+                $serverId = [string]$networkBindings[0].runtimeServerId
+                $runtimeServerIds.Add($serverId)
+                $displayServerNames.Add($serverId)
+            } else {
+                $displayServerNames.Add($networkPath)
+            }
+        }
+        if ($hasNetworkDestinations) {
+            $sourceDirectory = if ($SelectedConfig.networkPlugins['sourceDirectory']) {
+                $SelectedConfig.networkPlugins['sourceDirectory']
+            } else {
+                Join-Path $PSScriptRoot '../12-build-network-plugins/output'
+            }
+            $affectedPaths.Add((Get-MaintenanceAbsolutePath $sourceDirectory))
+        }
+    }
+    return [pscustomobject]@{
+        NetworkOnly = $networkOnly
+        OrdinaryServerIds = @($ordinaryServerIds | Sort-Object -Unique)
+        RuntimeServerIds = @($runtimeServerIds | Sort-Object -Unique)
+        DisplayServerNames = @($displayServerNames | Sort-Object -Unique)
+        AffectedPaths = @($affectedPaths | Sort-Object -Unique)
     }
 }

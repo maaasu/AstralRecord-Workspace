@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 # Shared workflow; optional Dev-only callbacks use the existing Control reservation.
 Set-StrictMode -Version Latest
 
@@ -49,9 +49,11 @@ function New-UpdateWorkflowRunDirectory {
 function Assert-UpdateWorkflowInputs {
     param(
         [Parameter(Mandatory)][hashtable] $WorkflowConfig,
-        [Parameter(Mandatory)] $MigrationConfig,
+        $MigrationConfig,
         [Parameter(Mandatory)][string] $ConfigurationFingerprint,
-        [Parameter(Mandatory)][string[]] $ServerRoots
+        [AllowEmptyCollection()][string[]] $ServerRoots = @(),
+        [switch] $DeploymentOnly,
+        [switch] $SkipServerRootsCheck
     )
 
     if ($ConfigurationFingerprint -notmatch '^[0-9a-f]{64}$') { throw 'ConfigurationFingerprint must be a lowercase SHA-256 hash.' }
@@ -68,13 +70,19 @@ function Assert-UpdateWorkflowInputs {
         throw 'WorkflowConfig.pollIntervalSeconds must be an integer from 1 through 60.'
     }
     if ($WorkflowConfig.seedMasterData -isnot [bool]) { throw 'WorkflowConfig.seedMasterData must be boolean.' }
-    if (!$ServerRoots -or $ServerRoots.Count -eq 0) { throw 'ServerRoots must include every server root and important source directory.' }
-    foreach ($serverRootValue in $ServerRoots) {
-        $serverRoot = Get-MaintenanceAbsolutePath $serverRootValue
-        if (!(Test-Path -LiteralPath $serverRoot -PathType Container)) { throw "Missing server/source root: $serverRoot" }
-        if (Test-MaintenanceOverlap $runRoot $serverRoot) { throw 'Workflow runRoot overlaps a server root or source directory.' }
+    if (!$SkipServerRootsCheck) {
+        if (!$ServerRoots -or $ServerRoots.Count -eq 0) { throw 'ServerRoots must include every server root and important source directory.' }
+        foreach ($serverRootValue in $ServerRoots) {
+            $serverRoot = Get-MaintenanceAbsolutePath $serverRootValue
+            if (!(Test-Path -LiteralPath $serverRoot -PathType Container)) { throw "Missing server/source root: $serverRoot" }
+            if (Test-MaintenanceOverlap $runRoot $serverRoot) { throw 'Workflow runRoot overlaps a server root or source directory.' }
+        }
     }
 
+    if ($DeploymentOnly) {
+        return [pscustomobject]@{ RunRoot=$runRoot; Migration=$null; ApiKey=''; MigrationKey='' }
+    }
+    if ($null -eq $MigrationConfig) { throw 'MigrationConfig is required.' }
     $normalizedMigration = ConvertTo-SkillTreeRuntimeConfig $MigrationConfig
     if (!$normalizedMigration.Enabled) { throw 'migration.enabled must be true for patch publication in the update workflow.' }
     $credentials=Get-SkillTreeMigrationCredentials $normalizedMigration
@@ -366,9 +374,9 @@ function Invoke-UpdateWorkflow {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][hashtable] $WorkflowConfig,
-        [Parameter(Mandatory)] $MigrationConfig,
+        $MigrationConfig,
         [Parameter(Mandatory)][string] $ConfigurationFingerprint,
-        [Parameter(Mandatory)][string[]] $ServerRoots,
+        [AllowEmptyCollection()][string[]] $ServerRoots = @(),
         [Parameter(Mandatory)][scriptblock] $DeployAction,
         [scriptblock] $PrepareRunAction,
         [scriptblock] $RestoreAction,
@@ -385,27 +393,33 @@ function Invoke-UpdateWorkflow {
         $GateContext,
         [string] $PreferredRunDirectory='',
         [scriptblock] $HttpInvoker,
-        [scriptblock] $SleepAction
+        [scriptblock] $SleepAction,
+        [switch] $DeploymentOnly,
+        [scriptblock] $ResolveScopeAction
     )
 
     $maintenanceDiagnosticFile = $null
     $automaticDev=[bool]$StopDevAction -and [bool]$StartDevAction
+    if ($DeploymentOnly -and ($automaticDev -or $ServerAlreadyRunning -or $AllowSameSessionPublication)) {
+        throw 'DeploymentOnly mode cannot be combined with automatic Dev lifecycle or running master reload.'
+    }
     if ([bool]$StopDevAction -ne [bool]$StartDevAction -or ($automaticDev -and
         ($Label -cne 'Dev' -or $ServerAlreadyRunning -or !$GateContext -or $GateContext.Mode -cne 'Managed'))) {
         throw 'Automatic Dev stop/start requires both callbacks and a managed Dev workflow in stopped mode.'
     }
     if ($ServersStopped -and $ServerAlreadyRunning) { throw 'Choose ServersStopped or ServerAlreadyRunning, not both.' }
     if ($ServerAlreadyRunning -and !$AllowSameSessionPublication) { throw 'ServerAlreadyRunning is only supported for a master-data-only update.' }
-    $validated = Assert-UpdateWorkflowInputs $WorkflowConfig $MigrationConfig $ConfigurationFingerprint $ServerRoots
+    $deferredScope = [bool]$ResolveScopeAction
+    $validated = Assert-UpdateWorkflowInputs $WorkflowConfig $MigrationConfig $ConfigurationFingerprint $ServerRoots -DeploymentOnly:($DeploymentOnly -or $deferredScope) -SkipServerRootsCheck:$deferredScope
     if ($automaticDev -and ($validated.Migration.ServerIds.Count -ne 1 -or $validated.Migration.ServerIds[0] -cne 'Dev')) { throw 'Automatic lifecycle is restricted to runtime Dev.' }
-    if (!$HttpInvoker) {
+    if (!$DeploymentOnly -and !$deferredScope -and !$HttpInvoker) {
         $workflowTransportBaseUrl=$validated.Migration.BaseUrl
         $workflowTransportPrivateTls=$validated.Migration.AllowPrivateApiInsecureTls
         $HttpInvoker={param($Method,$Uri,$Headers,$Body,$StartupPollDeadlineUtc=[DateTime]::MinValue)
             Invoke-UpdateWorkflowHttp -Method $Method -Uri $Uri -Headers $Headers -Body $Body -ApiBaseUrl $workflowTransportBaseUrl -AllowPrivateApiInsecureTls:$workflowTransportPrivateTls -StartupPollDeadlineUtc $StartupPollDeadlineUtc
         }
     }
-    $headers = @{ 'X-Api-Key'=$validated.ApiKey; 'X-SkillTree-Migration-Key'=$validated.MigrationKey }
+    $headers = if ($DeploymentOnly -or $deferredScope) { @{} } else { @{ 'X-Api-Key'=$validated.ApiKey; 'X-SkillTree-Migration-Key'=$validated.MigrationKey } }
     $rootLock = $null
     $runLock = $null
     try {
@@ -483,58 +497,98 @@ function Invoke-UpdateWorkflow {
                 return [pscustomobject]@{Status='COMPLETED';RunDirectory=$completedRun;PatchPublicationResult=$null}
             }
         }
+        $createdNewRun = $false
         if (!$active -or $active.status -eq 'Completed') {
             $run = New-UpdateWorkflowRunDirectory $validated.RunRoot $PreferredRunDirectory; $runDirectory=$run.Path
             $active = [ordered]@{ schemaVersion=1; relativeRunDirectory=$run.Relative; configurationFingerprint=$ConfigurationFingerprint; status='Created'; createdAtUtc=[DateTime]::UtcNow.ToString('o') }
-            Save-UpdateWorkflowJson $active $activePath
+            $createdNewRun = $true
         } else { Write-Host "Resuming update: $runDirectory" }
         if ($PreferredRunDirectory -and [IO.Path]::GetFullPath($runDirectory) -ine [IO.Path]::GetFullPath($PreferredRunDirectory)) { throw 'Active run differs from the Control reservation run reference.' }
         Write-Host "Run records: $runDirectory"
-        if ($GateContext -and $GateContext.Mode -eq 'Managed') {
-            $gateRunPath=Join-Path $runDirectory 'control-gate-run.json'
-            $lease=Get-Content -Raw -Encoding UTF8 -LiteralPath $GateContext.LeaseFile | ConvertFrom-Json
-            if (Test-Path -LiteralPath $gateRunPath) {
-                $priorGate=Get-Content -Raw -Encoding UTF8 -LiteralPath $gateRunPath | ConvertFrom-Json
-                if ($priorGate.workflowId -cne $lease.workflowId -or $priorGate.reservationId -cne $lease.reservationId) { throw 'The existing run belongs to a different Control reservation.' }
-            } else {
-                @{schemaVersion=1;workflowId=$lease.workflowId;reservationId=$lease.reservationId;adapterId=$lease.adapterId} | ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath $gateRunPath
+        try {
+            if ($GateContext -and $GateContext.Mode -eq 'Managed') {
+                if ($createdNewRun) { Save-UpdateWorkflowJson $active $activePath; $createdNewRun = $false }
+                $gateRunPath=Join-Path $runDirectory 'control-gate-run.json'
+                $lease=Get-Content -Raw -Encoding UTF8 -LiteralPath $GateContext.LeaseFile | ConvertFrom-Json
+                if (Test-Path -LiteralPath $gateRunPath) {
+                    $priorGate=Get-Content -Raw -Encoding UTF8 -LiteralPath $gateRunPath | ConvertFrom-Json
+                    if ($priorGate.workflowId -cne $lease.workflowId -or $priorGate.reservationId -cne $lease.reservationId) { throw 'The existing run belongs to a different Control reservation.' }
+                } else {
+                    @{schemaVersion=1;workflowId=$lease.workflowId;reservationId=$lease.reservationId;adapterId=$lease.adapterId} | ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath $gateRunPath
+                }
             }
-        }
-        $maintenanceDiagnosticFile = New-MaintenanceDiagnosticLog $runDirectory 'Workflow'
-        Write-MaintenanceDiagnostic 'workflow.begin' @{label=$Label; powershell=$PSVersionTable.PSVersion.ToString()}
-        $statePath = Join-Path $runDirectory 'workflow-state.json'
-        $state = if (Test-Path -LiteralPath $statePath -PathType Leaf) { Get-Content -Raw -Encoding UTF8 -LiteralPath $statePath | ConvertFrom-Json -AsHashtable } else { $null }
-        if ($state -and ($state.schemaVersion -ne 1 -or $state.configurationFingerprint -ne $ConfigurationFingerprint -or $state.label -cne $Label)) { throw 'Configuration or workflow label changed within this run.' }
-        if ($managedRetry) {
-            $state=Restart-UpdateWorkflowFailedDevDeployment $runDirectory $ConfigurationFingerprint $GateContext `
-                -CheckedDatabase:$managedDatabaseRetry -ConfirmStoppedAction $StopDevAction
-        }
-        # Optional entry-specific choices are fixed under the root lock, before any API/deployment action.
-        $preparedFingerprint=$null
-        if ($PrepareRunAction) {
-            $preparedFingerprint=& $PrepareRunAction $runDirectory
-            if ($preparedFingerprint -isnot [string] -or $preparedFingerprint -cnotmatch '^[0-9a-f]{64}$') { throw 'Run preparation must return a SHA-256 fingerprint.' }
-            if ($state -and $state.Contains('runPreparationFingerprint') -and $state.runPreparationFingerprint -cne $preparedFingerprint) {
-                throw 'Deployment selections changed within this run.'
+            $maintenanceDiagnosticFile = New-MaintenanceDiagnosticLog $runDirectory 'Workflow'
+            Write-MaintenanceDiagnostic 'workflow.begin' @{label=$Label; powershell=$PSVersionTable.PSVersion.ToString()}
+            $statePath = Join-Path $runDirectory 'workflow-state.json'
+            $state = if (Test-Path -LiteralPath $statePath -PathType Leaf) { Get-Content -Raw -Encoding UTF8 -LiteralPath $statePath | ConvertFrom-Json -AsHashtable } else { $null }
+            if ($state -and ($state.schemaVersion -ne 1 -or $state.configurationFingerprint -ne $ConfigurationFingerprint -or $state.label -cne $Label)) { throw 'Configuration or workflow label changed within this run.' }
+            if ($managedRetry) {
+                $state=Restart-UpdateWorkflowFailedDevDeployment $runDirectory $ConfigurationFingerprint $GateContext `
+                    -CheckedDatabase:$managedDatabaseRetry -ConfirmStoppedAction $StopDevAction
             }
-        }
-        if (!$state) {
-            # This happens before the deployment action and establishes the old session baseline.
-            $baselineSessions = [ordered]@{}
-            $baselineRuntimes = [ordered]@{}
-            foreach ($serverId in $validated.Migration.ServerIds) {
-                $runtime = Get-UpdateWorkflowRuntime $validated.Migration $serverId $HttpInvoker $headers
-                $baselineSessions[$serverId] = if ($null -eq $runtime) { $null } else { $runtime.ServerSessionId }
-                $baselineRuntimes[$serverId] = if ($null -eq $runtime) { $null } else { [ordered]@{
-                    ServerSessionId=$runtime.ServerSessionId
-                    Ready=$runtime.Ready
-                    DefinitionGenerationId=$runtime.DefinitionGenerationId
-                    PublicationRevision=$runtime.PublicationRevision
-                } }
+            # Optional entry-specific choices are fixed under the root lock, before any API/deployment action.
+            $preparedFingerprint=$null
+            if ($PrepareRunAction) {
+                $preparedFingerprint=& $PrepareRunAction $runDirectory
+                if ($preparedFingerprint -isnot [string] -or $preparedFingerprint -cnotmatch '^[0-9a-f]{64}$') { throw 'Run preparation must return a SHA-256 fingerprint.' }
+                if ($state -and $state.Contains('runPreparationFingerprint') -and $state.runPreparationFingerprint -cne $preparedFingerprint) {
+                    throw 'Deployment selections changed within this run.'
+                }
             }
-            $state = [ordered]@{ schemaVersion=1; configurationFingerprint=$ConfigurationFingerprint; label=$Label; status='AwaitingDeployment'; baselineSessions=$baselineSessions; baselineRuntimes=$baselineRuntimes; deployedRuntimes=@(); seedStatus='PENDING'; createdAtUtc=[DateTime]::UtcNow.ToString('o') }
-            if ($PrepareRunAction) { $state.runPreparationFingerprint=$preparedFingerprint }
-            Save-UpdateWorkflowJson $state $statePath
+            $effectiveDeploymentOnly = [bool]$DeploymentOnly
+            if ($ResolveScopeAction) {
+                $resolvedScope = & $ResolveScopeAction $runDirectory
+                $effectiveDeploymentOnly = [bool](Get-UpdateWorkflowValue $resolvedScope 'DeploymentOnly')
+                $resolvedRoots = @(Get-UpdateWorkflowValue $resolvedScope 'ServerRoots')
+                $validated = Assert-UpdateWorkflowInputs $WorkflowConfig $MigrationConfig $ConfigurationFingerprint $resolvedRoots -DeploymentOnly:$effectiveDeploymentOnly
+                if (!$effectiveDeploymentOnly) {
+                    if ($automaticDev -and ($validated.Migration.ServerIds.Count -ne 1 -or $validated.Migration.ServerIds[0] -cne 'Dev')) { throw 'Automatic lifecycle is restricted to runtime Dev.' }
+                    if (!$HttpInvoker) {
+                        $workflowTransportBaseUrl = $validated.Migration.BaseUrl
+                        $workflowTransportPrivateTls = $validated.Migration.AllowPrivateApiInsecureTls
+                        $HttpInvoker = { param($Method,$Uri,$Headers,$Body,$StartupPollDeadlineUtc=[DateTime]::MinValue)
+                            Invoke-UpdateWorkflowHttp -Method $Method -Uri $Uri -Headers $Headers -Body $Body -ApiBaseUrl $workflowTransportBaseUrl -AllowPrivateApiInsecureTls:$workflowTransportPrivateTls -StartupPollDeadlineUtc $StartupPollDeadlineUtc
+                        }
+                    }
+                    $headers = @{ 'X-Api-Key'=$validated.ApiKey; 'X-SkillTree-Migration-Key'=$validated.MigrationKey }
+                } else {
+                    $headers = @{}
+                }
+            }
+            if ($state -and (($state.Contains('deploymentOnly') -and [bool]$state.deploymentOnly) -ne $effectiveDeploymentOnly)) { throw 'Deployment mode cannot change within this run.' }
+            if (!$state) {
+                # This happens before the deployment action and establishes the old session baseline.
+                $baselineSessions = [ordered]@{}
+                $baselineRuntimes = [ordered]@{}
+                if (!$effectiveDeploymentOnly) {
+                    foreach ($serverId in $validated.Migration.ServerIds) {
+                        $runtime = Get-UpdateWorkflowRuntime $validated.Migration $serverId $HttpInvoker $headers
+                        $baselineSessions[$serverId] = if ($null -eq $runtime) { $null } else { $runtime.ServerSessionId }
+                        $baselineRuntimes[$serverId] = if ($null -eq $runtime) { $null } else { [ordered]@{
+                            ServerSessionId=$runtime.ServerSessionId
+                            Ready=$runtime.Ready
+                            DefinitionGenerationId=$runtime.DefinitionGenerationId
+                            PublicationRevision=$runtime.PublicationRevision
+                        } }
+                    }
+                }
+                $state = [ordered]@{ schemaVersion=1; configurationFingerprint=$ConfigurationFingerprint; label=$Label; status='AwaitingDeployment'; baselineSessions=$baselineSessions; baselineRuntimes=$baselineRuntimes; deployedRuntimes=@(); seedStatus='PENDING'; createdAtUtc=[DateTime]::UtcNow.ToString('o') }
+                if ($effectiveDeploymentOnly) { $state.deploymentOnly = $true }
+                if ($PrepareRunAction) { $state.runPreparationFingerprint=$preparedFingerprint }
+                if ($createdNewRun) { Save-UpdateWorkflowJson $active $activePath; $createdNewRun = $false }
+                Save-UpdateWorkflowJson $state $statePath
+            } elseif ($createdNewRun) {
+                Save-UpdateWorkflowJson $active $activePath
+                $createdNewRun = $false
+            }
+        } catch {
+            if ($createdNewRun) {
+                $maintenanceDiagnosticFile = $null
+                if ((!$GateContext -or $GateContext.Mode -cne 'Managed') -and (Test-Path -LiteralPath $runDirectory -PathType Container)) {
+                    Remove-Item -LiteralPath $runDirectory -Recurse -Force -ErrorAction SilentlyContinue
+                }
+            }
+            throw
         }
         if ($state.status -eq 'Completed') {
             # Recover a crash between the run-state write and the active-pointer write.
@@ -549,12 +603,14 @@ function Invoke-UpdateWorkflow {
             $state.status='WaitingForStartup'; Save-UpdateWorkflowJson $state $statePath
         }
         if ($state.status -eq 'AwaitingDeployment') {
-            $runningModeAvailable = [bool]$AllowSameSessionPublication
-            foreach ($serverId in $validated.Migration.ServerIds) {
-                $baseline = if ($state.Contains('baselineRuntimes')) { $state.baselineRuntimes[$serverId] } else { $null }
-                if (!$baseline -or !$baseline.Ready -or $null -eq $baseline.PublicationRevision) {
-                    $runningModeAvailable = $false
-                    break
+            $runningModeAvailable = !$effectiveDeploymentOnly -and [bool]$AllowSameSessionPublication
+            if ($runningModeAvailable) {
+                foreach ($serverId in $validated.Migration.ServerIds) {
+                    $baseline = if ($state.Contains('baselineRuntimes')) { $state.baselineRuntimes[$serverId] } else { $null }
+                    if (!$baseline -or !$baseline.Ready -or $null -eq $baseline.PublicationRevision) {
+                        $runningModeAvailable = $false
+                        break
+                    }
                 }
             }
             if ($ServerAlreadyRunning -and !$runningModeAvailable) {
@@ -619,6 +675,17 @@ function Invoke-UpdateWorkflow {
             if ($journal.status -ne 'Deployed') { throw 'Deployment is not Deployed (possibly restored). Recovery is required before a new update.' }
         } elseif (!(Test-UpdateWorkflowDeploymentEvidence $runDirectory $Label)) {
             throw 'Deployment completion evidence is missing. Recovery is required.'
+        }
+        if ($effectiveDeploymentOnly) {
+            $state.deployedRuntimes = @()
+            $state.status = 'Completed'
+            $state.completedAtUtc = [DateTime]::UtcNow.ToString('o')
+            Save-UpdateWorkflowJson $state $statePath
+            $active.status = 'Completed'
+            $active.completedAtUtc = $state.completedAtUtc
+            Save-UpdateWorkflowJson $active $activePath
+            Write-Host "$Label update workflow completed. 配布を完了しました。対象サーバーの起動と入場制限の解除は運用者が行ってください。"
+            return [pscustomobject]@{ Status='COMPLETED'; RunDirectory=$runDirectory; PatchPublicationResult=$null }
         }
         if ($state.status -eq 'WaitingForStartup') {
             if ($WorkflowConfig.seedMasterData -and $state.seedStatus -ne 'SUCCEEDED') {

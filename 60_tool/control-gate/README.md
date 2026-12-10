@@ -27,9 +27,9 @@ Managedでは設定の`controlGate`に`mode`、Control CLIの絶対パス、固�
 }
 ```
 
-`bindings.servers`は既存APIの`serverIds`または16の有効な`servers[].id`をControl台帳のServer GUIDへ1対1対応させます。Server資源の予約にはRunnerが対応するServer rootを自動で含めます。`bindings.paths`はそれ以外の実際の配布元・配布先と、Agent/Runnerに登録した管理root内の相対パスを1対1対応させます。`accessRoot`と`relativePath`を結合した結果が`path`と一致しなければ拒否します。01/02/03は今回有効なPlugin/API/Web/Filebaseのpath、16は任意network pluginの配布先/元を全て含めます。17はServerとEnvironmentを予約し、ファイル配布資源はありません。16のWorld/network選択が実行時に変わっても、設定済み対象を先に全て予約します。bindingが欠落・重複・不正なら予約前に停止します。管理rootとの物理対応は導入時に確認してください。
+`bindings.servers`は既存APIの`serverIds`または16の有効な`servers[].id`をControl台帳のServer GUIDへ1対1対応させます。Server資源の予約にはRunnerが対応するServer rootを自動で含めます。`bindings.paths`はそれ以外の実際の配布元・配布先と、Agent/Runnerに登録した管理root内の相対パスを1対1対応させます。`accessRoot`と`relativePath`を結合した結果が`path`と一致しなければ拒否します。01/02/03は今回有効なPlugin/API/Web/Filebaseのpath、16は選択した配布対象（通常配布を含む場合は関与するサーバーと有効な`migration.serverIds`および選択したnetwork配布先、ネットワークプラグインのみの場合は選択したnetwork配布先に対応するLobby/Proxyとその配布元/先pathだけ）を予約します。bindingが欠落・重複・不正なら予約前に停止します。管理rootとの物理対応は導入時に確認してください。
 
-16のnetwork配布先bindingには`runtimeServerId`も指定し、そのLobby/Proxyの停止状態を確認します。network配布元はディレクトリ資源として予約します。
+16のnetwork配布先bindingには`runtimeServerId`も指定し、選択したLobby/Proxyの停止状態を確認します。network配布元はディレクトリ資源として予約します。ネットワークプラグインのみを配布する16実行ではチャンネルの起動確認と`Publish`ステップを行わず、配布後に予約を解放して完了します。
 
 Control CLIは先に`login --server-url <HTTPS origin>`で対話ログインします。password/tokenをBAT引数や設定ファイルへ入れません。gateは全資源の中央予約とRunner holdを取得し、各段階で再検証します。子プロセスは同じleaseを継承します。leaseはユーザー専用の`%LOCALAPPDATA%\AstralRecordControl\GateLeases`に保存し、失敗や状態不明では解放しません。01/16は開始前にrun pathを決めて予約へ渡し、再開時は同じworkflowId/予約と既存run記録を照合します。17のPreview/Commitは同じRunDirectoryとAPI要求IDを使い、各段階で別のControl予約を取得します。
 
