@@ -132,6 +132,10 @@ public final class ItemTooltip {
             lore.add(row("売値", "&e" + value(master, "saleValue") + "&6 ゴールド"));
         if (Boolean.parseBoolean(value(master, "unTradeable"))) lore.add(text("&c✖ 取引不可"));
         if (category != Category.CURRENCY && unsellable) lore.add(text("&c✖ 売却不可"));
+        if (instance != null && instance.has("isProtected") && !instance.get("isProtected").isJsonNull()
+                && instance.get("isProtected").getAsBoolean()) {
+            lore.add(text("&6✦ 保護中（売却・破棄・取引不可）"));
+        }
         item = ItemAppearance.durabilityVisual(item.withCustomName(ItemAppearance.enhancedTitle(title, instance)).withLore(lore), instance);
         return javaPack ? item.with(DataComponents.TOOLTIP_STYLE, STYLE) : item.without(DataComponents.TOOLTIP_STYLE);
     }

@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.economy.loginbonus;
 
+import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.ChestGuiTitle;
 import dev.astralrecord.server.shared.item.ItemAppearance;
@@ -36,7 +37,8 @@ public final class LoginBonusCalendar {
                                     Supplier<LocalDate> currentDate) {
         Component title = Component.text(month.getYear() + "年" + month.getMonthValue() + "月 ログイン報酬");
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, ChestGuiTitle.plain(title));
-        var filler = icon(Material.GRAY_STAINED_GLASS_PANE, Component.text(" "), List.of(), 1, false);
+        var filler = InventoryMenusPaperArt.icon("panel",
+                icon(Material.GRAY_STAINED_GLASS_PANE, Component.text(" "), List.of(), 1, false));
         for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, filler);
         for (int day = 1; day <= month.lengthOfMonth(); day++) {
             var date = month.atDay(day);
@@ -69,11 +71,13 @@ public final class LoginBonusCalendar {
                 (claimable ? claim : unavailable).accept(date);
             });
         }
-        menu.button(45, icon(Material.ARROW, Component.text("前の月", NamedTextColor.YELLOW),
-                List.of(Component.text("クリックで前月へ移動", NamedTextColor.GRAY)), 1, false),
+        menu.button(45, InventoryMenusPaperArt.navigation("previous", icon(Material.PLAYER_HEAD,
+                Component.text("前の月", NamedTextColor.YELLOW),
+                List.of(Component.text("クリックで前月へ移動", NamedTextColor.GRAY)), 1, false)),
                 () -> page.accept(month.minusMonths(1)));
-        menu.button(53, icon(Material.ARROW, Component.text("次の月", NamedTextColor.YELLOW),
-                List.of(Component.text("クリックで次月へ移動", NamedTextColor.GRAY)), 1, false),
+        menu.button(53, InventoryMenusPaperArt.navigation("next", icon(Material.PLAYER_HEAD,
+                Component.text("次の月", NamedTextColor.YELLOW),
+                List.of(Component.text("クリックで次月へ移動", NamedTextColor.GRAY)), 1, false)),
                 () -> page.accept(month.plusMonths(1)));
         return menu;
     }

@@ -4,6 +4,8 @@ import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.economy.currency.GoldCurrency;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.server.feature.inventory.gui.ItemProtectionMenus;
+import dev.astralrecord.server.feature.quest.record.AdventureRecordMenus;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.social.party.PartyFeature;
 import dev.astralrecord.server.feature.life.pet.PetFeature;
@@ -54,6 +56,8 @@ public final class PlayerMenus {
     private PetFeature pets;
     public PlayerSettingActions settings;
     public DialogMainMenus dialogMenus;
+    public ItemProtectionMenus itemProtection;
+    public AdventureRecordMenus adventureRecord;
 
     public PlayerMenus(AstralApi api, PlayerSessions sessions, QuestMenus questMenus, MailActions mail) {
         this.api = api;
@@ -123,6 +127,14 @@ public final class PlayerMenus {
             case "skill" -> skills.accept(player);
             case "trash" -> trashMenu.accept(player);
             case "currency" -> currencyMenu.accept(player, () -> inventories.openMain(player));
+            case "item_protection" -> {
+                if (itemProtection != null) itemProtection.open(player, () -> inventories.openMain(player));
+                else api.messages().sendSystem(player, session.language, "not_implemented");
+            }
+            case "adventure" -> {
+                if (adventureRecord != null) adventureRecord.open(player, () -> inventories.openMain(player));
+                else api.messages().sendSystem(player, session.language, "not_implemented");
+            }
             case "orb_list" -> orbMenu.accept(player, null);
             default -> {
                 if (target.startsWith("orb:")) {
@@ -198,6 +210,9 @@ public final class PlayerMenus {
                 new ActionMenu(
                         InventoryType.CHEST_1_ROW,
                         Component.text(api.message(session.language, "language_title")));
+        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
+                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
+        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
         for (String option : List.of("ja", "en")) {
             boolean unavailable = option.equals("en") && !api.englishAvailable();
             boolean selected = !unavailable && option.equals(session.language);
@@ -215,7 +230,10 @@ public final class PlayerMenus {
             menu.button(
                     option.equals("ja") ? 2 : 6,
                     item,
-                    () -> changeLanguage(player, option, () -> {}, player::closeInventory));
+                    () -> {
+                        (unavailable ? GuiSound.DENY : GuiSound.SELECT).play(player);
+                        changeLanguage(player, option, () -> {}, player::closeInventory);
+                    });
         }
         var messages = api.messages();
         String language = session.language;
@@ -226,8 +244,14 @@ public final class PlayerMenus {
                 : InventoryMenusPaperArt.navigation("back", ItemStack.of(Material.PLAYER_HEAD)
                         .withCustomName(messages.component(language, "language_back"))
                         .withLore(messages.component(language, "gui_back_help")));
-        menu.button(4, exit, back == null ? player::closeInventory : back);
-        BedrockInventoryBridge.open(player, menu);
+        menu.button(4, exit, back == null ? () -> {
+            GuiSound.CLOSE.play(player);
+            player.closeInventory();
+        } : () -> {
+            GuiSound.SELECT.play(player);
+            back.run();
+        });
+        if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
     }
 
     private Runnable returnToPrevious(Player player, Session session) {

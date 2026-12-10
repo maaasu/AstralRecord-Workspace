@@ -375,16 +375,23 @@ public final class GuideMenus {
 
     private boolean showList(Player player, State state) {
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, label(state.language, "guide_title"));
+        fill(menu);
         if (state.view.chapters().isEmpty()) {
             menu.setItemStack(22, item(Material.BARRIER, label(state.language, "guide_no_chapters"), List.of()));
         }
         int slot = 0;
         for (ChapterView chapter : state.view.chapters()) {
             menu.button(slot++, chapterItem(state.language, chapter, false),
-                    () -> showChapter(player, state, chapter.chapter().id()));
+                    () -> {
+                        GuiSound.SELECT.play(player);
+                        showChapter(player, state, chapter.chapter().id());
+                    });
         }
         menu.button(BACK_SLOT, backToMenu(state.language),
-                () -> menuAction.accept(player, "main"));
+                () -> {
+                    GuiSound.SELECT.play(player);
+                    menuAction.accept(player, "main");
+                });
         return show(player, state, menu, null);
     }
 
@@ -399,6 +406,7 @@ public final class GuideMenus {
         Chapter chapter = view.chapter();
         String language = state.language;
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, chapterTitle(language, chapter));
+        fill(menu);
         menu.setItemStack(SUMMARY_SLOT, chapterItem(language, view, chapter.number() == 1));
         Step next = view.next();
         if (next == null) {
@@ -419,16 +427,29 @@ public final class GuideMenus {
                     : "guide_step_pending", Component.text(number), masterText(step.text()));
             Material icon = done ? Material.LIME_DYE : active ? Material.NETHER_STAR : Material.GRAY_DYE;
             ItemStack marker = item(icon, title, details(step, active)).withAmount(number);
+            if (!done && !active) marker = InventoryMenusPaperArt.icon("unset", marker);
             if (active) setStep(menu, slot, marker, step, player, state, id);
             else menu.setItemStack(slot, marker);
         }
         if (chapter.rewards().configured()) menu.setItemStack(REWARD_SLOT, rewardItem(language, view));
         menu.button(CHAPTER_LIST_SLOT, InventoryMenusPaperArt.icon("guide",
                 item(Material.KNOWLEDGE_BOOK, label(language, "guide_chapter_list").color(NamedTextColor.AQUA),
-                        List.of(label(language, "gui_back_help")))), () -> showList(player, state));
+                        List.of(label(language, "gui_back_help")))), () -> {
+            GuiSound.SELECT.play(player);
+            showList(player, state);
+        });
         menu.button(BACK_SLOT, backToMenu(language),
-                () -> menuAction.accept(player, "main"));
+                () -> {
+                    GuiSound.SELECT.play(player);
+                    menuAction.accept(player, "main");
+                });
         show(player, state, menu, id);
+    }
+
+    private static void fill(ActionMenu menu) {
+        ItemStack panel = InventoryMenusPaperArt.icon("panel",
+                ActionMenu.control(item(Material.GRAY_STAINED_GLASS_PANE, Component.space(), List.of())));
+        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
     }
 
     private ItemStack backToMenu(String language) {
@@ -438,9 +459,12 @@ public final class GuideMenus {
     }
 
     private boolean show(Player player, State state, ActionMenu menu, String chapter) {
+        boolean fresh = state.page == null
+                || BedrockInventoryBridge.page(player.getOpenInventory()) != state.page;
         if (!current(player, state) || BedrockInventoryBridge.open(player, menu) == null) return false;
         state.page = menu;
         state.openChapter = chapter;
+        if (fresh) GuiSound.OPEN.play(player);
         return true;
     }
 
@@ -455,6 +479,7 @@ public final class GuideMenus {
             ChapterView shown = state.view.chapters().stream()
                     .filter(entry -> entry.chapter().id().equals(chapter)).findFirst().orElse(null);
             if (shown == null || !step.equals(shown.next())) return;
+            GuiSound.SELECT.play(player);
             if (action.type().equals("OPEN_MENU")) menuAction.accept(player, action.target());
             else npcAction.accept(player, action.target());
         });

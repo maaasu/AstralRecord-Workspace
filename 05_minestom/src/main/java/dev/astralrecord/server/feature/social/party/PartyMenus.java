@@ -51,7 +51,10 @@ final class PartyMenus {
         if (back == null) {
             var close = item(Material.BARRIER, label(player, "gui_close", NamedTextColor.RED),
                     text(player, "gui_close_help"));
-            menu.button(49, InventoryMenusPaperArt.icon("close", close), player::closeInventory);
+            menu.button(49, InventoryMenusPaperArt.icon("close", close), () -> {
+                GuiSound.CLOSE.play(player);
+                player.closeInventory();
+            });
         } else {
             back(player, menu, 49, Material.PLAYER_HEAD, "gui_main_menu", back);
         }
@@ -135,7 +138,7 @@ final class PartyMenus {
         Runnable reopen = () -> feature.open(player, back);
         menu.button(11, item(Material.GOLDEN_HELMET, text(player, "party_promote")),
                 () -> memberAction(player, party, member, () -> roster.promote(player.getUuid(), member), reopen));
-        menu.button(15, item(Material.BARRIER, text(player, "party_kick")),
+        menu.button(15, InventoryMenusPaperArt.icon("cancel", item(Material.RED_CONCRETE, text(player, "party_kick"))),
                 () -> memberAction(player, party, member, () -> roster.kick(player.getUuid(), member), reopen));
         back(player, menu, 22, Material.IRON_CHAIN, "party_title", reopen);
         BedrockInventoryBridge.open(player, menu);
@@ -315,8 +318,14 @@ final class PartyMenus {
         if (count == 0) menu.setItemStack(22, item(Material.WRITABLE_BOOK, text(player, emptyKey)));
         fill(menu, false, PAGE_SIZE);
         int total = Math.max(0, count - 1) / PAGE_SIZE + 1;
-        pageButton(player, menu, 45, "previous", page > 0, page, total, () -> change.accept(page - 1));
-        pageButton(player, menu, 53, "next", page + 1 < total, page + 2, total, () -> change.accept(page + 1));
+        pageButton(player, menu, 45, "previous", page > 0, page, total, () -> {
+            GuiSound.PAGE.play(player);
+            change.accept(page - 1);
+        });
+        pageButton(player, menu, 53, "next", page + 1 < total, page + 2, total, () -> {
+            GuiSound.PAGE.play(player);
+            change.accept(page + 1);
+        });
         back(player, menu, 49, Material.IRON_CHAIN, "party_title", back);
     }
 

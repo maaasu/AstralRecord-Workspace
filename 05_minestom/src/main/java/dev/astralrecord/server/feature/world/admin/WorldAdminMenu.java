@@ -4,6 +4,7 @@ import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.world.admin.WorldDefinition.Category;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,12 +50,16 @@ public final class WorldAdminMenu {
     }
 
     public void open() {
+        openOverview(GuiSound.OPEN);
+    }
+
+    private void openOverview(GuiSound openSound) {
         ActionMenu menu = menu(text("world_admin_menu"));
         for (Preview preview : OVERVIEW) {
             List<WorldDefinition> entries = entries(preview.category());
             if (entries.isEmpty()) continue;
             menu.button(preview.slot(), categoryIcon(preview.category(), entries.size()),
-                    () -> openCategory(preview.category(), 0));
+                    () -> openCategory(preview.category(), 0, GuiSound.SELECT));
             for (int i = 0; i < Math.min(entries.size(), preview.size()); i++) {
                 destination(menu, preview.slot() + i + 1, entries.get(i));
             }
@@ -62,23 +67,26 @@ public final class WorldAdminMenu {
         menu.setItemStack(4, spacer());
         var close = item(Material.BARRIER, text("world_menu_close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD))
                 .withLore(text("gui_close_help"));
-        menu.button(CLOSE_SLOT, InventoryMenusPaperArt.icon("close", close), player::closeInventory);
-        BedrockInventoryBridge.open(player, menu);
+        menu.button(CLOSE_SLOT, InventoryMenusPaperArt.icon("close", close), () -> {
+            GuiSound.CLOSE.play(player);
+            player.closeInventory();
+        });
+        if (BedrockInventoryBridge.open(player, menu) != null && openSound != null) openSound.play(player);
     }
 
-    private void openCategory(Category category, int page) {
+    private void openCategory(Category category, int page, GuiSound openSound) {
         var entries = entries(category);
         ActionMenu menu = menu(text("world_menu_category", text(category.labelKey())));
         int start = page * PAGE_SIZE;
         int end = Math.min(start + PAGE_SIZE, entries.size());
         for (int i = start; i < end; i++) destination(menu, i - start, entries.get(i));
         menu.setItemStack(47, categoryIcon(category, entries.size()));
-        pageButton(menu, 45, "previous", page > 0, () -> openCategory(category, page - 1));
+        pageButton(menu, 45, "previous", page > 0, () -> openCategory(category, page - 1, GuiSound.PAGE));
         var back = item(Material.COMPASS, text("world_menu_back").color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD))
                 .withLore(text("gui_back_help"));
-        menu.button(CLOSE_SLOT, InventoryMenusPaperArt.icon("back", back), this::open);
-        pageButton(menu, 53, "next", end < entries.size(), () -> openCategory(category, page + 1));
-        BedrockInventoryBridge.open(player, menu);
+        menu.button(CLOSE_SLOT, InventoryMenusPaperArt.icon("back", back), () -> openOverview(GuiSound.SELECT));
+        pageButton(menu, 53, "next", end < entries.size(), () -> openCategory(category, page + 1, GuiSound.PAGE));
+        if (BedrockInventoryBridge.open(player, menu) != null && openSound != null) openSound.play(player);
     }
 
     private List<WorldDefinition> entries(Category category) {
@@ -112,7 +120,10 @@ public final class WorldAdminMenu {
         lore.add(text(available ? "world_menu_travel" : "world_menu_unloaded"));
         var material = world.category() == Category.TEMP ? Material.CLOCK : world.icon();
         var icon = item(material, world.display().decorate(TextDecoration.BOLD)).withLore(lore);
-        if (available) menu.button(slot, icon, () -> choose.accept(menu, world.id()));
+        if (available) menu.button(slot, icon, () -> {
+            GuiSound.SELECT.play(player);
+            choose.accept(menu, world.id());
+        });
         else menu.setItemStack(slot, ActionMenu.control(icon));
     }
 

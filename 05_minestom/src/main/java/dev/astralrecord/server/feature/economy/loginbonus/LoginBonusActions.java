@@ -16,13 +16,11 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
-import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Player;
-import net.minestom.server.sound.SoundEvent;
 import dev.astralrecord.server.core.GameEvents;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.quest.guide.GuideActions;
@@ -44,7 +42,7 @@ public final class LoginBonusActions {
     }
 
     public void open(Player player) {
-        open(player, YearMonth.from(LoginBonusRewards.today(clock)));
+        open(player, YearMonth.from(LoginBonusRewards.today(clock)), () -> true, true);
     }
 
     public void visit(Worlds worlds, MasterData masters, Player player, Entity entity, String click) {
@@ -55,14 +53,14 @@ public final class LoginBonusActions {
     }
 
     public void openFromNpc(Player player, BooleanSupplier reachable) {
-        open(player, YearMonth.from(LoginBonusRewards.today(clock)), reachable);
+        open(player, YearMonth.from(LoginBonusRewards.today(clock)), reachable, true);
     }
 
     private void open(Player player, YearMonth month) {
-        open(player, month, () -> true);
+        open(player, month, () -> true, false);
     }
 
-    private void open(Player player, YearMonth month, BooleanSupplier reachable) {
+    private void open(Player player, YearMonth month, BooleanSupplier reachable, boolean initial) {
         if (!reachable.getAsBoolean()) return;
         var session = sessions.get(player);
         if (session == null || session.character == null) return;
@@ -98,7 +96,7 @@ public final class LoginBonusActions {
                     var previous = BedrockInventoryBridge.page(player.getOpenInventory());
                     if (!BedrockInventoryBridge.isBedrock(player) && previous instanceof ActionMenu same
                             && same.refreshFrom(rendered)) source[0] = same;
-                    else BedrockInventoryBridge.open(player, rendered);
+                    else if (BedrockInventoryBridge.open(player, rendered) != null && initial) GuiSound.OPEN.play(player);
                 });
             } catch (IOException | RuntimeException failure) {
                 sessions.onTick(player, session, () -> {
@@ -175,7 +173,7 @@ public final class LoginBonusActions {
                                         item == null ? null : item.get("name"), storedFreya));
                             }
                             guide.record(player, "LOGIN_BONUS_CLAIMED", null);
-                            player.playSound(Sound.sound(SoundEvent.ENTITY_PLAYER_LEVELUP, Sound.Source.PLAYER, 0.65f, 1.0f));
+                            GuiSound.SUCCESS.play(player);
                             if (page.getAsBoolean()) open(player, month);
                         }), rejected);
             } catch (RewardUnavailable unavailable) {

@@ -1,0 +1,66 @@
+# GUI の演出とサウンド規約
+
+ゲームサーバーの GUI と操作音を実装・改修するときの共通基準です。Minecraft の RPG 感を残しつつ、深紺と古金を基調としたダークファンタジー調の雰囲気を全画面で維持します。[Minestom の設計目次](ARCHITECTURE.md) · [GUI の可否表示](GUIの可否表示.md)
+
+## 雰囲気の指針
+
+- **世界観**: ブロックや装備・経験値といった Minecraft の RPG 感を保ちながら、重厚で神秘的なダークファンタジー調（古びた羊皮紙、深紺の盤面、古金の装飾、落ち着いた金属音・鐘音）で統一します。
+- **配色**: 無装飾の白テキストを並べず、役割ごとに色を揃えます。
+  - 見出し・合計額・重要値: `GOLD`
+  - 目標・注目・進行案内: `YELLOW`
+  - 説明・補足・手順: `GRAY`
+  - 区切り・無効・補足注釈: `DARK_GRAY`
+  - 警告・不可逆操作・破棄・不可: `RED`
+  - 受領可能・確定・達成: `GREEN`
+  - 情報見出し・進行中: `AQUA`
+- **禁止表現**: コミカルな村人ボイス（`entity.villager.trade`）、甲高いアーケード調ビープ、説明のない素のバニラ素材ボタン、操作時の無音放置を避けます。
+
+## リソースパック GUI 規約
+
+- すべてのチェスト画面は `ActionMenu` を使い、操作域以外の余白は `frame`（`BLACK_STAINED_GLASS_PANE`）または `panel`（`GRAY_STAINED_GLASS_PANE`）で埋めます。
+- 共通操作ボタンは生のバニラ素材をそのまま使わず、必ず `GuiResourcePackIcons` / `InventoryMenusPaperArt` で役割を適用します。`(role, material)` は `50_resourcepack/gui-icons.json` の完全一致でのみ適用されるため、未登録の組み合わせを使いません。
+
+| 役割 | 指定する role | 既定素材 | 用途 |
+|:--|:--|:--|:--|
+| 確定・実行 | `confirm` | `LIME_CONCRETE` | 売却確定、購入確定、受領、装備適用、装着確定 |
+| 取消・破棄 | `cancel` | `RED_CONCRETE` | キャンセル、破棄、中断、解除、クリア |
+| 閉じる | `close` | `BARRIER` | 画面を閉じる |
+| 戻る | `back` | `PLAYER_HEAD` / `ARROW` / `CHEST` / `COMPASS` / `EMERALD` / `MAP` / `WRITABLE_BOOK` | 前の画面へ戻る |
+| ページ・移動 | `previous` / `next` / `up` / `down` / `disabled` | `PLAYER_HEAD` | ページ送り、スクロール、無効矢印 |
+| 数量増減 | `increase` / `decrease` | `LIME_CONCRETE` / `RED_CONCRETE` | 数量・金額・設定値の増減 |
+| 処理中・待機 | `processing` | `CLOCK` | 読込中、送信中、クールダウン |
+| 未設定・ロック | `unset` | `GRAY_DYE` | 未設定枠、ロック枠、未達成ステップ |
+| 案内・ガイド | `guide` | `KNOWLEDGE_BOOK` | 操作ガイド、手順説明 |
+| 通貨・合計 | `currency` | `PLAYER_HEAD` | 所持金、合計売却額、報酬ゴールド |
+| 機能アイコン | `quest` / `adventure` / `item_protection` / `inventory` / `storage` / `settings` / `skill` | 台帳定義素材 | 各機能の見出し・入口・切替 |
+| 頭・不可 | `mob_head_*` / `skill_unavailable` | `PAPER` / `BARRIER` | モブ討伐対象・冒険記録、使用不可スキル |
+
+- 依頼書・確認プレビューなど重要度や物語性の高いカードには `DataComponents.TOOLTIP_STYLE` へ `astralrecord:shared_item` を付与し、装飾ツールチップ枠を適用します。
+- 売却・ゴミ箱・破棄・保護などの確認画面では、対象件数・合計額・不可逆の注意・操作案内を色分けして明示します。
+
+## 操作サウンド規約
+
+- GUI・メニュー・アクションリングの操作音は原則すべて `GuiSound` 経由で再生し、各機能に生の `SoundEvent` / `player.playSound(...)` を直書きしません。
+- 新規画面では少なくとも「開く・選択/戻る・ページ切替・確定/成功・拒否・閉じる」の各経路に `GuiSound` を接続します。
+
+| 操作種別 | 使用する `GuiSound` | 用途 |
+|:--|:--|:--|
+| 画面を開く | `OPEN` | メニュー・確認画面の初期表示 |
+| 選択・戻る | `SELECT` | 項目選択、タブ移動、前の画面へ戻る |
+| ページ切替 | `PAGE` | ページ送り、月切替 |
+| トグル切替 | `TOGGLE` | 設定オンオフ、フィルター切替 |
+| 確認・進行 | `CONFIRM` | 確認画面への遷移、実行確定 |
+| 取消・中断 | `CANCEL` | 確認の取り消し、選択解除 |
+| 売買・取引成立 | `PURCHASE` | ショップ購入、売却完了、マーケット購入、取引成立 |
+| 成功・受取 | `SUCCESS` | 報酬受取、両替成功、設定保存、完了通知 |
+| 拒否・不可 | `DENY` | 条件不足、無効クリック、保護中アイテム拒否 |
+| 処分・破棄 | `DISCARD` | ゴミ箱処分など不可逆の破棄 |
+| 保護切替 | `PROTECT_LOCK` / `PROTECT_UNLOCK` | アイテム保護の有効化・解除 |
+| クエスト操作 | `QUEST_ACCEPT` / `QUEST_COMPLETE` / `QUEST_ABANDON` | 依頼の受領・完了報告・破棄 |
+| リング切替 | `RING_SWITCH` | アクションリングの枠移動 |
+| 画面を閉じる | `CLOSE` | 閉じるボタンによる終了 |
+
+## 関連
+
+- リソースパックの効果音仕様: [ボスと演出仕様（効果音）](../../50_resourcepack/docs/ボスと演出仕様.md#効果音)
+- GUI 対応一覧とアイコン台帳: [GUI 対応表](../../50_resourcepack/docs/GUI_COVERAGE.md) · [gui-icons.json](../../50_resourcepack/gui-icons.json)

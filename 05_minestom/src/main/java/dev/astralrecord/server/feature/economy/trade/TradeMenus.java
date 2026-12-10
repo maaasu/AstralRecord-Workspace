@@ -28,8 +28,8 @@ public final class TradeMenus {
     public static final int OFFER_SLOTS = 45, BACK = 45, GOLD = 48, SEND = 50, CLOSE = 53;
     public static final int BACK_GOLD = 21, CONFIRM_GOLD = 23;
     private static final int GUIDE = 46;
-    private static final int CLEAR = 9, LOWER_STEP = 10, MINUS = 11, HALF = 12, AMOUNT = 13;
-    private static final int DOUBLE = 14, PLUS = 15, RAISE_STEP = 16, MAX = 17;
+    static final int CLEAR = 9, LOWER_STEP = 10, MINUS = 11, HALF = 12, AMOUNT = 13;
+    static final int DOUBLE = 14, PLUS = 15, RAISE_STEP = 16, MAX = 17;
     private static final long STEP_MAXIMUM = 1_000_000_000_000_000_000L;
     private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
     private final MessageCatalog messages;
@@ -77,14 +77,16 @@ public final class TradeMenus {
         fill(menu);
         int slot = 0;
         for (Item item : items) menu.setItemStack(slot++, offered(inventory, definitions, language, item, javaPack, bedrock));
-        menu.setItemStack(GUIDE, icon(Material.PAPER, text(language, "trade_guide"),
-                text(language, "trade_guide_add"), text(language, "trade_guide_remove")));
-        menu.setItemStack(GOLD, icon(Material.GOLD_INGOT, text(language, "trade_gold"),
-                text(language, "trade_gold_amount", number(gold))));
+        menu.setItemStack(GUIDE, withArt("guide", icon(Material.KNOWLEDGE_BOOK, text(language, "trade_guide"),
+                text(language, "trade_guide_add"), text(language, "trade_guide_remove")))
+                .with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item"));
+        menu.setItemStack(GOLD, InventoryMenusPaperArt.navigation("currency", icon(Material.PLAYER_HEAD, text(language, "trade_gold"),
+                text(language, "trade_gold_amount", number(gold)))));
         menu.setItemStack(SEND, sending
                 ? withArt("processing", icon(Material.CLOCK, text(language, "trade_saving")))
-                : icon(Material.CHEST, text(language, "trade_send"), text(language, "trade_recipient", Component.text(target)),
-                    text(language, "trade_send_no_approval")));
+                : withArt("confirm", icon(Material.LIME_CONCRETE, text(language, "trade_send"),
+                    text(language, "trade_recipient", Component.text(target)),
+                    text(language, "trade_send_no_approval"))));
         var close = withArt("close", icon(Material.BARRIER, text(language, "trade_close")
                 .color(NamedTextColor.RED).decorate(TextDecoration.BOLD), text(language, "gui_close_help")));
         menu.setItemStack(BACK, close);
@@ -98,14 +100,15 @@ public final class TradeMenus {
         Component step = text(language, "trade_gold_step", number(input.step()));
         Component stepHelp = text(language, "trade_gold_step_help");
         Component amountHelp = text(language, "trade_gold_multiply_help");
-        menu.setItemStack(CLEAR, icon(Material.BARRIER, text(language, "trade_gold_clear")));
+        menu.setItemStack(CLEAR, withArt("cancel", icon(Material.RED_CONCRETE, text(language, "trade_gold_clear"))));
         menu.setItemStack(LOWER_STEP, icon(Material.REDSTONE, text(language, "trade_gold_lower_step"), step, stepHelp));
         menu.setItemStack(MINUS, withArt("decrease", icon(Material.RED_CONCRETE,
                 text(language, "trade_gold_decrease", number(input.step())), amountHelp)));
         menu.setItemStack(HALF, icon(Material.ORANGE_STAINED_GLASS_PANE, text(language, "trade_gold_half"),
                 text(language, "trade_gold_amount", number(input.amount() / 2))));
-        menu.setItemStack(AMOUNT, icon(Material.GOLD_INGOT, text(language, "trade_gold_amount", number(input.amount())),
-                text(language, "trade_gold_max", number(input.maximum())), step));
+        menu.setItemStack(AMOUNT, InventoryMenusPaperArt.navigation("currency", icon(Material.PLAYER_HEAD,
+                text(language, "trade_gold_amount", number(input.amount())),
+                text(language, "trade_gold_max", number(input.maximum())), step)));
         menu.setItemStack(DOUBLE, icon(Material.LIME_STAINED_GLASS_PANE, text(language, "trade_gold_double"),
                 text(language, "trade_gold_amount", number(input.increase(input.amount(), 1)))));
         menu.setItemStack(PLUS, withArt("increase", icon(Material.LIME_CONCRETE,

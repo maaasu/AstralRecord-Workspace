@@ -139,7 +139,7 @@ public final class MailMenus {
     /** ゲームスレッドから呼ぶ。戻る操作は、その接続・キャラクターが現在も有効なときだけ実行する。 */
     public void openList(Player player, Context context, Runnable back) {
         var visit = new Visit(player, context, back);
-        visit.load(visit.logical(), Filter.ALL, 0);
+        visit.load(visit.logical(), Filter.ALL, 0, GuiSound.OPEN);
     }
 
     @FunctionalInterface
@@ -176,7 +176,10 @@ public final class MailMenus {
                 try {
                     result = context.current().getAsBoolean() ? load.run() : null;
                 } catch (IOException unavailable) {
-                    result = () -> player.sendMessage(label("mail_unavailable"));
+                    result = () -> {
+                        GuiSound.DENY.play(player);
+                        player.sendMessage(label("mail_unavailable"));
+                    };
                 }
                 Runnable display = result;
                 return () -> {
@@ -186,18 +189,27 @@ public final class MailMenus {
             });
             if (!accepted) {
                 pending = false;
+                GuiSound.DENY.play(player);
                 player.sendMessage(label("busy"));
             }
         }
 
         void load(AbstractInventory source, Filter filter, int index) {
+            load(source, filter, index, null);
+        }
+
+        void load(AbstractInventory source, Filter filter, int index, GuiSound sound) {
             submit(source, () -> {
                 Inbox inbox = service.load(context.accountId(), filter);
-                return () -> list(inbox, index);
+                return () -> list(inbox, index, sound);
             });
         }
 
         void list(Inbox inbox, int index) {
+            list(inbox, index, null);
+        }
+
+        void list(Inbox inbox, int index, GuiSound sound) {
             int pages = pages(inbox.entries().size(), MAILS_PER_PAGE);
             int shown = Math.clamp(index, 0, pages - 1);
             ActionMenu menu = menu("mail_list", shown, pages);
@@ -219,28 +231,43 @@ public final class MailMenus {
             var control = item(Material.HOPPER, label("filter").color(NamedTextColor.AQUA)).withLore(List.of(
                     label("filter_selected", "filter", messages.text(context.language(), filter.key)).color(NamedTextColor.YELLOW),
                     label("filter_next", "filter", messages.text(context.language(), filter.next().key))));
-            menu.button(FILTER, decorateTooltip(control), () -> load(menu, filter.next(), 0));
+            menu.button(FILTER, decorateTooltip(control), () -> {
+                if (!showing(menu) || pending) return;
+                GuiSound.TOGGLE.play(player);
+                load(menu, filter.next(), 0);
+            });
             ItemStack returnIcon = back == null ? closeButton() : backButton(Material.PLAYER_HEAD, "back_main");
             menu.button(BACK, returnIcon, () -> {
                 if (!showing(menu)) return;
-                if (back == null) player.closeInventory();
-                else back.run();
+                if (back == null) {
+                    GuiSound.CLOSE.play(player);
+                    player.closeInventory();
+                } else {
+                    GuiSound.SELECT.play(player);
+                    back.run();
+                }
             });
             pageButtons(menu, shown, pages, () -> list(inbox, shown - 1), () -> list(inbox, shown + 1));
-            BedrockInventoryBridge.open(player, menu);
+            if (BedrockInventoryBridge.open(player, menu) != null && sound != null) sound.play(player);
         }
 
         void open(ActionMenu source, Inbox inbox, Entry displayed, int listIndex) {
             submit(source, () -> {
                 Visible mail = service.findVisible(inbox, displayed, context.accountId(), context.current());
-                if (mail == null) return () -> player.sendMessage(label("missing"));
+                if (mail == null) return () -> {
+                    GuiSound.DENY.play(player);
+                    player.sendMessage(label("missing"));
+                };
                 Entry entry = mail.entry();
                 var lines = MailText.lines(entry.body());
                 return () -> {
                     var body = new Body(inbox.filter(), listIndex, entry, lines);
-                    if (body.show(0) && !entry.read()) {
-                        if (entry.protectedAttachment()) body.receive();
-                        else body.markRead(mail);
+                    if (body.show(0)) {
+                        GuiSound.SELECT.play(player);
+                        if (!entry.read()) {
+                            if (entry.protectedAttachment()) body.receive();
+                            else body.markRead(mail);
+                        }
                     }
                 };
             });
@@ -266,7 +293,11 @@ public final class MailMenus {
                 ActionMenu menu = menu("mail_detail", page, pages);
                 menu.setItemStack(BODY, bodyCard(page));
                 menu.setItemStack(4, ActionMenu.control(item(Material.BOOK, label("body_here"))));
-                menu.button(BACK, backButton(Material.CHEST, "back_to_list"), () -> load(menu, filter, listIndex));
+                menu.button(BACK, backButton(Material.CHEST, "back_to_list"), () -> {
+                    if (!showing(menu) || pending) return;
+                    GuiSound.SELECT.play(player);
+                    load(menu, filter, listIndex);
+                });
                 pageButtons(menu, page, pages, () -> show(page - 1), () -> show(page + 1));
                 if (BedrockInventoryBridge.open(player, menu) == null) return false;
                 shown = menu;
@@ -280,18 +311,23 @@ public final class MailMenus {
                     return () -> {
                         if (!showing(shown)) return;
                         if (result == null) {
+                            GuiSound.DENY.play(player);
                             player.sendMessage(label("missing"));
                             load(shown, filter, listIndex);
                             return;
                         }
                         if (result.readFailed()) {
+                            GuiSound.DENY.play(player);
                             player.sendMessage(label("read_failed"));
                             return;
                         }
                         updateCard(result.entry());
                     };
                 });
-                if (!accepted) player.sendMessage(label("read_failed"));
+                if (!accepted) {
+                    GuiSound.DENY.play(player);
+                    player.sendMessage(label("read_failed"));
+                }
             }
 
             void receive() {
@@ -308,6 +344,8 @@ public final class MailMenus {
                 if (!context.current().getAsBoolean()) return;
                 if ((result == ClaimResult.READ || result == ClaimResult.CLAIMED) && logical() == shown)
                     updateCard(entry.withRead());
+                if (result == ClaimResult.CLAIMED) GuiSound.SUCCESS.play(player);
+                else if (result != ClaimResult.READ && result != ClaimResult.CONFIRMING) GuiSound.DENY.play(player);
                 if (result.message == null) return;
                 NamedTextColor color = switch (result) {
                     case CLAIMED -> NamedTextColor.GREEN;
@@ -358,7 +396,10 @@ public final class MailMenus {
                     .withLore(List.of(pageLabel(Math.clamp(target, 0, pages - 1), pages)));
             if (enabled) {
                 menu.button(slot, button, () -> {
-                    if (showing(menu) && !pending) action.run();
+                    if (showing(menu) && !pending) {
+                        GuiSound.PAGE.play(player);
+                        action.run();
+                    }
                 });
             } else {
                 menu.setItemStack(slot, ActionMenu.control(button));

@@ -10,6 +10,7 @@ import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -151,7 +152,7 @@ public final class ChallengeRewards {
         if (rewards == null) return false;
         synchronized (rewards) {
             if (!hasDungeonRewards(player, run, rewards)) return false;
-            show(run, player, rewards, 0);
+            show(run, player, rewards, 0, GuiSound.OPEN);
             return true;
         }
     }
@@ -193,7 +194,7 @@ public final class ChallengeRewards {
         });
     }
 
-    private void show(Run run, Player player, Rewards rewards, int requestedPage) {
+    private void show(Run run, Player player, Rewards rewards, int requestedPage, GuiSound openSound) {
         if (!eligible(run, player, rewards)) return;
         var items = new ArrayList<>(rewards.pending.entrySet());
         if (items.isEmpty()) {
@@ -213,14 +214,17 @@ public final class ChallengeRewards {
         }
         addControls(menu, api.messages(), session.language, page, count,
                 requested -> nextPage(run, player, rewards, menu, requested),
-                () -> receive(run, player, rewards, null, menu, page), player::closeInventory);
+                () -> receive(run, player, rewards, null, menu, page), () -> {
+                    GuiSound.CLOSE.play(player);
+                    player.closeInventory();
+                });
         rewards.menu = menu;
-        BedrockInventoryBridge.open(player, menu);
+        if (BedrockInventoryBridge.open(player, menu) != null && openSound != null) openSound.play(player);
     }
 
     private void nextPage(Run run, Player player, Rewards rewards, ActionMenu menu, int page) {
         synchronized (rewards) {
-            if (menuOpen(player, menu) && rewards.menu == menu) show(run, player, rewards, page);
+            if (menuOpen(player, menu) && rewards.menu == menu) show(run, player, rewards, page, GuiSound.PAGE);
         }
     }
 
@@ -246,7 +250,10 @@ public final class ChallengeRewards {
                     synchronized (rewards) {
                         rewards.busy = false;
                         if (rewards.bossDrop != null) rewards.bossDrop.release().run();
-                        if (sameAccount(player, rewards)) send(player, rewards.session, "challenge_rewards_retry");
+                        if (sameAccount(player, rewards)) {
+                            if (source != null) GuiSound.DENY.play(player);
+                            send(player, rewards.session, "challenge_rewards_retry");
+                        }
                     }
                 });
     }
@@ -280,15 +287,19 @@ public final class ChallengeRewards {
             }
             if (!sameAccount(player, rewards)) return;
             if (!claim.received().isEmpty()) {
+                if (source != null) GuiSound.SUCCESS.play(player);
                 send(player, rewards.session, "challenge_rewards_received",
                         Component.text(claim.received().stream().mapToLong(Reward::amount).sum()));
                 if (run.definition().type() == ChallengeType.BOSS)
                     inventory.announceDrops(player, inventory.definitions(rewards.session), "BOSS", claim.received());
             }
             boolean unclaimed = selected == null ? !claim.remaining().isEmpty() : claim.remaining().containsKey(selected);
-            if (unclaimed && (rewards.bossDrop == null || !rewards.bossDrop.bagFull())) send(player, rewards.session, run.definition().type() == ChallengeType.BOSS
-                    ? "mob_drops_discarded" : "challenge_rewards_full");
-            if (source != null && menuOpen(player, rewards.menu)) show(run, player, rewards, page);
+            if (unclaimed && (rewards.bossDrop == null || !rewards.bossDrop.bagFull())) {
+                if (source != null && claim.received().isEmpty()) GuiSound.DENY.play(player);
+                send(player, rewards.session, run.definition().type() == ChallengeType.BOSS
+                        ? "mob_drops_discarded" : "challenge_rewards_full");
+            }
+            if (source != null && menuOpen(player, rewards.menu)) show(run, player, rewards, page, null);
         }
     }
 
@@ -360,11 +371,15 @@ public final class ChallengeRewards {
 
     public static void addControls(ActionMenu menu, MessageCatalog messages, String language, int page, int count,
                             IntConsumer navigate, Runnable claimAll, Runnable close) {
+        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
+                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
+        for (int slot = PAGE_SIZE; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
         addPageControl(menu, messages, language, 45, "previous", page > 0, () -> navigate.accept(page - 1));
         menu.button(49, controlName(Material.HOPPER, messages, language, "challenge_rewards_take_all")
                 .withLore(List.of(messages.component(language, "challenge_rewards_take_all_help")
                         .decoration(TextDecoration.ITALIC, false))), claimAll);
-        menu.button(50, controlName(Material.OAK_DOOR, messages, language, "challenge_entry_close"), close);
+        menu.button(50, InventoryMenusPaperArt.icon("close",
+                controlName(Material.BARRIER, messages, language, "challenge_entry_close")), close);
         addPageControl(menu, messages, language, 53, "next", page + 1 < count, () -> navigate.accept(page + 1));
     }
 

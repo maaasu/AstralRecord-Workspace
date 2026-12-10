@@ -1323,10 +1323,12 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 legacyChallengeMessage(player, boss ? "P_7726" : "P_7037"));
         fillChallengePanel(menu);
         var label = boss ? (ending ? "P_7724" : "P_7722") : (ending ? "P_7729" : "P_7038");
-        menu.button(13, ItemStack.of(Material.RED_CONCRETE).withCustomName(legacyChallengeMessage(player, label))
-                .withLore(List.of(legacyChallengeMessage(player, boss ? (ending ? "P_7725" : "P_7723") : "P_7039"))), () -> {
+        menu.button(13, InventoryMenusPaperArt.icon("cancel",
+                ItemStack.of(Material.RED_CONCRETE).withCustomName(legacyChallengeMessage(player, label))
+                        .withLore(List.of(legacyChallengeMessage(player, boss ? (ending ? "P_7725" : "P_7723") : "P_7039")))), () -> {
             if (account == null || !account.equals(account(player)) || runs.find(player).orElse(null) != run
                     || !canOpenCancel(player, run) || run.leader() != player || ending != (run.state() == State.RESULT)) {
+                GuiSound.CLOSE.play(player);
                 player.closeInventory();
                 return;
             }
@@ -1334,7 +1336,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             runs.stop(run);
             String feedback = boss ? (ending ? "P_7727" : "P_6528") : (ending ? "P_7730" : "P_7030");
             sendChallengeSystem(player, feedback);
-            if (boss) GuiSound.SUCCESS.play(player);
+            (boss ? GuiSound.SUCCESS : GuiSound.CANCEL).play(player);
         });
         if (!boss) {
             var snapshot = runs.dungeonMap(player, run);

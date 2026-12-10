@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.skill.tree.view;
 
+import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import java.util.List;
 import java.util.Locale;
@@ -26,6 +27,7 @@ final class SkillTreeUnlockMenus {
         if (choices.isEmpty() || choices.size() > 54) throw new IllegalArgumentException("CP choice count");
         var view = new ActionMenu(CHESTS.get((choices.size()-1)/9),
                 Component.text("CP消費元クラスを選択", NamedTextColor.DARK_AQUA));
+        fill(view);
         for (int slot = 0; slot < choices.size(); slot++) {
             var choice = choices.get(slot);
             var item = icon(choice.affordable() ? Material.EXPERIENCE_BOTTLE : Material.GLASS_BOTTLE,
@@ -45,6 +47,7 @@ final class SkillTreeUnlockMenus {
         var choices = options.statusChoices();
         if (choices.isEmpty() || choices.size() > 8) throw new IllegalArgumentException("status choice count");
         var view = new ActionMenu(InventoryType.CHEST_1_ROW, Component.text("上昇する能力値を選択", NamedTextColor.DARK_AQUA));
+        fill(view);
         for (int slot = 0; slot < choices.size(); slot++) {
             var choice = choices.get(slot);
             var material = Material.fromKey(choice.icon().toLowerCase(Locale.ROOT));
@@ -53,8 +56,15 @@ final class SkillTreeUnlockMenus {
                             Component.text("現在の値: " + currentStatus.applyAsDouble(choice.id()), NamedTextColor.GRAY),
                             Component.text("クリックして選択", NamedTextColor.YELLOW))), () -> choose.accept(choice.id()));
         }
-        view.button(8, icon(Material.RED_CONCRETE, Component.text("キャンセル", NamedTextColor.RED), List.of()), cancel);
+        view.button(8, InventoryMenusPaperArt.icon("cancel",
+                icon(Material.RED_CONCRETE, Component.text("キャンセル", NamedTextColor.RED), List.of())), cancel);
         return view;
+    }
+
+    private static void fill(ActionMenu menu) {
+        var panel = InventoryMenusPaperArt.icon("panel",
+                icon(Material.GRAY_STAINED_GLASS_PANE, Component.space(), List.of()));
+        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
     }
 
     private static ItemStack icon(Material material, Component label, List<Component> lore) {

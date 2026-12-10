@@ -43,6 +43,10 @@ public final class ChallengeLoot {
         this.tables = Map.copyOf(tables);
     }
 
+    public Table table(String id) {
+        return id == null ? null : tables.get(id);
+    }
+
     public static ChallengeLoot load(MasterData.Source source) throws IOException {
         return load(source, false);
     }

@@ -16,7 +16,7 @@
 | スクリプト実行基盤 | [infrastructure/scripting](../src/main/java/dev/astralrecord/server/infrastructure/scripting/) | GraalJS ランタイム、バンドル／マニフェスト検証、監視と世代公開 |
 | ネットワーク連携 | [infrastructure/network](../src/main/java/dev/astralrecord/server/infrastructure/network/) | Velocity / Proxy / ネットワーク系連携 |
 | Java エージェント | [infrastructure/hotswap](../src/main/java/dev/astralrecord/server/infrastructure/hotswap/) | 稼働中クラスの差分判定・適用と結果記録 |
-| 共通部品 | [shared/command](../src/main/java/dev/astralrecord/server/shared/command/)・[shared/gui](../src/main/java/dev/astralrecord/server/shared/gui/)・[shared/hud](../src/main/java/dev/astralrecord/server/shared/hud/)・[shared/item](../src/main/java/dev/astralrecord/server/shared/item/)・[shared/persistence](../src/main/java/dev/astralrecord/server/shared/persistence/)・[shared/text](../src/main/java/dev/astralrecord/server/shared/text/) | 管理者権限チェック、GUI 共通フレーム・統合版物理チェスト、HUD 共通部品、アイテム外観・タグ・ツールチップ、版付き保存共通、多言語辞書 |
+| 共通部品 | [shared/command](../src/main/java/dev/astralrecord/server/shared/command/)・[shared/gui](../src/main/java/dev/astralrecord/server/shared/gui/)・[shared/hud](../src/main/java/dev/astralrecord/server/shared/hud/)・[shared/item](../src/main/java/dev/astralrecord/server/shared/item/)・[shared/persistence](../src/main/java/dev/astralrecord/server/shared/persistence/)・[shared/text](../src/main/java/dev/astralrecord/server/shared/text/) | 管理者権限チェック、GUI 共通フレーム・操作音（[GUIの演出とサウンド規約](GUIの演出とサウンド規約.md)）・統合版物理チェスト、HUD 共通部品、アイテム外観・タグ・ツールチップ、版付き保存共通、多言語辞書 |
 
 ### ゲーム機能ドメイン（`feature/` 12 ドメイン）
 

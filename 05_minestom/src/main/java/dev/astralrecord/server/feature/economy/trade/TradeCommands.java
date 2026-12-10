@@ -15,6 +15,7 @@ import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,8 +23,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import net.kyori.adventure.key.Key;
-import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
@@ -138,6 +137,7 @@ public final class TradeCommands {
                 return;
             }
             show(draft, view);
+            if (draft(sender) == draft) GuiSound.OPEN.play(sender);
         }, error -> {
             if (sender.getOpenInventory() == existing) message(sender, "P_6209");
         });
@@ -169,30 +169,48 @@ public final class TradeCommands {
     }
 
     private void offerClick(Draft draft, View view, int slot, Click click) {
+        Player player = draft.sender.player();
         if (slot < draft.items.size()) {
             Item item = List.copyOf(draft.items.values()).get(slot);
             long remaining = item.quantity() - TrashActions.amount(click, item.quantity(), stackLimit(draft, item.entry()));
             if (remaining == 0) draft.items.remove(item.entry().id());
             else draft.items.put(item.entry().id(), new Item(item.entry(), remaining));
+            GuiSound.SELECT.play(player);
             show(draft, view);
         } else if (slot == TradeMenus.GOLD) {
             long maximum = GoldCurrency.balance(view);
             draft.edit = new GoldInput(Math.min(draft.gold, maximum), maximum, 1);
+            GuiSound.SELECT.play(player);
             show(draft, view);
         } else if (slot == TradeMenus.SEND) {
             send(draft, view);
         } else if (slot == TradeMenus.BACK || slot == TradeMenus.CLOSE) {
+            GuiSound.CLOSE.play(player);
             close(draft);
         }
     }
 
     private void goldClick(Draft draft, View view, int slot, Click click) {
+        Player player = draft.sender.player();
         if (slot == TradeMenus.CONFIRM_GOLD || slot == TradeMenus.BACK_GOLD) {
-            if (slot == TradeMenus.CONFIRM_GOLD) draft.gold = draft.edit.amount();
+            if (slot == TradeMenus.CONFIRM_GOLD) {
+                draft.gold = draft.edit.amount();
+                GuiSound.CONFIRM.play(player);
+            } else {
+                GuiSound.CANCEL.play(player);
+            }
             draft.edit = null;
         } else {
             GoldInput updated = draft.edit.adjust(slot, click);
-            if (updated.equals(draft.edit)) return;
+            if (updated.equals(draft.edit)) {
+                if (slot >= TradeMenus.CLEAR && slot <= TradeMenus.MAX && slot != TradeMenus.AMOUNT) {
+                    GuiSound.DENY.play(player);
+                }
+                return;
+            }
+            if (updated.step() != draft.edit.step()) GuiSound.TOGGLE.play(player);
+            else if (slot == TradeMenus.CLEAR) GuiSound.CANCEL.play(player);
+            else GuiSound.SELECT.play(player);
             draft.edit = updated;
         }
         show(draft, view);
@@ -205,6 +223,7 @@ public final class TradeCommands {
         if (!shown.equals(row)) return;
         var denial = TradeService.itemDenial(view, row, settlement.definitions(draft.sender.player()));
         if (denial != null) {
+            GuiSound.DENY.play(draft.sender.player());
             message(draft.sender.player(), denial.key());
             return;
         }
@@ -216,8 +235,12 @@ public final class TradeCommands {
         long available = (row.instanceId() == null ? row.quantity() : 1) - selected;
         long free = Math.max(0, TradeMenus.OFFER_SLOTS - occupied) * maximumStack - selected;
         long extra = Math.min(free, TrashActions.amount(click, available, maximumStack));
-        if (extra <= 0) return;
+        if (extra <= 0) {
+            GuiSound.DENY.play(draft.sender.player());
+            return;
+        }
         draft.items.put(row.id(), new Item(row, selected + extra));
+        GuiSound.SELECT.play(draft.sender.player());
         show(draft, view);
     }
 
@@ -229,10 +252,12 @@ public final class TradeCommands {
 
     private void send(Draft draft, View view) {
         if (draft.gold == 0 && draft.items.isEmpty()) {
+            GuiSound.DENY.play(draft.sender.player());
             message(draft.sender.player(), "P_6202");
             return;
         }
         draft.sending = true;
+        GuiSound.CONFIRM.play(draft.sender.player());
         show(draft, view);
         var offer = new Offer(List.copyOf(draft.items.values()), draft.gold);
         var definitions = settlement.definitions(draft.sender.player());
@@ -254,8 +279,10 @@ public final class TradeCommands {
                     notifyDelivery(draft, result, definitions);
                 },
                 error -> {
-                    if (sameCharacter(draft.sender))
+                    if (sameCharacter(draft.sender)) {
+                        GuiSound.DENY.play(draft.sender.player());
                         message(draft.sender.player(), TradeService.failureKey(error));
+                    }
                     draft.sending = false;
                     if (!current(draft) || error instanceof AstralApi.CommerceUncertain) close(draft);
                     else if (draft(draft.sender.player()) == draft) {
@@ -368,7 +395,7 @@ public final class TradeCommands {
     }
 
     private static void completionSound(Player player) {
-        player.playSound(Sound.sound(Key.key("minecraft", "entity.villager.trade"), Sound.Source.PLAYER, 0.75f, 1.25f));
+        GuiSound.PURCHASE.play(player);
     }
 
     private void message(Player player, String key, Component... components) {

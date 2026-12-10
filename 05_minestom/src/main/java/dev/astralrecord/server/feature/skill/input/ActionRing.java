@@ -4,6 +4,7 @@ import dev.astralrecord.server.feature.player.setting.PlayerSettings;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.world.NpcAttackTargeting;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.InputSeat;
 import java.util.List;
 import java.util.Map;
@@ -61,12 +62,7 @@ public final class ActionRing {
     private static final int JAVA_CONFIRM_FALLBACK_TICKS = 2;
     private static final Tag<String> ITEM_ID = Tag.String("astralrecord.projected_item");
     private static final Tag<String> INSTANCE_ID = Tag.String("astralrecord.instance");
-    private static final Sound OPEN = sound("minecraft:block.beacon.activate", 0.45f, 1.65f);
-    private static final Sound SWITCH = sound("minecraft:block.note_block.hat", 0.35f, 1.7f);
-    private static final Sound SELECT = sound("minecraft:block.amethyst_block.chime", 0.55f, 1.25f);
-    private static final Sound CAST = sound("minecraft:entity.illusioner.cast_spell", 0.55f, 1.35f);
-    private static final Sound CLOSE = sound("minecraft:block.chest.close", 0.6f, 1.16f);
-    private static final Sound DENY = sound("minecraft:block.note_block.bass", 0.5f, 0.7f);
+    private static final Sound CAST = sound("minecraft:entity.illusioner.cast_spell", 0.55f, 1.15f);
 
     /** binding は習得個体 ID または通常攻撃の予約 ID。skillId はパック内の絵柄を選ぶ。 */
     public record Slot(String binding, String skillId, Component name, Material material,
@@ -388,7 +384,7 @@ public final class ActionRing {
         if (sessions.containsKey(player)) {
             lastUse.put(player, tick);
             closeSelection(player, true);
-            player.playSound(CLOSE);
+            GuiSound.CLOSE.play(player);
             return true;
         }
         if (context == null) return false;
@@ -404,7 +400,7 @@ public final class ActionRing {
             JavaSession session = new JavaSession(player, context, holding, javaRingLabel);
             sessions.put(player, session);
             renderJava(player, session, configured);
-            player.playSound(OPEN);
+            GuiSound.OPEN.play(player);
         } else {
             player.sendMessage(Component.text("アクションリングを表示するにはリソースパックを読み込んでください。",
                     NamedTextColor.YELLOW));
@@ -419,7 +415,7 @@ public final class ActionRing {
             if (bedrock.dismissAt >= 0) return true;
             lastBedrockClick.put(player, player.getAliveTicks());
             closeSelection(player, true);
-            player.playSound(CLOSE);
+            GuiSound.CLOSE.play(player);
             return true;
         }
         if (context == null) return false;
@@ -432,6 +428,7 @@ public final class ActionRing {
             refreshBedrock(player, opened, context);
             player.sendPacket(new HeldItemChangePacket((byte) SLOT_COUNT));
             hintBedrock(player, opened, context);
+            GuiSound.OPEN.play(player);
         }
         return true;
     }
@@ -475,7 +472,7 @@ public final class ActionRing {
             if (slot.ready()) {
                 closeSelection(player, true);
                 castSlot(player, slot);
-            } else player.playSound(DENY);
+            } else GuiSound.DENY.play(player);
         } else if (java.confirmationRequestedAt < 0) {
             java.confirmationRequestedAt = tick;
         }
@@ -497,11 +494,11 @@ public final class ActionRing {
             java.confirmed = java.focus;
             java.confirmedAt = tick;
             java.holding = false;
-            player.playSound(SELECT);
+            GuiSound.SELECT.play(player);
             renderJava(player, java, configured);
         } else {
             if (java.holding) closeSelection(player, true);
-            player.playSound(DENY);
+            GuiSound.DENY.play(player);
         }
     }
 
@@ -525,7 +522,7 @@ public final class ActionRing {
         if (session instanceof JavaSession java) {
             if (!context.javaHud() || java.confirmed < 0 && tick - java.openedAt > JAVA_SELECTION_TICKS) {
                 closeSelection(player, true);
-                if (context.javaHud()) player.playSound(CLOSE);
+                if (context.javaHud()) GuiSound.CLOSE.play(player);
             } else if (java.confirmationRequestedAt >= 0 && tick - java.confirmationRequestedAt >= JAVA_CONFIRM_FALLBACK_TICKS) {
                 confirmJava(player);
             } else {
@@ -533,7 +530,7 @@ public final class ActionRing {
                 if (java.confirmed < 0) {
                     java.focus(player.getPosition().direction(), configured.size(), tick, true);
                     int selected = java.focus >= 0 && configured.get(java.focus).ready() ? java.focus : -1;
-                    if (selected >= 0 && java.readyFocus != selected) player.playSound(SWITCH);
+                    if (selected >= 0 && java.readyFocus != selected) GuiSound.RING_SWITCH.play(player);
                     java.readyFocus = selected;
                 }
                 renderJava(player, java, configured);
@@ -602,7 +599,7 @@ public final class ActionRing {
     }
 
     private static void unset(Player player) {
-        player.playSound(DENY);
+        GuiSound.DENY.play(player);
         player.sendMessage(Component.text("アクションスキルを設定してください。スキルマネージャーを開く",
                 NamedTextColor.YELLOW).clickEvent(ClickEvent.runCommand("/skill gui")));
     }

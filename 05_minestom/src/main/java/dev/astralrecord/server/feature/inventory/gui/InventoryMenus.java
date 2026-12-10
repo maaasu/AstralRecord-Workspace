@@ -138,7 +138,8 @@ public final class InventoryMenus {
     private final MessageCatalog messages;
     private final Map<Player, State> states = new ConcurrentHashMap<>();
     private static final Set<String> NAVIGABLE = Set.of(
-            "status", "settings", "quest", "mail", "trash", "guide", "party", "currency", "skill", "players");
+            "status", "settings", "quest", "mail", "trash", "guide", "party", "currency", "skill", "players",
+            "adventure", "item_protection");
 
     public InventoryMenus(
             Path root,
@@ -229,7 +230,9 @@ public final class InventoryMenus {
                             || player.getOpenInventory() != previous
                             || BedrockInventoryBridge.page(previous) != previousPage) return;
                     State current = replaceData(player, data);
+                    boolean fresh = !displaying(player, current);
                     draw(player, current, screen);
+                    if (fresh && displaying(player, current)) GuiSound.OPEN.play(player);
                     if (screen == Screen.MAIN && displaying(player, current)) mainOpened.accept(player);
                 });
     }
@@ -626,6 +629,7 @@ public final class InventoryMenus {
         int next = Math.clamp(s.row + delta, 0, maxRow(s.data.view().bagCapacity()));
         if (next == s.row) return;
         s.row = next;
+        GuiSound.PAGE.play(p);
         renderNative(p, s);
     }
 
@@ -665,10 +669,19 @@ public final class InventoryMenus {
                     button.slot(),
                     mainItem(p, s, role, button.material()),
                     () -> {
-                        if ("close".equals(role)) p.closeInventory();
-                        else if ("equipment".equals(role)) draw(p, s, Screen.EQUIPMENT);
-                        else if (mainAvailable(role)) navigate.accept(p, role);
-                        else tell(p, s, "not_implemented");
+                        if ("close".equals(role)) {
+                            GuiSound.CLOSE.play(p);
+                            p.closeInventory();
+                        } else if ("equipment".equals(role)) {
+                            GuiSound.SELECT.play(p);
+                            draw(p, s, Screen.EQUIPMENT);
+                        } else if (mainAvailable(role)) {
+                            GuiSound.SELECT.play(p);
+                            navigate.accept(p, role);
+                        } else {
+                            GuiSound.DENY.play(p);
+                            tell(p, s, "not_implemented");
+                        }
                     });
         }
         show(p, s, menu);
@@ -723,7 +736,10 @@ public final class InventoryMenus {
         menu.button(
                 PLAYER_STATUS,
                 InventoryMenusPaperArt.head(p, head),
-                () -> navigate.accept(p, "status_equipment"));
+                () -> {
+                    GuiSound.SELECT.play(p);
+                    navigate.accept(p, "status_equipment");
+                });
 
         // 表示専用の主手と、操作可能な所持装備を区別する。
         Slot hand = hotbar(p.getHeldSlot() + 1);
@@ -744,8 +760,10 @@ public final class InventoryMenus {
                 menu.setItemStack(cell.gui(), emptyEquipment(s, key, cell.emptyMaterial()));
             }
         }
-        menu.button(PET, petItem(p, s), () -> navigate.accept(p,
-                s.data.view().equippedPet() == null ? "pet" : "pet_unequip"));
+        menu.button(PET, petItem(p, s), () -> {
+            GuiSound.SELECT.play(p);
+            navigate.accept(p, s.data.view().equippedPet() == null ? "pet" : "pet_unequip");
+        });
         for (var part : FUTURE)
             menu.setItemStack(
                     part.slot(),
@@ -758,6 +776,7 @@ public final class InventoryMenus {
                         item(Material.PLAYER_HEAD, msg(s, "back_to_main"))
                                 .withLore(text(msg(s, "back_to_main_help")))),
                 () -> {
+                    GuiSound.SELECT.play(p);
                     draw(p, s, Screen.MAIN);
                     if (displaying(p, s)) mainOpened.accept(p);
                 });
@@ -781,8 +800,10 @@ public final class InventoryMenus {
                         return item(mat, field(m, "name"))
                                 .withLore(text(msg(s, "pet_unavailable")));
                 }
-                return item(Material.CLOCK, msg(s, "pet_check"))
-                        .withLore(text(msg(s, "pet_unavailable")));
+                return InventoryMenusPaperArt.icon(
+                        "processing",
+                        item(Material.CLOCK, msg(s, "pet_check"))
+                                .withLore(text(msg(s, "pet_unavailable"))));
             }
         return item(Material.SADDLE, msg(s, "pet")).withLore(text(msg(s, "pet_help")));
     }
@@ -930,6 +951,9 @@ public final class InventoryMenus {
         int pages = Math.max(1, Math.ceilDiv(presets.size(), PRESETS_PER_PAGE));
         s.presetPage = Math.clamp(s.presetPage, 0, pages - 1);
         ActionMenu menu = makeMenu(s, InventoryType.CHEST_6_ROW, "presets");
+        ItemStack panel =
+                InventoryMenusPaperArt.icon("panel", item(Material.GRAY_STAINED_GLASS_PANE, " "));
+        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
         for (int i = 0;
                 i < PRESETS_PER_PAGE && i + s.presetPage * PRESETS_PER_PAGE < presets.size();
                 i++) {
@@ -944,36 +968,67 @@ public final class InventoryMenus {
                     item(active ? Material.WRITABLE_BOOK : Material.BOOK, name)
                             .withLore(text(msg(s, active ? "active" : "wear_help")));
             if (active) menu.setItemStack(i + 9, button);
-            else menu.button(i + 9, button, () -> confirmPreset(p, s, preset.id(), name));
+            else
+                menu.button(
+                        i + 9,
+                        button,
+                        () -> {
+                            GuiSound.SELECT.play(p);
+                            confirmPreset(p, s, preset.id(), name);
+                        });
         }
         if (presets.isEmpty()) menu.setItemStack(22, control(s, Material.PAPER, "no_presets"));
         if (s.presetPage > 0)
             menu.button(
                     45,
-                    control(s, Material.ARROW, "prev"),
+                    InventoryMenusPaperArt.navigation(
+                            "previous", control(s, Material.PLAYER_HEAD, "prev")),
                     () -> {
+                        GuiSound.PAGE.play(p);
                         s.presetPage--;
                         drawPresets(p, s);
                     });
         if (s.presetPage + 1 < pages)
             menu.button(
                     53,
-                    control(s, Material.ARROW, "next"),
+                    InventoryMenusPaperArt.navigation(
+                            "next", control(s, Material.PLAYER_HEAD, "next")),
                     () -> {
+                        GuiSound.PAGE.play(p);
                         s.presetPage++;
                         drawPresets(p, s);
                     });
-        menu.button(49, control(s, Material.CHEST, "back"), () -> draw(p, s, Screen.EQUIPMENT));
+        menu.button(
+                49,
+                InventoryMenusPaperArt.navigation("back", control(s, Material.CHEST, "back")),
+                () -> {
+                    GuiSound.SELECT.play(p);
+                    draw(p, s, Screen.EQUIPMENT);
+                });
         show(p, s, menu);
     }
 
     private void confirmPreset(Player p, State s, UUID id, String name) {
         s.screen = Screen.CONFIRM;
         ActionMenu menu = makeMenu(s, InventoryType.CHEST_3_ROW, "confirm_preset");
+        ItemStack panel =
+                InventoryMenusPaperArt.icon("panel", item(Material.GRAY_STAINED_GLASS_PANE, " "));
+        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
         menu.setItemStack(13, item(Material.BOOK, name).withLore(text(msg(s, "wear_help"))));
         menu.button(
-                11, control(s, Material.LIME_DYE, "wear"), () -> change(p, s, new ApplyPreset(id)));
-        menu.button(15, control(s, Material.ARROW, "back"), () -> draw(p, s, Screen.PRESETS));
+                11,
+                InventoryMenusPaperArt.icon("confirm", control(s, Material.LIME_CONCRETE, "wear")),
+                () -> {
+                    GuiSound.CONFIRM.play(p);
+                    change(p, s, new ApplyPreset(id));
+                });
+        menu.button(
+                15,
+                InventoryMenusPaperArt.navigation("back", control(s, Material.ARROW, "back")),
+                () -> {
+                    GuiSound.CANCEL.play(p);
+                    draw(p, s, Screen.PRESETS);
+                });
         show(p, s, menu);
     }
 

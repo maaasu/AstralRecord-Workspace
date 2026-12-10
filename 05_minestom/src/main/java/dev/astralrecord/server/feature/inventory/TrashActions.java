@@ -10,6 +10,7 @@ import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -19,9 +20,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import net.kyori.adventure.key.Key;
-import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
@@ -83,7 +83,9 @@ public final class TrashActions {
         inventory.readLocal(player, view -> {
             if (!canUse(player, session) || !pageRequest.getAsBoolean()
                     || session.inventory.view() != view) return;
-            showList(new Draft(player, session, view, inventory.definitions(session)), 0);
+            var draft = new Draft(player, session, view, inventory.definitions(session));
+            showList(draft, 0);
+            if (!draft.closed) GuiSound.OPEN.play(player);
         }, error -> {
             if (canUse(player, session) && pageRequest.getAsBoolean()) message(player, session, "inventory_retry");
         });
@@ -118,13 +120,21 @@ public final class TrashActions {
             } else if (slot < PAGE_SIZE) {
                 unstage(draft, slot, click);
             } else if (slot == PREVIOUS && draft.index > 0) {
+                GuiSound.PAGE.play(player);
                 showList(draft, draft.index - 1);
             } else if (slot == NEXT && draft.index + 1 < pages(draft)) {
+                GuiSound.PAGE.play(player);
                 showList(draft, draft.index + 1);
             } else if (slot == CONFIRM) {
-                if (draft.staged.isEmpty()) player.closeInventory();
-                else showConfirm(draft);
+                if (draft.staged.isEmpty()) {
+                    GuiSound.CLOSE.play(player);
+                    player.closeInventory();
+                } else {
+                    GuiSound.CONFIRM.play(player);
+                    showConfirm(draft);
+                }
             } else if (slot == BACK) {
+                GuiSound.SELECT.play(player);
                 finish(draft);
                 player.closeInventory();
                 inventory.menus.openMain(player);
@@ -137,7 +147,12 @@ public final class TrashActions {
         if (!(event.getInventory() instanceof ActionMenu display)) return;
         ActionMenu logical = BedrockInventoryBridge.logical(display);
         Page page = logical.getTag(PAGE);
-        if (page != null && page.draft().player == event.getPlayer()) closePage(page.draft(), logical);
+        if (page != null && page.draft().player == event.getPlayer()) {
+            if (event.isFromClient() && page.draft().page == logical && !page.draft().closed) {
+                GuiSound.CLOSE.play(event.getPlayer());
+            }
+            closePage(page.draft(), logical);
+        }
     }
 
     private void closePage(Draft draft, ActionMenu page) {
@@ -177,7 +192,7 @@ public final class TrashActions {
             } else {
                 renderList(draft, draft.page);
             }
-            cue(draft.player, "ui.button.click", 0.6f, 1.4f);
+            GuiSound.SELECT.play(draft.player);
         } catch (InventoryStore.InvalidMove denied) {
             notifyDenial(draft, denied);
         } catch (IOException unavailable) {
@@ -186,6 +201,7 @@ public final class TrashActions {
     }
 
     private void cancel(Draft draft) {
+        GuiSound.CANCEL.play(draft.player);
         int returned = draft.staged.size();
         draft.staged.clear();
         draft.icons.clear();
@@ -211,14 +227,14 @@ public final class TrashActions {
         draft.player.closeInventory();
         inventory.requestSave(draft.player);
         message(draft.player, draft.session, "P_5601", Component.text(count));
-        cue(draft.player, "entity.item.break", 0.7f, 0.9f);
+        GuiSound.DISCARD.play(draft.player);
     }
 
     private void notifyDenial(Draft draft, InventoryStore.InvalidMove denied) {
         var reason = denied.denial();
         message(draft.player, draft.session, reason.key(),
                 reason.arguments().stream().map(Component::text).toArray(Component[]::new));
-        cue(draft.player, "block.note_block.bass", 0.5f, 0.7f);
+        GuiSound.DENY.play(draft.player);
     }
 
     private void finish(Draft draft) {
@@ -288,9 +304,11 @@ public final class TrashActions {
             ItemStack item = switch (slot) {
                 case PREVIOUS -> navigation(draft, true);
                 case NEXT -> navigation(draft, false);
-                case GUIDE -> ItemStack.of(Material.PAPER).withCustomName(text(draft, "trash_guide")).withLore(List.of(
-                        text(draft, "trash_guide_left"), text(draft, "trash_guide_shift"),
-                        text(draft, "trash_guide_right"), text(draft, "trash_guide_return")));
+                case GUIDE -> InventoryMenusPaperArt.icon("guide",
+                        button(draft, Material.KNOWLEDGE_BOOK, "trash_guide").withLore(List.of(
+                                text(draft, "trash_guide_left"), text(draft, "trash_guide_shift"),
+                                text(draft, "trash_guide_right"), text(draft, "trash_guide_return"))))
+                        .with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item");
                 case BACK -> InventoryMenusPaperArt.navigation("back", button(draft, Material.PLAYER_HEAD, "trash_back"));
                 case CONFIRM -> InventoryMenusPaperArt.icon("trash", button(draft, Material.LAVA_BUCKET, "trash_preview"));
                 default -> spacer;
@@ -331,7 +349,12 @@ public final class TrashActions {
         var filler = InventoryMenusPaperArt.icon("panel",
                 ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.text(" ")));
         for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, filler);
-        menu.setItemStack(QUESTION, button(draft, Material.PAPER, "trash_confirm_title"));
+        menu.setItemStack(QUESTION, InventoryMenusPaperArt.icon("trash",
+                button(draft, Material.LAVA_BUCKET, "trash_confirm_title").withLore(List.of(
+                        text(draft, "trash_confirm_count", Component.text(draft.staged.size())),
+                        text(draft, "trash_confirm_caution"),
+                        text(draft, "trash_confirm_help"))))
+                .with(DataComponents.TOOLTIP_STYLE, "astralrecord:shared_item"));
         menu.setItemStack(DISPOSE, InventoryMenusPaperArt.icon("confirm", button(draft, Material.LIME_CONCRETE, "trash_dispose")));
         menu.setItemStack(CANCEL, InventoryMenusPaperArt.icon("cancel", button(draft, Material.RED_CONCRETE, "trash_back")));
         show(draft, menu, true);
@@ -387,9 +410,5 @@ public final class TrashActions {
 
     private void message(Player player, Session session, String key, Component... args) {
         api.messages().sendSystem(player, session.language, key, args);
-    }
-
-    private static void cue(Player player, String sound, float volume, float pitch) {
-        player.playSound(Sound.sound(Key.key("minecraft", sound), Sound.Source.PLAYER, volume, pitch));
     }
 }

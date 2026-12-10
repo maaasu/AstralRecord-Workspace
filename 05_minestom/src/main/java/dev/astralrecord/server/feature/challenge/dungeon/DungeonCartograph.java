@@ -11,6 +11,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -209,13 +210,17 @@ public final class DungeonCartograph {
     }
 
     public void openMap(Player player, Run run, int page, String language, BooleanSupplier hasCartograph) {
+        openMap(player, run, page, language, hasCartograph, GuiSound.OPEN);
+    }
+
+    private void openMap(Player player, Run run, int page, String language, BooleanSupplier hasCartograph, GuiSound openSound) {
         if (!hasCartograph.getAsBoolean()) return;
         var snapshot = runs.dungeonMap(player, run);
         if (snapshot == null) return;
         var view = new MapView(run, page, language, hasCartograph);
         var menu = renderMap(player, view, snapshot);
         if (run.state() != ChallengeRuns.State.RESULT) menu.setTag(MAP_VIEW, view);
-        BedrockInventoryBridge.open(player, menu);
+        if (BedrockInventoryBridge.open(player, menu) != null && openSound != null) openSound.play(player);
     }
 
     public static List<MapRoom> emergencyOptions(DungeonMap snapshot) {
@@ -225,22 +230,31 @@ public final class DungeonCartograph {
 
     /** 通常地図の所持条件を変えず、挑戦操作から旧版の緊急転送だけを利用できるようにする。 */
     public void openEmergencyFromCancel(Player player, Run run, String language, int page, BooleanSupplier allowed) {
+        openEmergencyFromCancel(player, run, language, page, allowed, GuiSound.OPEN);
+    }
+
+    private void openEmergencyFromCancel(Player player, Run run, String language, int page, BooleanSupplier allowed,
+                                         GuiSound openSound) {
         if (!allowed.getAsBoolean() || run.state() != ChallengeRuns.State.RUNNING) {
+            GuiSound.DENY.play(player);
             tell(player, "dungeon_branch_emergency_unavailable");
             return;
         }
         var snapshot = runs.dungeonMap(player, run);
         var targets = emergencyOptions(snapshot);
         if (targets.isEmpty()) {
+            GuiSound.DENY.play(player);
             tell(player, snapshot != null && snapshot.cooldown() > 0 ? "P_7095" : "dungeon_branch_emergency_unavailable");
             return;
         }
         if (targets.size() == 1) {
+            GuiSound.SELECT.play(player);
             emergency(player, run, targets.getFirst().id());
             return;
         }
-        BedrockInventoryBridge.open(player,
-                emergencyChooser(player, run, language, page, allowed, targets, snapshot.currentRoom()));
+        if (BedrockInventoryBridge.open(player,
+                emergencyChooser(player, run, language, page, allowed, targets, snapshot.currentRoom())) != null
+                && openSound != null) openSound.play(player);
     }
 
     public ActionMenu emergencyChooser(Player player, Run run, String language, int page, BooleanSupplier allowed,
@@ -251,15 +265,20 @@ public final class DungeonCartograph {
             var room = targets.get(index);
             menu.button(index - start, roomIcon(room, room.id() == currentRoom, language, "dungeon_branch_emergency"),
                     () -> {
-                        if (allowed.getAsBoolean()) emergency(player, run, room.id());
-                        else tell(player, "dungeon_branch_emergency_unavailable");
+                        if (allowed.getAsBoolean()) {
+                            GuiSound.SELECT.play(player);
+                            emergency(player, run, room.id());
+                        } else {
+                            GuiSound.DENY.play(player);
+                            tell(player, "dungeon_branch_emergency_unavailable");
+                        }
                     });
         }
         closeButton(menu, player, language);
         pageButton(menu, 45, "previous", language, start > 0,
-                () -> openEmergencyFromCancel(player, run, language, start / 45 - 1, allowed));
+                () -> openEmergencyFromCancel(player, run, language, start / 45 - 1, allowed, GuiSound.PAGE));
         pageButton(menu, 53, "next", language, start + 45 < targets.size(),
-                () -> openEmergencyFromCancel(player, run, language, start / 45 + 1, allowed));
+                () -> openEmergencyFromCancel(player, run, language, start / 45 + 1, allowed, GuiSound.PAGE));
         return menu;
     }
 
@@ -298,24 +317,35 @@ public final class DungeonCartograph {
             boolean here = room.id() == snapshot.currentRoom();
             if (!fighting && room.state() == DungeonMapRoomState.CLEARED) {
                 menu.button(room.slot(), mapRoomIcon(player, room, here, language, "dungeon_branch_travel"), () -> {
-                    if (view.hasCartograph().getAsBoolean() && runs.teleportToClearedRoom(player, run, room.id()))
+                    if (view.hasCartograph().getAsBoolean() && runs.teleportToClearedRoom(player, run, room.id())) {
+                        GuiSound.SELECT.play(player);
                         player.closeInventory();
+                    } else {
+                        GuiSound.DENY.play(player);
+                    }
                 });
             } else if (room.emergencyTarget() && snapshot.cooldown() == 0) {
                 menu.button(room.slot(), mapRoomIcon(player, room, here, language, "dungeon_branch_emergency"), () -> {
-                    if (view.hasCartograph().getAsBoolean()) emergency(player, run, room.id());
+                    if (view.hasCartograph().getAsBoolean()) {
+                        GuiSound.SELECT.play(player);
+                        emergency(player, run, room.id());
+                    } else {
+                        GuiSound.DENY.play(player);
+                    }
                 });
             } else menu.setItemStack(room.slot(), ActionMenu.control(mapRoomIcon(player, room, here, language, null)));
         }
         menu.setItemStack(47, ActionMenu.control(directionIcon(player.getPosition().yaw(), language)));
         pageButton(menu, 45, "previous", language, page > 0,
-                () -> openMap(player, run, page - 1, language, view.hasCartograph()));
+                () -> openMap(player, run, page - 1, language, view.hasCartograph(), GuiSound.PAGE));
         pageButton(menu, 51, "next", language, rooms.stream().anyMatch(room -> room.page() > page),
-                () -> openMap(player, run, page + 1, language, view.hasCartograph()));
+                () -> openMap(player, run, page + 1, language, view.hasCartograph(), GuiSound.PAGE));
         closeButton(menu, player, language);
         if (snapshot.cooldown() > 0)
-            menu.setItemStack(52, icon(Material.CLOCK, "緊急移動まで " + snapshot.cooldown() + " 秒"));
-        menu.button(50, icon(Material.MAP, "地図を更新"), () -> openMap(player, run, page, language, view.hasCartograph()));
+            menu.setItemStack(52, InventoryMenusPaperArt.icon("processing",
+                    ActionMenu.control(icon(Material.CLOCK, "緊急移動まで " + snapshot.cooldown() + " 秒"))));
+        menu.button(50, icon(Material.MAP, "地図を更新"),
+                () -> openMap(player, run, page, language, view.hasCartograph(), GuiSound.SELECT));
         return menu;
     }
 
@@ -362,7 +392,10 @@ public final class DungeonCartograph {
     private void closeButton(ActionMenu menu, Player player, String language) {
         var close = ItemStack.of(Material.BARRIER).withCustomName(messages.component(language, "gui_close"))
                 .withLore(List.of(messages.component(language, "gui_close_help")));
-        menu.button(49, InventoryMenusPaperArt.icon("close", close), player::closeInventory);
+        menu.button(49, InventoryMenusPaperArt.icon("close", close), () -> {
+            GuiSound.CLOSE.play(player);
+            player.closeInventory();
+        });
     }
 
     private void pageButton(ActionMenu menu, int slot, String role, String language, boolean enabled, Runnable open) {
@@ -404,6 +437,7 @@ public final class DungeonCartograph {
         var stillVisiting = BedrockInventoryBridge.watchPageRequest(player);
         runs.emergency(player, run, room).thenAccept(success -> {
             if (!success) {
+                GuiSound.DENY.play(player);
                 tell(player, "dungeon_branch_emergency_unavailable");
                 return;
             }

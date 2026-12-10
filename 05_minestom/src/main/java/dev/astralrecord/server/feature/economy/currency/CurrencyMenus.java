@@ -104,8 +104,9 @@ public final class CurrencyMenus {
     public ActionMenu exchange(String language, View view, MasterData.Snapshot masters, Exchange action, Runnable close) {
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW, text(language, "currency_exchange_title"));
         fill(menu);
-        menu.setItemStack(4, ActionMenu.control(button(language, Material.SUNFLOWER, "currency_total")
-                .withLore(text(language, "currency_value_only", number(GoldCurrency.balance(view))))));
+        menu.setItemStack(4, ActionMenu.control(InventoryMenusPaperArt.navigation("currency",
+                button(language, Material.PLAYER_HEAD, "currency_total")
+                        .withLore(text(language, "currency_value_only", number(GoldCurrency.balance(view)))))));
         for (var denomination : Denomination.values()) {
             var lore = new ArrayList<Component>();
             lore.add(text(language, "currency_value", number(denomination.value())));

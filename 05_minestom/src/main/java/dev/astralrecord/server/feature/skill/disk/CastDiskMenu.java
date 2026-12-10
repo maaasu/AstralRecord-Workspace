@@ -4,6 +4,7 @@ import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.skill.gui.SkillGuiIcons;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -36,33 +37,49 @@ public final class CastDiskMenu {
             int index = slot;
             String label = "アクション枠 " + (slot + 1);
             if (slot >= unlockedActionSlots) {
-                menu.setItemStack(slot, ActionMenu.control(button(ItemStack.of(Material.GRAY_DYE),
-                        Component.text(label + "（未解放）"), "現在は使用できません", NamedTextColor.GRAY)));
+                menu.button(slot, ActionMenu.control(InventoryMenusPaperArt.icon("unset",
+                        button(ItemStack.of(Material.GRAY_DYE),
+                                Component.text(label + "（未解放）"), "現在は使用できません", NamedTextColor.GRAY))),
+                        () -> GuiSound.DENY.play(player));
                 continue;
             }
             ItemStack icon = iconOrEmpty(actionIcon.apply(slot));
             boolean selected = settings.actionSlotIndex() == slot;
             ItemStack labeled = SkillGuiIcons.prependSlotLabel(icon, Component.text(label + ": ", NamedTextColor.WHITE));
             menu.button(slot, option(labeled, labeled.get(DataComponents.CUSTOM_NAME, Component.text(label + ": 未設定")), selected),
-                    () -> save.accept(new CastDiskSettings(index, settings.weaponHotbarSlot())));
+                    () -> {
+                        (selected ? GuiSound.SELECT : GuiSound.TOGGLE).play(player);
+                        save.accept(new CastDiskSettings(index, settings.weaponHotbarSlot()));
+                    });
         }
-        menu.setItemStack(13, ActionMenu.control(ItemStack.of(Material.COMPARATOR)
-                .withCustomName(Component.text("設定内容", NamedTextColor.WHITE))
-                .withLore(Component.text("スキル枠: " + number(settings.actionSlotIndex()), NamedTextColor.YELLOW),
-                        Component.text("武器枠: " + number(settings.weaponHotbarSlot()), NamedTextColor.YELLOW),
-                        Component.text("上段でスキル枠、下段で武器枠を選択", NamedTextColor.GRAY))));
+        menu.setItemStack(13, ActionMenu.control(InventoryMenusPaperArt.icon("settings",
+                ItemStack.of(Material.COMPARATOR)
+                        .withCustomName(Component.text("設定内容", NamedTextColor.WHITE))
+                        .withLore(Component.text("スキル枠: " + number(settings.actionSlotIndex()), NamedTextColor.YELLOW),
+                                Component.text("武器枠: " + number(settings.weaponHotbarSlot()), NamedTextColor.YELLOW),
+                                Component.text("上段でスキル枠、下段で武器枠を選択", NamedTextColor.GRAY)))));
         for (int slot = 0; slot < CastDiskSettings.WEAPON_SLOTS; slot++) {
             int index = slot;
             ItemStack icon = iconOrEmpty(player.getInventory().getItemStack(slot)).without(DataComponents.LORE);
             Component title = Component.text("武器ホットバー " + (slot + 1));
-            menu.button(WEAPON_START + slot, option(icon, title, settings.weaponHotbarSlot() == slot),
-                    () -> save.accept(new CastDiskSettings(settings.actionSlotIndex(), index)));
+            boolean selectedWeapon = settings.weaponHotbarSlot() == slot;
+            menu.button(WEAPON_START + slot, option(icon, title, selectedWeapon),
+                    () -> {
+                        (selectedWeapon ? GuiSound.SELECT : GuiSound.TOGGLE).play(player);
+                        save.accept(new CastDiskSettings(settings.actionSlotIndex(), index));
+                    });
         }
-        return BedrockInventoryBridge.open(player, menu);
+        boolean reopening = player.getOpenInventory() instanceof ActionMenu existing
+                && BedrockInventoryBridge.logical(existing).getTitle().equals(menu.getTitle());
+        var opened = BedrockInventoryBridge.open(player, menu);
+        if (opened != null && !reopening) GuiSound.OPEN.play(player);
+        return opened;
     }
 
     private static ItemStack iconOrEmpty(ItemStack icon) {
-        return icon == null || icon.isAir() ? ItemStack.of(Material.BARRIER) : icon.withAmount(1);
+        return icon == null || icon.isAir()
+                ? InventoryMenusPaperArt.icon("skill_unavailable", ItemStack.of(Material.BARRIER))
+                : icon.withAmount(1);
     }
 
     private static ItemStack option(ItemStack icon, Component title, boolean selected) {

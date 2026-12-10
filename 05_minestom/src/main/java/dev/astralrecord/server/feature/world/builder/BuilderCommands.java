@@ -14,11 +14,13 @@ import dev.astralrecord.server.feature.world.builder.BuilderEdits.Operation;
 import dev.astralrecord.server.feature.world.builder.BuilderEdits.Options;
 import dev.astralrecord.server.feature.world.builder.BuilderEdits.Region;
 import dev.astralrecord.server.feature.world.builder.BuilderEdits.Request;
+import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.api.BuilderSchematicApi;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.net.URI;
@@ -174,11 +176,21 @@ public final class BuilderCommands implements AutoCloseable {
     }
 
     private void open(Player player, Session session) {
+        open(player, session, GuiSound.OPEN);
+    }
+
+    private void open(Player player, Session session, GuiSound openSound) {
         var state = states.computeIfAbsent(player, ignored -> new State());
         state.pending = null;
         var menu = menu(session, "builder_title");
-        add(menu, 0, Material.WOODEN_AXE, session, "builder_selection", () -> selection(player, session));
-        add(menu, 1, Material.CHEST, session, "builder_options", () -> options(player, session));
+        add(menu, 0, Material.WOODEN_AXE, session, "builder_selection", () -> {
+            GuiSound.SELECT.play(player);
+            selection(player, session);
+        });
+        add(menu, 1, Material.CHEST, session, "builder_options", () -> {
+            GuiSound.SELECT.play(player);
+            options(player, session);
+        });
         var positions = state.selection(loadedWorld(player));
         if (positions != null) {
             menu.setItemStack(4, ActionMenu.control(icon(Material.PAPER, label(session, "builder_amount_blocks", positions.volume()))
@@ -191,12 +203,21 @@ public final class BuilderCommands implements AutoCloseable {
         }
         if (schematics != null) {
             add(menu, 45, Material.WRITABLE_BOOK, session, "builder_upload",
-                    () -> authorized(player, menu, current -> upload(player, current)));
+                    () -> authorized(player, menu, current -> {
+                        GuiSound.SELECT.play(player);
+                        upload(player, current);
+                    }));
             add(menu, 53, Material.BOOKSHELF, session, "builder_registered",
-                    () -> authorized(player, menu, current -> registered(player, current)));
+                    () -> authorized(player, menu, current -> {
+                        GuiSound.SELECT.play(player);
+                        registered(player, current);
+                    }));
         }
-        add(menu, 49, Material.BARRIER, session, "world_menu_close", player::closeInventory);
-        BedrockInventoryBridge.open(player, menu);
+        menu.button(49, InventoryMenusPaperArt.icon("close", icon(Material.BARRIER, label(session, "world_menu_close"))), () -> {
+            GuiSound.CLOSE.play(player);
+            player.closeInventory();
+        });
+        if (BedrockInventoryBridge.open(player, menu) != null && openSound != null) openSound.play(player);
     }
 
     private void selection(Player player, Session session) {
@@ -221,13 +242,17 @@ public final class BuilderCommands implements AutoCloseable {
             if (state.second != null) menu.setItemStack(30, ActionMenu.control(icon(Material.RED_DYE, label(session, "builder_pos2"))
                     .withLore(Component.text(state.second.toString()))));
         }
-        add(menu, 49, Material.COMPASS, session, "builder_back", () -> open(player, session));
+        menu.button(49, InventoryMenusPaperArt.navigation("back", icon(Material.COMPASS, label(session, "builder_back"))),
+                () -> open(player, session, GuiSound.SELECT));
         BedrockInventoryBridge.open(player, menu);
     }
 
     private void select(Player player, Session session, boolean start, boolean targeted) {
         if (selectPoint(player, session, start,
-                () -> targeted ? player.getTargetBlockPosition(6) : player.getPosition())) selection(player, session);
+                () -> targeted ? player.getTargetBlockPosition(6) : player.getPosition())) {
+            GuiSound.SELECT.play(player);
+            selection(player, session);
+        }
     }
 
     public boolean selectPoint(Player player, Session session, boolean start, Supplier<Point> target) {
@@ -295,6 +320,7 @@ public final class BuilderCommands implements AutoCloseable {
         state.second = resized.max();
         updatePreview(player, state);
         state.pending = null;
+        GuiSound.SELECT.play(player);
         selection(player, session);
     }
 
@@ -304,31 +330,41 @@ public final class BuilderCommands implements AutoCloseable {
         var options = state.options;
         var menu = menu(session, "builder_options");
         menu.button(10, icon(options.material().air() ? Material.BARRIER : options.material().material(),
-                label(session, "builder_material")).withLore(blockName(options.material())),
-                () -> chooseMaterial(player, session, false));
+                label(session, "builder_material")).withLore(blockName(options.material())), () -> {
+            GuiSound.SELECT.play(player);
+            chooseMaterial(player, session, false);
+        });
         menu.button(11, icon(options.replaceFrom().air() ? Material.BARRIER : options.replaceFrom().material(),
-                label(session, "builder_replace_from")).withLore(blockName(options.replaceFrom())),
-                () -> chooseMaterial(player, session, true));
-        number(menu, 19, session, "builder_radius", options.radius(), 32,
+                label(session, "builder_replace_from")).withLore(blockName(options.replaceFrom())), () -> {
+            GuiSound.SELECT.play(player);
+            chooseMaterial(player, session, true);
+        });
+        number(player, menu, 19, session, "builder_radius", options.radius(), 32,
                 value -> setOptions(player, session, new Options(options.material(), options.replaceFrom(), value,
                         options.height(), options.amount(), options.direction(), options.ignoreAir())));
-        number(menu, 23, session, "builder_height", options.height(), 64,
+        number(player, menu, 23, session, "builder_height", options.height(), 64,
                 value -> setOptions(player, session, new Options(options.material(), options.replaceFrom(),
                         options.radius(), value, options.amount(), options.direction(), options.ignoreAir())));
-        number(menu, 28, session, "builder_amount", options.amount(), 64,
+        number(player, menu, 28, session, "builder_amount", options.amount(), 64,
                 value -> setOptions(player, session, new Options(options.material(), options.replaceFrom(),
                         options.radius(), options.height(), value, options.direction(), options.ignoreAir())));
         add(menu, 32, Material.COMPASS, session, options.direction().key(), () -> {
+            GuiSound.TOGGLE.play(player);
             var values = Direction.values();
             var next = values[(options.direction().ordinal() + 1) % values.length];
             setOptions(player, session, new Options(options.material(), options.replaceFrom(),
                     options.radius(), options.height(), options.amount(), next, options.ignoreAir()));
         });
-        add(menu, 33, options.ignoreAir() ? Material.LIME_DYE : Material.GRAY_DYE, session,
-                options.ignoreAir() ? "builder_ignore_air_on" : "builder_ignore_air_off",
-                () -> setOptions(player, session, new Options(options.material(), options.replaceFrom(),
-                        options.radius(), options.height(), options.amount(), options.direction(), !options.ignoreAir())));
-        add(menu, 49, Material.COMPASS, session, "builder_back", () -> open(player, session));
+        var ignoreAirIcon = icon(options.ignoreAir() ? Material.LIME_DYE : Material.GRAY_DYE,
+                label(session, options.ignoreAir() ? "builder_ignore_air_on" : "builder_ignore_air_off"));
+        if (!options.ignoreAir()) ignoreAirIcon = InventoryMenusPaperArt.icon("unset", ignoreAirIcon);
+        menu.button(33, ignoreAirIcon, () -> {
+            GuiSound.TOGGLE.play(player);
+            setOptions(player, session, new Options(options.material(), options.replaceFrom(),
+                    options.radius(), options.height(), options.amount(), options.direction(), !options.ignoreAir()));
+        });
+        menu.button(49, InventoryMenusPaperArt.navigation("back", icon(Material.COMPASS, label(session, "builder_back"))),
+                () -> open(player, session, GuiSound.SELECT));
         BedrockInventoryBridge.open(player, menu);
     }
 
@@ -337,14 +373,22 @@ public final class BuilderCommands implements AutoCloseable {
         int i = 0;
         for (Block block : MATERIALS) {
             var item = icon(block.air() ? Material.BARRIER : block.material(), blockName(block));
-            menu.button(i++, item, () -> changeMaterial(player, session, replaceFrom, block));
+            menu.button(i++, item, () -> {
+                GuiSound.SELECT.play(player);
+                changeMaterial(player, session, replaceFrom, block);
+            });
         }
         var held = Block.fromKey(player.getItemInMainHand().material().key());
         if (held != null && !held.air() && held.blockEntityType() == null && !MATERIALS.contains(held)) {
-            menu.button(26, icon(held.material(), label(session, "builder_use_held")).withLore(blockName(held)),
-                    () -> changeMaterial(player, session, replaceFrom, held));
+            menu.button(26, icon(held.material(), label(session, "builder_use_held")).withLore(blockName(held)), () -> {
+                GuiSound.SELECT.play(player);
+                changeMaterial(player, session, replaceFrom, held);
+            });
         }
-        add(menu, 49, Material.COMPASS, session, "builder_back", () -> options(player, session));
+        menu.button(49, InventoryMenusPaperArt.navigation("back", icon(Material.COMPASS, label(session, "builder_back"))), () -> {
+            GuiSound.SELECT.play(player);
+            options(player, session);
+        });
         BedrockInventoryBridge.open(player, menu);
     }
 
@@ -363,11 +407,17 @@ public final class BuilderCommands implements AutoCloseable {
         options(player, session);
     }
 
-    private void number(ActionMenu menu, int from, Session session, String key, int value, int max,
+    private void number(Player player, ActionMenu menu, int from, Session session, String key, int value, int max,
                         java.util.function.IntConsumer update) {
-        add(menu, from, Material.RED_DYE, session, "builder_minus", () -> update.accept(Math.max(1, value - 1)));
+        menu.button(from, InventoryMenusPaperArt.icon("decrease", icon(Material.RED_CONCRETE, label(session, "builder_minus"))), () -> {
+            GuiSound.TOGGLE.play(player);
+            update.accept(Math.max(1, value - 1));
+        });
         menu.setItemStack(from + 1, ActionMenu.control(icon(Material.PAPER, label(session, key, value))));
-        add(menu, from + 2, Material.LIME_DYE, session, "builder_plus", () -> update.accept(Math.min(max, value + 1)));
+        menu.button(from + 2, InventoryMenusPaperArt.icon("increase", icon(Material.LIME_CONCRETE, label(session, "builder_plus"))), () -> {
+            GuiSound.TOGGLE.play(player);
+            update.accept(Math.min(max, value + 1));
+        });
     }
 
     private void prepare(Player player, Session session, Operation operation) {
@@ -379,10 +429,14 @@ public final class BuilderCommands implements AutoCloseable {
         var menu = menu(session, "builder_confirm");
         menu.setItemStack(13, ActionMenu.control(icon(operation.icon, label(session, operation.key())).withLore(
                 label(session, "builder_amount_blocks", request.estimate()), Component.text(request.origin().toString()))));
-        add(menu, 29, Material.LIME_CONCRETE, session, "builder_apply",
-                () -> authorized(player, menu, current -> apply(player, current, state, request, true)));
-        add(menu, 33, Material.RED_CONCRETE, session, "builder_cancel", () -> open(player, session));
-        BedrockInventoryBridge.open(player, menu);
+        menu.button(29, InventoryMenusPaperArt.icon("confirm", icon(Material.LIME_CONCRETE, label(session, "builder_apply"))),
+                () -> authorized(player, menu, current -> {
+                    GuiSound.CONFIRM.play(player);
+                    apply(player, current, state, request, true);
+                }));
+        menu.button(33, InventoryMenusPaperArt.icon("cancel", icon(Material.RED_CONCRETE, label(session, "builder_cancel"))),
+                () -> open(player, session, GuiSound.CANCEL));
+        if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.SELECT.play(player);
     }
 
     public void executeWorldEdit(Player player, Session session, Operation operation, Block material, Block replaceFrom,
@@ -539,13 +593,21 @@ public final class BuilderCommands implements AutoCloseable {
         for (int i = start; i < end; i++) {
             var entry = entries.get(i);
             menu.button(i - start, icon(Material.PAPER, Component.text(entry.name())).withLore(label(session, "builder_web_load")),
-                    () -> authorized(player, menu, current -> load(player, current, entry)));
+                    () -> authorized(player, menu, current -> {
+                        GuiSound.SELECT.play(player);
+                        load(player, current, entry);
+                    }));
         }
-        if (page > 0) add(menu, 45, Material.ARROW, session, "world_menu_previous",
-                () -> showRegistered(player, session, entries, page - 1));
-        add(menu, 49, Material.COMPASS, session, "builder_back", () -> open(player, session));
-        if (end < entries.size()) add(menu, 53, Material.ARROW, session, "world_menu_next",
-                () -> showRegistered(player, session, entries, page + 1));
+        if (page > 0) add(menu, 45, Material.ARROW, session, "world_menu_previous", () -> {
+            GuiSound.PAGE.play(player);
+            showRegistered(player, session, entries, page - 1);
+        });
+        menu.button(49, InventoryMenusPaperArt.navigation("back", icon(Material.COMPASS, label(session, "builder_back"))),
+                () -> open(player, session, GuiSound.SELECT));
+        if (end < entries.size()) add(menu, 53, Material.ARROW, session, "world_menu_next", () -> {
+            GuiSound.PAGE.play(player);
+            showRegistered(player, session, entries, page + 1);
+        });
         BedrockInventoryBridge.open(player, menu);
     }
 
@@ -658,7 +720,11 @@ public final class BuilderCommands implements AutoCloseable {
     }
 
     private ActionMenu menu(Session session, String key) {
-        return new ActionMenu(InventoryType.CHEST_6_ROW, label(session, key));
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, label(session, key));
+        var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
+                ItemStack.of(Material.GRAY_STAINED_GLASS_PANE).withCustomName(Component.space())));
+        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        return menu;
     }
 
     private void add(ActionMenu menu, int slot, Material material, Session session, String key, Runnable action) {

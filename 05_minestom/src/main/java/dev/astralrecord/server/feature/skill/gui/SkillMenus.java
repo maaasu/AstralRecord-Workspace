@@ -138,8 +138,9 @@ public final class SkillMenus {
 
         for (var option : loadout.presets()) {
             boolean selected = option.index() == loadout.selectedPresetIndex();
-            var entry = button(option.unlocked() ? (selected ? Material.LIME_DYE : Material.LIGHT_BLUE_DYE) : Material.GRAY_DYE,
-                    "プリセット " + option.index())
+            var entry = (option.unlocked()
+                    ? button(selected ? Material.LIME_DYE : Material.LIGHT_BLUE_DYE, "プリセット " + option.index())
+                    : styled("unset", Material.GRAY_DYE, "プリセット " + option.index()))
                     .withAmount(option.index())
                     .withCustomName(Component.text("プリセット " + option.index(),
                             !option.unlocked() ? NamedTextColor.GRAY : selected ? NamedTextColor.GREEN : NamedTextColor.AQUA))
@@ -234,7 +235,7 @@ public final class SkillMenus {
         renderLibrary(menu, preset, items, page);
 
         if (selectedSlot != null) {
-            menu.button(47, ActionMenu.control(styled("cancel", Material.BARRIER, "割り当て選択を解除")
+            menu.button(47, ActionMenu.control(styled("cancel", Material.RED_CONCRETE, "割り当て選択を解除")
                     .withCustomName(Component.text("割り当て選択を解除", NamedTextColor.RED, TextDecoration.BOLD))
                     .withLore(Component.text("選択中: " + selectedSlot.label(), NamedTextColor.YELLOW),
                             Component.text("クリックで通常表示に戻ります", NamedTextColor.GRAY))),
@@ -801,7 +802,7 @@ public final class SkillMenus {
     }
 
     private static ItemStack fillerPane() {
-        return ActionMenu.control(styled("panel", Material.BLACK_STAINED_GLASS_PANE, " "));
+        return ActionMenu.control(styled("frame", Material.BLACK_STAINED_GLASS_PANE, " "));
     }
 
     private static void fill(ActionMenu menu) {
