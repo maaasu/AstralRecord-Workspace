@@ -147,6 +147,7 @@ public final class OrbActions {
             return;
         }
         if (orb.type() == OrbRules.Type.NEXUS_FUSION) {
+            if (viewingOwn(player)) GuiSound.SELECT.play(player);
             openNexusFusion.accept(player);
             return;
         }

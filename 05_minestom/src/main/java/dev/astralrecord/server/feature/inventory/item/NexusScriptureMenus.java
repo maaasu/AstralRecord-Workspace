@@ -41,10 +41,12 @@ import net.minestom.server.event.player.PlayerUseItemEvent;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import net.minestom.server.tag.Tag;
 
 /** ネクサスの聖典の登録・解除・合成画面と、手に持った聖典の右クリック導線を提供する。 */
 public final class NexusScriptureMenus {
     private static final int PREVIOUS = 45, BACK = 49, NEXT = 53, PAGE_SIZE = 28;
+    private static final Tag<Boolean> NEXUS_SCREEN = Tag.Transient("astralrecord.nexus_screen");
     private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
 
     private enum Action {
@@ -116,6 +118,7 @@ public final class NexusScriptureMenus {
     private void showMenu(Player player, Session session, View view, MasterData.Snapshot masters, UUID scriptureId) {
         var scripture = ownedScripture(view, scriptureId);
         if (scripture == null) {
+            GuiSound.DENY.play(player);
             send(player, session, "P_5998");
             return;
         }
@@ -124,18 +127,30 @@ public final class NexusScriptureMenus {
         menu.setItemStack(4, scriptureIcon(player, session, masters, scripture));
         menu.button(20, control(Material.BOOK, "&eスキルブックを登録",
                 styled("&7聖典に通常のスキルブックを登録します。")),
-                () -> showRegisterList(player, session, view, masters, scriptureId, 0));
+                () -> {
+                    GuiSound.SELECT.play(player);
+                    showRegisterList(player, session, view, masters, scriptureId, 0);
+                });
         menu.button(22, control(Material.WRITABLE_BOOK, "&e登録を解除",
                 styled("&7登録中のスキルブックをバッグへ戻します。")),
-                () -> showUnregisterList(player, session, view, masters, scriptureId, 0));
+                () -> {
+                    GuiSound.SELECT.play(player);
+                    showUnregisterList(player, session, view, masters, scriptureId, 0);
+                });
         var orbMaster = masters.item(NexusScriptureGrant.ORB_ID);
         ItemStack fuseIcon = orbMaster == null
                 ? control(Material.AMETHYST_SHARD, "&eネクサスのオーブで合成")
                 : append(item(player, session, masters, orbMaster, 1, null)
                         .withCustomName(styled("&eネクサスのオーブで合成")),
                         styled("&7起源が重ならない別の聖典と合成します。"));
-        menu.button(24, fuseIcon, () -> showFuseDonorList(player, session, view, masters, scriptureId, false, 0));
-        menu.button(BACK, closeButton(session), player::closeInventory);
+        menu.button(24, fuseIcon, () -> {
+            GuiSound.SELECT.play(player);
+            showFuseDonorList(player, session, view, masters, scriptureId, false, 0);
+        });
+        menu.button(BACK, closeButton(session), () -> {
+            GuiSound.CLOSE.play(player);
+            player.closeInventory();
+        });
         show(player, menu);
     }
 
@@ -143,6 +158,7 @@ public final class NexusScriptureMenus {
                                   UUID scriptureId, int requestedPage) {
         var scripture = ownedScripture(view, scriptureId);
         if (scripture == null) {
+            GuiSound.DENY.play(player);
             send(player, session, "P_5998");
             return;
         }
@@ -158,14 +174,21 @@ public final class NexusScriptureMenus {
                     item(player, session, masters, master, 1, instance), List.of()));
         }
         showChoicePage(player, session, view, masters, scriptureId, Action.REGISTER, choices, requestedPage,
-                false, "登録するスキルブック", () -> showMenu(player, session, view, masters, scriptureId),
-                choice -> showConfirm(player, session, view, masters, scriptureId, choice, Action.REGISTER, false));
+                false, "登録するスキルブック", () -> {
+                    GuiSound.SELECT.play(player);
+                    showMenu(player, session, view, masters, scriptureId);
+                },
+                choice -> {
+                    GuiSound.SELECT.play(player);
+                    showConfirm(player, session, view, masters, scriptureId, choice, Action.REGISTER, false);
+                });
     }
 
     private void showUnregisterList(Player player, Session session, View view, MasterData.Snapshot masters,
                                     UUID scriptureId, int requestedPage) {
         var scripture = ownedScripture(view, scriptureId);
         if (scripture == null) {
+            GuiSound.DENY.play(player);
             send(player, session, "P_5998");
             return;
         }
@@ -183,8 +206,14 @@ public final class NexusScriptureMenus {
             choices.add(new Choice(bookId, itemId, icon, List.of()));
         }
         showChoicePage(player, session, view, masters, scriptureId, Action.UNREGISTER, choices, requestedPage,
-                false, "解除するスキルブック", () -> showMenu(player, session, view, masters, scriptureId),
-                choice -> showConfirm(player, session, view, masters, scriptureId, choice, Action.UNREGISTER, false));
+                false, "解除するスキルブック", () -> {
+                    GuiSound.SELECT.play(player);
+                    showMenu(player, session, view, masters, scriptureId);
+                },
+                choice -> {
+                    GuiSound.SELECT.play(player);
+                    showConfirm(player, session, view, masters, scriptureId, choice, Action.UNREGISTER, false);
+                });
     }
 
     private void showFuseBaseList(Player player, Session session, View view, MasterData.Snapshot masters,
@@ -201,14 +230,21 @@ public final class NexusScriptureMenus {
                     scriptureIcon(player, session, masters, instance), origins));
         }
         showChoicePage(player, session, view, masters, null, Action.FUSE, choices, requestedPage,
-                true, "残す聖典を選ぶ", player::closeInventory,
-                choice -> showFuseDonorList(player, session, view, masters, choice.instanceId(), true, 0));
+                true, "残す聖典を選ぶ", () -> {
+                    GuiSound.CLOSE.play(player);
+                    player.closeInventory();
+                },
+                choice -> {
+                    GuiSound.SELECT.play(player);
+                    showFuseDonorList(player, session, view, masters, choice.instanceId(), true, 0);
+                });
     }
 
     private void showFuseDonorList(Player player, Session session, View view, MasterData.Snapshot masters,
                                    UUID baseId, boolean fromOrb, int requestedPage) {
         var base = ownedScripture(view, baseId);
         if (base == null) {
+            GuiSound.DENY.play(player);
             send(player, session, "P_5998");
             return;
         }
@@ -225,12 +261,17 @@ public final class NexusScriptureMenus {
             choices.add(new Choice(entry.instanceId(), entry.itemId(),
                     scriptureIcon(player, session, masters, donor), donorOrigins));
         }
-        Runnable back = fromOrb
-                ? () -> showFuseBaseList(player, session, view, masters, 0)
-                : () -> showMenu(player, session, view, masters, baseId);
+        Runnable back = () -> {
+            GuiSound.SELECT.play(player);
+            if (fromOrb) showFuseBaseList(player, session, view, masters, 0);
+            else showMenu(player, session, view, masters, baseId);
+        };
         showChoicePage(player, session, view, masters, baseId, Action.FUSE, choices, requestedPage,
                 fromOrb, "素材にする聖典を選ぶ", back,
-                choice -> showConfirm(player, session, view, masters, baseId, choice, Action.FUSE, fromOrb));
+                choice -> {
+                    GuiSound.SELECT.play(player);
+                    showConfirm(player, session, view, masters, baseId, choice, Action.FUSE, fromOrb);
+                });
     }
 
     private void showChoicePage(Player player, Session session, View view, MasterData.Snapshot masters,
@@ -249,7 +290,7 @@ public final class NexusScriptureMenus {
                 menu.button(slot, choice.icon(), () -> onSelect.accept(choice));
             }
         }
-        navigation(menu, session, page, next -> {
+        navigation(player, menu, session, page, next -> {
             switch (action) {
                 case REGISTER -> showRegisterList(player, session, view, masters, scriptureId, next);
                 case UNREGISTER -> showUnregisterList(player, session, view, masters, scriptureId, next);
@@ -267,6 +308,7 @@ public final class NexusScriptureMenus {
                              UUID scriptureId, Choice choice, Action action, boolean fromOrb) {
         var base = ownedScripture(view, scriptureId);
         if (base == null) {
+            GuiSound.DENY.play(player);
             send(player, session, "P_5998");
             return;
         }
@@ -279,10 +321,11 @@ public final class NexusScriptureMenus {
         frame(menu);
         menu.setItemStack(20, scriptureIcon(player, session, masters, base));
         menu.setItemStack(24, choice.icon());
-        ItemStack confirm = control(Material.LIME_DYE, "&a確定");
+        ItemStack confirm = InventoryMenusPaperArt.icon("confirm", control(Material.LIME_CONCRETE, "&a確定"));
         if (action == Action.FUSE) {
             var donor = ownedScripture(view, choice.instanceId());
             if (donor == null || isProtected(donor)) {
+                GuiSound.DENY.play(player);
                 send(player, session, "P_5998");
                 return;
             }
@@ -294,8 +337,12 @@ public final class NexusScriptureMenus {
                     styled("&7登録枠: &f" + merged.size()),
                     styled("&e右側の聖典とネクサスのオーブ1個を消費します"));
         }
-        menu.button(31, confirm, () -> submit(player, session, scriptureId, choice.instanceId(), action));
+        menu.button(31, confirm, () -> {
+            GuiSound.CONFIRM.play(player);
+            submit(player, session, scriptureId, choice.instanceId(), action);
+        });
         menu.button(BACK, backButton(session), () -> {
+            GuiSound.CANCEL.play(player);
             switch (action) {
                 case REGISTER -> showRegisterList(player, session, view, masters, scriptureId, 0);
                 case UNREGISTER -> showUnregisterList(player, session, view, masters, scriptureId, 0);
@@ -359,7 +406,7 @@ public final class NexusScriptureMenus {
                 }
                 String result = receipt == null ? "" : text(receipt, "result");
                 if ("SUCCESS".equals(result)) {
-                    GuiSound.EQUIP.play(player);
+                    GuiSound.SUCCESS.play(player);
                     send(player, session, "P_6002");
                 } else {
                     notifyFailure(player, session, result);
@@ -487,18 +534,22 @@ public final class NexusScriptureMenus {
         return new Page<>(entries.subList(first, Math.min(entries.size(), first + size)), index, total);
     }
 
-    private void navigation(ActionMenu menu, Session session, Page<?> page, IntConsumer select) {
-        pageButton(menu, session, PREVIOUS, "previous", page.index() > 0, () -> select.accept(page.index() - 1));
-        pageButton(menu, session, NEXT, "next", page.index() + 1 < page.total(), () -> select.accept(page.index() + 1));
+    private void navigation(Player player, ActionMenu menu, Session session, Page<?> page, IntConsumer select) {
+        pageButton(player, menu, session, PREVIOUS, "previous", page.index() > 0, () -> select.accept(page.index() - 1));
+        pageButton(player, menu, session, NEXT, "next", page.index() + 1 < page.total(), () -> select.accept(page.index() + 1));
     }
 
-    private void pageButton(ActionMenu menu, Session session, int slot, String role, boolean enabled, Runnable select) {
+    private void pageButton(Player player, ActionMenu menu, Session session, int slot, String role,
+                            boolean enabled, Runnable select) {
         var name = message(session, enabled ? "trash_" + role : "gui_page_disabled");
         var base = ItemStack.of(Material.PLAYER_HEAD).withCustomName(enabled ? name.color(NamedTextColor.YELLOW) : name);
         if (!enabled) base = base.withLore(message(session, "gui_page_disabled_help"));
         var icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", ActionMenu.control(base));
-        if (enabled) menu.button(slot, icon, select);
-        else menu.setItemStack(slot, icon);
+        if (enabled) menu.button(slot, icon, () -> {
+            GuiSound.PAGE.play(player);
+            select.run();
+        });
+        else menu.button(slot, icon, () -> GuiSound.DENY.play(player));
     }
 
     private ItemStack backButton(Session session) {
@@ -514,6 +565,7 @@ public final class NexusScriptureMenus {
 
     private static ActionMenu menu(InventoryType type, String title) {
         var menu = new ActionMenu(type, Component.text(title, NamedTextColor.DARK_PURPLE));
+        menu.setTag(NEXUS_SCREEN, Boolean.TRUE);
         var slots = new ItemStack[menu.getSize()];
         Arrays.fill(slots, InventoryMenusPaperArt.icon("panel", control(Material.GRAY_STAINED_GLASS_PANE, " ")));
         menu.copyContents(slots);
@@ -531,11 +583,13 @@ public final class NexusScriptureMenus {
 
     private static void show(Player player, ActionMenu menu) {
         var current = player.getOpenInventory();
+        boolean viewing = current instanceof ActionMenu display
+                && Boolean.TRUE.equals(BedrockInventoryBridge.logical(display).getTag(NEXUS_SCREEN));
         if (current instanceof ActionMenu display && display == BedrockInventoryBridge.logical(display)
                 && display.refreshFrom(menu)) {
             return;
         }
-        BedrockInventoryBridge.open(player, menu);
+        if (BedrockInventoryBridge.open(player, menu) != null && !viewing) GuiSound.OPEN.play(player);
     }
 
     private static ItemStack control(Material material, String name, Component... lore) {
