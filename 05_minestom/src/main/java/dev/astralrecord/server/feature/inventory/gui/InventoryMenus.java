@@ -174,6 +174,11 @@ public final class InventoryMenus {
         open(player, Screen.MAIN);
     }
 
+    /** 形式設定に関わらず従来のチェスト版メインメニューを開く。 */
+    public void openMainChest(Player player) {
+        open(player, Screen.MAIN);
+    }
+
     /** メインメニューをチェスト画面の代わりに開く処理。開いた場合に true を返す。 */
     public void panelMain(Predicate<Player> open) {
         panelMain = open;

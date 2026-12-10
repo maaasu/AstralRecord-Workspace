@@ -35,7 +35,7 @@ public enum PlayerSettingKey {
     SKILL_TREE_COMPACT_DISPLAY(false),
     ADVENTURE_RECORD_SUPER_MODE(false),
     SPAWNER_VISUAL_MODE("NORMAL", List.of("NORMAL", "LIGHT", "OFF"), List.of("通常", "軽量", "非表示")),
-    MENU_STYLE("PANEL", List.of("PANEL", "CHEST"), List.of("キー操作メニュー", "チェスト画面")),
+    MENU_STYLE("DIALOG", List.of("DIALOG", "PANEL", "CHEST"), List.of("ダイアログ画面", "キー操作メニュー", "チェスト画面")),
     SERVER_RECORD_RETURN("{}", List.of(), List.of()),
     LANGUAGE("ja", List.of("ja", "en"), List.of("日本語", "English"));
 

@@ -1,8 +1,11 @@
 package dev.astralrecord.server.feature.world;
 
+import dev.astralrecord.server.core.DialogMainMenus;
+import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.DialogMenus;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.InputSeat;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -14,16 +17,17 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.dialog.DialogAfterAction;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerInputEvent;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
-import dev.astralrecord.server.core.PlayerSessions;
 
 public final class SpawnWorldMenus {
     private final Worlds worlds;
@@ -43,7 +47,8 @@ public final class SpawnWorldMenus {
         events.addListener(PlayerInputEvent.class, event -> {
             if (!event.hasPressedShiftKey()) return;
             var player = event.getPlayer();
-            if (!ready(player) || player.getOpenInventory() != null || InputSeat.active(player) || pending.containsKey(player))
+            if (!ready(player) || player.getOpenInventory() != null || InputSeat.active(player)
+                    || DialogMenus.isOpen(player) || pending.containsKey(player))
                 return;
             var id = worlds.worldId(player.getInstance());
             if (id == null || !SpawnWorldNavigation.near(worlds.spawn(id), player.getPosition())) return;
@@ -141,6 +146,10 @@ public final class SpawnWorldMenus {
             messages.sendSystem(player, sessions.language(player), "P_5769");
             return;
         }
+        if (DialogMainMenus.prefersSubDialogs(player, sessions.get(player))) {
+            openDialog(player, origin, destinations);
+            return;
+        }
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
                 Component.text("オーバーワールド転送", NamedTextColor.AQUA, TextDecoration.BOLD));
         var panel = InventoryMenusPaperArt.icon("panel", ActionMenu.control(
@@ -172,6 +181,57 @@ public final class SpawnWorldMenus {
             });
         }
         BedrockInventoryBridge.open(player, menu);
+    }
+
+    private void openDialog(Player player, String origin, List<SpawnWorldNavigation.Destination> destinations) {
+        String language = sessions.language(player);
+        var builder = DialogMenus.builder(Component.text("オーバーワールド転送",
+                TextColor.color(0xFFE9A0), TextDecoration.BOLD))
+                .category("spawn_world")
+                .afterAction(DialogAfterAction.NONE)
+                .bodyText(Component.text("移動したいワールドを選択してください。", TextColor.color(0xC8BEAA)));
+        for (var destination : destinations) {
+            String icon = destination.icon().strip().toLowerCase(Locale.ROOT);
+            Material material = icon.isBlank() ? null : Material.fromKey(icon.contains(":") ? icon : "minecraft:" + icon);
+            boolean mounted = worlds.contains(destination.id());
+            long ownedKeys = destination.requirement() == null ? 0 : owned(player, destination.requirement());
+            var lore = destinationLore(messages, language, destination, mounted, ownedKeys,
+                    requirementName(player, destination.requirement()));
+            Component name = LegacyComponentSerializer.legacyAmpersand()
+                    .deserialize(destination.name().replace('§', '&'))
+                    .decorate(TextDecoration.BOLD);
+            var tipBuilder = Component.text().append(name);
+            for (Component line : lore) tipBuilder.append(Component.newline()).append(line);
+            Component tip = tipBuilder.build();
+            ItemStack item = ItemStack.of(material == null || material == Material.AIR ? Material.GRASS_BLOCK : material);
+            builder.bodyItem(item, tip);
+            boolean selectable = canEnter(player, destination.id());
+            Component btnLabel = DialogMenus.iconLabel(player, "warp",
+                    selectable ? name : name.color(NamedTextColor.GRAY));
+            if (selectable) {
+                builder.buttonAndClose(btnLabel, tip, 240, () -> {
+                    if (!atOrigin(player, origin) || !canEnter(player, destination.id())) {
+                        GuiSound.DENY.play(player);
+                        return;
+                    }
+                    GuiSound.SELECT.play(player);
+                    move(player, destination.id(), () -> atOrigin(player, origin) && canEnter(player, destination.id()));
+                });
+            } else {
+                builder.button(btnLabel, tip, 240, () -> {
+                    GuiSound.DENY.play(player);
+                    String hint = entryHint(destination, mounted, ownedKeys);
+                    messages.sendSystem(player, sessions.language(player),
+                            "spawn_world_click".equals(hint) ? "world_unavailable" : hint);
+                });
+            }
+        }
+        builder.exitAndClose(
+                DialogMenus.iconLabel(player, "close", Component.text("閉じる", NamedTextColor.RED)),
+                Component.text("転送画面を閉じます", NamedTextColor.GRAY),
+                DialogMenus.WIDE_BUTTON_WIDTH,
+                () -> GuiSound.CLOSE.play(player));
+        if (builder.showMultiAction(player, 1) != 0L) GuiSound.OPEN.play(player);
     }
 
     private void move(Player player, String destination, BooleanSupplier permitted) {

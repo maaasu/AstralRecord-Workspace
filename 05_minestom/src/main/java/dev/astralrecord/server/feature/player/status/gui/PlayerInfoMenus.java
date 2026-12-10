@@ -4,12 +4,15 @@ import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.skill.SkillDefinition;
+import dev.astralrecord.server.feature.skill.gui.SkillGuiIcons;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.skill.effect.SkillEffects;
 import dev.astralrecord.server.feature.player.status.CharacterSkillStats;
 import dev.astralrecord.server.infrastructure.master.MasterData.Snapshot;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.DialogMenus;
+import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.BufferedReader;
@@ -29,12 +32,15 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.component.DataComponents;
+import net.minestom.server.dialog.DialogAfterAction;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.inventory.InventoryType;
@@ -50,6 +56,7 @@ public final class PlayerInfoMenus {
     private static final List<Status> STATUSES = readStatuses();
     private final MessageCatalog messages;
     private final Function<Player, CombatDefense> defense;
+    private volatile Predicate<Player> dialogMode = player -> false;
 
     public record OnlinePlayer(Player player, CharacterState character) {}
 
@@ -62,8 +69,16 @@ public final class PlayerInfoMenus {
         this.defense = defense;
     }
 
+    public void dialogMode(Predicate<Player> mode) {
+        dialogMode = mode == null ? player -> false : mode;
+    }
+
     public void open(Player viewer, CharacterState character, Snapshot masters, String language, Long gold,
                      String world, Material backIcon, Runnable back, Runnable equipment) {
+        if (DialogMenus.canUse(viewer) && dialogMode.test(viewer)) {
+            openDialogSelf(viewer, character, masters, language, gold, world, backIcon, back, equipment);
+            return;
+        }
         var profile = new Profile(viewer, language);
         Component characterName = characterName(character);
         ActionMenu menu = profile.menu(profile.text("title", characterName).color(NamedTextColor.GOLD));
@@ -107,6 +122,10 @@ public final class PlayerInfoMenus {
     /** 一覧操作ごとに接続中の候補を取り直し、開いたページ番号を選択処理に渡す。 */
     public void openList(Player viewer, Supplier<List<OnlinePlayer>> players, String language,
                          int page, Runnable back, BiConsumer<UUID, Integer> select) {
+        if (DialogMenus.canUse(viewer) && dialogMode.test(viewer)) {
+            openDialogList(viewer, players, language, page, back, select);
+            return;
+        }
         var profile = new Profile(viewer, language);
         List<OnlinePlayer> sorted = players.get().stream()
                 .sorted(Comparator.comparing((OnlinePlayer entry) -> entry.character().name(), String.CASE_INSENSITIVE_ORDER)
@@ -135,6 +154,10 @@ public final class PlayerInfoMenus {
     /** 他プレイヤーには従来のコマンドで公開していた名前、レベル、クラスだけを表示する。 */
     public void openPublic(Player viewer, OnlinePlayer target, String language,
                            Material backIcon, Runnable back) {
+        if (DialogMenus.canUse(viewer) && dialogMode.test(viewer)) {
+            openDialogPublic(viewer, target, language, back);
+            return;
+        }
         var profile = new Profile(viewer, language);
         CharacterState character = target.character();
         Component name = characterName(character);
@@ -404,7 +427,9 @@ public final class PlayerInfoMenus {
                 }
                 var definition = new SkillDefinition(master);
                 if (!definition.description().equals(Component.empty())) lore.add(definition.description());
-                menu.setItemStack(index - range.start(), icon(definition.icon(), definition.name(), lore));
+                ItemStack base = icon(definition.icon(), definition.name(), lore);
+                menu.setItemStack(index - range.start(),
+                        SkillGuiIcons.skill(skill.id(), base, true, null, !BedrockInventoryBridge.isBedrock(viewer)));
             }
             if (skills.isEmpty()) empty(menu);
             paging(menu, range, Material.PLAYER_HEAD, text("profile"), back,
@@ -414,6 +439,300 @@ public final class PlayerInfoMenus {
 
         void empty(ActionMenu menu) {
             menu.setItemStack(22, icon(Material.PAPER, text("empty").color(NamedTextColor.GRAY), List.of()));
+        }
+    }
+
+    // ------------------------------------------------------------------ Dialog UI
+
+    private static final TextColor DIALOG_GOLD = TextColor.color(0xFFE9A0);
+    private static final TextColor DIALOG_MUTED = TextColor.color(0xC8BEAA);
+    private static final int DIALOG_LIST_PAGE = 10;
+
+    private void openDialogSelf(Player viewer, CharacterState character, Snapshot masters, String language,
+                                Long gold, String world, Material backIcon, Runnable back, Runnable equipment) {
+        var profile = new Profile(viewer, language);
+        Component characterName = characterName(character);
+        var summary = Component.text();
+        summary.append(characterName)
+                .append(Component.text("  ・  ", NamedTextColor.DARK_GRAY))
+                .append(profile.level(character))
+                .append(Component.newline())
+                .append(profile.text("class", className(character)).color(NamedTextColor.GRAY))
+                .append(Component.text("  /  ", NamedTextColor.DARK_GRAY))
+                .append(profile.text("experience", whole(character.experience())).color(NamedTextColor.YELLOW));
+        if (gold != null) {
+            summary.append(Component.newline())
+                    .append(profile.text("gold", whole(gold)).color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
+        }
+        if (world != null && !world.isBlank()) {
+            summary.append(Component.newline())
+                    .append(profile.text("world", COLORS.deserialize(world.replace('§', '&'))).color(NamedTextColor.GRAY));
+        }
+
+        StatusValues values = statusValues(viewer, character, masters);
+        var builder = DialogMenus.builder(profile.text("title", characterName).color(DIALOG_GOLD).decorate(TextDecoration.BOLD))
+                .category("player_info")
+                .afterAction(DialogAfterAction.NONE)
+                .bodyItem(DialogMenus.playerHead(viewer), summary.build());
+
+        // バフ概要を本文に表示
+        var buffLine = Component.text();
+        boolean hasBuff = false;
+        for (Status status : STATUSES) {
+            double change = values.buffed().getOrDefault(status.id(), 0d) - values.before().getOrDefault(status.id(), 0d);
+            if (change == 0d) continue;
+            if (!hasBuff) {
+                buffLine.append(Component.text("❖ 適用中のバフ効果", NamedTextColor.AQUA));
+                hasBuff = true;
+            }
+            buffLine.append(Component.newline())
+                    .append(Component.text("・" + status.label() + " ", NamedTextColor.GRAY))
+                    .append(Component.text((change > 0 ? "+" : "") + status.format(change),
+                            change > 0 ? NamedTextColor.GREEN : NamedTextColor.RED));
+        }
+        if (hasBuff) builder.bodyText(buffLine.build());
+
+        Runnable reopen = () -> openDialogSelf(viewer, character, masters, language, gold, world, backIcon, back, equipment);
+        for (Category category : Category.values()) {
+            List<Status> list = entries(category, values);
+            Component catName = profile.categoryName(category).color(category.color);
+            var tip = Component.text().append(catName);
+            for (int i = 0; i < Math.min(8, list.size()); i++) {
+                Status s = list.get(i);
+                tip.append(Component.newline())
+                        .append(Component.text(s.label() + ": " + s.format(values.current().get(s.id())), NamedTextColor.WHITE));
+            }
+            if (list.isEmpty()) tip.append(Component.newline()).append(Component.text("該当項目なし", NamedTextColor.GRAY));
+            builder.button(DialogMenus.iconLabel(viewer, "status", catName), tip.build(), 175, () -> {
+                GuiSound.SELECT.play(viewer);
+                StatusValues latest = statusValues(viewer, character, masters);
+                openDialogStatusCategory(viewer, profile, category, entries(category, latest), latest, reopen);
+            });
+        }
+
+        if (equipment != null) {
+            builder.buttonAndClose(
+                    DialogMenus.iconLabel(viewer, "equipment",
+                            profile.text("equipment").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD)),
+                    profile.text("open_equipment").color(NamedTextColor.YELLOW),
+                    175,
+                    () -> {
+                        GuiSound.SELECT.play(viewer);
+                        equipment.run();
+                    });
+        }
+
+        builder.button(
+                DialogMenus.iconLabel(viewer, "skill",
+                        profile.text("skill").color(NamedTextColor.AQUA).decorate(TextDecoration.BOLD)),
+                profile.text("skill_open").color(NamedTextColor.YELLOW),
+                175,
+                () -> {
+                    GuiSound.SELECT.play(viewer);
+                    openDialogSkills(viewer, profile, character, masters, reopen);
+                });
+
+        if (back != null) {
+            builder.exitAction(
+                    DialogMenus.iconLabel(viewer, "back",
+                            Component.text("戻る", NamedTextColor.WHITE)),
+                    Component.text("前の画面へ戻ります", NamedTextColor.GRAY),
+                    DialogMenus.WIDE_BUTTON_WIDTH,
+                    () -> {
+                        GuiSound.SELECT.play(viewer);
+                        back.run();
+                    });
+        } else {
+            builder.exitAndClose(
+                    DialogMenus.iconLabel(viewer, "close", Component.text("閉じる", NamedTextColor.RED)),
+                    Component.text("画面を閉じます", NamedTextColor.GRAY),
+                    DialogMenus.WIDE_BUTTON_WIDTH,
+                    () -> GuiSound.CLOSE.play(viewer));
+        }
+        builder.showMultiAction(viewer, 2);
+    }
+
+    private void openDialogStatusCategory(Player viewer, Profile profile, Category category,
+                                          List<Status> entries, StatusValues values, Runnable back) {
+        var builder = DialogMenus.builder(profile.text("status_detail", profile.categoryName(category))
+                .color(DIALOG_GOLD).decorate(TextDecoration.BOLD))
+                .category("player_status_detail")
+                .afterAction(DialogAfterAction.NONE);
+        if (entries.isEmpty()) {
+            builder.bodyText(profile.text("empty").color(NamedTextColor.GRAY));
+        } else {
+            var lines = Component.text();
+            for (int i = 0; i < entries.size(); i++) {
+                Status s = entries.get(i);
+                double current = values.current().get(s.id());
+                double before = values.before().getOrDefault(s.id(), 0d);
+                if (i > 0) lines.append(Component.newline());
+                lines.append(Component.text("・" + s.label() + ": ", category.color))
+                        .append(Component.text(s.format(current), NamedTextColor.WHITE, TextDecoration.BOLD));
+                if (current != before) {
+                    lines.append(Component.text("（補正前 " + s.format(before) + "）", NamedTextColor.GRAY));
+                }
+            }
+            builder.bodyText(lines.build());
+        }
+        builder.showNotice(viewer,
+                DialogMenus.iconLabel(viewer, "back", Component.text("ステータスへ戻る", NamedTextColor.WHITE)),
+                Component.text("プロフィール画面へ戻ります", NamedTextColor.GRAY),
+                DialogMenus.WIDE_BUTTON_WIDTH,
+                () -> {
+                    GuiSound.SELECT.play(viewer);
+                    back.run();
+                }, false);
+    }
+
+    private void openDialogSkills(Player viewer, Profile profile, CharacterState character, Snapshot masters, Runnable back) {
+        var builder = DialogMenus.builder(profile.text("skill").color(DIALOG_GOLD).decorate(TextDecoration.BOLD))
+                .category("player_skills")
+                .afterAction(DialogAfterAction.NONE);
+        List<CharacterState.Skill> skills = character.skills();
+        if (skills.isEmpty()) {
+            builder.bodyText(profile.text("empty").color(NamedTextColor.GRAY));
+        } else {
+            var lines = Component.text();
+            for (int i = 0; i < skills.size(); i++) {
+                var skill = skills.get(i);
+                var master = masters == null ? null : masters.skill(skill.id());
+                if (i > 0) lines.append(Component.newline());
+                if (master == null) {
+                    lines.append(Component.text("・" + skill.id() + " Lv." + skill.level(), NamedTextColor.WHITE));
+                } else {
+                    var def = new SkillDefinition(master);
+                    lines.append(Component.text("・", NamedTextColor.DARK_GRAY))
+                            .append(def.name())
+                            .append(Component.text(" Lv." + skill.level(), NamedTextColor.AQUA));
+                    if (!def.description().equals(Component.empty())) {
+                        lines.append(Component.text(" ─ ", NamedTextColor.DARK_GRAY))
+                                .append(def.description().colorIfAbsent(NamedTextColor.GRAY));
+                    }
+                }
+            }
+            builder.bodyText(lines.build());
+        }
+        builder.showNotice(viewer,
+                DialogMenus.iconLabel(viewer, "back", Component.text("ステータスへ戻る", NamedTextColor.WHITE)),
+                Component.text("プロフィール画面へ戻ります", NamedTextColor.GRAY),
+                DialogMenus.WIDE_BUTTON_WIDTH,
+                () -> {
+                    GuiSound.SELECT.play(viewer);
+                    back.run();
+                }, false);
+    }
+
+    private void openDialogList(Player viewer, Supplier<List<OnlinePlayer>> players, String language,
+                                int requestedPage, Runnable back, BiConsumer<UUID, Integer> select) {
+        var profile = new Profile(viewer, language);
+        List<OnlinePlayer> sorted = players.get().stream()
+                .sorted(Comparator.comparing((OnlinePlayer entry) -> entry.character().name(), String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(entry -> entry.player().getUsername(), String.CASE_INSENSITIVE_ORDER)).toList();
+        int totalPages = Math.max(1, (sorted.size() - 1) / DIALOG_LIST_PAGE + 1);
+        int page = Math.clamp(requestedPage, 0, totalPages - 1);
+        int start = page * DIALOG_LIST_PAGE;
+        int end = Math.min(sorted.size(), start + DIALOG_LIST_PAGE);
+
+        Component title = profile.text("list").color(DIALOG_GOLD).decorate(TextDecoration.BOLD);
+        if (totalPages > 1) title = title.append(Component.text(" " + (page + 1) + "/" + totalPages, NamedTextColor.GRAY));
+        var builder = DialogMenus.builder(title)
+                .category("players_list")
+                .afterAction(DialogAfterAction.NONE)
+                .bodyText(Component.text("オンライン中のプレイヤー: " + sorted.size() + " 人", DIALOG_MUTED));
+
+        for (int i = start; i < end; i++) {
+            var entry = sorted.get(i);
+            UUID targetId = entry.player().getUuid();
+            boolean self = targetId.equals(viewer.getUuid());
+            Component desc = characterName(entry.character())
+                    .append(self ? Component.text("（自分）", NamedTextColor.AQUA) : Component.empty())
+                    .append(Component.newline())
+                    .append(profile.level(entry.character()))
+                    .append(Component.text("  ・  ", NamedTextColor.DARK_GRAY))
+                    .append(className(entry.character()));
+            if (end - start <= 6) {
+                builder.bodyItem(DialogMenus.playerHead(entry.player()), desc);
+            }
+            builder.button(
+                    Component.text(entry.character().name() + (self ? " ★" : ""),
+                            self ? NamedTextColor.AQUA : NamedTextColor.WHITE),
+                    desc.append(Component.newline()).append(profile.text("open").color(NamedTextColor.GREEN)),
+                    175,
+                    () -> {
+                        GuiSound.SELECT.play(viewer);
+                        select.accept(targetId, page);
+                    });
+        }
+
+        if (totalPages > 1) {
+            if (page > 0) {
+                builder.button(Component.text("◀ 前のページ", NamedTextColor.WHITE), null, 175, () -> {
+                    GuiSound.PAGE.play(viewer);
+                    openDialogList(viewer, players, language, page - 1, back, select);
+                });
+            } else {
+                builder.disabledButton(Component.text("◀ 前のページ", NamedTextColor.DARK_GRAY), null, 175);
+            }
+            if (page + 1 < totalPages) {
+                builder.button(Component.text("次のページ ▶", NamedTextColor.WHITE), null, 175, () -> {
+                    GuiSound.PAGE.play(viewer);
+                    openDialogList(viewer, players, language, page + 1, back, select);
+                });
+            } else {
+                builder.disabledButton(Component.text("次のページ ▶", NamedTextColor.DARK_GRAY), null, 175);
+            }
+        }
+
+        if (back != null) {
+            builder.exitAction(
+                    DialogMenus.iconLabel(viewer, "back", Component.text("メインメニューへ戻る", NamedTextColor.WHITE)),
+                    Component.text("前の画面へ戻ります", NamedTextColor.GRAY),
+                    DialogMenus.WIDE_BUTTON_WIDTH,
+                    () -> {
+                        GuiSound.SELECT.play(viewer);
+                        back.run();
+                    });
+        } else {
+            builder.exitAndClose(
+                    DialogMenus.iconLabel(viewer, "close", Component.text("閉じる", NamedTextColor.RED)),
+                    Component.text("画面を閉じます", NamedTextColor.GRAY),
+                    DialogMenus.WIDE_BUTTON_WIDTH,
+                    () -> GuiSound.CLOSE.play(viewer));
+        }
+        builder.showMultiAction(viewer, 2);
+    }
+
+    private void openDialogPublic(Player viewer, OnlinePlayer target, String language, Runnable back) {
+        var profile = new Profile(viewer, language);
+        CharacterState character = target.character();
+        Component name = characterName(character);
+        Component info = name
+                .append(Component.newline())
+                .append(profile.level(character))
+                .append(Component.newline())
+                .append(profile.text("class", className(character)).color(NamedTextColor.GRAY))
+                .append(Component.text("  /  ", NamedTextColor.DARK_GRAY))
+                .append(profile.text("class_level", whole(character.classLevel())).color(NamedTextColor.AQUA));
+        var builder = DialogMenus.builder(profile.text("title", name).color(DIALOG_GOLD).decorate(TextDecoration.BOLD))
+                .category("player_public")
+                .afterAction(DialogAfterAction.NONE)
+                .bodyItem(DialogMenus.playerHead(target.player()), info);
+        if (back != null) {
+            builder.showNotice(viewer,
+                    DialogMenus.iconLabel(viewer, "back", Component.text("プレイヤー一覧へ戻る", NamedTextColor.WHITE)),
+                    Component.text("前の画面へ戻ります", NamedTextColor.GRAY),
+                    DialogMenus.WIDE_BUTTON_WIDTH,
+                    () -> {
+                        GuiSound.SELECT.play(viewer);
+                        back.run();
+                    }, false);
+        } else {
+            builder.showNotice(viewer,
+                    DialogMenus.iconLabel(viewer, "close", Component.text("閉じる", NamedTextColor.RED)),
+                    Component.text("画面を閉じます", NamedTextColor.GRAY),
+                    DialogMenus.WIDE_BUTTON_WIDTH,
+                    () -> GuiSound.CLOSE.play(viewer), true);
         }
     }
 }

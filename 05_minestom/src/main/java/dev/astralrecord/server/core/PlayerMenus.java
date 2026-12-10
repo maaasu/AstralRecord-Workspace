@@ -16,6 +16,7 @@ import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.DialogMenus;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -53,6 +54,7 @@ public final class PlayerMenus {
     private PetFeature pets;
     public PlayerSettingActions settings;
     public KeyMenus keyMenus;
+    public DialogMainMenus dialogMenus;
 
     public PlayerMenus(AstralApi api, PlayerSessions sessions, QuestMenus questMenus, MailActions mail) {
         this.api = api;
@@ -73,6 +75,7 @@ public final class PlayerMenus {
         this.masters = masters;
         this.worlds = worlds;
         playerInfo = new PlayerInfoMenus(api.messages(), defense);
+        playerInfo.dialogMode(player -> DialogMainMenus.prefersSubDialogs(player, sessions.get(player)));
     }
 
     public void gameMenus(InventoryMenus inventories, PartyFeature party, GuideActions guide, PetFeature pets) {
@@ -193,6 +196,7 @@ public final class PlayerMenus {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
         Runnable back = returnToPrevious(player, session);
+        if (dialogMenus != null && dialogMenus.openLanguage(player, back)) return;
         ActionMenu menu =
                 new ActionMenu(
                         InventoryType.CHEST_1_ROW,
@@ -249,12 +253,13 @@ public final class PlayerMenus {
     }
 
     public void showSettings(Player player, boolean hud) {
-        showSettings(player, hud, player.getOpenInventory() != null);
+        showSettings(player, hud, player.getOpenInventory() != null || DialogMenus.isOpen(player));
     }
 
     public void showSettings(Player player, boolean hud, boolean backToMenu) {
         var session = sessions.get(player);
         if (session == null || session.transferring) return;
+        if (!PlayerSettingMenu.isOpen(player) && dialogMenus != null && dialogMenus.openSettings(player, hud, backToMenu)) return;
         if (!PlayerSettingMenu.isOpen(player) && keyMenus != null && keyMenus.openSettings(player, hud, backToMenu)) return;
         var previous = BedrockInventoryBridge.page(player.getOpenInventory());
         if (PlayerSettingMenu.isOpen(player)) {
