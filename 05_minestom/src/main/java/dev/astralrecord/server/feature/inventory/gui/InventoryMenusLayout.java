@@ -113,6 +113,12 @@ final class InventoryMenusLayout {
         return null;
     }
 
+    enum QuickEquipmentScope {
+        NONE,
+        ARMOR_AND_OFFHAND,
+        ALL
+    }
+
     static Slot offhand(Map<Slot, Stack> slots) {
         return slots.containsKey(hotbar(10)) ? hotbar(10) : accessory(0);
     }
@@ -123,21 +129,26 @@ final class InventoryMenusLayout {
             Map<Slot, Stack> slots,
             int explicitlySelected,
             Predicate<Slot> mergeable,
-            boolean allowEquipment) {
+            QuickEquipmentScope equipmentScope) {
         if (master == null) return null;
         String category = field(master, "category").toUpperCase(Locale.ROOT);
         if (category.equals("EQUIPMENT")) {
             if (!(master.get("equipment") instanceof JsonObject equipment)) return null;
             String slot = field(equipment, "slot").toUpperCase(Locale.ROOT);
             switch (slot) {
-                case "HEAD", "CHEST", "LEGS", "FEET", "SKILLBOOK" -> {
-                    return allowEquipment ? new Slot(slot, 0) : null;
+                case "HEAD", "CHEST", "LEGS", "FEET" -> {
+                    return equipmentScope != QuickEquipmentScope.NONE ? new Slot(slot, 0) : null;
                 }
                 case "SUBWEAPON", "OFF_HAND" -> {
-                    return allowEquipment ? accessory(0) : null;
+                    return equipmentScope != QuickEquipmentScope.NONE ? accessory(0) : null;
+                }
+                case "SKILLBOOK" -> {
+                    return equipmentScope == QuickEquipmentScope.ALL ? new Slot(slot, 0) : null;
                 }
                 case "ACCESSORY" -> {
-                    return allowEquipment ? emptyAccessory(field(equipment, "tag"), slots) : null;
+                    return equipmentScope == QuickEquipmentScope.ALL
+                            ? emptyAccessory(field(equipment, "tag"), slots)
+                            : null;
                 }
                 case "WEAPON", "TOOL" -> {}
                 default -> {

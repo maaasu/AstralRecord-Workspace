@@ -595,8 +595,7 @@ public final class InventoryMenus {
         if (mapped == null) return false;
         if (open == null && openOrb(p, s, mapped)) return true;
         if (open != null && s.screen == Screen.EQUIPMENT) clickBelowEquipment(p, s, mapped);
-        else if (!mapped.gear() && !("HOTBAR".equals(mapped.type()) && mapped.index() == 10))
-            clickSlot(p, s, mapped);
+        else clickSlot(p, s, mapped);
         return true;
     }
 
@@ -843,7 +842,7 @@ public final class InventoryMenus {
                         s.cells,
                         s.preferredHotbar,
                         candidate -> canMerge(s, cell, candidate),
-                        true);
+                        QuickEquipmentScope.ALL);
         if (target == null) {
             GuiSound.DENY.play(p);
             tell(p, s, "no_destination");
@@ -876,7 +875,7 @@ public final class InventoryMenus {
                 return;
             }
             JsonObject master = itemMaster(s, source.itemId());
-            if (isEquipmentSlotItem(master)) return;
+            if (isEquipmentGuiOnlyItem(master)) return;
             if (master != null && master.get("equipment") instanceof JsonObject gear
                     && denyEquipment(p, s, gear)) return;
             Slot target =
@@ -886,7 +885,7 @@ public final class InventoryMenus {
                             s.cells,
                             s.preferredHotbar,
                             candidate -> canMerge(s, cell, candidate),
-                            false);
+                            QuickEquipmentScope.ARMOR_AND_OFFHAND);
             if (target == null) {
                 GuiSound.DENY.play(p);
                 tell(
@@ -909,12 +908,12 @@ public final class InventoryMenus {
         }
     }
 
-    private static boolean isEquipmentSlotItem(JsonObject master) {
+    private static boolean isEquipmentGuiOnlyItem(JsonObject master) {
         if (master == null || !field(master, "category").equalsIgnoreCase("EQUIPMENT")) return false;
         if (!(master.get("equipment") instanceof JsonObject equipment)) return false;
         String slot = field(equipment, "slot").toUpperCase(Locale.ROOT);
         return switch (slot) {
-            case "HEAD", "CHEST", "LEGS", "FEET", "SKILLBOOK", "SUBWEAPON", "OFF_HAND", "ACCESSORY" -> true;
+            case "SKILLBOOK", "ACCESSORY" -> true;
             default -> false;
         };
     }
