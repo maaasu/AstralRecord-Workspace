@@ -19,6 +19,7 @@ import net.minestom.server.color.Color;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import net.minestom.server.item.component.AttributeList;
 import net.minestom.server.item.component.CustomModelData;
 import net.minestom.server.item.component.PotionContents;
 import net.minestom.server.item.component.TooltipDisplay;
@@ -58,6 +59,8 @@ public record ItemAppearance(String icon, String iconTexture, int maxStack, int 
         // Paper は鍛冶型だけ紙を基礎素材にして、モデルで本来のアイコンを表示する。
         ItemStack item = material.key().value().endsWith("_smithing_template")
                 ? ItemStack.of(Material.PAPER).withItemModel(material.key().asString()) : ItemStack.of(material);
+        // バニラ素材の攻撃速度等の属性修飾子を無効化し、全アイテムで構え速度を統一する。
+        item = item.with(DataComponents.ATTRIBUTE_MODIFIERS, AttributeList.EMPTY);
         int limit = maxStack <= 0 ? material.maxStackSize() : Math.min(maxStack, 99);
         if (individual) limit = 1;
         if (limit != item.maxStackSize()) {
