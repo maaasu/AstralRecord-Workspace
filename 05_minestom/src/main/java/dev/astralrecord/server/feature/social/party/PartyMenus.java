@@ -37,6 +37,15 @@ final class PartyMenus {
     }
 
     void open(Player player, Runnable back) {
+        open(player, back, true);
+    }
+
+    private static boolean hasOpenPage(Player player) {
+        return BedrockInventoryBridge.page(player.getOpenInventory()) != null;
+    }
+
+    private void open(Player player, Runnable back, boolean initial) {
+        boolean fresh = !hasOpenPage(player);
         UUID actor = player.getUuid();
         View party = roster.party(actor);
         ActionMenu menu = menu(player, InventoryType.CHEST_6_ROW, "party_title");
@@ -46,8 +55,10 @@ final class PartyMenus {
         } else {
             showMembers(player, menu, party, back);
         }
-        menu.button(45, item(Material.WRITABLE_BOOK, text(player, "party_board")),
-                () -> openBoard(player, 0, () -> feature.open(player, back)));
+        menu.button(45, item(Material.WRITABLE_BOOK, text(player, "party_board")), () -> {
+            GuiSound.SELECT.play(player);
+            openBoard(player, 0, () -> reopen(player, back), false);
+        });
         if (back == null) {
             var close = item(Material.BARRIER, label(player, "gui_close", NamedTextColor.RED),
                     text(player, "gui_close_help"));
@@ -56,9 +67,16 @@ final class PartyMenus {
                 player.closeInventory();
             });
         } else {
-            back(player, menu, 49, Material.PLAYER_HEAD, "gui_main_menu", back);
+            back(player, menu, 49, Material.PLAYER_HEAD, "gui_main_menu", () -> {
+                GuiSound.SELECT.play(player);
+                back.run();
+            });
         }
-        BedrockInventoryBridge.open(player, menu);
+        if (BedrockInventoryBridge.open(player, menu) != null && initial && fresh) GuiSound.OPEN.play(player);
+    }
+
+    private void reopen(Player player, Runnable back) {
+        if (feature.requireReady(player)) open(player, back, false);
     }
 
     private void showInvitations(Player player, ActionMenu menu, Runnable back) {
@@ -67,7 +85,7 @@ final class PartyMenus {
                 text(player, "party_no_party_help")));
         menu.button(22, item(Material.EMERALD, label(player, "party_create", NamedTextColor.GREEN),
                         text(player, "party_create_help", PartyRoster.MAX_MEMBERS)),
-                () -> act(player, () -> roster.create(actor), () -> feature.open(player, back)));
+                () -> act(player, () -> roster.create(actor), () -> reopen(player, back)));
         List<Player> leaders = feature.inviteLeaders(player);
         for (int index = 0; index < Math.min(MEMBER_SLOTS.size(), leaders.size()); index++) {
             Player leader = leaders.get(index);
@@ -76,7 +94,7 @@ final class PartyMenus {
                             text(player, "party_accept_invite")),
                     () -> act(player, () -> feature.canUse(leader) ? roster.accept(actor, leader.getUuid())
                                     : PartyRoster.Result.of("P_5905", leader.getUsername()),
-                            () -> feature.open(player, back)));
+                            () -> reopen(player, back)));
         }
     }
 
@@ -102,13 +120,19 @@ final class PartyMenus {
             ItemStack head = leader
                     ? head(member, memberName, text(player, "party_member_help"))
                     : head(member, memberName);
-            if (leader) menu.button(slot, head, () -> openMemberActions(player, party, member, back));
+            if (leader) menu.button(slot, head, () -> {
+                GuiSound.SELECT.play(player);
+                openMemberActions(player, party, member, back);
+            });
             else menu.setItemStack(slot, head);
         }
         if (leader && party.members().size() < PartyRoster.MAX_MEMBERS) {
             menu.button(15, item(Material.WRITABLE_BOOK, label(player, "party_invite", NamedTextColor.GREEN),
                             text(player, "party_invite_help")),
-                    () -> openInvitePicker(player, party, 0, back));
+                    () -> {
+                        GuiSound.SELECT.play(player);
+                        openInvitePicker(player, party, 0, back);
+                    });
         }
         if (leader) {
             boolean published = party.published();
@@ -117,7 +141,10 @@ final class PartyMenus {
                                     published ? NamedTextColor.YELLOW : NamedTextColor.GREEN),
                             text(player, published ? "party_recruitment_edit_help" : "party_recruitment_open_help")),
                     () -> {
-                        if (checkParty(player, party)) openSettings(player, back);
+                        if (checkParty(player, party)) {
+                            GuiSound.SELECT.play(player);
+                            openSettings(player, back);
+                        }
                     });
         }
         menu.button(51, item(leader ? Material.TNT : Material.OAK_DOOR,
@@ -125,7 +152,7 @@ final class PartyMenus {
                                 leader ? NamedTextColor.RED : NamedTextColor.YELLOW),
                         text(player, leader ? "party_disband_help" : "party_leave_help")),
                 () -> actOnParty(player, party, () -> leader ? roster.disband(actor) : roster.leave(actor),
-                        () -> feature.open(player, back)));
+                        () -> reopen(player, back)));
     }
 
     private void openMemberActions(Player player, View party, UUID member, Runnable back) {
@@ -135,19 +162,24 @@ final class PartyMenus {
         ActionMenu menu = menu(player, InventoryType.CHEST_3_ROW, "party_member_actions");
         fill(menu, true, 0);
         menu.setItemStack(4, head(member, Component.text(feature.name(member))));
-        Runnable reopen = () -> feature.open(player, back);
+        Runnable reopen = () -> reopen(player, back);
         menu.button(11, item(Material.GOLDEN_HELMET, text(player, "party_promote")),
                 () -> memberAction(player, party, member, () -> roster.promote(player.getUuid(), member), reopen));
         menu.button(15, InventoryMenusPaperArt.icon("cancel", item(Material.RED_CONCRETE, text(player, "party_kick"))),
                 () -> memberAction(player, party, member, () -> roster.kick(player.getUuid(), member), reopen));
-        back(player, menu, 22, Material.IRON_CHAIN, "party_title", reopen);
+        back(player, menu, 22, Material.IRON_CHAIN, "party_title", () -> {
+            GuiSound.SELECT.play(player);
+            reopen.run();
+        });
         BedrockInventoryBridge.open(player, menu);
     }
 
     private void memberAction(Player player, View party, UUID member, Supplier<PartyRoster.Result> action, Runnable back) {
         Player target = feature.online(member);
-        if (target == null || !feature.canUse(target)) feature.send(player, "P_5905", member);
-        else actOnParty(player, party, action, back);
+        if (target == null || !feature.canUse(target)) {
+            GuiSound.DENY.play(player);
+            feature.send(player, "P_5905", member);
+        } else actOnParty(player, party, action, back);
     }
 
     private void openInvitePicker(Player player, View party, int page, Runnable back) {
@@ -158,25 +190,36 @@ final class PartyMenus {
                 .toList();
         ActionMenu menu = menu(player, InventoryType.CHEST_6_ROW, "party_invite");
         page(player, menu, page, candidates.size(), next -> openInvitePicker(player, party, next, back),
-                () -> feature.open(player, back), "party_no_candidates", (index, slot) -> {
+                () -> {
+                    GuiSound.SELECT.play(player);
+                    reopen(player, back);
+                }, "party_no_candidates", (index, slot) -> {
                     Player target = candidates.get(index);
                     menu.button(slot, head(target.getUuid(), Component.text(target.getUsername())),
                             () -> memberAction(player, party, target.getUuid(),
-                                    () -> roster.invite(player.getUuid(), target.getUuid()), () -> feature.open(player, back)));
+                                    () -> roster.invite(player.getUuid(), target.getUuid()), () -> reopen(player, back)));
                 });
         BedrockInventoryBridge.open(player, menu);
     }
 
     void openBoard(Player player, int page, Runnable back) {
+        openBoard(player, page, back, true);
+    }
+
+    private void openBoard(Player player, int page, Runnable back, boolean initial) {
         if (!feature.requireReady(player)) return;
+        boolean fresh = !hasOpenPage(player);
         List<View> parties = roster.recruitmentBoard().stream().filter(party -> leaderAvailable(party.leader())).toList();
         ActionMenu menu = menu(player, InventoryType.CHEST_6_ROW, "party_board");
-        page(player, menu, page, parties.size(), next -> openBoard(player, next, back), back, "party_board_empty",
+        page(player, menu, page, parties.size(), next -> openBoard(player, next, back, false), () -> {
+            GuiSound.SELECT.play(player);
+            back.run();
+        }, "party_board_empty",
                 (index, slot) -> {
                     View target = parties.get(index);
                     menu.button(slot, boardEntry(player, target), () -> joinFromBoard(player, target, page, back));
                 });
-        BedrockInventoryBridge.open(player, menu);
+        if (BedrockInventoryBridge.open(player, menu) != null && initial && fresh) GuiSound.OPEN.play(player);
     }
 
     private ItemStack boardEntry(Player player, View target) {
@@ -203,8 +246,9 @@ final class PartyMenus {
                 ? roster.request(player.getUuid(), target.id(), target.leader())
                 : PartyRoster.Result.of("P_5977");
         feature.result(player, result);
+        (isActionSuccess(result.key()) ? GuiSound.SUCCESS : GuiSound.DENY).play(player);
         if (result.key().equals("P_5982")) back.run();
-        else openBoard(player, page, back);
+        else openBoard(player, page, back, false);
     }
 
     void openSettings(Player player, Runnable back) {
@@ -212,6 +256,7 @@ final class PartyMenus {
         UUID actor = player.getUuid();
         View party = roster.party(actor);
         if (party == null || !party.isLeader(actor)) {
+            GuiSound.DENY.play(player);
             feature.send(player, party == null ? "P_5902" : "P_5920");
             return;
         }
@@ -223,7 +268,10 @@ final class PartyMenus {
         menu.button(11, item(Material.PAPER, label(player, "party_edit_message", NamedTextColor.YELLOW),
                         currentMessage.color(configured ? NamedTextColor.WHITE : NamedTextColor.RED),
                         text(player, configured ? "party_edit_message_help" : "party_edit_message_required")),
-                () -> openInput(player, party, back));
+                () -> {
+                    GuiSound.SELECT.play(player);
+                    openInput(player, party, back);
+                });
         Runnable reopen = () -> openSettings(player, back);
         boolean approval = party.approvalRequired();
         menu.button(13, item(approval ? Material.WRITABLE_BOOK : Material.LIME_DYE,
@@ -241,7 +289,7 @@ final class PartyMenus {
                 () -> applyRecruitmentSetting(player, party, () -> roster.setRecruitmentPublished(actor, !party.published()), reopen));
         back(player, menu, 21, Material.IRON_CHAIN, "party_title", () -> {
             GuiSound.SELECT.play(player);
-            feature.open(player, back);
+            reopen(player, back);
         });
         BedrockInventoryBridge.open(player, menu);
     }
@@ -279,7 +327,7 @@ final class PartyMenus {
                     (saved ? GuiSound.SUCCESS : GuiSound.DENY).play(player);
                     if (saved) openSettings(player, back);
                 });
-        if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
+        BedrockInventoryBridge.open(player, menu);
     }
 
     void anvilInput(PlayerAnvilInputEvent event) {
@@ -300,14 +348,24 @@ final class PartyMenus {
         if (!feature.requireReady(player)) return false;
         View current = roster.party(player.getUuid());
         if (current != null && current.id().equals(expected.id())) return true;
+        GuiSound.DENY.play(player);
         feature.send(player, "party_changed");
         return false;
     }
 
     private void act(Player player, Supplier<PartyRoster.Result> operation, Runnable next) {
         if (!feature.requireReady(player)) return;
-        feature.result(player, operation.get());
+        var result = operation.get();
+        feature.result(player, result);
+        (isActionSuccess(result.key()) ? GuiSound.SUCCESS : GuiSound.DENY).play(player);
         next.run();
+    }
+
+    private static boolean isActionSuccess(String key) {
+        return switch (key) {
+            case "P_5900", "P_5907", "P_5912", "P_5914", "P_5916", "P_5918", "P_5921", "P_5923", "P_5978", "P_5982" -> true;
+            default -> false;
+        };
     }
 
     private void page(Player player, ActionMenu menu, int requestedPage, int count, IntConsumer change, Runnable back,
@@ -337,7 +395,7 @@ final class PartyMenus {
                 : item(Material.PLAYER_HEAD, text(player, "gui_page_disabled"), text(player, "gui_page_disabled_help"));
         icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", icon);
         if (enabled) menu.button(slot, icon, click);
-        else menu.setItemStack(slot, icon);
+        else menu.button(slot, icon, () -> GuiSound.DENY.play(player));
     }
 
     private void back(Player player, ActionMenu menu, int slot, Material material, String destination, Runnable back) {

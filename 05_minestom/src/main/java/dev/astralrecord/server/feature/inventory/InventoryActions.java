@@ -161,7 +161,7 @@ public final class InventoryActions {
     }
 
     private static boolean soundEquipmentSlot(InventoryStore.Slot slot) {
-        return slot.gear() || ("HOTBAR".equals(slot.type()) && slot.index() == 10);
+        return slot.gear() || ("HOTBAR".equals(slot.type()) && slot.index() >= 1 && slot.index() <= 10);
     }
 
     private void redraw(Player player, AbstractInventory expected, Session session,

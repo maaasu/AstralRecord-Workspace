@@ -560,7 +560,10 @@ public final class InventoryMenus {
                 case PlayerInventoryUtils.CRAFT_SLOT_2 -> navigate.accept(p, "skill");
                 case PlayerInventoryUtils.CRAFT_SLOT_3 -> navigate.accept(p, "currency");
                 case PlayerInventoryUtils.CRAFT_SLOT_4 -> openEquipment(p);
-                default -> tell(p, s, "not_implemented");
+                default -> {
+                    GuiSound.DENY.play(p);
+                    tell(p, s, "not_implemented");
+                }
             }
             return true;
         }
@@ -842,6 +845,7 @@ public final class InventoryMenus {
                         candidate -> canMerge(s, cell, candidate),
                         true);
         if (target == null) {
+            GuiSound.DENY.play(p);
             tell(p, s, "no_destination");
             return;
         }
@@ -853,9 +857,13 @@ public final class InventoryMenus {
         boolean occupied = s.cells.containsKey(cell);
         if ("HOTBAR".equals(cell.type()) && cell.index() <= 9 && !occupied) {
             int preferred = s.preferredHotbar == cell.index() ? 0 : cell.index();
-            if (preferred > 0 && !selectHeldSlot.select(p, (byte) (preferred - 1))) return;
+            if (preferred > 0 && !selectHeldSlot.select(p, (byte) (preferred - 1))) {
+                GuiSound.DENY.play(p);
+                return;
+            }
             s.preferredHotbar = preferred;
             refreshMainHand(p);
+            (preferred > 0 ? GuiSound.SELECT : GuiSound.TOGGLE).play(p);
             return;
         }
         if (!occupied) return;
@@ -864,6 +872,7 @@ public final class InventoryMenus {
             if (NexusScriptureGrant.ITEM_ID.equalsIgnoreCase(source.itemId())) {
                 Slot target = scriptureHotbarDestination(s.cells, s.preferredHotbar, p.getHeldSlot() + 1);
                 if (target != null) change(p, s, new Move(cell, target));
+                else GuiSound.DENY.play(p);
                 return;
             }
             JsonObject master = itemMaster(s, source.itemId());
@@ -879,6 +888,7 @@ public final class InventoryMenus {
                             candidate -> canMerge(s, cell, candidate),
                             false);
             if (target == null) {
+                GuiSound.DENY.play(p);
                 tell(
                         p,
                         s,
@@ -891,6 +901,7 @@ public final class InventoryMenus {
         } else {
             Slot target = returnTarget(s, cell);
             if (target == null) {
+                GuiSound.DENY.play(p);
                 tell(p, s, "bag_empty");
                 return;
             }
