@@ -159,6 +159,7 @@ public final class SkillActions {
         public SkillEffects.DeathAnchor death;
         public SkillEffects.DeathAnchor resurrection;
         public final SkillFootwork footwork = new SkillFootwork();
+        public final SkillMenus.ViewState menuView = new SkillMenus.ViewState();
         private Build build;
         private MasterData.Snapshot definitionMasters;
         private SkillLoadout definitionLoadout;
@@ -1308,7 +1309,28 @@ public final class SkillActions {
     private Function<SkillDefinition, Component> skillDisplayDenial(Runtime state, Build build) {
         return definition -> {
             String key = skillRequirementDenial(state, build, definition);
-            return key == null ? null : api.messages().component(state.connection.language, key);
+            if (key == null) return null;
+            if ("skill_level_required".equals(key)) {
+                return Component.text("必要レベル不足（現在 Lv." + build.character().level()
+                        + " / 必要 Lv." + definition.requiredLevel() + "）", NamedTextColor.RED);
+            }
+            if ("skill_status_required".equals(key)) {
+                var stats = build.stats().values();
+                var missing = new ArrayList<String>();
+                for (var req : definition.requiredStatuses()) {
+                    double current = stats.getOrDefault(req.status(), 0d);
+                    if (current < req.value()) {
+                        String label = dev.astralrecord.server.shared.item.ItemTooltip.statusLabel(req.status());
+                        String cur = dev.astralrecord.server.shared.item.ItemTooltip.formatStatusValue(req.status(), current);
+                        String need = dev.astralrecord.server.shared.item.ItemTooltip.formatStatusValue(req.status(), req.value());
+                        missing.add(label + " " + cur + "/" + need);
+                    }
+                }
+                if (!missing.isEmpty()) {
+                    return Component.text("必要能力値不足: " + String.join(", ", missing), NamedTextColor.RED);
+                }
+            }
+            return api.messages().component(state.connection.language, key);
         };
     }
 
@@ -1639,11 +1661,21 @@ public final class SkillActions {
         var build = build(player, state);
         var allowed = new HashSet<>(build.stats().permissions());
         allowed.addAll(state.treeSkills);
+        var ownedItems = new HashMap<String, Long>();
+        var invView = state.connection.inventory.view();
+        if (invView != null && invView.accountId().equals(state.account)) {
+            for (var entry : invView.entries()) {
+                if (entry.quantity() > 0 && ("BAG".equals(entry.container()) || "HOTBAR".equals(entry.container()))) {
+                    ownedItems.merge(entry.itemId(), (long) entry.quantity(), Long::sum);
+                }
+            }
+        }
         new SkillMenus(player, loadout, build.masters(), allowed, skillDisplayDenial(state, build),
                 proposed -> edit(player, inventory, state, loadout, proposed, null),
                 mutation -> edit(player, inventory, state, loadout, null, mutation),
                 show -> materials(player, inventory, state, loadout, show),
-                () -> inventory.menus.openMain(player), state.connection.guiPackReady, skillIconsReady(player),
+                () -> inventory.menus.openMain(player), state.menuView, ownedItems,
+                state.connection.guiPackReady, skillIconsReady(player),
                 skillTooltips(player), api.messages(), state.connection.language).open();
     }
 
@@ -1698,8 +1730,14 @@ public final class SkillActions {
                 staged = true;
                 result.whenComplete((saved, rejected) -> {
                     try {
-                        if (rejected == null) applyLoadout(player, inventory, state, page, saved, false);
-                        else reconcile(player, inventory, state, page);
+                        if (rejected == null) {
+                            applyLoadout(player, inventory, state, page, saved, false);
+                            sessions.onTick(player, state.connection, () -> {
+                                if (current(player) == state) {
+                                    dev.astralrecord.server.shared.gui.GuiSound.SUCCESS.play(player);
+                                }
+                            });
+                        } else reconcile(player, inventory, state, page);
                     } finally {
                         release(player, state);
                     }
@@ -1712,7 +1750,10 @@ public final class SkillActions {
                 }
             } catch (InventoryStore.InvalidMove denied) {
                 sessions.onTick(player, state.connection, () -> {
-                    if (current(player) == state) player.sendMessage(Component.text(denied.getMessage(), NamedTextColor.RED));
+                    if (current(player) == state) {
+                        dev.astralrecord.server.shared.gui.GuiSound.DENY.play(player);
+                        player.sendMessage(Component.text(denied.getMessage(), NamedTextColor.RED));
+                    }
                 });
             } catch (IOException | RuntimeException failed) {
                 if (!staged) reconcile(player, inventory, state, page);
@@ -1759,8 +1800,10 @@ public final class SkillActions {
 
     private void recordChanges(Player player, SkillLoadout previous, SkillLoadout saved) {
         for (var skill : saved.skills()) {
-            if (skill.learnedId() != null && previous.learned(skill.learnedId().toString()) == null)
-                signal.record(player, "SKILL_LEARNED", skill.id());
+            if (skill.learnedId() == null) continue;
+            var before = previous.learned(skill.learnedId().toString());
+            if (before == null) signal.record(player, "SKILL_LEARNED", skill.id());
+            else if (skill.level() > before.level()) signal.record(player, "SKILL_ENHANCED", skill.id());
         }
         var oldPreset = previous.selectedPreset();
         var preset = saved.selectedPreset();
@@ -1811,6 +1854,7 @@ public final class SkillActions {
     }
 
     private boolean deny(Player player, Runtime state, String key) {
+        dev.astralrecord.server.shared.gui.GuiSound.DENY.play(player);
         player.sendMessage(Component.text(api.message(state.connection.language, key), NamedTextColor.RED));
         return false;
     }

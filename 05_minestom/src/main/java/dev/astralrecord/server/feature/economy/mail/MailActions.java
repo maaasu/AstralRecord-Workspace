@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.entity.Player;
+import dev.astralrecord.server.core.DialogMainMenus;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
 
@@ -37,7 +38,8 @@ public final class MailActions {
                 player -> {
                     var session = sessions.get(player);
                     return session != null && session.guiPackReady;
-                }, this::claim);
+                }, this::claim,
+                player -> DialogMainMenus.prefersSubDialogs(player, sessions.get(player)));
     }
 
     public void guideSignals(GuideSignal signal) { this.guideSignal = signal; }

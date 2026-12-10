@@ -139,19 +139,20 @@ def rgb(value):
     return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
 
 
-BLACK = rgb("#000000")
-WOOD = tuple(map(rgb, ("#5a3a21", "#4b301b", "#6b4628")))
-WOOD_LINE, WOOD_LIGHT, WOOD_DARK = rgb("#3a2514"), rgb("#80603c"), rgb("#24160b")
-PANEL, PANEL_LIGHT, PANEL_DARK = rgb("#c6c6c6"), rgb("#ffffff"), rgb("#555555")
-STONE = tuple(map(rgb, ("#6f6f6f", "#666666", "#7a7a7a")))
-STONE_ON = tuple(map(rgb, ("#7f7f86", "#76767d", "#8b8b92")))
-STONE_OFF = tuple(map(rgb, ("#3c3c3c", "#363636", "#424242")))
-GOLD, GOLD_LIGHT, GOLD_DARK = rgb("#d9a93a"), rgb("#ffe9a0"), rgb("#8c6420")
-GEM, GEM_LIGHT, GEM_GLINT = rgb("#1f7f8f"), rgb("#2fb7c6"), rgb("#7ff0f5")
-OUTLINE = rgb("#140c04")
-PARCH = tuple(map(rgb, ("#e8d9b0", "#dccb9b", "#f2e8c8")))
-PARCH_EDGE = rgb("#cdb683")
-INSET_FILL = rgb("#3a2a1c")
+BLACK = rgb("#0d0804")
+WOOD = tuple(map(rgb, ("#3a2415", "#2d1b0f", "#482e1b")))
+WOOD_LINE, WOOD_LIGHT, WOOD_DARK = rgb("#22140a"), rgb("#5b3c24"), rgb("#1b1008")
+PANEL, PANEL_LIGHT, PANEL_DARK = rgb("#7e7871"), rgb("#9c958c"), rgb("#3e3a36")
+PANEL_TONES = tuple(map(rgb, ("#7e7871", "#77716a", "#857f78")))
+STONE = tuple(map(rgb, ("#46423e", "#3e3a37", "#504b47")))
+STONE_ON = tuple(map(rgb, ("#5a4c42", "#50433a", "#65554a")))
+STONE_OFF = tuple(map(rgb, ("#2b2826", "#252220", "#322e2b")))
+GOLD, GOLD_LIGHT, GOLD_DARK = rgb("#c99a36"), rgb("#f2d68a"), rgb("#78531a")
+GEM, GEM_LIGHT, GEM_GLINT = rgb("#1a6a78"), rgb("#2899a8"), rgb("#74dce6")
+OUTLINE = rgb("#0d0804")
+PARCH = tuple(map(rgb, ("#d7c496", "#cbb684", "#e2d2a8")))
+PARCH_EDGE = rgb("#a68c58")
+INSET_FILL = rgb("#241810")
 
 
 def rng(seed):
@@ -199,9 +200,9 @@ def wood_frame(im, box, thick, seed):
     rect(im, (x0 + thick, y0 + thick, x1 - thick, y1 - thick), BLACK)
 
 
-def vanilla_panel(im, box):
+def vanilla_panel(im, box, seed=91):
     x0, y0, x1, y1 = box
-    rect(im, box, PANEL)
+    noise(im, box, PANEL_TONES, seed, .18, .86)
     rect(im, (x0, y0, x1 - 2, y0 + 1), PANEL_LIGHT)
     rect(im, (x0, y0, x0 + 1, y1 - 2), PANEL_LIGHT)
     rect(im, (x0 + 2, y1 - 1, x1, y1), PANEL_DARK)
@@ -209,21 +210,21 @@ def vanilla_panel(im, box):
 
 
 def inset(im, box, fill):
-    """バニラのマスと同じ凹み（上左が暗く、下右が明るい）。"""
+    """ダークファンタジー盤面の凹み（上左が暗く、下右が淡い石縁）。"""
     x0, y0, x1, y1 = box
     rect(im, box, fill)
-    rect(im, (x0, y0, x1 - 1, y0), rgb("#373737"))
-    rect(im, (x0, y0, x0, y1 - 1), rgb("#373737"))
+    rect(im, (x0, y0, x1 - 1, y0), rgb("#221e1b"))
+    rect(im, (x0, y0, x0, y1 - 1), rgb("#221e1b"))
     rect(im, (x0 + 1, y1, x1, y1), PANEL_LIGHT)
     rect(im, (x1, y0 + 1, x1, y1), PANEL_LIGHT)
 
 
 def stone(im, box, palette, seed):
-    """バニラのボタン：石目・上左の明るい縁・下右の影・黒い外線。"""
+    """暗色石ボタン：石目・上左の控えめな光・下右の影・暗線。"""
     x0, y0, x1, y1 = box
     noise(im, box, palette, seed)
-    light = rgb("#a6a6a6") if palette is not STONE_OFF else rgb("#4a4a4a")
-    dark = rgb("#4a4a4a") if palette is not STONE_OFF else rgb("#262626")
+    light = rgb("#706961") if palette is not STONE_OFF else rgb("#3e3a36")
+    dark = rgb("#26221f") if palette is not STONE_OFF else rgb("#1a1715")
     rect(im, (x0 + 1, y0 + 1, x1 - 1, y0 + 1), light)
     rect(im, (x0 + 1, y0 + 1, x0 + 1, y1 - 2), light)
     rect(im, (x0 + 1, y1 - 2, x1 - 1, y1 - 1), dark)
@@ -270,30 +271,30 @@ def corners(im, box):
 
 
 def banner(im, cx, y, width, height):
-    """題名の赤い帯（両端の燕尾・折り返し・金の縫い目）。"""
+    """題名の暗いワインレッドの帯（両端の燕尾・折り返し・アンティーク金の縫い目）。"""
     tail, drop = 14, 4
     left = cx - width // 2
     parts = []
     for k in range(height):
         d = round((1 - abs(k + .5 - height / 2) / (height / 2)) * 6)
-        color = rgb("#7c1b25") if k % 3 else rgb("#701822")
+        color = rgb("#460f16") if k % 3 else rgb("#3b0b12")
         parts.append((left - (tail - 3) + d, y + drop + k, tail - d, 1, color))
         parts.append((left + width - 3, y + drop + k, tail - d, 1, color))
     for j in range(drop):
         q = 3 - (j * 3) // drop
-        parts.append((left, y + height + j, q, 1, rgb("#4a0e15")))
-        parts.append((left + width - q, y + height + j, q, 1, rgb("#4a0e15")))
-    parts.append((left, y, width, height, rgb("#a3262f")))
+        parts.append((left, y + height + j, q, 1, rgb("#26060b")))
+        parts.append((left + width - q, y + height + j, q, 1, rgb("#26060b")))
+    parts.append((left, y, width, height, rgb("#58141c")))
     for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
         for x, py, w, h, _ in parts:
             rect(im, (x + dx, py + dy, x + dx + w - 1, py + dy + h - 1), BLACK)
     for x, py, w, h, color in parts:
         rect(im, (x, py, x + w - 1, py + h - 1), color)
-    rect(im, (left, y, left + width - 1, y), rgb("#c9454c"))
-    rect(im, (left, y + height - 1, left + width - 1, y + height - 1), rgb("#6c1620"))
+    rect(im, (left, y, left + width - 1, y), rgb("#78222d"))
+    rect(im, (left, y + height - 1, left + width - 1, y + height - 1), rgb("#360a10"))
     for x in range(left + 2, left + width - 3, 4):
-        rect(im, (x, y + 2, x + 1, y + 2), rgb("#e3b955"))
-        rect(im, (x, y + height - 3, x + 1, y + height - 3), rgb("#e3b955"))
+        rect(im, (x, y + 2, x + 1, y + 2), rgb("#c99b44"))
+        rect(im, (x, y + height - 3, x + 1, y + height - 3), rgb("#c99b44"))
 
 
 SWORD = ("...G.........", "...GG........", "PbbGGsssssss.", "PbbGGSSSSSSSs", "PbbGGsssssss.",
@@ -337,8 +338,8 @@ def icon_frame(im, x, y, size):
     rect(im, (x, y + 3, x, y + size - 4), GOLD_LIGHT)
     rect(im, (x + 3, y + size - 1, x + size - 4, y + size - 1), GOLD_DARK)
     rect(im, (x + size - 1, y + 3, x + size - 1, y + size - 4), GOLD_DARK)
-    rect(im, (x + 3, y + 3, x + size - 4, y + size - 4), rgb("#2b1d10"))
-    rect(im, (x + 4, y + 4, x + size - 5, y + size - 5), rgb("#1a1020"))
+    rect(im, (x + 3, y + 3, x + size - 4, y + size - 4), rgb("#22160e"))
+    rect(im, (x + 4, y + 4, x + size - 5, y + size - 5), rgb("#150d14"))
     for a, b in ((0, 0), (size - 4, 0), (0, size - 4), (size - 4, size - 4)):
         rect(im, (x + a - 1, y + b - 1, x + a + 4, y + b + 4), OUTLINE)
         rect(im, (x + a, y + b, x + a + 3, y + b + 3), GEM)
@@ -374,7 +375,7 @@ def menu_icon(role):
 def base_panel(seed):
     im = Image.new("RGBA", (VW, VH))
     wood_frame(im, (0, 0, VW - 1, VH - 1), FRAME, seed)
-    vanilla_panel(im, (FRAME + 1, FRAME + 1, VW - FRAME - 2, VH - FRAME - 2))
+    vanilla_panel(im, (FRAME + 1, FRAME + 1, VW - FRAME - 2, VH - FRAME - 2), seed + 5)
     corners(im, (0, 0, VW - 1, VH - 1))
     banner(im, VW // 2, 2, BANNER_W, 17)
     # 詳細欄：木枠の中に羊皮紙、上に額縁と飾り線。
@@ -474,9 +475,9 @@ def arrow(left):
 def thumb():
     """スクロールのつまみ（1 行分）。行を続けて置くと 1 本の棒になる。"""
     im = Image.new("RGBA", (4, ROW_PITCH))
-    rect(im, (0, 0, 3, ROW_PITCH - 1), PANEL)
-    rect(im, (0, 0, 0, ROW_PITCH - 1), PANEL_LIGHT)
-    rect(im, (3, 0, 3, ROW_PITCH - 1), rgb("#8b8b8b"))
+    rect(im, (0, 0, 3, ROW_PITCH - 1), rgb("#9a938b"))
+    rect(im, (0, 0, 0, ROW_PITCH - 1), rgb("#b8b1a8"))
+    rect(im, (3, 0, 3, ROW_PITCH - 1), rgb("#58534e"))
     return im
 
 

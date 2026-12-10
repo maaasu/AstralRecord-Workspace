@@ -12,6 +12,7 @@ import dev.astralrecord.server.feature.player.menu.KeyMenuArt.Span;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
+import dev.astralrecord.server.shared.gui.DialogMenus;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.InputSeat;
 import dev.astralrecord.server.shared.hud.TitleYield;
@@ -225,6 +226,7 @@ public final class KeyMenus {
      * （2×2 欄のメニューボタンから開いた場合に、パネルが所持品画面の背後に隠れないようにする）。
      */
     private static void dismissInventory(Player player) {
+        if (DialogMenus.isOpen(player)) DialogMenus.close(player);
         if (player.getOpenInventory() != null) player.closeInventory();
         else player.sendPacket(new CloseWindowPacket(0));
     }

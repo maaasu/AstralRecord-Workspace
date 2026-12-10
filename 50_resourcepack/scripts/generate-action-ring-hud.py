@@ -19,13 +19,20 @@ SCALE = 3
 CENTER = 48
 SLOTS = 8
 COLUMNS = 16
-GOLD = (255, 197, 91, 255)
-TIMER = (101, 230, 246, 255)
+GOLD = (224, 178, 84, 255)
+GOLD_BRIGHT = (247, 222, 152, 255)
+BRONZE = (132, 88, 38, 255)
+WALNUT_DARK = (32, 19, 11, 255)
+OBSIDIAN = (24, 19, 17, 255)
+BURGUNDY = (108, 24, 34, 255)
+TEAL_GEM = (47, 174, 188, 255)
+TEAL_GLINT = (146, 232, 238, 255)
+TIMER = (72, 194, 206, 255)
 STATES = {
-    "cooldown": ((255, 184, 92, 255), "clock"),
-    "mana": ((193, 151, 255, 255), "drop"),
-    "energy": ((108, 246, 178, 255), "bolt"),
-    "blocked": ((252, 119, 134, 255), "cross"),
+    "cooldown": ((232, 174, 78, 255), "clock"),
+    "mana": ((168, 130, 228, 255), "drop"),
+    "energy": ((96, 214, 158, 255), "bolt"),
+    "blocked": ((222, 86, 98, 255), "cross"),
 }
 
 
@@ -87,21 +94,23 @@ def opening(frame, count):
     radius = 22 + 21 * ease
     fade = round(255 * ease)
     # Interior rings remain faint so the scenery and crosshair read through the center.
-    art.ellipse(CENTER, CENTER, 22 * ease, (7, 17, 29, round(36*ease)),
-                (57, 112, 132, round(125*ease)))
-    art.ellipse(CENTER, CENTER, radius-2, None, (13, 35, 57, round(195*ease)))
+    art.ellipse(CENTER, CENTER, 22 * ease, (20, 15, 13, round(44*ease)),
+                (128, 90, 44, round(135*ease)))
+    art.ellipse(CENTER, CENTER, radius-2, None, (36, 22, 14, round(205*ease)))
     for slot in range(count):
         angle = slot * 360 / count - 90
         extent = 7 + 13 * ease
-        art.arc(CENTER, CENTER, radius, angle-extent, angle+extent, (13, 30, 47, fade), 2.4)
-        art.arc(CENTER, CENTER, radius-0.4, angle-extent, angle+extent, (77, 144, 170, fade))
-        art.arc(CENTER, CENTER, radius-0.4, angle-9*ease, angle+9*ease, (153, 219, 239, fade))
+        art.arc(CENTER, CENTER, radius, angle-extent, angle+extent, (32, 19, 11, fade), 2.6)
+        art.arc(CENTER, CENTER, radius-0.4, angle-extent, angle+extent, (138, 94, 42, fade))
+        art.arc(CENTER, CENTER, radius-0.4, angle-9*ease, angle+9*ease, (206, 162, 76, fade))
         x, y = point(slot, 14 + 16 * ease, count)
-        border = (60, 113, 141, round(219 * ease))
-        art.polygon(cut_square(x,y,10.4*ease,3.2*ease), (8,17,30,round(100*ease)), border)
-        art.polygon(cut_square(x,y,8.7*ease,2.6*ease), (13,26,42,round(108*ease)))
+        border = (134, 94, 44, round(228 * ease))
+        art.polygon(cut_square(x,y,10.4*ease,3.2*ease), (22,17,15,round(138*ease)), border)
+        art.polygon(cut_square(x,y,8.7*ease,2.6*ease), (34,22,20,round(146*ease)))
         dx, dy = point(slot, radius, count)
-        art.polygon(diamond(dx,dy,2.1*ease), (151,225,242,fade))
+        art.polygon(diamond(dx,dy,2.5*ease), (48,28,14,fade))
+        art.polygon(diamond(dx,dy,1.8*ease), (47,174,188,fade))
+        art.polygon(diamond(dx,dy,0.85*ease), (146,232,238,fade))
     return art.image96()
 
 
@@ -110,15 +119,16 @@ def confirmed(frame):
     progress = frame / 7
     x, y = CENTER, 40
     pulse = 17 + math.sin(math.pi * progress) * 4
-    art.ellipse(x, y, pulse+3, None, (255, 186, 77, round(95*(1-progress))), 1.2)
-    art.ellipse(x, y, 16, (19, 24, 40, 144), (167, 108, 53, 255), 1.8)
-    art.ellipse(x, y, 13.3, None, (255, 217, 151, 166))
+    art.ellipse(x, y, pulse+3, None, (228, 178, 82, round(105*(1-progress))), 1.2)
+    art.ellipse(x, y, 16, (44, 16, 21, 176), (154, 102, 42, 255), 1.9)
+    art.ellipse(x, y, 13.3, None, (242, 210, 136, 180))
     for quarter in range(4):
         angle = quarter * 90 - 90
         art.arc(x,y,17,angle-19,angle+19,GOLD,1.4)
         phase = math.radians(angle) + math.pi*progress/6
         dx, dy = x+math.cos(phase)*pulse, y+math.sin(phase)*pulse
-        art.polygon(diamond(dx,dy,1.7), (255, 229, 174, 255))
+        art.polygon(diamond(dx,dy,1.9), (48, 28, 14, 255))
+        art.polygon(diamond(dx,dy,1.3), TEAL_GLINT if quarter % 2 else GOLD_BRIGHT)
     return art.image96()
 
 
@@ -126,17 +136,17 @@ def selected(slot, count, flash=None):
     art = Canvas()
     x, y = point(slot, 30, count)
     angle = slot * 360 / count - 90
-    art.arc(CENTER,CENTER,43,angle-19,angle+19,(98,55,31,255),3.3)
-    art.arc(CENTER,CENTER,43,angle-16,angle+16,GOLD,1.6)
-    art.polygon(cut_square(x,y,11.2,3.4), (50,34,27,104), GOLD)
-    art.polygon(cut_square(x,y,9.3,2.6), (26,28,42,112))
+    art.arc(CENTER,CENTER,43,angle-19,angle+19,(92,24,30,255),3.5)
+    art.arc(CENTER,CENTER,43,angle-16,angle+16,GOLD,1.7)
+    art.polygon(cut_square(x,y,11.2,3.4), (68,22,28,142), GOLD)
+    art.polygon(cut_square(x,y,9.3,2.6), (30,20,18,136))
     dx, dy = point(slot,43,count)
-    art.polygon(diamond(dx,dy,3.5), (96,53,31,255), GOLD)
-    art.polygon(diamond(dx,dy,1.7), (255,239,190,255))
+    art.polygon(diamond(dx,dy,3.5), (68,20,26,255), GOLD)
+    art.polygon(diamond(dx,dy,1.8), GOLD_BRIGHT)
     if flash is not None:
         pulse = (244, 168, 96)[flash]
-        art.arc(CENTER,CENTER,40-flash,angle-16,angle+16,(255,226,162,pulse),1.4)
-        art.polygon(diamond(dx,dy,2.4-flash*0.25), (255,245,213,pulse))
+        art.arc(CENTER,CENTER,40-flash,angle-16,angle+16,(247,222,152,pulse),1.4)
+        art.polygon(diamond(dx,dy,2.4-flash*0.25), (255,242,202,pulse))
     return art.image96()
 
 
@@ -144,7 +154,7 @@ def status(slot, name, count):
     art = Canvas()
     color, symbol = STATES[name]
     x, y = point(slot, 41, count)
-    art.polygon(diamond(x,y,5.5), (7,15,26,255), color)
+    art.polygon(diamond(x,y,5.5), (22,15,12,255), color)
     if symbol == "clock":
         art.ellipse(x,y,2.7,None,color,0.8)
         art.line([(x,y-1.6),(x,y),(x+1.1,y+0.8)],color,0.8)
@@ -162,7 +172,7 @@ def status(slot, name, count):
 def gauge(x, y, width, fraction, color):
     art = Canvas()
     left, right = x - width/2, x + width/2
-    art.rect((left, y-1.9, right, y+1.9), (9,18,32,255), 1.6)
+    art.rect((left, y-1.9, right, y+1.9), (22,15,12,255), 1.6)
     if fraction:
         art.rect((left+0.9, y-0.9, left+0.9+(width-1.8)*fraction, y+0.9), color, 0.55)
     return art.image96()
@@ -270,12 +280,12 @@ def outputs():
 
 def preview(path):
     tiles = json.loads((ROOT/"bedrock/action-ring-icon-tiles.json").read_bytes())
-    sheet = Image.new("RGB",(784,448),(18,27,37))
+    sheet = Image.new("RGB",(784,448),(22,18,16))
     draw = ImageDraw.Draw(sheet)
     for index, count in enumerate([2, 3, 4, 5, 6, 7, 8, 0]):
         x = 8 + (index % 4)*194
         y = (index // 4)*224
-        draw.text((x+3,y+8), str(count) if count else "OK", fill=(203,224,236))
+        draw.text((x+3,y+8), str(count) if count else "OK", fill=(242,214,138))
         if count:
             image = opening(7,count)
             image.alpha_composite(selected(1,count,1))

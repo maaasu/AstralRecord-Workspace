@@ -109,22 +109,35 @@ def gem(draw, x, y, size=3):
 
 
 def logo() -> Raster:
+    """Dark burgundy, antique gold and teal-gem AstralRecord plaque (70x15)."""
     draw = Raster(70, 15)
-    cut_rect(draw, (1, 1, 68, 14), INK, 5)
-    cut_rect(draw, (1, 0, 68, 13), GOLD_DARK, 5)
-    cut_rect(draw, (2, 0, 67, 12), GOLD, 5)
-    cut_rect(draw, (3, 1, 66, 12), BLUE, 4)
-    cut_rect(draw, (4, 2, 65, 11), NAVY, 4)
-    draw.line((9, 0, 60, 0), BRIGHT)
-    gem(draw, 2, 7, 2)
-    gem(draw, 67, 7, 2)
+    cut_rect(draw, (1, 1, 68, 14), OUTLINE, 5)
+    cut_rect(draw, (1, 0, 68, 13), BRONZE, 5)
+    cut_rect(draw, (2, 0, 67, 12), BRONZE_LIGHT, 5)
+    cut_rect(draw, (3, 1, 66, 12), RIBBON_DARK, 4)
+    cut_rect(draw, (4, 2, 65, 11), RIBBON, 4)
+    draw.line((8, 2, 61, 2), RIBBON_LIGHT)
+    draw.line((8, 11, 61, 11), RIBBON_DARK)
+    draw.line((9, 0, 60, 0), "#f2d68a")
+    for x in range(10, 60, 4):
+        draw.point((x, 1), STITCH)
+        draw.point((x, 12), BRONZE)
+    fantasy_gem(draw, 2, 7, 2)
+    fantasy_gem(draw, 67, 7, 2)
     widths = [max(LETTERS[c]).bit_length() for c in WORD]
     x = (70 - sum(widths) - len(WORD) + 1) // 2
     for letter, width in zip(WORD, widths):
         for y, row in enumerate(LETTERS[letter]):
             for offset in range(width):
                 if row & (1 << (width - offset - 1)):
-                    draw.point((x + offset, y + 4), BRIGHT if y >= 5 else CREAM)
+                    draw.point((x + offset, y + 5), "#26060b")
+        x += width + 1
+    x = (70 - sum(widths) - len(WORD) + 1) // 2
+    for letter, width in zip(WORD, widths):
+        for y, row in enumerate(LETTERS[letter]):
+            for offset in range(width):
+                if row & (1 << (width - offset - 1)):
+                    draw.point((x + offset, y + 4), "#e4bb78" if y >= 5 else "#ffe9a0")
         x += width + 1
     return draw
 
@@ -173,29 +186,69 @@ def orbit(draw, x, y, width, height, tilt, color):
 
 
 def bedrock_panel():
+    """24x24 Dark Fantasy 9-slice panel (nineslice_size=8) for Bedrock inventory and chests."""
     draw = Raster(24, 24)
-    frame(draw, 24, 24)
-    corners(draw, 24, 24, 8)
+    draw.rectangle((0, 0, 23, 23), OUTLINE)
+    draw.rectangle((1, 1, 22, 22), WOOD_TONES[0])
+    # Clean directional bevels so Bedrock's 8px middle strip stretches without artifacts.
+    draw.line((1, 1, 22, 1), WOOD_LIGHT)
+    draw.line((1, 1, 1, 22), WOOD_LIGHT)
+    draw.line((2, 3, 21, 3), WOOD_TONES[1])
+    draw.line((3, 2, 3, 21), WOOD_TONES[1])
+    draw.line((2, 20, 21, 20), WOOD_TONES[1])
+    draw.line((20, 2, 20, 21), WOOD_TONES[1])
+    draw.line((1, 22, 22, 22), WOOD_DARK)
+    draw.line((22, 1, 22, 22), WOOD_DARK)
+    draw.rectangle((4, 4, 19, 19), OUTLINE)
+    draw.rectangle((5, 5, 18, 18), INV_FACE)
+    draw.line((5, 5, 17, 5), INV_LIGHT)
+    draw.line((5, 5, 5, 17), INV_LIGHT)
+    draw.line((6, 18, 18, 18), INV_SHADE)
+    draw.line((18, 6, 18, 18), INV_SHADE)
+    fantasy_corners(draw, 24, 24)
     return draw
 
 
 def recipe_icon():
+    """19x13 Dark Fantasy grimoire tome icon for Bedrock inventory recipe button."""
     draw = Raster(19, 13)
-    orbit(draw, 9, 6, 7, 5, 0.0, GOLD_DARK)
-    orbit(draw, 9, 6, 7, 2, -0.39, GOLD)
-    gem(draw, 9, 6, 4)
-    star(draw, 15, 3, 1)
+    # Book silhouette & dark walnut-burgundy cover.
+    cut_rect(draw, (1, 0, 17, 12), OUTLINE, 1)
+    draw.rectangle((2, 1, 16, 10), RIBBON)
+    draw.line((2, 1, 15, 1), RIBBON_LIGHT)
+    draw.line((2, 1, 2, 10), RIBBON_DARK)
+    draw.line((3, 1, 3, 10), RIBBON_DARK)
+    draw.line((4, 1, 4, 10), BRONZE)
+    # Aged parchment pages along the bottom and right fore-edge.
+    draw.line((3, 11, 16, 11), "#d7c496")
+    draw.line((16, 2, 16, 10), "#cbb684")
+    draw.line((4, 10, 15, 10), RIBBON_DARK)
+    # Antique gold corner clasps.
+    for x, y in ((2, 1), (15, 1), (2, 9), (15, 9)):
+        draw.point((x, y), BRONZE_LIGHT)
+    draw.point((15, 1), "#f2d68a")
+    draw.point((15, 2), BRONZE)
+    draw.point((14, 1), BRONZE)
+    draw.point((15, 8), BRONZE)
+    draw.point((14, 9), BRONZE)
+    # Centered teal gem emblem on the cover.
+    fantasy_gem(draw, 10, 5, 2)
     return draw
 
 
-# メニューから開く画面はバニラの灰色の盤面に、木の枠・金の金具・題名の赤い帯を重ねる。
-WOOD_TONES = ("#5a3a21", "#4b301b", "#6b4628")
-WOOD_LIGHT, WOOD_DARK = "#80603c", "#24160b"
-PANEL_FACE, PANEL_LIGHT, PANEL_SHADE = "#c6c6c6", "#ffffff", "#555555"
-SLOT_FACE, SLOT_SHADE = "#8b8b8b", "#373737"
-RIBBON, RIBBON_LIGHT, RIBBON_DARK, RIBBON_FOLD = "#a3262f", "#c9454c", "#6c1620", "#7c1b25"
-STITCH = "#e3b955"
-OUTLINE = "#140c04"
+# ダークファンタジー調の木枠・アンティーク金/青緑金具・暗いワインレッドの帯・風化した暗色石盤面。
+WOOD_TONES = ("#3a2415", "#2d1b0f", "#482e1b")
+WOOD_LIGHT, WOOD_DARK = "#5b3c24", "#1b1008"
+PANEL_FACE, PANEL_LIGHT, PANEL_SHADE = "#847e77", "#a39c93", "#423e3a"
+PANEL_TONES = ("#847e77", "#7d7770", "#8b857e")
+SLOT_FACE, SLOT_SHADE, SLOT_LIGHT = "#56514b", "#262320", "#9b948b"
+INV_FACE, INV_LIGHT, INV_SHADE = "#332e2a", "#4d4640", "#1e1b18"
+INV_SLOT_FACE, INV_SLOT_SHADE, INV_SLOT_LIGHT = "#24201d", "#13100e", "#544d46"
+RIBBON, RIBBON_LIGHT, RIBBON_DARK, RIBBON_FOLD = "#58141c", "#78222d", "#360a10", "#420d14"
+STITCH = "#c99b44"
+BRONZE_DARK, BRONZE, BRONZE_LIGHT = "#4a3012", "#78531a", "#c99a36"
+TEAL_DARK, TEAL, TEAL_GLINT = "#1a6a78", "#2899a8", "#8eeaf2"
+OUTLINE = "#0d0804"
 FANTASY_CORNER = (
     "OOOOOOO",
     "OggGGGD",
@@ -205,7 +258,7 @@ FANTASY_CORNER = (
     "OGD....",
     "OD.....",
 )
-FANTASY_CORNER_COLORS = {"O": OUTLINE, "g": "#2fb7c6", "W": "#e8fdff", "G": "#d9a93a", "D": "#8c6420"}
+FANTASY_CORNER_COLORS = {"O": OUTLINE, "g": TEAL, "W": TEAL_GLINT, "G": BRONZE_LIGHT, "D": BRONZE}
 
 
 def wood_band(draw, box, seed):
@@ -214,21 +267,54 @@ def wood_band(draw, box, seed):
     for y in range(top, bottom + 1):
         for x in range(left, right + 1):
             value = ((x * 73856093) ^ (y * 19349663) ^ seed) % 100
-            draw.point((x, y), WOOD_TONES[1] if value < 20 else WOOD_TONES[2] if value >= 90 else WOOD_TONES[0])
+            draw.point((x, y), WOOD_TONES[1] if value < 24 else WOOD_TONES[2] if value >= 90 else WOOD_TONES[0])
+
+
+def stone_surface(draw, box, tones, seed):
+    """風化した石盤面のわずかな陰影。位置から決定論的に色を選ぶ。"""
+    left, top, right, bottom = box
+    for y in range(top, bottom + 1):
+        for x in range(left, right + 1):
+            value = ((x * 49979687) ^ (y * 83492791) ^ seed) % 100
+            draw.point((x, y), tones[1] if value < 18 else tones[2] if value >= 88 else tones[0])
+
+
+def fantasy_gem(draw, x, y, size=2):
+    """Antique bronze/gold bezel with a deep teal crystal and crisp glint."""
+    diamond(draw, x, y, size + 1, OUTLINE)
+    diamond(draw, x, y, size, BRONZE)
+    if size >= 2:
+        diamond(draw, x, y - 1, size - 1, BRONZE_LIGHT)
+        diamond(draw, x, y, size - 1, TEAL)
+        draw.point((x, y - 1), TEAL_GLINT)
+    else:
+        draw.point((x, y), TEAL)
+        draw.point((x, y - 1), TEAL_GLINT)
 
 
 def fantasy_slot(draw, x, y):
     draw.rectangle((x - 1, y - 1, x + 16, y + 16), SLOT_FACE)
     draw.line((x - 1, y - 1, x + 15, y - 1), SLOT_SHADE)
     draw.line((x - 1, y - 1, x - 1, y + 15), SLOT_SHADE)
-    draw.line((x, y + 16, x + 16, y + 16), PANEL_LIGHT)
-    draw.line((x + 16, y, x + 16, y + 16), PANEL_LIGHT)
+    draw.line((x, y + 16, x + 16, y + 16), SLOT_LIGHT)
+    draw.line((x + 16, y, x + 16, y + 16), SLOT_LIGHT)
+
+
+def dark_fantasy_slot(draw, x, y):
+    """Deep charcoal-stone recessed slot for dark inventory screens."""
+    draw.rectangle((x - 1, y - 1, x + 16, y + 16), INV_SLOT_FACE)
+    draw.line((x - 1, y - 1, x + 15, y - 1), INV_SLOT_SHADE)
+    draw.line((x - 1, y - 1, x - 1, y + 15), INV_SLOT_SHADE)
+    draw.line((x, y + 16, x + 16, y + 16), INV_SLOT_LIGHT)
+    draw.line((x + 16, y, x + 16, y + 16), INV_SLOT_LIGHT)
+    draw.point((x - 1, y - 1), BRONZE_DARK)
+    draw.point((x + 16, y + 16), BRONZE)
 
 
 def ribbon(draw, width, top, bottom):
-    """題名の行（文字は y 6〜13）を覆う赤い帯。両端は燕尾に切り込む。"""
+    """題名の行（文字は y 6〜13）を覆う暗いワインレッドの帯。両端は燕尾に切り込む。"""
     left, right = 4, width - 5
-    draw.rectangle((left, top, right, bottom), "#000000")
+    draw.rectangle((left, top, right, bottom), OUTLINE)
     draw.rectangle((left + 1, top + 1, right - 1, bottom - 1), RIBBON)
     draw.line((left + 1, top + 1, right - 1, top + 1), RIBBON_LIGHT)
     draw.line((left + 1, bottom - 1, right - 1, bottom - 1), RIBBON_DARK)
@@ -241,7 +327,7 @@ def ribbon(draw, width, top, bottom):
         for edge, step in ((left, 1), (right, -1)):
             draw.point((edge + step, y), RIBBON_FOLD)
             for d in range(depth + 1):
-                draw.point((edge + step * d, y), "#000000" if d == depth else PANEL_FACE)
+                draw.point((edge + step * d, y), OUTLINE if d == depth else PANEL_FACE)
 
 
 def fantasy_corners(draw, width, height):
@@ -254,19 +340,31 @@ def fantasy_corners(draw, width, height):
                     draw.point((u + x_sign * x, v + y_sign * y), FANTASY_CORNER_COLORS[pixel])
 
 
-def panel(rows: int) -> Raster:
-    width, height = 176, 114 + 18 * rows
-    draw = Raster(width, height)
-    # 外線・木の枠（上左が明るく下右が暗い）・内側の黒線。
-    draw.rectangle((0, 0, width - 1, height - 1), "#000000")
-    wood_band(draw, (1, 1, width - 2, height - 2), rows * 101)
+def fantasy_wood_frame(draw, width, height, seed, fill=None, light=None, shade=None):
+    """Dark walnut wood border with outer/inner outline and optional interior fill."""
+    draw.rectangle((0, 0, width - 1, height - 1), OUTLINE)
+    wood_band(draw, (1, 1, width - 2, height - 2), seed)
     draw.line((1, 1, width - 2, 1), WOOD_LIGHT)
     draw.line((1, 1, 1, height - 2), WOOD_LIGHT)
     draw.line((1, height - 2, width - 2, height - 2), WOOD_DARK)
     draw.line((width - 2, 1, width - 2, height - 2), WOOD_DARK)
-    draw.rectangle((4, 4, width - 5, height - 5), "#000000")
-    # バニラの盤面（白い縁と灰色の影）。
-    draw.rectangle((5, 5, width - 6, height - 6), PANEL_FACE)
+    draw.rectangle((4, 4, width - 5, height - 5), OUTLINE)
+    if fill is not None:
+        draw.rectangle((5, 5, width - 6, height - 6), fill)
+        if light is not None:
+            draw.line((5, 5, width - 7, 5), light)
+            draw.line((5, 5, 5, height - 7), light)
+        if shade is not None:
+            draw.line((6, height - 6, width - 6, height - 6), shade)
+            draw.line((width - 6, 6, width - 6, height - 6), shade)
+
+
+def panel(rows: int) -> Raster:
+    width, height = 176, 114 + 18 * rows
+    draw = Raster(width, height)
+    # 外線・暗色ウォールナット木枠・内側の線・風化した暗色石盤面。
+    fantasy_wood_frame(draw, width, height, rows * 101)
+    stone_surface(draw, (5, 5, width - 6, height - 6), PANEL_TONES, rows * 211 + 17)
     draw.line((5, 5, width - 7, 5), PANEL_LIGHT)
     draw.line((5, 5, 5, height - 7), PANEL_LIGHT)
     draw.line((6, height - 6, width - 6, height - 6), PANEL_SHADE)
@@ -361,28 +459,28 @@ def chapter_panel(variant, glyphs):
     """Overlay only the upper 125 GUI pixels. Inventory and hotbar remain native."""
     base = panel(6)
     # Clear the standard grid while retaining the wooden frame, the bevel and the title ribbon.
-    base.rectangle((6, 16, 169, 124), PANEL_FACE)
+    stone_surface(base, (6, 16, 169, 124), PANEL_TONES, 709)
     def field(left, top, right, bottom, face):
-        cut_rect(base, (left, top, right, bottom), GOLD_DARK, 2)
+        cut_rect(base, (left, top, right, bottom), BRONZE, 2)
         cut_rect(base, (left+1, top+1, right-1, bottom-1), face, 2)
     def button_slot(index):
         fantasy_slot(base, 8 + 18 * (index % 9), 18 + 18 * (index // 9))
     overview = variant == "list"
     if overview:
-        field(25, 17, 150, 88, "#3a2a1c")
-        field(66, 49, 109, 73, "#2b1d10")
+        field(25, 17, 150, 88, "#281c13")
+        field(66, 49, 109, 73, "#1a110b")
         button_slot(22)
     else:
-        field(8, 17, 167, 36, "#3a2a1c")
+        field(8, 17, 167, 36, "#281c13")
         # The book is physically in slot 4. Put the chapter name on its own line.
         button_slot(4)
-        field(8, 38, 167, 50, "#24160b")
-        field(25, 53, 150, 70, "#2f3a28")
+        field(8, 38, 167, 50, "#191009")
+        field(25, 53, 150, 70, "#1f2a1d")
         button_slot(22)
         for index in range(28, 34):
             button_slot(index)
     divider_y = 102 if overview else 98
-    base.line((8, divider_y, 167, divider_y), GOLD_DARK)
+    base.line((8, divider_y, 167, divider_y), BRONZE)
     for index in ([49] if overview else [45, 49]):
         button_slot(index)
     # Slot 51 is drawn by the plugin only while a reward is actually claimable.
@@ -390,14 +488,14 @@ def chapter_panel(variant, glyphs):
     art.pixels = [[pixel for pixel in row for _ in range(2)] for row in base.pixels[:125] for _ in range(2)]
     if overview:
         chapter_label(art, glyphs, "チャプター一覧", 88, 28)
-        chapter_label(art, glyphs, "手順を見る", 88, 79, "#bad9dd")
+        chapter_label(art, glyphs, "手順を見る", 88, 79, "#a8d2d8")
     else:
-        chapter_label(art, glyphs, "第1章", 43, 22, "#bad9dd")
+        chapter_label(art, glyphs, "第1章", 43, 22, "#a8d2d8")
         chapter_label(art, glyphs, "完了" if variant == "complete" else "現在", 130, 22, BRIGHT)
         chapter_label(art, glyphs, CHAPTER_NAME, 88, 40)
         chapter_label(art, glyphs, "攻略結果" if variant == "complete" else "次のステップ", 52, 57)
-        chapter_label(art, glyphs, "一覧", 34, 112, SLATE)
-    chapter_label(art, glyphs, "戻る", 106, 112, SLATE)
+        chapter_label(art, glyphs, "一覧", 34, 112, "#262320")
+    chapter_label(art, glyphs, "戻る", 106, 112, "#262320")
     return art
 
 

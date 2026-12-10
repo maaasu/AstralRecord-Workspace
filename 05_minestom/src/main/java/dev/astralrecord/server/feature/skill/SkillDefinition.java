@@ -3,30 +3,62 @@ package dev.astralrecord.server.feature.skill;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import dev.astralrecord.server.feature.account.character.CharacterState;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextReplacementConfig;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.item.Material;
 
 /** 共有マスターの表示情報と、習得個体ごとの発動値を同じ定義から取得する。 */
 public final class SkillDefinition {
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
+    private static final LegacyComponentSerializer COLORS =
+            LegacyComponentSerializer.builder().character('&').hexColors().build();
+    private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
     private static final Pattern INDEXED_PARAM = Pattern.compile("(.+)\\[(\\d+)]");
+    private static final Pattern PLACEHOLDER = Pattern.compile(
+            "\\{(?:skill\\.)?([A-Za-z0-9_.-]+)(?:\\[(\\d+)])?(?::(integer|decimal|percent|seconds|list))?}");
+    private static final Pattern PLACEHOLDER_TOKEN = Pattern.compile("\\uE000skill_placeholder_\\d+\\uE001");
+    private static final Pattern LEGACY_COST_LINE = Pattern.compile(
+            "^(?:消費[^:：]{0,8}[:：].*クールダウン[:：]|クールダウン[:：].*消費[^:：]{0,8}[:：])");
 
     public enum Resource { MANA, ENERGY, GUARD }
 
+    public enum Kind { ACTIVE, PASSIVE, PASSIVE_NO_BIND }
+
     public record Ingredient(String id, int amount) {}
+
+    public record StatusRequirement(String status, double value) {}
+
+    public record ClassRequirement(String classId, int level) {}
+
+    public record SigilSlotUnlock(int level, int slots) {}
+
+    public record ConditionalLore(String requiredSkillId, List<String> lines) {}
 
     public record Resolved(JsonObject params, Map<String, Double> bonuses, Set<String> sigils,
                            long castTicks, long cooldownTicks, Map<Resource, Double> costs) {}
+
+    private record PlaceholderValue(String text, boolean numeric) {}
 
     private final JsonObject master;
 
@@ -36,15 +68,33 @@ public final class SkillDefinition {
 
     public String id() { return text(master, "id"); }
     public String implementationId() { return text(master, "implementationId"); }
-    public Component name() { return COLORS.deserialize(text(master, "name")); }
-    public Component description() { return COLORS.deserialize(text(master, "description")); }
+    public Component name() { return COLORS.deserialize(text(master, "name").replace('§', '&')); }
+    public String plainName() {
+        String plain = PLAIN.serialize(name()).strip();
+        return plain.isBlank() ? id() : plain;
+    }
+    public Component description() { return COLORS.deserialize(text(master, "description").replace('§', '&')); }
     public int requiredLevel() { return (int) number(master, "requiredLevel", 1); }
     public int maxLevel() { return (int) number(master, "maxLevel", 1); }
     public boolean passive() { return master.get("passive") instanceof JsonObject; }
+    public Kind kind() { return passive() ? (bindRequired() ? Kind.PASSIVE : Kind.PASSIVE_NO_BIND) : Kind.ACTIVE; }
+
+    public List<String> tags() {
+        var result = new ArrayList<String>();
+        for (var item : array(master, "tags")) {
+            if (item.isJsonPrimitive() && item.getAsJsonPrimitive().isString()) {
+                String value = item.getAsString().strip();
+                if (!value.isEmpty()) result.add(value);
+            }
+        }
+        return List.copyOf(result);
+    }
+
     public boolean tagged(String tag) {
         for (var item : array(master, "tags")) if (tag.equalsIgnoreCase(item.getAsString())) return true;
         return false;
     }
+
     public boolean bindRequired() {
         JsonObject passive = object(master, "passive");
         return !passive.has("bindRequired") || passive.get("bindRequired").getAsBoolean();
@@ -58,10 +108,22 @@ public final class SkillDefinition {
 
     public String sound() { return text(object(master, "onCast"), "sound"); }
 
-    public java.util.List<Ingredient> ingredients(boolean levelUp) {
+    public List<Ingredient> ingredients(boolean levelUp) {
         return array(master, levelUp ? "levelUpRequiredItems" : "learnRequiredItems").asList().stream()
                 .map(JsonElement::getAsJsonObject)
                 .map(item -> new Ingredient(reference(item.get("itemId")), (int) number(item, "amount", 1)))
+                .toList();
+    }
+
+    /** 同一素材の重複指定を合算した必要素材一覧を返す。 */
+    public List<Ingredient> aggregatedIngredients(boolean levelUp) {
+        var totals = new LinkedHashMap<String, Integer>();
+        for (var ingredient : ingredients(levelUp)) {
+            if (ingredient.id().isBlank() || ingredient.amount() <= 0) continue;
+            totals.merge(ingredient.id(), ingredient.amount(), Integer::sum);
+        }
+        return totals.entrySet().stream()
+                .map(entry -> new Ingredient(entry.getKey(), entry.getValue()))
                 .toList();
     }
 
@@ -70,12 +132,47 @@ public final class SkillDefinition {
         return key.isBlank() ? id() : key;
     }
 
-    public boolean meetsStatuses(Map<String, Double> stats) {
+    public List<StatusRequirement> requiredStatuses() {
+        var result = new ArrayList<StatusRequirement>();
         for (var requirement : array(master, "requiredStatuses")) {
-            var row = requirement.getAsJsonObject();
-            if (stats.getOrDefault(text(row, "status"), 0d) < number(row, "value", 0)) return false;
+            if (!(requirement instanceof JsonObject row)) continue;
+            String status = text(row, "status");
+            if (!status.isBlank()) result.add(new StatusRequirement(status, number(row, "value", 0)));
+        }
+        return List.copyOf(result);
+    }
+
+    public boolean meetsStatuses(Map<String, Double> stats) {
+        for (var requirement : requiredStatuses()) {
+            if (stats.getOrDefault(requirement.status(), 0d) < requirement.value()) return false;
         }
         return true;
+    }
+
+    public List<ClassRequirement> requiredClasses() {
+        var result = new ArrayList<ClassRequirement>();
+        for (var element : array(master, "requiredClasses")) {
+            if (element instanceof JsonObject row) {
+                String classId = reference(row.get("classId"));
+                if (!classId.isBlank()) result.add(new ClassRequirement(classId, Math.max(1, (int) number(row, "level", 1))));
+            } else if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+                String classId = reference(element);
+                if (!classId.isBlank()) result.add(new ClassRequirement(classId, 1));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    public boolean meetsClasses(String classId, int classLevel) {
+        var requirements = requiredClasses();
+        if (requirements.isEmpty()) return true;
+        String current = classId == null ? "" : classId.strip().toLowerCase(Locale.ROOT);
+        int colon = current.indexOf(':');
+        if (colon >= 0) current = current.substring(colon + 1);
+        for (var req : requirements) {
+            if (req.classId().equalsIgnoreCase(current) && classLevel >= req.level()) return true;
+        }
+        return false;
     }
 
     public Set<String> allowedSigils() {
@@ -84,13 +181,227 @@ public final class SkillDefinition {
         return Set.copyOf(ids);
     }
 
+    public List<SigilSlotUnlock> sigilSlotUnlockLevels() {
+        var result = new ArrayList<SigilSlotUnlock>();
+        for (var value : array(master, "sigilSlotsByLevel")) {
+            if (!(value instanceof JsonObject row)) continue;
+            result.add(new SigilSlotUnlock((int) number(row, "level", 1), (int) number(row, "slots", 0)));
+        }
+        result.sort(Comparator.comparingInt(SigilSlotUnlock::level));
+        return List.copyOf(result);
+    }
+
     public int sigilSlots(int level) {
         int slots = 0;
-        for (var value : array(master, "sigilSlotsByLevel")) {
-            var row = value.getAsJsonObject();
-            if (number(row, "level", 1) <= level) slots = Math.max(slots, (int) number(row, "slots", 0));
+        for (var unlock : sigilSlotUnlockLevels()) {
+            if (unlock.level() <= level) slots = Math.max(slots, unlock.slots());
         }
         return slots;
+    }
+
+    public List<String> rawLore() {
+        var result = new ArrayList<String>();
+        for (var element : array(master, "lore")) {
+            if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+                String line = element.getAsString();
+                if (!line.isBlank()) result.add(line);
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    public List<ConditionalLore> conditionalLore() {
+        var result = new ArrayList<ConditionalLore>();
+        for (var element : array(master, "conditionalLore")) {
+            if (!(element instanceof JsonObject row)) continue;
+            String requiredSkillId = reference(row.get("requiredSkillId"));
+            var lines = new ArrayList<String>();
+            for (var line : array(row, "lines")) {
+                if (line.isJsonPrimitive() && line.getAsJsonPrimitive().isString() && !line.getAsString().isBlank()) {
+                    lines.add(line.getAsString());
+                }
+            }
+            if (!requiredSkillId.isBlank() && !lines.isEmpty()) {
+                result.add(new ConditionalLore(requiredSkillId, List.copyOf(lines)));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    /** 指定レベル（未習得時は Lv.1）でスキル定義を解決する。 */
+    public Resolved resolveForLevel(int level, Function<String, JsonObject> itemMaster) {
+        return resolve(new CharacterState.Skill(id(), Math.max(1, level), null, 0, List.of()), itemMaster);
+    }
+
+    /** 解決済みパラメータを差し込んだ概要文を返す。 */
+    public Component description(Resolved resolved, int level) {
+        String raw = text(master, "description");
+        if (raw.isBlank()) return Component.empty();
+        return renderLine(raw, descriptionValues(resolved, level));
+    }
+
+    /** 解決済みパラメータを差し込んだ効果説明行（旧コスト結合行を除く）を返す。 */
+    public List<Component> lore(Resolved resolved, int level) {
+        var values = descriptionValues(resolved, level);
+        var result = new ArrayList<Component>();
+        for (var line : rawLore()) {
+            Component rendered = renderLine(line, values);
+            String plain = PLAIN.serialize(rendered).stripLeading();
+            if (plain.isBlank() || LEGACY_COST_LINE.matcher(plain).find()) continue;
+            result.add(rendered);
+        }
+        return List.copyOf(result);
+    }
+
+    /** 使用許可を満たす条件付き効果の説明行を返す。 */
+    public List<Component> conditionalLore(Resolved resolved, int level, Set<String> permittedSkillIds) {
+        var conditionals = conditionalLore();
+        if (conditionals.isEmpty() || permittedSkillIds == null || permittedSkillIds.isEmpty()) return List.of();
+        var normalized = new LinkedHashSet<String>();
+        for (var permitted : permittedSkillIds) {
+            if (permitted == null) continue;
+            String value = permitted.strip().toLowerCase(Locale.ROOT);
+            int colon = value.indexOf(':');
+            normalized.add(colon >= 0 ? value.substring(colon + 1) : value);
+        }
+        var values = descriptionValues(resolved, level);
+        var result = new ArrayList<Component>();
+        for (var block : conditionals) {
+            if (!normalized.contains(block.requiredSkillId())) continue;
+            for (var line : block.lines()) {
+                Component rendered = renderLine(line, values);
+                if (!PLAIN.serialize(rendered).isBlank()) result.add(rendered);
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private Map<String, Object> descriptionValues(Resolved resolved, int level) {
+        var values = new HashMap<String, Object>();
+        JsonObject params = resolved != null ? resolved.params() : object(master, "params");
+        for (var entry : params.entrySet()) {
+            Object converted = toPlaceholderObject(entry.getValue());
+            if (converted != null) values.put(entry.getKey(), converted);
+        }
+        if ("wizard_rime_nova".equals(id())) {
+            values.putIfAbsent("frozenTicks", 40d);
+        }
+        double damageIncrease = resolved == null ? 0d : resolved.bonuses().getOrDefault("SKILL_DAMAGE_INCREASE", 0d);
+        long cooldownTicks = resolved != null ? resolved.cooldownTicks() : (long) number(master, "cooldownTicks", 0);
+        long castTimeTicks = resolved != null ? resolved.castTicks() : (long) number(master, "castTimeTicks", 0);
+        values.put("name", plainName());
+        values.put("cooldownTicks", (double) cooldownTicks);
+        values.put("castTimeTicks", (double) castTimeTicks);
+        values.put("level", (double) Math.max(1, level));
+        values.put("maxLevel", (double) maxLevel());
+        values.put("skillDamageIncrease", damageIncrease);
+        values.put("damageIncrease", damageIncrease);
+
+        if (values.get("damageRatio") instanceof Number number) {
+            values.put("effectiveDamageRatio", number.doubleValue() * (1d + damageIncrease / 100d));
+        }
+        if (values.get("chainDamageRatio") instanceof Number number) {
+            values.put("effectiveChainDamageRatio", number.doubleValue() * (1d + damageIncrease / 100d));
+        }
+        if (values.get("damageRatios") instanceof Collection<?> collection) {
+            var effective = new ArrayList<Double>();
+            for (var item : collection) {
+                if (item instanceof Number number) {
+                    effective.add(number.doubleValue() * (1d + damageIncrease / 100d));
+                }
+            }
+            values.put("effectiveDamageRatios", List.copyOf(effective));
+            values.put("maxHits", (double) effective.size());
+            if (values.get("bounceCount") instanceof Number bounce) {
+                values.put("bounceCount", (double) Math.min(Math.max(0, bounce.intValue()), Math.max(0, effective.size() - 1)));
+            }
+        }
+        return values;
+    }
+
+    private static Object toPlaceholderObject(JsonElement element) {
+        if (element == null || element.isJsonNull()) return null;
+        if (element instanceof JsonPrimitive primitive) {
+            if (primitive.isNumber()) return primitive.getAsDouble();
+            if (primitive.isBoolean()) return primitive.getAsBoolean();
+            return primitive.getAsString();
+        }
+        if (element instanceof JsonArray arr) {
+            var list = new ArrayList<Object>();
+            for (var item : arr) {
+                Object converted = toPlaceholderObject(item);
+                if (converted != null) list.add(converted);
+            }
+            return List.copyOf(list);
+        }
+        return null;
+    }
+
+    private static Component renderLine(String raw, Map<String, Object> values) {
+        if (raw == null || raw.isBlank()) return Component.empty();
+        Matcher matcher = PLACEHOLDER.matcher(raw);
+        var template = new StringBuilder();
+        var replacements = new LinkedHashMap<String, PlaceholderValue>();
+        int tokenIndex = 0;
+        while (matcher.find()) {
+            Object value = values.get(matcher.group(1));
+            Integer index = matcher.group(2) == null ? null : Integer.valueOf(matcher.group(2));
+            String format = matcher.group(3);
+            String token = "\uE000skill_placeholder_" + tokenIndex++ + "\uE001";
+            replacements.put(token, new PlaceholderValue(formatPlaceholderValue(value, index, format), isNumericValue(value, index)));
+            matcher.appendReplacement(template, Matcher.quoteReplacement(token));
+        }
+        matcher.appendTail(template);
+        Component component = COLORS.deserialize(template.toString().replace('§', '&'));
+        if (replacements.isEmpty()) return component;
+        return component.replaceText(TextReplacementConfig.builder()
+                .match(PLACEHOLDER_TOKEN)
+                .replacement((match, ignored) -> {
+                    var value = replacements.get(match.group());
+                    if (value == null) return Component.text("?");
+                    var text = Component.text(value.text());
+                    return value.numeric()
+                            ? Component.empty().append(text.color(NamedTextColor.YELLOW).decorate(TextDecoration.BOLD))
+                            : text;
+                })
+                .build());
+    }
+
+    private static boolean isNumericValue(Object value, Integer index) {
+        if (index != null) {
+            return value instanceof List<?> list && index >= 0 && index < list.size() && list.get(index) instanceof Number;
+        }
+        if (value instanceof Collection<?> collection) {
+            return !collection.isEmpty() && collection.stream().allMatch(item -> item instanceof Number);
+        }
+        return value instanceof Number;
+    }
+
+    private static String formatPlaceholderValue(Object value, Integer index, String format) {
+        if (value == null) return "?";
+        if (index != null) {
+            if (!(value instanceof List<?> list) || index < 0 || index >= list.size()) return "?";
+            return formatScalar(list.get(index), format);
+        }
+        if (value instanceof Collection<?> collection) {
+            String itemFormat = "percent".equals(format) ? "percent" : "decimal";
+            var parts = new ArrayList<String>();
+            for (var item : collection) parts.add(formatScalar(item, itemFormat));
+            return String.join(" / ", parts);
+        }
+        return formatScalar(value, format);
+    }
+
+    private static String formatScalar(Object value, String format) {
+        if (value instanceof Boolean || value instanceof String) return String.valueOf(value);
+        if (!(value instanceof Number number) || !Double.isFinite(number.doubleValue())) return "?";
+        double numeric = number.doubleValue();
+        if ("percent".equals(format)) numeric *= 100d;
+        if ("seconds".equals(format)) numeric /= 20d;
+        if ("integer".equals(format)) {
+            return BigDecimal.valueOf(numeric).setScale(0, RoundingMode.HALF_UP).toPlainString();
+        }
+        return BigDecimal.valueOf(numeric).setScale(1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 
     public Resolved resolve(CharacterState.Skill learned, Function<String, JsonObject> itemMaster) {
@@ -122,7 +433,7 @@ public final class SkillDefinition {
             int index = Integer.parseInt(indexed.group(2));
             if (index < values.size() && values.get(index).isJsonPrimitive()
                     && values.get(index).getAsJsonPrimitive().isNumber()) {
-                values.set(index, new com.google.gson.JsonPrimitive(values.get(index).getAsDouble() + delta));
+                values.set(index, new JsonPrimitive(values.get(index).getAsDouble() + delta));
             }
         });
 
@@ -177,10 +488,10 @@ public final class SkillDefinition {
     }
 
     static String text(JsonObject parent, String key) {
-        return parent.get(key) instanceof com.google.gson.JsonPrimitive value ? value.getAsString().strip() : "";
+        return parent.get(key) instanceof JsonPrimitive value ? value.getAsString().strip() : "";
     }
 
     static double number(JsonObject parent, String key, double fallback) {
-        return parent.get(key) instanceof com.google.gson.JsonPrimitive value ? value.getAsDouble() : fallback;
+        return parent.get(key) instanceof JsonPrimitive value ? value.getAsDouble() : fallback;
     }
 }

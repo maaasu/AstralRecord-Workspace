@@ -6,6 +6,7 @@ import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.DialogMenus;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -114,18 +115,23 @@ public final class PlayerSettingMenu {
 
     public static void refresh(Player player) {
         KeyMenus.refresh(player);
+        if (DialogMenus.isOpen(player, "settings") || DialogMenus.isOpen(player, "main")) {
+            DialogMenus.refresh(player);
+        }
         if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(REFRESH))
             page.getTag(REFRESH).run();
     }
 
     public static void finish(Player player) {
         KeyMenus.finish(player);
+        if (DialogMenus.isOpen(player)) DialogMenus.close(player);
         if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE))
             page.getTag(PAGE).save();
     }
 
     public static void collect(Player player) {
         KeyMenus.collect(player);
+        if (DialogMenus.isOpen(player)) DialogMenus.close(player);
         if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE))
             page.getTag(PAGE).commit(false);
     }

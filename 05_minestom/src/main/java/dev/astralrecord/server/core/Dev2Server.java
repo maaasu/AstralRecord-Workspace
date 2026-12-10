@@ -377,11 +377,21 @@ public final class Dev2Server {
         var pack = bootstrap.getAsJsonObject("pack");
         var packs = new ServerResourcePack(pack);
         var packFeatures = ServerResourcePack.publishedFeatures(api, pack);
+        dev.astralrecord.server.shared.gui.DialogMenus.register();
+        dev.astralrecord.server.shared.gui.DialogMenus.configure(
+                player -> ServerResourcePack.isApplied(player) && !BedrockInventoryBridge.isBedrock(player),
+                player -> {
+                    KeyMenus.finish(player);
+                    closeActionRing(player);
+                });
+        party.dialogMode(player -> DialogMainMenus.prefersSubDialogs(player, sessions.get(player)));
         var keyMenus = new KeyMenus(api, sessions, navigation, inventories.menus, worlds,
                 player -> ServerResourcePack.javaMenuPanelReady(player, packFeatures), this::closeActionRing);
         keyMenus.register();
         navigation.keyMenus = keyMenus;
-        inventories.menus.panelMain(keyMenus::openMain);
+        var dialogMenus = new DialogMainMenus(api, sessions, navigation, inventories.menus, worlds);
+        navigation.dialogMenus = dialogMenus;
+        inventories.menus.panelMain(player -> dialogMenus.openMain(player) || keyMenus.openMain(player));
         var challengeBedrockPack = ChallengeBedrockReadiness.install();
         Predicate<Player> overheadPack = player -> ServerResourcePack.javaMobOverheadReady(player, packFeatures)
                 || challengeBedrockPack.mobOverheadReady(player);

@@ -1114,7 +1114,12 @@ public final class AstralApi {
                 var row = value.getAsJsonObject();
                 String itemId = SkillDefinition.reference(row.get("itemId"));
                 long amount = row.has("amount") ? row.get("amount").getAsLong() : 1;
-                if (itemId.isBlank() || amount < 1 || requirements.put(itemId, amount) != null) {
+                if (itemId.isBlank() || amount < 1) {
+                    throw new InventoryStore.InvalidMove("スキルマスターの素材条件が不正です");
+                }
+                try {
+                    requirements.merge(itemId, amount, Math::addExact);
+                } catch (ArithmeticException overflow) {
                     throw new InventoryStore.InvalidMove("スキルマスターの素材条件が不正です");
                 }
             }

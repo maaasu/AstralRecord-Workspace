@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.skill.disk;
 
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
+import dev.astralrecord.server.feature.skill.gui.SkillGuiIcons;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.ArrayList;
@@ -40,9 +41,9 @@ public final class CastDiskMenu {
                 continue;
             }
             ItemStack icon = iconOrEmpty(actionIcon.apply(slot));
-            Component name = icon.get(DataComponents.CUSTOM_NAME, Component.text("未設定"));
             boolean selected = settings.actionSlotIndex() == slot;
-            menu.button(slot, option(icon, Component.text(label + ": ").append(name), selected),
+            ItemStack labeled = SkillGuiIcons.prependSlotLabel(icon, Component.text(label + ": ", NamedTextColor.WHITE));
+            menu.button(slot, option(labeled, labeled.get(DataComponents.CUSTOM_NAME, Component.text(label + ": 未設定")), selected),
                     () -> save.accept(new CastDiskSettings(index, settings.weaponHotbarSlot())));
         }
         menu.setItemStack(13, ActionMenu.control(ItemStack.of(Material.COMPARATOR)
