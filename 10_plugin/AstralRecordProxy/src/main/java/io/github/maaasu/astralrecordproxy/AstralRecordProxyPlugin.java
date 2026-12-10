@@ -1518,8 +1518,7 @@ public final class AstralRecordProxyPlugin {
             return prefix.append(ProxyTabDisplay.tabText(value.mcid(), ProxyTabDisplay.PARCHMENT));
         }
         Component className = LEGACY_SERIALIZER.deserialize(value.className())
-            .colorIfAbsent(ProxyTabDisplay.DIAMOND)
-            .font(ProxyTabDisplay.FONT_TEXT);
+            .colorIfAbsent(ProxyTabDisplay.DIAMOND);
         Component classTag = ProxyTabDisplay.tabText("[", ProxyTabDisplay.STONE_DIM)
             .append(className);
         if (value.classLevelMax()) {
@@ -1546,7 +1545,7 @@ public final class AstralRecordProxyPlugin {
     }
 
     private static Component darkFantasyTabAccountDisplayName(PlayerMetadata value, int frame) {
-        return accountDisplayName(value, frame).font(ProxyTabDisplay.FONT_TEXT)
+        return accountDisplayName(value, frame)
             .append(ProxyTabDisplay.tabText(" PLv.", ProxyTabDisplay.STONE_MUTED))
             .append(ProxyTabDisplay.tabText(
                 value.playerLevel() == null ? "--" : String.valueOf(Math.max(1, value.playerLevel())),

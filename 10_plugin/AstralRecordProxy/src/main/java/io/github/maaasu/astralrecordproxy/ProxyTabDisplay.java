@@ -15,7 +15,6 @@ final class ProxyTabDisplay {
     private static final String WEB_TITLE = "Astral Record";
     static final Key FONT_DECOR = Key.key("astralrecord", "tab_decor");
     static final Key FONT_TITLE = Key.key("astralrecord", "tab_title");
-    static final Key FONT_TEXT = Key.key("astralrecord", "tab_text");
 
     private static final int HEADER_CREST_BASE = 0xE000;
     private static final int HEADER_CREST_FRAMES = 8;
@@ -115,7 +114,7 @@ final class ProxyTabDisplay {
                 .append(tabText("  ACTIVE BOOSTS  ", boostTitleColor))
                 .append(decorText(ICON_GOLD_STAR));
             for (Component row : boostRows) {
-                footer = footer.append(Component.newline()).append(row.font(FONT_TEXT));
+                footer = footer.append(Component.newline()).append(row);
             }
         }
 
@@ -178,7 +177,7 @@ final class ProxyTabDisplay {
     }
 
     static Component tabText(String text, TextColor color) {
-        return Component.text(text, color).font(FONT_TEXT);
+        return Component.text(text, color);
     }
 
     private static Component decorGlyph(int codePoint) {
