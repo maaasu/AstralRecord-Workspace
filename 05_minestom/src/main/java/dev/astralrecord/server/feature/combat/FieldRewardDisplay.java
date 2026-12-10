@@ -22,9 +22,22 @@ import net.minestom.server.timer.TaskSchedule;
 public final class FieldRewardDisplay {
     private static final int MAX_DISPLAYS = 4;
     private static final int DURATION_TICKS = 120;
+    /** 討伐地点に視点を合わせているとみなす視野角（中心から ±45°）の余弦。 */
+    private static final double LOOKING_COS_THRESHOLD = Math.cos(Math.toRadians(45.0));
     private static final Tag<ArrayDeque<Notice>> DISPLAYS = Tag.Transient("astralrecord:field_reward_displays");
 
     private FieldRewardDisplay() {}
+
+    /** プレイヤーの視線が討伐地点の方向（中心から ±45° 以内）を向いているかを O(1) で判定する。 */
+    public static boolean isLookingAt(Player player, Pos target) {
+        if (player == null || target == null) return false;
+        Pos pos = player.getPosition();
+        Vec toTarget = target.add(0, 1.0, 0).sub(pos.add(0, player.getEyeHeight(), 0)).asVec();
+        double lenSq = toTarget.lengthSquared();
+        if (lenSq < 1e-6) return true;
+        Vec look = pos.direction();
+        return look.dot(toTarget) / Math.sqrt(lenSq) >= LOOKING_COS_THRESHOLD;
+    }
 
     public static boolean show(Player player, Instance scene, Pos death, Component text) {
         return show(player, scene, death, text, false, false);
@@ -71,6 +84,13 @@ public final class FieldRewardDisplay {
             this.anchor = anchor;
             this.display = display;
             this.awaitingReward = awaitingReward;
+        }
+
+        /** 視点を向けておらずレアドロップもないため、簡素な討伐テキストのまま確定させる。 */
+        public void keepSimple() {
+            synchronized (player) {
+                awaitingReward = false;
+            }
         }
 
         /** 同じ討伐の枠を1回だけ更新する。退出・死亡・表示上限で回収された枠は復活させない。 */

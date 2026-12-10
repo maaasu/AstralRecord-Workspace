@@ -1,4 +1,4 @@
-"""Build the combat reward artwork from the shared item tooltip assets."""
+"""Build the dark-fantasy pixel-art combat reward plaque artwork."""
 
 from __future__ import annotations
 
@@ -19,13 +19,27 @@ JAVA_BOTTOM_PAD = 11
 BEDROCK_ATLAS_SIZE = 256
 BEDROCK_FRAME_TOP = 30
 BEDROCK_FRAME_BOTTOM = 140
-LORE_FILL = (21, 26, 40, 255)
-PANEL_FILL_ALPHA = round(255 * 0.28)
-LORE_GOLD = (168, 138, 86, 255)
-LORE_HIGHLIGHT = (221, 188, 119, 255)
-RARE_EDGE = (151, 122, 196, 255)
-RARE_CORNER = (211, 185, 247, 255)
-RARE_FLASH = (255, 233, 255, 255)
+
+# Shared Dark Fantasy pixel palette
+OUTLINE = (18, 10, 6, 255)
+WOOD_DARK = (27, 16, 8, 255)
+WOOD_0 = (45, 27, 15, 255)
+WOOD_LIGHT = (99, 65, 40, 255)
+BRONZE_DARK = (74, 48, 18, 255)
+BRONZE_LIGHT = (207, 161, 62, 255)
+GOLD_BRIGHT = (235, 208, 130, 255)
+GOLD_CREAM = (255, 240, 184, 255)
+RIBBON = (88, 20, 28, 255)
+TEAL = (40, 153, 168, 255)
+TEAL_GLINT = (142, 234, 242, 255)
+
+RARE_DARK = (36, 21, 56, 255)
+RARE_MID = (74, 41, 110, 255)
+RARE_EDGE = (165, 122, 230, 255)
+RARE_CORNER = (223, 196, 255, 255)
+RARE_FLASH = (255, 240, 255, 255)
+
+PANEL_FILL_ALPHA = 212
 FRAME_STYLES = (("normal", 0xE710), ("rare", 0xE720), ("rare_glint", 0xE750))
 
 # E700..E708. The two organic drops are the only silhouettes not in the lore atlas.
@@ -67,49 +81,84 @@ def rgba(path: Path) -> Image.Image:
         return source.convert("RGBA")
 
 
-def panel_tile(lore: Image.Image, style: str) -> Image.Image:
-    if style == "normal":
-        return lore
-    tile = lore.copy()
-    for y in range(tile.height):
-        for x in range(tile.width):
-            color = lore.getpixel((x, y))
-            if color == LORE_GOLD:
-                tile.putpixel((x, y), RARE_EDGE)
-            elif color == LORE_HIGHLIGHT:
-                upper_right = y < 4 and x >= tile.width - 4
-                color = RARE_FLASH if style == "rare_glint" and upper_right else RARE_CORNER
-                tile.putpixel((x, y), color)
-    return tile
+def dark_fantasy_plaque(height: int, style: str) -> Image.Image:
+    """Draw a chunky 2x-pixel-grid dark-fantasy deepslate plaque (192px wide, last opaque column x=190)."""
+    rare = style != "normal"
+    glint = style == "rare_glint"
+    inner_w = WIDTH - 2  # 190px -> 95 half-res pixels
+    sw = inner_w // 2
+    sh = max(12, (height + 1) // 2)
+    low = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+    px = low.load()
 
+    base_rgb = (30, 21, 40) if rare else (28, 24, 22)
+    wood_hi = RARE_MID if rare else WOOD_LIGHT
+    wood_md = RARE_DARK if rare else WOOD_0
+    wood_lo = (21, 11, 33, 255) if rare else WOOD_DARK
+    gold_hi = RARE_CORNER if rare else GOLD_BRIGHT
+    gold_md = RARE_EDGE if rare else BRONZE_LIGHT
+    gold_lo = RARE_MID if rare else BRONZE_DARK
+    gem_hi = RARE_FLASH if rare else TEAL_GLINT
+    gem_md = RARE_EDGE if rare else TEAL
 
-def stretch_lore(tile: Image.Image, height: int) -> Image.Image:
-    """Stretch the center and edges, preserving the actual four lore corners."""
-    border = 4
-    source = (0, border, tile.width - border, tile.width)
-    width = WIDTH - 2
-    columns = (0, border, width - border, width)
-    rows = (0, border, height - border, height)
-    frame = Image.new("RGBA", (width, height))
-    for row in range(3):
-        for col in range(3):
-            patch = tile.crop((source[col], source[row], source[col + 1], source[row + 1]))
-            size = (columns[col + 1] - columns[col], rows[row + 1] - rows[row])
-            frame.paste(patch.resize(size, Image.Resampling.NEAREST), (columns[col], rows[row]))
+    for y in range(sh):
+        for x in range(sw):
+            dc = min(x + y, (sw - 1 - x) + y, x + (sh - 1 - y), (sw - 1 - x) + (sh - 1 - y))
+            if dc < 1:
+                continue
+            if dc == 1 or x == 0 or x == sw - 1 or y == 0 or y == sh - 1:
+                px[x, y] = OUTLINE
+                continue
+            if x == 1 or x == sw - 2 or y == 1 or y == sh - 2:
+                grain = (x * 31 + y * 17) % 5 == 0
+                if y == 1 or x == 1:
+                    px[x, y] = wood_hi if not grain else wood_md
+                else:
+                    px[x, y] = wood_lo if not grain else wood_md
+                continue
+            if x == 2 or x == sw - 3 or y == 2 or y == sh - 3:
+                px[x, y] = gold_hi if (y == 2 or x == 2) else gold_lo
+                continue
+            if x == 3 or x == sw - 4 or y == 3 or y == sh - 4:
+                px[x, y] = OUTLINE
+                continue
+            bx, by = x % 8, y % 4
+            h = ((x * 73856093) ^ (y * 19349663)) % 13
+            delta = -4 if (by == 0 or (bx == 0 and (y // 4) % 2 == 0) or (bx == 4 and (y // 4) % 2 == 1)) else 0
+            delta += 4 if h == 0 else (-3 if h == 1 else 0)
+            r = max(0, min(255, base_rgb[0] + delta))
+            g = max(0, min(255, base_rgb[1] + delta))
+            b = max(0, min(255, base_rgb[2] + delta))
+            px[x, y] = (r, g, b, PANEL_FILL_ALPHA)
+
+    # Chunky pixel corner clasps + jewel
+    for cx, cy, sx, sy in ((1, 1, 1, 1), (sw - 2, 1, -1, 1), (1, sh - 2, 1, -1), (sw - 2, sh - 2, -1, -1)):
+        for i in range(4):
+            px[cx + sx * i, cy] = gold_hi if i < 2 else gold_md
+            px[cx, cy + sy * i] = gold_hi if i < 2 else gold_md
+        px[cx + sx, cy + sy] = gem_hi
+        px[cx + sx * 2, cy + sy] = gem_md
+        px[cx + sx, cy + sy * 2] = gem_md
+
+    # Top-center crest ornament
+    mid = sw // 2
+    for dx in range(-5, 6):
+        px[mid + dx, 1] = gold_hi if abs(dx) <= 2 else gold_md
+        px[mid + dx, 2] = (RARE_MID if rare else RIBBON) if abs(dx) <= 2 else gold_lo
+    px[mid, 1] = gem_hi
+    px[mid, 2] = gem_md
+
+    if glint:
+        gx, gy = sw - 5, 4
+        px[gx, gy] = RARE_FLASH
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            px[gx + dx, gy + dy] = RARE_CORNER
+
+    frame = low.resize((inner_w, height), Image.Resampling.NEAREST)
     image = Image.new("RGBA", (WIDTH, height))
     # Last opaque column x=190 gives the Java bitmap exactly 192px of advance.
     image.paste(frame, (1, 0))
     return image
-
-
-def apply_panel_opacity(image: Image.Image) -> None:
-    """Change only the navy fill after the frame and sparkle have been drawn."""
-    pixels = image.load()
-    translucent_fill = (*LORE_FILL[:3], PANEL_FILL_ALPHA)
-    for y in range(image.height):
-        for x in range(image.width):
-            if pixels[x, y] == LORE_FILL:
-                pixels[x, y] = translucent_fill
 
 
 def loot_sprite(rows: tuple[str, ...], colors: tuple[str, ...]) -> Image.Image:
@@ -137,9 +186,18 @@ def loot_icons(lore: Image.Image) -> Image.Image:
 
 
 def legacy_divider() -> Image.Image:
-    """Keep the E709 bitmap advance for an older RPG using the refreshed pack."""
+    """Keep the E709 bitmap advance with an antique gold pixel-art divider."""
     image = Image.new("RGBA", (151, 6))
-    image.paste((76, 72, 86, 255), (0, 3, 150, 4))
+    px = image.load()
+    for x in range(150):
+        px[x, 3] = BRONZE_DARK if (x < 6 or x >= 144) else BRONZE_LIGHT
+    mid = 75
+    for dx in range(-2, 3):
+        px[mid + dx, 2] = GOLD_BRIGHT
+        px[mid + dx, 3] = GOLD_CREAM
+        px[mid + dx, 4] = BRONZE_LIGHT
+    px[mid, 1] = GOLD_CREAM
+    px[mid, 5] = BRONZE_DARK
     return image
 
 
@@ -188,24 +246,16 @@ def png(image: Image.Image) -> bytes:
 
 
 def outputs() -> dict[Path, bytes]:
-    lore_frame = rgba(BEDROCK / "textures/ui/purpleBorder.png")
-    if lore_frame.size != (16, 16):
-        raise ValueError("The shared lore frame must be 16 by 16 pixels")
     java_font = JAVA / "textures/font"
     glint = rare_glint_sprite()
     result: dict[Path, bytes] = {}
     for style, _ in FRAME_STYLES:
-        tile = panel_tile(lore_frame, style)
         for lines in range(5, 11):
-            frame = stretch_lore(tile, java_height(lines))
-            if style == "rare_glint":
-                frame.alpha_composite(glint.crop((5, 5, 10, 10)), (WIDTH - 9, 1))
-            apply_panel_opacity(frame)
+            frame = dark_fantasy_plaque(java_height(lines), style)
             result[java_font / f"combat_reward_plaque_{style}_{lines}.png"] = png(frame)
         if style != "rare_glint":
             texture = Image.new("RGBA", (BEDROCK_ATLAS_SIZE, BEDROCK_ATLAS_SIZE))
-            frame = stretch_lore(tile, BEDROCK_FRAME_BOTTOM - BEDROCK_FRAME_TOP)
-            apply_panel_opacity(frame)
+            frame = dark_fantasy_plaque(BEDROCK_FRAME_BOTTOM - BEDROCK_FRAME_TOP, style)
             texture.paste(frame, (0, BEDROCK_FRAME_TOP))
             if style == "rare":
                 texture.paste(glint, (WIDTH, 0))

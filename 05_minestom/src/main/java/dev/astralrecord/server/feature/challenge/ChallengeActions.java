@@ -666,6 +666,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         var session = sessions.get(recipient);
         if (session == null) return null;
         var title = mob.displayName();
+        boolean lookingAtDefeat = FieldRewardDisplay.isLookingAt(recipient, mob.getPosition());
         FieldRewardDisplay.Notice notice;
         try {
             notice = FieldRewardDisplay.defeated(recipient, world, mob.getPosition(),
@@ -676,9 +677,14 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         }
         if (notice == null) return null;
         return receipt -> {
+            boolean hasRare = receipt.drops().stream().anyMatch(drop -> drop.rare(receipt.category()));
+            if (!lookingAtDefeat && !hasRare) {
+                notice.keepSimple();
+                return;
+            }
             var definitions = session.inventoryDefinitions == null ? masters.snapshot() : session.inventoryDefinitions;
             boolean plaque = combatRewardPlaquePack.test(recipient);
-            boolean rare = plaque && receipt.drops().stream().anyMatch(drop -> drop.rare(receipt.category()));
+            boolean rare = plaque && hasRare;
             var text = FieldRewardText.render(api.messages(), session.language, title,
                     receipt.experience(), receipt.gold(), receipt.drops(), plaque, id -> {
                         var item = definitions.item(id);

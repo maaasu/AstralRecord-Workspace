@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate original Java HUD hotbar sprites and the shared animated selection art."""
+"""Generate dark-fantasy pixel-art Java HUD hotbar sprites and the shared animated selection art."""
 
 from __future__ import annotations
 
@@ -14,72 +14,123 @@ png = PANELS["png"]
 OUTPUT = Path(__file__).resolve().parents[2] / "assets/minecraft/textures/gui/sprites/hud"
 FRAME_COUNT = 12
 FRAME_TIME = 2
-OUTLINE = "#26343d"
-GOLD = "#ffd376"
-TEAL = "#58ddd1"
+
+OUTLINE = "#120a06"
+WOOD_DARK = "#1b1008"
+WOOD_0 = "#2d1b0f"
+WOOD_1 = "#3d2616"
+WOOD_LIGHT = "#634128"
+
+SLOT_FACE = "#24201d"
+SLOT_MID = "#2c2724"
+SLOT_DEEP = "#1e1a18"
+SLOT_SHADE = "#13100e"
+SLOT_LIGHT = "#544d46"
+
+BRONZE_DARK = "#4a3012"
+BRONZE = "#825a1f"
+BRONZE_LIGHT = "#cfa13e"
+GOLD_BRIGHT = "#ebd082"
+GOLD_CREAM = "#fff0b8"
+
+RIBBON = "#58141c"
+RIBBON_LIGHT = "#842632"
+
+TEAL_DARK = "#1a6a78"
+TEAL = "#2899a8"
+TEAL_GLINT = "#8eeaf2"
 
 
 def slot(draw: Raster, x: int, y: int) -> None:
-    draw.rectangle((x - 1, y - 1, x + 16, y + 16), fill="#25343e")
-    draw.rectangle((x, y, x + 15, y + 15), fill="#3b4f5b")
-    draw.line((x, y + 16, x + 16, y + 16), fill="#637985")
-    draw.line((x + 16, y, x + 16, y + 16), fill="#637985")
+    draw.rectangle((x - 1, y - 1, x + 16, y + 16), fill=SLOT_SHADE)
+    for yy in range(y, y + 16):
+        for xx in range(x, x + 16):
+            h = ((xx * 37) ^ (yy * 19)) % 9
+            draw.point((xx, yy), fill=SLOT_MID if h == 0 else (SLOT_DEEP if h == 1 else SLOT_FACE))
+    draw.line((x, y + 16, x + 16, y + 16), fill=SLOT_LIGHT)
+    draw.line((x + 16, y, x + 16, y + 16), fill=SLOT_LIGHT)
 
 
 def hotbar() -> Raster:
     draw = Raster(182, 22)
-    draw.rectangle((1, 0, 180, 21), fill=OUTLINE)
-    draw.rectangle((0, 1, 181, 20), fill=OUTLINE)
-    draw.rectangle((1, 1, 180, 20), fill="#465b67")
+    for y in range(22):
+        for x in range(182):
+            if (x == 0 or x == 181) and (y == 0 or y == 21):
+                continue
+            if x == 0 or x == 181 or y == 0 or y == 21:
+                draw.point((x, y), fill=OUTLINE)
+            elif y == 1:
+                draw.point((x, y), fill=WOOD_LIGHT if x % 4 != 0 else WOOD_1)
+            elif y == 20 or x == 180:
+                draw.point((x, y), fill=WOOD_DARK)
+            elif x == 1:
+                draw.point((x, y), fill=WOOD_1)
+            else:
+                draw.point((x, y), fill=WOOD_1 if ((x + y * 3) % 7 == 0) else WOOD_0)
+    for cx, cy in ((1, 1), (180, 1), (1, 20), (180, 20)):
+        draw.point((cx, cy), fill=GOLD_BRIGHT)
+    for cx, cy in ((2, 1), (179, 1), (1, 2), (180, 2), (2, 20), (179, 20)):
+        draw.point((cx, cy), fill=BRONZE)
     for x in range(3, 164, 20):
         slot(draw, x, 3)
     for x in range(21, 162, 20):
-        draw.point((x, 10), fill="#8095a0")
+        draw.point((x, 1), fill=BRONZE_LIGHT)
+        draw.point((x, 10), fill=GOLD_BRIGHT)
+        draw.point((x, 11), fill=BRONZE_DARK)
+        draw.point((x, 20), fill=BRONZE)
     return draw
 
 
 def offhand(right: bool) -> Raster:
     draw = Raster(29, 24)
     left = 0 if right else 1
-    draw.rectangle((left + 1, 1, left + 26, 22), fill=OUTLINE)
-    draw.rectangle((left, 2, left + 27, 21), fill=OUTLINE)
-    draw.rectangle((left + 1, 2, left + 26, 21), fill="#465b67")
+    for y in range(1, 23):
+        for x in range(left, left + 28):
+            if (x == left or x == left + 27) and (y == 1 or y == 22):
+                continue
+            if x == left or x == left + 27 or y == 1 or y == 22:
+                draw.point((x, y), fill=OUTLINE)
+            elif y == 2:
+                draw.point((x, y), fill=WOOD_LIGHT if x % 3 != 0 else WOOD_1)
+            elif y == 21:
+                draw.point((x, y), fill=WOOD_DARK)
+            else:
+                draw.point((x, y), fill=WOOD_1 if ((x + y * 3) % 7 == 0) else WOOD_0)
     slot(draw, 10 if right else 3, 4)
     cap = 4 if right else 24
-    draw.point((cap, 9), fill="#b68b4c")
-    draw.line((cap - 1, 10, cap + 1, 10), fill="#b68b4c")
-    draw.point((cap, 11), fill="#b68b4c")
+    draw.point((cap, 9), fill=GOLD_BRIGHT)
+    draw.point((cap - 1, 10), fill=BRONZE)
+    draw.point((cap, 10), fill=TEAL_GLINT)
+    draw.point((cap + 1, 10), fill=BRONZE)
+    draw.point((cap, 11), fill=BRONZE_LIGHT)
     return draw
 
 
 def selection_frame(frame: int, height: int) -> Raster:
-    """Return a 24px-wide frame, with an unpainted center for the item."""
+    """Return a 24px-wide dark-fantasy frame, with an unpainted center for the item."""
     draw = Raster(24, height)
     bottom = height - 1
-    # Dark outer bevel remains visible against pale scenery.
     draw.line((4, 0, 19, 0), fill=OUTLINE)
     draw.line((4, bottom, 19, bottom), fill=OUTLINE)
     draw.line((0, 4, 0, bottom - 3), fill=OUTLINE)
     draw.line((23, 4, 23, bottom - 3), fill=OUTLINE)
-    # Two parallel materials read as a solid gold frame with an inset teal seam.
-    draw.line((3, 1, 20, 1), fill=GOLD)
-    draw.line((3, bottom - 1, 20, bottom - 1), fill=GOLD)
-    draw.line((1, 3, 1, bottom - 2), fill=GOLD)
-    draw.line((22, 3, 22, bottom - 2), fill=GOLD)
-    draw.line((4, 2, 19, 2), fill="#377e80")
-    draw.line((4, bottom - 2, 19, bottom - 2), fill="#377e80")
-    draw.line((2, 4, 2, bottom - 3), fill="#377e80")
-    draw.line((21, 4, 21, bottom - 3), fill="#377e80")
-    # Small amber corner gems brighten in sequence independently of the sparks.
-    glow = ("#c48648", "#e3a956", GOLD, "#ffe593", "#fff3c7", "#ffe593", GOLD, "#e3a956")
+    draw.line((3, 1, 20, 1), fill=GOLD_BRIGHT)
+    draw.line((3, bottom - 1, 20, bottom - 1), fill=BRONZE_LIGHT)
+    draw.line((1, 3, 1, bottom - 2), fill=GOLD_BRIGHT)
+    draw.line((22, 3, 22, bottom - 2), fill=BRONZE_LIGHT)
+    draw.line((4, 2, 19, 2), fill=RIBBON_LIGHT)
+    draw.line((4, bottom - 2, 19, bottom - 2), fill=RIBBON)
+    draw.line((2, 4, 2, bottom - 3), fill=RIBBON_LIGHT)
+    draw.line((21, 4, 21, bottom - 3), fill=RIBBON)
+
+    glow = (TEAL_DARK, TEAL, TEAL_GLINT, "#d4ffff", TEAL_GLINT, TEAL)
     corners = ((2, 2), (21, 2), (21, bottom - 1), (2, bottom - 1))
     for index, (x, y) in enumerate(corners):
-        color = glow[(frame * len(glow) // FRAME_COUNT + 2 * index) % len(glow)]
+        color = glow[(frame * len(glow) // FRAME_COUNT + index) % len(glow)]
         draw.point((x, y), fill=color)
-        draw.point((x - 1 if x == 2 else x + 1, y), fill="#8d6039")
-        draw.point((x, y - 1 if y == 2 else y + 1), fill=color)
+        draw.point((x - 1 if x == 2 else x + 1, y), fill=BRONZE_DARK)
+        draw.point((x, y - 1 if y == 2 else y + 1), fill=GOLD_CREAM)
 
-    # Twin cyan sparks orbit opposite each other. Their tails remain on the rim.
     track = (
         [(x, 2) for x in range(3, 21)]
         + [(21, y) for y in range(3, bottom - 1)]
@@ -87,8 +138,11 @@ def selection_frame(frame: int, height: int) -> Raster:
         + [(2, y) for y in range(bottom - 2, 2, -1)]
     )
     step = frame * len(track) // FRAME_COUNT
-    for lead, core in ((step, "#d0fff3"), (step + len(track) // 2, "#fff0b1")):
-        for distance, color in ((4, "#45a9a7"), (3, "#45a9a7"), (2, TEAL), (1, TEAL), (0, core)):
+    for lead, core, mid, tail in (
+        (step, GOLD_CREAM, GOLD_BRIGHT, BRONZE_LIGHT),
+        (step + len(track) // 2, TEAL_GLINT, TEAL, TEAL_DARK),
+    ):
+        for distance, color in ((3, tail), (2, mid), (1, mid), (0, core)):
             draw.point(track[(lead - distance) % len(track)], fill=color)
     return draw
 
@@ -108,7 +162,7 @@ def assets() -> dict[Path, bytes]:
 
 
 def preview(path: Path) -> None:
-    canvas = Raster(250, 4 * 29, (22, 28, 35, 255))
+    canvas = Raster(250, 4 * 29, (22, 20, 18, 255))
     for row, frame in enumerate((0, 3, 6, 9)):
         top = 3 + row * 29
         canvas.paste(hotbar().pixels, 34, top)
