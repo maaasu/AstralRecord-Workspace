@@ -3,8 +3,6 @@ package dev.astralrecord.server.feature.skill;
 import static dev.astralrecord.server.feature.skill.SkillDefinition.Resource.ENERGY;
 
 import java.util.Map;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.coordinate.Vec;
 import dev.astralrecord.server.feature.player.DodgeChargeHud;
 
@@ -19,7 +17,7 @@ public final class SkillFootwork {
     private int charges = 1;
     private boolean initialized;
     private boolean sneaking;
-    private Start start;
+    private volatile Start start;
     private long dodgeUntil;
     private double recovery;
     private boolean recoveryPending;
@@ -42,14 +40,11 @@ public final class SkillFootwork {
         return value;
     }
 
-    public Component dodgeWindowHud(long now) {
-        if (start == null || now < start.tick()) return Component.empty();
-        long elapsed = now - start.tick();
-        if (elapsed >= SNEAK_DODGE_WINDOW_TICKS) return Component.empty();
-        int filled = 10 - (int) (10 * elapsed / SNEAK_DODGE_WINDOW_TICKS);
-        return Component.text("DODGE ", NamedTextColor.GOLD)
-                .append(Component.text("▰".repeat(filled), NamedTextColor.GREEN))
-                .append(Component.text("▰".repeat(10 - filled), NamedTextColor.DARK_GRAY));
+    public long dodgeWindowRemainingTicks(long now) {
+        Start current = this.start;
+        if (current == null || now < current.tick()) return 0L;
+        long elapsed = now - current.tick();
+        return elapsed >= SNEAK_DODGE_WINDOW_TICKS ? 0L : SNEAK_DODGE_WINDOW_TICKS - elapsed;
     }
 
     public void recharge(long now, double additional) {

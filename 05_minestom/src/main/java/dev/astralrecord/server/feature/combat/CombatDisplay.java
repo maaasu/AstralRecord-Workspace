@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.ToLongFunction;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -73,7 +74,8 @@ public final class CombatDisplay {
 
     public record ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
                        LocationRenderer location, StatusRenderer status,
-                       Function<Player, Component> casting, Function<Player, DodgeChargeHud.Display> dodge,
+                       Function<Player, Component> casting, ToLongFunction<Player> dodgeWindowTicks,
+                       Function<Player, DodgeChargeHud.Display> dodge,
                        BiFunction<Player, Integer, Component> ringCooldown) {}
 
     private final PlayerSessions sessions;
@@ -130,11 +132,14 @@ public final class CombatDisplay {
                 && PlayerSettings.enabled(player, ACTION_RING_COOLDOWN_DISPLAY);
         int heldSlot = player.getHeldSlot();
         boolean castingActive = !casting.equals(Component.empty());
+        boolean fixedProfile = hudPack && resourceHud.features().profile();
+        long dodgeWindowTicks = fixedProfile && !castingActive ? resourceHud.dodgeWindowTicks().applyAsLong(player) : 0L;
         boolean showDps = !castingActive && PlayerSettings.enabled(player, COMBAT_DPS_DISPLAY);
         boolean fixedLocation = hudPack && resourceHud.features().locationHudVersion() != 0 && !session.reloading;
         boolean fallbackLocation = !fixedLocation && !session.reloading;
         boolean bedrockQuestReady = bedrockQuestPanel != null && bedrockQuestPanel.ready(player);
         if (now < state.nextHudTick && pack == state.lastHudUsedPack && hudPack == state.lastFeatureHudPack && casting.equals(state.lastCasting)
+                && dodgeWindowTicks == state.lastDodgeWindowTicks
                 && fallbackLocation == state.lastFallbackLocation && bedrockQuestReady == state.lastBedrockQuestReady
                 && questHud == state.lastQuestHud && showDps == state.lastShowDps
                 && ringCooldown == state.lastRingCooldown
@@ -146,12 +151,12 @@ public final class CombatDisplay {
         var challenge = session.reloading ? List.<ChallengeHud.Row>of() : challengeRows.apply(player);
         if (fallbackLocation) state.sidebar.show(player, LocationSidebar.withChallenge(sidebarRows.apply(player), challenge));
         else state.sidebar.clear(player);
-        boolean fixedProfile = hudPack && resourceHud.features().profile();
 
         if (state.target != null && now >= state.targetUntil) state.target = null;
         double averageDps = dps.averageDps(player.getUuid(), character.accountId());
         Component details = castingActive ? casting : targetDetails(state, now, pack);
         if (showDps) details = join(details, dpsText(averageDps, fixedProfile));
+        if (dodgeWindowTicks > 0L) details = join(details, dodgeWindowText(dodgeWindowTicks));
         if (questHud && !castingActive && !fixedQuest && !bedrockQuest) details = join(details, tracking.apply(player));
 
         Component hud;
@@ -180,6 +185,7 @@ public final class CombatDisplay {
         state.lastFallbackLocation = fallbackLocation;
         state.lastBedrockQuestReady = bedrockQuestReady;
         state.lastCasting = casting;
+        state.lastDodgeWindowTicks = dodgeWindowTicks;
         state.lastQuestHud = questHud;
         state.lastShowDps = showDps;
         state.lastRingCooldown = ringCooldown;
@@ -231,6 +237,16 @@ public final class CombatDisplay {
                 .append(Component.text("/s", NamedTextColor.WHITE))
                 .append(Component.text(fixedProfile ? "]" : "〛", NamedTextColor.GRAY));
         return fixedProfile ? text.font(DETAILS_FONT) : text;
+    }
+
+    private static Component dodgeWindowText(long remainingTicks) {
+        String seconds = String.format(Locale.ROOT, "%.2f", remainingTicks / 20.0);
+        return Component.text("[", NamedTextColor.GRAY)
+                .append(Component.text("DODGE ", NamedTextColor.WHITE))
+                .append(Component.text(seconds, NamedTextColor.GREEN))
+                .append(Component.text("s", NamedTextColor.WHITE))
+                .append(Component.text("]", NamedTextColor.GRAY))
+                .font(DETAILS_FONT);
     }
 
     private static Component targetDetails(State state, long now, boolean pack) {
@@ -497,6 +513,7 @@ public final class CombatDisplay {
         public boolean lastFallbackLocation;
         public boolean lastBedrockQuestReady;
         public Component lastCasting = Component.empty();
+        public long lastDodgeWindowTicks;
         /** 最後に送ったHUD。null は未送信、または観戦中の挑戦表示から戻った直後を表す。 */
         public Component lastHud;
         public long lastHudSentAt;

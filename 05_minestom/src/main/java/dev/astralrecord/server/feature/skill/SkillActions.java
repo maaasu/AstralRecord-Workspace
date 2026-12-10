@@ -1067,11 +1067,16 @@ public final class SkillActions {
     public Component resourcePackCastProgress(Player player) {
         var state = current(player);
         if (state == null || state.connection.reloading) return Component.empty();
-        var casting = state.casting.hudProgress();
-        if (!casting.equals(Component.empty()) || state.casting.isCasting()) return casting;
-        if (!player.isSneaking() || player.getOpenInventory() != null || state.connection.inventory.skillPending()
-                || SkillConditions.movementBlocked(player)) return Component.empty();
-        return state.footwork.dodgeWindowHud(player.getAliveTicks());
+        return state.casting.hudProgress();
+    }
+
+    public long resourcePackDodgeWindowTicks(Player player) {
+        var state = current(player);
+        if (state == null || state.connection.reloading
+                || !PlayerSettings.enabled(player, PlayerSettingKey.DODGE_CHARGE_DISPLAY)) return 0L;
+        if (state.casting.isCasting() || !player.isSneaking() || player.getOpenInventory() != null
+                || state.connection.inventory.skillPending() || SkillConditions.movementBlocked(player)) return 0L;
+        return state.footwork.dodgeWindowRemainingTicks(player.getAliveTicks());
     }
 
     private boolean leftClick(Player player) {
