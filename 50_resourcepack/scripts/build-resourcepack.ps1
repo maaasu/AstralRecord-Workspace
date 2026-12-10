@@ -7,10 +7,13 @@ Set-StrictMode -Off
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $bedrockRoot = Join-Path $root 'bedrock'
+$versionsRoot = Join-Path $root 'versions'
+$overlaysRoot = Join-Path $root 'overlays'
+$buildScriptsRoot = Join-Path $PSScriptRoot 'build'
 $utf8 = [System.Text.UTF8Encoding]::new($false)
 
 if (-not ('AstralRecordPackZip' -as [type])) {
-    Add-Type -Path (Join-Path $PSScriptRoot 'pack-zip.cs')
+    Add-Type -Path (Join-Path $buildScriptsRoot 'pack-zip.cs')
 }
 
 function Read-PackEntries {
@@ -65,35 +68,30 @@ function Write-Pack {
 }
 
 # Package damage numbers plus the custom items selected by the registry.
-. (Join-Path $PSScriptRoot 'item-models.ps1')
-. (Join-Path $PSScriptRoot 'action-ring-panel.ps1')
-. (Join-Path $PSScriptRoot 'action-ring-hud-java.ps1')
-. (Join-Path $PSScriptRoot 'action-ring-hud-bedrock.ps1')
-. (Join-Path $PSScriptRoot 'buff-hud-java.ps1')
+. (Join-Path $buildScriptsRoot 'item-models.ps1')
+. (Join-Path $buildScriptsRoot 'action-ring-panel.ps1')
+. (Join-Path $buildScriptsRoot 'action-ring-hud-java.ps1')
+. (Join-Path $buildScriptsRoot 'action-ring-hud-bedrock.ps1')
+. (Join-Path $buildScriptsRoot 'buff-hud-java.ps1')
 . (Join-Path $PSScriptRoot 'location-hud-adventure-icons.ps1')
-. (Join-Path $PSScriptRoot 'armor-assets.ps1')
-. (Join-Path $PSScriptRoot 'gui-assets.ps1')
-$hudTextShaders = @(
-    'assets/minecraft/shaders/core/rendertype_text.vsh'
+. (Join-Path $buildScriptsRoot 'armor-assets.ps1')
+. (Join-Path $buildScriptsRoot 'gui-assets.ps1')
+$hudOverlayShaders = @(
     'quest_hud_84/assets/minecraft/shaders/core/rendertype_text.vsh'
     'quest_hud_88/assets/minecraft/shaders/core/text.vsh'
     'quest_hud_97/assets/minecraft/shaders/core/text.vsh'
 )
+$hudTextShaders = @(
+    'assets/minecraft/shaders/core/rendertype_text.vsh'
+) + $hudOverlayShaders
 $java = Read-PackEntries $root @(
     'pack.mcmeta'
-    'quest-tracking-hud-version.txt'
-    'action-ring-cooldown-hud-version.txt'
     'assets/astralrecord/font/action_ring_cooldown.json'
     'assets/astralrecord/textures/font/action_ring_cooldown.png'
-    'action-ring-label-version.txt'
     'assets/astralrecord/font/action_ring_label.json'
     'assets/astralrecord/textures/font/action_ring_label.png'
-    'dodge-charges-hud-version.txt'
     'assets/astralrecord/font/dodge_charges.json'
     'assets/astralrecord/textures/font/dodge_charges.png'
-    'location-hud-version.txt'
-    'location-hud-atlas.sha256'
-    'location-hud-adventure-icons.sha256'
     'assets/astralrecord/textures/font/location_hud_adventure_icons.png'
     'assets/astralrecord/font/location_hud_icons.json'
     'assets/astralrecord/font/location_hud_text.json'
@@ -107,22 +105,13 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/textures/font/quest_hud_text_hd.png'
     'assets/astralrecord/font/quest_hud_pixel_text.json'
     'assets/astralrecord/textures/font/quest_hud_pixel_text.png'
-    $hudTextShaders
+    'assets/minecraft/shaders/core/rendertype_text.vsh'
     'assets/minecraft/textures/gui/container/inventory.png'
     'assets/minecraft/textures/gui/sprites/hud/hotbar.png'
     'assets/minecraft/textures/gui/sprites/hud/hotbar_selection.png'
     'assets/minecraft/textures/gui/sprites/hud/hotbar_selection.png.mcmeta'
     'assets/minecraft/textures/gui/sprites/hud/hotbar_offhand_left.png'
     'assets/minecraft/textures/gui/sprites/hud/hotbar_offhand_right.png'
-    'sunbird-presentation-version.txt'
-    'midgard-moss-zombie-presentation-version.txt'
-    'selenea-presentation-version.txt'
-    'archmage-phoenix-presentation-version.txt'
-    'nyxeron-presentation-version.txt'
-    'combat-reward-plaque-version.txt'
-    'fishing-visuals-version.txt'
-    'fishing-rod-tip-version.txt'
-    'reception-display-version.txt'
     'assets/astralrecord/items/boss_reception_altar.json'
     'assets/astralrecord/items/dungeon_reception_gate.json'
     'assets/astralrecord/models/world/boss_reception_altar.json'
@@ -138,7 +127,6 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/textures/font/damage_number.png'
     'assets/astralrecord/font/combat_hud.json'
     'assets/astralrecord/textures/font/combat_hud.png'
-    'mob-overhead-version.txt'
     'assets/astralrecord/font/mob_overhead.json'
     'assets/astralrecord/textures/font/mob_overhead.png'
     'assets/astralrecord/font/combat_reward_plaque.json'
@@ -162,8 +150,6 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/textures/font/combat_reward_plaque_rare_glint_8.png'
     'assets/astralrecord/textures/font/combat_reward_plaque_rare_glint_9.png'
     'assets/astralrecord/textures/font/combat_reward_plaque_rare_glint_10.png'
-    'player-progress-hud-version.txt'
-    'wide-combat-meter-version.txt'
     'assets/astralrecord/font/profile_hud_player.json'
     'assets/minecraft/textures/gui/sprites/hud/food_empty.png'
     'assets/minecraft/textures/gui/sprites/hud/food_empty_hunger.png'
@@ -361,6 +347,28 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/textures/item/nyxeron.png.mcmeta'
     'assets/astralrecord/textures/item/nyxeron_skill.png'
     'assets/astralrecord/textures/item/nyxeron_skill.png.mcmeta'
+)
+Add-PackEntries $java $overlaysRoot $hudOverlayShaders
+Add-PackEntries $java $versionsRoot @(
+    'quest-tracking-hud-version.txt'
+    'action-ring-cooldown-hud-version.txt'
+    'action-ring-label-version.txt'
+    'dodge-charges-hud-version.txt'
+    'location-hud-version.txt'
+    'location-hud-atlas.sha256'
+    'location-hud-adventure-icons.sha256'
+    'sunbird-presentation-version.txt'
+    'midgard-moss-zombie-presentation-version.txt'
+    'selenea-presentation-version.txt'
+    'archmage-phoenix-presentation-version.txt'
+    'nyxeron-presentation-version.txt'
+    'combat-reward-plaque-version.txt'
+    'fishing-visuals-version.txt'
+    'fishing-rod-tip-version.txt'
+    'reception-display-version.txt'
+    'mob-overhead-version.txt'
+    'player-progress-hud-version.txt'
+    'wide-combat-meter-version.txt'
 )
 $bedrock = Read-PackEntries $bedrockRoot @(
     'manifest.json'
@@ -625,8 +633,8 @@ $bedrock.Add($mobOverheadVersionMarker, $java[$mobOverheadVersionMarker])
 # Java-only thin gauges, cast warning and ground telegraphs (scripts/generate-mob-overhead.py).
 # The Bedrock EA page and its mob-overhead marker stay unchanged.
 $mobCombatCuesVersionMarker = 'mob-combat-cues-version.txt'
+Add-PackEntries $java $versionsRoot @($mobCombatCuesVersionMarker)
 $mobCombatCuesPaths = @(
-    $mobCombatCuesVersionMarker
     'assets/astralrecord/textures/font/mob_overhead_warning.png'
     'assets/astralrecord/textures/font/mob_overhead_gauge.png'
     'assets/astralrecord/textures/font/mob_overhead_shield.png'
@@ -870,7 +878,8 @@ $java.Add('skill-effects-version.txt', $utf8.GetBytes('1'))
 $bedrock.Add('skill-effects-version.txt', $utf8.GetBytes('2'))
 
 # Challenge visuals and sounds are one versioned capability; old packs stay on vanilla titles.
-Add-PackEntries $java $root @('challenge-countdown-version.txt',
+Add-PackEntries $java $versionsRoot @('challenge-countdown-version.txt')
+Add-PackEntries $java $root @(
     'assets/astralrecord/font/challenge_countdown.json',
     'assets/astralrecord/font/challenge_countdown_name.json',
     'assets/astralrecord/textures/font/challenge_countdown_name.png')
@@ -883,8 +892,8 @@ foreach ($kind in @('boss', 'dungeon')) {
 }
 
 # The Java entry layout also references the existing title and dungeon-map assets.
+Add-PackEntries $java $versionsRoot @('challenge-entry-version.txt')
 Add-PackEntries $java $root @(
-    'challenge-entry-version.txt'
     'assets/astralrecord/font/challenge_entry.json'
     'assets/astralrecord/font/challenge_entry_map.json'
     'assets/astralrecord/textures/font/challenge_entry.png'
@@ -894,8 +903,8 @@ if ($utf8.GetString($java['challenge-entry-version.txt']) -cne '1') {
 }
 
 # Dungeon generation uses a Java title font. Bedrock keeps the platform fallback.
+Add-PackEntries $java $versionsRoot @('dungeon-generation-version.txt')
 Add-PackEntries $java $root @(
-    'dungeon-generation-version.txt'
     'assets/astralrecord/font/dungeon_generation.json'
     'assets/astralrecord/textures/font/dungeon_generation_board.png'
     'assets/astralrecord/textures/font/dungeon_generation_tiles.png'
@@ -906,7 +915,8 @@ if ($utf8.GetString($java['dungeon-generation-version.txt']) -cne '1') {
 
 # Dungeon and boss start panels draw art glyphs and pinned Noto Sans JP subsets. Bedrock keeps the countdown fallback.
 $challengePanelRoot = 'assets/astralrecord/font'
-$challengePanelEntries = @('challenge-panel-version.txt', "$challengePanelRoot/challenge_panel.json")
+Add-PackEntries $java $versionsRoot @('challenge-panel-version.txt')
+$challengePanelEntries = @("$challengePanelRoot/challenge_panel.json")
 $challengePanelEntries += @(Get-ChildItem -LiteralPath (Join-Path $root $challengePanelRoot) -Filter 'challenge_panel_*.json' |
     Sort-Object Name | ForEach-Object { "$challengePanelRoot/$($_.Name)" })
 $challengePanelEntries += @(Get-ChildItem -LiteralPath (Join-Path $root "$challengePanelRoot/challenge_panel") -Filter '*.ttf' |
@@ -922,7 +932,8 @@ if ($utf8.GetString($java['challenge-panel-version.txt']) -cne '1') {
 }
 
 # The key-driven main menu and player settings draw their own art glyphs and reuse the challenge panel text subsets.
-$menuPanelEntries = @('menu-panel-version.txt', "$challengePanelRoot/menu_panel.json")
+Add-PackEntries $java $versionsRoot @('menu-panel-version.txt')
+$menuPanelEntries = @("$challengePanelRoot/menu_panel.json")
 $menuPanelEntries += @(Get-ChildItem -LiteralPath (Join-Path $root $challengePanelRoot) -Filter 'menu_panel_*.json' |
     Sort-Object Name | ForEach-Object { "$challengePanelRoot/$($_.Name)" })
 $menuPanelEntries += @(Get-ChildItem -LiteralPath (Join-Path $root 'assets/astralrecord/textures/font/menu_panel') -Filter '*.png' |
@@ -941,8 +952,8 @@ $campfireSounds = $javaSounds.$campfireEvent.sounds
 if (@($campfireSounds).Count -ne 1 -or $campfireSounds[0] -cne 'astralrecord:campfire/recover') {
     throw 'Invalid campfire recovery sound event.'
 }
+Add-PackEntries $java $versionsRoot @('campfire-recovery-version.txt')
 Add-PackEntries $java $root @(
-    'campfire-recovery-version.txt'
     'assets/astralrecord/font/campfire_recovery.json'
     'assets/astralrecord/textures/font/campfire_recovery.png'
     'assets/astralrecord/sounds/campfire/recover.ogg'
@@ -1083,7 +1094,7 @@ foreach ($base in $worldModelsByItem.Keys) {
         $definition = if ($java.ContainsKey($path)) {
             ConvertFrom-Json -InputObject ($utf8.GetString($java[$path]))
         } else {
-            Get-PackJson (Join-Path $root "java-item-fallbacks/$base.json")
+            Get-PackJson (Join-Path $root "fallbacks/java-items/$base.json")
         }
         $definition.model = [ordered] @{
             type = 'minecraft:select'
