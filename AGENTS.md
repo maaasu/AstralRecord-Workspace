@@ -20,7 +20,7 @@ Minecraft ゲームサーバーは [`05_minestom/`](05_minestom/README.md) を�
 - skillを使うときは `.codex/skills/README.md` のカタログで候補を絞り、対象 `SKILL.md` と必要な参照だけを読む。無関係なskill、プロジェクトガイド、参照資料を先読みしない。
 - 詳細なレビュー、build、test、Git、filebase検証の規則は各skillを正本とする。ここに重複して書かない。
 - 参考用・確認用のプレビューには、背景や合成素材を含め、画像生成AIを使わない。対象の実素材や描画定義を使ってレンダリングするか、再現した実行環境でキャプチャを取得し、どちらで作成したかを明記する。
-- 実行環境や配置先が必要な場合だけ `\\DEVICE_SERVER\server` を確認し、アクセスできなければローカルで継続する。
+- 実行環境や配置先が必要な場合だけ、各PCの共有先（`\\APP-01\app-01`＝Web・API、`\\MC-01\mc-01`＝MCサーバー、`\\DEV-01\AstralRecord-Dev`＝開発サーバー。詳細は [配置先の正本](60_tool/CONFIGURATION.md#配置先の正本) と [APP-01 / MC-01 / DEV-01 導入メモ](60_tool/control-deploy/APP-01-MC-01-DEV-01.md)）を確認し、アクセスできなければローカルで継続する。
 
 ## 仕様と継続判断の扱い
 
