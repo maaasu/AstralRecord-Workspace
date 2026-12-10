@@ -9,7 +9,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $bedrockRoot = Join-Path $root 'bedrock'
 $versionsRoot = Join-Path $root 'versions'
 $overlaysRoot = Join-Path $root 'overlays'
-$buildScriptsRoot = Join-Path $PSScriptRoot 'build'
+$buildScriptsRoot = Join-Path $PSScriptRoot 'builders'
 $utf8 = [System.Text.UTF8Encoding]::new($false)
 
 if (-not ('AstralRecordPackZip' -as [type])) {
