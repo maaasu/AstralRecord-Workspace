@@ -991,7 +991,7 @@
       "base_item": "minecraft:mace",
       "custom_model_data": 220467,
       "sha256": {
-        "assets/astralrecord/models/item/custom/stone_moss_hammer.json": "b5f427376403cd3ffe8b4744e4ee80067b754ca26f7fa6fc6452ab05241c58a2",
+        "assets/astralrecord/models/item/custom/stone_moss_hammer.json": "85b0d2e182420d362ed0ae1eb4d95905753a7fa75955baa8d40bc9a7411fa649",
         "assets/astralrecord/models/item/custom/stone_moss_hammer_virtual_use.json": "45a5cda022598467f1aaad210578b68c0e2b11f8fad378a11913790d2fd11d57",
         "assets/astralrecord/textures/item/custom/stone_moss_hammer.png": "8c5f8b4483b7866d80217cb2d42a7aef2bb69a688e12475001c0d3b9f2778d09",
         "bedrock/animations/stone_moss_hammer.animation.json": "7e78371c555a2bf71dde83127a3170c88eb436209b820af154797aa7bd74bd74",
@@ -1000,7 +1000,7 @@
         "bedrock/textures/entity/items/stone_moss_hammer.png": "8c5f8b4483b7866d80217cb2d42a7aef2bb69a688e12475001c0d3b9f2778d09",
         "bedrock/textures/items/stone_moss_hammer.png": "ba31362ee88ac590da11115a957715377d76df3970d37c52f5d68d9c244fa2b2",
         "blockbench/items/stone_moss_hammer.bedrock.bbmodel": "cc818d9f68902122ec37088e9b730c5bfee1e6e9f0de086758b79f5481bea7b3",
-        "blockbench/items/stone_moss_hammer.java.bbmodel": "375f2cd7150e31e57794129037ddbd6f6258507e27e94ad23c81c208900652f0",
+        "blockbench/items/stone_moss_hammer.java.bbmodel": "294625e717707395275c9223bcf016187b787f5efd31abee99772548e22b2789",
         "blockbench/pixel-art/stone_moss_hammer.pixel.json": "f6c8e9b4688be9adce422e56258f514b63616fff3d34621cb4f6cc1a21b20a2a"
       }
     },
