@@ -1,0 +1,166 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_profile.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue700"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_equipment.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue701"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_skill.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue702"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_currency.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue703"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_quest.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue704"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_guide.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue705"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_adventure.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue706"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_party.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue707"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_players.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue708"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_mail.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue709"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_warp.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue70a"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_item_protection.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue70b"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_settings.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue70c"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_trash.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue70d"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_close.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue70e"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_menu.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue70f"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_setting_screen_hud.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue710"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:item/gui/gui_back.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": [
+        "\ue711"
+      ]
+    }
+  ]
+}

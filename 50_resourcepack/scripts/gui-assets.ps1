@@ -97,7 +97,22 @@ function Add-GuiIconModelEntries {
 function Add-GuiThemeEntries {
     param($JavaEntries, $BedrockEntries)
 
-    Add-PackEntries $JavaEntries $root @('assets/astralrecord/font/gui.json', 'NOTICE-GUI.txt')
+    Add-PackEntries $JavaEntries $root @(
+        'assets/astralrecord/font/gui.json'
+        'assets/astralrecord/font/dialog_icons.json'
+        'assets/minecraft/textures/gui/sprites/widget/button.png'
+        'assets/minecraft/textures/gui/sprites/widget/button.png.mcmeta'
+        'assets/minecraft/textures/gui/sprites/widget/button_highlighted.png'
+        'assets/minecraft/textures/gui/sprites/widget/button_highlighted.png.mcmeta'
+        'assets/minecraft/textures/gui/sprites/widget/button_disabled.png'
+        'assets/minecraft/textures/gui/sprites/widget/button_disabled.png.mcmeta'
+        'NOTICE-GUI.txt'
+    )
+    foreach ($widgetPath in @(
+        'assets/minecraft/textures/gui/sprites/widget/button.png'
+        'assets/minecraft/textures/gui/sprites/widget/button_highlighted.png'
+        'assets/minecraft/textures/gui/sprites/widget/button_disabled.png'
+    )) { Confirm-GuiPng $JavaEntries[$widgetPath] $widgetPath }
     Add-PackEntries $BedrockEntries $root @('NOTICE-GUI.txt')
     # Keep the archived vanilla overrides outside the distribution allowlist.
     $javaNative = @(

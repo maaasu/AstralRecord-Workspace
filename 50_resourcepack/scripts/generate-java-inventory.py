@@ -8,79 +8,146 @@ from pathlib import Path
 from runpy import run_path
 
 PANELS = run_path(str(Path(__file__).with_name("generate-gui-panels.py")))
-Raster, png, frame, corners, cut_rect, slot, gem, logo, star, orbit = (
-    PANELS[name] for name in ("Raster", "png", "frame", "corners", "cut_rect", "slot", "gem", "logo", "star", "orbit")
+(
+    Raster,
+    png,
+    cut_rect,
+    diamond,
+    fantasy_wood_frame,
+    fantasy_corners,
+    dark_fantasy_slot,
+    fantasy_gem,
+    logo,
+) = (
+    PANELS[name]
+    for name in (
+        "Raster",
+        "png",
+        "cut_rect",
+        "diamond",
+        "fantasy_wood_frame",
+        "fantasy_corners",
+        "dark_fantasy_slot",
+        "fantasy_gem",
+        "logo",
+    )
 )
-INK, NAVY, BLUE, RIDGE, GOLD_DARK, GOLD, BRIGHT, CELL_LIP, SLATE = (
-    PANELS[name] for name in ("INK", "NAVY", "BLUE", "RIDGE", "GOLD_DARK", "GOLD", "BRIGHT", "CELL_LIP", "SLATE")
+(
+    OUTLINE,
+    WOOD_TONES,
+    WOOD_LIGHT,
+    INV_FACE,
+    INV_LIGHT,
+    INV_SHADE,
+    BRONZE_DARK,
+    BRONZE,
+    BRONZE_LIGHT,
+    RIBBON,
+    RIBBON_DARK,
+    SLATE,
+) = (
+    PANELS[name]
+    for name in (
+        "OUTLINE",
+        "WOOD_TONES",
+        "WOOD_LIGHT",
+        "INV_FACE",
+        "INV_LIGHT",
+        "INV_SHADE",
+        "BRONZE_DARK",
+        "BRONZE",
+        "BRONZE_LIGHT",
+        "RIBBON",
+        "RIBBON_DARK",
+        "SLATE",
+    )
 )
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "assets/minecraft/textures/gui/container/inventory.png"
 RECIPE_BOOK = ROOT / "java-gui-native/assets/minecraft/textures/gui/sprites/recipe_book"
 
 
+def crafting_arrow(draw: Raster, x: int, y: int) -> None:
+    """Small antique bronze/gold arrow between the 2x2 crafting grid and result slot."""
+    draw.rectangle((x, y + 2, x + 7, y + 4), BRONZE_DARK)
+    draw.line((x + 1, y + 3, x + 8, y + 3), BRONZE_LIGHT)
+    for step, half in enumerate((3, 2, 1, 0)):
+        draw.line((x + 7 + step, y + 3 - half, x + 7 + step, y + 3 + half), BRONZE)
+    for step, half in enumerate((2, 1, 0)):
+        draw.line((x + 8 + step, y + 3 - half, x + 8 + step, y + 3 + half), BRONZE_LIGHT)
+
+
 def inventory() -> Raster:
     draw = Raster(256, 256)
-    frame(draw, 176, 166)
+    fantasy_wood_frame(draw, 176, 166, 404, fill=INV_FACE, light=INV_LIGHT, shade=INV_SHADE)
+
     # The client renders its character and the empty armor/offhand icons separately.
-    draw.rectangle((25, 7, 75, 78), GOLD_DARK)
-    draw.rectangle((26, 8, 74, 77), BLUE)
-    draw.rectangle((27, 9, 73, 76), INK)
-    for x, y in ((30, 17), (47, 11), (65, 13), (68, 26), (33, 41), (72, 45),
-                 (32, 53), (43, 59), (37, 68), (67, 54), (56, 72), (71, 73)):
-        draw.point((x, y), RIDGE)
-    star(draw, 33, 25)
-    star(draw, 67, 17, 3)
-    orbit(draw, 62, 64, 10, 7, 0.0, GOLD_DARK)
-    orbit(draw, 62, 64, 11, 3, -0.55, GOLD)
-    gem(draw, 62, 64)
+    draw.rectangle((25, 7, 75, 78), BRONZE)
+    draw.rectangle((26, 8, 74, 77), WOOD_TONES[0])
+    draw.rectangle((27, 9, 73, 76), "#171311")
+    # Subtle stone plinth and arched alcove shadow inside the character chamber.
+    draw.rectangle((27, 70, 73, 76), "#211c19")
+    draw.line((27, 70, 73, 70), "#352e28")
+    draw.line((29, 10, 71, 10), "#211b17")
+    draw.line((28, 11, 28, 69), "#1d1815")
+    draw.line((72, 11, 72, 69), "#1d1815")
     for x in (26, 74):
         for y in (8, 77):
-            draw.point((x, y), BRIGHT)
+            draw.point((x, y), BRONZE_LIGHT)
 
     # The inventory heading is opaque #404040 without shadow in both Java
     # endpoints. Give it a flush surface of the same color, leaving translations intact.
-    cut_rect(draw, (96, 4, 171, 56), BLUE, 2)
+    cut_rect(draw, (96, 4, 171, 56), BRONZE, 2)
+    draw.line((98, 4, 169, 4), WOOD_LIGHT)
     cut_rect(draw, (97, 5, 171, 55), SLATE, 1)
-    for x, y in ((137, 22), (150, 23), (163, 21), (144, 50), (156, 49), (167, 51)):
-        draw.point((x, y), CELL_LIP)
-    star(draw, 164, 22)
-    star(draw, 145, 50)
-    star(draw, 84, 13)
-    star(draw, 91, 54)
-    orbit(draw, 86, 37, 7, 11, 0.0, GOLD_DARK)
-    orbit(draw, 86, 37, 9, 4, -0.62, GOLD)
-    gem(draw, 86, 37, 4)
+    crafting_arrow(draw, 138, 34)
+
+    # Vertical medieval crest between the character chamber and crafting slab.
+    draw.rectangle((80, 12, 91, 52), OUTLINE)
+    draw.rectangle((81, 13, 90, 51), RIBBON_DARK)
+    draw.rectangle((82, 14, 89, 50), RIBBON)
+    draw.line((82, 14, 89, 14), BRONZE)
+    draw.line((82, 50, 89, 50), BRONZE)
+    fantasy_gem(draw, 86, 32, 3)
+    draw.point((86, 18), BRONZE_LIGHT)
+    draw.point((86, 46), BRONZE_LIGHT)
+
+    # Dark burgundy AstralRecord plaque (covers x=98..167, y=54..68).
+    # Keep (104..123, 69..78) plain INV_FACE so java_recipe_icon matches pixel-for-pixel.
     draw.paste(logo().pixels, 98, 54)
-    star(draw, 134, 73, 2)
-    star(draw, 154, 73, 3)
-    draw.point((145, 76), RIDGE)
-    draw.point((165, 70), RIDGE)
+    draw.line((132, 73, 164, 73), BRONZE_DARK)
+    draw.line((133, 72, 163, 72), INV_LIGHT)
+    diamond(draw, 148, 73, 2, BRONZE)
+    draw.point((148, 73), BRONZE_LIGHT)
+    draw.point((132, 73), BRONZE_LIGHT)
+    draw.point((164, 73), BRONZE_LIGHT)
 
     for y in (8, 26, 44, 62):
-        slot(draw, 8, y)
-    slot(draw, 77, 62)
+        dark_fantasy_slot(draw, 8, y)
+    dark_fantasy_slot(draw, 77, 62)
     for y in (18, 36):
         for x in (98, 116):
-            slot(draw, x, y)
-    slot(draw, 154, 28)
+            dark_fantasy_slot(draw, x, y)
+    dark_fantasy_slot(draw, 154, 28)
     for y in (84, 102, 120, 142):
         for column in range(9):
-            slot(draw, 8 + column * 18, y)
+            dark_fantasy_slot(draw, 8 + column * 18, y)
 
     # Single boundary between functional groups. No detached line ornaments.
-    draw.line((7, 81, 168, 81), GOLD_DARK)
-    draw.line((7, 139, 168, 139), BLUE)
-    gem(draw, 87, 2, 2)
-    gem(draw, 87, 163, 2)
-    corners(draw, 176, 166)
+    draw.line((7, 80, 168, 80), OUTLINE)
+    draw.line((7, 81, 168, 81), BRONZE)
+    draw.line((7, 139, 168, 139), INV_SHADE)
+    draw.line((7, 140, 168, 140), INV_LIGHT)
+    fantasy_gem(draw, 87, 2, 2)
+    fantasy_gem(draw, 87, 163, 2)
+    fantasy_corners(draw, 176, 166)
     return draw
 
 
 def java_recipe_icon(highlighted: bool) -> Raster:
     draw = Raster(20, 18)
     # The shared button is visible on vanilla workbench/furnace backgrounds.
-    # In survival it is drawn at (104, 61), over the plain navy below the nameplate.
+    # In survival it is drawn at (104, 61), over the plain INV_FACE below the plaque.
     for y, row in enumerate((
         ".###...###.",
         "#####.#####",
@@ -90,12 +157,12 @@ def java_recipe_icon(highlighted: bool) -> Raster:
     ), start=10):
         for x, pixel in enumerate(row, start=5):
             if pixel == "#":
-                draw.point((x, y), NAVY)
+                draw.point((x, y), INV_FACE)
     if highlighted:
         for x in (3, 17):
-            draw.line((x, 10, x, 14), NAVY)
-            draw.point((x + (1 if x == 3 else -1), 9), NAVY)
-            draw.point((x + (1 if x == 3 else -1), 15), NAVY)
+            draw.line((x, 10, x, 14), INV_FACE)
+            draw.point((x + (1 if x == 3 else -1), 9), INV_FACE)
+            draw.point((x + (1 if x == 3 else -1), 15), INV_FACE)
     return draw
 
 
