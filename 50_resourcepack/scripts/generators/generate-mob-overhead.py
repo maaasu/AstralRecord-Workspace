@@ -22,31 +22,37 @@ MODELS = ROOT / "assets/astralrecord/models/item"
 ITEM_TEXTURES = ROOT / "assets/astralrecord/textures/item"
 BEDROCK_GLYPHS = ROOT.parent / "05_minestom/src/main/resources/mob-overhead-bedrock-glyphs.txt"
 
-# Shared Dark Fantasy palette (matching generate-gui-panels.py / generate-dialog-ui.py)
-OUTLINE = (18, 10, 6, 255)
-WOOD_DARK = (27, 16, 8, 255)
-BRONZE_DARK = (74, 48, 18, 255)
-BRONZE = (130, 90, 31, 255)
-BRONZE_LIGHT = (207, 161, 62, 255)
-GOLD_BRIGHT = (235, 208, 130, 255)
-GOLD_CREAM = (255, 240, 184, 255)
+# Vanilla Minecraft UI palette (crisp black outline, stone bevel, vibrant heart/bossbar hues)
+OUTLINE = (16, 16, 16, 255)
+STONE_HI = (152, 152, 152, 255)
+STONE_MID = (96, 96, 96, 255)
+STONE_DARK = (56, 56, 56, 255)
+EMPTY_HI = (48, 34, 34, 255)
+EMPTY_MID = (34, 24, 24, 255)
+EMPTY_LO = (24, 16, 16, 255)
+EMPTY_NEUTRAL_HI = (50, 50, 50, 255)
+EMPTY_NEUTRAL_MID = (36, 36, 36, 255)
+EMPTY_NEUTRAL_LO = (24, 24, 24, 255)
 
-HP_HI, HP_MID, HP_LO = (255, 136, 142), (212, 46, 62), (128, 20, 32)
-SHIELD_HI, SHIELD_MID, SHIELD_LO = (158, 244, 252), (44, 178, 198), (22, 98, 118)
-TINT_HI, TINT_MID, TINT_LO = (255, 255, 255), (214, 214, 214), (132, 132, 132)
+HP_HI, HP_MID, HP_LO = (255, 92, 92), (226, 28, 28), (146, 12, 12)
+HP_NOTCH = (110, 10, 10)
+SHIELD_HI, SHIELD_MID, SHIELD_LO = (130, 252, 255), (42, 206, 224), (20, 126, 146)
+SHIELD_NOTCH = (14, 88, 104)
+TINT_HI, TINT_MID, TINT_LO = (255, 255, 255), (220, 220, 220), (148, 148, 148)
+TINT_NOTCH = (104, 104, 104)
 
-# Cast warning badge. White is tinted by the server; the exclamation mark and outline stay dark.
+# Minecraft-style square warning badge. White is tinted by the server; outline and '!' stay dark.
 WARNING = (
-    "...oo...",
-    "..o**o..",
-    ".o*##*o.",
+    ".oooooo.",
+    "o******o",
     "o**##**o",
     "o**##**o",
-    ".o*..*o.",
-    "..o##o..",
-    "...oo...",
+    "o******o",
+    "o**##**o",
+    "o******o",
+    ".oooooo.",
 )
-WARNING_PALETTE = {".": (0, 0, 0, 0), "o": OUTLINE, "*": (255, 255, 255, 255), "#": (44, 26, 14, 255)}
+WARNING_PALETTE = {".": (0, 0, 0, 0), "o": OUTLINE, "*": (255, 255, 255, 255), "#": (24, 24, 24, 255)}
 WARNING_CHAR = "\ue003"
 GAUGE_BACK = "\ue00f"
 GAUGE_SEGMENTS = 10
@@ -91,40 +97,43 @@ def main():
 
 
 def small_cell(lit: bool) -> Image.Image:
-    """1x 8x8 pixel-art single segment block (used for non-cues / Bedrock fallback cells)."""
+    """1x 8x8 vanilla Minecraft blocky gauge cell (used for non-cues / Bedrock fallback cells)."""
     image = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
     px = image.load()
-    for x in range(1, 7):
+    for x in range(8):
         px[x, 1] = OUTLINE
         px[x, 6] = OUTLINE
-    for y in range(2, 6):
+    for y in range(1, 7):
         px[0, y] = OUTLINE
         px[7, y] = OUTLINE
     for x in range(1, 7):
-        px[x, 2] = (232, 224, 214, 255) if lit else (64, 56, 52, 255)
-        px[x, 5] = (140, 132, 126, 255) if lit else (24, 20, 18, 255)
-    for y in range(3, 5):
-        for x in range(1, 7):
-            if lit:
-                px[x, y] = (255, 255, 255, 255) if x == 1 else ((180, 174, 168, 255) if x == 6 else (228, 224, 220, 255))
-            else:
-                px[x, y] = (38, 32, 30, 255)
+        px[x, 2] = (255, 255, 255, 255) if lit else (64, 64, 64, 255)
+        px[x, 3] = (228, 228, 228, 255) if lit else (42, 42, 42, 255)
+        px[x, 4] = (212, 212, 212, 255) if lit else (36, 36, 36, 255)
+        px[x, 5] = (148, 148, 148, 255) if lit else (24, 24, 24, 255)
     return image
 
 
-def small_crest() -> Image.Image:
-    """Minimal 8x8 antique gold diamond stud kept at E000/EA00 for legacy slot stability."""
+def vanilla_heart() -> Image.Image:
+    """8x8 vanilla Minecraft pixel heart icon at E000/EA00."""
     art = (
-        "........",
+        ".oo..oo.",
+        "oWHooRRo",
+        "oWRRRRRo",
+        "oRRRRRdo",
+        ".oRRRdo.",
+        "..oRdo..",
         "...oo...",
-        "..oGgo..",
-        ".oGgDgo.",
-        "..oDdo..",
-        "...oo...",
-        "........",
         "........",
     )
-    pal = {".": (0, 0, 0, 0), "o": OUTLINE, "G": GOLD_CREAM, "g": GOLD_BRIGHT, "D": BRONZE_LIGHT, "d": BRONZE_DARK}
+    pal = {
+        ".": (0, 0, 0, 0),
+        "o": OUTLINE,
+        "W": (255, 255, 255, 255),
+        "H": (255, 130, 130, 255),
+        "R": (255, 19, 19, 255),
+        "d": (180, 14, 14, 255),
+    }
     image = Image.new("RGBA", (8, 8))
     for y, row in enumerate(art):
         for x, ch in enumerate(row):
@@ -132,86 +141,97 @@ def small_crest() -> Image.Image:
     return image
 
 
-def segmented_gauge(filled: int, height: int, *, bar_hi, bar_mid, bar_lo, tintable_frame: bool = False) -> Image.Image:
-    """1x crisp Minecraft pixel-art segmented bar (10 blocks x 4px = 40 exact steps, 55px wide)."""
+def segmented_gauge(
+    filled: int,
+    height: int,
+    *,
+    bar_hi,
+    bar_mid,
+    bar_lo,
+    notch_lit,
+    warm_empty: bool = False,
+) -> Image.Image:
+    """1x vanilla Minecraft bossbar-style notched gauge (10 segments x 4px = 40 steps, 55px wide)."""
     w, h = GAUGE_WIDTH, height
     image = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     px = image.load()
 
-    rim_hi = (224, 214, 198, 255) if tintable_frame else BRONZE_LIGHT
-    rim_bright = (255, 248, 232, 255) if tintable_frame else GOLD_BRIGHT
-    rim_mid = (168, 158, 144, 255) if tintable_frame else BRONZE
-    rim_dark = (88, 80, 72, 255) if tintable_frame else BRONZE_DARK
-    rim_shadow = (42, 36, 32, 255) if tintable_frame else WOOD_DARK
-    tip_bright = (255, 252, 240, 255) if tintable_frame else GOLD_CREAM
-
-    # Outer dark outline (chamfered ends)
-    for x in range(1, w - 1):
+    # Crisp square 1px black pixel outline (matching Minecraft HUD/bossbar aesthetic)
+    for x in range(w):
         px[x, 0] = OUTLINE
         px[x, h - 1] = OUTLINE
-    for y in range(1, h - 1):
+    for y in range(h):
         px[0, y] = OUTLINE
         px[w - 1, y] = OUTLINE
 
-    # Top & bottom bronze/iron pixel rim
-    for x in range(2, w - 2):
-        px[x, 1] = rim_hi if x % 5 != 0 else rim_bright
-        px[x, h - 2] = rim_dark if x % 5 != 0 else rim_shadow
-
-    # Left & right ornamental end caps
-    mid_y = h // 2
-    for cx in (1, w - 2):
-        for y in range(1, h - 1):
-            px[cx, y] = rim_mid if y < mid_y else rim_dark
-        px[cx, mid_y] = tip_bright
-    for cx in (2, w - 3):
-        for y in range(2, h - 2):
-            px[cx, y] = OUTLINE
+    # Subtle 1px stone/iron end caps on left & right (x=1, w-2) and inner black divider (x=2, w-3)
+    for y in range(1, h - 1):
+        cap = STONE_HI if y == 1 else (STONE_DARK if y == h - 2 else STONE_MID)
+        px[1, y] = cap
+        px[w - 2, y] = cap
+        px[2, y] = OUTLINE
+        px[w - 3, y] = OUTLINE
 
     lit_px = max(0, min(GAUGE_STEPS, filled))
-    inner_top = 2
-    inner_bot = h - 3
+    inner_top = 1
+    inner_bot = h - 2
+    empty_hi = EMPTY_HI if warm_empty else EMPTY_NEUTRAL_HI
+    empty_mid = EMPTY_MID if warm_empty else EMPTY_NEUTRAL_MID
+    empty_lo = EMPTY_LO if warm_empty else EMPTY_NEUTRAL_LO
+
     consumed = 0
     for segment in range(GAUGE_SEGMENTS):
         bx = 3 + segment * (GAUGE_SEG_WIDTH + 1)
         if segment > 0:
+            # Vanilla notched_10 style: subtle dark notch ticks between segments
+            notch_x = bx - 1
+            seg_lit = consumed < lit_px
             for y in range(inner_top, inner_bot + 1):
-                px[bx - 1, y] = OUTLINE
-            px[bx - 1, 1] = rim_mid
-            px[bx - 1, h - 2] = OUTLINE
+                if y == inner_top or y == inner_bot:
+                    px[notch_x, y] = OUTLINE
+                elif seg_lit:
+                    px[notch_x, y] = (*notch_lit, 255)
+                else:
+                    px[notch_x, y] = OUTLINE
 
         for dx in range(GAUGE_SEG_WIDTH):
             x = bx + dx
             if consumed + dx < lit_px:
                 for y in range(inner_top, inner_bot + 1):
                     if y == inner_top:
-                        colour = (255, 240, 184) if (dx == 0 and not tintable_frame) else bar_hi
+                        colour = bar_hi
                     elif y == inner_bot and inner_bot > inner_top:
                         colour = bar_lo
                     else:
-                        colour = bar_hi if dx == 0 else (bar_lo if dx == GAUGE_SEG_WIDTH - 1 else bar_mid)
+                        colour = bar_mid
                     px[x, y] = (*colour, 255)
             else:
                 for y in range(inner_top, inner_bot + 1):
                     if y == inner_top:
-                        colour = (44, 37, 34)
+                        px[x, y] = empty_hi
                     elif y == inner_bot and inner_bot > inner_top:
-                        colour = (20, 17, 16)
+                        px[x, y] = empty_lo
                     else:
-                        colour = (32, 27, 25)
-                    px[x, y] = (*colour, 255)
+                        px[x, y] = empty_mid
         consumed += GAUGE_SEG_WIDTH
 
     return image
 
 
-def gauge_atlas(height: int, *, bar_hi, bar_mid, bar_lo, tintable_frame: bool = False) -> Image.Image:
+def gauge_atlas(height: int, *, bar_hi, bar_mid, bar_lo, notch_lit, warm_empty: bool = False) -> Image.Image:
     rows = math.ceil((GAUGE_STEPS + 1) / GAUGE_COLUMNS)
     cell_width, cell_height = GAUGE_WIDTH, height
     atlas = Image.new("RGBA", (cell_width * GAUGE_COLUMNS, cell_height * rows))
     for filled in range(GAUGE_STEPS + 1):
-        tile = segmented_gauge(filled, height, bar_hi=bar_hi, bar_mid=bar_mid, bar_lo=bar_lo,
-                               tintable_frame=tintable_frame)
+        tile = segmented_gauge(
+            filled,
+            height,
+            bar_hi=bar_hi,
+            bar_mid=bar_mid,
+            bar_lo=bar_lo,
+            notch_lit=notch_lit,
+            warm_empty=warm_empty,
+        )
         atlas.paste(tile, (filled % GAUGE_COLUMNS * cell_width, filled // GAUGE_COLUMNS * cell_height))
     return atlas
 
@@ -224,7 +244,7 @@ def gauge_chars(base: int) -> list[str]:
 
 def generate():
     outputs = {}
-    symbols = (small_crest(), small_cell(True), small_cell(False))
+    symbols = (vanilla_heart(), small_cell(True), small_cell(False))
     atlas = Image.new("RGBA", (len(symbols) * 8, 8))
     page = Image.new("RGBA", (256, 256))
     for index, glyph in enumerate(symbols):
@@ -236,13 +256,13 @@ def generate():
     warning.putdata([WARNING_PALETTE[pixel] for row in WARNING for pixel in row])
     outputs[TEXTURE / "mob_overhead_warning.png"] = warning
     outputs[TEXTURE / "mob_overhead_gauge.png"] = gauge_atlas(
-        7, bar_hi=HP_HI, bar_mid=HP_MID, bar_lo=HP_LO, tintable_frame=False
+        7, bar_hi=HP_HI, bar_mid=HP_MID, bar_lo=HP_LO, notch_lit=HP_NOTCH, warm_empty=True
     )
     outputs[TEXTURE / "mob_overhead_shield.png"] = gauge_atlas(
-        5, bar_hi=SHIELD_HI, bar_mid=SHIELD_MID, bar_lo=SHIELD_LO, tintable_frame=False
+        5, bar_hi=SHIELD_HI, bar_mid=SHIELD_MID, bar_lo=SHIELD_LO, notch_lit=SHIELD_NOTCH
     )
     outputs[TEXTURE / "mob_overhead_cast.png"] = gauge_atlas(
-        5, bar_hi=TINT_HI, bar_mid=TINT_MID, bar_lo=TINT_LO, tintable_frame=True
+        5, bar_hi=TINT_HI, bar_mid=TINT_MID, bar_lo=TINT_LO, notch_lit=TINT_NOTCH
     )
 
     pixel_font = json.loads((FONT / "quest_hud_pixel_text.json").read_text(encoding="utf-8"))["providers"]
@@ -424,7 +444,7 @@ def preview(outputs):
         if shield is not None:
             row.alpha_composite(cell(shields, 5, shield), (0, 8))
         rows.append(row.resize((row.width * scale, row.height * scale), Image.Resampling.NEAREST))
-    for progress, colour in ((12, (255, 170, 0)), (34, (255, 85, 51))):
+    for progress, colour in ((12, (255, 170, 0)), (34, (255, 85, 85))):
         row = Image.new("RGBA", (GAUGE_WIDTH + 2, 10))
         row.alpha_composite(tinted(cell(casts, 5, progress), colour), (0, 0))
         rows.append(row.resize((row.width * scale, row.height * scale), Image.Resampling.NEAREST))

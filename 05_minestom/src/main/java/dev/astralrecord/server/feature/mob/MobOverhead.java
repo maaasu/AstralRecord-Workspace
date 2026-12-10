@@ -32,6 +32,9 @@ public final class MobOverhead {
     /** HP・シールド変動後に不透明を維持する時間（5秒 = 100 tick）。 */
     private static final int ACTIVE_TICKS = 100;
     private static final Key PACK_FONT = Key.key("astralrecord", "mob_overhead");
+    // mob-overhead 基本パック（両版共通）のハート字形。
+    private static final String JAVA_HEART = "\uE000";
+    private static final String BEDROCK_HEART = "\uEA00";
     // mob-combat-cues の Java 字形。50_resourcepack/scripts/generators/generate-mob-overhead.py と同じ割り当て。
     private static final String CUE_WARNING = "\uE003";
     private static final String CUE_GAUGE_BACK = "\uE00F";
@@ -40,12 +43,13 @@ public final class MobOverhead {
     private static final int CUE_CAST = 0xE070;
     private static final int GLYPH_CELLS = 10;
     private static final int TEXT_CELLS = 10;
-    private static final TextColor CAST = TextColor.color(0xFFAA00);
-    private static final TextColor CAST_IMMINENT = TextColor.color(0xFF5533);
-    private static final TextColor RUBY = TextColor.color(0xD42E3E);
-    private static final TextColor GOLD = TextColor.color(0xEBD082);
-    private static final TextColor IVORY = TextColor.color(0xFFF1D1);
-    private static final TextColor IVORY_MUTED = TextColor.color(0xD2C6B4);
+    /** バニラ名札風の半透明黒プレート（戦闘中はくっきり、非戦闘時は控えめ）。 */
+    private static final int BACKGROUND_ACTIVE = 0x66000000;
+    private static final int BACKGROUND_IDLE = 0x33000000;
+    private static final TextColor CAST = NamedTextColor.GOLD;
+    private static final TextColor CAST_IMMINENT = NamedTextColor.RED;
+    private static final TextColor HP_BAR_FALLBACK = NamedTextColor.RED;
+    private static final TextColor LEVEL = NamedTextColor.GREEN;
     private static final String BEDROCK_NAME_GLYPHS = loadBedrockNameGlyphs();
     private static final int TEXT = MetadataDef.TextDisplay.TEXT.index();
     private static final int OPACITY = MetadataDef.TextDisplay.TEXT_OPACITY.index();
@@ -119,7 +123,7 @@ public final class MobOverhead {
             meta.setViewRange(1f);
             meta.setShadow(true);
             meta.setUseDefaultBackground(false);
-            meta.setBackgroundColor(0);
+            meta.setBackgroundColor(BACKGROUND_IDLE);
         });
         refresh(mob, label);
         var registration = label.setInstance(instance, mob.getPosition());
@@ -160,6 +164,7 @@ public final class MobOverhead {
         label.editEntityMeta(TextDisplayMeta.class, meta -> {
             meta.setText(labels[0]);
             meta.setTextOpacity(active ? (byte) -1 : (byte) 128);
+            meta.setBackgroundColor(active ? BACKGROUND_ACTIVE : BACKGROUND_IDLE);
         });
     }
 
@@ -176,13 +181,13 @@ public final class MobOverhead {
     }
 
     /**
-     * 詠唱中は名前の上に詠唱名と進捗を表示する。HPはコンパクトな単一ブロック直列ゲージとその下の数値で表す。
+     * 詠唱中は名前の上に詠唱名と進捗を表示する。HPはバニラ風ノッチゲージとハート付き数値で表す。
      */
     private Component text(CombatMob mob, Style style) {
         var name = mob.displayName();
         if (style.bedrock() && style.pack()) name = bedrockName(name);
         Component title = values.nameOnly() ? name
-                : Component.text("Lv." + mob.mobLevel() + " ", GOLD).append(name);
+                : Component.text("Lv." + mob.mobLevel() + " ", LEVEL).append(name);
         var lines = new ArrayList<Component>(6);
         if (!values.nameOnly() && values.castProgress() >= 0) {
             var color = values.castProgress() * 3 >= CAST_STEPS * 2 ? CAST_IMMINENT : CAST;
@@ -198,16 +203,27 @@ public final class MobOverhead {
             lines.add(healthBar(style, health, shield));
             if (values.maxShield() > 0 && !style.cues())
                 lines.add(cells(style, shield, CAST_STEPS, style.pack() ? GLYPH_CELLS : TEXT_CELLS, NamedTextColor.AQUA));
-            Component amount = Component.text(CombatDisplay.amount(values.health()), IVORY)
-                    .append(Component.text(" / ", GOLD))
-                    .append(Component.text(CombatDisplay.amount(values.maxHealth()), IVORY_MUTED));
-            if (style.bedrock() && style.pack()) amount = bedrockName(amount);
-            lines.add(amount);
+            Component heart = !style.pack() ? Component.text("❤", NamedTextColor.RED)
+                    : Component.text(style.bedrock() ? BEDROCK_HEART : JAVA_HEART, NamedTextColor.WHITE);
+            Component numbers = Component.text(CombatDisplay.amount(values.health()),
+                            healthTextColor(values.health(), values.maxHealth()))
+                    .append(Component.text(" / ", NamedTextColor.DARK_GRAY))
+                    .append(Component.text(CombatDisplay.amount(values.maxHealth()), NamedTextColor.GRAY));
+            if (style.bedrock() && style.pack()) numbers = bedrockName(numbers);
+            lines.add(Component.empty().append(heart).append(Component.space()).append(numbers));
         }
         Component label = Component.join(JoinConfiguration.newlines(), lines);
         if (style.pack() && !style.bedrock()) label = label.font(PACK_FONT);
         // Geyser は文字をネームタグに変換するため、統合版の待機状態は文字色で表す。
         return style.bedrock() && !active ? dim(label, NamedTextColor.WHITE) : label;
+    }
+
+    private static TextColor healthTextColor(double health, double maxHealth) {
+        if (!(maxHealth > 0) || !Double.isFinite(health)) return NamedTextColor.WHITE;
+        double ratio = health / maxHealth;
+        if (ratio <= 0.3d) return NamedTextColor.RED;
+        if (ratio <= 0.5d) return NamedTextColor.YELLOW;
+        return NamedTextColor.WHITE;
     }
 
     /** 0 と満タンは実値の場合だけ表示し、残りわずかや少しの減少も1目盛りで見えるようにする。 */
@@ -224,7 +240,7 @@ public final class MobOverhead {
     }
 
     private Component healthBar(Style style, int health, int shield) {
-        if (!style.cues()) return cells(style, health, CAST_STEPS, style.pack() ? GLYPH_CELLS : TEXT_CELLS, RUBY);
+        if (!style.cues()) return cells(style, health, CAST_STEPS, style.pack() ? GLYPH_CELLS : TEXT_CELLS, HP_BAR_FALLBACK);
         var bar = Component.text(Character.toString(CUE_GAUGE + Math.clamp(health, 0, CAST_STEPS)), NamedTextColor.WHITE);
         if (values.maxShield() <= 0) return bar;
         return bar.append(Component.text(CUE_GAUGE_BACK))
