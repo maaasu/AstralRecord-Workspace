@@ -174,6 +174,7 @@ public final class Dev2Server {
                 },
                 // SkillActions は戦闘 HUD の構築後に初期化されるため、描画時に参照する。
                 player -> skills.resourcePackCastProgress(player),
+                player -> skills.resourcePackDodgeWindowTicks(player),
                 player -> skills.resourcePackDodgeCharges(player),
                 (player, layout) -> skills.resourcePackRingCooldown(player, layout));
     }
