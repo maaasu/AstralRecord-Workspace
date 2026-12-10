@@ -137,7 +137,6 @@ public final class InventoryMenus {
     private Function<Data, List<Component>> currencyDetails = data -> List.of();
     private final MessageCatalog messages;
     private final Map<Player, State> states = new ConcurrentHashMap<>();
-    private Predicate<Player> panelMain = player -> false;
     private static final Set<String> NAVIGABLE = Set.of(
             "status", "settings", "quest", "mail", "trash", "guide", "party", "currency", "skill", "players");
 
@@ -170,28 +169,12 @@ public final class InventoryMenus {
     }
 
     public void openMain(Player player) {
-        if (panelMain.test(player)) return;
         open(player, Screen.MAIN);
-    }
-
-    /** 形式設定に関わらず従来のチェスト版メインメニューを開く。 */
-    public void openMainChest(Player player) {
-        open(player, Screen.MAIN);
-    }
-
-    /** メインメニューをチェスト画面の代わりに開く処理。開いた場合に true を返す。 */
-    public void panelMain(Predicate<Player> open) {
-        panelMain = open;
     }
 
     /** @return メインメニューのボタンが、押すと画面を開ける（未実装の案内でない）場合 true */
     public static boolean mainAvailable(String role) {
         return "close".equals(role) || "equipment".equals(role) || NAVIGABLE.contains(role);
-    }
-
-    /** @return メインメニューの文言（書式記号を含む） */
-    public String mainText(String language, String key) {
-        return messages.text(language, key);
     }
 
     public Runnable returnToCurrent(Player player) {
@@ -775,7 +758,6 @@ public final class InventoryMenus {
                         item(Material.PLAYER_HEAD, msg(s, "back_to_main"))
                                 .withLore(text(msg(s, "back_to_main_help")))),
                 () -> {
-                    if (panelMain.test(p)) return;
                     draw(p, s, Screen.MAIN);
                     if (displaying(p, s)) mainOpened.accept(p);
                 });

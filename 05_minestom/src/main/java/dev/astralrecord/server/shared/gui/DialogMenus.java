@@ -145,7 +145,8 @@ public final class DialogMenus {
         Component prefix;
         Character glyph = role == null ? null : ICON_GLYPHS.get(role);
         if (glyph != null && player != null && packReady.test(player)) {
-            prefix = Component.text(String.valueOf(glyph), NamedTextColor.WHITE).font(ICON_FONT)
+            prefix = Component.empty()
+                    .append(Component.text(String.valueOf(glyph), NamedTextColor.WHITE).font(ICON_FONT))
                     .append(Component.space());
         } else {
             prefix = Component.text("▸ ", TextColor.color(0xD9A93A));

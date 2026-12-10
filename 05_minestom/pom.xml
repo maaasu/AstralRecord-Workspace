@@ -62,7 +62,6 @@
         <includes>
           <include>challenge-panel.json</include>
           <include>challenge-panel-advances.txt</include>
-          <include>menu-panel.json</include>
         </includes>
         <targetPath>dev/astralrecord/server/shared/hud/panel</targetPath>
       </resource>

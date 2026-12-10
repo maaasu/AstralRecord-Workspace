@@ -245,17 +245,6 @@ public final class SkillMenus {
                     });
         }
 
-        // スロット50: 性能内訳（旧Paper版と同等）
-        menu.button(50, ActionMenu.control(InventoryMenusPaperArt.icon("guide",
-                button(Material.KNOWLEDGE_BOOK, "性能内訳")
-                        .withCustomName(Component.text("性能内訳", NamedTextColor.AQUA, TextDecoration.BOLD))
-                        .withLore(Component.text("習得済みスキルと通常攻撃の性能を確認します", NamedTextColor.GRAY)))),
-                () -> {
-                    selectedSlot = null;
-                    GuiSound.SELECT.play(player);
-                    performanceList(0, () -> open(index));
-                });
-
         if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu existing
                 && SkillInventoryOverlay.active(player) && existing.refreshFrom(menu)) {
             BedrockInventoryBridge.refresh(player, existing);
@@ -593,87 +582,6 @@ public final class SkillMenus {
         show(menu);
     }
 
-    private void performanceList(int page, Runnable back) {
-        var learned = loadout.skills().stream()
-                .filter(s -> masters.skill(s.id()) != null)
-                .sorted(Comparator.comparing((CharacterState.Skill s) -> sortName(s.id()), String.CASE_INSENSITIVE_ORDER)
-                        .thenComparingInt(CharacterState.Skill::level))
-                .toList();
-        int totalPages = Math.max(1, Math.ceilDiv(learned.size(), PAGE_SIZE));
-        int shown = Math.clamp(page, 0, totalPages - 1);
-        var menu = menu(InventoryType.CHEST_6_ROW, totalPages > 1 ? "性能内訳 " + (shown + 1) + "/" + totalPages : "性能内訳");
-        fill(menu);
-        for (int i = shown * PAGE_SIZE; i < Math.min(learned.size(), (shown + 1) * PAGE_SIZE); i++) {
-            var skill = learned.get(i);
-            var def = definition(skill.id());
-            if (def == null) continue;
-            ItemStack card = withHint(skillIcon(skill.id(), skill, false), "クリックで性能内訳を確認", NamedTextColor.AQUA);
-            menu.button(i - shown * PAGE_SIZE, card, () -> {
-                GuiSound.SELECT.play(player);
-                performanceDetail(def, skill, () -> performanceList(shown, back));
-            });
-        }
-        if (learned.isEmpty()) {
-            menu.setItemStack(22, ActionMenu.control(button(Material.PAPER, "習得済みのスキルがありません")
-                    .withCustomName(Component.text("習得済みのスキルがありません", NamedTextColor.GRAY))));
-        }
-        menu.setItemStack(51, ActionMenu.control(normalAttack(Material.STICK, true)
-                .withLore(Component.text("装備中メイン武器の通常攻撃を行います", NamedTextColor.GRAY),
-                        Component.text("アクションスロットまたは左クリック枠に設定できます", NamedTextColor.GRAY))));
-        pages(menu, shown, learned.size(), next -> performanceList(next, back),
-                backIcon(Material.ENCHANTING_TABLE, "スキルマネージャー"), () -> {
-                    GuiSound.SELECT.play(player);
-                    back.run();
-                });
-        show(menu);
-    }
-
-    private void performanceDetail(SkillDefinition definition, CharacterState.Skill learned, Runnable back) {
-        var menu = menu(InventoryType.CHEST_3_ROW, "性能内訳：" + definition.plainName());
-        fill(menu);
-        var metricLore = new ArrayList<>(SkillPerformanceLore.rows(definition, learned, masters::item));
-        var diffLore = SkillPerformanceLore.levelUpDiff(definition, learned, masters::item);
-        if (!diffLore.isEmpty()) {
-            metricLore.add(Component.empty());
-            metricLore.add(Component.text("次レベルの変化", NamedTextColor.AQUA));
-            metricLore.addAll(diffLore);
-        }
-        if (metricLore.isEmpty()) metricLore.add(Component.text("パッシブ／発動コストなし", NamedTextColor.GRAY));
-        menu.setItemStack(11, ActionMenu.control(button(Material.COMPARATOR, "発動性能")
-                .withCustomName(Component.text("発動性能", NamedTextColor.GOLD, TextDecoration.BOLD))
-                .withLore(metricLore)));
-
-        menu.setItemStack(13, skillIcon(definition.id(), learned, false));
-
-        var condLore = new ArrayList<Component>();
-        condLore.add(Component.text("種別: " + kindLabel(definition.kind()), NamedTextColor.WHITE));
-        condLore.add(Component.text("必要レベル: Lv." + definition.requiredLevel(), NamedTextColor.YELLOW));
-        if (!definition.requiredClasses().isEmpty()) {
-            for (var req : definition.requiredClasses()) {
-                String className = resolveClassName(req.classId());
-                condLore.add(Component.text("必要職業: " + className + " Lv." + req.level(), NamedTextColor.AQUA));
-            }
-        }
-        if (!definition.requiredStatuses().isEmpty()) {
-            for (var req : definition.requiredStatuses()) {
-                String statusName = dev.astralrecord.server.shared.item.ItemTooltip.statusLabel(req.status());
-                String valueText = dev.astralrecord.server.shared.item.ItemTooltip.formatStatusValue(req.status(), req.value());
-                condLore.add(Component.text("必要能力値: " + statusName + " " + valueText, NamedTextColor.LIGHT_PURPLE));
-            }
-        }
-        int slots = definition.sigilSlots(learned.level());
-        condLore.add(Component.text("シジル枠: " + learned.sigils().size() + " / " + slots, NamedTextColor.GREEN));
-        menu.setItemStack(15, ActionMenu.control(button(Material.PAPER, "発動条件・枠")
-                .withCustomName(Component.text("発動条件・枠", NamedTextColor.AQUA, TextDecoration.BOLD))
-                .withLore(condLore)));
-
-        menu.button(22, backIcon(Material.KNOWLEDGE_BOOK, "性能内訳一覧"), () -> {
-            GuiSound.SELECT.play(player);
-            back.run();
-        });
-        show(menu);
-    }
-
     private void confirm(String title, SkillDefinition definition, Mutation mutation, Runnable back) {
         var menu = menu(InventoryType.CHEST_3_ROW, title);
         fill(menu);
@@ -753,15 +661,6 @@ public final class SkillMenus {
 
     private java.util.Optional<SkillDefinition.SigilSlotUnlock> nextSigilUnlock(SkillDefinition definition, int level) {
         return definition.sigilSlotUnlockLevels().stream().filter(u -> u.level() > level).findFirst();
-    }
-
-    private String resolveClassName(String classId) {
-        var cls = masters.characterClass(classId);
-        if (cls != null && cls.get("name") instanceof JsonPrimitive name && name.isString() && !name.getAsString().isBlank()) {
-            return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
-                    .serialize(COLORS.deserialize(name.getAsString().replace('§', '&')));
-        }
-        return classId;
     }
 
     private SkillDefinition definition(String id) {

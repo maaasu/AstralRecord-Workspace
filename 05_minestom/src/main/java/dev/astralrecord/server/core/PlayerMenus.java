@@ -53,7 +53,6 @@ public final class PlayerMenus {
     private GuideActions guide;
     private PetFeature pets;
     public PlayerSettingActions settings;
-    public KeyMenus keyMenus;
     public DialogMainMenus dialogMenus;
 
     public PlayerMenus(AstralApi api, PlayerSessions sessions, QuestMenus questMenus, MailActions mail) {
@@ -75,7 +74,6 @@ public final class PlayerMenus {
         this.masters = masters;
         this.worlds = worlds;
         playerInfo = new PlayerInfoMenus(api.messages(), defense);
-        playerInfo.dialogMode(player -> DialogMainMenus.prefersSubDialogs(player, sessions.get(player)));
     }
 
     public void gameMenus(InventoryMenus inventories, PartyFeature party, GuideActions guide, PetFeature pets) {
@@ -196,7 +194,6 @@ public final class PlayerMenus {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
         Runnable back = returnToPrevious(player, session);
-        if (dialogMenus != null && dialogMenus.openLanguage(player, back)) return;
         ActionMenu menu =
                 new ActionMenu(
                         InventoryType.CHEST_1_ROW,
@@ -260,7 +257,6 @@ public final class PlayerMenus {
         var session = sessions.get(player);
         if (session == null || session.transferring) return;
         if (!PlayerSettingMenu.isOpen(player) && dialogMenus != null && dialogMenus.openSettings(player, hud, backToMenu)) return;
-        if (!PlayerSettingMenu.isOpen(player) && keyMenus != null && keyMenus.openSettings(player, hud, backToMenu)) return;
         var previous = BedrockInventoryBridge.page(player.getOpenInventory());
         if (PlayerSettingMenu.isOpen(player)) {
             openSettingsPage(player, session, hud, PlayerSettingMenu.returnAction(player));

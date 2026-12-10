@@ -92,12 +92,6 @@ public final class ServerResourcePack {
                 && features.challengePanelSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
-    /** キー操作メニューは、同じ配布物を適用した Java 版の接続だけに出す。 */
-    public static boolean javaMenuPanelReady(Player player, Features features) {
-        return !BedrockInventoryBridge.isBedrock(player) && !features.menuPanelSha1().isEmpty()
-                && features.menuPanelSha1().equalsIgnoreCase(player.getTag(APPLIED_SHA1));
-    }
-
     public static boolean javaCombatRewardPlaqueReady(Player player, Features features) {
         return javaPackApplied(player, features.combatRewardPlaqueSha1());
     }
@@ -121,13 +115,12 @@ public final class ServerResourcePack {
                     boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1,
                     String dungeonClearSoundSha1, String campfireRecoverySha1, String levelUpSoundsSha1,
                     String mobOverheadSha1, String receptionDisplaySha1, String challengePanelSha1,
-                    String combatRewardPlaqueSha1, String skillTooltipsSha1, String mobCombatCuesSha1,
-                    String menuPanelSha1) {
+                    String combatRewardPlaqueSha1, String skillTooltipsSha1, String mobCombatCuesSha1) {
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
             this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
                     dodgeChargesHud, actionRingCooldown, false, false, false, false,
-                    "", "", "", "", "", "", "", "", "", "", "", "");
+                    "", "", "", "", "", "", "", "", "", "", "");
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter) {
@@ -259,8 +252,7 @@ public final class ServerResourcePack {
                 versionOneSha1(published, "challengePanel", sha1),
                 versionOneSha1(published, "combatRewardPlaque", sha1),
                 versionOneSha1(published, "skillTooltips", sha1),
-                versionOneSha1(published, "mobCombatCues", sha1),
-                versionOneSha1(published, "menuPanel", sha1));
+                versionOneSha1(published, "mobCombatCues", sha1));
     }
 
     private static String versionOneSha1(JsonObject published, String key, String sha1) {
