@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [switch]$PluginOnly,
     [switch]$MasterDataOnly,
@@ -631,7 +631,8 @@ function Publish-ResourcePacks {
             if ($mobCombatCues -cne '1') { throw 'Unsupported mob combat cues version.' }
             $mobCombatCuesAssets = @('assets/astralrecord/textures/font/mob_overhead_warning.png',
                 'assets/astralrecord/textures/font/mob_overhead_gauge.png',
-                'assets/astralrecord/textures/font/mob_overhead_shield.png')
+                'assets/astralrecord/textures/font/mob_overhead_shield.png',
+                'assets/astralrecord/textures/font/mob_overhead_cast.png')
             foreach ($name in @('mob_telegraph_lane', 'mob_telegraph_lane_fill', 'mob_telegraph_circle', 'mob_telegraph_circle_fill')) {
                 $mobCombatCuesAssets += "assets/astralrecord/items/$name.json", "assets/astralrecord/models/item/$name.json",
                     "assets/astralrecord/textures/item/$name.png"

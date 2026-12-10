@@ -638,6 +638,7 @@ $mobCombatCuesPaths = @(
     'assets/astralrecord/textures/font/mob_overhead_warning.png'
     'assets/astralrecord/textures/font/mob_overhead_gauge.png'
     'assets/astralrecord/textures/font/mob_overhead_shield.png'
+    'assets/astralrecord/textures/font/mob_overhead_cast.png'
     'assets/astralrecord/textures/item/mob_telegraph_lane.png.mcmeta'
     'assets/astralrecord/textures/item/mob_telegraph_circle.png.mcmeta'
 )
@@ -648,7 +649,8 @@ foreach ($name in @('mob_telegraph_lane', 'mob_telegraph_lane_fill', 'mob_telegr
 }
 Add-PackEntries $java $root $mobCombatCuesPaths
 if ($utf8.GetString($java[$mobCombatCuesVersionMarker]) -cne '1' -or
-    $utf8.GetString($java['assets/astralrecord/font/mob_overhead.json']) -notmatch 'mob_overhead_gauge\.png') {
+    $utf8.GetString($java['assets/astralrecord/font/mob_overhead.json']) -notmatch 'mob_overhead_gauge\.png' -or
+    $utf8.GetString($java['assets/astralrecord/font/mob_overhead.json']) -notmatch 'mob_overhead_cast\.png') {
     throw 'Invalid mob combat cues version marker or font in resource pack.'
 }
 
