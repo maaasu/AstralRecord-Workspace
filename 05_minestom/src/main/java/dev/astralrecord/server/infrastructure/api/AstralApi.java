@@ -118,7 +118,7 @@ public final class AstralApi {
             throw new IOException("Dev 配置の更新キーの形式が不正です");
         }
         if (apiKey.isBlank()) throw new IOException("APIの認証情報が空です");
-        messages = MessageCatalog.load(serverRoot, "");
+        messages = MessageCatalog.load(serverRoot);
         pack = readObject(config.resolve("resource-pack.json"));
         JavaPackDistribution.validateConfig(pack);
         HttpClient http = local == null ? https(config) : null;

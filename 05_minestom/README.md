@@ -18,7 +18,7 @@
 | パス | 役割 |
 | --- | --- |
 | `src/` | Java ゲームサーバー本体およびテスト |
-| `config/lang/` | ゲームサーバー用メッセージ辞書（`ja.json` および機能別 `*-ja.json`）。配布対象 |
+| `config/lang/` | ゲームサーバー用メッセージ辞書（`ja.json` / `en.json`）。配布対象 |
 | `docs/` | サーバー設計目次（[ARCHITECTURE.md](docs/ARCHITECTURE.md)） |
 | `scripts/` | TypeScript スキル定義とビルドツール（[scripts/README.md](scripts/README.md)） |
 | `benchmarks/` | Windows PowerShell 向け隔離負荷ベンチマーク（[benchmarks/README.md](benchmarks/README.md)） |

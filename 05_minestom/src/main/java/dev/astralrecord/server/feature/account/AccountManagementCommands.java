@@ -100,7 +100,7 @@ public final class AccountManagementCommands {
     public static Command register(Path root, AccountManagementApi accounts,
             PlayerSessions sessions, PlayerProfiles profiles, AdminCommandAccess admin, AstralApi api, MasterData masters) throws IOException {
         var commands = new AccountManagementCommands(
-                MessageCatalog.load(root, "account"), accounts, sessions, profiles, admin, api, masters);
+                MessageCatalog.load(root), accounts, sessions, profiles, admin, api, masters);
         var account = commands.accountCommand();
         MinecraftServer.getCommandManager().register(account, commands.modeAlias());
         MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class,

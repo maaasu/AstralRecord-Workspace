@@ -36,20 +36,22 @@ public final class MessageCatalog {
         this.shared = shared;
     }
 
-    /** domain が空なら ja.json、quest なら quest-ja.json を指定のサーバールートから読む。 */
-    public static MessageCatalog load(Path serverRoot, String domain, String... requiredKeys) throws IOException {
+    /** 指定のサーバールートから config/lang/ja.json と任意の config/lang/en.json を読む。 */
+    public static MessageCatalog load(Path serverRoot) throws IOException {
         Path dir = serverRoot.resolve("config/lang");
-        String prefix = domain.isEmpty() ? "" : domain + "-";
-        Path primary = dir.resolve(prefix + "ja.json");
-        Path secondary = dir.resolve(prefix + "en.json");
+        Path primary = dir.resolve("ja.json");
+        Path secondary = dir.resolve("en.json");
         Map<String, String> japanese = read(primary);
-        for (String key : requiredKeys) {
-            if (!japanese.containsKey(key)) throw new IOException(primary.getFileName() + " に必須キーがありません: " + key);
-        }
         Map<String, String> english = Files.notExists(secondary) ? Map.of() : read(secondary);
-        var shared = !domain.isEmpty() && Files.isRegularFile(dir.resolve("ja.json"))
-                ? load(serverRoot, "") : null;
-        return new MessageCatalog(japanese, english, shared);
+        return new MessageCatalog(japanese, english, null);
+    }
+
+    /** 日本語辞書に指定の必須キーがすべて含まれることを検証し、自身を返す。 */
+    public MessageCatalog requireKeys(String... requiredKeys) throws IOException {
+        for (String key : requiredKeys) {
+            if (!japanese.containsKey(key)) throw new IOException("ja.json に必須キーがありません: " + key);
+        }
+        return this;
     }
 
     /** 旧版辞書で不足するキーだけ、ビルド時の標準辞書を参照する。 opt-in の画面に限定する。 */

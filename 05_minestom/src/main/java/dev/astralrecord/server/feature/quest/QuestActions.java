@@ -49,7 +49,7 @@ public final class QuestActions {
         this.masters = masters;
         this.sessions = sessions;
         this.service = new QuestService(masters, api);
-        this.messages = MessageCatalog.load(root, "quest");
+        this.messages = MessageCatalog.load(root);
         this.menus = new QuestMenus(root, service, this::submitQuest, this::cache,
                 player -> (operation, questState, quest) ->
                         saveReward(player, operation, questState, quest));

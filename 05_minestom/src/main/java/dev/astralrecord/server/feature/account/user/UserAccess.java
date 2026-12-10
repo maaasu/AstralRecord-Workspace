@@ -50,7 +50,7 @@ public final class UserAccess {
         this.users = users;
         this.clock = clock;
         settings = new UserAccessSettings(root);
-        messages = MessageCatalog.load(root, "user-management", "P_5307", "P_5313", "P_7112",
+        messages = MessageCatalog.load(root).requireKeys("P_5307", "P_5313", "P_7112",
                 "user_access_channel", "user_access_vip", "user_access_editing");
     }
 

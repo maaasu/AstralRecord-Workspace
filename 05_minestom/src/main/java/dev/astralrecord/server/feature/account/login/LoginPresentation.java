@@ -33,8 +33,8 @@ public final class LoginPresentation {
 
     public LoginPresentation(Path root, MasterData masters) throws IOException {
         this.masters = masters;
-        messages = MessageCatalog.load(root, "login", "prefix", "loading", "loaded", "loading_title",
-                "joined", "terms", "same_ip", "unread", "user_missing", "no_selection", "selected_missing",
+        messages = MessageCatalog.load(root).requireKeys("prefix", "loading", "loaded", "loading_title",
+                "joined", "terms", "same_ip", "login_unread", "user_missing", "no_selection", "selected_missing",
                 "failure", "class_tag", "unknown_class", "channel", "slot", "level", "max");
     }
 
@@ -121,7 +121,7 @@ public final class LoginPresentation {
     /** 実際に未読メールがある場合だけ、メール一覧への入口を表示する。 */
     public void unread(Audience player, String language, int count) {
         if (count <= 0) return;
-        system(player, language, line(language, "unread", Component.text(count))
+        system(player, language, line(language, "login_unread", Component.text(count))
                 .clickEvent(ClickEvent.runCommand("/menu mail")));
     }
 

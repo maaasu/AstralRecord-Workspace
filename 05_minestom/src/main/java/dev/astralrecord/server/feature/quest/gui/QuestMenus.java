@@ -72,7 +72,7 @@ public final class QuestMenus {
         this.dispatch = dispatch;
         this.pageChanged = pageChanged;
         this.rewards = rewards;
-        messages = MessageCatalog.load(root, "quest");
+        messages = MessageCatalog.load(root);
     }
     public void openList(Player player) { open(player, new Visit(null, null)); }
     public void openList(Player player, Runnable back) { open(player, new Visit(null, back)); }
@@ -113,7 +113,7 @@ public final class QuestMenus {
         int max = entries.stream().mapToInt(QuestCatalog.Entry::page).max().orElse(1);
         int shown = Math.clamp(index, 1, max);
         Component title = board == null
-                ? label(lang, "list").color(NamedTextColor.DARK_GREEN).decorate(TextDecoration.BOLD)
+                ? label(lang, "quest_list").color(NamedTextColor.DARK_GREEN).decorate(TextDecoration.BOLD)
                 : component(board.name());
         if (max > 1) title = title.append(Component.text(" (" + shown + "/" + max + ")", NamedTextColor.GRAY));
         ActionMenu menu = framed(title);
@@ -213,7 +213,7 @@ public final class QuestMenus {
     }
 
     private void detail(Player p, QuestService.Page page, String lang, Visit visit, int index, QuestCatalog.Quest quest) {
-        ActionMenu menu = framed(label(lang, "detail"));
+        ActionMenu menu = framed(label(lang, "quest_detail"));
         menu.setItemStack(CARD, ActionMenu.control(card(page, lang, quest, visit.board() == null)));
         menu.button(BACK, overviewBack(lang, visit), () -> overview(p, page, lang, visit, index));
         if (page.active(quest.id()) != null)
@@ -295,7 +295,7 @@ public final class QuestMenus {
         lore.add(label(lang, "state", "status", state).colorIfAbsent(color));
         quest.description().forEach(line -> lore.add(component(line).colorIfAbsent(NamedTextColor.GRAY)));
         lore.add(Component.empty());
-        lore.add(section(lang, "info", NamedTextColor.AQUA));
+        lore.add(section(lang, "quest_info", NamedTextColor.AQUA));
         lore.add(label(lang, "completion", "method", completion).color(NamedTextColor.GRAY));
         lore.add(label(lang, "repeat", "method", repeat).color(NamedTextColor.GRAY));
         lore.add(Component.empty());
