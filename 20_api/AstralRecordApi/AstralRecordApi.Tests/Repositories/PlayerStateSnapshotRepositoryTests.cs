@@ -538,7 +538,10 @@ public sealed partial class PlayerStateSnapshotRepositoryTests
     [InlineData("morgras", true)]
     [InlineData("test_a", true)]
     [InlineData("test_b", true)]
-    [InlineData("unknown", false)]
+    [InlineData("custom_origin", true)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData("with space", false)]
     [InlineData(null, false)]
     public async Task SaveAsync_ScriptureOriginCanOnlyBeSetOnceOnCreation(string? origin, bool allowed)
     {

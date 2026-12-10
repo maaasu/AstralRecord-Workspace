@@ -371,6 +371,28 @@ public final class AstralApi {
         return responseObject(featureRequest("POST", "channel-boosts/" + channelId + "/activate", body, true));
     }
 
+    public JsonObject applyEquipmentNexusOperation(UUID operationId, UUID accountId, UUID equipmentInstanceId,
+                                                   UUID bookInstanceId, String operationType,
+                                                   UUID returnInventoryId, Integer returnSlotIndex)
+            throws IOException {
+        var body = new JsonObject();
+        body.addProperty("operationId", java.util.Objects.requireNonNull(operationId).toString());
+        body.addProperty("accountId", java.util.Objects.requireNonNull(accountId).toString());
+        body.addProperty("equipmentInstanceId", java.util.Objects.requireNonNull(equipmentInstanceId).toString());
+        body.addProperty("bookInstanceId", java.util.Objects.requireNonNull(bookInstanceId).toString());
+        body.addProperty("operationType", java.util.Objects.requireNonNull(operationType));
+        if (returnInventoryId != null) body.addProperty("returnInventoryId", returnInventoryId.toString());
+        if (returnSlotIndex != null) body.addProperty("returnSlotIndex", returnSlotIndex);
+        return responseObject(featureRequest("POST", "equipment/nexus-operations", body, true));
+    }
+
+    public JsonObject findEquipmentNexusOperation(UUID operationId, UUID accountId) throws IOException {
+        var found = get(api, "equipment/nexus-operations/" + java.util.Objects.requireNonNull(operationId)
+                + "?account_id=" + java.util.Objects.requireNonNull(accountId), true);
+        if (found == null) return null;
+        return responseObject(found);
+    }
+
     private JsonElement featureRequest(String method, String path, JsonObject body, boolean operationReceipt)
             throws IOException {
         if (!Set.of("GET", "POST", "PUT").contains(method) || "GET".equals(method) != (body == null))

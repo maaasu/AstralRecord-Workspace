@@ -5,6 +5,7 @@ import static dev.astralrecord.server.feature.inventory.persistence.InventorySto
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.server.feature.inventory.persistence.NexusScriptureGrant;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
@@ -591,7 +592,8 @@ public final class InventoryMenus {
         if (mapped == null) return false;
         if (open == null && openOrb(p, s, mapped)) return true;
         if (open != null && s.screen == Screen.EQUIPMENT) clickBelowEquipment(p, s, mapped);
-        else clickSlot(p, s, mapped);
+        else if (!mapped.gear() && !("HOTBAR".equals(mapped.type()) && mapped.index() == 10))
+            clickSlot(p, s, mapped);
         return true;
     }
 
@@ -837,7 +839,8 @@ public final class InventoryMenus {
                         value,
                         s.cells,
                         s.preferredHotbar,
-                        candidate -> canMerge(s, cell, candidate));
+                        candidate -> canMerge(s, cell, candidate),
+                        true);
         if (target == null) {
             tell(p, s, "no_destination");
             return;
@@ -858,7 +861,13 @@ public final class InventoryMenus {
         if (!occupied) return;
         if ("BAG".equals(cell.type())) {
             Stack source = s.cells.get(cell);
+            if (NexusScriptureGrant.ITEM_ID.equalsIgnoreCase(source.itemId())) {
+                Slot target = scriptureHotbarDestination(s.cells, s.preferredHotbar, p.getHeldSlot() + 1);
+                if (target != null) change(p, s, new Move(cell, target));
+                return;
+            }
             JsonObject master = itemMaster(s, source.itemId());
+            if (isEquipmentSlotItem(master)) return;
             if (master != null && master.get("equipment") instanceof JsonObject gear
                     && denyEquipment(p, s, gear)) return;
             Slot target =
@@ -867,7 +876,8 @@ public final class InventoryMenus {
                             source,
                             s.cells,
                             s.preferredHotbar,
-                            candidate -> canMerge(s, cell, candidate));
+                            candidate -> canMerge(s, cell, candidate),
+                            false);
             if (target == null) {
                 tell(
                         p,
@@ -886,6 +896,16 @@ public final class InventoryMenus {
             }
             change(p, s, new Move(cell, target));
         }
+    }
+
+    private static boolean isEquipmentSlotItem(JsonObject master) {
+        if (master == null || !field(master, "category").equalsIgnoreCase("EQUIPMENT")) return false;
+        if (!(master.get("equipment") instanceof JsonObject equipment)) return false;
+        String slot = field(equipment, "slot").toUpperCase(Locale.ROOT);
+        return switch (slot) {
+            case "HEAD", "CHEST", "LEGS", "FEET", "SKILLBOOK", "SUBWEAPON", "OFF_HAND", "ACCESSORY" -> true;
+            default -> false;
+        };
     }
 
 

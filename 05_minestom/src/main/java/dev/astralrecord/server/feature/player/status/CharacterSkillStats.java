@@ -53,7 +53,8 @@ public record CharacterSkillStats(String weaponTag, Map<String, Double> values, 
         var main = state.hotbar().get(heldSlot + 1);
         var weapon = main == null ? null : equipment(masters, main.id());
         var mainInstance = main == null ? null : main.instance();
-        boolean mainAllowed = main != null && main.quantity() == 1 && eligible(weapon, mainInstance, requirements);
+        boolean mainAllowed = main != null && main.quantity() == 1 && mainHandSlot(weapon)
+                && eligible(weapon, mainInstance, requirements);
         boolean weaponAllowed = mainAllowed && "WEAPON".equalsIgnoreCase(text(weapon, "slot"));
         boolean twoHanded = weaponAllowed && "TWO".equalsIgnoreCase(text(weapon, "handType"));
         if (mainAllowed) {
@@ -94,6 +95,11 @@ public record CharacterSkillStats(String weaponTag, Map<String, Double> values, 
     private static void addStats(Map<String, Double> total, JsonObject instance, JsonObject equipment, MasterData.Snapshot masters) {
         EquipmentHealth.collectBonus(instance, equipment, masters::item, SKILL_STATS).forEach(
                 (name, range) -> total.merge(name, range.average(), Double::sum));
+    }
+
+    private static boolean mainHandSlot(JsonObject equipment) {
+        String slot = text(equipment, "slot").strip();
+        return "WEAPON".equalsIgnoreCase(slot) || "TOOL".equalsIgnoreCase(slot);
     }
 
     private static boolean eligible(JsonObject item, JsonObject instance, EquipmentHealth.Requirements requirements) {

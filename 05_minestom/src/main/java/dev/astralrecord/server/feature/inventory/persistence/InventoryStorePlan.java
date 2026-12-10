@@ -81,9 +81,9 @@ final class InventoryStorePlan {
             long part = maxStack(a);
             board.put(from, a.at(from, a.quantity() - part, a.id()));
             board.put(to, a.at(to, part, stable("split/" + a.id())));
-        } else if (from.type().equals("BAG") && to.gear()) {
+        } else if (from.inventory() && to.gear()) {
             board.remove(from);
-            compactBagSlots();
+            if (from.type().equals("BAG")) compactBagSlots();
             if (b != null) returnToBag(b);
             board.put(to, a);
         } else {
@@ -181,6 +181,7 @@ final class InventoryStorePlan {
             if (gear == null
                     && Set.of("consumable", "bundle")
                             .contains(Objects.toString(item.category(), "").toLowerCase(Locale.ROOT))) return;
+            if (gear != null && NexusScriptureGrant.ITEM_ID.equalsIgnoreCase(item.itemId())) return;
             if (gear != null && Set.of("WEAPON", "TOOL")
                     .contains(Objects.toString(text(gear, "slot"), ""))) {
                 checkRequirements(item, gear);
