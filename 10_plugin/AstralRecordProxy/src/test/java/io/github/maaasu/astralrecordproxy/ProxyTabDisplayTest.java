@@ -1,6 +1,8 @@
 package io.github.maaasu.astralrecordproxy;
 
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -310,6 +312,8 @@ class ProxyTabDisplayTest {
         assertFalse(containsFont(display.header(), TAB_TEXT_FONT));
         assertTrue(containsFont(display.footer(), ProxyTabDisplay.FONT_DECOR));
         assertFalse(containsFont(display.footer(), TAB_TEXT_FONT));
+        assertNonDecorTextDoesNotInheritDecorFont(display.header());
+        assertNonDecorTextDoesNotInheritDecorFont(display.footer());
     }
 
     @Test
@@ -340,9 +344,33 @@ class ProxyTabDisplayTest {
         assertFalse(PLAIN.serialize(fallback).contains(ProxyTabDisplay.ICON_GOLD_STAR));
     }
 
-    private static final net.kyori.adventure.key.Key TAB_TEXT_FONT = net.kyori.adventure.key.Key.key("astralrecord", "tab_text");
+    private static final Key TAB_TEXT_FONT = Key.key("astralrecord", "tab_text");
 
-    private static boolean containsFont(Component component, net.kyori.adventure.key.Key font) {
+    private static void assertNonDecorTextDoesNotInheritDecorFont(Component component) {
+        assertNonDecorTextDoesNotInheritDecorFont(component, null);
+    }
+
+    private static void assertNonDecorTextDoesNotInheritDecorFont(Component component, Key inheritedFont) {
+        Key effectiveFont = component.font() != null ? component.font() : inheritedFont;
+        if (component instanceof TextComponent textComponent) {
+            String content = textComponent.content();
+            if (!content.isEmpty() && !content.equals("\n")) {
+                boolean isDecorGlyph = content.codePoints().allMatch(cp -> cp >= 0xE000 && cp <= 0xE03F);
+                if (isDecorGlyph) {
+                    assertEquals(ProxyTabDisplay.FONT_DECOR, effectiveFont,
+                        "Decor glyph should use FONT_DECOR: " + content);
+                } else {
+                    assertFalse(ProxyTabDisplay.FONT_DECOR.equals(effectiveFont),
+                        "Non-decor text must not inherit FONT_DECOR: " + content);
+                }
+            }
+        }
+        for (Component child : component.children()) {
+            assertNonDecorTextDoesNotInheritDecorFont(child, effectiveFont);
+        }
+    }
+
+    private static boolean containsFont(Component component, Key font) {
         if (font.equals(component.font())) return true;
         for (Component child : component.children()) {
             if (containsFont(child, font)) return true;

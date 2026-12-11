@@ -80,7 +80,8 @@ final class ProxyTabDisplay {
         int bottomDividerFrame = Math.floorMod(frame + (DIVIDER_FRAMES / 2), DIVIDER_FRAMES);
         int finialFrame = Math.floorMod(frame / 2, FINIAL_FRAMES);
 
-        Component header = decorGlyph(HEADER_CREST_BASE + crestFrame)
+        Component header = Component.empty()
+            .append(decorGlyph(HEADER_CREST_BASE + crestFrame))
             .append(Component.newline())
             .append(shimmer(WEB_TITLE, GOLD, GOLD_GLOW, frame, false).font(FONT_TITLE));
         if (serverAddress != null && !serverAddress.isBlank()) {
@@ -93,7 +94,8 @@ final class ProxyTabDisplay {
             .append(decorGlyph(DIVIDER_BASE + topDividerFrame));
 
         String resolvedChannel = channelName == null || channelName.isBlank() ? "CONNECTING" : channelName;
-        Component footer = decorGlyph(DIVIDER_BASE + bottomDividerFrame)
+        Component footer = Component.empty()
+            .append(decorGlyph(DIVIDER_BASE + bottomDividerFrame))
             .append(Component.newline())
             .append(tabText("REALM ", STONE_MUTED))
             .append(tabText(resolvedChannel, GOLD_BRIGHT))
