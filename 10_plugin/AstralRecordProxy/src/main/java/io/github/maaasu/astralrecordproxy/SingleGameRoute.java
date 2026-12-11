@@ -26,14 +26,25 @@ final class SingleGameRoute {
     }
 
     static boolean allows(String source, String target, NetworkSettings settings, String gameServer) {
+        return allows(source, target, settings, gameServer, "");
+    }
+
+    static boolean allows(String source, String target, NetworkSettings settings, String gameServer, String devServer) {
         if (settings == null || target == null) return false;
         if (target.equalsIgnoreCase(settings.lobbyServer())) return true;
-        return source != null && source.equalsIgnoreCase(settings.lobbyServer()) && isGameTarget(target, gameServer);
+        return source != null && source.equalsIgnoreCase(settings.lobbyServer())
+            && (isGameTarget(target, gameServer) || isGameTarget(target, devServer));
     }
 
     static boolean allowsPreConnect(String source, String target, NetworkSettings settings, String gameServer,
                                     boolean pendingGameConnection) {
-        return allows(source, target, settings, gameServer)
-            && (!isGameTarget(target, gameServer) || pendingGameConnection);
+        return allowsPreConnect(source, target, settings, gameServer, "", pendingGameConnection);
+    }
+
+    static boolean allowsPreConnect(String source, String target, NetworkSettings settings, String gameServer,
+                                    String devServer, boolean pendingGameConnection) {
+        boolean isGameOrDev = isGameTarget(target, gameServer) || isGameTarget(target, devServer);
+        return allows(source, target, settings, gameServer, devServer)
+            && (!isGameOrDev || pendingGameConnection);
     }
 }

@@ -9,9 +9,9 @@ if /i not "!CMDCMDLINE!"=="!SHELL_LAUNCH!" exit /b %DEPLOY_EXIT_CODE%
 chcp 65001 >nul
 echo.
 if "%DEPLOY_EXIT_CODE%"=="0" (
-    echo Dev2 の処理が正常に完了しました。
+    echo Dev の処理が正常に完了しました。
 ) else (
-    echo Dev2 の処理に失敗しました。終了コード %DEPLOY_EXIT_CODE%。直前のエラーを確認してください。
+    echo Dev の処理に失敗しました。終了コード %DEPLOY_EXIT_CODE%。直前のエラーを確認してください。
 )
 echo キーを押すと閉じます。
 pause >nul

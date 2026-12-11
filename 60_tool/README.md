@@ -6,9 +6,11 @@
 
 | 目的 | 入口 | 責務・手順 |
 |---|---|---|
-| Minestom Dev2 を再起動して更新する | `01-deploy-debug.bat` | ビルド・テスト後、無人時に正常停止・配布・起動。`-KeepStopped` で停止中の Dev2 に配置し、`-RecoverOnly` で中断した配布を復旧できます。[01番の手順](01-deploy-debug/README.md) |
-| API・リソースパックを配布する | `05-deploy-api-resourcepack.bat` | API と Java 版・統合版のパックを更新。[05番の手順](05-deploy-api-resourcepack/README.md) |
-| Minestom Dev2 をホットスワップする | `02-minestom-dev2-hotswap.bat` | 起動中の JVM で互換性のあるメソッド本体を更新。[02番の手順](02-deploy-debug-plugin-only/README.md) |
+| Minestom `dev` を再起動して更新する | `01-deploy-debug.bat` | ビルド・テスト後、無人時に正常停止・配布・起動。`-KeepStopped` で停止中の `dev` に配置し、`-RecoverOnly` で中断した配布を復旧できます。[01番の手順](01-deploy-debug/README.md) |
+| Minestom `prod` をビルド・配布する | `01-deploy-prod.bat` | ビルド・テスト後、停止中の MC-01 `10_Prod` へ配置します。 |
+| 本番 API・リソースパックを配布する | `05-deploy-api-resourcepack.bat` | 本番 API と `manifest.json` 向け Java/Bedrock パックを更新。[05番の手順](05-deploy-api-resourcepack/README.md) |
+| 開発 API・リソースパックを配布する | `05-deploy-dev-api-resourcepack.bat` | Dev API と `manifest-dev.json` 向けパックを更新（本番 `manifest.json` と参照中 ZIP を保護）。 |
+| Minestom `dev` をホットスワップする | `02-minestom-hotswap.bat` | 起動中の JVM で互換性のあるメソッド本体を更新（互換入口: `02-minestom-dev2-hotswap.bat`）。[02番の手順](02-deploy-debug-plugin-only/README.md) |
 
 01・02 は呼び出した作業ツリーの `05_minestom` を使用します。配布は DEV-01 で行い、稼働中は Dev2 を起動した Windows セッションを使います。ビルド・テストのみを行う場合は `-BuildOnly` を指定します。API・パックと Dev2 本体を同時に更新する場合は、05 の成功後に 01 を実行します。
 

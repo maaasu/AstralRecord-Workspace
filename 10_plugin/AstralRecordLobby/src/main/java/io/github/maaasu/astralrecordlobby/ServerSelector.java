@@ -16,6 +16,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -57,10 +58,12 @@ final class ServerSelector {
         Inventory inventory = Bukkit.createInventory(
             holder, size, Component.text(plugin.getConfig().getString("selector.title", "ゲームに参加")));
         holder.inventory = inventory;
-        populateEntries(holder, player, Map.of(), StatusLoadState.LOADING);
+        populateEntries(holder, player, Map.of(), StatusLoadState.LOADING, Map.of(), StatusLoadState.LOADING);
         player.openInventory(inventory);
 
-        if (LobbyGameTarget.gameServer(plugin.getConfig(), plugin.serverId()).isEmpty()) return;
+        String mainServer = LobbyGameTarget.gameServer(plugin.getConfig(), plugin.serverId());
+        String devServer = LobbyGameTarget.devServer(plugin.getConfig(), plugin.serverId());
+        if (mainServer.isEmpty() && devServer.isEmpty()) return;
         UUID playerId = player.getUniqueId();
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             Map<String, LobbyApiClient.ServerPresence> presences;
@@ -74,33 +77,44 @@ final class ServerSelector {
                 presences = Map.of();
                 loadState = StatusLoadState.FAILED;
             }
+            Map<String, LobbyApiClient.ServerPresence> devPresences = presences;
+            StatusLoadState devLoadState = loadState;
+            LobbyApiClient devApi = plugin.devApi();
+            if (!devServer.isEmpty() && devApi != null) {
+                try {
+                    devPresences = devApi.getServers();
+                    devLoadState = StatusLoadState.AVAILABLE;
+                } catch (RuntimeException exception) {
+                    plugin.getLogger().warning("Failed to load dev server selector status: " + exception.getMessage());
+                    devPresences = Map.of();
+                    devLoadState = StatusLoadState.FAILED;
+                }
+            }
             Map<String, LobbyApiClient.ServerPresence> result = presences;
             StatusLoadState resultState = loadState;
+            Map<String, LobbyApiClient.ServerPresence> devResult = devPresences;
+            StatusLoadState devResultState = devLoadState;
             Bukkit.getScheduler().runTask(plugin, () -> {
                 Player current = Bukkit.getPlayer(playerId);
                 if (current == null || !current.isOnline()
                     || current.getOpenInventory().getTopInventory().getHolder() != holder) return;
-                populateEntries(holder, current, result, resultState);
+                populateEntries(holder, current, result, resultState, devResult, devResultState);
             });
         });
     }
 
     /**
      * 設定済みサーバーアイコンへ閲覧者別の人数・接続可否を反映する。
-     *
-     * @param holder 更新対象GUI holder
-     * @param player 閲覧プレイヤー
-     * @param presences APIから取得したサーバー状態
-     * @param loadState API取得状態
      */
     private void populateEntries(
         SelectorHolder holder,
         Player player,
         Map<String, LobbyApiClient.ServerPresence> presences,
-        StatusLoadState loadState
+        StatusLoadState loadState,
+        Map<String, LobbyApiClient.ServerPresence> devPresences,
+        StatusLoadState devLoadState
     ) {
-        holder.slot = -1;
-        holder.target = "";
+        holder.targets.clear();
         holder.inventory.clear();
         var config = plugin.getConfig();
         String server = LobbyGameTarget.gameServer(config, plugin.serverId());
@@ -121,8 +135,7 @@ final class ServerSelector {
             boolean connectable = appendServerStatus(lore, presence, plugin.permissionOf(player.getUniqueId()),
                 plugin.hasActiveVip(player.getUniqueId()), loadState);
             if (connectable) {
-                holder.slot = slot;
-                holder.target = server;
+                holder.targets.put(slot, server);
             }
         }
         lore.add(Component.empty());
@@ -131,6 +144,46 @@ final class ServerSelector {
         applyVanillaHideFlags(meta);
         item.setItemMeta(meta);
         holder.inventory.setItem(slot, item);
+
+        String devServer = LobbyGameTarget.devServer(config, plugin.serverId());
+        if (!devServer.isEmpty() && !devServer.equalsIgnoreCase(server)) {
+            int defaultDevSlot = holder.inventory.getSize() - 1;
+            int configuredDevSlot = config.getInt("selector.devEntry.slot", defaultDevSlot);
+            int devSlot = configuredDevSlot >= 0 && configuredDevSlot < holder.inventory.getSize() && configuredDevSlot != slot
+                ? configuredDevSlot
+                : (defaultDevSlot != slot ? defaultDevSlot : Math.max(0, slot - 1));
+            Material devMaterial = Material.matchMaterial(config.getString("selector.devEntry.material", "REDSTONE"));
+            if (devMaterial == null || devMaterial.isAir()) devMaterial = Material.REDSTONE;
+            ItemStack devItem = new ItemStack(devMaterial);
+            ItemMeta devMeta = devItem.getItemMeta();
+            devMeta.displayName(createSubEntryDisplayName(config.getString("selector.devEntry.name", "テストサーバー (DEV)")));
+            List<String> devConfiguredLore = config.getStringList("selector.devEntry.lore");
+            if (devConfiguredLore.isEmpty()) {
+                devConfiguredLore = List.of("開発・先行体験用のテストサーバーです");
+            }
+            List<Component> devLore = createEntryLore(devConfiguredLore);
+            devLore.add(Component.text("❖ 接続情報", NamedTextColor.GRAY, TextDecoration.BOLD));
+            int playerPermission = plugin.permissionOf(player.getUniqueId());
+            int minPermission = config.getInt("selector.devEntry.minPermission", 99);
+            if (loadState == StatusLoadState.LOADING) {
+                devLore.add(detailLine("接続情報を取得しています...", NamedTextColor.GRAY));
+            } else if (playerPermission < minPermission) {
+                devLore.add(detailLine("現在は管理者・先行体験開放時のみ接続できます", NamedTextColor.DARK_GRAY));
+            } else {
+                var devPresence = devPresences.get(devServer.toLowerCase(Locale.ROOT));
+                boolean devConnectable = appendServerStatus(devLore, devPresence, playerPermission,
+                    plugin.hasActiveVip(player.getUniqueId()), devLoadState);
+                if (devConnectable) {
+                    holder.targets.put(devSlot, devServer);
+                }
+            }
+            devLore.add(Component.empty());
+            devLore.add(sectionSeparator());
+            devMeta.lore(devLore);
+            applyVanillaHideFlags(devMeta);
+            devItem.setItemMeta(devMeta);
+            holder.inventory.setItem(devSlot, devItem);
+        }
     }
 
     /**
@@ -195,6 +248,13 @@ final class ServerSelector {
     private static Component createEntryDisplayName(String name) {
         return Component.text("◆ ", NamedTextColor.AQUA, TextDecoration.BOLD)
             .append(Component.text(name, NamedTextColor.WHITE, TextDecoration.BOLD)
+                .decoration(TextDecoration.ITALIC, false));
+    }
+
+    private static Component createSubEntryDisplayName(String name) {
+        return Component.text("◇ ", NamedTextColor.GOLD)
+            .decoration(TextDecoration.ITALIC, false)
+            .append(Component.text(name, NamedTextColor.GRAY)
                 .decoration(TextDecoration.ITALIC, false));
     }
 
@@ -280,17 +340,16 @@ final class ServerSelector {
         if (!(event.getView().getTopInventory().getHolder() instanceof SelectorHolder holder)) return false;
         event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player player)) return true;
-        String server = LobbyGameTarget.gameServer(plugin.getConfig(), plugin.serverId());
-        if (!server.isEmpty() && server.equals(holder.target) && event.getRawSlot() == holder.slot) {
+        String target = holder.targets.get(event.getRawSlot());
+        if (target != null && !target.isEmpty()) {
             player.closeInventory();
-            BackendProtocol.sendConnect(plugin, player, server, plugin.permissionOf(player.getUniqueId()));
+            BackendProtocol.sendConnect(plugin, player, target, plugin.permissionOf(player.getUniqueId()));
         }
         return true;
     }
 
     private static final class SelectorHolder implements InventoryHolder {
-        private int slot = -1;
-        private String target = "";
+        private final Map<Integer, String> targets = new HashMap<>();
         private Inventory inventory;
         @Override public Inventory getInventory() { return inventory; }
     }

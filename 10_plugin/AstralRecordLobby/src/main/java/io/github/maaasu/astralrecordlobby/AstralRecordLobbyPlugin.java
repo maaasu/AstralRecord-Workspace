@@ -33,6 +33,7 @@ public final class AstralRecordLobbyPlugin extends JavaPlugin {
     private final AtomicBoolean editDrainFailureLogged = new AtomicBoolean();
     private volatile boolean runtimeRegistered;
     private LobbyApiClient api;
+    private LobbyApiClient devApi;
     private ServerSelector selector;
     private WebLoginDesk webLoginDesk;
     private DiscordNetworkBridge discordBridge;
@@ -45,6 +46,17 @@ public final class AstralRecordLobbyPlugin extends JavaPlugin {
                 "Network API TLS certificate and host name verification are disabled. Use only in development.");
         }
         api = new LobbyApiClient(getConfig());
+        String devApiBaseUrl = getConfig().getString("selector.devEntry.api.baseUrl", "").trim();
+        if (!devApiBaseUrl.isEmpty()) {
+            String devApiKey = getConfig().getString("selector.devEntry.api.apiKey", "");
+            int devTimeout = getConfig().getInt("selector.devEntry.api.timeoutMillis",
+                getConfig().getInt("api.timeoutMillis", 3000));
+            boolean devAllowInsecure = getConfig().getBoolean("selector.devEntry.api.allowInsecureTls",
+                getConfig().getBoolean("api.allowInsecureTls", false));
+            devApi = new LobbyApiClient(devApiBaseUrl, devApiKey, devTimeout, devAllowInsecure);
+        } else {
+            devApi = null;
+        }
         selector = new ServerSelector(this);
         webLoginDesk = new WebLoginDesk(this);
         PlayerMessageService playerMessages = new PlayerMessageService();
@@ -92,6 +104,7 @@ public final class AstralRecordLobbyPlugin extends JavaPlugin {
     }
 
     LobbyApiClient api() { return api; }
+    LobbyApiClient devApi() { return devApi; }
     String serverId() { return getConfig().getString("serverId", "lobby"); }
     String channelName() { return getConfig().getString("channelName", "ロビー"); }
 

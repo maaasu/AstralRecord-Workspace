@@ -6,7 +6,7 @@ AstralRecord のモノレポです。ゲームサーバーの新規開発と通�
 
 | プロジェクト | 役割 | 参照先 |
 |:--|:--|:--|
-| `05_minestom/` | 主系統の RPG ゲームサーバー。Java 25・Minestom 26.3 による Dev2 | [Minestom の開発・運転](05_minestom/README.md) |
+| `05_minestom/` | 主系統の RPG ゲームサーバー。Java 25・Minestom 26.3（`prod` / `dev`） | [Minestom の開発・運転](05_minestom/README.md) |
 | `10_plugin/AstralRecord/` | 廃止対象の旧 Paper RPG プラグイン。機能・データ・設定の移行元 | [旧 Paper 版の参照先](10_plugin/AstralRecord/README.md) |
 | `10_plugin/AstralRecordLobby/` | Lobby Plugin | [ネットワークPluginのビルド](60_tool/12-build-network-plugins/README.md) |
 | `10_plugin/AstralRecordProxy/` | Velocity Proxy Plugin | [ネットワークPluginのビルド](60_tool/12-build-network-plugins/README.md) |
@@ -32,7 +32,7 @@ AstralRecord のモノレポです。ゲームサーバーの新規開発と通�
 
 ## AstralRecord ゲームサーバー
 
-- Dev2 への参加、ローカルでの起動、ビルドとテストの手順を確認します。[Minestom の開発・運転](05_minestom/README.md)
+- `dev` / `prod` への参加、ローカルでの起動、ビルドとテストの手順を確認します。[Minestom の開発・運転](05_minestom/README.md)
 - 起動入口、各ゲーム機能、API 連携、辞書の実装場所を確認します。[Minestom の設計目次](05_minestom/docs/ARCHITECTURE.md)
 - コマンドの補完、プレイヤー状態の保存、GUI の設計判断を確認します。[コマンドのタブ補完](05_minestom/docs/コマンドのタブ補完.md) · [プレイヤー状態の保存](05_minestom/docs/プレイヤー状態の保存.md) · [GUIの可否表示](05_minestom/docs/GUIの可否表示.md)
 

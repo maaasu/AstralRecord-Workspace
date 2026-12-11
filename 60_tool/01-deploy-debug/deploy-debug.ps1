@@ -1352,31 +1352,61 @@ function Publish-ResourcePacks {
     if ($null -ne $wornHelmetModels) {
         $javaManifest.wornHelmetModels = $wornHelmetModels
     }
+    $manifestFileName = if ($Component.PSObject.Properties['resourcePackManifestFileName'] -and -not [string]::IsNullOrWhiteSpace([string]$Component.resourcePackManifestFileName)) {
+        [string]$Component.resourcePackManifestFileName
+    }
+    else {
+        'manifest.json'
+    }
     [ordered]@{
         java = $javaManifest
         bedrock = [ordered]@{
             sha256 = $sha256
             uuid = $uuid
         }
-    } | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $output 'manifest.json') -Encoding UTF8
+    } | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $output $manifestFileName) -Encoding UTF8
 
     Get-ChildItem -LiteralPath $output -File |
         Where-Object { $_.Name -cmatch $archiveNamePattern -and $_.Name -cnotin @($javaName, $bedrockName) } |
         Remove-Item -Force
 
-    # Keep the previous hash available for clients already fetching a pack during deployment.
+    # Keep the previous hash and any sibling channel manifest/archives (e.g. prod manifest.json vs manifest-dev.json).
     $previousOutput = Join-Path $Component.deployPath 'resource-packs'
-    $previousManifestPath = Join-Path $previousOutput 'manifest.json'
-    if (Test-Path -LiteralPath $previousManifestPath -PathType Leaf) {
-        $previousManifest = Read-JsonFile -Label 'Deployed resource pack manifest' -Path $previousManifestPath
-        $previousNames = @("$($previousManifest.java.sha1).zip", "$($previousManifest.bedrock.sha256).mcpack")
-        $previousArchives = Get-ChildItem -LiteralPath $previousOutput -File |
-            Where-Object { $_.Name -cmatch $archiveNamePattern -and $_.Name -cnotin @($javaName, $bedrockName) }
-        foreach ($extension in @('.zip', '.mcpack')) {
-            $previousArchives | Where-Object Extension -CEQ $extension |
-                Sort-Object -Property @{ Expression = { $_.Name -cin $previousNames }; Descending = $true }, Name |
-                Select-Object -First 1 | Copy-Item -Destination $output
+    if (Test-Path -LiteralPath $previousOutput -PathType Container) {
+        $protectedArchiveNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($channelManifest in @('manifest.json', 'manifest-dev.json')) {
+            $channelManifestPath = Join-Path $previousOutput $channelManifest
+            if (-not (Test-Path -LiteralPath $channelManifestPath -PathType Leaf)) {
+                continue
+            }
+            if ($channelManifest -cne $manifestFileName) {
+                Copy-Item -LiteralPath $channelManifestPath -Destination (Join-Path $output $channelManifest) -Force
+            }
+            $parsedManifest = Read-JsonFile -Label "Deployed resource pack manifest ($channelManifest)" -Path $channelManifestPath
+            if ($parsedManifest.java -and $parsedManifest.java.sha1) {
+                [void]$protectedArchiveNames.Add("$($parsedManifest.java.sha1).zip")
+            }
+            if ($parsedManifest.bedrock -and $parsedManifest.bedrock.sha256) {
+                [void]$protectedArchiveNames.Add("$($parsedManifest.bedrock.sha256).mcpack")
+            }
         }
+        foreach ($protectedName in $protectedArchiveNames) {
+            if ($protectedName -cin @($javaName, $bedrockName)) {
+                continue
+            }
+            $sourceArchive = Join-Path $previousOutput $protectedName
+            if (Test-Path -LiteralPath $sourceArchive -PathType Leaf) {
+                Copy-Item -LiteralPath $sourceArchive -Destination (Join-Path $output $protectedName) -Force
+            }
+        }
+    }
+
+    if ($Component.PSObject.Properties['resourcePackSharedDeployPath'] -and -not [string]::IsNullOrWhiteSpace([string]$Component.resourcePackSharedDeployPath)) {
+        $sharedPackDir = [string]$Component.resourcePackSharedDeployPath
+        New-Item -ItemType Directory -Path $sharedPackDir -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $output $javaName) -Destination (Join-Path $sharedPackDir $javaName) -Force
+        Copy-Item -LiteralPath (Join-Path $output $bedrockName) -Destination (Join-Path $sharedPackDir $bedrockName) -Force
+        Copy-Item -LiteralPath (Join-Path $output $manifestFileName) -Destination (Join-Path $sharedPackDir $manifestFileName) -Force
     }
 }
 

@@ -36,6 +36,19 @@ selector:
     name: "冒険へ出発"
     lore:
       - "クリックしてAstralRecordに参加します"
+  devEntry:
+    enabled: false
+    server: dev
+    slot: 26
+    material: REDSTONE
+    name: "テストサーバー (DEV)"
+    lore:
+      - "開発・先行体験用のテストサーバーです"
+    # 0 にすると先行体験として全プレイヤーへ開放。99 は管理者のみ接続可能。
+    minPermission: 99
+    api:
+      baseUrl: ""
+      apiKey: ""
 # 既存の配置を引き継ぐため、Webログイン受付は従来の設定キーを使う。
 accountCreator:
   npc:

@@ -40,6 +40,19 @@ class SingleGameRouteTest {
         assertEquals(true, SingleGameRoute.allowsPreConnect("dev2", "lobby", settings, "dev2", false));
     }
 
+    @Test
+    void configuredDevServerIsAllowedFromLobbyWithPendingConnection() throws Exception {
+        ProxyConfig config = loadConfig("gameServers: [prod]\nrouting:\n  gameServer: prod\n  devServer: dev\n  devMinPermission: 99\n");
+        var settings = config.legacySettings();
+        assertEquals("dev", config.devServer());
+        assertEquals(99, config.devMinPermission());
+        assertEquals(true, SingleGameRoute.allows("lobby", "prod", settings, "prod", "dev"));
+        assertEquals(true, SingleGameRoute.allows("lobby", "dev", settings, "prod", "dev"));
+        assertEquals(false, SingleGameRoute.allows("prod", "dev", settings, "prod", "dev"));
+        assertEquals(false, SingleGameRoute.allowsPreConnect("lobby", "dev", settings, "prod", "dev", false));
+        assertEquals(true, SingleGameRoute.allowsPreConnect("lobby", "dev", settings, "prod", "dev", true));
+    }
+
     private ProxyConfig loadConfig(String source) throws Exception {
         Files.writeString(dataDirectory.resolve("config.yml"), source);
         return ProxyConfig.load(dataDirectory);

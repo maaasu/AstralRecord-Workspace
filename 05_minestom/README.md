@@ -1,6 +1,6 @@
 # AstralRecord ゲームサーバー（Minestom）
 
-`05_minestom/` は AstralRecord の主系統 RPG ゲームサーバーです（開発環境では Dev2 として運転します）。
+`05_minestom/` は AstralRecord の主系統 RPG ゲームサーバーです（プレイ用 `prod` と開発用 `dev` の2環境で運転します）。
 
 ## 経緯
 

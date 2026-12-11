@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AstralRecordApi.Controllers;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Xunit;
 
@@ -101,6 +102,34 @@ public sealed class ResourcePacksControllerTests : IDisposable
         using var response = JsonDocument.Parse(JsonSerializer.Serialize(result.Value, WebJson));
         Assert.Equal(expected, response.RootElement.GetProperty("java").GetProperty(capability).GetString());
         Assert.False(response.RootElement.GetProperty("bedrock").TryGetProperty(capability, out _));
+    }
+
+    [Fact]
+    public async Task ConfiguredDirectoryAndManifestFileNameIsolateDevManifest()
+    {
+        var sharedDirectory = Path.Combine(root, "shared-packs");
+        Directory.CreateDirectory(sharedDirectory);
+        await File.WriteAllTextAsync(Path.Combine(sharedDirectory, "manifest.json"), """
+            {"java":{"sha1":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"bedrock":{
+              "sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","uuid":"12345678-1234-4234-8234-123456789abc"}}
+            """);
+        await File.WriteAllTextAsync(Path.Combine(sharedDirectory, "manifest-dev.json"), """
+            {"java":{"sha1":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"bedrock":{
+              "sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","uuid":"12345678-1234-4234-8234-123456789abc"}}
+            """);
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ResourcePacks:Directory"] = sharedDirectory,
+                ["ResourcePacks:ManifestFileName"] = "manifest-dev.json"
+            })
+            .Build();
+        var controller = new ResourcePacksController(new TestEnvironment { ContentRootPath = root }, config);
+
+        var result = await controller.GetManifest(CancellationToken.None);
+        Assert.NotNull(result.Value);
+        Assert.Equal("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", result.Value.Java.Sha1);
     }
 
     private async Task WriteManifest(string java)
