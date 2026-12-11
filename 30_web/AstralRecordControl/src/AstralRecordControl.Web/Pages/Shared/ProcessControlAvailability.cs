@@ -22,7 +22,7 @@ public sealed record ProcessControlAvailability(bool Enabled, ServerRuntimeSnaps
         && now - host.LastSeenAtUtc.Value <= TimeSpan.FromSeconds(30);
 
     public static bool IsDev2External(InventoryServer server, ServerConfig config, InventoryHost? host) =>
-        server.ServerKey == "dev2" &&
+        server.ServerKey is "dev" or "dev2" &&
         config is { ObserveOnly: true, Kind: ServerKind.Java, ListenPort: Dev2InteractiveProtocol.ListenPort, ServerDirectory: "99_Dev" } &&
         host is { HostKey: "dev-01", Enabled: true } && host.HostId == server.HostId;
 
