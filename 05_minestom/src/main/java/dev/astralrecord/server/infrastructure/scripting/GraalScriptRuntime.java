@@ -103,12 +103,24 @@ public final class GraalScriptRuntime implements AutoCloseable {
     /** 事前検証済みサイズの Source を受け、ワーカーで読み込み・入口関数を検証する。一回限り。 */
     public CompletionStage<Map<ScriptRegistry.Key, Set<String>>> prepare(
             Map<ScriptRegistry.Key, Source> sources, Map<ScriptRegistry.Kind, Set<String>> allowedHooks) {
+        return prepare(sources, allowedHooks, false);
+    }
+
+    /** 許可フックを1つ以上持つモジュールだけを選択的に読み込む（宣言型バンドルとの共存用）。 */
+    public CompletionStage<Map<ScriptRegistry.Key, Set<String>>> prepareMatching(
+            Map<ScriptRegistry.Key, Source> sources, Map<ScriptRegistry.Kind, Set<String>> allowedHooks) {
+        return prepare(sources, allowedHooks, true);
+    }
+
+    private CompletionStage<Map<ScriptRegistry.Key, Set<String>>> prepare(
+            Map<ScriptRegistry.Key, Source> sources, Map<ScriptRegistry.Kind, Set<String>> allowedHooks,
+            boolean skipNonMatching) {
         var sourceCopy = Map.copyOf(sources);
         var hooks = new HashMap<ScriptRegistry.Kind, Set<String>>();
         allowedHooks.forEach((kind, names) -> hooks.put(Objects.requireNonNull(kind), Set.copyOf(names)));
         if (sourceCopy.isEmpty()) throw new IllegalArgumentException("Script bundle is empty");
         if (!preparing.compareAndSet(false, true)) throw new IllegalStateException("Runtime already prepared");
-        return submit(() -> load(sourceCopy, hooks), limits.prepareTime(), true);
+        return submit(() -> load(sourceCopy, hooks, skipNonMatching), limits.prepareTime(), true);
     }
 
     /** ID/フックを照合し、JSON だけで結果を返す。呼び出し元はゲーム変更を別途検証して適用する。 */
@@ -145,7 +157,8 @@ public final class GraalScriptRuntime implements AutoCloseable {
     }
 
     private Map<ScriptRegistry.Key, Set<String>> load(Map<ScriptRegistry.Key, Source> sources,
-                                                      Map<ScriptRegistry.Kind, Set<String>> allowedHooks) {
+                                                      Map<ScriptRegistry.Kind, Set<String>> allowedHooks,
+                                                      boolean skipNonMatching) {
         var context = Context.newBuilder("js").engine(engine)
                 .allowAllAccess(false).allowHostAccess(HostAccess.NONE)
                 .allowHostClassLookup(name -> false).allowHostClassLoading(false)
@@ -174,13 +187,19 @@ public final class GraalScriptRuntime implements AutoCloseable {
             var allowed = allowedHooks.getOrDefault(key.kind(), Set.of());
             for (String name : descriptor.getMemberKeys()) {
                 if (name.equals("id")) continue;
-                if (!allowed.contains(name)) throw new ScriptFailure("Unexpected script hook: " + name);
+                if (!allowed.contains(name)) {
+                    if (skipNonMatching) continue;
+                    throw new ScriptFailure("Unexpected script hook: " + name);
+                }
                 var function = descriptor.getMember(name);
                 if (function == null || !function.canExecute())
                     throw new ScriptFailure("Script hook must be a function: " + name);
                 handlers.put(name, function);
             }
-            if (handlers.isEmpty()) throw new ScriptFailure("Script has no registered hooks: " + key.id());
+            if (handlers.isEmpty()) {
+                if (skipNonMatching) continue;
+                throw new ScriptFailure("Script has no registered hooks: " + key.id());
+            }
             functions.put(key, Map.copyOf(handlers));
             loaded.put(key, Set.copyOf(handlers.keySet()));
         }

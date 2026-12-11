@@ -75,12 +75,33 @@ async function scan() {
     };
 }
 
+function extractDefaultId(source, text, kind) {
+    const file = ts.createSourceFile(source, text, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
+    const declaration = file.statements.filter(statement => ts.isExportAssignment(statement) && !statement.isExportEquals);
+    const signature = "define" + kind[0].toUpperCase() + kind.slice(1);
+    const fromApi = file.statements.some(statement => ts.isImportDeclaration(statement)
+        && ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text === "@astralrecord/api"
+        && statement.importClause?.namedBindings && ts.isNamedImports(statement.importClause.namedBindings)
+        && statement.importClause.namedBindings.elements.some(binding =>
+            !binding.isTypeOnly && !binding.propertyName && binding.name.text === signature));
+    const expression = declaration[0]?.expression;
+    const argument = expression && ts.isCallExpression(expression) && expression.arguments.length === 1
+        && ts.isIdentifier(expression.expression) && expression.expression.text === signature && expression.arguments[0];
+    const ids = argument && ts.isObjectLiteralExpression(argument) && argument.properties.filter(item =>
+        ts.isPropertyAssignment(item) && (ts.isIdentifier(item.name) || ts.isStringLiteral(item.name))
+            && item.name.text === "id");
+    if (declaration.length === 1 && fromApi && ids && ids.length === 1 && ts.isStringLiteral(ids[0].initializer)) {
+        return ids[0].initializer.text;
+    }
+    return null;
+}
+
 function parseCatalog(snapshot) {
     const document = JSON.parse(snapshot.contents.get(catalog).toString("utf8"));
     if (!document || Object.keys(document).join(",") !== "entries" || !Array.isArray(document.entries)
         || document.entries.length > 10_000) throw new Error("Invalid content catalog");
 
-    const entries = new Set(), sources = new Set();
+    const entries = new Set(), sources = new Set(), resolved = [];
     for (const row of document.entries) {
         if (!row || Object.keys(row).sort().join(",") !== "id,kind,source"
             || typeof row.id !== "string" || !idPattern.test(row.id)
@@ -91,8 +112,26 @@ function parseCatalog(snapshot) {
         }
         entries.add(keyFor(row));
         sources.add(row.source);
+        resolved.push(row);
     }
-    return document.entries.sort((a, b) => keyFor(a) < keyFor(b) ? -1 : 1);
+
+    // Auto-discover new skill/boss/mob TypeScript modules placed under src/{skills,bosses,mobs}/
+    // without requiring manual edits to catalog.json.
+    for (const [kind, folder] of folders.entries()) {
+        const prefix = "src/" + folder + "/";
+        for (const [source, bytes] of snapshot.contents.entries()) {
+            if (!source.startsWith(prefix) || sources.has(source)) continue;
+            const id = extractDefaultId(source, bytes.toString("utf8"), kind);
+            if (!id) continue;
+            if (!idPattern.test(id)) throw new Error("Invalid auto-discovered script id: " + id + " in " + source);
+            const row = { kind, id, source };
+            if (entries.has(keyFor(row))) throw new Error("Duplicate script id: " + keyFor(row));
+            entries.add(keyFor(row));
+            sources.add(source);
+            resolved.push(row);
+        }
+    }
+    return resolved.sort((a, b) => keyFor(a) < keyFor(b) ? -1 : 1);
 }
 
 async function typecheck(snapshot, cacheDir) {

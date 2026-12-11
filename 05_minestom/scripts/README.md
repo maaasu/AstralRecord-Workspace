@@ -19,9 +19,11 @@ npm run watch
 
 ## 構成と登録方法
 
-- `src/skills/`（および必要に応じて `src/bosses/`・`src/mobs/`）に定義を置き、`src/shared/` に共通処理をまとめます。
-- `catalog.json` に `{"kind":"skill","id":"example","source":"src/skills/example.ts"}` の形式で登録します。
-- `@astralrecord/api` から `defineSkill` 等を名前付き import し、`export default defineSkill({ id: "example", ... })` の形で登録 ID と一致させます。ハンドラは同期処理で、ローカル `.ts` の静的 import のみ許可されます。
+- `src/skills/`・`src/mobs/`・`src/bosses/` に定義を置き、`src/shared/` に共通処理をまとめます。
+- 新規の `.ts` ファイルは `export default defineSkill({ id: "...", onCast(ctx) { ... } })` / `defineMob(...)` / `defineBoss(...)` の形式で置けば、`catalog.json` への手動追記なしで自動検出・バンドルされます（既存の `catalog.json` 登録も引き続き有効です）。
+- `@astralrecord/api` の汎用コマンド（`damageArea`, `spawnProjectile`, `telegraph`, `scheduleTimer`, `buff`, `heal`, `particle`, `sound`, `moveToward`, `setPhase` 等）を返すことで、Java サーバーのビルド・再起動なしでスキル・モブ・ボスロジックをホットリロードできます。
+- サーバー側では `ASTRAL_CONTENT_SCRIPTS_DIR`（または `<serverRoot>/scripts/dist`）を指定すると `DynamicContentRuntime` が `dist/current.json` を自動監視し、保存から即座に新世代へ切り替わります。
+- リソースパックも同時にホットリロードする場合は `node 50_resourcepack/scripts/watch-overlay.mjs` を起動し、サーバー側で `ASTRAL_RESOURCEPACK_MANIFEST`（または `<serverRoot>/resourcepack/pack-manifest.json`）を指定します。
 
 ## 生成物
 

@@ -1,0 +1,233 @@
+package dev.astralrecord.server.infrastructure.scripting;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import org.graalvm.polyglot.Engine;
+import org.graalvm.polyglot.Source;
+
+/**
+ * TypeScript で記述されたスキル・モブ・ボスの実行バンドル（dist/current.json）を監視し、
+ * サーバー再起動なしで原子的に世代切替・実行するホットリロード対応ランタイム。
+ */
+public final class DynamicContentRuntime implements AutoCloseable {
+    public static final Map<ScriptRegistry.Kind, Set<String>> ALLOWED_HOOKS = Map.of(
+            ScriptRegistry.Kind.SKILL, Set.of("onCast", "onTimer", "onProjectileHit"),
+            ScriptRegistry.Kind.MOB, Set.of("onStart", "onThink", "onDamaged", "onTimer", "onEnd"),
+            ScriptRegistry.Kind.BOSS, Set.of("onStart", "onThink", "onHealthChanged", "onTimer", "onEnd")
+    );
+
+    public static final GraalScriptRuntime.Limits DEFAULT_LIMITS = new GraalScriptRuntime.Limits(
+            128,
+            Duration.ofSeconds(5),
+            Duration.ofMillis(150),
+            200_000L,
+            256 * 1024,
+            256 * 1024
+    );
+
+    public record Generation(String fingerprint, GraalScriptRuntime runtime,
+                             Map<ScriptRegistry.Key, Set<String>> catalog) {
+        public boolean supports(ScriptRegistry.Kind kind, String id, String hook) {
+            var hooks = catalog.get(new ScriptRegistry.Key(kind, id));
+            return hooks != null && hooks.contains(hook);
+        }
+
+        public boolean has(ScriptRegistry.Kind kind, String id) {
+            return catalog.containsKey(new ScriptRegistry.Key(kind, id));
+        }
+
+        public Set<String> ids(ScriptRegistry.Kind kind) {
+            return catalog.keySet().stream()
+                    .filter(key -> key.kind() == kind)
+                    .map(ScriptRegistry.Key::id)
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        }
+    }
+
+    private static final Gson GSON = new Gson();
+    private final Engine engine;
+    private final GraalScriptRuntime.Limits limits;
+    private final AtomicReference<Generation> active = new AtomicReference<>();
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private final ScriptBundleWatcher watcher;
+    private final Consumer<Generation> onReload;
+
+    public DynamicContentRuntime(Path distDirectory, GraalScriptRuntime.Limits limits,
+                                 Consumer<Generation> onReload, Consumer<Exception> onFailure) throws IOException {
+        this.limits = Objects.requireNonNull(limits);
+        this.onReload = Objects.requireNonNull(onReload);
+        Objects.requireNonNull(onFailure);
+        this.engine = Engine.newBuilder("js").option("engine.WarnInterpreterOnly", "false").build();
+        Path normalized = Objects.requireNonNull(distDirectory).toAbsolutePath().normalize();
+        if (Files.isRegularFile(normalized.resolve("current.json"))) {
+            try {
+                loadAndSwap(ScriptBundle.read(normalized));
+            } catch (Exception e) {
+                onFailure.accept(e);
+            }
+        }
+        this.watcher = new ScriptBundleWatcher(normalized, Duration.ofMillis(200), this::loadAndSwap, onFailure);
+    }
+
+    /** 監視なしで直接 ScriptBundle を読み込むテスト・埋め込み向けコンストラクタ。 */
+    public DynamicContentRuntime(GraalScriptRuntime.Limits limits) {
+        this.limits = Objects.requireNonNull(limits);
+        this.onReload = ignored -> {};
+        this.engine = Engine.newBuilder("js").option("engine.WarnInterpreterOnly", "false").build();
+        this.watcher = null;
+    }
+
+    public static Optional<Path> resolveDistDirectory(Path serverRoot) {
+        String configured = System.getProperty("astral.content.scripts.dir");
+        if (configured == null || configured.isBlank()) {
+            configured = System.getenv("ASTRAL_CONTENT_SCRIPTS_DIR");
+        }
+        if (configured != null && !configured.isBlank()) {
+            Path candidate = Path.of(configured).toAbsolutePath().normalize();
+            if (Files.isDirectory(candidate)) return Optional.of(candidate);
+        }
+        Path localDist = serverRoot.resolve("scripts").resolve("dist").toAbsolutePath().normalize();
+        if (Files.isDirectory(localDist)) return Optional.of(localDist);
+        return Optional.empty();
+    }
+
+    public static Optional<DynamicContentRuntime> startIfAvailable(
+            Path serverRoot, Consumer<Generation> onReload, Consumer<Exception> onFailure) {
+        var dir = resolveDistDirectory(serverRoot);
+        if (dir.isEmpty()) return Optional.empty();
+        try {
+            return Optional.of(new DynamicContentRuntime(dir.get(), DEFAULT_LIMITS, onReload, onFailure));
+        } catch (IOException e) {
+            onFailure.accept(e);
+            return Optional.empty();
+        }
+    }
+
+    public void loadAndSwap(ScriptBundle bundle) throws Exception {
+        if (closed.get()) return;
+        var current = active.get();
+        if (current != null && current.fingerprint().equals(bundle.fingerprint())) return;
+
+        var sources = new HashMap<ScriptRegistry.Key, Source>();
+        for (var entry : bundle.entries()) {
+            var kind = switch (entry.kind()) {
+                case SKILL -> ScriptRegistry.Kind.SKILL;
+                case BOSS -> ScriptRegistry.Kind.BOSS;
+                case MOB -> ScriptRegistry.Kind.MOB;
+            };
+            var key = new ScriptRegistry.Key(kind, entry.id());
+            sources.put(key, Source.newBuilder("js", entry.source(), kind.name().toLowerCase() + "/" + entry.id() + ".js")
+                    .cached(true).buildLiteral());
+        }
+        if (sources.isEmpty()) {
+            var previous = active.getAndSet(null);
+            if (previous != null) previous.runtime().close();
+            return;
+        }
+        var nextRuntime = new GraalScriptRuntime(engine, limits);
+        Map<ScriptRegistry.Key, Set<String>> catalog;
+        try {
+            catalog = nextRuntime.prepareMatching(sources, ALLOWED_HOOKS)
+                    .toCompletableFuture()
+                    .get(limits.prepareTime().toMillis() + 1000L, TimeUnit.MILLISECONDS);
+        } catch (Exception | Error failure) {
+            nextRuntime.close();
+            throw failure;
+        }
+        var nextGen = new Generation(bundle.fingerprint(), nextRuntime, catalog);
+        var previous = active.getAndSet(nextGen);
+        if (previous != null) {
+            previous.runtime().close();
+        }
+        onReload.accept(nextGen);
+    }
+
+    public Generation current() {
+        return active.get();
+    }
+
+    public boolean has(ScriptRegistry.Kind kind, String id) {
+        var gen = active.get();
+        return gen != null && id != null && gen.has(kind, id);
+    }
+
+    public boolean supports(ScriptRegistry.Kind kind, String id, String hook) {
+        var gen = active.get();
+        return gen != null && id != null && gen.supports(kind, id, hook);
+    }
+
+    public CompletionStage<Optional<JsonObject>> invokeAsync(
+            ScriptRegistry.Kind kind, String id, String hook, JsonObject payload) {
+        var gen = active.get();
+        if (gen == null || closed.get() || !gen.supports(kind, id, hook)) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
+        var key = new ScriptRegistry.Key(kind, id);
+        String json = GSON.toJson(payload);
+        return gen.runtime().invoke(key, hook, json).thenApply(DynamicContentRuntime::parseResult);
+    }
+
+    public Optional<JsonObject> invokeSync(
+            ScriptRegistry.Kind kind, String id, String hook, JsonObject payload, Duration timeout) {
+        var gen = active.get();
+        if (gen == null || closed.get() || !gen.supports(kind, id, hook)) {
+            return Optional.empty();
+        }
+        try {
+            var key = new ScriptRegistry.Key(kind, id);
+            String raw = gen.runtime().invoke(key, hook, GSON.toJson(payload))
+                    .toCompletableFuture()
+                    .get(Math.max(1L, timeout.toMillis()), TimeUnit.MILLISECONDS);
+            return parseResult(raw);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        } catch (Exception failure) {
+            System.err.println("[TS Script] " + kind + "/" + id + "#" + hook + " 実行エラー: " + failure.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<JsonObject> parseResult(String raw) {
+        if (raw == null || raw.isBlank() || "null".equals(raw)) return Optional.empty();
+        JsonElement parsed = JsonParser.parseString(raw);
+        return parsed.isJsonObject() ? Optional.of(parsed.getAsJsonObject()) : Optional.empty();
+    }
+
+    @Override
+    public void close() {
+        if (!closed.compareAndSet(false, true)) return;
+        if (watcher != null) {
+            try {
+                watcher.close();
+            } catch (IOException ignored) {
+            }
+        }
+        var previous = active.getAndSet(null);
+        if (previous != null) {
+            previous.runtime().close();
+            try {
+                previous.runtime().termination().toCompletableFuture().get(5, TimeUnit.SECONDS);
+            } catch (Exception ignored) {
+            }
+        }
+        engine.close();
+    }
+}

@@ -172,6 +172,16 @@ public final class SkillEffects {
     private final Predicate<LivingEntity> hostileTarget;
     private final Resources resources;
     private final MagicMigrationEffects magic = new MagicMigrationEffects();
+    private volatile dev.astralrecord.server.feature.skill.scripting.engine.ScriptSkillExecutor dynamicScripts;
+
+    public void dynamicScripts(dev.astralrecord.server.feature.skill.scripting.engine.ScriptSkillExecutor executor) {
+        this.dynamicScripts = executor;
+    }
+
+    public boolean supportsDynamic(String implementationId) {
+        var executor = this.dynamicScripts;
+        return executor != null && executor.supports(implementationId);
+    }
 
     public double hpRecoveryMultiplier(Player player) {
         return hpRecoveryMultiplier(magic, player);
@@ -243,7 +253,8 @@ public final class SkillEffects {
     }
 
     public boolean supports(String implementationId) {
-        return implementationId != null && (RangedMigrationEffects.supports(implementationId)
+        return implementationId != null && (supportsDynamic(implementationId)
+                || RangedMigrationEffects.supports(implementationId)
                 || MagicMigrationEffects.supports(implementationId)
                 || DefensiveMigrationEffects.supports(implementationId));
     }
@@ -307,7 +318,10 @@ public final class SkillEffects {
                 active, weaponTag, weaponStillHeld, passiveLookup, chaser, conditionEvents);
         if (!cast.present()) return Execution.FAILED;
         Execution result;
-        if (RangedMigrationEffects.supports(implementationId))
+        var dynamic = this.dynamicScripts;
+        if (dynamic != null && dynamic.supports(implementationId))
+            result = dynamic.execute(implementationId, cast);
+        else if (RangedMigrationEffects.supports(implementationId))
             result = Execution.of(RangedMigrationEffects.execute(implementationId, cast));
         else if (MagicMigrationEffects.supports(implementationId)) result = magic.execute(implementationId, cast);
         else if (DefensiveMigrationEffects.supports(implementationId)) result = DefensiveMigrationEffects.execute(implementationId, cast);
