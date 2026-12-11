@@ -179,7 +179,7 @@ public sealed class IndexModel(ControlDbContext db, InventoryStore store, Invent
         IsDev2Interactive(server, Hosts.FirstOrDefault(host => host.HostId == server.HostId));
 
     private bool IsDev2Interactive(InventoryServer server, InventoryHost? host) =>
-        server.ServerKey == "dev2" && ProcessControlAvailability.SupportsDev2Interactive(
+        server.ServerKey is "dev" or "dev2" && ProcessControlAvailability.SupportsDev2Interactive(
             server, Configuration(server), host, configuration.GetValue<bool>("Control:EnableProcessControl"));
 
     public bool CanViewDev2Logs(InventoryServer server, ServerConfig config) =>
