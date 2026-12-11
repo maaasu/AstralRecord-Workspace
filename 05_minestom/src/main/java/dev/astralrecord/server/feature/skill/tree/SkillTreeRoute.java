@@ -127,6 +127,12 @@ public final class SkillTreeRoute<C> {
     }
 
     public static java.util.function.BiConsumer<Player, Boolean> register(Worlds worlds, PlayerSessions sessions, AstralApi api, MessageCatalog messages) {
+        return register(worlds, sessions, api, messages, null);
+    }
+
+    public static java.util.function.BiConsumer<Player, Boolean> register(
+            Worlds worlds, PlayerSessions sessions, AstralApi api, MessageCatalog messages,
+            java.util.function.Function<Player, dev.astralrecord.server.feature.skill.tree.view.SkillTreeDisplays.OverviewResult> toggleOverview) {
         var route = new SkillTreeRoute<>(new Gateway<Player>() {
             @Override public String currentWorld(Player player) { return worlds.id(player.getInstance()); }
             @Override public Pos position(Player player) { return player.getPosition(); }
@@ -173,7 +179,7 @@ public final class SkillTreeRoute<C> {
                 messages.sendSystem(player, sessions.language(player), "skilltree_route_usage");
             }
         }, Literal("back"));
-        SkillTreeDisplayCommands.add(command, sessions, api, messages);
+        SkillTreeDisplayCommands.add(command, sessions, api, messages, toggleOverview);
         MinecraftServer.getCommandManager().register(command);
         MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class, event -> route.forget(event.getPlayer()));
         return travel;

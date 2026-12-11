@@ -97,11 +97,14 @@ public final class SkillTreePreviewControls {
             var session = sessions.get(player);
             var source = sourceOf.apply(player);
             if (session == null || source == null) return;
-            var beacon = input.unlock() && input.targetId() < 0 ? view.targetBeacon(player,source)
+            var overviewWarp = input.unlock() && input.targetId() < 0 ? view.overviewWarpTarget(player, source)
                     : java.util.Optional.<net.minestom.server.coordinate.Pos>empty();
-            var node = beacon.isPresent() ? java.util.Optional.<dev.astralrecord.server.feature.skill.tree.view.SkillTreeViewPlan.Node>empty()
+            var beacon = overviewWarp.isEmpty() && input.unlock() && input.targetId() < 0 ? view.targetBeacon(player,source)
+                    : java.util.Optional.<net.minestom.server.coordinate.Pos>empty();
+            var node = overviewWarp.isPresent() || beacon.isPresent()
+                    ? java.util.Optional.<dev.astralrecord.server.feature.skill.tree.view.SkillTreeViewPlan.Node>empty()
                     : input.targetId() < 0 ? view.targetNode(player,source) : view.tappedNode(player,source,input.targetId());
-            if (node.isEmpty() && beacon.isEmpty()) {
+            if (node.isEmpty() && beacon.isEmpty() && overviewWarp.isEmpty()) {
                 if (input.targetId() >= 0 && view.ownsDisplayedTarget(player,source,input.targetId()))
                     event.setCancelled(true);
                 return;
@@ -121,6 +124,16 @@ public final class SkillTreePreviewControls {
                 }
             }
             if (input.sequence() >= 0) player.sendPacket(new AcknowledgeBlockChangePacket(input.sequence()));
+            if (overviewWarp.isPresent()) {
+                long tick = player.getAliveTicks();
+                var previous = recent.get(player);
+                if (previous == null || tick - previous > 1) {
+                    recent.put(player, tick);
+                    view.exitOverviewTo(player, overviewWarp.get());
+                    api.messages().sendSystem(player, sessions.language(player), "skilltree_overview_warp");
+                }
+                return;
+            }
             if (beacon.isPresent()) {
                 long tick = player.getAliveTicks();
                 var previous = recent.get(player);

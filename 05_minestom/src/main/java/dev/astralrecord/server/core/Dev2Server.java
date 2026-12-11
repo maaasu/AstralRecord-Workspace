@@ -506,6 +506,7 @@ public final class Dev2Server {
         navigation.skillMenu(player -> skills.open(player, inventories));
         var relockDialog = new java.util.concurrent.atomic.AtomicBoolean();
         // ツリーノードの入力をアクションリング・通常攻撃より先に確保する。
+        SkillTreeDisplays tree = null;
         if (SkillTreeDisplays.previewEnabled()) {
             java.util.function.Function<Player, SkillTreeDisplays.Source> sourceOf = player -> {
                 var session = sessions.get(player);
@@ -518,7 +519,7 @@ public final class Dev2Server {
                         || !character.accountId().equals(session.leaseAccount)) return null;
                 return new SkillTreeDisplays.Source(character, lease, generation);
             };
-            var tree = new SkillTreeDisplays(worlds, api, sourceOf, sessions::language);
+            tree = new SkillTreeDisplays(worlds, api, sourceOf, sessions::language);
             tree.register();
             SkillTreePreviewControls.register(api, sessions, inventories, tree, sourceOf, profiles, guide,
                     this::readySkills, relockDialog::get);
@@ -674,7 +675,8 @@ public final class Dev2Server {
         StatusBuffCommands.register(sessions, api.messages().withPackagedJapaneseFallback(), adminAccess);
         MinecraftServer.getCommandManager().register(party.command(), pets.feature.command());
         GameCommands.registerPlayerCommand("guide", guide::open);
-        var skillTreeTravel = SkillTreeRoute.register(worlds, sessions, api, api.messages().withPackagedJapaneseFallback());
+        var skillTreeTravel = SkillTreeRoute.register(worlds, sessions, api, api.messages().withPackagedJapaneseFallback(),
+                tree == null ? null : tree::toggleOverview);
         var classSelection = new ClassSelectionActions(sessions, api, inventories,
                 player -> profiles.load(player, sessions.get(player), false),
                 player -> adminAccess.permissionError(player, "P_5061", "P_5062") == null);

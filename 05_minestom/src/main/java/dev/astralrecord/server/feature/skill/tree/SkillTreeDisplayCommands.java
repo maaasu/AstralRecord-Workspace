@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.skill.tree;
 
+import dev.astralrecord.server.feature.skill.tree.view.SkillTreeDisplays;
 import dev.astralrecord.server.feature.skill.tree.view.SkillTreeHighlight;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.shared.item.ItemTooltip;
@@ -8,6 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.command.builder.Command;
@@ -26,6 +28,11 @@ public final class SkillTreeDisplayCommands {
     private SkillTreeDisplayCommands() {}
 
     public static void add(Command command, PlayerSessions sessions, AstralApi api, MessageCatalog messages) {
+        add(command, sessions, api, messages, null);
+    }
+
+    public static void add(Command command, PlayerSessions sessions, AstralApi api, MessageCatalog messages,
+                           Function<Player, SkillTreeDisplays.OverviewResult> toggleOverview) {
         command.addSyntax((sender, ctx) -> {
             if (!(sender instanceof Player player)) return;
             var language = sessions.language(player);
@@ -39,6 +46,29 @@ public final class SkillTreeDisplayCommands {
                             Component.text(points.passive()), Component.text(points.classPoints())),
                     () -> messages.sendSystem(player, language, "skilltree_help_unavailable"));
         }, Literal("help"));
+
+        CommandExecutor overview = (sender, ctx) -> {
+            if (!(sender instanceof Player player)) return;
+            var language = sessions.language(player);
+            if (!GameCommands.hasTokenCount(ctx, 2)) {
+                messages.sendSystem(player, language, "skilltree_route_usage");
+                return;
+            }
+            if (toggleOverview == null) {
+                messages.sendSystem(player, language, "skilltree_test_disabled");
+                return;
+            }
+            String key = switch (toggleOverview.apply(player)) {
+                case ENTERED -> "skilltree_overview_on";
+                case EXITED -> "skilltree_overview_off";
+                case OUTSIDE -> "skilltree_overview_outside";
+                case WAITING -> "skilltree_overview_waiting";
+                case UNSUPPORTED -> "skilltree_overview_bedrock_unsupported";
+            };
+            messages.sendSystem(player, language, key);
+        };
+        command.addSyntax(overview, Literal("overview"));
+        command.addSyntax(overview, Literal("view"));
 
         var toggle = Word("enabled").from("true", "false");
         CommandExecutor highlight = (sender, ctx) -> {
