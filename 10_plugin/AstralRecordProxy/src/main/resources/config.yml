@@ -1,6 +1,10 @@
 # 環境ごとに既存のVelocity登録名・管理DBのゲームID・Lobbyのselector.gameServerと揃える。
 routing:
-  gameServer: game
+  gameServer: prod
+  # 先行体験・開発検証用のサブ接続先。空なら無効。
+  devServer: ""
+  # devServer への接続に必要な権限。99 は管理者のみ、0 にすると全プレイヤーへ開放。
+  devMinPermission: 99
 # 以下の旧ネットワーク設定は、Management DB未初期化時の初回bootstrapにだけ使います。
 lobbyServer: lobby
 gameServers:

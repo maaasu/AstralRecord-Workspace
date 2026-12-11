@@ -1,10 +1,12 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidateSet('Start', 'Stop', 'NpcStatus', 'HotSwap')]
     [string]$Action = 'Start',
     [ValidateRange(1, 65535)]
     [int]$Port = 25574,
-    [string]$BindAddress = '0.0.0.0'
+    [string]$BindAddress = '0.0.0.0',
+    [string]$MaxHeap = '2g',
+    [string]$Brand = 'AstralRecord'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,17 +21,19 @@ if ($Action -ne 'Start') {
     return
 }
 
-$java = 'C:\Program Files\AstralRecordControl\Java\jdk-25.0.4.1+1\bin\java.exe'
-if (!(Test-Path -LiteralPath $java -PathType Leaf)) {
-    if (!$env:JAVA_HOME) { throw 'Java 25 の JAVA_HOME を設定してください。' }
-    $java = Join-Path $env:JAVA_HOME 'bin\java.exe'
-}
+$javaCandidates = @(
+    (Join-Path $PSScriptRoot 'tools\jdk25\bin\java.exe'),
+    'C:\Program Files\AstralRecordControl\Java\jdk-25.0.4.1+1\bin\java.exe'
+)
+if ($env:JAVA_HOME) { $javaCandidates += (Join-Path $env:JAVA_HOME 'bin\java.exe') }
+$java = $javaCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if (!$java) { throw 'Java 25 の実行ファイルが見つかりません。tools\jdk25 または JAVA_HOME を設定してください。' }
 $jar = Get-Item -LiteralPath (Join-Path $PSScriptRoot 'server.jar')
 $created = $false
 $stop = [Threading.EventWaitHandle]::new($false, 'AutoReset', $stopName, [ref]$created)
 if (!$created) {
     $stop.Dispose()
-    throw "Dev2 の起動処理が既に存在します（ポート $Port）。"
+    throw "Minestom の起動処理が既に存在します（ポート $Port）。"
 }
 $status = [Threading.EventWaitHandle]::new($false, 'AutoReset', $statusName)
 $patch = [Threading.EventWaitHandle]::new($false, 'AutoReset', $patchName)
@@ -44,6 +48,9 @@ try {
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.RedirectStandardInput = $true
+    $start.Environment['ASTRAL_BIND'] = $BindAddress
+    $start.Environment['ASTRAL_PORT'] = [string]$Port
+    $start.Environment['ASTRAL_BRAND'] = $Brand
     $start.Environment['DEV2_BIND'] = $BindAddress
     $start.Environment['DEV2_PORT'] = [string]$Port
     if ((Split-Path -Leaf $PSScriptRoot) -ieq '99_Dev' -and !$start.Environment['DEV2_PAPER_DATA']) {
@@ -62,7 +69,7 @@ try {
     $jvmArgs = @(
         '-Dfile.encoding=UTF-8',
         '-Xms256m',
-        '-Xmx2g',
+        "-Xmx$MaxHeap",
         '--enable-native-access=ALL-UNNAMED',
         '-XX:+UnlockExperimentalVMOptions',
         '-XX:+EnableJVMCI',

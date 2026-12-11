@@ -36,13 +36,21 @@ final class LobbyApiClient {
     private final Duration timeout;
 
     LobbyApiClient(FileConfiguration config) {
-        baseUrl = config.getString("api.baseUrl", "http://127.0.0.1:5261").replaceAll("/+$", "");
-        apiKey = config.getString("api.apiKey", "");
-        timeout = Duration.ofMillis(Math.max(500, config.getInt("api.timeoutMillis", 3000)));
+        this(
+            config.getString("api.baseUrl", "http://127.0.0.1:5261"),
+            config.getString("api.apiKey", ""),
+            config.getInt("api.timeoutMillis", 3000),
+            config.getBoolean("api.allowInsecureTls", false));
+    }
+
+    LobbyApiClient(String baseUrl, String apiKey, int timeoutMillis, boolean allowInsecureTls) {
+        this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
+        this.apiKey = apiKey == null ? "" : apiKey;
+        this.timeout = Duration.ofMillis(Math.max(500, timeoutMillis));
         HttpClient.Builder builder = HttpClient.newBuilder()
             .connectTimeout(timeout)
             .followRedirects(HttpClient.Redirect.NORMAL);
-        if (config.getBoolean("api.allowInsecureTls", false)) {
+        if (allowInsecureTls) {
             builder.sslContext(createInsecureSslContext());
         }
         client = builder.build();

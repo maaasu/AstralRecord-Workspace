@@ -786,16 +786,24 @@ public final class AstralRecordProxyPlugin {
 
     private boolean allowsRoute(NetworkSettings settings, ServerConnection source, String target) {
         return SingleGameRoute.allows(source == null ? null : source.getServerInfo().getName(),
-            target, settings, gameServer(settings));
+            target, settings, gameServer(settings), devServer());
     }
 
     private boolean allowsPreConnect(NetworkSettings settings, ServerConnection source, String target, UUID playerId) {
         return SingleGameRoute.allowsPreConnect(source == null ? null : source.getServerInfo().getName(),
-            target, settings, gameServer(settings), pendingGameConnections.contains(playerId));
+            target, settings, gameServer(settings), devServer(), pendingGameConnections.contains(playerId));
     }
 
     private String gameServer(NetworkSettings settings) {
         return SingleGameRoute.gameServer(settings, config == null ? "" : config.gameServer());
+    }
+
+    private String devServer() {
+        return config == null || config.devServer() == null ? "" : config.devServer().trim();
+    }
+
+    private int devMinPermission() {
+        return config == null ? 99 : config.devMinPermission();
     }
 
     private void requestConnection(Player player, ServerConnection source, String targetServer, int permission, boolean activeVip) {
@@ -803,12 +811,18 @@ public final class AstralRecordProxyPlugin {
         if (player.getCurrentServer().orElse(null) != source || !allowsRoute(settings, source, targetServer)) return;
         boolean serverAuthority = settings.isServerAuthority(player.getUniqueId());
         int effectivePermission = serverAuthority ? 99 : permission;
+        String dev = devServer();
+        boolean isDevTarget = SingleGameRoute.isGameTarget(targetServer, dev);
+        if (isDevTarget && effectivePermission < devMinPermission()) {
+            player.sendMessage(Component.text("現在はテストサーバー (DEV) に接続できません。", NamedTextColor.RED));
+            return;
+        }
         RegisteredServer target = proxy.getServer(targetServer).orElse(null);
         if (target == null) {
             player.sendMessage(Component.text("接続先サーバーが見つかりません。", NamedTextColor.RED));
             return;
         }
-        if (SingleGameRoute.isGameTarget(targetServer, gameServer(settings))) {
+        if (SingleGameRoute.isGameTarget(targetServer, gameServer(settings)) || isDevTarget) {
             long remaining = cooldownRemaining(player.getUniqueId());
             if (remaining > 0L) {
                 player.sendMessage(Component.text("再接続まで " + remaining + " 秒お待ちください。", NamedTextColor.YELLOW));
@@ -835,7 +849,7 @@ public final class AstralRecordProxyPlugin {
         });
     }
 
-    /** 暫定互換: ロビーからの最高権限用の旧コマンドには、唯一の接続先だけを許可する。 */
+    /** ロビーからの最高権限用の /server コマンドには、正規ゲームまたは dev サーバーへの接続を許可する。 */
     private void requestAuthorityServerCommand(Player player, String requestedTarget) {
         NetworkSettings settings = settings();
         if (settings == null) {
@@ -843,16 +857,19 @@ public final class AstralRecordProxyPlugin {
             return;
         }
         String game = gameServer(settings);
-        if (!settings.isServerAuthority(player.getUniqueId()) || !SingleGameRoute.isGameTarget(requestedTarget, game)) {
+        String dev = devServer();
+        String resolvedTarget = SingleGameRoute.isGameTarget(requestedTarget, game) ? game
+            : SingleGameRoute.isGameTarget(requestedTarget, dev) ? dev : "";
+        if (!settings.isServerAuthority(player.getUniqueId()) || resolvedTarget.isEmpty()) {
             player.sendMessage(Component.text("ゲームへの接続はロビーで /server を使用してください。", NamedTextColor.YELLOW));
             return;
         }
         ServerConnection source = player.getCurrentServer().orElse(null);
-        if (!allowsRoute(settings, source, game)) {
+        if (!allowsRoute(settings, source, resolvedTarget)) {
             player.sendMessage(Component.text("ロビーへ戻るには /lobby を使用してください。", NamedTextColor.YELLOW));
             return;
         }
-        requestConnectionWithAdmission(player, source, game);
+        requestConnectionWithAdmission(player, source, resolvedTarget);
     }
 
     private void connectToGameServer(

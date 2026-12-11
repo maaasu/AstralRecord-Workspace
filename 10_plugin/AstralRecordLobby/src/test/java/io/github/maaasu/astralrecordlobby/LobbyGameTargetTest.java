@@ -31,6 +31,21 @@ class LobbyGameTargetTest {
         assertEquals("dev2", LobbyGameTarget.gameServer(old, "lobby"));
     }
 
+    @Test
+    void devServerRequiresEnabledFlagAndIgnoresLobbySelf() throws Exception {
+        var config = yaml("""
+            selector:
+              devEntry:
+                enabled: false
+                server: dev
+            """);
+        assertEquals("", LobbyGameTarget.devServer(config, "lobby"));
+        config.set("selector.devEntry.enabled", true);
+        assertEquals("dev", LobbyGameTarget.devServer(config, "lobby"));
+        config.set("selector.devEntry.server", "LOBBY");
+        assertEquals("", LobbyGameTarget.devServer(config, "lobby"));
+    }
+
     private static YamlConfiguration yaml(String source) throws Exception {
         var value = new YamlConfiguration();
         value.loadFromString(source);

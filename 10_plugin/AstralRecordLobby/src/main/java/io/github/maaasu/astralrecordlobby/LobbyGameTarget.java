@@ -28,4 +28,13 @@ final class LobbyGameTarget {
         return candidates.size() == 1 ? candidates.values().iterator().next() : "";
     }
 
+    /** 先行体験・開発検証用のサブ接続先。無効またはロビー自身なら空を返す。 */
+    static String devServer(ConfigurationSection config, String lobbyServer) {
+        if (config == null || !config.getBoolean("selector.devEntry.enabled", false)) {
+            return "";
+        }
+        String server = config.getString("selector.devEntry.server", "").trim();
+        return server.equalsIgnoreCase(lobbyServer) ? "" : server;
+    }
+
 }

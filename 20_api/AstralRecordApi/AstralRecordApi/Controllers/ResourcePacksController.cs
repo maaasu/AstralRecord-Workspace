@@ -8,10 +8,31 @@ namespace AstralRecordApi.Controllers;
 [ApiController]
 [Route("api/resource-packs")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class ResourcePacksController(IWebHostEnvironment environment) : ControllerBase
+public sealed class ResourcePacksController(IWebHostEnvironment environment, IConfiguration? configuration = null) : ControllerBase
 {
     private static readonly JsonSerializerOptions ManifestJson = new(JsonSerializerDefaults.Web);
-    private readonly string directory = Path.Combine(environment.ContentRootPath, "resource-packs");
+    private readonly string directory = ResolveDirectory(environment, configuration);
+    private readonly string manifestFileName = ResolveManifestFileName(configuration);
+
+    private static string ResolveDirectory(IWebHostEnvironment environment, IConfiguration? configuration)
+    {
+        var configured = configuration?["ResourcePacks:Directory"]?.Trim();
+        return string.IsNullOrWhiteSpace(configured)
+            ? Path.Combine(environment.ContentRootPath, "resource-packs")
+            : configured;
+    }
+
+    private static string ResolveManifestFileName(IConfiguration? configuration)
+    {
+        var configured = configuration?["ResourcePacks:ManifestFileName"]?.Trim();
+        if (string.IsNullOrWhiteSpace(configured))
+            return "manifest.json";
+
+        var fileName = Path.GetFileName(configured);
+        return string.IsNullOrWhiteSpace(fileName) || fileName != configured
+            ? throw new InvalidOperationException("ResourcePacks:ManifestFileName must be a file name without path separators.")
+            : fileName;
+    }
 
     /// <summary>配布中の両版パックのハッシュ、Bedrock UUID、モルグラスの外観・攻撃演出を含むJava版の表示機能と立体着用対応の兜モデル番号、釣り竿の表示位置、焚き火回復の粒子と効果音、ダンジョン生成演出の互換情報を取得します。</summary>
     [HttpGet("manifest")]
@@ -40,7 +61,7 @@ public sealed class ResourcePacksController(IWebHostEnvironment environment) : C
 
     private async Task<ResourcePackManifest?> ReadManifestAsync(CancellationToken cancellationToken)
     {
-        var path = Path.Combine(directory, "manifest.json");
+        var path = Path.Combine(directory, manifestFileName);
         if (!System.IO.File.Exists(path))
             return null;
 
