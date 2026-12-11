@@ -20,8 +20,7 @@ public final class Main {
         long startupStartedAt = System.nanoTime();
         TimestampedPrintStream.install();
         StandardLogChannels.install();
-        String brand = System.getenv().getOrDefault("ASTRAL_BRAND", "AstralRecord").strip();
-        if (brand.isEmpty()) brand = "AstralRecord";
+        String brand = propOrEnv("astral.brand", "ASTRAL_BRAND", "AstralRecord");
         System.out.printf(Locale.ROOT, "[起動] %s の起動を開始します。%n", brand);
         Path root =
                 Path.of(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI())
@@ -32,8 +31,8 @@ public final class Main {
         if (secret.isEmpty()) throw new IOException("Velocity転送用の共有鍵が設定されていません。");
         if (MinecraftServer.PROTOCOL_VERSION != 777)
             throw new IllegalStateException("26.3のプロトコル777が必要です。");
-        String address = envOrDefault("ASTRAL_BIND", envOrDefault("DEV2_BIND", "0.0.0.0"));
-        int port = Integer.parseInt(envOrDefault("ASTRAL_PORT", envOrDefault("DEV2_PORT", "25574")));
+        String address = propOrEnv("astral.bind", "ASTRAL_BIND", envOrDefault("DEV2_BIND", "0.0.0.0"));
+        int port = Integer.parseInt(propOrEnv("astral.port", "ASTRAL_PORT", envOrDefault("DEV2_PORT", "25574")));
         warnIfMinestomJfrDisabled();
         MinecraftServer server = MinecraftServer.init(new Auth.Velocity(secret));
         registerBlockEntityHandlers(MinecraftServer.getBlockManager());
@@ -44,6 +43,12 @@ public final class Main {
                 (System.nanoTime() - startupStartedAt) / 1_000_000_000.0,
                 MinecraftServer.VERSION_NAME, MinecraftServer.PROTOCOL_VERSION);
         new Dev2Server(root).run(server, address, port, startupStartedAt);
+    }
+
+    private static String propOrEnv(String prop, String env, String fallback) {
+        String value = System.getProperty(prop);
+        if (value != null && !value.isBlank()) return value.trim();
+        return envOrDefault(env, fallback);
     }
 
     private static String envOrDefault(String name, String fallback) {
