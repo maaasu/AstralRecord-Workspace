@@ -70,19 +70,46 @@ public final class SkillTreeViewPlan {
         }
     }
 
+    private static final double CELL_SIZE = 8d;
+
     private record Appearance(String name, String icon, int requiredLevel, PointCost cost, boolean grantsSkill,
                               Map<String, SkillTreeViewEvaluation.Modifier> effects, Set<String> filterStatuses) {}
     private record Placed(String id, Appearance appearance, Position position) {}
     private record Link(String left, String right) {}
 
-    private final String generation;
-    private final Map<String, List<Placed>> worlds;
-    private final List<Link> links;
+    private static final class WorldIndex {
+        final Position origin;
+        final List<Placed> all;
+        final Map<String, Placed> byId;
+        final Map<Long, List<Placed>> cells;
 
-    private SkillTreeViewPlan(String generation, Map<String, List<Placed>> worlds, List<Link> links) {
+        WorldIndex(Position origin, List<Placed> all, Map<String, Placed> byId, Map<Long, List<Placed>> cells) {
+            this.origin = origin;
+            this.all = all;
+            this.byId = byId;
+            this.cells = cells;
+        }
+    }
+
+    private final String generation;
+    private final Map<String, WorldIndex> worlds;
+    private final List<Link> links;
+    private final Map<String, List<Link>> incidentLinks;
+
+    private SkillTreeViewPlan(String generation, Map<String, WorldIndex> worlds, List<Link> links,
+                              Map<String, List<Link>> incidentLinks) {
         this.generation = generation;
         this.worlds = worlds;
         this.links = List.copyOf(links);
+        this.incidentLinks = incidentLinks;
+    }
+
+    private static long cellKey(int cx, int cz) {
+        return (((long) cx) << 32) | (cz & 0xffffffffL);
+    }
+
+    private static int cellCoord(double value) {
+        return (int) Math.floor(value / CELL_SIZE);
     }
 
     /** Supply the exact canonical definition JSON and generation already verified by the owning runtime. */
@@ -102,7 +129,7 @@ public final class SkillTreeViewPlan {
             }
         }
         var positioned = new HashMap<String, Position>();
-        var worlds = new HashMap<String, List<Placed>>();
+        var rawWorlds = new HashMap<String, List<Placed>>();
         for (var raw : array(definition, "positions")) {
             var row = raw.getAsJsonObject();
             var id = nodeId(string(row, "nodeId"));
@@ -111,11 +138,13 @@ public final class SkillTreeViewPlan {
             var point = new Position(string(row, "world"), coordinate(row, "x"), coordinate(row, "y"),
                     coordinate(row, "z"));
             if (positioned.putIfAbsent(id, point) != null) throw invalid("duplicate placement " + id);
-            worlds.computeIfAbsent(point.world(), ignored -> new ArrayList<>()).add(new Placed(id, appearance, point));
+            rawWorlds.computeIfAbsent(point.world(), ignored -> new ArrayList<>()).add(new Placed(id, appearance, point));
         }
-        if (!positioned.containsKey(nodeId(string(definition, "rootNodeId")))) throw invalid("root is not placed");
+        var rootId = nodeId(string(definition, "rootNodeId"));
+        if (!positioned.containsKey(rootId)) throw invalid("root is not placed");
         var links = new ArrayList<Link>();
         var seen = new HashSet<Link>();
+        var incident = new HashMap<String, List<Link>>();
         for (var raw : array(definition, "edges")) {
             if (!(raw instanceof JsonPrimitive val) || !val.isString()) throw invalid("invalid edge");
             var parts = val.getAsString().split("->", -1);
@@ -127,29 +156,225 @@ public final class SkillTreeViewPlan {
             var edge = left.compareTo(right) < 0 ? new Link(left, right) : new Link(right, left);
             if (!seen.add(edge)) throw invalid("duplicate edge");
             links.add(edge);
+            incident.computeIfAbsent(left, ignored -> new ArrayList<>()).add(edge);
+            incident.computeIfAbsent(right, ignored -> new ArrayList<>()).add(edge);
         }
-        worlds.replaceAll((world, rows) -> List.copyOf(rows));
-        return new SkillTreeViewPlan(generation, Map.copyOf(worlds), links);
+        var indexedWorlds = new HashMap<String, WorldIndex>();
+        for (var entry : rawWorlds.entrySet()) {
+            var worldName = entry.getKey();
+            var rows = List.copyOf(entry.getValue());
+            var byId = new HashMap<String, Placed>(rows.size() * 2);
+            var cells = new HashMap<Long, List<Placed>>();
+            Position rootPos = null;
+            double minX = Double.POSITIVE_INFINITY, maxX = Double.NEGATIVE_INFINITY;
+            double minZ = Double.POSITIVE_INFINITY, maxZ = Double.NEGATIVE_INFINITY;
+            double ySum = 0d;
+            for (var placed : rows) {
+                byId.put(placed.id(), placed);
+                var p = placed.position();
+                if (placed.id().equals(rootId)) rootPos = p;
+                minX = Math.min(minX, p.x());
+                maxX = Math.max(maxX, p.x());
+                minZ = Math.min(minZ, p.z());
+                maxZ = Math.max(maxZ, p.z());
+                ySum += p.y();
+                cells.computeIfAbsent(cellKey(cellCoord(p.x()), cellCoord(p.z())), ignored -> new ArrayList<>()).add(placed);
+            }
+            cells.replaceAll((k, v) -> List.copyOf(v));
+            Position origin = rootPos != null ? rootPos
+                    : new Position(worldName, (minX + maxX) / 2d, ySum / Math.max(1, rows.size()), (minZ + maxZ) / 2d);
+            indexedWorlds.put(worldName, new WorldIndex(origin, rows, Map.copyOf(byId), Map.copyOf(cells)));
+        }
+        incident.replaceAll((k, v) -> List.copyOf(v));
+        return new SkillTreeViewPlan(generation, Map.copyOf(indexedWorlds), links, Map.copyOf(incident));
+    }
+
+    public Optional<Position> origin(String world) {
+        var index = worlds.get(world);
+        return index == null ? Optional.empty() : Optional.of(index.origin);
+    }
+
+    /** 空間グリッドを使って半径内のノードだけを O(近傍セル数) で取得する。 */
+    public List<Node> nearbyNodes(String world, double centerX, double centerY, double centerZ, double radius,
+                                  Predicate<Position> loaded, Viewer viewer, int limit) {
+        Objects.requireNonNull(loaded);
+        if (!generation.equals(viewer.generation()) || limit <= 0 || !(radius >= 0d)) return List.of();
+        var index = worlds.get(world);
+        if (index == null) return List.of();
+        double maxDistSq = radius * radius;
+        int minCx = cellCoord(centerX - radius), maxCx = cellCoord(centerX + radius);
+        int minCz = cellCoord(centerZ - radius), maxCz = cellCoord(centerZ + radius);
+        var candidates = new ArrayList<Placed>();
+        for (int cx = minCx; cx <= maxCx; cx++) {
+            for (int cz = minCz; cz <= maxCz; cz++) {
+                var bucket = index.cells.get(cellKey(cx, cz));
+                if (bucket == null) continue;
+                for (var placed : bucket) {
+                    var p = placed.position();
+                    double dx = p.x() - centerX, dy = p.y() - centerY, dz = p.z() - centerZ;
+                    if (dx * dx + dy * dy + dz * dz > maxDistSq) continue;
+                    if (viewer.presentations().get(placed.id()) == null) continue;
+                    if (!loaded.test(p)) continue;
+                    candidates.add(placed);
+                }
+            }
+        }
+        candidates.sort(java.util.Comparator.<Placed>comparingDouble(pl -> {
+            var p = pl.position();
+            double dx = p.x() - centerX, dy = p.y() - centerY, dz = p.z() - centerZ;
+            return dx * dx + dy * dy + dz * dz;
+        }).thenComparing(Placed::id));
+        int count = Math.min(limit, candidates.size());
+        var result = new ArrayList<Node>(count);
+        for (int i = 0; i < count; i++) {
+            var placed = candidates.get(i);
+            result.add(materialize(placed, viewer.presentations().get(placed.id()), viewer));
+        }
+        return List.copyOf(result);
+    }
+
+    /** 指定した (x, z) に最も近いノードを空間グリッドから取得する。 */
+    public Optional<Node> nearestNode(String world, double x, double z, double maxRadius, Viewer viewer) {
+        if (!generation.equals(viewer.generation()) || !(maxRadius >= 0d)) return Optional.empty();
+        var index = worlds.get(world);
+        if (index == null) return Optional.empty();
+        double bestSq = maxRadius * maxRadius;
+        Placed best = null;
+        int minCx = cellCoord(x - maxRadius), maxCx = cellCoord(x + maxRadius);
+        int minCz = cellCoord(z - maxRadius), maxCz = cellCoord(z + maxRadius);
+        for (int cx = minCx; cx <= maxCx; cx++) {
+            for (int cz = minCz; cz <= maxCz; cz++) {
+                var bucket = index.cells.get(cellKey(cx, cz));
+                if (bucket == null) continue;
+                for (var placed : bucket) {
+                    if (viewer.presentations().get(placed.id()) == null) continue;
+                    var p = placed.position();
+                    double dx = p.x() - x, dz = p.z() - z;
+                    double sq = dx * dx + dz * dz;
+                    if (sq <= bestSq && (best == null || sq < bestSq || placed.id().compareTo(best.id()) < 0)) {
+                        bestSq = sq;
+                        best = placed;
+                    }
+                }
+            }
+        }
+        if (best == null) return Optional.empty();
+        return Optional.of(materialize(best, viewer.presentations().get(best.id()), viewer));
+    }
+
+    /** 解放済み・解放可能・効果停止など静的ベースから状態変化したノードと接続エッジだけを抽出する。 */
+    public Optional<View> activeOverlay(String world, Viewer viewer, int maxNodes, int maxEdges) {
+        if (!generation.equals(viewer.generation())) return Optional.empty();
+        var index = worlds.get(world);
+        if (index == null) return Optional.of(new View(List.of(), List.of()));
+        var candidates = new ArrayList<Node>();
+        var unlockedIds = new ArrayList<String>();
+        var unlockedSet = new HashSet<String>();
+        for (var entry : viewer.presentations().entrySet()) {
+            var state = entry.getValue();
+            if (state == Presentation.BLOCKED || state == Presentation.CONDITION_BLOCKED) continue;
+            var placed = index.byId.get(entry.getKey());
+            if (placed == null) continue;
+            if (state == Presentation.UNLOCKED) {
+                unlockedIds.add(placed.id());
+                unlockedSet.add(placed.id());
+            }
+            candidates.add(materialize(placed, state, viewer));
+        }
+        candidates.sort(java.util.Comparator
+                .<Node>comparingInt(n -> n.presentation() == Presentation.UNLOCKED ? (n.grantsSkill() ? 0 : 1)
+                        : n.presentation() == Presentation.AVAILABLE ? 2 : 3)
+                .thenComparing(Node::id));
+        var activeNodes = maxNodes <= 0 ? List.<Node>of()
+                : List.copyOf(candidates.subList(0, Math.min(maxNodes, candidates.size())));
+
+        unlockedIds.sort(String::compareTo);
+        var seenEdges = new HashSet<Link>();
+        var edges = new ArrayList<Edge>();
+        if (maxEdges > 0) {
+            for (var id : unlockedIds) {
+                for (var link : incidentLinks.getOrDefault(id, List.of())) {
+                    if (edges.size() >= maxEdges) break;
+                    if (!seenEdges.add(link)) continue;
+                    if (!viewer.presentations().containsKey(link.left())
+                            || !viewer.presentations().containsKey(link.right())) continue;
+                    var left = index.byId.get(link.left());
+                    var right = index.byId.get(link.right());
+                    if (left == null || right == null) continue;
+                    var a = left.position();
+                    var b = right.position();
+                    if (a.x() == b.x() && a.y() == b.y() && a.z() == b.z()) continue;
+                    boolean leftActive = unlockedSet.contains(link.left());
+                    boolean rightActive = unlockedSet.contains(link.right());
+                    var connection = leftActive && rightActive ? Connection.UNLOCKED : Connection.CONNECTED;
+                    edges.add(new Edge(link.left(), link.right(), connection));
+                }
+                if (edges.size() >= maxEdges) break;
+            }
+        }
+        return Optional.of(new View(activeNodes, List.copyOf(edges)));
+    }
+
+    public Optional<Position> positionOf(String world, String nodeId) {
+        var index = worlds.get(world);
+        if (index == null) return Optional.empty();
+        var placed = index.byId.get(nodeId);
+        return placed == null ? Optional.empty() : Optional.of(placed.position());
+    }
+
+    /** 空間グリッドを使って半径内のノード（ハイライト対象など）を抽出する。 */
+    public List<Node> nearbyHorizontalNodes(String world, double centerX, double centerZ, double radius,
+                                            Predicate<Position> loaded, Viewer viewer) {
+        Objects.requireNonNull(loaded);
+        if (!generation.equals(viewer.generation()) || !(radius >= 0d)) return List.of();
+        var index = worlds.get(world);
+        if (index == null) return List.of();
+        double maxDistSq = radius * radius;
+        int minCx = cellCoord(centerX - radius), maxCx = cellCoord(centerX + radius);
+        int minCz = cellCoord(centerZ - radius), maxCz = cellCoord(centerZ + radius);
+        var result = new ArrayList<Node>();
+        for (int cx = minCx; cx <= maxCx; cx++) {
+            for (int cz = minCz; cz <= maxCz; cz++) {
+                var bucket = index.cells.get(cellKey(cx, cz));
+                if (bucket == null) continue;
+                for (var placed : bucket) {
+                    var p = placed.position();
+                    double dx = p.x() - centerX, dz = p.z() - centerZ;
+                    if (dx * dx + dz * dz > maxDistSq) continue;
+                    var state = viewer.presentations().get(placed.id());
+                    if (state == null || !loaded.test(p)) continue;
+                    result.add(materialize(placed, state, viewer));
+                }
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static Node materialize(Placed row, Presentation state, Viewer viewer) {
+        var effects = row.appearance().effects();
+        var selected = viewer.selectedEffects().get(row.id());
+        if (selected != null && (state == Presentation.UNLOCKED || state == Presentation.INACTIVE
+                || state == Presentation.INACTIVE_CONDITION)) {
+            var combined = new HashMap<>(effects);
+            combined.merge(selected.status(), selected.modifier(), SkillTreeViewEvaluation.Modifier::add);
+            effects = combined;
+        }
+        return new Node(row.id(), row.appearance().name(), row.appearance().icon(),
+                row.position(), state, row.appearance().requiredLevel(), row.appearance().cost(),
+                row.appearance().grantsSkill(), effects, row.appearance().filterStatuses());
     }
 
     /** Incompatible viewer state suppresses the full view. Region filtering is supplied by the transport. */
     public Optional<View> project(String world, Predicate<Position> withinView, Viewer viewer) {
         Objects.requireNonNull(withinView);
         if (!generation.equals(viewer.generation())) return Optional.empty();
+        var index = worlds.get(world);
+        var rows = index == null ? List.<Placed>of() : index.all;
         var displayed = new LinkedHashMap<String, Node>();
-        for (var row : worlds.getOrDefault(world, List.of())) {
+        for (var row : rows) {
             var state = viewer.presentations().get(row.id());
             if (state == null || !withinView.test(row.position())) continue;
-            var effects = row.appearance().effects();
-            var selected = viewer.selectedEffects().get(row.id());
-            if (selected != null && (state == Presentation.UNLOCKED || state == Presentation.INACTIVE
-                    || state == Presentation.INACTIVE_CONDITION)) {
-                var combined = new HashMap<>(effects);
-                combined.merge(selected.status(),selected.modifier(),SkillTreeViewEvaluation.Modifier::add);
-                effects = combined;
-            }
-            displayed.put(row.id(), new Node(row.id(), row.appearance().name(), row.appearance().icon(),
-                    row.position(), state, row.appearance().requiredLevel(), row.appearance().cost(), row.appearance().grantsSkill(), effects, row.appearance().filterStatuses()));
+            displayed.put(row.id(), materialize(row, state, viewer));
         }
         var edges = new ArrayList<Edge>();
         for (var link : links) {

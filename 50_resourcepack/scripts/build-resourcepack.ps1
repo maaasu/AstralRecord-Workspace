@@ -672,6 +672,24 @@ if ($utf8.GetString($java[$mobCombatCuesVersionMarker]) -cne '2' -or
     throw 'Invalid mob combat cues version marker or font in resource pack.'
 }
 
+# Skill tree overview: 4x4 static base tiles and 5 lightweight dynamic overlay quads.
+$skillTreeOverviewPaths = @()
+for ($tz = 0; $tz -lt 4; $tz++) {
+    for ($tx = 0; $tx -lt 4; $tx++) {
+        $name = "skilltree_tile_${tx}_${tz}"
+        $skillTreeOverviewPaths += "assets/astralrecord/items/$name.json"
+        $skillTreeOverviewPaths += "assets/astralrecord/models/item/$name.json"
+        $skillTreeOverviewPaths += "assets/astralrecord/textures/item/$name.png"
+    }
+}
+foreach ($name in @('skilltree_edge_unlocked', 'skilltree_edge_connected',
+        'skilltree_node_unlocked', 'skilltree_node_available', 'skilltree_node_skill')) {
+    $skillTreeOverviewPaths += "assets/astralrecord/items/$name.json"
+    $skillTreeOverviewPaths += "assets/astralrecord/models/item/$name.json"
+    $skillTreeOverviewPaths += "assets/astralrecord/textures/item/$name.png"
+}
+Add-PackEntries $java $root $skillTreeOverviewPaths
+
 # Orrery Heart Nyxeron: body (core poses, rings, petals, cage, motes) and the Java spell shapes.
 # The Bedrock-only nova ring has no Java model; Java draws its bullets one by one.
 $nyxeronPaths = @()
