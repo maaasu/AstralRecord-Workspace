@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
@@ -27,8 +28,8 @@ import net.minestom.server.network.packet.server.ServerPacket;
 import net.minestom.server.network.packet.server.play.EntityMetaDataPacket;
 
 public final class MobOverhead {
-    /** Cast progress resolution. The Java segmented gauge glyphs have 10 blocks x 4px = 40 steps. */
-    static final int CAST_STEPS = 40;
+    /** Cast progress resolution. The Java segmented gauge glyphs have 15 blocks x 3px = 45 steps. */
+    static final int CAST_STEPS = 45;
     /** HP・シールド変動後に不透明を維持する時間（5秒 = 100 tick）。 */
     private static final int ACTIVE_TICKS = 100;
     private static final Key PACK_FONT = Key.key("astralrecord", "mob_overhead");
@@ -43,12 +44,15 @@ public final class MobOverhead {
     private static final int CUE_CAST = 0xE070;
     private static final int GLYPH_CELLS = 10;
     private static final int TEXT_CELLS = 10;
-    /** バニラ名札風の半透明黒プレート（戦闘中はくっきり、非戦闘時は控えめ）。 */
-    private static final int BACKGROUND_ACTIVE = 0x66000000;
-    private static final int BACKGROUND_IDLE = 0x33000000;
+    /** 背景プレートなしの完全透明。 */
+    private static final int BACKGROUND_TRANSPARENT = 0;
+    private static final Pattern TRAILING_LEVEL = Pattern.compile("[\\s\\u3000]*(?i)Lv\\.[\\s\\u3000]*\\d+[\\s\\u3000]*$");
     private static final TextColor CAST = NamedTextColor.GOLD;
     private static final TextColor CAST_IMMINENT = NamedTextColor.RED;
-    private static final TextColor HP_BAR_FALLBACK = NamedTextColor.RED;
+    private static final TextColor HP_HIGH = TextColor.color(0x55E068);
+    private static final TextColor HP_MID = TextColor.color(0xF0D246);
+    private static final TextColor HP_LOW = TextColor.color(0xF08838);
+    private static final TextColor HP_CRITICAL = TextColor.color(0xE84848);
     private static final TextColor LEVEL = NamedTextColor.GREEN;
     private static final String BEDROCK_NAME_GLYPHS = loadBedrockNameGlyphs();
     private static final int TEXT = MetadataDef.TextDisplay.TEXT.index();
@@ -123,7 +127,7 @@ public final class MobOverhead {
             meta.setViewRange(1f);
             meta.setShadow(true);
             meta.setUseDefaultBackground(false);
-            meta.setBackgroundColor(BACKGROUND_IDLE);
+            meta.setBackgroundColor(BACKGROUND_TRANSPARENT);
         });
         refresh(mob, label);
         var registration = label.setInstance(instance, mob.getPosition());
@@ -164,7 +168,6 @@ public final class MobOverhead {
         label.editEntityMeta(TextDisplayMeta.class, meta -> {
             meta.setText(labels[0]);
             meta.setTextOpacity(active ? (byte) -1 : (byte) 128);
-            meta.setBackgroundColor(active ? BACKGROUND_ACTIVE : BACKGROUND_IDLE);
         });
     }
 
@@ -184,7 +187,7 @@ public final class MobOverhead {
      * 詠唱中は名前の上に詠唱名と進捗を表示する。HPはバニラ風ノッチゲージとハート付き数値で表す。
      */
     private Component text(CombatMob mob, Style style) {
-        var name = mob.displayName();
+        var name = values.nameOnly() ? mob.displayName() : stripTrailingLevel(mob.displayName());
         if (style.bedrock() && style.pack()) name = bedrockName(name);
         Component title = values.nameOnly() ? name
                 : Component.text("Lv." + mob.mobLevel() + " ", LEVEL).append(name);
@@ -218,6 +221,74 @@ public final class MobOverhead {
         return style.bedrock() && !active ? dim(label, NamedTextColor.WHITE) : label;
     }
 
+    private static TextColor healthBarColor(double health, double maxHealth) {
+        if (!(maxHealth > 0) || !Double.isFinite(health)) return HP_HIGH;
+        double ratio = health / maxHealth;
+        if (ratio <= 0.15d) return HP_CRITICAL;
+        if (ratio <= 0.35d) return HP_LOW;
+        if (ratio <= 0.6d) return HP_MID;
+        return HP_HIGH;
+    }
+
+    static Component stripTrailingLevel(Component component) {
+        Component stripped = stripTrailingLevelInner(component);
+        return isBlank(stripped) ? component : stripped;
+    }
+
+    private static Component stripTrailingLevelInner(Component component) {
+        var children = component.children();
+        if (!children.isEmpty()) {
+            var updated = new ArrayList<Component>(children);
+            for (int i = updated.size() - 1; i >= 0; i--) {
+                Component child = updated.get(i);
+                if (isBlank(child)) continue;
+                Component next = stripTrailingLevelInner(child);
+                if (next.equals(child)) return component;
+                while (updated.size() - 1 > i) updated.remove(updated.size() - 1);
+                if (isBlank(next)) {
+                    updated.remove(i);
+                    if (i > 0) {
+                        updated.set(i - 1, trimTrailingSpace(updated.get(i - 1)));
+                    } else if (component instanceof TextComponent text) {
+                        return text.content(text.content().stripTrailing()).children(updated);
+                    }
+                } else {
+                    updated.set(i, next);
+                }
+                return component.children(updated);
+            }
+        }
+        if (component instanceof TextComponent text) {
+            String content = text.content();
+            String replaced = TRAILING_LEVEL.matcher(content).replaceFirst("");
+            if (!replaced.equals(content)) return text.content(replaced);
+        }
+        return component;
+    }
+
+    private static Component trimTrailingSpace(Component component) {
+        var children = component.children();
+        if (!children.isEmpty()) {
+            var updated = new ArrayList<Component>(children);
+            int last = updated.size() - 1;
+            updated.set(last, trimTrailingSpace(updated.get(last)));
+            return component.children(updated);
+        }
+        if (component instanceof TextComponent text) {
+            return text.content(text.content().stripTrailing());
+        }
+        return component;
+    }
+
+    private static boolean isBlank(Component component) {
+        if (!(component instanceof TextComponent text)) return false;
+        if (!text.content().isBlank()) return false;
+        for (var child : component.children()) {
+            if (!isBlank(child)) return false;
+        }
+        return true;
+    }
+
     private static TextColor healthTextColor(double health, double maxHealth) {
         if (!(maxHealth > 0) || !Double.isFinite(health)) return NamedTextColor.WHITE;
         double ratio = health / maxHealth;
@@ -240,8 +311,9 @@ public final class MobOverhead {
     }
 
     private Component healthBar(Style style, int health, int shield) {
-        if (!style.cues()) return cells(style, health, CAST_STEPS, style.pack() ? GLYPH_CELLS : TEXT_CELLS, HP_BAR_FALLBACK);
-        var bar = Component.text(Character.toString(CUE_GAUGE + Math.clamp(health, 0, CAST_STEPS)), NamedTextColor.WHITE);
+        var barColor = healthBarColor(values.health(), values.maxHealth());
+        if (!style.cues()) return cells(style, health, CAST_STEPS, style.pack() ? GLYPH_CELLS : TEXT_CELLS, barColor);
+        var bar = Component.text(Character.toString(CUE_GAUGE + Math.clamp(health, 0, CAST_STEPS)), barColor);
         if (values.maxShield() <= 0) return bar;
         return bar.append(Component.text(CUE_GAUGE_BACK))
                 .append(Component.text(Character.toString(CUE_SHIELD + Math.clamp(shield, 0, CAST_STEPS)), NamedTextColor.WHITE));

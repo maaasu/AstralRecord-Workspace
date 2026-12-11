@@ -24,22 +24,21 @@ BEDROCK_GLYPHS = ROOT.parent / "05_minestom/src/main/resources/mob-overhead-bedr
 
 # Vanilla Minecraft UI palette (crisp black outline, stone bevel, vibrant heart/bossbar hues)
 OUTLINE = (16, 16, 16, 255)
-STONE_HI = (152, 152, 152, 255)
-STONE_MID = (96, 96, 96, 255)
-STONE_DARK = (56, 56, 56, 255)
-EMPTY_HI = (48, 34, 34, 255)
-EMPTY_MID = (34, 24, 24, 255)
-EMPTY_LO = (24, 16, 16, 255)
-EMPTY_NEUTRAL_HI = (50, 50, 50, 255)
-EMPTY_NEUTRAL_MID = (36, 36, 36, 255)
-EMPTY_NEUTRAL_LO = (24, 24, 24, 255)
+GAUGE_OUTLINE = (16, 16, 16, 175)
+STONE_HI = (152, 152, 152, 175)
+STONE_MID = (96, 96, 96, 175)
+STONE_DARK = (56, 56, 56, 175)
+EMPTY_NEUTRAL_HI = (50, 50, 50, 120)
+EMPTY_NEUTRAL_MID = (36, 36, 36, 120)
+EMPTY_NEUTRAL_LO = (24, 24, 24, 120)
 
-HP_HI, HP_MID, HP_LO = (255, 92, 92), (226, 28, 28), (146, 12, 12)
-HP_NOTCH = (110, 10, 10)
+GAUGE_FILL_ALPHA = 190
+GAUGE_NOTCH_ALPHA = 150
+
 SHIELD_HI, SHIELD_MID, SHIELD_LO = (130, 252, 255), (42, 206, 224), (20, 126, 146)
 SHIELD_NOTCH = (14, 88, 104)
-TINT_HI, TINT_MID, TINT_LO = (255, 255, 255), (220, 220, 220), (148, 148, 148)
-TINT_NOTCH = (104, 104, 104)
+TINT_HI, TINT_MID, TINT_LO = (255, 255, 255), (224, 224, 224), (160, 160, 160)
+TINT_NOTCH = (112, 112, 112)
 
 # Minecraft-style square warning badge. White is tinted by the server; outline and '!' stay dark.
 WARNING = (
@@ -55,10 +54,10 @@ WARNING = (
 WARNING_PALETTE = {".": (0, 0, 0, 0), "o": OUTLINE, "*": (255, 255, 255, 255), "#": (24, 24, 24, 255)}
 WARNING_CHAR = "\ue003"
 GAUGE_BACK = "\ue00f"
-GAUGE_SEGMENTS = 10
-GAUGE_SEG_WIDTH = 4
-GAUGE_STEPS = GAUGE_SEGMENTS * GAUGE_SEG_WIDTH  # 40 exact 1px steps
-GAUGE_WIDTH = GAUGE_SEGMENTS * GAUGE_SEG_WIDTH + (GAUGE_SEGMENTS - 1) + 6  # 55px
+GAUGE_SEGMENTS = 15
+GAUGE_SEG_WIDTH = 3
+GAUGE_STEPS = GAUGE_SEGMENTS * GAUGE_SEG_WIDTH  # 45 exact 1px steps
+GAUGE_WIDTH = GAUGE_SEGMENTS * GAUGE_SEG_WIDTH + (GAUGE_SEGMENTS - 1) + 6  # 65px (~1.2x of 55px)
 GAUGE_COLUMNS = 7
 GAUGE_BASE = 0xE010
 SHIELD_BASE = 0xE040
@@ -149,50 +148,49 @@ def segmented_gauge(
     bar_mid,
     bar_lo,
     notch_lit,
-    warm_empty: bool = False,
 ) -> Image.Image:
-    """1x vanilla Minecraft bossbar-style notched gauge (10 segments x 4px = 40 steps, 55px wide)."""
+    """1x semi-transparent vanilla Minecraft bossbar-style notched gauge (15 segments x 3px = 45 steps, 65px wide)."""
     w, h = GAUGE_WIDTH, height
     image = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     px = image.load()
 
-    # Crisp square 1px black pixel outline (matching Minecraft HUD/bossbar aesthetic)
+    # Crisp square 1px semi-transparent black pixel outline (matching Minecraft HUD/bossbar aesthetic)
     for x in range(w):
-        px[x, 0] = OUTLINE
-        px[x, h - 1] = OUTLINE
+        px[x, 0] = GAUGE_OUTLINE
+        px[x, h - 1] = GAUGE_OUTLINE
     for y in range(h):
-        px[0, y] = OUTLINE
-        px[w - 1, y] = OUTLINE
+        px[0, y] = GAUGE_OUTLINE
+        px[w - 1, y] = GAUGE_OUTLINE
 
     # Subtle 1px stone/iron end caps on left & right (x=1, w-2) and inner black divider (x=2, w-3)
     for y in range(1, h - 1):
         cap = STONE_HI if y == 1 else (STONE_DARK if y == h - 2 else STONE_MID)
         px[1, y] = cap
         px[w - 2, y] = cap
-        px[2, y] = OUTLINE
-        px[w - 3, y] = OUTLINE
+        px[2, y] = GAUGE_OUTLINE
+        px[w - 3, y] = GAUGE_OUTLINE
 
     lit_px = max(0, min(GAUGE_STEPS, filled))
     inner_top = 1
     inner_bot = h - 2
-    empty_hi = EMPTY_HI if warm_empty else EMPTY_NEUTRAL_HI
-    empty_mid = EMPTY_MID if warm_empty else EMPTY_NEUTRAL_MID
-    empty_lo = EMPTY_LO if warm_empty else EMPTY_NEUTRAL_LO
+    empty_hi = EMPTY_NEUTRAL_HI
+    empty_mid = EMPTY_NEUTRAL_MID
+    empty_lo = EMPTY_NEUTRAL_LO
 
     consumed = 0
     for segment in range(GAUGE_SEGMENTS):
         bx = 3 + segment * (GAUGE_SEG_WIDTH + 1)
         if segment > 0:
-            # Vanilla notched_10 style: subtle dark notch ticks between segments
+            # Fine notched style: subtle semi-transparent notch ticks between segments
             notch_x = bx - 1
             seg_lit = consumed < lit_px
             for y in range(inner_top, inner_bot + 1):
                 if y == inner_top or y == inner_bot:
-                    px[notch_x, y] = OUTLINE
+                    px[notch_x, y] = GAUGE_OUTLINE
                 elif seg_lit:
-                    px[notch_x, y] = (*notch_lit, 255)
+                    px[notch_x, y] = (*notch_lit, GAUGE_NOTCH_ALPHA)
                 else:
-                    px[notch_x, y] = OUTLINE
+                    px[notch_x, y] = GAUGE_OUTLINE
 
         for dx in range(GAUGE_SEG_WIDTH):
             x = bx + dx
@@ -204,7 +202,7 @@ def segmented_gauge(
                         colour = bar_lo
                     else:
                         colour = bar_mid
-                    px[x, y] = (*colour, 255)
+                    px[x, y] = (*colour, GAUGE_FILL_ALPHA)
             else:
                 for y in range(inner_top, inner_bot + 1):
                     if y == inner_top:
@@ -218,7 +216,7 @@ def segmented_gauge(
     return image
 
 
-def gauge_atlas(height: int, *, bar_hi, bar_mid, bar_lo, notch_lit, warm_empty: bool = False) -> Image.Image:
+def gauge_atlas(height: int, *, bar_hi, bar_mid, bar_lo, notch_lit) -> Image.Image:
     rows = math.ceil((GAUGE_STEPS + 1) / GAUGE_COLUMNS)
     cell_width, cell_height = GAUGE_WIDTH, height
     atlas = Image.new("RGBA", (cell_width * GAUGE_COLUMNS, cell_height * rows))
@@ -230,7 +228,6 @@ def gauge_atlas(height: int, *, bar_hi, bar_mid, bar_lo, notch_lit, warm_empty: 
             bar_mid=bar_mid,
             bar_lo=bar_lo,
             notch_lit=notch_lit,
-            warm_empty=warm_empty,
         )
         atlas.paste(tile, (filled % GAUGE_COLUMNS * cell_width, filled // GAUGE_COLUMNS * cell_height))
     return atlas
@@ -256,7 +253,7 @@ def generate():
     warning.putdata([WARNING_PALETTE[pixel] for row in WARNING for pixel in row])
     outputs[TEXTURE / "mob_overhead_warning.png"] = warning
     outputs[TEXTURE / "mob_overhead_gauge.png"] = gauge_atlas(
-        7, bar_hi=HP_HI, bar_mid=HP_MID, bar_lo=HP_LO, notch_lit=HP_NOTCH, warm_empty=True
+        7, bar_hi=TINT_HI, bar_mid=TINT_MID, bar_lo=TINT_LO, notch_lit=TINT_NOTCH
     )
     outputs[TEXTURE / "mob_overhead_shield.png"] = gauge_atlas(
         5, bar_hi=SHIELD_HI, bar_mid=SHIELD_MID, bar_lo=SHIELD_LO, notch_lit=SHIELD_NOTCH
@@ -438,13 +435,19 @@ def preview(outputs):
         return atlas.crop((x, y, x + GAUGE_WIDTH, y + height))
 
     rows = []
-    for health, shield in ((40, None), (26, None), (8, None), (31, 18)):
+    for health, colour, shield in (
+        (GAUGE_STEPS, (85, 224, 104), None),
+        (24, (240, 210, 70), None),
+        (12, (240, 136, 56), None),
+        (5, (232, 72, 72), None),
+        (34, (85, 224, 104), 20),
+    ):
         row = Image.new("RGBA", (GAUGE_WIDTH + 2, 14))
-        row.alpha_composite(cell(gauges, 7, health), (0, 0))
+        row.alpha_composite(tinted(cell(gauges, 7, health), colour), (0, 0))
         if shield is not None:
             row.alpha_composite(cell(shields, 5, shield), (0, 8))
         rows.append(row.resize((row.width * scale, row.height * scale), Image.Resampling.NEAREST))
-    for progress, colour in ((12, (255, 170, 0)), (34, (255, 85, 85))):
+    for progress, colour in ((14, (255, 170, 0)), (38, (255, 85, 85))):
         row = Image.new("RGBA", (GAUGE_WIDTH + 2, 10))
         row.alpha_composite(tinted(cell(casts, 5, progress), colour), (0, 0))
         rows.append(row.resize((row.width * scale, row.height * scale), Image.Resampling.NEAREST))
