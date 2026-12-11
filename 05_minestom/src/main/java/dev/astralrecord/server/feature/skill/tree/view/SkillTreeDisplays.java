@@ -21,13 +21,13 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.BlockVec;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
@@ -39,8 +39,11 @@ import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
+import net.minestom.server.event.player.PlayerChunkLoadEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
@@ -48,18 +51,18 @@ import net.minestom.server.network.packet.server.play.EntityTeleportPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 
 /**
- * スキルツリーの2層ハイブリッド描画（遠景16枚静的ベース＋動的状態オーバーレイ＋近景アイコン＋単一フォーカスラベル）と
- * 俯瞰モードをプレイヤー単位で管理する。
+ * スキルツリーの2層ハイブリッド描画（遠景16枚静的ベース＋仮想床ブロックによるエンティティ0個の動的オーバーレイ
+ * ＋近景アイコン＋単一フォーカスラベル/当たり判定）と俯瞰モードをプレイヤー単位で管理する。
  */
 public final class SkillTreeDisplays {
     private static final String PREVIEW = "astralrecord.skilltree.preview";
     private static final String TREE = "skill_tree";
-    private static final int FOCUS_TICKS = 5;
+    private static final int FOCUS_TICKS = 2;
     private static final int REFRESH_TICKS = 10;
-    private static final double NEAR_RADIUS = 12d;
-    private static final int MAX_NEAR_NODES = 24;
-    private static final double BEDROCK_RADIUS = 24d;
-    private static final int MAX_BEDROCK_NODES = 36;
+    private static final double NEAR_RADIUS = 10d;
+    private static final int MAX_NEAR_NODES = 16;
+    private static final double BEDROCK_RADIUS = 20d;
+    private static final int MAX_BEDROCK_NODES = 24;
     private static final int MAX_SKILL_BEACONS = 48;
     private static final double MOVE_THRESHOLD_SQ = 1.0d;
     private static final double BEACON_MOVE_THRESHOLD_SQ = 2.25d;
@@ -84,12 +87,13 @@ public final class SkillTreeDisplays {
 
     private static final class Entry {
         final SkillTreeViewRenderer.Scope scope;
+        final Instance instance;
         final Key key;
         final PreviewLoad load = new PreviewLoad();
         final LoadingCue loading = new LoadingCue();
         final List<Entity> staticTiles = new ArrayList<>();
-        final Map<String, SkillTreeOverviewTiles.OverlayNode> overlayNodes = new HashMap<>();
-        final Map<EdgeKey, SkillTreeOverviewTiles.OverlayEdge> overlayEdges = new HashMap<>();
+        final Map<BlockVec, Block> desiredFloorBlocks = new HashMap<>();
+        final Map<BlockVec, Block> sentFloorBlocks = new HashMap<>();
         final Map<String, NearVisual> nearNodes = new HashMap<>();
         final Map<String, SkillTreeBeaconPackets.Beacon> beacons = new HashMap<>();
         final List<EdgePacket> bedrockEdges = new ArrayList<>();
@@ -98,6 +102,7 @@ public final class SkillTreeDisplays {
         String focusedNodeId;
         LabelDetail focusedDetail;
         Pos origin;
+        int overlayEdgeCount;
         boolean overlayApplied;
         boolean nearApplied;
         Pos lastNearPos;
@@ -105,8 +110,9 @@ public final class SkillTreeDisplays {
         SkillTreeHighlight lastHighlight;
         OverviewState overview;
 
-        Entry(SkillTreeViewRenderer.Scope scope, Key key) {
+        Entry(SkillTreeViewRenderer.Scope scope, Instance instance, Key key) {
             this.scope = scope;
+            this.instance = instance;
             this.key = key;
         }
     }
@@ -132,42 +138,73 @@ public final class SkillTreeDisplays {
 
     static final class PreviewLoad {
         private static final long RETRY_TICKS = 200;
-        private CompletableFuture<Optional<Evaluated>> response;
+        private volatile CompletableFuture<Optional<Evaluated>> response;
+        private volatile Optional<Evaluated> latest = Optional.empty();
+        private volatile boolean closed;
         private Thread worker;
         private long retryAt;
-        private boolean closed;
         private boolean retryNoticeSent;
 
-        Optional<Evaluated> poll(long tick, PreviewReader reader) {
+        synchronized Optional<Evaluated> poll(long tick, PreviewReader reader) {
             if (closed) return Optional.empty();
             var loaded = current();
             if (loaded.isPresent() || (response != null && !response.isDone()) || tick < retryAt) return loaded;
-            var attempt = new CompletableFuture<Optional<Evaluated>>();
-            response = attempt;
-            retryAt = tick + RETRY_TICKS;
-            worker = Thread.startVirtualThread(() -> {
-                try {
-                    attempt.complete(reader.read());
-                } catch (IOException | RuntimeException unavailable) {
-                    attempt.complete(Optional.empty());
-                }
-            });
+            startFetch(tick + RETRY_TICKS, reader, null);
             return Optional.empty();
         }
 
-        boolean takeRetryNotice() {
+        /** 既存の表示データを維持したまま非同期で最新状態を再取得し、完了直後にコールバックする。 */
+        synchronized void reload(PreviewReader reader, Runnable onReady) {
+            if (closed) return;
+            if (worker != null && worker.isAlive()) worker.interrupt();
+            startFetch(0L, reader, onReady);
+        }
+
+        private void startFetch(long nextRetryAt, PreviewReader reader, Runnable onReady) {
+            var attempt = new CompletableFuture<Optional<Evaluated>>();
+            response = attempt;
+            if (nextRetryAt > 0L) retryAt = nextRetryAt;
+            worker = Thread.startVirtualThread(() -> {
+                Optional<Evaluated> value = Optional.empty();
+                try {
+                    value = reader.read();
+                } catch (IOException | RuntimeException unavailable) {
+                    value = Optional.empty();
+                }
+                boolean notify = false;
+                synchronized (this) {
+                    if (closed || response != attempt) {
+                        attempt.complete(Optional.empty());
+                        return;
+                    }
+                    if (value.isPresent()) {
+                        latest = value;
+                        notify = onReady != null;
+                    }
+                    attempt.complete(value);
+                }
+                if (notify) onReady.run();
+            });
+        }
+
+        synchronized boolean takeRetryNotice() {
             if (closed || retryNoticeSent || response == null || !response.isDone() || current().isPresent())
                 return false;
             retryNoticeSent = true;
             return true;
         }
 
-        Optional<Evaluated> current() {
-            return closed || response == null ? Optional.empty() : response.getNow(Optional.empty());
+        synchronized Optional<Evaluated> current() {
+            if (closed) return Optional.empty();
+            var cached = latest;
+            if (cached.isPresent()) return cached;
+            var currentResponse = response;
+            return currentResponse == null ? Optional.empty() : currentResponse.getNow(Optional.empty());
         }
 
-        void close() {
+        synchronized void close() {
             closed = true;
+            latest = Optional.empty();
             if (response != null) response.complete(Optional.empty());
             if (worker != null && worker.isAlive()) worker.interrupt();
         }
@@ -208,6 +245,18 @@ public final class SkillTreeDisplays {
             if (ticks % REFRESH_TICKS == 0) update(player, true);
             else if (ticks % FOCUS_TICKS == 0) updateFocusOnly(player);
         });
+        events.addListener(PlayerChunkLoadEvent.class, e -> {
+            var player = e.getPlayer();
+            var entry = entries.get(player);
+            if (entry == null) return;
+            var instance = player.getInstance();
+            if (instance == null) return;
+            synchronized (entry) {
+                if (entries.get(player) != entry || entry.instance != instance) return;
+                SkillTreeOverviewTiles.resendChunkFloorOverlay(
+                        player, instance, e.getChunkX(), e.getChunkZ(), entry.desiredFloorBlocks, entry.sentFloorBlocks);
+            }
+        });
         events.addListener(PlayerDisconnectEvent.class, e -> clear(e.getPlayer()));
         events.addListener(RemoveEntityFromInstanceEvent.class, e -> {
             if (e.getEntity() instanceof Player player) clear(player);
@@ -220,7 +269,7 @@ public final class SkillTreeDisplays {
         var instance = player.getInstance();
         if (instance == null || !TREE.equals(worlds.worldId(instance))) return;
         synchronized (entry) {
-            if (!entry.scope.instanceId().equals(instance.getUuid())) return;
+            if (entries.get(player) != entry || !entry.scope.instanceId().equals(instance.getUuid())) return;
             var known = entry.load.current();
             if (known.isEmpty() || entry.origin == null) return;
             boolean lightweight = PlayerSettings.enabled(player, PlayerSettingKey.SKILL_TREE_COMPACT_DISPLAY);
@@ -257,7 +306,7 @@ public final class SkillTreeDisplays {
         if (existing == null || !existing.key.equals(key) || !existing.scope.equals(scope)) {
             boolean sameScope = existing != null && existing.scope.equals(scope);
             var preservedOverview = clear(player, sameScope);
-            entry = new Entry(scope, key);
+            entry = new Entry(scope, instance, key);
             entry.overview = preservedOverview;
             entries.put(player, entry);
             created = true;
@@ -289,18 +338,31 @@ public final class SkillTreeDisplays {
             boolean lightweight = PlayerSettings.enabled(player, PlayerSettingKey.SKILL_TREE_COMPACT_DISPLAY);
             boolean highOverview = isOverviewHeight(viewerPosition, entry.origin);
 
-            // Layer 1 & Layer 2 (Java): 静的16枚タイル＋解放済み/解放可能の軽量オーバーレイ（状態変化時のみ）
-            if (!bedrock) {
-                if (entry.staticTiles.isEmpty()) {
-                    entry.staticTiles.addAll(SkillTreeOverviewTiles.spawnStaticTiles(player, entry.origin));
-                }
-                if (!entry.overlayApplied) {
-                    active.plan().activeOverlay(world, active.viewer(),
-                                    SkillTreeOverviewTiles.MAX_OVERLAY_NODES, SkillTreeOverviewTiles.MAX_OVERLAY_EDGES)
-                            .ifPresent(overlay -> SkillTreeOverviewTiles.reconcileOverlay(
-                                    player, active.plan(), world, overlay, entry.overlayNodes, entry.overlayEdges));
-                    entry.overlayApplied = true;
-                }
+            // Layer 1 (Java): 静的16枚タイル（入場時1回だけ）
+            if (!bedrock && entry.staticTiles.isEmpty()) {
+                entry.staticTiles.addAll(SkillTreeOverviewTiles.spawnStaticTiles(player, entry.origin));
+            }
+            // Layer 2 (Java / Bedrock 共通): 解放済み・解放可能の仮想床ブロックオーバーレイ（エンティティ0個）
+            if (!entry.overlayApplied) {
+                active.plan().activeOverlay(world, active.viewer(),
+                                SkillTreeOverviewTiles.MAX_OVERLAY_NODES, SkillTreeOverviewTiles.MAX_OVERLAY_EDGES)
+                        .ifPresentOrElse(overlay -> {
+                            entry.overlayEdgeCount = overlay.edges().size();
+                            entry.desiredFloorBlocks.clear();
+                            entry.desiredFloorBlocks.putAll(
+                                    SkillTreeOverviewTiles.buildFloorOverlay(active.plan(), world, overlay));
+                            SkillTreeOverviewTiles.reconcileFloorOverlay(
+                                    player, instance, entry.desiredFloorBlocks, entry.sentFloorBlocks);
+                        }, () -> {
+                            entry.overlayEdgeCount = 0;
+                            entry.desiredFloorBlocks.clear();
+                            SkillTreeOverviewTiles.reconcileFloorOverlay(
+                                    player, instance, entry.desiredFloorBlocks, entry.sentFloorBlocks);
+                        });
+                entry.overlayApplied = true;
+            } else {
+                SkillTreeOverviewTiles.flushLoadedFloorOverlay(
+                        player, instance, entry.desiredFloorBlocks, entry.sentFloorBlocks);
             }
 
             // Layer 3: 近景アイコン（俯瞰高度では非表示、地上でも移動閾値を超えたときだけ再計算）
@@ -323,7 +385,7 @@ public final class SkillTreeDisplays {
                     entry.lastNearPos = viewerPosition;
                     entry.nearApplied = true;
                 }
-                // Layer 4: 視線が合っている単一ノードの詳細ラベル（最大1エンティティ）
+                // Layer 4: 視線が合っている単一ノードの詳細ラベル＋単一当たり判定（最大2エンティティ）
                 updateFocusLabel(player, entry, active, viewerPosition, lightweight);
                 if (bedrock) sendBedrockEdges(player, instance, entry);
             }
@@ -499,7 +561,7 @@ public final class SkillTreeDisplays {
         });
     }
 
-    private static void sendBedrockEdges(Player player, net.minestom.server.instance.Instance instance, Entry entry) {
+    private static void sendBedrockEdges(Player player, Instance instance, Entry entry) {
         if (entry.bedrockEdges.isEmpty()) return;
         var eye = player.getPosition();
         entry.bedrockEdges.stream()
@@ -627,8 +689,8 @@ public final class SkillTreeDisplays {
                 return new Diagnostic(DiagnosticState.WAITING, 0, 0, 0, 0, 0, bedrock);
             }
             int labels = entry.focusLabel != null ? 1 : 0;
-            int edges = bedrock ? entry.bedrockEdges.size() : entry.overlayEdges.size();
-            int javaDisplays = entry.staticTiles.size() + entry.overlayNodes.size() + entry.overlayEdges.size();
+            int edges = bedrock ? entry.bedrockEdges.size() : entry.overlayEdgeCount;
+            int javaDisplays = entry.staticTiles.size();
             return new Diagnostic(DiagnosticState.READY, entry.nearNodes.size(), labels, edges,
                     javaDisplays, entry.beacons.size(), bedrock);
         }
@@ -676,7 +738,7 @@ public final class SkillTreeDisplays {
             var world = entry.scope.canonicalWorld();
             var eye = position.add(0d, player.getEyeHeight(), 0d);
             var forward = position.direction();
-            var nearby = active.plan().nearbyNodes(world, position.x(), position.y(), position.z(), 10d,
+            var nearby = active.plan().nearbyNodes(world, position.x(), position.y(), position.z(), NEAR_RADIUS,
                     p -> instance.isChunkLoaded(position(p)), active.viewer(), MAX_NEAR_NODES);
             var hit = SkillTreeTargeting.nearest(nearby, world, eye, forward).map(SkillTreeTargeting.Hit::node);
             if (hit.isPresent()) return hit;
@@ -751,20 +813,43 @@ public final class SkillTreeDisplays {
         boolean inRange(Pos feet) { return feet.add(0, .6, 0).distanceSquared(eye) <= 8d * 8d; }
     }
 
+    /**
+     * ノード習得・解除後の再描画。静的タイルや既存表示を破棄せず、最新状態の取得完了と同時に
+     * 次の 1 tick で仮想床ブロックと近景・フォーカスラベルだけを差分反映する。
+     */
     public void refresh(Player player) {
         var instance = player.getInstance();
-        boolean inTree = instance != null && TREE.equals(worlds.worldId(instance));
-        var preserved = clear(player, inTree);
-        update(player, false);
-        if (preserved != null) {
-            var rebuilt = entries.get(player);
-            if (rebuilt != null) {
-                synchronized (rebuilt) {
-                    if (rebuilt.overview == null) rebuilt.overview = preserved;
-                }
+        var source = instance == null || !TREE.equals(worlds.worldId(instance)) || !player.isOnline()
+                ? null : sources.apply(player);
+        var entry = entries.get(player);
+        if (source == null || entry == null) {
+            clear(player, false);
+            update(player, false);
+            return;
+        }
+        boolean fallbackUpdate = false;
+        synchronized (entry) {
+            if (entries.get(player) != entry || !entry.scope.instanceId().equals(instance.getUuid())
+                    || !entry.key.equals(source.key())) {
+                fallbackUpdate = true;
             } else {
-                restoreFlight(player, preserved);
+                entry.load.reload(
+                        () -> ApiConnectionStatus.forSender(player).call(() -> api.readSkillTreePreview(source.character(), source.lease())),
+                        () -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                            if (!player.isOnline() || entries.get(player) != entry) return;
+                            synchronized (entry) {
+                                if (entries.get(player) != entry) return;
+                                entry.overlayApplied = false;
+                                entry.nearApplied = false;
+                                entry.focusedDetail = null;
+                                entry.lastBeaconPos = null;
+                            }
+                            update(player, false);
+                        }));
             }
+        }
+        if (fallbackUpdate) {
+            update(player, false);
         }
     }
 
@@ -788,7 +873,7 @@ public final class SkillTreeDisplays {
                 entry.overview = null;
             }
             SkillTreeOverviewTiles.destroyTiles(player, entry.staticTiles);
-            SkillTreeOverviewTiles.clearOverlay(player, entry.overlayNodes, entry.overlayEdges);
+            SkillTreeOverviewTiles.clearFloorOverlay(player, entry.instance, entry.desiredFloorBlocks, entry.sentFloorBlocks);
             clearNearNodes(player, entry);
             hideFocusLabel(player, entry);
             SkillTreeBeaconPackets.reconcile(player, entry.beacons, Map.of());
