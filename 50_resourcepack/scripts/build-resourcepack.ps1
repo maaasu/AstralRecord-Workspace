@@ -150,6 +150,24 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/textures/font/combat_reward_plaque_rare_glint_8.png'
     'assets/astralrecord/textures/font/combat_reward_plaque_rare_glint_9.png'
     'assets/astralrecord/textures/font/combat_reward_plaque_rare_glint_10.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_common_5.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_common_6.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_common_7.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_common_8.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_common_9.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_common_10.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_field_boss_5.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_field_boss_6.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_field_boss_7.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_field_boss_8.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_field_boss_9.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_field_boss_10.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_dungeon_boss_5.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_dungeon_boss_6.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_dungeon_boss_7.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_dungeon_boss_8.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_dungeon_boss_9.png'
+    'assets/astralrecord/textures/font/combat_reward_plaque_dungeon_boss_10.png'
     'assets/astralrecord/font/profile_hud_player.json'
     'assets/minecraft/textures/gui/sprites/hud/food_empty.png'
     'assets/minecraft/textures/gui/sprites/hud/food_empty_hunger.png'
@@ -690,7 +708,7 @@ if ($utf8.GetString($java[$archmagePhoenixVersionMarker]) -cne '1') {
 $bedrock.Add($archmagePhoenixVersionMarker, $java[$archmagePhoenixVersionMarker])
 
 $rewardPlaqueVersionMarker = 'combat-reward-plaque-version.txt'
-if ($utf8.GetString($java[$rewardPlaqueVersionMarker]) -cne '1') {
+if ($utf8.GetString($java[$rewardPlaqueVersionMarker]) -cne '2') {
     throw 'Invalid combat reward plaque version marker in resource pack.'
 }
 if ($utf8.GetString($bedrock[$rewardPlaqueVersionMarker]) -cne '3') {

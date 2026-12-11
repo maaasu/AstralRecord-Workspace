@@ -164,6 +164,168 @@
     },
     {
       "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_common_5.png",
+      "height": 75,
+      "ascent": 24,
+      "chars": [
+        "\ue760"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_common_6.png",
+      "height": 85,
+      "ascent": 24,
+      "chars": [
+        "\ue761"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_common_7.png",
+      "height": 95,
+      "ascent": 24,
+      "chars": [
+        "\ue762"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_common_8.png",
+      "height": 105,
+      "ascent": 24,
+      "chars": [
+        "\ue763"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_common_9.png",
+      "height": 115,
+      "ascent": 24,
+      "chars": [
+        "\ue764"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_common_10.png",
+      "height": 125,
+      "ascent": 24,
+      "chars": [
+        "\ue765"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_field_boss_5.png",
+      "height": 75,
+      "ascent": 24,
+      "chars": [
+        "\ue770"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_field_boss_6.png",
+      "height": 85,
+      "ascent": 24,
+      "chars": [
+        "\ue771"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_field_boss_7.png",
+      "height": 95,
+      "ascent": 24,
+      "chars": [
+        "\ue772"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_field_boss_8.png",
+      "height": 105,
+      "ascent": 24,
+      "chars": [
+        "\ue773"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_field_boss_9.png",
+      "height": 115,
+      "ascent": 24,
+      "chars": [
+        "\ue774"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_field_boss_10.png",
+      "height": 125,
+      "ascent": 24,
+      "chars": [
+        "\ue775"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_dungeon_boss_5.png",
+      "height": 75,
+      "ascent": 24,
+      "chars": [
+        "\ue780"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_dungeon_boss_6.png",
+      "height": 85,
+      "ascent": 24,
+      "chars": [
+        "\ue781"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_dungeon_boss_7.png",
+      "height": 95,
+      "ascent": 24,
+      "chars": [
+        "\ue782"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_dungeon_boss_8.png",
+      "height": 105,
+      "ascent": 24,
+      "chars": [
+        "\ue783"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_dungeon_boss_9.png",
+      "height": 115,
+      "ascent": 24,
+      "chars": [
+        "\ue784"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/combat_reward_plaque_dungeon_boss_10.png",
+      "height": 125,
+      "ascent": 24,
+      "chars": [
+        "\ue785"
+      ]
+    },
+    {
+      "type": "bitmap",
       "file": "astralrecord:font/combat_reward_plaque_icons.png",
       "height": 10,
       "ascent": 8,

@@ -554,12 +554,12 @@ function Publish-ResourcePacks {
             $reader = [IO.StreamReader]::new($combatRewardPlaqueEntry.Open())
             try { $combatRewardPlaque = $reader.ReadToEnd() }
             finally { $reader.Dispose() }
-            if ($combatRewardPlaque -cne '1') { throw 'Unsupported combat reward plaque version.' }
+            if ($combatRewardPlaque -cne '2') { throw 'Unsupported combat reward plaque version.' }
             $plaqueAssets = @(
                 'assets/astralrecord/font/combat_reward_plaque.json'
                 'assets/astralrecord/textures/font/combat_reward_plaque_icons.png'
                 'assets/astralrecord/textures/font/combat_reward_plaque_divider.png'
-                foreach ($style in @('normal', 'rare', 'rare_glint')) {
+                foreach ($style in @('normal', 'rare', 'rare_glint', 'common', 'field_boss', 'dungeon_boss')) {
                     foreach ($lineCount in 5..10) {
                         "assets/astralrecord/textures/font/combat_reward_plaque_${style}_$lineCount.png"
                     }

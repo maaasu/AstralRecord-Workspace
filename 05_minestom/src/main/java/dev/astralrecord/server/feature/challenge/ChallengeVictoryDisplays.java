@@ -33,7 +33,7 @@ public final class ChallengeVictoryDisplays {
     private final Map<Player, Display> viewers = new HashMap<>();
 
     private record Display(UUID run, Instance arena, Pos defeat, Visual visual, int initialSeconds,
-                           BooleanSupplier allowed, boolean plaqueReady, PlaqueBook book) {}
+                           BooleanSupplier allowed, boolean plaqueReady, CombatRewardPlaque.Tier tier, PlaqueBook book) {}
 
     private record Visual(Entity body, Entity frame, Layout layout) {
         public static Visual create(Layout layout, boolean bedrock) {
@@ -55,19 +55,21 @@ public final class ChallengeVictoryDisplays {
     }
 
     public synchronized void show(UUID run, Instance arena, Pos defeat, Player player, int seconds,
-                           BooleanSupplier allowed, boolean plaqueReady, PlaqueBook book) {
+                           BooleanSupplier allowed, boolean plaqueReady, CombatRewardPlaque.Tier tier, PlaqueBook book) {
         if (seconds <= 0 || arena == null || defeat == null || !player.isOnline() || player.isDead() || player.getInstance() != arena
                 || !allowed.getAsBoolean() || !arena.isChunkLoaded(defeat)) return;
         boolean bedrock = BedrockInventoryBridge.isBedrock(player);
-        var visual = Visual.create(plaqueLayout(player, plaqueReady, seconds, book), bedrock);
+        var resolvedTier = tier == null ? CombatRewardPlaque.Tier.BOSS : tier;
+        var visual = Visual.create(plaqueLayout(player, plaqueReady, seconds, resolvedTier, book), bedrock);
         clear(player);
-        spawn(player, new Display(run, arena, defeat, visual, seconds, allowed, plaqueReady, book), seconds);
+        spawn(player, new Display(run, arena, defeat, visual, seconds, allowed, plaqueReady, resolvedTier, book), seconds);
     }
 
-    private static Layout plaqueLayout(Player player, boolean javaReady, int seconds, PlaqueBook book) {
+    private static Layout plaqueLayout(Player player, boolean javaReady, int seconds,
+                                       CombatRewardPlaque.Tier tier, PlaqueBook book) {
         boolean bedrock = BedrockInventoryBridge.isBedrock(player);
         if (!bedrock && !javaReady) return null;
-        var layout = CombatRewardPlaque.measure(book.measurementPages(), false);
+        var layout = CombatRewardPlaque.measure(book.measurementPages(), tier, false);
         if (bedrock && layout != null && !ChallengeBedrockReadiness.combatRewardPlaqueReady(player,
                 seconds * 20L > BEDROCK_DEFAULT_DURATION_TICKS, layout.frameWidth() > BEDROCK_BASE_WIDTH)) return null;
         return layout;
@@ -135,11 +137,11 @@ public final class ChallengeVictoryDisplays {
         if (seconds <= 0 || display == null || !display.run().equals(run) || !viewer.isOnline()
                 || viewer.getInstance() != display.arena() || !display.allowed().getAsBoolean()) return false;
         var book = pages.apply(display.initialSeconds());
-        var layout = plaqueLayout(viewer, display.plaqueReady(), seconds, book);
+        var layout = plaqueLayout(viewer, display.plaqueReady(), seconds, display.tier(), book);
         boolean reuse = Objects.equals(layout, display.visual().layout());
         var visual = reuse ? display.visual() : Visual.create(layout, BedrockInventoryBridge.isBedrock(viewer));
         var updated = new Display(run, display.arena(), display.defeat(), visual, display.initialSeconds(),
-                display.allowed(), display.plaqueReady(), book);
+                display.allowed(), display.plaqueReady(), display.tier(), book);
         if (reuse) {
             render(updated, seconds);
             viewers.put(viewer, updated);

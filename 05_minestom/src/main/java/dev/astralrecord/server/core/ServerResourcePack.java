@@ -250,7 +250,7 @@ public final class ServerResourcePack {
                 versionOneSha1(published, "mobOverhead", sha1),
                 versionOneSha1(published, "receptionDisplay", sha1),
                 versionOneSha1(published, "challengePanel", sha1),
-                versionOneSha1(published, "combatRewardPlaque", sha1),
+                "2".equals(property(published, "combatRewardPlaque")) ? sha1 : "",
                 versionOneSha1(published, "skillTooltips", sha1),
                 "2".equals(property(published, "mobCombatCues")) ? sha1 : "");
     }
