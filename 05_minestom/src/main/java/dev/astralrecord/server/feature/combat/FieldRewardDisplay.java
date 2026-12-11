@@ -52,14 +52,21 @@ public final class FieldRewardDisplay {
     }
 
     public static boolean show(Player player, Instance scene, Pos death, Component text) {
-        return show(player, scene, death, text, false, false);
+        return show(player, scene, death, text, false, CombatRewardPlaque.Tier.COMMON, false);
     }
 
     public static boolean show(Player player, Instance scene, Pos death, Component text, boolean plaque, boolean rare) {
+        return show(player, scene, death, text, plaque, CombatRewardPlaque.Tier.COMMON, rare);
+    }
+
+    public static boolean show(Player player, Instance scene, Pos death, Component text, boolean plaque,
+                               CombatRewardPlaque.Tier tier, boolean rare) {
+        var resolvedTier = tier == null ? CombatRewardPlaque.Tier.COMMON : tier;
         var anchor = death.add(0, 1.9, 0);
         if (!canShow(player, scene, anchor)) return false;
-        var display = create(text, plaque, rare);
-        int durationTicks = rare ? RARE_DURATION_TICKS : NORMAL_DURATION_TICKS;
+        var display = create(text, plaque, resolvedTier, rare);
+        int durationTicks = rare || resolvedTier != CombatRewardPlaque.Tier.COMMON
+                ? RARE_DURATION_TICKS : NORMAL_DURATION_TICKS;
         synchronized (player) {
             if (!canShow(player, scene, anchor)) return false;
             var owned = player.getTag(DISPLAYS);
@@ -70,13 +77,13 @@ public final class FieldRewardDisplay {
             owned.removeIf(Display::removed);
             if (owned.size() >= MAX_DISPLAYS) owned.removeFirst().remove();
             owned.addLast(display);
-            display.spawn(player, scene, anchor, durationTicks);
+            display.spawn(player, scene, anchor, durationTicks, resolvedTier == CombatRewardPlaque.Tier.COMMON);
         }
         return true;
     }
 
-    private static Display create(Component text, boolean plaque, boolean rare) {
-        var layout = plaque ? CombatRewardPlaque.measure(List.of(text), rare) : null;
+    private static Display create(Component text, boolean plaque, CombatRewardPlaque.Tier tier, boolean rare) {
+        var layout = plaque ? CombatRewardPlaque.measure(List.of(text), tier, rare) : null;
         var body = new Entity(EntityType.TEXT_DISPLAY);
         body.setNoGravity(true);
         body.setHasPhysics(false);
@@ -91,7 +98,8 @@ public final class FieldRewardDisplay {
         } else {
             body.editEntityMeta(TextDisplayMeta.class, meta -> layout.applyBody(meta, text));
         }
-        return new Display(layout == null ? List.of(body) : List.of(layout.createFrame(), body));
+        return new Display(layout == null ? List.of(body) : List.of(layout.createFrame(), body),
+                tier == CombatRewardPlaque.Tier.COMMON);
     }
 
     public static void clear(Player player) {
@@ -132,13 +140,13 @@ public final class FieldRewardDisplay {
 
         private final List<Pose> poses;
 
-        private Display(List<Entity> parts) {
+        private Display(List<Entity> parts, boolean subtle) {
             this.parts = parts;
             poses = parts.stream().map(Pose::capture).toList();
-            poses.forEach(pose -> pose.frame(.65, -.24, 96, 0));
+            poses.forEach(pose -> pose.frame(subtle ? .94 : .65, subtle ? -.08 : -.24, subtle ? 128 : 96, 0));
         }
 
-        private void spawn(Player player, Instance scene, Pos anchor, int durationTicks) {
+        private void spawn(Player player, Instance scene, Pos anchor, int durationTicks, boolean subtle) {
             CompletableFuture<Void> placement = CompletableFuture.completedFuture(null);
             for (var part : parts) {
                 placement = placement.thenCompose(ignored -> {
@@ -161,8 +169,12 @@ public final class FieldRewardDisplay {
                 }
                 try {
                     // 初期姿勢がクライアントに届いた次の tick から、枠と本文を同じ原点で補間する。
-                    scheduleFrame(1, 1.04, .02, 235, 6);
-                    scheduleFrame(7, 1, 0, 255, 6);
+                    if (subtle) {
+                        scheduleFrame(1, 1, 0, 245, 5);
+                    } else {
+                        scheduleFrame(1, 1.04, .02, 235, 6);
+                        scheduleFrame(7, 1, 0, 255, 6);
+                    }
                     MinecraftServer.getSchedulerManager().buildTask(this::remove)
                             .delay(TaskSchedule.tick(durationTicks)).schedule();
                 } catch (RuntimeException unavailable) {

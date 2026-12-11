@@ -29,11 +29,29 @@ public final class CombatRewardPlaque {
     private static final Component EMPTY_LINE = Component.text("\uE740").font(FONT);
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
+    /** 討伐対象モブのレア度に応じた報酬プレートの見た目段階。 */
+    public enum Tier {
+        /** 最下位: フィールドモブ・ダンジョンモブ */
+        COMMON,
+        /** 中位: フィールドボス */
+        FIELD_BOSS,
+        /** 上位: ダンジョンボス */
+        DUNGEON_BOSS,
+        /** 最上位: ボス */
+        BOSS
+    }
+
     private CombatRewardPlaque() {}
 
     /** ページを切り替えても枠の位置と寸法が変わらないようにする。 */
     public static @Nullable Layout measure(List<Component> pages, boolean rare) {
+        return measure(pages, Tier.BOSS, rare);
+    }
+
+    /** ページを切り替えても枠の位置と寸法が変わらないようにする。 */
+    public static @Nullable Layout measure(List<Component> pages, Tier tier, boolean rare) {
         if (pages.isEmpty()) return null;
+        var resolvedTier = tier == null ? Tier.COMMON : tier;
         int lineCount = MIN_LINES;
         int frameWidth = MIN_FRAME_WIDTH;
         for (var page : pages) {
@@ -42,7 +60,7 @@ public final class CombatRewardPlaque {
             lineCount = Math.max(lineCount, metrics.lines());
             frameWidth = Math.max(frameWidth, metrics.maxWidth());
         }
-        return new Layout(lineCount, frameWidth, rare);
+        return new Layout(lineCount, frameWidth, resolvedTier, rare);
     }
 
     private record PageMetrics(int lines, int maxWidth) {}
@@ -109,7 +127,7 @@ public final class CombatRewardPlaque {
         }
     }
 
-    public record Layout(int lineCount, int frameWidth, boolean rare) {
+    public record Layout(int lineCount, int frameWidth, Tier tier, boolean rare) {
         public void applyBody(TextDisplayMeta meta, Component text) {
             String plain = PLAIN.serialize(text);
             int currentLines = (int) plain.chars().filter(character -> character == '\n').count() + 1;
@@ -123,7 +141,13 @@ public final class CombatRewardPlaque {
         }
 
         public Entity createFrame() {
-            int glyph = (rare ? 0xe720 : 0xe710) + lineCount - MIN_LINES;
+            int base = switch (tier) {
+                case COMMON -> 0xe760;
+                case FIELD_BOSS -> 0xe770;
+                case DUNGEON_BOSS -> 0xe780;
+                case BOSS -> rare ? 0xe720 : 0xe710;
+            };
+            int glyph = base + lineCount - MIN_LINES;
             var frame = new Entity(EntityType.TEXT_DISPLAY);
             frame.setNoGravity(true);
             frame.setHasPhysics(false);

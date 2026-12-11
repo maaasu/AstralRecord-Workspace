@@ -5,6 +5,7 @@ import dev.astralrecord.server.feature.challenge.ChallengeAdmission.PartySnapsho
 import dev.astralrecord.server.feature.social.channelboost.ChannelBoosts;
 import dev.astralrecord.server.feature.challenge.ChallengeCatalog.Definition;
 import dev.astralrecord.server.feature.combat.CombatDefense;
+import dev.astralrecord.server.feature.combat.CombatRewardPlaque;
 import dev.astralrecord.server.feature.combat.FieldRewardDisplay;
 import dev.astralrecord.server.feature.combat.FieldRewardText;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
@@ -585,7 +586,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         boolean finalCandidate = run.finalRewardCandidate(defeated);
         Consumer<ChallengeProgress.Event> presentation = null;
         if (finalCandidate) presentation = event -> settledChallengeDefeat(run, defeated, recipient, event);
-        else if (type == ChallengeType.DUNGEON && !idle) presentation = defeatNotice(recipient, run.instance(), mob);
+        else if (type == ChallengeType.DUNGEON && !idle) presentation = defeatNotice(recipient, run.instance(), mob, true);
         var loot = challengeKillLoot(type, idle, () -> {
             var rates = boosts.rates();
             var character = sessions.get(recipient).character;
@@ -653,7 +654,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         long gold = 0;
         List<ChallengeLoot.Reward> items = List.of();
         boolean idle = afk.isAfk(recipient);
-        var presentation = idle ? null : defeatNotice(recipient, mob.getInstance(), mob);
+        var presentation = idle ? null : defeatNotice(recipient, mob.getInstance(), mob, false);
         if (!idle) {
             var random = ThreadLocalRandom.current();
             var rates = FieldDefeatRewards.rates(recipient, character.combat(), boosts.rates(), random);
@@ -664,13 +665,15 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold, presentation);
     }
 
-    private Consumer<ChallengeProgress.Event> defeatNotice(Player recipient, Instance world, CombatMob mob) {
+    private Consumer<ChallengeProgress.Event> defeatNotice(Player recipient, Instance world, CombatMob mob,
+                                                           boolean inDungeon) {
         var session = sessions.get(recipient);
         if (session == null || "OFF".equals(PlayerSettings.value(recipient, PlayerSettingKey.DEFEAT_LOG_DISPLAY)))
             return null;
         var title = mob.displayName();
         var death = mob.getPosition();
         String mobId = mob.mobId();
+        var tier = rewardTier(mob.mobCategory(), inDungeon);
         boolean inFocus = FieldRewardDisplay.isInFocus(recipient, death);
         return receipt -> {
             String mode = PlayerSettings.value(recipient, PlayerSettingKey.DEFEAT_LOG_DISPLAY);
@@ -686,11 +689,18 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                                 && label.isString() ? label.getAsString() : id);
                     });
             try {
-                FieldRewardDisplay.show(recipient, world, death, text, plaque, hasRare);
+                FieldRewardDisplay.show(recipient, world, death, text, plaque, tier, hasRare);
             } catch (RuntimeException failure) {
                 LOG.log(System.Logger.Level.WARNING, "討伐通知を表示できません　" + mobId, failure);
             }
         };
+    }
+
+    static CombatRewardPlaque.Tier rewardTier(String mobCategory, boolean inDungeon) {
+        if ("BOSS".equalsIgnoreCase(mobCategory)) {
+            return inDungeon ? CombatRewardPlaque.Tier.DUNGEON_BOSS : CombatRewardPlaque.Tier.FIELD_BOSS;
+        }
+        return CombatRewardPlaque.Tier.COMMON;
     }
 
     private static long rollGold(JsonObject drops, ThreadLocalRandom random) {
@@ -1192,6 +1202,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                     victoryDisplays.show(run.id(), run.instance(), run.victoryNoticePosition(), player, initial,
                             () -> owner.equals(account(player)) && run.containsMember(player),
                             combatRewardPlaquePack.test(player),
+                            boss ? CombatRewardPlaque.Tier.BOSS : CombatRewardPlaque.Tier.DUNGEON_BOSS,
                             ChallengeVictoryNotice.plaqueBook(api.messages(), language, boss,
                                     run.definition().name(), result, initial, rewardLines, List.of()));
                 } catch (RuntimeException rendering) {

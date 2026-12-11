@@ -40,7 +40,18 @@ RARE_CORNER = (223, 196, 255, 255)
 RARE_FLASH = (255, 240, 255, 255)
 
 PANEL_FILL_ALPHA = 212
-FRAME_STYLES = (("normal", 0xE710), ("rare", 0xE720), ("rare_glint", 0xE750))
+COMMON_FILL_ALPHA = 148
+FIELD_BOSS_FILL_ALPHA = 182
+DUNGEON_BOSS_FILL_ALPHA = 200
+FRAME_STYLES = (
+    ("normal", 0xE710),
+    ("rare", 0xE720),
+    ("rare_glint", 0xE750),
+    ("common", 0xE760),
+    ("field_boss", 0xE770),
+    ("dungeon_boss", 0xE780),
+)
+BEDROCK_FRAME_STYLES = ("normal", "rare")
 
 # E700..E708. The two organic drops are the only silhouettes not in the lore atlas.
 LORE_ICONS = (0xD, None, 0xE, 0x1, 0xA, None, 0xB, 0xF, 0xC)
@@ -82,14 +93,144 @@ def rgba(path: Path) -> Image.Image:
 
 
 def dark_fantasy_plaque(height: int, style: str) -> Image.Image:
-    """Draw a chunky 2x-pixel-grid dark-fantasy deepslate plaque (192px wide, last opaque column x=190)."""
-    rare = style != "normal"
-    glint = style == "rare_glint"
+    """Draw a 2x-pixel-grid combat reward plaque (192px wide, last opaque column x=190).
+
+    Visual hierarchy (from least to most ornate):
+    - common: minimal semi-transparent slate plate with a thin muted border (field/dungeon mobs)
+    - field_boss: wood & muted bronze trim with small corner rivets (field bosses)
+    - dungeon_boss: deep indigo-slate & silver-blue ornate border with corner jewels (dungeon bosses)
+    - normal / rare / rare_glint: full gold/purple dark-fantasy frame with corner clasps, jewels & top crest (bosses)
+    """
     inner_w = WIDTH - 2  # 190px -> 95 half-res pixels
     sw = inner_w // 2
     sh = max(12, (height + 1) // 2)
     low = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
     px = low.load()
+
+    if style == "common":
+        outline = (16, 18, 22, 190)
+        edge_hi = (78, 84, 94, 200)
+        edge_lo = (42, 46, 54, 200)
+        base_rgb = (20, 22, 26)
+        for y in range(sh):
+            for x in range(sw):
+                dc = min(x + y, (sw - 1 - x) + y, x + (sh - 1 - y), (sw - 1 - x) + (sh - 1 - y))
+                if dc < 1:
+                    continue
+                if dc == 1 or x == 0 or x == sw - 1 or y == 0 or y == sh - 1:
+                    px[x, y] = outline
+                    continue
+                if x == 1 or x == sw - 2 or y == 1 or y == sh - 2:
+                    px[x, y] = edge_hi if (y == 1 or x == 1) else edge_lo
+                    continue
+                h = ((x * 73856093) ^ (y * 19349663)) % 17
+                delta = 2 if h == 0 else (-2 if h == 1 else 0)
+                px[x, y] = (
+                    max(0, min(255, base_rgb[0] + delta)),
+                    max(0, min(255, base_rgb[1] + delta)),
+                    max(0, min(255, base_rgb[2] + delta)),
+                    COMMON_FILL_ALPHA,
+                )
+        frame = low.resize((inner_w, height), Image.Resampling.NEAREST)
+        image = Image.new("RGBA", (WIDTH, height))
+        image.paste(frame, (1, 0))
+        return image
+
+    if style == "field_boss":
+        base_rgb = (26, 22, 20)
+        wood_hi = (84, 56, 36, 240)
+        wood_md = (48, 30, 18, 240)
+        wood_lo = (30, 18, 10, 240)
+        trim_hi = (176, 136, 68, 245)
+        trim_lo = (96, 68, 30, 245)
+        rivet_hi = (212, 174, 96, 255)
+        rivet_lo = (118, 84, 38, 255)
+        for y in range(sh):
+            for x in range(sw):
+                dc = min(x + y, (sw - 1 - x) + y, x + (sh - 1 - y), (sw - 1 - x) + (sh - 1 - y))
+                if dc < 1:
+                    continue
+                if dc == 1 or x == 0 or x == sw - 1 or y == 0 or y == sh - 1:
+                    px[x, y] = (18, 12, 8, 235)
+                    continue
+                if x == 1 or x == sw - 2 or y == 1 or y == sh - 2:
+                    grain = (x * 31 + y * 17) % 5 == 0
+                    px[x, y] = (wood_hi if not grain else wood_md) if (y == 1 or x == 1) else (wood_lo if not grain else wood_md)
+                    continue
+                if x == 2 or x == sw - 3 or y == 2 or y == sh - 3:
+                    px[x, y] = trim_hi if (y == 2 or x == 2) else trim_lo
+                    continue
+                bx, by = x % 8, y % 4
+                h = ((x * 73856093) ^ (y * 19349663)) % 13
+                delta = -3 if (by == 0 or (bx == 0 and (y // 4) % 2 == 0) or (bx == 4 and (y // 4) % 2 == 1)) else 0
+                delta += 3 if h == 0 else (-2 if h == 1 else 0)
+                px[x, y] = (
+                    max(0, min(255, base_rgb[0] + delta)),
+                    max(0, min(255, base_rgb[1] + delta)),
+                    max(0, min(255, base_rgb[2] + delta)),
+                    FIELD_BOSS_FILL_ALPHA,
+                )
+        for cx, cy, sx, sy in ((1, 1, 1, 1), (sw - 2, 1, -1, 1), (1, sh - 2, 1, -1), (sw - 2, sh - 2, -1, -1)):
+            px[cx + sx, cy + sy] = rivet_hi
+            px[cx + sx * 2, cy + sy] = rivet_lo
+            px[cx + sx, cy + sy * 2] = rivet_lo
+        frame = low.resize((inner_w, height), Image.Resampling.NEAREST)
+        image = Image.new("RGBA", (WIDTH, height))
+        image.paste(frame, (1, 0))
+        return image
+
+    if style == "dungeon_boss":
+        base_rgb = (20, 24, 38)
+        wood_hi = (60, 74, 110, 255)
+        wood_md = (36, 44, 70, 255)
+        wood_lo = (22, 28, 46, 255)
+        trim_hi = (196, 214, 240, 255)
+        trim_md = (132, 152, 188, 255)
+        trim_lo = (74, 90, 120, 255)
+        gem_hi = TEAL_GLINT
+        gem_md = TEAL
+        for y in range(sh):
+            for x in range(sw):
+                dc = min(x + y, (sw - 1 - x) + y, x + (sh - 1 - y), (sw - 1 - x) + (sh - 1 - y))
+                if dc < 1:
+                    continue
+                if dc == 1 or x == 0 or x == sw - 1 or y == 0 or y == sh - 1:
+                    px[x, y] = (14, 16, 26, 255)
+                    continue
+                if x == 1 or x == sw - 2 or y == 1 or y == sh - 2:
+                    grain = (x * 31 + y * 17) % 5 == 0
+                    px[x, y] = (wood_hi if not grain else wood_md) if (y == 1 or x == 1) else (wood_lo if not grain else wood_md)
+                    continue
+                if x == 2 or x == sw - 3 or y == 2 or y == sh - 3:
+                    px[x, y] = trim_hi if (y == 2 or x == 2) else trim_lo
+                    continue
+                if x == 3 or x == sw - 4 or y == 3 or y == sh - 4:
+                    px[x, y] = (14, 16, 26, 255)
+                    continue
+                bx, by = x % 8, y % 4
+                h = ((x * 73856093) ^ (y * 19349663)) % 13
+                delta = -4 if (by == 0 or (bx == 0 and (y // 4) % 2 == 0) or (bx == 4 and (y // 4) % 2 == 1)) else 0
+                delta += 4 if h == 0 else (-3 if h == 1 else 0)
+                px[x, y] = (
+                    max(0, min(255, base_rgb[0] + delta)),
+                    max(0, min(255, base_rgb[1] + delta)),
+                    max(0, min(255, base_rgb[2] + delta)),
+                    DUNGEON_BOSS_FILL_ALPHA,
+                )
+        for cx, cy, sx, sy in ((1, 1, 1, 1), (sw - 2, 1, -1, 1), (1, sh - 2, 1, -1), (sw - 2, sh - 2, -1, -1)):
+            for i in range(3):
+                px[cx + sx * i, cy] = trim_hi if i < 2 else trim_md
+                px[cx, cy + sy * i] = trim_hi if i < 2 else trim_md
+            px[cx + sx, cy + sy] = gem_hi
+            px[cx + sx * 2, cy + sy] = gem_md
+            px[cx + sx, cy + sy * 2] = gem_md
+        frame = low.resize((inner_w, height), Image.Resampling.NEAREST)
+        image = Image.new("RGBA", (WIDTH, height))
+        image.paste(frame, (1, 0))
+        return image
+
+    rare = style != "normal"
+    glint = style == "rare_glint"
 
     base_rgb = (30, 21, 40) if rare else (28, 24, 22)
     wood_hi = RARE_MID if rare else WOOD_LIGHT
@@ -253,7 +394,7 @@ def outputs() -> dict[Path, bytes]:
         for lines in range(5, 11):
             frame = dark_fantasy_plaque(java_height(lines), style)
             result[java_font / f"combat_reward_plaque_{style}_{lines}.png"] = png(frame)
-        if style != "rare_glint":
+        if style in BEDROCK_FRAME_STYLES:
             texture = Image.new("RGBA", (BEDROCK_ATLAS_SIZE, BEDROCK_ATLAS_SIZE))
             frame = dark_fantasy_plaque(BEDROCK_FRAME_BOTTOM - BEDROCK_FRAME_TOP, style)
             texture.paste(frame, (0, BEDROCK_FRAME_TOP))
@@ -268,28 +409,31 @@ def outputs() -> dict[Path, bytes]:
     atlas = Image.new("RGBA", (BEDROCK_ATLAS_SIZE, BEDROCK_ATLAS_SIZE))
     atlas.paste(icons, (0, 0))
     result[BEDROCK / "font/glyph_E7.png"] = png(atlas)
-    result[ROOT / "versions/combat-reward-plaque-version.txt"] = b"1"
+    result[ROOT / "versions/combat-reward-plaque-version.txt"] = b"2"
     result[BEDROCK / "combat-reward-plaque-version.txt"] = b"3"
     return result
 
 
 def preview(path: Path) -> None:
     java_font = JAVA / "textures/font"
-    short = rgba(java_font / "combat_reward_plaque_normal_5.png")
-    tall = rgba(java_font / "combat_reward_plaque_rare_glint_10.png")
-    atlas = rgba(BEDROCK / "textures/entity/combat_reward_plaque/rare.png")
+    samples = [
+        rgba(java_font / "combat_reward_plaque_common_5.png"),
+        rgba(java_font / "combat_reward_plaque_field_boss_5.png"),
+        rgba(java_font / "combat_reward_plaque_dungeon_boss_5.png"),
+        rgba(java_font / "combat_reward_plaque_normal_5.png"),
+        rgba(java_font / "combat_reward_plaque_rare_glint_5.png"),
+    ]
     icons = rgba(java_font / "combat_reward_plaque_icons.png")
-    bedrock_frame = atlas.crop((0, BEDROCK_FRAME_TOP, WIDTH, BEDROCK_FRAME_BOTTOM))
-    bedrock_y = 8 + short.height + 6
-    icons_y = tall.height + 14
-    height = max(bedrock_y + bedrock_frame.height, icons_y + icons.height) + 8
-    sheet = Image.new("RGBA", (WIDTH * 2 + 24, height))
-    sheet.paste(short, (8, 8))
-    sheet.paste(tall, (WIDTH + 16, 8))
-    sheet.paste(bedrock_frame, (8, bedrock_y))
-    sheet.paste(icons, (WIDTH + 16, icons_y))
+    gap = 8
+    total_h = gap + sum(s.height + gap for s in samples) + icons.height + gap
+    sheet = Image.new("RGBA", (WIDTH + gap * 2, total_h), (48, 56, 46, 255))
+    y = gap
+    for sample in samples:
+        sheet.alpha_composite(sample, (gap, y))
+        y += sample.height + gap
+    sheet.alpha_composite(icons, (gap, y))
     path.parent.mkdir(parents=True, exist_ok=True)
-    sheet.resize((sheet.width * 3, sheet.height * 3), Image.Resampling.NEAREST).save(path)
+    sheet.resize((sheet.width * 2, sheet.height * 2), Image.Resampling.NEAREST).save(path)
 
 
 def main() -> None:
