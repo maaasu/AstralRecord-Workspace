@@ -252,7 +252,7 @@ public final class ServerResourcePack {
                 versionOneSha1(published, "challengePanel", sha1),
                 versionOneSha1(published, "combatRewardPlaque", sha1),
                 versionOneSha1(published, "skillTooltips", sha1),
-                versionOneSha1(published, "mobCombatCues", sha1));
+                "2".equals(property(published, "mobCombatCues")) ? sha1 : "");
     }
 
     private static String versionOneSha1(JsonObject published, String key, String sha1) {

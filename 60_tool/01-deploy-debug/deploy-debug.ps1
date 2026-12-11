@@ -628,7 +628,7 @@ function Publish-ResourcePacks {
             if ($mobCombatCuesEntry.Length -ne 1) { throw 'Invalid mob combat cues version marker.' }
             $reader = [IO.StreamReader]::new($mobCombatCuesEntry.Open())
             try { $mobCombatCues = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            if ($mobCombatCues -cne '1') { throw 'Unsupported mob combat cues version.' }
+            if ($mobCombatCues -cne '2') { throw 'Unsupported mob combat cues version.' }
             $mobCombatCuesAssets = @('assets/astralrecord/textures/font/mob_overhead_warning.png',
                 'assets/astralrecord/textures/font/mob_overhead_gauge.png',
                 'assets/astralrecord/textures/font/mob_overhead_shield.png',
