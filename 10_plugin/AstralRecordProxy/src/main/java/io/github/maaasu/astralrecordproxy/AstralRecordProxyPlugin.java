@@ -1224,9 +1224,12 @@ public final class AstralRecordProxyPlugin {
             api.heartbeatPlayer(value).exceptionally(failure -> null);
         }
         String game = gameServer(settings);
+        String dev = devServer();
         for (RegisteredServer server : proxy.getAllServers()) {
             String id = server.getServerInfo().getName();
-            if (id.equalsIgnoreCase(settings.lobbyServer()) || SingleGameRoute.isGameTarget(id, game))
+            if (id.equalsIgnoreCase(settings.lobbyServer())
+                || SingleGameRoute.isGameTarget(id, game)
+                || SingleGameRoute.isGameTarget(id, dev))
                 refreshServerPresence(server, settings);
         }
     }
