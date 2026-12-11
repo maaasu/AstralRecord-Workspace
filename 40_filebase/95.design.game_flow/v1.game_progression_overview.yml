@@ -1,115 +1,138 @@
 # design:
-# motif: "進行設計 / 章の節目"
-# progression: 0
+#   motif: "進行設計 / 章の節目"
+#   progression: 0
 schemaVersion: 1
 type: "GAME_FLOW"
 id: "game_progression_overview"
 name: "ゲーム進行の全体フロー"
 icon: "MAP"
-description: "横の主線は初心者ガイドの案内順。枝は初期支給、戦闘、章の到達時点のビルドと報酬を示す。ドロップや報酬の内訳は、入手元のノードにポインターを重ねるか選択すると表示される。第1章の6手順は順不同。第2章は昼か夜の討伐依頼を1件達成し、アストラルエッジの使い方を学ぶ。"
+description: "中央の横軸がゲーム進行の主線（第1〜7章）。上レーンは初期支給・詳細フロー参照・到達時点の想定ビルド、下レーンは主な戦闘対象・武器更新・報酬を並べる。第1〜7章の具体的な手順は「初心者編 詳細フロー（第1〜7章）」にまとめている。ドロップや報酬の内訳は、入手元のノードにポインターを重ねるか選択すると表示される。"
 nodes:
+  # ============================================================
+  # 中央主線（y: 0）: ゲーム開始 〜 第7章クリア
+  # ============================================================
   - { id: action, role: action, label: "ゲーム開始", x: 0, y: 0 }
   - id: chapter_1_clear
-    ref: game_flow:beginner_onboarding_chapter_1
+    ref: guide:beginner_onboarding
+    icon: NETHER_STAR
     label: "第1章クリア"
     note: "昼のグラスボアか夜のナイトボーンを1体倒し、ガイドの全6手順を達成した直後。主手に簡素な武器を装備済み。章の達成報酬はメールで届き、この時点では未受取。"
-    x: 520
+    x: 640
     y: 0
   - id: chapter_2_clear
-    ref: game_flow:beginner_onboarding_chapter_2
+    ref: guide:beginner_grassboar_hunt
+    icon: COMPASS
     label: "第2章クリア"
     note: "昼のグラスボアか夜のナイトボーンの依頼を受け、アストラルエッジを習得・設定・発動し、選んだ敵を10体倒して報告した状態。原石を1個消費。第1章の達成報酬の受取は任意。"
-    x: 1040
+    x: 1360
     y: 0
   - id: chapter_3_clear
-    ref: game_flow:beginner_onboarding_chapter_3
+    ref: guide:beginner_weapon_care
+    icon: ANVIL
     label: "第3章クリア"
     note: "簡素な武器＋1を用意し、モスシェルを1体倒して耐久値が減った武器を修理した状態。初ログインバンドルからテュールとシンドリのオーブを1個ずつ使う想定。"
-    x: 1560
-    y: 0
-  - id: chapter_4_clear
-    ref: game_flow:beginner_onboarding_chapter_4
-    label: "第4章クリア"
-    note: "中央のメディテーション、PPを使うノード、冒険者のCPを使うノードを解放し、メディテーションをパッシブスロットに設定した状態。未習得だった場合は原石を1個消費する。章の達成報酬はなし。"
     x: 2080
     y: 0
+  - id: chapter_4_clear
+    ref: guide:beginner_skill_tree
+    icon: CAMPFIRE
+    label: "第4章クリア"
+    note: "中央のメディテーション、PPを使うノード、冒険者のCPを使うノードを解放し、メディテーションをパッシブスロットに設定した状態。未習得だった場合は原石を1個消費する。章の達成報酬はなし。"
+    x: 2640
+    y: 0
   - id: chapter_5_clear
-    ref: game_flow:beginner_onboarding_chapter_5
+    ref: guide:beginner_weapon_crafting
+    icon: ANVIL
     label: "第5章クリア"
     note: "ノクス武器を仕立て、草原と沿岸で3種を討伐し、村長マルクスに報告した状態。ノクス武器の星映石・月影石と工賃300ゴールドは消費済み。報告時に4種類のオーブを各4個受け取る。"
-    x: 2600
+    x: 3440
     y: 0
   - id: chapter_6_clear
-    ref: game_flow:beginner_onboarding_chapter_6
+    ref: guide:beginner_class_change
+    icon: COMPASS
     label: "第6章クリア"
     note: "ソードマン、ハンター、メイジのうち1職へ転職済み。初めての職はLv.1で、冒険者の進行や第5章で用意した武器と報酬を引き継ぐ。"
-    x: 3360
+    x: 4280
     y: 0
   - id: chapter_7_clear
-    ref: game_flow:beginner_onboarding_chapter_7
+    ref: guide:beginner_moss_tomb_ruins
+    icon: MOSSY_STONE_BRICKS
     label: "第7章クリア"
     note: "モス・トゥームの地下遺跡を1回踏破。転職先で使う武器を装備している想定。踏破報酬の受け取りは任意で、受け取る前に章を達成する。"
-    x: 4120
+    x: 4880
     y: 0
+
+  # ============================================================
+  # 上レーン（y: -220 / -420）: 初期支給・詳細フロー・想定ビルド
+  # ============================================================
+  - { id: initial_login, role: action, label: "初回ログイン", x: 0, y: -220 }
+  - { id: menu_tool, ref: "item:20a00013", label: "星影の街ノクスの案内具 ×1", note: "通行証を持っていない参加時に支給される。", x: -260, y: -220 }
+  - { id: city_pass, ref: "item:99a00016", label: "星影の街ノクスの通行証 ×1", note: "通行証を持っていない参加時に支給される。", x: -260, y: -420 }
+  - { id: initial_bundle, ref: "item:50a00001", label: "初ログインバンドル ×1", note: "対象者に届く初ログイン記念メールに添付。", x: 0, y: -420 }
+  - { id: login_bonus, ref: "plugin:login_bonus", x: -260, y: 0 }
+
+  - id: beginner_onboarding_detail
+    ref: game_flow:beginner_onboarding
+    label: "初心者編 詳細フロー（第1〜7章）"
+    note: "第1〜7章の具体的な手順、NPC、ショップ、分岐をまとめた詳細フロー。"
+    x: 320
+    y: -220
+
   - id: chapter_1_build
     ref: progression_preset:adventurer_chapter_1_clear
     note: "冒険者。プレイヤーLv.1・職業Lv.1。主手は雑貨店で購入した簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
-    x: 520
-    y: -210
+    x: 640
+    y: -220
   - id: chapter_2_build
     ref: progression_preset:adventurer_chapter_2_clear
     note: "冒険者。第1章からLv.1のグラスボアを計11体倒し、昼の依頼を達成した場合はプレイヤーLv.1・職業Lv.4。主手は簡素な武器。アストラルエッジLv.1を設定し、戦闘後のMP・ENG回復用に任意で習得したメディテーションをパッシブ枠に設定済み。"
-    x: 1040
-    y: -210
+    x: 1360
+    y: -220
+  - id: astral_edge
+    ref: skill:adventurer_astral_edge
+    label: "アストラルエッジ Lv.1"
+    note: "初回習得でスキルジェムの原石(無印)を1個使う。スキルマネージャーで習得・設定し、依頼のグラスボア（昼）かナイトボーン（夜）との戦闘で発動する。"
+    x: 1360
+    y: -420
   - id: chapter_3_build
     ref: progression_preset:adventurer_chapter_3_clear
     note: "第2章クリア後にLv.1のモスシェルを1体倒した場合は、冒険者でプレイヤーLv.1・職業Lv.4。主手に簡素な武器＋1を装備し、第2章のアストラルエッジとメディテーションの設定を引き継ぐ。"
-    x: 1560
-    y: -210
+    x: 2080
+    y: -220
   - id: chapter_4_build
     ref: progression_preset:adventurer_chapter_4_clear
     note: "冒険者。プレイヤーLv.1・職業Lv.4で、簡素な武器＋1を装備。第3章の想定ビルドですでに必要なPP・CPノードの解放とメディテーションの設定を済ませているため、所持品とスキル構成を引き継ぐ。"
-    x: 2080
-    y: -210
-
+    x: 2640
+    y: -220
   - id: chapter_5_build
     ref: progression_preset:adventurer_chapter_5_clear
     note: "ノクスソードを装備し、第4章のスキル設定を引き継いだ代表例。ストーンモス武器はプレイヤーLv.4から装備できる。工賃600ゴールドの交換は任意。"
-    x: 2600
-    y: -210
-
+    x: 3440
+    y: -220
   - id: chapter_6_build
     ref: progression_preset:adventurer_chapter_5_clear
     label: "転職の開始ビルド"
     note: "第5章クリアの代表例を使う。プレイヤーLv.3、冒険者Lv.11でミラの「クラス」からソードマンに転職すると、ノクスソードを持ったソードマンLv.1の状態を再現できる。"
-    x: 3360
-    y: -210
+    x: 4280
+    y: -220
 
-  # 第7章の討伐対象と踏破報酬
-  - { id: chapter_7_morgras, ref: "mob:morgras", note: "モス・トゥームの地下遺跡の最深部で討伐する。", x: 3880, y: 210 }
-  - { id: chapter_7_rewards, ref: "dungeon:middle_earth_ruins", label: "遺跡の踏破報酬", note: "討伐後に開く報酬画面で30秒以内に受け取る。ルイン・コインとスキルジェムの原石(無印)は確定枠。", x: 4120, y: 210 }
-
-  # 初期支給・初ログインメール
-  - { id: initial_login, role: action, label: "初回ログイン", x: 0, y: -210 }
-  - { id: menu_tool, ref: "item:20a00013", label: "星影の街ノクスの案内具 ×1", note: "通行証を持っていない参加時に支給される。", x: -240, y: -210 }
-  - { id: city_pass, ref: "item:99a00016", label: "星影の街ノクスの通行証 ×1", note: "通行証を持っていない参加時に支給される。", x: 240, y: -210 }
-  - { id: initial_bundle, ref: "item:50a00001", label: "初ログインバンドル ×1", note: "対象者に届く初ログイン記念メールに添付。", x: 0, y: -420 }
-  - { id: login_bonus, ref: "plugin:login_bonus", x: -240, y: 0 }
-
+  # ============================================================
+  # 下レーン（y: 220）: 主な戦闘対象・武器更新・報酬
+  # ============================================================
   # 第1章の武器と第1・2章の戦闘
-  - { id: starter_weapon, ref: "item:20a00001", note: "雑貨店で20ゴールドで購入。", x: 0, y: 210 }
-  - id: grassboar
-    ref: "mob:midgard_grassboar"
-    label: "アルネリア・グラスボア"
-    note: "アルネリア始まりの島で昼に出現する。第2章で昼の依頼を選ぶと、受注後に10体討伐する。"
-    x: 240
-    y: 210
+  - { id: starter_weapon, ref: "item:20a00001", note: "雑貨店で20ゴールドで購入。", x: 0, y: 220 }
   - id: nightbone
     ref: "mob:arneria_nightbone"
     label: "アルネリア・ナイトボーン"
     note: "アルネリア始まりの島で夜に出現する。剣で攻撃するスケルトン。第2章で夜の依頼を選ぶと、受注後に10体討伐する。"
-    x: -240
-    y: 210
+    x: -260
+    y: 220
+  - id: grassboar
+    ref: "mob:midgard_grassboar"
+    label: "アルネリア・グラスボア"
+    note: "アルネリア始まりの島で昼に出現する。第2章で昼の依頼を選ぶと、受注後に10体討伐する。"
+    x: 260
+    y: 220
 
   # 第1章の達成報酬
   - id: chapter_1_rewards
@@ -117,43 +140,42 @@ nodes:
     icon: PAPER
     label: "ガイド達成報酬"
     note: "第1章クリア時に報酬がメールで一度だけ届く。"
-    x: 520
-    y: 210
+    x: 640
+    y: 220
 
   # 第2章の依頼報酬
-  - { id: chapter_2_currency, ref: "currency:gold", label: "75ゴールド", note: "討伐依頼1件の確定報酬。基礎経験値120も獲得する。", x: 760, y: 210 }
-  - { id: chapter_2_health_potions, ref: "item:30a00002", label: "回復ポーション【小】 ×2", x: 950, y: 210 }
-  - { id: chapter_2_mana_potions, ref: "item:30a00003", label: "マナポーション【小】 ×1", x: 1140, y: 210 }
-  - { id: chapter_2_boar_skewers, ref: "item:30a00005", label: "夜香草のグラスボア串 ×2（グラスボア依頼）", x: 1330, y: 210 }
-
-  # 第2章の習得スキル
-  - id: astral_edge
-    ref: skill:adventurer_astral_edge
-    label: "アストラルエッジ Lv.1"
-    note: "初回習得でスキルジェムの原石(無印)を1個使う。スキルマネージャーで習得・設定し、依頼のグラスボア（昼）かナイトボーン（夜）との戦闘で発動する。"
-    x: 1300
-    y: -210
+  - { id: chapter_2_currency, ref: "currency:gold", label: "75ゴールド", note: "討伐依頼1件の確定報酬。基礎経験値120も獲得する。", x: 1000, y: 220 }
+  - { id: chapter_2_health_potions, ref: "item:30a00002", label: "回復ポーション【小】 ×2", x: 1240, y: 220 }
+  - { id: chapter_2_mana_potions, ref: "item:30a00003", label: "マナポーション【小】 ×1", x: 1480, y: 220 }
+  - { id: chapter_2_boar_skewers, ref: "item:30a00005", label: "夜香草のグラスボア串 ×2（グラスボア依頼）", x: 1720, y: 220 }
 
   # 第3章の討伐対象
   - id: moss_shell
     ref: "mob:midgard_moss_shell"
     note: "アルネリア沿岸で昼夜を問わず出現する。"
-    x: 1560
-    y: 210
+    x: 2080
+    y: 220
 
   # 第4章で設定するスキル
   - id: meditation
     ref: skill:adventurer_meditation
     note: "中央のノードを0 PPで解放し、未習得ならスキルマネージャーでスキルジェムの原石(無印)を1個使って習得する。パッシブスロットに設定すると、戦闘後に3秒間しゃがみ続けてMPとENGを回復できる。"
-    x: 2080
-    y: 210
+    x: 2640
+    y: 220
+
   # 第5章の武器・討伐対象・報告報酬
-  - { id: chapter_5_nox_weapon, ref: "item:20a00002", label: "ノクス武器（例 ノクスソード）", note: "武器職人ショップで星映石と月影石を各1個と、300ゴールドを使う。", x: 2340, y: 210 }
-  - { id: chapter_5_wall_archer, ref: "mob:arneria_wall_archer", label: "ウォール・アーチャー ×45", note: "アルネリア草原。矢じりを6個集めると武器交換に使える。", x: 2600, y: 210 }
-  - { id: chapter_5_clay_sentinel, ref: "mob:arneria_clay_sentinel", label: "クレイ・センチネル ×45", note: "アルネリア草原。かけらを6個集めると武器交換に使える。", x: 2840, y: 210 }
-  - { id: chapter_5_moss_shell, ref: "mob:midgard_moss_shell", label: "アルネリア・モスシェル ×30", note: "アルネリア沿岸。第5章は受注後に30体討伐。", x: 3080, y: 210 }
-  - { id: chapter_5_orb_rewards, role: action, icon: ENDER_PEARL, label: "討伐依頼のオーブ報酬", note: "報告時にテュール、イージス、フレイヤ、シンドリのオーブを各4個受け取る。", x: 2840, y: -210 }
+  - { id: chapter_5_nox_weapon, ref: "item:20a00002", label: "ノクス武器（例 ノクスソード）", note: "武器職人ショップで星映石と月影石を各1個と、300ゴールドを使う。", x: 2960, y: 220 }
+  - { id: chapter_5_wall_archer, ref: "mob:arneria_wall_archer", label: "ウォール・アーチャー ×45", note: "アルネリア草原。矢じりを6個集めると武器交換に使える。", x: 3200, y: 220 }
+  - { id: chapter_5_clay_sentinel, ref: "mob:arneria_clay_sentinel", label: "クレイ・センチネル ×45", note: "アルネリア草原。かけらを6個集めると武器交換に使える。", x: 3440, y: 220 }
+  - { id: chapter_5_moss_shell, ref: "mob:midgard_moss_shell", label: "アルネリア・モスシェル ×30", note: "アルネリア沿岸。第5章は受注後に30体討伐。", x: 3680, y: 220 }
+  - { id: chapter_5_orb_rewards, role: action, icon: ENDER_PEARL, label: "討伐依頼のオーブ報酬", note: "報告時にテュール、イージス、フレイヤ、シンドリのオーブを各4個受け取る。", x: 3920, y: 220 }
+
+  # 第7章の討伐対象と踏破報酬
+  - { id: chapter_7_morgras, ref: "mob:morgras", note: "モス・トゥームの地下遺跡の最深部で討伐する。", x: 4640, y: 220 }
+  - { id: chapter_7_rewards, ref: "dungeon:middle_earth_ruins", label: "遺跡の踏破報酬", note: "討伐後に開く報酬画面で30秒以内に受け取る。ルイン・コインとスキルジェムの原石(無印)は確定枠。", x: 4880, y: 220 }
+
 edges:
+  # 主線
   - { from: action, to: chapter_1_clear, fromPort: right, toPort: left }
   - { from: chapter_1_clear, to: chapter_2_clear, fromPort: right, toPort: left }
   - { from: chapter_2_clear, to: chapter_3_clear, fromPort: right, toPort: left }
@@ -161,35 +183,45 @@ edges:
   - { from: chapter_4_clear, to: chapter_5_clear, fromPort: right, toPort: left }
   - { from: chapter_5_clear, to: chapter_6_clear, fromPort: right, toPort: left }
   - { from: chapter_6_clear, to: chapter_7_clear, fromPort: right, toPort: left }
-  - { from: chapter_6_clear, to: chapter_6_build, fromPort: top, toPort: bottom }
-  - { from: chapter_5_clear, to: chapter_5_build, fromPort: top, toPort: bottom }
-  - { from: chapter_1_clear, to: chapter_1_build, fromPort: top, toPort: bottom }
-  - { from: chapter_2_clear, to: chapter_2_build, fromPort: top, toPort: bottom }
-  - { from: chapter_3_clear, to: chapter_3_build, fromPort: top, toPort: bottom }
-  - { from: chapter_4_clear, to: chapter_4_build, fromPort: top, toPort: bottom }
 
+  # 詳細フロー参照
+  - { from: action, to: beginner_onboarding_detail, fromPort: top, toPort: bottom, label: "詳細手順（第1〜7章）" }
+
+  # 上レーン（初期支給・ビルド）
   - { from: action, to: initial_login, fromPort: top, toPort: bottom }
   - { from: initial_login, to: menu_tool, fromPort: left, toPort: right }
-  - { from: initial_login, to: city_pass, fromPort: right, toPort: left }
+  - { from: initial_login, to: city_pass, fromPort: top, toPort: right }
   - { from: initial_login, to: initial_bundle, fromPort: top, toPort: bottom, label: "初回メール" }
   - { from: action, to: login_bonus, fromPort: left, toPort: right, label: "任意・1日1回" }
 
+  - { from: chapter_1_clear, to: chapter_1_build, fromPort: top, toPort: bottom }
+  - { from: chapter_2_clear, to: chapter_2_build, fromPort: top, toPort: bottom }
+  - { from: chapter_2_build, to: astral_edge, fromPort: top, toPort: bottom, label: "設定済み" }
+  - { from: chapter_3_clear, to: chapter_3_build, fromPort: top, toPort: bottom }
+  - { from: chapter_4_clear, to: chapter_4_build, fromPort: top, toPort: bottom }
+  - { from: chapter_5_clear, to: chapter_5_build, fromPort: top, toPort: bottom }
+  - { from: chapter_6_clear, to: chapter_6_build, fromPort: top, toPort: bottom }
+
+  # 下レーン（戦闘・武器・報酬）
   - { from: action, to: starter_weapon, fromPort: bottom, toPort: top, label: "雑貨店で20G" }
   - { from: starter_weapon, to: grassboar, fromPort: right, toPort: left, label: "昼に1体", note: "第1章では昼・夜のうちどちらか1体を討伐する。ガイドの6手順は順不同。" }
   - { from: starter_weapon, to: nightbone, fromPort: left, toPort: right, label: "夜に1体", note: "第1章では昼・夜のうちどちらか1体を討伐する。" }
 
   - { from: chapter_1_clear, to: chapter_1_rewards, fromPort: bottom, toPort: top, label: "クリア時に自動メール" }
+
   - { from: chapter_2_clear, to: chapter_2_currency, fromPort: bottom, toPort: top, label: "討伐依頼の報酬" }
   - { from: chapter_2_clear, to: chapter_2_health_potions, fromPort: bottom, toPort: top }
   - { from: chapter_2_clear, to: chapter_2_mana_potions, fromPort: bottom, toPort: top }
   - { from: chapter_2_clear, to: chapter_2_boar_skewers, fromPort: bottom, toPort: top }
-  - { from: chapter_2_build, to: astral_edge, fromPort: right, toPort: left, label: "設定済み" }
+
   - { from: chapter_3_clear, to: moss_shell, fromPort: bottom, toPort: top, label: "第3章で1体" }
   - { from: chapter_4_clear, to: meditation, fromPort: bottom, toPort: top, label: "パッシブに設定" }
+
   - { from: chapter_5_clear, to: chapter_5_nox_weapon, fromPort: bottom, toPort: top, label: "武器職人で仕立てる" }
   - { from: chapter_5_clear, to: chapter_5_wall_archer, fromPort: bottom, toPort: top }
   - { from: chapter_5_clear, to: chapter_5_clay_sentinel, fromPort: bottom, toPort: top }
   - { from: chapter_5_clear, to: chapter_5_moss_shell, fromPort: bottom, toPort: top }
-  - { from: chapter_5_clear, to: chapter_5_orb_rewards, fromPort: right, toPort: bottom, label: "報告時に受取" }
-  - { from: chapter_7_clear, to: chapter_7_morgras, fromPort: left, toPort: top }
+  - { from: chapter_5_clear, to: chapter_5_orb_rewards, fromPort: bottom, toPort: top, label: "報告時に受取" }
+
+  - { from: chapter_7_clear, to: chapter_7_morgras, fromPort: bottom, toPort: top }
   - { from: chapter_7_clear, to: chapter_7_rewards, fromPort: bottom, toPort: top, label: "任意で受取" }

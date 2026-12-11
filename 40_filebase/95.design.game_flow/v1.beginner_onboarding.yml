@@ -1,0 +1,584 @@
+# design:
+#   motif: "進行設計 / 初心者編（第1〜7章）"
+#   progression: 0
+schemaVersion: 1
+type: GAME_FLOW
+id: beginner_onboarding
+name: "初心者編 詳細フロー（第1〜7章）"
+icon: NETHER_STAR
+description: "ゲーム開始から第7章（モス・トゥームの地下遺跡の初踏破）までの詳細手順。上から下へ第1〜7章の順に並べ、各章の左に見出し付箋、右側に手順・分岐・報酬を展開する。矢印は原則ガイドの案内順。"
+nodes:
+  # ============================================================
+  # 第1章 初めての討伐に挑もう
+  # ============================================================
+  - id: c1_header
+    icon: NETHER_STAR
+    label: "第1章\n初めての討伐に挑もう"
+    note: "6手順は順不同で達成でき、ガイドは最初の未達成手順を案内する。雑貨商ミナは購入の入口で、独立した達成手順には含まれない。"
+    x: -300
+    y: 0
+    width: 196
+    height: 64
+  - id: c1_open_menu
+    icon: COMPASS
+    role: action
+    label: "メニューを開く"
+    note: "案内具を使ってメインメニューを開く。"
+    x: 0
+    y: 0
+  - id: c1_receive_welcome_mail
+    ref: mail:welcome_mail
+    label: "贈り物を受け取る"
+    note: "初ログイン記念メールの贈り物を受け取る。受取済み・対象外の場合は達成が補完される。"
+    x: 260
+    y: 0
+  - id: c1_open_initial_bundle
+    ref: item:50a00001
+    label: "バンドルを開ける"
+    note: "初ログインバンドルをホットバーに入れて手に持ち、「使う」操作で開封する。初回メールが受取済み・対象外で、未開封のバンドルが手持ちや倉庫にない場合は達成が補完される。"
+    x: 520
+    y: 0
+  - id: c1_find_general_goods_merchant
+    ref: mob:general_goods_merchant
+    label: "雑貨商ミナ（NPC）"
+    note: "ガイドの購入手順から場所を表示できる。右クリックで雑貨店を開く。"
+    x: 780
+    y: 0
+  - id: c1_buy_starter_weapon
+    ref: shop:general_goods_shop
+    icon: EMERALD
+    label: "雑貨店で武器を買う"
+    note: "簡素な武器を購入する。達成を記録する商品のIDは nox_weapon。"
+    x: 780
+    y: 180
+  - id: c1_equip_starter_weapon
+    ref: item:20a00001
+    label: "武器をメインハンドに装備"
+    note: "装備画面でバッグの簡素な武器をクリックし、メインハンドに装備する。"
+    x: 520
+    y: 180
+  - id: c1_defeat_grassboar
+    ref: mob:midgard_grassboar
+    label: "グラスボアを1体倒す"
+    note: "アルネリア始まりの島の昼の討伐対象。夜のナイトボーンとどちらか1体でよい。依頼の受注は不要。"
+    x: 260
+    y: 180
+  - id: c1_defeat_nightbone
+    ref: mob:arneria_nightbone
+    label: "ナイトボーンを1体倒す"
+    note: "アルネリア始まりの島の夜の討伐対象。昼のグラスボアとどちらか1体でよい。依頼の受注は不要。"
+    x: 260
+    y: 340
+  - id: c1_clear
+    ref: guide:beginner_onboarding
+    label: "第1章クリア"
+    note: "6手順をすべて達成するとクリア。"
+    x: 0
+    y: 260
+  - id: c1_deliver_reward
+    icon: PAPER
+    role: action
+    label: "達成報酬メールが届く"
+    note: "第1章をクリアすると達成報酬メールが自動で届く。報酬メールはアカウントにつき1回限り。"
+    x: 260
+    y: 480
+  - id: c1_receive_reward
+    icon: PAPER
+    role: action
+    label: "添付報酬を受け取る"
+    note: "メール「第1章 達成報酬」を開き、添付の報酬を受け取る。"
+    x: 520
+    y: 480
+
+  # ============================================================
+  # 第2章 アストラルエッジで討伐依頼に挑もう
+  # ============================================================
+  - id: c2_header
+    icon: COMPASS
+    label: "第2章\nアストラルエッジと討伐依頼"
+    note: "村長から昼か夜の討伐依頼を受ける。アストラルエッジを設定して戦い、選んだ依頼を報告する。"
+    x: -300
+    y: 660
+    width: 196
+    height: 64
+  - id: c2_visit_village_elder
+    ref: mob:village_elder
+    label: "村長マルクス（NPC）"
+    note: "ガイドの受注手順から場所を表示できる。村長に話しかけると「村長の依頼」が開く。"
+    x: 0
+    y: 660
+  - id: c2_accept_hunt_quest
+    icon: COMPASS
+    role: action
+    label: "どちらかの討伐依頼を受ける"
+    note: "昼のグラスボア討伐依頼か、夜のナイトボーン討伐依頼を選ぶ。どちらか1件の受注でガイドの受注手順を達成する。"
+    x: 260
+    y: 660
+  - id: c2_learn_astral_edge
+    ref: skill:adventurer_astral_edge
+    label: "アストラルエッジを習得"
+    note: "スキルマネージャーで、初ログインバンドルのスキルジェムの原石(無印)を1個使って習得する。"
+    x: 520
+    y: 660
+  - id: c2_bind_astral_edge
+    role: action
+    icon: COMPASS
+    label: "アクションリングに設定"
+    note: "スキルマネージャーで習得したアストラルエッジをクリックすると、空いているアクションスロットに設定され自動で保存される。"
+    x: 780
+    y: 660
+  - id: c2_cast_astral_edge
+    role: action
+    icon: IRON_SWORD
+    label: "アストラルエッジを発動"
+    note: "簡素な武器を持ち、依頼のグラスボアかナイトボーンと戦いながら発動する。"
+    x: 1040
+    y: 660
+  - id: c2_defeat_grassboars
+    ref: mob:midgard_grassboar
+    label: "グラスボアを10体倒す"
+    note: "昼のアルネリア始まりの島に出現する。受注後の討伐が数えられる。"
+    x: 780
+    y: 840
+  - id: c2_report_grassboar_quest
+    ref: mob:village_elder
+    label: "グラスボア討伐を報告"
+    note: "10体倒したら、村長マルクスにグラスボア討伐依頼を報告する。"
+    x: 520
+    y: 840
+  - id: c2_grassboar_quest_rewards
+    ref: currency:gold
+    label: "討伐報酬（75Gほか・昼）"
+    note: "グラスボア討伐の報告で、基礎経験値120、回復ポーション【小】2個、マナポーション【小】1個、夜香草のグラスボア串2個も獲得する。"
+    x: 520
+    y: 1000
+  - id: c2_defeat_nightbones
+    ref: mob:arneria_nightbone
+    label: "ナイトボーンを10体倒す"
+    note: "夜のアルネリア始まりの島に出現する。受注後の討伐が数えられる。"
+    x: 780
+    y: 1180
+  - id: c2_report_nightbone_quest
+    ref: mob:village_elder
+    label: "ナイトボーン討伐を報告"
+    note: "10体倒したら、村長マルクスにナイトボーン討伐依頼を報告する。"
+    x: 520
+    y: 1180
+  - id: c2_nightbone_quest_rewards
+    ref: currency:gold
+    label: "討伐報酬（75Gほか・夜）"
+    note: "ナイトボーン討伐の報告で、基礎経験値120、回復ポーション【小】2個、マナポーション【小】1個も獲得する。"
+    x: 520
+    y: 1340
+  - id: c2_clear
+    ref: guide:beginner_grassboar_hunt
+    label: "第2章クリア"
+    note: "アストラルエッジの習得・設定・発動と、どちらか1件の討伐依頼の受注・報告を達成するとクリアする。"
+    x: 0
+    y: 1000
+
+  # ============================================================
+  # 第3章 武器を強化して、次の敵に挑もう
+  # ============================================================
+  - id: c3_header
+    icon: ANVIL
+    label: "第3章\n武器の強化と修理"
+    note: "第2章クリア後に解放する。簡素な武器＋1を所持済みなら強化手順は達成扱い。"
+    x: -300
+    y: 1740
+    width: 196
+    height: 64
+  - id: c3_open
+    role: action
+    icon: BOOK
+    label: "第3章を解放"
+    x: 0
+    y: 1740
+  - id: c3_tyr_orb
+    ref: item:40a00003
+    note: "初ログインバンドルに入っている。グラスボアやナイトボーンの抽選ドロップでも入手できる。"
+    x: 260
+    y: 1560
+  - id: c3_enhance_simple_weapon
+    ref: item:20a00001
+    label: "簡素な武器を＋1にする"
+    note: "持ち物からテュールのオーブを使って強化する。成功率は100％。簡素な武器＋1を所持済みなら達成。"
+    x: 260
+    y: 1740
+  - id: c3_defeat_moss_shell
+    ref: mob:midgard_moss_shell
+    label: "モスシェルを1体倒す"
+    note: "アルネリア沿岸で昼夜を問わず出現する。強化した武器とアストラルエッジを使って戦える。"
+    x: 520
+    y: 1740
+  - id: c3_repair_weapon
+    ref: item:40a00011
+    label: "耐久値が減った武器を修理"
+    note: "持ち物からシンドリのオーブを使う。初ログインバンドルや雑貨商ミナの店で入手できる。"
+    x: 520
+    y: 1920
+  - id: c3_clear
+    ref: guide:beginner_weapon_care
+    label: "第3章クリア"
+    note: "強化・討伐・修理の3手順がそろうとクリア。"
+    x: 0
+    y: 1920
+
+  # ============================================================
+  # 第4章 スキルツリーで冒険者を育てよう
+  # ============================================================
+  - id: c4_header
+    icon: CAMPFIRE
+    label: "第4章\nスキルツリーで冒険者を育てる"
+    note: "第3章クリア後に解放する。解放済みノードと使用中プリセットに設定済みのメディテーションを照合し、該当手順を補完する。"
+    x: -300
+    y: 2180
+    width: 196
+    height: 64
+  - id: c4_open
+    role: action
+    icon: BOOK
+    label: "第4章を解放"
+    x: 0
+    y: 2180
+  - id: c4_unlock_meditation_node
+    ref: skill:adventurer_meditation
+    label: "中央のメディテーションを解放"
+    note: "星の拠点から /skilltree で移動し、中央のノードに視点を合わせる。Java版は左クリック、統合版は「攻撃」操作で解放する。必要なポイントは0 PP。"
+    x: 260
+    y: 2180
+  - id: c4_unlock_pp_node
+    role: action
+    label: "PPを使うノードを1つ解放"
+    note: "中央から、たとえばパワー（0 PP）を経由して、その先のパワー／タフネス（1 PP）を解放できる。選択画面が出たら伸ばしたい能力値を選ぶ。初期5 PP、プレイヤーレベルが1上がるごとに1 PP増える。"
+    x: 520
+    y: 2180
+  - id: c4_unlock_adventurer_cp_node
+    role: action
+    label: "冒険者のCPノードを1つ解放"
+    note: "中央と直結する冒険者のマインド（1 CP）など、解放済みノードと線でつながるノードを解放する。冒険者の初期値は4 CP、冒険者レベルが1上がるごとに2 CP増える。"
+    x: 520
+    y: 2360
+  - id: c4_bind_meditation
+    role: action
+    label: "メディテーションをパッシブに設定"
+    note: "/skilltree back で星の拠点に戻る。スキルマネージャーで原石1個を使ってメディテーションを習得し、パッシブスロットに設定する。戦闘後に3秒間しゃがみ続けるとMPとENGの回復が始まる。"
+    x: 260
+    y: 2360
+  - id: c4_skill_gem_raw
+    ref: item:10a00019
+    note: "初ログインバンドルに入っている。メディテーションの初回習得に1個使う。"
+    x: 260
+    y: 2540
+  - id: c4_clear
+    ref: guide:beginner_skill_tree
+    label: "第4章クリア"
+    note: "メディテーションのノード、PP消費ノード、冒険者のCP消費ノードの解放と、メディテーションのパッシブ設定でクリアする。"
+    x: 0
+    y: 2360
+
+  # ============================================================
+  # 第5章 討伐依頼を進めて、武器を仕立てよう
+  # ============================================================
+  - id: c5_header
+    icon: ANVIL
+    label: "第5章\n討伐依頼と武器の仕立て"
+    note: "第4章クリア後に解放する。受注・報告済みの依頼と所持・装備中の対象武器で手順を補完する。討伐の順序は自由。"
+    x: -300
+    y: 3140
+    width: 196
+    height: 64
+  - id: c5_weapon_craftsman
+    ref: mob:weapon_craftsman
+    label: "武器職人（NPC）"
+    x: 260
+    y: 2780
+  - id: c5_alchemy_merchant
+    ref: mob:alchemy_merchant
+    label: "錬金術師リゼット（NPC）"
+    note: "星影の街ノクスにいるNPC。右クリックで「植物調合」を開く。"
+    x: 520
+    y: 2780
+  - id: c5_weapon_shop
+    ref: shop:weapon_craftsman_shop
+    note: "星映石と月影石を1個ずつと300ゴールドを使い、好きな系統のノクス武器1本を仕立てる。"
+    x: 260
+    y: 2960
+  - id: c5_alchemy
+    ref: shop:alchemy_shop
+    label: "植物調合で星映石・月影石を入手"
+    note: "星影の街ノクスの錬金術師リゼットの「植物調合」で各1個入手する。"
+    x: 520
+    y: 2960
+  - id: c5_accept_arneria_hunt
+    ref: mob:village_elder
+    label: "アルネリアの討伐依頼を受ける"
+    note: "星影の街ノクスの村長マルクスから受注する。受注後に倒した敵を数える。"
+    x: 0
+    y: 3140
+  - id: c5_obtain_crafted_weapon
+    ref: item:20a00002
+    label: "ノクス武器を仕立てる"
+    note: "ノクスソードは一例。ノクス武器かストーンモス武器を所持・装備していれば手順を達成する。"
+    x: 260
+    y: 3140
+  - id: c5_hunt_arneria_mobs
+    role: action
+    icon: IRON_SWORD
+    label: "アルネリアで3種を討伐"
+    note: "街の初期スポーン地点でしゃがみ、アルネリア始まりの島を選ぶ。島の到着地点から東へ進むと草原、南東の砂浜付近が沿岸。残り討伐数はクエスト進捗で確認する。Lv.4未満ならノクス武器を使い続ける。"
+    x: 520
+    y: 3140
+  - id: c5_moss_shell
+    ref: mob:midgard_moss_shell
+    label: "アルネリア・モスシェル ×30"
+    note: "アルネリア沿岸に出現。"
+    x: 780
+    y: 2960
+  - id: c5_wall_archer
+    ref: mob:arneria_wall_archer
+    label: "ウォール・アーチャー ×45"
+    note: "アルネリア草原に出現。"
+    x: 780
+    y: 3140
+  - id: c5_clay_sentinel
+    ref: mob:arneria_clay_sentinel
+    label: "クレイ・センチネル ×45"
+    note: "アルネリア草原に出現。"
+    x: 780
+    y: 3320
+  - id: c5_arrowhead
+    ref: item:10a00415
+    label: "アーチャーの矢じり ×6"
+    x: 1040
+    y: 3140
+  - id: c5_clay_piece
+    ref: item:10a00418
+    label: "クレイのかけら ×6"
+    x: 1040
+    y: 3320
+  - id: c5_exchange_stone_moss_weapon
+    role: action
+    icon: ANVIL
+    label: "ストーンモス武器に交換（任意）"
+    note: "ストーンモス武器はプレイヤーLv.4から装備できる。必要Lvに達したら武器職人に戻り、対応するノクス武器1本、矢じり・かけら各6個、600ゴールドを使う。"
+    x: 1300
+    y: 3230
+  - id: c5_stone_moss_sword
+    ref: item:20a00466
+    note: "ノクスソードを使う交換先の一例。装備にはプレイヤーLv.4が必要。"
+    x: 1560
+    y: 3230
+  - id: c5_report_arneria_hunt
+    ref: mob:village_elder
+    label: "村長マルクスに報告"
+    note: "3種すべての討伐を終えたらメインメニューの「帰還」で星影の街ノクスに戻って報告する。"
+    x: 520
+    y: 3320
+  - id: c5_orb_rewards
+    role: action
+    icon: ENDER_PEARL
+    label: "討伐依頼の報酬"
+    note: "テュール、イージス、フレイヤ、シンドリのオーブ各4個。テュールは強化、シンドリは武器の修理に使える。"
+    x: 520
+    y: 3500
+  - id: c5_clear
+    ref: guide:beginner_weapon_crafting
+    label: "第5章クリア"
+    note: "受注、対象武器の入手、報告の3手順を達成する。オーブは村長への報告時に受け取る。"
+    x: 0
+    y: 3320
+
+  # ============================================================
+  # 第6章 自分に合った職業に転職しよう
+  # ============================================================
+  - id: c6_header
+    icon: COMPASS
+    label: "第6章\n自分に合った職業に転職"
+    note: "第5章クリア後に解放する。対象職への転職を解放前から記録し、解放時に現在の職業も照合する。"
+    x: -300
+    y: 3740
+    width: 196
+    height: 64
+  - id: c6_starting_build
+    ref: progression_preset:adventurer_chapter_5_clear
+    label: "転職の開始ビルド"
+    note: "代表例はプレイヤーLv.3、冒険者Lv.11。主手にノクスソードを装備し、第5章までに取得したオーブとスキルを引き継ぐ。"
+    x: 260
+    y: 3560
+  - id: c6_class_guide
+    ref: mob:class_guide
+    note: "ガイドの手順をクリックして星影の街ノクスにいるミラへの道案内を始める。ミラに話しかけて「クラス」を開く。転職にはプレイヤーLv.3と冒険者Lv.10が必要。"
+    x: 0
+    y: 3740
+  - id: c6_swordsman
+    ref: class:swordsman
+    note: "前線で敵を引きつけ、味方を守る。"
+    x: 260
+    y: 3740
+  - id: c6_hunter
+    ref: class:hunter
+    note: "距離を保ちながら弓で戦う。"
+    x: 260
+    y: 3920
+  - id: c6_mage
+    ref: class:mage
+    note: "属性魔術で攻める。"
+    x: 260
+    y: 4100
+  - id: c6_clear
+    ref: guide:beginner_class_change
+    label: "第6章クリア"
+    note: "いずれか1職への転職でクリア。初めての職はLv.1。冒険者の進行と所持品を引き継ぐ。"
+    x: 520
+    y: 3920
+
+  # ============================================================
+  # 第7章 モス・トゥームの地下遺跡に挑もう
+  # ============================================================
+  - id: c7_header
+    icon: MOSSY_STONE_BRICKS
+    label: "第7章\nモス・トゥームの地下遺跡"
+    note: "第6章クリア後に解放する。達成条件は遺跡の踏破1回。解放後に冒険記録と照合し、踏破済みなら達成扱いになる。装備・スキルの準備や報酬の受け取りは任意。"
+    x: 260
+    y: 4320
+    width: 196
+    height: 64
+  - id: c7_prepare
+    role: action
+    icon: IRON_SWORD
+    label: "武器とスキルを整える"
+    note: "転職先で使う武器をホットバーに入れて選び、スキルマネージャーでアクションスロットを設定する。"
+    x: 520
+    y: 4320
+  - id: c7_arneria
+    ref: world:arneria_island
+    note: "プレイヤーLv.5に届いていなければ、アルネリア草原での戦闘を案内する。Lv.5未満でも確認画面から続行できる。"
+    x: 780
+    y: 4320
+  - id: c7_ruins
+    ref: dungeon:middle_earth_ruins
+    note: "島の到着地点の南東にある受付（X:-327、Y:25、Z:-517付近）でしゃがむ。推奨プレイヤーLv.5。"
+    x: 1040
+    y: 4320
+  - id: c7_morgras
+    ref: mob:morgras
+    note: "最深部のボス。討伐で踏破となる。"
+    x: 1300
+    y: 4320
+  - id: c7_clear
+    ref: guide:beginner_moss_tomb_ruins
+    label: "第7章クリア"
+    note: "参加した遺跡を1回踏破すると達成。装備・スキルや報酬の受け取りは達成条件に含めない。"
+    x: 1560
+    y: 4320
+  - id: c7_claim_rewards
+    role: action
+    icon: CHEST
+    label: "踏破報酬を受け取る（任意）"
+    note: "討伐後に開く報酬画面で30秒以内に「すべて受け取る」を選ぶ。閉じた場合はチェストから開き直す。ルイン・コインは買取係で売却でき、スキルジェムの原石はスキル習得に使える。"
+    x: 1560
+    y: 4500
+
+edges:
+  # 第1章
+  - { from: c1_header, to: c1_open_menu, fromPort: right, toPort: left }
+  - { from: c1_open_menu, to: c1_receive_welcome_mail, fromPort: right, toPort: left }
+  - { from: c1_receive_welcome_mail, to: c1_open_initial_bundle, fromPort: right, toPort: left }
+  - { from: c1_open_initial_bundle, to: c1_find_general_goods_merchant, fromPort: right, toPort: left }
+  - { from: c1_find_general_goods_merchant, to: c1_buy_starter_weapon, fromPort: bottom, toPort: top, label: "店を開く" }
+  - { from: c1_buy_starter_weapon, to: c1_equip_starter_weapon, fromPort: left, toPort: right }
+  - { from: c1_equip_starter_weapon, to: c1_defeat_grassboar, fromPort: left, toPort: right, label: "昼" }
+  - { from: c1_equip_starter_weapon, to: c1_defeat_nightbone, fromPort: bottom, toPort: right, label: "夜" }
+  - { from: c1_defeat_grassboar, to: c1_clear, fromPort: left, toPort: right, label: "どちらか1体" }
+  - { from: c1_defeat_nightbone, to: c1_clear, fromPort: left, toPort: right }
+  - { from: c1_clear, to: c1_deliver_reward, fromPort: bottom, toPort: left, label: "自動配信" }
+  - { from: c1_deliver_reward, to: c1_receive_reward, fromPort: right, toPort: left }
+
+  # 第1章 → 第2章
+  - { from: c1_clear, to: c2_visit_village_elder, fromPort: bottom, toPort: top, label: "第2章へ" }
+
+  # 第2章
+  - { from: c2_header, to: c2_visit_village_elder, fromPort: right, toPort: left }
+  - { from: c2_visit_village_elder, to: c2_accept_hunt_quest, fromPort: right, toPort: left }
+  - { from: c2_accept_hunt_quest, to: c2_learn_astral_edge, fromPort: right, toPort: left }
+  - { from: c2_learn_astral_edge, to: c2_bind_astral_edge, fromPort: right, toPort: left }
+  - { from: c2_bind_astral_edge, to: c2_cast_astral_edge, fromPort: right, toPort: left }
+  - { from: c2_cast_astral_edge, to: c2_defeat_grassboars, fromPort: bottom, toPort: right, label: "昼の依頼" }
+  - { from: c2_cast_astral_edge, to: c2_defeat_nightbones, fromPort: bottom, toPort: right, label: "夜の依頼" }
+  - { from: c2_defeat_grassboars, to: c2_report_grassboar_quest, fromPort: left, toPort: right }
+  - { from: c2_defeat_nightbones, to: c2_report_nightbone_quest, fromPort: left, toPort: right }
+  - { from: c2_report_grassboar_quest, to: c2_grassboar_quest_rewards, fromPort: bottom, toPort: top, label: "討伐報酬" }
+  - { from: c2_report_nightbone_quest, to: c2_nightbone_quest_rewards, fromPort: bottom, toPort: top, label: "討伐報酬" }
+  - { from: c2_report_grassboar_quest, to: c2_clear, fromPort: left, toPort: right }
+  - { from: c2_report_nightbone_quest, to: c2_clear, fromPort: left, toPort: right }
+
+  # 第2章 → 第3章
+  - { from: c2_clear, to: c3_open, fromPort: bottom, toPort: top }
+
+  # 第3章
+  - { from: c3_header, to: c3_open, fromPort: right, toPort: left }
+  - { from: c3_open, to: c3_enhance_simple_weapon, fromPort: right, toPort: left }
+  - { from: c3_tyr_orb, to: c3_enhance_simple_weapon, fromPort: bottom, toPort: top, label: "1個使う" }
+  - { from: c3_enhance_simple_weapon, to: c3_defeat_moss_shell, fromPort: right, toPort: left }
+  - { from: c3_defeat_moss_shell, to: c3_repair_weapon, fromPort: bottom, toPort: top }
+  - { from: c3_repair_weapon, to: c3_clear, fromPort: left, toPort: right }
+
+  # 第3章 → 第4章
+  - { from: c3_clear, to: c4_open, fromPort: bottom, toPort: top }
+
+  # 第4章
+  - { from: c4_header, to: c4_open, fromPort: right, toPort: left }
+  - { from: c4_open, to: c4_unlock_meditation_node, fromPort: right, toPort: left }
+  - { from: c4_unlock_meditation_node, to: c4_unlock_pp_node, fromPort: right, toPort: left }
+  - { from: c4_unlock_pp_node, to: c4_unlock_adventurer_cp_node, fromPort: bottom, toPort: top }
+  - { from: c4_unlock_adventurer_cp_node, to: c4_bind_meditation, fromPort: left, toPort: right }
+  - { from: c4_skill_gem_raw, to: c4_bind_meditation, fromPort: top, toPort: bottom, label: "未習得なら1個使う" }
+  - { from: c4_bind_meditation, to: c4_clear, fromPort: left, toPort: right }
+
+  # 第4章 → 第5章
+  - { from: c4_clear, to: c5_accept_arneria_hunt, fromPort: bottom, toPort: top, label: "第5章を解放" }
+
+  # 第5章
+  - { from: c5_header, to: c5_accept_arneria_hunt, fromPort: right, toPort: left }
+  - { from: c5_accept_arneria_hunt, to: c5_obtain_crafted_weapon, fromPort: right, toPort: left }
+  - { from: c5_weapon_craftsman, to: c5_weapon_shop, fromPort: bottom, toPort: top, label: "店を開く" }
+  - { from: c5_alchemy_merchant, to: c5_alchemy, fromPort: bottom, toPort: top, label: "店を開く" }
+  - { from: c5_alchemy, to: c5_weapon_shop, fromPort: left, toPort: right, label: "石を各1個" }
+  - { from: c5_weapon_shop, to: c5_obtain_crafted_weapon, fromPort: bottom, toPort: top, label: "工賃300G" }
+  - { from: c5_obtain_crafted_weapon, to: c5_hunt_arneria_mobs, fromPort: right, toPort: left }
+  - { from: c5_hunt_arneria_mobs, to: c5_moss_shell, fromPort: right, toPort: left }
+  - { from: c5_hunt_arneria_mobs, to: c5_wall_archer, fromPort: right, toPort: left }
+  - { from: c5_hunt_arneria_mobs, to: c5_clay_sentinel, fromPort: right, toPort: left }
+  - { from: c5_wall_archer, to: c5_arrowhead, fromPort: right, toPort: left, label: "ドロップ" }
+  - { from: c5_clay_sentinel, to: c5_clay_piece, fromPort: right, toPort: left, label: "ドロップ" }
+  - { from: c5_arrowhead, to: c5_exchange_stone_moss_weapon, fromPort: right, toPort: left }
+  - { from: c5_clay_piece, to: c5_exchange_stone_moss_weapon, fromPort: right, toPort: left }
+  - { from: c5_exchange_stone_moss_weapon, to: c5_stone_moss_sword, fromPort: right, toPort: left, label: "工賃600G" }
+  - { from: c5_hunt_arneria_mobs, to: c5_report_arneria_hunt, fromPort: bottom, toPort: top, label: "3種の討伐後" }
+  - { from: c5_report_arneria_hunt, to: c5_orb_rewards, fromPort: bottom, toPort: top, label: "報告時に受取" }
+  - { from: c5_report_arneria_hunt, to: c5_clear, fromPort: left, toPort: right }
+
+  # 第5章 → 第6章
+  - { from: c5_clear, to: c6_class_guide, fromPort: bottom, toPort: top, label: "第6章を解放" }
+  - { from: c6_starting_build, to: c5_clear, fromPort: left, toPort: right }
+
+  # 第6章
+  - { from: c6_header, to: c6_class_guide, fromPort: right, toPort: left }
+  - { from: c6_class_guide, to: c6_swordsman, fromPort: right, toPort: left }
+  - { from: c6_class_guide, to: c6_hunter, fromPort: right, toPort: left }
+  - { from: c6_class_guide, to: c6_mage, fromPort: right, toPort: left }
+  - { from: c6_swordsman, to: c6_clear, fromPort: right, toPort: left }
+  - { from: c6_hunter, to: c6_clear, fromPort: right, toPort: left }
+  - { from: c6_mage, to: c6_clear, fromPort: right, toPort: left }
+
+  # 第6章 → 第7章
+  - { from: c6_clear, to: c7_prepare, fromPort: bottom, toPort: top, label: "第7章を解放" }
+
+  # 第7章
+  - { from: c7_header, to: c7_prepare, fromPort: right, toPort: left }
+  - { from: c7_prepare, to: c7_arneria, fromPort: right, toPort: left }
+  - { from: c7_arneria, to: c7_ruins, fromPort: right, toPort: left, label: "入場" }
+  - { from: c7_ruins, to: c7_morgras, fromPort: right, toPort: left }
+  - { from: c7_morgras, to: c7_clear, fromPort: right, toPort: left, label: "1回踏破" }
+  - { from: c7_clear, to: c7_claim_rewards, fromPort: bottom, toPort: top }
