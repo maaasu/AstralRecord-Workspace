@@ -289,6 +289,22 @@ public final class CombatMob extends EntityCreature {
         managedFightState = ManagedFightState.RUNNING;
     }
 
+    /** フィールド・ダンジョン・ボス共通で TypeScript コントローラを接続する。既存の専用ボス制御がある場合は接続しない。 */
+    public boolean attachDynamicScript(ManagedMobFight fight) {
+        if (isDead() || isRemoved() || sunbirdFight != null
+                || morgrasSlam != null || morgrasRitual != null || seleneaFight != null
+                || managedFightState != ManagedFightState.UNMANAGED) {
+            return false;
+        }
+        java.util.Objects.requireNonNull(fight);
+        stopManagedFightMovement();
+        managedFightFailure = ignored -> {};
+        managedFight = fight;
+        managedFightRetirement = new ManagedMobRetirement();
+        managedFightState = ManagedFightState.RUNNING;
+        return true;
+    }
+
     /** Nonblocking owner dispatch. A completed receipt is still usable after the entity scheduler stops. */
     public CompletionStage<Void> retireManagedFightOnOwner() {
         var retirement = managedFightRetirement;

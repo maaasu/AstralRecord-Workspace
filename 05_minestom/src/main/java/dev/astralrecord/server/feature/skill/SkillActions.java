@@ -1153,7 +1153,7 @@ public final class SkillActions {
         var route = castRules == null ? activePrograms.resolve(build.masters(), implementation)
                 : activePrograms.resolveCaptured(build.masters(), implementation, capturedRules == null ? null : capturedRules.active());
         if (!effectAvailable(route.route(), implementation)) return deny(player, state, "skill_unavailable_effect");
-        var program = route.route() == Route.SCRIPTED ? route.requireProgram() : null;
+        var program = !effects.supportsDynamic(implementation) && route.route() == Route.SCRIPTED ? route.requireProgram() : null;
         var chaser = capturedRules == null || capturedRules.divineChaser() == null
                 ? null : capturedRules.divineChaser().program();
         var wraith = WraithStepProgram.participant(implementation)
@@ -1273,8 +1273,9 @@ public final class SkillActions {
             return false;
         String implementation = definition.implementationId();
         return program != null ? program.implementationId().equals(implementation)
-                : activePrograms.resolve(build.masters(), implementation).route() == Route.LEGACY
-                        && effects.supports(implementation);
+                : effects.supportsDynamic(implementation)
+                        || (activePrograms.resolve(build.masters(), implementation).route() == Route.LEGACY
+                                && effects.supports(implementation));
     }
 
     private String denial(Runtime state, Build build, SkillDefinition definition) {
@@ -1285,7 +1286,12 @@ public final class SkillActions {
                 ? null : "skill_unavailable_effect";
     }
 
+    public void dynamicScripts(dev.astralrecord.server.feature.skill.scripting.engine.ScriptSkillExecutor executor) {
+        effects.dynamicScripts(executor);
+    }
+
     private boolean effectAvailable(Route route, String implementation) {
+        if (effects.supportsDynamic(implementation)) return true;
         return switch (route) {
             case SCRIPTED -> true;
             case LEGACY -> effects.supports(implementation);

@@ -136,6 +136,8 @@ public final class Dev2Server {
     private final AstralApi api;
     private final MasterData masters;
     private final dev.astralrecord.server.feature.skill.scripting.DefensePilotDeployment defenseDeployment;
+    private final dev.astralrecord.server.infrastructure.scripting.DynamicContentRuntime dynamicContent;
+    private final DynamicResourcePackService dynamicResourcePack;
     private final Worlds worlds;
     private final Predicate<Player> guideHasPackHud;
     private final CombatMobs mobs;
@@ -263,6 +265,25 @@ public final class Dev2Server {
         defenseDeployment.watch(masters, failure ->
                 System.err.println("防御スクリプト更新を拒否しました。直前の有効な版を維持します: "
                         + failure.getClass().getSimpleName()));
+        dynamicContent = dev.astralrecord.server.infrastructure.scripting.DynamicContentRuntime.startIfAvailable(
+                root,
+                gen -> System.out.printf("[TS HotReload] 反映完了: skills=%d mobs=%d bosses=%d (%s)%n",
+                        gen.ids(dev.astralrecord.server.infrastructure.scripting.ScriptRegistry.Kind.SKILL).size(),
+                        gen.ids(dev.astralrecord.server.infrastructure.scripting.ScriptRegistry.Kind.MOB).size(),
+                        gen.ids(dev.astralrecord.server.infrastructure.scripting.ScriptRegistry.Kind.BOSS).size(),
+                        gen.fingerprint().substring(0, 8)),
+                failure -> System.err.println("[TS HotReload] 更新を拒否しました（旧世代を維持）: " + failure.getMessage())
+        ).orElse(null);
+        dynamicResourcePack = DynamicResourcePackService.startIfAvailable(
+                root,
+                snap -> {
+                    if (snap.overlay() != null) {
+                        System.out.printf("[ResourcePack HotReload] オーバーレイ更新 rev=%d sha1=%s%n",
+                                snap.overlay().revision(), snap.overlay().sha1().substring(0, 8));
+                    }
+                },
+                failure -> System.err.println("[ResourcePack HotReload] マニフェスト読込エラー: " + failure.getMessage())
+        ).orElse(null);
 
         long playerFeaturesStartedAt = System.nanoTime();
         operations = new OperationalCommands(masters, masterUpdates, this::masterStatus);
@@ -397,8 +418,20 @@ public final class Dev2Server {
                 || challengeBedrockPack.mobOverheadReady(player);
         Predicate<Player> combatCuesPack = player -> ServerResourcePack.javaMobCombatCuesReady(player, packFeatures);
         MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.entity.EntitySpawnEvent.class, event -> {
-            if (event.getEntity() instanceof CombatMob mob) mob.setOverheadPackReadiness(overheadPack, combatCuesPack);
+            if (event.getEntity() instanceof CombatMob mob) {
+                mob.setOverheadPackReadiness(overheadPack, combatCuesPack);
+                if (dynamicContent != null) {
+                    dev.astralrecord.server.feature.mob.scripting.ScriptEntityController.attachIfScripted(mob, dynamicContent);
+                }
+            }
         });
+        if (dynamicResourcePack != null) {
+            MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.player.PlayerSpawnEvent.class, event -> {
+                if (event.isFirstSpawn()) {
+                    dynamicResourcePack.applyToPlayer(event.getPlayer());
+                }
+            });
+        }
         guideHasPackHud = player -> packFeatures.questTracking() && ServerResourcePack.isApplied(player)
                 && player.isActive() && !player.isDead() && player.getGameMode() != net.minestom.server.entity.GameMode.SPECTATOR
                 && !BedrockInventoryBridge.isBedrock(player)
@@ -457,6 +490,9 @@ public final class Dev2Server {
         skills = new SkillActions(api, masters, sessions, inventories,
                 packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc, defenseDeployment.programs(masters), defenseDeployment.activePrograms(),
                 defenseDeployment::shieldActivation, defenseDeployment::castRules);
+        if (dynamicContent != null) {
+            skills.dynamicScripts(new dev.astralrecord.server.feature.skill.scripting.engine.ScriptSkillExecutor(dynamicContent));
+        }
         inventories.onLevelUp((player, level, rebirth, classLevel) -> {
             skills.refillAfterLevelUp(player);
             LevelUpCues.play(player, level, rebirth, classLevel, packFeatures);
@@ -859,6 +895,8 @@ public final class Dev2Server {
                         System.err.println("挑戦会場を回収中のため停止を保留しました。");
                         continue;
                     }
+                    if (dynamicResourcePack != null) dynamicResourcePack.close();
+                    if (dynamicContent != null) dynamicContent.close();
                     defenseDeployment.close();
                     operations.close();
                     market.shutdown();
@@ -873,7 +911,19 @@ public final class Dev2Server {
                 }
                 case "npcs", "astral npcs", "/astral npcs" -> System.out.println(npcStatus("ja"));
                 case "masters" -> System.out.println(masterStatus());
-                case "scripts status" -> System.out.println(defenseDeployment.status().structuredLine());
+                case "scripts status" -> {
+                    System.out.println(defenseDeployment.status().structuredLine());
+                    if (dynamicContent != null && dynamicContent.current() != null) {
+                        var gen = dynamicContent.current();
+                        System.out.printf("dynamic_ts generation=%s skills=%d mobs=%d bosses=%d%n",
+                                gen.fingerprint().substring(0, 8),
+                                gen.ids(dev.astralrecord.server.infrastructure.scripting.ScriptRegistry.Kind.SKILL).size(),
+                                gen.ids(dev.astralrecord.server.infrastructure.scripting.ScriptRegistry.Kind.MOB).size(),
+                                gen.ids(dev.astralrecord.server.infrastructure.scripting.ScriptRegistry.Kind.BOSS).size());
+                    } else {
+                        System.out.println("dynamic_ts inactive");
+                    }
+                }
                 default -> {
                     if (line.startsWith("hotswap ")) {
                         try {
