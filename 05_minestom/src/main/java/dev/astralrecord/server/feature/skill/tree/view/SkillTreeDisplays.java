@@ -227,7 +227,8 @@ public final class SkillTreeDisplays {
         return Boolean.parseBoolean(System.getProperty("astralrecord.skilltree.modifiers", "true"));
     }
     public static boolean unlockEnabled() {
-        return Boolean.getBoolean(PREVIEW) && modifiersEnabled() && Boolean.getBoolean("astralrecord.skilltree.unlock");
+        return previewEnabled() && modifiersEnabled()
+                && Boolean.parseBoolean(System.getProperty("astralrecord.skilltree.unlock", "true"));
     }
 
     public SkillTreeDisplays(Worlds worlds, AstralApi api, Function<Player, Source> sources,
