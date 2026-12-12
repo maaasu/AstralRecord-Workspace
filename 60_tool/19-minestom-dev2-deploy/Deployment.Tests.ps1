@@ -1,4 +1,4 @@
-#requires -Version 7.2
+﻿#requires -Version 7.2
 $ErrorActionPreference='Stop'
 $module=Import-Module (Join-Path $PSScriptRoot 'MinestomDeployment.psm1') -Force -PassThru
 $fixtureRoot=Join-Path ([IO.Path]::GetTempPath()) ('minestom-dev2-deploy-test-'+[guid]::NewGuid().ToString('N'))
@@ -275,7 +275,54 @@ try {
             catch { if ($_.Exception.Message -notlike '*配布に失敗*') {throw} }
         } finally { $locked.Dispose() }
         Check ([IO.File]::ReadAllText("$target/server.jar") -ceq 'before-0' -and !(Test-Path $pending)) 'ロック中ファイルを保持'
-        Write-Host 'Dev2 配布・通常起動・保存セッション確認・中断復旧・外部変更の保持・実プロトコル照会の試験に成功しました。'
+
+        # Dev API / リソースパック自動同期判定のテスト
+        $syncRepo = Join-Path $root 'sync-repo'
+        $syncTarget = Join-Path $root 'sync-target'
+        $sharedPack = Join-Path $root 'shared-pack'
+        foreach ($d in @("$syncRepo/20_api/src", "$syncRepo/20_api/bin", "$syncRepo/50_resourcepack/assets", "$syncRepo/50_resourcepack/dist", $syncTarget, $sharedPack)) {
+            $null = [IO.Directory]::CreateDirectory($d)
+        }
+        [IO.File]::WriteAllText("$syncRepo/20_api/src/Program.cs", 'v1')
+        [IO.File]::WriteAllText("$syncRepo/20_api/bin/temp.dll", 'ignored')
+        [IO.File]::WriteAllText("$syncRepo/50_resourcepack/assets/tile.png", 'pack-v1')
+        [IO.File]::WriteAllText("$syncRepo/50_resourcepack/dist/out.zip", 'ignored')
+        $devCfg = Join-Path $root 'deploy-dev.local.json'
+        $missingPlan = Get-Dev2CompanionSyncPlan -Repo $syncRepo -Target $syncTarget -DevConfigPath $devCfg
+        Check ($missingPlan.Action -ceq 'Skip') '設定未存在時は Skip'
+        [IO.File]::WriteAllText($devCfg, (@{ api = @{ resourcePackManifestFileName = 'manifest-dev.json'; resourcePackSharedDeployPath = $sharedPack } } | ConvertTo-Json -Depth 4))
+        [IO.File]::WriteAllText("$sharedPack/manifest-dev.json", '{}')
+        $fpBefore = Get-DirectoryContentFingerprint -Root "$syncRepo/20_api" -ExcludeDirectories @('bin')
+        [IO.File]::WriteAllText("$syncRepo/20_api/bin/temp.dll", 'changed-ignored')
+        $fpAfterIgnored = Get-DirectoryContentFingerprint -Root "$syncRepo/20_api" -ExcludeDirectories @('bin')
+        Check ($fpBefore -ceq $fpAfterIgnored) '除外ディレクトリ配下の変更はフィンガープリントに影響しない'
+
+        $invoked = [Collections.Generic.List[string]]::new()
+        $r1 = Sync-Dev2CompanionArtifacts -Repo $syncRepo -Target $syncTarget -DevConfigPath $devCfg -Invoker { param($p) $invoked.Add($p.Action) }
+        Check ($r1.Action -ceq 'ApiAndResourcePack' -and $invoked.Count -eq 1) '初回は ApiAndResourcePack'
+        $r2 = Sync-Dev2CompanionArtifacts -Repo $syncRepo -Target $syncTarget -DevConfigPath $devCfg -Invoker { param($p) $invoked.Add($p.Action) }
+        Check ($r2.Action -ceq 'None' -and $invoked.Count -eq 1) '未変更時は None でスキップ'
+
+        [IO.File]::WriteAllText("$syncRepo/50_resourcepack/assets/tile.png", 'pack-v2')
+        $r3 = Sync-Dev2CompanionArtifacts -Repo $syncRepo -Target $syncTarget -DevConfigPath $devCfg -Invoker { param($p) $invoked.Add($p.Action) }
+        Check ($r3.Action -ceq 'ResourcePackOnly' -and $invoked.Count -eq 2) 'リソースパックのみ変更時は ResourcePackOnly'
+
+        Remove-Item -LiteralPath "$sharedPack/manifest-dev.json" -Force
+        $r4 = Get-Dev2CompanionSyncPlan -Repo $syncRepo -Target $syncTarget -DevConfigPath $devCfg
+        Check ($r4.Action -ceq 'ResourcePackOnly') 'manifest-dev.json 欠損時は ResourcePackOnly'
+        [IO.File]::WriteAllText("$sharedPack/manifest-dev.json", '{}')
+
+        [IO.File]::WriteAllText("$syncRepo/20_api/src/Program.cs", 'v2')
+        try {
+            $null = Sync-Dev2CompanionArtifacts -Repo $syncRepo -Target $syncTarget -DevConfigPath $devCfg -Invoker { param($p) throw 'simulated-failure' }
+            throw '試験失敗: 同期失敗時に例外が出ない'
+        } catch {
+            if ($_.Exception.Message -notlike '*simulated-failure*') { throw }
+        }
+        $retryPlan = Get-Dev2CompanionSyncPlan -Repo $syncRepo -Target $syncTarget -DevConfigPath $devCfg
+        Check ($retryPlan.Action -ceq 'ApiAndResourcePack') '失敗時は状態を更新せず次回再試行する'
+
+        Write-Host 'Dev2 配布・通常起動・保存セッション確認・中断復旧・外部変更の保持・実プロトコル照会・自動同期判定の試験に成功しました。'
     } $fixtureRoot
 } finally {
     $actual=(Resolve-Path -LiteralPath $fixtureRoot).ProviderPath

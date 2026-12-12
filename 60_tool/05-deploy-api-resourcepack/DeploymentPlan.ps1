@@ -1,4 +1,4 @@
-function Resolve-ApiResourcePackSourcePath {
+﻿function Resolve-ApiResourcePackSourcePath {
     param([string]$Path, [string]$Workspace)
 
     if (![IO.Path]::IsPathFullyQualified($Path)) {
@@ -14,7 +14,7 @@ function Resolve-ApiResourcePackSourcePath {
 }
 
 function Get-ApiResourcePackDeploymentPlan {
-    param($Configuration, [string]$ConfigPath)
+    param($Configuration, [string]$ConfigPath, [switch]$AllowOptionalMigrations)
 
     if (!$Configuration.api.enabled) { throw '05 番の配布には api.enabled=true が必要です。' }
     $toolRoot = Split-Path -Parent $PSScriptRoot
@@ -37,7 +37,7 @@ function Get-ApiResourcePackDeploymentPlan {
     foreach ($name in @('databaseMigrations', 'historyDatabaseMigrations', 'managementDatabaseMigrations')) {
         $property = $Configuration.PSObject.Properties[$name]
         if (!$property -or !$property.Value -or !$property.Value.enabled) {
-            if ($name -eq 'databaseMigrations') { continue }
+            if ($name -eq 'databaseMigrations' -or $AllowOptionalMigrations) { continue }
             throw "05 番の配布には $name.enabled=true が必要です。"
         }
         $migration = $property.Value

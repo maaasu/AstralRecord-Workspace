@@ -4,7 +4,8 @@ param(
     [string]$ConfigPath,
     [ValidateSet('prod', 'dev')]
     [string]$Environment = 'prod',
-    [switch]$Plan
+    [switch]$Plan,
+    [switch]$ResourcePackOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,4 +26,4 @@ if (!$ConfigPath) {
     }
 }
 
-& (Join-Path $shared 'deploy-debug.ps1') -ConfigPath $ConfigPath -ApiResourcePackOnly -ApiResourcePackPlan:$Plan
+& (Join-Path $shared 'deploy-debug.ps1') -ConfigPath $ConfigPath -ApiResourcePackOnly -ApiResourcePackPlan:$Plan -ResourcePackOnly:$ResourcePackOnly -AllowOptionalMigrations:($Environment -eq 'dev' -or $ResourcePackOnly)

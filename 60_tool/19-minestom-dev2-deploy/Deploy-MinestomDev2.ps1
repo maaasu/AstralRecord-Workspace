@@ -1,9 +1,10 @@
-#requires -Version 7.2
+﻿#requires -Version 7.2
 [CmdletBinding(DefaultParameterSetName='Deploy')]
 param(
     [Parameter(ParameterSetName='Build')][switch]$BuildOnly,
     [Parameter(ParameterSetName='Build')][Parameter(ParameterSetName='Deploy')][switch]$Offline,
     [Parameter(ParameterSetName='Deploy')][switch]$StartIfStopped,
+    [Parameter(ParameterSetName='Deploy')][switch]$SkipCompanionSync,
     [Parameter(Mandatory,ParameterSetName='Recover')][switch]$RecoverOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -21,6 +22,10 @@ try {
     if ($RecoverOnly) { Restore-MinestomDeployment -Target $target; return }
     if (!$BuildOnly) { Restore-MinestomDeployment -Target $target }
     Build-MinestomProject -Project $project -ToolsRoot (Join-Path $target 'tools') -Offline:$Offline
+    if (!$BuildOnly -and !$SkipCompanionSync) {
+        Assert-MinestomDev2Unoccupied
+        $null = Sync-Dev2CompanionArtifacts -Repo $repo -Target $target
+    }
     if (!$BuildOnly) { Publish-MinestomDeployment -Project $project -Target $target -StartIfStopped:$StartIfStopped }
 } finally {
     if ($owned) { $mutex.ReleaseMutex() }
