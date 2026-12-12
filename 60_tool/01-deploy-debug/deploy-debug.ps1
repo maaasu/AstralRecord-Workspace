@@ -505,6 +505,7 @@ function Publish-ResourcePacks {
     $dungeonGeneration = $null
     $dungeonClearSound = $null
     $levelUpSounds = $null
+    $skillSounds = $null
     $campfireRecovery = $null
     $mobOverhead = $null
     $mobCombatCues = $null
@@ -610,6 +611,17 @@ function Publish-ResourcePacks {
             foreach ($cue in @('player', 'reincarnation', 'class')) {
                 $entry = $archive.GetEntry("assets/astralrecord/sounds/level_up/$cue.ogg")
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing level-up sound in Java pack: $cue" }
+            }
+        }
+        $skillSoundsEntry = $archive.GetEntry('skill-sounds-version.txt')
+        if ($null -ne $skillSoundsEntry) {
+            if ($skillSoundsEntry.Length -ne 1) { throw 'Invalid skill sounds version marker.' }
+            $reader = [IO.StreamReader]::new($skillSoundsEntry.Open())
+            try { $skillSounds = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ($skillSounds -cne '1') { throw 'Unsupported skill sounds version.' }
+            foreach ($cue in @('sweep', 'hit', 'thrust')) {
+                $entry = $archive.GetEntry("assets/astralrecord/sounds/skill/adventurer_astral_edge/$cue.ogg")
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing skill sound in Java pack: $cue" }
             }
         }
         $mobOverheadEntry = $archive.GetEntry('mob-overhead-version.txt')
@@ -1295,6 +1307,7 @@ function Publish-ResourcePacks {
     if ($null -ne $dungeonGeneration) { $javaManifest.dungeonGeneration = $dungeonGeneration }
     if ($null -ne $dungeonClearSound) { $javaManifest.dungeonClearSound = $dungeonClearSound }
     if ($null -ne $levelUpSounds) { $javaManifest.levelUpSounds = $levelUpSounds }
+    if ($null -ne $skillSounds) { $javaManifest.skillSounds = $skillSounds }
     if ($null -ne $campfireRecovery) { $javaManifest.campfireRecovery = $campfireRecovery }
     if ($null -ne $mobOverhead) { $javaManifest.mobOverhead = $mobOverhead }
     if ($null -ne $mobCombatCues) { $javaManifest.mobCombatCues = $mobCombatCues }

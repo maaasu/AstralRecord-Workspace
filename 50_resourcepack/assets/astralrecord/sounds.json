@@ -335,6 +335,21 @@
       "astralrecord:level_up/class"
     ]
   },
+  "skill.adventurer_astral_edge.sweep": {
+    "sounds": [
+      "astralrecord:skill/adventurer_astral_edge/sweep"
+    ]
+  },
+  "skill.adventurer_astral_edge.hit": {
+    "sounds": [
+      "astralrecord:skill/adventurer_astral_edge/hit"
+    ]
+  },
+  "skill.adventurer_astral_edge.thrust": {
+    "sounds": [
+      "astralrecord:skill/adventurer_astral_edge/thrust"
+    ]
+  },
   "campfire.recover": {
     "sounds": [
       "astralrecord:campfire/recover"

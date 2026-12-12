@@ -166,7 +166,8 @@ public final class SkillCasting {
         long cooldown = result.cooldownOverrideTicks() > 0 ? result.cooldownOverrideTicks() : attempt.cooldown();
         startCooldown(attempt.definition().cooldownId(), cooldown);
         String sound = attempt.definition().sound();
-        if (!sound.isEmpty()) player.playSound(Sound.sound(Key.key(sound), Sound.Source.PLAYER, 1f, 1f));
+        if (!result.suppressCastSound() && !sound.isEmpty())
+            player.playSound(Sound.sound(Key.key(sound), Sound.Source.PLAYER, 1f, 1f));
         return Result.ACCEPTED;
     }
 

@@ -1007,12 +1007,12 @@ foreach ($event in $javaSounds.PSObject.Properties) {
     if ($event.Name -ceq $campfireEvent) {
         continue
     }
-    if ($event.Name -cnotmatch '^gui\.[a-z_]+$|^combat\.attack\.[a-z_]+$|^challenge\.countdown\.[a-z_]+$|^boss\.nyxeron\.[a-z_]+$|^dungeon\.clear$|^level_up\.(player|reincarnation|class)$' -or !$event.Value.sounds) {
+    if ($event.Name -cnotmatch '^gui\.[a-z_]+$|^combat\.attack\.[a-z_]+$|^challenge\.countdown\.[a-z_]+$|^boss\.nyxeron\.[a-z_]+$|^dungeon\.clear$|^level_up\.(player|reincarnation|class)$|^skill\.[a-z0-9_]+\.[a-z0-9_]+$' -or !$event.Value.sounds) {
         throw "Invalid gameplay sound event: $($event.Name)"
     }
     $category = if (($event.Name.StartsWith('gui.') -or $event.Name.StartsWith('challenge.') -or $event.Name.StartsWith('level_up.') -or $event.Name -ceq 'dungeon.clear')) { 'ui' } elseif ($event.Name.StartsWith('boss.')) { 'hostile' } else { 'player' }
     $paths = foreach ($sound in $event.Value.sounds) {
-        if ($sound -isnot [string] -or $sound -cnotmatch '^astralrecord:(gui|combat/attack|challenge/countdown|boss/nyxeron)/[a-z0-9_]+$|^astralrecord:dungeon/clear$|^astralrecord:level_up/(player|reincarnation|class)$') {
+        if ($sound -isnot [string] -or $sound -cnotmatch '^astralrecord:(gui|combat/attack|challenge/countdown|boss/nyxeron)/[a-z0-9_]+$|^astralrecord:dungeon/clear$|^astralrecord:level_up/(player|reincarnation|class)$|^astralrecord:skill/[a-z0-9_]+/[a-z0-9_]+$') {
             throw "Invalid gameplay sound asset in event: $($event.Name)"
         }
         $path = $sound.Substring('astralrecord:'.Length)
@@ -1068,6 +1068,22 @@ foreach ($cue in @('player', 'reincarnation', 'class')) {
 }
 $java.Add('level-up-sounds-version.txt', $soundVersion)
 $bedrock.Add('level-up-sounds-version.txt', $soundVersion)
+
+# Advertise skill sound support after all registered skill events and mono audio are present.
+foreach ($cue in @('sweep', 'hit', 'thrust')) {
+    $eventId = "skill.adventurer_astral_edge.$cue"
+    $sounds = $javaSounds.$eventId.sounds
+    if (@($sounds).Count -ne 1 -or $sounds[0] -cne "astralrecord:skill/adventurer_astral_edge/$cue") {
+        throw "Invalid skill sound event: $eventId"
+    }
+    $audio = $java["assets/astralrecord/sounds/skill/adventurer_astral_edge/$cue.ogg"]
+    if ($audio.Length -lt 40 -or $utf8.GetString($audio, 0, 4) -cne 'OggS' -or
+        $audio[28] -ne 1 -or $utf8.GetString($audio, 29, 6) -cne 'vorbis' -or $audio[39] -ne 1) {
+        throw "Skill sound must be mono Ogg Vorbis: $eventId"
+    }
+}
+$java.Add('skill-sounds-version.txt', $soundVersion)
+$bedrock.Add('skill-sounds-version.txt', $soundVersion)
 
 $validationLimitsPath = Join-Path $root '../10_plugin/AstralRecordGeyserExtension/src/main/resources/bedrock-pack-validation.properties'
 if (-not (Test-Path -LiteralPath $validationLimitsPath -PathType Leaf)) {
