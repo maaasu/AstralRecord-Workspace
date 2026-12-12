@@ -221,6 +221,8 @@ public final class SkillEffects {
         default void showSpectralAttunementImpact(Player source, Vec center) {}
 
         default Set<Player> showBlastArrowWallImpact(Player source, Vec center) { return Set.of(); }
+        default Set<Player> showAstralEdgeSprite(Player source, Vec center, int phase, double width) { return Set.of(); }
+        default boolean skillSoundReady(Player viewer) { return false; }
         default void healed(Player source, Player target, float amount) {}
         default void hit(Player source, LivingEntity target, float applied, double finalDamage,
                          boolean critical, boolean defeated) {}
@@ -260,9 +262,14 @@ public final class SkillEffects {
     }
 
     /** 成功時の固定CDは、正値のときだけ共通発動処理の計算済みCDを置き換える。 */
-    public record Execution(boolean accepted, long cooldownOverrideTicks) {
-        public static final Execution ACCEPTED = new Execution(true, 0);
-        public static final Execution FAILED = new Execution(false, 0);
+    public record Execution(boolean accepted, long cooldownOverrideTicks, boolean suppressCastSound) {
+        public static final Execution ACCEPTED = new Execution(true, 0, false);
+        public static final Execution ACCEPTED_WITH_SOUND = new Execution(true, 0, true);
+        public static final Execution FAILED = new Execution(false, 0, false);
+
+        public Execution(boolean accepted, long cooldownOverrideTicks) {
+            this(accepted, cooldownOverrideTicks, false);
+        }
 
         public static Execution of(boolean accepted) {
             return accepted ? ACCEPTED : FAILED;

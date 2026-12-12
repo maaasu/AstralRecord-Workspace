@@ -38,6 +38,7 @@ public final class SkillImpactSprite {
     private static final List<String> PACK_SLOTS = readPackSlots();
 
     public enum Variant {
+        ASTRAL_EDGE("adventurer_astral_edge", 2),
         NORMAL("hunter_heal_arrow", 33),
         ALPHA("archer_heal_arrow_alpha", 10),
         BLAST_ARROW("adventurer_blast_arrow", 3),
@@ -58,7 +59,9 @@ public final class SkillImpactSprite {
 
         public double width() { return this == SPECTRAL_ATTUNEMENT ? 1.3 : 1.125; }
 
-        public int style() { return slot * 4 + 2; }
+        public int style() { return style(2); }
+
+        public int style(int phase) { return slot * 4 + phase; }
 
         public boolean verified() {
             return PACK_SLOTS.indexOf(id) == slot && PACK_SLOTS.lastIndexOf(id) == slot;
@@ -81,19 +84,29 @@ public final class SkillImpactSprite {
     }
 
     public synchronized Set<Player> show(Player source, Vec point, Variant variant) {
+        return show(source, point, variant, 2, variant == null ? 0 : variant.width(), true);
+    }
+
+    /** Java 版の見た目重視演出として、指定段階（0:発動 1:軌跡 2:着弾 3:範囲）のスプライトを Java 閲覧者へだけ表示する。 */
+    public synchronized Set<Player> showJavaPhase(Player source, Vec point, Variant variant, int phase, double width) {
+        if (phase < 0 || phase > 3 || !Double.isFinite(width) || width <= 0) return Set.of();
+        return show(source, point, variant, phase, width, false);
+    }
+
+    private Set<Player> show(Player source, Vec point, Variant variant, int phase, double width, boolean allowBedrock) {
         Instance world = source.getInstance();
         if (variant == null || !variant.verified() || world == null || active.size() >= MAX_ACTIVE) return Set.of();
         var position = new Pos(point.x(), point.y(), point.z());
         var candidates = new ArrayList<Player>();
-        if (eligible(source, world, position)) candidates.add(source);
+        if (eligible(source, world, position, allowBedrock)) candidates.add(source);
         for (Player viewer : world.getPlayers()) {
             if (candidates.size() >= MAX_VIEWERS) break;
-            if (viewer != source && eligible(viewer, world, position)) candidates.add(viewer);
+            if (viewer != source && eligible(viewer, world, position, allowBedrock)) candidates.add(viewer);
         }
         if (candidates.isEmpty()) return Set.of();
+        int style = variant.style(phase);
         var entity = new Entity(EntityType.TEXT_DISPLAY);
         entity.setNoGravity(true);
-        double width = variant.width();
         entity.editEntityMeta(TextDisplayMeta.class, meta -> {
             meta.setTranslation(new Vec(0, -width / 2, 0));
             meta.setScale(new Vec(width / .4));
@@ -101,12 +114,15 @@ public final class SkillImpactSprite {
             meta.setBrightness(15, 15);
             meta.setUseDefaultBackground(false);
             meta.setBackgroundColor(0);
-            meta.setText(frame(variant, 0));
+            meta.setText(frame(style, 0));
         });
         var java = spawn(entity, position, UUID.randomUUID());
-        long payload = (ThreadLocalRandom.current().nextLong() & ~0x3ffffL)
-                | (Math.round(width * 16) << 10) | variant.style();
-        var bedrock = spawn(entity, position, new UUID(BEDROCK_TAG, payload));
+        SpawnEntityPacket bedrock = null;
+        if (allowBedrock) {
+            long payload = (ThreadLocalRandom.current().nextLong() & ~0x3ffffL)
+                    | (Math.round(width * 16) << 10) | style;
+            bedrock = spawn(entity, position, new UUID(BEDROCK_TAG, payload));
+        }
         var shown = new ArrayList<Player>();
         for (Player viewer : candidates) {
             try {
@@ -121,7 +137,7 @@ public final class SkillImpactSprite {
             }
         }
         if (shown.isEmpty()) return Set.of();
-        active.add(new Shown(entity, world, position, shown, tick, variant));
+        active.add(new Shown(entity, world, position, shown, tick, style, allowBedrock));
         return Set.copyOf(shown);
     }
 
@@ -135,10 +151,10 @@ public final class SkillImpactSprite {
                 shown.viewers().forEach(viewer -> destroy(viewer, id));
                 return true;
             }
-            entity.editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(frame(shown.variant(), age)));
+            entity.editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(frame(shown.style(), age)));
             var metadata = entity.getMetadataPacket();
             shown.viewers().removeIf(viewer -> {
-                if (eligible(viewer, shown.world(), shown.position())) {
+                if (eligible(viewer, shown.world(), shown.position(), shown.allowBedrock())) {
                     try {
                         if (!BedrockInventoryBridge.isBedrock(viewer)) viewer.sendPacket(metadata);
                         return false;
@@ -153,11 +169,13 @@ public final class SkillImpactSprite {
         });
     }
 
-    private boolean eligible(Player viewer, Instance world, Pos point) {
+    private boolean eligible(Player viewer, Instance world, Pos point, boolean allowBedrock) {
+        boolean bedrock = BedrockInventoryBridge.isBedrock(viewer);
+        if (bedrock && !allowBedrock) return false;
         return playing(viewer) && viewer.getInstance() == world
                 && viewer.getPosition().distanceSquared(point) <= RANGE_SQUARED
                 && !"OFF".equals(PlayerSettings.value(viewer, PlayerSettingKey.PARTICLE_DENSITY))
-                && (BedrockInventoryBridge.isBedrock(viewer) ? bedrockReady : javaReady).test(viewer);
+                && (bedrock ? bedrockReady : javaReady).test(viewer);
     }
 
     private static boolean playing(Player viewer) {
@@ -174,8 +192,8 @@ public final class SkillImpactSprite {
         catch (RuntimeException failed) { /* 接続終了時の描画撤去に任せる。 */ }
     }
 
-    private static Component frame(Variant variant, int tick) {
-        int codepoint = 0xe400 + variant.style() * FRAMES + tick;
+    private static Component frame(int style, int tick) {
+        int codepoint = 0xe400 + style * FRAMES + tick;
         return Component.translatable("astralrecord.skill_effect.glyph", " ",
                 Component.text(Character.toString(codepoint)).font(FONT));
     }
@@ -191,5 +209,6 @@ public final class SkillImpactSprite {
         }
     }
 
-    private record Shown(Entity entity, Instance world, Pos position, List<Player> viewers, long started, Variant variant) {}
+    private record Shown(Entity entity, Instance world, Pos position, List<Player> viewers, long started,
+                         int style, boolean allowBedrock) {}
 }

@@ -136,6 +136,7 @@ public final class SkillActions {
     private JustDodgeSprite justDodgeSprite = new JustDodgeSprite(player -> false);
     private SkillImpactSprite healArrowImpact = new SkillImpactSprite(player -> false, player -> false);
     private Predicate<Player> campfireSoundReady = player -> false;
+    private Predicate<Player> skillSoundsReady = player -> false;
     private Predicate<Player> bedrockSkillIcons = player -> false;
     private Predicate<Player> javaSkillTooltips = player -> false;
     private Predicate<Player> bedrockSkillTooltips = player -> false;
@@ -240,6 +241,7 @@ public final class SkillActions {
 
     public void skillSprites(ServerResourcePack.Features features, BedrockSkillSpriteReadiness bedrock) {
         campfireSoundReady = player -> ServerResourcePack.javaCampfireRecoveryReady(player, features);
+        skillSoundsReady = player -> ServerResourcePack.javaSkillSoundsReady(player, features);
         justDodgeSprite = new JustDodgeSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features),
                 bedrock::ready);
         healArrowImpact = new SkillImpactSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features), bedrock::ready);
@@ -450,6 +452,20 @@ public final class SkillActions {
 
         @Override public void showSpectralAttunementImpact(Player source, Vec center) {
             packedImpact(source, center, SkillImpactSprite.Variant.SPECTRAL_ATTUNEMENT);
+        }
+
+        @Override public Set<Player> showAstralEdgeSprite(Player source, Vec center, int phase, double width) {
+            try {
+                return healArrowImpact.showJavaPhase(source, center, SkillImpactSprite.Variant.ASTRAL_EDGE, phase, width);
+            } catch (RuntimeException failed) {
+                System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
+                        "アストラルエッジの専用演出に失敗しました。標準表示を続けます。", failed);
+                return Set.of();
+            }
+        }
+
+        @Override public boolean skillSoundReady(Player viewer) {
+            return skillSoundsReady.test(viewer);
         }
 
         private Set<Player> packedImpact(Player source, Vec center, SkillImpactSprite.Variant variant) {

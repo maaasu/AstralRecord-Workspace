@@ -24,7 +24,7 @@ description: AstralRecord の Minestom 版で新規ボスやボスギミック�
 8. **確かめられる完了条件を書く。** 自動検証はコマンドと期待結果で書く。実機確認は「操作 → 期待結果」の表で書く。共通の寿命管理・終了・報酬の契約は [Minestom の検証手順](../astralrecord-code/references/minestom-code.md#検証) を使い、ボス固有の値や演出は Filebase 検査と対象操作で照合する。
 9. **下位モデルに向かない作業は切り出す。** 両版パック表示（I16）、外観モデル制作（I17）、フィールド建築（I18）は「別タスク」とし、上位モデルの担当にする。実装範囲は、別タスクが終わる前でも戦闘が成立するように書く（仮の外観、`DUST` による範囲表示など）。
 10. **数値の根拠を書く。** `baseStats` と技の倍率は、[DPS指標](../../../00_docs/20_ゲームデザイン設計書/DPS指標.md) と同じレベル帯の既存ボスの YAML コメントを基準にし、根拠を YAML コメントへ書く。
-11. **プロジェクト規約を設計に含める。** メッセージ・ログ・パーティクル・移動は [Minestom のゲームサーバー実装](../astralrecord-code/references/minestom-code.md) に沿って設計する。現行のパック表示経路と [両版のスキル演出品質](../astralrecord-skill-author/references/skill-effect-quality.md) を確認し、技ごとの両版表示と代替表示を決める。
+11. **プロジェクト規約を設計に含める。** メッセージ・ログ・パーティクル・移動は [Minestom のゲームサーバー実装](../astralrecord-code/references/minestom-code.md) に沿って設計する。現行のパック表示経路と [両版のスキル演出品質](../astralrecord-skill-author/references/skill-effect-quality.md) を確認し、JE はデザイン・見た目重視の演出、BE のボスロジック（攻撃予告・範囲・軌道・安全地帯など）は当たり判定がわかる最小限のパーティクルで対応する共通仕様に沿って設計する。
 12. **未決事項を残さない。** 「12. 確認事項」が「なし」になるまで、ユーザーに確認する。
 
 ## 手順
