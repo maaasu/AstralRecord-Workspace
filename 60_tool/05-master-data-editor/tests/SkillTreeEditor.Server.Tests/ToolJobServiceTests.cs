@@ -39,9 +39,12 @@ public sealed class ToolJobServiceTests
     public void ApiDeploymentDoesNotAcceptOptionsFromOtherTools()
     {
         var request = new ToolJobPlanRequest("05");
-        Assert.Equal(request, ToolJobService.Normalize(request));
+        Assert.Equal(request with { RunMinestomAfter05 = false }, ToolJobService.Normalize(request));
+        Assert.True(ToolJobService.Normalize(request with { RunMinestomAfter05 = true }).RunMinestomAfter05);
         Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { Recovery = "Auto" }));
         Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { MinestomUpdateMode = "BuildOnly" }));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("06", RunMinestomAfter05: true)));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("minestom", RunMinestomAfter05: false)));
     }
 
     [Fact]

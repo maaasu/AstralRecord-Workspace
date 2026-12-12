@@ -269,9 +269,44 @@ it('starts API and resource pack deployment only from its confirmed plan', async
   fireEvent.click(run)
 
   expect(await screen.findByRole('heading', { name: '実行結果' })).toBeVisible()
-  expect(makePlan).toHaveBeenCalledExactlyOnceWith({ toolId: '05' })
+  expect(makePlan).toHaveBeenCalledExactlyOnceWith({ toolId: '05', runMinestomAfter05: false })
   expect(start).toHaveBeenCalledExactlyOnceWith(deployment.id, ['deploy'])
   expect(direct).not.toHaveBeenCalled()
+})
+
+it('passes runMinestomAfter05 when the auto-run 01 checkbox is checked on tool 05', async () => {
+  vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
+  vi.spyOn(toolJobApi, 'logs').mockResolvedValue({ lines: [], next: 0 })
+  const deployment = availablePlan({
+    toolId: '05',
+    confirmations: [
+      { id: 'deploy', label: '配置先と共有 API の影響を確認した。' },
+      { id: 'minestomAfter05', label: '05 の配布成功後に Dev2 を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。' },
+    ],
+  })
+  const makePlan = vi.spyOn(toolJobApi, 'plan').mockResolvedValue(deployment)
+  const start = vi.spyOn(toolJobApi, 'start').mockResolvedValue({
+    id: '05-auto-01-run', toolId: '05', plan: deployment, status: 'succeeded',
+    startedAtUtc: new Date().toISOString(), finishedAtUtc: new Date().toISOString(), exitCode: 0, prompt: null,
+  })
+  render(<DesktopToolWorkspace {...props} page="05" />)
+
+  const checkbox = screen.getByRole('checkbox', { name: '配布成功後に 01 Minestom Dev2 更新を自動実行する' })
+  expect(checkbox).not.toBeChecked()
+  fireEvent.click(checkbox)
+  expect(checkbox).toBeChecked()
+
+  const review = screen.getByRole('button', { name: '実行計画を確認' })
+  await waitFor(() => expect(review).toBeEnabled())
+  fireEvent.click(review)
+
+  fireEvent.click(await screen.findByRole('checkbox', { name: '配置先と共有 API の影響を確認した。' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: '05 の配布成功後に Dev2 を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。' }))
+  fireEvent.click(screen.getByRole('button', { name: '配布を開始' }))
+
+  expect(await screen.findByRole('heading', { name: '実行結果' })).toBeVisible()
+  expect(makePlan).toHaveBeenCalledExactlyOnceWith({ toolId: '05', runMinestomAfter05: true })
+  expect(start).toHaveBeenCalledExactlyOnceWith(deployment.id, ['deploy', 'minestomAfter05'])
 })
 
 it('defaults AstralArchitect to building only and starts deployment through a confirmed plan', async () => {

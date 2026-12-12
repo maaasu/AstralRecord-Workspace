@@ -14,7 +14,7 @@ export const defaultToolSettings: { [Id in ToolId]: Extract<ToolSettings, { tool
   minestom: { toolId: 'minestom', minestomUpdateMode: 'Update' },
   '02': { toolId: '02' },
   '03': { toolId: '03', serverAlreadyRunning: false, recovery: 'Auto' },
-  '05': { toolId: '05' },
+  '05': { toolId: '05', runMinestomAfter05: false },
   '06': { toolId: '06', webMode: 'BuildOnly' },
   '01': { toolId: '01', pluginTestMode: 'All', recovery: 'Auto' },
   '09': { toolId: '09', architectMode: 'BuildOnly' },
@@ -95,7 +95,18 @@ export function ToolSettingsFields({ value, onChange, maintenanceScope, onMainte
     case '02':
       return <p className="tool-muted">DEV-01 で Dev2 を起動した Windows セッションから実行してください。</p>
     case '05':
-      return <p className="tool-muted">Dev2 も更新する場合は、配布の成功を確認してから「01 Minestom Dev2 更新」を実行してください。</p>
+      return <>
+        <label className="tool-checkbox">
+          <input type="checkbox" checked={value.runMinestomAfter05}
+            onChange={event => onChange({ ...value, runMinestomAfter05: event.target.checked })} />
+          <span>配布成功後に 01 Minestom Dev2 更新を自動実行する</span>
+        </label>
+        <p className="tool-muted">
+          {value.runMinestomAfter05
+            ? '05 の配布が成功した場合のみ、続けて 01（ビルド・テスト・配布・起動/再起動）を DEV-01 で実行します。05 が失敗した場合は 01 を実行しません。'
+            : 'Dev2 も更新する場合は、上のチェックをオンにするか、配布の成功を確認してから「01 Minestom Dev2 更新」を実行してください。'}
+        </p>
+      </>
     case '06':
       return <Choice label="実行方法" value={value.webMode}
         choices={{ BuildOnly: 'ビルドのみ', Deploy: 'ビルドして配布' }}
