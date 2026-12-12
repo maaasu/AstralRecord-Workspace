@@ -122,6 +122,24 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/textures/item/world/boss_reception_altar_animation.png.mcmeta'
     'assets/astralrecord/textures/item/world/dungeon_reception_gate_animation.png'
     'assets/astralrecord/textures/item/world/dungeon_reception_gate_animation.png.mcmeta'
+    'assets/astralrecord/items/skill_astral_edge_slash.json'
+    'assets/astralrecord/items/skill_astral_edge_slash_trail.json'
+    'assets/astralrecord/items/skill_astral_edge_thrust.json'
+    'assets/astralrecord/items/skill_astral_edge_impact.json'
+    'assets/astralrecord/models/skill/astral_edge_slash.json'
+    'assets/astralrecord/models/skill/astral_edge_slash_trail.json'
+    'assets/astralrecord/models/skill/astral_edge_thrust.json'
+    'assets/astralrecord/models/skill/astral_edge_impact.json'
+    'assets/astralrecord/textures/item/skill/astral_edge_slash.png'
+    'assets/astralrecord/textures/item/skill/astral_edge_slash.png.mcmeta'
+    'assets/astralrecord/textures/item/skill/astral_edge_slash_trail.png'
+    'assets/astralrecord/textures/item/skill/astral_edge_slash_trail.png.mcmeta'
+    'assets/astralrecord/textures/item/skill/astral_edge_thrust.png'
+    'assets/astralrecord/textures/item/skill/astral_edge_thrust.png.mcmeta'
+    'assets/astralrecord/textures/item/skill/astral_edge_impact.png'
+    'assets/astralrecord/textures/item/skill/astral_edge_impact.png.mcmeta'
+    'assets/astralrecord/font/skill_vfx.json'
+    'assets/astralrecord/textures/font/skill_vfx.png'
     'damage-number-motion.json'
     'assets/astralrecord/font/damage_number.json'
     'assets/astralrecord/textures/font/damage_number.png'
@@ -821,7 +839,11 @@ foreach ($shader in $hudTextShaders) {
     if (-not $utf8.GetString($java[$shader]).Contains('// BEGIN ASTRALRECORD LOCATION HUD V7')) {
         throw "Missing Location HUD version 7 relocation in Java pack shader: $shader"
     }
+    if (-not $utf8.GetString($java[$shader]).Contains('// BEGIN ASTRALRECORD SKILL VFX')) {
+        throw "Missing world-space skill VFX block in Java pack shader: $shader"
+    }
 }
+$java.Add('skill-visuals-version.txt', $utf8.GetBytes('1'))
 
 if ($utf8.GetString($java['wide-combat-meter-version.txt']) -cne '1') {
     throw 'Invalid wide combat meter version marker in Java resource pack.'

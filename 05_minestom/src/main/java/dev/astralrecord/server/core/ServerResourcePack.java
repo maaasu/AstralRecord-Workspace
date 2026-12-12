@@ -108,6 +108,10 @@ public final class ServerResourcePack {
         return javaPackApplied(player, features.skillSoundsSha1());
     }
 
+    public static boolean javaSkillVisualsReady(Player player, Features features) {
+        return javaPackApplied(player, features.skillVisualsSha1());
+    }
+
     private static boolean javaPackApplied(Player player, String requiredSha1) {
         return !requiredSha1.isEmpty() && !BedrockInventoryBridge.isBedrock(player) && isApplied(player)
                 && requiredSha1.equalsIgnoreCase(player.getTag(APPLIED_SHA1));
@@ -118,8 +122,8 @@ public final class ServerResourcePack {
                     boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation,
                     boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1,
                     String dungeonClearSoundSha1, String campfireRecoverySha1, String levelUpSoundsSha1,
-                    String skillSoundsSha1, String mobOverheadSha1, String receptionDisplaySha1, String challengePanelSha1,
-                    String combatRewardPlaqueSha1, String skillTooltipsSha1, String mobCombatCuesSha1) {
+                    String skillSoundsSha1, String skillVisualsSha1, String mobOverheadSha1, String receptionDisplaySha1,
+                    String challengePanelSha1, String combatRewardPlaqueSha1, String skillTooltipsSha1, String mobCombatCuesSha1) {
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown,
                  boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation,
@@ -130,14 +134,14 @@ public final class ServerResourcePack {
             this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
                     dodgeChargesHud, actionRingCooldown, challengeCountdown, sunbirdPresentation, morgrasPresentation,
                     seleneaPresentation, fishingRodTipSha1, skillEffectsSha1, dungeonClearSoundSha1, campfireRecoverySha1,
-                    levelUpSoundsSha1, "", mobOverheadSha1, receptionDisplaySha1, challengePanelSha1,
+                    levelUpSoundsSha1, "", "", mobOverheadSha1, receptionDisplaySha1, challengePanelSha1,
                     combatRewardPlaqueSha1, skillTooltipsSha1, mobCombatCuesSha1);
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
             this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
                     dodgeChargesHud, actionRingCooldown, false, false, false, false,
-                    "", "", "", "", "", "", "", "", "", "", "", "");
+                    "", "", "", "", "", "", "", "", "", "", "", "", "");
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter) {
@@ -265,6 +269,7 @@ public final class ServerResourcePack {
                 versionOneSha1(published, "campfireRecovery", sha1),
                 versionOneSha1(published, "levelUpSounds", sha1),
                 versionOneSha1(published, "skillSounds", sha1),
+                versionOneSha1(published, "skillVisuals", sha1),
                 versionOneSha1(published, "mobOverhead", sha1),
                 versionOneSha1(published, "receptionDisplay", sha1),
                 versionOneSha1(published, "challengePanel", sha1),

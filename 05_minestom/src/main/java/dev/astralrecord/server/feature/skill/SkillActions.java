@@ -135,6 +135,7 @@ public final class SkillActions {
     private ChallengeActions challenges;
     private JustDodgeSprite justDodgeSprite = new JustDodgeSprite(player -> false);
     private SkillImpactSprite healArrowImpact = new SkillImpactSprite(player -> false, player -> false);
+    private AstralEdgeVisuals astralEdgeVisuals = new AstralEdgeVisuals(player -> false);
     private Predicate<Player> campfireSoundReady = player -> false;
     private Predicate<Player> skillSoundsReady = player -> false;
     private Predicate<Player> bedrockSkillIcons = player -> false;
@@ -245,6 +246,7 @@ public final class SkillActions {
         justDodgeSprite = new JustDodgeSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features),
                 bedrock::ready);
         healArrowImpact = new SkillImpactSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features), bedrock::ready);
+        astralEdgeVisuals = new AstralEdgeVisuals(viewer -> ServerResourcePack.javaSkillVisualsReady(viewer, features));
         bedrockSkillIcons = bedrock::iconsReady;
         javaSkillTooltips = player -> ServerResourcePack.javaSkillTooltipsReady(player, features);
         bedrockSkillTooltips = bedrock::tooltipsReady;
@@ -460,6 +462,36 @@ public final class SkillActions {
             } catch (RuntimeException failed) {
                 System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
                         "アストラルエッジの専用演出に失敗しました。標準表示を続けます。", failed);
+                return Set.of();
+            }
+        }
+
+        @Override public Set<Player> showAstralEdgeSweep(Player source, Vec eye, Vec forward, double reach) {
+            try {
+                return astralEdgeVisuals.showSweep(source, eye, forward, reach);
+            } catch (RuntimeException failed) {
+                System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
+                        "アストラルエッジの3D斬撃演出に失敗しました。標準表示を続けます。", failed);
+                return Set.of();
+            }
+        }
+
+        @Override public Set<Player> showAstralEdgeHit(Player source, Vec center) {
+            try {
+                return astralEdgeVisuals.showHit(source, center);
+            } catch (RuntimeException failed) {
+                System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
+                        "アストラルエッジの3D命中演出に失敗しました。標準表示を続けます。", failed);
+                return Set.of();
+            }
+        }
+
+        @Override public Set<Player> showAstralEdgeThrust(Player source, Vec eye, Vec impact) {
+            try {
+                return astralEdgeVisuals.showThrust(source, eye, impact);
+            } catch (RuntimeException failed) {
+                System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
+                        "アストラルエッジの3D突き刺し演出に失敗しました。標準表示を続けます。", failed);
                 return Set.of();
             }
         }
@@ -1488,6 +1520,7 @@ public final class SkillActions {
     private void tick() {
         justDodgeSprite.tick();
         healArrowImpact.tick();
+        astralEdgeVisuals.tick();
         players.forEach((player, state) -> {
             if (!current(player, state, state.connection.character)) return;
             if (!AttackActions.canFight(player)) {

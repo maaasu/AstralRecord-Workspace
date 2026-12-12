@@ -222,6 +222,9 @@ public final class SkillEffects {
 
         default Set<Player> showBlastArrowWallImpact(Player source, Vec center) { return Set.of(); }
         default Set<Player> showAstralEdgeSprite(Player source, Vec center, int phase, double width) { return Set.of(); }
+        default Set<Player> showAstralEdgeSweep(Player source, Vec eye, Vec forward, double reach) { return Set.of(); }
+        default Set<Player> showAstralEdgeHit(Player source, Vec center) { return Set.of(); }
+        default Set<Player> showAstralEdgeThrust(Player source, Vec eye, Vec impact) { return Set.of(); }
         default boolean skillSoundReady(Player viewer) { return false; }
         default void healed(Player source, Player target, float amount) {}
         default void hit(Player source, LivingEntity target, float applied, double finalDamage,

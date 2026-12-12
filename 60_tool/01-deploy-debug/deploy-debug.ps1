@@ -506,6 +506,7 @@ function Publish-ResourcePacks {
     $dungeonClearSound = $null
     $levelUpSounds = $null
     $skillSounds = $null
+    $skillVisuals = $null
     $campfireRecovery = $null
     $mobOverhead = $null
     $mobCombatCues = $null
@@ -622,6 +623,23 @@ function Publish-ResourcePacks {
             foreach ($cue in @('sweep', 'hit', 'thrust')) {
                 $entry = $archive.GetEntry("assets/astralrecord/sounds/skill/adventurer_astral_edge/$cue.ogg")
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing skill sound in Java pack: $cue" }
+            }
+        }
+        $skillVisualsEntry = $archive.GetEntry('skill-visuals-version.txt')
+        if ($null -ne $skillVisualsEntry) {
+            if ($skillVisualsEntry.Length -ne 1) { throw 'Invalid skill visuals version marker.' }
+            $reader = [IO.StreamReader]::new($skillVisualsEntry.Open())
+            try { $skillVisuals = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ($skillVisuals -cne '1') { throw 'Unsupported skill visuals version.' }
+            foreach ($path in @(
+                'assets/astralrecord/items/skill_astral_edge_slash.json',
+                'assets/astralrecord/items/skill_astral_edge_slash_trail.json',
+                'assets/astralrecord/items/skill_astral_edge_thrust.json',
+                'assets/astralrecord/items/skill_astral_edge_impact.json',
+                'assets/astralrecord/font/skill_vfx.json',
+                'assets/astralrecord/textures/font/skill_vfx.png')) {
+                $asset = $archive.GetEntry($path)
+                if ($null -eq $asset -or $asset.Length -eq 0) { throw "Missing skill visual asset in Java pack: $path" }
             }
         }
         $mobOverheadEntry = $archive.GetEntry('mob-overhead-version.txt')
@@ -1308,6 +1326,7 @@ function Publish-ResourcePacks {
     if ($null -ne $dungeonClearSound) { $javaManifest.dungeonClearSound = $dungeonClearSound }
     if ($null -ne $levelUpSounds) { $javaManifest.levelUpSounds = $levelUpSounds }
     if ($null -ne $skillSounds) { $javaManifest.skillSounds = $skillSounds }
+    if ($null -ne $skillVisuals) { $javaManifest.skillVisuals = $skillVisuals }
     if ($null -ne $campfireRecovery) { $javaManifest.campfireRecovery = $campfireRecovery }
     if ($null -ne $mobOverhead) { $javaManifest.mobOverhead = $mobOverhead }
     if ($null -ne $mobCombatCues) { $javaManifest.mobCombatCues = $mobCombatCues }
