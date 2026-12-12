@@ -86,6 +86,11 @@
         <includes><include>skill-effect-slots.txt</include><include>damage-number-motion.json</include></includes>
         <targetPath>dev/astralrecord/server/shared/effect</targetPath>
       </resource>
+      <resource>
+        <directory>../50_resourcepack</directory>
+        <includes><include>skilltree-class-tiles.json</include></includes>
+        <targetPath>dev/astralrecord/server/feature/skill/tree/view</targetPath>
+      </resource>
     </resources>
     <plugins>
       <plugin>

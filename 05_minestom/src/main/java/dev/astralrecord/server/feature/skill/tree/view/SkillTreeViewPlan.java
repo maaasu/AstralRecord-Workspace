@@ -197,6 +197,11 @@ public final class SkillTreeViewPlan {
     /** 空間グリッドを使って半径内のノードだけを O(近傍セル数) で取得する。 */
     public List<Node> nearbyNodes(String world, double centerX, double centerY, double centerZ, double radius,
                                   Predicate<Position> loaded, Viewer viewer, int limit) {
+        return nearbyNodes(world, centerX, centerY, centerZ, radius, loaded, viewer, limit, false);
+    }
+
+    public List<Node> nearbyNodes(String world, double centerX, double centerY, double centerZ, double radius,
+                                  Predicate<Position> loaded, Viewer viewer, int limit, boolean excludeConditionBlocked) {
         Objects.requireNonNull(loaded);
         if (!generation.equals(viewer.generation()) || limit <= 0 || !(radius >= 0d)) return List.of();
         var index = worlds.get(world);
@@ -213,7 +218,8 @@ public final class SkillTreeViewPlan {
                     var p = placed.position();
                     double dx = p.x() - centerX, dy = p.y() - centerY, dz = p.z() - centerZ;
                     if (dx * dx + dy * dy + dz * dz > maxDistSq) continue;
-                    if (viewer.presentations().get(placed.id()) == null) continue;
+                    var state = viewer.presentations().get(placed.id());
+                    if (state == null || (excludeConditionBlocked && state == Presentation.CONDITION_BLOCKED)) continue;
                     if (!loaded.test(p)) continue;
                     candidates.add(placed);
                 }
@@ -235,6 +241,11 @@ public final class SkillTreeViewPlan {
 
     /** 指定した (x, z) に最も近いノードを空間グリッドから取得する。 */
     public Optional<Node> nearestNode(String world, double x, double z, double maxRadius, Viewer viewer) {
+        return nearestNode(world, x, z, maxRadius, viewer, false);
+    }
+
+    public Optional<Node> nearestNode(String world, double x, double z, double maxRadius, Viewer viewer,
+                                      boolean excludeConditionBlocked) {
         if (!generation.equals(viewer.generation()) || !(maxRadius >= 0d)) return Optional.empty();
         var index = worlds.get(world);
         if (index == null) return Optional.empty();
@@ -247,7 +258,8 @@ public final class SkillTreeViewPlan {
                 var bucket = index.cells.get(cellKey(cx, cz));
                 if (bucket == null) continue;
                 for (var placed : bucket) {
-                    if (viewer.presentations().get(placed.id()) == null) continue;
+                    var state = viewer.presentations().get(placed.id());
+                    if (state == null || (excludeConditionBlocked && state == Presentation.CONDITION_BLOCKED)) continue;
                     var p = placed.position();
                     double dx = p.x() - x, dz = p.z() - z;
                     double sq = dx * dx + dz * dz;
@@ -296,8 +308,11 @@ public final class SkillTreeViewPlan {
                 for (var link : incidentLinks.getOrDefault(id, List.of())) {
                     if (edges.size() >= maxEdges) break;
                     if (!seenEdges.add(link)) continue;
-                    if (!viewer.presentations().containsKey(link.left())
-                            || !viewer.presentations().containsKey(link.right())) continue;
+                    var leftState = viewer.presentations().get(link.left());
+                    var rightState = viewer.presentations().get(link.right());
+                    if (leftState == null || rightState == null
+                            || leftState == Presentation.CONDITION_BLOCKED
+                            || rightState == Presentation.CONDITION_BLOCKED) continue;
                     var left = index.byId.get(link.left());
                     var right = index.byId.get(link.right());
                     if (left == null || right == null) continue;
