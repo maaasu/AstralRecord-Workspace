@@ -6,6 +6,8 @@ param(
     [switch]$PreflightOnly,
     [switch]$ApiResourcePackOnly,
     [switch]$ApiResourcePackPlan,
+    [switch]$ResourcePackOnly,
+    [switch]$AllowOptionalMigrations,
     [switch]$WebOnly,
     [switch]$WebBuildOnly,
     [switch]$WebPlan,
@@ -42,7 +44,8 @@ if ($MasterDataOnly -and ($PluginOnly -or $ReleaseManagementOnly)) {
 if ($PreflightOnly -and -not $ReleaseManagementOnly) {
     throw "-PreflightOnly requires -ReleaseManagementOnly."
 }
-if (($ApiResourcePackPlan -and !$ApiResourcePackOnly) -or
+if ((($ApiResourcePackPlan -or $ResourcePackOnly -or $AllowOptionalMigrations) -and !$ApiResourcePackOnly) -or
+    ($ApiResourcePackPlan -and $ResourcePackOnly) -or
     ($ApiResourcePackOnly -and ($PluginOnly -or $MasterDataOnly -or $ReleaseManagementOnly -or
         $PreflightOnly -or $WorkflowRunDirectory -or $WorkflowFingerprint))) {
     throw 'API とリソースパックの配布モードは他の配布モードと併用できません。'
@@ -1408,6 +1411,38 @@ function Publish-ResourcePacks {
         Copy-Item -LiteralPath (Join-Path $output $bedrockName) -Destination (Join-Path $sharedPackDir $bedrockName) -Force
         Copy-Item -LiteralPath (Join-Path $output $manifestFileName) -Destination (Join-Path $sharedPackDir $manifestFileName) -Force
     }
+    return [pscustomobject]@{
+        OutputDirectory = $output
+        JavaArchiveName = $javaName
+        BedrockArchiveName = $bedrockName
+        ManifestFileName = $manifestFileName
+    }
+}
+
+function Invoke-ResourcePackOnlyDeployment {
+    param($Configuration, $Plan)
+
+    Assert-PathExists -Label 'API 配置先' -Path $Plan.DeployPath
+    $apiDeploymentLock = $null
+    $apiBuildLock = $null
+    try {
+        $apiDeploymentLock = Enter-ApiDeploymentLock $Plan.DeployPath
+        $apiBuildLock = Enter-ApiDeploymentLock $Plan.BuildOutputPath -BuildOutput
+        $published = Publish-ResourcePacks -Component $Configuration.api
+        $targetPackDir = Join-Path $Plan.DeployPath 'resource-packs'
+        New-Item -ItemType Directory -Path $targetPackDir -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $published.OutputDirectory $published.JavaArchiveName) `
+            -Destination (Join-Path $targetPackDir $published.JavaArchiveName) -Force
+        Copy-Item -LiteralPath (Join-Path $published.OutputDirectory $published.BedrockArchiveName) `
+            -Destination (Join-Path $targetPackDir $published.BedrockArchiveName) -Force
+        Copy-Item -LiteralPath (Join-Path $published.OutputDirectory $published.ManifestFileName) `
+            -Destination (Join-Path $targetPackDir $published.ManifestFileName) -Force
+    }
+    finally {
+        if ($apiBuildLock) { $apiBuildLock.Dispose() }
+        if ($apiDeploymentLock) { $apiDeploymentLock.Dispose() }
+    }
+    Write-Step "Java・Bedrock リソースパック（$($published.ManifestFileName)）の更新が完了しました。"
 }
 
 function Invoke-DatabaseMigrations {
@@ -1428,9 +1463,10 @@ function Invoke-DatabaseMigrations {
 }
 
 function Invoke-ManagementDatabaseMigrations {
-    param($MigrationConfig)
+    param($MigrationConfig, [switch]$AllowOptional)
 
     if ($null -eq $MigrationConfig -or -not $MigrationConfig.enabled) {
+        if ($AllowOptional) { return }
         throw "ManagementDB migration must be enabled when API deployment is enabled."
     }
 
@@ -1445,9 +1481,10 @@ function Invoke-ManagementDatabaseMigrations {
 }
 
 function Invoke-HistoryDatabaseMigrations {
-    param($MigrationConfig)
+    param($MigrationConfig, [switch]$AllowOptional)
 
     if ($null -eq $MigrationConfig -or -not $MigrationConfig.enabled) {
+        if ($AllowOptional) { return }
         throw "HistoryDB migration must be enabled when API deployment is enabled."
     }
 
@@ -1712,13 +1749,13 @@ function Invoke-ApiResourcePackDeployment {
         }
         $offlinePath = Join-Path $Plan.DeployPath 'app_offline.htm'
         Publish-DotNetProject -Component $Configuration.api -Name 'API'
-        Publish-ResourcePacks -Component $Configuration.api
+        $null = Publish-ResourcePacks -Component $Configuration.api
 
         if ($gate) { Assert-ControlGateStep $gate 'Deploy' }
         $gameMigration = $Configuration.PSObject.Properties['databaseMigrations']
         Invoke-DatabaseMigrations -MigrationConfig $(if ($gameMigration) { $gameMigration.Value })
-        Invoke-HistoryDatabaseMigrations -MigrationConfig $Configuration.historyDatabaseMigrations
-        Invoke-ManagementDatabaseMigrations -MigrationConfig $Configuration.managementDatabaseMigrations
+        Invoke-HistoryDatabaseMigrations -MigrationConfig $Configuration.historyDatabaseMigrations -AllowOptional:$AllowOptionalMigrations
+        Invoke-ManagementDatabaseMigrations -MigrationConfig $Configuration.managementDatabaseMigrations -AllowOptional:$AllowOptionalMigrations
 
         if ($gate) { Assert-ControlGateStep $gate 'Deploy' }
         if (Test-Path -LiteralPath $offlinePath) {
@@ -1898,9 +1935,14 @@ foreach ($migration in @(
 }
 if ($ApiResourcePackOnly) {
     . (Join-Path $PSScriptRoot '../05-deploy-api-resourcepack/DeploymentPlan.ps1')
-    $plan = Get-ApiResourcePackDeploymentPlan -Configuration $config -ConfigPath (Resolve-Path -LiteralPath $ConfigPath).Path
+    $plan = Get-ApiResourcePackDeploymentPlan -Configuration $config -ConfigPath (Resolve-Path -LiteralPath $ConfigPath).Path `
+        -AllowOptionalMigrations:($AllowOptionalMigrations -or $ResourcePackOnly)
     if ($ApiResourcePackPlan) { return $plan }
 
+    if ($ResourcePackOnly) {
+        Invoke-ResourcePackOnlyDeployment -Configuration $config -Plan $plan
+        return
+    }
     Import-Module (Join-Path $PSScriptRoot '../control-gate/Control.Gate.psm1') -Force
     Invoke-ApiResourcePackDeployment -Configuration $config -GateConfiguration (ConvertFrom-Json -InputObject $configText -AsHashtable) -Plan $plan
     return
@@ -2001,7 +2043,7 @@ try {
         $apiDeploymentLock = Enter-ApiDeploymentLock $config.api.deployPath
         $apiBuildLock = Enter-ApiDeploymentLock $config.api.buildOutputPath -BuildOutput
         Publish-DotNetProject -Component $config.api -Name "API"
-        Publish-ResourcePacks -Component $config.api
+        $null = Publish-ResourcePacks -Component $config.api
     }
 
     if ($config.web.enabled) {

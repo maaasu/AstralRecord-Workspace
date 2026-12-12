@@ -1,4 +1,4 @@
-#requires -Version 7.2
+﻿#requires -Version 7.2
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/en.json', 'Start-Minestom.ps1',
@@ -552,6 +552,177 @@ function Publish-DeploymentCore {
     Write-Host 'Dev2 のサーバー JAR、言語辞書、起動スクリプト、Graal コンパイラ JAR を配布しました。'
 }
 
+function Get-DirectoryContentFingerprint {
+    param(
+        [Parameter(Mandatory)][string]$Root,
+        [string[]]$ExcludeDirectories = @()
+    )
+    if (!(Test-Path -LiteralPath $Root -PathType Container)) { return '' }
+    $rootFull = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
+    $excluded = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($dir in $ExcludeDirectories) { [void]$excluded.Add($dir) }
+
+    $files = [Collections.Generic.List[string]]::new()
+    $stack = [Collections.Generic.Stack[string]]::new()
+    $stack.Push($rootFull)
+    while ($stack.Count -gt 0) {
+        $current = $stack.Pop()
+        foreach ($sub in [IO.Directory]::EnumerateDirectories($current)) {
+            $name = [IO.Path]::GetFileName($sub)
+            if (!$excluded.Contains($name)) { $stack.Push($sub) }
+        }
+        foreach ($file in [IO.Directory]::EnumerateFiles($current)) {
+            $files.Add($file)
+        }
+    }
+    $files.Sort([StringComparer]::OrdinalIgnoreCase)
+
+    $hasher = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256)
+    $buffer = [byte[]]::new(65536)
+    try {
+        foreach ($file in $files) {
+            $relative = $file.Substring($rootFull.Length).TrimStart('\', '/').Replace('\', '/')
+            $header = [Text.Encoding]::UTF8.GetBytes("$relative`0")
+            $hasher.AppendData($header)
+            $stream = [IO.File]::OpenRead($file)
+            try {
+                while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                    $hasher.AppendData($buffer, 0, $read)
+                }
+            } finally { $stream.Dispose() }
+            $hasher.AppendData([byte[]]@(10))
+        }
+        return [Convert]::ToHexString($hasher.GetHashAndReset()).ToLowerInvariant()
+    } finally { $hasher.Dispose() }
+}
+
+function Get-Dev2CompanionSyncPlan {
+    param(
+        [Parameter(Mandatory)][string]$Repo,
+        [Parameter(Mandatory)][string]$Target,
+        [string]$DevConfigPath
+    )
+    if ([string]::IsNullOrWhiteSpace($DevConfigPath)) {
+        $DevConfigPath = Join-Path $Repo '60_tool/01-deploy-debug/deploy-dev.local.json'
+    }
+    $stateFile = Join-Path $Target '.dev2-sync-state.json'
+    if (!(Test-Path -LiteralPath $DevConfigPath -PathType Leaf)) {
+        return [pscustomobject]@{
+            Action = 'Skip'
+            Reason = "Dev API 配布設定が見つからないためスキップします ($DevConfigPath)。"
+            ApiFingerprint = ''
+            ResourcePackFingerprint = ''
+            StateFile = $stateFile
+            DevConfigPath = $DevConfigPath
+        }
+    }
+
+    $apiFp = Get-DirectoryContentFingerprint -Root (Join-Path $Repo '20_api') `
+        -ExcludeDirectories @('bin', 'obj', 'logs', '.vs', 'publish', 'node_modules', '.git')
+    $packFp = Get-DirectoryContentFingerprint -Root (Join-Path $Repo '50_resourcepack') `
+        -ExcludeDirectories @('dist', 'node_modules', '.git')
+
+    $prevApi = $null
+    $prevPack = $null
+    if (Test-Path -LiteralPath $stateFile -PathType Leaf) {
+        try {
+            $saved = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($stateFile, [Text.Encoding]::UTF8))
+            if ($saved.PSObject.Properties['apiFingerprint']) { $prevApi = [string]$saved.apiFingerprint }
+            if ($saved.PSObject.Properties['resourcePackFingerprint']) { $prevPack = [string]$saved.resourcePackFingerprint }
+        } catch {
+            $prevApi = $null
+            $prevPack = $null
+        }
+    }
+
+    $manifestMissing = $false
+    try {
+        $devConfig = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($DevConfigPath, [Text.Encoding]::UTF8))
+        if ($devConfig.PSObject.Properties['api'] -and $devConfig.api) {
+            $apiCfg = $devConfig.api
+            $manifestName = if ($apiCfg.PSObject.Properties['resourcePackManifestFileName'] -and ![string]::IsNullOrWhiteSpace([string]$apiCfg.resourcePackManifestFileName)) {
+                [string]$apiCfg.resourcePackManifestFileName
+            } else { 'manifest.json' }
+            $packDir = if ($apiCfg.PSObject.Properties['resourcePackSharedDeployPath'] -and ![string]::IsNullOrWhiteSpace([string]$apiCfg.resourcePackSharedDeployPath)) {
+                [string]$apiCfg.resourcePackSharedDeployPath
+            } elseif ($apiCfg.PSObject.Properties['deployPath'] -and ![string]::IsNullOrWhiteSpace([string]$apiCfg.deployPath)) {
+                Join-Path ([string]$apiCfg.deployPath) 'resource-packs'
+            } else { $null }
+            if ($packDir -and !(Test-Path -LiteralPath (Join-Path $packDir $manifestName) -PathType Leaf)) {
+                $manifestMissing = $true
+            }
+        }
+    } catch {
+        $manifestMissing = $false
+    }
+
+    $apiChanged = $apiFp -cne $prevApi
+    $packChanged = $packFp -cne $prevPack
+    $action = if ($apiChanged) { 'ApiAndResourcePack' }
+        elseif ($packChanged -or $manifestMissing) { 'ResourcePackOnly' }
+        else { 'None' }
+    $reason = switch ($action) {
+        'ApiAndResourcePack' { '20_api の変更を検出したため、Dev API とリソースパック（manifest-dev.json）を自動更新します。' }
+        'ResourcePackOnly' {
+            if ($manifestMissing) { 'manifest-dev.json が見つからないため、Dev リソースパックを自動更新します。' }
+            else { '50_resourcepack の変更を検出したため、Dev リソースパック（manifest-dev.json）を自動更新します。' }
+        }
+        default { '20_api・50_resourcepack に変更がないため、Dev API・リソースパック更新をスキップします。' }
+    }
+    return [pscustomobject]@{
+        Action = $action
+        Reason = $reason
+        ApiFingerprint = $apiFp
+        ResourcePackFingerprint = $packFp
+        StateFile = $stateFile
+        DevConfigPath = $DevConfigPath
+    }
+}
+
+function Sync-Dev2CompanionArtifacts {
+    param(
+        [Parameter(Mandatory)][string]$Repo,
+        [Parameter(Mandatory)][string]$Target,
+        [string]$DevConfigPath,
+        [scriptblock]$Invoker
+    )
+    $plan = Get-Dev2CompanionSyncPlan -Repo $Repo -Target $Target -DevConfigPath $DevConfigPath
+    Write-Host $plan.Reason
+    if ($plan.Action -in @('Skip', 'None')) { return $plan }
+
+    $resourcePackOnly = $plan.Action -ceq 'ResourcePackOnly'
+    if ($Invoker) {
+        & $Invoker $plan
+    } else {
+        $deployScript = Join-Path $Repo '60_tool/05-deploy-api-resourcepack/Deploy-ApiResourcePack.ps1'
+        if (!(Test-Path -LiteralPath $deployScript -PathType Leaf)) {
+            throw "Dev API・リソースパック配布スクリプトが見つかりません ($deployScript)。"
+        }
+        $null = & $deployScript -Environment dev -ConfigPath $plan.DevConfigPath -ResourcePackOnly:$resourcePackOnly
+    }
+
+    $parent = Split-Path -Parent $plan.StateFile
+    if (!(Test-Path -LiteralPath $parent -PathType Container)) {
+        $null = [IO.Directory]::CreateDirectory($parent)
+    }
+    $stateJson = [ordered]@{
+        apiFingerprint = $plan.ApiFingerprint
+        resourcePackFingerprint = $plan.ResourcePackFingerprint
+        updatedAtUtc = [DateTime]::UtcNow.ToString('o')
+    } | ConvertTo-Json -Compress
+    $tmp = "$($plan.StateFile).tmp.$([guid]::NewGuid().ToString('N'))"
+    [IO.File]::WriteAllText($tmp, $stateJson, [Text.UTF8Encoding]::new($false))
+    [IO.File]::Move($tmp, $plan.StateFile, $true)
+    return $plan
+}
+
+function Assert-MinestomDev2Unoccupied {
+    $status = Get-MinestomStatus
+    if ($status -and $status.Online -gt 0) {
+        throw "Dev2 にオンラインプレイヤーが $($status.Online) 人いるため更新できません。"
+    }
+}
+
 function Restore-MinestomDeployment([string]$Target) {
     Assert-ProductionTarget $Target
     Restore-DeploymentCore -Target $Target
@@ -564,4 +735,4 @@ function Publish-MinestomDeployment([string]$Project, [string]$Target, [switch]$
     Publish-DeploymentCore -Project $Project -Target $Target -StartIfStopped:$StartIfStopped
 }
 
-Export-ModuleMember -Function Build-MinestomProject,Get-MinestomDeploymentFiles,Publish-MinestomDeployment,Restore-MinestomDeployment,Wait-Dev2HotSwap
+Export-ModuleMember -Function Assert-MinestomDev2Unoccupied,Build-MinestomProject,Get-Dev2CompanionSyncPlan,Get-MinestomDeploymentFiles,Publish-MinestomDeployment,Restore-MinestomDeployment,Sync-Dev2CompanionArtifacts,Wait-Dev2HotSwap

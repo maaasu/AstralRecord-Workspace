@@ -4,6 +4,7 @@ param(
     [Parameter(ParameterSetName='Build',Mandatory)][switch]$BuildOnly,
     [Parameter(ParameterSetName='Build')][Parameter(ParameterSetName='Update')][switch]$Offline,
     [Parameter(ParameterSetName='Update')][switch]$KeepStopped,
+    [Parameter(ParameterSetName='Update')][switch]$SkipCompanionSync,
     [Parameter(ParameterSetName='Recover',Mandatory)][switch]$RecoverOnly
 )
 $ErrorActionPreference = 'Stop'
