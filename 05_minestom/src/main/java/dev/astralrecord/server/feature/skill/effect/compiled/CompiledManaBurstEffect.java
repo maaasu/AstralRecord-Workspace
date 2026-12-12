@@ -8,6 +8,7 @@ import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.Set;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.format.TextColor;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
@@ -20,6 +21,7 @@ public final class CompiledManaBurstEffect {
     private static final double EPSILON = 1.0E-6;
     private static final double VIEW_DISTANCE_SQUARED = 32 * 32;
     private static final Key SOUND_CAST = Key.key("astralrecord", "skill.adventurer_mana_burst.cast");
+    private static final Particle ASSIST_ORCHID = Particle.DUST.withProperties(TextColor.color(176, 130, 255), 0.95f);
 
     private CompiledManaBurstEffect() {}
 
@@ -34,6 +36,7 @@ public final class CompiledManaBurstEffect {
         double extent = Math.max(visual.minExtent(), origin.distance(end));
 
         Set<Player> visualViewers = cast.resources().showManaBurst(cast.player(), origin, cast.forward(), extent);
+        renderCastJavaAccent(cast.instance(), origin, cast.forward(), cast.right(), extent, rule.angle(), visualViewers);
         double last = 0;
         for (double radius : new double[]{Math.min(visual.firstRing(), extent), Math.min(visual.secondRing(), extent), extent}) {
             if (radius <= last + EPSILON) continue;
@@ -50,11 +53,57 @@ public final class CompiledManaBurstEffect {
             cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, rule.ratio());
             var center = SkillTargeting.center(target);
             Set<Player> hitViewers = cast.resources().showManaBurstHit(cast.player(), center);
+            renderHitJavaAccent(cast.instance(), center, hitViewers);
             sendJavaFallbackParticle(cast.instance(), center, Particle.ENCHANTED_HIT, hitViewers);
             sendBedrockParticle(cast.instance(), center, Particle.ENCHANTED_HIT);
         }
         playSound(cast, origin, SOUND_CAST, "block.amethyst_block.chime", visual.volume(), visual.pitch());
         return SkillEffects.Execution.ACCEPTED_WITH_SOUND;
+    }
+
+    /** 3D マナ波動対応 Java 閲覧者向け: 扇外縁の薄紫ダストとエンチャント文字で波動の広がりを補助する。 */
+    private static void renderCastJavaAccent(Instance instance, Vec origin, Vec forward, Vec right,
+                                             double extent, double coneAngle, Set<Player> viewers) {
+        if (viewers.isEmpty()) return;
+        double arcRadius = extent * 0.85;
+        double start = -coneAngle / 2.0;
+        double end = coneAngle / 2.0;
+        for (int i = 0; i < 6; i++) {
+            double angle = Math.toRadians(start + (end - start) * i / 5.0);
+            Vec offset = forward.mul(arcRadius * Math.cos(angle)).add(right.mul(arcRadius * Math.sin(angle)));
+            sendParticleTo(instance, origin.add(offset), ASSIST_ORCHID, viewers);
+        }
+        Vec mid = origin.add(forward.mul(extent * 0.5));
+        sendCloudTo(instance, mid, Particle.ENCHANT, new Vec(0.55, 0.30, 0.55), 0.12f, 8, viewers);
+        sendCloudTo(instance, mid, Particle.END_ROD, new Vec(0.45, 0.25, 0.45), 0.05f, 3, viewers);
+    }
+
+    private static void renderHitJavaAccent(Instance instance, Vec center, Set<Player> viewers) {
+        if (viewers.isEmpty()) return;
+        sendCloudTo(instance, center, Particle.ENCHANTED_HIT, new Vec(0.22, 0.22, 0.22), 0.07f, 6, viewers);
+        sendCloudTo(instance, center, Particle.END_ROD, new Vec(0.18, 0.20, 0.18), 0.04f, 3, viewers);
+        sendCloudTo(instance, center, ASSIST_ORCHID, new Vec(0.20, 0.20, 0.20), 0.02f, 3, viewers);
+    }
+
+    private static void sendParticleTo(Instance instance, Vec point, Particle particle, Set<Player> viewers) {
+        var packet = new ParticlePacket(particle, point, Vec.ZERO, 0f, 1);
+        for (Player viewer : viewers) {
+            if (viewer.isOnline() && viewer.getInstance() == instance
+                    && viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) {
+                viewer.sendPacket(packet);
+            }
+        }
+    }
+
+    private static void sendCloudTo(Instance instance, Vec center, Particle particle, Vec spread,
+                                    float speed, int count, Set<Player> viewers) {
+        var packet = new ParticlePacket(particle, center, spread, speed, count);
+        for (Player viewer : viewers) {
+            if (viewer.isOnline() && viewer.getInstance() == instance
+                    && viewer.getPosition().distanceSquared(center) <= VIEW_DISTANCE_SQUARED) {
+                viewer.sendPacket(packet);
+            }
+        }
     }
 
     private static void sendJavaFallbackArc(Instance instance, Vec origin, Vec forward, Vec right, double radius,
@@ -97,11 +146,17 @@ public final class CompiledManaBurstEffect {
 
     private static void playSound(SkillEffects.Cast cast, Vec point, Key customKey, String fallbackKey,
                                   float volume, float fallbackPitch) {
-        var custom = Sound.sound(customKey, Sound.Source.PLAYER, volume, 1.0f);
+        var base = Sound.sound(Key.key(fallbackKey), Sound.Source.PLAYER, volume * 0.80f, fallbackPitch);
+        var accent = Sound.sound(customKey, Sound.Source.PLAYER, volume * 0.55f, 1.0f);
         var fallback = Sound.sound(Key.key(fallbackKey), Sound.Source.PLAYER, volume, fallbackPitch);
         for (Player viewer : cast.instance().getPlayers()) {
             if (viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) {
-                viewer.playSound(cast.resources().adventurerSkillSoundReady(viewer) ? custom : fallback, point);
+                if (cast.resources().adventurerSkillSoundReady(viewer)) {
+                    viewer.playSound(base, point);
+                    viewer.playSound(accent, point);
+                } else {
+                    viewer.playSound(fallback, point);
+                }
             }
         }
     }

@@ -30,16 +30,21 @@ public final class CompiledBlastArrowEffect {
         SkillEffects.projectile(cast, cast.eye(), cast.forward(), shot, 1,
                 (target, impact) -> detonate(cast, impact, impact, plan),
                 (impact, inside) -> detonate(cast, impact, inside, plan),
-                visual::move, visual::close, visual.viewers());
+                pos -> {
+                    visual.move(pos);
+                    if (!visual.viewers().isEmpty()) {
+                        sendParticleTo(cast.instance(), pos, Particle.FLAME, visual.viewers());
+                        sendParticleTo(cast.instance(), pos, Particle.SMOKE, visual.viewers());
+                    }
+                },
+                visual::close, visual.viewers());
         playSound(cast, cast.eye(), SOUND_SHOOT, "entity.arrow.shoot", plan.launch().volume(), plan.launch().pitch());
         return SkillEffects.Execution.ACCEPTED_WITH_SOUND;
     }
 
     private static void detonate(SkillEffects.Cast cast, Vec display, Vec center, BlastArrowProgram.DirectPlan plan) {
         Set<Player> visualViewers = cast.resources().showBlastArrowExplosion(cast.player(), display, plan.explosion().radius());
-        if (!visualViewers.isEmpty()) {
-            sendCloudTo(cast.instance(), display, Particle.FLAME, new Vec(0.45, 0.35, 0.45), 0.08f, 6, visualViewers);
-        }
+        renderExplosionJavaAccent(cast.instance(), display, plan.explosion().radius(), visualViewers);
         sendJavaFallbackParticle(cast.instance(), display, Particle.EXPLOSION, visualViewers);
         sendJavaFallbackRing(cast.instance(), display, plan.explosion().radius(), plan.presentation().points(), Particle.FLAME, visualViewers);
         // 統合版共通仕様: 爆発中心と範囲外周の最小限パーティクル
@@ -53,6 +58,7 @@ public final class CompiledBlastArrowEffect {
     public static void inherited(SkillEffects.Cast cast, Vec point, double multiplier, BlastArrowProgram.InheritedPlan plan) {
         if (!cast.present()) return;
         Set<Player> visualViewers = cast.resources().showBlastArrowExplosion(cast.player(), point, plan.explosion().radius());
+        renderExplosionJavaAccent(cast.instance(), point, plan.explosion().radius(), visualViewers);
         sendJavaFallbackRing(cast.instance(), point, plan.explosion().radius(), plan.presentation().points(), Particle.FLAME, visualViewers);
         sendBedrockParticle(cast.instance(), point, Particle.EXPLOSION);
         sendBedrockRing(cast.instance(), point, plan.explosion().radius(), 8, Particle.FLAME);
@@ -78,6 +84,29 @@ public final class CompiledBlastArrowEffect {
         for (int i = 0; i < points; i++) {
             double angle = 2 * Math.PI * i / points;
             sendBedrockParticle(instance, center.add(radius * Math.cos(angle), 0, radius * Math.sin(angle)), particle);
+        }
+    }
+
+    /** 3D 爆炎対応 Java 閲覧者向け: 炎・火の粉・黒煙と外周炎リングで爆発範囲と熱量を補助する。 */
+    private static void renderExplosionJavaAccent(Instance instance, Vec center, double radius, Set<Player> viewers) {
+        if (viewers.isEmpty()) return;
+        sendCloudTo(instance, center, Particle.FLAME, new Vec(0.45, 0.35, 0.45), 0.09f, 8, viewers);
+        sendCloudTo(instance, center, Particle.LAVA, new Vec(0.35, 0.25, 0.35), 0.06f, 4, viewers);
+        sendCloudTo(instance, center, Particle.LARGE_SMOKE, new Vec(0.40, 0.30, 0.40), 0.04f, 4, viewers);
+        for (int i = 0; i < 10; i++) {
+            double angle = 2 * Math.PI * i / 10.0;
+            sendParticleTo(instance, center.add(radius * Math.cos(angle), 0.15, radius * Math.sin(angle)),
+                    Particle.FLAME, viewers);
+        }
+    }
+
+    private static void sendParticleTo(Instance instance, Vec point, Particle particle, Set<Player> viewers) {
+        var packet = new ParticlePacket(particle, point, Vec.ZERO, 0f, 1);
+        for (Player viewer : viewers) {
+            if (viewer.isOnline() && viewer.getInstance() == instance
+                    && viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) {
+                viewer.sendPacket(packet);
+            }
         }
     }
 
@@ -114,11 +143,17 @@ public final class CompiledBlastArrowEffect {
 
     private static void playSound(SkillEffects.Cast cast, Vec point, Key customKey, String fallbackKey,
                                   float volume, float fallbackPitch) {
-        var custom = Sound.sound(customKey, Sound.Source.PLAYER, volume, 1.0f);
+        var base = Sound.sound(Key.key(fallbackKey), Sound.Source.PLAYER, volume * 0.80f, fallbackPitch);
+        var accent = Sound.sound(customKey, Sound.Source.PLAYER, volume * 0.55f, 1.0f);
         var fallback = Sound.sound(Key.key(fallbackKey), Sound.Source.PLAYER, volume, fallbackPitch);
         for (Player viewer : cast.instance().getPlayers()) {
             if (viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) {
-                viewer.playSound(cast.resources().adventurerSkillSoundReady(viewer) ? custom : fallback, point);
+                if (cast.resources().adventurerSkillSoundReady(viewer)) {
+                    viewer.playSound(base, point);
+                    viewer.playSound(accent, point);
+                } else {
+                    viewer.playSound(fallback, point);
+                }
             }
         }
     }

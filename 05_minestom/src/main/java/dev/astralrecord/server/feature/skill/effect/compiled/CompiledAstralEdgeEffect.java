@@ -37,6 +37,7 @@ public final class CompiledAstralEdgeEffect {
     private static final Particle JAVA_INNER = Particle.DUST.withProperties(TextColor.color(204, 213, 238), 0.85f);
     private static final Particle JAVA_SILVER = Particle.DUST.withProperties(TextColor.color(235, 244, 255), 0.90f);
     private static final Particle JAVA_THRUST = Particle.DUST.withProperties(TextColor.color(87, 156, 255), 1.10f);
+    private static final Particle ASSIST_ASTRAL = Particle.DUST.withProperties(TextColor.color(99, 179, 255), 0.90f);
 
     private CompiledAstralEdgeEffect() {}
 
@@ -56,7 +57,7 @@ public final class CompiledAstralEdgeEffect {
             double start = sweep.halfAngle() - 2 * sweep.halfAngle() * frame / sweep.frames();
             double end = sweep.halfAngle() - 2 * sweep.halfAngle() * (frame + 1) / sweep.frames();
             renderSweepJavaAccent(cast.instance(), cast.eye(), cast.forward(), cast.right(),
-                    outerRadius, start, end, visualViewers);
+                    innerRadius, outerRadius, start, end, visualViewers);
             renderSweepJavaFallback(cast.instance(), cast.eye(), cast.forward(), cast.right(),
                     innerRadius, middleRadius, outerRadius, start, end, sweep.points(), visualViewers);
             renderSweepBedrock(cast.instance(), cast.eye(), cast.forward(), cast.right(),
@@ -84,7 +85,7 @@ public final class CompiledAstralEdgeEffect {
         var eye = cast.player().getPosition().asVec().add(0, cast.player().getEyeHeight(), 0);
         var impact = SkillTargeting.center(target);
         Set<Player> visualViewers = cast.resources().showAstralEdgeThrust(cast.player(), eye, impact);
-        renderThrustJavaAccent(cast.instance(), impact, visualViewers);
+        renderThrustJavaAccent(cast.instance(), eye, impact, visualViewers);
         renderThrustJavaFallback(cast.instance(), eye, impact, cues.spacing(), visualViewers);
         renderThrustBedrock(cast.instance(), eye, impact);
         if (cast.hit(target, MELEE, NONE, plan.thrustDamage()))
@@ -92,15 +93,21 @@ public final class CompiledAstralEdgeEffect {
         playSound(cast, impact, SOUND_THRUST, "entity.player.attack.crit", cues.contactVolume(), cues.contactPitch());
     }
 
-    /** 3D 斬撃ブレード対応 Java 閲覧者向け: 刃先から零れる繊細な星屑アクセントのみ（主役は 3D モデル＋シェーダー）。 */
+    /** 3D 斬撃ブレード対応 Java 閲覧者向け: 刃先の星屑と内周の魔力粒で 3D 斬撃を補助する。 */
     private static void renderSweepJavaAccent(Instance instance, Vec origin, Vec forward, Vec right,
-                                              double outerRadius, double start, double end, Set<Player> visualViewers) {
+                                              double innerRadius, double outerRadius, double start, double end,
+                                              Set<Player> visualViewers) {
         if (visualViewers.isEmpty()) return;
         for (int index = 1; index <= 2; index++) {
             double angle = Math.toRadians(start + (end - start) * index / 2.0);
             Vec dir = forward.mul(Math.cos(angle)).add(right.mul(Math.sin(angle)));
-            sendParticleTo(instance, origin.add(dir.mul(outerRadius)), Particle.END_ROD, visualViewers);
+            Vec outer = origin.add(dir.mul(outerRadius));
+            sendParticleTo(instance, outer, Particle.END_ROD, visualViewers);
+            sendParticleTo(instance, outer, ASSIST_ASTRAL, visualViewers);
         }
+        double midAngle = Math.toRadians((start + end) * 0.5);
+        Vec midDir = forward.mul(Math.cos(midAngle)).add(right.mul(Math.sin(midAngle)));
+        sendParticleTo(instance, origin.add(midDir.mul(innerRadius)), Particle.ENCHANT, visualViewers);
     }
 
     /** 未適用・旧パック Java 閲覧者向けフォールバック: 星光ダストの扇形斬撃。 */
@@ -134,14 +141,22 @@ public final class CompiledAstralEdgeEffect {
         Set<Player> visualViewers = cast.resources().showAstralEdgeHit(cast.player(), center);
         if (!visualViewers.isEmpty()) {
             sendCloudTo(cast.instance(), center, Particle.END_ROD, new Vec(0.18, 0.20, 0.18), 0.04f, 3, visualViewers);
+            sendCloudTo(cast.instance(), center, Particle.CRIT, new Vec(0.16, 0.18, 0.16), 0.08f, 4, visualViewers);
+            sendCloudTo(cast.instance(), center, ASSIST_ASTRAL, new Vec(0.20, 0.20, 0.20), 0.02f, 3, visualViewers);
         }
         sendJavaFallbackCloud(cast.instance(), center, Particle.CRIT, new Vec(0.18, 0.2, 0.18), 0.06f, 4, visualViewers);
         sendBedrockParticle(cast.instance(), center, Particle.CRIT);
     }
 
-    private static void renderThrustJavaAccent(Instance instance, Vec impact, Set<Player> visualViewers) {
+    private static void renderThrustJavaAccent(Instance instance, Vec eye, Vec impact, Set<Player> visualViewers) {
         if (visualViewers.isEmpty()) return;
+        for (int index = 1; index <= 4; index++) {
+            Vec point = eye.lerp(impact, index / 5.0);
+            sendParticleTo(instance, point, ASSIST_ASTRAL, visualViewers);
+            if (index % 2 == 0) sendParticleTo(instance, point, Particle.END_ROD, visualViewers);
+        }
         sendCloudTo(instance, impact, Particle.END_ROD, new Vec(0.22, 0.22, 0.22), 0.07f, 5, visualViewers);
+        sendCloudTo(instance, impact, Particle.ENCHANTED_HIT, new Vec(0.20, 0.20, 0.20), 0.06f, 5, visualViewers);
     }
 
     private static void renderThrustJavaFallback(Instance instance, Vec eye, Vec impact, double spacing,
@@ -216,11 +231,17 @@ public final class CompiledAstralEdgeEffect {
 
     private static void playSound(SkillEffects.Cast cast, Vec point, Key customKey, String fallbackKey,
                                   float volume, float fallbackPitch) {
-        var custom = Sound.sound(customKey, Sound.Source.PLAYER, volume, 1.0f);
+        var base = Sound.sound(Key.key(fallbackKey), Sound.Source.PLAYER, volume * 0.80f, fallbackPitch);
+        var accent = Sound.sound(customKey, Sound.Source.PLAYER, volume * 0.55f, 1.0f);
         var fallback = Sound.sound(Key.key(fallbackKey), Sound.Source.PLAYER, volume, fallbackPitch);
         for (Player viewer : cast.instance().getPlayers()) {
             if (viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) {
-                viewer.playSound(cast.resources().skillSoundReady(viewer) ? custom : fallback, point);
+                if (cast.resources().skillSoundReady(viewer)) {
+                    viewer.playSound(base, point);
+                    viewer.playSound(accent, point);
+                } else {
+                    viewer.playSound(fallback, point);
+                }
             }
         }
     }

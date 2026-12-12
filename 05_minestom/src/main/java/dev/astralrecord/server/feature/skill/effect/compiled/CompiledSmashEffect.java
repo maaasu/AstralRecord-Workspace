@@ -8,6 +8,7 @@ import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.Set;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.format.TextColor;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
@@ -24,6 +25,7 @@ public final class CompiledSmashEffect {
     private static final Vec UP = new Vec(0, 1, 0);
     private static final Key SOUND_SWING = Key.key("astralrecord", "skill.adventurer_smash.swing");
     private static final Key SOUND_IMPACT = Key.key("astralrecord", "skill.adventurer_smash.impact");
+    private static final Particle ASSIST_AMBER = Particle.DUST.withProperties(TextColor.color(245, 165, 55), 1.0f);
 
     private CompiledSmashEffect() {}
 
@@ -44,6 +46,7 @@ public final class CompiledSmashEffect {
         Vec swingStart = strike.add(right).add(0, cues.swingHeight(), 0);
 
         Set<Player> swingViewers = cast.resources().showSmashSwing(cast.player(), cast.eye(), direction, plan.primaryRadius());
+        renderSwingJavaAccent(cast.instance(), swingStart, strike, swingViewers);
         sendLineFallback(cast.instance(), swingStart, strike, cues.swingSpacing(), Particle.ELECTRIC_SPARK, swingViewers);
         sendBedrockParticle(cast.instance(), swingStart.lerp(strike, 0.5), Particle.CRIT);
         sendBedrockParticle(cast.instance(), strike, Particle.CRIT);
@@ -59,9 +62,7 @@ public final class CompiledSmashEffect {
                         SkillMovement.applyMobVelocity(cast, target, away.withY(cues.knockbackLift()));
                     });
             Set<Player> impactViewers = cast.resources().showSmashImpact(cast.player(), impact, plan.impactRadius());
-            if (!impactViewers.isEmpty()) {
-                sendCloudTo(cast.instance(), impact.add(0, 0.25, 0), Particle.CRIT, new Vec(0.45, 0.2, 0.45), 0.12f, 5, impactViewers);
-            }
+            renderImpactJavaAccent(cast.instance(), impact, plan.impactRadius(), impactViewers);
             sendJavaFallbackParticle(cast.instance(), impact.add(0, cues.hitHeight(), 0), Particle.CRIT, impactViewers);
             cast.repeat(cues.ringFrames(), frame -> sendRingFallback(cast.instance(), impact,
                     plan.impactRadius() * (frame + 1) / cues.ringFrames(), cues.ringPoints(), Particle.SWEEP_ATTACK, impactViewers));
@@ -110,6 +111,38 @@ public final class CompiledSmashEffect {
         }
     }
 
+    /** 3D 振り下ろし対応 Java 閲覧者向け: 振り軌道の琥珀ダストと打撃火花で重量感を補助する。 */
+    private static void renderSwingJavaAccent(Instance instance, Vec start, Vec end, Set<Player> viewers) {
+        if (viewers.isEmpty()) return;
+        for (int i = 1; i <= 4; i++) {
+            Vec point = start.lerp(end, i / 4.0);
+            sendParticleTo(instance, point, ASSIST_AMBER, viewers);
+            if (i % 2 == 0) sendParticleTo(instance, point, Particle.CRIT, viewers);
+        }
+    }
+
+    /** 3D 衝撃波対応 Java 閲覧者向け: 着弾火花・砂煙・外周リングで当たり判定と質感を補助する。 */
+    private static void renderImpactJavaAccent(Instance instance, Vec impact, double radius, Set<Player> viewers) {
+        if (viewers.isEmpty()) return;
+        sendCloudTo(instance, impact.add(0, 0.25, 0), Particle.CRIT, new Vec(0.45, 0.20, 0.45), 0.12f, 8, viewers);
+        sendCloudTo(instance, impact.add(0, 0.15, 0), Particle.POOF, new Vec(0.35, 0.12, 0.35), 0.04f, 4, viewers);
+        for (int i = 0; i < 8; i++) {
+            double angle = 2 * Math.PI * i / 8.0;
+            Vec rim = impact.add(radius * Math.cos(angle), 0.12, radius * Math.sin(angle));
+            sendParticleTo(instance, rim, i % 2 == 0 ? ASSIST_AMBER : Particle.CLOUD, viewers);
+        }
+    }
+
+    private static void sendParticleTo(Instance instance, Vec point, Particle particle, Set<Player> viewers) {
+        var packet = new ParticlePacket(particle, point, Vec.ZERO, 0f, 1);
+        for (Player viewer : viewers) {
+            if (viewer.isOnline() && viewer.getInstance() == instance
+                    && viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) {
+                viewer.sendPacket(packet);
+            }
+        }
+    }
+
     private static void sendCloudTo(Instance instance, Vec center, Particle particle, Vec spread,
                                     float speed, int count, Set<Player> viewers) {
         var packet = new ParticlePacket(particle, center, spread, speed, count);
@@ -143,11 +176,17 @@ public final class CompiledSmashEffect {
 
     private static void playSound(SkillEffects.Cast cast, Vec point, Key customKey, String fallbackKey,
                                   float volume, float fallbackPitch) {
-        var custom = Sound.sound(customKey, Sound.Source.PLAYER, volume, 1.0f);
+        var base = Sound.sound(Key.key(fallbackKey), Sound.Source.PLAYER, volume * 0.80f, fallbackPitch);
+        var accent = Sound.sound(customKey, Sound.Source.PLAYER, volume * 0.55f, 1.0f);
         var fallback = Sound.sound(Key.key(fallbackKey), Sound.Source.PLAYER, volume, fallbackPitch);
         for (Player viewer : cast.instance().getPlayers()) {
             if (viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) {
-                viewer.playSound(cast.resources().adventurerSkillSoundReady(viewer) ? custom : fallback, point);
+                if (cast.resources().adventurerSkillSoundReady(viewer)) {
+                    viewer.playSound(base, point);
+                    viewer.playSound(accent, point);
+                } else {
+                    viewer.playSound(fallback, point);
+                }
             }
         }
     }
