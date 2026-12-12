@@ -12,7 +12,7 @@ export type ToolSettings =
   | { toolId: 'minestom'; minestomUpdateMode: MinestomUpdateMode }
   | { toolId: '02' }
   | { toolId: '03'; serverAlreadyRunning: boolean; recovery: Exclude<RecoveryMode, 'Restore'> }
-  | { toolId: '05' }
+  | { toolId: '05'; runMinestomAfter05: boolean }
   | { toolId: '06'; webMode: 'BuildOnly' | 'Deploy' }
   | { toolId: '01'; pluginTestMode: PluginTestMode; pluginTests?: string; recovery: Exclude<RecoveryMode, 'Restore'> }
   | { toolId: '09'; architectMode: 'BuildOnly' | 'Deploy' }

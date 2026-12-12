@@ -156,6 +156,8 @@ function Get-RequiredJobPlan($Options) {
     $secureJson = @()
     $tokenPath = $null
     $maintenanceDigest = $null
+    $followUpEntry = $null
+    $followUpToolId = $null
 
     if ($Options['toolId'] -ceq 'minestom') {
         $entry = Join-Path $toolRoot '01-deploy-debug/Update-MinestomDev2.ps1'
@@ -209,8 +211,25 @@ function Get-RequiredJobPlan($Options) {
         $summary.Add('API のビルドと Java 版・Bedrock 版のパック生成後、設定に従って DB マイグレーションを実行します。')
         $summary.Add('共有 Filebase の同期・seed は 03 マスタ反映で行います。')
         $warnings.Add('配置中は API サイトが停止し、共有 API を使うサービスに影響します。')
-        $warnings.Add('Dev2 の Java パックがマニフェスト方式なら、05 の成功後に 01 を実行すると新しいパックを読み込みます。固定 URL／SHA-1 方式では設定も更新してください。')
         $confirmations.Add(@{id='deploy';label='API とリソースパックの配布先、DB 更新、共有 API の一時停止による影響を確認した。'})
+        if ($Options['runMinestomAfter05'] -eq $true) {
+            $minestomEntry = Join-Path $toolRoot '01-deploy-debug/Update-MinestomDev2.ps1'
+            if (!(Test-Path -LiteralPath $minestomEntry -PathType Leaf)) { throw "既存ツールの起動ファイルがありません: $minestomEntry" }
+            $followUpEntry = $minestomEntry
+            $followUpToolId = 'minestom'
+            $scriptFiles += $minestomEntry,
+                (Join-Path $toolRoot '19-minestom-dev2-deploy/Deploy-MinestomDev2.ps1'),
+                (Join-Path $toolRoot '19-minestom-dev2-deploy/MinestomDeployment.psm1')
+            $summary.Add('05 の配布成功後、続けて 01 Minestom Dev2 更新（ビルド・テスト・配布・起動/再起動）を自動実行します。')
+            $warnings.Add('Dev2 の Java パックが固定 URL／SHA-1 方式の場合は、設定の参照先も更新してください。')
+            $confirmations.Add(@{id='minestomAfter05';label='05 の配布成功後に Dev2 を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。'})
+            if ($env:COMPUTERNAME -ine 'DEV-01') {
+                $canRun = $false
+                $warnings.Add('Dev2 の配布・復旧は DEV-01 で実行してください。')
+            }
+        } else {
+            $warnings.Add('Dev2 の Java パックがマニフェスト方式なら、05 の成功後に 01 を実行すると新しいパックを読み込みます。固定 URL／SHA-1 方式では設定も更新してください。')
+        }
     } elseif ($Options['toolId'] -ceq '06') {
         $entry = Join-Path $toolRoot '06-deploy-web/Deploy-Web.ps1'
         if (!(Test-Path -LiteralPath $entry -PathType Leaf)) { throw "既存ツールの起動ファイルがありません: $entry" }
@@ -564,6 +583,7 @@ function Get-RequiredJobPlan($Options) {
     $fingerprint = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($editorJobContext.Encoding.GetBytes(($digest -join [char]10) + $descriptor)))
     return @{
         Entry=$entry; Invoke=$invoke; SecureJson=$secureJson; TokenPath=$tokenPath; ConfigPath=$configPath
+        FollowUpEntry=$followUpEntry; FollowUpToolId=$followUpToolId
         Details=@{configurationPath=$configPath;filebaseSource=$filebaseSource;workspaceMismatch=$mismatch;
             canRun=$canRun;warnings=$warnings.ToArray();summary=$summary.ToArray();paths=$paths.ToArray();
             confirmations=$confirmations.ToArray();fingerprint=$fingerprint}
@@ -710,6 +730,22 @@ try {
         } else {
             & $current.Entry @arguments *>&1 | ForEach-Object { Add-JobOutput $_ }
             $result = $LASTEXITCODE
+            if ($result -eq 0 -and $current.FollowUpEntry) {
+                $followUpLock = $null
+                try {
+                    if ($current.FollowUpToolId) {
+                        try { $followUpLock = [IO.File]::Open((Join-Path $root "active-$($current.FollowUpToolId).lock"), 'OpenOrCreate', 'ReadWrite', 'None') }
+                        catch [IO.IOException] { throw "$($current.FollowUpToolId) は実行中です。完了後に再実行してください。" }
+                    }
+                    Add-JobLog '05 の配布が成功しました。続けて 01 Minestom Dev2 更新を開始します。'
+                    $global:LASTEXITCODE = 0
+                    & $current.FollowUpEntry *>&1 | ForEach-Object { Add-JobOutput $_ }
+                    $result = $LASTEXITCODE
+                    Add-JobLog "01 Minestom Dev2 更新終了 (exit code $result)"
+                } finally {
+                    if ($followUpLock) { $followUpLock.Dispose() }
+                }
+            }
         }
         Add-JobLog "実行終了 (exit code $result)"
     } finally {

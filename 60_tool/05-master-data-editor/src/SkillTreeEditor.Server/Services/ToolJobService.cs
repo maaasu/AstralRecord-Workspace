@@ -277,6 +277,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             || request.ToolId != "01" && (request.PluginTestMode is not null || request.PluginTests is not null)
             || request.ToolId != "09" && request.ArchitectMode is not null
             || request.ToolId != "06" && request.WebMode is not null
+            || request.ToolId != "05" && request.RunMinestomAfter05 is not null
             || request.ToolId is not ("01" or "03" or "16") && request.Recovery is not null
             || request.ToolId != "minestom" && request.MinestomUpdateMode is not null
             || request.ToolId != WorldMapToolId && request.WorldId is not null)
@@ -320,7 +321,8 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             MinestomUpdateMode = request.ToolId == "minestom" ? request.MinestomUpdateMode ?? "Update" : null,
             Recovery = request.ToolId is ("01" or "03" or "16") ? request.Recovery ?? "Auto" : null,
             ArchitectMode = request.ToolId == "09" ? request.ArchitectMode ?? "BuildOnly" : null,
-            WebMode = request.ToolId == "06" ? request.WebMode ?? "BuildOnly" : null
+            WebMode = request.ToolId == "06" ? request.WebMode ?? "BuildOnly" : null,
+            RunMinestomAfter05 = request.ToolId == "05" ? request.RunMinestomAfter05 ?? false : null
         };
     }
 
