@@ -619,9 +619,18 @@ function Publish-ResourcePacks {
             if ($skillSoundsEntry.Length -ne 1) { throw 'Invalid skill sounds version marker.' }
             $reader = [IO.StreamReader]::new($skillSoundsEntry.Open())
             try { $skillSounds = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            if ($skillSounds -cne '1') { throw 'Unsupported skill sounds version.' }
-            foreach ($cue in @('sweep', 'hit', 'thrust')) {
-                $entry = $archive.GetEntry("assets/astralrecord/sounds/skill/adventurer_astral_edge/$cue.ogg")
+            if ($skillSounds -cnotin @('1', '2')) { throw 'Unsupported skill sounds version.' }
+            $requiredSounds = @('adventurer_astral_edge/sweep', 'adventurer_astral_edge/hit', 'adventurer_astral_edge/thrust')
+            if ($skillSounds -ceq '2') {
+                $requiredSounds += @(
+                    'adventurer_smash/swing', 'adventurer_smash/impact',
+                    'adventurer_quick_shot/shoot', 'adventurer_quick_shot/hit',
+                    'adventurer_blast_arrow/shoot', 'adventurer_blast_arrow/explode',
+                    'adventurer_mana_burst/cast',
+                    'adventurer_lightning_bolt/cast', 'adventurer_lightning_bolt/impact', 'adventurer_lightning_bolt/chain')
+            }
+            foreach ($cue in $requiredSounds) {
+                $entry = $archive.GetEntry("assets/astralrecord/sounds/skill/$cue.ogg")
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing skill sound in Java pack: $cue" }
             }
         }
@@ -630,14 +639,29 @@ function Publish-ResourcePacks {
             if ($skillVisualsEntry.Length -ne 1) { throw 'Invalid skill visuals version marker.' }
             $reader = [IO.StreamReader]::new($skillVisualsEntry.Open())
             try { $skillVisuals = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            if ($skillVisuals -cne '1') { throw 'Unsupported skill visuals version.' }
-            foreach ($path in @(
+            if ($skillVisuals -cnotin @('1', '2')) { throw 'Unsupported skill visuals version.' }
+            $requiredVisuals = @(
                 'assets/astralrecord/items/skill_astral_edge_slash.json',
                 'assets/astralrecord/items/skill_astral_edge_slash_trail.json',
                 'assets/astralrecord/items/skill_astral_edge_thrust.json',
                 'assets/astralrecord/items/skill_astral_edge_impact.json',
                 'assets/astralrecord/font/skill_vfx.json',
-                'assets/astralrecord/textures/font/skill_vfx.png')) {
+                'assets/astralrecord/textures/font/skill_vfx.png')
+            if ($skillVisuals -ceq '2') {
+                $requiredVisuals += @(
+                    'assets/astralrecord/items/skill_smash_arc.json',
+                    'assets/astralrecord/items/skill_smash_shockwave.json',
+                    'assets/astralrecord/items/skill_quick_shot_bolt.json',
+                    'assets/astralrecord/items/skill_quick_shot_impact.json',
+                    'assets/astralrecord/items/skill_blast_arrow_bolt.json',
+                    'assets/astralrecord/items/skill_blast_arrow_explosion.json',
+                    'assets/astralrecord/items/skill_mana_burst_wave.json',
+                    'assets/astralrecord/items/skill_mana_burst_hit.json',
+                    'assets/astralrecord/items/skill_lightning_bolt_orb.json',
+                    'assets/astralrecord/items/skill_lightning_bolt_chain.json',
+                    'assets/astralrecord/items/skill_lightning_bolt_impact.json')
+            }
+            foreach ($path in $requiredVisuals) {
                 $asset = $archive.GetEntry($path)
                 if ($null -eq $asset -or $asset.Length -eq 0) { throw "Missing skill visual asset in Java pack: $path" }
             }

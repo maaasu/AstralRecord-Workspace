@@ -136,8 +136,10 @@ public final class SkillActions {
     private JustDodgeSprite justDodgeSprite = new JustDodgeSprite(player -> false);
     private SkillImpactSprite healArrowImpact = new SkillImpactSprite(player -> false, player -> false);
     private AstralEdgeVisuals astralEdgeVisuals = new AstralEdgeVisuals(player -> false);
+    private AdventurerSkillVisuals adventurerSkillVisuals = new AdventurerSkillVisuals(player -> false);
     private Predicate<Player> campfireSoundReady = player -> false;
     private Predicate<Player> skillSoundsReady = player -> false;
+    private Predicate<Player> adventurerSkillSoundsReady = player -> false;
     private Predicate<Player> bedrockSkillIcons = player -> false;
     private Predicate<Player> javaSkillTooltips = player -> false;
     private Predicate<Player> bedrockSkillTooltips = player -> false;
@@ -243,10 +245,12 @@ public final class SkillActions {
     public void skillSprites(ServerResourcePack.Features features, BedrockSkillSpriteReadiness bedrock) {
         campfireSoundReady = player -> ServerResourcePack.javaCampfireRecoveryReady(player, features);
         skillSoundsReady = player -> ServerResourcePack.javaSkillSoundsReady(player, features);
+        adventurerSkillSoundsReady = player -> ServerResourcePack.javaAdventurerSkillSoundsReady(player, features);
         justDodgeSprite = new JustDodgeSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features),
                 bedrock::ready);
         healArrowImpact = new SkillImpactSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features), bedrock::ready);
         astralEdgeVisuals = new AstralEdgeVisuals(viewer -> ServerResourcePack.javaSkillVisualsReady(viewer, features));
+        adventurerSkillVisuals = new AdventurerSkillVisuals(viewer -> ServerResourcePack.javaAdventurerSkillVisualsReady(viewer, features));
         bedrockSkillIcons = bedrock::iconsReady;
         javaSkillTooltips = player -> ServerResourcePack.javaSkillTooltipsReady(player, features);
         bedrockSkillTooltips = bedrock::tooltipsReady;
@@ -496,8 +500,74 @@ public final class SkillActions {
             }
         }
 
+        @Override public Set<Player> showSmashSwing(Player source, Vec origin, Vec direction, double reach) {
+            return safeVisual(() -> adventurerSkillVisuals.showSmashSwing(source, origin, direction, reach));
+        }
+
+        @Override public Set<Player> showSmashImpact(Player source, Vec impact, double radius) {
+            return safeVisual(() -> adventurerSkillVisuals.showSmashImpact(source, impact, radius));
+        }
+
+        @Override public SkillEffects.ProjectileVisual launchQuickShot(Player source, Vec origin, Vec aim) {
+            return safeProjectile(() -> adventurerSkillVisuals.launchQuickShot(source, origin, aim));
+        }
+
+        @Override public Set<Player> showQuickShotImpact(Player source, Vec impact) {
+            return safeVisual(() -> adventurerSkillVisuals.showQuickShotImpact(source, impact));
+        }
+
+        @Override public SkillEffects.ProjectileVisual launchBlastArrow(Player source, Vec origin, Vec aim) {
+            return safeProjectile(() -> adventurerSkillVisuals.launchBlastArrow(source, origin, aim));
+        }
+
+        @Override public Set<Player> showBlastArrowExplosion(Player source, Vec center, double radius) {
+            return safeVisual(() -> adventurerSkillVisuals.showBlastArrowExplosion(source, center, radius));
+        }
+
+        @Override public Set<Player> showManaBurst(Player source, Vec origin, Vec forward, double extent) {
+            return safeVisual(() -> adventurerSkillVisuals.showManaBurst(source, origin, forward, extent));
+        }
+
+        @Override public Set<Player> showManaBurstHit(Player source, Vec center) {
+            return safeVisual(() -> adventurerSkillVisuals.showManaBurstHit(source, center));
+        }
+
+        @Override public SkillEffects.ProjectileVisual launchLightningBolt(Player source, Vec origin, Vec aim) {
+            return safeProjectile(() -> adventurerSkillVisuals.launchLightningBolt(source, origin, aim));
+        }
+
+        @Override public Set<Player> showLightningBoltImpact(Player source, Vec impact) {
+            return safeVisual(() -> adventurerSkillVisuals.showLightningBoltImpact(source, impact));
+        }
+
+        @Override public Set<Player> showLightningBoltChain(Player source, Vec from, Vec to) {
+            return safeVisual(() -> adventurerSkillVisuals.showLightningBoltChain(source, from, to));
+        }
+
+        private Set<Player> safeVisual(java.util.function.Supplier<Set<Player>> action) {
+            try { return action.get(); }
+            catch (RuntimeException failed) {
+                System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
+                        "冒険者スキルの3D演出に失敗しました。標準表示を続けます。", failed);
+                return Set.of();
+            }
+        }
+
+        private SkillEffects.ProjectileVisual safeProjectile(java.util.function.Supplier<SkillEffects.ProjectileVisual> action) {
+            try { return action.get(); }
+            catch (RuntimeException failed) {
+                System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
+                        "冒険者スキルの3D飛翔演出に失敗しました。標準表示を続けます。", failed);
+                return SkillEffects.ProjectileVisual.NONE;
+            }
+        }
+
         @Override public boolean skillSoundReady(Player viewer) {
             return skillSoundsReady.test(viewer);
+        }
+
+        @Override public boolean adventurerSkillSoundReady(Player viewer) {
+            return adventurerSkillSoundsReady.test(viewer);
         }
 
         private Set<Player> packedImpact(Player source, Vec center, SkillImpactSprite.Variant variant) {
@@ -1521,6 +1591,7 @@ public final class SkillActions {
         justDodgeSprite.tick();
         healArrowImpact.tick();
         astralEdgeVisuals.tick();
+        adventurerSkillVisuals.tick();
         players.forEach((player, state) -> {
             if (!current(player, state, state.connection.character)) return;
             if (!AttackActions.canFight(player)) {

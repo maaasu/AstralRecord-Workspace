@@ -1,20 +1,30 @@
 package dev.astralrecord.server.feature.skill.effect.compiled;
 
+import dev.astralrecord.server.feature.skill.effect.SkillEffects;
+import dev.astralrecord.server.feature.skill.effect.SkillMovement;
+import dev.astralrecord.server.feature.skill.effect.SkillTargeting;
 import dev.astralrecord.server.feature.skill.scripting.program.SmashProgram;
+import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import java.util.Set;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
+import net.minestom.server.entity.Player;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.particle.Particle;
 
 import static dev.astralrecord.server.feature.skill.effect.SkillDamage.Attack.MELEE;
 import static dev.astralrecord.server.feature.skill.effect.SkillDamage.Element.NONE;
-import dev.astralrecord.server.feature.skill.effect.SkillEffects;
-import dev.astralrecord.server.feature.skill.effect.SkillMovement;
-import dev.astralrecord.server.feature.skill.effect.SkillTargeting;
-import dev.astralrecord.server.feature.skill.effect.SkillVisuals;
 
 /** 固定着弾点・共有対象検索・共有ノックバックを使う、宣言済みスマッシュの実行。 */
 public final class CompiledSmashEffect {
+    private static final double VIEW_DISTANCE_SQUARED = 32 * 32;
     private static final Vec UP = new Vec(0, 1, 0);
+    private static final Key SOUND_SWING = Key.key("astralrecord", "skill.adventurer_smash.swing");
+    private static final Key SOUND_IMPACT = Key.key("astralrecord", "skill.adventurer_smash.impact");
+
     private CompiledSmashEffect() {}
 
     public static SkillEffects.Execution execute(SkillEffects.Cast cast, SmashProgram program) {
@@ -31,10 +41,14 @@ public final class CompiledSmashEffect {
                 : primary.getPosition().asVec().add(0, ground.contactLift(), 0);
         Vec strike = impact == null ? cast.feet() : impact;
         Vec right = direction.cross(UP).mul(cues.swingSide());
-        SkillVisuals.line(cast.instance(), strike.add(right).add(0, cues.swingHeight(), 0), strike,
-                cues.swingSpacing(), Particle.ELECTRIC_SPARK);
-        cast.sound(cast.feet(), "entity.player.attack.sweep", cues.swingVolume(), cues.swingPitch());
-        if (impact == null) return SkillEffects.Execution.ACCEPTED;
+        Vec swingStart = strike.add(right).add(0, cues.swingHeight(), 0);
+
+        Set<Player> swingViewers = cast.resources().showSmashSwing(cast.player(), cast.eye(), direction, plan.primaryRadius());
+        sendLineFallback(cast.instance(), swingStart, strike, cues.swingSpacing(), Particle.ELECTRIC_SPARK, swingViewers);
+        sendBedrockParticle(cast.instance(), swingStart.lerp(strike, 0.5), Particle.CRIT);
+        sendBedrockParticle(cast.instance(), strike, Particle.CRIT);
+        playSound(cast, cast.feet(), SOUND_SWING, "entity.player.attack.sweep", cues.swingVolume(), cues.swingPitch());
+        if (impact == null) return SkillEffects.Execution.ACCEPTED_WITH_SOUND;
         cast.later(plan.impactDelayTicks(), () -> {
             if (primary != null) cast.hit(primary, MELEE, NONE, plan.damageRatio());
             cast.targeting().radius(cast.instance(), impact, plan.impactRadius(), Integer.MAX_VALUE).stream()
@@ -44,12 +58,19 @@ public final class CompiledSmashEffect {
                         if (away.lengthSquared() > 1.0E-6) away = away.normalize().mul(plan.secondaryKnockback());
                         SkillMovement.applyMobVelocity(cast, target, away.withY(cues.knockbackLift()));
                     });
-            SkillVisuals.point(cast.instance(), impact.add(0, cues.hitHeight(), 0), Particle.CRIT);
-            cast.repeat(cues.ringFrames(), frame -> SkillVisuals.ring(cast.instance(), impact,
-                    plan.impactRadius() * (frame + 1) / cues.ringFrames(), cues.ringPoints(), Particle.SWEEP_ATTACK));
-            cast.sound(impact, "entity.player.attack.strong", cues.hitVolume(), cues.hitPitch());
+            Set<Player> impactViewers = cast.resources().showSmashImpact(cast.player(), impact, plan.impactRadius());
+            if (!impactViewers.isEmpty()) {
+                sendCloudTo(cast.instance(), impact.add(0, 0.25, 0), Particle.CRIT, new Vec(0.45, 0.2, 0.45), 0.12f, 5, impactViewers);
+            }
+            sendJavaFallbackParticle(cast.instance(), impact.add(0, cues.hitHeight(), 0), Particle.CRIT, impactViewers);
+            cast.repeat(cues.ringFrames(), frame -> sendRingFallback(cast.instance(), impact,
+                    plan.impactRadius() * (frame + 1) / cues.ringFrames(), cues.ringPoints(), Particle.SWEEP_ATTACK, impactViewers));
+            // 統合版共通仕様: 着弾点と衝撃波外周の最小限パーティクル
+            sendBedrockParticle(cast.instance(), impact.add(0, cues.hitHeight(), 0), Particle.CRIT);
+            sendBedrockRing(cast.instance(), impact, plan.impactRadius(), 6, Particle.SWEEP_ATTACK);
+            playSound(cast, impact, SOUND_IMPACT, "entity.player.attack.strong", cues.hitVolume(), cues.hitPitch());
         });
-        return SkillEffects.Execution.ACCEPTED;
+        return SkillEffects.Execution.ACCEPTED_WITH_SOUND;
     }
 
     private static Vec groundImpact(SkillEffects.Cast cast, Vec direction, SmashProgram.Ground parameters) {
@@ -63,5 +84,71 @@ public final class CompiledSmashEffect {
         }
         var ground = SkillTargeting.blockHit(cast.instance(), start, new Vec(0, -parameters.fallbackDepth(), 0));
         return ground == null ? null : ground.position().add(0, parameters.contactLift(), 0);
+    }
+
+    private static void sendLineFallback(Instance instance, Vec start, Vec end, double spacing, Particle particle,
+                                         Set<Player> alreadyShown) {
+        int steps = Math.max(1, (int) Math.ceil(start.distance(end) / spacing));
+        for (int i = 1; i <= steps; i++) {
+            sendJavaFallbackParticle(instance, start.lerp(end, i / (double) steps), particle, alreadyShown);
+        }
+    }
+
+    private static void sendRingFallback(Instance instance, Vec center, double radius, int points, Particle particle,
+                                         Set<Player> alreadyShown) {
+        for (int i = 0; i < points; i++) {
+            double angle = 2 * Math.PI * i / points;
+            sendJavaFallbackParticle(instance, center.add(radius * Math.cos(angle), 0, radius * Math.sin(angle)),
+                    particle, alreadyShown);
+        }
+    }
+
+    private static void sendBedrockRing(Instance instance, Vec center, double radius, int points, Particle particle) {
+        for (int i = 0; i < points; i++) {
+            double angle = 2 * Math.PI * i / points;
+            sendBedrockParticle(instance, center.add(radius * Math.cos(angle), 0, radius * Math.sin(angle)), particle);
+        }
+    }
+
+    private static void sendCloudTo(Instance instance, Vec center, Particle particle, Vec spread,
+                                    float speed, int count, Set<Player> viewers) {
+        var packet = new ParticlePacket(particle, center, spread, speed, count);
+        for (Player viewer : viewers) {
+            if (viewer.isOnline() && viewer.getInstance() == instance
+                    && viewer.getPosition().distanceSquared(center) <= VIEW_DISTANCE_SQUARED) {
+                viewer.sendPacket(packet);
+            }
+        }
+    }
+
+    private static void sendJavaFallbackParticle(Instance instance, Vec point, Particle particle, Set<Player> alreadyShown) {
+        var packet = new ParticlePacket(particle, point, Vec.ZERO, 0f, 1);
+        for (Player viewer : instance.getPlayers()) {
+            if (!BedrockInventoryBridge.isBedrock(viewer) && !alreadyShown.contains(viewer)
+                    && viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) {
+                viewer.sendPacket(packet);
+            }
+        }
+    }
+
+    private static void sendBedrockParticle(Instance instance, Vec point, Particle particle) {
+        var packet = new ParticlePacket(particle, point, Vec.ZERO, 0f, 1);
+        for (Player viewer : instance.getPlayers()) {
+            if (BedrockInventoryBridge.isBedrock(viewer)
+                    && viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) {
+                viewer.sendPacket(packet);
+            }
+        }
+    }
+
+    private static void playSound(SkillEffects.Cast cast, Vec point, Key customKey, String fallbackKey,
+                                  float volume, float fallbackPitch) {
+        var custom = Sound.sound(customKey, Sound.Source.PLAYER, volume, 1.0f);
+        var fallback = Sound.sound(Key.key(fallbackKey), Sound.Source.PLAYER, volume, fallbackPitch);
+        for (Player viewer : cast.instance().getPlayers()) {
+            if (viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) {
+                viewer.playSound(cast.resources().adventurerSkillSoundReady(viewer) ? custom : fallback, point);
+            }
+        }
     }
 }

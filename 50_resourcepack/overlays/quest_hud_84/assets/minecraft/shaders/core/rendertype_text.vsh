@@ -320,7 +320,8 @@ void main() {
     // END ASTRALRECORD ACTION RING COOLDOWN HUD
     // BEGIN ASTRALRECORD SKILL VFX
     ivec3 vfxCode = ivec3(round(Color.rgb * 255.0));
-    if (!questProjection && vfxCode.r == 254 && vfxCode.g == 252 && vfxCode.b >= 1 && vfxCode.b <= 63) {
+    if (!questProjection && vfxCode.r == 254 && vfxCode.g >= 249 && vfxCode.g <= 252 && vfxCode.b >= 1 && vfxCode.b <= 63) {
+        int vfxPalette = 252 - vfxCode.g;
         int vfxKind = vfxCode.b >> 4;
         float vfxPhase = float(vfxCode.b & 15) / 15.0;
         int vfxCorner = gl_VertexID & 3;
@@ -330,10 +331,10 @@ void main() {
         vec3 vfxPos = Position + vec3(vfxRipple, vfxWave, vfxRipple);
         gl_Position = ProjMat * ModelViewMat * vec4(vfxPos, 1.0);
         float vfxBlend = 0.5 + 0.5 * sin(vfxAngle + float(vfxKind) * 1.4);
-        vec3 vfxCyan = vec3(0.47, 0.94, 1.0);
-        vec3 vfxBlue = vec3(0.34, 0.61, 1.0);
-        vec3 vfxViolet = vec3(0.78, 0.52, 1.0);
-        vec3 vfxRgb = mix(mix(vfxBlue, vfxCyan, vfxBlend), vfxViolet, 0.35 * (1.0 - vfxBlend) + 0.25 * vfxPhase);
+        vec3 vfxC1 = vfxPalette == 1 ? vec3(1.0, 0.52, 0.16) : vfxPalette == 2 ? vec3(0.24, 0.84, 0.56) : vfxPalette == 3 ? vec3(0.32, 0.62, 1.0) : vec3(0.34, 0.61, 1.0);
+        vec3 vfxC2 = vfxPalette == 1 ? vec3(1.0, 0.88, 0.42) : vfxPalette == 2 ? vec3(0.76, 1.0, 0.68) : vfxPalette == 3 ? vec3(0.92, 1.0, 0.45) : vec3(0.47, 0.94, 1.0);
+        vec3 vfxC3 = vfxPalette == 1 ? vec3(0.92, 0.25, 0.14) : vfxPalette == 2 ? vec3(0.98, 0.90, 0.46) : vfxPalette == 3 ? vec3(0.68, 0.86, 1.0) : vec3(0.78, 0.52, 1.0);
+        vec3 vfxRgb = mix(mix(vfxC1, vfxC2, vfxBlend), vfxC3, 0.35 * (1.0 - vfxBlend) + 0.25 * vfxPhase);
         vfxRgb = mix(vfxRgb, vec3(1.0), 0.38 * (1.0 - vfxPhase));
         float vfxAlpha = Color.a * clamp(1.0 - 0.72 * vfxPhase * vfxPhase, 0.0, 1.0);
         vertexColor = vec4(vfxRgb, vfxAlpha);
