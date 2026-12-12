@@ -330,6 +330,39 @@ public final class SkillTreeViewPlan {
         return Optional.of(new View(activeNodes, List.copyOf(edges)));
     }
 
+    /** 指定ノード群に接続する可視エッジ（未解放含む）を隣接リストから O(近傍ノード数) で抽出する。 */
+    public List<Edge> nearbyEdges(String world, List<Node> nodes, Viewer viewer, boolean excludeConditionBlocked) {
+        if (!generation.equals(viewer.generation()) || nodes == null || nodes.isEmpty()) return List.of();
+        var index = worlds.get(world);
+        if (index == null) return List.of();
+        var seen = new HashSet<Link>();
+        var edges = new ArrayList<Edge>();
+        for (var node : nodes) {
+            for (var link : incidentLinks.getOrDefault(node.id(), List.of())) {
+                if (!seen.add(link)) continue;
+                var leftState = viewer.presentations().get(link.left());
+                var rightState = viewer.presentations().get(link.right());
+                if (leftState == null || rightState == null) continue;
+                if (excludeConditionBlocked
+                        && (leftState == Presentation.CONDITION_BLOCKED || rightState == Presentation.CONDITION_BLOCKED)) {
+                    continue;
+                }
+                var left = index.byId.get(link.left());
+                var right = index.byId.get(link.right());
+                if (left == null || right == null) continue;
+                var a = left.position();
+                var b = right.position();
+                if (a.x() == b.x() && a.y() == b.y() && a.z() == b.z()) continue;
+                boolean leftActive = leftState == Presentation.UNLOCKED;
+                boolean rightActive = rightState == Presentation.UNLOCKED;
+                var connection = leftActive && rightActive ? Connection.UNLOCKED
+                        : leftActive || rightActive ? Connection.CONNECTED : Connection.LOCKED;
+                edges.add(new Edge(link.left(), link.right(), connection));
+            }
+        }
+        return List.copyOf(edges);
+    }
+
     public Optional<Position> positionOf(String world, String nodeId) {
         var index = worlds.get(world);
         if (index == null) return Optional.empty();
