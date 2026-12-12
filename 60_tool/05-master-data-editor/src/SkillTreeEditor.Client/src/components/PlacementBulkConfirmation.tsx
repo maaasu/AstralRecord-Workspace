@@ -29,14 +29,22 @@ export function PlacementBulkConfirmation({ action, items, matchingIds, catalog,
     {stale && <p className="wp-error" role="alert">確認を開いた後にワールド・編集内容・表示条件・選択状態が変わったため実行できません。キャンセルして対象を確認し直してください。</p>}
     {outsideCount > 0 && <><label><input type="checkbox" checked={outsideOnly} onChange={event => { setOutsideOnly(event.target.checked); setPage(0) }} />表示条件外の対象だけを確認</label><p>一覧の絞り込みは確認用です。確定する対象は合計 {items.length} 件のままです。</p></>}
     <div className="wp-bulk-targets" aria-label="操作対象の配置">{listed.slice(page * 50, (page + 1) * 50).map(item => {
-      const master = (item.kind === 'spawner' ? catalog.spawners : catalog.npcs).find(candidate => candidate.id === item.templateId)
-      const name = item.kind === 'waystone' ? item.waystone?.name || item.waystone?.id || '道標' : master?.name ?? item.templateId ?? 'マスター未選択'
+      const master = item.kind === 'spawner'
+        ? catalog.spawners.find(candidate => candidate.id === item.templateId)
+        : item.kind === 'npc'
+          ? catalog.npcs.find(candidate => candidate.id === item.templateId)
+          : undefined
+      const name = item.kind === 'waystone'
+        ? item.waystone?.name || item.waystone?.id || '道標'
+        : item.kind === 'dummy'
+          ? item.dummy?.id || '訓練用カカシ'
+          : master?.name ?? item.templateId ?? 'マスター未選択'
       const levels = item.kind === 'spawner' ? catalog.spawners.find(candidate => candidate.id === item.templateId)?.levels ?? [] : []
       return <article className="wp-bulk-target" key={item.placementId} aria-label={`対象 ${item.placementId}`}>
         <h3><MinecraftText value={name} /></h3>
-        <p>{item.kind === 'spawner' ? `出現レベル: ${levels.length ? levels.join(' / ') : '未設定'}` : item.kind === 'npc' ? 'NPC' : '道標'} · {matchingIds.has(item.placementId) ? '現在の表示条件内' : '表示条件外'}</p>
+        <p>{item.kind === 'spawner' ? `出現レベル: ${levels.length ? levels.join(' / ') : '未設定'}` : item.kind === 'npc' ? 'NPC' : item.kind === 'dummy' ? '訓練用カカシ' : '道標'} · {matchingIds.has(item.placementId) ? '現在の表示条件内' : '表示条件外'}</p>
         <p>X {item.x} / Y {item.y} / Z {item.z} · ワールド: {item.worldName} ({item.worldId})</p>
-        <p>配置ID: <code>{item.placementId}</code> · マスターID: <code>{item.templateId ?? item.waystone?.id ?? 'なし'}</code></p>
+        <p>配置ID: <code>{item.placementId}</code> · マスターID: <code>{item.templateId ?? item.waystone?.id ?? item.dummy?.id ?? 'なし'}</code></p>
         <p>有効状態: {item.enabled ? '有効' : '無効'} → {action === 'delete' ? '削除対象' : action === 'enable' ? '有効' : '無効'}</p>
       </article>
     })}</div>

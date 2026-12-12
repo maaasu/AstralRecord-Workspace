@@ -10,12 +10,14 @@ const kinds = { added: '追加', changed: '変更', deleted: '削除' }
 type MasterNames = { spawner: Map<string, string>; npc: Map<string, string> }
 function name(item: WorldPlacement, names: MasterNames) {
   return item.kind === 'waystone' ? item.waystone?.name || item.waystone?.id || '道標'
+    : item.kind === 'dummy' ? item.dummy?.id || '訓練用カカシ'
     : names[item.kind].get(item.templateId ?? '') ?? item.templateId ?? 'マスター未選択'
 }
 function values(item: WorldPlacement): Record<string, string> {
-  return { '種類': { spawner: 'スポナー', npc: 'NPC', waystone: '道標' }[item.kind], 'ワールドID': item.worldId, 'ワールド名': item.worldName,
+  return { '種類': { spawner: 'スポナー', npc: 'NPC', waystone: '道標', dummy: '訓練用カカシ' }[item.kind], 'ワールドID': item.worldId, 'ワールド名': item.worldName,
     'マスターID': item.templateId ?? 'なし', X: String(item.x), Y: String(item.y), Z: String(item.z), '向き（Yaw）': String(item.yaw), '傾き（Pitch）': String(item.pitch), '有効': item.enabled ? '有効' : '無効',
-    ...(item.waystone ? { '道標ID': item.waystone.id, '表示名': item.waystone.name, '解放条件': item.waystone.lockEnabled ? '使用' : '不使用', '解放費用': String(item.waystone.unlockGold), 'アイコン': item.waystone.icon ?? 'なし', '作成日時': item.waystone.createdAt ?? 'なし', '作成者': item.waystone.createdBy } : {}) }
+    ...(item.waystone ? { '道標ID': item.waystone.id, '表示名': item.waystone.name, '解放条件': item.waystone.lockEnabled ? '使用' : '不使用', '解放費用': String(item.waystone.unlockGold), 'アイコン': item.waystone.icon ?? 'なし', '作成日時': item.waystone.createdAt ?? 'なし', '作成者': item.waystone.createdBy } : {}),
+    ...(item.dummy ? { 'カカシID': item.dummy.id, '防御力': String(item.dummy.defense), '魔法防御': String(item.dummy.magicDefense), 'シールド': item.dummy.shieldEnabled ? '有効' : '無効', 'シールド最大値': String(item.dummy.shieldMax), '回復間隔': String(item.dummy.recoveryIntervalTicks) } : {}) }
 }
 export function PlacementChangeReview({ changes, catalog, locked, hasDrafts, onLocate, onRevert }: {
   changes: PlacementChange[]; catalog: PlacementCatalog; locked: boolean; hasDrafts: boolean
@@ -42,7 +44,7 @@ export function PlacementChangeReview({ changes, catalog, locked, hasDrafts, onL
   // Both sides remain searchable, including deleted placements and renamed masters.
   const searchIndex = useMemo(() => !open || !searching ? null : new Map(changes.map(change => [change,
     placementSearchText([change.id, ...[change.before, change.after].flatMap(item => item
-      ? [name(item, masterNames), item.templateId ?? '', item.waystone?.id ?? '', item.worldId, item.worldName, item.x, item.y, item.z] : [])].join(' ')),
+      ? [name(item, masterNames), item.templateId ?? '', item.waystone?.id ?? '', item.dummy?.id ?? '', item.worldId, item.worldName, item.x, item.y, item.z] : [])].join(' ')),
   ])), [changes, masterNames, open, searching])
   const filtered = useMemo(() => open ? changes.filter(change => (!filter || change.kind === filter) &&
     words.every(word => searchIndex!.get(change)!.includes(word))) : [], [changes, filter, open, words, searchIndex])

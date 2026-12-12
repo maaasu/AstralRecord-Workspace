@@ -1464,6 +1464,7 @@
   "dummy_removed": "&aカカシ {0} の配置を削除しました。",
   "dummy_reloaded": "&aカカシ配置を {0} 件読み込みました。",
   "dummy_failed": "&cカカシ配置を読み込み、または保存できませんでした。",
+  "dummy_conflict": "&c別の操作で Dev 配置が更新されました。/dummy reload で最新配置を確認してから再実行してください。",
   "dummy_apply_failed": "&cカカシの配置をゲーム内に反映できませんでした。/dummy reload で再取得してください。",
   "dummy_name": "&e訓練用カカシ {0}",
   "dummy_title": "&6カカシ設定: {0}",

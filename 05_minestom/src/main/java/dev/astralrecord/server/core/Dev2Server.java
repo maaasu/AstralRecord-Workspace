@@ -386,7 +386,7 @@ public final class Dev2Server {
         MessageCatalog mobMessages = MessageCatalog.load(root);
         var npcManagement = new NpcManagement(api, worlds, bootstrap, mobMessages,
                 worldAdmin, adminCharacter, adminAccess::runWorld);
-        var dummies = new TrainingDummies(root, worlds, mobMessages,
+        var dummies = new TrainingDummies(api, worlds, bootstrap, mobMessages,
                 worldAdmin, adminAccess::runWorld);
         var gatherings = new Gatherings(root.resolve("data"), () -> {
             var snapshot = masters.snapshot();
@@ -449,7 +449,7 @@ public final class Dev2Server {
         WorldAdminCommands.register(worlds, api, sessions, adminAccess, worldDefinitions, displays::refreshWorldDisplays);
         worlds.setTravelGuard(displays::allowTravel);
         var placements = PlacementCommands.register(worlds, api, sessions, adminAccess, inventories, bootstrap,
-                layout -> preparePlacements(npcManagement, layout));
+                layout -> preparePlacements(npcManagement, dummies, layout));
         var builder = BuilderCommands.register(root, worlds, api, sessions, adminAccess, api.builderSchematics());
         AttackActions.HitListener hits = (player, target, applied, finalDamage, critical, defeated) -> {
             var serverForResult = this;
@@ -724,18 +724,20 @@ public final class Dev2Server {
         logStartupTime("ゲーム機能とコマンドの初期化が完了しました", gameplayStartedAt);
     }
 
-    private Runnable preparePlacements(NpcManagement npcManagement, JsonObject layout) throws IOException {
+    private Runnable preparePlacements(NpcManagement npcManagement, TrainingDummies dummies, JsonObject layout) throws IOException {
         var npcs = layout.getAsJsonArray("npcs");
         var snapshot = layout.getAsJsonObject("placementSnapshot");
         long revision = snapshot.get("revision").getAsLong();
         worlds.prepareNpcs(npcs);
         var applySpawnerPlacements = mobs.preparePlacementReload(snapshot);
         var publishNpcMetadata = npcManagement.prepareMetadata(layout);
+        var applyDummies = dummies.prepareReload(snapshot);
         return () -> {
             mobs.checkPlacementRevision(revision);
             worlds.replaceNpcs(revision, npcs);
             applySpawnerPlacements.run();
             publishNpcMetadata.run();
+            applyDummies.run();
         };
     }
 

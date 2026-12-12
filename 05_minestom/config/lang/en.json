@@ -1458,6 +1458,7 @@
   "dummy_removed": "&aRemoved dummy {0}.",
   "dummy_reloaded": "&aLoaded {0} dummy placement(s).",
   "dummy_failed": "&cFailed to load or save dummy placements.",
+  "dummy_conflict": "&cDev placements were updated by another operation. Run /dummy reload and try again.",
   "dummy_apply_failed": "&cFailed to apply dummy placement in-game. Run /dummy reload to refresh.",
   "dummy_name": "&eTraining Dummy {0}",
   "dummy_title": "&6Dummy Settings: {0}",

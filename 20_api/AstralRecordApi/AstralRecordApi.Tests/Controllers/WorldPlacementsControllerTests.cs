@@ -57,6 +57,34 @@ public sealed class WorldPlacementsControllerTests
     }
 
     [Fact]
+    public void DummyPlacementValidatesAndRoundTripsJson()
+    {
+        var dummy = Valid with
+        {
+            PlacementId = "dummy:1", Kind = "dummy", TemplateId = null,
+            X = 73.94, Y = -34.0, Z = -768.56, Yaw = -153.49f, Pitch = 0,
+            Dummy = new("案山子人形[1]", 0, 7, false, 20, 40)
+        };
+        WorldPlacementValidation.Validate([dummy]);
+        var copied = JsonSerializer.Deserialize<WorldPlacement>(JsonSerializer.Serialize(dummy));
+        Assert.Equal(dummy, copied);
+
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([dummy with { Dummy = null }]));
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([dummy with { TemplateId = "mob:1" }]));
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([Valid with { Dummy = dummy.Dummy }]));
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([dummy with { Dummy = dummy.Dummy! with { Id = "has space" } }]));
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([dummy with { Dummy = dummy.Dummy! with { Defense = -1 } }]));
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([dummy with { Dummy = dummy.Dummy! with { MagicDefense = double.NaN } }]));
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([dummy with { Dummy = dummy.Dummy! with { ShieldMax = -10 } }]));
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([dummy with { Dummy = dummy.Dummy! with { RecoveryIntervalTicks = 19 } }]));
+        Assert.Throws<ArgumentException>(() => WorldPlacementValidation.Validate([
+            dummy,
+            dummy with { PlacementId = "dummy:2", Dummy = new("DummyA", 0, 0, false, 10, 40) },
+            dummy with { PlacementId = "dummy:3", Dummy = new("dummya", 0, 0, false, 10, 40) }
+        ]));
+    }
+
+    [Fact]
     public async Task WriteRequiresDedicatedKeyBeforeRepositoryAccess()
     {
         var fake = new FakeRepository();

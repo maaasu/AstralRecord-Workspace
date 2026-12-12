@@ -17,6 +17,7 @@ NAMESPACE = uuid.UUID("d583fdb9-1602-42ac-b74b-fbf01f404fef")
 SOURCES = (("mob_spawners.yml", "spawners", "spawner"),
            ("npc_locations.yml", "npcs", "npc"),
            ("waystones.yml", "waystones", "waystone"))
+ALL_KINDS = ("spawner", "npc", "waystone", "dummy")
 
 
 class UniqueKeyLoader(yaml.SafeLoader):
@@ -105,7 +106,7 @@ def export_legacy(server: Path, filebase: Path, aliases: dict[str, str]):
                 "x": coords[0], "y": coords[1], "z": coords[2],
                 "yaw": number(row.get("yaw", 0), "yaw"),
                 "pitch": number(row.get("pitch", 0), "pitch"),
-                "enabled": True, "waystone": waypoint,
+                "enabled": True, "waystone": waypoint, "dummy": None,
             })
         if path.read_bytes() != before:
             raise ValueError(f"Source changed while exporting: {filename}; stop Dev and retry")
@@ -138,10 +139,16 @@ def request_api(base_url, settings, method="GET", body=None):
         raise ValueError(f"Placement API HTTP {error.code}: {detail}") from None
 
 
+def normalize_placement(row):
+    normalized = dict(row)
+    normalized.setdefault("dummy", None)
+    return normalized
+
+
 def import_dev(export, base_url, settings, expected_revision=None):
     current = request_api(base_url, settings)
-    target = sorted(export["placements"], key=lambda row: row["placementId"])
-    existing = sorted(current["placements"], key=lambda row: row["placementId"])
+    target = sorted((normalize_placement(row) for row in export["placements"]), key=lambda row: row["placementId"])
+    existing = sorted((normalize_placement(row) for row in current["placements"]), key=lambda row: row["placementId"])
     if target == existing:
         return {"changed": False, "revision": current["revision"], "counts": counts(target)}
     if expected_revision is None and existing:
@@ -149,14 +156,101 @@ def import_dev(export, base_url, settings, expected_revision=None):
     if expected_revision is not None and str(current["revision"]) != expected_revision:
         raise ValueError("Dev revision changed; no data was written")
     updated = request_api(base_url, settings, "PUT", {"expectedRevision": str(current["revision"]), "placements": target})
-    actual = sorted(updated["placements"], key=lambda row: row["placementId"])
+    actual = sorted((normalize_placement(row) for row in updated["placements"]), key=lambda row: row["placementId"])
     if actual != target:
         raise ValueError("API returned different placements; inspect before retrying")
     return {"changed": True, "revision": updated["revision"], "counts": counts(actual)}
 
 
 def counts(rows):
-    return {kind: sum(row["kind"] == kind for row in rows) for _, _, kind in SOURCES}
+    return {kind: sum(row["kind"] == kind for row in rows) for kind in ALL_KINDS}
+
+
+def load_worlds(filebase: Path, aliases: dict[str, str]):
+    worlds = {}
+    world_ids = set()
+    for path in sorted((filebase / "60.features.world").glob("*.yml")):
+        document = read_yaml(path)
+        if isinstance(document, dict) and document.get("id") and document.get("baseWorldPath"):
+            world_ids.add(document["id"])
+            worlds[document["baseWorldPath"]] = document["id"]
+    for old_path, world_id in aliases.items():
+        if world_id not in world_ids:
+            raise ValueError(f"Unknown world alias target: {world_id}")
+        worlds[old_path] = world_id
+    return worlds
+
+
+def parse_dummies_yml(source_yml: Path, worlds: dict[str, str]):
+    document = read_yaml(source_yml)
+    if not isinstance(document, dict) or not isinstance(document.get("dummies"), list):
+        raise ValueError(f"Missing dummy list: {source_yml}")
+    result, seen_ids = [], set()
+    for row in document["dummies"]:
+        if not isinstance(row, dict):
+            continue
+        raw_id = text(row.get("id"), "id").strip()
+        normalized_id = raw_id.lower()
+        if any(ch.isspace() or ord(ch) < 32 for ch in normalized_id) or len(normalized_id) > 128:
+            raise ValueError(f"Invalid dummy id: {raw_id}")
+        if normalized_id in seen_ids:
+            raise ValueError(f"Duplicate dummy id: {normalized_id}")
+        seen_ids.add(normalized_id)
+        world_name = text(row.get("world"), "world")
+        if world_name not in worlds:
+            raise ValueError(f"World mapping required; add an explicit alias: {world_name}")
+        coords = [number(row.get(axis), axis) for axis in ("x", "y", "z")]
+        yaw = number(row.get("yaw", 0), "yaw")
+        defense = max(0.0, number(row.get("defense", 0), "defense"))
+        magic_defense = max(0.0, number(row.get("magicDefense", 0), "magicDefense"))
+        shield_enabled = bool(row.get("shieldEnabled", False))
+        shield_max = max(0.0, number(row.get("shieldMax", 10), "shieldMax"))
+        recovery_ticks = max(20, int(number(row.get("recoveryIntervalTicks", 40), "recoveryIntervalTicks")))
+        identity = json.dumps(["dummy", world_name, normalized_id], ensure_ascii=False, separators=(",", ":"))
+        placement_id = str(uuid.uuid5(NAMESPACE, identity))
+        result.append({
+            "placementId": placement_id,
+            "kind": "dummy",
+            "worldId": worlds[world_name],
+            "worldName": world_name,
+            "templateId": None,
+            "x": coords[0],
+            "y": coords[1],
+            "z": coords[2],
+            "yaw": yaw,
+            "pitch": 0.0,
+            "enabled": True,
+            "waystone": None,
+            "dummy": {
+                "id": normalized_id,
+                "defense": defense,
+                "magicDefense": magic_defense,
+                "shieldEnabled": shield_enabled,
+                "shieldMax": shield_max,
+                "recoveryIntervalTicks": recovery_ticks,
+            },
+        })
+    return result
+
+
+def import_dummies(source_yml: Path, filebase: Path, aliases: dict[str, str], base_url: str, settings, expected_revision=None):
+    worlds = load_worlds(filebase, aliases)
+    incoming = parse_dummies_yml(source_yml, worlds)
+    current = request_api(base_url, settings)
+    if expected_revision is not None and str(current["revision"]) != expected_revision:
+        raise ValueError("Dev revision changed; no data was written")
+    existing = list(current["placements"])
+    existing_dummy_ids = {
+        row["dummy"]["id"].strip().lower()
+        for row in existing
+        if row.get("kind") == "dummy" and isinstance(row.get("dummy"), dict) and isinstance(row["dummy"].get("id"), str)
+    }
+    to_add = [row for row in incoming if row["dummy"]["id"] not in existing_dummy_ids]
+    if not to_add:
+        return {"changed": False, "added": 0, "revision": current["revision"], "counts": counts(existing)}
+    merged = existing + to_add
+    updated = request_api(base_url, settings, "PUT", {"expectedRevision": str(current["revision"]), "placements": merged})
+    return {"changed": True, "added": len(to_add), "revision": updated["revision"], "counts": counts(updated["placements"])}
 
 
 def main():
@@ -173,6 +267,13 @@ def main():
     load.add_argument("--settings", required=True, type=Path)
     load.add_argument("--expected-revision")
     load.add_argument("--receipt", required=True, type=Path)
+    dummies = sub.add_parser("import-dummies")
+    dummies.add_argument("--source-yml", required=True, type=Path)
+    dummies.add_argument("--filebase", required=True, type=Path)
+    dummies.add_argument("--world-aliases", type=Path)
+    dummies.add_argument("--api-url", required=True)
+    dummies.add_argument("--settings", required=True, type=Path)
+    dummies.add_argument("--expected-revision")
     args = parser.parse_args()
     if args.command == "export":
         aliases = json.loads(args.world_aliases.read_text(encoding="utf-8-sig")) if args.world_aliases else {}
@@ -180,6 +281,11 @@ def main():
         with args.output.open("x", encoding="utf-8") as stream:
             json.dump(data, stream, ensure_ascii=False, indent=2, allow_nan=False)
         print(json.dumps({"output": str(args.output), "counts": counts(data["placements"])}, ensure_ascii=False))
+    elif args.command == "import-dummies":
+        aliases = json.loads(args.world_aliases.read_text(encoding="utf-8-sig")) if args.world_aliases else {}
+        settings = json.loads(args.settings.read_text(encoding="utf-8-sig"))
+        result = import_dummies(args.source_yml, args.filebase, aliases, args.api_url, settings, args.expected_revision)
+        print(json.dumps(result, ensure_ascii=False))
     else:
         if args.receipt.exists():
             raise ValueError("Receipt already exists; use a new receipt path")
