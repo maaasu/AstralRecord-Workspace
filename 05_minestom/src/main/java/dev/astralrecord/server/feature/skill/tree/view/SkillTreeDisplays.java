@@ -27,7 +27,6 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
-import net.minestom.server.coordinate.BlockVec;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
@@ -39,11 +38,9 @@ import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
-import net.minestom.server.event.player.PlayerChunkLoadEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.instance.Instance;
-import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
@@ -51,20 +48,23 @@ import net.minestom.server.network.packet.server.play.EntityTeleportPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 
 /**
- * スキルツリーの2層ハイブリッド描画（遠景16枚静的ベース＋仮想床ブロックによるエンティティ0個の動的オーバーレイ
- * ＋近景アイコン＋単一フォーカスラベル/当たり判定）と俯瞰モードをプレイヤー単位で管理する。
+ * スキルツリーの統一デザイン2層ハイブリッド描画（遠景16枚静的ベース＋同デザインの軽量フラット動的オーバーレイ
+ * ＋近景アイコン＋2段階LODラベル＋単一当たり判定）と俯瞰モードをプレイヤー単位で管理する。
  */
 public final class SkillTreeDisplays {
     private static final String PREVIEW = "astralrecord.skilltree.preview";
     private static final String TREE = "skill_tree";
     private static final int FOCUS_TICKS = 2;
     private static final int REFRESH_TICKS = 10;
-    private static final double NEAR_RADIUS = 10d;
-    private static final int MAX_NEAR_NODES = 16;
-    private static final double BEDROCK_RADIUS = 20d;
-    private static final int MAX_BEDROCK_NODES = 24;
+    private static final double NEAR_RADIUS = 24d;
+    private static final int MAX_NEAR_NODES = 48;
+    private static final double LABEL_RADIUS = 14d;
+    private static final int MAX_AMBIENT_LABELS = 18;
+    private static final double BEDROCK_RADIUS = 24d;
+    private static final int MAX_BEDROCK_NODES = 32;
     private static final int MAX_SKILL_BEACONS = 48;
     private static final double MOVE_THRESHOLD_SQ = 1.0d;
+    private static final double OVERLAY_MOVE_THRESHOLD_SQ = 16.0d; // 4m 移動ごとに地上オーバーレイ範囲を再評価
     private static final double BEACON_MOVE_THRESHOLD_SQ = 2.25d;
     private static final double OVERVIEW_ALTITUDE = 85d;
     private static final double OVERVIEW_HEIGHT_THRESHOLD = 14d;
@@ -83,36 +83,37 @@ public final class SkillTreeDisplays {
     record EdgePacket(Pos from, Pos to, SkillTreeViewPlan.Connection state) {}
     enum LabelDetail { DETAILED, COMPACT, SIMPLE, HIDDEN }
     record NearVisual(Entity icon, SkillTreeViewPlan.Node node) {}
+    record LabelVisual(Entity display, SkillTreeViewPlan.Node node, LabelDetail detail) {}
     private record OverviewState(Pos returnPosition, boolean previousAllowFlying, GameMode entryGameMode) {}
 
     private static final class Entry {
         final SkillTreeViewRenderer.Scope scope;
-        final Instance instance;
         final Key key;
         final PreviewLoad load = new PreviewLoad();
         final LoadingCue loading = new LoadingCue();
         final List<Entity> staticTiles = new ArrayList<>();
-        final Map<BlockVec, Block> desiredFloorBlocks = new HashMap<>();
-        final Map<BlockVec, Block> sentFloorBlocks = new HashMap<>();
+        final Map<String, SkillTreeOverviewTiles.OverlayNode> overlayNodes = new HashMap<>();
+        final Map<EdgeKey, SkillTreeOverviewTiles.OverlayEdge> overlayEdges = new HashMap<>();
         final Map<String, NearVisual> nearNodes = new HashMap<>();
+        final Map<String, LabelVisual> labels = new HashMap<>();
         final Map<String, SkillTreeBeaconPackets.Beacon> beacons = new HashMap<>();
         final List<EdgePacket> bedrockEdges = new ArrayList<>();
-        Entity focusLabel;
+        SkillTreeViewPlan.View cachedOverlay;
         Entity focusInteraction;
         String focusedNodeId;
-        LabelDetail focusedDetail;
         Pos origin;
-        int overlayEdgeCount;
-        boolean overlayApplied;
+        boolean overlayDataReady;
+        boolean overlayModeAtSync;
+        Pos lastOverlayPos;
         boolean nearApplied;
         Pos lastNearPos;
+        boolean lastLightweight;
         Pos lastBeaconPos;
         SkillTreeHighlight lastHighlight;
         OverviewState overview;
 
-        Entry(SkillTreeViewRenderer.Scope scope, Instance instance, Key key) {
+        Entry(SkillTreeViewRenderer.Scope scope, Key key) {
             this.scope = scope;
-            this.instance = instance;
             this.key = key;
         }
     }
@@ -245,18 +246,6 @@ public final class SkillTreeDisplays {
             if (ticks % REFRESH_TICKS == 0) update(player, true);
             else if (ticks % FOCUS_TICKS == 0) updateFocusOnly(player);
         });
-        events.addListener(PlayerChunkLoadEvent.class, e -> {
-            var player = e.getPlayer();
-            var entry = entries.get(player);
-            if (entry == null) return;
-            var instance = player.getInstance();
-            if (instance == null) return;
-            synchronized (entry) {
-                if (entries.get(player) != entry || entry.instance != instance) return;
-                SkillTreeOverviewTiles.resendChunkFloorOverlay(
-                        player, instance, e.getChunkX(), e.getChunkZ(), entry.desiredFloorBlocks, entry.sentFloorBlocks);
-            }
-        });
         events.addListener(PlayerDisconnectEvent.class, e -> clear(e.getPlayer()));
         events.addListener(RemoveEntityFromInstanceEvent.class, e -> {
             if (e.getEntity() instanceof Player player) clear(player);
@@ -275,10 +264,10 @@ public final class SkillTreeDisplays {
             boolean lightweight = PlayerSettings.enabled(player, PlayerSettingKey.SKILL_TREE_COMPACT_DISPLAY);
             var pos = player.getPosition();
             if (isOverviewHeight(pos, entry.origin)) {
-                hideFocusLabel(player, entry);
+                clearLabelsAndInteraction(player, entry);
                 return;
             }
-            updateFocusLabel(player, entry, known.get(), pos, lightweight);
+            reconcileLabelsAndFocus(player, entry, known.get(), pos, lightweight, false);
         }
     }
 
@@ -306,7 +295,7 @@ public final class SkillTreeDisplays {
         if (existing == null || !existing.key.equals(key) || !existing.scope.equals(scope)) {
             boolean sameScope = existing != null && existing.scope.equals(scope);
             var preservedOverview = clear(player, sameScope);
-            entry = new Entry(scope, instance, key);
+            entry = new Entry(scope, key);
             entry.overview = preservedOverview;
             entries.put(player, entry);
             created = true;
@@ -338,44 +327,41 @@ public final class SkillTreeDisplays {
             boolean lightweight = PlayerSettings.enabled(player, PlayerSettingKey.SKILL_TREE_COMPACT_DISPLAY);
             boolean highOverview = isOverviewHeight(viewerPosition, entry.origin);
 
-            // Layer 1 (Java): 静的16枚タイル（入場時1回だけ）
-            if (!bedrock && entry.staticTiles.isEmpty()) {
-                entry.staticTiles.addAll(SkillTreeOverviewTiles.spawnStaticTiles(player, entry.origin));
-            }
-            // Layer 2 (Java / Bedrock 共通): 解放済み・解放可能の仮想床ブロックオーバーレイ（エンティティ0個）
-            if (!entry.overlayApplied) {
-                active.plan().activeOverlay(world, active.viewer(),
-                                SkillTreeOverviewTiles.MAX_OVERLAY_NODES, SkillTreeOverviewTiles.MAX_OVERLAY_EDGES)
-                        .ifPresentOrElse(overlay -> {
-                            entry.overlayEdgeCount = overlay.edges().size();
-                            entry.desiredFloorBlocks.clear();
-                            entry.desiredFloorBlocks.putAll(
-                                    SkillTreeOverviewTiles.buildFloorOverlay(active.plan(), world, overlay));
-                            SkillTreeOverviewTiles.reconcileFloorOverlay(
-                                    player, instance, entry.desiredFloorBlocks, entry.sentFloorBlocks);
-                        }, () -> {
-                            entry.overlayEdgeCount = 0;
-                            entry.desiredFloorBlocks.clear();
-                            SkillTreeOverviewTiles.reconcileFloorOverlay(
-                                    player, instance, entry.desiredFloorBlocks, entry.sentFloorBlocks);
-                        });
-                entry.overlayApplied = true;
-            } else {
-                SkillTreeOverviewTiles.flushLoadedFloorOverlay(
-                        player, instance, entry.desiredFloorBlocks, entry.sentFloorBlocks);
+            // Layer 1 & Layer 2 (Java): 静的16枚ベース＋同デザインの軽量フラット動的オーバーレイ
+            if (!bedrock) {
+                if (entry.staticTiles.isEmpty()) {
+                    entry.staticTiles.addAll(SkillTreeOverviewTiles.spawnStaticTiles(player, entry.origin));
+                }
+                if (!entry.overlayDataReady) {
+                    entry.cachedOverlay = active.plan().activeOverlay(world, active.viewer(), 4096, 4600)
+                            .orElse(new SkillTreeViewPlan.View(List.of(), List.of()));
+                    entry.overlayDataReady = true;
+                    entry.lastOverlayPos = null;
+                }
+                boolean overlayMoved = entry.lastOverlayPos == null
+                        || entry.overlayModeAtSync != highOverview
+                        || (!highOverview && viewerPosition.distanceSquared(entry.lastOverlayPos) >= OVERLAY_MOVE_THRESHOLD_SQ);
+                if (overlayMoved && entry.cachedOverlay != null) {
+                    SkillTreeOverviewTiles.reconcileOverlay(player, active.plan(), world, entry.cachedOverlay,
+                            viewerPosition, highOverview, entry.overlayNodes, entry.overlayEdges);
+                    entry.lastOverlayPos = viewerPosition;
+                    entry.overlayModeAtSync = highOverview;
+                }
             }
 
-            // Layer 3: 近景アイコン（俯瞰高度では非表示、地上でも移動閾値を超えたときだけ再計算）
+            // Layer 3 & Layer 4: 近景アイコン（24m/最大48）＋2段階LODラベル（周囲14m簡易名＋フォーカス先詳細）
             if (highOverview) {
                 if (!entry.nearNodes.isEmpty()) {
                     clearNearNodes(player, entry);
                     entry.lastNearPos = null;
                 }
-                hideFocusLabel(player, entry);
+                clearLabelsAndInteraction(player, entry);
             } else {
+                boolean nearRefresh = !entry.nearApplied;
                 boolean movedEnough = entry.lastNearPos == null
                         || viewerPosition.distanceSquared(entry.lastNearPos) >= MOVE_THRESHOLD_SQ;
-                if (!entry.nearApplied || movedEnough) {
+                boolean settingChanged = entry.lastLightweight != lightweight;
+                if (nearRefresh || movedEnough) {
                     double radius = bedrock ? BEDROCK_RADIUS : NEAR_RADIUS;
                     int limit = bedrock ? MAX_BEDROCK_NODES : MAX_NEAR_NODES;
                     var nearby = active.plan().nearbyNodes(world, viewerPosition.x(), viewerPosition.y(), viewerPosition.z(),
@@ -385,8 +371,8 @@ public final class SkillTreeDisplays {
                     entry.lastNearPos = viewerPosition;
                     entry.nearApplied = true;
                 }
-                // Layer 4: 視線が合っている単一ノードの詳細ラベル＋単一当たり判定（最大2エンティティ）
-                updateFocusLabel(player, entry, active, viewerPosition, lightweight);
+                reconcileLabelsAndFocus(player, entry, active, viewerPosition, lightweight, nearRefresh || movedEnough || settingChanged);
+                entry.lastLightweight = lightweight;
                 if (bedrock) sendBedrockEdges(player, instance, entry);
             }
 
@@ -465,7 +451,13 @@ public final class SkillTreeDisplays {
         entry.nearNodes.clear();
     }
 
-    private static void updateFocusLabel(Player player, Entry entry, Evaluated active, Pos viewerPos, boolean lightweight) {
+    /**
+     * 2段階LODラベルと単一当たり判定を同期する:
+     * - 通常設定時: 周囲14m（最大18ノード）に1行の簡易ノード名（COMPACT）を表示し、視線先の1ノードだけ詳細（DETAILED）展開。
+     * - 軽量表示設定時: 視線先の1ノードだけ簡易詳細（SIMPLE）を表示。
+     */
+    private static void reconcileLabelsAndFocus(Player player, Entry entry, Evaluated active, Pos viewerPos,
+                                                boolean lightweight, boolean refreshAmbient) {
         var eye = viewerPos.add(0d, player.getEyeHeight(), 0d);
         var forward = viewerPos.direction();
         var candidates = new ArrayList<SkillTreeViewPlan.Node>(entry.nearNodes.size());
@@ -477,71 +469,105 @@ public final class SkillTreeDisplays {
                     .flatMap(hit -> active.plan().nearestNode(entry.scope.canonicalWorld(), hit.x(), hit.z(), 1.1, active.viewer()))
                     .filter(node -> entry.nearNodes.containsKey(node.id()));
         }
+
+        String nextFocusId = aimed.map(SkillTreeViewPlan.Node::id).orElse(null);
+        boolean focusChanged = !Objects.equals(nextFocusId, entry.focusedNodeId);
+
+        // 単一 INTERACTION エンティティをフォーカス中ノードへ追従させる（素手右クリック対応）
         if (aimed.isEmpty()) {
-            hideFocusLabel(player, entry);
-            return;
-        }
-        var target = aimed.get();
-        var detail = lightweight ? LabelDetail.SIMPLE : LabelDetail.DETAILED;
-        var basePos = position(target.position());
-        var labelPos = basePos.add(0, 1.65, 0);
-        if (entry.focusLabel == null) {
-            var label = new Entity(EntityType.TEXT_DISPLAY);
-            label.setNoGravity(true);
-            label.editEntityMeta(TextDisplayMeta.class, meta -> {
-                meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
-                meta.setScale(new Vec(.85));
-                meta.setLineWidth(160);
-                meta.setBackgroundColor(0);
-                meta.setUseDefaultBackground(false);
-                meta.setTextOpacity((byte) -1);
-                meta.setShadow(true);
-            });
-            setLabel(label, target, detail);
-            send(player, label, labelPos);
-            var interaction = new Entity(EntityType.INTERACTION);
-            interaction.setNoGravity(true);
-            interaction.editEntityMeta(InteractionMeta.class, meta -> {
-                meta.setWidth(NODE_INTERACTION_SIZE);
-                meta.setHeight(NODE_INTERACTION_SIZE);
-                meta.setResponse(true);
-            });
-            send(player, interaction, basePos);
-            entry.focusLabel = label;
-            entry.focusInteraction = interaction;
-            entry.focusedNodeId = target.id();
-            entry.focusedDetail = detail;
-            return;
-        }
-        boolean nodeChanged = !target.id().equals(entry.focusedNodeId);
-        if (nodeChanged || entry.focusedDetail != detail) {
-            setLabel(entry.focusLabel, target, detail);
-            if (player.isOnline()) {
-                if (nodeChanged) {
-                    player.sendPacket(new EntityTeleportPacket(entry.focusLabel.getEntityId(), labelPos, Vec.ZERO, 0, false));
-                    if (entry.focusInteraction != null) {
-                        player.sendPacket(new EntityTeleportPacket(entry.focusInteraction.getEntityId(), basePos, Vec.ZERO, 0, false));
-                    }
+            if (entry.focusInteraction != null) {
+                if (player.isOnline()) {
+                    player.sendPacket(new DestroyEntitiesPacket(List.of(entry.focusInteraction.getEntityId())));
                 }
-                player.sendPacket(entry.focusLabel.getMetadataPacket());
+                entry.focusInteraction = null;
             }
-            entry.focusedNodeId = target.id();
-            entry.focusedDetail = detail;
+        } else {
+            var basePos = position(aimed.get().position());
+            if (entry.focusInteraction == null) {
+                var interaction = new Entity(EntityType.INTERACTION);
+                interaction.setNoGravity(true);
+                interaction.editEntityMeta(InteractionMeta.class, meta -> {
+                    meta.setWidth(NODE_INTERACTION_SIZE);
+                    meta.setHeight(NODE_INTERACTION_SIZE);
+                    meta.setResponse(true);
+                });
+                send(player, interaction, basePos);
+                entry.focusInteraction = interaction;
+            } else if (focusChanged && player.isOnline()) {
+                player.sendPacket(new EntityTeleportPacket(entry.focusInteraction.getEntityId(), basePos, Vec.ZERO, 0, false));
+            }
         }
+        entry.focusedNodeId = nextFocusId;
+
+        if (!focusChanged && !refreshAmbient) return;
+
+        var wanted = new HashMap<String, LabelTarget>();
+        if (!lightweight) {
+            double labelRadiusSq = LABEL_RADIUS * LABEL_RADIUS;
+            candidates.stream()
+                    .filter(n -> position(n.position()).distanceSquared(viewerPos) <= labelRadiusSq)
+                    .sorted(Comparator.<SkillTreeViewPlan.Node>comparingDouble(n -> position(n.position()).distanceSquared(viewerPos))
+                            .thenComparing(SkillTreeViewPlan.Node::id))
+                    .limit(MAX_AMBIENT_LABELS)
+                    .forEach(n -> wanted.put(n.id(), new LabelTarget(n, LabelDetail.COMPACT)));
+        }
+        if (aimed.isPresent()) {
+            var target = aimed.get();
+            wanted.put(target.id(), new LabelTarget(target, lightweight ? LabelDetail.SIMPLE : LabelDetail.DETAILED));
+        }
+
+        var removed = new ArrayList<Integer>();
+        entry.labels.entrySet().removeIf(e -> {
+            var next = wanted.get(e.getKey());
+            var old = e.getValue();
+            if (next != null && old.node().position().equals(next.node().position())) return false;
+            removed.add(old.display().getEntityId());
+            return true;
+        });
+        if (!removed.isEmpty() && player.isOnline()) player.sendPacket(new DestroyEntitiesPacket(removed));
+
+        wanted.forEach((id, target) -> {
+            var old = entry.labels.get(id);
+            if (old != null && old.detail() == target.detail() && old.node().equals(target.node())) return;
+            var label = old == null ? newLabelEntity() : old.display();
+            setLabel(label, target.node(), target.detail());
+            if (old == null) {
+                send(player, label, position(target.node().position()).add(0, 1.65, 0));
+            } else if (player.isOnline()) {
+                player.sendPacket(label.getMetadataPacket());
+            }
+            entry.labels.put(id, new LabelVisual(label, target.node(), target.detail()));
+        });
     }
 
-    private static void hideFocusLabel(Player player, Entry entry) {
-        if (entry.focusLabel == null && entry.focusInteraction == null) return;
+    private record LabelTarget(SkillTreeViewPlan.Node node, LabelDetail detail) {}
+
+    private static Entity newLabelEntity() {
+        var label = new Entity(EntityType.TEXT_DISPLAY);
+        label.setNoGravity(true);
+        label.editEntityMeta(TextDisplayMeta.class, meta -> {
+            meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+            meta.setScale(new Vec(.85));
+            meta.setLineWidth(160);
+            meta.setBackgroundColor(0);
+            meta.setUseDefaultBackground(false);
+            meta.setTextOpacity((byte) -1);
+            meta.setShadow(true);
+        });
+        return label;
+    }
+
+    private static void clearLabelsAndInteraction(Player player, Entry entry) {
+        if (entry.labels.isEmpty() && entry.focusInteraction == null) return;
         if (player.isOnline()) {
-            var ids = new ArrayList<Integer>(2);
-            if (entry.focusLabel != null) ids.add(entry.focusLabel.getEntityId());
+            var ids = new ArrayList<Integer>(entry.labels.size() + 1);
+            entry.labels.values().forEach(l -> ids.add(l.display().getEntityId()));
             if (entry.focusInteraction != null) ids.add(entry.focusInteraction.getEntityId());
             player.sendPacket(new DestroyEntitiesPacket(ids));
         }
-        entry.focusLabel = null;
+        entry.labels.clear();
         entry.focusInteraction = null;
         entry.focusedNodeId = null;
-        entry.focusedDetail = null;
     }
 
     private static void rebuildBedrockEdges(Entry entry, Evaluated active, String world, List<SkillTreeViewPlan.Node> nearby) {
@@ -591,6 +617,8 @@ public final class SkillTreeDisplays {
                 var saved = entry.overview;
                 entry.overview = null;
                 restoreFlight(player, saved);
+                entry.lastOverlayPos = null;
+                entry.lastNearPos = null;
                 player.teleport(saved.returnPosition());
                 return OverviewResult.EXITED;
             }
@@ -599,8 +627,9 @@ public final class SkillTreeDisplays {
             player.setAllowFlying(true);
             player.setFlying(true);
             clearNearNodes(player, entry);
-            hideFocusLabel(player, entry);
+            clearLabelsAndInteraction(player, entry);
             entry.lastNearPos = null;
+            entry.lastOverlayPos = null;
             player.teleport(new Pos(entry.origin.x(), entry.origin.y() + OVERVIEW_ALTITUDE, entry.origin.z(), 0f, 90f));
             return OverviewResult.ENTERED;
         }
@@ -651,6 +680,7 @@ public final class SkillTreeDisplays {
                     entry.overview = null;
                 }
                 entry.lastNearPos = null;
+                entry.lastOverlayPos = null;
             }
         }
         player.teleport(destination);
@@ -688,9 +718,9 @@ public final class SkillTreeDisplays {
                     || entry.load.current().isEmpty()) {
                 return new Diagnostic(DiagnosticState.WAITING, 0, 0, 0, 0, 0, bedrock);
             }
-            int labels = entry.focusLabel != null ? 1 : 0;
-            int edges = bedrock ? entry.bedrockEdges.size() : entry.overlayEdgeCount;
-            int javaDisplays = entry.staticTiles.size();
+            int labels = entry.labels.size();
+            int edges = bedrock ? entry.bedrockEdges.size() : entry.overlayEdges.size();
+            int javaDisplays = entry.staticTiles.size() + entry.overlayNodes.size() + entry.overlayEdges.size();
             return new Diagnostic(DiagnosticState.READY, entry.nearNodes.size(), labels, edges,
                     javaDisplays, entry.beacons.size(), bedrock);
         }
@@ -799,9 +829,11 @@ public final class SkillTreeDisplays {
     }
 
     private static String visibleTarget(Entry entry, int targetId) {
-        if ((entry.focusLabel != null && targetId == entry.focusLabel.getEntityId())
-                || (entry.focusInteraction != null && targetId == entry.focusInteraction.getEntityId())) {
+        if (entry.focusInteraction != null && targetId == entry.focusInteraction.getEntityId()) {
             return entry.focusedNodeId;
+        }
+        for (var unit : entry.labels.entrySet()) {
+            if (targetId == unit.getValue().display().getEntityId()) return unit.getKey();
         }
         for (var unit : entry.nearNodes.entrySet()) {
             if (targetId == unit.getValue().icon().getEntityId()) return unit.getKey();
@@ -815,7 +847,7 @@ public final class SkillTreeDisplays {
 
     /**
      * ノード習得・解除後の再描画。静的タイルや既存表示を破棄せず、最新状態の取得完了と同時に
-     * 次の 1 tick で仮想床ブロックと近景・フォーカスラベルだけを差分反映する。
+     * 次の 1 tick で動的オーバーレイ・近景・ラベルだけを差分反映する。
      */
     public void refresh(Player player) {
         var instance = player.getInstance();
@@ -839,9 +871,8 @@ public final class SkillTreeDisplays {
                             if (!player.isOnline() || entries.get(player) != entry) return;
                             synchronized (entry) {
                                 if (entries.get(player) != entry) return;
-                                entry.overlayApplied = false;
+                                entry.overlayDataReady = false;
                                 entry.nearApplied = false;
-                                entry.focusedDetail = null;
                                 entry.lastBeaconPos = null;
                             }
                             update(player, false);
@@ -873,9 +904,9 @@ public final class SkillTreeDisplays {
                 entry.overview = null;
             }
             SkillTreeOverviewTiles.destroyTiles(player, entry.staticTiles);
-            SkillTreeOverviewTiles.clearFloorOverlay(player, entry.instance, entry.desiredFloorBlocks, entry.sentFloorBlocks);
+            SkillTreeOverviewTiles.clearOverlay(player, entry.overlayNodes, entry.overlayEdges);
             clearNearNodes(player, entry);
-            hideFocusLabel(player, entry);
+            clearLabelsAndInteraction(player, entry);
             SkillTreeBeaconPackets.reconcile(player, entry.beacons, Map.of());
             entry.bedrockEdges.clear();
             return preserved;
@@ -885,8 +916,10 @@ public final class SkillTreeDisplays {
     private static void setLabel(Entity label, SkillTreeViewPlan.Node node, LabelDetail detail) {
         var name = LegacyComponentSerializer.legacyAmpersand().deserialize(node.name().replace('§', '&'));
         boolean unlocked = node.presentation() == SkillTreeViewPlan.Presentation.UNLOCKED;
-        Component heading = unlocked ? name : Component.text(
-                PlainTextComponentSerializer.plainText().serialize(name), NamedTextColor.GRAY);
+        boolean available = node.presentation() == SkillTreeViewPlan.Presentation.AVAILABLE;
+        Component heading = unlocked ? name
+                : available ? Component.text(PlainTextComponentSerializer.plainText().serialize(name), NamedTextColor.AQUA)
+                : Component.text(PlainTextComponentSerializer.plainText().serialize(name), NamedTextColor.GRAY);
         Component state = switch (node.presentation()) {
             case BLOCKED -> Component.text("未解放", NamedTextColor.GRAY);
             case CONDITION_BLOCKED -> Component.text("未解放・必要条件未達", NamedTextColor.RED);
@@ -897,14 +930,15 @@ public final class SkillTreeDisplays {
         };
         boolean detailed = detail == LabelDetail.DETAILED;
         boolean simple = detail == LabelDetail.SIMPLE;
+        boolean compact = detail == LabelDetail.COMPACT;
         Component labelText = detailed ? heading.append(Component.newline()).append(state) : heading;
-        if (node.cost() != null && (simple || detailed && node.cost().amount() > 0)) {
+        if (!compact && node.cost() != null && (simple || detailed && node.cost().amount() > 0)) {
             var cost = Component.text("Cost: ", NamedTextColor.DARK_GRAY)
                     .append(Component.text(node.cost().type().name() + " ", NamedTextColor.WHITE))
                     .append(Component.text(node.cost().amount(), NamedTextColor.YELLOW));
             labelText = simple ? cost : labelText.append(Component.newline()).append(cost);
         }
-        if (!simple && node.requiredLevel() > 0) {
+        if (detailed && node.requiredLevel() > 0) {
             var levelColor = switch (node.presentation()) {
                 case CONDITION_BLOCKED, INACTIVE_CONDITION -> NamedTextColor.RED;
                 default -> NamedTextColor.WHITE;
@@ -912,7 +946,7 @@ public final class SkillTreeDisplays {
             labelText = labelText.append(Component.newline()).append(Component.text("必要レベル: " + node.requiredLevel(), levelColor));
         }
         if (detailed || simple) {
-            boolean active = unlocked || node.presentation() == SkillTreeViewPlan.Presentation.AVAILABLE;
+            boolean active = unlocked || available;
             for (var effect : new java.util.TreeMap<>(node.effects()).entrySet()) {
                 var flat = ItemTooltip.skillTreeEffect(effect.getKey(), effect.getValue().flat(), false, active);
                 var scalar = ItemTooltip.skillTreeEffect(effect.getKey(), effect.getValue().scalar(), true, active);
@@ -921,8 +955,9 @@ public final class SkillTreeDisplays {
             }
         }
         var text = labelText;
+        double scale = detailed ? .85 : simple ? .74 : .68;
         label.editEntityMeta(TextDisplayMeta.class, meta -> {
-            meta.setScale(new Vec(detailed ? .85 : .72));
+            meta.setScale(new Vec(scale));
             meta.setText(text);
         });
     }

@@ -31,13 +31,13 @@ TILE_PX = TILE_BLOCKS * PX_PER_BLOCK  # 512
 CANVAS_PX = GRID * TILE_PX  # 2048
 HALF_SPAN = (GRID * TILE_BLOCKS) / 2.0  # 64.0
 
-# Static base palette (calm astral backdrop so unlocked/available overlays pop clearly)
-EDGE_LOCKED = (112, 86, 108, 175)
-NODE_LOCKED_FILL = (38, 44, 62, 215)
-NODE_LOCKED_RIM = (132, 144, 176, 230)
-NODE_SKILL_FILL = (88, 70, 28, 225)
-NODE_SKILL_RIM = (232, 196, 84, 245)
-NODE_ROOT_RIM = (210, 170, 255, 255)
+# Static base palette (crisp astral constellation backdrop matching dynamic overlay geometry 1:1)
+EDGE_LOCKED = (118, 130, 166, 205)
+NODE_LOCKED_FILL = (28, 34, 54, 235)
+NODE_LOCKED_RIM = (145, 162, 204, 245)
+NODE_SKILL_FILL = (74, 56, 20, 240)
+NODE_SKILL_RIM = (242, 206, 92, 255)
+NODE_ROOT_RIM = (216, 178, 255, 255)
 
 OVERLAY_NAMES = (
     "skilltree_edge_unlocked",
@@ -114,10 +114,10 @@ def render_static_canvas(root_id, positions, edges, skill_nodes) -> Image.Image:
             r = 8
             draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=NODE_SKILL_FILL, outline=NODE_ROOT_RIM, width=2)
         elif nid in skill_nodes:
-            r = 6
+            r = 7
             draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=NODE_SKILL_FILL, outline=NODE_SKILL_RIM, width=2)
         else:
-            r = 4
+            r = 5
             draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=NODE_LOCKED_FILL, outline=NODE_LOCKED_RIM, width=1)
 
     return canvas
@@ -146,8 +146,8 @@ def beam_texture(core_rgb, glow_rgb) -> Image.Image:
     return image
 
 
-def ring_texture(core_rgb, glow_rgb) -> Image.Image:
-    """Crisp circular halo for unlocked/available/skill node overlays."""
+def ring_texture(core_rgb, glow_rgb, fill_rgb) -> Image.Image:
+    """Crisp circular socket matching the static base tile geometry with a glowing rim."""
     size = 32
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     pixels = image.load()
@@ -158,16 +158,13 @@ def ring_texture(core_rgb, glow_rgb) -> Image.Image:
             r = math.hypot(dx, dy)
             if r > 1.0:
                 continue
-            if 0.62 <= r <= 0.86:
-                pixels[x, y] = (*core_rgb, 250)
-            elif r > 0.86:
-                t = (r - 0.86) / 0.14
-                pixels[x, y] = (*glow_rgb, round(220 * (1.0 - t)))
-            elif r >= 0.42:
-                t = (0.62 - r) / 0.20
-                pixels[x, y] = (*glow_rgb, round(170 * (1.0 - t * 0.55)))
+            if 0.64 <= r <= 0.84:
+                pixels[x, y] = (*core_rgb, 255)
+            elif r > 0.84:
+                t = (r - 0.84) / 0.16
+                pixels[x, y] = (*glow_rgb, round(195 * (1.0 - t)))
             else:
-                pixels[x, y] = (*glow_rgb, 80)
+                pixels[x, y] = (*fill_rgb, 225)
     return image
 
 
@@ -206,9 +203,9 @@ def generate() -> dict:
 
     register_flat_asset(outputs, "skilltree_edge_unlocked", beam_texture((165, 255, 185), (72, 235, 118)))
     register_flat_asset(outputs, "skilltree_edge_connected", beam_texture((150, 220, 255), (70, 168, 255)))
-    register_flat_asset(outputs, "skilltree_node_unlocked", ring_texture((145, 255, 168), (65, 228, 112)))
-    register_flat_asset(outputs, "skilltree_node_available", ring_texture((135, 212, 255), (68, 165, 255)))
-    register_flat_asset(outputs, "skilltree_node_skill", ring_texture((255, 236, 125), (242, 185, 55)))
+    register_flat_asset(outputs, "skilltree_node_unlocked", ring_texture((150, 255, 172), (72, 232, 118), (28, 76, 46)))
+    register_flat_asset(outputs, "skilltree_node_available", ring_texture((140, 215, 255), (72, 168, 255), (26, 56, 88)))
+    register_flat_asset(outputs, "skilltree_node_skill", ring_texture((255, 236, 130), (242, 186, 58), (92, 70, 22)))
 
     return outputs
 
