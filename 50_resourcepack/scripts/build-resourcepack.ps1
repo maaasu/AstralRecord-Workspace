@@ -672,11 +672,13 @@ if ($utf8.GetString($java[$mobCombatCuesVersionMarker]) -cne '2' -or
     throw 'Invalid mob combat cues version marker or font in resource pack.'
 }
 
-# Skill tree overview: 4x4 static base tiles and 5 lightweight dynamic overlay quads.
+# Skill tree overview: class-filtered static base tiles and 3D luminous animated overlay models.
 $skillTreeOverviewPaths = @()
-for ($tz = 0; $tz -lt 4; $tz++) {
-    for ($tx = 0; $tx -lt 4; $tx++) {
-        $name = "skilltree_tile_${tx}_${tz}"
+$skillTreeManifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $root 'skilltree-class-tiles.json') | ConvertFrom-Json
+foreach ($setProp in ($skillTreeManifest.sets.PSObject.Properties | Sort-Object Name)) {
+    $setName = [string]$setProp.Name
+    foreach ($coord in $setProp.Value) {
+        $name = "skilltree_tile_${setName}_$($coord[0])_$($coord[1])"
         $skillTreeOverviewPaths += "assets/astralrecord/items/$name.json"
         $skillTreeOverviewPaths += "assets/astralrecord/models/item/$name.json"
         $skillTreeOverviewPaths += "assets/astralrecord/textures/item/$name.png"
@@ -687,6 +689,12 @@ foreach ($name in @('skilltree_edge_unlocked', 'skilltree_edge_connected',
     $skillTreeOverviewPaths += "assets/astralrecord/items/$name.json"
     $skillTreeOverviewPaths += "assets/astralrecord/models/item/$name.json"
     $skillTreeOverviewPaths += "assets/astralrecord/textures/item/$name.png"
+    $skillTreeOverviewPaths += "assets/astralrecord/textures/item/$name.png.mcmeta"
+}
+foreach ($extraTex in @('skilltree_edge_unlocked_core', 'skilltree_edge_connected_core',
+        'skilltree_aura_unlocked', 'skilltree_aura_available', 'skilltree_aura_skill')) {
+    $skillTreeOverviewPaths += "assets/astralrecord/textures/item/$extraTex.png"
+    $skillTreeOverviewPaths += "assets/astralrecord/textures/item/$extraTex.png.mcmeta"
 }
 Add-PackEntries $java $root $skillTreeOverviewPaths
 

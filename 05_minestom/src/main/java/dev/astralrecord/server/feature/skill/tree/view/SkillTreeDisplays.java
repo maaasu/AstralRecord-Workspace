@@ -327,10 +327,11 @@ public final class SkillTreeDisplays {
             boolean lightweight = PlayerSettings.enabled(player, PlayerSettingKey.SKILL_TREE_COMPACT_DISPLAY);
             boolean highOverview = isOverviewHeight(viewerPosition, entry.origin);
 
-            // Layer 1 & Layer 2 (Java): 静的16枚ベース＋同デザインの軽量フラット動的オーバーレイ
+            // Layer 1 & Layer 2 (Java): クラス別静的ベースタイル＋立体発光フラット動的オーバーレイ
             if (!bedrock) {
                 if (entry.staticTiles.isEmpty()) {
-                    entry.staticTiles.addAll(SkillTreeOverviewTiles.spawnStaticTiles(player, entry.origin));
+                    entry.staticTiles.addAll(SkillTreeOverviewTiles.spawnStaticTiles(
+                            player, entry.origin, source.character().classId()));
                 }
                 if (!entry.overlayDataReady) {
                     entry.cachedOverlay = active.plan().activeOverlay(world, active.viewer(), 4096, 4600)
@@ -365,7 +366,7 @@ public final class SkillTreeDisplays {
                     double radius = bedrock ? BEDROCK_RADIUS : NEAR_RADIUS;
                     int limit = bedrock ? MAX_BEDROCK_NODES : MAX_NEAR_NODES;
                     var nearby = active.plan().nearbyNodes(world, viewerPosition.x(), viewerPosition.y(), viewerPosition.z(),
-                            radius, p -> instance.isChunkLoaded(position(p)), active.viewer(), limit);
+                            radius, p -> instance.isChunkLoaded(position(p)), active.viewer(), limit, true);
                     reconcileNearNodes(player, entry, nearby);
                     if (bedrock) rebuildBedrockEdges(entry, active, world, nearby);
                     entry.lastNearPos = viewerPosition;
@@ -385,6 +386,7 @@ public final class SkillTreeDisplays {
                 active.plan().nearbyHorizontalNodes(world, viewerPosition.x(), viewerPosition.z(),
                                 SkillTreeBeaconPackets.RANGE, p -> instance.isChunkLoaded(position(p)), active.viewer())
                         .stream()
+                        .filter(node -> node.presentation() != SkillTreeViewPlan.Presentation.CONDITION_BLOCKED)
                         .filter(node -> highlight.beam(node) != null)
                         .sorted(Comparator.comparingDouble((SkillTreeViewPlan.Node n) ->
                                         SkillTreeBeaconPackets.horizontalDistanceSquared(position(n.position()), viewerPosition))
@@ -466,7 +468,7 @@ public final class SkillTreeDisplays {
                 .map(SkillTreeTargeting.Hit::node);
         if (aimed.isEmpty() && entry.origin != null) {
             aimed = SkillTreeTargeting.planeIntersection(eye, forward, entry.origin.y() + 0.6, 8d)
-                    .flatMap(hit -> active.plan().nearestNode(entry.scope.canonicalWorld(), hit.x(), hit.z(), 1.1, active.viewer()))
+                    .flatMap(hit -> active.plan().nearestNode(entry.scope.canonicalWorld(), hit.x(), hit.z(), 1.1, active.viewer(), true))
                     .filter(node -> entry.nearNodes.containsKey(node.id()));
         }
 
@@ -658,7 +660,7 @@ public final class SkillTreeDisplays {
             double dx = hit.x() - entry.origin.x(), dz = hit.z() - entry.origin.z();
             double bound = SkillTreeOverviewTiles.HALF_SPAN + 4d;
             if (Math.abs(dx) > bound || Math.abs(dz) > bound) return Optional.empty();
-            var snapped = known.get().plan().nearestNode(entry.scope.canonicalWorld(), hit.x(), hit.z(), 6d, known.get().viewer());
+            var snapped = known.get().plan().nearestNode(entry.scope.canonicalWorld(), hit.x(), hit.z(), 6d, known.get().viewer(), true);
             double tx = snapped.map(n -> n.position().x()).orElse(hit.x());
             double tz = snapped.map(n -> n.position().z()).orElse(hit.z());
             double ty = entry.overview.returnPosition().y();
@@ -769,12 +771,12 @@ public final class SkillTreeDisplays {
             var eye = position.add(0d, player.getEyeHeight(), 0d);
             var forward = position.direction();
             var nearby = active.plan().nearbyNodes(world, position.x(), position.y(), position.z(), NEAR_RADIUS,
-                    p -> instance.isChunkLoaded(position(p)), active.viewer(), MAX_NEAR_NODES);
+                    p -> instance.isChunkLoaded(position(p)), active.viewer(), MAX_NEAR_NODES, true);
             var hit = SkillTreeTargeting.nearest(nearby, world, eye, forward).map(SkillTreeTargeting.Hit::node);
             if (hit.isPresent()) return hit;
             if (entry.origin == null) return Optional.empty();
             return SkillTreeTargeting.planeIntersection(eye, forward, entry.origin.y() + 0.6, 8d)
-                    .flatMap(point -> active.plan().nearestNode(world, point.x(), point.z(), 1.1, active.viewer()))
+                    .flatMap(point -> active.plan().nearestNode(world, point.x(), point.z(), 1.1, active.viewer(), true))
                     .filter(node -> switch (node.presentation()) {
                         case CONDITION_BLOCKED, INACTIVE_CONDITION -> false;
                         default -> instance.isChunkLoaded(position(node.position()));

@@ -1,19 +1,124 @@
 {
   "ambientocclusion": false,
   "textures": {
-    "0": "astralrecord:item/skilltree_edge_connected"
+    "core": "astralrecord:item/skilltree_edge_connected_core",
+    "glow": "astralrecord:item/skilltree_edge_connected"
   },
   "elements": [
     {
       "from": [
         0,
+        7.65,
+        7.65
+      ],
+      "to": [
+        16,
+        8.35,
+        8.35
+      ],
+      "shade": false,
+      "light_emission": 15,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#core"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#core"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#core"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#core"
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#core"
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#core"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        5.4,
+        7.99
+      ],
+      "to": [
+        16,
+        10.6,
+        8.01
+      ],
+      "shade": false,
+      "light_emission": 15,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#glow"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#glow"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
         7.99,
-        0
+        4.4
       ],
       "to": [
         16,
         8.01,
-        16
+        11.6
       ],
       "shade": false,
       "light_emission": 15,
@@ -25,7 +130,7 @@
             16,
             16
           ],
-          "texture": "#0"
+          "texture": "#glow"
         },
         "down": {
           "uv": [
@@ -34,7 +139,7 @@
             16,
             16
           ],
-          "texture": "#0"
+          "texture": "#glow"
         }
       }
     }

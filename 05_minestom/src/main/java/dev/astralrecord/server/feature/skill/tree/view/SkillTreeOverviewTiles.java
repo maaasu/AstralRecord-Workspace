@@ -1,9 +1,14 @@
 package dev.astralrecord.server.feature.skill.tree.view;
 
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
@@ -28,11 +33,14 @@ final class SkillTreeOverviewTiles {
     static final double TILE_BLOCKS = 32d;
     static final double HALF_SPAN = (GRID * TILE_BLOCKS) / 2d;
     static final double TILE_Y_OFFSET = 0.015;
-    static final double EDGE_Y_OFFSET = 0.03;
+    static final double EDGE_Y_OFFSET = 0.09;
     static final double NODE_Y_OFFSET = 0.045;
-    static final double EDGE_WIDTH = 0.20;
-    static final double NODE_SCALE = 0.78;
-    static final double SKILL_NODE_SCALE = 1.05;
+    static final double EDGE_HEIGHT = 0.24;
+    static final double EDGE_WIDTH = 0.28;
+    static final double NODE_SCALE = 0.80;
+    static final double SKILL_NODE_SCALE = 1.08;
+    static final double NODE_AURA_HEIGHT = 0.85;
+    static final double SKILL_AURA_HEIGHT = 1.15;
     static final float VIEW_RANGE = 512f;
     static final double GROUND_OVERLAY_RADIUS = 44d;
     static final int MAX_OVERLAY_NODES = 120;
@@ -47,26 +55,60 @@ final class SkillTreeOverviewTiles {
     // Minecraft ItemDisplayRenderer が内部で Y 軸 180° 回転を適用するため、静的タイル側で打ち消す。
     private static final float[] CANCEL_DISPLAY_Y_FLIP = new float[]{0f, 1f, 0f, 0f};
 
-    record OverlayNode(Entity display, Pos at, String model, double scale) {}
+    private record TileManifest(String fallback, Map<String, List<int[]>> sets, Map<String, String> classes) {}
+    private static final TileManifest TILE_MANIFEST = loadTileManifest();
+
+    record OverlayNode(Entity display, Pos at, String model, double scale, double height) {}
     record OverlayEdge(Entity display, Pos from, Pos to, SkillTreeViewPlan.Connection state) {}
 
     private SkillTreeOverviewTiles() {}
 
-    static List<Entity> spawnStaticTiles(Player player, Pos origin) {
-        var tiles = new ArrayList<Entity>(GRID * GRID);
-        var packets = new ArrayList<SendablePacket>(GRID * GRID * 2);
-        for (int tz = 0; tz < GRID; tz++) {
-            for (int tx = 0; tx < GRID; tx++) {
-                double cx = origin.x() - HALF_SPAN + (tx + 0.5) * TILE_BLOCKS;
-                double cz = origin.z() - HALF_SPAN + (tz + 0.5) * TILE_BLOCKS;
-                var entity = flatDisplay(MODEL_TILE_PREFIX + tx + "_" + tz,
-                        new Vec(TILE_BLOCKS, 1d, TILE_BLOCKS), CANCEL_DISPLAY_Y_FLIP);
-                var at = new Pos(cx, origin.y() + TILE_Y_OFFSET, cz);
-                tiles.add(entity);
-                packets.add(new SpawnEntityPacket(entity.getEntityId(), entity.getUuid(), EntityType.ITEM_DISPLAY,
-                        at, 0f, 0, Vec.ZERO));
-                packets.add(entity.getMetadataPacket());
+    private static TileManifest loadTileManifest() {
+        try (var stream = SkillTreeOverviewTiles.class.getResourceAsStream("skilltree-class-tiles.json")) {
+            if (stream == null) return new TileManifest("shared", Map.of(), Map.of());
+            var root = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
+            String fallback = root.has("fallback") ? root.get("fallback").getAsString() : "shared";
+            var sets = new HashMap<String, List<int[]>>();
+            if (root.has("sets") && root.get("sets").isJsonObject()) {
+                for (var entry : root.getAsJsonObject("sets").entrySet()) {
+                    var coords = new ArrayList<int[]>();
+                    for (var el : entry.getValue().getAsJsonArray()) {
+                        var pair = el.getAsJsonArray();
+                        coords.add(new int[]{pair.get(0).getAsInt(), pair.get(1).getAsInt()});
+                    }
+                    sets.put(entry.getKey(), List.copyOf(coords));
+                }
             }
+            var classes = new HashMap<String, String>();
+            if (root.has("classes") && root.get("classes").isJsonObject()) {
+                for (var entry : root.getAsJsonObject("classes").entrySet()) {
+                    classes.put(entry.getKey().toLowerCase(Locale.ROOT), entry.getValue().getAsString());
+                }
+            }
+            return new TileManifest(fallback, Map.copyOf(sets), Map.copyOf(classes));
+        } catch (IOException | RuntimeException failure) {
+            return new TileManifest("shared", Map.of(), Map.of());
+        }
+    }
+
+    static List<Entity> spawnStaticTiles(Player player, Pos origin, String classId) {
+        String normalized = classId == null ? "" : classId.toLowerCase(Locale.ROOT);
+        String setName = TILE_MANIFEST.classes().getOrDefault(normalized, TILE_MANIFEST.fallback());
+        var coords = TILE_MANIFEST.sets().getOrDefault(setName, List.of());
+        if (coords.isEmpty()) return new ArrayList<>();
+        var tiles = new ArrayList<Entity>(coords.size());
+        var packets = new ArrayList<SendablePacket>(coords.size() * 2);
+        for (var coord : coords) {
+            int tx = coord[0], tz = coord[1];
+            double cx = origin.x() - HALF_SPAN + (tx + 0.5) * TILE_BLOCKS;
+            double cz = origin.z() - HALF_SPAN + (tz + 0.5) * TILE_BLOCKS;
+            var entity = flatDisplay(MODEL_TILE_PREFIX + setName + "_" + tx + "_" + tz,
+                    new Vec(TILE_BLOCKS, 1d, TILE_BLOCKS), CANCEL_DISPLAY_Y_FLIP);
+            var at = new Pos(cx, origin.y() + TILE_Y_OFFSET, cz);
+            tiles.add(entity);
+            packets.add(new SpawnEntityPacket(entity.getEntityId(), entity.getUuid(), EntityType.ITEM_DISPLAY,
+                    at, 0f, 0, Vec.ZERO));
+            packets.add(entity.getMetadataPacket());
         }
         if (player.isOnline()) player.sendPackets(packets);
         return tiles;
@@ -114,8 +156,9 @@ final class SkillTreeOverviewTiles {
             var node = nodeCandidates.get(i);
             String model = nodeModel(node);
             double scale = node.grantsSkill() ? SKILL_NODE_SCALE : NODE_SCALE;
+            double height = node.grantsSkill() ? SKILL_AURA_HEIGHT : NODE_AURA_HEIGHT;
             var pos = node.position();
-            wantedNodes.put(node.id(), new OverlaySpec(new Pos(pos.x(), pos.y() + NODE_Y_OFFSET, pos.z()), model, scale));
+            wantedNodes.put(node.id(), new OverlaySpec(new Pos(pos.x(), pos.y() + NODE_Y_OFFSET, pos.z()), model, scale, height));
         }
 
         var edgeCandidates = new ArrayList<EdgeCandidate>(overlay.edges().size());
@@ -169,12 +212,12 @@ final class SkillTreeOverviewTiles {
         var packets = new ArrayList<SendablePacket>();
         wantedNodes.forEach((id, spec) -> {
             var old = shownNodes.get(id);
-            if (old != null && old.model().equals(spec.model()) && old.scale() == spec.scale()) return;
-            var entity = old == null ? flatDisplay(spec.model(), new Vec(spec.scale(), 1d, spec.scale()), null) : old.display();
+            if (old != null && old.model().equals(spec.model()) && old.scale() == spec.scale() && old.height() == spec.height()) return;
+            var entity = old == null ? flatDisplay(spec.model(), new Vec(spec.scale(), spec.height(), spec.scale()), null) : old.display();
             if (old != null) {
                 entity.editEntityMeta(ItemDisplayMeta.class, meta -> {
                     meta.setItemStack(ItemStack.of(Material.PAPER).with(DataComponents.ITEM_MODEL, spec.model()));
-                    meta.setScale(new Vec(spec.scale(), 1d, spec.scale()));
+                    meta.setScale(new Vec(spec.scale(), spec.height(), spec.scale()));
                 });
                 packets.add(entity.getMetadataPacket());
             } else {
@@ -182,7 +225,7 @@ final class SkillTreeOverviewTiles {
                         spec.at(), 0f, 0, Vec.ZERO));
                 packets.add(entity.getMetadataPacket());
             }
-            shownNodes.put(id, new OverlayNode(entity, spec.at(), spec.model(), spec.scale()));
+            shownNodes.put(id, new OverlayNode(entity, spec.at(), spec.model(), spec.scale(), spec.height()));
         });
 
         wantedEdges.forEach((key, spec) -> {
@@ -193,7 +236,7 @@ final class SkillTreeOverviewTiles {
             if (!(length > 0d) || !Double.isFinite(length)) return;
             String model = spec.state() == SkillTreeViewPlan.Connection.UNLOCKED ? MODEL_EDGE_UNLOCKED : MODEL_EDGE_CONNECTED;
             var entity = old == null
-                    ? flatDisplay(model, new Vec(length, 1d, EDGE_WIDTH),
+                    ? flatDisplay(model, new Vec(length, EDGE_HEIGHT, EDGE_WIDTH),
                             edgeRotation(delta.x() / length, delta.y() / length, delta.z() / length))
                     : old.display();
             if (old != null) {
@@ -256,7 +299,7 @@ final class SkillTreeOverviewTiles {
         return new float[]{0, (float) (-z / divisor), (float) (y / divisor), (float) (divisor / 2)};
     }
 
-    private record OverlaySpec(Pos at, String model, double scale) {}
+    private record OverlaySpec(Pos at, String model, double scale, double height) {}
     private record EdgeSpec(Pos from, Pos to, SkillTreeViewPlan.Connection state) {}
     private record EdgeCandidate(SkillTreeDisplays.EdgeKey key, EdgeSpec spec, double distSq) {}
 }
