@@ -58,13 +58,13 @@ public final class SkillTreeDisplays {
     private static final int REFRESH_TICKS = 10;
     private static final double NEAR_RADIUS = 24d;
     private static final int MAX_NEAR_NODES = 48;
-    private static final double LABEL_RADIUS = 14d;
-    private static final int MAX_AMBIENT_LABELS = 18;
+    private static final double LABEL_RADIUS = 16d;
+    private static final int MAX_AMBIENT_LABELS = 24;
     private static final double BEDROCK_RADIUS = 24d;
     private static final int MAX_BEDROCK_NODES = 32;
     private static final int MAX_SKILL_BEACONS = 48;
     private static final double MOVE_THRESHOLD_SQ = 1.0d;
-    private static final double OVERLAY_MOVE_THRESHOLD_SQ = 16.0d; // 4m 移動ごとに地上オーバーレイ範囲を再評価
+    private static final double OVERLAY_MOVE_THRESHOLD_SQ = 4.0d; // 2m 移動ごとに地上3D台座・導線を再評価
     private static final double BEACON_MOVE_THRESHOLD_SQ = 2.25d;
     private static final double OVERVIEW_ALTITUDE = 85d;
     private static final double OVERVIEW_HEIGHT_THRESHOLD = 14d;
@@ -327,30 +327,8 @@ public final class SkillTreeDisplays {
             boolean lightweight = PlayerSettings.enabled(player, PlayerSettingKey.SKILL_TREE_COMPACT_DISPLAY);
             boolean highOverview = isOverviewHeight(viewerPosition, entry.origin);
 
-            // Layer 1 & Layer 2 (Java): クラス別静的ベースタイル＋立体発光フラット動的オーバーレイ
-            if (!bedrock) {
-                if (entry.staticTiles.isEmpty()) {
-                    entry.staticTiles.addAll(SkillTreeOverviewTiles.spawnStaticTiles(
-                            player, entry.origin, source.character().classId()));
-                }
-                if (!entry.overlayDataReady) {
-                    entry.cachedOverlay = active.plan().activeOverlay(world, active.viewer(), 4096, 4600)
-                            .orElse(new SkillTreeViewPlan.View(List.of(), List.of()));
-                    entry.overlayDataReady = true;
-                    entry.lastOverlayPos = null;
-                }
-                boolean overlayMoved = entry.lastOverlayPos == null
-                        || entry.overlayModeAtSync != highOverview
-                        || (!highOverview && viewerPosition.distanceSquared(entry.lastOverlayPos) >= OVERLAY_MOVE_THRESHOLD_SQ);
-                if (overlayMoved && entry.cachedOverlay != null) {
-                    SkillTreeOverviewTiles.reconcileOverlay(player, active.plan(), world, entry.cachedOverlay,
-                            viewerPosition, highOverview, entry.overlayNodes, entry.overlayEdges);
-                    entry.lastOverlayPos = viewerPosition;
-                    entry.overlayModeAtSync = highOverview;
-                }
-            }
-
-            // Layer 3 & Layer 4: 近景アイコン（24m/最大48）＋2段階LODラベル（周囲14m簡易名＋フォーカス先詳細）
+            // Layer 3 & Layer 4: 近景アイコン（24m/最大48）＋2段階LODラベル（周囲16mステータス付き＋フォーカス先詳細）
+            boolean nearUpdated = false;
             if (highOverview) {
                 if (!entry.nearNodes.isEmpty()) {
                     clearNearNodes(player, entry);
@@ -371,10 +349,42 @@ public final class SkillTreeDisplays {
                     if (bedrock) rebuildBedrockEdges(entry, active, world, nearby);
                     entry.lastNearPos = viewerPosition;
                     entry.nearApplied = true;
+                    nearUpdated = true;
                 }
                 reconcileLabelsAndFocus(player, entry, active, viewerPosition, lightweight, nearRefresh || movedEnough || settingChanged);
                 entry.lastLightweight = lightweight;
                 if (bedrock) sendBedrockEdges(player, instance, entry);
+            }
+
+            // Layer 1 & Layer 2 (Java): 多層パララックス静的星図＋3D立体台座・宙に浮く3D導線
+            if (!bedrock) {
+                if (entry.staticTiles.isEmpty()) {
+                    entry.staticTiles.addAll(SkillTreeOverviewTiles.spawnStaticTiles(
+                            player, entry.origin, source.character().classId()));
+                }
+                if (!entry.overlayDataReady) {
+                    entry.cachedOverlay = active.plan().activeOverlay(world, active.viewer(), 4096, 4600)
+                            .orElse(new SkillTreeViewPlan.View(List.of(), List.of()));
+                    entry.overlayDataReady = true;
+                    entry.lastOverlayPos = null;
+                }
+                boolean overlayMoved = nearUpdated
+                        || entry.lastOverlayPos == null
+                        || entry.overlayModeAtSync != highOverview
+                        || (!highOverview && viewerPosition.distanceSquared(entry.lastOverlayPos) >= OVERLAY_MOVE_THRESHOLD_SQ);
+                if (overlayMoved && entry.cachedOverlay != null) {
+                    List<SkillTreeViewPlan.Node> nearList = List.of();
+                    List<SkillTreeViewPlan.Edge> nearEdges = List.of();
+                    if (!highOverview && !entry.nearNodes.isEmpty()) {
+                        nearList = new ArrayList<>(entry.nearNodes.size());
+                        for (var visual : entry.nearNodes.values()) nearList.add(visual.node());
+                        nearEdges = active.plan().nearbyEdges(world, nearList, active.viewer(), true);
+                    }
+                    SkillTreeOverviewTiles.reconcileOverlay(player, active.plan(), world, entry.cachedOverlay,
+                            nearList, nearEdges, viewerPosition, highOverview, entry.overlayNodes, entry.overlayEdges);
+                    entry.lastOverlayPos = viewerPosition;
+                    entry.overlayModeAtSync = highOverview;
+                }
             }
 
             // ビーコン（ハイライト設定または移動時のみ空間グリッドで更新）
@@ -438,7 +448,7 @@ public final class SkillTreeDisplays {
                 meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
                 meta.setScale(new Vec(.72));
             });
-            send(player, icon, position(node.position()).add(0, 1.15, 0));
+            send(player, icon, position(node.position()).add(0, 1.25, 0));
             entry.nearNodes.put(id, new NearVisual(icon, node));
         });
     }
@@ -455,7 +465,7 @@ public final class SkillTreeDisplays {
 
     /**
      * 2段階LODラベルと単一当たり判定を同期する:
-     * - 通常設定時: 周囲14m（最大18ノード）に1行の簡易ノード名（COMPACT）を表示し、視線先の1ノードだけ詳細（DETAILED）展開。
+     * - 通常設定時: 周囲16m（最大24ノード）にノード名とステータス効果／種別（COMPACT）を表示し、視線先の1ノードだけ詳細（DETAILED）展開。
      * - 軽量表示設定時: 視線先の1ノードだけ簡易詳細（SIMPLE）を表示。
      */
     private static void reconcileLabelsAndFocus(Player player, Entry entry, Evaluated active, Pos viewerPos,
@@ -534,7 +544,7 @@ public final class SkillTreeDisplays {
             var label = old == null ? newLabelEntity() : old.display();
             setLabel(label, target.node(), target.detail());
             if (old == null) {
-                send(player, label, position(target.node().position()).add(0, 1.65, 0));
+                send(player, label, position(target.node().position()).add(0, 1.85, 0));
             } else if (player.isOnline()) {
                 player.sendPacket(label.getMetadataPacket());
             }
@@ -550,8 +560,8 @@ public final class SkillTreeDisplays {
         label.editEntityMeta(TextDisplayMeta.class, meta -> {
             meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
             meta.setScale(new Vec(.85));
-            meta.setLineWidth(160);
-            meta.setBackgroundColor(0);
+            meta.setLineWidth(190);
+            meta.setBackgroundColor(0x700A1020);
             meta.setUseDefaultBackground(false);
             meta.setTextOpacity((byte) -1);
             meta.setShadow(true);
@@ -947,7 +957,7 @@ public final class SkillTreeDisplays {
             };
             labelText = labelText.append(Component.newline()).append(Component.text("必要レベル: " + node.requiredLevel(), levelColor));
         }
-        if (detailed || simple) {
+        if (detailed || simple || compact) {
             boolean active = unlocked || available;
             for (var effect : new java.util.TreeMap<>(node.effects()).entrySet()) {
                 var flat = ItemTooltip.skillTreeEffect(effect.getKey(), effect.getValue().flat(), false, active);
@@ -955,9 +965,14 @@ public final class SkillTreeDisplays {
                 if (!Component.empty().equals(flat)) labelText = labelText.append(Component.newline()).append(flat);
                 if (!Component.empty().equals(scalar)) labelText = labelText.append(Component.newline()).append(scalar);
             }
+            if (node.grantsSkill()) {
+                labelText = labelText.append(Component.newline()).append(Component.text("★スキル習得", NamedTextColor.GOLD));
+            } else if (node.effects().isEmpty() && !node.filterStatuses().isEmpty()) {
+                labelText = labelText.append(Component.newline()).append(Component.text("選択ステータス", NamedTextColor.LIGHT_PURPLE));
+            }
         }
         var text = labelText;
-        double scale = detailed ? .85 : simple ? .74 : .68;
+        double scale = detailed ? .86 : simple ? .74 : .72;
         label.editEntityMeta(TextDisplayMeta.class, meta -> {
             meta.setScale(new Vec(scale));
             meta.setText(text);

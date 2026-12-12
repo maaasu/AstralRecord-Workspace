@@ -691,6 +691,16 @@ foreach ($name in @('skilltree_edge_unlocked', 'skilltree_edge_connected',
     $skillTreeOverviewPaths += "assets/astralrecord/textures/item/$name.png"
     $skillTreeOverviewPaths += "assets/astralrecord/textures/item/$name.png.mcmeta"
 }
+foreach ($staticModel in @('skilltree_edge_locked', 'skilltree_node_locked', 'skilltree_node_skill_locked')) {
+    $skillTreeOverviewPaths += "assets/astralrecord/items/$staticModel.json"
+    $skillTreeOverviewPaths += "assets/astralrecord/models/item/$staticModel.json"
+}
+foreach ($staticTex in @('skilltree_edge_locked',
+        'skilltree_pedestal_locked', 'skilltree_core_locked',
+        'skilltree_pedestal_skill_locked', 'skilltree_core_skill_locked',
+        'skilltree_pedestal_available', 'skilltree_pedestal_unlocked', 'skilltree_pedestal_skill')) {
+    $skillTreeOverviewPaths += "assets/astralrecord/textures/item/$staticTex.png"
+}
 foreach ($extraTex in @('skilltree_edge_unlocked_core', 'skilltree_edge_connected_core',
         'skilltree_aura_unlocked', 'skilltree_aura_available', 'skilltree_aura_skill')) {
     $skillTreeOverviewPaths += "assets/astralrecord/textures/item/$extraTex.png"

@@ -32,23 +32,28 @@ final class SkillTreeOverviewTiles {
     static final int GRID = 4;
     static final double TILE_BLOCKS = 32d;
     static final double HALF_SPAN = (GRID * TILE_BLOCKS) / 2d;
-    static final double TILE_Y_OFFSET = 0.015;
-    static final double EDGE_Y_OFFSET = 0.09;
-    static final double NODE_Y_OFFSET = 0.045;
-    static final double EDGE_HEIGHT = 0.24;
-    static final double EDGE_WIDTH = 0.28;
-    static final double NODE_SCALE = 0.80;
-    static final double SKILL_NODE_SCALE = 1.08;
-    static final double NODE_AURA_HEIGHT = 0.85;
-    static final double SKILL_AURA_HEIGHT = 1.15;
+    static final double TILE_Y_OFFSET = 0.06;
+    static final double TILE_HEIGHT = 0.14;
+    static final double EDGE_Y_OFFSET = 0.34;
+    static final double EDGE_HEIGHT = 0.26;
+    static final double EDGE_WIDTH = 0.30;
+    static final double EDGE_LOCKED_HEIGHT = 0.16;
+    static final double EDGE_LOCKED_WIDTH = 0.16;
+    static final double NODE_SCALE = 0.90;
+    static final double SKILL_NODE_SCALE = 1.18;
+    static final double NODE_AURA_HEIGHT = 1.00;
+    static final double SKILL_AURA_HEIGHT = 1.30;
     static final float VIEW_RANGE = 512f;
-    static final double GROUND_OVERLAY_RADIUS = 44d;
+    static final double GROUND_OVERLAY_RADIUS = 38d;
     static final int MAX_OVERLAY_NODES = 120;
-    static final int MAX_OVERLAY_EDGES = 140;
+    static final int MAX_OVERLAY_EDGES = 150;
 
     private static final String MODEL_TILE_PREFIX = "astralrecord:skilltree_tile_";
+    private static final String MODEL_EDGE_LOCKED = "astralrecord:skilltree_edge_locked";
     private static final String MODEL_EDGE_UNLOCKED = "astralrecord:skilltree_edge_unlocked";
     private static final String MODEL_EDGE_CONNECTED = "astralrecord:skilltree_edge_connected";
+    private static final String MODEL_NODE_LOCKED = "astralrecord:skilltree_node_locked";
+    private static final String MODEL_NODE_SKILL_LOCKED = "astralrecord:skilltree_node_skill_locked";
     private static final String MODEL_NODE_UNLOCKED = "astralrecord:skilltree_node_unlocked";
     private static final String MODEL_NODE_AVAILABLE = "astralrecord:skilltree_node_available";
     private static final String MODEL_NODE_SKILL = "astralrecord:skilltree_node_skill";
@@ -103,7 +108,7 @@ final class SkillTreeOverviewTiles {
             double cx = origin.x() - HALF_SPAN + (tx + 0.5) * TILE_BLOCKS;
             double cz = origin.z() - HALF_SPAN + (tz + 0.5) * TILE_BLOCKS;
             var entity = flatDisplay(MODEL_TILE_PREFIX + setName + "_" + tx + "_" + tz,
-                    new Vec(TILE_BLOCKS, 1d, TILE_BLOCKS), CANCEL_DISPLAY_Y_FLIP);
+                    new Vec(TILE_BLOCKS, TILE_HEIGHT, TILE_BLOCKS), CANCEL_DISPLAY_Y_FLIP);
             var at = new Pos(cx, origin.y() + TILE_Y_OFFSET, cz);
             tiles.add(entity);
             packets.add(new SpawnEntityPacket(entity.getEntityId(), entity.getUuid(), EntityType.ITEM_DISPLAY,
@@ -125,14 +130,22 @@ final class SkillTreeOverviewTiles {
     }
 
     /**
-     * 地上視点ではプレイヤー周囲 GROUND_OVERLAY_RADIUS 以内を距離優先で最大 MAX_OVERLAY_* 件、
-     * 俯瞰視点では全体から解放済み・スキルノード優先で最大 MAX_OVERLAY_* 件を同期する。
+     * 地上視点では近景ノード（未解放含む）と周囲 GROUND_OVERLAY_RADIUS 以内の解放済み/解放可能ノード・エッジを
+     * 3D立体台座・宙に浮く3D導線として同期し、俯瞰視点では全体から解放済み・スキルノード優先で同期する。
      */
     static void reconcileOverlay(Player player, SkillTreeViewPlan plan, String world, SkillTreeViewPlan.View overlay,
+                                 List<SkillTreeViewPlan.Node> nearNodes, List<SkillTreeViewPlan.Edge> nearEdges,
                                  Pos viewerPos, boolean overviewMode,
                                  Map<String, OverlayNode> shownNodes, Map<SkillTreeDisplays.EdgeKey, OverlayEdge> shownEdges) {
         double maxDistSq = GROUND_OVERLAY_RADIUS * GROUND_OVERLAY_RADIUS;
-        var nodeCandidates = new ArrayList<SkillTreeViewPlan.Node>(overlay.nodes().size());
+        var seenNodeIds = new HashMap<String, SkillTreeViewPlan.Node>();
+        var nodeCandidates = new ArrayList<SkillTreeViewPlan.Node>(overlay.nodes().size() + nearNodes.size());
+        if (!overviewMode) {
+            for (var node : nearNodes) {
+                if (nodeModel(node) == null) continue;
+                if (seenNodeIds.putIfAbsent(node.id(), node) == null) nodeCandidates.add(node);
+            }
+        }
         for (var node : overlay.nodes()) {
             if (nodeModel(node) == null) continue;
             if (!overviewMode) {
@@ -140,7 +153,7 @@ final class SkillTreeOverviewTiles {
                 double dx = p.x() - viewerPos.x(), dz = p.z() - viewerPos.z();
                 if (dx * dx + dz * dz > maxDistSq) continue;
             }
-            nodeCandidates.add(node);
+            if (seenNodeIds.putIfAbsent(node.id(), node) == null) nodeCandidates.add(node);
         }
         if (!overviewMode) {
             nodeCandidates.sort(Comparator.<SkillTreeViewPlan.Node>comparingDouble(n -> {
@@ -158,25 +171,20 @@ final class SkillTreeOverviewTiles {
             double scale = node.grantsSkill() ? SKILL_NODE_SCALE : NODE_SCALE;
             double height = node.grantsSkill() ? SKILL_AURA_HEIGHT : NODE_AURA_HEIGHT;
             var pos = node.position();
-            wantedNodes.put(node.id(), new OverlaySpec(new Pos(pos.x(), pos.y() + NODE_Y_OFFSET, pos.z()), model, scale, height));
+            // モデルの y=0.0 が地面 pos.y() に接地するよう、中心を height * 0.5 に配置する。
+            wantedNodes.put(node.id(), new OverlaySpec(new Pos(pos.x(), pos.y() + height * 0.5d, pos.z()), model, scale, height));
         }
 
-        var edgeCandidates = new ArrayList<EdgeCandidate>(overlay.edges().size());
-        for (var edge : overlay.edges()) {
-            var fromOpt = plan.positionOf(world, edge.sourceId());
-            var toOpt = plan.positionOf(world, edge.targetId());
-            if (fromOpt.isEmpty() || toOpt.isEmpty()) continue;
-            var a = fromOpt.get();
-            var b = toOpt.get();
-            double midX = (a.x() + b.x()) / 2d, midZ = (a.z() + b.z()) / 2d;
-            double dx = midX - viewerPos.x(), dz = midZ - viewerPos.z();
-            double distSq = dx * dx + dz * dz;
-            if (!overviewMode && distSq > maxDistSq) continue;
-            edgeCandidates.add(new EdgeCandidate(
-                    new SkillTreeDisplays.EdgeKey(edge.sourceId(), edge.targetId()),
-                    new EdgeSpec(new Pos(a.x(), a.y(), a.z()), new Pos(b.x(), b.y(), b.z()), edge.connection()),
-                    distSq));
+        var seenEdgeKeys = new HashMap<SkillTreeDisplays.EdgeKey, EdgeCandidate>();
+        if (!overviewMode) {
+            for (var edge : nearEdges) {
+                addEdgeCandidate(plan, world, edge, viewerPos, false, maxDistSq, seenEdgeKeys);
+            }
         }
+        for (var edge : overlay.edges()) {
+            addEdgeCandidate(plan, world, edge, viewerPos, overviewMode, maxDistSq, seenEdgeKeys);
+        }
+        var edgeCandidates = new ArrayList<EdgeCandidate>(seenEdgeKeys.values());
         if (!overviewMode) {
             edgeCandidates.sort(Comparator.comparingDouble(EdgeCandidate::distSq)
                     .thenComparing(c -> c.key().first()).thenComparing(c -> c.key().second()));
@@ -234,14 +242,19 @@ final class SkillTreeOverviewTiles {
             var delta = spec.to().sub(spec.from());
             double length = delta.distance(Pos.ZERO);
             if (!(length > 0d) || !Double.isFinite(length)) return;
-            String model = spec.state() == SkillTreeViewPlan.Connection.UNLOCKED ? MODEL_EDGE_UNLOCKED : MODEL_EDGE_CONNECTED;
+            String model = edgeModel(spec.state());
+            boolean locked = spec.state() == SkillTreeViewPlan.Connection.LOCKED;
+            double edgeH = locked ? EDGE_LOCKED_HEIGHT : EDGE_HEIGHT;
+            double edgeW = locked ? EDGE_LOCKED_WIDTH : EDGE_WIDTH;
             var entity = old == null
-                    ? flatDisplay(model, new Vec(length, EDGE_HEIGHT, EDGE_WIDTH),
+                    ? flatDisplay(model, new Vec(length, edgeH, edgeW),
                             edgeRotation(delta.x() / length, delta.y() / length, delta.z() / length))
                     : old.display();
             if (old != null) {
-                entity.editEntityMeta(ItemDisplayMeta.class, meta ->
-                        meta.setItemStack(ItemStack.of(Material.PAPER).with(DataComponents.ITEM_MODEL, model)));
+                entity.editEntityMeta(ItemDisplayMeta.class, meta -> {
+                    meta.setItemStack(ItemStack.of(Material.PAPER).with(DataComponents.ITEM_MODEL, model));
+                    meta.setScale(new Vec(length, edgeH, edgeW));
+                });
                 packets.add(entity.getMetadataPacket());
             } else {
                 var mid = new Pos((spec.from().x() + spec.to().x()) / 2d,
@@ -269,11 +282,39 @@ final class SkillTreeOverviewTiles {
         shownEdges.clear();
     }
 
+    private static void addEdgeCandidate(SkillTreeViewPlan plan, String world, SkillTreeViewPlan.Edge edge,
+                                         Pos viewerPos, boolean overviewMode, double maxDistSq,
+                                         Map<SkillTreeDisplays.EdgeKey, EdgeCandidate> target) {
+        var key = new SkillTreeDisplays.EdgeKey(edge.sourceId(), edge.targetId());
+        if (target.containsKey(key)) return;
+        var fromOpt = plan.positionOf(world, edge.sourceId());
+        var toOpt = plan.positionOf(world, edge.targetId());
+        if (fromOpt.isEmpty() || toOpt.isEmpty()) return;
+        var a = fromOpt.get();
+        var b = toOpt.get();
+        double midX = (a.x() + b.x()) / 2d, midZ = (a.z() + b.z()) / 2d;
+        double dx = midX - viewerPos.x(), dz = midZ - viewerPos.z();
+        double distSq = dx * dx + dz * dz;
+        if (!overviewMode && distSq > maxDistSq) return;
+        target.put(key, new EdgeCandidate(key,
+                new EdgeSpec(new Pos(a.x(), a.y(), a.z()), new Pos(b.x(), b.y(), b.z()), edge.connection()),
+                distSq));
+    }
+
+    private static String edgeModel(SkillTreeViewPlan.Connection state) {
+        return switch (state) {
+            case UNLOCKED -> MODEL_EDGE_UNLOCKED;
+            case CONNECTED -> MODEL_EDGE_CONNECTED;
+            case LOCKED -> MODEL_EDGE_LOCKED;
+        };
+    }
+
     private static String nodeModel(SkillTreeViewPlan.Node node) {
         return switch (node.presentation()) {
             case UNLOCKED -> node.grantsSkill() ? MODEL_NODE_SKILL : MODEL_NODE_UNLOCKED;
             case AVAILABLE, INACTIVE, INACTIVE_CONDITION -> MODEL_NODE_AVAILABLE;
-            case BLOCKED, CONDITION_BLOCKED -> null;
+            case BLOCKED -> node.grantsSkill() ? MODEL_NODE_SKILL_LOCKED : MODEL_NODE_LOCKED;
+            case CONDITION_BLOCKED -> null;
         };
     }
 

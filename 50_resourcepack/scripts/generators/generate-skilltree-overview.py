@@ -259,18 +259,103 @@ def aura_pillar_frame(core_rgb, glow_rgb, pulse: float) -> Image.Image:
     return image
 
 
-def flat_tile_model(name: str) -> dict:
+def pedestal_texture(base_rgb, edge_rgb, accent_rgb) -> Image.Image:
+    """Crisp beveled astral stone/metal texture for 3D node pedestals."""
+    size = 32
+    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    pixels = image.load()
+    for y in range(size):
+        for x in range(size):
+            border = min(x, y, size - 1 - x, size - 1 - y)
+            if border <= 1:
+                c = edge_rgb
+            elif border == 2:
+                c = accent_rgb
+            else:
+                # Subtle vertical gradient + faceted highlight
+                t = y / float(size - 1)
+                diag = 1.0 - abs((x + y) / float(2 * size) - 0.5) * 0.22
+                r = max(0, min(255, round(base_rgb[0] * (1.12 - 0.28 * t) * diag)))
+                g = max(0, min(255, round(base_rgb[1] * (1.12 - 0.28 * t) * diag)))
+                b = max(0, min(255, round(base_rgb[2] * (1.12 - 0.28 * t) * diag)))
+                c = (r, g, b)
+            pixels[x, y] = (*c, 255)
+    return image
+
+
+def conduit_locked_texture() -> Image.Image:
+    """3D astral-steel conduit bar with a faint central starlight seam."""
+    size = 32
+    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    pixels = image.load()
+    for y in range(size):
+        dist = abs(y - 15.5) / 15.5
+        for x in range(size):
+            rib = 1.12 if (x % 8 in (0, 1)) else 1.0
+            if dist <= 0.18:
+                c = (138, 162, 212)
+            elif dist <= 0.32:
+                c = (68, 82, 120)
+            elif dist >= 0.82:
+                c = (34, 42, 66)
+            else:
+                c = (48, 58, 88)
+            r = max(0, min(255, round(c[0] * rib)))
+            g = max(0, min(255, round(c[1] * rib)))
+            b = max(0, min(255, round(c[2] * rib)))
+            pixels[x, y] = (r, g, b, 240)
+    return image
+
+
+def layered_tile_model(name: str) -> dict:
+    """Two-layer parallax star-chart tile (shadow base + elevated luminous chart) with zero extra textures."""
     face = {"uv": [0, 0, 16, 16], "texture": "#0"}
     return {
         "ambientocclusion": False,
         "textures": {"0": f"astralrecord:item/{name}"},
-        "elements": [{
-            "from": [0, 7.99, 0],
-            "to": [16, 8.01, 16],
-            "shade": False,
-            "light_emission": 15,
-            "faces": {"up": face, "down": face},
-        }],
+        "elements": [
+            # Lower depth/shadow layer for 3D parallax
+            {
+                "from": [0, 3.0, 0],
+                "to": [16, 3.02, 16],
+                "shade": True,
+                "light_emission": 4,
+                "faces": {"up": face, "down": face},
+            },
+            # Elevated luminous star-chart layer
+            {
+                "from": [0, 9.5, 0],
+                "to": [16, 9.52, 16],
+                "shade": False,
+                "light_emission": 15,
+                "faces": {"up": face, "down": face},
+            },
+        ],
+    }
+
+
+def conduit_3d_model(tex_name: str) -> dict:
+    """3D solid astral-steel conduit beam for locked nearby edges."""
+    face = {"uv": [0, 0, 16, 16], "texture": "#0"}
+    return {
+        "ambientocclusion": False,
+        "textures": {"0": f"astralrecord:item/{tex_name}"},
+        "elements": [
+            {
+                "from": [0, 6.4, 6.4],
+                "to": [16, 9.6, 9.6],
+                "shade": True,
+                "light_emission": 7,
+                "faces": {
+                    "north": face,
+                    "south": face,
+                    "up": face,
+                    "down": face,
+                    "west": face,
+                    "east": face,
+                },
+            }
+        ],
     }
 
 
@@ -320,43 +405,104 @@ def beam_3d_model(core_name: str, glow_name: str) -> dict:
     }
 
 
-def node_3d_model(ring_name: str, aura_name: str, pillar_height: float) -> dict:
-    """3D luminous node pedestal: ground glowing ring + crossed rising light curtains."""
-    ring_face = {"uv": [0, 0, 16, 16], "texture": "#ring"}
-    aura_face = {"uv": [0, 0, 16, 16], "texture": "#aura"}
-    top_y = round(8.0 + pillar_height, 2)
+def pedestal_elements(pedestal_tex: str, core_tex: str, is_skill: bool, core_emission: int) -> list[dict]:
+    """Multi-tier octagonal 3D crystal pedestal grounded at y=0.0."""
+    p_face = {"uv": [0, 0, 16, 16], "texture": pedestal_tex}
+    c_face = {"uv": [0, 0, 16, 16], "texture": core_tex}
+    all_p = {"north": p_face, "south": p_face, "east": p_face, "west": p_face, "up": p_face, "down": p_face}
+    all_c = {"north": c_face, "south": c_face, "east": c_face, "west": c_face, "up": c_face, "down": c_face}
+    elements = [
+        # Lower octagonal base (square + 45-deg rotated square)
+        {"from": [2.2, 0.0, 2.2], "to": [13.8, 1.8, 13.8], "shade": True, "light_emission": 4, "faces": all_p},
+        {
+            "from": [2.2, 0.05, 2.2],
+            "to": [13.8, 1.75, 13.8],
+            "rotation": {"origin": [8, 0.9, 8], "axis": "y", "angle": 45},
+            "shade": True,
+            "light_emission": 4,
+            "faces": all_p,
+        },
+        # Mid stepped plinth
+        {"from": [4.2, 1.8, 4.2], "to": [11.8, 3.8, 11.8], "shade": True, "light_emission": 6, "faces": all_p},
+    ]
+    if is_skill:
+        # Extra upper altar tier for skill-granting nodes
+        elements.append({
+            "from": [5.2, 3.8, 5.2],
+            "to": [10.8, 5.2, 10.8],
+            "rotation": {"origin": [8, 4.5, 8], "axis": "y", "angle": 45},
+            "shade": True,
+            "light_emission": 8,
+            "faces": all_p,
+        })
+        core_bottom, core_top = 5.0, 8.6
+    else:
+        core_bottom, core_top = 3.6, 6.8
+    # Central rotated crystal core (lines up with elevated 3D conduits)
+    elements.append({
+        "from": [6.1, core_bottom, 6.1],
+        "to": [9.9, core_top, 9.9],
+        "rotation": {"origin": [8, (core_bottom + core_top) / 2.0, 8], "axis": "y", "angle": 45},
+        "shade": False,
+        "light_emission": core_emission,
+        "faces": all_c,
+    })
+    return elements
+
+
+def node_locked_3d_model(pedestal_name: str, core_name: str, is_skill: bool) -> dict:
+    """3D solid crystal pedestal for locked nearby nodes (grounded at y=0.0)."""
     return {
         "ambientocclusion": False,
         "textures": {
+            "pedestal": f"astralrecord:item/{pedestal_name}",
+            "core": f"astralrecord:item/{core_name}",
+        },
+        "elements": pedestal_elements("#pedestal", "#core", is_skill=is_skill, core_emission=10 if is_skill else 8),
+    }
+
+
+def node_3d_model(pedestal_name: str, ring_name: str, aura_name: str, pillar_height: float, is_skill: bool = False) -> dict:
+    """3D luminous node pedestal: stepped 3D pedestal + glowing ring + crossed rising light curtains."""
+    ring_face = {"uv": [0, 0, 16, 16], "texture": "#ring"}
+    aura_face = {"uv": [0, 0, 16, 16], "texture": "#aura"}
+    base_y = 5.2 if is_skill else 3.8
+    top_y = round(min(16.0, base_y + pillar_height), 2)
+    elements = pedestal_elements("#pedestal", "#ring", is_skill=is_skill, core_emission=15)
+    elements.extend([
+        # Glowing collar ring floating around mid-pedestal
+        {
+            "from": [0.4, 2.05, 0.4],
+            "to": [15.6, 2.07, 15.6],
+            "shade": False,
+            "light_emission": 15,
+            "faces": {"up": ring_face, "down": ring_face},
+        },
+        # Crossed rising light curtain (Z-plane)
+        {
+            "from": [2.2, base_y, 7.99],
+            "to": [13.8, top_y, 8.01],
+            "shade": False,
+            "light_emission": 15,
+            "faces": {"north": aura_face, "south": aura_face},
+        },
+        # Crossed rising light curtain (X-plane)
+        {
+            "from": [7.99, base_y, 2.2],
+            "to": [8.01, top_y, 13.8],
+            "shade": False,
+            "light_emission": 15,
+            "faces": {"west": aura_face, "east": aura_face},
+        },
+    ])
+    return {
+        "ambientocclusion": False,
+        "textures": {
+            "pedestal": f"astralrecord:item/{pedestal_name}",
             "ring": f"astralrecord:item/{ring_name}",
             "aura": f"astralrecord:item/{aura_name}",
         },
-        "elements": [
-            # Ground glowing socket ring
-            {
-                "from": [0, 7.99, 0],
-                "to": [16, 8.01, 16],
-                "shade": False,
-                "light_emission": 15,
-                "faces": {"up": ring_face, "down": ring_face},
-            },
-            # Crossed rising light curtain (Z-plane)
-            {
-                "from": [2.2, 8.0, 7.99],
-                "to": [13.8, top_y, 8.01],
-                "shade": False,
-                "light_emission": 15,
-                "faces": {"north": aura_face, "south": aura_face},
-            },
-            # Crossed rising light curtain (X-plane)
-            {
-                "from": [7.99, 8.0, 2.2],
-                "to": [8.01, top_y, 13.8],
-                "shade": False,
-                "light_emission": 15,
-                "faces": {"west": aura_face, "east": aura_face},
-            },
-        ],
+        "elements": elements,
     }
 
 
@@ -408,8 +554,12 @@ def generate() -> dict:
                 non_empty_tiles.append([tx, tz])
                 name = f"skilltree_tile_{set_name}_{tx}_{tz}"
                 outputs[ITEM_TEXTURES / f"{name}.png"] = tile
-                register_item_model(outputs, name, flat_tile_model(name))
+                register_item_model(outputs, name, layered_tile_model(name))
         sets_manifest[set_name] = non_empty_tiles
+
+    # 3D locked conduit edge model
+    outputs[ITEM_TEXTURES / "skilltree_edge_locked.png"] = conduit_locked_texture()
+    register_item_model(outputs, "skilltree_edge_locked", conduit_3d_model("skilltree_edge_locked"))
 
     # 3D animated luminous edge models
     unlocked_core_frames = [beam_core_frame((130, 255, 165), (235, 255, 240), i / 4.0) for i in range(4)]
@@ -426,18 +576,36 @@ def generate() -> dict:
     register_item_model(outputs, "skilltree_edge_connected",
                         beam_3d_model("skilltree_edge_connected_core", "skilltree_edge_connected"))
 
-    # 3D animated luminous node pedestal models (ground ring + crossed rising light curtains)
+    # 3D pedestal base textures
+    outputs[ITEM_TEXTURES / "skilltree_pedestal_locked.png"] = pedestal_texture((44, 52, 78), (92, 108, 148), (64, 78, 114))
+    outputs[ITEM_TEXTURES / "skilltree_core_locked.png"] = pedestal_texture((96, 122, 172), (162, 188, 235), (128, 152, 204))
+    outputs[ITEM_TEXTURES / "skilltree_pedestal_skill_locked.png"] = pedestal_texture((78, 62, 34), (178, 142, 68), (124, 98, 46))
+    outputs[ITEM_TEXTURES / "skilltree_core_skill_locked.png"] = pedestal_texture((184, 148, 58), (242, 212, 118), (212, 178, 86))
+    outputs[ITEM_TEXTURES / "skilltree_pedestal_available.png"] = pedestal_texture((34, 68, 112), (112, 198, 255), (68, 136, 204))
+    outputs[ITEM_TEXTURES / "skilltree_pedestal_unlocked.png"] = pedestal_texture((32, 94, 62), (128, 248, 168), (64, 178, 112))
+    outputs[ITEM_TEXTURES / "skilltree_pedestal_skill.png"] = pedestal_texture((118, 88, 28), (255, 232, 128), (218, 172, 58))
+
+    # 3D locked node pedestal models
+    register_item_model(outputs, "skilltree_node_locked",
+                        node_locked_3d_model("skilltree_pedestal_locked", "skilltree_core_locked", is_skill=False))
+    register_item_model(outputs, "skilltree_node_skill_locked",
+                        node_locked_3d_model("skilltree_pedestal_skill_locked", "skilltree_core_skill_locked", is_skill=True))
+
+    # 3D animated luminous node pedestal models (stepped 3D pedestal + glowing ring + crossed rising light curtains)
     node_specs = [
-        ("skilltree_node_unlocked", "skilltree_aura_unlocked", (165, 255, 185), (68, 232, 118), (28, 76, 46), 7.5),
-        ("skilltree_node_available", "skilltree_aura_available", (150, 222, 255), (68, 168, 255), (26, 56, 88), 6.5),
-        ("skilltree_node_skill", "skilltree_aura_skill", (255, 240, 145), (242, 186, 58), (92, 70, 22), 8.0),
+        ("skilltree_node_unlocked", "skilltree_pedestal_unlocked", "skilltree_aura_unlocked",
+         (165, 255, 185), (68, 232, 118), (28, 76, 46), 10.5, False),
+        ("skilltree_node_available", "skilltree_pedestal_available", "skilltree_aura_available",
+         (150, 222, 255), (68, 168, 255), (26, 56, 88), 9.2, False),
+        ("skilltree_node_skill", "skilltree_pedestal_skill", "skilltree_aura_skill",
+         (255, 240, 145), (242, 186, 58), (92, 70, 22), 10.8, True),
     ]
-    for ring_name, aura_name, core_rgb, glow_rgb, fill_rgb, pillar_h in node_specs:
+    for ring_name, ped_name, aura_name, core_rgb, glow_rgb, fill_rgb, pillar_h, is_skill in node_specs:
         register_animated_texture(outputs, ring_name,
                                   [ring_frame(core_rgb, glow_rgb, fill_rgb, p) for p in PULSE_FRAMES], frametime=3)
         register_animated_texture(outputs, aura_name,
                                   [aura_pillar_frame(core_rgb, glow_rgb, p) for p in PULSE_FRAMES], frametime=3)
-        register_item_model(outputs, ring_name, node_3d_model(ring_name, aura_name, pillar_h))
+        register_item_model(outputs, ring_name, node_3d_model(ped_name, ring_name, aura_name, pillar_h, is_skill=is_skill))
 
     manifest = {
         "fallback": "shared",
