@@ -299,7 +299,7 @@ try {
 
         $invoked = [Collections.Generic.List[string]]::new()
         $r1 = Sync-Dev2CompanionArtifacts -Repo $syncRepo -Target $syncTarget -DevConfigPath $devCfg -Invoker { param($p) $invoked.Add($p.Action) }
-        Check ($r1.Action -ceq 'ApiAndResourcePack' -and $invoked.Count -eq 1) '初回は ApiAndResourcePack'
+        Check ($r1.Action -ceq 'ResourcePackOnly' -and $invoked.Count -eq 1) '初回は 20_api を基準記録しつつ ResourcePackOnly'
         $r2 = Sync-Dev2CompanionArtifacts -Repo $syncRepo -Target $syncTarget -DevConfigPath $devCfg -Invoker { param($p) $invoked.Add($p.Action) }
         Check ($r2.Action -ceq 'None' -and $invoked.Count -eq 1) '未変更時は None でスキップ'
 

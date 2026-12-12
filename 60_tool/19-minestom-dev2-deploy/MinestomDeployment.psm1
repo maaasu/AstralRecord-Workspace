@@ -656,15 +656,17 @@ function Get-Dev2CompanionSyncPlan {
         $manifestMissing = $false
     }
 
-    $apiChanged = $apiFp -cne $prevApi
-    $packChanged = $packFp -cne $prevPack
+    $hasPreviousState = ($null -ne $prevApi) -and ($null -ne $prevPack)
+    $apiChanged = $hasPreviousState -and ($apiFp -cne $prevApi)
+    $packChanged = !$hasPreviousState -or ($packFp -cne $prevPack)
     $action = if ($apiChanged) { 'ApiAndResourcePack' }
         elseif ($packChanged -or $manifestMissing) { 'ResourcePackOnly' }
         else { 'None' }
     $reason = switch ($action) {
         'ApiAndResourcePack' { '20_api の変更を検出したため、Dev API とリソースパック（manifest-dev.json）を自動更新します。' }
         'ResourcePackOnly' {
-            if ($manifestMissing) { 'manifest-dev.json が見つからないため、Dev リソースパックを自動更新します。' }
+            if (!$hasPreviousState) { '初回同期のため、20_api の基準ハッシュを記録しつつ Dev リソースパック（manifest-dev.json）を更新します。' }
+            elseif ($manifestMissing) { 'manifest-dev.json が見つからないため、Dev リソースパックを自動更新します。' }
             else { '50_resourcepack の変更を検出したため、Dev リソースパック（manifest-dev.json）を自動更新します。' }
         }
         default { '20_api・50_resourcepack に変更がないため、Dev API・リソースパック更新をスキップします。' }
