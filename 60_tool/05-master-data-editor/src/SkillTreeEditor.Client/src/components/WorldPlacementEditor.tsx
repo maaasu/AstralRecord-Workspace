@@ -42,7 +42,7 @@ interface PlacementDisplayInfo { name: string; region: string; levels: number[];
 interface BulkIntent { action: PlacementBulkAction; items: WorldPlacement[]; ids: ReadonlySet<string>; matchingIds: ReadonlySet<string>; catalog: PlacementCatalog; context: object }
 const emptySelection: ReadonlySet<string> = new Set()
 const pageSize = 50
-const placementKindLabels: Record<PlacementKind, string> = { spawner: 'スポナー', npc: 'NPC', waystone: '道標' }
+const placementKindLabels: Record<PlacementKind, string> = { spawner: 'スポナー', npc: 'NPC', waystone: '道標', dummy: '訓練用カカシ' }
 const emptyCatalog: PlacementCatalog = { spawners: [], npcs: [], worlds: [] }
 const readCatalog = async (): Promise<PlacementCatalog> => {
   const response = await fetch('/api/world-placements/catalog'), payload = await response.json()
@@ -55,6 +55,7 @@ const isPlainNavigationKey = (event: KeyboardEvent) => !event.nativeEvent.isComp
 const fresh = (kind: PlacementKind, worldId: string, worldName: string, templateId: string | null, x: number, y: number, z: number): WorldPlacement => ({
   placementId: crypto.randomUUID(), kind, worldId, worldName, templateId, x, y, z, yaw: 0, pitch: 0, enabled: true,
   waystone: kind === 'waystone' ? { id: '', name: '', lockEnabled: false, unlockGold: 0, icon: 'LODESTONE', createdAt: new Date().toISOString(), createdBy: 'master-data-editor' } : null,
+  dummy: kind === 'dummy' ? { id: '', defense: 0, magicDefense: 0, shieldEnabled: false, shieldMax: 10, recoveryIntervalTicks: 40 } : null,
 })
 
 export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, map, snapshot, point, selectedId, selectionKey = 0, onSelected, onPlacements, placing, onPlacing, moving = false, onMoving = () => {}, onBusyChange = () => {}, onDirtyChange = () => {} }: Props) {
@@ -194,13 +195,17 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
     return (item: WorldPlacement): PlacementDisplayInfo => {
       const cached = cache.get(item)
       if (cached) return cached
-      const master = item.kind === 'spawner' ? spawners.get(item.templateId ?? '') : npcs.get(item.templateId ?? '')
-      const name = item.kind === 'waystone' ? item.waystone?.name || item.waystone?.id || '道標' : master?.name ?? item.templateId ?? 'マスター未選択'
+      const master = item.kind === 'spawner' ? spawners.get(item.templateId ?? '') : item.kind === 'npc' ? npcs.get(item.templateId ?? '') : undefined
+      const name = item.kind === 'waystone'
+        ? item.waystone?.name || item.waystone?.id || '道標'
+        : item.kind === 'dummy'
+          ? item.dummy?.id || '訓練用カカシ'
+          : master?.name ?? item.templateId ?? 'マスター未選択'
       const index = cellAtWorld(snapshot.manifest.bounds, grid, item.x, item.z)
       const regionId = index === undefined ? '' : snapshot.cells[index].regionId
       const region = regionNames.get(regionId) ?? '解析範囲外'
       const info = { name, region, levels: item.kind === 'spawner' ? spawners.get(item.templateId ?? '')?.levels ?? [] : [],
-        search: placementSearchText(`${item.placementId} ${item.templateId ?? ''} ${name} ${item.waystone?.id ?? ''} ${region} ${item.x} ${item.y} ${item.z}`) }
+        search: placementSearchText(`${item.placementId} ${item.templateId ?? ''} ${name} ${item.waystone?.id ?? ''} ${item.dummy?.id ?? ''} ${region} ${item.x} ${item.y} ${item.z}`) }
       cache.set(item, info)
       return info
     }
@@ -226,7 +231,7 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
   const filteredIds = useMemo(() => new Set(filtered.map(item => item.placementId)), [filtered])
   const bulkScope = useMemo(() => placementSelectionScope(working, bulkIds, worldId, filteredIds), [working, bulkIds, worldId, filteredIds])
   const activeFilterDetails = [
-    filterKind && `種類: ${{ spawner: 'スポナー', npc: 'NPC', waystone: '道標' }[filterKind as PlacementKind] ?? filterKind}`,
+    filterKind && `種類: ${placementKindLabels[filterKind as PlacementKind] ?? filterKind}`,
     filterEnabled && `有効状態: ${filterEnabled === 'true' ? '有効' : filterEnabled === 'false' ? '無効' : filterEnabled}`,
     filterRegion && `地域: ${filterRegion}`,
     filterTemplate && `スポナーマスター: ${clean(catalog.spawners.find(item => item.id === filterTemplate)?.name ?? filterTemplate)}`,
@@ -346,7 +351,7 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
   }
   const duplicate = () => {
     if (locked() || !selected || hasDrafts) return
-    const copy = { ...selected, placementId: crypto.randomUUID(), x: selected.x + 1, waystone: selected.waystone ? { ...selected.waystone, id: '', name: `${selected.waystone.name} の複製` } : null }
+    const copy = { ...selected, placementId: crypto.randomUUID(), x: selected.x + 1, waystone: selected.waystone ? { ...selected.waystone, id: '', name: `${selected.waystone.name} の複製` } : null, dummy: selected.dummy ? { ...selected.dummy, id: `${selected.dummy.id}_copy` } : null }
     const next = [...working, copy]; setWorking(next); selectPlacement(copy.placementId, copy)
   }
   const applyBulkAction = (action: PlacementBulkAction, scope: { items: WorldPlacement[]; ids: ReadonlySet<string> }) => {
@@ -405,8 +410,9 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
     if (invalidDraftId) { setError('入力途中の数値があります。該当する配置で数値を修正してください。'); selectPlacement(invalidDraftId); return }
     const pending = applyPlacementDrafts(working, drafts)
     const invalid = pending.find(item => !item.worldId || ![item.x, item.y, item.z, item.yaw, item.pitch].every(Number.isFinite)
-      || (item.kind !== 'waystone' && !item.templateId)
-      || (item.kind === 'waystone' && (!item.waystone?.id.trim() || !item.waystone.name.trim())))
+      || (item.kind !== 'waystone' && item.kind !== 'dummy' && !item.templateId)
+      || (item.kind === 'waystone' && (!item.waystone?.id.trim() || !item.waystone.name.trim()))
+      || (item.kind === 'dummy' && !item.dummy?.id.trim()))
     if (invalid) { setError(`保存できない配置があります（${invalid.placementId}）。マスター、道標 ID・名前、座標を確認してください。`); selectPlacement(invalid.placementId); return }
     if (hasDrafts) setWorking(pending)
     busyRef.current = true; setBusy(true); setError('')
@@ -501,7 +507,7 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
     <div className="wp-inspector-controls" ref={inspector}>
     {selected && <section className="wp-selected-panel" aria-label="選択中の配置"><h3 aria-label={`${placementKindLabels[selected.kind]}の配置を編集`}><button className="wp-panel-toggle" type="button" aria-expanded={formOpen} aria-controls={formId} onClick={() => setFormOpen(open => !open)}>選択中: {clean(display.get(selected.placementId)?.name ?? selected.placementId)} · {placementKindLabels[selected.kind]}{selectedDraftState && ` · ${selectedDraftState}`}</button></h3>
     <div id={formId} hidden={!formOpen}>{formOpen && <div className="wp-form">{selectedOutsideFilter && <p className="wp-filter-note">選択中の配置は絞り込み条件外です。地図にはこの1件を表示しています。</p>}
-      {selected.kind !== 'waystone' && <label>マスター<select value={selected.templateId ?? ''} disabled={busy} onChange={event => update({ templateId: event.target.value || null })}><option value="">選択してください</option>{options.map(item => <option key={item.id} value={item.id}>{clean(item.name)} ({item.id})</option>)}</select></label>}
+      {selected.kind !== 'waystone' && selected.kind !== 'dummy' && <label>マスター<select value={selected.templateId ?? ''} disabled={busy} onChange={event => update({ templateId: event.target.value || null })}><option value="">選択してください</option>{options.map(item => <option key={item.id} value={item.id}>{clean(item.name)} ({item.id})</option>)}</select></label>}
       <div className="wp-coordinates wp-position">
         {renderCoordinate(selected, 'x', 'X')}
         {renderCoordinate(selected, 'y', 'Y（高さ）')}

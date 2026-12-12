@@ -12,15 +12,16 @@ public static class WorldPlacementValidation
             throw new ArgumentException("Placement list is missing or too large.");
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var waystoneIds = new HashSet<string>(StringComparer.Ordinal);
+        var dummyIds = new HashSet<string>(StringComparer.Ordinal);
         var spawnerLocations = new HashSet<(string World, double X, double Y, double Z)>();
         var npcLocations = new HashSet<(string World, double X, double Y, double Z)>();
         foreach (var placement in placements)
         {
             if (placement is null || !ValidId(placement.PlacementId) || !ids.Add(placement.PlacementId)
-                || placement.Kind is not ("spawner" or "npc" or "waystone")
+                || placement.Kind is not ("spawner" or "npc" or "waystone" or "dummy")
                 || !ValidWorld(placement.WorldId) || !ValidWorld(placement.WorldName)
                 || (placement.Kind is "spawner" or "npc" && !ValidId(placement.TemplateId))
-                || (placement.Kind == "waystone" && placement.TemplateId is not null)
+                || (placement.Kind is "waystone" or "dummy" && placement.TemplateId is not null)
                 || !double.IsFinite(placement.X) || !double.IsFinite(placement.Y) || !double.IsFinite(placement.Z)
                 || !float.IsFinite(placement.Yaw) || !float.IsFinite(placement.Pitch)
                 || Math.Abs(placement.X) > 30_000_000 || Math.Abs(placement.Z) > 30_000_000
@@ -42,6 +43,19 @@ public static class WorldPlacementValidation
             }
             else if (placement.Waystone is not null)
                 throw new ArgumentException("Only waystone placements may contain waystone metadata.");
+            if (placement.Kind == "dummy")
+            {
+                var dummy = placement.Dummy;
+                if (dummy is null || !ValidDummyId(dummy.Id)
+                    || !dummyIds.Add(dummy.Id.Trim().ToLowerInvariant())
+                    || !double.IsFinite(dummy.Defense) || dummy.Defense < 0
+                    || !double.IsFinite(dummy.MagicDefense) || dummy.MagicDefense < 0
+                    || !double.IsFinite(dummy.ShieldMax) || dummy.ShieldMax < 0
+                    || dummy.RecoveryIntervalTicks < 20)
+                    throw new ArgumentException("Invalid dummy placement.");
+            }
+            else if (placement.Dummy is not null)
+                throw new ArgumentException("Only dummy placements may contain dummy metadata.");
             if (placement.Kind == "spawner")
             {
                 if (placement.X != Math.Floor(placement.X) || placement.Y != Math.Floor(placement.Y)
@@ -69,6 +83,9 @@ public static class WorldPlacementValidation
 
     private static bool ValidId(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 128
         && value.All(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-' or '.' or ':');
+
+    private static bool ValidDummyId(string? value) => !string.IsNullOrEmpty(value) && value.Length <= 128
+        && value.All(c => !char.IsWhiteSpace(c) && !char.IsControl(c));
 
     private static bool ValidWorld(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 512
         && value.All(c => !char.IsControl(c));

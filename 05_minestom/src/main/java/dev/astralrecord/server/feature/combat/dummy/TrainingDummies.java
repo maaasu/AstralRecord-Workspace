@@ -1,24 +1,22 @@
 package dev.astralrecord.server.feature.combat.dummy;
 
-import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
-import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
-import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
-
+import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.combat.dummy.TrainingDummyMenu.Change;
 import dev.astralrecord.server.feature.combat.dummy.TrainingDummyStore.Definition;
 import dev.astralrecord.server.feature.world.NpcAttackTargeting;
 import dev.astralrecord.server.feature.world.Worlds;
+import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
+import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -32,6 +30,7 @@ import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.CommandContext;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
+import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
@@ -42,22 +41,28 @@ import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.event.player.PlayerPacketEvent;
 import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket;
 
-/** 訓練用カカシの保存、管理画面、戦闘からの命中を管理する。 */
+import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
+import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
+
+/** WorldPlacementApi と接続し、訓練用カカシの配置・管理画面・戦闘からの命中を管理する。 */
 public final class TrainingDummies implements AutoCloseable {
     private static final System.Logger LOG = System.getLogger(TrainingDummies.class.getName());
+    private final AstralApi api;
     private final Worlds worlds;
     private final MessageCatalog messages;
     private final Predicate<Player> admin;
     private final BiConsumer<Player, Runnable> authorize;
-    private final TrainingDummyStore store;
     private final TrainingDummyMenu menu;
     private final EventNode<Event> events = EventNode.all("dev2-training-dummies");
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("dev2-training-dummies").daemon(true).factory());
     private final AtomicBoolean busy = new AtomicBoolean();
-    private volatile Map<String, Definition> definitions;
+    private long placementRevision = -1L;
+    private volatile Map<String, Definition> definitions = Map.of();
     private volatile Map<String, DummyTarget> active = Map.of();
     private volatile boolean closed;
+
+    private record SnapshotState(long revision, Map<String, Definition> definitions) {}
 
     public record Health(double current, double maximum) {}
 
@@ -65,21 +70,42 @@ public final class TrainingDummies implements AutoCloseable {
         static final Hit NONE = new Hit(0f, 0d);
     }
 
-    public TrainingDummies(Path root, Worlds worlds, MessageCatalog messages, Predicate<Player> admin,
-                           BiConsumer<Player, Runnable> authorize) throws IOException {
+    private static final class MissingDummy extends IOException {
+        private final String id;
+
+        private MissingDummy(String id) {
+            super("カカシ配置が見つかりません: " + id);
+            this.id = id;
+        }
+    }
+
+    public TrainingDummies(AstralApi api, Worlds worlds, JsonObject bootstrap, MessageCatalog messages,
+                           Predicate<Player> admin, BiConsumer<Player, Runnable> authorize) throws IOException {
+        this.api = api;
         this.worlds = worlds;
         this.messages = messages;
         this.admin = admin;
         this.authorize = authorize;
-        this.store = new TrainingDummyStore(root.resolve("data/training-dummies.yml"));
         this.menu = new TrainingDummyMenu(messages);
-        definitions = store.load();
-        prepare(definitions);
-        reflect(definitions);
+        JsonObject snapshot = bootstrap.getAsJsonObject("placementSnapshot");
+        SnapshotState initial = readSnapshot(snapshot);
+        prepare(initial.definitions());
+        reflect(initial.revision(), initial.definitions());
         events.addListener(PlayerPacketEvent.class, this::drop);
         events.addListener(EventListener.builder(InventoryPreClickEvent.class).ignoreCancelled(false)
                 .handler(TrainingDummyMenu::click).build());
         MinecraftServer.getGlobalEventHandler().addChild(events);
+    }
+
+    /** 配置 API の同じ世代から、カカシ配置を準備し、tick 上の反映コールバックを返す。 */
+    public Runnable prepareReload(JsonObject snapshot) throws IOException {
+        SnapshotState next = readSnapshot(snapshot);
+        prepare(next.definitions());
+        return () -> reflect(next.revision(), next.definitions());
+    }
+
+    private static SnapshotState readSnapshot(JsonObject snapshot) throws IOException {
+        return new SnapshotState(TrainingDummyStore.revision(snapshot), TrainingDummyStore.fromSnapshot(snapshot));
     }
 
     public Command command() {
@@ -110,8 +136,8 @@ public final class TrainingDummies implements AutoCloseable {
             if (validLength(context, 3, player)) open(player, TrainingDummyStore.normalize(context.get(savedId)));
         }), Literal("open"), savedId);
         command.addSyntax((sender, context) -> withAdmin(sender, player -> {
-            if (validLength(context, 2, player)) submit(player, false, store::load,
-                    next -> send(player, "dummy_reloaded", next.size()));
+            if (validLength(context, 2, player)) submit(player, () -> readSnapshot(api.worldPlacements()),
+                    next -> send(player, "dummy_reloaded", activeCount(next)));
         }), Literal("reload"));
         return command;
     }
@@ -147,7 +173,16 @@ public final class TrainingDummies implements AutoCloseable {
         return false;
     }
 
+    private boolean writeAllowed(Player player) {
+        if (!api.canWriteWorldPlacements()) {
+            send(player, api.placementsReadOnly() ? "P_6430" : "P_6416");
+            return false;
+        }
+        return true;
+    }
+
     private void place(Player player, String id) {
+        if (!writeAllowed(player)) return;
         if (!TrainingDummyStore.validId(id)) {
             send(player, "dummy_invalid_id");
             return;
@@ -157,20 +192,43 @@ public final class TrainingDummies implements AutoCloseable {
             send(player, "dummy_world");
             return;
         }
-        var definition = new Definition(id, worlds.worldName(worldId), player.getPosition().withPitch(0),
-                0d, 0d, false, 10d, 40L);
-        submit(player, true, () -> changing(id, definition), next -> {
+        String worldName = worlds.worldName(worldId);
+        Pos position = player.getPosition().withPitch(0);
+        submit(player, () -> {
+            JsonObject current = api.worldPlacements();
+            String revision = current.get("revision").getAsString();
+            Map<String, Definition> latest = TrainingDummyStore.fromSnapshot(current);
+            Definition existing = latest.get(id);
+            String placementId = existing != null ? existing.placementId() : UUID.randomUUID().toString();
+            var definition = new Definition(placementId, id, worldId, worldName, position, true,
+                    existing != null ? existing.defense() : 0d,
+                    existing != null ? existing.magicDefense() : 0d,
+                    existing != null && existing.shield(),
+                    existing != null ? existing.shieldMax() : 10d,
+                    existing != null ? existing.recoveryTicks() : 40L);
+            JsonObject saved = api.saveDummyPlacement(revision, TrainingDummyStore.toPlacement(definition));
+            return readSnapshot(saved);
+        }, next -> {
             send(player, "dummy_placed", id);
             if (authorized(player)) open(player, id);
         });
     }
 
     private void remove(Player player, String id) {
+        if (!writeAllowed(player)) return;
         if (!definitions.containsKey(id)) {
             send(player, "dummy_missing", id);
             return;
         }
-        submit(player, true, () -> changing(id, null), next -> send(player, "dummy_removed", id));
+        submit(player, () -> {
+            JsonObject current = api.worldPlacements();
+            String revision = current.get("revision").getAsString();
+            Map<String, Definition> latest = TrainingDummyStore.fromSnapshot(current);
+            Definition existing = latest.get(id);
+            if (existing == null) throw new MissingDummy(id);
+            JsonObject saved = api.deleteDummyPlacement(revision, existing.placementId());
+            return readSnapshot(saved);
+        }, next -> send(player, "dummy_removed", id));
     }
 
     private void open(Player player, String id) {
@@ -200,20 +258,34 @@ public final class TrainingDummies implements AutoCloseable {
             send(player, "dummy_denied");
             return;
         }
-        Definition definition = definitions.get(id);
-        if (definition == null) {
+        if (!writeAllowed(player)) return;
+        if (!definitions.containsKey(id)) {
             player.closeInventory();
             send(player, "dummy_missing", id);
             return;
         }
-        double defense = definition.defense() + (action == Change.DEFENSE_DOWN ? -1 : action == Change.DEFENSE_UP ? 1 : 0);
-        double magic = definition.magicDefense() + (action == Change.MAGIC_DOWN ? -1 : action == Change.MAGIC_UP ? 1 : 0);
-        boolean shield = action == Change.TOGGLE_SHIELD ? !definition.shield() : definition.shield();
-        double maximum = definition.shieldMax() + (action == Change.SHIELD_DOWN ? -10 : action == Change.SHIELD_UP ? 10 : 0);
-        var updated = new Definition(id, definition.world(), definition.position(), defense, magic, shield,
-                maximum, definition.recoveryTicks());
-        submit(player, true, () -> changing(id, updated), next -> {
+        submit(player, () -> {
+            JsonObject snapshot = api.worldPlacements();
+            String revision = snapshot.get("revision").getAsString();
+            Map<String, Definition> latest = TrainingDummyStore.fromSnapshot(snapshot);
+            Definition definition = latest.get(id);
+            if (definition == null) throw new MissingDummy(id);
+            double defense = definition.defense() + (action == Change.DEFENSE_DOWN ? -1 : action == Change.DEFENSE_UP ? 1 : 0);
+            double magic = definition.magicDefense() + (action == Change.MAGIC_DOWN ? -1 : action == Change.MAGIC_UP ? 1 : 0);
+            boolean shield = action == Change.TOGGLE_SHIELD ? !definition.shield() : definition.shield();
+            double maximum = definition.shieldMax() + (action == Change.SHIELD_DOWN ? -10 : action == Change.SHIELD_UP ? 10 : 0);
+            var updated = new Definition(definition.placementId(), id, definition.worldId(), definition.world(),
+                    definition.position(), definition.enabled(), defense, magic, shield, maximum, definition.recoveryTicks());
+            JsonObject saved = api.saveDummyPlacement(revision, TrainingDummyStore.toPlacement(updated));
+            return readSnapshot(saved);
+        }, next -> {
             if (!authorized(player) || BedrockInventoryBridge.page(player.getOpenInventory()) != current) return;
+            Definition updated = next.get(id);
+            if (updated == null) {
+                player.closeInventory();
+                send(player, "dummy_missing", id);
+                return;
+            }
             var replacement = createMenu(player, updated);
             if (BedrockInventoryBridge.isBedrock(player)) BedrockInventoryBridge.open(player, replacement);
             else current.refreshFrom(replacement);
@@ -237,19 +309,12 @@ public final class TrainingDummies implements AutoCloseable {
         }
     }
 
-    private Map<String, Definition> changing(String id, Definition definition) {
-        Map<String, Definition> next = new LinkedHashMap<>(definitions);
-        if (definition == null) next.remove(id);
-        else next.put(id, definition);
-        return Collections.unmodifiableMap(next);
-    }
-
     @FunctionalInterface
     private interface ChangeRequest {
-        Map<String, Definition> request() throws IOException;
+        SnapshotState request() throws IOException;
     }
 
-    private void submit(Player player, boolean persist, ChangeRequest request, Consumer<Map<String, Definition>> complete) {
+    private void submit(Player player, ChangeRequest request, Consumer<Map<String, Definition>> complete) {
         if (closed || !busy.compareAndSet(false, true)) {
             send(player, "dummy_busy");
             return;
@@ -261,22 +326,13 @@ public final class TrainingDummies implements AutoCloseable {
                         finish(player, "dummy_denied");
                         return;
                     }
-                    Map<String, Definition> next = request.request();
-                    prepare(next);
-                    if (persist) {
-                        if (!authorized(player)) {
-                            finish(player, "dummy_denied");
-                            return;
-                        }
-                        store.save(next.values());
-                        definitions = next;
-                    }
+                    SnapshotState next = request.request();
+                    prepare(next.definitions());
                     MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                         try {
                             if (closed) return;
-                            reflect(next);
-                            definitions = next;
-                            if (player.isOnline()) complete.accept(next);
+                            reflect(next.revision(), next.definitions());
+                            if (player.isOnline()) complete.accept(definitions);
                         } catch (RuntimeException failure) {
                             LOG.log(System.Logger.Level.WARNING, "カカシの配置をゲーム内に反映できません", failure);
                             send(player, "dummy_apply_failed");
@@ -284,6 +340,10 @@ public final class TrainingDummies implements AutoCloseable {
                             busy.set(false);
                         }
                     });
+                } catch (AstralApi.SnapshotConflict conflict) {
+                    finish(player, "dummy_conflict");
+                } catch (MissingDummy missing) {
+                    finish(player, "dummy_missing", missing.id);
                 } catch (IOException | RuntimeException failure) {
                     LOG.log(System.Logger.Level.WARNING, "カカシ配置の処理に失敗しました", failure);
                     finish(player, "dummy_failed");
@@ -294,34 +354,46 @@ public final class TrainingDummies implements AutoCloseable {
         }
     }
 
-    private void finish(Player player, String key) {
+    private void finish(Player player, String key, Object... values) {
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             busy.set(false);
-            if (!closed) send(player, key);
+            if (!closed) send(player, key, values);
         });
+    }
+
+    private String resolveWorldId(Definition definition) {
+        String worldId = definition.worldId().isEmpty() ? null : worlds.worldIdForName(definition.worldId());
+        if (worldId != null) return worldId;
+        return definition.world().isEmpty() ? null : worlds.worldIdForName(definition.world());
+    }
+
+    private static long activeCount(Map<String, Definition> definitions) {
+        return definitions.values().stream().filter(Definition::enabled).count();
     }
 
     private void prepare(Map<String, Definition> next) {
         for (Definition definition : next.values()) {
+            if (!definition.enabled()) continue;
             DummyTarget target = active.get(definition.id());
             if (matches(target, definition)) continue;
-            String worldId = worlds.worldIdForName(definition.world());
+            String worldId = resolveWorldId(definition);
             if (worldId != null) worlds.instance(worldId).loadChunk(definition.position()).join();
         }
     }
 
-    private synchronized void reflect(Map<String, Definition> next) {
-        if (closed) return;
+    private synchronized void reflect(long revision, Map<String, Definition> next) {
+        if (closed || revision < placementRevision) return;
         Map<String, DummyTarget> targets = new LinkedHashMap<>();
         var created = new ArrayList<DummyTarget>();
         try {
             for (Definition definition : next.values()) {
+                if (!definition.enabled()) continue;
                 DummyTarget target = active.get(definition.id());
                 if (matches(target, definition)) {
                     targets.put(definition.id(), target);
                     continue;
                 }
-                String worldId = worlds.worldIdForName(definition.world());
+                String worldId = resolveWorldId(definition);
                 if (worldId == null) continue;
                 var instance = worlds.instance(worldId);
                 if (!instance.isChunkLoaded(definition.position())) {
@@ -344,6 +416,8 @@ public final class TrainingDummies implements AutoCloseable {
             if (targets.get(id) != target) target.remove();
         });
         active = Map.copyOf(targets);
+        definitions = next;
+        placementRevision = revision;
     }
 
     private static boolean matches(DummyTarget target, Definition definition) {

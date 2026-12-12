@@ -41,19 +41,28 @@ export function applyPlacementDrafts(placements: WorldPlacement[], drafts: Place
     return next
   })
 }
-const placementFields: Record<Exclude<keyof WorldPlacement, 'waystone'>, true> = {
+const placementFields: Record<Exclude<keyof WorldPlacement, 'waystone' | 'dummy'>, true> = {
   placementId: true, kind: true, worldId: true, worldName: true, templateId: true,
   x: true, y: true, z: true, yaw: true, pitch: true, enabled: true,
 }
 const waystoneFields: Record<keyof NonNullable<WorldPlacement['waystone']>, true> = {
   id: true, name: true, lockEnabled: true, unlockGold: true, icon: true, createdAt: true, createdBy: true,
 }
+const dummyFields: Record<keyof NonNullable<WorldPlacement['dummy']>, true> = {
+  id: true, defense: true, magicDefense: true, shieldEnabled: true, shieldMax: true, recoveryIntervalTicks: true,
+}
 const placementKeys = Object.keys(placementFields) as (keyof typeof placementFields)[]
 const waystoneKeys = Object.keys(waystoneFields) as (keyof typeof waystoneFields)[]
+const dummyKeys = Object.keys(dummyFields) as (keyof typeof dummyFields)[]
 export function samePlacement(a: WorldPlacement, b: WorldPlacement): boolean {
   if (a === b) return true
-  return placementKeys.every(key => a[key] === b[key]) && (a.waystone === b.waystone
-    || !!a.waystone && !!b.waystone && waystoneKeys.every(key => a.waystone![key] === b.waystone![key]))
+  const aDummy = a.dummy ?? null
+  const bDummy = b.dummy ?? null
+  return placementKeys.every(key => a[key] === b[key])
+    && (a.waystone === b.waystone
+      || !!a.waystone && !!b.waystone && waystoneKeys.every(key => a.waystone![key] === b.waystone![key]))
+    && (aDummy === bDummy
+      || !!aDummy && !!bDummy && dummyKeys.every(key => aDummy[key] === bDummy[key]))
 }
 export type PlacementChangeKind = 'added' | 'changed' | 'deleted'
 export interface PlacementChange { id: string; kind: PlacementChangeKind; before?: WorldPlacement; after?: WorldPlacement }

@@ -1,26 +1,22 @@
 package dev.astralrecord.server.feature.combat.dummy;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.minestom.server.coordinate.Pos;
-import org.yaml.snakeyaml.DumperOptions;
-import org.yaml.snakeyaml.LoaderOptions;
-import org.yaml.snakeyaml.Yaml;
-import org.yaml.snakeyaml.constructor.SafeConstructor;
 
-/** Paper 版の training-dummies.yml を読み書きする。 */
+/** WorldPlacementApi の配置スナップショットと訓練用カカシ定義を相互変換する。 */
 final class TrainingDummyStore {
     static final double MAX_HEALTH = Integer.MAX_VALUE;
-    record Definition(String id, String world, Pos position, double defense, double magicDefense,
+    private static final int MAX_ID_LENGTH = 128;
+
+    record Definition(String placementId, String id, String worldId, String world, Pos position,
+                      boolean enabled, double defense, double magicDefense,
                       boolean shield, double shieldMax, long recoveryTicks) {
         Definition {
             defense = Math.max(0d, defense);
@@ -30,87 +26,84 @@ final class TrainingDummyStore {
         }
     }
 
-    private final Path file;
+    private TrainingDummyStore() {}
 
-    TrainingDummyStore(Path file) {
-        this.file = file;
-    }
-
-    Map<String, Definition> load() throws IOException {
-        if (Files.notExists(file)) return Map.of();
-        try (var reader = Files.newBufferedReader(file)) {
-            var options = new LoaderOptions();
-            options.setAllowDuplicateKeys(false);
-            Object root = new Yaml(new SafeConstructor(options)).load(reader);
-            if (root == null) return Map.of();
-            if (!(root instanceof Map<?, ?> yaml)
-                    || yaml.containsKey("version") && numeric(yaml, "version", 1d) != 1d
-                    || !(yaml.get("dummies") instanceof List<?> entries)) {
-                throw new IOException("training-dummies.yml の定義形式が不正です");
-            }
-            Map<String, Definition> definitions = new LinkedHashMap<>();
-            for (Object entry : entries) {
-                if (!(entry instanceof Map<?, ?> row)) continue;
-                String name = text(row, "id");
-                String world = text(row, "world");
-                // Paper の読込と同様に、識別できない行は読み飛ばす。
-                if (name.isEmpty() || world.isEmpty()) continue;
-                String id = normalize(name);
-                var position = new Pos(numeric(row, "x", 0d), numeric(row, "y", 0d),
-                        numeric(row, "z", 0d), (float) numeric(row, "yaw", 0d), 0);
-                if (!validId(id) || !Float.isFinite(position.yaw())) throw new IOException("カカシ配置の ID または角度が不正です");
-                var definition = new Definition(id, world, position, numeric(row, "defense", 0d),
-                        numeric(row, "magicDefense", 0d), Boolean.TRUE.equals(row.get("shieldEnabled")),
-                        numeric(row, "shieldMax", 10d), (long) numeric(row, "recoveryIntervalTicks", 40d));
-                if (definitions.putIfAbsent(id, definition) != null) {
-                    throw new IOException("カカシ配置の ID が重複しています " + id);
-                }
-            }
-            return Collections.unmodifiableMap(definitions);
-        } catch (RuntimeException invalid) {
-            throw new IOException("training-dummies.yml を読み込めません", invalid);
+    static long revision(JsonObject snapshot) throws IOException {
+        if (snapshot == null || !(snapshot.get("revision") instanceof com.google.gson.JsonPrimitive rev)) {
+            throw new IOException("配置スナップショットに revision がありません");
         }
-    }
-
-    void save(Iterable<Definition> definitions) throws IOException {
-        List<Map<String, Object>> rows = new ArrayList<>();
-        for (Definition definition : definitions) {
-            Pos pos = definition.position();
-            var row = new LinkedHashMap<String, Object>();
-            row.put("id", definition.id());
-            row.put("world", definition.world());
-            row.put("x", pos.x());
-            row.put("y", pos.y());
-            row.put("z", pos.z());
-            row.put("yaw", pos.yaw());
-            row.put("maxHealth", MAX_HEALTH);
-            row.put("defense", definition.defense());
-            row.put("magicDefense", definition.magicDefense());
-            row.put("shieldEnabled", definition.shield());
-            row.put("shieldMax", definition.shieldMax());
-            row.put("recoveryIntervalTicks", definition.recoveryTicks());
-            rows.add(row);
-        }
-
-        var root = new LinkedHashMap<String, Object>();
-        root.put("version", 1);
-        root.put("dummies", rows);
-        var options = new DumperOptions();
-        options.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
-        Files.createDirectories(file.getParent());
-        Path temporary = Files.createTempFile(file.getParent(), "training-dummies-", ".tmp");
         try {
-            try (var writer = Files.newBufferedWriter(temporary)) {
-                new Yaml(options).dump(root, writer);
-            }
-            try {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
+            long value = Long.parseLong(rev.getAsString());
+            if (value >= 0L) return value;
+        } catch (RuntimeException ignored) {
         }
+        throw new IOException("配置スナップショットの revision が不正です");
+    }
+
+    static Map<String, Definition> fromSnapshot(JsonObject snapshot) throws IOException {
+        if (snapshot == null || !(snapshot.get("placements") instanceof com.google.gson.JsonArray placements)) {
+            throw new IOException("配置スナップショットに placements がありません");
+        }
+        Map<String, Definition> definitions = new LinkedHashMap<>();
+        for (JsonElement element : placements) {
+            if (!(element instanceof JsonObject row)) continue;
+            if (!"dummy".equals(text(row, "kind"))) continue;
+            boolean enabled = !(row.get("enabled") instanceof com.google.gson.JsonPrimitive flag
+                    && flag.isBoolean()) || flag.getAsBoolean();
+            if (!(row.get("dummy") instanceof JsonObject dummy)) {
+                throw new IOException("カカシ配置に dummy メタデータがありません");
+            }
+            String placementId = text(row, "placementId");
+            String worldId = text(row, "worldId");
+            String worldName = text(row, "worldName");
+            String rawId = text(dummy, "id");
+            if (placementId.isEmpty() || rawId.isEmpty() || (worldId.isEmpty() && worldName.isEmpty())) {
+                throw new IOException("カカシ配置の必須項目が不足しています");
+            }
+            String id = normalize(rawId);
+            var position = new Pos(numeric(row, "x", 0d), numeric(row, "y", 0d),
+                    numeric(row, "z", 0d), (float) numeric(row, "yaw", 0d), 0);
+            if (!validId(id) || !Float.isFinite(position.yaw())) {
+                throw new IOException("カカシ配置の ID または角度が不正です");
+            }
+            var definition = new Definition(placementId, id, worldId, worldName, position, enabled,
+                    numeric(dummy, "defense", 0d),
+                    numeric(dummy, "magicDefense", 0d),
+                    bool(dummy, "shieldEnabled"),
+                    numeric(dummy, "shieldMax", 10d),
+                    (long) numeric(dummy, "recoveryIntervalTicks", 40d));
+            if (definitions.putIfAbsent(id, definition) != null) {
+                throw new IOException("カカシ配置の ID が重複しています " + id);
+            }
+        }
+        return Collections.unmodifiableMap(definitions);
+    }
+
+    static JsonObject toPlacement(Definition definition) {
+        Pos pos = definition.position();
+        var dummy = new JsonObject();
+        dummy.addProperty("id", definition.id());
+        dummy.addProperty("defense", definition.defense());
+        dummy.addProperty("magicDefense", definition.magicDefense());
+        dummy.addProperty("shieldEnabled", definition.shield());
+        dummy.addProperty("shieldMax", definition.shieldMax());
+        dummy.addProperty("recoveryIntervalTicks", definition.recoveryTicks());
+
+        var placement = new JsonObject();
+        placement.addProperty("placementId", definition.placementId());
+        placement.addProperty("kind", "dummy");
+        placement.addProperty("worldId", definition.worldId());
+        placement.addProperty("worldName", definition.world());
+        placement.add("templateId", JsonNull.INSTANCE);
+        placement.addProperty("x", pos.x());
+        placement.addProperty("y", pos.y());
+        placement.addProperty("z", pos.z());
+        placement.addProperty("yaw", pos.yaw());
+        placement.addProperty("pitch", 0f);
+        placement.addProperty("enabled", definition.enabled());
+        placement.add("waystone", JsonNull.INSTANCE);
+        placement.add("dummy", dummy);
+        return placement;
     }
 
     static String normalize(String id) {
@@ -118,18 +111,29 @@ final class TrainingDummyStore {
     }
 
     static boolean validId(String id) {
-        return !id.isEmpty() && id.codePoints().noneMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c));
+        return !id.isEmpty() && id.length() <= MAX_ID_LENGTH
+                && id.codePoints().noneMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c));
     }
 
-    private static String text(Map<?, ?> row, String key) {
-        Object value = row.get(key);
-        return value == null ? "" : value.toString().strip();
+    private static String text(JsonObject row, String key) {
+        JsonElement value = row.get(key);
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
+                ? value.getAsString().strip() : "";
     }
 
-    private static double numeric(Map<?, ?> row, String key, double fallback) throws IOException {
-        Object value = row.get(key);
-        if (value == null) return fallback;
-        if (value instanceof Number number && Double.isFinite(number.doubleValue())) return number.doubleValue();
+    private static boolean bool(JsonObject row, String key) {
+        JsonElement value = row.get(key);
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()
+                && value.getAsBoolean();
+    }
+
+    private static double numeric(JsonObject row, String key, double fallback) throws IOException {
+        JsonElement value = row.get(key);
+        if (value == null || value.isJsonNull()) return fallback;
+        if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
+            double number = value.getAsDouble();
+            if (Double.isFinite(number)) return number;
+        }
         throw new IOException("カカシ配置の " + key + " が数値ではありません");
     }
 }

@@ -1,6 +1,14 @@
 import { flagAndroidSessionExpiry } from '../androidEditor'
 
-export type PlacementKind = 'spawner' | 'npc' | 'waystone'
+export type PlacementKind = 'spawner' | 'npc' | 'waystone' | 'dummy'
+export interface WorldPlacementDummy {
+  id: string
+  defense: number
+  magicDefense: number
+  shieldEnabled: boolean
+  shieldMax: number
+  recoveryIntervalTicks: number
+}
 export interface WorldPlacement {
   placementId: string
   kind: PlacementKind
@@ -14,6 +22,7 @@ export interface WorldPlacement {
   pitch: number
   enabled: boolean
   waystone: null | { id: string; name: string; lockEnabled: boolean; unlockGold: number; icon: string | null; createdAt: string | null; createdBy: string }
+  dummy?: null | WorldPlacementDummy
 }
 export interface PlacementSnapshot { schemaVersion: 1; revision: string; placements: WorldPlacement[] }
 

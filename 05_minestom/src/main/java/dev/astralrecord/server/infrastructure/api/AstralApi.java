@@ -2291,6 +2291,25 @@ public final class AstralApi {
 
     /** 版を指定し、同じ配置を含む確定済みスナップショットを返す。 */
     public JsonObject saveWaystonePlacement(String revision, JsonObject placement) throws IOException {
+        return saveWorldPlacement(revision, placement);
+    }
+
+    /** 版を指定して一件を削除し、対象 ID がないことを確認したスナップショットを返す。 */
+    public JsonObject deleteWaystonePlacement(String revision, String id) throws IOException {
+        return deleteWorldPlacement(revision, id);
+    }
+
+    /** 版を指定し、訓練用カカシ配置を含む確定済みスナップショットを返す。 */
+    public JsonObject saveDummyPlacement(String revision, JsonObject placement) throws IOException {
+        return saveWorldPlacement(revision, placement);
+    }
+
+    /** 版を指定して訓練用カカシ配置を削除したスナップショットを返す。 */
+    public JsonObject deleteDummyPlacement(String revision, String id) throws IOException {
+        return deleteWorldPlacement(revision, id);
+    }
+
+    private JsonObject saveWorldPlacement(String revision, JsonObject placement) throws IOException {
         String id = placement.get("placementId").getAsString();
         var body = new JsonObject();
         body.addProperty("expectedRevision", revision);
@@ -2304,8 +2323,7 @@ public final class AstralApi {
         });
     }
 
-    /** 版を指定して一件を削除し、対象 ID がないことを確認したスナップショットを返す。 */
-    public JsonObject deleteWaystonePlacement(String revision, String id) throws IOException {
+    private JsonObject deleteWorldPlacement(String revision, String id) throws IOException {
         String query = "?expectedRevision=" + URLEncoder.encode(revision, StandardCharsets.UTF_8);
         var request = placementWriteRequest(placementPath(id) + query).DELETE().build();
         return confirmPlacementWrite(request, Long.parseLong(revision),
