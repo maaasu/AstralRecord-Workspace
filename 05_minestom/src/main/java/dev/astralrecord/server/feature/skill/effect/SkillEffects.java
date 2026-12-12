@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.skill.effect;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.mob.CombatMob;
+import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.feature.skill.DeferredSkillPayment;
 import dev.astralrecord.server.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.server.feature.skill.SkillDefinition.Resolved;
@@ -225,7 +226,19 @@ public final class SkillEffects {
         default Set<Player> showAstralEdgeSweep(Player source, Vec eye, Vec forward, double reach) { return Set.of(); }
         default Set<Player> showAstralEdgeHit(Player source, Vec center) { return Set.of(); }
         default Set<Player> showAstralEdgeThrust(Player source, Vec eye, Vec impact) { return Set.of(); }
+        default Set<Player> showSmashSwing(Player source, Vec origin, Vec direction, double reach) { return Set.of(); }
+        default Set<Player> showSmashImpact(Player source, Vec impact, double radius) { return Set.of(); }
+        default ProjectileVisual launchQuickShot(Player source, Vec origin, Vec aim) { return ProjectileVisual.NONE; }
+        default Set<Player> showQuickShotImpact(Player source, Vec impact) { return Set.of(); }
+        default ProjectileVisual launchBlastArrow(Player source, Vec origin, Vec aim) { return ProjectileVisual.NONE; }
+        default Set<Player> showBlastArrowExplosion(Player source, Vec center, double radius) { return Set.of(); }
+        default Set<Player> showManaBurst(Player source, Vec origin, Vec forward, double extent) { return Set.of(); }
+        default Set<Player> showManaBurstHit(Player source, Vec center) { return Set.of(); }
+        default ProjectileVisual launchLightningBolt(Player source, Vec origin, Vec aim) { return ProjectileVisual.NONE; }
+        default Set<Player> showLightningBoltImpact(Player source, Vec impact) { return Set.of(); }
+        default Set<Player> showLightningBoltChain(Player source, Vec from, Vec to) { return Set.of(); }
         default boolean skillSoundReady(Player viewer) { return false; }
+        default boolean adventurerSkillSoundReady(Player viewer) { return false; }
         default void healed(Player source, Player target, float amount) {}
         default void hit(Player source, LivingEntity target, float applied, double finalDamage,
                          boolean critical, boolean defeated) {}
@@ -234,6 +247,13 @@ public final class SkillEffects {
     public record DeathAnchor(Instance instance, Vec position, UUID deathId) {}
 
     public record ProjectileInterception(double distance, Runnable onHit) {}
+
+    public interface ProjectileVisual {
+        ProjectileVisual NONE = new ProjectileVisual() {};
+        default Set<Player> viewers() { return Set.of(); }
+        default void move(Vec point) {}
+        default void close() {}
+    }
 
     public SkillEffects() {
         this(player -> null);
@@ -921,6 +941,13 @@ public final class SkillEffects {
     public static void projectile(Cast cast, Vec origin, Vec aim, Projectile shot, int maximumHits,
                            BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact,
                            java.util.function.Consumer<Vec> moveVisual, Runnable closeVisual) {
+        projectile(cast, origin, aim, shot, maximumHits, hit, blockImpact, moveVisual, closeVisual, Set.of());
+    }
+
+    public static void projectile(Cast cast, Vec origin, Vec aim, Projectile shot, int maximumHits,
+                           BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact,
+                           java.util.function.Consumer<Vec> moveVisual, Runnable closeVisual,
+                           Set<Player> visualViewers) {
         cast.instance.scheduler().scheduleTask(new Supplier<>() {
             private Vec current = origin;
             private double remaining = shot.range;
@@ -956,24 +983,24 @@ public final class SkillEffects {
                 for (var target : contacts) {
                     struck.add(target.entity().getUuid());
                     Vec next = current.add(aim.mul(target.distance()));
-                    SkillVisuals.point(cast.instance, next, shot.impact);
+                    SkillVisuals.point(cast.instance, next, shot.impact, visualViewers);
                     hit.accept(target.entity(), next);
                     if (struck.size() == maximumHits) {
-                        SkillVisuals.line(cast.instance, current, next, 0.65, shot.trail);
+                        trailStep(cast.instance, current, next, shot.trail, visualViewers);
                         return stop();
                     }
                 }
                 if (prismFirst) {
-                    SkillVisuals.line(cast.instance, current, current.add(aim.mul(clear)), 0.65, shot.trail);
+                    trailStep(cast.instance, current, current.add(aim.mul(clear)), shot.trail, visualViewers);
                     intercepted.onHit().run();
                     return stop();
                 }
                 double visible = block == null ? step : Math.max(0, clear - 0.1);
                 Vec next = current.add(aim.mul(visible));
-                SkillVisuals.line(cast.instance, current, next, 0.65, shot.trail);
+                trailStep(cast.instance, current, next, shot.trail, visualViewers);
                 if (block != null) {
                     if (blockImpact != null) blockImpact.accept(block.position(), next);
-                    else SkillVisuals.point(cast.instance, block.position(), shot.impact);
+                    else SkillVisuals.point(cast.instance, block.position(), shot.impact, visualViewers);
                     return stop();
                 }
                 current = next;
@@ -983,6 +1010,28 @@ public final class SkillEffects {
                 return TaskSchedule.nextTick();
             }
         }, TaskSchedule.nextTick());
+    }
+
+    private static void trailStep(Instance instance, Vec start, Vec end, Particle trail, Set<Player> visualViewers) {
+        // 統合版は周囲のJava閲覧者の有無に関わらず常に終端1点の最小限パーティクル、
+        // 非対応Java閲覧者へは従来の線分パーティクル、3D表示中のJava閲覧者へは粒子を送らない。
+        var endPacket = new net.minestom.server.network.packet.server.play.ParticlePacket(trail, end, Vec.ZERO, 0f, 1);
+        var javaFallback = new java.util.ArrayList<Player>();
+        for (Player viewer : instance.getPlayers()) {
+            if (viewer.getPosition().distanceSquared(end) > 32 * 32) continue;
+            if (BedrockInventoryBridge.isBedrock(viewer)) {
+                viewer.sendPacket(endPacket);
+            } else if (!visualViewers.contains(viewer)) {
+                javaFallback.add(viewer);
+            }
+        }
+        if (javaFallback.isEmpty()) return;
+        int steps = Math.max(1, (int) Math.ceil(start.distance(end) / 0.65));
+        for (int i = 1; i <= steps; i++) {
+            var packet = new net.minestom.server.network.packet.server.play.ParticlePacket(
+                    trail, start.lerp(end, i / (double) steps), Vec.ZERO, 0f, 1);
+            for (Player viewer : javaFallback) viewer.sendPacket(packet);
+        }
     }
 
     public record Projectile(double range, double speed, double padding, Particle trail, Particle impact,

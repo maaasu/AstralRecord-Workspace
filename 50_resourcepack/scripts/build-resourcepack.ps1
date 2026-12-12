@@ -138,6 +138,50 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/textures/item/skill/astral_edge_thrust.png.mcmeta'
     'assets/astralrecord/textures/item/skill/astral_edge_impact.png'
     'assets/astralrecord/textures/item/skill/astral_edge_impact.png.mcmeta'
+    'assets/astralrecord/items/skill_smash_arc.json'
+    'assets/astralrecord/items/skill_smash_shockwave.json'
+    'assets/astralrecord/items/skill_quick_shot_bolt.json'
+    'assets/astralrecord/items/skill_quick_shot_impact.json'
+    'assets/astralrecord/items/skill_blast_arrow_bolt.json'
+    'assets/astralrecord/items/skill_blast_arrow_explosion.json'
+    'assets/astralrecord/items/skill_mana_burst_wave.json'
+    'assets/astralrecord/items/skill_mana_burst_hit.json'
+    'assets/astralrecord/items/skill_lightning_bolt_orb.json'
+    'assets/astralrecord/items/skill_lightning_bolt_chain.json'
+    'assets/astralrecord/items/skill_lightning_bolt_impact.json'
+    'assets/astralrecord/models/skill/smash_arc.json'
+    'assets/astralrecord/models/skill/smash_shockwave.json'
+    'assets/astralrecord/models/skill/quick_shot_bolt.json'
+    'assets/astralrecord/models/skill/quick_shot_impact.json'
+    'assets/astralrecord/models/skill/blast_arrow_bolt.json'
+    'assets/astralrecord/models/skill/blast_arrow_explosion.json'
+    'assets/astralrecord/models/skill/mana_burst_wave.json'
+    'assets/astralrecord/models/skill/mana_burst_hit.json'
+    'assets/astralrecord/models/skill/lightning_bolt_orb.json'
+    'assets/astralrecord/models/skill/lightning_bolt_chain.json'
+    'assets/astralrecord/models/skill/lightning_bolt_impact.json'
+    'assets/astralrecord/textures/item/skill/smash_arc.png'
+    'assets/astralrecord/textures/item/skill/smash_arc.png.mcmeta'
+    'assets/astralrecord/textures/item/skill/smash_shockwave.png'
+    'assets/astralrecord/textures/item/skill/smash_shockwave.png.mcmeta'
+    'assets/astralrecord/textures/item/skill/quick_shot_bolt.png'
+    'assets/astralrecord/textures/item/skill/quick_shot_bolt.png.mcmeta'
+    'assets/astralrecord/textures/item/skill/quick_shot_impact.png'
+    'assets/astralrecord/textures/item/skill/quick_shot_impact.png.mcmeta'
+    'assets/astralrecord/textures/item/skill/blast_arrow_bolt.png'
+    'assets/astralrecord/textures/item/skill/blast_arrow_bolt.png.mcmeta'
+    'assets/astralrecord/textures/item/skill/blast_arrow_explosion.png'
+    'assets/astralrecord/textures/item/skill/blast_arrow_explosion.png.mcmeta'
+    'assets/astralrecord/textures/item/skill/mana_burst_wave.png'
+    'assets/astralrecord/textures/item/skill/mana_burst_wave.png.mcmeta'
+    'assets/astralrecord/textures/item/skill/mana_burst_hit.png'
+    'assets/astralrecord/textures/item/skill/mana_burst_hit.png.mcmeta'
+    'assets/astralrecord/textures/item/skill/lightning_bolt_orb.png'
+    'assets/astralrecord/textures/item/skill/lightning_bolt_orb.png.mcmeta'
+    'assets/astralrecord/textures/item/skill/lightning_bolt_chain.png'
+    'assets/astralrecord/textures/item/skill/lightning_bolt_chain.png.mcmeta'
+    'assets/astralrecord/textures/item/skill/lightning_bolt_impact.png'
+    'assets/astralrecord/textures/item/skill/lightning_bolt_impact.png.mcmeta'
     'assets/astralrecord/font/skill_vfx.json'
     'assets/astralrecord/textures/font/skill_vfx.png'
     'damage-number-motion.json'
@@ -843,7 +887,7 @@ foreach ($shader in $hudTextShaders) {
         throw "Missing world-space skill VFX block in Java pack shader: $shader"
     }
 }
-$java.Add('skill-visuals-version.txt', $utf8.GetBytes('1'))
+$java.Add('skill-visuals-version.txt', $utf8.GetBytes('2'))
 
 if ($utf8.GetString($java['wide-combat-meter-version.txt']) -cne '1') {
     throw 'Invalid wide combat meter version marker in Java resource pack.'
@@ -1110,20 +1154,28 @@ $java.Add('level-up-sounds-version.txt', $soundVersion)
 $bedrock.Add('level-up-sounds-version.txt', $soundVersion)
 
 # Advertise skill sound support after all registered skill events and mono audio are present.
-foreach ($cue in @('sweep', 'hit', 'thrust')) {
-    $eventId = "skill.adventurer_astral_edge.$cue"
+foreach ($entry in @(
+    'adventurer_astral_edge/sweep', 'adventurer_astral_edge/hit', 'adventurer_astral_edge/thrust',
+    'adventurer_smash/swing', 'adventurer_smash/impact',
+    'adventurer_quick_shot/shoot', 'adventurer_quick_shot/hit',
+    'adventurer_blast_arrow/shoot', 'adventurer_blast_arrow/explode',
+    'adventurer_mana_burst/cast',
+    'adventurer_lightning_bolt/cast', 'adventurer_lightning_bolt/impact', 'adventurer_lightning_bolt/chain')) {
+    $parts = $entry -split '/'
+    $eventId = "skill.$($parts[0]).$($parts[1])"
     $sounds = $javaSounds.$eventId.sounds
-    if (@($sounds).Count -ne 1 -or $sounds[0] -cne "astralrecord:skill/adventurer_astral_edge/$cue") {
+    if (@($sounds).Count -ne 1 -or $sounds[0] -cne "astralrecord:skill/$entry") {
         throw "Invalid skill sound event: $eventId"
     }
-    $audio = $java["assets/astralrecord/sounds/skill/adventurer_astral_edge/$cue.ogg"]
+    $audio = $java["assets/astralrecord/sounds/skill/$entry.ogg"]
     if ($audio.Length -lt 40 -or $utf8.GetString($audio, 0, 4) -cne 'OggS' -or
         $audio[28] -ne 1 -or $utf8.GetString($audio, 29, 6) -cne 'vorbis' -or $audio[39] -ne 1) {
         throw "Skill sound must be mono Ogg Vorbis: $eventId"
     }
 }
-$java.Add('skill-sounds-version.txt', $soundVersion)
-$bedrock.Add('skill-sounds-version.txt', $soundVersion)
+$skillSoundsVersion = $utf8.GetBytes('2')
+$java.Add('skill-sounds-version.txt', $skillSoundsVersion)
+$bedrock.Add('skill-sounds-version.txt', $skillSoundsVersion)
 
 $validationLimitsPath = Join-Path $root '../10_plugin/AstralRecordGeyserExtension/src/main/resources/bedrock-pack-validation.properties'
 if (-not (Test-Path -LiteralPath $validationLimitsPath -PathType Leaf)) {

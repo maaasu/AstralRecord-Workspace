@@ -108,8 +108,16 @@ public final class ServerResourcePack {
         return javaPackApplied(player, features.skillSoundsSha1());
     }
 
+    public static boolean javaAdventurerSkillSoundsReady(Player player, Features features) {
+        return javaPackApplied(player, features.adventurerSkillSoundsSha1());
+    }
+
     public static boolean javaSkillVisualsReady(Player player, Features features) {
         return javaPackApplied(player, features.skillVisualsSha1());
+    }
+
+    public static boolean javaAdventurerSkillVisualsReady(Player player, Features features) {
+        return javaPackApplied(player, features.adventurerSkillVisualsSha1());
     }
 
     private static boolean javaPackApplied(Player player, String requiredSha1) {
@@ -122,7 +130,8 @@ public final class ServerResourcePack {
                     boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation,
                     boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1,
                     String dungeonClearSoundSha1, String campfireRecoverySha1, String levelUpSoundsSha1,
-                    String skillSoundsSha1, String skillVisualsSha1, String mobOverheadSha1, String receptionDisplaySha1,
+                    String skillSoundsSha1, String adventurerSkillSoundsSha1, String skillVisualsSha1,
+                    String adventurerSkillVisualsSha1, String mobOverheadSha1, String receptionDisplaySha1,
                     String challengePanelSha1, String combatRewardPlaqueSha1, String skillTooltipsSha1, String mobCombatCuesSha1) {
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown,
@@ -134,14 +143,14 @@ public final class ServerResourcePack {
             this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
                     dodgeChargesHud, actionRingCooldown, challengeCountdown, sunbirdPresentation, morgrasPresentation,
                     seleneaPresentation, fishingRodTipSha1, skillEffectsSha1, dungeonClearSoundSha1, campfireRecoverySha1,
-                    levelUpSoundsSha1, "", "", mobOverheadSha1, receptionDisplaySha1, challengePanelSha1,
+                    levelUpSoundsSha1, "", "", "", "", mobOverheadSha1, receptionDisplaySha1, challengePanelSha1,
                     combatRewardPlaqueSha1, skillTooltipsSha1, mobCombatCuesSha1);
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
             this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
                     dodgeChargesHud, actionRingCooldown, false, false, false, false,
-                    "", "", "", "", "", "", "", "", "", "", "", "", "");
+                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "");
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter) {
@@ -268,8 +277,10 @@ public final class ServerResourcePack {
                 versionOneSha1(published, "dungeonClearSound", sha1),
                 versionOneSha1(published, "campfireRecovery", sha1),
                 versionOneSha1(published, "levelUpSounds", sha1),
-                versionOneSha1(published, "skillSounds", sha1),
-                versionOneSha1(published, "skillVisuals", sha1),
+                versionOneOrTwoSha1(published, "skillSounds", sha1),
+                "2".equals(property(published, "skillSounds")) ? sha1 : "",
+                versionOneOrTwoSha1(published, "skillVisuals", sha1),
+                "2".equals(property(published, "skillVisuals")) ? sha1 : "",
                 versionOneSha1(published, "mobOverhead", sha1),
                 versionOneSha1(published, "receptionDisplay", sha1),
                 versionOneSha1(published, "challengePanel", sha1),
@@ -281,6 +292,11 @@ public final class ServerResourcePack {
     private static String versionOneSha1(JsonObject published, String key, String sha1) {
         return published.get(key) instanceof JsonPrimitive version
                 && version.isString() && "1".equals(version.getAsString()) ? sha1 : "";
+    }
+
+    private static String versionOneOrTwoSha1(JsonObject published, String key, String sha1) {
+        return published.get(key) instanceof JsonPrimitive version
+                && version.isString() && ("1".equals(version.getAsString()) || "2".equals(version.getAsString())) ? sha1 : "";
     }
 
     private static String property(JsonObject published, String key) {

@@ -48,7 +48,6 @@ def shimmer(t, fundamental, decay):
 
 
 def astral_edge_sweep():
-    """Sharp crescent blade sweep with an astral crystalline tail."""
     duration = 0.46
     mix = np.zeros(round(duration * RATE))
     rng = np.random.default_rng(701)
@@ -73,7 +72,6 @@ def astral_edge_sweep():
 
 
 def astral_edge_hit():
-    """Crisp metallic slash contact with brief starlight sparkle."""
     duration = 0.28
     mix = np.zeros(round(duration * RATE))
     rng = np.random.default_rng(702)
@@ -90,7 +88,6 @@ def astral_edge_hit():
 
 
 def astral_edge_thrust():
-    """Focused piercing lunge with converging astral burst."""
     duration = 0.38
     mix = np.zeros(round(duration * RATE))
     rng = np.random.default_rng(703)
@@ -111,6 +108,180 @@ def astral_edge_thrust():
     place(mix, 0.06, 0.30, lambda t: 0.24 * shimmer(t, 1567.98, 0.12))
     place(mix, 0.09, 0.27, lambda t: 0.18 * shimmer(t, 2093.0, 0.11))
     return mix, 0.85
+
+
+def smash_swing():
+    """Heavy overhead swing with low wind roar."""
+    duration = 0.34
+    mix = np.zeros(round(duration * RATE))
+    rng = np.random.default_rng(711)
+
+    def cleave(t):
+        air = bandpass_noise(rng, len(t), 15, 65)
+        low = sweep_tone(t, 260, 88, 0.28) * 0.48 + sweep_tone(t, 520, 170, 0.24) * 0.18
+        return (air * 0.58 + low) * envelope(t, 0.018, 0.095)
+
+    place(mix, 0.0, 0.32, cleave)
+    return mix, 0.84
+
+
+def smash_impact():
+    """Ground-shattering heavy slam with sub-bass shockwave and stone crack."""
+    duration = 0.52
+    mix = np.zeros(round(duration * RATE))
+    rng = np.random.default_rng(712)
+
+    def thud(t):
+        sub = np.sin(2 * np.pi * (52 * t + 95 * (1 - np.exp(-18 * t)) / 18))
+        rumble = bandpass_noise(rng, len(t), 23, 95)
+        return (0.82 * sub + 0.42 * rumble) * envelope(t, 0.003, 0.17)
+
+    def crack(t):
+        debris = bandpass_noise(rng, len(t), 5, 29)
+        ring = sweep_tone(t, 780, 240, 0.15) * 0.22
+        return (0.58 * debris + ring) * envelope(t, 0.001, 0.045)
+
+    place(mix, 0.0, 0.50, thud)
+    place(mix, 0.0, 0.18, crack)
+    return mix, 0.88
+
+
+def quick_shot_shoot():
+    """Crisp, brisk bowstring snap with high wind whistle."""
+    duration = 0.26
+    mix = np.zeros(round(duration * RATE))
+    rng = np.random.default_rng(721)
+
+    def snap(t):
+        twang = sweep_tone(t, 680, 290, 0.12) * 0.42 + sweep_tone(t, 1450, 920, 0.10) * 0.22
+        air = bandpass_noise(rng, len(t), 5, 21)
+        return (twang + air * 0.48) * envelope(t, 0.0015, 0.048)
+
+    place(mix, 0.0, 0.24, snap)
+    place(mix, 0.01, 0.18, lambda t: 0.18 * shimmer(t, 1396.91, 0.06))
+    return mix, 0.82
+
+
+def quick_shot_hit():
+    """Clean piercing arrow strike."""
+    duration = 0.20
+    mix = np.zeros(round(duration * RATE))
+    rng = np.random.default_rng(722)
+
+    def strike(t):
+        impact = bandpass_noise(rng, len(t), 4, 19)
+        body = np.sin(2 * np.pi * (240 * t + 110 * (1 - np.exp(-42 * t)) / 42))
+        return (0.55 * impact * envelope(t, 0.001, 0.018) + 0.45 * body * envelope(t, 0.001, 0.032))
+
+    place(mix, 0.0, 0.18, strike)
+    return mix, 0.82
+
+
+def blast_arrow_shoot():
+    """Heavier flame-charged arrow launch."""
+    duration = 0.34
+    mix = np.zeros(round(duration * RATE))
+    rng = np.random.default_rng(731)
+
+    def launch(t):
+        twang = sweep_tone(t, 440, 175, 0.16) * 0.45
+        flame = bandpass_noise(rng, len(t), 9, 45) * 0.62
+        flare = sweep_tone(t, 320, 860, 0.22) * 0.18
+        return (twang + flame + flare) * envelope(t, 0.004, 0.088)
+
+    place(mix, 0.0, 0.32, launch)
+    return mix, 0.85
+
+
+def blast_arrow_explode():
+    """Fiery blast detonation with punchy boom and crackling tail."""
+    duration = 0.56
+    mix = np.zeros(round(duration * RATE))
+    rng = np.random.default_rng(732)
+
+    def boom(t):
+        sub = np.sin(2 * np.pi * (46 * t + 115 * (1 - np.exp(-20 * t)) / 20))
+        roar = bandpass_noise(rng, len(t), 17, 79)
+        return (0.78 * sub + 0.54 * roar) * envelope(t, 0.002, 0.18)
+
+    def flash(t):
+        crackle = bandpass_noise(rng, len(t), 3, 17)
+        return 0.52 * crackle * envelope(t, 0.001, 0.055)
+
+    place(mix, 0.0, 0.54, boom)
+    place(mix, 0.0, 0.22, flash)
+    return mix, 0.88
+
+
+def mana_burst_cast():
+    """Resonant arcane wave release with crystalline harmonic swell."""
+    duration = 0.48
+    mix = np.zeros(round(duration * RATE))
+    rng = np.random.default_rng(741)
+
+    def pulse(t):
+        wave = sweep_tone(t, 190, 620, 0.22) * 0.36 + sweep_tone(t, 380, 1240, 0.22) * 0.18
+        air = bandpass_noise(rng, len(t), 11, 49) * 0.34
+        return (wave + air) * envelope(t, 0.008, 0.11)
+
+    place(mix, 0.0, 0.30, pulse)
+    place(mix, 0.015, 0.44, lambda t: 0.25 * shimmer(t, 659.25, 0.16))
+    place(mix, 0.045, 0.41, lambda t: 0.22 * shimmer(t, 987.77, 0.15))
+    place(mix, 0.08, 0.38, lambda t: 0.18 * shimmer(t, 1318.51, 0.14))
+    return mix, 0.84
+
+
+def lightning_bolt_cast():
+    """High-voltage electric discharge launch."""
+    duration = 0.30
+    mix = np.zeros(round(duration * RATE))
+    rng = np.random.default_rng(751)
+
+    def zap(t):
+        crackle = bandpass_noise(rng, len(t), 3, 13)
+        mod = 0.55 + 0.45 * np.sin(2 * np.pi * 68 * t)
+        chirp = sweep_tone(t, 1950, 540, 0.18) * 0.34
+        return (crackle * 0.62 * mod + chirp) * envelope(t, 0.002, 0.072)
+
+    place(mix, 0.0, 0.28, zap)
+    return mix, 0.84
+
+
+def lightning_bolt_impact():
+    """Sharp thunderbolt crack followed by brief electric rumble."""
+    duration = 0.46
+    mix = np.zeros(round(duration * RATE))
+    rng = np.random.default_rng(752)
+
+    def crack(t):
+        snap = bandpass_noise(rng, len(t), 3, 15)
+        buzz = np.sign(np.sin(2 * np.pi * 120 * t)) * 0.22
+        return (0.72 * snap + buzz) * envelope(t, 0.001, 0.045)
+
+    def thunder(t):
+        low = np.sin(2 * np.pi * (62 * t + 70 * (1 - np.exp(-16 * t)) / 16))
+        rumble = bandpass_noise(rng, len(t), 19, 85)
+        return (0.58 * low + 0.42 * rumble) * envelope(t, 0.004, 0.15)
+
+    place(mix, 0.0, 0.18, crack)
+    place(mix, 0.01, 0.44, thunder)
+    return mix, 0.87
+
+
+def lightning_bolt_chain():
+    """High-pitched arc lightning jump between shocked targets."""
+    duration = 0.26
+    mix = np.zeros(round(duration * RATE))
+    rng = np.random.default_rng(753)
+
+    def arc_zap(t):
+        spark = bandpass_noise(rng, len(t), 3, 11)
+        buzz = sweep_tone(t, 2600, 980, 0.14) * 0.36
+        mod = 0.5 + 0.5 * np.sin(2 * np.pi * 92 * t)
+        return (spark * 0.64 * mod + buzz) * envelope(t, 0.001, 0.055)
+
+    place(mix, 0.0, 0.24, arc_zap)
+    return mix, 0.83
 
 
 def encode(samples, peak, serial):
@@ -140,6 +311,16 @@ CUES = (
     ("adventurer_astral_edge/sweep", astral_edge_sweep, 0x41534501),
     ("adventurer_astral_edge/hit", astral_edge_hit, 0x41534502),
     ("adventurer_astral_edge/thrust", astral_edge_thrust, 0x41534503),
+    ("adventurer_smash/swing", smash_swing, 0x41534511),
+    ("adventurer_smash/impact", smash_impact, 0x41534512),
+    ("adventurer_quick_shot/shoot", quick_shot_shoot, 0x41534521),
+    ("adventurer_quick_shot/hit", quick_shot_hit, 0x41534522),
+    ("adventurer_blast_arrow/shoot", blast_arrow_shoot, 0x41534531),
+    ("adventurer_blast_arrow/explode", blast_arrow_explode, 0x41534532),
+    ("adventurer_mana_burst/cast", mana_burst_cast, 0x41534541),
+    ("adventurer_lightning_bolt/cast", lightning_bolt_cast, 0x41534551),
+    ("adventurer_lightning_bolt/impact", lightning_bolt_impact, 0x41534552),
+    ("adventurer_lightning_bolt/chain", lightning_bolt_chain, 0x41534553),
 )
 
 

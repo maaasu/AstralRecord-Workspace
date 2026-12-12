@@ -350,6 +350,56 @@
       "astralrecord:skill/adventurer_astral_edge/thrust"
     ]
   },
+  "skill.adventurer_smash.swing": {
+    "sounds": [
+      "astralrecord:skill/adventurer_smash/swing"
+    ]
+  },
+  "skill.adventurer_smash.impact": {
+    "sounds": [
+      "astralrecord:skill/adventurer_smash/impact"
+    ]
+  },
+  "skill.adventurer_quick_shot.shoot": {
+    "sounds": [
+      "astralrecord:skill/adventurer_quick_shot/shoot"
+    ]
+  },
+  "skill.adventurer_quick_shot.hit": {
+    "sounds": [
+      "astralrecord:skill/adventurer_quick_shot/hit"
+    ]
+  },
+  "skill.adventurer_blast_arrow.shoot": {
+    "sounds": [
+      "astralrecord:skill/adventurer_blast_arrow/shoot"
+    ]
+  },
+  "skill.adventurer_blast_arrow.explode": {
+    "sounds": [
+      "astralrecord:skill/adventurer_blast_arrow/explode"
+    ]
+  },
+  "skill.adventurer_mana_burst.cast": {
+    "sounds": [
+      "astralrecord:skill/adventurer_mana_burst/cast"
+    ]
+  },
+  "skill.adventurer_lightning_bolt.cast": {
+    "sounds": [
+      "astralrecord:skill/adventurer_lightning_bolt/cast"
+    ]
+  },
+  "skill.adventurer_lightning_bolt.impact": {
+    "sounds": [
+      "astralrecord:skill/adventurer_lightning_bolt/impact"
+    ]
+  },
+  "skill.adventurer_lightning_bolt.chain": {
+    "sounds": [
+      "astralrecord:skill/adventurer_lightning_bolt/chain"
+    ]
+  },
   "campfire.recover": {
     "sounds": [
       "astralrecord:campfire/recover"
