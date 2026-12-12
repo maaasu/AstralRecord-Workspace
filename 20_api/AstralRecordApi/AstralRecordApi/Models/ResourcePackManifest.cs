@@ -35,6 +35,7 @@ public sealed record JavaResourcePack(
     string? DungeonClearSound = null,
     string? LevelUpSounds = null,
     string? SkillSounds = null,
+    string? SkillVisuals = null,
     string? MobCombatCues = null,
     string? MenuPanel = null);
 public sealed record BedrockResourcePack(string Sha256, Guid Uuid);

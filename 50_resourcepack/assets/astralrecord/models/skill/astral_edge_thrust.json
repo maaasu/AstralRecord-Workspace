@@ -1,0 +1,188 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "beam": "astralrecord:item/skill/astral_edge_thrust",
+    "particle": "astralrecord:item/skill/astral_edge_thrust"
+  },
+  "display": {
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  "elements": [
+    {
+      "from": [
+        2.0,
+        7.95,
+        8.0
+      ],
+      "to": [
+        14.0,
+        8.05,
+        24.0
+      ],
+      "shade": false,
+      "light_emission": 15,
+      "rotation": {
+        "origin": [
+          8.0,
+          8.0,
+          16.0
+        ],
+        "axis": "z",
+        "angle": 0.0
+      },
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#beam"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#beam"
+        }
+      }
+    },
+    {
+      "from": [
+        2.0,
+        7.95,
+        8.0
+      ],
+      "to": [
+        14.0,
+        8.05,
+        24.0
+      ],
+      "shade": false,
+      "light_emission": 15,
+      "rotation": {
+        "origin": [
+          8.0,
+          8.0,
+          16.0
+        ],
+        "axis": "z",
+        "angle": 45.0
+      },
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#beam"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#beam"
+        }
+      }
+    },
+    {
+      "from": [
+        2.0,
+        7.95,
+        8.0
+      ],
+      "to": [
+        14.0,
+        8.05,
+        24.0
+      ],
+      "shade": false,
+      "light_emission": 15,
+      "rotation": {
+        "origin": [
+          8.0,
+          8.0,
+          16.0
+        ],
+        "axis": "z",
+        "angle": -45.0
+      },
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#beam"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#beam"
+        }
+      }
+    },
+    {
+      "from": [
+        7.95,
+        2.0,
+        8.0
+      ],
+      "to": [
+        8.05,
+        14.0,
+        24.0
+      ],
+      "shade": false,
+      "light_emission": 15,
+      "faces": {
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#beam",
+          "rotation": 90
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#beam",
+          "rotation": 270
+        }
+      }
+    }
+  ]
+}

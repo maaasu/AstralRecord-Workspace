@@ -1,0 +1,13 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_vfx.png",
+      "ascent": 14,
+      "height": 16,
+      "chars": [
+        ""
+      ]
+    }
+  ]
+}

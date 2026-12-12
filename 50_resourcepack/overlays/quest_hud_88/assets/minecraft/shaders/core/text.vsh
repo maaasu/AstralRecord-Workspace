@@ -321,4 +321,28 @@ void main() {
     }
 #endif
     // END ASTRALRECORD ACTION RING COOLDOWN HUD
+    // BEGIN ASTRALRECORD SKILL VFX
+#if !defined(IS_GUI) && !defined(IS_SEE_THROUGH)
+    ivec3 vfxCode = ivec3(round(Color.rgb * 255.0));
+    bool vfxOrtho = abs(ProjMat[3][3] - 1.0) < 0.001 && abs(ProjMat[2][3]) < 0.001;
+    if (!vfxOrtho && vfxCode.r == 254 && vfxCode.g == 252 && vfxCode.b >= 1 && vfxCode.b <= 63) {
+        int vfxKind = vfxCode.b >> 4;
+        float vfxPhase = float(vfxCode.b & 15) / 15.0;
+        int vfxCorner = gl_VertexID & 3;
+        float vfxAngle = float(vfxCorner) * 1.57079632679 + vfxPhase * 6.28318530718;
+        float vfxWave = sin(vfxAngle) * (0.85 + 0.75 * sin(vfxPhase * 3.14159265));
+        float vfxRipple = cos(vfxAngle * 2.0) * 0.55 * (1.0 - vfxPhase * 0.5);
+        vec3 vfxPos = Position + vec3(vfxRipple, vfxWave, vfxRipple);
+        gl_Position = ProjMat * ModelViewMat * vec4(vfxPos, 1.0);
+        float vfxBlend = 0.5 + 0.5 * sin(vfxAngle + float(vfxKind) * 1.4);
+        vec3 vfxCyan = vec3(0.47, 0.94, 1.0);
+        vec3 vfxBlue = vec3(0.34, 0.61, 1.0);
+        vec3 vfxViolet = vec3(0.78, 0.52, 1.0);
+        vec3 vfxRgb = mix(mix(vfxBlue, vfxCyan, vfxBlend), vfxViolet, 0.35 * (1.0 - vfxBlend) + 0.25 * vfxPhase);
+        vfxRgb = mix(vfxRgb, vec3(1.0), 0.38 * (1.0 - vfxPhase));
+        float vfxAlpha = Color.a * clamp(1.0 - 0.72 * vfxPhase * vfxPhase, 0.0, 1.0);
+        vertexColor = vec4(vfxRgb, vfxAlpha);
+    }
+#endif
+    // END ASTRALRECORD SKILL VFX
 }
