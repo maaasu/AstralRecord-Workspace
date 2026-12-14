@@ -1,8 +1,16 @@
 @model string
 @{
     var name = (Model ?? string.Empty).Trim().ToLowerInvariant();
+    var tone = name switch
+    {
+        "home" or "user" or "gem" or "sword" => "gold",
+        "tree" or "compass" or "scroll" or "users" => "astral",
+        "market" or "mail" => "emerald",
+        "skull" or "heart" => "crimson",
+        _ => "silver"
+    };
 }
-<svg class="ar-rpg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+<svg class="ar-rpg-icon ar-rpg-icon--@tone" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
     @switch (name)
     {
         case "home":

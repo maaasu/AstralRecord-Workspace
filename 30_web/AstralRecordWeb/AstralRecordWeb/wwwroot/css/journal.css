@@ -236,8 +236,8 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     position: absolute;
     z-index: -1;
     inset: 0;
-    border: 18px solid transparent;
-    border-image: url('/images/ui-frame-slate.png') 24 fill / 18px / 0 stretch;
+    border: 10px solid transparent;
+    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
     image-rendering: pixelated;
     background: var(--ar-panel-fill, transparent);
     background-clip: padding-box;
@@ -249,8 +249,16 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     width: 20px;
     height: 20px;
     flex: none;
-    transition: transform 180ms cubic-bezier(.22, 1, .36, 1), color 180ms ease;
+    transition: transform 180ms cubic-bezier(.22, 1, .36, 1), color 180ms ease, filter 180ms ease;
 }
+/* Harmonious restrained 4-accent antique RPG icon palette */
+.ar-rpg-icon--gold { color: #e8c474; }
+.ar-rpg-icon--astral { color: #7ec8da; }
+.ar-rpg-icon--emerald { color: #7ec492; }
+.ar-rpg-icon--crimson { color: #d98b82; }
+.ar-rpg-icon--silver { color: #aeb8cc; }
+.ar-btn-gilded .ar-rpg-icon,
+.ar-btn-primary .ar-rpg-icon { color: currentColor; }
 .ar-slot {
     display: inline-grid;
     place-items: center;

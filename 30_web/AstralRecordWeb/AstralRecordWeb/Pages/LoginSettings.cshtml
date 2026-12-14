@@ -2,7 +2,7 @@
 @model LoginSettingsModel
 @{ ViewData["Title"] = "ログイン・連携設定"; }
 <section class="ar-portal ar-login-settings"><div class="container">
-    <header class="ar-portal-heading ar-panel-block"><div><p class="ar-kicker">LOGIN SETTINGS</p><h1>ログイン・連携設定</h1></div><a asp-page="/MyPage" class="ar-btn-stone">マイページに戻る</a></header>
+    <header class="ar-portal-heading ar-panel-block"><div><h1>ログイン・連携設定</h1></div><a asp-page="/MyPage" class="ar-btn-stone">マイページに戻る</a></header>
     @if (Model.StatusMessage is not null) { <div class="alert alert-success" role="status">@Model.StatusMessage</div> }
     <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
     @if (Model.Credentials is { } settings)

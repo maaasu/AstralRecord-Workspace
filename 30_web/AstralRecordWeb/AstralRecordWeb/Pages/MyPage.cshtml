@@ -12,8 +12,8 @@
 }
 <section class="ar-portal ar-mypage">
     <div class="container">
-        <header class="ar-portal-heading ar-panel-block">
-            <div><p class="ar-kicker">MY PAGE</p><h1>マイページ</h1></div>
+        <header class="ar-portal-heading ar-mypage-heading">
+            <div><h1>マイページ</h1></div>
             <a asp-page="/MyPage" class="ar-btn-stone">情報を更新する</a>
         </header>
         @if (Model.StatusMessage is not null) { <div class="alert alert-success" role="status">@Model.StatusMessage</div> }
