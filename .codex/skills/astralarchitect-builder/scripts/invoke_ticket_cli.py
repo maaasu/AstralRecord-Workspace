@@ -12,6 +12,8 @@ import subprocess
 import sys
 from typing import Sequence
 
+import build_ticket_bridge as bridge
+
 
 ALLOWED_COMMANDS = frozenset(
     {
@@ -19,6 +21,7 @@ ALLOWED_COMMANDS = frozenset(
         "live", "live-ops", "live-export", "live-stop",
     }
 )
+BRIDGE_COMMANDS = frozenset({"sync", "submit"})
 EDITABLE_STATES = frozenset({"CREATED", "READY", "ROLLED_BACK"})
 TICKET_ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{7,79}\Z")
 REQUIRED_TICKET_FILES = ("ticket.json", "source.schem", "candidate.schem")
@@ -135,19 +138,45 @@ def resolve_tool_path(ticket: Path) -> Path:
     return tool
 
 
-def _normalize_cli_args(values: Sequence[str]) -> list[str]:
+def _normalize_cli_args(values: Sequence[str], *, allow_bridge: bool = False) -> list[str]:
     args = list(values)
     if args and args[0] == "--":
         args.pop(0)
     if not args:
         raise SafetyError("A ticket CLI command is required")
-    if args[0] not in ALLOWED_COMMANDS:
+    allowed = ALLOWED_COMMANDS | BRIDGE_COMMANDS if allow_bridge else ALLOWED_COMMANDS
+    if args[0] not in allowed:
         raise SafetyError(
-            f"Command '{args[0]}' is not allowed; choose from {', '.join(sorted(ALLOWED_COMMANDS))}"
+            f"Command '{args[0]}' is not allowed; choose from {', '.join(sorted(allowed))}"
         )
     if any(value == "--ticket" or value.startswith("--ticket=") for value in args[1:]):
         raise SafetyError("Forwarded arguments must not override --ticket")
     return args
+
+
+def _run_bridge_command(ticket_id: str, command: str, command_args: Sequence[str]) -> int:
+    if command == "sync":
+        sub = argparse.ArgumentParser(prog="sync")
+        sub.add_argument("--revision", type=int, default=None)
+        parsed = sub.parse_args(list(command_args))
+        _, summary = bridge.sync_ticket(ticket_id, base_revision=parsed.revision)
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
+    if command == "submit":
+        sub = argparse.ArgumentParser(prog="submit")
+        sub.add_argument("--note", default=None)
+        sub.add_argument("--no-apply", action="store_true")
+        sub.add_argument("--wait-seconds", type=float, default=20.0)
+        parsed = sub.parse_args(list(command_args))
+        result = bridge.submit_ticket(
+            ticket_id,
+            note=parsed.note,
+            auto_apply=not parsed.no_apply,
+            wait_seconds=parsed.wait_seconds,
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok") else 1
+    raise SafetyError(f"Unknown bridge command: {command}")
 
 
 def build_invocation(argv: Sequence[str]) -> list[str]:
@@ -155,20 +184,34 @@ def build_invocation(argv: Sequence[str]) -> list[str]:
     parser = argparse.ArgumentParser(
         description="Safely invoke the AstralArchitect ticket CLI."
     )
-    parser.add_argument("--ticket", required=True, help="Absolute active ticket directory")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--ticket-id", help="Minestom build ticket short ID (e.g. B-XXXXXX)")
+    target.add_argument("--ticket", help="Legacy absolute active ticket directory")
     parser.add_argument("cli_args", nargs=argparse.REMAINDER, help="Arguments after --")
     options = parser.parse_args(list(argv))
 
-    command, *command_args = _normalize_cli_args(options.cli_args)
+    if options.ticket_id:
+        command, *command_args = _normalize_cli_args(options.cli_args, allow_bridge=True)
+        if command in BRIDGE_COMMANDS:
+            raise SafetyError(f"Bridge command '{command}' runs directly via main(), not subprocess")
+        raw_ticket = str(
+            bridge.staged_ticket_path(options.ticket_id)
+            if command == "live-stop"
+            else bridge.ensure_staged(options.ticket_id)
+        )
+    else:
+        command, *command_args = _normalize_cli_args(options.cli_args, allow_bridge=False)
+        raw_ticket = options.ticket
+
     if command == "live-stop":
         # Stopping an in-memory session is authorized by its credentials.
         # The directory may have been moved since the session was started.
-        ticket = Path(options.ticket)
-        if not ticket.is_absolute() or _has_parent_reference(options.ticket):
+        ticket = Path(raw_ticket)
+        if not ticket.is_absolute() or _has_parent_reference(raw_ticket):
             raise SafetyError("Ticket path must be absolute and must not contain '..'")
         _assert_ticket_location(ticket)
     else:
-        ticket, metadata = validate_ticket_path(options.ticket)
+        ticket, metadata = validate_ticket_path(raw_ticket)
         if command in {"apply-ops", "live"}:
             state = str(metadata.get("state", "")).upper()
             if state not in EDITABLE_STATES:
@@ -181,11 +224,21 @@ def build_invocation(argv: Sequence[str]) -> list[str]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Validate the invocation and return the delegated CLI exit code."""
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
     try:
-        command = build_invocation(sys.argv[1:] if argv is None else argv)
+        parser = argparse.ArgumentParser(add_help=False)
+        parser.add_argument("--ticket-id")
+        parser.add_argument("--ticket")
+        parser.add_argument("cli_args", nargs=argparse.REMAINDER)
+        known, _ = parser.parse_known_args(raw_argv)
+        if known.ticket_id and not known.ticket:
+            cmd_args = _normalize_cli_args(known.cli_args, allow_bridge=True)
+            if cmd_args[0] in BRIDGE_COMMANDS:
+                return _run_bridge_command(known.ticket_id, cmd_args[0], cmd_args[1:])
+        command = build_invocation(raw_argv)
         completed = subprocess.run(command, shell=False, check=False)
         return completed.returncode
-    except SafetyError as error:
+    except (SafetyError, bridge.BridgeError) as error:
         print(f"Safety error: {error}", file=sys.stderr)
         return 2
 

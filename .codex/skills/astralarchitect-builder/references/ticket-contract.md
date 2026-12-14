@@ -2,7 +2,22 @@
 
 チケットを調査または編集する前に、この契約を読む。
 
-## ディレクトリの取り決め
+## Minestom 建築チケット連携（標準・`--ticket-id` モード）
+
+プレイヤーが Minestom（`dev`）で `/build ticket create [名前]` を実行すると、`B-XXXXXX` 形式のチケット ID が発行される。AI は絶対パスを探す必要はなく、チケット番号だけで操作する。
+
+```text
+python scripts/invoke_ticket_cli.py --ticket-id B-XXXXXX -- sync [--revision N]
+python scripts/invoke_ticket_cli.py --ticket-id B-XXXXXX -- <info|surface|slice|preview|apply-ops|diff|live...>
+python scripts/invoke_ticket_cli.py --ticket-id B-XXXXXX -- submit [--note "..."] [--no-apply]
+```
+
+- `sync`: `C:\server\AstralRecord-Dev\99_Dev\config\api.json` を用いて建築チケット API から `source.schem` と最新（または `--revision N` 指定）の `candidate.schem` を取得し、`%LOCALAPPDATA%\AstralRecord\architect-work\AstralArchitect\tickets\ticket-b-xxxxxx\` へ展開する（既存の `ticket_cli.py` の 3D プレビュー・ライブビューアー・設計書編集をそのまま利用可能）。
+- **バージョン管理**: 提出のたびに `v1`, `v2`, `v3`... として履歴が保存されるため、`APPLIED` 状態のチケットに対しても何度でも修正・再提出できる。
+- `submit`: 編集済み `candidate.schem` を `sourceType = ARCHITECT_AI` として新リビジョン登録する。`dev` サーバーが稼働中であれば自動でワールドへ適用（直前状態のロールバック退避付き）して完了結果（変更ブロック数）を返す。`dev` サーバーが停止中の場合は `applied: false`（`SERVER_OFFLINE`）を返し、起動後に `/build ticket apply B-XXXXXX [版]` または Web チケット詳細の「反映」ボタンで適用できる。
+- **装飾エンティティ保持**: 元チケットに額縁・絵画などの `Entities` が含まれる場合、ブリッジがサイドカーに退避し、`submit` 時に再結合して保持する。
+
+## 旧 Paper ディレクトリの取り決め（互換）
 
 ```text
 plugins/AstralArchitect/
@@ -156,7 +171,7 @@ python scripts/invoke_ticket_cli.py --ticket <absolute-ticket-dir> -- live-stop 
 
 ## 完了時の引き継ぎ
 
-`diff` が意図した結果を確認した後、チケット ID を示し、プレイヤーに次の実行を依頼する。
+`diff` が意図した結果を確認した後、`--ticket-id` モードでは `submit --note "<変更概要>"` を実行し、リビジョン番号と自動反映の結果（`dev` 停止中なら `/build ticket apply <ID> [版]` または Web 詳細画面での反映手順）をプレイヤーへ伝える。旧 `--ticket` 互換モードではチケット ID を示し、プレイヤーに `/architect ticket validate` / `apply` を依頼する。
 
 ```text
 /architect ticket validate <ID>

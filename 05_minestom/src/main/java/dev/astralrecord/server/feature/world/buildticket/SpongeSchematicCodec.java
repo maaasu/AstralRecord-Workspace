@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.nbt.BinaryTag;
 import net.kyori.adventure.nbt.BinaryTagIO;
 import net.kyori.adventure.nbt.BinaryTagTypes;
@@ -74,6 +75,25 @@ public final class SpongeSchematicCodec {
         if (volume <= 0 || volume > MAX_SELECTION_VOLUME) {
             throw new IOException("選択範囲が大きすぎます（上限: " + MAX_SELECTION_VOLUME + " ブロック）。");
         }
+    }
+
+    /** 対象範囲内の未ロードチャンクを非同期で一括ロードする（AI自動反映・無人時の適用に対応）。 */
+    public static CompletableFuture<Void> loadChunksAsync(Instance instance, Bounds bounds) {
+        int minCx = bounds.minX() >> 4;
+        int maxCx = bounds.maxX() >> 4;
+        int minCz = bounds.minZ() >> 4;
+        int maxCz = bounds.maxZ() >> 4;
+        List<CompletableFuture<?>> futures = new ArrayList<>();
+        for (int cx = minCx; cx <= maxCx; cx++) {
+            for (int cz = minCz; cz <= maxCz; cz++) {
+                if (instance.getChunk(cx, cz) == null) {
+                    futures.add(instance.loadChunk(cx, cz));
+                }
+            }
+        }
+        return futures.isEmpty()
+                ? CompletableFuture.completedFuture(null)
+                : CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
     }
 
     private static void ensureChunksLoaded(Instance instance, Bounds bounds) throws IOException {

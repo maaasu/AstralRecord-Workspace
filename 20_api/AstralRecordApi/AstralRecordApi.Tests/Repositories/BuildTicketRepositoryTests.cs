@@ -149,6 +149,63 @@ public sealed class BuildTicketRepositoryTests : IDisposable
         Assert.Throws<BuildTicketConflictException>(() => repo.RequestTeleport(created.ShortId, builder));
     }
 
+    [Fact]
+    public void ApplyQueueAndRevisionManagement_AutoAppliesWhenOnlineAndFallsBackWhenOffline()
+    {
+        var repo = CreateRepository();
+        var builder = Guid.NewGuid();
+        var names = new Dictionary<Guid, string> { [builder] = "BuilderOne" };
+        var created = repo.CreateTicket(builder, "石造りの橋", "overworld", new(0, 60, 0, 10, 70, 10), 4786, ValidGzip, names);
+
+        // v1 を AI で提出
+        var v1 = repo.SubmitCandidate(created.ShortId, BuildTicketSourceType.ArchitectAi, null, "初案", ValidGzip, names)!;
+        Assert.Equal(1, v1.LatestRevision);
+
+        // dev サーバー停止中は queued=false / SERVER_OFFLINE を返す
+        Assert.False(repo.GetServerStatus().Online);
+        var offlineRes = repo.RequestApply(created.ShortId, null, null, BuildTicketSourceType.ArchitectAi)!;
+        Assert.False(offlineRes.Queued);
+        Assert.False(offlineRes.ServerOnline);
+        Assert.Equal("SERVER_OFFLINE", offlineRes.Status);
+
+        // dev サーバーがオンライン同期を開始（プレイヤー 0 人でもサーバー稼働扱い）
+        var syncEmpty = repo.SyncRuntime("dev", []);
+        Assert.Empty(syncEmpty.ApplyCommands);
+        Assert.True(repo.GetServerStatus().Online);
+        Assert.Equal("dev", repo.GetServerStatus().ServerId);
+
+        // v1 の自動適用をキュー登録
+        var queued1 = repo.RequestApply(created.ShortId, null, null, BuildTicketSourceType.ArchitectAi)!;
+        Assert.True(queued1.Queued);
+        Assert.True(queued1.ServerOnline);
+        Assert.NotNull(queued1.RequestId);
+        Assert.Equal(1, queued1.Revision);
+
+        // 次回 sync で dev サーバーへ払い出され、ステータスが PROCESSING になる
+        var syncDispatched = repo.SyncRuntime("dev", []);
+        var applyCmd = Assert.Single(syncDispatched.ApplyCommands);
+        Assert.Equal(queued1.RequestId, applyCmd.RequestId);
+        Assert.Equal(1, applyCmd.Revision);
+        Assert.Equal(BuildTicketSourceType.ArchitectAi, applyCmd.SourceLabel);
+        Assert.Equal("PROCESSING", repo.GetApplyRequest(applyCmd.RequestId)!.Status);
+
+        // 完了報告を記録し、APPLIED 後に v2 を再提出して何度でも修正・適用できることを確認
+        var done = repo.CompleteApplyRequest(applyCmd.RequestId, new(true, 128, 2, 0, null))!;
+        Assert.Equal("SUCCEEDED", done.Status);
+        Assert.Equal(128, done.ChangedBlocks);
+        Assert.NotNull(repo.MarkApplied(created.ShortId, names));
+
+        var v2 = repo.SubmitCandidate(created.ShortId, BuildTicketSourceType.ArchitectAi, null, "屋根の修正", ValidGzip, names)!;
+        Assert.Equal(2, v2.LatestRevision);
+        Assert.Equal(2, v2.Revisions.Count);
+        Assert.Equal(BuildTicketStatus.CandidateReady, v2.Status);
+
+        // 過去リビジョン v1 を指定して再適用キューへ登録できる
+        var queuedV1 = repo.RequestApply(created.ShortId, 1, builder, "WEB")!;
+        Assert.True(queuedV1.Queued);
+        Assert.Equal(1, queuedV1.Revision);
+    }
+
     private BuildTicketRepository CreateRepository()
     {
         var config = new ConfigurationBuilder()

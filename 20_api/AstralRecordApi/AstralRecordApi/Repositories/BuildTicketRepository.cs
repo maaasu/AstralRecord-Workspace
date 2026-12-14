@@ -11,7 +11,9 @@ public sealed class BuildTicketRepository(
 {
     public static readonly TimeSpan RetentionPeriod = TimeSpan.FromDays(7);
     public static readonly TimeSpan PresenceTtl = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan ServerOnlineTtl = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan TeleportRequestTtl = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan ApplyRequestRetention = TimeSpan.FromMinutes(10);
     public const int MaxSchemBytes = 16 * 1024 * 1024;
     public const long MaxSelectionVolume = 2_000_000;
     private const int MaxTitleLength = 120;
@@ -295,6 +297,11 @@ public sealed class BuildTicketRepository(
             return false;
         }
 
+        using (var delApply = Command(connection, transaction,
+            "DELETE FROM builder_apply_requests WHERE ticket_id = $id", ("$id", ticketId.Value)))
+        {
+            delApply.ExecuteNonQuery();
+        }
         using (var delTp = Command(connection, transaction,
             "DELETE FROM builder_teleport_requests WHERE ticket_id = $id", ("$id", ticketId.Value)))
         {
@@ -462,9 +469,25 @@ public sealed class BuildTicketRepository(
         var now = timeProvider.GetUtcNow();
         var nowMs = now.ToUnixTimeMilliseconds();
         var presenceCutoff = now.Subtract(PresenceTtl).ToUnixTimeMilliseconds();
+        var serverCutoff = now.Subtract(ServerOnlineTtl).ToUnixTimeMilliseconds();
         var teleportCutoff = now.Subtract(TeleportRequestTtl).ToUnixTimeMilliseconds();
+        var applyRetentionCutoff = now.Subtract(ApplyRequestRetention).ToUnixTimeMilliseconds();
 
         PurgeExpiredInternal(connection, transaction, now);
+
+        using (var cleanServers = Command(connection, transaction,
+            "DELETE FROM builder_runtime_servers WHERE updated_at_utc <= $cutoff", ("$cutoff", serverCutoff)))
+        {
+            cleanServers.ExecuteNonQuery();
+        }
+        using (var upsertServer = Command(connection, transaction, """
+            INSERT INTO builder_runtime_servers (server_id, updated_at_utc)
+            VALUES ($server, $now)
+            ON CONFLICT (server_id) DO UPDATE SET updated_at_utc = $now
+            """, ("$server", normalizedServerId), ("$now", nowMs)))
+        {
+            upsertServer.ExecuteNonQuery();
+        }
 
         using (var cleanPresence = Command(connection, transaction, """
             DELETE FROM builder_online_presence
@@ -521,6 +544,50 @@ public sealed class BuildTicketRepository(
             delTp.ExecuteNonQuery();
         }
 
+        using (var cleanApply = Command(connection, transaction,
+            "DELETE FROM builder_apply_requests WHERE updated_at_utc <= $cutoff", ("$cutoff", applyRetentionCutoff)))
+        {
+            cleanApply.ExecuteNonQuery();
+        }
+
+        var applyCommands = new List<BuilderApplyCommand>();
+        using (var selectApply = Command(connection, transaction, """
+            SELECT r.request_id, r.ticket_id, r.short_id, t.world_id,
+                   t.min_x, t.min_y, t.min_z, t.max_x, t.max_y, t.max_z,
+                   r.revision, r.source_label
+            FROM builder_apply_requests r
+            JOIN build_tickets t ON t.ticket_id = r.ticket_id
+            WHERE r.status = 'PENDING'
+            ORDER BY r.created_at_utc ASC
+            LIMIT 5
+            """))
+        using (var reader = selectApply.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                applyCommands.Add(new BuilderApplyCommand(
+                    Guid.Parse(reader.GetString(0)),
+                    Guid.Parse(reader.GetString(1)),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    new BuildTicketBounds(
+                        reader.GetInt32(4), reader.GetInt32(5), reader.GetInt32(6),
+                        reader.GetInt32(7), reader.GetInt32(8), reader.GetInt32(9)),
+                    reader.GetInt32(10),
+                    reader.GetString(11)));
+            }
+        }
+
+        foreach (var cmd in applyCommands)
+        {
+            using var markProcessing = Command(connection, transaction, """
+                UPDATE builder_apply_requests
+                SET status = 'PROCESSING', updated_at_utc = $now
+                WHERE request_id = $id
+                """, ("$now", nowMs), ("$id", cmd.RequestId));
+            markProcessing.ExecuteNonQuery();
+        }
+
         var openIds = new List<string>();
         using (var listIds = Command(connection, transaction,
             "SELECT short_id FROM build_tickets ORDER BY updated_at_utc DESC, created_at_utc DESC"))
@@ -533,26 +600,249 @@ public sealed class BuildTicketRepository(
         }
 
         transaction.Commit();
-        return new BuilderRuntimeSyncResponse(teleports, openIds);
+        return new BuilderRuntimeSyncResponse(teleports, openIds, applyCommands);
+    }
+
+    public BuilderServerStatusResponse GetServerStatus()
+    {
+        using var connection = OpenDatabase();
+        var cutoff = timeProvider.GetUtcNow().Subtract(ServerOnlineTtl).ToUnixTimeMilliseconds();
+        using var command = Command(connection, null, """
+            SELECT server_id, updated_at_utc
+            FROM builder_runtime_servers
+            WHERE updated_at_utc > $cutoff
+            ORDER BY updated_at_utc DESC
+            LIMIT 1
+            """, ("$cutoff", cutoff));
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) return new BuilderServerStatusResponse(false, null, null);
+        return new BuilderServerStatusResponse(
+            true,
+            reader.GetString(0),
+            DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(1)));
     }
 
     public BuilderOnlinePresenceResponse GetOnlinePresence(Guid userUuid)
     {
-        if (userUuid == Guid.Empty) return new BuilderOnlinePresenceResponse(false, null, null);
         using var connection = OpenDatabase();
-        var cutoff = timeProvider.GetUtcNow().Subtract(PresenceTtl).ToUnixTimeMilliseconds();
+        var now = timeProvider.GetUtcNow();
+        var serverCutoff = now.Subtract(ServerOnlineTtl).ToUnixTimeMilliseconds();
+        bool devOnline = false;
+        string? devServerId = null;
+        using (var serverCmd = Command(connection, null, """
+            SELECT server_id FROM builder_runtime_servers
+            WHERE updated_at_utc > $cutoff
+            ORDER BY updated_at_utc DESC
+            LIMIT 1
+            """, ("$cutoff", serverCutoff)))
+        {
+            if (serverCmd.ExecuteScalar() is string s && !string.IsNullOrWhiteSpace(s))
+            {
+                devOnline = true;
+                devServerId = s;
+            }
+        }
+
+        if (userUuid == Guid.Empty) return new BuilderOnlinePresenceResponse(false, null, null, devOnline, devServerId);
+        var cutoff = now.Subtract(PresenceTtl).ToUnixTimeMilliseconds();
         using var command = Command(connection, null, """
             SELECT server_id, updated_at_utc
             FROM builder_online_presence
             WHERE user_uuid = $user AND updated_at_utc > $cutoff
             """, ("$user", userUuid), ("$cutoff", cutoff));
         using var reader = command.ExecuteReader();
-        if (!reader.Read()) return new BuilderOnlinePresenceResponse(false, null, null);
+        if (!reader.Read()) return new BuilderOnlinePresenceResponse(false, null, null, devOnline, devServerId);
         return new BuilderOnlinePresenceResponse(
             true,
             reader.GetString(0),
-            DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(1)));
+            DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(1)),
+            devOnline,
+            devServerId);
     }
+
+    public RequestBuildTicketApplyResponse? RequestApply(
+        string idOrShortId, int? revision, Guid? requestedByUuid, string sourceLabel)
+    {
+        var label = string.IsNullOrWhiteSpace(sourceLabel) ? "WEB" : sourceLabel.Trim();
+        if (label.Length > 32) label = label[..32];
+
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var now = timeProvider.GetUtcNow();
+        var nowMs = now.ToUnixTimeMilliseconds();
+        var serverCutoff = now.Subtract(ServerOnlineTtl).ToUnixTimeMilliseconds();
+        PurgeExpiredInternal(connection, transaction, now);
+
+        var ticketId = ResolveTicketId(connection, transaction, idOrShortId);
+        if (ticketId is null)
+        {
+            transaction.Commit();
+            return null;
+        }
+
+        string shortId;
+        int latestRevision;
+        using (var ticketCmd = Command(connection, transaction,
+            "SELECT short_id, latest_revision FROM build_tickets WHERE ticket_id = $id", ("$id", ticketId.Value)))
+        using (var reader = ticketCmd.ExecuteReader())
+        {
+            if (!reader.Read())
+            {
+                transaction.Commit();
+                return null;
+            }
+            shortId = reader.GetString(0);
+            latestRevision = reader.GetInt32(1);
+        }
+
+        var targetRevision = revision ?? latestRevision;
+        if (targetRevision <= 0)
+        {
+            throw new ArgumentException("まだ編集候補が提出されていません。");
+        }
+        using (var checkRev = Command(connection, transaction,
+            "SELECT 1 FROM build_ticket_revisions WHERE ticket_id = $id AND revision = $rev",
+            ("$id", ticketId.Value), ("$rev", targetRevision)))
+        {
+            if (checkRev.ExecuteScalar() is null)
+            {
+                throw new ArgumentException($"指定されたリビジョン v{targetRevision} が見つかりません。");
+            }
+        }
+
+        string? onlineServerId = null;
+        using (var serverCmd = Command(connection, transaction, """
+            SELECT server_id FROM builder_runtime_servers
+            WHERE updated_at_utc > $cutoff
+            ORDER BY updated_at_utc DESC
+            LIMIT 1
+            """, ("$cutoff", serverCutoff)))
+        {
+            onlineServerId = serverCmd.ExecuteScalar() as string;
+        }
+
+        if (string.IsNullOrWhiteSpace(onlineServerId))
+        {
+            transaction.Commit();
+            return new RequestBuildTicketApplyResponse(
+                null,
+                Queued: false,
+                ServerOnline: false,
+                Status: "SERVER_OFFLINE",
+                ShortId: shortId,
+                Revision: targetRevision,
+                ServerId: null,
+                Message: $"dev サーバーが停止中のため自動反映できません。起動後にゲーム内で /build ticket apply {shortId} {targetRevision} または Web のチケット詳細から反映してください。");
+        }
+
+        var requestId = Guid.NewGuid();
+        using (var insert = Command(connection, transaction, """
+            INSERT INTO builder_apply_requests (
+                request_id, ticket_id, short_id, revision, requested_by_uuid, source_label,
+                status, changed_blocks, applied_block_entities, applied_entities, error_message,
+                created_at_utc, updated_at_utc)
+            VALUES (
+                $req, $ticket, $short, $rev, $actor, $source,
+                'PENDING', NULL, NULL, NULL, NULL,
+                $now, $now)
+            """,
+            ("$req", requestId), ("$ticket", ticketId.Value), ("$short", shortId), ("$rev", targetRevision),
+            ("$actor", requestedByUuid is Guid actor && actor != Guid.Empty ? actor.ToString("D") : DBNull.Value),
+            ("$source", label), ("$now", nowMs)))
+        {
+            insert.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return new RequestBuildTicketApplyResponse(
+            requestId,
+            Queued: true,
+            ServerOnline: true,
+            Status: "PENDING",
+            ShortId: shortId,
+            Revision: targetRevision,
+            ServerId: onlineServerId,
+            Message: $"チケット {shortId} (v{targetRevision}) のサーバー反映を送信しました（{onlineServerId}）。");
+    }
+
+    public BuildTicketApplyStatusResponse? GetApplyRequest(Guid requestId)
+    {
+        if (requestId == Guid.Empty) return null;
+        using var connection = OpenDatabase();
+        using var command = Command(connection, null, """
+            SELECT request_id, short_id, revision, source_label, status,
+                   changed_blocks, applied_block_entities, applied_entities, error_message,
+                   created_at_utc, updated_at_utc
+            FROM builder_apply_requests
+            WHERE request_id = $id
+            """, ("$id", requestId));
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? ReadApplyStatus(reader) : null;
+    }
+
+    public BuildTicketApplyStatusResponse? CompleteApplyRequest(Guid requestId, CompleteBuildTicketApplyRequest request)
+    {
+        if (requestId == Guid.Empty) return null;
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var nowMs = timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+        var status = request.Succeeded ? "SUCCEEDED" : "FAILED";
+        var error = NormalizeOptionalText(request.ErrorMessage, 500, "エラー内容");
+
+        using (var update = Command(connection, transaction, """
+            UPDATE builder_apply_requests
+            SET status = $status,
+                changed_blocks = $blocks,
+                applied_block_entities = $be,
+                applied_entities = $entities,
+                error_message = $err,
+                updated_at_utc = $now
+            WHERE request_id = $id
+            """,
+            ("$status", status),
+            ("$blocks", request.ChangedBlocks),
+            ("$be", request.AppliedBlockEntities),
+            ("$entities", request.AppliedEntities),
+            ("$err", (object?)error ?? DBNull.Value),
+            ("$now", nowMs),
+            ("$id", requestId)))
+        {
+            if (update.ExecuteNonQuery() == 0)
+            {
+                transaction.Commit();
+                return null;
+            }
+        }
+
+        BuildTicketApplyStatusResponse? result = null;
+        using (var select = Command(connection, transaction, """
+            SELECT request_id, short_id, revision, source_label, status,
+                   changed_blocks, applied_block_entities, applied_entities, error_message,
+                   created_at_utc, updated_at_utc
+            FROM builder_apply_requests
+            WHERE request_id = $id
+            """, ("$id", requestId)))
+        using (var reader = select.ExecuteReader())
+        {
+            if (reader.Read()) result = ReadApplyStatus(reader);
+        }
+        transaction.Commit();
+        return result;
+    }
+
+    private static BuildTicketApplyStatusResponse ReadApplyStatus(SqliteDataReader reader) =>
+        new(
+            Guid.Parse(reader.GetString(0)),
+            reader.GetString(1),
+            reader.GetInt32(2),
+            reader.GetString(3),
+            reader.GetString(4),
+            reader.IsDBNull(5) ? null : reader.GetInt32(5),
+            reader.IsDBNull(6) ? null : reader.GetInt32(6),
+            reader.IsDBNull(7) ? null : reader.GetInt32(7),
+            reader.IsDBNull(8) ? null : reader.GetString(8),
+            DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(9)),
+            DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(10)));
 
     public RequestBuildTicketTeleportResponse? RequestTeleport(string idOrShortId, Guid userUuid)
     {
@@ -639,6 +929,13 @@ public sealed class BuildTicketRepository(
     private static int PurgeExpiredInternal(SqliteConnection connection, SqliteTransaction transaction, DateTimeOffset now)
     {
         var cutoff = now.Subtract(RetentionPeriod).ToUnixTimeMilliseconds();
+        using (var delApply = Command(connection, transaction, """
+            DELETE FROM builder_apply_requests
+            WHERE ticket_id IN (SELECT ticket_id FROM build_tickets WHERE updated_at_utc <= $cutoff)
+            """, ("$cutoff", cutoff)))
+        {
+            delApply.ExecuteNonQuery();
+        }
         using (var delTp = Command(connection, transaction, """
             DELETE FROM builder_teleport_requests
             WHERE ticket_id IN (SELECT ticket_id FROM build_tickets WHERE updated_at_utc <= $cutoff)
@@ -899,6 +1196,26 @@ public sealed class BuildTicketRepository(
                             max_z INTEGER NOT NULL,
                             created_at_utc INTEGER NOT NULL
                         );
+                        CREATE TABLE IF NOT EXISTS builder_runtime_servers (
+                            server_id TEXT PRIMARY KEY,
+                            updated_at_utc INTEGER NOT NULL
+                        );
+                        CREATE TABLE IF NOT EXISTS builder_apply_requests (
+                            request_id TEXT PRIMARY KEY,
+                            ticket_id TEXT NOT NULL,
+                            short_id TEXT NOT NULL,
+                            revision INTEGER NOT NULL,
+                            requested_by_uuid TEXT NULL,
+                            source_label TEXT NOT NULL,
+                            status TEXT NOT NULL,
+                            changed_blocks INTEGER NULL,
+                            applied_block_entities INTEGER NULL,
+                            applied_entities INTEGER NULL,
+                            error_message TEXT NULL,
+                            created_at_utc INTEGER NOT NULL,
+                            updated_at_utc INTEGER NOT NULL
+                        );
+                        CREATE INDEX IF NOT EXISTS ix_builder_apply_status ON builder_apply_requests (status, created_at_utc);
                         """;
                     schema.ExecuteNonQuery();
                     _initialized = true;

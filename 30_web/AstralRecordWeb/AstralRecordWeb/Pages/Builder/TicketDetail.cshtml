@@ -86,7 +86,12 @@
 
             <section class="ar-panel">
                 <h2>提出履歴（@ticket.Revisions.Count 件）</h2>
-                <p class="ar-portal-sub">ゲーム内コマンド：中心へ移動 <code>/build ticket tp @ticket.ShortId</code> ／ 反映 <code>/build ticket apply @ticket.ShortId</code> ／ 元に戻す <code>/build ticket rollback @ticket.ShortId</code></p>
+                <p class="ar-portal-sub">ゲーム内コマンド：中心へ移動 <code>/build ticket tp @ticket.ShortId</code> ／ 反映 <code>/build ticket apply @ticket.ShortId [版]</code> ／ 元に戻す <code>/build ticket rollback @ticket.ShortId</code></p>
+                <p id="ar-dev-apply-status" class="ar-portal-sub">
+                    @(Model.IsDevServerOnline
+                        ? $"開発サーバー（{Model.DevServerId ?? "dev"}）稼働中：各バージョンの「反映」ボタンから直接サーバーへ適用できます。"
+                        : "開発サーバー（dev）停止中：起動後に「反映」ボタンまたはゲーム内 /build ticket apply で適用できます。")
+                </p>
                 @if (ticket.Revisions.Count == 0)
                 {
                     <p class="ar-portal-sub mb-0">まだ編集候補は提出されていません。Fabric MOD から編集・送信するか、下のフォームから手動でアップロードしてください。</p>
@@ -103,7 +108,7 @@
                                     <th>メモ</th>
                                     <th>サイズ</th>
                                     <th>提出日時 (JST)</th>
-                                    <th>取得</th>
+                                    <th>操作</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -116,7 +121,14 @@
                                         <td>@(rev.Note ?? "—")</td>
                                         <td>@(rev.ByteLength.ToString("N0")) B</td>
                                         <td>@Model.Jst(rev.CreatedAtUtc)</td>
-                                        <td><a class="btn ar-btn-outline" asp-page-handler="DownloadCandidate" asp-route-id="@ticket.ShortId" asp-route-revision="@rev.Revision">DL</a></td>
+                                        <td>
+                                            <div class="d-flex flex-wrap gap-2">
+                                                <form method="post" asp-page-handler="ApplyRevision" asp-route-id="@ticket.ShortId" asp-route-revision="@rev.Revision">
+                                                    <button type="submit" class="btn ar-btn-primary ar-apply-rev-btn" @(Model.IsDevServerOnline ? null : "disabled")>反映</button>
+                                                </form>
+                                                <a class="btn ar-btn-outline" asp-page-handler="DownloadCandidate" asp-route-id="@ticket.ShortId" asp-route-revision="@rev.Revision">DL</a>
+                                            </div>
+                                        </td>
                                     </tr>
                                 }
                             </tbody>
@@ -161,6 +173,8 @@
         (() => {
             const btn = document.getElementById('ar-ticket-tp-btn');
             const statusEl = document.getElementById('ar-ticket-tp-status');
+            const devStatusEl = document.getElementById('ar-dev-apply-status');
+            const applyBtns = document.querySelectorAll('.ar-apply-rev-btn');
             if (!btn || !statusEl) return;
             const url = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Url.Page("/Builder/TicketDetail", "Presence", new { id = activeTicket.ShortId })));
             const refresh = async () => {
@@ -173,6 +187,12 @@
                     statusEl.textContent = data.online
                         ? `ゲームサーバー（${data.serverId || 'dev'}）にログイン中です。ボタンをクリックするとこのチケットの中心座標へ移動します。`
                         : 'ゲームサーバー（dev）にログインすると「中心座標へテレポート」ボタンが有効になります。';
+                    applyBtns.forEach(el => { el.disabled = !data.devServerOnline; });
+                    if (devStatusEl) {
+                        devStatusEl.textContent = data.devServerOnline
+                            ? `開発サーバー（${data.devServerId || 'dev'}）稼働中：各バージョンの「反映」ボタンから直接サーバーへ適用できます。`
+                            : '開発サーバー（dev）停止中：起動後に「反映」ボタンまたはゲーム内 /build ticket apply で適用できます。';
+                    }
                 } catch {}
             };
             window.setInterval(refresh, 5000);
