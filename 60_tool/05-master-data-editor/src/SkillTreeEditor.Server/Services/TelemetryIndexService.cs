@@ -16,7 +16,7 @@ namespace SkillTreeEditor.Server.Services;
 public sealed class TelemetryIndexService
 {
     private static readonly Regex PartitionFilePattern = new(
-        @"^(\d{4}-\d{2}-\d{2})\.(combat|chat|challenge|activity|snapshot)\.jsonl(\.gz)?$",
+        @"^(\d{4}-\d{2}-\d{2})\.(combat|chat|challenge|activity|snapshot|perf)\.jsonl(\.gz)?$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly TimeSpan SourceSyncTimeout = TimeSpan.FromSeconds(30);
@@ -182,6 +182,10 @@ public sealed class TelemetryIndexService
                 DELETE FROM challenge_runs;
                 DELETE FROM activity_events;
                 DELETE FROM player_snapshots;
+                DELETE FROM perf_tick_minutes;
+                DELETE FROM perf_section_minutes;
+                DELETE FROM perf_spikes;
+                DELETE FROM perf_profiles;
                 """;
             cmd.ExecuteNonQuery();
         }
@@ -198,7 +202,7 @@ public sealed class TelemetryIndexService
             using var conn = new SqliteConnection(BuildWriteConnectionString(DatabasePath));
             conn.Open();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "PRAGMA query_only = OFF; PRAGMA busy_timeout = 5000;\n" + SchemaSql;
+            cmd.CommandText = "PRAGMA query_only = OFF; PRAGMA busy_timeout = 5000;\n" + SchemaSql + TelemetryPerfIngest.SchemaSql;
             cmd.ExecuteNonQuery();
             _initialized = true;
         }
@@ -354,6 +358,11 @@ public sealed class TelemetryIndexService
 
     private static void DeleteFileRows(SqliteConnection conn, SqliteTransaction tx, string sourceId, string fileKey, string stream)
     {
+        if (stream == "perf")
+        {
+            TelemetryPerfIngest.DeleteFileRows(conn, tx, sourceId, fileKey);
+            return;
+        }
         var table = stream switch
         {
             "combat" => "combat_encounters",
@@ -453,6 +462,7 @@ public sealed class TelemetryIndexService
                 "challenge" => InsertChallenge(conn, tx, sourceId, fileKey, defaultDateJst, tsUtc, tsMs, masterRev, root),
                 "activity" => InsertActivity(conn, tx, sourceId, fileKey, defaultDateJst, tsUtc, tsMs, masterRev, root),
                 "snapshot" => InsertSnapshot(conn, tx, sourceId, fileKey, defaultDateJst, tsUtc, tsMs, masterRev, root),
+                "perf" => TelemetryPerfIngest.Insert(conn, tx, sourceId, fileKey, defaultDateJst, tsUtc, tsMs, root),
                 _ => false
             };
         }

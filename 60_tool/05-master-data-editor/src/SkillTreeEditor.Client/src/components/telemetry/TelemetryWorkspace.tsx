@@ -4,6 +4,7 @@ import { TelemetryBalanceTab } from './TelemetryBalanceTab'
 import { TelemetryActivityTab, TelemetryChallengesTab } from './TelemetryChallengesAndActivityTabs'
 import { TelemetryChatTab } from './TelemetryChatTab'
 import { TelemetryConfigModal } from './TelemetryConfigModal'
+import { TelemetryPerfTab } from './TelemetryPerfTab'
 import './telemetryWorkspace.css'
 import type {
   TelemetryConfigResponse,
@@ -17,7 +18,7 @@ interface TelemetryWorkspaceProps {
   onOpenMaster: (path: string) => void
 }
 
-type TelemetryTabId = 'overview' | 'balance' | 'chat' | 'challenges' | 'activity'
+type TelemetryTabId = 'overview' | 'balance' | 'chat' | 'challenges' | 'activity' | 'perf'
 type DatePreset = 'today' | '7d' | '14d' | '30d' | 'all' | 'custom'
 
 const EMPTY_CONFIG_FALLBACK: TelemetryConfigResponse = {
@@ -300,6 +301,7 @@ export function TelemetryWorkspace({ active, onOpenMaster }: TelemetryWorkspaceP
           ['chat', 'チャット検索'],
           ['challenges', '攻略・ダンジョン/ボス'],
           ['activity', '活動・プレイヤー'],
+          ['perf', 'パフォーマンス'],
         ] as const).map(([id, label]) => (
           <button
             key={id}
@@ -522,6 +524,10 @@ export function TelemetryWorkspace({ active, onOpenMaster }: TelemetryWorkspaceP
             initialAccountId={focusAccountId}
             onOpenMaster={onOpenMaster}
           />
+        )}
+
+        {hasSources && tab === 'perf' && (
+          <TelemetryPerfTab filter={filter} syncToken={syncToken} sources={config?.sources ?? []} />
         )}
       </main>
 

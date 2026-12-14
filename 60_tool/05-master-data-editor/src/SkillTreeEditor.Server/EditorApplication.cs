@@ -88,6 +88,7 @@ public static class EditorApplication
         builder.Services.AddSingleton<TelemetryConfigStore>();
         builder.Services.AddSingleton<TelemetryIndexService>();
         builder.Services.AddSingleton<TelemetryQueryService>();
+        builder.Services.AddSingleton<TelemetryPerfService>();
         builder.Services.AddSingleton<WorkspaceItemTextures>();
         builder.Services.AddHttpClient<MinecraftIconService>((services, client) =>
         {
