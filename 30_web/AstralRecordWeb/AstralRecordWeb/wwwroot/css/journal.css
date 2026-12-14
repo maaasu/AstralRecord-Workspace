@@ -287,11 +287,13 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     text-decoration: none;
 }
 .ar-journal .ar-brand-icon, .ar-footer-wordmark img {
-    width: 36px;
-    height: 36px;
-    border: 1px solid var(--ar-gold-deep);
+    width: 34px;
+    height: 34px;
+    border: 0;
     border-radius: 0;
-    clip-path: var(--ar-cut);
+    clip-path: none;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
 }
 .ar-journal :is(.ar-brand-text, .ar-footer-wordmark) {
     color: var(--ar-gold-bright);
@@ -501,11 +503,12 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     border-bottom: 1px solid var(--ar-line);
 }
 .ar-login-card__crest {
-    width: 56px;
-    height: 56px;
-    border: 1px solid var(--ar-gold-deep);
-    clip-path: var(--ar-cut);
-    box-shadow: 0 8px 20px -10px #000;
+    width: 64px;
+    height: 64px;
+    border: 0;
+    clip-path: none;
+    object-fit: contain;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.75));
 }
 .ar-login-card__brand h1 { margin: 0; }
 .ar-public :is(.ar-login-card h1, .ar-portal h1, .ar-card-title) {
