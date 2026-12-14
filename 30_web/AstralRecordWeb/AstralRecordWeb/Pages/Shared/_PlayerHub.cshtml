@@ -3,15 +3,15 @@
     var accountId = ViewData["PlayerHubSkillTreeAccount"] as Guid?;
     var actions = new (string Page, string Group, string Icon, string Label)[]
     {
-        ("/MyPage", "/MyPage", "clock", "マイページ（概要）"),
-        ("/SkillTree/Index", "/SkillTree/", "enchanted_book", "スキルツリー"),
-        ("/Mail/Index", "/Mail/", "book", "メールと報酬"),
-        ("/Market/Index", "/Market/", "emerald", "マーケット"),
-        ("/Bestiary/Index", "/Bestiary/", "spyglass", "討伐モブ図鑑"),
-        ("/Players/Index", "/Players/", "target", "プレイヤー一覧"),
-        ("/AstraldShop/Index", "/AstraldShop/", "nether_star", "アストラルドショップ"),
-        ("/Donations/Index", "/Donations/", "heart_of_the_sea", "寄付"),
-        ("/LoginSettings", "/LoginSettings", "recovery_compass", "ログイン・連携設定")
+        ("/MyPage", "/MyPage", "user", "概要"),
+        ("/SkillTree/Index", "/SkillTree/", "tree", "スキルツリー"),
+        ("/Mail/Index", "/Mail/", "mail", "メール"),
+        ("/Market/Index", "/Market/", "market", "マーケット"),
+        ("/Bestiary/Index", "/Bestiary/", "skull", "モブ図鑑"),
+        ("/Players/Index", "/Players/", "users", "プレイヤー"),
+        ("/AstraldShop/Index", "/AstraldShop/", "gem", "ショップ"),
+        ("/Donations/Index", "/Donations/", "heart", "寄付"),
+        ("/LoginSettings", "/LoginSettings", "settings", "設定")
     };
 }
 <div class="ar-player-hub" data-player-hub>
@@ -26,9 +26,9 @@
             var url = fallback ? Url.Page("/MyPage", null, null, null, null, "skilltree")
                 : isTree ? Url.Page(action.Page, new { accountId })
                 : Url.Page(action.Page);
-            <a href="@url" class="ar-quick-action ar-block" data-hub-page="@action.Page"
+            <a href="@url" class="ar-quick-action" data-hub-page="@action.Page"
                data-hub-tree-fallback="@(fallback ? "true" : "false")" aria-current="@(current ? "page" : null)">
-                <span class="ar-slot"><img src="@Url.Content($"~/images/minecraft/{action.Icon}.png")" width="24" height="24" alt="" /></span>
+                <span class="ar-quick-icon" aria-hidden="true"><partial name="_RpgIcon" model="action.Icon" /></span>
                 <span>@action.Label</span>
             </a>
         }

@@ -40,4 +40,47 @@
             if (motion.matches) { observer.disconnect(); document.querySelectorAll('.ar-reveal-ready').forEach(e => e.classList.add('ar-revealed')); }
         });
     }
+
+    // Home header center reveal: hide while hero crest is visible at top, reveal on scroll.
+    const heroCrest = document.querySelector('.ar-home-crest');
+    if (heroCrest && document.body.classList.contains('ar-journal--home')) {
+        if ('IntersectionObserver' in window) {
+            const crestObserver = new IntersectionObserver(entries => {
+                const entry = entries[0];
+                if (!entry) return;
+                document.body.classList.toggle('is-scrolled-hero', !entry.isIntersecting);
+            }, { threshold: 0.05, rootMargin: '-64px 0px 0px 0px' });
+            crestObserver.observe(heroCrest);
+        } else {
+            const syncScroll = () => document.body.classList.toggle('is-scrolled-hero', window.scrollY > 180);
+            window.addEventListener('scroll', syncScroll, { passive: true });
+            syncScroll();
+        }
+    }
+
+    // Header center server IP click-to-copy with feedback animation.
+    document.querySelectorAll('[data-copy-header-ip]').forEach(button => {
+        let timer;
+        button.addEventListener('click', async () => {
+            const ip = button.dataset.ip;
+            if (!ip) return;
+            try {
+                if (navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(ip);
+                } else {
+                    const input = document.createElement('input');
+                    input.value = ip;
+                    document.body.append(input);
+                    input.select();
+                    document.execCommand('copy');
+                    input.remove();
+                }
+                button.classList.add('is-copied');
+                clearTimeout(timer);
+                timer = setTimeout(() => button.classList.remove('is-copied'), 1800);
+            } catch {
+                // Ignore clipboard denial.
+            }
+        });
+    });
 })();

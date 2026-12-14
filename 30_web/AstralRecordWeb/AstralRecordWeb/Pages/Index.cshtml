@@ -16,10 +16,10 @@
     };
     var webFeatures = new (string Icon, string Name, string Description)[]
     {
-        ("emerald", "マーケット", "出品アイテムを検索・購入。購入品はゲーム内メールへ届きます。"),
-        ("spyglass", "討伐モブ図鑑", "討伐したモブをフィールド・ダンジョン・ボス別に確認。"),
-        ("book", "メールと報酬", "通貨報酬の受け取りや届いたメールの確認ができます。"),
-        ("target", "プレイヤー一覧", "公開プレイヤーのクラスやスキルツリーを閲覧できます。")
+        ("market", "マーケット", "出品アイテムを検索・購入。購入品はゲーム内メールへ届きます。"),
+        ("skull", "討伐モブ図鑑", "討伐したモブをフィールド・ダンジョン・ボス別に確認。"),
+        ("mail", "メールと報酬", "通貨報酬の受け取りや届いたメールの確認ができます。"),
+        ("users", "プレイヤー一覧", "公開プレイヤーのクラスやスキルツリーを閲覧できます。")
     };
 }
 
@@ -55,11 +55,11 @@
                             <p class="ar-home-wordmark" aria-hidden="true">ASTRAL RECORD</p>
                         </div>
                     </div>
-                    <h1 class="ar-home-title" id="hero-title">Minecraft RPG サーバー</h1>
-                    <p class="ar-home-intro">3クラス・アクションリング・ランダム迷宮。MOD不要で参加できます。</p>
+                    <h1 class="ar-home-title" id="hero-title">Minecraft RPG Server</h1>
+                    <p class="ar-home-intro">クラスと2次職、自由なスキルビルド、未知の強敵へ。MOD不要の本格RPG。</p>
                     <div class="ar-home-actions">
                         <a href="#join" class="ar-btn-gilded ar-cta-play">
-                            <img src="~/images/minecraft/iron_sword.png" width="22" height="22" alt="" class="ar-cta-icon" aria-hidden="true" />
+                            <span class="ar-cta-icon" aria-hidden="true"><partial name="_RpgIcon" model='"sword"' /></span>
                             <span>今すぐ参加する</span>
                             <span class="ar-cta-arrow" aria-hidden="true"></span>
                         </a>
@@ -102,8 +102,8 @@
         <section class="ar-home-section ar-home-features" id="features" aria-labelledby="features-title">
             <div class="container">
                 <div class="ar-home-heading" data-home-reveal>
-                    <h2 id="features-title">3つのクラスと育成</h2>
-                    <p>剣・弓・魔法からクラスを選び、スキルツリーで自分好みのビルドを組み立てます。</p>
+                    <h2 id="features-title">クラスと2次職・育成</h2>
+                    <p>剣・弓・魔法の初期クラスから始まり、上位の2次職とスキルツリーで自分だけのビルドを築きます。</p>
                 </div>
                 <div class="ar-home-feature-stack">
                     <div class="ar-home-class-intro" data-home-reveal>
@@ -155,7 +155,7 @@
                             @foreach (var feature in webFeatures)
                             {
                                 <li>
-                                    <span class="ar-slot"><img src="@Url.Content($"~/images/minecraft/{feature.Icon}.png")" width="32" height="32" alt="" loading="lazy" /></span>
+                                    <span class="ar-slot"><partial name="_RpgIcon" model="feature.Icon" /></span>
                                     <div>
                                         <h4>@feature.Name</h4>
                                         <p>@feature.Description</p>

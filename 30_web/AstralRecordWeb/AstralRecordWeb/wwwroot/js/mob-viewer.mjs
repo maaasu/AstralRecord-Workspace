@@ -83,23 +83,29 @@ const MOB_TRIM_PATTERN_NAMES = new Map([
 ]);
 
 const MOB_ID_IMAGES = new Map([
-    ['charon_ferryman', true],
-    ['copper_coven_bramble_guard', true],
-    ['eriva_camouflage_zombie', false],
-    ['eriva_reed_archer', true],
-    ['flower_archer_skeleton', true],
-    ['manor_bough_archer', true],
-    ['manor_thorn_guard', true],
-    ['mine_bell_knocker', true],
-    ['moss_tomb_moss_rusher', false],
-    ['purple_tree_melza', false],
-    ['purple_tree_velg', true],
-    ['witch_forest_bramble_scarecrow', true],
-].map(([id, hasHeldItems]) => [id, {
+    ['charon_ferryman', 'equipped-held'],
+    ['copper_coven_bramble_guard', 'equipped-held'],
+    ['eriva_camouflage_zombie', 'equipped'],
+    ['eriva_reed_archer', 'equipped-held'],
+    ['flower_archer_skeleton', 'equipped-held'],
+    ['manor_bough_archer', 'equipped-held'],
+    ['manor_thorn_guard', 'equipped-held'],
+    ['midgard_savanna_sunbird', 'resourcepack'],
+    ['mine_bell_knocker', 'equipped-held'],
+    ['morgras', 'resourcepack'],
+    ['moss_tomb_moss_rusher', 'equipped'],
+    ['orrery_heart_nyxeron', 'resourcepack'],
+    ['purple_tree_melza', 'equipped'],
+    ['purple_tree_velg', 'equipped-held'],
+    ['selenea_eclipse_witch', 'resourcepack'],
+    ['witch_forest_bramble_scarecrow', 'equipped-held'],
+].map(([id, kind]) => [id, {
     path: `/images/mobs/id/${id}.png`,
-    caption: hasHeldItems
-        ? '身につけた装備を反映した外観。手持ちは装備欄で確認できます。'
-        : '身につけた装備を反映した外観',
+    caption: kind === 'resourcepack'
+        ? 'リソースパックの専用モデルを反映した外観'
+        : kind === 'equipped-held'
+            ? '身につけた装備を反映した外観。手持ちは装備欄で確認できます。'
+            : '身につけた装備を反映した外観',
 }]));
 
 export function mobImagePath(entityType, mobId) {

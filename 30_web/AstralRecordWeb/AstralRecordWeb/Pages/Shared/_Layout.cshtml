@@ -6,6 +6,9 @@
 @using System.Security.Claims
 @{
     var publicSite = PublicSiteOptionsAccessor.Value;
+    var headerEndpoint = publicSite.JavaServerPort == 25565
+        ? publicSite.JavaServerAddress
+        : $"{publicSite.JavaServerAddress}:{publicSite.JavaServerPort}";
     var pagePath = ViewContext.RouteData.Values["page"] as string ?? string.Empty;
     var isHomePage = string.Equals(pagePath, "/Index", StringComparison.OrdinalIgnoreCase);
     var isAdminPage = pagePath.StartsWith("/Admin/", StringComparison.OrdinalIgnoreCase)
@@ -58,10 +61,18 @@
                         aria-label="@(signedIn ? "プレイヤーメニュー" : "メニュー")">
                     <span class="ar-menu-lines" aria-hidden="true"><i></i><i></i><i></i></span><span class="d-none d-sm-inline">メニュー</span>
                 </button>
+            </div>
+            <div class="ar-nav-center" data-nav-center>
                 <a class="navbar-brand ar-brand" asp-page="/Index" aria-label="Astral Record ホーム"
                    aria-current="@(isHomePage ? "page" : null)">
                     <img src="~/images/icon-emblem-256.webp" width="36" height="36" alt="" class="ar-brand-icon" />
                 </a>
+                <button type="button" class="ar-nav-ip" data-copy-header-ip data-ip="@headerEndpoint" aria-label="サーバーアドレス @headerEndpoint をコピー" title="クリックでIPをコピー">
+                    <span class="ar-nav-ip__dot" aria-hidden="true"></span>
+                    <code class="ar-nav-ip__code">@headerEndpoint</code>
+                    <span class="ar-nav-ip__copy" aria-hidden="true"><partial name="_RpgIcon" model='"copy"' /></span>
+                    <span class="ar-nav-ip__toast" data-copy-toast aria-live="polite">コピー済</span>
+                </button>
             </div>
             <div class="ar-nav-explore">
                 @if (signedIn)
@@ -96,32 +107,32 @@
         <div class="offcanvas-body">
             <nav class="ar-menu-section" aria-label="公開ページ">
                 <a asp-page="/Index" aria-current="@(isHomePage ? "page" : null)">
-                    <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/nether_star.png" width="22" height="22" alt="" /></span>
+                    <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"home"' /></span>
                     <span class="ar-menu-text">ホーム</span>
                 </a>
                 <a asp-page="/Index" asp-fragment="features" aria-current="@(isHomePage ? "location" : null)">
-                    <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/iron_sword.png" width="22" height="22" alt="" /></span>
+                    <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"sword"' /></span>
                     <span class="ar-menu-text">ゲーム紹介</span>
                 </a>
                 <a asp-page="/Releases/Index" aria-current="@(isReleasePage ? "page" : null)">
-                    <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/book.png" width="22" height="22" alt="" /></span>
+                    <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"scroll"' /></span>
                     <span class="ar-menu-text">お知らせ</span>
                 </a>
                 <a asp-page="/Index" asp-fragment="join">
-                    <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/recovery_compass.png" width="22" height="22" alt="" /></span>
+                    <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"compass"' /></span>
                     <span class="ar-menu-text">参加方法</span>
                 </a>
                 @if (signedIn)
                 {
                     <a asp-page="/MyPage" aria-current="@(pagePath == "/MyPage" ? "page" : null)">
-                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/clock.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"user"' /></span>
                         <span class="ar-menu-text">マイページ</span>
                     </a>
                 }
                 else
                 {
                     <a asp-page="/Login" aria-current="@(pagePath == "/Login" ? "page" : null)">
-                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/soul_lantern.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"key"' /></span>
                         <span class="ar-menu-text">ログイン</span>
                     </a>
                 }
@@ -131,34 +142,34 @@
                 <nav class="ar-menu-section" aria-label="ゲーム">
                     <p class="ar-menu-label">ゲーム</p>
                     <a asp-page="/Bestiary/Index">
-                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/spyglass.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"skull"' /></span>
                         <span class="ar-menu-text">討伐モブ図鑑</span>
                     </a>
                     <a asp-page="/Players/Index">
-                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/target.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"users"' /></span>
                         <span class="ar-menu-text">プレイヤー一覧</span>
                     </a>
                     <a asp-page="/Market/Index">
-                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/emerald.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"market"' /></span>
                         <span class="ar-menu-text">マーケット</span>
                     </a>
                 </nav>
                 <nav class="ar-menu-section" aria-label="アカウント">
                     <p class="ar-menu-label">アカウント</p>
                     <a asp-page="/Mail/Index">
-                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/bell.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"mail"' /></span>
                         <span class="ar-menu-text">メール</span>
                     </a>
                     <a asp-page="/AstraldShop/Index">
-                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/beacon.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"gem"' /></span>
                         <span class="ar-menu-text">有償アストラルドショップ</span>
                     </a>
                     <a asp-page="/Donations/Index">
-                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/heart_of_the_sea.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"heart"' /></span>
                         <span class="ar-menu-text">寄付</span>
                     </a>
                     <a asp-page="/LoginSettings">
-                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/anvil.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"settings"' /></span>
                         <span class="ar-menu-text">ログイン・連携設定</span>
                     </a>
                 </nav>
@@ -193,11 +204,11 @@
             <nav class="ar-menu-section ar-menu-section--legal" aria-label="規約と案内">
                 <p class="ar-menu-label">規約・ご案内</p>
                 <a asp-page="/Terms" aria-current="@(pagePath == "/Terms" ? "page" : null)">
-                    <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/shield.png" width="22" height="22" alt="" /></span>
+                    <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"shield"' /></span>
                     <span class="ar-menu-text">利用規約</span>
                 </a>
                 <a asp-page="/Privacy" aria-current="@(pagePath == "/Privacy" ? "page" : null)">
-                    <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/book.png" width="22" height="22" alt="" /></span>
+                    <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"scroll"' /></span>
                     <span class="ar-menu-text">プライバシーポリシー</span>
                 </a>
             </nav>
