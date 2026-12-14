@@ -50,6 +50,8 @@ public final class OperationalCommands implements AutoCloseable {
     private final AtomicBoolean masterRefreshActive = new AtomicBoolean();
     private final EventListener<PlayerSpawnEvent> joins;
     private volatile AnnouncementObserver announcementObserver;
+    private volatile BiConsumer<Player, Float> flySpeedObserver;
+    private volatile AdminCommandAccess registeredAccess;
     private volatile boolean closed;
 
     // プレイヤーの参加、サーバー tick、コンソールからの停止で共有します。
@@ -80,11 +82,16 @@ public final class OperationalCommands implements AutoCloseable {
         this.announcementObserver = observer;
     }
 
+    public void flySpeedObserver(BiConsumer<Player, Float> observer) {
+        this.flySpeedObserver = observer;
+    }
+
     public void register(AdminCommandAccess access, MessageCatalog messages) {
+        this.registeredAccess = access;
         var reload = new Command("masterdata");
-        configure(reload, access, messages, this::requestMasterReload, Literal("reload"));
+        configure(reload, access, messages, false, this::requestMasterReload, Literal("reload"));
         var flySpeed = new Command("flyspeed");
-        configure(flySpeed, access, messages, this::requestFlySpeed, Word("percentage"), Word("player"));
+        configure(flySpeed, access, messages, true, this::requestFlySpeed, Word("percentage"), Word("player"));
         var announce = new Command("adminmessage", "adminmsg");
         var duration = Word("seconds_or_clear");
         duration.setSuggestionCallback((sender, context, suggestion) -> {
@@ -95,18 +102,22 @@ public final class OperationalCommands implements AutoCloseable {
             if (input.endsWith("\0")) suggestion.setLength(0);
             if ("clear".startsWith(prefix)) suggestion.addEntry(new SuggestionEntry("clear"));
         });
-        configure(announce, access, messages, this::requestAnnouncement, duration, StringArray("message"));
+        configure(announce, access, messages, false, this::requestAnnouncement, duration, StringArray("message"));
         MinecraftServer.getCommandManager().register(reload, flySpeed, announce);
     }
 
     private static void configure(Command command, AdminCommandAccess access, MessageCatalog messages,
-            BiConsumer<Caller, String> request, Argument<?>... syntax) {
-        command.setCondition(access.condition(true));
+            boolean allowBuilder, BiConsumer<Caller, String> request, Argument<?>... syntax) {
+        command.setCondition(allowBuilder ? access.conditionBuilder(true) : access.condition(true));
         CommandExecutor execute = (sender, context) -> {
             String[] input = context.getInput().strip().split("\\s+", 2);
             String arguments = input.length == 2 ? input[1] : "";
             if (sender instanceof Player player) {
-                access.run(player, session -> request.accept(new Caller(player, session.language, messages), arguments));
+                if (allowBuilder) {
+                    access.runBuilder(player, session -> request.accept(new Caller(player, session.language, messages), arguments));
+                } else {
+                    access.run(player, session -> request.accept(new Caller(player, session.language, messages), arguments));
+                }
             } else if (sender instanceof ConsoleSender console) {
                 MinecraftServer.getSchedulerManager().scheduleNextTick(
                         () -> request.accept(new Caller(console, "ja", messages), arguments));
@@ -204,6 +215,11 @@ public final class OperationalCommands implements AutoCloseable {
             caller.send("operations_fly_range", Component.text(MAX_FLY_PERCENTAGE));
             return;
         }
+        if (args.length == 2 && caller.sender() instanceof Player self
+                && registeredAccess != null && !registeredAccess.maySuggest(self)) {
+            caller.send("P_5061");
+            return;
+        }
         changeFlySpeed(caller, args.length == 2 ? args[1] : null, percentage);
     }
 
@@ -222,7 +238,10 @@ public final class OperationalCommands implements AutoCloseable {
             if (name != null) caller.send("operations_fly_target_missing", Component.text(name));
             return;
         }
-        player.setFlyingSpeed((float) (percentage / 100 * DEFAULT_FLY_SPEED));
+        float speed = (float) (percentage / 100 * DEFAULT_FLY_SPEED);
+        player.setFlyingSpeed(speed);
+        var observer = flySpeedObserver;
+        if (observer != null) observer.accept(player, speed);
         String formatted = BigDecimal.valueOf(percentage).stripTrailingZeros().toPlainString();
         caller.send("operations_fly_set", Component.text(player.getUsername()), Component.text(formatted));
     }

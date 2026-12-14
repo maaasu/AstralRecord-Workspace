@@ -5,7 +5,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.astralrecord.builder.api.BuilderWebClient;
 import dev.astralrecord.builder.config.AstralBuilderConfig;
 import dev.astralrecord.builder.selection.BuildSelectionOverlay;
-import dev.astralrecord.builder.ui.AstralBuilderBrowserScreen;
+import dev.astralrecord.builder.ui.AstralTicketScreen;
 import dev.astralrecord.builder.ui.BuildUiPayload;
 import dev.astralrecord.builder.ui.WorldSwitchHelper;
 import dev.astralrecord.builder.world.LocalSchematicCodec;
@@ -14,6 +14,7 @@ import dev.astralrecord.builder.world.TicketWorldMeta;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -92,32 +93,31 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
                 // 通常のシングルプレイワールドではサーバー誘導 UI を表示しない。
                 return;
             }
-            String url = ticketUrl(client, ticketWorld.shortId());
-            client.gui.setScreen(new AstralBuilderBrowserScreen(url, ticketWorld.shortId(), ticketWorld));
+            client.gui.setScreen(new AstralTicketScreen(ticketWorld.shortId(), ticketWorld));
             return;
         }
-        String url = webBaseUrl(client) + "/Builder/Tickets";
-        client.gui.setScreen(new AstralBuilderBrowserScreen(url, null, null));
+        client.gui.setScreen(new AstralTicketScreen(null, null));
     }
 
     private static void handleServerUiCommand(Minecraft client, String rawCommand) {
         if (rawCommand == null || rawCommand.isBlank()) return;
+        if ("SERVER_READY".equals(rawCommand)) {
+            WorldSwitchHelper.onServerReady(client);
+            return;
+        }
         if (rawCommand.startsWith("OPEN_TICKET:")) {
             String shortId = rawCommand.substring("OPEN_TICKET:".length()).trim();
             if (!shortId.isEmpty()) {
-                client.gui.setScreen(new AstralBuilderBrowserScreen(ticketUrl(client, shortId), shortId, null));
+                client.gui.setScreen(new AstralTicketScreen(shortId, null));
             }
             return;
         }
         if (rawCommand.startsWith("OPEN_URL:")) {
-            String url = rawCommand.substring("OPEN_URL:".length()).trim();
-            if (!url.isEmpty()) {
-                client.gui.setScreen(new AstralBuilderBrowserScreen(url, null, null));
-            }
+            client.gui.setScreen(new AstralTicketScreen(null, null));
         }
     }
 
-    private static String webBaseUrl(Minecraft client) {
+    public static String webBaseUrl(Minecraft client) {
         try {
             AstralBuilderConfig cfg = AstralBuilderConfig.loadOrCreate(client.gameDirectory.toPath().resolve("config"));
             if (cfg.webBaseUrl != null && !cfg.webBaseUrl.isBlank()) {
@@ -129,8 +129,9 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
         return "https://astralrecord.com";
     }
 
-    private static String ticketUrl(Minecraft client, String shortId) {
-        return webBaseUrl(client) + "/Builder/Tickets/" + shortId;
+    public static List<BuilderWebClient.TicketItem> fetchTickets(Minecraft client) throws IOException {
+        AstralBuilderConfig config = AstralBuilderConfig.loadOrCreate(client.gameDirectory.toPath().resolve("config"));
+        return WEB_CLIENT.listTickets(config);
     }
 
     public static String stageTicketById(Minecraft client, String shortId, String returnServerAddress, String returnServerName) throws IOException {

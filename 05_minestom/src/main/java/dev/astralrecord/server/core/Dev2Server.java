@@ -124,6 +124,7 @@ import dev.astralrecord.server.feature.world.PlacementCommands;
 import dev.astralrecord.server.feature.world.SpawnWorldMenus;
 import dev.astralrecord.server.feature.world.WorldAdminCommands;
 import dev.astralrecord.server.feature.world.buildticket.BuildCommands;
+import dev.astralrecord.server.feature.world.buildticket.BuilderSessionState;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
 
 /** 起動時に各機能を組み立て、コンソールとサーバー全体のライフサイクルを管理する。 */
@@ -731,7 +732,7 @@ public final class Dev2Server {
             dps.clear(player.getUuid());
         });
         DiagnosticEffectCommands.register(sessions, api, adminAccess);
-        GameEvents.connections(sessions, profiles, transfers, packs, adminAccess, userAccess);
+        GameEvents.connections(sessions, profiles, transfers, packs, adminAccess, userAccess, worlds);
         adminAccess.start();
         var afk = new FieldAfk(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
         new TabProfiles(sessions, masters, api.channelName(), afk,
@@ -773,8 +774,15 @@ public final class Dev2Server {
                 skills::refillAfterFieldDeath)
                 .onAcceptedDeath(new FieldDeathExperienceActions(sessions, api::applyFieldDeathExperience)::start);
         fieldDeaths.register();
+        operations.flySpeedObserver((player, speed) -> BuilderSessionState.saveFlySpeed(player, speed, p -> {
+            var session = sessions.get(p);
+            if (session != null) sessions.scheduleSettingsSave(session, api, () -> {});
+        }));
         profiles.profileReloadStarted(fieldDeaths::preserveOnCharacterReload);
-        profiles.initialLogin(player -> fieldDeaths.rejoin(player, () -> loginBonus.open(player)));
+        profiles.initialLogin(player -> {
+            fieldDeaths.rejoin(player, () -> loginBonus.open(player));
+            BuilderSessionState.restoreOnLogin(player, worlds, adminAccess);
+        });
         GameEvents.doubleJump(sessions, skills);
         GameEvents.fieldCombat(afk);
         afk.registerNotices(player -> {

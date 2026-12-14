@@ -154,7 +154,7 @@ public final class PlayerSettings {
         var complete = new LinkedHashMap<>(rows);
         for (var key : PlayerSettingKey.values()) {
             Row old = rows.get(key.name());
-            if ((key == LANGUAGE || key == SERVER_RECORD_RETURN) && old == null && !dirty.containsKey(key)) continue;
+            if ((key == LANGUAGE || key == SERVER_RECORD_RETURN || key == BUILDER_SESSION) && old == null && !dirty.containsKey(key)) continue;
             if (departed && !dirty.containsKey(key)) continue;
             String json = key.encode(dirty.getOrDefault(key, value(key)));
             complete.put(key.name(), old == null ? new Row(UUID.randomUUID(), key.name(), json, 0)

@@ -18,10 +18,9 @@ GitHub Actions で自動ビルドされた最新版 JAR を以下からダウン
 - チケットの `min/max` 座標をワールド内の `astral-ticket.json` に保存するため、ビルダーが手動で範囲を再選択する必要がありません。
 
 ## 初期設定
-1. 上記リンクから `astral-builder-mod-latest.jar` をダウンロードし、Fabric（Minecraft 26.3 / Fabric API / Axiom 導入済み）の `mods/` フォルダへ配置します。
-2. ゲーム内ブラウザ表示を使う場合は、[MCEF Modern（MC 26.3 用）](https://modrinth.com/mod/mcef-modern) もあわせて `mods/` へ配置します（未導入でもクラッシュせず、ワンクリック移動・提出・外部ブラウザ起動はそのまま利用可能です）。
-3. Web の `/Builder/Token` 画面で自分用の MOD 連携トークンを発行します。
-4. Minecraft インスタンスの `config/astral-builder.json` に、画面に表示された JSON を保存します。
+1. 上記リンクから `astral-builder-mod-latest.jar` をダウンロードし、Fabric（Minecraft 26.3 / Fabric API / Axiom 導入済み）の `mods/` フォルダへ配置します（軽量なネイティブ GUI で完結するため、MCEF 等のブラウザ MOD は不要です）。
+2. Web の `/Builder/Token` 画面で自分用の MOD 連携トークンを発行します。
+3. Minecraft インスタンスの `config/astral-builder.json` に、画面に表示された JSON を保存します。
 
 ```json
 {
@@ -32,8 +31,8 @@ GitHub Actions で自動ビルドされた最新版 JAR を以下からダウン
 
 ## 使い方
 1. 開発サーバーで `//pos1`・`//pos2`（または `//1`・`//2`・`/build wand`）で範囲を選択します（MOD 導入時は自動で 3D 枠線が表示されます）。
-2. `/build ticket create [名称]` を実行すると、MOD のゲーム内ブラウザ画面が自動で開き、作成されたチケット詳細と **「作業ワールドへ移動」** ボタンが表示されます（`/build ui` または `B` キーでいつでもチケット一覧ブラウザを開けます）。
-3. **「作業ワールドへ移動」** を 1 クリックすると、`saves/astral-ticket-<shortId>/` にスーパーフラット（Void）作業ワールドを生成してそのままシングルプレイへ自動移動します。元地形は元の座標そのままの位置に自動貼り付けされます。
-4. Axiom 等で編集が終わったら、そのシングルプレイワールド内で **`B` キー**（または `/astralbuild ui`）を押して GUI を開き、**「提出してサーバーへ戻る」** を 1 クリックすると、自動書き出し＆提出のうえ元のサーバーへ自動再接続します（クリエイティブモードで抜けていれば、クリエイティブ＋抜けた座標のまま復帰します）。
+2. `/build ticket create [名称]` を実行すると、MOD 内の軽量チケット GUI が自動で開き、作成されたチケットの **「作業ワールドへ移動（1クリック）」** ボタンが表示されます（`/build ui` または `B` キーでいつでもチケット一覧 GUI を開けます）。
+3. **「作業ワールドへ移動」** を 1 クリックすると、プロキシを正常切断してから `saves/astral-ticket-<shortId>/` にスーパーフラット（Void）作業ワールドを生成してそのままシングルプレイへ移動します。元地形は元の座標そのままの位置に自動貼り付けされます。
+4. Axiom 等で編集が終わったら、そのシングルプレイワールド内で **`B` キー**（または `/astralbuild ui`）を押して GUI を開き、**「提出してサーバーへ戻る（自動反映）」** を 1 クリックすると、自動書き出し＆提出のうえ元のサーバーへ再接続し、Dev2 復帰直後に自動で `/build ticket apply` を実行して反映します（クリエイティブモード・退出座標・飛行速度も DB から自動復元されます）。
    - ※ 対応するチケット作業ワールド以外の通常シングルプレイワールドでは、サーバー誘導 UI は一切表示されません。
 - その他のコマンド: `/astralbuild list`、`/astralbuild stage <shortId>`、`/astralbuild submit [メモ]`、`/astralbuild clear`。
