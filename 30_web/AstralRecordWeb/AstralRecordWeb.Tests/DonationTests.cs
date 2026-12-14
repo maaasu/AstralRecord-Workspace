@@ -144,8 +144,8 @@ public sealed class DonationTests
         var html = WebUtility.HtmlDecode(await client.GetStringAsync("/Donations"));
 
         Assert.Contains("<h1>寄付</h1>", html);
-        Assert.Contains("href=\"/Donations\">寄付</a>", html);
-        Assert.Contains("href=\"/LoginSettings\">ログイン・連携設定</a>", html);
+        Assert.Matches(@"href=""/Donations""[^>]*>[\s\S]*?寄付[\s\S]*?</a>", html);
+        Assert.Matches(@"href=""/LoginSettings""[^>]*>[\s\S]*?ログイン・連携設定[\s\S]*?</a>", html);
         Assert.DoesNotContain("寄付とDiscord連携", html);
         Assert.DoesNotContain("<h2>Discord連携</h2>", html);
         Assert.Contains("href=\"/LoginSettings#discord\"", html);

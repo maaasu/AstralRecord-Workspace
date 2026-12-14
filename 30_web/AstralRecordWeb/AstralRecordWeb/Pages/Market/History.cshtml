@@ -12,7 +12,6 @@
     <div class="container">
         <header class="ar-portal-heading ar-panel-block">
             <div>
-                <p class="ar-kicker">ASTRAL EXCHANGE</p>
                 <h1>マーケット取引履歴</h1>
                 <p class="ar-portal-sub">成立した取引の出品者・購入者と商品・価格を新しい順に確認できます。</p>
             </div>
@@ -24,12 +23,12 @@
 
         <form method="get" class="ar-panel market-search market-history-search" role="search" aria-label="取引履歴の検索条件">
             <div class="market-search-heading">
-                <div><p class="ar-portal-eyebrow">HISTORY SEARCH</p><h2>取引を絞り込む</h2></div>
+                <div><h2>取引を絞り込む</h2></div>
                 <a class="btn ar-btn-outline" asp-page="/Market/History">条件をクリア</a>
             </div>
             <div class="market-filter-grid market-history-filter-grid">
-                <div><label asp-for="ItemId">アイテムID</label><input asp-for="ItemId" maxlength="100" placeholder="例: astral_blade" autocomplete="off" /></div>
-                <div><label asp-for="Category">カテゴリ</label><input asp-for="Category" maxlength="50" placeholder="例: equipment" autocomplete="off" /></div>
+                <div><label asp-for="ItemId">アイテムID</label><input asp-for="ItemId" class="form-control" maxlength="100" placeholder="例: astral_blade" autocomplete="off" /></div>
+                <div><label asp-for="Category">カテゴリ</label><input asp-for="Category" class="form-control" maxlength="50" placeholder="例: equipment" autocomplete="off" /></div>
                 <div class="market-search-actions"><button type="submit" class="btn ar-btn-primary">検索する</button></div>
             </div>
         </form>
@@ -41,7 +40,7 @@
         else
         {
             <div class="market-results-heading">
-                <div><p class="ar-portal-eyebrow">COMPLETED TRADES</p><h2>成立履歴</h2></div>
+                <div><h2>成立履歴</h2></div>
                 <p class="ar-portal-sub">ページ @Model.PageNumber</p>
             </div>
 

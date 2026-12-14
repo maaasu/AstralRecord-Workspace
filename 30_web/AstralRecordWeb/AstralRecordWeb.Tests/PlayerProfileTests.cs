@@ -349,8 +349,16 @@ public sealed class PlayerProfileTests
         await Login(client);
 
         var multiSlot = WebUtility.HtmlDecode(await client.GetStringAsync($"/players/{ProfileHandler.UserId:D}?accountId={ProfileHandler.SecondAccountId:D}&mcid=Live&classId=swordsman&sort=level_asc&pageNumber=2"));
-        Assert.Contains("スロット 0: 選択中の冒険者", multiSlot);
-        Assert.Contains("スロット 1: 別の冒険者", multiSlot);
+        Assert.Contains("選択中の冒険者（Lv. 37 / 剣士 / #0）", multiSlot);
+        Assert.Contains("別の冒険者（Lv. 21 / 剣士 / #1）", multiSlot);
+        Assert.DoesNotContain("スロット 0", multiSlot);
+        var idxAdv = multiSlot.IndexOf("冒険者</span>", StringComparison.Ordinal);
+        var idxSwd = multiSlot.IndexOf("剣士</span>", StringComparison.Ordinal);
+        var idxSage = multiSlot.IndexOf("アークセージ</span>", StringComparison.Ordinal);
+        Assert.True(idxAdv >= 0 && idxSwd > idxAdv && idxSage > idxSwd, "Classes must render Starter -> 1st -> 3rd tier order");
+        Assert.Contains("aria-valuemax=\"30\"", multiSlot);
+        Assert.Contains("aria-valuemax=\"60\"", multiSlot);
+        Assert.Contains("aria-valuemax=\"150\"", multiSlot);
         Assert.Contains("別の冒険者", multiSlot);
         Assert.DoesNotContain("onchange=", Regex.Match(multiSlot, "<select id=\"account-select\"[^>]*>").Value);
         Assert.Contains("表示する</button>", multiSlot);
@@ -543,7 +551,12 @@ public sealed class PlayerProfileTests
             {
                 accountId = secondSelected ? SecondAccountId : FirstAccountId, accountName = secondSelected ? "別の冒険者" : "選択中の冒険者", slotIndex = secondSelected ? 1 : 0, playerLevel = secondSelected ? 21 : 37,
                 classId = "swordsman", className = "剣士", classLevel = 12, gold = 543210L, totalMobDefeats = 1234L, updatedAt = "2026-09-15T12:34:56Z",
-                classProgresses = new[] { new { classId = "swordsman", className = "剣士", level = 12 } },
+                classProgresses = new[]
+                {
+                    new { classId = "adventurer", className = "冒険者", level = 16 },
+                    new { classId = "arc_sage", className = "アークセージ", level = 1 },
+                    new { classId = "swordsman", className = "剣士", level = 12 },
+                },
                 connection = new { status = "online", channelName = "fixture-private-shard", worldName = "アルネリア",
                     x = 1.5, y = 64.0, z = 8.0, observedAtUtc = DateTime.UtcNow },
                 skillTree = new { structureId = "main", name = "冒険の始まり", rootNodeId = "1000", nodes = new[] { new { nodeId = "1000", name = "力の覚醒", icon = "DIAMOND_SWORD", pointType = "PP", pointCost = 1, x = 0, y = 0, z = 0, isUnlocked = true } }, edges = Array.Empty<object>() },

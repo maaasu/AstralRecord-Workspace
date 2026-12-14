@@ -6,9 +6,9 @@
         <header class="ar-portal-heading ar-panel-block"><div><h1>プレイヤー一覧</h1><p class="ar-portal-sub">公開されている冒険の記録を見てみよう。</p></div></header>
         <form method="get" class="ar-panel" aria-label="プレイヤーの検索条件">
             <div class="ar-filter-grid">
-                <div><label asp-for="Mcid">MCIDで検索</label><input asp-for="Mcid" maxlength="64" placeholder="プレイヤー名を入力" /></div>
-                <div><label asp-for="ClassId">クラス</label><select asp-for="ClassId"><option value="">すべてのクラス</option>@foreach (var c in Model.Results?.Classes ?? []) { <option value="@c.Id">@c.Name</option> }</select></div>
-                <div><label asp-for="Sort">プレイヤーレベル</label><select asp-for="Sort"><option value="level_desc">高い順（降順）</option><option value="level_asc">低い順（昇順）</option></select></div>
+                <div><label asp-for="Mcid">MCIDで検索</label><input asp-for="Mcid" class="form-control" maxlength="64" placeholder="プレイヤー名を入力" /></div>
+                <div><label asp-for="ClassId">クラス</label><select asp-for="ClassId" class="form-select"><option value="">すべてのクラス</option>@foreach (var c in Model.Results?.Classes ?? []) { <option value="@c.Id">@c.Name</option> }</select></div>
+                <div><label asp-for="Sort">プレイヤーレベル</label><select asp-for="Sort" class="form-select"><option value="level_desc">高い順（降順）</option><option value="level_asc">低い順（昇順）</option></select></div>
                 <button type="submit" class="btn ar-btn-primary">検索する</button>
             </div>
             @if (Model.IsAdmin)
@@ -28,7 +28,7 @@
                         <span class="ar-profile-badge @(p.IsPublic ? "" : "ar-profile-badge--private")">@(p.IsPublic ? "公開プロフィール" : "非公開・管理者閲覧")</span>
                         <h2>@p.Account.AccountName</h2>
                         <p>MCID: @p.Mcid</p>
-                        <p>@p.Account.ClassName ・ スロット @p.Account.SlotIndex</p>
+                        <p>@p.Account.ClassName <span class="ar-slot-memo">#@p.Account.SlotIndex</span></p>
                         <div class="ar-player-card-footer"><span>プレイヤーレベル<br /><strong>@p.Account.PlayerLevel.ToString("N0")</strong></span><span aria-hidden="true">プロフィール</span></div>
                     </a>
                 }

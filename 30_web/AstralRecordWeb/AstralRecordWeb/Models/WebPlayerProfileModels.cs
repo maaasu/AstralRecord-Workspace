@@ -50,6 +50,9 @@ public sealed class WebPlayerClassProgressResponse
     public required string ClassId { get; init; }
     public required string ClassName { get; init; }
     public required int Level { get; init; }
+    public double? Order { get; init; }
+    public int? MaxLevel { get; init; }
+    public int? Tier { get; init; }
 }
 
 public sealed class WebSkillTreeClassPointsResponse

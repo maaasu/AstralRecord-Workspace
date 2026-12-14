@@ -1,10 +1,14 @@
 @model AstralRecordWeb.Models.WebPlayerProfileResponse
 @using System.Text.Json
+@using AstralRecordWeb.Models
+@using AstralRecordWeb.Services
 @{
     var ownProfile = ViewData["OwnProfile"] as bool? == true;
     var section = ViewData["ProfileSection"] as string;
     var account = Model.CurrentAccount;
     var gold = account?.Gold.ToString("N0");
+    var myDiscord = ViewData["MyPageDiscordLink"] as DiscordLink;
+    var myDiscordAvailable = ViewData["MyPageDiscordAvailable"] as bool? == true;
 }
 @if (section is null or "overview")
 {
@@ -20,8 +24,40 @@
             <div>
                 @if (!ownProfile) { <span class="ar-profile-badge ar-profile-badge--other">プレイヤーのプロフィール</span> }
                 <h2>@Model.Mcid</h2>
-                <p class="ar-profile-account">@(account?.AccountName ?? "現在選択中のアカウントはありません")</p>
+                <p class="ar-profile-account">
+                    @if (account is not null)
+                    {
+                        <span>@account.AccountName</span><span class="ar-slot-memo">#@account.SlotIndex</span>
+                    }
+                    else
+                    {
+                        <span>現在選択中のアカウントはありません</span>
+                    }
+                </p>
                 @if (account is not null) { <p class="ar-profile-class">@account.ClassName</p> }
+                @if (ownProfile && (myDiscord is not null || myDiscordAvailable))
+                {
+                    <div class="ar-profile-discord @(myDiscord is not null ? "is-linked" : "is-unlinked")">
+                        <span class="ar-profile-discord__icon" aria-hidden="true"><partial name="_RpgIcon" model='"discord"' /></span>
+                        @if (myDiscord is not null)
+                        {
+                            <div class="ar-profile-discord__body">
+                                <span class="ar-profile-discord__label">Discord連携</span>
+                                <strong class="ar-profile-discord__name">@myDiscord.DiscordName</strong>
+                                <span class="ar-profile-discord__badge @(myDiscord.IsGuildMember ? "is-verified" : "")">@(myDiscord.IsGuildMember ? "公式サーバー参加確認済み" : "サーバー未確認")</span>
+                            </div>
+                            <a class="ar-profile-discord__link" asp-page="/LoginSettings" asp-fragment="discord">確認・変更</a>
+                        }
+                        else
+                        {
+                            <div class="ar-profile-discord__body">
+                                <span class="ar-profile-discord__label">Discord連携</span>
+                                <span class="ar-profile-discord__muted">未連携</span>
+                            </div>
+                            <a class="ar-profile-discord__link" asp-page="/LoginSettings" asp-fragment="discord">連携する</a>
+                        }
+                    </div>
+                }
                 @if (ownProfile && account is not null)
                 {
                     var connection = account.Connection;
@@ -113,11 +149,39 @@
         }
     </section>
     <section class="ar-panel ar-panel-block" id="classes">
-        <h2>クラスの成長記録</h2>
+        <div class="ar-class-section-head">
+            <h2>クラスの成長記録</h2>
+            <p class="ar-class-section-sub">初期職 → 一次職 → 二次職 → 三次職の順に成長度を表示しています。</p>
+        </div>
+        @{
+            var sortedClasses = ClassCatalogPresentation.SortAndResolve(account.ClassProgresses);
+        }
         <div class="ar-class-list">
-            @foreach (var c in account.ClassProgresses)
+            @foreach (var item in sortedClasses)
             {
-                <div class="ar-class-chip ar-block"><span>@c.ClassName</span><strong>Lv. @c.Level</strong></div>
+                var c = item.Source;
+                var isCurrent = string.Equals(c.ClassId, account.ClassId, StringComparison.OrdinalIgnoreCase);
+                <article class="ar-class-chip ar-class-card ar-class-card--@item.Branch @(isCurrent ? "is-current" : "") @(item.IsMaxed ? "is-maxed" : "")">
+                    <div class="ar-class-card__top">
+                        <span class="ar-class-tier ar-class-tier--@item.Tier">@item.TierLabel</span>
+                        @if (isCurrent)
+                        {
+                            <span class="ar-class-current-tag">現在</span>
+                        }
+                        else if (item.IsMaxed)
+                        {
+                            <span class="ar-class-max-tag">MAX</span>
+                        }
+                    </div>
+                    <div class="ar-class-card__main">
+                        <span class="ar-class-card__name">@c.ClassName</span>
+                        <span class="ar-class-card__level"><strong>Lv. @c.Level</strong><small>/ @item.MaxLevel</small></span>
+                    </div>
+                    <div class="ar-class-bar" role="progressbar" aria-label="@c.ClassName のレベル進捗"
+                         aria-valuenow="@c.Level" aria-valuemin="0" aria-valuemax="@item.MaxLevel">
+                        <span class="ar-class-bar__fill" style="width: @item.Percent%"></span>
+                    </div>
+                </article>
             }
         </div>
     </section>

@@ -4,6 +4,8 @@
 @{
     ViewData["Title"] = "マイページ";
     ViewData["OwnProfile"] = true;
+    ViewData["MyPageDiscordLink"] = Model.DiscordLink;
+    ViewData["MyPageDiscordAvailable"] = Model.DiscordStatusAvailable;
     var profile = Model.Profile;
     var account = profile?.CurrentAccount;
     ViewData["PlayerHubSkillTreeAccount"] = account?.AccountId;
@@ -40,7 +42,7 @@
                 <partial name="_PlayerProfile" model="profile" />
                 <section class="ar-panel ar-panel-block" id="benefits">
                     <h2>現在のアカウント特典</h2>
-                    <p>@account.AccountName（スロット @account.SlotIndex）</p>
+                    <p class="ar-account-name-line"><strong>@account.AccountName</strong><span class="ar-slot-memo">#@account.SlotIndex</span></p>
                     @if (Model.Benefits is { } benefits)
                     {
                         <dl class="ar-profile-facts ar-benefit-tiles">
