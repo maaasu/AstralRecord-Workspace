@@ -125,34 +125,43 @@ final class MobMaster {
 
     record Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                       Behavior behavior, Offense offense, Map<String, Double> stats, String historyName,
-                      MobBowSkill bow, MobHexSkill hex, MobEmberSkill ember, MobGroveSkill grove, MobWebSkill web) {
+                      MobBowSkill bow, MobHexSkill hex, MobEmberSkill ember, MobGroveSkill grove, MobWebSkill web,
+                      JsonObject scriptParams) {
+        Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
+                   Behavior behavior, Offense offense, Map<String, Double> stats, String historyName,
+                   MobBowSkill bow, MobHexSkill hex, MobEmberSkill ember, MobGroveSkill grove, MobWebSkill web) {
+            this(id, level, type, name, health, defense, behavior, offense, stats, historyName, bow, hex, ember, grove, web, new JsonObject());
+        }
         Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                    Behavior behavior, Offense offense, Map<String, Double> stats, String historyName,
                    MobBowSkill bow, MobHexSkill hex, MobEmberSkill ember, MobGroveSkill grove) {
-            this(id, level, type, name, health, defense, behavior, offense, stats, historyName, bow, hex, ember, grove, null);
+            this(id, level, type, name, health, defense, behavior, offense, stats, historyName, bow, hex, ember, grove, null, new JsonObject());
         }
         Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                    Behavior behavior, Offense offense, Map<String, Double> stats, String historyName,
                    MobBowSkill bow, MobHexSkill hex, MobEmberSkill ember) {
-            this(id, level, type, name, health, defense, behavior, offense, stats, historyName, bow, hex, ember, null);
+            this(id, level, type, name, health, defense, behavior, offense, stats, historyName, bow, hex, ember, null, null, new JsonObject());
         }
         Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                    Behavior behavior, Offense offense, Map<String, Double> stats, String historyName,
                    MobBowSkill bow, MobHexSkill hex) {
-            this(id, level, type, name, health, defense, behavior, offense, stats, historyName, bow, hex, null);
+            this(id, level, type, name, health, defense, behavior, offense, stats, historyName, bow, hex, null, null, null, new JsonObject());
         }
         Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                    Behavior behavior, Offense offense, Map<String, Double> stats, String historyName, MobBowSkill bow) {
-            this(id, level, type, name, health, defense, behavior, offense, stats, historyName, bow, null);
+            this(id, level, type, name, health, defense, behavior, offense, stats, historyName, bow, null, null, null, null, new JsonObject());
         }
         Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                    Behavior behavior, Offense offense, Map<String, Double> stats, String historyName) {
-            this(id, level, type, name, health, defense, behavior, offense, stats, historyName, null);
+            this(id, level, type, name, health, defense, behavior, offense, stats, historyName, null, null, null, null, null, new JsonObject());
         }
         Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                    Behavior behavior, Offense offense) {
             this(id, level, type, name, health, defense, behavior, offense, Map.of(),
                     LegacyComponentSerializer.legacyAmpersand().serialize(name));
+        }
+        Definition {
+            scriptParams = scriptParams == null ? new JsonObject() : scriptParams.deepCopy();
         }
     }
 
@@ -552,9 +561,12 @@ final class MobMaster {
                 number(attack, "range", number(combat, "preferredRange", 1)),
                 (int) number(attack, "intervalTicks", number(combat, "attackIntervalTicks", 0)),
                 Math.max(0, number(combat, "preferredRange", 1)));
+        JsonObject scriptParams = new JsonObject();
+        if (row.get("scriptParams") instanceof JsonObject sp) scriptParams = sp.deepCopy();
+        else if (row.get("params") instanceof JsonObject p) scriptParams = p.deepCopy();
         return new Definition(id, level, type, name, Math.max(1d, stats.getOrDefault("MAX_HEALTH", 20d)),
                 defense, behavior, offense, Map.copyOf(stats), text(row, "name", id), MobBowSkill.from(combat), MobHexSkill.from(combat),
-                MobEmberSkill.from(combat), MobGroveSkill.from(combat), MobWebSkill.from(combat));
+                MobEmberSkill.from(combat), MobGroveSkill.from(combat), MobWebSkill.from(combat), scriptParams);
     }
 
     private static Component displayName(JsonObject row, String id) {

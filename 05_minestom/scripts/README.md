@@ -21,9 +21,10 @@ npm run watch
 
 - `src/skills/`・`src/mobs/`・`src/bosses/` に定義を置き、`src/shared/` に共通処理をまとめます。
 - 新規の `.ts` ファイルは `export default defineSkill({ id: "...", onCast(ctx) { ... } })` / `defineMob(...)` / `defineBoss(...)` の形式で置けば、`catalog.json` への手動追記なしで自動検出・バンドルされます（既存の `catalog.json` 登録も引き続き有効です）。
-- `@astralrecord/api` の汎用コマンド（`damageArea`, `spawnProjectile`, `telegraph`, `scheduleTimer`, `buff`, `heal`, `particle`, `sound`, `moveToward`, `setPhase` 等）を返すことで、Java サーバーのビルド・再起動なしでスキル・モブ・ボスロジックをホットリロードできます。
-- サーバー側では `ASTRAL_CONTENT_SCRIPTS_DIR`（または `<serverRoot>/scripts/dist`）を指定すると `DynamicContentRuntime` が `dist/current.json` を自動監視し、保存から即座に新世代へ切り替わります。
-- リソースパックも同時にホットリロードする場合は `node 50_resourcepack/scripts/watch-overlay.mjs` を起動し、サーバー側で `ASTRAL_RESOURCEPACK_MANIFEST`（または `<serverRoot>/resourcepack/pack-manifest.json`）を指定します。
+- `@astralrecord/api` の汎用コマンド（`damageArea`, `damageEntity`, `spawnProjectile`, `telegraph`, `scheduleTimer`, `buff`, `heal`, `particle`, `sound`, `moveToward`, `setPhase`, `spawnDisplay`, `playSprite`, `setEntityModel`, `setImmune`, `bossBar`, `spawnMob` 等）を返すことで、Java サーバーのビルド・再起動なしでスキル・モブ・ボスロジックとリソースパック演出をホットリロードできます。
+- 開発環境（Dev2）では、ゲーム内から `/content reload [all|skill|master|pack]` を実行することで、TS 増分ビルド・関連 YAML マスター（スキル／モブ／ボス／バフ）の差分同期と Dev API 高速シード・Java 版差分オーバーレイパック生成＆オンライン Java プレイヤー全員への強制配信を 3 並列で一括実行できます（CLI からは `60_tool/dev-content-reload.bat` でも実行可能）。
+- サーバー側では `ASTRAL_CONTENT_SCRIPTS_DIR`（または `<serverRoot>/scripts/dist`）を `DynamicContentRuntime` が自動監視し、保存または `/content reload` から即座に新世代へ切り替わります。
+- リソースパックを常駐監視でホットリロードする場合は `node 50_resourcepack/scripts/watch-overlay.mjs`（ワンショット差分配信は `--once --diff-only --publish-dir <dir> --public-base <https-url>`）を使用します。
 
 ## 生成物
 

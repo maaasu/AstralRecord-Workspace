@@ -32,9 +32,12 @@ public final class ScriptCommandCodec {
 
     public static Vec jsonToVec(JsonElement element, Vec fallback) {
         if (!(element instanceof JsonObject obj)) return fallback;
-        double x = number(obj, "x", fallback.x());
-        double y = number(obj, "y", fallback.y());
-        double z = number(obj, "z", fallback.z());
+        double fx = fallback != null ? fallback.x() : 0.0;
+        double fy = fallback != null ? fallback.y() : 0.0;
+        double fz = fallback != null ? fallback.z() : 0.0;
+        double x = number(obj, "x", fx);
+        double y = number(obj, "y", fy);
+        double z = number(obj, "z", fz);
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return fallback;
         return new Vec(x, y, z);
     }

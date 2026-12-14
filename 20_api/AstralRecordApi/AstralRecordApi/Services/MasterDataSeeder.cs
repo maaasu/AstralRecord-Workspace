@@ -67,15 +67,36 @@ public class MasterDataSeeder(
             ["gathering"] = SourceStructure.Split,
         };
 
+    public Task<MasterDataSeedResultResponse> RunAsync(
+        MasterDataSeedTrigger trigger,
+        MasterDataSeedMode mode,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(trigger, mode, sources: null, cancellationToken);
+
     public async Task<MasterDataSeedResultResponse> RunAsync(
         MasterDataSeedTrigger trigger,
         MasterDataSeedMode mode,
+        IReadOnlyCollection<string>? sources,
         CancellationToken cancellationToken = default)
     {
+        var normalizedSources = NormalizeSources(sources);
+        if (normalizedSources is { Count: > 0 } && mode == MasterDataSeedMode.Rebuild)
+            throw new ArgumentException("sources は mode=diff のときのみ指定できます。", nameof(sources));
+
+        if (normalizedSources is { Count: > 0 })
+        {
+            var rootPath = fileDatabaseOptions.Value.RootPath;
+            if (!string.IsNullOrWhiteSpace(rootPath))
+            {
+                var config = SeedConfig.Load(rootPath);
+                ValidateRequestedSources(rootPath, config, normalizedSources);
+            }
+        }
+
         await Gate.WaitAsync(cancellationToken);
         try
         {
-            return await RunCoreAsync(trigger, mode, cancellationToken);
+            return await RunCoreAsync(trigger, mode, normalizedSources, cancellationToken);
         }
         finally
         {
@@ -83,9 +104,29 @@ public class MasterDataSeeder(
         }
     }
 
+    private static HashSet<string>? NormalizeSources(IReadOnlyCollection<string>? sources)
+    {
+        if (sources is null || sources.Count == 0)
+            return null;
+
+        var set = new HashSet<string>(KeyComparer);
+        foreach (var raw in sources)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                continue;
+            foreach (var token in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (!string.IsNullOrWhiteSpace(token))
+                    set.Add(token);
+            }
+        }
+        return set.Count == 0 ? null : set;
+    }
+
     private async Task<MasterDataSeedResultResponse> RunCoreAsync(
         MasterDataSeedTrigger trigger,
         MasterDataSeedMode mode,
+        HashSet<string>? sourceFilter,
         CancellationToken cancellationToken)
     {
         var rootPath = fileDatabaseOptions.Value.RootPath;
@@ -144,18 +185,23 @@ public class MasterDataSeeder(
                             .SetProperty(entry => entry.UpdatedBy, systemUser), ct);
                 }
 
-                var plans = BuildSourcePlans(rootPath, config, warnings);
-                var sourceIdByKey = await SyncSourcesAsync(plans, config.SchemaVersion, systemUser, ct);
+                var isScoped = sourceFilter is { Count: > 0 };
+                var plans = BuildSourcePlans(rootPath, config, sourceFilter, warnings);
+                var sourceIdByKey = await SyncSourcesAsync(plans, config.SchemaVersion, systemUser, isScoped, ct);
                 await db.SaveChangesAsync(ct);
 
-                await SyncEntriesAsync(plans, sourceIdByKey, config, systemUser, counts, ct);
+                await SyncEntriesAsync(plans, sourceIdByKey, config, systemUser, counts, isScoped, ct);
                 await db.SaveChangesAsync(ct);
 
                 await ValidateReferencesAsync(warnings, ct);
-                await ValidateWorldRequiredItemsAsync(ct);
-                await ValidateSkillSystemMastersAsync(ct);
-                await ValidatePetMastersAsync(ct);
-                await ValidateFishingMastersAsync(ct);
+                if (!isScoped || TouchesAny(plans, "world", "item"))
+                    await ValidateWorldRequiredItemsAsync(ct);
+                if (!isScoped || TouchesAny(plans, "skill", "class", "item"))
+                    await ValidateSkillSystemMastersAsync(ct);
+                if (!isScoped || TouchesAny(plans, "pet", "item"))
+                    await ValidatePetMastersAsync(ct);
+                if (!isScoped || TouchesAny(plans, "fishing_fish", "fishing_area", "fishing_rules", "item", "world", "loot.table"))
+                    await ValidateFishingMastersAsync(ct);
                 await transaction.CommitAsync(ct);
                 masterDataCache?.Invalidate();
             }, cancellationToken);
@@ -229,7 +275,45 @@ public class MasterDataSeeder(
 
     // ---- source 同期 -------------------------------------------------------
 
-    private List<SourcePlan> BuildSourcePlans(string rootPath, SeedConfig config, List<string> warnings)
+    private static void ValidateRequestedSources(string rootPath, SeedConfig config, HashSet<string> requested)
+    {
+        var known = new HashSet<string>(KeyComparer);
+        foreach (var entry in config.Databases)
+        {
+            known.Add(entry.Name);
+            var structure = StructureBySource.GetValueOrDefault(entry.Name, SourceStructure.Flat);
+            if (structure == SourceStructure.Split)
+            {
+                var relativePath = entry.Path.Replace('\\', '/').Trim('/');
+                var absolutePath = ToAbsolutePath(rootPath, relativePath);
+                if (Directory.Exists(absolutePath))
+                {
+                    foreach (var subDirectory in EnumerateSubDirectories(absolutePath))
+                    {
+                        known.Add($"{entry.Name}.{Path.GetFileName(subDirectory)}");
+                    }
+                }
+            }
+        }
+        var unknown = requested.Where(source => !known.Contains(source)).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
+        if (unknown.Count > 0)
+            throw new ArgumentException($"未知の sources が指定されました: {string.Join(", ", unknown)}", nameof(requested));
+    }
+
+    private static bool TouchesAny(IReadOnlyList<SourcePlan> plans, params string[] masterTypes) =>
+        plans.Any(plan => masterTypes.Any(type => KeyComparer.Equals(plan.MasterType, type)));
+
+    private static bool MatchesSourceFilter(HashSet<string>? sourceFilter, string databaseName, string? sourceKey = null)
+    {
+        if (sourceFilter is null || sourceFilter.Count == 0)
+            return true;
+        if (sourceFilter.Contains(databaseName))
+            return true;
+        return sourceKey is not null && sourceFilter.Contains(sourceKey);
+    }
+
+    private List<SourcePlan> BuildSourcePlans(
+        string rootPath, SeedConfig config, HashSet<string>? sourceFilter, List<string> warnings)
     {
         var plans = new List<SourcePlan>();
 
@@ -239,9 +323,13 @@ public class MasterDataSeeder(
             var relativePath = entry.Path.Replace('\\', '/').Trim('/');
             var absolutePath = ToAbsolutePath(rootPath, relativePath);
 
+            if (structure != SourceStructure.Split && !MatchesSourceFilter(sourceFilter, entry.Name))
+                continue;
+
             if (!Directory.Exists(absolutePath))
             {
-                warnings.Add($"source ディレクトリが存在しません: {entry.Name} ({relativePath})");
+                if (MatchesSourceFilter(sourceFilter, entry.Name))
+                    warnings.Add($"source ディレクトリが存在しません: {entry.Name} ({relativePath})");
                 continue;
             }
 
@@ -250,9 +338,12 @@ public class MasterDataSeeder(
                 foreach (var subDirectory in EnumerateSubDirectories(absolutePath))
                 {
                     var subName = Path.GetFileName(subDirectory);
+                    var splitKey = $"{entry.Name}.{subName}";
+                    if (!MatchesSourceFilter(sourceFilter, entry.Name, splitKey))
+                        continue;
                     plans.Add(new SourcePlan(
-                        SourceKey: $"{entry.Name}.{subName}",
-                        MasterType: $"{entry.Name}.{subName}",
+                        SourceKey: splitKey,
+                        MasterType: splitKey,
                         RelativePath: $"{relativePath}/{subName}",
                         AbsolutePath: subDirectory,
                         SourceKind: ToSourceKind(relativePath),
@@ -280,6 +371,7 @@ public class MasterDataSeeder(
         IReadOnlyList<SourcePlan> plans,
         int defaultSchemaVersion,
         Guid systemUser,
+        bool isScoped,
         CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
@@ -322,14 +414,17 @@ public class MasterDataSeeder(
             sourceIdByKey[plan.SourceKey] = source.SourceId;
         }
 
-        foreach (var source in existing)
+        if (!isScoped)
         {
-            if (!source.IsDeleted && !planKeys.Contains(source.SourceKey))
+            foreach (var source in existing)
             {
-                source.IsDeleted = true;
-                source.IsEnabled = false;
-                source.UpdatedAt = now;
-                source.UpdatedBy = systemUser;
+                if (!source.IsDeleted && !planKeys.Contains(source.SourceKey))
+                {
+                    source.IsDeleted = true;
+                    source.IsEnabled = false;
+                    source.UpdatedAt = now;
+                    source.UpdatedBy = systemUser;
+                }
             }
         }
 
@@ -344,15 +439,30 @@ public class MasterDataSeeder(
         SeedConfig config,
         Guid systemUser,
         SeedCounts counts,
+        bool isScoped,
         CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
+        var scopedMasterTypes = isScoped
+            ? plans.Select(plan => plan.MasterType).ToHashSet(KeyComparer)
+            : null;
 
-        var existingEntries = await db.Entries.ToListAsync(cancellationToken);
+        var existingEntries = isScoped
+            ? await db.Entries.Where(entry => scopedMasterTypes!.Contains(entry.MasterType)).ToListAsync(cancellationToken)
+            : await db.Entries.ToListAsync(cancellationToken);
         var entryByKey = existingEntries.ToDictionary(
             entry => (entry.MasterType, entry.MasterId), TupleKeyComparer.Instance);
+        var activeEntryByPath = new Dictionary<(string, string), MasterDataEntryEntity>(TupleKeyComparer.Instance);
+        foreach (var existingEntry in existingEntries)
+        {
+            if (!existingEntry.IsDeleted && !string.IsNullOrEmpty(existingEntry.SourceFilePath))
+                activeEntryByPath[(existingEntry.MasterType, existingEntry.SourceFilePath)] = existingEntry;
+        }
 
-        var existingReferences = await db.References.ToListAsync(cancellationToken);
+        var existingEntryIds = isScoped ? existingEntries.Select(entry => entry.EntryId).ToHashSet() : null;
+        var existingReferences = isScoped
+            ? await db.References.Where(reference => existingEntryIds!.Contains(reference.FromEntryId)).ToListAsync(cancellationToken)
+            : await db.References.ToListAsync(cancellationToken);
         var referencesByEntry = existingReferences
             .GroupBy(reference => reference.FromEntryId)
             .ToDictionary(group => group.Key, group => group.ToList());
@@ -363,6 +473,7 @@ public class MasterDataSeeder(
         foreach (var plan in plans)
         {
             var sourceId = sourceIdByKey[plan.SourceKey];
+            var isClassPlan = string.Equals(plan.MasterType, "class", StringComparison.OrdinalIgnoreCase);
 
             foreach (var file in EnumerateFiles(plan))
             {
@@ -371,6 +482,23 @@ public class MasterDataSeeder(
 
                 var rawBytes = await File.ReadAllBytesAsync(file.AbsolutePath, cancellationToken);
                 var hash = Sha256Hex(rawBytes);
+
+                // ハッシュとファイルパスが既存の有効エントリと完全一致する場合は YAML パースを省略して高速化する。
+                if (!isClassPlan
+                    && activeEntryByPath.TryGetValue((plan.MasterType, file.RelativePath), out var unchanged)
+                    && string.Equals(unchanged.SourceFileHash, hash, StringComparison.Ordinal)
+                    && string.Equals(unchanged.Category, file.Category, StringComparison.Ordinal))
+                {
+                    var unchangedKey = (plan.MasterType, unchanged.MasterId);
+                    if (!seenKeys.Add(unchangedKey))
+                    {
+                        throw new InvalidOperationException(
+                            $"master_type '{plan.MasterType}' で master_id '{unchanged.MasterId}' が重複しています: {file.RelativePath}");
+                    }
+                    counts.SkippedCount++;
+                    continue;
+                }
+
                 var root = ParseYamlObject(Encoding.UTF8.GetString(rawBytes), file.RelativePath);
 
                 var masterId = RequireScalar(root, "id", file.RelativePath);

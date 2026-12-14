@@ -32,5 +32,16 @@ public interface IMasterDataSeeder
     Task<MasterDataSeedResultResponse> RunAsync(
         MasterDataSeedTrigger trigger,
         MasterDataSeedMode mode,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(trigger, mode, sources: null, cancellationToken);
+
+    /// <summary>
+    /// filebase から MasterDataDB を同期し、実行結果を返す。
+    /// <paramref name="sources"/> を指定した場合は対象ソースのみを差分同期する（<see cref="MasterDataSeedMode.Diff"/> 専用）。
+    /// </summary>
+    Task<MasterDataSeedResultResponse> RunAsync(
+        MasterDataSeedTrigger trigger,
+        MasterDataSeedMode mode,
+        IReadOnlyCollection<string>? sources,
         CancellationToken cancellationToken = default);
 }

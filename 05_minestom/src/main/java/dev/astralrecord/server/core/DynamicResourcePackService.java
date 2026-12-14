@@ -81,6 +81,8 @@ public final class DynamicResourcePackService implements AutoCloseable {
         public static final Snapshot EMPTY = new Snapshot(null, DynamicRegistries.EMPTY);
     }
 
+    public record PushResult(OverlayPack overlay, int targetJavaPlayers, boolean manifestPresent) {}
+
     private final Path manifestFile;
     private final AtomicReference<Snapshot> current = new AtomicReference<>(Snapshot.EMPTY);
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -95,9 +97,10 @@ public final class DynamicResourcePackService implements AutoCloseable {
         this.onUpdated = Objects.requireNonNull(onUpdated);
         this.onError = Objects.requireNonNull(onError);
         Path dir = this.manifestFile.getParent();
-        if (dir == null || !Files.isDirectory(dir)) {
-            throw new IOException("Resource pack manifest directory missing: " + dir);
+        if (dir == null) {
+            throw new IOException("Resource pack manifest directory missing: " + this.manifestFile);
         }
+        Files.createDirectories(dir);
         if (Files.isRegularFile(this.manifestFile)) {
             try {
                 reloadFromDisk(false);
@@ -135,6 +138,20 @@ public final class DynamicResourcePackService implements AutoCloseable {
         return Optional.empty();
     }
 
+    /** 起動時に pack-manifest.json が未配置でもディレクトリを準備し、稼働中の即時配信を受け付ける。 */
+    public static Optional<DynamicResourcePackService> startOrCreate(
+            Path serverRoot, Consumer<Snapshot> onUpdated, Consumer<Exception> onError) {
+        Path path = resolveManifestPath(serverRoot)
+                .orElseGet(() -> serverRoot.resolve("resourcepack").resolve("pack-manifest.json")
+                        .toAbsolutePath().normalize());
+        try {
+            return Optional.of(new DynamicResourcePackService(path, onUpdated, onError));
+        } catch (IOException e) {
+            onError.accept(e);
+            return Optional.empty();
+        }
+    }
+
     public static Optional<DynamicResourcePackService> startIfAvailable(
             Path serverRoot, Consumer<Snapshot> onUpdated, Consumer<Exception> onError) {
         var path = resolveManifestPath(serverRoot);
@@ -145,6 +162,10 @@ public final class DynamicResourcePackService implements AutoCloseable {
             onError.accept(e);
             return Optional.empty();
         }
+    }
+
+    public Path manifestFile() {
+        return manifestFile;
     }
 
     public Snapshot snapshot() {
@@ -173,15 +194,39 @@ public final class DynamicResourcePackService implements AutoCloseable {
                 && overlay.sha1().equalsIgnoreCase(player.getTag(APPLIED_OVERLAY_SHA1));
     }
 
-    public void applyJsonManifest(String json, boolean pushToOnlinePlayers) throws IOException {
+    public synchronized void applyJsonManifest(String json, boolean pushToOnlinePlayers) throws IOException {
+        if (closed.get()) return;
+        applyJsonManifest(json, pushToOnlinePlayers, false, false, null);
+    }
+
+    /**
+     * ディスク上の pack-manifest.json を即座に再読込し、オンラインの Java 版プレイヤー全員へ配信する。
+     * 開発環境向けリロードでは required=true による強制配信を行う。
+     */
+    public synchronized PushResult reloadAndPush(
+            boolean required, boolean forceResend,
+            java.util.function.BiConsumer<Player, ResourcePackStatus> perPlayerCallback) throws IOException {
+        if (closed.get() || manifestFile == null || !Files.isRegularFile(manifestFile)) {
+            return new PushResult(null, 0, false);
+        }
+        String content = Files.readString(manifestFile, StandardCharsets.UTF_8);
+        return applyJsonManifest(content, true, required, forceResend, perPlayerCallback);
+    }
+
+    private PushResult applyJsonManifest(
+            String json, boolean pushToOnlinePlayers, boolean required, boolean forceResend,
+            java.util.function.BiConsumer<Player, ResourcePackStatus> perPlayerCallback) throws IOException {
+        if (closed.get()) return new PushResult(null, 0, false);
         Snapshot parsed = parseManifest(json);
         Snapshot previous = current.getAndSet(parsed);
         boolean overlayChanged = parsed.overlay() != null
                 && (previous.overlay() == null || !parsed.overlay().sha1().equals(previous.overlay().sha1()));
         onUpdated.accept(parsed);
-        if (pushToOnlinePlayers && overlayChanged) {
-            pushOverlayToOnlinePlayers(parsed.overlay());
+        int sent = 0;
+        if (pushToOnlinePlayers && parsed.overlay() != null && (overlayChanged || forceResend)) {
+            sent = pushOverlayToOnlinePlayers(parsed.overlay(), required, forceResend, perPlayerCallback);
         }
+        return new PushResult(parsed.overlay(), sent, true);
     }
 
     public void applyToPlayer(Player player) {
@@ -189,21 +234,32 @@ public final class DynamicResourcePackService implements AutoCloseable {
         OverlayPack overlay = current.get().overlay();
         if (overlay == null) return;
         if (overlay.sha1().equalsIgnoreCase(player.getTag(APPLIED_OVERLAY_SHA1))) return;
-        sendOverlay(player, overlay);
+        sendOverlay(player, overlay, false, null);
     }
 
     public void pushOverlayToOnlinePlayers(OverlayPack overlay) {
-        if (overlay == null) return;
-        var connectionManager = MinecraftServer.getConnectionManager();
-        if (connectionManager == null) return;
-        for (Player player : connectionManager.getOnlinePlayers()) {
-            if (!player.isOnline() || BedrockInventoryBridge.isBedrock(player)) continue;
-            if (overlay.sha1().equalsIgnoreCase(player.getTag(APPLIED_OVERLAY_SHA1))) continue;
-            sendOverlay(player, overlay);
-        }
+        pushOverlayToOnlinePlayers(overlay, false, false, null);
     }
 
-    private void sendOverlay(Player player, OverlayPack overlay) {
+    public int pushOverlayToOnlinePlayers(
+            OverlayPack overlay, boolean required, boolean forceResend,
+            java.util.function.BiConsumer<Player, ResourcePackStatus> perPlayerCallback) {
+        if (overlay == null) return 0;
+        var connectionManager = MinecraftServer.getConnectionManager();
+        if (connectionManager == null) return 0;
+        int count = 0;
+        for (Player player : connectionManager.getOnlinePlayers()) {
+            if (!player.isOnline() || BedrockInventoryBridge.isBedrock(player)) continue;
+            if (!forceResend && overlay.sha1().equalsIgnoreCase(player.getTag(APPLIED_OVERLAY_SHA1))) continue;
+            sendOverlay(player, overlay, required, perPlayerCallback);
+            count++;
+        }
+        return count;
+    }
+
+    private void sendOverlay(
+            Player player, OverlayPack overlay, boolean required,
+            java.util.function.BiConsumer<Player, ResourcePackStatus> perPlayerCallback) {
         String previousUuidText = player.getTag(APPLIED_OVERLAY_UUID);
         if (previousUuidText != null && !previousUuidText.isBlank()) {
             try {
@@ -221,13 +277,16 @@ public final class DynamicResourcePackService implements AutoCloseable {
                 .build();
         var request = ResourcePackRequest.resourcePackRequest()
                 .packs(info)
-                .required(false)
+                .required(required)
                 .replace(false)
                 .callback((id, status, audience) -> {
                     if (!overlay.id().equals(id) || status.intermediate()) return;
                     if (status == ResourcePackStatus.SUCCESSFULLY_LOADED) {
                         player.setTag(APPLIED_OVERLAY_SHA1, overlay.sha1());
                         player.setTag(APPLIED_OVERLAY_UUID, overlay.id().toString());
+                    }
+                    if (perPlayerCallback != null) {
+                        perPlayerCallback.accept(player, status);
                     }
                 })
                 .build();
@@ -267,7 +326,8 @@ public final class DynamicResourcePackService implements AutoCloseable {
         }
     }
 
-    private void reloadFromDisk(boolean pushToOnlinePlayers) throws IOException {
+    private synchronized void reloadFromDisk(boolean pushToOnlinePlayers) throws IOException {
+        if (closed.get() || manifestFile == null || !Files.isRegularFile(manifestFile)) return;
         String content = Files.readString(manifestFile, StandardCharsets.UTF_8);
         applyJsonManifest(content, pushToOnlinePlayers);
     }

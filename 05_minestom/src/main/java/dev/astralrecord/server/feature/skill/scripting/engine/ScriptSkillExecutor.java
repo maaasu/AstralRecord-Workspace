@@ -121,6 +121,12 @@ public final class ScriptSkillExecutor {
                 case "recoverResource" -> handleRecoverResource(cast, cmd);
                 case "scheduleTimer" -> handleScheduleTimer(skillId, cast, cmd);
                 case "telegraph" -> handleTelegraph(cast, cmd);
+                case "spawnDisplay" -> ScriptDisplayVisuals.spawnDisplay(
+                        cast.instance(), cmd, cast.player().getPosition().asVec().add(0, 1.0, 0),
+                        cast.player().getPosition().yaw(), null, null);
+                case "playSprite" -> ScriptDisplayVisuals.playSprite(
+                        cast.instance(), cmd, cast.player().getPosition().asVec().add(0, 1.0, 0),
+                        null, null);
                 default -> { }
             }
         }

@@ -68,4 +68,99 @@ public class MasterDataSeederCacheTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public async Task Seed_ScopedSources_UpdatesOnlyTargetSourcesAndPreservesOthers()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "master-scoped-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "items", "10.material"));
+        Directory.CreateDirectory(Path.Combine(root, "skills"));
+        Directory.CreateDirectory(Path.Combine(root, "buffs"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "config.yml"), """
+                schemaVersion: 1
+                database:
+                  - name: item
+                    path: items
+                  - name: skill
+                    path: skills
+                  - name: buff
+                    path: buffs
+                """);
+            await File.WriteAllTextAsync(Path.Combine(root, "items", "10.material", "v1.10a00001.star_shard.yml"), """
+                schemaVersion: 1
+                id: 10a00001
+                category: material
+                name: 星屑の欠片
+                icon: PAPER
+                rarity: COMMON
+                """);
+            await File.WriteAllTextAsync(Path.Combine(root, "buffs", "v1.buff_a.yml"), """
+                schemaVersion: 1
+                id: buff_a
+                name: 攻撃強化
+                """);
+
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var options = new DbContextOptionsBuilder<MasterDataDbContext>().UseSqlite(connection).Options;
+            await using var db = new MasterDataDbContext(options);
+            await db.Database.EnsureCreatedAsync();
+
+            var cache = new MasterDataCache();
+            var seeder = new MasterDataSeeder(
+                db,
+                Microsoft.Extensions.Options.Options.Create(new FileDatabaseOptions { RootPath = root }),
+                Microsoft.Extensions.Options.Options.Create(new MasterDataOptions()),
+                NullLogger<MasterDataSeeder>.Instance,
+                cache);
+
+            // 初回フルシード
+            var full = await seeder.RunAsync(MasterDataSeedTrigger.Manual, MasterDataSeedMode.Diff);
+            Assert.Equal("SUCCEEDED", full.Status);
+            Assert.Equal(2, full.UpsertedCount);
+
+            // buff のみ更新し、scoped で buff だけ同期する
+            await File.WriteAllTextAsync(Path.Combine(root, "buffs", "v1.buff_a.yml"), """
+                schemaVersion: 1
+                id: buff_a
+                name: 攻撃強化改
+                """);
+            var scoped = await seeder.RunAsync(
+                MasterDataSeedTrigger.SeederApi,
+                MasterDataSeedMode.Diff,
+                new[] { "buff" });
+            Assert.Equal("SUCCEEDED", scoped.Status);
+            Assert.Equal(1, scoped.FileCount);
+            Assert.Equal(1, scoped.UpsertedCount);
+            Assert.Equal(0, scoped.DeletedCount);
+
+            // 未変更の再実行は高速スキップされる
+            var skipped = await seeder.RunAsync(
+                MasterDataSeedTrigger.SeederApi,
+                MasterDataSeedMode.Diff,
+                new[] { "buff" });
+            Assert.Equal("SUCCEEDED", skipped.Status);
+            Assert.Equal(1, skipped.SkippedCount);
+            Assert.Equal(0, skipped.UpsertedCount);
+
+            // 対象外の item は削除されずに残っている
+            var itemActive = await db.Entries.AsNoTracking()
+                .SingleAsync(entry => entry.MasterType == "item" && entry.MasterId == "10a00001");
+            Assert.False(itemActive.IsDeleted);
+            var buffUpdated = await db.Entries.AsNoTracking()
+                .SingleAsync(entry => entry.MasterType == "buff" && entry.MasterId == "buff_a");
+            Assert.Equal("攻撃強化改", buffUpdated.DisplayName);
+
+            // Rebuild と sources の併用は拒否される
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                seeder.RunAsync(MasterDataSeedTrigger.SeederApi, MasterDataSeedMode.Rebuild, new[] { "buff" }));
+
+            // 未知の sources 指定は拒否される
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                seeder.RunAsync(MasterDataSeedTrigger.SeederApi, MasterDataSeedMode.Diff, new[] { "unknown_source" }));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
 }

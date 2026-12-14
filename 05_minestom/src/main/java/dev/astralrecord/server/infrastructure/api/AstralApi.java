@@ -501,6 +501,37 @@ public final class AstralApi {
         return send(request.method(method, payload).build(), allowMissing, method.equals("POST"));
     }
 
+    /** 開発環境向けに対象ソース限定の高速差分シードを API へ要求する。 */
+    public JsonObject seedMasterData(List<String> sources) throws IOException {
+        var path = new StringBuilder("master-data/seed?mode=diff");
+        if (sources != null && !sources.isEmpty()) {
+            String joined = String.join(",", sources.stream()
+                    .filter(s -> s != null && !s.isBlank())
+                    .map(String::trim)
+                    .toList());
+            if (!joined.isEmpty()) {
+                path.append("&sources=").append(URLEncoder.encode(joined, StandardCharsets.UTF_8));
+            }
+        }
+        var request = HttpRequest.newBuilder(api.resolve(path.toString()))
+                .timeout(Duration.ofSeconds(30))
+                .header("X-Api-Key", apiKey)
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+        JsonElement response = send(request, false, false, RejectionMode.HTTP);
+        if (response == null || !response.isJsonObject()) {
+            throw new IOException("マスターデータシードの応答が不正です");
+        }
+        JsonObject obj = response.getAsJsonObject();
+        JsonElement status = obj.get("status");
+        if (status == null || !status.isJsonPrimitive() || !"SUCCEEDED".equals(status.getAsString())) {
+            String err = obj.has("errorMessage") && obj.get("errorMessage").isJsonPrimitive()
+                    ? obj.get("errorMessage").getAsString() : "unknown";
+            throw new IOException("マスターデータシードに失敗しました: " + err);
+        }
+        return obj;
+    }
+
     public JsonElement readMaster(String relativePath) throws IOException {
         URI uri = URI.create(relativePath);
         if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getFragment() != null ||

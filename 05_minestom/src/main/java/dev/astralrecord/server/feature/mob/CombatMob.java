@@ -271,6 +271,7 @@ public final class CombatMob extends EntityCreature {
          * thread or while the mob monitor is held; must not block, evaluate scripts, mutate or throw.
          */
         default boolean immune() { return false; }
+        default void onDamaged(double amount, UUID attackerId) {}
         void close();
     }
 
@@ -681,6 +682,12 @@ public final class CombatMob extends EntityCreature {
         if (applied && getHealth() < before) {
             MobHurtPresentation.playSound(this);
             if (!challenge && !isDead()) MobHurtPresentation.play(this);
+            var fight = managedFight;
+            if (fight != null && !isDead()) {
+                double dealt = (before - getHealth()) * nativeScale;
+                UUID attackerId = damage.getAttacker() != null ? damage.getAttacker().getUuid() : null;
+                fight.onDamaged(dealt, attackerId);
+            }
         }
         if (applied && fishingCombat != null) fishingCombat.hit(currentHealth(), isDead());
         if (applied && !isDead() && seleneaFight != null) seleneaFight.hurt(getAliveTicks());
@@ -702,6 +709,11 @@ public final class CombatMob extends EntityCreature {
     public double seleneaDefenseFactor() { return seleneaFight==null ? 1 : seleneaFight.defenseFactor(); }
     public double seleneaOutgoingFactor() { return seleneaFight==null ? 1 : seleneaFight.outgoingFactor(); }
     public Map<String, Double> skillStats() { return definition.stats(); }
+    public JsonObject scriptParams() { return definition.scriptParams().deepCopy(); }
+    public double attackPower() {
+        double base = Math.max(definition.offense().power(), definition.stats().getOrDefault("ATTACK", 10.0));
+        return Math.max(1.0, base * attackScale);
+    }
 
     public synchronized ShieldPortion absorbShield(double damage, double multiplier) {
         if (phaseImmune()) return new ShieldPortion(0d, 0d);
