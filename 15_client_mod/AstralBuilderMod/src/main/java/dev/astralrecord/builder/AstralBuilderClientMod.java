@@ -8,8 +8,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -21,16 +22,16 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
-                dispatcher.register(ClientCommandManager.literal("astralbuild")
-                        .then(ClientCommandManager.literal("list").executes(context -> {
-                            fetchTicketsAsync(Minecraft.getInstance());
+                dispatcher.register(ClientCommands.literal("astralbuild")
+                        .then(ClientCommands.literal("list").executes(context -> {
+                            fetchTicketsAsync(context.getSource());
                             return 1;
                         }))
-                        .then(ClientCommandManager.literal("stage")
-                                .then(ClientCommandManager.argument("shortId", StringArgumentType.word())
+                        .then(ClientCommands.literal("stage")
+                                .then(ClientCommands.argument("shortId", StringArgumentType.word())
                                         .executes(context -> {
                                             String shortId = StringArgumentType.getString(context, "shortId");
-                                            stageTicketAsync(Minecraft.getInstance(), shortId);
+                                            stageTicketAsync(context.getSource(), shortId);
                                             return 1;
                                         })))));
     }
@@ -56,47 +57,49 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
         return WEB_CLIENT.uploadCandidate(config, meta.shortId(), note, candidateSchem);
     }
 
-    private static void fetchTicketsAsync(Minecraft client) {
-        sendChat(client, "[AstralBuilder] Web BFF (/api/builder-mod/tickets) からチケットを取得しています...");
+    private static void fetchTicketsAsync(FabricClientCommandSource source) {
+        Minecraft client = source.getClient();
+        sendChat(client, source, "[AstralBuilder] Web BFF (/api/builder-mod/tickets) からチケットを取得しています...");
         Thread.startVirtualThread(() -> {
             try {
                 AstralBuilderConfig config = AstralBuilderConfig.loadOrCreate(client.gameDirectory.toPath().resolve("config"));
                 var items = WEB_CLIENT.listTickets(config);
-                sendChat(client, "[AstralBuilder] オープン中のチケット: " + items.size() + " 件");
+                sendChat(client, source, "[AstralBuilder] オープン中のチケット: " + items.size() + " 件");
                 for (var item : items) {
                     String title = item.title() == null ? "（名称未設定）" : item.title();
-                    sendChat(client, "  • " + item.shortId() + " [" + item.status() + "] " + title + " (" + item.worldId() + ")");
+                    sendChat(client, source, "  • " + item.shortId() + " [" + item.status() + "] " + title + " (" + item.worldId() + ")");
                 }
             } catch (IOException ex) {
-                sendChat(client, "[AstralBuilder] エラー: " + ex.getMessage());
+                sendError(client, source, "[AstralBuilder] エラー: " + ex.getMessage());
             }
         });
     }
 
-    private static void stageTicketAsync(Minecraft client, String shortId) {
-        sendChat(client, "[AstralBuilder] チケット " + shortId + " の source.schem を取得しています...");
+    private static void stageTicketAsync(FabricClientCommandSource source, String shortId) {
+        Minecraft client = source.getClient();
+        sendChat(client, source, "[AstralBuilder] チケット " + shortId + " の source.schem を取得しています...");
         Thread.startVirtualThread(() -> {
             try {
                 AstralBuilderConfig config = AstralBuilderConfig.loadOrCreate(client.gameDirectory.toPath().resolve("config"));
                 var items = WEB_CLIENT.listTickets(config);
                 var matched = items.stream().filter(i -> i.shortId().equalsIgnoreCase(shortId)).findFirst().orElse(null);
                 if (matched == null) {
-                    sendChat(client, "[AstralBuilder] チケットが見つかりません: " + shortId);
+                    sendError(client, source, "[AstralBuilder] チケットが見つかりません: " + shortId);
                     return;
                 }
                 stageTicketForLocalEdit(client, matched);
-                sendChat(client, "[AstralBuilder] saves/astral-ticket-" + matched.shortId() + "/ へ source.schem と座標情報を保存しました。");
+                sendChat(client, source, "[AstralBuilder] saves/astral-ticket-" + matched.shortId() + "/ へ source.schem と座標情報を保存しました。");
             } catch (IOException ex) {
-                sendChat(client, "[AstralBuilder] エラー: " + ex.getMessage());
+                sendError(client, source, "[AstralBuilder] エラー: " + ex.getMessage());
             }
         });
     }
 
-    private static void sendChat(Minecraft client, String message) {
-        client.execute(() -> {
-            if (client.gui != null) {
-                client.gui.getChat().addMessage(Component.literal(message));
-            }
-        });
+    private static void sendChat(Minecraft client, FabricClientCommandSource source, String message) {
+        client.execute(() -> source.sendFeedback(Component.literal(message)));
+    }
+
+    private static void sendError(Minecraft client, FabricClientCommandSource source, String message) {
+        client.execute(() -> source.sendError(Component.literal(message)));
     }
 }
