@@ -1,0 +1,146 @@
+@page "/Builder/Tickets/{id}"
+@model AstralRecordWeb.Pages.Builder.TicketDetailModel
+@{
+    ViewData["Title"] = Model.Ticket is null ? "建築チケット詳細" : $"建築チケット {Model.Ticket.ShortId}";
+}
+
+<section class="ar-page-hero ar-page-hero--town ar-admin-hero">
+    <div class="ar-section-overlay"></div>
+    <div class="container position-relative">
+        <h1 class="ar-page-hero-title">建築チケット @(Model.Ticket?.ShortId ?? "")</h1>
+        <p class="ar-page-hero-sub">名称・担当者の引き継ぎ、元地形（source.schem）の取得、編集候補の履歴確認と削除を行います。</p>
+    </div>
+</section>
+
+<section class="ar-section ar-section-dark ar-network-admin-page">
+    <div class="container">
+        <nav class="ar-history-nav" aria-label="建築メニュー">
+            <a asp-page="/Builder/Tickets">一覧へ戻る</a>
+            <a asp-page="/Builder/Token">MOD 連携トークン</a>
+        </nav>
+
+        @if (Model.StatusMessage is not null)
+        {
+            <div class="alert alert-success" role="status">@Model.StatusMessage</div>
+        }
+        @if (Model.ErrorMessage is not null)
+        {
+            <div class="ar-alert" role="alert">@Model.ErrorMessage</div>
+        }
+
+        @if (Model.Ticket is { } ticket)
+        {
+            <div class="ar-defense-summary">
+                <section class="ar-panel">
+                    <h2>基本情報</h2>
+                    <dl class="ar-defense-facts">
+                        <div><dt>チケットID</dt><dd><code>@ticket.ShortId</code></dd></div>
+                        <div><dt>UUID</dt><dd><code>@ticket.TicketId</code></dd></div>
+                        <div><dt>状態</dt><dd><span class="ar-profile-badge">@ticket.Status</span></dd></div>
+                        <div><dt>ワールド</dt><dd>@ticket.WorldId</dd></div>
+                        <div><dt>範囲座標</dt><dd>(@ticket.Bounds.MinX, @ticket.Bounds.MinY, @ticket.Bounds.MinZ) ～ (@ticket.Bounds.MaxX, @ticket.Bounds.MaxY, @ticket.Bounds.MaxZ)</dd></div>
+                        <div><dt>サイズ</dt><dd>@ticket.Bounds.SizeX × @ticket.Bounds.SizeY × @ticket.Bounds.SizeZ</dd></div>
+                        <div><dt>作成者</dt><dd>@ticket.OwnerMcid</dd></div>
+                        <div><dt>現在の担当者</dt><dd>@(ticket.AssignedToMcid ?? "未割当")</dd></div>
+                        <div><dt>自動削除予定</dt><dd>@Model.Jst(ticket.ExpiresAtUtc) JST</dd></div>
+                    </dl>
+                    <div class="d-flex flex-wrap gap-2 mt-3">
+                        <form method="post" asp-page-handler="AssignMe" asp-route-id="@ticket.ShortId">
+                            <button type="submit" class="btn ar-btn-primary">自分が担当する（引き継ぐ）</button>
+                        </form>
+                        @if (ticket.AssignedToUuid is not null)
+                        {
+                            <form method="post" asp-page-handler="ClearAssignee" asp-route-id="@ticket.ShortId">
+                                <button type="submit" class="btn ar-btn-outline">担当を外す</button>
+                            </form>
+                        }
+                        <a class="btn ar-btn-outline" asp-page-handler="DownloadSource" asp-route-id="@ticket.ShortId">元地形 source.schem をダウンロード</a>
+                    </div>
+                </section>
+
+                <section class="ar-panel">
+                    <h2>名称・メモの編集</h2>
+                    <form method="post" asp-page-handler="UpdateMetadata" asp-route-id="@ticket.ShortId">
+                        <div class="mb-3">
+                            <label class="form-label" for="Title">名称（日本語可・空欄可）</label>
+                            <input id="Title" name="Title" value="@Model.Title" class="form-control" maxlength="120" placeholder="未設定" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="Note">共有メモ</label>
+                            <textarea id="Note" name="Note" class="form-control" rows="3" maxlength="500">@Model.Note</textarea>
+                        </div>
+                        <button type="submit" class="btn ar-btn-primary">名称・メモを保存</button>
+                    </form>
+                </section>
+            </div>
+
+            <section class="ar-panel">
+                <h2>提出履歴（@ticket.Revisions.Count 件）</h2>
+                <p class="ar-portal-sub">ゲーム内での反映コマンド：<code>/build ticket apply @ticket.ShortId</code> ／ 元に戻す：<code>/build ticket rollback @ticket.ShortId</code></p>
+                @if (ticket.Revisions.Count == 0)
+                {
+                    <p class="ar-portal-sub">まだ編集候補は提出されていません。Fabric MOD から編集・送信するか、下のフォームから手動でアップロードしてください。</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>版</th>
+                                    <th>提出元</th>
+                                    <th>提出者</th>
+                                    <th>メモ</th>
+                                    <th>サイズ</th>
+                                    <th>提出日時 (JST)</th>
+                                    <th>取得</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var rev in ticket.Revisions)
+                                {
+                                    <tr>
+                                        <td><strong>v@rev.Revision</strong></td>
+                                        <td>@rev.SourceType</td>
+                                        <td>@(rev.SubmittedByMcid ?? "—")</td>
+                                        <td>@(rev.Note ?? "—")</td>
+                                        <td>@(rev.ByteLength.ToString("N0")) B</td>
+                                        <td>@Model.Jst(rev.CreatedAtUtc)</td>
+                                        <td><a class="btn ar-btn-outline" asp-page-handler="DownloadCandidate" asp-route-id="@ticket.ShortId" asp-route-revision="@rev.Revision">DL</a></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+
+            <section class="ar-panel">
+                <h2>手動アップロード（MOD を使わない場合）</h2>
+                <form method="post" enctype="multipart/form-data" asp-page-handler="UploadCandidate" asp-route-id="@ticket.ShortId">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-5">
+                            <label class="form-label" for="CandidateFile">candidate.schem ファイル</label>
+                            <input id="CandidateFile" name="CandidateFile" type="file" class="form-control" accept=".schem" required />
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label" for="CandidateNote">変更メモ（任意）</label>
+                            <input id="CandidateNote" name="CandidateNote" class="form-control" maxlength="500" />
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn ar-btn-primary w-100">提出する</button>
+                        </div>
+                    </div>
+                </form>
+            </section>
+
+            <section class="ar-panel">
+                <h2>チケットの削除</h2>
+                <p class="ar-portal-sub">ゲーム内への反映と確認が終わったらチケットを削除してください（放置しても最終更新から 7 日で自動削除されます）。</p>
+                <form method="post" asp-page-handler="Delete" asp-route-id="@ticket.ShortId" onsubmit="return confirm('このチケットと提出履歴を削除しますか？');">
+                    <button type="submit" class="btn ar-btn-outline">このチケットを削除する</button>
+                </form>
+            </section>
+        }
+    </div>
+</section>

@@ -12,7 +12,8 @@
     var pagePath = ViewContext.RouteData.Values["page"] as string ?? string.Empty;
     var isHomePage = string.Equals(pagePath, "/Index", StringComparison.OrdinalIgnoreCase);
     var isAdminPage = pagePath.StartsWith("/Admin/", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(pagePath, "/Players/Vip", StringComparison.OrdinalIgnoreCase);
+        || string.Equals(pagePath, "/Players/Vip", StringComparison.OrdinalIgnoreCase)
+        || pagePath is "/Builder/Tickets" or "/Builder/TicketDetail" or "/Builder/Token";
     var isReleasePage = pagePath.StartsWith("/Releases/", StringComparison.OrdinalIgnoreCase);
     var signedIn = User.Identity?.IsAuthenticated == true;
     var signedInName = User.Identity?.Name ?? string.Empty;

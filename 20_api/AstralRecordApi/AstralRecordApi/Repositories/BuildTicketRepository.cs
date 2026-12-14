@@ -1,0 +1,727 @@
+using System.Security.Cryptography;
+using System.Text;
+using AstralRecordApi.Models;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Data.Sqlite;
+
+namespace AstralRecordApi.Repositories;
+
+public sealed class BuildTicketRepository(
+    IConfiguration configuration, IWebHostEnvironment environment, TimeProvider timeProvider) : IBuildTicketRepository
+{
+    public static readonly TimeSpan RetentionPeriod = TimeSpan.FromDays(7);
+    public const int MaxSchemBytes = 16 * 1024 * 1024;
+    public const long MaxSelectionVolume = 2_000_000;
+    private const int MaxTitleLength = 120;
+    private const int MaxNoteLength = 500;
+    private const string ShortIdAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+    private readonly string? _databasePath = GetDatabasePath(configuration["BuilderSchematics:RootPath"], environment);
+    private readonly object _initializationLock = new();
+    private volatile bool _initialized;
+
+    public bool IsEnabled => _databasePath is not null;
+
+    public int PurgeExpired()
+    {
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var deleted = PurgeExpiredInternal(connection, transaction, timeProvider.GetUtcNow());
+        transaction.Commit();
+        return deleted;
+    }
+
+    public IReadOnlyList<BuildTicketSummary> ListTickets(IReadOnlyDictionary<Guid, string> playerNames)
+    {
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        PurgeExpiredInternal(connection, transaction, timeProvider.GetUtcNow());
+        var list = new List<BuildTicketSummary>();
+        using var command = Command(connection, transaction, """
+            SELECT ticket_id, short_id, title, status, world_id,
+                   min_x, min_y, min_z, max_x, max_y, max_z,
+                   data_version, owner_uuid, assigned_to_uuid, note,
+                   latest_revision, created_at_utc, updated_at_utc
+            FROM build_tickets
+            ORDER BY updated_at_utc DESC, created_at_utc DESC
+            """);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            list.Add(ReadSummary(reader, playerNames));
+        }
+        transaction.Commit();
+        return list;
+    }
+
+    public BuildTicketDetail? GetTicket(string idOrShortId, IReadOnlyDictionary<Guid, string> playerNames)
+    {
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        PurgeExpiredInternal(connection, transaction, timeProvider.GetUtcNow());
+        var detail = ReadDetail(connection, transaction, idOrShortId, playerNames);
+        transaction.Commit();
+        return detail;
+    }
+
+    public BuildTicketDetail CreateTicket(
+        Guid ownerUuid,
+        string? title,
+        string worldId,
+        BuildTicketBounds bounds,
+        int dataVersion,
+        byte[] sourceSchem,
+        IReadOnlyDictionary<Guid, string> playerNames)
+    {
+        if (ownerUuid == Guid.Empty) throw new ArgumentException("作成者UUIDが不正です。");
+        if (string.IsNullOrWhiteSpace(worldId) || worldId.Trim().Length > 100)
+            throw new ArgumentException("ワールドIDが不正です。");
+        var normalizedWorldId = worldId.Trim();
+        var normalizedTitle = NormalizeOptionalText(title, MaxTitleLength, "タイトル");
+        ValidateBounds(bounds);
+        ValidateGzipSchem(sourceSchem);
+        if (dataVersion <= 0) throw new ArgumentException("DataVersionが不正です。");
+
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var now = timeProvider.GetUtcNow();
+        PurgeExpiredInternal(connection, transaction, now);
+
+        using (var overlapCheck = Command(connection, transaction, """
+            SELECT short_id, min_x, min_y, min_z, max_x, max_y, max_z
+            FROM build_tickets
+            WHERE lower(world_id) = lower($world)
+            """, ("$world", normalizedWorldId)))
+        using (var reader = overlapCheck.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var existing = new BuildTicketBounds(
+                    reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3),
+                    reader.GetInt32(4), reader.GetInt32(5), reader.GetInt32(6));
+                if (bounds.Overlaps(existing))
+                {
+                    var conflictId = reader.GetString(0);
+                    throw new BuildTicketConflictException($"選択範囲が既存チケット（{conflictId}）と重複しています。");
+                }
+            }
+        }
+
+        var ticketId = Guid.NewGuid();
+        var shortId = GenerateUniqueShortId(connection, transaction);
+        var sha256 = ComputeSha256(sourceSchem);
+        var nowMs = now.ToUnixTimeMilliseconds();
+
+        using (var insert = Command(connection, transaction, """
+            INSERT INTO build_tickets (
+                ticket_id, short_id, title, status, world_id,
+                min_x, min_y, min_z, max_x, max_y, max_z,
+                data_version, owner_uuid, assigned_to_uuid, note,
+                source_schem, source_sha256, source_bytes,
+                latest_revision, created_at_utc, updated_at_utc
+            ) VALUES (
+                $id, $short, $title, $status, $world,
+                $minX, $minY, $minZ, $maxX, $maxY, $maxZ,
+                $dataVersion, $owner, NULL, NULL,
+                $source, $sha, $bytes,
+                0, $now, $now
+            )
+            """,
+            ("$id", ticketId), ("$short", shortId), ("$title", (object?)normalizedTitle ?? DBNull.Value),
+            ("$status", BuildTicketStatus.Open), ("$world", normalizedWorldId),
+            ("$minX", bounds.MinX), ("$minY", bounds.MinY), ("$minZ", bounds.MinZ),
+            ("$maxX", bounds.MaxX), ("$maxY", bounds.MaxY), ("$maxZ", bounds.MaxZ),
+            ("$dataVersion", dataVersion), ("$owner", ownerUuid),
+            ("$source", sourceSchem), ("$sha", sha256), ("$bytes", sourceSchem.Length),
+            ("$now", nowMs)))
+        {
+            insert.ExecuteNonQuery();
+        }
+
+        var created = ReadDetail(connection, transaction, ticketId.ToString("D"), playerNames)!;
+        transaction.Commit();
+        return created;
+    }
+
+    public BuildTicketDetail? UpdateMetadata(
+        string idOrShortId,
+        UpdateBuildTicketMetadataRequest request,
+        IReadOnlyDictionary<Guid, string> playerNames)
+    {
+        var normalizedTitle = request.UpdateTitle ? NormalizeOptionalText(request.Title, MaxTitleLength, "タイトル") : null;
+        var normalizedNote = request.UpdateNote ? NormalizeOptionalText(request.Note, MaxNoteLength, "メモ") : null;
+
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var now = timeProvider.GetUtcNow();
+        PurgeExpiredInternal(connection, transaction, now);
+        var ticketId = ResolveTicketId(connection, transaction, idOrShortId);
+        if (ticketId is null)
+        {
+            transaction.Commit();
+            return null;
+        }
+
+        var sets = new List<string> { "updated_at_utc = $now" };
+        var parameters = new List<(string, object)> { ("$id", ticketId.Value), ("$now", now.ToUnixTimeMilliseconds()) };
+        if (request.UpdateTitle)
+        {
+            sets.Add("title = $title");
+            parameters.Add(("$title", (object?)normalizedTitle ?? DBNull.Value));
+        }
+        if (request.UpdateNote)
+        {
+            sets.Add("note = $note");
+            parameters.Add(("$note", (object?)normalizedNote ?? DBNull.Value));
+        }
+        if (request.UpdateAssignee)
+        {
+            sets.Add("assigned_to_uuid = $assignee");
+            parameters.Add(("$assignee", request.AssignedToUuid is Guid assignee && assignee != Guid.Empty
+                ? assignee.ToString("D") : DBNull.Value));
+        }
+
+        using (var update = Command(connection, transaction,
+            $"UPDATE build_tickets SET {string.Join(", ", sets)} WHERE ticket_id = $id", [.. parameters]))
+        {
+            update.ExecuteNonQuery();
+        }
+
+        var detail = ReadDetail(connection, transaction, ticketId.Value.ToString("D"), playerNames);
+        transaction.Commit();
+        return detail;
+    }
+
+    public BuildTicketDetail? SubmitCandidate(
+        string idOrShortId,
+        string sourceType,
+        Guid? submittedByUuid,
+        string? note,
+        byte[] candidateSchem,
+        IReadOnlyDictionary<Guid, string> playerNames)
+    {
+        if (!BuildTicketSourceType.IsValid(sourceType))
+            throw new ArgumentException("提出種別が不正です。");
+        var normalizedNote = NormalizeOptionalText(note, MaxNoteLength, "メモ");
+        ValidateGzipSchem(candidateSchem);
+
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var now = timeProvider.GetUtcNow();
+        PurgeExpiredInternal(connection, transaction, now);
+        var ticketId = ResolveTicketId(connection, transaction, idOrShortId);
+        if (ticketId is null)
+        {
+            transaction.Commit();
+            return null;
+        }
+
+        int nextRevision;
+        using (var current = Command(connection, transaction,
+            "SELECT latest_revision FROM build_tickets WHERE ticket_id = $id", ("$id", ticketId.Value)))
+        {
+            nextRevision = Convert.ToInt32(current.ExecuteScalar()!) + 1;
+        }
+
+        var sha256 = ComputeSha256(candidateSchem);
+        var nowMs = now.ToUnixTimeMilliseconds();
+        using (var insertRev = Command(connection, transaction, """
+            INSERT INTO build_ticket_revisions (
+                ticket_id, revision, source_type, submitted_by_uuid, note,
+                candidate_schem, candidate_sha256, candidate_bytes, created_at_utc
+            ) VALUES ($id, $rev, $type, $actor, $note, $content, $sha, $bytes, $now)
+            """,
+            ("$id", ticketId.Value), ("$rev", nextRevision), ("$type", sourceType),
+            ("$actor", submittedByUuid is Guid actor && actor != Guid.Empty ? actor.ToString("D") : DBNull.Value),
+            ("$note", (object?)normalizedNote ?? DBNull.Value),
+            ("$content", candidateSchem), ("$sha", sha256), ("$bytes", candidateSchem.Length), ("$now", nowMs)))
+        {
+            insertRev.ExecuteNonQuery();
+        }
+
+        using (var updateTicket = Command(connection, transaction, """
+            UPDATE build_tickets
+            SET latest_revision = $rev, status = $status, updated_at_utc = $now
+            WHERE ticket_id = $id
+            """, ("$rev", nextRevision), ("$status", BuildTicketStatus.CandidateReady),
+            ("$now", nowMs), ("$id", ticketId.Value)))
+        {
+            updateTicket.ExecuteNonQuery();
+        }
+
+        var detail = ReadDetail(connection, transaction, ticketId.Value.ToString("D"), playerNames);
+        transaction.Commit();
+        return detail;
+    }
+
+    public BuildTicketDetail? MarkApplied(string idOrShortId, IReadOnlyDictionary<Guid, string> playerNames)
+    {
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var now = timeProvider.GetUtcNow();
+        PurgeExpiredInternal(connection, transaction, now);
+        var ticketId = ResolveTicketId(connection, transaction, idOrShortId);
+        if (ticketId is null)
+        {
+            transaction.Commit();
+            return null;
+        }
+
+        using (var update = Command(connection, transaction, """
+            UPDATE build_tickets
+            SET status = $status, updated_at_utc = $now
+            WHERE ticket_id = $id
+            """, ("$status", BuildTicketStatus.Applied), ("$now", now.ToUnixTimeMilliseconds()), ("$id", ticketId.Value)))
+        {
+            update.ExecuteNonQuery();
+        }
+
+        var detail = ReadDetail(connection, transaction, ticketId.Value.ToString("D"), playerNames);
+        transaction.Commit();
+        return detail;
+    }
+
+    public bool DeleteTicket(string idOrShortId)
+    {
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        PurgeExpiredInternal(connection, transaction, timeProvider.GetUtcNow());
+        var ticketId = ResolveTicketId(connection, transaction, idOrShortId);
+        if (ticketId is null)
+        {
+            transaction.Commit();
+            return false;
+        }
+
+        using (var delRev = Command(connection, transaction,
+            "DELETE FROM build_ticket_revisions WHERE ticket_id = $id", ("$id", ticketId.Value)))
+        {
+            delRev.ExecuteNonQuery();
+        }
+        int deleted;
+        using (var delTicket = Command(connection, transaction,
+            "DELETE FROM build_tickets WHERE ticket_id = $id", ("$id", ticketId.Value)))
+        {
+            deleted = delTicket.ExecuteNonQuery();
+        }
+        transaction.Commit();
+        return deleted > 0;
+    }
+
+    public BuildTicketBinaryResult? GetSourceBinary(string idOrShortId)
+    {
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        PurgeExpiredInternal(connection, transaction, timeProvider.GetUtcNow());
+        var ticketId = ResolveTicketId(connection, transaction, idOrShortId);
+        if (ticketId is null)
+        {
+            transaction.Commit();
+            return null;
+        }
+
+        using var command = Command(connection, transaction, """
+            SELECT short_id, source_sha256, source_schem
+            FROM build_tickets WHERE ticket_id = $id
+            """, ("$id", ticketId.Value));
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            transaction.Commit();
+            return null;
+        }
+        var result = new BuildTicketBinaryResult(
+            $"{reader.GetString(0)}-source.schem",
+            reader.GetString(1),
+            (byte[])reader[2]);
+        transaction.Commit();
+        return result;
+    }
+
+    public BuildTicketBinaryResult? GetCandidateBinary(string idOrShortId, int? revision = null)
+    {
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        PurgeExpiredInternal(connection, transaction, timeProvider.GetUtcNow());
+        var ticketId = ResolveTicketId(connection, transaction, idOrShortId);
+        if (ticketId is null)
+        {
+            transaction.Commit();
+            return null;
+        }
+
+        using var command = revision.HasValue
+            ? Command(connection, transaction, """
+                SELECT t.short_id, r.revision, r.candidate_sha256, r.candidate_schem
+                FROM build_ticket_revisions r
+                JOIN build_tickets t ON t.ticket_id = r.ticket_id
+                WHERE r.ticket_id = $id AND r.revision = $rev
+                """, ("$id", ticketId.Value), ("$rev", revision.Value))
+            : Command(connection, transaction, """
+                SELECT t.short_id, r.revision, r.candidate_sha256, r.candidate_schem
+                FROM build_ticket_revisions r
+                JOIN build_tickets t ON t.ticket_id = r.ticket_id
+                WHERE r.ticket_id = $id
+                ORDER BY r.revision DESC
+                LIMIT 1
+                """, ("$id", ticketId.Value));
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            transaction.Commit();
+            return null;
+        }
+        var result = new BuildTicketBinaryResult(
+            $"{reader.GetString(0)}-v{reader.GetInt32(1)}.schem",
+            reader.GetString(2),
+            (byte[])reader[3]);
+        transaction.Commit();
+        return result;
+    }
+
+    public BuilderTokenStatusResponse GetTokenStatus(Guid userUuid)
+    {
+        using var connection = OpenDatabase();
+        using var command = Command(connection, null, """
+            SELECT created_at_utc, last_used_at_utc
+            FROM builder_tokens WHERE user_uuid = $owner
+            """, ("$owner", userUuid));
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) return new BuilderTokenStatusResponse(false, null, null);
+        var createdAt = DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(0));
+        DateTimeOffset? lastUsedAt = reader.IsDBNull(1) ? null : DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(1));
+        return new BuilderTokenStatusResponse(true, createdAt, lastUsedAt);
+    }
+
+    public IssueBuilderTokenResponse IssueToken(Guid userUuid)
+    {
+        if (userUuid == Guid.Empty) throw new ArgumentException("ユーザーUUIDが不正です。");
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var now = timeProvider.GetUtcNow();
+        var token = "ab_" + WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+        using var command = Command(connection, transaction, """
+            INSERT INTO builder_tokens (user_uuid, token_hash, created_at_utc, last_used_at_utc)
+            VALUES ($owner, $hash, $now, NULL)
+            ON CONFLICT (user_uuid) DO UPDATE SET token_hash = $hash, created_at_utc = $now, last_used_at_utc = NULL
+            """, ("$owner", userUuid), ("$hash", HashToken(token)), ("$now", now.ToUnixTimeMilliseconds()));
+        command.ExecuteNonQuery();
+        transaction.Commit();
+        return new IssueBuilderTokenResponse(token, now);
+    }
+
+    public bool RevokeToken(Guid userUuid)
+    {
+        using var connection = OpenDatabase();
+        using var command = Command(connection, null,
+            "DELETE FROM builder_tokens WHERE user_uuid = $owner", ("$owner", userUuid));
+        return command.ExecuteNonQuery() > 0;
+    }
+
+    public Guid? ResolveTokenOwner(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token) || token.Length > 128) return null;
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        Guid? owner = null;
+        using (var lookup = Command(connection, transaction,
+            "SELECT user_uuid FROM builder_tokens WHERE token_hash = $hash", ("$hash", HashToken(token.Trim()))))
+        {
+            if (lookup.ExecuteScalar() is string raw && Guid.TryParse(raw, out var parsed))
+                owner = parsed;
+        }
+        if (owner is Guid found)
+        {
+            using var touch = Command(connection, transaction,
+                "UPDATE builder_tokens SET last_used_at_utc = $now WHERE user_uuid = $owner",
+                ("$now", timeProvider.GetUtcNow().ToUnixTimeMilliseconds()), ("$owner", found));
+            touch.ExecuteNonQuery();
+        }
+        transaction.Commit();
+        return owner;
+    }
+
+    private static int PurgeExpiredInternal(SqliteConnection connection, SqliteTransaction transaction, DateTimeOffset now)
+    {
+        var cutoff = now.Subtract(RetentionPeriod).ToUnixTimeMilliseconds();
+        using (var delRevs = Command(connection, transaction, """
+            DELETE FROM build_ticket_revisions
+            WHERE ticket_id IN (SELECT ticket_id FROM build_tickets WHERE updated_at_utc <= $cutoff)
+            """, ("$cutoff", cutoff)))
+        {
+            delRevs.ExecuteNonQuery();
+        }
+        using var delTickets = Command(connection, transaction,
+            "DELETE FROM build_tickets WHERE updated_at_utc <= $cutoff", ("$cutoff", cutoff));
+        return delTickets.ExecuteNonQuery();
+    }
+
+    private static Guid? ResolveTicketId(SqliteConnection connection, SqliteTransaction transaction, string idOrShortId)
+    {
+        var key = idOrShortId?.Trim();
+        if (string.IsNullOrEmpty(key) || key.Length > 64) return null;
+        if (Guid.TryParse(key, out var guid))
+        {
+            using var byId = Command(connection, transaction,
+                "SELECT ticket_id FROM build_tickets WHERE ticket_id = $id", ("$id", guid));
+            return byId.ExecuteScalar() is string found && Guid.TryParse(found, out var parsed) ? parsed : null;
+        }
+        using var byShort = Command(connection, transaction,
+            "SELECT ticket_id FROM build_tickets WHERE upper(short_id) = upper($short)", ("$short", key));
+        return byShort.ExecuteScalar() is string shortFound && Guid.TryParse(shortFound, out var shortParsed) ? shortParsed : null;
+    }
+
+    private static BuildTicketSummary ReadSummary(SqliteDataReader reader, IReadOnlyDictionary<Guid, string> playerNames)
+    {
+        var owner = Guid.Parse(reader.GetString(12));
+        Guid? assignee = reader.IsDBNull(13) ? null : Guid.Parse(reader.GetString(13));
+        var created = DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(16));
+        var updated = DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(17));
+        return new BuildTicketSummary(
+            Guid.Parse(reader.GetString(0)),
+            reader.GetString(1),
+            reader.IsDBNull(2) ? null : reader.GetString(2),
+            reader.GetString(3),
+            reader.GetString(4),
+            new BuildTicketBounds(
+                reader.GetInt32(5), reader.GetInt32(6), reader.GetInt32(7),
+                reader.GetInt32(8), reader.GetInt32(9), reader.GetInt32(10)),
+            reader.GetInt32(11),
+            owner,
+            playerNames.GetValueOrDefault(owner, owner.ToString("D")),
+            assignee,
+            assignee is Guid a ? playerNames.GetValueOrDefault(a, a.ToString("D")) : null,
+            reader.IsDBNull(14) ? null : reader.GetString(14),
+            reader.GetInt32(15),
+            created,
+            updated,
+            updated.Add(RetentionPeriod));
+    }
+
+    private static BuildTicketDetail? ReadDetail(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string idOrShortId,
+        IReadOnlyDictionary<Guid, string> playerNames)
+    {
+        var ticketId = ResolveTicketId(connection, transaction, idOrShortId);
+        if (ticketId is null) return null;
+
+        BuildTicketDetail? detail = null;
+        using (var cmd = Command(connection, transaction, """
+            SELECT ticket_id, short_id, title, status, world_id,
+                   min_x, min_y, min_z, max_x, max_y, max_z,
+                   data_version, owner_uuid, assigned_to_uuid, note,
+                   source_sha256, source_bytes, latest_revision, created_at_utc, updated_at_utc
+            FROM build_tickets WHERE ticket_id = $id
+            """, ("$id", ticketId.Value)))
+        using (var reader = cmd.ExecuteReader())
+        {
+            if (!reader.Read()) return null;
+            var owner = Guid.Parse(reader.GetString(12));
+            Guid? assignee = reader.IsDBNull(13) ? null : Guid.Parse(reader.GetString(13));
+            var created = DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(18));
+            var updated = DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(19));
+            detail = new BuildTicketDetail(
+                Guid.Parse(reader.GetString(0)),
+                reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.GetString(3),
+                reader.GetString(4),
+                new BuildTicketBounds(
+                    reader.GetInt32(5), reader.GetInt32(6), reader.GetInt32(7),
+                    reader.GetInt32(8), reader.GetInt32(9), reader.GetInt32(10)),
+                reader.GetInt32(11),
+                owner,
+                playerNames.GetValueOrDefault(owner, owner.ToString("D")),
+                assignee,
+                assignee is Guid a ? playerNames.GetValueOrDefault(a, a.ToString("D")) : null,
+                reader.IsDBNull(14) ? null : reader.GetString(14),
+                reader.GetString(15),
+                reader.GetInt32(16),
+                reader.GetInt32(17),
+                created,
+                updated,
+                updated.Add(RetentionPeriod),
+                []);
+        }
+
+        var revisions = new List<BuildTicketRevisionSummary>();
+        using (var revCmd = Command(connection, transaction, """
+            SELECT revision, source_type, submitted_by_uuid, note, candidate_sha256, candidate_bytes, created_at_utc
+            FROM build_ticket_revisions
+            WHERE ticket_id = $id
+            ORDER BY revision DESC
+            """, ("$id", ticketId.Value)))
+        using (var revReader = revCmd.ExecuteReader())
+        {
+            while (revReader.Read())
+            {
+                Guid? actor = revReader.IsDBNull(2) ? null : Guid.Parse(revReader.GetString(2));
+                revisions.Add(new BuildTicketRevisionSummary(
+                    revReader.GetInt32(0),
+                    revReader.GetString(1),
+                    actor,
+                    actor is Guid u ? playerNames.GetValueOrDefault(u, u.ToString("D")) : null,
+                    revReader.IsDBNull(3) ? null : revReader.GetString(3),
+                    revReader.GetString(4),
+                    revReader.GetInt32(5),
+                    DateTimeOffset.FromUnixTimeMilliseconds(revReader.GetInt64(6))));
+            }
+        }
+
+        return detail with { Revisions = revisions };
+    }
+
+    private static string GenerateUniqueShortId(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        for (var attempt = 0; attempt < 32; attempt++)
+        {
+            var bytes = RandomNumberGenerator.GetBytes(6);
+            var chars = new char[6];
+            for (var i = 0; i < chars.Length; i++)
+                chars[i] = ShortIdAlphabet[bytes[i] % ShortIdAlphabet.Length];
+            var candidate = "B-" + new string(chars);
+            using var check = Command(connection, transaction,
+                "SELECT 1 FROM build_tickets WHERE short_id = $short", ("$short", candidate));
+            if (check.ExecuteScalar() is null) return candidate;
+        }
+        throw new InvalidOperationException("一意なチケットIDの生成に失敗しました。");
+    }
+
+    private static void ValidateBounds(BuildTicketBounds bounds)
+    {
+        if (bounds.MinX > bounds.MaxX || bounds.MinY > bounds.MaxY || bounds.MinZ > bounds.MaxZ)
+            throw new ArgumentException("選択範囲の最小・最大座標が不正です。");
+        if (bounds.SizeX > 65535 || bounds.SizeY > 65535 || bounds.SizeZ > 65535)
+            throw new ArgumentException("選択範囲の各辺は 65,535 ブロック以内にしてください。");
+        if (bounds.Volume <= 0 || bounds.Volume > MaxSelectionVolume)
+            throw new ArgumentException($"選択範囲が大きすぎます（上限: {MaxSelectionVolume:N0} ブロック）。");
+    }
+
+    private static void ValidateGzipSchem(byte[] content)
+    {
+        if (content is null || content.Length < 3 || content.Length > MaxSchemBytes)
+            throw new ArgumentException($"Schematicファイルサイズが不正です（上限: {MaxSchemBytes / (1024 * 1024)} MB）。");
+        if (content[0] != 0x1f || content[1] != 0x8b || content[2] != 8)
+            throw new ArgumentException("GZIP圧縮されたSponge Schematic (.schem) ではありません。");
+    }
+
+    private static string? NormalizeOptionalText(string? value, int maxLength, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var trimmed = value.Trim();
+        if (trimmed.Length > maxLength)
+            throw new ArgumentException($"{fieldName}は{maxLength}文字以内で入力してください。");
+        return trimmed;
+    }
+
+    private static string ComputeSha256(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content));
+    private static byte[] HashToken(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));
+
+    private SqliteConnection OpenDatabase()
+    {
+        var path = _databasePath ?? throw new InvalidOperationException("Build ticket storage is disabled.");
+        if (!_initialized)
+        {
+            lock (_initializationLock)
+            {
+                if (!_initialized)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    using var connection = OpenConnection(path, SqliteOpenMode.ReadWriteCreate);
+                    using var pragma = connection.CreateCommand();
+                    pragma.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;";
+                    pragma.ExecuteNonQuery();
+                    using var schema = connection.CreateCommand();
+                    schema.CommandText = """
+                        CREATE TABLE IF NOT EXISTS build_tickets (
+                            ticket_id TEXT PRIMARY KEY,
+                            short_id TEXT NOT NULL UNIQUE,
+                            title TEXT NULL,
+                            status TEXT NOT NULL,
+                            world_id TEXT NOT NULL,
+                            min_x INTEGER NOT NULL,
+                            min_y INTEGER NOT NULL,
+                            min_z INTEGER NOT NULL,
+                            max_x INTEGER NOT NULL,
+                            max_y INTEGER NOT NULL,
+                            max_z INTEGER NOT NULL,
+                            data_version INTEGER NOT NULL,
+                            owner_uuid TEXT NOT NULL,
+                            assigned_to_uuid TEXT NULL,
+                            note TEXT NULL,
+                            source_schem BLOB NOT NULL,
+                            source_sha256 TEXT NOT NULL,
+                            source_bytes INTEGER NOT NULL,
+                            latest_revision INTEGER NOT NULL,
+                            created_at_utc INTEGER NOT NULL,
+                            updated_at_utc INTEGER NOT NULL
+                        );
+                        CREATE INDEX IF NOT EXISTS ix_build_tickets_updated ON build_tickets (updated_at_utc);
+                        CREATE INDEX IF NOT EXISTS ix_build_tickets_world ON build_tickets (world_id);
+                        CREATE TABLE IF NOT EXISTS build_ticket_revisions (
+                            ticket_id TEXT NOT NULL,
+                            revision INTEGER NOT NULL,
+                            source_type TEXT NOT NULL,
+                            submitted_by_uuid TEXT NULL,
+                            note TEXT NULL,
+                            candidate_schem BLOB NOT NULL,
+                            candidate_sha256 TEXT NOT NULL,
+                            candidate_bytes INTEGER NOT NULL,
+                            created_at_utc INTEGER NOT NULL,
+                            PRIMARY KEY (ticket_id, revision)
+                        );
+                        CREATE TABLE IF NOT EXISTS builder_tokens (
+                            user_uuid TEXT PRIMARY KEY,
+                            token_hash BLOB NOT NULL UNIQUE,
+                            created_at_utc INTEGER NOT NULL,
+                            last_used_at_utc INTEGER NULL
+                        );
+                        """;
+                    schema.ExecuteNonQuery();
+                    _initialized = true;
+                }
+            }
+        }
+        return OpenConnection(path, SqliteOpenMode.ReadWrite);
+    }
+
+    private static SqliteConnection OpenConnection(string path, SqliteOpenMode mode)
+    {
+        var builder = new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = mode,
+            Pooling = false,
+        };
+        var connection = new SqliteConnection(builder.ConnectionString);
+        connection.Open();
+        using var timeout = connection.CreateCommand();
+        timeout.CommandText = "PRAGMA busy_timeout = 5000;";
+        timeout.ExecuteNonQuery();
+        return connection;
+    }
+
+    private static SqliteCommand Command(
+        SqliteConnection connection, SqliteTransaction? transaction, string sql, params (string Name, object Value)[] parameters)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value is Guid guid ? guid.ToString("D") : value);
+        }
+        return command;
+    }
+
+    private static string? GetDatabasePath(string? rootPath, IWebHostEnvironment environment)
+    {
+        if (string.IsNullOrWhiteSpace(rootPath)) return null;
+        var resolved = Path.IsPathRooted(rootPath)
+            ? Path.GetFullPath(rootPath)
+            : Path.GetFullPath(Path.Combine(environment.ContentRootPath, rootPath));
+        return Path.Combine(resolved, "build-tickets.db");
+    }
+}

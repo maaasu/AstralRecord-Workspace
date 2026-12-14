@@ -1,0 +1,130 @@
+using AstralRecordApi.Models;
+using AstralRecordApi.Repositories;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
+using Xunit;
+
+namespace AstralRecordApi.Tests.Repositories;
+
+public sealed class BuildTicketRepositoryTests : IDisposable
+{
+    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), "ar-build-tickets-" + Guid.NewGuid().ToString("N"));
+    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero));
+    private static readonly byte[] ValidGzip = [0x1f, 0x8b, 0x08, 0x00, 0x01, 0x02];
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir)) Directory.Delete(_tempDir, recursive: true);
+    }
+
+    [Fact]
+    public void CreateUpdateSubmitApplyAndDelete_SupportsNullAndJapaneseTitle_AndRejectsOverlap()
+    {
+        var repo = CreateRepository();
+        var owner = Guid.NewGuid();
+        var builder = Guid.NewGuid();
+        var names = new Dictionary<Guid, string> { [owner] = "OwnerOne", [builder] = "BuilderTwo" };
+
+        // タイトル null で作成でき、一意な ShortId が採番される
+        var created = repo.CreateTicket(owner, null, "overworld", new(0, 60, 0, 15, 75, 15), 4786, ValidGzip, names);
+        Assert.Null(created.Title);
+        Assert.StartsWith("B-", created.ShortId);
+        Assert.Equal(BuildTicketStatus.Open, created.Status);
+        Assert.Equal(0, created.LatestRevision);
+
+        // 重複する AABB は拒否される
+        Assert.Throws<BuildTicketConflictException>(() =>
+            repo.CreateTicket(builder, "重複テスト", "overworld", new(10, 65, 10, 20, 80, 20), 4786, ValidGzip, names));
+
+        // 日本語タイトル・担当者引き継ぎ・メモ更新
+        var updated = repo.UpdateMetadata(created.ShortId, new UpdateBuildTicketMetadataRequest
+        {
+            UpdateTitle = true, Title = "西門の石橋リメイク",
+            UpdateAssignee = true, AssignedToUuid = builder,
+            UpdateNote = true, Note = "ランタン多めで配置",
+        }, names)!;
+        Assert.Equal("西門の石橋リメイク", updated.Title);
+        Assert.Equal(builder, updated.AssignedToUuid);
+        Assert.Equal("BuilderTwo", updated.AssignedToMcid);
+
+        // 候補提出（人間 MOD / 将来 AI の両方の種別を受け付け可能）
+        var rev1 = repo.SubmitCandidate(created.ShortId, BuildTicketSourceType.HumanMod, builder, "初稿", ValidGzip, names)!;
+        Assert.Equal(1, rev1.LatestRevision);
+        Assert.Equal(BuildTicketStatus.CandidateReady, rev1.Status);
+        Assert.Single(rev1.Revisions);
+
+        var applied = repo.MarkApplied(created.ShortId, names)!;
+        Assert.Equal(BuildTicketStatus.Applied, applied.Status);
+
+        Assert.NotNull(repo.GetSourceBinary(created.ShortId));
+        Assert.NotNull(repo.GetCandidateBinary(created.ShortId));
+        Assert.True(repo.DeleteTicket(created.ShortId));
+        Assert.Null(repo.GetTicket(created.ShortId, names));
+    }
+
+    [Fact]
+    public void TicketsInactiveForSevenDays_AreAutomaticallyPurged()
+    {
+        var repo = CreateRepository();
+        var owner = Guid.NewGuid();
+        var names = new Dictionary<Guid, string> { [owner] = "OwnerOne" };
+
+        var stale = repo.CreateTicket(owner, "古いチケット", "overworld", new(0, 60, 0, 5, 65, 5), 4786, ValidGzip, names);
+        var active = repo.CreateTicket(owner, "更新中チケット", "overworld", new(100, 60, 100, 105, 65, 105), 4786, ValidGzip, names);
+
+        _clock.Advance(TimeSpan.FromDays(5));
+        Assert.NotNull(repo.UpdateMetadata(active.ShortId, new() { UpdateNote = true, Note = "延長" }, names));
+
+        // 合計 7 日経過 → stale は自動削除、active（最終更新から 2 日）は残る
+        _clock.Advance(TimeSpan.FromDays(2));
+        var remaining = repo.ListTickets(names);
+        var only = Assert.Single(remaining);
+        Assert.Equal(active.ShortId, only.ShortId);
+        Assert.Null(repo.GetTicket(stale.ShortId, names));
+        Assert.Null(repo.GetSourceBinary(stale.ShortId));
+    }
+
+    [Fact]
+    public void BuilderToken_CanBeIssuedResolvedAndRevoked()
+    {
+        var repo = CreateRepository();
+        var user = Guid.NewGuid();
+        Assert.False(repo.GetTokenStatus(user).HasToken);
+
+        var issued = repo.IssueToken(user);
+        Assert.StartsWith("ab_", issued.Token);
+        Assert.Equal(user, repo.ResolveTokenOwner(issued.Token));
+        Assert.True(repo.GetTokenStatus(user).HasToken);
+        Assert.NotNull(repo.GetTokenStatus(user).LastUsedAtUtc);
+
+        Assert.True(repo.RevokeToken(user));
+        Assert.Null(repo.ResolveTokenOwner(issued.Token));
+        Assert.False(repo.GetTokenStatus(user).HasToken);
+    }
+
+    private BuildTicketRepository CreateRepository()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["BuilderSchematics:RootPath"] = _tempDir })
+            .Build();
+        return new BuildTicketRepository(config, new StubEnvironment(_tempDir), _clock);
+    }
+
+    private sealed class FakeTimeProvider(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset _now = start;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan delta) => _now = _now.Add(delta);
+    }
+
+    private sealed class StubEnvironment(string contentRoot) : IWebHostEnvironment
+    {
+        public string ApplicationName { get; set; } = "Test";
+        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+        public string WebRootPath { get; set; } = contentRoot;
+        public string EnvironmentName { get; set; } = "Development";
+        public string ContentRootPath { get; set; } = contentRoot;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+}
