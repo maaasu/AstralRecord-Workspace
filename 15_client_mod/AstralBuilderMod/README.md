@@ -2,13 +2,24 @@
 
 `AstralRecordWeb` の BFF（`/api/builder-mod/*`）経由で建築チケットを取得し、ローカルのシングルプレイ（Void ワールド）へ元の座標のまま展開して Axiom で編集・ワンクリック送信するための Fabric クライアント MOD です。
 
+## ダウンロード（ビルド済み JAR）
+
+GitHub Actions で自動ビルドされた最新版 JAR を以下からダウンロードできます。
+
+- **最新版 JAR 直接ダウンロード**: [astral-builder-mod-latest.jar](https://github.com/maaasu/AstralRecord-Workspace/releases/download/builder-mod-latest/astral-builder-mod-latest.jar)
+- **リリース一覧**: [GitHub Releases](https://github.com/maaasu/AstralRecord-Workspace/releases/tag/builder-mod-latest)
+- **ビルド履歴 / Artifacts**: [Build AstralBuilderMod (GitHub Actions)](https://github.com/maaasu/AstralRecord-Workspace/actions/workflows/build-astral-builder-mod.yml)
+
+> ※ 初めてダウンロードリンクを使う前に、`develop` を GitHub へプッシュして上記 GitHub Actions ワークフローを 1 回実行すると `builder-mod-latest` リリースが自動生成されます。
+
 ## 特徴
 - 内部 API の URL や API キーを一切持たず、公開 Web（HTTPS）＋ビルダー個人トークン（`X-Builder-Token`）のみで通信します。
 - チケットの `min/max` 座標をワールド内の `astral-ticket.json` に保存するため、ビルダーが手動で範囲を再選択する必要がありません。
 
 ## 初期設定
-1. Web の `/Builder/Token` 画面で自分用の MOD 連携トークンを発行します。
-2. Minecraft インスタンスの `config/astral-builder.json` に、画面に表示された JSON を保存します。
+1. 上記リンクから `astral-builder-mod-latest.jar` をダウンロードし、Fabric（Minecraft 26.3 / Fabric API / Axiom 導入済み）の `mods/` フォルダへ配置します。
+2. Web の `/Builder/Token` 画面で自分用の MOD 連携トークンを発行します。
+3. Minecraft インスタンスの `config/astral-builder.json` に、画面に表示された JSON を保存します。
 
 ```json
 {
