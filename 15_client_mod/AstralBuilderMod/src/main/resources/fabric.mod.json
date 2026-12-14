@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "astral-builder-mod",
+  "version": "0.1.0",
+  "name": "AstralBuilderMod",
+  "description": "AstralRecord 建築チケットを Web 経由でローカル展開・自動送信するビルダー用 MOD",
+  "authors": ["AstralRecord"],
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.astralrecord.builder.AstralBuilderClientMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric-api": "*",
+    "minecraft": ">=26.3",
+    "java": ">=25"
+  }
+}

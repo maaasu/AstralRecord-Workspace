@@ -122,6 +122,7 @@ import dev.astralrecord.server.feature.world.NpcMessages;
 import dev.astralrecord.server.feature.world.PlacementCommands;
 import dev.astralrecord.server.feature.world.SpawnWorldMenus;
 import dev.astralrecord.server.feature.world.WorldAdminCommands;
+import dev.astralrecord.server.feature.world.buildticket.BuildCommands;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
 
 /** 起動時に各機能を組み立て、コンソールとサーバー全体のライフサイクルを管理する。 */
@@ -445,6 +446,7 @@ public final class Dev2Server {
                         fallbackHudProfile(player, packFeatures)), bedrockQuestPanel, this::challengeHudRows);
         var displays = DisplayCommands.register(root, worlds, api, sessions, adminAccess, api::serverRecords);
         WorldAdminCommands.register(worlds, api, sessions, adminAccess, worldDefinitions, displays::refreshWorldDisplays);
+        BuildCommands.register(root, worlds, api, sessions, adminAccess);
         worlds.setTravelGuard(displays::allowTravel);
         var placements = PlacementCommands.register(worlds, api, sessions, adminAccess, inventories, bootstrap,
                 layout -> preparePlacements(npcManagement, dummies, layout));

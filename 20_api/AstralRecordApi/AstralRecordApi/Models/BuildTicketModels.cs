@@ -1,0 +1,101 @@
+namespace AstralRecordApi.Models;
+
+public static class BuildTicketStatus
+{
+    public const string Open = "OPEN";
+    public const string CandidateReady = "CANDIDATE_READY";
+    public const string Applied = "APPLIED";
+}
+
+public static class BuildTicketSourceType
+{
+    public const string HumanMod = "HUMAN_MOD";
+    public const string WebUpload = "WEB_UPLOAD";
+    public const string ArchitectAi = "ARCHITECT_AI";
+
+    public static bool IsValid(string? value) =>
+        value is HumanMod or WebUpload or ArchitectAi;
+}
+
+public sealed record BuildTicketBounds(int MinX, int MinY, int MinZ, int MaxX, int MaxY, int MaxZ)
+{
+    public long SizeX => (long)MaxX - MinX + 1;
+    public long SizeY => (long)MaxY - MinY + 1;
+    public long SizeZ => (long)MaxZ - MinZ + 1;
+    public long Volume => SizeX <= 0 || SizeY <= 0 || SizeZ <= 0 ? 0
+        : SizeX > 65535 || SizeY > 65535 || SizeZ > 65535 ? long.MaxValue
+        : SizeX * SizeY * SizeZ;
+
+    public bool Overlaps(BuildTicketBounds other) =>
+        MinX <= other.MaxX && MaxX >= other.MinX
+        && MinY <= other.MaxY && MaxY >= other.MinY
+        && MinZ <= other.MaxZ && MaxZ >= other.MinZ;
+}
+
+public sealed record BuildTicketRevisionSummary(
+    int Revision,
+    string SourceType,
+    Guid? SubmittedByUuid,
+    string? SubmittedByMcid,
+    string? Note,
+    string Sha256,
+    int ByteLength,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record BuildTicketSummary(
+    Guid TicketId,
+    string ShortId,
+    string? Title,
+    string Status,
+    string WorldId,
+    BuildTicketBounds Bounds,
+    int DataVersion,
+    Guid OwnerUuid,
+    string OwnerMcid,
+    Guid? AssignedToUuid,
+    string? AssignedToMcid,
+    string? Note,
+    int LatestRevision,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc,
+    DateTimeOffset ExpiresAtUtc);
+
+public sealed record BuildTicketDetail(
+    Guid TicketId,
+    string ShortId,
+    string? Title,
+    string Status,
+    string WorldId,
+    BuildTicketBounds Bounds,
+    int DataVersion,
+    Guid OwnerUuid,
+    string OwnerMcid,
+    Guid? AssignedToUuid,
+    string? AssignedToMcid,
+    string? Note,
+    string SourceSha256,
+    int SourceByteLength,
+    int LatestRevision,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc,
+    DateTimeOffset ExpiresAtUtc,
+    IReadOnlyList<BuildTicketRevisionSummary> Revisions);
+
+public sealed class UpdateBuildTicketMetadataRequest
+{
+    public string? Title { get; init; }
+    public bool UpdateTitle { get; init; }
+    public string? Note { get; init; }
+    public bool UpdateNote { get; init; }
+    public Guid? AssignedToUuid { get; init; }
+    public bool UpdateAssignee { get; init; }
+}
+
+public sealed record BuilderTokenStatusResponse(bool HasToken, DateTimeOffset? CreatedAtUtc, DateTimeOffset? LastUsedAtUtc);
+public sealed record IssueBuilderTokenResponse(string Token, DateTimeOffset CreatedAtUtc);
+public sealed record ResolveBuilderTokenRequest(string Token);
+public sealed record ResolveBuilderTokenResponse(Guid UserUuid, string Mcid, bool IsWebAdmin, bool IsBuilder);
+
+public sealed record BuildTicketBinaryResult(string FileName, string Sha256, byte[] Content);
+
+public sealed class BuildTicketConflictException(string message) : Exception(message);

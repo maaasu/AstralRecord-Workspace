@@ -1,0 +1,79 @@
+@page
+@model AstralRecordWeb.Pages.Builder.TicketsModel
+@{
+    ViewData["Title"] = "建築チケット一覧";
+}
+
+<section class="ar-page-hero ar-page-hero--town ar-admin-hero">
+    <div class="ar-section-overlay"></div>
+    <div class="container position-relative">
+        <h1 class="ar-page-hero-title">建築チケット一覧</h1>
+        <p class="ar-page-hero-sub">全ビルダーで共有されている建築チケットを管理します。最終更新から 7 日間変更がないチケットは自動で削除されます。</p>
+    </div>
+</section>
+
+<section class="ar-section ar-section-dark ar-network-admin-page">
+    <div class="container">
+        <nav class="ar-history-nav" aria-label="建築メニュー">
+            <a asp-page="/Builder/Tickets" aria-current="page">建築チケット一覧</a>
+            <a asp-page="/Builder/Token">MOD 連携トークン</a>
+        </nav>
+
+        @if (Model.StatusMessage is not null)
+        {
+            <div class="alert alert-success" role="status">@Model.StatusMessage</div>
+        }
+        @if (Model.ErrorMessage is not null)
+        {
+            <div class="ar-alert" role="alert">@Model.ErrorMessage</div>
+        }
+
+        <section class="ar-panel" aria-labelledby="tickets-list-title">
+            <h2 id="tickets-list-title">オープン中のチケット（@Model.Tickets.Count 件）</h2>
+            @if (Model.Tickets.Count == 0)
+            {
+                <p class="ar-portal-sub mb-0">現在アクティブな建築チケットはありません。開発サーバー内で <code>/build pos1</code>・<code>/build pos2</code> を選択し、<code>/build ticket create</code> で作成してください。</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>名称</th>
+                                <th>状態</th>
+                                <th>ワールド / 範囲</th>
+                                <th>作成 / 担当</th>
+                                <th>版</th>
+                                <th>自動削除予定 (JST)</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var ticket in Model.Tickets)
+                            {
+                                <tr>
+                                    <td><code>@ticket.ShortId</code></td>
+                                    <td>@(string.IsNullOrWhiteSpace(ticket.Title) ? "（名称未設定）" : ticket.Title)</td>
+                                    <td><span class="ar-profile-badge">@Model.StatusLabel(ticket.Status)</span></td>
+                                    <td>
+                                        <strong>@ticket.WorldId</strong><br />
+                                        <small>@ticket.Bounds.SizeX × @ticket.Bounds.SizeY × @ticket.Bounds.SizeZ (@ticket.Bounds.MinX, @ticket.Bounds.MinY, @ticket.Bounds.MinZ)</small>
+                                    </td>
+                                    <td>
+                                        作成: @ticket.OwnerMcid<br />
+                                        担当: @(ticket.AssignedToMcid ?? "未割当")
+                                    </td>
+                                    <td>@(ticket.LatestRevision > 0 ? $"v{ticket.LatestRevision}" : "—")</td>
+                                    <td>@Model.Jst(ticket.ExpiresAtUtc)</td>
+                                    <td><a class="btn ar-btn-outline" asp-page="/Builder/TicketDetail" asp-route-id="@ticket.ShortId">詳細・管理</a></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+</section>

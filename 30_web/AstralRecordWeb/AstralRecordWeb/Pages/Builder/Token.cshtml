@@ -1,0 +1,60 @@
+@page
+@model AstralRecordWeb.Pages.Builder.TokenModel
+@{
+    ViewData["Title"] = "MOD 連携トークン";
+}
+
+<section class="ar-page-hero ar-page-hero--town ar-admin-hero">
+    <div class="ar-section-overlay"></div>
+    <div class="container position-relative">
+        <h1 class="ar-page-hero-title">MOD 連携トークン</h1>
+        <p class="ar-page-hero-sub">Fabric クライアント MOD（AstralBuilderMod）から Web 経由で建築チケットを取得・送信するための個人トークンです。内部 API の情報は一切含まれません。</p>
+    </div>
+</section>
+
+<section class="ar-section ar-section-dark ar-network-admin-page">
+    <div class="container">
+        <nav class="ar-history-nav" aria-label="建築メニュー">
+            <a asp-page="/Builder/Tickets">建築チケット一覧</a>
+            <a asp-page="/Builder/Token" aria-current="page">MOD 連携トークン</a>
+        </nav>
+
+        @if (Model.StatusMessage is not null)
+        {
+            <div class="alert alert-success" role="status">@Model.StatusMessage</div>
+        }
+        @if (Model.ErrorMessage is not null)
+        {
+            <div class="ar-alert" role="alert">@Model.ErrorMessage</div>
+        }
+
+        <section class="ar-panel">
+            <h2>トークンの状態</h2>
+            <dl class="ar-defense-facts">
+                <div><dt>発行状態</dt><dd>@(Model.TokenStatus?.HasToken == true ? "発行済み" : "未発行")</dd></div>
+                <div><dt>発行日時 (JST)</dt><dd>@Model.Jst(Model.TokenStatus?.CreatedAtUtc)</dd></div>
+                <div><dt>最終利用日時 (JST)</dt><dd>@Model.Jst(Model.TokenStatus?.LastUsedAtUtc)</dd></div>
+            </dl>
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <form method="post" asp-page-handler="Issue">
+                    <button type="submit" class="btn ar-btn-primary">@(Model.TokenStatus?.HasToken == true ? "トークンを再発行する" : "トークンを発行する")</button>
+                </form>
+                @if (Model.TokenStatus?.HasToken == true)
+                {
+                    <form method="post" asp-page-handler="Revoke" onsubmit="return confirm('現在のトークンを失効させますか？');">
+                        <button type="submit" class="btn ar-btn-outline">トークンを失効させる</button>
+                    </form>
+                }
+            </div>
+        </section>
+
+        @if (Model.ModConfigJson is not null)
+        {
+            <section class="ar-panel">
+                <h2>MOD 設定ファイル（<code>config/astral-builder.json</code>）</h2>
+                <p class="ar-portal-sub">Minecraft インスタンスの <code>config/astral-builder.json</code> に以下の内容をそのまま貼り付けて保存してください。</p>
+                <pre class="p-3 border rounded" style="background: var(--admin-input); overflow-x: auto;"><code>@Model.ModConfigJson</code></pre>
+            </section>
+        }
+    </div>
+</section>

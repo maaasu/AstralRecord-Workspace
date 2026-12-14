@@ -1,0 +1,207 @@
+package dev.astralrecord.server.infrastructure.api;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** 建築チケット API（/api/build-tickets）との通信クライアント。 */
+public final class BuildTicketApiClient {
+    private static final Duration TIMEOUT = Duration.ofSeconds(30);
+    private final AstralApi api;
+
+    public record Bounds(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        public int sizeX() { return maxX - minX + 1; }
+        public int sizeY() { return maxY - minY + 1; }
+        public int sizeZ() { return maxZ - minZ + 1; }
+    }
+
+    public record TicketSummary(
+            UUID ticketId, String shortId, String title, String status, String worldId,
+            Bounds bounds, int dataVersion, UUID ownerUuid, String ownerMcid,
+            String assignedToMcid, int latestRevision, String expiresAtUtc) {}
+
+    public BuildTicketApiClient(AstralApi api) {
+        this.api = api;
+    }
+
+    public boolean isConfigured() {
+        return api.httpClient() != null && !api.builderDevKey().isBlank();
+    }
+
+    public List<TicketSummary> listTickets() throws IOException {
+        HttpRequest request = baseBuilder("build-tickets").GET().build();
+        HttpResponse<String> response = sendString(request);
+        if (response.statusCode() != 200) throw apiError(response.statusCode(), response.body());
+        JsonArray array = JsonParser.parseString(response.body()).getAsJsonArray();
+        List<TicketSummary> list = new ArrayList<>(array.size());
+        for (JsonElement element : array) {
+            list.add(parseSummary(element.getAsJsonObject()));
+        }
+        return list;
+    }
+
+    public TicketSummary getTicket(String idOrShortId) throws IOException {
+        HttpRequest request = baseBuilder("build-tickets/" + encode(idOrShortId)).GET().build();
+        HttpResponse<String> response = sendString(request);
+        if (response.statusCode() == 404) return null;
+        if (response.statusCode() != 200) throw apiError(response.statusCode(), response.body());
+        return parseSummary(JsonParser.parseString(response.body()).getAsJsonObject());
+    }
+
+    public TicketSummary createTicket(
+            UUID ownerUuid, String title, String worldId, Bounds bounds, int dataVersion, byte[] sourceSchem) throws IOException {
+        String boundary = "----AstralBuildTicket" + UUID.randomUUID().toString().replace("-", "");
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("ownerUuid", ownerUuid.toString());
+        if (title != null && !title.isBlank()) fields.put("title", title.trim());
+        fields.put("worldId", worldId);
+        fields.put("minX", Integer.toString(bounds.minX()));
+        fields.put("minY", Integer.toString(bounds.minY()));
+        fields.put("minZ", Integer.toString(bounds.minZ()));
+        fields.put("maxX", Integer.toString(bounds.maxX()));
+        fields.put("maxY", Integer.toString(bounds.maxY()));
+        fields.put("maxZ", Integer.toString(bounds.maxZ()));
+        fields.put("dataVersion", Integer.toString(dataVersion));
+
+        byte[] payload = buildMultipart(boundary, fields, "file", "source.schem", sourceSchem);
+        HttpRequest request = baseBuilder("build-tickets")
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
+                .build();
+        HttpResponse<String> response = sendString(request);
+        if (response.statusCode() != 201 && response.statusCode() != 200) {
+            throw apiError(response.statusCode(), response.body());
+        }
+        return parseSummary(JsonParser.parseString(response.body()).getAsJsonObject());
+    }
+
+    public byte[] downloadCandidate(String idOrShortId) throws IOException {
+        HttpRequest request = baseBuilder("build-tickets/" + encode(idOrShortId) + "/candidate").GET().build();
+        HttpResponse<byte[]> response = sendBytes(request);
+        if (response.statusCode() == 404) return null;
+        if (response.statusCode() != 200) {
+            throw apiError(response.statusCode(), new String(response.body(), StandardCharsets.UTF_8));
+        }
+        return response.body();
+    }
+
+    public void markApplied(String idOrShortId) throws IOException {
+        HttpRequest request = baseBuilder("build-tickets/" + encode(idOrShortId) + "/mark-applied")
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+        HttpResponse<String> response = sendString(request);
+        if (response.statusCode() != 200) throw apiError(response.statusCode(), response.body());
+    }
+
+    public boolean deleteTicket(String idOrShortId) throws IOException {
+        HttpRequest request = baseBuilder("build-tickets/" + encode(idOrShortId)).DELETE().build();
+        HttpResponse<String> response = sendString(request);
+        if (response.statusCode() == 404) return false;
+        if (response.statusCode() != 204 && response.statusCode() != 200) {
+            throw apiError(response.statusCode(), response.body());
+        }
+        return true;
+    }
+
+    private HttpRequest.Builder baseBuilder(String path) throws IOException {
+        if (!isConfigured()) {
+            throw new IOException("config/api.json に builder_dev_key が設定されていません。");
+        }
+        URI target = api.apiBaseUri().resolve(path);
+        return HttpRequest.newBuilder(target)
+                .timeout(TIMEOUT)
+                .header("X-Api-Key", api.apiKey())
+                .header("X-Builder-Dev-Key", api.builderDevKey());
+    }
+
+    private HttpResponse<String> sendString(HttpRequest request) throws IOException {
+        try {
+            HttpClient client = api.httpClient();
+            return client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("API 通信が中断されました。", interrupted);
+        }
+    }
+
+    private HttpResponse<byte[]> sendBytes(HttpRequest request) throws IOException {
+        try {
+            HttpClient client = api.httpClient();
+            return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("API 通信が中断されました。", interrupted);
+        }
+    }
+
+    private static byte[] buildMultipart(
+            String boundary, Map<String, String> fields, String fileField, String fileName, byte[] fileBytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(fileBytes.length + 1024);
+        for (var entry : fields.entrySet()) {
+            out.write(("--" + boundary + "\r\n").getBytes(StandardCharsets.UTF_8));
+            out.write(("Content-Disposition: form-data; name=\"" + entry.getKey() + "\"\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            out.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
+            out.write("\r\n".getBytes(StandardCharsets.UTF_8));
+        }
+        out.write(("--" + boundary + "\r\n").getBytes(StandardCharsets.UTF_8));
+        out.write(("Content-Disposition: form-data; name=\"" + fileField + "\"; filename=\"" + fileName + "\"\r\n")
+                .getBytes(StandardCharsets.UTF_8));
+        out.write("Content-Type: application/octet-stream\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+        out.write(fileBytes);
+        out.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        return out.toByteArray();
+    }
+
+    private static TicketSummary parseSummary(JsonObject obj) {
+        JsonObject b = obj.getAsJsonObject("bounds");
+        Bounds bounds = new Bounds(
+                b.get("minX").getAsInt(), b.get("minY").getAsInt(), b.get("minZ").getAsInt(),
+                b.get("maxX").getAsInt(), b.get("maxY").getAsInt(), b.get("maxZ").getAsInt());
+        return new TicketSummary(
+                UUID.fromString(obj.get("ticketId").getAsString()),
+                obj.get("shortId").getAsString(),
+                optString(obj, "title"),
+                obj.get("status").getAsString(),
+                obj.get("worldId").getAsString(),
+                bounds,
+                obj.get("dataVersion").getAsInt(),
+                UUID.fromString(obj.get("ownerUuid").getAsString()),
+                obj.get("ownerMcid").getAsString(),
+                optString(obj, "assignedToMcid"),
+                obj.get("latestRevision").getAsInt(),
+                optString(obj, "expiresAtUtc"));
+    }
+
+    private static String optString(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        return el == null || el.isJsonNull() ? null : el.getAsString();
+    }
+
+    private static IOException apiError(int status, String body) {
+        try {
+            JsonObject obj = JsonParser.parseString(body).getAsJsonObject();
+            String msg = optString(obj, "message");
+            if (msg != null && !msg.isBlank()) return new IOException(msg);
+        } catch (RuntimeException ignored) {}
+        return new IOException("建築チケットAPIエラー (HTTP " + status + ")");
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+}

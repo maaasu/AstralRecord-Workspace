@@ -121,8 +121,14 @@ builder.Services.AddAuthorization(options =>
         policy.RequireAuthenticatedUser();
         policy.Requirements.Add(new WebAdminRequirement());
     });
+    options.AddPolicy("BuilderOrAdmin", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.Requirements.Add(new BuilderAccessRequirement());
+    });
 });
 builder.Services.AddScoped<IAuthorizationHandler, WebAdminAuthorizationHandler>();
+builder.Services.AddScoped<IAuthorizationHandler, BuilderAccessAuthorizationHandler>();
 builder.Services.AddHttpClient<SkillTreeEditorApiClient>((serviceProvider, httpClient) =>
 {
     var options = serviceProvider.GetRequiredService<IOptions<AstralRecordApiOptions>>().Value;
@@ -164,6 +170,14 @@ builder.Services.AddHttpClient<BuilderSchematicApiClient>((services, client) =>
     AllowAutoRedirect = false,
     UseCookies = false
 }).RemoveAllLoggers();
+builder.Services.AddHttpClient<BuildTicketApiClient>((services, client) =>
+{
+    var api = services.GetRequiredService<IOptions<AstralRecordApiOptions>>().Value;
+    client.BaseAddress = new Uri(api.BaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(60);
+    if (!string.IsNullOrWhiteSpace(api.ApiKey))
+        client.DefaultRequestHeaders.Add("X-Api-Key", api.ApiKey);
+}).RedactLoggedHeaders(new[] { "X-Api-Key" });
 builder.Services.AddHttpClient<NetworkManagementApiClient>((serviceProvider, httpClient) =>
 {
     var options = serviceProvider.GetRequiredService<IOptions<AstralRecordApiOptions>>().Value;
@@ -289,6 +303,60 @@ app.MapGet("/resource-packs/java/{sha1}.zip",
     (string sha1, ResourcePackApiClient api, HttpContext context, CancellationToken cancellationToken) =>
         api.GetJavaAsync(sha1, context, cancellationToken))
     .AllowAnonymous();
+
+// Fabric クライアント MOD 向け BFF（インターネット越しに内部 API を直接公開しない）
+var builderModGroup = app.MapGroup("/api/builder-mod").AllowAnonymous();
+builderModGroup.MapGet("/tickets", async (HttpContext ctx, BuildTicketApiClient api, CancellationToken ct) =>
+{
+    var token = ctx.Request.Headers["X-Builder-Token"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(token)) return Results.Unauthorized();
+    var resolved = await api.ResolveTokenAsync(token, ct);
+    if (resolved is null) return Results.Unauthorized();
+    var (status, tickets, error) = await api.ListTicketsAsync(resolved.UserUuid, ct);
+    return tickets is null ? Results.Problem(detail: error, statusCode: (int)status) : Results.Ok(tickets);
+});
+builderModGroup.MapGet("/tickets/{id}", async (string id, HttpContext ctx, BuildTicketApiClient api, CancellationToken ct) =>
+{
+    var token = ctx.Request.Headers["X-Builder-Token"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(token)) return Results.Unauthorized();
+    var resolved = await api.ResolveTokenAsync(token, ct);
+    if (resolved is null) return Results.Unauthorized();
+    var (status, detail, error) = await api.GetTicketAsync(id, resolved.UserUuid, ct);
+    if (status == System.Net.HttpStatusCode.NotFound) return Results.NotFound();
+    return detail is null ? Results.Problem(detail: error, statusCode: (int)status) : Results.Ok(detail);
+});
+builderModGroup.MapGet("/tickets/{id}/source", async (string id, HttpContext ctx, BuildTicketApiClient api, CancellationToken ct) =>
+{
+    var token = ctx.Request.Headers["X-Builder-Token"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(token)) return Results.Unauthorized();
+    var resolved = await api.ResolveTokenAsync(token, ct);
+    if (resolved is null) return Results.Unauthorized();
+    var (status, content, fileName) = await api.DownloadSourceAsync(id, resolved.UserUuid, ct);
+    if (status == System.Net.HttpStatusCode.NotFound) return Results.NotFound();
+    return content is null ? Results.StatusCode((int)status) : Results.File(content, "application/octet-stream", fileName);
+});
+builderModGroup.MapPut("/tickets/{id}/candidate", async (string id, HttpContext ctx, BuildTicketApiClient api, CancellationToken ct) =>
+{
+    var token = ctx.Request.Headers["X-Builder-Token"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(token)) return Results.Unauthorized();
+    var resolved = await api.ResolveTokenAsync(token, ct);
+    if (resolved is null) return Results.Unauthorized();
+    if (!ctx.Request.HasFormContentType) return Results.BadRequest(new { message = "multipart/form-data が必要です。" });
+    var form = await ctx.Request.ReadFormAsync(new Microsoft.AspNetCore.Http.Features.FormOptions
+    {
+        MultipartBodyLengthLimit = 16 * 1024 * 1024 + 64 * 1024,
+    }, ct);
+    var file = form.Files.GetFile("file");
+    if (file is null || file.Length <= 0 || file.Length > 16 * 1024 * 1024)
+        return Results.BadRequest(new { message = "candidate.schem ファイルが不正です。" });
+    var note = form["note"].FirstOrDefault();
+    await using var ms = new MemoryStream();
+    await file.CopyToAsync(ms, ct);
+    var (status, updated, error) = await api.SubmitCandidateAsync(id, resolved.UserUuid, "HUMAN_MOD", note, ms.ToArray(), file.FileName, ct);
+    if (status == System.Net.HttpStatusCode.NotFound) return Results.NotFound();
+    return updated is null ? Results.Problem(detail: error, statusCode: (int)status) : Results.Ok(updated);
+}).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(16 * 1024 * 1024 + 64 * 1024));
+
 app.MapRazorPages()
    .WithStaticAssets();
 

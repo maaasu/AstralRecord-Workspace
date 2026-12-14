@@ -69,6 +69,8 @@ public final class AstralApi {
     private final URI api;
     private final URI placements;
     private final String placementWriteKey;
+    private final String builderDevKey;
+    private final HttpClient httpClient;
     private final String serverId;
     private final String channelName;
     private final String placementEnvironment;
@@ -108,6 +110,8 @@ public final class AstralApi {
         placementEnvironment = validatedSetting(settings, "placement_environment", "dev", "dev|channels");
         JsonElement placementKey = settings.get("placement_write_key");
         placementWriteKey = placementKey == null || placementKey.isJsonNull() ? "" : placementKey.getAsString();
+        JsonElement devKeyElement = settings.get("builder_dev_key");
+        builderDevKey = devKeyElement == null || devKeyElement.isJsonNull() ? "" : devKeyElement.getAsString();
         if (placementWriteKey.chars().anyMatch(character -> character < 32 || character > 126)) {
             throw new IOException("Dev 配置の更新キーの形式が不正です");
         }
@@ -116,6 +120,7 @@ public final class AstralApi {
         pack = readObject(config.resolve("resource-pack.json"));
         JavaPackDistribution.validateConfig(pack);
         HttpClient http = local == null ? https(config) : null;
+        this.httpClient = http;
         Transport raw = local == null ? request -> {
             var response = http.send(request, HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofString(), 64L * 1024 * 1024));
             return new Reply(response.statusCode(), response.body());
@@ -139,6 +144,10 @@ public final class AstralApi {
     }
 
     public String serverId() { return serverId; }
+    public URI apiBaseUri() { return api; }
+    public String apiKey() { return apiKey; }
+    public String builderDevKey() { return builderDevKey; }
+    public HttpClient httpClient() { return httpClient; }
 
     public ApiConnectionStatus connection() { return connection; }
     public ApiConnectionStatus placementConnection() { return placementConnection; }
