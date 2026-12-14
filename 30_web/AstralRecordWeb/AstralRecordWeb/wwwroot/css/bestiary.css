@@ -32,9 +32,9 @@
     flex-wrap: wrap;
     gap: .75rem 1.4rem;
     margin-bottom: 1.25rem;
-    padding: .75rem clamp(.75rem, 2.2vw, 1.25rem);
-    border: 16px solid transparent;
-    border-image: url('/images/ui-frame-slate.png') 24 fill / 16px / 0 stretch;
+    padding: 1rem clamp(1rem, 2.2vw, 1.4rem);
+    border: 10px solid transparent;
+    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
     image-rendering: pixelated;
     background: transparent;
 }
@@ -169,11 +169,11 @@
 .ar-mob-card {
     display: grid;
     grid-template-rows: auto 1fr auto auto;
-    gap: .4rem;
+    gap: .45rem;
     min-width: 0;
-    padding: .45rem;
-    border: 14px solid transparent;
-    border-image: url('/images/ui-frame-slate.png') 24 fill / 14px / 0 stretch;
+    padding: .75rem .8rem;
+    border: 10px solid transparent;
+    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
     image-rendering: pixelated;
     border-radius: 0;
     background: transparent;
@@ -237,9 +237,9 @@
     grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr);
     gap: clamp(1rem, 3vw, 2.5rem);
     align-items: center;
-    padding: clamp(.75rem, 2.5vw, 1.4rem);
-    border: 18px solid transparent;
-    border-image: url('/images/ui-frame-slate.png') 24 fill / 18px / 0 stretch;
+    padding: clamp(1rem, 2.5vw, 1.5rem);
+    border: 10px solid transparent;
+    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
     image-rendering: pixelated;
     border-radius: 0;
     background: transparent;

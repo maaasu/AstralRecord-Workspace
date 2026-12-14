@@ -43,13 +43,19 @@
     border-top: 0;
 }
 
-/* Keep handcrafted 9-slice RPG stone frames on homepage content panels */
+/* Keep handcrafted 9-slice RPG stone frames with crisp 10px border thickness */
 .ar-home .ar-home-class-card.ar-panel-block::before {
-    border-image: url('/images/ui-frame-slate.png') 24 fill / 18px / 0 stretch;
+    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
 }
 .ar-home .ar-home-community.ar-panel-block::before,
 .ar-home .ar-home-connect__inner.ar-panel-block::before {
-    border-image: url('/images/ui-frame-gilded.png') 24 fill / 18px / 0 stretch;
+    border-image: url('/images/ui-frame-gilded.png') 24 fill / 10px / 0 stretch;
+}
+.ar-home .ar-home-class-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
 }
 
 .ar-home-heading {
@@ -236,10 +242,10 @@ video.ar-home-media {
     z-index: 2;
     display: grid;
     place-items: center;
-    width: clamp(128px, 15vw, 184px);
-    height: clamp(128px, 15vw, 184px);
-    margin-bottom: clamp(-46px, -4.4vw, -30px);
-    padding: clamp(14px, 1.8vw, 22px);
+    width: clamp(134px, 16vw, 196px);
+    height: clamp(134px, 16vw, 196px);
+    margin-bottom: clamp(-48px, -4.6vw, -32px);
+    padding: clamp(24px, 2.8vw, 34px);
     background: url('/images/title-crest-medallion.png') no-repeat center / 100% 100%;
     image-rendering: pixelated;
     filter: drop-shadow(0 6px 18px rgba(230, 198, 124, 0.28));
@@ -254,7 +260,7 @@ video.ar-home-media {
     filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.75));
 }
 
-/* Grand winged gilded RPG title banner unified with the crest */
+/* Grand heraldic swallowtail RPG title banner unified with the crest */
 .ar-home-title-banner {
     position: relative;
     z-index: 1;
@@ -262,7 +268,7 @@ video.ar-home-media {
     align-items: center;
     justify-content: center;
     max-width: 100%;
-    padding: clamp(38px, 4.8vw, 56px) clamp(56px, 9.5vw, 124px) clamp(22px, 2.8vw, 32px);
+    padding: clamp(40px, 5vw, 60px) clamp(74px, 12.5vw, 168px) clamp(26px, 3.2vw, 38px);
     background: url('/images/title-banner.png') no-repeat center / 100% 100%;
     image-rendering: pixelated;
 }
@@ -436,10 +442,20 @@ video.ar-home-media {
 
 .ar-home-connect__inner {
     display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, .9fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, .95fr) minmax(0, 1fr);
     align-items: center;
-    gap: 20px;
-    padding-block: 18px;
+    gap: 16px 24px;
+    padding: 20px clamp(20px, 3vw, 32px);
+}
+.ar-home-connect__inner > * {
+    min-width: 0;
+}
+@media (max-width: 960px) {
+    .ar-home-connect__inner {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+        padding: 18px 20px;
+    }
 }
 
 .ar-home-connect__address,
@@ -554,30 +570,36 @@ video.ar-home-media {
     flex-direction: column;
     align-items: center;
     text-align: center;
-    overflow: visible;
+    overflow: hidden;
+    padding: 20px 18px 22px;
     border: 0;
 }
 
 .ar-home-class-art {
     display: grid;
     place-items: center;
-    width: min(260px, 100%);
+    width: 100%;
+    max-width: 280px;
     aspect-ratio: 1;
-    background: transparent;
+    overflow: hidden;
+    border: 1px solid rgba(230, 198, 124, 0.28);
+    background: #13151a;
 }
 
 .ar-home-class-art img {
     display: block;
     width: 100%;
-    height: auto;
-    image-rendering: pixelated;
-    filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.72));
-    transition: transform 220ms ease;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+    image-rendering: auto;
+    filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55));
+    transition: transform 240ms cubic-bezier(.22, 1, .36, 1);
 }
 
 @media (hover: hover) {
     .ar-home-class-card:hover .ar-home-class-art img {
-        transform: translateY(-4px);
+        transform: scale(1.04);
     }
 }
 
@@ -628,12 +650,11 @@ video.ar-home-media {
     font: 600 14px/1 var(--ar-display);
 }
 
-/* Skill tree exhibition — wide, borderless showcase */
+/* Skill tree exhibition — framed showcase with balanced padding */
 .ar-home-tree-intro {
     display: grid;
     gap: 24px;
-    padding-top: clamp(32px, 5vw, 56px);
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding: clamp(24px, 3.5vw, 40px);
 }
 
 .ar-home-tree-intro__copy {
@@ -651,14 +672,13 @@ video.ar-home-media {
     box-shadow: 0 24px 56px -24px #000;
 }
 
-/* Web companion features — clean manual-style ledger without SaaS tiles */
+/* Web companion features — framed manual-style ledger */
 .ar-home-feature {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr);
     align-items: start;
-    gap: clamp(24px, 4vw, 64px);
-    padding-top: clamp(32px, 5vw, 56px);
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    gap: clamp(24px, 4vw, 56px);
+    padding: clamp(24px, 3.5vw, 40px);
     overflow-wrap: anywhere;
 }
 
@@ -814,11 +834,9 @@ video.ar-home-media {
     grid-template-columns: auto minmax(0, 1fr) 10px;
     align-items: center;
     gap: 14px;
-    min-height: 56px;
+    min-height: 60px;
     margin: 18px 0 8px;
-    padding: 16px 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 18px 22px;
     overflow-wrap: anywhere;
 }
 
@@ -855,8 +873,7 @@ a.ar-home-news__latest::after {
     align-content: start;
     justify-items: start;
     gap: 20px;
-    padding: 0 0 0 clamp(24px, 4vw, 48px);
-    border-left: 1px solid rgba(255, 255, 255, 0.1);
+    padding: clamp(24px, 3.2vw, 36px);
 }
 
 .ar-home-community h2 {
@@ -926,7 +943,8 @@ a.ar-home-news__latest::after {
 .ar-home-edition__options input:checked + span {
     --ar-button-fill: var(--ar-gilded-fill);
     --ar-button-shadow: var(--ar-gilded-bevel);
-    --ar-button-text: #1b1408;
+    --ar-button-text: #fff7e6;
+    text-shadow: 0 2px 0 rgba(36, 20, 10, 0.92);
 }
 
 .ar-home-edition__options input:focus-visible + span {
@@ -940,9 +958,11 @@ a.ar-home-news__latest::after {
 }
 
 .ar-home-connection {
-    padding: 18px 20px;
-    background: rgba(18, 21, 27, 0.9);
-    border: 1px solid #454d5e;
+    padding: 20px 24px;
+    background: transparent;
+    border: 10px solid transparent;
+    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
+    image-rendering: pixelated;
 }
 
 .ar-home-connection__address {
@@ -1230,9 +1250,7 @@ html.ar-video-open body {
         order: 0;
     }
     .ar-home-community {
-        padding: 24px 0 0;
-        border-left: 0;
-        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 22px 20px;
     }
     .ar-home-class-art {
         width: min(210px, 72%);
