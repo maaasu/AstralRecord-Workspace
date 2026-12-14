@@ -62,12 +62,12 @@
         100% calc(100% - var(--ar-notch)), calc(100% - var(--ar-notch)) calc(100% - var(--ar-notch)),
         calc(100% - var(--ar-notch)) 100%, var(--ar-notch) 100%,
         var(--ar-notch) calc(100% - var(--ar-notch)), 0 calc(100% - var(--ar-notch)));
-    --ar-gilded-fill: linear-gradient(180deg, rgba(64, 44, 26, 0.42), rgba(16, 12, 10, 0.72)), url('/images/btn-oak-tile.png') repeat center / 128px 64px;
-    --ar-gilded-fill-hover: linear-gradient(180deg, rgba(112, 78, 42, 0.48), rgba(24, 16, 12, 0.56)), url('/images/btn-oak-tile.png') repeat center / 128px 64px;
-    --ar-gilded-bevel: inset 0 0 0 1px #08090d, inset 0 0 0 2px #b89252, inset 0 0 0 4px #111015, inset 0 0 0 5px rgba(164, 128, 70, 0.42), 0 12px 26px -10px rgba(0, 0, 0, 0.92);
-    --ar-stone-fill: linear-gradient(180deg, rgba(46, 52, 66, 0.34), rgba(13, 15, 21, 0.76)), url('/images/btn-cobble-tile.png') repeat center / 128px 64px;
-    --ar-stone-fill-hover: linear-gradient(180deg, rgba(72, 80, 98, 0.42), rgba(18, 21, 29, 0.62)), url('/images/btn-cobble-tile.png') repeat center / 128px 64px;
-    --ar-stone-bevel: inset 0 0 0 1px #08090d, inset 0 0 0 2px #586378, inset 0 0 0 4px #0f1219, inset 0 0 0 5px rgba(116, 128, 152, 0.28), 0 8px 18px -10px rgba(0, 0, 0, 0.85);
+    --ar-gilded-fill: linear-gradient(180deg, rgba(186, 124, 68, 0.25), rgba(44, 24, 12, 0.28)), url('/images/btn-oak-tile.png?v=block1') repeat center / 128px 64px;
+    --ar-gilded-fill-hover: linear-gradient(180deg, rgba(232, 168, 96, 0.36), rgba(64, 34, 16, 0.14)), url('/images/btn-oak-tile.png?v=block1') repeat center / 128px 64px;
+    --ar-gilded-bevel: inset 0 0 0 2px #24150c, inset 0 4px rgba(242, 198, 138, 0.48), inset 0 -5px rgba(38, 20, 10, 0.8), 0 8px 18px -10px rgba(8, 5, 3, 0.9);
+    --ar-stone-fill: linear-gradient(180deg, rgba(84, 92, 106, 0.22), rgba(18, 20, 26, 0.28)), url('/images/btn-cobble-tile.png?v=block1') repeat center / 128px 64px;
+    --ar-stone-fill-hover: linear-gradient(180deg, rgba(124, 134, 152, 0.32), rgba(26, 30, 38, 0.16)), url('/images/btn-cobble-tile.png?v=block1') repeat center / 128px 64px;
+    --ar-stone-bevel: inset 0 0 0 2px #14171d, inset 0 3px rgba(202, 212, 228, 0.26), inset 0 -4px rgba(12, 14, 18, 0.8);
 }
 
 /* 紙色のプレイヤー・管理画面で既存の見出し、本文、リンクに使う色。 */
@@ -187,15 +187,15 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
 @media (hover: hover) {
     .ar-journal :is(.ar-btn-gilded, .ar-plate, .ar-btn-primary):hover:not(:disabled, .disabled, [aria-disabled="true"]) {
         --ar-button-fill: var(--ar-gilded-fill-hover);
-        --ar-button-hover-text: #f9e6b6;
-        --ar-button-shadow: inset 0 0 0 1px #08090d, inset 0 0 0 2px #e6c27a, inset 0 0 0 4px #161318, inset 0 0 0 5px rgba(230, 194, 122, 0.58), 0 14px 28px -10px rgba(0, 0, 0, 0.92), 0 0 18px -6px rgba(216, 174, 98, 0.38);
-        text-shadow: 0 2px 0 rgba(16, 12, 8, 0.96);
+        --ar-button-hover-text: #ffe58f;
+        --ar-button-shadow: inset 0 0 0 2px #2b180d, inset 0 4px rgba(255, 224, 166, 0.65), inset 0 -5px rgba(48, 26, 12, 0.84), 0 12px 24px -10px rgba(0, 0, 0, 0.88);
+        text-shadow: 0 2px 0 rgba(32, 16, 8, 0.96);
         transform: translateY(-2px);
     }
     .ar-journal :is(.ar-btn-stone, .ar-btn-outline):hover:not(:disabled, .disabled, [aria-disabled="true"]) {
         --ar-button-fill: var(--ar-stone-fill-hover);
-        --ar-button-shadow: inset 0 0 0 1px #08090d, inset 0 0 0 2px #c29e5e, inset 0 0 0 4px #12151d, inset 0 0 0 5px rgba(194, 158, 94, 0.38), 0 12px 24px -10px rgba(0, 0, 0, 0.88);
-        --ar-button-hover-text: #f5ebd4;
+        --ar-button-shadow: inset 0 0 0 2px #1c1613, inset 0 3px rgba(236, 206, 152, 0.48), inset 0 -4px rgba(18, 14, 12, 0.84);
+        --ar-button-hover-text: #fff7e6;
         transform: translateY(-2px);
     }
     .ar-journal :is(.ar-btn-gilded, .ar-btn-stone, .ar-plate):hover:not(:disabled, .disabled, [aria-disabled="true"])::after,
@@ -236,12 +236,12 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     position: absolute;
     z-index: -1;
     inset: 0;
-    border: 10px solid transparent;
-    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
-    image-rendering: pixelated;
+    border: 18px solid transparent;
+    border-image: url('/images/ui-frame-slate.png?v=bold1') 36 fill / 18px / 0 stretch;
+    image-rendering: auto;
     background: var(--ar-panel-fill, transparent);
     background-clip: padding-box;
-    box-shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.85);
+    box-shadow: 0 16px 34px -18px rgba(0, 0, 0, 0.88);
     pointer-events: none;
 }
 .ar-rpg-icon {

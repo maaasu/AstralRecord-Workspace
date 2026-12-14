@@ -33,9 +33,9 @@
     gap: .75rem 1.4rem;
     margin-bottom: 1.25rem;
     padding: 1rem clamp(1rem, 2.2vw, 1.4rem);
-    border: 10px solid transparent;
-    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
-    image-rendering: pixelated;
+    border: 16px solid transparent;
+    border-image: url('/images/ui-frame-slate.png?v=bold1') 36 fill / 16px / 0 stretch;
+    image-rendering: auto;
     background: transparent;
 }
 .ar-bestiary-summary {
@@ -172,9 +172,9 @@
     gap: .45rem;
     min-width: 0;
     padding: .75rem .8rem;
-    border: 10px solid transparent;
-    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
-    image-rendering: pixelated;
+    border: 14px solid transparent;
+    border-image: url('/images/ui-frame-slate.png?v=bold1') 36 fill / 14px / 0 stretch;
+    image-rendering: auto;
     border-radius: 0;
     background: transparent;
     color: var(--ar-ink);
@@ -238,9 +238,9 @@
     gap: clamp(1rem, 3vw, 2.5rem);
     align-items: center;
     padding: clamp(1rem, 2.5vw, 1.5rem);
-    border: 10px solid transparent;
-    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
-    image-rendering: pixelated;
+    border: 16px solid transparent;
+    border-image: url('/images/ui-frame-slate.png?v=bold1') 36 fill / 16px / 0 stretch;
+    image-rendering: auto;
     border-radius: 0;
     background: transparent;
 }

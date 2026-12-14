@@ -30,12 +30,7 @@
     background: radial-gradient(ellipse, var(--ar-cosmos-warm), transparent 68%);
 }
 .ar-cosmos__arc {
-    position: absolute;
-    inset: 48% -26% auto -24%;
-    height: 48%;
-    transform: rotate(-13deg);
-    translate: var(--ar-sky-shift, none);
-    mask-image: linear-gradient(90deg, transparent 9%, #000 40%, #000 64%, transparent 90%);
+    display: none;
 }
 .ar-cosmos__arc::before, .ar-cosmos__arc::after {
     content: '';

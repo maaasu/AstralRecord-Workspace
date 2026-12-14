@@ -139,9 +139,9 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 
 .ar-player :is(.ar-panel, .ar-player-card, .ar-section-dark > .container .ar-card) {
     background: transparent;
-    border: 10px solid transparent;
-    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
-    image-rendering: pixelated;
+    border: 16px solid transparent;
+    border-image: url('/images/ui-frame-slate.png?v=bold1') 36 fill / 16px / 0 stretch;
+    image-rendering: auto;
     border-radius: 0;
     box-shadow: 0 14px 28px -18px rgba(0, 0, 0, 0.85);
     color: var(--ar-ink);
@@ -298,11 +298,11 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 /* Shop and marketplace */
 .ar-player :is(.ar-shop-account, .market-wallet) {
     background: transparent;
-    border: 10px solid transparent;
-    border-image: url('/images/ui-frame-gilded.png') 24 fill / 10px / 0 stretch;
-    image-rendering: pixelated;
+    border: 16px solid transparent;
+    border-image: url('/images/ui-frame-gilded.png?v=bold1') 36 fill / 16px / 0 stretch;
+    image-rendering: auto;
     border-radius: 0;
-    padding: 1.1rem 1.35rem;
+    padding: 1.15rem 1.4rem;
 }
 .ar-player :is(.ar-shop-account strong, .ar-shop-price strong, .market-wallet-amount, .market-wallet-icon,
     .market-price p, .market-total strong) { color: var(--ar-gold-light); }
@@ -310,9 +310,9 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 .ar-player .ar-shop-card {
     --shop-accent: var(--ar-emerald);
     background: transparent;
-    border: 10px solid transparent;
-    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
-    image-rendering: pixelated;
+    border: 16px solid transparent;
+    border-image: url('/images/ui-frame-slate.png?v=bold1') 36 fill / 16px / 0 stretch;
+    image-rendering: auto;
     border-radius: 0;
     padding: 1.15rem 1.25rem;
     transition: transform 180ms cubic-bezier(.22, 1, .36, 1), filter 180ms ease;
@@ -323,7 +323,7 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 .ar-player .ar-shop-card--drop { --shop-accent: var(--ar-emerald); }
 .ar-player .ar-shop-card--special {
     --shop-accent: var(--ar-gold-light);
-    border-image: url('/images/ui-frame-gilded.png') 24 fill / 10px / 0 stretch;
+    border-image: url('/images/ui-frame-gilded.png?v=bold1') 36 fill / 16px / 0 stretch;
 }
 .ar-player :is(.ar-shop-nav a, .ar-shop-help-content, .market-filter-disclosure, .market-empty) { background: var(--ar-glass); border-color: var(--ar-border); border-radius: 0; transition: transform 160ms ease, background 160ms ease, border-color 160ms ease; }
 .ar-player :is(.ar-shop-nav a:is(:hover, :focus-visible), .ar-shop-help[open] summary, .ar-shop-help summary:is(:hover, :focus-visible)) { background: var(--ar-bg-panel-2); border-color: var(--ar-gold); transform: translateY(-2px); }

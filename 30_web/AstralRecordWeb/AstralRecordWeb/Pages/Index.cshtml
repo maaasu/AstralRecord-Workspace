@@ -1,5 +1,6 @@
 @page
 @model IndexModel
+@inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider FileVersionProvider
 @{
     ViewData["Title"] = "Minecraft RPGサーバー";
     var site = Model.PublicSite;
@@ -7,12 +8,14 @@
         ? site.JavaServerAddress
         : $"{site.JavaServerAddress}:{site.JavaServerPort}";
     const string duskWebm = "~/media/home-dusk-1600.webm";
+    string Versioned(string contentPath) =>
+        FileVersionProvider.AddFileVersionToPath(ViewContext.HttpContext.Request.PathBase, Url.Content(contentPath));
 
     var classes = new (string Id, string Theme, string Name, string Description)[]
     {
-        ("swordsman", "sword", "ソードマン", "剣で前線を支え、敵を引き受ける近接職。"),
-        ("hunter", "bow", "ハンター", "機動力を活かし、弓で遠距離から狙い撃つ。"),
-        ("mage", "magic", "メイジ", "属性魔法の攻撃と回復で仲間を支える。")
+        ("swordsman", "sword", "ソードマン", "剣と盾で前線を支える近接クラス。"),
+        ("hunter", "bow", "ハンター", "機動力と弓で遠距離から射抜くクラス。"),
+        ("mage", "magic", "メイジ", "属性魔法の攻撃と回復で支えるクラス。")
     };
     var webFeatures = new (string Icon, string Name, string Description)[]
     {
@@ -47,9 +50,9 @@
                 <div class="ar-home-hero__centerpiece">
                     <div class="ar-home-title-lockup">
                         <div class="ar-home-crest" aria-hidden="true">
-                            <img src="~/images/icon-emblem-256.webp"
-                                 srcset="@Url.Content("~/images/icon-emblem-256.webp") 1x, @Url.Content("~/images/icon-emblem-512.webp") 2x"
-                                 width="148" height="148" alt="" fetchpriority="high" />
+                            <img src="@Versioned("~/images/icon-emblem-256.webp")"
+                                 srcset="@Versioned("~/images/icon-emblem-256.webp") 1x, @Versioned("~/images/icon-emblem-512.webp") 2x"
+                                 width="156" height="156" alt="" fetchpriority="high" />
                         </div>
                         <div class="ar-home-title-banner">
                             <p class="ar-home-wordmark" aria-hidden="true">ASTRAL RECORD</p>
@@ -110,10 +113,11 @@
                         <ul class="ar-home-class-grid" aria-label="クラス紹介" role="list">
                             @foreach (var character in classes)
                             {
-                                var image = Url.Content($"~/images/home/class-{character.Id}");
+                                var image1024 = Versioned($"~/images/home/class-{character.Id}.webp");
+                                var image512 = Versioned($"~/images/home/class-{character.Id}-512.webp");
                                 <li class="ar-panel-block ar-home-class-card ar-home-class--@character.Theme">
                                     <div class="ar-home-class-art">
-                                        <img src="@(image).webp" srcset="@(image)-512.webp 512w, @(image).webp 1024w"
+                                        <img src="@image1024" srcset="@image512 512w, @image1024 1024w"
                                              sizes="(max-width: 767px) 90vw, 33vw" width="1024" height="1024"
                                              alt="" loading="lazy" decoding="async" />
                                     </div>
@@ -131,8 +135,8 @@
                             <h3>スキルツリー</h3>
                             <p>共通の PP とクラス専用の CP で能力やスキルを解放。同じクラスでも育成次第で戦い方が変わります。</p>
                         </header>
-                        <img src="~/images/home/skilltree-overview.webp"
-                             srcset="@Url.Content("~/images/home/skilltree-overview-800.webp") 800w, @Url.Content("~/images/home/skilltree-overview.webp") 1600w"
+                        <img src="@Versioned("~/images/home/skilltree-overview.webp")"
+                             srcset="@Versioned("~/images/home/skilltree-overview-800.webp") 800w, @Versioned("~/images/home/skilltree-overview.webp") 1600w"
                              sizes="(max-width: 767px) 95vw, 1200px" width="1600" height="900"
                              alt="丸い PP ノードと四角い CP ノードが、金色の線でつながったスキルツリー" loading="lazy" decoding="async" />
                     </article>
