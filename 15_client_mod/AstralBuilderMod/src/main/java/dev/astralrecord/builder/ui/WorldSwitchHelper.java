@@ -49,7 +49,7 @@ public final class WorldSwitchHelper {
                     if (client.level != null) {
                         client.disconnect(new TitleScreen(), false, false);
                     }
-                    client.createWorldOpenFlows().openWorld(folderName, () -> client.setScreen(new TitleScreen()));
+                    client.createWorldOpenFlows().openWorld(folderName, () -> client.gui.setScreen(new TitleScreen()));
                 });
             } catch (IOException ex) {
                 client.execute(() -> onError.accept("作業ワールドの準備に失敗しました: " + ex.getMessage()));

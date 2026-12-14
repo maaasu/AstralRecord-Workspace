@@ -94,11 +94,11 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
                 return;
             }
             String url = ticketUrl(client, ticketWorld.shortId());
-            client.setScreen(new AstralBuilderBrowserScreen(url, ticketWorld.shortId(), ticketWorld));
+            client.gui.setScreen(new AstralBuilderBrowserScreen(url, ticketWorld.shortId(), ticketWorld));
             return;
         }
         String url = webBaseUrl(client) + "/Builder/Tickets";
-        client.setScreen(new AstralBuilderBrowserScreen(url, null, null));
+        client.gui.setScreen(new AstralBuilderBrowserScreen(url, null, null));
     }
 
     private static void handleServerUiCommand(Minecraft client, String rawCommand) {
@@ -106,14 +106,14 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
         if (rawCommand.startsWith("OPEN_TICKET:")) {
             String shortId = rawCommand.substring("OPEN_TICKET:".length()).trim();
             if (!shortId.isEmpty()) {
-                client.setScreen(new AstralBuilderBrowserScreen(ticketUrl(client, shortId), shortId, null));
+                client.gui.setScreen(new AstralBuilderBrowserScreen(ticketUrl(client, shortId), shortId, null));
             }
             return;
         }
         if (rawCommand.startsWith("OPEN_URL:")) {
             String url = rawCommand.substring("OPEN_URL:".length()).trim();
             if (!url.isEmpty()) {
-                client.setScreen(new AstralBuilderBrowserScreen(url, null, null));
+                client.gui.setScreen(new AstralBuilderBrowserScreen(url, null, null));
             }
         }
     }
