@@ -269,7 +269,7 @@ final class CharacterRuntime {
         var definition = previewDefinition();
         if (definition.isEmpty() || !previewLoginPatch(owner, account, expected).matchesSavedVersion(basis.get("version")))
             return Optional.empty();
-        var draft = definition.get().evaluation().draftRelockWithoutLearnedSkill(progress, basis, nodeId);
+        var draft = definition.get().evaluation().draftRelock(progress, basis, nodeId);
         synchronized (lease) {
             if (draft.isEmpty() || !ready() || !valid(owner, account, expected) || !basis.equals(lease.skillTree))
                 return Optional.empty();
@@ -460,6 +460,39 @@ final class CharacterRuntime {
             if (!valid(owner, account, expected)
                     || (lease.skillTree == null ? !lease.noSavedSkillTree || validated.version() != 0
                             : !AstralApi.receiptNumberEquals(lease.skillTree.get("version"), validated.version())))
+                return false;
+            lease.skillTree = next.deepCopy();
+            lease.noSavedSkillTree = false;
+            lease.uncertainSkillTreeWrite = false;
+            return true;
+        }
+    }
+
+    /** 解除保存後に正本を読み戻し、対象ノードが除去された次版だけを公開する。 */
+    boolean adoptSkillTreeRelock(PreparedSkillTreeRelock prepared) throws IOException {
+        var draft = prepared.draft();
+        var account = prepared.account();
+        var owner = prepared.owner();
+        var expected = prepared.lease();
+        var lease = leases.get(account);
+        if (lease == null || !valid(owner, account, expected) || !generation.equals(draft.generation())) return false;
+        var next = readSkillTree(account, lease);
+        int targetVersion = draft.expectedVersion() + 1;
+        if (!account.toString().equalsIgnoreCase(savedString(next, "accountId"))
+                || !generation.equals(savedString(next, "definitionGenerationId"))
+                || !(next.get("isSaved") instanceof JsonPrimitive flag) || !flag.isBoolean() || !flag.getAsBoolean()
+                || !AstralApi.receiptNumberEquals(next.get("version"), targetVersion)
+                || !(next.get("unlockedNodes") instanceof JsonArray rows)) return false;
+        var ids = new java.util.HashSet<String>();
+        for (var value : rows) {
+            if (!(value instanceof JsonObject row)) return false;
+            String id = savedString(row, "nodeId");
+            if (id == null || draft.nodeId().equals(id) || !ids.add(id)) return false;
+        }
+        synchronized (lease) {
+            if (!valid(owner, account, expected)
+                    || lease.skillTree == null
+                    || !AstralApi.receiptNumberEquals(lease.skillTree.get("version"), draft.expectedVersion()))
                 return false;
             lease.skillTree = next.deepCopy();
             lease.noSavedSkillTree = false;

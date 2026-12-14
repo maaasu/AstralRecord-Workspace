@@ -378,6 +378,10 @@ public final class Worlds {
         return id(instance);
     }
 
+    public boolean isSkillTree(Instance instance) {
+        return instance != null && "skill_tree".equals(id(instance));
+    }
+
     /** 現在の ID と旧プラグインのワールドパスのどちらでも照合します。 */
     public String resolve(String reference) {
         return layout.resolve(reference);

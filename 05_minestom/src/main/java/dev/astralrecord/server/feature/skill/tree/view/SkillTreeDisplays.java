@@ -3,12 +3,17 @@ package dev.astralrecord.server.feature.skill.tree.view;
 import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
+import dev.astralrecord.server.feature.skill.SkillDefinition;
+import dev.astralrecord.server.feature.skill.input.ActionRingIcons;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
+import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.item.ItemTooltip;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -21,9 +26,12 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
@@ -70,6 +78,11 @@ public final class SkillTreeDisplays {
     private static final double OVERVIEW_HEIGHT_THRESHOLD = 14d;
     private static final double OVERVIEW_RAY_MAX = 240d;
     private static final float NODE_INTERACTION_SIZE = 1.8f;
+    private static final net.kyori.adventure.key.Key DIALOG_ICON_FONT =
+            net.kyori.adventure.key.Key.key("astralrecord", "dialog_icons");
+    private static final net.kyori.adventure.key.Key SKILL_TOOLTIP_FONT =
+            net.kyori.adventure.key.Key.key("astralrecord", "skill_tooltip");
+    private static final Component LABEL_DIVIDER = Component.text("◈──────────◈", NamedTextColor.DARK_GRAY);
 
     public record Source(CharacterState character, UUID lease, long characterGeneration) {
         Key key() {
@@ -108,6 +121,7 @@ public final class SkillTreeDisplays {
         boolean nearApplied;
         Pos lastNearPos;
         boolean lastLightweight;
+        boolean lastJavaPack;
         Pos lastBeaconPos;
         SkillTreeHighlight lastHighlight;
         OverviewState overview;
@@ -215,6 +229,8 @@ public final class SkillTreeDisplays {
     private final AstralApi api;
     private final Function<Player, Source> sources;
     private final Function<Player, String> language;
+    private final Supplier<MasterData.Snapshot> masters;
+    private final Predicate<Player> javaPack;
     private final ConcurrentHashMap<Player, Entry> entries = new ConcurrentHashMap<>();
 
     public static boolean previewEnabled() { return displayEnabled(false); }
@@ -230,13 +246,29 @@ public final class SkillTreeDisplays {
         return previewEnabled() && modifiersEnabled()
                 && Boolean.parseBoolean(System.getProperty("astralrecord.skilltree.unlock", "true"));
     }
+    public static boolean relockEnabled() {
+        return unlockEnabled()
+                && Boolean.parseBoolean(System.getProperty("astralrecord.skilltree.relock", "true"));
+    }
+
+    public boolean isSkillTreeWorld(Player player) {
+        return player != null && worlds.isSkillTree(player.getInstance());
+    }
 
     public SkillTreeDisplays(Worlds worlds, AstralApi api, Function<Player, Source> sources,
                              Function<Player, String> language) {
+        this(worlds, api, sources, language, () -> null, ignored -> false);
+    }
+
+    public SkillTreeDisplays(Worlds worlds, AstralApi api, Function<Player, Source> sources,
+                             Function<Player, String> language, Supplier<MasterData.Snapshot> masters,
+                             Predicate<Player> javaPack) {
         this.worlds = worlds;
         this.api = api;
         this.sources = sources;
         this.language = language;
+        this.masters = masters == null ? () -> null : masters;
+        this.javaPack = javaPack == null ? ignored -> false : javaPack;
     }
 
     public void register() {
@@ -263,12 +295,15 @@ public final class SkillTreeDisplays {
             var known = entry.load.current();
             if (known.isEmpty() || entry.origin == null) return;
             boolean lightweight = PlayerSettings.enabled(player, PlayerSettingKey.SKILL_TREE_COMPACT_DISPLAY);
+            boolean packReady = javaPack.test(player);
             var pos = player.getPosition();
             if (isOverviewHeight(pos, entry.origin)) {
                 clearLabelsAndInteraction(player, entry);
                 return;
             }
-            reconcileLabelsAndFocus(player, entry, known.get(), pos, lightweight, false);
+            reconcileLabelsAndFocus(player, entry, known.get(), pos, lightweight, packReady,
+                    entry.lastJavaPack != packReady);
+            entry.lastJavaPack = packReady;
         }
     }
 
@@ -326,6 +361,7 @@ public final class SkillTreeDisplays {
             }
             var viewerPosition = player.getPosition();
             boolean lightweight = PlayerSettings.enabled(player, PlayerSettingKey.SKILL_TREE_COMPACT_DISPLAY);
+            boolean packReady = javaPack.test(player);
             boolean highOverview = isOverviewHeight(viewerPosition, entry.origin);
 
             // Layer 3 & Layer 4: 近景アイコン（24m/最大48）＋2段階LODラベル（周囲16mステータス付き＋フォーカス先詳細）
@@ -340,7 +376,7 @@ public final class SkillTreeDisplays {
                 boolean nearRefresh = !entry.nearApplied;
                 boolean movedEnough = entry.lastNearPos == null
                         || viewerPosition.distanceSquared(entry.lastNearPos) >= MOVE_THRESHOLD_SQ;
-                boolean settingChanged = entry.lastLightweight != lightweight;
+                boolean settingChanged = entry.lastLightweight != lightweight || entry.lastJavaPack != packReady;
                 if (nearRefresh || movedEnough) {
                     double radius = bedrock ? BEDROCK_RADIUS : NEAR_RADIUS;
                     int limit = bedrock ? MAX_BEDROCK_NODES : MAX_NEAR_NODES;
@@ -352,8 +388,10 @@ public final class SkillTreeDisplays {
                     entry.nearApplied = true;
                     nearUpdated = true;
                 }
-                reconcileLabelsAndFocus(player, entry, active, viewerPosition, lightweight, nearRefresh || movedEnough || settingChanged);
+                reconcileLabelsAndFocus(player, entry, active, viewerPosition, lightweight, packReady,
+                        nearRefresh || movedEnough || settingChanged);
                 entry.lastLightweight = lightweight;
+                entry.lastJavaPack = packReady;
                 if (bedrock) sendBedrockEdges(player, instance, entry);
             }
 
@@ -469,8 +507,8 @@ public final class SkillTreeDisplays {
      * - 通常設定時: 周囲16m（最大24ノード）にノード名とステータス効果／種別（COMPACT）を表示し、視線先の1ノードだけ詳細（DETAILED）展開。
      * - 軽量表示設定時: 視線先の1ノードだけ簡易詳細（SIMPLE）を表示。
      */
-    private static void reconcileLabelsAndFocus(Player player, Entry entry, Evaluated active, Pos viewerPos,
-                                                boolean lightweight, boolean refreshAmbient) {
+    private void reconcileLabelsAndFocus(Player player, Entry entry, Evaluated active, Pos viewerPos,
+                                         boolean lightweight, boolean packReady, boolean refreshAmbient) {
         var eye = viewerPos.add(0d, player.getEyeHeight(), 0d);
         var forward = viewerPos.direction();
         var candidates = new ArrayList<SkillTreeViewPlan.Node>(entry.nearNodes.size());
@@ -539,11 +577,13 @@ public final class SkillTreeDisplays {
         });
         if (!removed.isEmpty() && player.isOnline()) player.sendPacket(new DestroyEntitiesPacket(removed));
 
+        var definitions = masters.get();
         wanted.forEach((id, target) -> {
             var old = entry.labels.get(id);
-            if (old != null && old.detail() == target.detail() && old.node().equals(target.node())) return;
+            boolean packChanged = entry.lastJavaPack != packReady;
+            if (old != null && !packChanged && old.detail() == target.detail() && old.node().equals(target.node())) return;
             var label = old == null ? newLabelEntity() : old.display();
-            setLabel(label, target.node(), target.detail());
+            setLabel(label, target.node(), target.detail(), definitions, packReady);
             if (old == null) {
                 send(player, label, position(target.node().position()).add(0, 1.85, 0));
             } else if (player.isOnline()) {
@@ -561,8 +601,8 @@ public final class SkillTreeDisplays {
         label.editEntityMeta(TextDisplayMeta.class, meta -> {
             meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
             meta.setScale(new Vec(.85));
-            meta.setLineWidth(190);
-            meta.setBackgroundColor(0x700A1020);
+            meta.setLineWidth(250);
+            meta.setBackgroundColor(0xA80A1020);
             meta.setUseDefaultBackground(false);
             meta.setTextOpacity((byte) -1);
             meta.setShadow(true);
@@ -926,58 +966,274 @@ public final class SkillTreeDisplays {
         }
     }
 
-    private static void setLabel(Entity label, SkillTreeViewPlan.Node node, LabelDetail detail) {
+    private static void setLabel(Entity label, SkillTreeViewPlan.Node node, LabelDetail detail,
+                                 MasterData.Snapshot definitions, boolean javaPack) {
         var name = LegacyComponentSerializer.legacyAmpersand().deserialize(node.name().replace('§', '&'));
         boolean unlocked = node.presentation() == SkillTreeViewPlan.Presentation.UNLOCKED;
         boolean available = node.presentation() == SkillTreeViewPlan.Presentation.AVAILABLE;
-        Component heading = unlocked ? name
-                : available ? Component.text(PlainTextComponentSerializer.plainText().serialize(name), NamedTextColor.AQUA)
-                : Component.text(PlainTextComponentSerializer.plainText().serialize(name), NamedTextColor.GRAY);
-        Component state = switch (node.presentation()) {
-            case BLOCKED -> Component.text("未解放", NamedTextColor.GRAY);
-            case CONDITION_BLOCKED -> Component.text("未解放・必要条件未達", NamedTextColor.RED);
-            case AVAILABLE -> Component.text("解放可能", NamedTextColor.GREEN);
-            case UNLOCKED -> Component.text("解放済み", NamedTextColor.GREEN);
-            case INACTIVE -> Component.text("効果停止中: CP/PP 不足", NamedTextColor.RED);
-            case INACTIVE_CONDITION -> Component.text("効果停止中: 解放条件未達", NamedTextColor.RED);
-        };
         boolean detailed = detail == LabelDetail.DETAILED;
         boolean simple = detail == LabelDetail.SIMPLE;
         boolean compact = detail == LabelDetail.COMPACT;
-        Component labelText = detailed ? heading.append(Component.newline()).append(state) : heading;
-        if (!compact && node.cost() != null && (simple || detailed && node.cost().amount() > 0)) {
-            var cost = Component.text("Cost: ", NamedTextColor.DARK_GRAY)
-                    .append(Component.text(node.cost().type().name() + " ", NamedTextColor.WHITE))
-                    .append(Component.text(node.cost().amount(), NamedTextColor.YELLOW));
-            labelText = simple ? cost : labelText.append(Component.newline()).append(cost);
+
+        Component baseHeading = unlocked ? name
+                : available ? Component.text(PlainTextComponentSerializer.plainText().serialize(name), NamedTextColor.AQUA)
+                : Component.text(PlainTextComponentSerializer.plainText().serialize(name), NamedTextColor.GRAY);
+        Component heading = nodeHeaderIcon(node, javaPack).append(Component.space()).append(baseHeading);
+
+        Component state = switch (node.presentation()) {
+            case BLOCKED -> Component.text("✖ 未解放", NamedTextColor.GRAY);
+            case CONDITION_BLOCKED -> Component.text("✖ 未解放・必要条件未達", NamedTextColor.RED);
+            case AVAILABLE -> Component.text("● 解放可能", NamedTextColor.GREEN);
+            case UNLOCKED -> Component.text("✔ 解放済み", NamedTextColor.GREEN);
+            case INACTIVE -> Component.text("⚠ 効果停止中: CP/PP 不足", NamedTextColor.RED);
+            case INACTIVE_CONDITION -> Component.text("⚠ 効果停止中: 解放条件未達", NamedTextColor.RED);
+        };
+
+        var lines = new ArrayList<Component>();
+        lines.add(heading);
+        if (detailed) {
+            lines.add(state);
+            lines.add(LABEL_DIVIDER);
         }
-        if (detailed && node.requiredLevel() > 0) {
-            var levelColor = switch (node.presentation()) {
-                case CONDITION_BLOCKED, INACTIVE_CONDITION -> NamedTextColor.RED;
-                default -> NamedTextColor.WHITE;
-            };
-            labelText = labelText.append(Component.newline()).append(Component.text("必要レベル: " + node.requiredLevel(), levelColor));
-        }
-        if (detailed || simple || compact) {
-            boolean active = unlocked || available;
-            for (var effect : new java.util.TreeMap<>(node.effects()).entrySet()) {
-                var flat = ItemTooltip.skillTreeEffect(effect.getKey(), effect.getValue().flat(), false, active);
-                var scalar = ItemTooltip.skillTreeEffect(effect.getKey(), effect.getValue().scalar(), true, active);
-                if (!Component.empty().equals(flat)) labelText = labelText.append(Component.newline()).append(flat);
-                if (!Component.empty().equals(scalar)) labelText = labelText.append(Component.newline()).append(scalar);
+
+        // ポイント消費・使用クラス情報
+        String classDisplay = resolveClassName(node.requiredClass(), definitions);
+        boolean conditionError = node.presentation() == SkillTreeViewPlan.Presentation.CONDITION_BLOCKED
+                || node.presentation() == SkillTreeViewPlan.Presentation.INACTIVE_CONDITION;
+        NamedTextColor conditionColor = conditionError ? NamedTextColor.RED : NamedTextColor.WHITE;
+
+        if (node.cost() != null && (detailed || simple || (compact && node.cost().type() == SkillTreeViewPlan.PointType.CP && classDisplay != null))) {
+            var costLine = Component.empty();
+            if (detailed) {
+                costLine = costLine.append(dialogIcon('\uE703', "◈", NamedTextColor.GOLD, javaPack)).append(Component.space());
             }
-            if (node.grantsSkill()) {
-                labelText = labelText.append(Component.newline()).append(Component.text("★スキル習得", NamedTextColor.GOLD));
-            } else if (node.effects().isEmpty() && !node.filterStatuses().isEmpty()) {
-                labelText = labelText.append(Component.newline()).append(Component.text("選択ステータス", NamedTextColor.LIGHT_PURPLE));
+            if (node.cost().type() == SkillTreeViewPlan.PointType.CP) {
+                if (classDisplay != null) {
+                    costLine = costLine.append(Component.text("消費: ", NamedTextColor.GRAY))
+                            .append(Component.text("CP", NamedTextColor.AQUA))
+                            .append(Component.text("[" + classDisplay + "] ", NamedTextColor.WHITE))
+                            .append(Component.text(node.cost().amount(), NamedTextColor.YELLOW));
+                } else {
+                    costLine = costLine.append(Component.text("消費: ", NamedTextColor.GRAY))
+                            .append(Component.text("CP", NamedTextColor.AQUA))
+                            .append(Component.text("[任意クラス] ", NamedTextColor.LIGHT_PURPLE))
+                            .append(Component.text(node.cost().amount(), NamedTextColor.YELLOW));
+                }
+            } else {
+                costLine = costLine.append(Component.text("消費: ", NamedTextColor.GRAY))
+                        .append(Component.text("PP ", NamedTextColor.WHITE))
+                        .append(Component.text(node.cost().amount(), NamedTextColor.YELLOW));
+            }
+            lines.add(costLine);
+        }
+
+        if (detailed) {
+            if (node.cost() != null && node.cost().type() == SkillTreeViewPlan.PointType.CP) {
+                if (classDisplay != null) {
+                    lines.add(dialogIcon('\uE700', "◆", NamedTextColor.AQUA, javaPack)
+                            .append(Component.space())
+                            .append(Component.text("使用クラス: ", NamedTextColor.GRAY))
+                            .append(Component.text(classDisplay, conditionColor)));
+                } else if (node.cost().amount() > 0) {
+                    lines.add(dialogIcon('\uE700', "◆", NamedTextColor.LIGHT_PURPLE, javaPack)
+                            .append(Component.space())
+                            .append(Component.text("使用クラス: ", NamedTextColor.GRAY))
+                            .append(Component.text("クリック時にGUIで選択", NamedTextColor.LIGHT_PURPLE)));
+                }
+            } else if (classDisplay != null) {
+                lines.add(dialogIcon('\uE700', "◆", NamedTextColor.AQUA, javaPack)
+                        .append(Component.space())
+                        .append(Component.text("必要クラス: ", NamedTextColor.GRAY))
+                        .append(Component.text(classDisplay, conditionColor)));
+            }
+            if (node.requiredLevel() > 0) {
+                lines.add(Component.text(" ▸ 必要レベル: ", NamedTextColor.GRAY)
+                        .append(Component.text("Lv." + node.requiredLevel(), conditionColor)));
+            }
+        } else if (simple && classDisplay != null) {
+            lines.add(Component.text("クラス: ", NamedTextColor.GRAY).append(Component.text(classDisplay, conditionColor)));
+        }
+
+        // ステータス効果・選択ステータス・スキル習得情報
+        boolean active = unlocked || available;
+        for (var effect : new java.util.TreeMap<>(node.effects()).entrySet()) {
+            var flat = ItemTooltip.skillTreeEffect(effect.getKey(), effect.getValue().flat(), false, active);
+            var scalar = ItemTooltip.skillTreeEffect(effect.getKey(), effect.getValue().scalar(), true, active);
+            if (!Component.empty().equals(flat)) lines.add(flat);
+            if (!Component.empty().equals(scalar)) lines.add(scalar);
+        }
+
+        if (!node.statusChoices().isEmpty()) {
+            if (detailed) {
+                String bonusText = BigDecimal.valueOf(node.statusChoiceValue())
+                        .setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+                var candidateNames = node.statusChoices().stream()
+                        .map(option -> {
+                            String labelName = ItemTooltip.statusLabel(option.id());
+                            return labelName.isBlank() ? option.label() : labelName;
+                        })
+                        .toList();
+                lines.add(dialogIcon('\uE701', "✦", NamedTextColor.LIGHT_PURPLE, javaPack)
+                        .append(Component.space())
+                        .append(Component.text("選択候補 (+" + bonusText + "): ", NamedTextColor.LIGHT_PURPLE))
+                        .append(Component.text(String.join(" / ", candidateNames), NamedTextColor.WHITE)));
+            } else if (node.effects().isEmpty()) {
+                lines.add(Component.text("✦ 選択ステータス", NamedTextColor.LIGHT_PURPLE));
             }
         }
-        var text = labelText;
-        double scale = detailed ? .86 : simple ? .74 : .72;
+
+        if (node.grantsSkill()) {
+            if (detailed && !node.skillIds().isEmpty()) {
+                lines.add(LABEL_DIVIDER);
+                lines.add(dialogIcon('\uE702', "★", NamedTextColor.GOLD, javaPack)
+                        .append(Component.space())
+                        .append(Component.text("スキル使用許可", NamedTextColor.GOLD)));
+                for (String skillId : node.skillIds()) {
+                    appendSkillDetailLines(lines, skillId, definitions, javaPack);
+                }
+                lines.add(Component.text(" 解放後、スキルメニューから習得", NamedTextColor.GRAY));
+            } else if (!node.skillIds().isEmpty()) {
+                for (String skillId : node.skillIds()) {
+                    var skillJson = definitions == null ? null : definitions.skill(skillId);
+                    Component skillName = skillJson == null
+                            ? Component.text("スキル習得", NamedTextColor.GOLD)
+                            : new SkillDefinition(skillJson).name().colorIfAbsent(NamedTextColor.GOLD);
+                    lines.add(skillIcon(skillId, javaPack).append(Component.space()).append(skillName));
+                }
+            } else {
+                lines.add(Component.text("★スキル習得", NamedTextColor.GOLD));
+            }
+        } else if (node.effects().isEmpty() && node.statusChoices().isEmpty() && !node.filterStatuses().isEmpty()) {
+            lines.add(Component.text("選択ステータス", NamedTextColor.LIGHT_PURPLE));
+        }
+
+        // 操作ガイド（詳細表示時のみ）
+        if (detailed) {
+            if (available) {
+                boolean needsGui = !node.statusChoices().isEmpty()
+                        || (node.cost() != null && node.cost().type() == SkillTreeViewPlan.PointType.CP
+                                && node.cost().amount() > 0 && node.requiredClass() == null);
+                lines.add(LABEL_DIVIDER);
+                lines.add(dialogIcon('\uE705', "▸", NamedTextColor.YELLOW, javaPack)
+                        .append(Component.space())
+                        .append(Component.text(needsGui ? "左クリック: 選択GUIを開いて解放" : "左クリック: ノードを解放",
+                                NamedTextColor.YELLOW)));
+            } else if ((unlocked || node.presentation() == SkillTreeViewPlan.Presentation.INACTIVE) && relockEnabled()) {
+                lines.add(LABEL_DIVIDER);
+                String costSuffix = node.relockGoldCost() >= 0 ? " (" + node.relockGoldCost() + "G)" : "";
+                lines.add(dialogIcon('\uE703', "▸", NamedTextColor.GOLD, javaPack)
+                        .append(Component.space())
+                        .append(Component.text("右クリック: ノードを解除" + costSuffix, NamedTextColor.GOLD)));
+            }
+        }
+
+        Component text = Component.join(net.kyori.adventure.text.JoinConfiguration.separator(Component.newline()), lines);
+        double scale = detailed ? .84 : simple ? .74 : .72;
         label.editEntityMeta(TextDisplayMeta.class, meta -> {
             meta.setScale(new Vec(scale));
             meta.setText(text);
         });
+    }
+
+    private static Component nodeHeaderIcon(SkillTreeViewPlan.Node node, boolean javaPack) {
+        if (node.grantsSkill()) {
+            if (!node.skillIds().isEmpty()) return skillIcon(node.skillIds().getFirst(), javaPack);
+            return dialogIcon('\uE702', "★", NamedTextColor.GOLD, javaPack);
+        }
+        if (!node.statusChoices().isEmpty()) {
+            return dialogIcon('\uE701', "✦", NamedTextColor.LIGHT_PURPLE, javaPack);
+        }
+        return dialogIcon('\uE701', "◆", NamedTextColor.AQUA, javaPack);
+    }
+
+    private static Component dialogIcon(char glyph, String fallback, NamedTextColor fallbackColor, boolean javaPack) {
+        if (!javaPack) return Component.empty().append(Component.text(fallback, fallbackColor).decoration(TextDecoration.ITALIC, false));
+        // カスタムフォントが後続の append() へ継承されないよう空コンポーネントでスコープを区切る。
+        return Component.empty().append(Component.text(String.valueOf(glyph), NamedTextColor.WHITE)
+                .font(DIALOG_ICON_FONT)
+                .decoration(TextDecoration.ITALIC, false));
+    }
+
+    private static Component skillIcon(String skillId, boolean javaPack) {
+        if (!javaPack) return Component.empty().append(Component.text("★", NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false));
+        String glyph = ActionRingIcons.tooltipGlyph(skillId);
+        if (glyph != null) {
+            return Component.empty().append(Component.text(glyph, NamedTextColor.WHITE)
+                    .font(SKILL_TOOLTIP_FONT)
+                    .decoration(TextDecoration.ITALIC, false));
+        }
+        return dialogIcon('\uE702', "★", NamedTextColor.GOLD, true);
+    }
+
+    private static String resolveClassName(String classId, MasterData.Snapshot definitions) {
+        if (classId == null || classId.isBlank()) return null;
+        if (definitions != null) {
+            var clazz = definitions.characterClass(classId);
+            if (clazz != null && clazz.has("name") && !clazz.get("name").isJsonNull()) {
+                var parsed = LegacyComponentSerializer.legacyAmpersand()
+                        .deserialize(clazz.get("name").getAsString().replace('§', '&'));
+                String plain = PlainTextComponentSerializer.plainText().serialize(parsed).strip();
+                if (!plain.isBlank() && !plain.equalsIgnoreCase(classId)) return plain;
+            }
+        }
+        return classId;
+    }
+
+    private static void appendSkillDetailLines(List<Component> lines, String skillId,
+                                               MasterData.Snapshot definitions, boolean javaPack) {
+        var raw = definitions == null ? null : definitions.skill(skillId);
+        if (raw == null) {
+            lines.add(Component.text(" ▸ ", NamedTextColor.DARK_GRAY)
+                    .append(skillIcon(skillId, javaPack))
+                    .append(Component.space())
+                    .append(Component.text(skillId, NamedTextColor.WHITE)));
+            return;
+        }
+        var def = new SkillDefinition(raw);
+        String kindLabel = def.passive() ? "パッシブ" : "アクティブ";
+        NamedTextColor kindColor = def.passive() ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.AQUA;
+        lines.add(Component.text(" ▸ ", NamedTextColor.DARK_GRAY)
+                .append(skillIcon(skillId, javaPack))
+                .append(Component.space())
+                .append(def.name().colorIfAbsent(NamedTextColor.WHITE))
+                .append(Component.text(" [" + kindLabel + "]", kindColor)));
+
+        var resolved = def.resolveForLevel(1, definitions::item);
+        var statsParts = new ArrayList<String>();
+        if (resolved.cooldownTicks() > 0) {
+            String sec = BigDecimal.valueOf(resolved.cooldownTicks())
+                    .divide(BigDecimal.valueOf(20), 1, RoundingMode.HALF_UP)
+                    .stripTrailingZeros().toPlainString();
+            statsParts.add("CT: " + sec + "秒");
+        }
+        double mp = resolved.costs().getOrDefault(SkillDefinition.Resource.MANA, 0d);
+        if (mp > 0d) statsParts.add("MP: " + trimNumber(mp));
+        double eng = resolved.costs().getOrDefault(SkillDefinition.Resource.ENERGY, 0d);
+        if (eng > 0d) statsParts.add("ENG: " + trimNumber(eng));
+        if (!statsParts.isEmpty()) {
+            lines.add(Component.text("   " + String.join(" │ ", statsParts), NamedTextColor.GRAY));
+        }
+
+        var ingredients = def.aggregatedIngredients(false);
+        if (!ingredients.isEmpty()) {
+            int shown = 0;
+            for (var ing : ingredients) {
+                if (shown >= 3) break;
+                var itemJson = definitions.item(ing.id());
+                Component itemName = itemJson != null && itemJson.has("name") && !itemJson.get("name").isJsonNull()
+                        ? LegacyComponentSerializer.legacyAmpersand()
+                                .deserialize(itemJson.get("name").getAsString().replace('§', '&'))
+                        : Component.text(ing.id(), NamedTextColor.WHITE);
+                lines.add(Component.text("   習得素材: ", NamedTextColor.DARK_GRAY)
+                        .append(itemName.colorIfAbsent(NamedTextColor.WHITE))
+                        .append(Component.text(" ×" + ing.amount(), NamedTextColor.YELLOW)));
+                shown++;
+            }
+        }
+    }
+
+    private static String trimNumber(double value) {
+        return BigDecimal.valueOf(value).setScale(1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 
     private static Pos position(SkillTreeViewPlan.Position p) { return new Pos(p.x(), p.y(), p.z()); }

@@ -7,7 +7,7 @@ import java.io.IOException;
 import java.util.Objects;
 import java.util.UUID;
 
-/** スキル付与のないノードに限り、解除と支払いを一つのスナップショット案へ組み立てる。 */
+/** スキルツリーのノード解除とゴールド支払いを一つのスナップショット案へ組み立てる。 */
 public final class SkillTreeRelockSettlement {
     public record Plan(UUID operation, InventoryStore.View baseline, InventoryStore.View after, JsonObject sections) {
         public Plan { sections = sections.deepCopy(); }

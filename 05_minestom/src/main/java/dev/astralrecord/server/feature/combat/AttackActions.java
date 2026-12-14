@@ -60,6 +60,12 @@ public final class AttackActions {
         public static final AttackSkill REPLACED = new AttackSkill(null, (target, applied) -> {}, true, Map.of());
     }
 
+    private static volatile Predicate<Instance> nonCombatWorld = ignored -> false;
+
+    public static void nonCombatWorld(Predicate<Instance> predicate) {
+        nonCombatWorld = predicate == null ? ignored -> false : predicate;
+    }
+
     private final PlayerSessions sessions;
     private final Predicate<Entity> npc;
     private final BiConsumer<Player, Entity> npcInteraction;
@@ -447,8 +453,10 @@ public final class AttackActions {
     }
 
     public static boolean canFight(Player player) {
-        return player.isOnline() && player.isActive() && !player.isDead() && player.getInstance() != null
-                && player.getGameMode() != GameMode.SPECTATOR;
+        Instance instance = player.getInstance();
+        return player.isOnline() && player.isActive() && !player.isDead() && instance != null
+                && player.getGameMode() != GameMode.SPECTATOR
+                && !nonCombatWorld.test(instance);
     }
 
     private record Selection(UUID account, String classId, Instance instance, int slot, UUID item, Weapon weapon, Pos eye) {

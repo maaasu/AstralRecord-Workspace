@@ -718,6 +718,59 @@ public final class AstralApi {
         return prepareSkillTreeRelock(character, leaseId, node).map(CharacterRuntime.PreparedSkillTreeRelock::draft);
     }
 
+    public enum SkillTreeRelockStatus { APPLIED, INSUFFICIENT_GOLD, SETTLING, REJECTED, RELOAD_REQUIRED }
+
+    public record SkillTreeRelockResult(SkillTreeRelockStatus status, InventoryStore.View inventory, long goldCost) {}
+
+    /** ノード解除とゴールド消費を一つのスナップショットで確定し、正本から最新状態を取り込む。 */
+    public SkillTreeRelockResult commitSkillTreeRelock(CharacterState character, UUID leaseId, String nodeId,
+            InventoryStore.View baseline) throws IOException {
+        if (baseline == null || !character.gameplay() || !characterRuntimeReady()
+                || !hasCharacterRuntime(character.playerId(), character.accountId(), leaseId)) {
+            return new SkillTreeRelockResult(SkillTreeRelockStatus.REJECTED, null, 0L);
+        }
+        if (skillTreeWritePending(character.accountId())) {
+            return new SkillTreeRelockResult(SkillTreeRelockStatus.SETTLING, null, 0L);
+        }
+        var preparedOpt = prepareSkillTreeRelock(character, leaseId, nodeId);
+        if (preparedOpt.isEmpty()) {
+            return new SkillTreeRelockResult(SkillTreeRelockStatus.REJECTED, null, 0L);
+        }
+        var prepared = preparedOpt.get();
+        var draft = prepared.draft();
+        if (dev.astralrecord.server.feature.economy.currency.GoldCurrency.balance(baseline) < draft.goldCost()) {
+            return new SkillTreeRelockResult(SkillTreeRelockStatus.INSUFFICIENT_GOLD, null, draft.goldCost());
+        }
+        var operation = UUID.randomUUID();
+        long revision = (long) draft.expectedVersion() + 1;
+        SkillTreeRelockSettlement.Plan plan;
+        try {
+            plan = SkillTreeRelockSettlement.prepare(baseline, draft, prepared.authority(), operation, revision);
+        } catch (IllegalArgumentException insufficient) {
+            return new SkillTreeRelockResult(SkillTreeRelockStatus.INSUFFICIENT_GOLD, null, draft.goldCost());
+        }
+        InventoryStore.View updated;
+        try {
+            updated = submitSkillTreeRelock(prepared, plan);
+        } catch (SnapshotConflict conflict) {
+            if ("前のスキルツリー変更を処理中です".equals(conflict.getMessage())) {
+                return new SkillTreeRelockResult(SkillTreeRelockStatus.SETTLING, null, draft.goldCost());
+            }
+            return new SkillTreeRelockResult(SkillTreeRelockStatus.REJECTED, null, draft.goldCost());
+        } catch (RequestRejected rejected) {
+            return new SkillTreeRelockResult(SkillTreeRelockStatus.REJECTED, null, draft.goldCost());
+        }
+        boolean adopted;
+        try {
+            adopted = characterRuntime().adoptSkillTreeRelock(prepared);
+        } catch (IOException | RuntimeException uncertain) {
+            adopted = false;
+        }
+        return new SkillTreeRelockResult(
+                adopted ? SkillTreeRelockStatus.APPLIED : SkillTreeRelockStatus.RELOAD_REQUIRED,
+                updated, draft.goldCost());
+    }
+
     Optional<CharacterRuntime.PreparedSkillTreeRelock> prepareSkillTreeRelock(
             CharacterState character, UUID leaseId, String node) throws IOException {
         var source = runtime;

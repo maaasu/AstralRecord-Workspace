@@ -190,7 +190,7 @@ public final class SkillTreeViewEvaluation {
         return Optional.of(connected ? RelockCheck.ALLOWED : RelockCheck.WOULD_DISCONNECT);
     }
 
-    private static Long goldCost(JsonObject definition) {
+    static Long goldCost(JsonObject definition) {
         if (!(definition.get("relockGoldCost") instanceof com.google.gson.JsonPrimitive value) || !value.isNumber())
             return null;
         try {
@@ -203,8 +203,14 @@ public final class SkillTreeViewEvaluation {
 
     /** 共通の習得スキルを削除しないノードに限り、解除後の行を読み取り専用で組み立てる。 */
     public Optional<RelockDraft> draftRelockWithoutLearnedSkill(Progress progress, JsonObject retainedState, String nodeId) {
-        if (relockGoldCost == null || inspectRelock(progress, retainedState, nodeId).orElse(null) != RelockCheck.ALLOWED
-                || nodes.get(nodeId).grantsSkill()) return Optional.empty();
+        if (nodeId == null || !nodes.containsKey(nodeId) || nodes.get(nodeId).grantsSkill()) return Optional.empty();
+        return draftRelock(progress, retainedState, nodeId);
+    }
+
+    /** 解除可能なノードの解除後データを組み立てる。 */
+    public Optional<RelockDraft> draftRelock(Progress progress, JsonObject retainedState, String nodeId) {
+        if (relockGoldCost == null || inspectRelock(progress, retainedState, nodeId).orElse(null) != RelockCheck.ALLOWED)
+            return Optional.empty();
         if (!(retainedState.get("version") instanceof com.google.gson.JsonPrimitive raw) || !raw.isNumber())
             return Optional.empty();
         final int version;
@@ -402,6 +408,24 @@ public final class SkillTreeViewEvaluation {
         return visited;
     }
 
+    static List<String> skillIds(JsonObject row) {
+        if (!(row.get("effects") instanceof JsonArray effects)) return List.of();
+        var ids = new ArrayList<String>();
+        for (var element : effects) {
+            var effect = element.getAsJsonObject();
+            if (!"skill".equals(text(effect, "type"))) continue;
+            String id = dev.astralrecord.server.feature.skill.SkillDefinition.reference(effect.get("skillId"));
+            if (!id.isBlank()) ids.add(id);
+        }
+        return List.copyOf(ids);
+    }
+
+    static String requiredClass(JsonObject row) {
+        var rawCondition = row.get("unlockCondition");
+        if (rawCondition == null || rawCondition.isJsonNull() || !rawCondition.isJsonObject()) return null;
+        return optionalClass(rawCondition.getAsJsonObject(), "classId");
+    }
+
     static boolean grantsSkill(JsonObject row) {
         if (!(row.get("effects") instanceof JsonArray effects)) return false;
         for (var element : effects) {
@@ -429,7 +453,7 @@ public final class SkillTreeViewEvaluation {
         return Map.copyOf(results);
     }
 
-    private static double selectedValue(JsonObject row) {
+    static double selectedValue(JsonObject row) {
         var value = row.get("statusChoice");
         if (value == null || value.isJsonNull()) return 0;
         var choice = value.getAsJsonObject();
