@@ -12,6 +12,7 @@ import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.Bounds;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.TicketSummary;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
+import dev.astralrecord.server.shared.text.ChatActions;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -309,11 +310,14 @@ public final class BuildCommands {
                     String titleLabel = created.title() == null ? "（名称未設定）" : created.title();
                     String ticketUrl = TICKET_WEB_BASE_URL + created.shortId();
                     player.sendMessage(Component.text("建築チケットを作成しました: ", NamedTextColor.GREEN)
-                            .append(Component.text(created.shortId(), NamedTextColor.YELLOW, TextDecoration.BOLD))
+                            .append(ChatActions.copyable(
+                                    Component.text(created.shortId(), NamedTextColor.YELLOW, TextDecoration.BOLD),
+                                    created.shortId()))
                             .append(Component.text(" " + titleLabel, NamedTextColor.WHITE)));
                     player.sendMessage(Component.text("チケット URL: ", NamedTextColor.GRAY)
-                            .append(Component.text(ticketUrl, NamedTextColor.AQUA, TextDecoration.UNDERLINED)
-                                    .clickEvent(ClickEvent.openUrl(ticketUrl))));
+                            .append(ChatActions.openUrl(
+                                    Component.text(ticketUrl, NamedTextColor.AQUA, TextDecoration.UNDERLINED),
+                                    ticketUrl)));
                     player.sendMessage(Component.text("Web または Fabric MOD から編集・提出後、以下で反映できます: ", NamedTextColor.GRAY)
                             .append(suggestButton("[反映コマンドを入力]", "/build ticket apply " + created.shortId(), NamedTextColor.AQUA)));
                     openModUi(player, "OPEN_TICKET:" + created.shortId());
@@ -340,7 +344,9 @@ public final class BuildCommands {
                     for (TicketSummary item : list) {
                         String name = item.title() == null ? "（名称未設定）" : item.title();
                         player.sendMessage(Component.text("• ", NamedTextColor.GRAY)
-                                .append(Component.text(item.shortId(), NamedTextColor.YELLOW))
+                                .append(ChatActions.copyable(
+                                        Component.text(item.shortId(), NamedTextColor.YELLOW),
+                                        item.shortId()))
                                 .append(Component.text(" [" + item.status() + " v" + item.latestRevision() + "] " + name + " ", NamedTextColor.WHITE))
                                 .append(suggestButton("[反映]", "/build ticket apply " + item.shortId(), NamedTextColor.AQUA))
                                 .append(Component.text(" "))
@@ -366,7 +372,11 @@ public final class BuildCommands {
                     }
                     rememberId(item.shortId());
                     String name = item.title() == null ? "（名称未設定）" : item.title();
-                    player.sendMessage(Component.text("チケット " + item.shortId() + " : " + name, NamedTextColor.GOLD));
+                    player.sendMessage(Component.text("チケット ", NamedTextColor.GOLD)
+                            .append(ChatActions.copyable(
+                                    Component.text(item.shortId(), NamedTextColor.YELLOW),
+                                    item.shortId()))
+                            .append(Component.text(" : " + name, NamedTextColor.GOLD)));
                     player.sendMessage(Component.text("状態: " + item.status() + " / 最新版: v" + item.latestRevision()
                             + " / ワールド: " + item.worldId(), NamedTextColor.WHITE));
                     Bounds b = item.bounds();
@@ -375,8 +385,9 @@ public final class BuildCommands {
                             + ") ～ (" + b.maxX() + "," + b.maxY() + "," + b.maxZ() + ") ["
                             + b.sizeX() + "×" + b.sizeY() + "×" + b.sizeZ() + "]", NamedTextColor.GRAY));
                     player.sendMessage(Component.text("チケット URL: ", NamedTextColor.GRAY)
-                            .append(Component.text(ticketUrl, NamedTextColor.AQUA, TextDecoration.UNDERLINED)
-                                    .clickEvent(ClickEvent.openUrl(ticketUrl))));
+                            .append(ChatActions.openUrl(
+                                    Component.text(ticketUrl, NamedTextColor.AQUA, TextDecoration.UNDERLINED),
+                                    ticketUrl)));
                 });
             } catch (IOException ex) {
                 sessions.onTick(player, session, () ->

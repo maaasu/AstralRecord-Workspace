@@ -1896,5 +1896,8 @@
   "nexus_command_invalid_origin": "&c起源は空白・制御文字を含まない1～{0}文字（保存上限以内）で指定してください。",
   "nexus_scripture_granted": "&a起源 &e{0}&r&a のネクサスの聖典を付与しました。",
   "nexus_grant_confirming": "ネクサスの聖典の付与結果を確認しています。",
-  "nexus_scripture_grant_failed": "&cネクサスの聖典を付与できませんでした。"
+  "nexus_scripture_grant_failed": "&cネクサスの聖典を付与できませんでした。",
+  "chat_click_copy": "クリックでコピー",
+  "chat_click_open_url": "クリックでURLを開く",
+  "chat_click_suggest_command": "クリックでコマンドを入力"
 }

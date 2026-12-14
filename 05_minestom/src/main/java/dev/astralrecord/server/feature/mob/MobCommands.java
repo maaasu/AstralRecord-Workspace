@@ -4,6 +4,7 @@ import static net.minestom.server.command.builder.arguments.ArgumentType.Literal
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
 import dev.astralrecord.server.shared.item.HotbarItems;
+import dev.astralrecord.server.shared.text.ChatActions;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -187,7 +188,7 @@ public final class MobCommands {
                         player.scheduler().scheduleNextTick(() -> {
                             if (!player.isOnline() || !admin.test(player)) return;
                             if (spawnFailure == null) send(player, "P_5704", Component.text(mob.mobId()),
-                                    Component.text(mob.getUuid().toString()));
+                                    ChatActions.copyable(mob.getUuid().toString(), messages, language.apply(player)));
                             else failed(player, "Mob を出現させられませんでした。");
                         }));
             }

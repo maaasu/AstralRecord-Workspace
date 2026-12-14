@@ -362,7 +362,9 @@ public final class PartyFeature {
         List<View> parties = roster.parties();
         send(player, "P_5928", parties.size());
         for (View party : parties) {
-            player.sendMessage(text(player, "P_5929", party.id().toString(), party.members().size(),
+            String partyId = party.id().toString();
+            Component copyableId = Component.text(partyId).clickEvent(ClickEvent.copyToClipboard(partyId));
+            player.sendMessage(text(player, "P_5929", copyableId, party.members().size(),
                     PartyRoster.MAX_MEMBERS, party.leader()).hoverEvent(HoverEvent.showText(listMembers(player, party))));
         }
     }

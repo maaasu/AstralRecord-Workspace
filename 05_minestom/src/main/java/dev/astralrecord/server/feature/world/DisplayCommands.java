@@ -11,6 +11,7 @@ import dev.astralrecord.server.feature.world.textdisplay.DisplayDataFile;
 import dev.astralrecord.server.feature.world.textdisplay.DisplayLocation;
 import dev.astralrecord.server.feature.world.textdisplay.DisplayPlacements;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
+import dev.astralrecord.server.shared.text.ChatActions;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -22,7 +23,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
-import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.minestom.server.MinecraftServer;
@@ -252,8 +252,8 @@ public final class DisplayCommands implements AutoCloseable {
                         .replace("\\n", "\n");
                 var placed = text.place(id, "textdisplay", location, value);
                 Pos pos = location.position();
-                send(player, "P_5770", Component.text(placed.id()), Component.text(location.world()),
-                        coordinate(pos.x()), coordinate(pos.y()), coordinate(pos.z()));
+                send(player, "P_5770", ChatActions.copyable(placed.id(), messages, language(player)),
+                        Component.text(location.world()), coordinate(pos.x()), coordinate(pos.y()), coordinate(pos.z()));
             }
             case "remove" -> {
                 if (args.length == 0) {
@@ -312,9 +312,12 @@ public final class DisplayCommands implements AutoCloseable {
                     return;
                 }
                 var entries = placements.list();
-                String labels = entries.stream().map(entry -> entry.id() + " (" + entry.value() + ")")
-                        .collect(Collectors.joining(", "));
-                send(player, "P_7804", Component.text(entries.size()), Component.text(labels));
+                String lang = language(player);
+                Component labels = Component.join(JoinConfiguration.separator(Component.text(", ")),
+                        entries.stream().map(entry -> Component.empty()
+                                .append(ChatActions.copyable(entry.id(), messages, lang))
+                                .append(Component.text(" (" + entry.value() + ")"))).toList());
+                send(player, "P_7804", Component.text(entries.size()), labels);
             }
             case "refresh" -> {
                 if (args.length == 0) {
@@ -334,7 +337,8 @@ public final class DisplayCommands implements AutoCloseable {
         var location = location(player);
         if (location == null) return;
         var placement = placements.place(id, type.id(), location, type.id());
-        send(player, "P_7801", messages.component(language(player), type.label()), Component.text(placement.id()));
+        send(player, "P_7801", messages.component(language(player), type.label()),
+                ChatActions.copyable(placement.id(), messages, language(player)));
         records.refresh();
     }
 
