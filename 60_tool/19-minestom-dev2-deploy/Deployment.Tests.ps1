@@ -28,9 +28,23 @@ try {
             try { & $Probe; $null=Receive-Job $job -Wait }
             finally { $listener.Stop(); Remove-Job $job -Force }
         }
+        Invoke-StatusFixture 'AstralRecord dev | Minestom 26.3' {
+            Check ((Get-MinestomStatus).Online -eq 2) 'dev MOTD の実プロトコル接続者数'
+        }
+        Invoke-StatusFixture 'AstralRecord dev | 参加受付準備中' {
+            $status = Get-MinestomStatus -DuringStartup
+            Check ($status.Preparing -and $status.Online -eq 0) 'dev MOTD の無人の準備中応答を待受中として識別'
+        } -Online 0
         Invoke-StatusFixture 'AstralRecord Dev2 | Minestom 26.3' {
             Check ((Get-MinestomStatus).Online -eq 2) '実プロトコルの接続者数'
         }
+        Invoke-StatusFixture 'AstralRecord dev | Minestom 26.3' {
+            Check ((Get-MinestomStatus).Online -eq 2) 'dev MOTD の実プロトコル接続者数'
+        }
+        Invoke-StatusFixture 'AstralRecord dev | 参加受付準備中' {
+            $status = Get-MinestomStatus -DuringStartup
+            Check ($status.Preparing -and $status.Online -eq 0) 'dev MOTD の無人の準備中応答を待受中として識別'
+        } -Online 0
         Invoke-StatusFixture 'AstralRecord Dev2 | Minestom 26.3' {
             Check ((Get-MinestomStatus -DuringStartup).Online -eq 2) '起動待ちで準備完了の応答を認識'
         }
