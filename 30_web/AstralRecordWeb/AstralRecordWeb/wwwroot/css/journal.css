@@ -1,37 +1,37 @@
-/* Astral Midnight Indigo & Emerald Pixel-RPG */
+/* Minecraft Timber, Weathered Stone & Parchment */
 :root {
-    --ar-bg: #080d1a;
-    --ar-bg-band: #0d1528;
-    --ar-surface: #121d35;
-    --ar-surface-2: #192746;
-    --ar-surface-3: #22345c;
-    --ar-glass-band: rgba(11, 18, 35, 0.88);
-    --ar-glass: rgba(18, 29, 53, 0.9);
-    --ar-glass-raised: rgba(25, 39, 70, 0.94);
-    --ar-line: #283b63;
-    --ar-line-strong: #3d568a;
-    --ar-gold: #4de09c;
-    --ar-gold-bright: #98f5c8;
-    --ar-gold-deep: #1f7a53;
-    --ar-amethyst: #a78bfa;
-    --ar-amethyst-bright: #c4b5fd;
-    --ar-text: #eef3ff;
-    --ar-text-muted: #9eb0d3;
-    --ar-text-faint: #6f82a8;
-    --ar-emerald: #4de09c;
-    --ar-redstone: #f06d6d;
-    --ar-diamond: #67d6f2;
-    --ar-amber: #f5b656;
-    --ar-shadow: 0 22px 46px -18px rgba(3, 6, 16, 0.92), 0 3px 0 rgba(3, 6, 16, 0.65);
+    --ar-bg: #17120f;
+    --ar-bg-band: #1e1814;
+    --ar-surface: #251e19;
+    --ar-surface-2: #302720;
+    --ar-surface-3: #3e3229;
+    --ar-glass-band: rgba(24, 19, 16, 0.88);
+    --ar-glass: rgba(37, 30, 25, 0.92);
+    --ar-glass-raised: rgba(48, 39, 32, 0.95);
+    --ar-line: #493b30;
+    --ar-line-strong: #695544;
+    --ar-gold: #e6c67c;
+    --ar-gold-bright: #faebc2;
+    --ar-gold-deep: #8c6638;
+    --ar-amethyst: #c0a3e8;
+    --ar-amethyst-bright: #dfd0f7;
+    --ar-text: #f3ead8;
+    --ar-text-muted: #c2b49f;
+    --ar-text-faint: #8f806e;
+    --ar-emerald: #7bc48f;
+    --ar-redstone: #e3766c;
+    --ar-diamond: #7dc5d4;
+    --ar-amber: #e6a85c;
+    --ar-shadow: 0 22px 46px -18px rgba(8, 5, 3, 0.9), 0 3px 0 rgba(8, 5, 3, 0.65);
     --ar-notch: 4px;
     --ar-radius: 0;
     --ar-content: 1180px;
     --ar-wide: 1440px;
     --ar-gutter: clamp(16px, 4vw, 40px);
-    --ar-display: 'Shippori Mincho', 'Yu Mincho', serif;
-    --ar-ui: 'BIZ UDPGothic', 'Yu Gothic UI', Meiryo, sans-serif;
-    --ar-pixel: 'DotGothic16', 'BIZ UDPGothic', monospace;
-    --ar-latin: 'Cinzel', serif;
+    --ar-display: 'Kaisei Decol', 'Yu Mincho', serif;
+    --ar-ui: 'Zen Maru Gothic', 'Yu Gothic UI', Meiryo, sans-serif;
+    --ar-pixel: 'DotGothic16', monospace;
+    --ar-latin: 'MedievalSharp', serif;
     --ar-navbar-h: 72px;
     --ar-bg-dark: var(--ar-bg);
     --ar-bg-panel: var(--ar-surface);
@@ -50,10 +50,10 @@
     --ar-wood: var(--ar-surface-2);
     --ar-night: var(--ar-bg);
     --ar-cream: var(--ar-text);
-    --ar-link: #7dd3fc;
+    --ar-link: #f0cfa0;
     --ar-grid: none;
-    --ar-hairline: linear-gradient(90deg, transparent, rgba(77, 224, 156, 0.36) 24%, rgba(167, 139, 250, 0.56) 50%, rgba(77, 224, 156, 0.36) 76%, transparent);
-    --ar-chart-paper: radial-gradient(ellipse 80% 45% at 50% 0%, rgba(103, 214, 242, 0.08), transparent 70%), var(--ar-bg);
+    --ar-hairline: linear-gradient(90deg, transparent, rgba(168, 128, 82, 0.45) 24%, rgba(230, 198, 124, 0.7) 50%, rgba(168, 128, 82, 0.45) 76%, transparent);
+    --ar-chart-paper: radial-gradient(ellipse 80% 45% at 50% 0%, rgba(168, 122, 72, 0.08), transparent 70%), var(--ar-bg);
     --ar-airship-photo: image-set(url('/images/bg-night-1280.webp') 1x, url('/images/bg-night-1672.webp') 2x);
     --ar-town-photo: image-set(url('/images/bg-town-1280.webp') 1x, url('/images/bg-town-1920.webp') 2x);
     --ar-cut: polygon(
@@ -62,10 +62,12 @@
         100% calc(100% - var(--ar-notch)), calc(100% - var(--ar-notch)) calc(100% - var(--ar-notch)),
         calc(100% - var(--ar-notch)) 100%, var(--ar-notch) 100%,
         var(--ar-notch) calc(100% - var(--ar-notch)), 0 calc(100% - var(--ar-notch)));
-    --ar-gilded-fill: linear-gradient(180deg, #39d98a 0%, #21b26d 58%, #168c54 100%);
-    --ar-gilded-fill-hover: linear-gradient(180deg, #52e89f 0%, #2ac77c 58%, #1ca162 100%);
-    --ar-gilded-bevel: inset 0 2px #9ff8c9, inset 0 -4px #0d5232, 0 8px 20px -10px rgba(7, 18, 36, 0.9);
-    --ar-stone-bevel: inset 0 2px rgba(173, 200, 255, 0.16), inset 0 -3px rgba(5, 9, 20, 0.72);
+    --ar-gilded-fill: linear-gradient(180deg, rgba(186, 124, 68, 0.25), rgba(44, 24, 12, 0.28)), url('/images/btn-oak-tile.png') repeat center / 128px 64px;
+    --ar-gilded-fill-hover: linear-gradient(180deg, rgba(232, 168, 96, 0.34), rgba(64, 34, 16, 0.16)), url('/images/btn-oak-tile.png') repeat center / 128px 64px;
+    --ar-gilded-bevel: inset 0 0 0 2px #24150c, inset 0 4px rgba(242, 198, 138, 0.45), inset 0 -5px rgba(38, 20, 10, 0.78), 0 8px 18px -10px rgba(8, 5, 3, 0.9);
+    --ar-stone-fill: linear-gradient(180deg, rgba(96, 88, 82, 0.18), rgba(20, 17, 15, 0.24)), url('/images/btn-cobble-tile.png') repeat center / 128px 64px;
+    --ar-stone-fill-hover: linear-gradient(180deg, rgba(138, 126, 114, 0.28), rgba(32, 26, 22, 0.16)), url('/images/btn-cobble-tile.png') repeat center / 128px 64px;
+    --ar-stone-bevel: inset 0 0 0 2px #1c1613, inset 0 3px rgba(212, 198, 182, 0.26), inset 0 -4px rgba(18, 14, 12, 0.75);
 }
 
 /* 紙色のプレイヤー・管理画面で既存の見出し、本文、リンクに使う色。 */
@@ -136,7 +138,14 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
 .ar-journal :is(.ar-btn-gilded, .ar-plate, .ar-btn-primary) {
     --ar-button-fill: var(--ar-gilded-fill);
     --ar-button-shadow: var(--ar-gilded-bevel);
-    --ar-button-text: #062116;
+    --ar-button-text: #fff7e6;
+    text-shadow: 0 2px 0 rgba(36, 20, 10, 0.92);
+}
+.ar-journal :is(.ar-btn-stone, .ar-btn-outline) {
+    --ar-button-fill: var(--ar-stone-fill);
+    --ar-button-shadow: var(--ar-stone-bevel);
+    --ar-button-text: #efe5d4;
+    text-shadow: 0 2px 0 rgba(20, 15, 12, 0.9);
 }
 .ar-journal :is(.ar-btn-gilded, .ar-btn-stone, .ar-plate)::before,
 .ar-journal:not(.ar-player, .ar-admin) :is(.ar-btn-primary, .ar-btn-outline)::before,
@@ -146,8 +155,9 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     z-index: -2;
     inset: 0;
     clip-path: var(--ar-cut);
-    background: var(--ar-button-fill, var(--ar-surface-2));
-    box-shadow: var(--ar-button-shadow, inset 0 0 0 1px var(--ar-button-line, var(--ar-line-strong)), var(--ar-stone-bevel));
+    background: var(--ar-button-fill, var(--ar-stone-fill));
+    box-shadow: var(--ar-button-shadow, var(--ar-stone-bevel));
+    image-rendering: pixelated;
     pointer-events: none;
     transition: background 180ms ease, box-shadow 180ms ease;
 }
@@ -177,15 +187,15 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
 @media (hover: hover) {
     .ar-journal :is(.ar-btn-gilded, .ar-plate, .ar-btn-primary):hover:not(:disabled, .disabled, [aria-disabled="true"]) {
         --ar-button-fill: var(--ar-gilded-fill-hover);
-        --ar-button-hover-text: #ffffff;
-        --ar-button-shadow: inset 0 2px #d1fae5, inset 0 -4px #0e5c38, 0 12px 24px -10px rgba(34, 197, 130, 0.55);
-        text-shadow: 0 1px 2px rgba(6, 33, 22, 0.8);
+        --ar-button-hover-text: #ffe58f;
+        --ar-button-shadow: inset 0 0 0 2px #2b180d, inset 0 4px rgba(255, 224, 166, 0.62), inset 0 -5px rgba(48, 26, 12, 0.82), 0 12px 24px -10px rgba(0, 0, 0, 0.85);
+        text-shadow: 0 2px 0 rgba(32, 16, 8, 0.96);
         transform: translateY(-2px);
     }
     .ar-journal :is(.ar-btn-stone, .ar-btn-outline):hover:not(:disabled, .disabled, [aria-disabled="true"]) {
-        --ar-button-fill: var(--ar-surface-3);
-        --ar-button-line: #7dd3fc;
-        --ar-button-hover-text: #ffffff;
+        --ar-button-fill: var(--ar-stone-fill-hover);
+        --ar-button-shadow: inset 0 0 0 2px #1c1613, inset 0 3px rgba(236, 206, 152, 0.45), inset 0 -4px rgba(18, 14, 12, 0.82);
+        --ar-button-hover-text: #fff7e6;
         transform: translateY(-2px);
     }
     .ar-journal :is(.ar-btn-gilded, .ar-btn-stone, .ar-plate):hover:not(:disabled, .disabled, [aria-disabled="true"])::after,
@@ -275,20 +285,20 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     height: var(--ar-navbar-h);
     min-height: 0;
     padding: 0;
-    background: linear-gradient(180deg, rgba(8, 13, 26, 0.96), rgba(8, 13, 26, 0.9));
+    background: linear-gradient(180deg, rgba(23, 18, 15, 0.96), rgba(23, 18, 15, 0.9));
     border: 0;
-    box-shadow: inset 0 -1px rgba(61, 86, 138, 0.55);
+    box-shadow: inset 0 -2px rgba(92, 69, 52, 0.65);
     backdrop-filter: blur(8px);
     transition: background 200ms ease, box-shadow 200ms ease;
 }
 .ar-journal--home .ar-navbar {
-    background: linear-gradient(180deg, rgba(8, 13, 26, 0.88), rgba(8, 13, 26, 0.35) 75%, transparent);
+    background: linear-gradient(180deg, rgba(20, 15, 12, 0.88), rgba(20, 15, 12, 0.3) 75%, transparent);
     box-shadow: none;
     backdrop-filter: none;
 }
 .ar-journal.is-scrolled .ar-navbar {
-    background: rgba(8, 13, 26, 0.95);
-    box-shadow: 0 8px 24px -16px #000, inset 0 -1px rgba(77, 224, 156, 0.34);
+    background: rgba(23, 18, 15, 0.95);
+    box-shadow: 0 8px 24px -16px #000, inset 0 -2px rgba(138, 102, 66, 0.5);
     backdrop-filter: blur(8px);
 }
 .ar-journal.is-scrolled .ar-navbar::after, .ar-journal .ar-footer::before {
@@ -432,7 +442,7 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
 .ar-action-confirm dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 4px 16px; }
 .ar-action-confirm dd { margin: 0; }
 
-.ar-journal .ar-footer { position: relative; background: #070b16; color: var(--ar-text); border: 0; padding-block: 48px 24px; }
+.ar-journal .ar-footer { position: relative; background: #140f0c; color: var(--ar-text); border: 0; padding-block: 48px 24px; }
 .ar-journal .ar-footer::before { inset: 0 0 auto; }
 .ar-footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 32px; }
 .ar-journal .ar-footer .ar-footer-wordmark { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; text-decoration: none; }
