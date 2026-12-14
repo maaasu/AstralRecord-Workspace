@@ -4,7 +4,7 @@
 @{ ViewData["Title"] = Model.Record?.Mob.Name ?? "モブの詳細"; }
 @section Styles { <link rel="stylesheet" href="~/css/bestiary.css" asp-append-version="true" /> }
 <section class="ar-portal ar-bestiary"><div class="container">
-    <a asp-page="Index" asp-route-accountId="@Model.AccountId" asp-route-query="@Model.Query"
+    <a asp-page="Index" asp-route-accountId="@Model.AccountId" asp-route-source="@Model.Source" asp-route-query="@Model.Query"
        asp-route-category="@Model.Category" asp-route-sort="@Model.Sort" asp-route-pageNumber="@Model.PageNumber"
        class="ar-bestiary-back">討伐モブ図鑑へ</a>
     @if (Model.ErrorMessage is not null) { <div class="alert alert-warning mt-4" role="alert">@Model.ErrorMessage</div> }
@@ -22,7 +22,13 @@
                 <h1 data-bestiary-level-name>@selected.Name</h1>
                 <p class="ar-portal-sub" data-bestiary-level-title hidden="@(string.IsNullOrWhiteSpace(selected.Title) ? "hidden" : null)">@selected.Title</p>
             </div>
-            <span class="ar-mob-category @(mob.Category == "BOSS" ? "is-boss" : "")">@BestiaryDisplay.Category(mob.Category)</span>
+            <div class="ar-mob-detail-badges">
+                <span class="ar-mob-category @(mob.Category == "BOSS" ? "is-boss" : "")">@BestiaryDisplay.Category(mob.Category)</span>
+                @foreach (var source in mob.SpawnSources)
+                {
+                    <span class="ar-mob-source @BestiaryDisplay.SpawnSourceCssClass(source)">@BestiaryDisplay.SpawnSource(source)</span>
+                }
+            </div>
         </header>
         <p class="ar-bestiary-image-credit">背景画像：<a href="https://science.nasa.gov/asset/webb/pillars-of-creation-nircam-image/" target="_blank" rel="noopener noreferrer">Pillars of Creation</a> · NASA / ESA / CSA / STScI</p>
         @foreach (var level in levels)

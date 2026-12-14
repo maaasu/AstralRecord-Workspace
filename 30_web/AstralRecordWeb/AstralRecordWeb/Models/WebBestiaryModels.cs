@@ -25,6 +25,7 @@ public sealed class WebBestiaryMobSummaryResponse
     public int Level { get; init; }
     public string EntityType { get; init; } = "";
     public WebBestiaryEquipmentResponse? Equipment { get; init; }
+    public IReadOnlyList<string> SpawnSources { get; init; } = [];
     public long DefeatCount { get; init; }
     public DateTime? LastDefeatedAt { get; init; }
 }
@@ -52,6 +53,7 @@ public sealed class WebBestiaryMobResponse
     public int Level { get; init; }
     public string EntityType { get; init; } = "";
     public WebBestiaryEquipmentResponse? Equipment { get; init; }
+    public IReadOnlyList<string> SpawnSources { get; init; } = [];
     public IReadOnlyList<string> Lore { get; init; } = [];
     public IReadOnlyList<WebBestiaryStatResponse> BaseStats { get; init; } = [];
     public WebBestiaryDropsResponse? Drops { get; init; }
@@ -134,6 +136,24 @@ public static class BestiaryDisplay
         !string.IsNullOrWhiteSpace(material) && !string.Equals(material, "AIR", StringComparison.OrdinalIgnoreCase);
 
     public static string Category(string category) => category switch { "BOSS" => "ボス", "ENEMY" => "通常モブ", _ => "モブ" };
+
+    public static string SpawnSource(string source) => source switch
+    {
+        "FIELD" => "フィールド",
+        "DUNGEON" => "ダンジョン",
+        "BOSS_INSTANCE" => "ボスインスタンス",
+        "ALL" => "すべて",
+        _ => "その他",
+    };
+
+    public static string SpawnSourceCssClass(string source) => source switch
+    {
+        "FIELD" => "is-field",
+        "DUNGEON" => "is-dungeon",
+        "BOSS_INSTANCE" => "is-boss-instance",
+        _ => "is-other",
+    };
+
     public static string Date(DateTime? date) => date.HasValue
         ? DateTime.SpecifyKind(date.Value, DateTimeKind.Utc).AddHours(9).ToString("yyyy/MM/dd HH:mm") : "—";
 }

@@ -18,7 +18,8 @@
 }
 .ar-player .ar-bestiary .ar-bestiary-cosmic-heading .ar-atmosphere { z-index: 0; }
 .ar-player .ar-bestiary .ar-bestiary-cosmic-heading > div:not(.ar-atmosphere),
-.ar-player .ar-bestiary .ar-bestiary-cosmic-heading > .ar-mob-category { position: relative; z-index: 2; }
+.ar-player .ar-bestiary .ar-bestiary-cosmic-heading > .ar-mob-category,
+.ar-player .ar-bestiary .ar-bestiary-cosmic-heading > .ar-mob-detail-badges { position: relative; z-index: 2; }
 .ar-player .ar-bestiary .ar-bestiary-cosmic-heading h1 {
     color: #fff4dc;
     text-shadow: 0 2px 16px #080b17;
@@ -66,6 +67,78 @@
 .ar-player .ar-bestiary-account button { flex: none; width: auto; }
 .ar-bestiary-account p { color: var(--ar-muted); font-size: .78rem; margin: .28rem 0 0; }
 
+.ar-bestiary-sources {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .55rem;
+    margin-bottom: 1rem;
+}
+.ar-player .ar-portal a.ar-bestiary-source-tab {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: .2rem;
+    min-height: 62px;
+    padding: .65rem .85rem;
+    border: 1px solid var(--ar-line-strong);
+    border-top: 2px solid var(--ar-source-accent, var(--ar-line-strong));
+    background: var(--ar-surface);
+    color: var(--ar-text);
+    text-decoration: none;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.ar-player .ar-portal a.ar-bestiary-source-tab.is-field { --ar-source-accent: #68bf8b; }
+.ar-player .ar-portal a.ar-bestiary-source-tab.is-dungeon { --ar-source-accent: #9a8ee2; }
+.ar-player .ar-portal a.ar-bestiary-source-tab.is-boss-instance { --ar-source-accent: #e2a24a; }
+.ar-player .ar-portal a.ar-bestiary-source-tab.is-other { --ar-source-accent: var(--ar-gold-deep); }
+.ar-player .ar-portal a.ar-bestiary-source-tab:hover,
+.ar-player .ar-portal a.ar-bestiary-source-tab:focus-visible {
+    background: var(--ar-surface-2);
+    border-color: var(--ar-gold-deep);
+    border-top-color: var(--ar-source-accent, var(--ar-gold));
+    color: var(--ar-gold-bright);
+}
+.ar-player .ar-portal a.ar-bestiary-source-tab.is-active {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--ar-source-accent, var(--ar-gold)) 15%, var(--ar-surface-2)), var(--ar-surface-2));
+    border-color: var(--ar-gold);
+    border-top-color: var(--ar-source-accent, var(--ar-gold-bright));
+    box-shadow: inset 0 -2px 0 var(--ar-gold);
+    color: var(--ar-gold-bright);
+}
+.ar-bestiary-source-tab__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+}
+.ar-bestiary-source-tab__head strong {
+    font-size: .95rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+.ar-bestiary-source-tab__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    padding: .1rem .4rem;
+    border: 1px solid var(--ar-line-strong);
+    background: var(--ar-bg);
+    color: var(--ar-text-muted);
+    font-size: .75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.ar-bestiary-source-tab.is-active .ar-bestiary-source-tab__count {
+    border-color: var(--ar-gold-deep);
+    color: var(--ar-gold-bright);
+}
+.ar-bestiary-source-tab small {
+    color: var(--ar-text-muted);
+    font-size: .74rem;
+    line-height: 1.35;
+}
+
 .ar-bestiary-filter {
     display: grid;
     grid-template-columns: minmax(10rem, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -102,17 +175,28 @@
 }
 .ar-mob-card:hover { border-color: var(--ar-brass-dark); }
 .ar-mob-card:hover h2, .ar-mob-card:focus-visible h2 { text-decoration: underline; text-underline-offset: .18em; }
-.ar-mob-card-top { display: flex; }
-.ar-mob-category {
-    display: inline-block;
-    padding: .18rem .45rem;
-    border: 1px solid var(--ar-line-strong);
-    border-radius: 3px;
-    color: var(--ar-emerald);
-    background: var(--ar-surface-2);
-    font-size: .73rem;
+.ar-mob-card-top,
+.ar-mob-detail-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .3rem;
 }
-.ar-mob-category.is-boss { color: var(--ar-amber); border-color: var(--ar-line-strong); background: var(--ar-surface-2); }
+.ar-mob-category,
+.ar-mob-source {
+    display: inline-block;
+    padding: .16rem .45rem;
+    border: 1px solid var(--ar-line-strong);
+    border-radius: 0;
+    color: var(--ar-text-muted);
+    background: var(--ar-surface-2);
+    font-size: .72rem;
+    line-height: 1.35;
+}
+.ar-mob-category.is-boss { color: var(--ar-gold-bright); border-color: var(--ar-gold-deep); background: color-mix(in srgb, var(--ar-gold) 14%, var(--ar-surface-2)); }
+.ar-mob-source.is-field { color: #8ad6a7; border-color: #365c45; background: #14221a; }
+.ar-mob-source.is-dungeon { color: #b9aff2; border-color: #4c4375; background: #191627; }
+.ar-mob-source.is-boss-instance { color: #f0ba6d; border-color: #6f4e22; background: #241a0f; }
 .ar-mob-thumbnail {
     height: clamp(6.2rem, 12vw, 8.4rem);
     display: grid;
@@ -215,6 +299,9 @@
 
 @media (max-width: 780px) {
     .ar-bestiary-account { flex-basis: 100%; }
+    .ar-bestiary-sources { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+    .ar-player .ar-portal a.ar-bestiary-source-tab { min-height: 54px; padding: .55rem .65rem; }
+    .ar-bestiary-source-tab small { display: none; }
     .ar-bestiary-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ar-bestiary-filter > :is(div:first-of-type, button) { grid-column: 1 / -1; }
     .ar-mob-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

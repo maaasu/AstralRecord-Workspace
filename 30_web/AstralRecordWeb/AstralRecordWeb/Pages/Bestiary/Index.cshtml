@@ -66,8 +66,38 @@
             }
             else
             {
+                var sourceTabs = new (string Key, string Label, string Note)[]
+                {
+                    ("FIELD", "フィールド", "フィールドで出現"),
+                    ("DUNGEON", "ダンジョン", "ダンジョンで出現"),
+                    ("BOSS_INSTANCE", "ボスインスタンス", "ボスインスタンス限定"),
+                    ("ALL", "すべて", "すべての討伐モブ"),
+                };
+                <nav class="ar-bestiary-sources" aria-label="出現場所で絞り込む">
+                    @foreach (var tab in sourceTabs)
+                    {
+                        var count = Model.SourceCounts.GetValueOrDefault(tab.Key);
+                        var isCurrent = string.Equals(Model.ActiveSource, tab.Key, StringComparison.Ordinal);
+                        <a class="ar-bestiary-source-tab @(isCurrent ? "is-active" : "") @BestiaryDisplay.SpawnSourceCssClass(tab.Key)"
+                           asp-page="Index"
+                           asp-route-accountId="@record.AccountId"
+                           asp-route-source="@tab.Key"
+                           asp-route-query="@Model.Query"
+                           asp-route-category="@Model.Category"
+                           asp-route-sort="@Model.Sort"
+                           aria-current="@(isCurrent ? "page" : null)">
+                            <span class="ar-bestiary-source-tab__head">
+                                <strong>@tab.Label</strong>
+                                <span class="ar-bestiary-source-tab__count">@count.ToString("N0")</span>
+                            </span>
+                            <small>@tab.Note</small>
+                        </a>
+                    }
+                </nav>
+
                 <form method="get" class="ar-bestiary-filter" role="search" aria-label="討伐済みモブを検索">
                     <input type="hidden" name="accountId" value="@record.AccountId" />
+                    <input type="hidden" name="source" value="@Model.ActiveSource" />
                     <div>
                         <label for="mob-query">モブ名</label>
                         <input id="mob-query" name="query" value="@Model.Query" maxlength="100" type="search" class="form-control" placeholder="名前で探す" />
@@ -89,18 +119,25 @@
 
                 @if (Model.Mobs.Count == 0)
                 {
-                    <div class="ar-empty">条件に一致するモブがいません。<a asp-page="Index" asp-route-accountId="@record.AccountId">絞り込みを解除</a></div>
+                    <div class="ar-empty">
+                        条件に一致するモブがいません。
+                        <a asp-page="Index" asp-route-accountId="@record.AccountId" asp-route-source="ALL">すべてのモブを表示</a>
+                    </div>
                 }
                 else
                 {
-                    <p class="ar-bestiary-result">@Model.MatchingCount.ToString("N0") 件</p>
+                    <p class="ar-bestiary-result">@BestiaryDisplay.SpawnSource(Model.ActiveSource)：@Model.MatchingCount.ToString("N0") 件</p>
                     <div class="ar-bestiary-grid">
                         @foreach (var mob in Model.Mobs)
                         {
                             <a class="ar-mob-card" asp-page="Detail" asp-route-mobId="@mob.MobId" asp-route-accountId="@record.AccountId"
-                               asp-route-query="@Model.Query" asp-route-category="@Model.Category" asp-route-sort="@Model.Sort" asp-route-pageNumber="@Model.PageNumber">
+                               asp-route-source="@Model.Source" asp-route-query="@Model.Query" asp-route-category="@Model.Category" asp-route-sort="@Model.Sort" asp-route-pageNumber="@Model.PageNumber">
                                 <div class="ar-mob-card-top">
                                     <span class="ar-mob-category @(mob.Category == "BOSS" ? "is-boss" : "")">@BestiaryDisplay.Category(mob.Category)</span>
+                                    @foreach (var source in mob.SpawnSources)
+                                    {
+                                        <span class="ar-mob-source @BestiaryDisplay.SpawnSourceCssClass(source)">@BestiaryDisplay.SpawnSource(source)</span>
+                                    }
                                 </div>
                                 <div class="ar-mob-thumbnail" data-mob-thumbnail data-entity-type="@mob.EntityType" data-mob-id="@mob.MobId" data-mob-name="@mob.Name">
                                     <span data-mob-visual-fallback>@mob.EntityType</span>
@@ -130,13 +167,13 @@
                         <nav class="ar-pagination" aria-label="図鑑のページ">
                             @if (Model.PageNumber > 1)
                             {
-                                <a asp-page="Index" asp-route-accountId="@record.AccountId" asp-route-query="@Model.Query" asp-route-category="@Model.Category"
+                                <a asp-page="Index" asp-route-accountId="@record.AccountId" asp-route-source="@Model.Source" asp-route-query="@Model.Query" asp-route-category="@Model.Category"
                                    asp-route-sort="@Model.Sort" asp-route-pageNumber="@(Model.PageNumber - 1)">前へ</a>
                             }
                             <span>@Model.PageNumber / @Model.PageCount</span>
                             @if (Model.PageNumber < Model.PageCount)
                             {
-                                <a asp-page="Index" asp-route-accountId="@record.AccountId" asp-route-query="@Model.Query" asp-route-category="@Model.Category"
+                                <a asp-page="Index" asp-route-accountId="@record.AccountId" asp-route-source="@Model.Source" asp-route-query="@Model.Query" asp-route-category="@Model.Category"
                                    asp-route-sort="@Model.Sort" asp-route-pageNumber="@(Model.PageNumber + 1)">次へ</a>
                             }
                         </nav>

@@ -174,6 +174,44 @@ public sealed class WebBestiaryRepositoryTests
         Assert.Equal("未登録のアイテム", Assert.Single(detail!.Mob.Drops.Items).Name);
     }
 
+    [Fact]
+    public async Task ListAndDetail_ResolveSpawnSources_FromSpawnersDungeonsAndBossChallenge()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var user = Guid.NewGuid();
+        var account = Guid.NewGuid();
+        await fixture.AddAccountAsync(user, account, "main", active: true);
+        await fixture.AddRecordAsync(account, "field_wolf", 5);
+        await fixture.AddRecordAsync(account, "dungeon_skeleton", 3);
+        await fixture.AddRecordAsync(account, "boss_charon", 1);
+        await fixture.AddRecordAsync(account, "hybrid_wolf", 2);
+        await fixture.AddRecordAsync(account, "unplaced_slime", 1);
+
+        await fixture.AddCustomMobAsync("field_wolf", "mob.enemy", """{"schemaVersion":1,"id":"field_wolf","type":"MOB","category":"ENEMY","name":"草原オオカミ","level":3,"entityType":"WOLF"}""");
+        await fixture.AddCustomMobAsync("dungeon_skeleton", "mob.enemy", """{"schemaVersion":1,"id":"dungeon_skeleton","type":"MOB","category":"ENEMY","name":"遺跡スケルトン","level":15,"entityType":"SKELETON"}""");
+        await fixture.AddCustomMobAsync("boss_charon", "mob.boss", """{"schemaVersion":1,"id":"boss_charon","type":"MOB","category":"BOSS","name":"冥河の渡し守カロン","level":20,"entityType":"BOGGED","challenge":{"recommendedPlayerLevel":20,"fieldWorldId":"boss_charon_field","entryLocation":{"worldId":"eriva_supercontinent","x":0,"y":64,"z":0},"playerSpawnLocation":{"x":0,"y":64,"z":0},"bossSpawnLocation":{"x":0,"y":64,"z":10}}}""");
+        await fixture.AddCustomMobAsync("hybrid_wolf", "mob.enemy", """{"schemaVersion":1,"id":"hybrid_wolf","type":"MOB","category":"ENEMY","name":"疾風オオカミ","level":10,"entityType":"WOLF"}""");
+        await fixture.AddCustomMobAsync("unplaced_slime", "mob.enemy", """{"schemaVersion":1,"id":"unplaced_slime","type":"MOB","category":"ENEMY","name":"未配置スライム","level":1,"entityType":"SLIME"}""");
+
+        await fixture.AddReferenceAsync("mob_spawner", "spawner_1", "mob", "field_wolf");
+        await fixture.AddReferenceAsync("dungeon", "dungeon_1", "mob", "dungeon_skeleton");
+        await fixture.AddReferenceAsync("mob_spawner", "spawner_2", "mob", "hybrid_wolf");
+        await fixture.AddReferenceAsync("dungeon", "dungeon_2", "mob", "hybrid_wolf");
+        await fixture.AddReferenceAsync("mob_spawner", "deleted_spawner", "mob", "unplaced_slime", isDeleted: true);
+
+        var list = await fixture.Repository.GetListAsync(user, null);
+        var byId = list!.Mobs.ToDictionary(mob => mob.MobId);
+
+        Assert.Equal(["FIELD"], byId["field_wolf"].SpawnSources);
+        Assert.Equal(["DUNGEON"], byId["dungeon_skeleton"].SpawnSources);
+        Assert.Equal(["BOSS_INSTANCE"], byId["boss_charon"].SpawnSources);
+        Assert.Equal(["FIELD", "DUNGEON"], byId["hybrid_wolf"].SpawnSources);
+        Assert.Empty(byId["unplaced_slime"].SpawnSources);
+
+        var bossDetail = await fixture.Repository.GetDetailAsync(user, null, "boss_charon");
+        Assert.Equal(["BOSS_INSTANCE"], bossDetail!.Mob.SpawnSources);
+    }
+
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly SqliteConnection gameConnection;
@@ -216,6 +254,18 @@ public sealed class WebBestiaryRepositoryTests
             Master.Entries.Add(new MasterDataEntryEntity { EntryId = Guid.NewGuid(), SourceId = Guid.NewGuid(), MasterType = "mob.enemy", MasterId = "test_mob", SchemaVersion = 1, SourceFilePath = "test.yml", SourceFileHash = new string('0', 64), PayloadVersion = 1, EffectiveFrom = now, CreatedAt = now, UpdatedAt = now, PayloadJson = """{"schemaVersion":1,"id":"test_mob","type":"MOB","category":"ENEMY","name":"&aテストモブ","level":1,"entityType":"ZOMBIE","baseStats":[{"status":"MAX_HEALTH","value":100}],"drops":{"exp":10,"money":{"min":2,"max":4},"items":[{"itemId":"visible_item","rate":50,"amount":"1","hidden":false},{"itemId":"secret_item","rate":1,"amount":"1","hidden":true}],"lootTable":"secret_table"},"levels":[{"level":5,"entityType":"CREEPER","baseStats":[{"status":"MAX_HEALTH","value":1200}],"drops":{"exp":20}},{"level":8,"name":"&bテストモブ Lv.8","baseStats":[{"status":"MAX_HEALTH","value":1800}],"drops":{"exp":30,"money":{"max":8}}}]}""" });
             var mob = Master.ChangeTracker.Entries<MasterDataEntryEntity>().Single(entry => entry.Entity.MasterType == "mob.enemy").Entity;
             mob.PayloadJson = mob.PayloadJson.Replace("\"visible_item\"", itemReferenceJson, StringComparison.Ordinal);
+            await Master.SaveChangesAsync();
+        }
+        public async Task AddCustomMobAsync(string id, string masterType, string payloadJson)
+        {
+            var now = DateTime.UtcNow;
+            Master.Entries.Add(new MasterDataEntryEntity { EntryId = Guid.NewGuid(), SourceId = Guid.NewGuid(), MasterType = masterType, MasterId = id, SchemaVersion = 1, SourceFilePath = id + ".yml", SourceFileHash = new string('0', 64), PayloadVersion = 1, EffectiveFrom = now, CreatedAt = now, UpdatedAt = now, PayloadJson = payloadJson });
+            await Master.SaveChangesAsync();
+        }
+        public async Task AddReferenceAsync(string fromMasterType, string fromMasterId, string referenceType, string referenceIdValue, bool isDeleted = false)
+        {
+            var now = DateTime.UtcNow;
+            Master.References.Add(new MasterDataReferenceEntity { ReferenceId = Guid.NewGuid(), FromEntryId = Guid.NewGuid(), FromMasterType = fromMasterType, FromMasterId = fromMasterId, ReferenceType = referenceType, ReferenceIdValue = referenceIdValue, CreatedAt = now, UpdatedAt = now, IsDeleted = isDeleted });
             await Master.SaveChangesAsync();
         }
         public async Task AddItemAsync(string id, string name, string icon, string? iconTexture = null, int? customModelData = null)

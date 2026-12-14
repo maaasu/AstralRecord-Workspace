@@ -44,12 +44,27 @@
         </div>
         <section class="ar-home-hero" aria-labelledby="hero-title">
             <div class="container ar-home-hero__content">
-                <div class="ar-home-hero__copy">
-                    <p class="ar-kicker">MINECRAFT RPG SERVER</p>
-                    <h1 class="ar-home-title" id="hero-title">仲間と挑む、<br />剣と魔法の世界。</h1>
+                <div class="ar-home-hero__centerpiece">
+                    <div class="ar-home-crest" aria-hidden="true">
+                        <img src="~/images/icon-256.webp"
+                             srcset="@Url.Content("~/images/icon-256.webp") 1x, @Url.Content("~/images/icon-512.webp") 2x"
+                             width="112" height="112" alt="" fetchpriority="high" />
+                    </div>
+                    <p class="ar-home-wordmark" aria-hidden="true">ASTRAL RECORD</p>
+                    <p class="ar-home-edition-label">MINECRAFT RPG SERVER</p>
+                    <div class="ar-divider ar-home-hero__rule" aria-hidden="true"></div>
+                    <h1 class="ar-home-title" id="hero-title">仲間と挑む、剣と魔法の世界。</h1>
                     <p class="ar-home-intro">クラスを育て、装備をそろえる。<br />自分の戦い方で、ダンジョンやボスに挑もう。</p>
                     <div class="ar-home-actions">
                         <a href="#join" class="ar-btn-gilded">今すぐ参加する</a>
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <a asp-page="/MyPage" class="ar-btn-stone">マイページを開く</a>
+                        }
+                        else
+                        {
+                            <a asp-page="/Login" class="ar-btn-stone">ログイン</a>
+                        }
                     </div>
                 </div>
             </div>
