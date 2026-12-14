@@ -383,6 +383,8 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
 .ar-nav-link:focus-visible,
 .ar-nav-link[aria-current="page"] {
     color: #fff8e6;
+    transform: translateY(-1px);
+    text-shadow: 0 2px 10px rgba(130, 224, 162, 0.32);
 }
 .ar-nav-link:hover::after,
 .ar-nav-link:focus-visible::after,
@@ -452,16 +454,52 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
         0 10px 22px -6px rgba(68, 196, 118, 0.34);
     transform: translateY(-1px);
 }
+@media (hover: hover) {
+    [data-motion-state="running"] .ar-nav-ip:hover {
+        transform-origin: 50% -14px;
+        animation: ar-sign-swing 640ms cubic-bezier(.22, 1, .36, 1);
+    }
+}
 .ar-nav-ip:active {
     transform: translateY(1px) scale(0.985);
 }
 .ar-nav-ip__dot {
+    position: relative;
     width: 8px;
     height: 8px;
     border-radius: 50%;
     background: var(--ar-emerald);
     box-shadow: 0 0 8px var(--ar-emerald);
     flex: none;
+}
+[data-motion-state="running"] .ar-nav-ip__dot::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 1.5px solid var(--ar-emerald);
+    animation: ar-beacon-pulse 2.4s ease-out infinite;
+    pointer-events: none;
+}
+.ar-nav-ip.is-copied {
+    border-color: var(--ar-emerald);
+    animation: ar-copy-pop 320ms cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes ar-sign-swing {
+    0% { transform: rotate(0deg) translateY(-1px); }
+    24% { transform: rotate(1.6deg) translateY(-1px); }
+    52% { transform: rotate(-1.1deg) translateY(-1px); }
+    78% { transform: rotate(0.45deg) translateY(-1px); }
+    100% { transform: rotate(0deg) translateY(-1px); }
+}
+@keyframes ar-beacon-pulse {
+    0% { transform: scale(0.8); opacity: 0.9; }
+    100% { transform: scale(2.35); opacity: 0; }
+}
+@keyframes ar-copy-pop {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.045); }
+    100% { transform: scale(1); }
 }
 .ar-nav-ip__code {
     color: inherit;
@@ -494,12 +532,12 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     box-shadow: 0 6px 14px rgba(0, 0, 0, 0.72);
     transition: opacity 180ms ease, transform 180ms ease;
 }
-.ar-nav-ip.is-copied {
-    border-color: var(--ar-emerald);
-}
 .ar-nav-ip.is-copied .ar-nav-ip__toast {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
+}
+@media (prefers-reduced-motion: reduce) {
+    .ar-nav-ip, .ar-nav-ip__dot::after { animation: none !important; }
 }
 .ar-journal .ar-brand {
     flex: none;

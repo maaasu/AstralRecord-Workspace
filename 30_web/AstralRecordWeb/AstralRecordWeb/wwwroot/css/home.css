@@ -226,6 +226,7 @@ video.ar-home-media {
     align-items: center;
     width: 100%;
     max-width: 880px;
+    perspective: 1100px;
 }
 
 .ar-home-title-lockup::before {
@@ -233,8 +234,24 @@ video.ar-home-media {
     position: absolute;
     z-index: 0;
     inset: -18px -28px -10px;
-    background: radial-gradient(ellipse 56% 52% at 50% 42%, rgba(78, 96, 178, 0.24), rgba(66, 178, 122, 0.12) 48%, transparent 74%);
+    background: radial-gradient(ellipse 56% 52% at 50% 42%, rgba(78, 96, 178, 0.26), rgba(66, 178, 122, 0.13) 48%, transparent 74%);
     pointer-events: none;
+}
+
+.ar-home-title-lockup::after {
+    content: '';
+    position: absolute;
+    z-index: 3;
+    inset: -12px 0;
+    pointer-events: none;
+    background:
+        radial-gradient(circle 3px at 20% 24%, rgba(164, 250, 190, 0.9), transparent 72%),
+        radial-gradient(circle 2.5px at 78% 20%, rgba(255, 246, 206, 0.9), transparent 72%),
+        radial-gradient(circle 2.5px at 14% 72%, rgba(168, 244, 255, 0.85), transparent 72%),
+        radial-gradient(circle 3px at 85% 70%, rgba(154, 244, 178, 0.88), transparent 72%),
+        radial-gradient(circle 2px at 42% 10%, rgba(255, 244, 202, 0.85), transparent 72%),
+        radial-gradient(circle 2px at 61% 14%, rgba(214, 190, 255, 0.85), transparent 72%);
+    opacity: .68;
 }
 
 .ar-home-crest {
@@ -246,6 +263,12 @@ video.ar-home-media {
     margin: 0;
     padding: 0;
     background: none;
+    transform:
+        translate3d(var(--ar-crest-tx, 0px), var(--ar-crest-ty, 0px), 0)
+        rotateX(var(--ar-crest-rx, 0deg))
+        rotateY(var(--ar-crest-ry, 0deg));
+    transition: transform 280ms cubic-bezier(.22, 1, .36, 1);
+    will-change: transform;
     filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.88));
 }
 
@@ -255,6 +278,77 @@ video.ar-home-media {
     height: auto;
     object-fit: contain;
     image-rendering: auto;
+}
+
+[data-motion-state="running"] .ar-home-crest {
+    animation: ar-hero-crest-enter 680ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+[data-motion-state="running"] .ar-home-crest img {
+    animation: ar-crest-float 5.6s ease-in-out infinite;
+}
+
+[data-motion-state="running"] .ar-home-title-lockup::before {
+    animation: ar-aura-breathe 6.8s ease-in-out infinite alternate;
+}
+
+[data-motion-state="running"] .ar-home-title-lockup::after {
+    animation: ar-firefly-twinkle 4.4s ease-in-out infinite alternate;
+}
+
+[data-motion-state="running"] .ar-home .ar-home-title {
+    animation: ar-hero-rise 560ms 100ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+[data-motion-state="running"] .ar-home .ar-home-intro {
+    animation: ar-hero-rise 560ms 180ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+[data-motion-state="running"] .ar-home .ar-home-actions {
+    animation: ar-hero-rise 580ms 260ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+[data-motion-state="running"] .ar-cta-play::after {
+    opacity: 1;
+    animation: ar-cta-glint 5.8s 1.6s cubic-bezier(.22, 1, .36, 1) infinite;
+}
+
+@keyframes ar-hero-crest-enter {
+    from { opacity: 0; translate: 0 16px; scale: 0.96; }
+    to { opacity: 1; translate: 0 0; scale: 1; }
+}
+
+@keyframes ar-hero-rise {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ar-crest-float {
+    0%, 100% {
+        transform: translateY(0);
+        filter: drop-shadow(0 0 14px rgba(102, 224, 152, 0.14));
+    }
+    50% {
+        transform: translateY(-7px);
+        filter: drop-shadow(0 8px 24px rgba(132, 174, 255, 0.26));
+    }
+}
+
+@keyframes ar-aura-breathe {
+    from { transform: scale(0.96); opacity: 0.78; }
+    to { transform: scale(1.06); opacity: 1; }
+}
+
+@keyframes ar-firefly-twinkle {
+    0% { transform: translateY(4px) scale(0.98); opacity: 0.36; }
+    50% { opacity: 0.92; }
+    100% { transform: translateY(-6px) scale(1.03); opacity: 0.54; }
+}
+
+@keyframes ar-cta-glint {
+    0%, 78% { transform: translateX(0) skewX(-18deg); opacity: 0; }
+    82% { opacity: 0.85; }
+    100% { transform: translateX(480%) skewX(-18deg); opacity: 0; }
 }
 
 .ar-home .ar-home-title {
@@ -541,6 +635,7 @@ video.ar-home-media {
     overflow: hidden;
     padding: 20px 18px 22px;
     border: 0;
+    transition: transform 240ms cubic-bezier(.22, 1, .36, 1), filter 240ms ease;
 }
 
 .ar-home-class-art {
@@ -552,6 +647,7 @@ video.ar-home-media {
     overflow: visible;
     border: 0;
     background: radial-gradient(ellipse 64% 56% at 50% 58%, var(--ar-class-glow, rgba(196, 158, 92, 0.16)), transparent 72%);
+    transition: transform 260ms cubic-bezier(.22, 1, .36, 1), background 260ms ease;
 }
 .ar-home-class--sword { --ar-class-glow: rgba(206, 146, 86, 0.18); }
 .ar-home-class--bow { --ar-class-glow: rgba(108, 178, 134, 0.17); }
@@ -565,13 +661,35 @@ video.ar-home-media {
     object-position: center bottom;
     image-rendering: auto;
     filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.78));
-    transition: transform 240ms cubic-bezier(.22, 1, .36, 1), filter 240ms ease;
+    transition: transform 260ms cubic-bezier(.22, 1, .36, 1), filter 260ms ease;
+}
+
+[data-motion-state="running"] .ar-home-class-art img {
+    animation: ar-class-idle 4.2s ease-in-out infinite;
+}
+[data-motion-state="running"] .ar-home-class-card:nth-child(2) .ar-home-class-art img {
+    animation-delay: -1.4s;
+}
+[data-motion-state="running"] .ar-home-class-card:nth-child(3) .ar-home-class-art img {
+    animation-delay: -2.8s;
+}
+
+@keyframes ar-class-idle {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
 }
 
 @media (hover: hover) {
+    .ar-home-class-card:hover {
+        transform: translateY(-5px);
+    }
+    .ar-home-class-card:hover .ar-home-class-art {
+        transform: scale(1.04);
+    }
     .ar-home-class-card:hover .ar-home-class-art img {
-        transform: translateY(-5px) scale(1.03);
-        filter: drop-shadow(0 20px 28px rgba(0, 0, 0, 0.88));
+        animation-play-state: paused;
+        transform: translateY(-8px) scale(1.05);
+        filter: drop-shadow(0 24px 30px rgba(0, 0, 0, 0.9));
     }
 }
 
@@ -684,6 +802,18 @@ video.ar-home-media {
     gap: 14px;
     padding-bottom: 20px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    transition: transform 180ms cubic-bezier(.22, 1, .36, 1), border-color 180ms ease;
+}
+
+@media (hover: hover) {
+    .ar-home-web-grid > li:hover {
+        transform: translateX(4px);
+        border-color: rgba(123, 196, 143, 0.34);
+    }
+    .ar-home-web-grid > li:hover .ar-rpg-icon {
+        transform: scale(1.16) rotate(-4deg);
+        filter: drop-shadow(0 0 8px currentColor);
+    }
 }
 
 .ar-home-web-grid .ar-slot {
@@ -1130,8 +1260,26 @@ html.ar-video-open body {
     transition: none;
 }
 
-:is([data-motion-state="paused"], [data-motion-state="reduced"]) .ar-home .ar-home-entered {
+:is([data-motion-state="paused"], [data-motion-state="reduced"]) .ar-home .ar-home-entered,
+:is([data-motion-state="paused"], [data-motion-state="reduced"]) .ar-home-crest,
+:is([data-motion-state="paused"], [data-motion-state="reduced"]) .ar-home-crest img,
+:is([data-motion-state="paused"], [data-motion-state="reduced"]) .ar-home-title-lockup::before,
+:is([data-motion-state="paused"], [data-motion-state="reduced"]) .ar-home-title-lockup::after,
+:is([data-motion-state="paused"], [data-motion-state="reduced"]) .ar-home-class-art img,
+:is([data-motion-state="paused"], [data-motion-state="reduced"]) .ar-cta-play::after {
     animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ar-home-crest,
+    .ar-home-crest img,
+    .ar-home-title-lockup::before,
+    .ar-home-title-lockup::after,
+    .ar-home-class-art img,
+    .ar-cta-play::after {
+        animation: none !important;
+        transform: none !important;
+    }
 }
 
 @media (max-width: 991px) {
