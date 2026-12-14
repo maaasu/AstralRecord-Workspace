@@ -58,6 +58,46 @@
         }
     }
 
+    // Subtle cursor-responsive 3D parallax on the hero title emblem (desktop fine pointer + running motion only).
+    const heroSection = document.querySelector('.ar-home-hero');
+    if (heroCrest && heroSection && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+        const resetCrest = () => {
+            heroCrest.style.setProperty('--ar-crest-tx', '0px');
+            heroCrest.style.setProperty('--ar-crest-ty', '0px');
+            heroCrest.style.setProperty('--ar-crest-rx', '0deg');
+            heroCrest.style.setProperty('--ar-crest-ry', '0deg');
+        };
+        let frame = 0;
+        let targetX = 0;
+        let targetY = 0;
+        const applyTilt = () => {
+            frame = 0;
+            const state = document.documentElement.dataset.motionState || document.body.dataset.motionState;
+            if (motion.matches || state === 'paused' || state === 'reduced') {
+                resetCrest();
+                return;
+            }
+            heroCrest.style.setProperty('--ar-crest-tx', `${(targetX * 6).toFixed(2)}px`);
+            heroCrest.style.setProperty('--ar-crest-ty', `${(targetY * 4).toFixed(2)}px`);
+            heroCrest.style.setProperty('--ar-crest-rx', `${(-targetY * 2.1).toFixed(2)}deg`);
+            heroCrest.style.setProperty('--ar-crest-ry', `${(targetX * 2.4).toFixed(2)}deg`);
+        };
+        heroSection.addEventListener('pointermove', event => {
+            if (event.pointerType && event.pointerType !== 'mouse') return;
+            const rect = heroSection.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            targetX = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
+            targetY = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1));
+            if (!frame) frame = requestAnimationFrame(applyTilt);
+        }, { passive: true });
+        heroSection.addEventListener('pointerleave', () => {
+            targetX = 0;
+            targetY = 0;
+            if (frame) { cancelAnimationFrame(frame); frame = 0; }
+            resetCrest();
+        }, { passive: true });
+    }
+
     // Header center server IP click-to-copy with feedback animation.
     document.querySelectorAll('[data-copy-header-ip]').forEach(button => {
         let timer;
