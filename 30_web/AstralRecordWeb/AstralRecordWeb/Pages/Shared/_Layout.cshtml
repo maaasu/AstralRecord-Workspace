@@ -254,7 +254,6 @@
                         <a asp-page="/Players/Vip"><span class="ar-menu-text">VIPプレイヤー一覧</span></a>
                     </nav>
                 }
-                <a class="ar-menu-logout" asp-page="/Logout" data-logout-open>ログアウト</a>
             }
             <nav class="ar-menu-section ar-menu-section--legal" aria-label="規約と案内">
                 <p class="ar-menu-label">規約・ご案内</p>
@@ -266,10 +265,17 @@
                     <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"scroll"' /></span>
                     <span class="ar-menu-text">プライバシーポリシー</span>
                 </a>
+                <a href="https://discord.gg/Fja6zmpjGX" target="_blank" rel="noopener noreferrer" aria-label="公式Discord（新しいタブで開く）">
+                    <span class="ar-menu-slot" aria-hidden="true"><partial name="_RpgIcon" model='"discord"' /></span>
+                    <span class="ar-menu-text">公式Discord</span>
+                </a>
             </nav>
-            <div class="ar-menu-foot">
-                <a href="https://discord.gg/Fja6zmpjGX" class="ar-btn-gilded w-100" target="_blank" rel="noopener noreferrer">公式Discordへ</a>
-            </div>
+            @if (signedIn)
+            {
+                <div class="ar-menu-foot">
+                    <a class="ar-menu-logout" asp-page="/Logout" data-logout-open>ログアウト</a>
+                </div>
+            }
         </div>
     </div>
     @if (signedIn)
