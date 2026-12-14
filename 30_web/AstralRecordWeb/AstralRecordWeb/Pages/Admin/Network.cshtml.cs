@@ -123,7 +123,11 @@ public sealed class ManagedNetworkSettingsInput
     public static ManagedNetworkSettingsInput Initial() => new()
     {
         Revision = 0,
-        Channels = [new ManagedNetworkChannelInput { ServerId = "lobby", DisplayName = "ロビー", IsGame = false }],
+        Channels = [
+            new ManagedNetworkChannelInput { ServerId = "lobby", DisplayName = "ロビー", IsGame = false },
+            new ManagedNetworkChannelInput { ServerId = "prod", DisplayName = "本番サーバー", IsGame = true, NetworkBoostEnabled = true },
+            new ManagedNetworkChannelInput { ServerId = "dev", DisplayName = "開発サーバー", IsGame = true },
+        ],
     };
 
     public static ManagedNetworkSettingsInput From(ManagedNetworkSettings settings) => new()

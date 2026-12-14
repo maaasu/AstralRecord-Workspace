@@ -81,7 +81,18 @@ public final class BuildCommands {
 
     public static void register(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access) {
         var commands = new BuildCommands(root, worlds, api, sessions, access);
-        MinecraftServer.getCommandManager().register(commands.buildCommand());
+        var manager = MinecraftServer.getCommandManager();
+        manager.register(commands.buildCommand());
+        // WorldEdit 互換ショートカット（//pos1, //pos2, //1, //2, //wand および /pos1, /pos2, /1, /2）
+        manager.register(commands.posShortcut("/pos1", true));
+        manager.register(commands.posShortcut("pos1", true));
+        manager.register(commands.posShortcut("/1", true));
+        manager.register(commands.posShortcut("1", true));
+        manager.register(commands.posShortcut("/pos2", false));
+        manager.register(commands.posShortcut("pos2", false));
+        manager.register(commands.posShortcut("/2", false));
+        manager.register(commands.posShortcut("2", false));
+        manager.register(commands.wandShortcut("/wand"));
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerDisconnectEvent.class, event -> commands.selections.remove(event.getPlayer().getUuid()));
         events.addListener(PlayerBlockBreakEvent.class, event -> {
@@ -137,6 +148,21 @@ public final class BuildCommands {
                 Literal("ticket"), Literal("rollback"), ticketId);
         command.addSyntax((sender, context) -> runPlayer(sender, player -> deleteTicket(player, context.get(ticketId))),
                 Literal("ticket"), Literal("delete"), ticketId);
+        return command;
+    }
+
+    private Command posShortcut(String name, boolean first) {
+        var command = new Command(name);
+        command.setCondition(access.conditionBuilder(false));
+        command.setDefaultExecutor((sender, context) ->
+                runPlayer(sender, player -> setPos(player, player.getPosition(), first)));
+        return command;
+    }
+
+    private Command wandShortcut(String name) {
+        var command = new Command(name);
+        command.setCondition(access.conditionBuilder(false));
+        command.setDefaultExecutor((sender, context) -> runPlayer(sender, this::giveWand));
         return command;
     }
 
