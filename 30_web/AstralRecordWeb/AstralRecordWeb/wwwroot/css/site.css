@@ -1335,32 +1335,8 @@ img {
 .mc-yellow { color: #ffff55; }
 .mc-white { color: #ffffff; }
 
-/* Keep the game hues distinct when names and lore are printed on paper. */
-.ar-admin main .mc-white { color: var(--ar-ink); }
-.ar-admin main .mc-dark-green { color: #28562a; }
-.ar-admin main .mc-dark-aqua { color: #205455; }
-.ar-admin main .mc-gold { color: #86500c; }
-.ar-admin main .mc-gray { color: #66645b; }
-.ar-admin main .mc-blue { color: #405bb0; }
-.ar-admin main .mc-green { color: #367138; }
-.ar-admin main .mc-aqua { color: #136772; }
-.ar-admin main .mc-red { color: #a14236; }
-.ar-admin main .mc-light-purple { color: #96378d; }
-.ar-admin main .mc-yellow { color: #746010; }
-
-.ar-admin main .ar-item-icon span { color: var(--ar-cream); }
-.ar-admin main :is(.ar-item-lore, .ar-item-block li, .ar-item-tags span, .ar-item-extra span) {
-    background: #f1ebdc;
-    border-color: var(--ar-rule);
-}
-.ar-admin main .ar-item-card.rarity-common { border-left-color: #8c867b; }
-.ar-admin main .ar-item-card.rarity-uncommon { border-left-color: #367138; }
-.ar-admin main .ar-item-card.rarity-rare { border-left-color: #136772; }
-.ar-admin main .ar-item-card.rarity-epic { border-left-color: #96378d; }
-.ar-admin main .ar-item-card.rarity-legendary { border-left-color: #a56a19; }
-.ar-admin main .ar-item-card.rarity-mythic { border-left-color: #a14236; }
-
-/* Player pages are dark: item details sit on raised stone instead of paper. */
+/* Admin and player pages share the dark deepslate theme: item details sit on raised stone. */
+.ar-admin main :is(.ar-item-lore, .ar-item-block li, .ar-item-tags span, .ar-item-extra span),
 .ar-player .ar-portal :is(.ar-item-lore, .ar-item-block li, .ar-item-tags span, .ar-item-extra span) {
     background: var(--ar-surface-2);
     border-color: var(--ar-line);
