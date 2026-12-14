@@ -74,7 +74,7 @@ public final class TicketWorldManager {
                 String title = meta.title() == null ? "（名称未設定）" : meta.title();
                 player.sendSystemMessage(Component.literal(
                         "[AstralBuilder] チケット " + meta.shortId() + "「" + title
-                                + "」の作業ワールドです。編集が終わったら /astralbuild submit [メモ] で提出できます。"));
+                                + "」の作業ワールドです。編集が終わったら B キー（または /astralbuild ui / /astralbuild submit）で提出・サーバー帰還できます。"));
             } catch (IOException ex) {
                 System.err.println("[AstralBuilder] Failed to initialize ticket world player state: " + ex.getMessage());
             }

@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** ローカル作業ワールド（saves/astral-ticket-<shortId>/）に保存するチケット座標正本。 */
+/** ローカル作業ワールド（saves/astral-ticket-<shortId>/）に保存するチケット座標正本と帰還先サーバー情報。 */
 public record TicketWorldMeta(
         String ticketId,
         String shortId,
@@ -15,9 +15,22 @@ public record TicketWorldMeta(
         String worldId,
         int minX, int minY, int minZ,
         int maxX, int maxY, int maxZ,
-        int dataVersion) {
+        int dataVersion,
+        String returnServerAddress,
+        String returnServerName) {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     public static final String FILE_NAME = "astral-ticket.json";
+
+    public TicketWorldMeta(
+            String ticketId, String shortId, String title, String worldId,
+            int minX, int minY, int minZ, int maxX, int maxY, int maxZ, int dataVersion) {
+        this(ticketId, shortId, title, worldId, minX, minY, minZ, maxX, maxY, maxZ, dataVersion, null, null);
+    }
+
+    public TicketWorldMeta withReturnServer(String address, String name) {
+        return new TicketWorldMeta(ticketId, shortId, title, worldId,
+                minX, minY, minZ, maxX, maxY, maxZ, dataVersion, address, name);
+    }
 
     public int sizeX() { return maxX - minX + 1; }
     public int sizeY() { return maxY - minY + 1; }

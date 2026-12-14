@@ -158,7 +158,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
                 if (slot != null && eq.slot() == 0) armor.put(slot,eq.item().stack());
             }
         }
-        if (gameplay() && player.getGameMode() != GameMode.ADVENTURE) {
+        if (gameplay() && player.getGameMode() != GameMode.ADVENTURE && (switched || player.getGameMode() != GameMode.CREATIVE)) {
             player.setGameMode(GameMode.ADVENTURE);
         } else if (mode == 2 && player.getGameMode() == GameMode.ADVENTURE) {
             player.setGameMode(GameMode.SURVIVAL);

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "astral-builder-mod",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "name": "AstralBuilderMod",
   "description": "AstralRecord 建築チケットを Web 経由でローカル展開・自動送信するビルダー用 MOD",
   "authors": ["AstralRecord"],
