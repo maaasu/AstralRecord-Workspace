@@ -525,3 +525,177 @@ export interface SameIpClusterDto {
 export interface TelemetrySameIpResponse {
   clusters: SameIpClusterDto[]
 }
+
+// =========================================================================
+// パフォーマンス計測（perf ストリーム）
+// =========================================================================
+
+export interface PerfTimelinePointDto {
+  timestampUtc: string
+  minutes: number
+  msptAvg: number
+  msptP95: number
+  msptMax: number
+  tps: number
+  players: number
+  entities: number
+  chunks: number
+  heapUsedMb: number
+  heapMaxMb: number
+  gcCount: number
+  gcMs: number
+  processCpuPct: number | null
+  ticksOver50Ms: number
+  ticksOver100Ms: number
+}
+
+export interface PerfSummaryDto {
+  minutes: number
+  firstTimestampUtc: string | null
+  lastTimestampUtc: string | null
+  msptAvg: number
+  msptP95Max: number
+  msptMax: number
+  tpsAvg: number
+  tpsMin: number
+  ticksOver50Ms: number
+  ticksOver100Ms: number
+  peakPlayers: number
+  peakEntities: number
+  peakHeapUsedMb: number
+  heapMaxMb: number
+  gcCount: number
+  gcMs: number
+  spikeCount: number
+  profileCount: number
+}
+
+export interface PerfTimelineResponse {
+  sourceId: string | null
+  bucketMinutes: number
+  summary: PerfSummaryDto
+  points: PerfTimelinePointDto[]
+}
+
+export type PerfSectionKind = 'tick' | 'async'
+
+export interface PerfSectionRowDto {
+  name: string
+  kind: PerfSectionKind
+  calls: number
+  totalMs: number
+  avgMs: number
+  p95Ms: number
+  maxMs: number
+  sharePct: number | null
+  peakMinuteMs: number
+  minutes: number
+}
+
+export interface PerfSectionRankingResponse {
+  sourceId: string | null
+  tickTotalMs: number
+  totalSections: number
+  rows: PerfSectionRowDto[]
+}
+
+export interface PerfSpikeSectionDto {
+  name: string
+  kind: PerfSectionKind
+  ms: number
+  calls: number
+}
+
+export interface PerfSpikeListItemDto {
+  id: number
+  sourceId: string
+  timestampUtc: string
+  tickMs: number
+  thresholdMs: number
+  players: number
+  entities: number
+  gcMs: number | null
+  unattributedMs: number
+  profileId: string | null
+  topSectionName: string | null
+  topSectionMs: number | null
+}
+
+export interface PerfSpikeListResponse {
+  sourceId: string | null
+  totalCount: number
+  spikes: PerfSpikeListItemDto[]
+}
+
+export interface PerfSpikeDetailResponse {
+  spike: PerfSpikeListItemDto
+  sections: PerfSpikeSectionDto[]
+  nearestProfileId: string | null
+  nearestProfileRelation: string | null
+}
+
+export interface PerfHotspotDto {
+  frame: string
+  samples: number
+  pct: number
+}
+
+export interface PerfProfileListItemDto {
+  sourceId: string
+  profileId: string
+  serverId: string | null
+  trigger: string
+  reason: string | null
+  requestedBy: string | null
+  startedAt: string | null
+  endedAt: string
+  durationSec: number
+  samples: number
+  file: string | null
+  jfrFile: string | null
+  topAppHotspots: { frame: string; selfPct: number }[]
+}
+
+export interface PerfProfileListResponse {
+  sourceId: string | null
+  profiles: PerfProfileListItemDto[]
+}
+
+export interface PerfHotspotSetDto {
+  self: PerfHotspotDto[]
+  total: PerfHotspotDto[]
+}
+
+export interface PerfProfileDetailResponse {
+  sourceId: string
+  profileId: string
+  serverId: string | null
+  trigger: string
+  reason: string | null
+  requestedBy: string | null
+  startedAt: string | null
+  endedAt: string | null
+  durationSec: number
+  samplePeriodMs: number
+  samples: number
+  mspt: { avg: number; max: number } | null
+  gc: { count: number; totalMs: number; maxPauseMs: number } | null
+  threads: { name: string; group: string; samples: number }[]
+  hotspots: PerfHotspotSetDto
+  appHotspots: PerfHotspotSetDto
+  folded: string[]
+  foldedTruncated: boolean
+  file: string
+  jfrFile: string | null
+}
+
+export interface PerfAiSummaryResponse {
+  markdown: string
+  bytes: number
+}
+
+export interface TelemetryPerfRange {
+  sourceId: string
+  from: string
+  to: string
+}

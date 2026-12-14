@@ -730,3 +730,149 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Performance tab */
+.perf-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.perf-chart {
+  height: 220px;
+}
+
+.perf-chart-small {
+  height: 120px;
+}
+
+.perf-scroll {
+  max-height: 420px;
+  overflow: auto;
+}
+
+.perf-table td {
+  text-align: right;
+}
+
+.perf-table td.perf-frame-cell {
+  text-align: left;
+  max-width: 520px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.perf-table td.perf-pct-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 140px;
+}
+
+.perf-table td.perf-pct-cell .telemetry-bar-track {
+  flex: 1 1 auto;
+}
+
+.perf-sort-btn {
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.perf-copy-status {
+  color: var(--muted, #9aa4b4);
+  font-size: 12px;
+}
+
+.perf-spike-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.perf-breakdown-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 260px) minmax(80px, 1fr) 120px;
+  gap: 8px;
+  align-items: center;
+}
+
+.perf-breakdown-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.perf-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.perf-profile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12.5px;
+  color: var(--muted, #9aa4b4);
+}
+
+.perf-flame {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.perf-flame-info {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-height: 20px;
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.perf-flame-canvas {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border, #353b45);
+  border-radius: 4px;
+  background: #15181d;
+}
+
+.perf-flame-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border-right: 1px solid #15181d;
+  padding: 0 3px;
+  font-size: 11px;
+  line-height: 17px;
+  color: #f4f4f4;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.perf-flame-frame:hover {
+  filter: brightness(1.25);
+}
+
+.perf-flame-frame.is-ancestor {
+  opacity: 0.55;
+}
+
+.perf-flame-frame.is-match {
+  outline: 2px solid #ffd866;
+  outline-offset: -2px;
+}
+
+.perf-flame-frame.is-dim {
+  opacity: 0.35;
+}

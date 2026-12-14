@@ -110,8 +110,68 @@ public static class TelemetryEndpoints
             query.GetSameIpClustersAsync(
                 BuildFilter(sourceId, from, to, null, excludeAdmin: false, excludeDummy: false), token));
 
+        MapPerfEndpoints(api.MapGroup("/perf"));
+
         return endpoints;
     }
+
+    private static void MapPerfEndpoints(RouteGroupBuilder perf)
+    {
+        perf.MapGet("/timeline", (
+            string? sourceId, string? from, string? to,
+            TelemetryPerfService service, CancellationToken token) =>
+            service.GetTimelineAsync(BuildPerfFilter(sourceId, from, to), token));
+
+        perf.MapGet("/sections", (
+            string? sourceId, string? from, string? to, string? kind, string? q, int? limit,
+            TelemetryPerfService service, CancellationToken token) =>
+            service.GetSectionsAsync(BuildPerfFilter(sourceId, from, to), kind, q, limit ?? 200, token));
+
+        perf.MapGet("/spikes", (
+            string? sourceId, string? from, string? to, string? sort, int? limit,
+            TelemetryPerfService service, CancellationToken token) =>
+            service.GetSpikesAsync(BuildPerfFilter(sourceId, from, to), sort, limit ?? 200, token));
+
+        perf.MapGet("/spikes/{id:long}", async (
+            long id, TelemetryPerfService service, CancellationToken token) =>
+        {
+            var detail = await service.GetSpikeDetailAsync(id, token);
+            return detail is null ? Results.NotFound() : Results.Ok(detail);
+        });
+
+        perf.MapGet("/profiles", (
+            string? sourceId, string? from, string? to, int? limit,
+            TelemetryPerfService service, CancellationToken token) =>
+            service.GetProfilesAsync(BuildPerfFilter(sourceId, from, to), limit ?? 200, token));
+
+        perf.MapGet("/profiles/{profileId}", async (
+            string profileId, string? sourceId,
+            TelemetryPerfService service, CancellationToken token) =>
+        {
+            var result = await service.GetProfileDetailAsync(NormalizeSourceId(sourceId), profileId, token);
+            return result.Status switch
+            {
+                TelemetryPerfService.ProfileLoadStatus.Ok => Results.Ok(result.Profile),
+                TelemetryPerfService.ProfileLoadStatus.InvalidId => Results.Problem(result.Message, statusCode: StatusCodes.Status400BadRequest),
+                TelemetryPerfService.ProfileLoadStatus.NotFound => Results.Problem(result.Message, statusCode: StatusCodes.Status404NotFound),
+                _ => Results.Problem(result.Message, statusCode: StatusCodes.Status503ServiceUnavailable)
+            };
+        });
+
+        perf.MapGet("/ai-summary", (
+            string? sourceId, string? from, string? to,
+            TelemetryPerfService service, CancellationToken token) =>
+            service.GetAiSummaryAsync(BuildPerfFilter(sourceId, from, to), token));
+    }
+
+    private static string? NormalizeSourceId(string? sourceId)
+        => string.IsNullOrWhiteSpace(sourceId) || string.Equals(sourceId, "ALL", StringComparison.OrdinalIgnoreCase) ? null : sourceId.Trim();
+
+    private static TelemetryPerfFilter BuildPerfFilter(string? sourceId, string? from, string? to)
+        => new(
+            NormalizeSourceId(sourceId),
+            string.IsNullOrWhiteSpace(from) ? null : from.Trim(),
+            string.IsNullOrWhiteSpace(to) ? null : to.Trim());
 
     private static TelemetryFilter BuildFilter(
         string? sourceId, string? from, string? to, string? masterRev,

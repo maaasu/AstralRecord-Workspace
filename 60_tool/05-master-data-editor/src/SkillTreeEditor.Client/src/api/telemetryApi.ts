@@ -1,5 +1,12 @@
 import { request } from './editorApi'
 import type {
+  PerfAiSummaryResponse,
+  PerfProfileDetailResponse,
+  PerfProfileListResponse,
+  PerfSectionRankingResponse,
+  PerfSpikeDetailResponse,
+  PerfSpikeListResponse,
+  PerfTimelineResponse,
   TelemetryBuildMetaResponse,
   TelemetryChallengesResponse,
   TelemetryChatContextResponse,
@@ -7,6 +14,7 @@ import type {
   TelemetryConfigResponse,
   TelemetryGlobalFilter,
   TelemetryOverviewResponse,
+  TelemetryPerfRange,
   TelemetryPlayerDossierResponse,
   TelemetryPlayersResponse,
   TelemetrySameIpResponse,
@@ -35,6 +43,14 @@ function baseParams(filter: TelemetryGlobalFilter) {
     masterRev: filter.masterRev && filter.masterRev !== 'ALL' ? filter.masterRev : undefined,
     excludeAdmin: filter.excludeAdmin,
     excludeDummy: filter.excludeDummy,
+  }
+}
+
+function perfParams(range: TelemetryPerfRange) {
+  return {
+    sourceId: range.sourceId && range.sourceId !== 'ALL' ? range.sourceId : undefined,
+    from: range.from || undefined,
+    to: range.to || undefined,
   }
 }
 
@@ -155,6 +171,29 @@ export const telemetryApi = {
         to: filter.to || undefined,
       })}`,
     ),
+
+  getPerfTimeline: (range: TelemetryPerfRange) =>
+    request<PerfTimelineResponse>(`/api/telemetry/perf/timeline${buildQuery(perfParams(range))}`),
+
+  getPerfSections: (range: TelemetryPerfRange, extra: { kind?: string; q?: string; limit?: number } = {}) =>
+    request<PerfSectionRankingResponse>(`/api/telemetry/perf/sections${buildQuery({ ...perfParams(range), ...extra })}`),
+
+  getPerfSpikes: (range: TelemetryPerfRange, extra: { sort?: 'time' | 'tick'; limit?: number } = {}) =>
+    request<PerfSpikeListResponse>(`/api/telemetry/perf/spikes${buildQuery({ ...perfParams(range), ...extra })}`),
+
+  getPerfSpikeDetail: (id: number) =>
+    request<PerfSpikeDetailResponse>(`/api/telemetry/perf/spikes/${id}`),
+
+  getPerfProfiles: (range: TelemetryPerfRange, extra: { limit?: number } = {}) =>
+    request<PerfProfileListResponse>(`/api/telemetry/perf/profiles${buildQuery({ ...perfParams(range), ...extra })}`),
+
+  getPerfProfile: (sourceId: string, profileId: string) =>
+    request<PerfProfileDetailResponse>(
+      `/api/telemetry/perf/profiles/${encodeURIComponent(profileId)}${buildQuery({ sourceId: sourceId !== 'ALL' ? sourceId : undefined })}`,
+    ),
+
+  getPerfAiSummary: (range: TelemetryPerfRange) =>
+    request<PerfAiSummaryResponse>(`/api/telemetry/perf/ai-summary${buildQuery(perfParams(range))}`),
 }
 
 interface WebView2Bridge {

@@ -434,6 +434,173 @@ public sealed class TelemetryTests : IDisposable
         Assert.Contains("受信 ← アリス", tradeEntry.Detail);
     }
 
+    [Fact]
+    public async Task Perf_IngestsAllRecordTypes_IgnoresUnknownType_AndAggregates()
+    {
+        var perfService = new TelemetryPerfService(_config, _index);
+        await WritePerfFixturesAsync();
+
+        var sync = await _index.SyncAsync(false, CancellationToken.None);
+        Assert.True(sync.Results[0].Reachable, sync.Results[0].Error ?? "");
+        // tick_minute x2 + section_minute x2 + tick_spike + profile = 6（未知 type・壊れた行は無視）
+        Assert.Equal(6, sync.Results[0].RowsInserted);
+
+        var filter = new TelemetryPerfFilter("test", "2026-12-14", "2026-12-14");
+        var timeline = await perfService.GetTimelineAsync(filter, CancellationToken.None);
+        Assert.Equal(1, timeline.BucketMinutes);
+        Assert.Equal(2, timeline.Points.Count);
+        Assert.Equal(2, timeline.Summary.Minutes);
+        Assert.Equal(183.4, timeline.Summary.MsptMax);
+        Assert.Equal(28.3, timeline.Summary.MsptP95Max);
+        Assert.Equal(1, timeline.Summary.SpikeCount);
+        Assert.Equal(1, timeline.Summary.ProfileCount);
+        Assert.Equal(8, timeline.Summary.TicksOver50Ms);
+
+        var sections = await perfService.GetSectionsAsync(filter, null, null, 200, CancellationToken.None);
+        var mobAi = Assert.Single(sections.Rows, r => r.Name == "mob.ai");
+        Assert.Equal(48000, mobAi.Calls);
+        Assert.Equal(6241d, mobAi.TotalMs);
+        Assert.Equal(2, mobAi.Minutes);
+        Assert.Equal(29760d, sections.TickTotalMs);
+        Assert.Equal(20.97, mobAi.SharePct);
+        var asyncRow = Assert.Single(sections.Rows, r => r.Name == "api.save_character");
+        Assert.Equal("async", asyncRow.Kind);
+        Assert.Null(asyncRow.SharePct);
+
+        var asyncOnly = await perfService.GetSectionsAsync(filter, "async", null, 200, CancellationToken.None);
+        Assert.All(asyncOnly.Rows, r => Assert.Equal("async", r.Kind));
+        Assert.Single(asyncOnly.Rows);
+
+        var spikes = await perfService.GetSpikesAsync(filter, "tick", 50, CancellationToken.None);
+        var spike = Assert.Single(spikes.Spikes);
+        Assert.Equal(183.4, spike.TickMs);
+        Assert.Equal("mob.ai", spike.TopSectionName);
+
+        var detail = await perfService.GetSpikeDetailAsync(spike.Id, CancellationToken.None);
+        Assert.NotNull(detail);
+        Assert.Equal(2, detail!.Sections.Count);
+        Assert.Equal("20261214-235012-prod", detail.NearestProfileId);
+
+        var profiles = await perfService.GetProfilesAsync(filter, 50, CancellationToken.None);
+        var profile = Assert.Single(profiles.Profiles);
+        Assert.Equal("profiles/2026/12/20261214-235012-prod.json", profile.File);
+        Assert.Equal("dev.astralrecord.server.feature.mob.MobAi.tick", profile.TopAppHotspots[0].Frame);
+
+        var loaded = await perfService.GetProfileDetailAsync("test", "20261214-235012-prod", CancellationToken.None);
+        Assert.Equal(TelemetryPerfService.ProfileLoadStatus.Ok, loaded.Status);
+        Assert.Equal(5800, loaded.Profile!.Samples);
+        Assert.Single(loaded.Profile.Folded);
+        Assert.Equal(18.2, loaded.Profile.AppHotspots.Self[0].Pct);
+        Assert.Equal("profiles/2026/12/20261214-235012-prod.jfr.gz", loaded.Profile.JfrFile);
+
+        // 再同期で重複しないこと
+        var resync = await _index.SyncAsync(false, CancellationToken.None);
+        Assert.Equal(0, resync.Results[0].RowsInserted);
+        var rebuilt = await _index.SyncAsync(true, CancellationToken.None);
+        Assert.Equal(6, rebuilt.Results[0].RowsInserted);
+        var timelineAfter = await perfService.GetTimelineAsync(filter, CancellationToken.None);
+        Assert.Equal(2, timelineAfter.Summary.Minutes);
+    }
+
+    [Fact]
+    public async Task Perf_AiSummary_ContainsSectionsSpikesAndProfile_WithinBudget()
+    {
+        var perfService = new TelemetryPerfService(_config, _index);
+        await WritePerfFixturesAsync();
+        await _index.SyncAsync(false, CancellationToken.None);
+
+        var summary = await perfService.GetAiSummaryAsync(
+            new TelemetryPerfFilter("test", "2026-12-14", "2026-12-14"), CancellationToken.None);
+        Assert.Contains("# AstralRecord サーバーパフォーマンス要約", summary.Markdown);
+        Assert.Contains("| mob.ai | tick |", summary.Markdown);
+        Assert.Contains("tick 183.4ms", summary.Markdown);
+        Assert.Contains("20261214-235012-prod", summary.Markdown);
+        Assert.Contains("| dev.astralrecord.server.feature.mob.MobAi.tick | 1056 | 18.2 |", summary.Markdown);
+        Assert.Contains("tick;TickThread.run;MobAi.tick;HashMap.getNode 300", summary.Markdown);
+        Assert.True(summary.Bytes < 12 * 1024, $"AI summary too large: {summary.Bytes} bytes");
+    }
+
+    [Fact]
+    public async Task Perf_ProfileDetail_RejectsTraversalAndInvalidIds()
+    {
+        var perfService = new TelemetryPerfService(_config, _index);
+        await _index.SyncAsync(false, CancellationToken.None);
+
+        var invalid = await perfService.GetProfileDetailAsync("test", "../../manifest", CancellationToken.None);
+        Assert.Equal(TelemetryPerfService.ProfileLoadStatus.InvalidId, invalid.Status);
+        var missing = await perfService.GetProfileDetailAsync("test", "20261214-000000-none", CancellationToken.None);
+        Assert.Equal(TelemetryPerfService.ProfileLoadStatus.NotFound, missing.Status);
+
+        // 索引に不正な file が入っていても profiles/ 外は読まない
+        var perfPath = Path.Combine(_telemetryDir, "2026", "12", "2026-12-14.perf.jsonl");
+        await File.WriteAllTextAsync(perfPath,
+            """{"v":1,"ts":"2026-12-14T14:51:12Z","serverId":"prod","type":"profile","profileId":"20261214-235012-evil","trigger":"auto","startedAt":"2026-12-14T14:50:12Z","endedAt":"2026-12-14T14:51:12Z","durationSec":60,"samples":1,"file":"profiles/../manifest.json","jfrFile":null,"topAppHotspots":[]}""" + "\n",
+            new UTF8Encoding(false));
+        await _index.SyncAsync(false, CancellationToken.None);
+        var evil = await perfService.GetProfileDetailAsync("test", "20261214-235012-evil", CancellationToken.None);
+        Assert.Equal(TelemetryPerfService.ProfileLoadStatus.InvalidId, evil.Status);
+
+        var root = _telemetryDir;
+        Assert.True(TelemetryPerfService.TryResolveProfilePath(root, "profiles/2026/12/a.json", out var ok));
+        Assert.StartsWith(Path.Combine(root, "profiles"), ok, StringComparison.OrdinalIgnoreCase);
+        Assert.False(TelemetryPerfService.TryResolveProfilePath(root, "profiles/../manifest.json", out _));
+        Assert.False(TelemetryPerfService.TryResolveProfilePath(root, "profiles\\..\\x.json", out _));
+        Assert.False(TelemetryPerfService.TryResolveProfilePath(root, "/etc/profiles/a.json", out _));
+        Assert.False(TelemetryPerfService.TryResolveProfilePath(root, "C:/profiles/a.json", out _));
+        Assert.False(TelemetryPerfService.TryResolveProfilePath(root, "2026/12/2026-12-14.chat.jsonl", out _));
+        Assert.False(TelemetryPerfService.TryResolveProfilePath(root, "profiles/2026/12/a.jfr.gz", out _));
+    }
+
+    private async Task WritePerfFixturesAsync()
+    {
+        var perfPath = Path.Combine(_telemetryDir, "2026", "12", "2026-12-14.perf.jsonl");
+        var lines = new[]
+        {
+            """{"v":1,"ts":"2026-12-14T14:50:00Z","serverId":"prod","type":"tick_minute","windowSec":60,"ticks":1200,"tps":20.0,"msptAvg":10.0,"msptP50":9.0,"msptP95":20.0,"msptP99":30.0,"msptMax":45.0,"ticksOver50ms":1,"ticksOver100ms":0,"players":20,"instances":5,"entities":900,"chunks":1800,"heapUsedMb":2200.0,"heapMaxMb":6144.0,"gcCount":2,"gcMs":20.0,"processCpuPct":30.0,"threads":96}""",
+            """{"v":1,"ts":"2026-12-14T14:51:00Z","serverId":"prod","type":"tick_minute","windowSec":60,"ticks":1200,"tps":20.0,"msptAvg":12.4,"msptP50":10.1,"msptP95":28.3,"msptP99":61.0,"msptMax":183.4,"ticksOver50ms":7,"ticksOver100ms":1,"players":24,"instances":5,"entities":930,"chunks":1840,"heapUsedMb":2310.5,"heapMaxMb":6144.0,"gcCount":3,"gcMs":41.0,"processCpuPct":38.2,"threads":96}""",
+            """{"v":1,"ts":"2026-12-14T14:50:00Z","serverId":"prod","type":"section_minute","windowSec":60,"tickTotalMs":14880.0,"sections":[{"name":"mob.ai","kind":"tick","calls":24000,"totalMs":3120.5,"avgMs":0.13,"p95Ms":0.41,"maxMs":9.8,"sharePct":20.97}]}""",
+            """{"v":1,"ts":"2026-12-14T14:51:00Z","serverId":"prod","type":"section_minute","windowSec":60,"tickTotalMs":14880.0,"sections":[{"name":"mob.ai","kind":"tick","calls":24000,"totalMs":3120.5,"avgMs":0.13,"p95Ms":0.41,"maxMs":9.8,"sharePct":20.97},{"name":"script.skill.archmage_phoenix","kind":"tick","calls":1840,"totalMs":412.3,"avgMs":0.224,"p95Ms":0.61,"maxMs":7.9,"sharePct":2.77},{"name":"api.save_character","kind":"async","calls":12,"totalMs":980.0,"avgMs":81.7,"p95Ms":140.0,"maxMs":160.2}]}""",
+            """{"v":1,"ts":"2026-12-14T14:50:12.345Z","serverId":"prod","type":"tick_spike","tickMs":183.4,"thresholdMs":100,"players":24,"entities":930,"gcMs":41.0,"sections":[{"name":"mob.ai","kind":"tick","ms":88.1,"calls":400},{"name":"script.skill.archmage_phoenix","kind":"tick","ms":31.5,"calls":12}],"unattributedMs":63.8,"profileId":"20261214-235012-prod"}""",
+            """{"v":1,"ts":"2026-12-14T14:51:12Z","serverId":"prod","type":"profile","profileId":"20261214-235012-prod","trigger":"auto","reason":"msptAvg10s>40ms","requestedBy":null,"startedAt":"2026-12-14T14:50:12Z","endedAt":"2026-12-14T14:51:12Z","durationSec":60,"samples":5800,"file":"profiles/2026/12/20261214-235012-prod.json","jfrFile":"profiles/2026/12/20261214-235012-prod.jfr.gz","topAppHotspots":[{"frame":"dev.astralrecord.server.feature.mob.MobAi.tick","selfPct":18.2}]}""",
+            """{"v":1,"ts":"2026-12-14T14:52:00Z","serverId":"prod","type":"future_record","value":1}""",
+            """{"v":1,"ts":"2026-12-14T14:52:00Z","serverId":"prod","type":"tick_minute",""",
+        };
+        await File.WriteAllTextAsync(perfPath, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
+
+        var profileDir = Path.Combine(_telemetryDir, "profiles", "2026", "12");
+        Directory.CreateDirectory(profileDir);
+        await File.WriteAllTextAsync(Path.Combine(profileDir, "20261214-235012-prod.json"), """
+            {
+              "schemaVersion": 1,
+              "profileId": "20261214-235012-prod",
+              "serverId": "prod",
+              "trigger": "auto",
+              "reason": "msptAvg10s>40ms",
+              "requestedBy": null,
+              "startedAt": "2026-12-14T14:50:12Z",
+              "endedAt": "2026-12-14T14:51:12Z",
+              "durationSec": 60,
+              "samplePeriodMs": 20,
+              "samples": 5800,
+              "mspt": {"avg": 42.1, "max": 183.4},
+              "gc": {"count": 4, "totalMs": 66.0, "maxPauseMs": 41.0},
+              "threads": [{"name": "Ms-Tick-0", "group": "tick", "samples": 2900}],
+              "hotspots": {
+                "self":  [{"frame": "java.util.HashMap.getNode", "samples": 300, "pct": 5.17}],
+                "total": [{"frame": "net.minestom.server.thread.TickThread.run", "samples": 2900, "pct": 50.0}]
+              },
+              "appHotspots": {
+                "self":  [{"frame": "dev.astralrecord.server.feature.mob.MobAi.tick", "samples": 1056, "pct": 18.2}],
+                "total": [{"frame": "dev.astralrecord.server.feature.mob.MobAi.tick", "samples": 1400, "pct": 24.1}]
+              },
+              "folded": [
+                "tick;net.minestom.server.thread.TickThread.run;dev.astralrecord.server.feature.mob.MobAi.tick;java.util.HashMap.getNode 300"
+              ],
+              "foldedTruncated": false
+            }
+            """, new UTF8Encoding(false));
+    }
+
     private sealed class StaticOptionsMonitor<T>(T value) : IOptionsMonitor<T>
     {
         public T CurrentValue => value;
