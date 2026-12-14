@@ -50,6 +50,13 @@ public final class AttackActions {
     }
 
     @FunctionalInterface
+    public interface NormalAttackTelemetry {
+        void record(Player player, LivingEntity target, String attackKind, String primaryElement,
+                    boolean missed, boolean critical, double healthDamage, double shieldDamage,
+                    double overkillDamage, boolean defeated);
+    }
+
+    @FunctionalInterface
     public interface PrepareSkill {
         AttackSkill prepare(Player player, NormalAttack weapon, int slot, Pos eye, BooleanSupplier active);
     }
@@ -78,6 +85,11 @@ public final class AttackActions {
     private Consumer<Player> onAttack = player -> {};
     private PrepareSkill prepareSkill = (player, weapon, slot, eye, active) -> AttackSkill.NONE;
     private PrepareSkill prepareExtraBow = (player, weapon, slot, eye, active) -> AttackSkill.NONE;
+    private volatile NormalAttackTelemetry telemetry;
+
+    public void telemetry(NormalAttackTelemetry telemetry) {
+        this.telemetry = telemetry;
+    }
 
     public AttackActions(PlayerSessions sessions, Predicate<Entity> npc, BiConsumer<Player, Entity> npcInteraction,
                   MessageCatalog messages) {
@@ -313,7 +325,16 @@ public final class AttackActions {
                                     elements, resistances, skill.modifiers(), random::nextDouble)
                             : weapon.rollDamage(ratio, multiplier, defense, criticalBonus,
                                     elements, resistances, skill.modifiers(), random::nextDouble);
-                    if (roll.missed()) roll.log().miss(player, true);
+                    String attackKind = weapon.attack().kind().name();
+                    String primaryElement = elements.isEmpty() ? "NONE"
+                            : elements.stream().sorted().findFirst().orElse("NONE");
+                    var telemetryListener = this.telemetry;
+                    if (roll.missed()) {
+                        roll.log().miss(player, true);
+                        if (telemetryListener != null)
+                            telemetryListener.record(player, target, attackKind, primaryElement,
+                                    true, false, 0d, 0d, 0d, false);
+                    }
                     if (roll.damage() <= 0d) return;
                     if (dummyDefense != null) {
                         var vitals = dummies.vitals(target);
@@ -322,8 +343,12 @@ public final class AttackActions {
                         landed = applied > 0f;
                         if (landed)
                             roll.log().hit(player, true, applied, roll.critical(), vitals.current(), dummies.vitals(target).current(), vitals.maximum());
-                        if (landed || hitResult.finalDamage() > 0d)
+                        if (landed || hitResult.finalDamage() > 0d) {
+                            if (telemetryListener != null)
+                                telemetryListener.record(player, target, attackKind, primaryElement,
+                                        false, roll.critical(), applied, 0d, 0d, false);
                             hits.hit(player, target, applied, hitResult.finalDamage(), roll.critical(), false);
+                        }
                         return;
                     }
 
@@ -336,7 +361,8 @@ public final class AttackActions {
                         if (split.shield() == 0d)
                             finalDamage = mob == null ? damage.getAmount() : mob.toCombatHealth(damage.getAmount());
                     }
-                    float applied = before - Math.max(0f, mob == null ? target.getHealth() : mob.currentHealth()) + (float) split.shield();
+                    float healthRemoved = before - Math.max(0f, mob == null ? target.getHealth() : mob.currentHealth());
+                    float applied = healthRemoved + (float) split.shield();
                     if (applied <= 0f) return;
                     roll.log().hit(player, true, applied, split.shield(), roll.critical(), before, CombatLog.health(target), CombatLog.maximum(target));
                     landed = true;
@@ -344,6 +370,11 @@ public final class AttackActions {
                     if (mob != null && !defeated) {
                         mob.retaliateAgainst(player);
                         if (before > mob.currentHealth()) MobHitKnockback.normal(player, mob, weapon.attack().kind());
+                    }
+                    if (telemetryListener != null) {
+                        double overkill = defeated && finalDamage > healthRemoved ? finalDamage - healthRemoved : 0d;
+                        telemetryListener.record(player, target, attackKind, primaryElement,
+                                false, roll.critical(), Math.max(0f, healthRemoved), split.shield(), overkill, defeated);
                     }
                     hits.hit(player, target, applied, finalDamage, roll.critical(), defeated);
                 } finally {

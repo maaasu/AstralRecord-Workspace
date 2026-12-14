@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.skill.effect.compiled;
 
 import dev.astralrecord.server.feature.skill.scripting.program.BastionStrikeProgram;
 import dev.astralrecord.server.feature.skill.SkillDefinition.Resource;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
@@ -32,14 +33,18 @@ public final class CompiledBastionStrikeEffect {
         var target = victim.entity();
         double spent = plan.spentMana(currentMana);
         if (spent > 0 && !resources.consume(player, Map.of(Resource.MANA, spent))) return false;
+        var hitRatios = Map.of(SkillDamage.Element.NONE, plan.ratio());
         var hit = SkillDamage.hit(targeting, player, target, stats, SkillDamage.Attack.MELEE,
-                Map.of(SkillDamage.Element.NONE, plan.ratio()), resources.targetStats(target));
+                hitRatios, resources.targetStats(target));
         if (!hit.damaged()) {
             if (spent > 0) resources.recover(player, Resource.MANA, spent);
             return false;
         }
         resources.recoverShield(player, Math.max(0, SkillDamage.value(stats, "MAX_SHIELD", 0)
                 - resources.currentShield(player)));
+        var telemetryMeta = new SkillEffects.TelemetryMeta(0L, BastionStrikeProgram.ID, BastionStrikeProgram.ID,
+                0, List.of(), 0L, spent > 0 ? Resource.MANA.name() : null, spent);
+        resources.skillTelemetryHit(player, target, telemetryMeta, SkillDamage.Attack.MELEE, hitRatios, hit);
         resources.hit(player, target, hit.applied(), hit.finalDamage(), hit.critical(), hit.killed());
         var cues = plan.cues();
         SkillVisuals.line(world, eye, SkillTargeting.center(target), cues.trailSpacing(), Particle.SOUL_FIRE_FLAME);

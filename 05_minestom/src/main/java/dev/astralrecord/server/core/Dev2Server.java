@@ -117,6 +117,7 @@ import dev.astralrecord.server.feature.account.user.GameModeCommands;
 import dev.astralrecord.server.feature.account.user.UserManagementCommands;
 import dev.astralrecord.server.feature.world.BlockReach;
 import dev.astralrecord.server.feature.world.DisplayCommands;
+import dev.astralrecord.server.feature.account.history.telemetry.PlayerTelemetryService;
 import dev.astralrecord.server.feature.world.NavigationNpcActions;
 import dev.astralrecord.server.feature.world.NpcMessages;
 import dev.astralrecord.server.feature.world.PlacementCommands;
@@ -150,6 +151,7 @@ public final class Dev2Server {
     private final OperationalCommands operations;
     private final ChallengeActions challenges;
     private final SkillActions skills;
+    private final PlayerTelemetryService telemetry;
     private final TickMetricsPublisher tickMetrics = new TickMetricsPublisher();
     private final GuideActions guide;
     private final ScheduledExecutorService masterUpdates =
@@ -387,6 +389,49 @@ public final class Dev2Server {
                 worldAdmin, adminCharacter, adminAccess::runWorld);
         var dummies = new TrainingDummies(api, worlds, bootstrap, mobMessages,
                 worldAdmin, adminAccess::runWorld);
+        this.telemetry = new PlayerTelemetryService(root, api.serverId(), api.channelName(),
+                new PlayerTelemetryService.ContextProvider() {
+                    @Override public dev.astralrecord.server.feature.account.character.CharacterState character(Player player) {
+                        var session = sessions.get(player);
+                        return session == null ? null : session.character;
+                    }
+                    @Override public String worldId(net.minestom.server.instance.Instance instance) {
+                        return worlds.worldId(instance);
+                    }
+                    @Override public dev.astralrecord.server.feature.challenge.ChallengeRuns.Run activeChallenge(Player player) {
+                        var currentChallenges = Dev2Server.this.challenges;
+                        return currentChallenges == null ? null : currentChallenges.activeRun(player);
+                    }
+                    @Override public int partySize(UUID userUuid) {
+                        int count = party.members(userUuid).size();
+                        return Math.max(1, count);
+                    }
+                    @Override public boolean isDummy(net.minestom.server.entity.LivingEntity entity) {
+                        return dummies.isDummy(entity);
+                    }
+                    @Override public boolean isAdmin(Player player) {
+                        return userAccess.maySuggest(player.getUuid(), false);
+                    }
+                    @Override public String masterRevision() {
+                        return masters.snapshot().revision();
+                    }
+                });
+        sessions.activity.telemetry(this.telemetry);
+        quests.onQuestComplete(this.telemetry::recordQuestComplete);
+        operations.announcementObserver(this.telemetry::recordAdminAnnouncement);
+        party.chatObserver(new PartyFeature.ChatObserver() {
+            @Override public void onGlobalChat(Player sender, String body) {
+                telemetry.recordGlobalChat(sender, body);
+            }
+            @Override public void onPartyChat(Player sender, UUID partyId, List<Player> recipients, String body) {
+                telemetry.recordPartyChat(sender, partyId, recipients, body);
+            }
+        });
+        MinecraftServer.getGlobalEventHandler().addListener(
+                net.minestom.server.event.player.PlayerCommandEvent.class,
+                event -> {
+                    if (!event.isCancelled()) telemetry.recordCommand(event.getPlayer(), event.getCommand());
+                });
         var gatherings = new Gatherings(root.resolve("data"), () -> {
             var snapshot = masters.snapshot();
             return new Gatherings.Source(snapshot.gathering(), snapshot.gatheringSpawners());
@@ -486,6 +531,7 @@ public final class Dev2Server {
             loginBonus.visit(worlds, masters, player, npc, "leftClick");
             GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
         }, api.messages(), dummies, ownerHits);
+        attacks.telemetry(telemetry::recordNormalAttack);
         skills = new SkillActions(api, masters, sessions, inventories,
                 packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc, defenseDeployment.programs(masters), defenseDeployment.activePrograms(),
                 defenseDeployment::shieldActivation, defenseDeployment::castRules);
@@ -495,11 +541,85 @@ public final class Dev2Server {
         inventories.onLevelUp((player, level, rebirth, classLevel) -> {
             skills.refillAfterLevelUp(player);
             LevelUpCues.play(player, level, rebirth, classLevel, packFeatures);
+            telemetry.recordLevelUp(player, level, rebirth, classLevel);
         });
         skills.skillSprites(packFeatures, BedrockSkillSpriteReadiness.install());
         skills.hitListener(ownerHits);
-        skills.starweaveHitListener(hits);
-        skills.dodgeListener(pets.feature::ownerCombatDodge);
+        skills.starweaveHitListener((player, target, applied, finalDamage, critical, defeated) -> {
+            telemetry.recordStarweaveHit(player, target, applied, critical, defeated);
+            hits.hit(player, target, applied, finalDamage, critical, defeated);
+        });
+        skills.dodgeListener((player, attacker) -> {
+            pets.feature.ownerCombatDodge(player, attacker);
+            telemetry.recordPlayerDodge(player, attacker, false);
+        });
+        skills.telemetryListener(new SkillActions.TelemetryListener() {
+            @Override public void onSkillHit(Player source, net.minestom.server.entity.LivingEntity target,
+                                             dev.astralrecord.server.feature.skill.effect.SkillEffects.TelemetryMeta meta,
+                                             dev.astralrecord.server.feature.skill.effect.SkillDamage.Attack attack,
+                                             java.util.Map<dev.astralrecord.server.feature.skill.effect.SkillDamage.Element, Double> ratios,
+                                             dev.astralrecord.server.feature.skill.effect.SkillDamage.Hit hit) {
+                String primaryElement = ratios == null || ratios.isEmpty() ? "NONE"
+                        : ratios.entrySet().stream()
+                            .max(java.util.Comparator.<java.util.Map.Entry<dev.astralrecord.server.feature.skill.effect.SkillDamage.Element, Double>>comparingDouble(
+                                    entry -> entry.getValue() == null ? 0d : entry.getValue())
+                                .thenComparing(entry -> entry.getKey().ordinal(), java.util.Comparator.reverseOrder()))
+                            .map(entry -> entry.getKey().name())
+                            .orElse("NONE");
+                double overkill = hit.killed() && hit.finalDamage() > hit.applied() ? hit.finalDamage() - hit.applied() : 0d;
+                telemetry.recordSkillHit(source, target,
+                        meta == null ? 0L : meta.castSeq(),
+                        meta == null ? null : meta.skillId(),
+                        meta == null ? null : meta.implementationId(),
+                        meta == null ? 0 : meta.skillLevel(),
+                        meta == null ? List.of() : meta.sigils(),
+                        attack == null ? "UNKNOWN" : attack.name(),
+                        primaryElement,
+                        hit.evaded(), hit.critical(), hit.superCritical(),
+                        hit.applied(), hit.shieldDamage(), overkill,
+                        meta == null ? 0L : meta.castTimeMs(),
+                        meta == null ? null : meta.resourceType(),
+                        meta == null ? 0d : meta.resourceSpent(),
+                        hit.killed());
+            }
+
+            @Override public void onDotHit(Player source, net.minestom.server.entity.LivingEntity target,
+                                           dev.astralrecord.server.feature.skill.effect.SkillEffects.TelemetryMeta meta,
+                                           dev.astralrecord.server.feature.skill.effect.SkillConditions.Type type,
+                                           float applied, double finalDamage, boolean defeated) {
+                double overkill = defeated && finalDamage > applied ? finalDamage - applied : 0d;
+                telemetry.recordDotHit(source, target,
+                        meta == null ? null : meta.skillId(),
+                        meta == null ? null : meta.implementationId(),
+                        type == null ? "DOT" : type.name(),
+                        applied, overkill, defeated);
+            }
+
+            @Override public void onSkillCast(Player source,
+                                              dev.astralrecord.server.feature.skill.effect.SkillEffects.TelemetryMeta meta,
+                                              dev.astralrecord.server.feature.skill.SkillCasting.Result result) {
+                if (meta == null) return;
+                telemetry.recordSkillCastOutcome(source, meta.skillId(), meta.implementationId(), meta.skillLevel(),
+                        meta.sigils(), result == dev.astralrecord.server.feature.skill.SkillCasting.Result.ACCEPTED,
+                        result == null ? null : result.name(),
+                        meta.castTimeMs(), meta.resourceType(), meta.resourceSpent());
+            }
+
+            @Override public void onHeal(Player source, float amount) {
+                telemetry.recordPlayerHeal(source, amount);
+            }
+
+            @Override public void onDamageTaken(Player victim, net.minestom.server.entity.LivingEntity attacker, double amount) {
+                telemetry.recordPlayerDamageTaken(victim, attacker, amount, false);
+            }
+
+            @Override public void onBuildSnapshot(Player player,
+                                                  dev.astralrecord.server.feature.account.character.CharacterState character,
+                                                  dev.astralrecord.server.feature.skill.SkillLoadout loadout,
+                                                  Set<String> treeSkills) {
+                telemetry.recordBuildSnapshot(player, character, loadout, treeSkills);
+            }
+        });
         skills.sameParty((player, other) -> player == other || party.members(player.getUuid()).contains(other.getUuid()));
         skills.guideSignals(guide::record);
         navigation.skillMenu(player -> skills.open(player, inventories));
@@ -568,11 +688,17 @@ public final class Dev2Server {
                 int held = player.getHeldSlot();
                 return stat -> SkillBuffs.values(player, java.util.Map.of(stat, combat.maximumEquipmentStat(held, stat))).get(stat);
             }, target -> AttackActions.combatTarget(target, isNpc),
-                    (owner, target, damage, health, critical, defeated) ->
-                            hits.hit(owner, target, (float) Math.min(damage, Float.MAX_VALUE), health, critical, defeated),
+                    (owner, target, damage, health, critical, defeated) -> {
+                        float applied = (float) Math.min(damage, Float.MAX_VALUE);
+                        telemetry.recordPetHit(owner, target, applied, 0d, critical, defeated);
+                        hits.hit(owner, target, applied, health, critical, defeated);
+                    },
                     skills::recoverFromPet);
             MinecraftServer.getGlobalEventHandler().addListener(CombatMob.AttackEvaded.class,
-                    event -> pets.feature.ownerCombatDodge(event.player(), event.attacker()));
+                    event -> {
+                        pets.feature.ownerCombatDodge(event.player(), event.attacker());
+                        telemetry.recordPlayerDodge(event.player(), event.attacker(), true);
+                    });
             gatherings.enableMiningPreview(player -> {
                 var session = sessions.gameplay(player);
                 if (session == null || !AttackActions.canFight(player) || player.getOpenInventory() != null
@@ -597,8 +723,12 @@ public final class Dev2Server {
         dev.astralrecord.server.feature.world.WorldSpawnRing.register(worlds);
         new SpawnWorldMenus(worlds, sessions, api.messages()).register();
         GameEvents.worlds(worlds, userAccess, accounts, sessions, api);
-        MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class,
-                event -> dps.clear(event.getPlayer().getUuid()));
+        MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class, event -> {
+            var player = event.getPlayer();
+            var session = sessions.get(player);
+            telemetry.recordLogout(player, session == null ? null : session.character);
+            dps.clear(player.getUuid());
+        });
         DiagnosticEffectCommands.register(sessions, api, adminAccess);
         GameEvents.connections(sessions, profiles, transfers, packs, adminAccess, userAccess);
         adminAccess.start();
@@ -621,6 +751,7 @@ public final class Dev2Server {
         challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
                 party, adminAccess, channel.boosts, guide, afk,
                 player -> ServerResourcePack.javaReceptionDisplayReady(player, packFeatures), messagesWithFallback);
+        challenges.telemetry(telemetry);
         party.challengePartyGuard(challenges::partyMutationBlocked);
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
         challenges.enableChallengeCountdownBedrockPack(challengeBedrockPack::ready);
@@ -672,8 +803,8 @@ public final class Dev2Server {
         UserManagementCommands.register(api, sessions, userAccess, adminAccess);
         AccountManagementCommands.register(root, accounts, sessions, profiles, adminAccess, api, masters);
         GameModeCommands.register(api, accounts, sessions, profiles, adminAccess);
-        CommunicationCommands.register(sessions, api);
-        ItemShareCommands.register(sessions, api, inventories.menus);
+        CommunicationCommands.register(sessions, api, telemetry::recordWhisper);
+        ItemShareCommands.register(sessions, api, inventories.menus, telemetry::recordItemShare);
         ItemCommands.register(sessions, api, masters, inventories, petGrants, profiles, adminAccess, masterUpdates);
         currency.register();
         sell.register(adminAccess);
@@ -737,6 +868,9 @@ public final class Dev2Server {
         long listenerStartedAt = System.nanoTime();
         tickMetrics.register();
         sessions.activity.start(api);
+        telemetry.start();
+        Runtime.getRuntime().addShutdownHook(new Thread(telemetry::close, "astral-telemetry-shutdown"));
+        try {
         startGameplaySubsystems.run();
         server.start(address, port);
         int boundPort = MinecraftServer.getServer().getPort();
@@ -781,6 +915,9 @@ public final class Dev2Server {
         logStartupTime(api.characterRuntimeReady() ? "Dev2 起動完了　所要時間"
                 : "Dev2 の参加受付は準備中です。保存セッションは未確立です　起動処理の所要時間", startupStartedAt);
         readConsole();
+        } finally {
+            telemetry.close();
+        }
     }
 
     private void startWebServerBoostPurchases() {
@@ -889,6 +1026,7 @@ public final class Dev2Server {
                     try {
                         sessions.shutdown(transfers::endSession);
                     } finally {
+                        telemetry.close();
                         api.stopCharacterRuntime();
                     }
                     return;

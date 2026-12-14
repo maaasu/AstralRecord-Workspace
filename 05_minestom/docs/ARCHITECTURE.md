@@ -22,7 +22,7 @@
 
 | ドメイン | 実装の場所 | 含まれるサブパッケージ・責務 |
 | --- | --- | --- |
-| アカウント | [feature/account](../src/main/java/dev/astralrecord/server/feature/account/) | アカウント管理・進行プリセット、`user/`、`character/`、`login/`、`history/` |
+| アカウント | [feature/account](../src/main/java/dev/astralrecord/server/feature/account/) | アカウント管理・進行プリセット、`user/`、`character/`、`login/`、`history/`（API 送信＋ローカル `telemetry/` 日次 JSONL/gzip 記録） |
 | プレイヤー | [feature/player](../src/main/java/dev/astralrecord/server/feature/player/) | AFK・死亡復帰・ドッジ、`playerclass/`、`setting/`、`status/`、`hud/`、`menu/` |
 | インベントリ | [feature/inventory](../src/main/java/dev/astralrecord/server/feature/inventory/) | バッグ・装備・ゴミ箱、`gui/`、`persistence/`、`item/`、`storage/`、`orb/` |
 | 経済・取引 | [feature/economy](../src/main/java/dev/astralrecord/server/feature/economy/) | `currency/`、`shop/`、`sell/`、`market/`、`trade/`、`mail/`、`loginbonus/` |

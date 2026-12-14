@@ -34,6 +34,7 @@ import dev.astralrecord.server.feature.skill.scripting.ShieldActivationLoader;
 import dev.astralrecord.server.feature.skill.scripting.program.ShieldActivationProgram;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
+import dev.astralrecord.server.feature.skill.effect.SkillDamage;
 import dev.astralrecord.server.feature.skill.effect.MagicArcaneFlow;
 import dev.astralrecord.server.feature.skill.effect.legacy.DefensiveMigrationEffects;
 import dev.astralrecord.server.feature.skill.effect.legacy.RangedMigrationEffects;
@@ -132,6 +133,8 @@ public final class SkillActions {
     private AttackActions.HitListener starweaveHits;
     private BiPredicate<Player, Player> party = (player, other) -> player == other;
     private SkillSignal signal = (player, type, id) -> {};
+    private volatile TelemetryListener telemetry;
+    private static final AtomicLong CAST_SEQUENCE = new AtomicLong();
     private ChallengeActions challenges;
     private JustDodgeSprite justDodgeSprite = new JustDodgeSprite(player -> false);
     private SkillImpactSprite healArrowImpact = new SkillImpactSprite(player -> false, player -> false);
@@ -146,6 +149,21 @@ public final class SkillActions {
 
     @FunctionalInterface
     public interface SkillSignal { void record(Player player, String type, String id); }
+
+    public interface TelemetryListener {
+        void onSkillHit(Player source, LivingEntity target, SkillEffects.TelemetryMeta meta,
+                        SkillDamage.Attack attack, Map<SkillDamage.Element, Double> ratios, SkillDamage.Hit hit);
+        void onDotHit(Player source, LivingEntity target, SkillEffects.TelemetryMeta meta,
+                      SkillConditions.Type type, float applied, double finalDamage, boolean defeated);
+        void onSkillCast(Player source, SkillEffects.TelemetryMeta meta, SkillCasting.Result result);
+        void onHeal(Player source, float amount);
+        void onDamageTaken(Player victim, LivingEntity attacker, double amount);
+        void onBuildSnapshot(Player player, CharacterState character, SkillLoadout loadout, Set<String> treeSkills);
+    }
+
+    public void telemetryListener(TelemetryListener listener) {
+        this.telemetry = listener;
+    }
 
     private static final class Runtime {
         public final Player player;
@@ -425,6 +443,10 @@ public final class SkillActions {
                 double after = defeated ? 0d : CombatLog.health(protector);
                 if (after < before) {
                     if (challenges != null && !defeated) challenges.recordEncounterTaken(protector, before - after);
+                    var redirectTelemetry = this.telemetry;
+                    if (redirectTelemetry != null) {
+                        redirectTelemetry.onDamageTaken(protector, source instanceof LivingEntity le ? le : null, before - after);
+                    }
                     log.hit(protector, false, before - after, false, before, after, CombatLog.maximum(protector));
                 }
             });
@@ -433,6 +455,11 @@ public final class SkillActions {
         if (health <= 0) event.setCancelled(true);
         else {
             event.getDamage().setAmount((float) health);
+        }
+        var telemetryListener = this.telemetry;
+        double clampedHealth = Math.min(Math.max(0d, health), player.getHealth() + (double) player.getAdditionalHearts());
+        if (telemetryListener != null && (clampedHealth > 0d || absorbed > 0d)) {
+            telemetryListener.onDamageTaken(player, source instanceof LivingEntity le ? le : null, clampedHealth + absorbed);
         }
         if (!event.getDamage().hasTag(CombatLog.ATTACK))
             CombatLog.UNKNOWN.hit(player, false, health, absorbed, false, player.getHealth(),
@@ -669,6 +696,8 @@ public final class SkillActions {
 
         @Override public void healed(Player source, Player target, float amount) {
             if (challenges != null) challenges.recordEncounterHealing(source, target, amount);
+            var telemetryListener = telemetry;
+            if (telemetryListener != null && amount > 0f) telemetryListener.onHeal(source, amount);
             var actual = Component.text(CombatDisplay.amount(amount));
             var recovery = Component.text("HP回復");
             if (source == target) {
@@ -688,6 +717,20 @@ public final class SkillActions {
                                   boolean critical, boolean defeated) {
             if (target instanceof CombatMob mob && !defeated) mob.retaliateAgainst(source);
             hits.hit(source, target, applied, finalDamage, critical, defeated);
+        }
+
+        @Override public void skillTelemetryHit(Player source, LivingEntity target, SkillEffects.TelemetryMeta meta,
+                                                SkillDamage.Attack attack, Map<SkillDamage.Element, Double> ratios,
+                                                SkillDamage.Hit hit) {
+            var listener = telemetry;
+            if (listener != null) listener.onSkillHit(source, target, meta, attack, ratios, hit);
+        }
+
+        @Override public void dotTelemetryHit(Player source, LivingEntity target, SkillEffects.TelemetryMeta meta,
+                                              SkillConditions.Type type, float applied, double finalDamage,
+                                              boolean defeated) {
+            var listener = telemetry;
+            if (listener != null) listener.onDotHit(source, target, meta, type, applied, finalDamage, defeated);
         }
 
         @Override public SkillEffects.DeathAnchor deathAnchor(Player player) {
@@ -777,6 +820,10 @@ public final class SkillActions {
         clearInvalidWraith(player, state);
         clearInvalidDualCrest(player, state);
         if (SkillEffects.orreryInProgress(player)) reconcileOrrery(player, state, build(player, state));
+        var telemetryListener = this.telemetry;
+        if (telemetryListener != null && state.connection.character != null) {
+            telemetryListener.onBuildSnapshot(player, state.connection.character, loadout, state.treeSkills);
+        }
     }
 
     private boolean current(Player player, Runtime state, CharacterState character) {
@@ -1314,6 +1361,27 @@ public final class SkillActions {
             spellStep = ranged && capturedRules != null && active.getAsBoolean() && !state.connection.reloading
                     ? state.spellStep.admit(owner, capturedRules.spellStep(), active) : null;
         }
+        long castSeq = CAST_SEQUENCE.incrementAndGet();
+        var plannedCosts = SkillCasting.costs(resolved, stats);
+        SkillDefinition.Resource primaryResource = null;
+        double primaryResourceCost = 0d;
+        for (var costEntry : plannedCosts.entrySet()) {
+            double val = costEntry.getValue() == null ? 0d : costEntry.getValue();
+            if (val > 0d && (primaryResource == null
+                    || val > primaryResourceCost
+                    || (val == primaryResourceCost && costEntry.getKey().ordinal() < primaryResource.ordinal()))) {
+                primaryResource = costEntry.getKey();
+                primaryResourceCost = val;
+            }
+        }
+        String primaryResourceType = primaryResource == null ? null : primaryResource.name();
+        long plannedCastTicks = (long) Math.ceil(
+                SkillCasting.duration(resolved.castTicks(), stats.getOrDefault("CAST_TIME_REDUCTION", 0d))
+                        * SkillConditions.castTimeMultiplier(player));
+        var telemetryMeta = new SkillEffects.TelemetryMeta(
+                castSeq, definition.id(), definition.implementationId(), skill.level(),
+                List.copyOf(resolved.sigils()), Math.max(0L, plannedCastTicks) * 50L,
+                primaryResourceType, primaryResourceCost);
         var result = state.casting.start(player, definition, resolved, stats, () -> active.getAsBoolean()
                         && sameCastOwner.getAsBoolean() && player.getOpenInventory() == null && !state.connection.reloading
                         && weaponStillHeld.getAsBoolean() && !SkillConditions.has(player, SkillConditions.Type.FROZEN)
@@ -1327,7 +1395,7 @@ public final class SkillActions {
                                     var latest = state.build(state.connection.character, weaponSlot, pinnedMaster);
                                     var bound = passive(state, latest, id);
                                     return bound == null ? null : bound.resolved();
-                                }, chaser, pinnedConditionEvents)
+                                }, chaser, pinnedConditionEvents, telemetryMeta)
                         : effects.executeResult(player, definition.implementationId(), resolved.params(), stats,
                                 resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana,
                                 () -> active.getAsBoolean() && sameCastOwner.getAsBoolean(),
@@ -1337,15 +1405,21 @@ public final class SkillActions {
                                             ? state.build(state.connection.character, weaponSlot, build.masters()) : build(player, state);
                                     var bound = passive(state, lookup, id);
                                     return bound == null ? null : bound.resolved();
-                                });
+                                }, telemetryMeta);
                     if (resultEffects.accepted() && spellStep != null) receiveSpellStep(player, state, spellStep, weaponSlot);
                     return resultEffects;
                 },
                 finished -> {
                     report(player, state, finished);
                     if (finished == SkillCasting.Result.ACCEPTED) signal.record(player, "SKILL_CAST", definition.id());
+                    var listener = telemetry;
+                    if (listener != null) listener.onSkillCast(player, telemetryMeta, finished);
                     completion.accept(finished);
                 });
+        if (result != SkillCasting.Result.ACCEPTED) {
+            var listener = telemetry;
+            if (listener != null) listener.onSkillCast(player, telemetryMeta, result);
+        }
         return report(player, state, result);
     }
 
@@ -1921,6 +1995,10 @@ public final class SkillActions {
             clearInvalidDualCrest(player, state);
             if (saved != null && SkillEffects.orreryInProgress(player)) reconcileOrrery(player, state, build(player, state));
             if (saved != null && previous != null) recordChanges(player, previous, saved);
+            var telemetryListener = this.telemetry;
+            if (telemetryListener != null && saved != null && state.connection.character != null) {
+                telemetryListener.onBuildSnapshot(player, state.connection.character, saved, state.treeSkills);
+            }
             if (retryMessage) deny(player, state, "skill_save_failed");
             if (page.stillOpen(player)) {
                 if (saved == null) player.closeInventory();

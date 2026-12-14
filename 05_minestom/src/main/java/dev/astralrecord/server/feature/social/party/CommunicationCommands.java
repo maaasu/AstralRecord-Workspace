@@ -35,13 +35,20 @@ public final class CommunicationCommands {
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z", Locale.JAPAN)
                     .withZone(ZoneId.of("Asia/Tokyo"));
 
+    @FunctionalInterface
+    public interface WhisperObserver {
+        void onWhisper(Player sender, Player recipient, String message);
+    }
+
     private final PlayerSessions sessions;
     private final AstralApi api;
+    private final WhisperObserver whisperObserver;
     private final Set<UUID> webLoginPending = ConcurrentHashMap.newKeySet();
 
-    private CommunicationCommands(PlayerSessions sessions, AstralApi api) {
+    private CommunicationCommands(PlayerSessions sessions, AstralApi api, WhisperObserver whisperObserver) {
         this.sessions = sessions;
         this.api = api;
+        this.whisperObserver = whisperObserver;
     }
 
     /**
@@ -51,7 +58,11 @@ public final class CommunicationCommands {
      * @param api 辞書およびログインコードの API
      */
     public static void register(PlayerSessions sessions, AstralApi api) {
-        var commands = new CommunicationCommands(sessions, api);
+        register(sessions, api, null);
+    }
+
+    public static void register(PlayerSessions sessions, AstralApi api, WhisperObserver whisperObserver) {
+        var commands = new CommunicationCommands(sessions, api, whisperObserver);
         MinecraftServer.getCommandManager().register(
                 commands.uuidCommand(), commands.messageCommand(), commands.webCommand());
     }
@@ -140,6 +151,7 @@ public final class CommunicationCommands {
                 "recipient", target.getUsername(), "message", text);
         send(target, "command_message_received", "sender", sender.getUsername(),
                 "recipient", target.getUsername(), "message", text);
+        if (whisperObserver != null) whisperObserver.onWhisper(sender, target, text);
     }
 
     private Command webCommand() {

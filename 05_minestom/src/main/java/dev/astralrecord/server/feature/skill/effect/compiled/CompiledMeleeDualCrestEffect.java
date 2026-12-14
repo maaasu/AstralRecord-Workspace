@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.skill.effect.compiled;
 
 import dev.astralrecord.server.feature.skill.scripting.program.MeleeDualCrestProgram;
 import dev.astralrecord.server.feature.skill.SkillDefinition.Resource;
+import java.util.List;
 import java.util.Map;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
@@ -85,9 +86,15 @@ public final class CompiledMeleeDualCrestEffect {
         var source = cast.player().getPosition().asVec().add(0, cast.player().getEyeHeight(), 0);
         SkillVisuals.line(cast.instance(), source, SkillTargeting.center(pending.target), 0.3, Particle.END_ROD);
         // Keep the ordinary combat report, but skip the direct-hit skillbook and recursion dispatch.
+        var hitRatios = Map.of(SkillDamage.Element.NONE, pending.plan.ratio());
         var result = SkillDamage.hit(cast.targeting(), player, pending.target, cast.stats(),
-                SkillDamage.Attack.MELEE, Map.of(SkillDamage.Element.NONE, pending.plan.ratio()),
-                cast.resources().targetStats(pending.target));
+                SkillDamage.Attack.MELEE, hitRatios, cast.resources().targetStats(pending.target));
+        if (result.damaged() || result.evaded()) {
+            var telemetryMeta = new SkillEffects.TelemetryMeta(0L, MeleeDualCrestProgram.ID, MeleeDualCrestProgram.ID,
+                    0, List.of(), 0L, energy > 0 ? Resource.ENERGY.name() : null, energy);
+            cast.resources().skillTelemetryHit(player, pending.target, telemetryMeta,
+                    SkillDamage.Attack.MELEE, hitRatios, result);
+        }
         cast.reportHit(pending.target, result);
     }
 

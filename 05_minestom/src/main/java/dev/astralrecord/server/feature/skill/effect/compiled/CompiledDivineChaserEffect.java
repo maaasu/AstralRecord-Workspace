@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.skill.effect.compiled;
 import dev.astralrecord.server.feature.skill.scripting.program.DivineChaserProgram;
 import dev.astralrecord.server.feature.skill.SkillDefinition.Resource;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
@@ -35,10 +36,19 @@ public final class CompiledDivineChaserEffect {
         var flight = plan.flight();
         Vec source = cast.player().getPosition().asVec().add(0, cast.player().getEyeHeight() + flight.aboveEye(), 0);
         SkillVisuals.ring(cast.instance(), source, plan.sphereRadius(), plan.spherePoints(), Particle.WAX_ON);
+        var hitRatios = Map.of(SkillDamage.Element.NONE, plan.ratio());
+        var telemetryMeta = new SkillEffects.TelemetryMeta(0L, DivineChaserProgram.ID, DivineChaserProgram.ID,
+                0, List.of(), 0L, cost > 0 ? Resource.MANA.name() : null, cost);
         HomingTargetProjectile.launch(cast, target, source, plan.speed(), plan.padding(),
                 flight.minimumRange(), flight.trailSpacing(), Particle.END_ROD,
-                () -> cast.reportHit(target, SkillDamage.hit(cast.targeting(), cast.player(), target, attackStats,
-                        SkillDamage.Attack.MELEE, Map.of(SkillDamage.Element.NONE, plan.ratio()),
-                        cast.resources().targetStats(target))));
+                () -> {
+                    var hit = SkillDamage.hit(cast.targeting(), cast.player(), target, attackStats,
+                            SkillDamage.Attack.MELEE, hitRatios, cast.resources().targetStats(target));
+                    if (hit.damaged() || hit.evaded()) {
+                        cast.resources().skillTelemetryHit(cast.player(), target, telemetryMeta,
+                                SkillDamage.Attack.MELEE, hitRatios, hit);
+                    }
+                    cast.reportHit(target, hit);
+                });
     }
 }

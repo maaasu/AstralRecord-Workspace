@@ -4,6 +4,7 @@ import dev.astralrecord.server.feature.challenge.ChallengeRuns.Run;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.State;
 import dev.astralrecord.server.feature.challenge.ChallengeType;
 import dev.astralrecord.server.feature.account.character.CharacterState;
+import dev.astralrecord.server.feature.account.history.telemetry.PlayerTelemetryService;
 import dev.astralrecord.server.feature.account.history.PlayerActivityHistoryService.BossClearEvent;
 import dev.astralrecord.server.feature.account.history.PlayerActivityHistoryService.BossParticipant;
 import dev.astralrecord.server.feature.mob.CombatMob;
@@ -45,6 +46,32 @@ public final class PlayerActivityEvents {
     private final ConcurrentHashMap<UUID, DungeonStart> dungeons = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, BossFight> bosses = new ConcurrentHashMap<>();
     private volatile PlayerActivityHistoryService history;
+    private volatile PlayerTelemetryService telemetry;
+
+    public void telemetry(PlayerTelemetryService telemetry) {
+        this.telemetry = telemetry;
+    }
+
+    public record DungeonMovementSnapshot(Map<UUID, Double> distances, Map<UUID, Integer> samples) {
+        public static final DungeonMovementSnapshot EMPTY = new DungeonMovementSnapshot(Map.of(), Map.of());
+    }
+
+    /** 攻略結果のテレメトリ用に、dungeons バケットロック内で移動距離・サンプル数の不変スナップショットを取り出す。 */
+    public DungeonMovementSnapshot dungeonMovementSnapshot(UUID runId) {
+        if (runId == null) return DungeonMovementSnapshot.EMPTY;
+        var result = new DungeonMovementSnapshot[] { DungeonMovementSnapshot.EMPTY };
+        dungeons.computeIfPresent(runId, (key, start) -> {
+            var dist = new LinkedHashMap<UUID, Double>();
+            var samp = new LinkedHashMap<UUID, Integer>();
+            start.participants().forEach((id, m) -> {
+                if (m.samples > 0) dist.put(id, m.distance);
+                samp.put(id, m.samples);
+            });
+            result[0] = new DungeonMovementSnapshot(Map.copyOf(dist), Map.copyOf(samp));
+            return start;
+        });
+        return result[0];
+    }
 
     private record DungeonStart(Instant at, Instance instance, Map<UUID, DungeonMovement> participants) {}
 
@@ -129,6 +156,8 @@ public final class PlayerActivityEvents {
     }
 
     public void loggedIn(Player player, CharacterState selected) {
+        var local = this.telemetry;
+        if (local != null) local.recordLogin(player, selected);
         record(service -> {
             if (player.getPlayerConnection().getRemoteAddress() instanceof InetSocketAddress peer
                     && peer.getAddress() != null) {
@@ -140,6 +169,8 @@ public final class PlayerActivityEvents {
 
     public void traded(UUID operation, Player from, UUID fromAccount, String fromName,
                        Player to, UUID toAccount, String toName, Offer offer, MasterData.Snapshot definitions) {
+        var local = this.telemetry;
+        if (local != null) local.recordTrade(operation, from, fromAccount, fromName, to, toAccount, toName, offer, definitions);
         record(service -> {
             var items = new ArrayList<TradeItem>();
             for (var line : offer.items()) {
@@ -287,10 +318,17 @@ public final class PlayerActivityEvents {
     public static void mobHit(Player victim, String mobId, String mobName, double damage, boolean lethal) {
         try {
             var events = victim.getTag(EVENTS);
-            if (events != null && damage > 0) events.record(service -> {
-                var player = events.snapshot(victim);
-                if (player != null) service.recordMobDamage(mobId, mobName, player, damage, lethal, Instant.now());
-            });
+            if (events != null) {
+                var local = events.telemetry;
+                if (local != null && lethal && !local.inChallenge(victim)) {
+                    local.recordPlayerDeathInCombat(victim, null);
+                    local.recordPlayerDeath(victim, mobId, mobName, 0, false, null);
+                }
+                if (damage > 0) events.record(service -> {
+                    var player = events.snapshot(victim);
+                    if (player != null) service.recordMobDamage(mobId, mobName, player, damage, lethal, Instant.now());
+                });
+            }
         } catch (RuntimeException failure) {
             warn(failure);
         }

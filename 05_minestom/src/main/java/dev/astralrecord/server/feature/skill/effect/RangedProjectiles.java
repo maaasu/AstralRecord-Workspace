@@ -40,7 +40,7 @@ public final class RangedProjectiles {
                 cast.recoverEnergyRatio(), cast.recoverMana(), cast.active(), cast.supportTargetStats(),
                 cast.targeting(), cast.sigils(), cast.resources(), cast.manaRatio(), cast.magic(),
                 cast.weaponTag(), cast.retainedWeapon(), id -> retainedPassive(cast, id),
-                cast.divineChaser(), cast.conditionEvents());
+                cast.divineChaser(), cast.conditionEvents(), cast.telemetry());
     }
 
     public static List<Vec> directions(Vec forward, int pellets, double spread) {
@@ -93,7 +93,7 @@ public final class RangedProjectiles {
                 cast.params(), cast.stats(), cast.recoverEnergyRatio(), cast.recoverMana(), cast::weaponStillHeld,
                 cast.supportTargetStats(), cast.targeting(), cast.sigils(), cast.resources(), cast.manaRatio(),
                 cast.magic(), cast.weaponTag(), cast.retainedWeapon(), id -> retainedPassive(cast, id),
-                cast.divineChaser(), cast.conditionEvents());
+                cast.divineChaser(), cast.conditionEvents(), cast.telemetry());
     }
 
     public static void ballistic(Cast cast, Vec origin, Ballistic shot, double ignoreBlocksAbove,

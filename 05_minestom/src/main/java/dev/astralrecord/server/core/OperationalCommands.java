@@ -39,11 +39,17 @@ public final class OperationalCommands implements AutoCloseable {
     private static final int MAX_ANNOUNCEMENT_SECONDS = 86_400;
     private static final int TICKS_PER_SECOND = 20;
 
+    @FunctionalInterface
+    public interface AnnouncementObserver {
+        void onAnnouncement(Player senderOrNull, String message, int seconds);
+    }
+
     private final MasterData masters;
     private final ScheduledExecutorService masterUpdates;
     private final Supplier<String> masterStatus;
     private final AtomicBoolean masterRefreshActive = new AtomicBoolean();
     private final EventListener<PlayerSpawnEvent> joins;
+    private volatile AnnouncementObserver announcementObserver;
     private volatile boolean closed;
 
     // プレイヤーの参加、サーバー tick、コンソールからの停止で共有します。
@@ -68,6 +74,10 @@ public final class OperationalCommands implements AutoCloseable {
         this.masterStatus = masterStatus;
         joins = EventListener.of(PlayerSpawnEvent.class, this::onSpawn);
         MinecraftServer.getGlobalEventHandler().addListener(joins);
+    }
+
+    public void announcementObserver(AnnouncementObserver observer) {
+        this.announcementObserver = observer;
     }
 
     public void register(AdminCommandAccess access, MessageCatalog messages) {
@@ -275,6 +285,10 @@ public final class OperationalCommands implements AutoCloseable {
                 .repeat(TaskSchedule.tick(TICKS_PER_SECOND))
                 .schedule();
         caller.send("operations_announcement_shown", Component.text(seconds));
+        var observer = this.announcementObserver;
+        if (observer != null) {
+            observer.onAnnouncement(caller.sender() instanceof Player p ? p : null, message, seconds);
+        }
     }
 
     /**

@@ -58,7 +58,13 @@ public final class PartyFeature {
         /** false は未送信が確実な場合だけ。キュー受理後や送信成否不明なら true にする。 */
         boolean takesDelivery(Player sender, String body);
     }
+    public interface ChatObserver {
+        void onGlobalChat(Player sender, String body);
+        void onPartyChat(Player sender, UUID partyId, List<Player> recipients, String body);
+    }
+
     private volatile Function<Player, ChatProfile> chatProfiles = player -> null;
+    private volatile ChatObserver chatObserver;
     private final PartyRoster roster = new PartyRoster();
     private final PartyMenus menus = new PartyMenus(this, roster);
     private final Map<UUID, Player> listRequests = new ConcurrentHashMap<>();
@@ -96,6 +102,10 @@ public final class PartyFeature {
 
     public void chatProfiles(Function<Player, ChatProfile> profiles) {
         chatProfiles = Objects.requireNonNull(profiles);
+    }
+
+    public void chatObserver(ChatObserver observer) {
+        this.chatObserver = observer;
     }
 
     MemberDetails detailsOf(UUID member) {
@@ -274,8 +284,18 @@ public final class PartyFeature {
         View party = roster.chatParty(player.getUuid());
         if (party == null) {
             String body = chatBody(event.getRawMessage());
-            if (body.isBlank() || offerPublicChat(event, body)) event.setCancelled(true);
-            else event.setFormattedMessage(chatLine(player, player, "P_5941", body));
+            if (body.isBlank()) {
+                event.setCancelled(true);
+                return;
+            }
+            var observer = this.chatObserver;
+            if (offerPublicChat(event, body)) {
+                event.setCancelled(true);
+                if (observer != null) observer.onGlobalChat(player, body);
+            } else {
+                event.setFormattedMessage(chatLine(player, player, "P_5941", body));
+                if (observer != null) observer.onGlobalChat(player, body);
+            }
             return;
         }
         event.setCancelled(true);
@@ -304,9 +324,12 @@ public final class PartyFeature {
             send(player, "P_5946");
             return;
         }
-        for (Player recipient : players(party.members())) {
+        List<Player> recipients = players(party.members());
+        for (Player recipient : recipients) {
             recipient.sendMessage(chatLine(player, recipient, body));
         }
+        var observer = this.chatObserver;
+        if (observer != null) observer.onPartyChat(player, party.id(), recipients, body);
     }
 
     private static String chatBody(String input) {

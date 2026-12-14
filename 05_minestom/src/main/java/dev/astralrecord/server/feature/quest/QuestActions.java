@@ -42,6 +42,11 @@ public final class QuestActions {
     private InventoryActions inventories;
     private ChannelBoosts boosts;
     private BiConsumer<Player, JsonObject> guideProgress;
+    private volatile BiConsumer<Player, String> questCompleted;
+
+    public void onQuestComplete(BiConsumer<Player, String> listener) {
+        this.questCompleted = listener;
+    }
 
     public QuestActions(Path root, AstralApi api, MasterData masters, PlayerSessions sessions)
             throws IOException {
@@ -66,7 +71,11 @@ public final class QuestActions {
             throws IOException {
         if (inventories == null) throw new QuestService.RewardUnavailable("reward_pending");
         long experience = Math.round(quest.exp() * boosts.rates().exp());
-        inventories.saveQuestReward(player, operation, state, quest, experience, () -> refreshTracking(player));
+        inventories.saveQuestReward(player, operation, state, quest, experience, () -> {
+            refreshTracking(player);
+            var completed = this.questCompleted;
+            if (completed != null) completed.accept(player, quest.id());
+        });
     }
 
     public Component tracking(Player player) {
