@@ -4,20 +4,19 @@
     ViewData["Title"] = Model.Ticket is null ? "建築チケット詳細" : $"建築チケット {Model.Ticket.ShortId}";
 }
 
-<section class="ar-page-hero ar-page-hero--town ar-admin-hero">
-    <div class="ar-section-overlay"></div>
-    <div class="container position-relative">
-        <h1 class="ar-page-hero-title">建築チケット @(Model.Ticket?.ShortId ?? "")</h1>
-        <p class="ar-page-hero-sub">名称・担当者の引き継ぎ、元地形（source.schem）の取得、編集候補の履歴確認と削除を行います。</p>
-    </div>
-</section>
-
-<section class="ar-section ar-section-dark ar-network-admin-page">
+<section class="ar-portal">
     <div class="container">
-        <nav class="ar-history-nav" aria-label="建築メニュー">
-            <a asp-page="/Builder/Tickets">一覧へ戻る</a>
-            <a asp-page="/Builder/Token">MOD 連携トークン</a>
-        </nav>
+        <header class="ar-portal-heading ar-panel-block">
+            <div>
+                <p class="ar-portal-eyebrow">BUILD TICKET</p>
+                <h1>建築チケット @(Model.Ticket?.ShortId ?? "")</h1>
+                <p class="ar-portal-sub">名称・担当者の引き継ぎ、元地形（source.schem）の取得、編集候補の履歴確認と削除を行います。</p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn ar-btn-outline" asp-page="/Builder/Tickets">一覧へ戻る</a>
+                <a class="btn ar-btn-outline" asp-page="/Builder/Token">MOD 連携トークン</a>
+            </div>
+        </header>
 
         @if (Model.StatusMessage is not null)
         {
@@ -54,7 +53,7 @@
                                 <button type="submit" class="btn ar-btn-outline">担当を外す</button>
                             </form>
                         }
-                        <a class="btn ar-btn-outline" asp-page-handler="DownloadSource" asp-route-id="@ticket.ShortId">元地形 source.schem をダウンロード</a>
+                        <a class="btn ar-btn-outline" asp-page-handler="DownloadSource" asp-route-id="@ticket.ShortId">元地形 source.schem をDL</a>
                     </div>
                 </section>
 
@@ -79,12 +78,12 @@
                 <p class="ar-portal-sub">ゲーム内での反映コマンド：<code>/build ticket apply @ticket.ShortId</code> ／ 元に戻す：<code>/build ticket rollback @ticket.ShortId</code></p>
                 @if (ticket.Revisions.Count == 0)
                 {
-                    <p class="ar-portal-sub">まだ編集候補は提出されていません。Fabric MOD から編集・送信するか、下のフォームから手動でアップロードしてください。</p>
+                    <p class="ar-portal-sub mb-0">まだ編集候補は提出されていません。Fabric MOD から編集・送信するか、下のフォームから手動でアップロードしてください。</p>
                 }
                 else
                 {
                     <div class="table-responsive">
-                        <table class="table">
+                        <table class="table table-dark table-hover align-middle mb-0" style="--bs-table-bg: transparent;">
                             <thead>
                                 <tr>
                                     <th>版</th>

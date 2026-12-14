@@ -4,20 +4,19 @@
     ViewData["Title"] = "建築チケット一覧";
 }
 
-<section class="ar-page-hero ar-page-hero--town ar-admin-hero">
-    <div class="ar-section-overlay"></div>
-    <div class="container position-relative">
-        <h1 class="ar-page-hero-title">建築チケット一覧</h1>
-        <p class="ar-page-hero-sub">全ビルダーで共有されている建築チケットを管理します。最終更新から 7 日間変更がないチケットは自動で削除されます。</p>
-    </div>
-</section>
-
-<section class="ar-section ar-section-dark ar-network-admin-page">
+<section class="ar-portal">
     <div class="container">
-        <nav class="ar-history-nav" aria-label="建築メニュー">
-            <a asp-page="/Builder/Tickets" aria-current="page">建築チケット一覧</a>
-            <a asp-page="/Builder/Token">MOD 連携トークン</a>
-        </nav>
+        <header class="ar-portal-heading ar-panel-block">
+            <div>
+                <p class="ar-portal-eyebrow">BUILDER WORKSPACE</p>
+                <h1>建築チケット一覧</h1>
+                <p class="ar-portal-sub">全ビルダーで共有されている建築チケットを管理します。最終更新から 7 日間変更がないチケットは自動で削除されます。</p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn ar-btn-outline" asp-page="/Builder/Token">MOD 連携トークン</a>
+                <a class="btn ar-btn-primary" href="https://github.com/maaasu/AstralRecord-Workspace/releases/download/builder-mod-latest/astral-builder-mod-latest.jar">最新版 MOD JAR をDL</a>
+            </div>
+        </header>
 
         @if (Model.StatusMessage is not null)
         {
@@ -32,12 +31,12 @@
             <h2 id="tickets-list-title">オープン中のチケット（@Model.Tickets.Count 件）</h2>
             @if (Model.Tickets.Count == 0)
             {
-                <p class="ar-portal-sub mb-0">現在アクティブな建築チケットはありません。開発サーバー内で <code>/build pos1</code>・<code>/build pos2</code> を選択し、<code>/build ticket create</code> で作成してください。</p>
+                <p class="ar-portal-sub mb-0">現在アクティブな建築チケットはありません。開発サーバー内で <code>//pos1</code>（または <code>//1</code>）・<code>//pos2</code>（または <code>//2</code>）で範囲を選び、<code>/build ticket create</code> で作成してください。</p>
             }
             else
             {
                 <div class="table-responsive">
-                    <table class="table">
+                    <table class="table table-dark table-hover align-middle mb-0" style="--bs-table-bg: transparent;">
                         <thead>
                             <tr>
                                 <th>ID</th>
@@ -59,7 +58,7 @@
                                     <td><span class="ar-profile-badge">@Model.StatusLabel(ticket.Status)</span></td>
                                     <td>
                                         <strong>@ticket.WorldId</strong><br />
-                                        <small>@ticket.Bounds.SizeX × @ticket.Bounds.SizeY × @ticket.Bounds.SizeZ (@ticket.Bounds.MinX, @ticket.Bounds.MinY, @ticket.Bounds.MinZ)</small>
+                                        <small class="text-secondary">@ticket.Bounds.SizeX × @ticket.Bounds.SizeY × @ticket.Bounds.SizeZ (@ticket.Bounds.MinX, @ticket.Bounds.MinY, @ticket.Bounds.MinZ)</small>
                                     </td>
                                     <td>
                                         作成: @ticket.OwnerMcid<br />

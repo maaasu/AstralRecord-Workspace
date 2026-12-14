@@ -166,9 +166,10 @@
                 @for (var i = 0; i < Model.Input.Channels.Count; i++)
                 {
                     var channel = Model.Input.Channels[i];
+                    var isLobby = string.Equals(channel.ServerId, Model.Input.LobbyServerId, StringComparison.OrdinalIgnoreCase);
                     <article class="ar-panel ar-network-channel">
                         <header>
-                            <h3>接続先 @(i + 1)</h3>
+                            <h3>接続先 @(i + 1) <span class="ar-profile-badge ms-2">@(isLobby ? "ロビー" : channel.IsGame ? "ゲームサーバー" : "その他")</span></h3>
                             <button type="submit" class="btn ar-btn-outline" name="channelIndex" value="@i" formaction="?handler=RemoveChannel">この接続先を外す</button>
                         </header>
                         <div class="ar-network-grid">
@@ -193,28 +194,45 @@
                                 <input id="Channel_AdminExtraPlayers_@i" name="Input.Channels[@i].AdminExtraPlayers" value="@channel.AdminExtraPlayers" class="form-control" type="number" min="0" required />
                             </div>
                         </div>
-                        <div class="ar-network-checks">
-                            <label class="form-check">
-                                <input name="Input.Channels[@i].IsGame" type="checkbox" class="form-check-input" value="true" checked="@channel.IsGame" />
-                                <span class="form-check-label">ゲームサーバー</span>
-                            </label>
-                            <label class="form-check">
-                                <input name="Input.Channels[@i].NetworkBoostEnabled" type="checkbox" class="form-check-input" value="true" checked="@channel.NetworkBoostEnabled" />
-                                <span class="form-check-label">ネットワークブースト対象（EXP・ドロップ）</span>
-                            </label>
+                        @if (isLobby)
+                        {
+                            <input name="Input.Channels[@i].IsGame" type="hidden" value="false" />
                             <input name="Input.Channels[@i].NetworkBoostEnabled" type="hidden" value="false" />
-                            <label class="form-check">
-                                <input name="Input.Channels[@i].DiscordEnabled" type="checkbox" class="form-check-input" value="true" checked="@channel.DiscordEnabled" />
-                                <span class="form-check-label">Discord 通知</span>
-                            </label>
-                            <input name="Input.Channels[@i].DiscordEnabled" type="hidden" value="false" />
-                            <label class="form-check">
-                                <input name="Input.Channels[@i].DonorOnly" type="checkbox" class="form-check-input" value="true" checked="@channel.DonorOnly" />
-                                <span class="form-check-label">VIP限定（DONER / ASTRALDER）</span>
-                            </label>
                             <input name="Input.Channels[@i].DonorOnly" type="hidden" value="false" />
-                        </div>
-                        <p class="ar-portal-sub mt-3 mb-0">Webショップのブースト対象にする場合は、ゲームサーバーの「ネットワークブースト対象」を有効にします。「VIP限定」は入場制限です。Webブースト購入の条件ではありません。</p>
+                            <div class="ar-network-checks">
+                                <label class="form-check">
+                                    <input name="Input.Channels[@i].DiscordEnabled" type="checkbox" class="form-check-input" value="true" checked="@channel.DiscordEnabled" />
+                                    <span class="form-check-label">Discord 通知</span>
+                                </label>
+                                <input name="Input.Channels[@i].DiscordEnabled" type="hidden" value="false" />
+                            </div>
+                            <p class="ar-portal-sub mt-3 mb-0">ロビーはゲームサーバーではないため、ネットワークブースト対象・VIP限定の対象外です。</p>
+                        }
+                        else
+                        {
+                            <div class="ar-network-checks">
+                                <label class="form-check">
+                                    <input name="Input.Channels[@i].IsGame" type="checkbox" class="form-check-input" value="true" checked="@channel.IsGame" />
+                                    <span class="form-check-label">ゲームサーバー</span>
+                                </label>
+                                <label class="form-check">
+                                    <input name="Input.Channels[@i].NetworkBoostEnabled" type="checkbox" class="form-check-input" value="true" checked="@channel.NetworkBoostEnabled" />
+                                    <span class="form-check-label">ネットワークブースト対象（EXP・ドロップ）</span>
+                                </label>
+                                <input name="Input.Channels[@i].NetworkBoostEnabled" type="hidden" value="false" />
+                                <label class="form-check">
+                                    <input name="Input.Channels[@i].DiscordEnabled" type="checkbox" class="form-check-input" value="true" checked="@channel.DiscordEnabled" />
+                                    <span class="form-check-label">Discord 通知</span>
+                                </label>
+                                <input name="Input.Channels[@i].DiscordEnabled" type="hidden" value="false" />
+                                <label class="form-check">
+                                    <input name="Input.Channels[@i].DonorOnly" type="checkbox" class="form-check-input" value="true" checked="@channel.DonorOnly" />
+                                    <span class="form-check-label">VIP限定（DONER / ASTRALDER）</span>
+                                </label>
+                                <input name="Input.Channels[@i].DonorOnly" type="hidden" value="false" />
+                            </div>
+                            <p class="ar-portal-sub mt-3 mb-0">Webショップのブースト対象にする場合は、ゲームサーバーの「ネットワークブースト対象」を有効にします。「VIP限定」は入場制限です。Webブースト購入の条件ではありません。</p>
+                        }
                     </article>
                 }
             </section>
