@@ -1,7 +1,9 @@
 package dev.astralrecord.builder.ui;
 
 import dev.astralrecord.builder.world.TicketWorldMeta;
+import java.awt.Desktop;
 import java.net.URI;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
@@ -12,7 +14,6 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Util;
 
 /**
  * ゲーム内ブラウザ（MCEF Modern）＋ワンクリック移動／提出・サーバー帰還バーを備えた建築チケット画面。
@@ -267,9 +268,21 @@ public final class AstralBuilderBrowserScreen extends Screen {
 
     private static void openExternal(String url) {
         try {
-            Util.getPlatform().openUri(URI.create(url));
+            URI uri = URI.create(url);
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                Desktop.getDesktop().browse(uri);
+                return;
+            }
+            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+            if (os.contains("win")) {
+                new ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start();
+            } else if (os.contains("mac")) {
+                new ProcessBuilder("open", url).start();
+            } else {
+                new ProcessBuilder("xdg-open", url).start();
+            }
         } catch (Exception ignored) {
-            // Ignore malformed URL.
+            // Ignore malformed URL or headless environment.
         }
     }
 }
