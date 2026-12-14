@@ -1,4 +1,10 @@
-/** Build-time content contract; the host supplies concrete context capabilities. */
+/**
+ * AstralRecord TypeScript コンテンツランタイム契約 (@astralrecord/api)
+ *
+ * スキル (defineSkill)、モブ (defineMob)、ボス (defineBoss) のすべてを
+ * TypeScript + リソースパック + マスターデータのみで記述するための型定義。
+ */
+
 export interface ScriptIdentity {
     readonly id: string;
 }
@@ -9,12 +15,44 @@ export interface Vec3 {
     readonly z: number;
 }
 
+export type RgbColor = readonly [number, number, number];
+
 export type AttackKind = "MELEE" | "RANGED" | "MAGIC";
-export type ElementKind = "NONE" | "FIRE" | "ICE" | "LIGHTNING" | "LIGHT" | "DARK" | "WIND" | "EARTH" | "WATER";
+export type ElementKind =
+    | "NONE"
+    | "FIRE"
+    | "ICE"
+    | "LIGHTNING"
+    | "LIGHT"
+    | "DARK"
+    | "WIND"
+    | "EARTH"
+    | "WATER";
+export type ConditionKind =
+    | "BURNING"
+    | "FROZEN"
+    | "CHILLED"
+    | "SHOCKED"
+    | "POISON"
+    | "BLINDNESS"
+    | "WEAKNESS"
+    | "HEALING_INHIBITION";
 export type BuffOperation = "FLAT" | "SCALAR" | "FINAL_SCALAR";
-export type AreaShape = "sphere" | "radius" | "cone" | "arc" | "line";
-export type ParticlePattern = "point" | "cloud" | "ring" | "line" | "arc";
+export type AreaShape = "sphere" | "radius" | "cone" | "arc" | "line" | "ring" | "box";
+export type TelegraphShape = "circle" | "ring" | "line" | "cone" | "box";
+export type ZoneShape = "circle" | "ring" | "line";
+export type ParticlePattern =
+    | "point"
+    | "cloud"
+    | "ring"
+    | "line"
+    | "arc"
+    | "helix"
+    | "sphere"
+    | "dust";
 export type ResourceKind = "MANA" | "ENERGY" | "SHIELD";
+export type DisplayBillboard = "fixed" | "vertical" | "horizontal" | "center";
+export type BossBarColor = "pink" | "blue" | "red" | "green" | "yellow" | "purple" | "white";
 
 export interface BuffModifierSpec {
     readonly status: string;
@@ -22,14 +60,24 @@ export interface BuffModifierSpec {
     readonly value: number;
 }
 
+/* ============================================================================
+ * 汎用アクションコマンド（Skill / Mob / Boss 共通プリミティブ）
+ * ========================================================================== */
+
 export interface DamageAreaCommand {
     readonly type: "damageArea";
     readonly shape: AreaShape;
     readonly origin?: Vec3;
     readonly direction?: Vec3;
     readonly radius?: number;
+    /** shape="ring" 時の内径 */
+    readonly innerRadius?: number;
     readonly height?: number;
     readonly range?: number;
+    /** shape="box" 時の長さ（未指定時は range を使用） */
+    readonly length?: number;
+    /** shape="box" 時の幅 */
+    readonly width?: number;
     readonly angle?: number;
     readonly startAngle?: number;
     readonly endAngle?: number;
@@ -39,6 +87,12 @@ export interface DamageAreaCommand {
     readonly attack: AttackKind;
     readonly element?: ElementKind;
     readonly ratio: number;
+    /** 防御貫通率 (0.0 .. 1.0) */
+    readonly defensePenetration?: number;
+    /** 追加クリティカル率 (% ポイント加算) */
+    readonly bonusCritRate?: number;
+    /** 与ダメージに対するHP吸収割合 (0.0 .. 1.0, スキルのみ) */
+    readonly lifestealRatio?: number;
     readonly knockback?: number;
     readonly hitParticle?: string;
     readonly hitSound?: string;
@@ -50,7 +104,12 @@ export interface DamageEntityCommand {
     readonly attack: AttackKind;
     readonly element?: ElementKind;
     readonly ratio: number;
+    readonly defensePenetration?: number;
+    readonly bonusCritRate?: number;
+    readonly lifestealRatio?: number;
     readonly knockback?: number;
+    readonly hitParticle?: string;
+    readonly hitSound?: string;
 }
 
 export interface HealCommand {
@@ -62,22 +121,63 @@ export interface HealCommand {
     readonly origin?: Vec3;
 }
 
+export interface ShieldCommand {
+    readonly type: "shield";
+    readonly target?: "self" | "partyRadius";
+    readonly amount?: number;
+    readonly percentMaxHealth?: number;
+    /** 一時シールド持続 tick（0または未指定なら通常シールド回復） */
+    readonly durationTicks?: number;
+    readonly radius?: number;
+    readonly origin?: Vec3;
+}
+
 export interface BuffCommand {
     readonly type: "buff";
-    readonly target: "self" | "entity";
+    readonly target: "self" | "entity" | "partyRadius" | "enemiesRadius";
     readonly targetId?: string;
+    readonly origin?: Vec3;
+    readonly radius?: number;
     readonly buffId: string;
     readonly durationTicks: number;
     readonly negative?: boolean;
     readonly modifiers: readonly BuffModifierSpec[];
 }
 
+export interface CleanseCommand {
+    readonly type: "cleanse";
+    readonly target?: "self" | "partyRadius";
+    readonly origin?: Vec3;
+    readonly radius?: number;
+}
+
 export interface ConditionCommand {
     readonly type: "condition";
-    readonly targetId: string;
-    readonly condition: string;
+    /** 単体指定。省略して origin + radius を指定すると範囲付与 */
+    readonly targetId?: string;
+    readonly origin?: Vec3;
+    readonly radius?: number;
+    readonly condition: ConditionKind | string;
     readonly durationTicks: number;
     readonly power?: number;
+    /** 付与確率 % (0..100, 既定 100) */
+    readonly chance?: number;
+    readonly attack?: AttackKind;
+}
+
+export interface TauntCommand {
+    readonly type: "taunt";
+    readonly targetId?: string;
+    readonly origin?: Vec3;
+    readonly radius?: number;
+    readonly durationTicks: number;
+}
+
+export interface CooldownCommand {
+    readonly type: "cooldown";
+    readonly action: "clear" | "clearAll" | "reduce" | "set";
+    readonly skillId?: string;
+    readonly ticks?: number;
 }
 
 export interface VelocityCommand {
@@ -93,6 +193,19 @@ export interface TeleportCommand {
     readonly type: "teleport";
     readonly position?: Vec3;
     readonly forwardDistance?: number;
+    /** 指定エンティティの背後に瞬間移動する */
+    readonly targetId?: string;
+    readonly behindDistance?: number;
+}
+
+export interface PullCommand {
+    readonly type: "pull";
+    readonly origin?: Vec3;
+    readonly radius: number;
+    /** 正の値で吸引、負の値で吹き飛ばし */
+    readonly strength: number;
+    readonly upward?: number;
+    readonly maxTargets?: number;
 }
 
 export interface SpawnProjectileCommand {
@@ -104,20 +217,60 @@ export interface SpawnProjectileCommand {
     readonly hitRadius?: number;
     readonly piercing?: boolean;
     readonly maxHits?: number;
+    /** 誘導の強さ (0.0 .. 1.0) */
+    readonly homingStrength?: number;
+    /** 誘導索敵半径 */
+    readonly homingRange?: number;
+    /** 1 tick あたりの重力落下加速度 (例: 0.04) */
+    readonly gravity?: number;
+    /** 壁・地面での反射回数 (0..8) */
+    readonly bounces?: number;
+    /** 弾の見た目として追従させるリソースパック3Dモデル (例: "astralrecord:skills/fire_orb") */
+    readonly itemModel?: string;
+    readonly material?: string;
+    readonly modelScale?: number | Vec3;
+    /** Mob/Boss 発射時の即時ダメージ倍率（onProjectileHit 省略時にも適用） */
+    readonly ratio?: number;
+    readonly attack?: AttackKind;
+    readonly element?: ElementKind;
     readonly trailParticle?: string;
     readonly hitParticle?: string;
     readonly onHitTag?: string;
     readonly state?: Record<string, unknown>;
 }
 
+export interface SpawnZoneCommand {
+    readonly type: "spawnZone";
+    readonly zoneId: string;
+    readonly shape?: ZoneShape;
+    readonly origin?: Vec3;
+    readonly direction?: Vec3;
+    readonly radius?: number;
+    readonly innerRadius?: number;
+    readonly length?: number;
+    readonly width?: number;
+    readonly durationTicks: number;
+    readonly tickIntervalTicks?: number;
+    readonly particle?: string;
+    readonly rgb?: RgbColor;
+    readonly itemModel?: string;
+    readonly material?: string;
+    readonly modelScale?: number | Vec3;
+    readonly followCaster?: boolean;
+    readonly state?: Record<string, unknown>;
+}
+
 export interface ParticleCommand {
     readonly type: "particle";
     readonly pattern: ParticlePattern;
-    readonly particle: string;
+    readonly particle?: string;
     readonly origin?: Vec3;
     readonly end?: Vec3;
     readonly direction?: Vec3;
     readonly radius?: number;
+    readonly innerRadius?: number;
+    readonly height?: number;
+    readonly turns?: number;
     readonly points?: number;
     readonly startAngle?: number;
     readonly endAngle?: number;
@@ -125,6 +278,10 @@ export interface ParticleCommand {
     readonly spread?: Vec3;
     readonly speed?: number;
     readonly count?: number;
+    /** pattern="dust" 時の RGB (0..255) */
+    readonly rgb?: RgbColor;
+    /** pattern="dust" 時の粒子サイズ (0.1..4.0) */
+    readonly size?: number;
 }
 
 export interface SoundCommand {
@@ -138,6 +295,7 @@ export interface SoundCommand {
 export interface RecoverResourceCommand {
     readonly type: "recoverResource";
     readonly resource: ResourceKind;
+    /** 負の値を指定するとリソースを消費する */
     readonly amount?: number;
     readonly ratio?: number;
     readonly durationTicks?: number;
@@ -152,16 +310,24 @@ export interface ScheduleTimerCommand {
     readonly state?: Record<string, unknown>;
 }
 
+export interface CancelTimerCommand {
+    readonly type: "cancelTimer";
+    readonly timerId: string;
+}
+
 export interface TelegraphCommand {
     readonly type: "telegraph";
-    readonly shape: "circle" | "line" | "cone";
+    readonly shape: TelegraphShape;
     readonly origin?: Vec3;
     readonly direction?: Vec3;
     readonly radius?: number;
+    readonly innerRadius?: number;
     readonly length?: number;
+    readonly width?: number;
     readonly angle?: number;
     readonly durationTicks: number;
     readonly particle?: string;
+    readonly rgb?: RgbColor;
 }
 
 export interface MoveTowardCommand {
@@ -171,19 +337,40 @@ export interface MoveTowardCommand {
     readonly speed?: number;
 }
 
+export interface LookAtCommand {
+    readonly type: "lookAt";
+    readonly targetId?: string;
+    readonly position?: Vec3;
+}
+
 export interface AnnounceCommand {
     readonly type: "announce";
     readonly message: string;
     readonly radius?: number;
 }
 
+export interface TitleCommand {
+    readonly type: "title";
+    readonly title: string;
+    readonly subtitle?: string;
+    readonly fadeInTicks?: number;
+    readonly stayTicks?: number;
+    readonly fadeOutTicks?: number;
+    readonly radius?: number;
+    readonly target?: "self" | "nearby";
+}
+
+export interface ActionBarCommand {
+    readonly type: "actionBar";
+    readonly message: string;
+    readonly radius?: number;
+    readonly target?: "self" | "nearby";
+}
+
 export interface SetPhaseCommand {
     readonly type: "setPhase";
     readonly phase: number;
 }
-
-export type DisplayBillboard = "fixed" | "vertical" | "horizontal" | "center";
-export type BossBarColor = "pink" | "blue" | "red" | "green" | "yellow" | "purple" | "white";
 
 export interface SpawnDisplayCommand {
     readonly type: "spawnDisplay";
@@ -193,6 +380,9 @@ export interface SpawnDisplayCommand {
     readonly block?: string;
     readonly origin?: Vec3;
     readonly end?: Vec3;
+    /** 指定エンティティの座標に毎 tick 追従させる */
+    readonly followEntityId?: string;
+    readonly offset?: Vec3;
     readonly scale?: number | Vec3;
     readonly endScale?: number | Vec3;
     readonly yaw?: number;
@@ -246,29 +436,52 @@ export interface SpawnMobCommand {
     readonly maxCount?: number;
 }
 
+export interface SetArenaBlockCommand {
+    readonly type: "setArenaBlock";
+    readonly positions: readonly Vec3[];
+    readonly block: string;
+    /** 自動復元までの tick。省略・0 の場合は Mob/Boss 終了時に自動復元 */
+    readonly durationTicks?: number;
+}
+
 export type ScriptCommand =
     | DamageAreaCommand
     | DamageEntityCommand
     | HealCommand
+    | ShieldCommand
     | BuffCommand
+    | CleanseCommand
     | ConditionCommand
+    | TauntCommand
+    | CooldownCommand
     | VelocityCommand
     | TeleportCommand
+    | PullCommand
     | SpawnProjectileCommand
+    | SpawnZoneCommand
     | ParticleCommand
     | SoundCommand
     | RecoverResourceCommand
     | ScheduleTimerCommand
+    | CancelTimerCommand
     | TelegraphCommand
     | MoveTowardCommand
+    | LookAtCommand
     | AnnounceCommand
+    | TitleCommand
+    | ActionBarCommand
     | SetPhaseCommand
     | SpawnDisplayCommand
     | PlaySpriteCommand
     | SetEntityModelCommand
     | SetImmuneCommand
     | BossBarCommand
-    | SpawnMobCommand;
+    | SpawnMobCommand
+    | SetArenaBlockCommand;
+
+/* ============================================================================
+ * コンテキスト / 戻り値契約
+ * ========================================================================== */
 
 export interface EntitySnapshot {
     readonly id: string;
@@ -279,6 +492,7 @@ export interface EntitySnapshot {
     readonly health: number;
     readonly maxHealth: number;
     readonly distance?: number;
+    readonly shield?: number;
 }
 
 export interface SkillCastContext {
@@ -289,6 +503,7 @@ export interface SkillCastContext {
     readonly sigils: readonly string[];
     readonly weaponTag: string;
     readonly nearbyEnemies: readonly EntitySnapshot[];
+    readonly nearbyAllies?: readonly EntitySnapshot[];
 }
 
 export interface SkillTimerContext {
@@ -300,6 +515,7 @@ export interface SkillTimerContext {
     readonly stats: Readonly<Record<string, number>>;
     readonly state: Readonly<Record<string, unknown>>;
     readonly nearbyEnemies: readonly EntitySnapshot[];
+    readonly nearbyAllies?: readonly EntitySnapshot[];
 }
 
 export interface SkillProjectileHitContext {
@@ -313,6 +529,34 @@ export interface SkillProjectileHitContext {
     readonly params: Readonly<Record<string, unknown>>;
     readonly stats: Readonly<Record<string, number>>;
     readonly state: Readonly<Record<string, unknown>>;
+}
+
+export interface SkillZoneTickContext {
+    readonly skillId: string;
+    readonly zoneId: string;
+    readonly tickIndex: number;
+    readonly origin: Vec3;
+    readonly radius: number;
+    readonly caster: EntitySnapshot;
+    readonly params: Readonly<Record<string, unknown>>;
+    readonly stats: Readonly<Record<string, number>>;
+    readonly state: Readonly<Record<string, unknown>>;
+    readonly enemiesInZone: readonly EntitySnapshot[];
+    readonly alliesInZone: readonly EntitySnapshot[];
+}
+
+export interface SkillPassiveEventContext {
+    readonly skillId: string;
+    readonly event: "onNormalAttack" | "onDamaged" | "onDodge" | "onKill";
+    readonly caster: EntitySnapshot;
+    readonly target?: EntitySnapshot;
+    readonly damageAmount?: number;
+    readonly perfectDodge?: boolean;
+    readonly params: Readonly<Record<string, unknown>>;
+    readonly stats: Readonly<Record<string, number>>;
+    readonly sigils: readonly string[];
+    readonly weaponTag: string;
+    readonly nearbyEnemies: readonly EntitySnapshot[];
 }
 
 export interface SkillExecutionResult {
@@ -336,6 +580,15 @@ export interface MobEventContext {
     readonly timerId?: string;
     readonly damageAmount?: number;
     readonly attackerId?: string;
+    readonly zoneId?: string;
+    readonly zoneOrigin?: Vec3;
+    readonly zoneTickIndex?: number;
+    readonly playersInZone?: readonly EntitySnapshot[];
+    readonly projectileTag?: string;
+    readonly projectileReason?: "entity" | "block" | "range";
+    readonly impactPosition?: Vec3;
+    readonly impactDirection?: Vec3;
+    readonly hitTarget?: EntitySnapshot;
 }
 
 export interface BossEventContext extends MobEventContext {
@@ -353,19 +606,31 @@ export interface SkillDefinition<CastContext = SkillCastContext> extends ScriptI
     readonly onCast?: (context: CastContext) => SkillExecutionResult | void;
     readonly onTimer?: (context: SkillTimerContext) => SkillExecutionResult | void;
     readonly onProjectileHit?: (context: SkillProjectileHitContext) => SkillExecutionResult | void;
+    readonly onZoneTick?: (context: SkillZoneTickContext) => SkillExecutionResult | void;
+    readonly onNormalAttack?: (context: SkillPassiveEventContext) => SkillExecutionResult | void;
+    readonly onDamaged?: (context: SkillPassiveEventContext) => SkillExecutionResult | void;
+    readonly onDodge?: (context: SkillPassiveEventContext) => SkillExecutionResult | void;
+    readonly onKill?: (context: SkillPassiveEventContext) => SkillExecutionResult | void;
 }
+
 export interface BossDefinition<EncounterContext = BossEventContext> extends ScriptIdentity {
     readonly onStart?: (context: EncounterContext) => EntityExecutionResult | void;
     readonly onThink?: (context: EncounterContext) => EntityExecutionResult | void;
+    readonly onDamaged?: (context: EncounterContext) => EntityExecutionResult | void;
     readonly onHealthChanged?: (context: EncounterContext) => EntityExecutionResult | void;
     readonly onTimer?: (context: EncounterContext) => EntityExecutionResult | void;
+    readonly onProjectileHit?: (context: EncounterContext) => EntityExecutionResult | void;
+    readonly onZoneTick?: (context: EncounterContext) => EntityExecutionResult | void;
     readonly onEnd?: (context: EncounterContext) => EntityExecutionResult | void;
 }
+
 export interface MobDefinition<MobContext = MobEventContext> extends ScriptIdentity {
     readonly onStart?: (context: MobContext) => EntityExecutionResult | void;
     readonly onThink?: (context: MobContext) => EntityExecutionResult | void;
     readonly onDamaged?: (context: MobContext) => EntityExecutionResult | void;
     readonly onTimer?: (context: MobContext) => EntityExecutionResult | void;
+    readonly onProjectileHit?: (context: MobContext) => EntityExecutionResult | void;
+    readonly onZoneTick?: (context: MobContext) => EntityExecutionResult | void;
     readonly onEnd?: (context: MobContext) => EntityExecutionResult | void;
 }
 

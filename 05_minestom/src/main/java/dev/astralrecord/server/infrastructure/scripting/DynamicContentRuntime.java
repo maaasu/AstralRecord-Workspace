@@ -28,9 +28,13 @@ import org.graalvm.polyglot.Source;
  */
 public final class DynamicContentRuntime implements AutoCloseable {
     public static final Map<ScriptRegistry.Kind, Set<String>> ALLOWED_HOOKS = Map.of(
-            ScriptRegistry.Kind.SKILL, Set.of("onCast", "onTimer", "onProjectileHit"),
-            ScriptRegistry.Kind.MOB, Set.of("onStart", "onThink", "onDamaged", "onTimer", "onEnd"),
-            ScriptRegistry.Kind.BOSS, Set.of("onStart", "onThink", "onHealthChanged", "onTimer", "onEnd")
+            ScriptRegistry.Kind.SKILL, Set.of(
+                    "onCast", "onTimer", "onProjectileHit", "onZoneTick",
+                    "onNormalAttack", "onDamaged", "onDodge", "onKill"),
+            ScriptRegistry.Kind.MOB, Set.of(
+                    "onStart", "onThink", "onDamaged", "onTimer", "onProjectileHit", "onZoneTick", "onEnd"),
+            ScriptRegistry.Kind.BOSS, Set.of(
+                    "onStart", "onThink", "onDamaged", "onHealthChanged", "onTimer", "onProjectileHit", "onZoneTick", "onEnd")
     );
 
     public static final GraalScriptRuntime.Limits DEFAULT_LIMITS = new GraalScriptRuntime.Limits(

@@ -8,14 +8,9 @@ import dev.astralrecord.server.feature.mob.CombatMob;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.damage.Damage;
-import net.minestom.server.tag.Tag;
-import net.minestom.server.timer.TaskSchedule;
-import dev.astralrecord.server.feature.skill.effect.legacy.DefensiveMigrationEffects;
-import dev.astralrecord.server.feature.skill.effect.legacy.PaladinDefenseDebuffs;
 
 public final class SkillDamage {
     private static final double DEFENSE_EXPONENT = Math.log(0.5) / Math.log(0.6);
-    private static final Tag<DefenseReduction> SHIELD_IMPACT_DEFENSE = Tag.Transient("astralrecord.skill.shield_impact_defense");
 
     private SkillDamage() {}
 
@@ -46,8 +41,6 @@ public final class SkillDamage {
         private static final Calculation NO_DAMAGE = new Calculation(0, false, false, CombatLog.UNKNOWN);
     }
 
-    private record DefenseReduction(double multiplier) {}
-
     public static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
                    Attack attack, Element element, double ratio) {
         return hit(targeting, player, target, stats, attack, Map.of(element, ratio));
@@ -61,18 +54,27 @@ public final class SkillDamage {
 
     public static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
                    Attack attack, Map<Element, Double> ratios, Map<String, Double> defense) {
+        return hit(targeting, player, target, stats, attack, ratios, defense, 0d, 0d);
+    }
+
+    public static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
+                   Attack attack, Map<Element, Double> ratios, Map<String, Double> defense,
+                   double defensePenetration, double bonusCritRate) {
         if (!targeting.canHit(player.getInstance(), target)) return Hit.MISSED;
-        DefenseReduction reduction = target.getTag(SHIELD_IMPACT_DEFENSE);
-        double mitigation = (reduction == null ? 1 : reduction.multiplier) * PaladinDefenseDebuffs.multiplier(target)
-                * (target instanceof CombatMob mob ? mob.seleneaDefenseFactor() : 1);
-        var calculated = calculate(stats, SkillBuffs.values(target, defense), attack, ratios,
+        double mitigation = 1d - Math.clamp(defensePenetration, 0d, 1d);
+        Map<String, Double> effectiveStats = stats;
+        if (Math.abs(bonusCritRate) > 1.0e-6) {
+            var copy = new java.util.HashMap<>(stats);
+            copy.put("CRITICAL_RATE", value(stats, "CRITICAL_RATE", 5d) + bonusCritRate);
+            effectiveStats = copy;
+        }
+        var calculated = calculate(effectiveStats, SkillBuffs.values(target, defense), attack, ratios,
                 mitigation, () -> ThreadLocalRandom.current().nextDouble(100));
         if (calculated.evaded) {
             calculated.log.miss(player, true);
             return Hit.MISSED;
         }
-        double damage = calculated.amount * SkillConditions.damageMultiplier(player)
-                * DefensiveMigrationEffects.outgoingMultiplier(player) * DefensiveMigrationEffects.incomingMultiplier(target);
+        double damage = calculated.amount * SkillConditions.damageMultiplier(player);
         if (damage <= 0) return Hit.BLOCKED;
         boolean shieldConsumed = false;
         float shieldDamage = 0f;
@@ -99,16 +101,6 @@ public final class SkillDamage {
         return applied > 0 || shieldDamage > 0
                 ? new Hit(true, calculated.critical || calculated.log.superCritical(), target.isDead(), false,
                         applied, shieldDamage, finalDamage, calculated.log.superCritical()) : Hit.BLOCKED;
-    }
-
-    public static void shieldImpactDefenseDown(LivingEntity target, double percent, int duration) {
-        var world = target.getInstance();
-        if (world == null || target.isDead()) return;
-        var reduction = new DefenseReduction(1 - Math.clamp(percent, 0, 100) / 100);
-        target.setTag(SHIELD_IMPACT_DEFENSE, reduction);
-        world.scheduler().scheduleTask(() -> {
-            if (target.getTag(SHIELD_IMPACT_DEFENSE) == reduction) target.removeTag(SHIELD_IMPACT_DEFENSE);
-        }, TaskSchedule.tick(duration), TaskSchedule.stop());
     }
 
     public static Calculation calculate(Map<String, Double> stats, Map<String, Double> defense, Attack attack,

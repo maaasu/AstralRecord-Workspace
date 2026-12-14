@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.astralrecord.server.feature.skill.input.ActionRingIcons;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.io.IOException;
 import java.net.URI;
@@ -14,8 +15,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -66,14 +69,22 @@ public final class DynamicResourcePackService implements AutoCloseable {
     }
 
     public record DynamicRegistries(Set<String> skillEffects, Set<String> itemModels,
-                                    Set<String> guiIcons, Set<String> sounds) {
-        public static final DynamicRegistries EMPTY = new DynamicRegistries(Set.of(), Set.of(), Set.of(), Set.of());
+                                    Set<String> guiIcons, Set<String> sounds,
+                                    Map<String, Integer> actionRingIcons) {
+        public static final DynamicRegistries EMPTY = new DynamicRegistries(
+                Set.of(), Set.of(), Set.of(), Set.of(), Map.of());
+
+        public DynamicRegistries(Set<String> skillEffects, Set<String> itemModels,
+                                 Set<String> guiIcons, Set<String> sounds) {
+            this(skillEffects, itemModels, guiIcons, sounds, Map.of());
+        }
 
         public DynamicRegistries {
             skillEffects = Set.copyOf(skillEffects);
             itemModels = Set.copyOf(itemModels);
             guiIcons = Set.copyOf(guiIcons);
             sounds = Set.copyOf(sounds);
+            actionRingIcons = actionRingIcons == null ? Map.of() : Map.copyOf(actionRingIcons);
         }
     }
 
@@ -219,6 +230,9 @@ public final class DynamicResourcePackService implements AutoCloseable {
         if (closed.get()) return new PushResult(null, 0, false);
         Snapshot parsed = parseManifest(json);
         Snapshot previous = current.getAndSet(parsed);
+        if (!parsed.registries().actionRingIcons().isEmpty()) {
+            ActionRingIcons.updateDynamic(parsed.registries().actionRingIcons());
+        }
         boolean overlayChanged = parsed.overlay() != null
                 && (previous.overlay() == null || !parsed.overlay().sha1().equals(previous.overlay().sha1()));
         onUpdated.accept(parsed);
@@ -351,13 +365,26 @@ public final class DynamicResourcePackService implements AutoCloseable {
                         stringSet(reg.get("skillEffects")),
                         stringSet(reg.get("itemModels")),
                         stringSet(reg.get("guiIcons")),
-                        stringSet(reg.get("sounds"))
+                        stringSet(reg.get("sounds")),
+                        intMap(reg.get("actionRingIcons"))
                 );
             }
             return new Snapshot(overlay, registries);
         } catch (RuntimeException e) {
             throw new IOException("Invalid pack-manifest.json: " + e.getMessage(), e);
         }
+    }
+
+    private static Map<String, Integer> intMap(JsonElement element) {
+        if (!(element instanceof JsonObject obj)) return Map.of();
+        var map = new HashMap<String, Integer>();
+        for (var entry : obj.entrySet()) {
+            if (entry.getValue().isJsonPrimitive() && entry.getValue().getAsJsonPrimitive().isNumber()) {
+                int v = entry.getValue().getAsInt();
+                if (!entry.getKey().isBlank() && v > 0) map.put(entry.getKey(), v);
+            }
+        }
+        return Map.copyOf(map);
     }
 
     private static Set<String> stringSet(JsonElement element) {

@@ -104,7 +104,6 @@ import dev.astralrecord.server.feature.player.setting.PlayerSettingMenu;
 import dev.astralrecord.server.feature.quest.QuestActions;
 import dev.astralrecord.server.feature.economy.sell.SellCommands;
 import dev.astralrecord.server.feature.economy.shop.ShopCommands;
-import dev.astralrecord.server.feature.skill.BedrockSkillSpriteReadiness;
 import dev.astralrecord.server.feature.skill.SkillActions;
 import dev.astralrecord.server.feature.skill.tree.SkillTreeDiagnosticCommand;
 import dev.astralrecord.server.feature.skill.tree.SkillTreePreviewControls;
@@ -136,7 +135,6 @@ public final class Dev2Server {
     private final Path root;
     private final AstralApi api;
     private final MasterData masters;
-    private final dev.astralrecord.server.feature.skill.scripting.DefensePilotDeployment defenseDeployment;
     private final dev.astralrecord.server.infrastructure.scripting.DynamicContentRuntime dynamicContent;
     private final DynamicResourcePackService dynamicResourcePack;
     private final Worlds worlds;
@@ -249,7 +247,6 @@ public final class Dev2Server {
         // キー操作メニューの操作中の入力は、ブロック入力の制限を含む他のどの処理よりも先に止める。
         InputSeat.registerPacketGate();
         BlockReach.registerPacketLimit();
-        dev.astralrecord.server.feature.skill.effect.legacy.PaladinDefenseDebuffs.install(MinecraftServer.getGlobalEventHandler());
         long apiStartedAt = System.nanoTime();
         api = new AstralApi(root);
         api.connection().onFailure(target -> sessions.apiUnavailable(target, api.messages()));
@@ -258,15 +255,10 @@ public final class Dev2Server {
         logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
 
         long masterStartedAt = System.nanoTime();
-        defenseDeployment = dev.astralrecord.server.feature.skill.scripting.DefensePilotDeployment.gameplay(
-                java.util.Optional.empty());
-        masters = defenseDeployment.createMasterData(api::readMaster);
+        masters = new MasterData(api::readMaster);
         masters.refresh(stage -> System.out.printf(
                 "[起動] マスターデータ %d%%　%s%n", stage.percent(), stage.description()));
         logStartupTime("マスターデータの読み込みが完了しました", masterStartedAt);
-        defenseDeployment.watch(masters, failure ->
-                System.err.println("防御スクリプト更新を拒否しました。直前の有効な版を維持します: "
-                        + failure.getClass().getSimpleName()));
         dynamicContent = dev.astralrecord.server.infrastructure.scripting.DynamicContentRuntime.startOrCreate(
                 root,
                 gen -> System.out.printf("[TS HotReload] 反映完了: skills=%d mobs=%d bosses=%d (%s)%n",
@@ -535,8 +527,7 @@ public final class Dev2Server {
         }, api.messages(), dummies, ownerHits);
         attacks.telemetry(telemetry::recordNormalAttack);
         skills = new SkillActions(api, masters, sessions, inventories,
-                packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc, defenseDeployment.programs(masters), defenseDeployment.activePrograms(),
-                defenseDeployment::shieldActivation, defenseDeployment::castRules);
+                packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc);
         if (dynamicContent != null) {
             skills.dynamicScripts(new dev.astralrecord.server.feature.skill.scripting.engine.ScriptSkillExecutor(dynamicContent));
         }
@@ -545,12 +536,8 @@ public final class Dev2Server {
             LevelUpCues.play(player, level, rebirth, classLevel, packFeatures);
             telemetry.recordLevelUp(player, level, rebirth, classLevel);
         });
-        skills.skillSprites(packFeatures, BedrockSkillSpriteReadiness.install());
+        skills.configureVisuals(packFeatures);
         skills.hitListener(ownerHits);
-        skills.starweaveHitListener((player, target, applied, finalDamage, critical, defeated) -> {
-            telemetry.recordStarweaveHit(player, target, applied, critical, defeated);
-            hits.hit(player, target, applied, finalDamage, critical, defeated);
-        });
         skills.dodgeListener((player, attacker) -> {
             pets.feature.ownerCombatDodge(player, attacker);
             telemetry.recordPlayerDodge(player, attacker, false);
@@ -761,11 +748,6 @@ public final class Dev2Server {
         challenges.enableCombatRewardPlaque(player -> ServerResourcePack.javaCombatRewardPlaqueReady(player, packFeatures));
         challenges.enableDungeonClearSound(player -> ServerResourcePack.javaDungeonClearSoundReady(player, packFeatures),
                 challengeBedrockPack::dungeonClearReady);
-        challenges.enableSunbirdPack(packFeatures.sunbirdPresentation());
-        challenges.enableMorgrasPack(packFeatures.morgrasPresentation());
-        challenges.enableSeleneaPack(packFeatures.seleneaPresentation());
-        var seleneaBedrock = dev.astralrecord.server.feature.challenge.boss.selenea.SeleneaBedrockReadiness.install();
-        challenges.enableSeleneaBedrockPack(seleneaBedrock::ready);
         skills.connectChallenges(challenges);
         bundles.registerBlockInteraction();
         potions.registerBlockInteraction();
@@ -1031,7 +1013,6 @@ public final class Dev2Server {
                     }
                     if (dynamicResourcePack != null) dynamicResourcePack.close();
                     if (dynamicContent != null) dynamicContent.close();
-                    defenseDeployment.close();
                     operations.close();
                     market.shutdown();
                     masterUpdates.shutdownNow();
@@ -1047,7 +1028,6 @@ public final class Dev2Server {
                 case "npcs", "astral npcs", "/astral npcs" -> System.out.println(npcStatus("ja"));
                 case "masters" -> System.out.println(masterStatus());
                 case "scripts status" -> {
-                    System.out.println(defenseDeployment.status().structuredLine());
                     if (dynamicContent != null && dynamicContent.current() != null) {
                         var gen = dynamicContent.current();
                         System.out.printf("dynamic_ts generation=%s skills=%d mobs=%d bosses=%d%n",

@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.skill.scripting.engine;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.skill.effect.SkillDamage;
@@ -13,12 +14,17 @@ import dev.astralrecord.server.infrastructure.scripting.DynamicContentRuntime;
 import dev.astralrecord.server.infrastructure.scripting.ScriptRegistry;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
@@ -27,10 +33,12 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.particle.Particle;
+import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 
 /**
- * TypeScript スキル（defineSkill + onCast / onTimer / onProjectileHit）を
+ * TypeScript スキル（defineSkill + onCast / onTimer / onProjectileHit / onZoneTick /
+ * パッシブフック onNormalAttack / onDamaged / onDodge / onKill）を
  * Java 側の汎用プリミティブで実行するエンジン。
  */
 public final class ScriptSkillExecutor {
@@ -40,13 +48,44 @@ public final class ScriptSkillExecutor {
     private static final int MAX_NEARBY_ENEMIES = 16;
 
     private final DynamicContentRuntime runtime;
+    private final Map<UUID, Set<Task>> playerTasks = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<String, Task>> playerNamedTimers = new ConcurrentHashMap<>();
+    private final Map<UUID, Set<Entity>> playerVisuals = new ConcurrentHashMap<>();
 
     public ScriptSkillExecutor(DynamicContentRuntime runtime) {
         this.runtime = Objects.requireNonNull(runtime);
     }
 
     public boolean supports(String implementationId) {
-        return implementationId != null && runtime.supports(ScriptRegistry.Kind.SKILL, implementationId, "onCast");
+        return supportsHook(implementationId, "onCast");
+    }
+
+    public boolean supportsHook(String implementationId, String hook) {
+        return implementationId != null && hook != null
+                && runtime.supports(ScriptRegistry.Kind.SKILL, implementationId, hook);
+    }
+
+    public void clearPlayer(Player player) {
+        if (player == null) return;
+        UUID id = player.getUuid();
+        var tasks = playerTasks.remove(id);
+        if (tasks != null) {
+            for (Task t : tasks) {
+                if (t != null && t.isAlive()) t.cancel();
+            }
+        }
+        var named = playerNamedTimers.remove(id);
+        if (named != null) {
+            for (Task t : named.values()) {
+                if (t != null && t.isAlive()) t.cancel();
+            }
+        }
+        var visuals = playerVisuals.remove(id);
+        if (visuals != null) {
+            for (Entity e : visuals) {
+                if (e != null && !e.isRemoved()) e.remove();
+            }
+        }
     }
 
     public SkillEffects.Execution execute(String implementationId, SkillEffects.Cast cast) {
@@ -66,10 +105,38 @@ public final class ScriptSkillExecutor {
         return new SkillEffects.Execution(true, cooldownOverride);
     }
 
+    /** パッシブスキル（onNormalAttack / onDamaged / onDodge / onKill）を実行する。戻り値は上書きCD tick（0ならCDなし）。 */
+    public long executePassiveHook(String implementationId, String hook, SkillEffects.Cast cast,
+                                   LivingEntity other, double damageAmount, boolean perfectDodge) {
+        if (!supportsHook(implementationId, hook) || !cast.present()) return 0L;
+
+        JsonObject payload = buildCastPayload(implementationId, cast);
+        payload.addProperty("event", hook);
+        if (other != null) {
+            payload.add("target", ScriptCommandCodec.entitySnapshot(other, cast.player().getPosition().asVec()));
+        }
+        if (damageAmount > 0d) {
+            payload.addProperty("damageAmount", damageAmount);
+        }
+        if ("onDodge".equals(hook)) {
+            payload.addProperty("perfectDodge", perfectDodge);
+        }
+
+        var resultOpt = runtime.invokeSync(ScriptRegistry.Kind.SKILL, implementationId, hook, payload, SYNC_TIMEOUT);
+        if (resultOpt.isEmpty()) return 0L;
+
+        JsonObject result = resultOpt.get();
+        if (!ScriptCommandCodec.bool(result, "accepted", true)) return 0L;
+        applyCommands(implementationId, cast, ScriptCommandCodec.array(result, "commands"));
+        return Math.max(0L, ScriptCommandCodec.integer(result, "cooldownOverrideTicks", 0));
+    }
+
     private JsonObject buildCastPayload(String skillId, SkillEffects.Cast cast) {
         var payload = new JsonObject();
         payload.addProperty("skillId", skillId);
-        payload.add("caster", ScriptCommandCodec.entitySnapshot(cast.player(), null));
+        JsonObject casterObj = ScriptCommandCodec.entitySnapshot(cast.player(), null);
+        casterObj.addProperty("shield", cast.resources().currentShield(cast.player()));
+        payload.add("caster", casterObj);
         payload.add("params", cast.params() != null ? cast.params().deepCopy() : new JsonObject());
 
         var statsObj = new JsonObject();
@@ -87,6 +154,7 @@ public final class ScriptSkillExecutor {
         payload.add("sigils", sigilsArr);
         payload.addProperty("weaponTag", cast.weaponTag() == null ? "" : cast.weaponTag());
         payload.add("nearbyEnemies", nearbyEnemies(cast));
+        payload.add("nearbyAllies", nearbyAllies(cast));
         return payload;
     }
 
@@ -97,6 +165,30 @@ public final class ScriptSkillExecutor {
             arr.add(ScriptCommandCodec.entitySnapshot(enemy, origin));
         }
         return arr;
+    }
+
+    private JsonArray nearbyAllies(SkillEffects.Cast cast) {
+        var arr = new JsonArray();
+        Vec origin = cast.player().getPosition().asVec();
+        for (Player other : cast.instance().getPlayers()) {
+            if (other == cast.player() || other.isDead() || !cast.resources().sameParty(cast.player(), other)) continue;
+            if (other.getPosition().distanceSquared(origin) <= NEARBY_SEARCH_RADIUS * NEARBY_SEARCH_RADIUS) {
+                arr.add(ScriptCommandCodec.entitySnapshot(other, origin));
+            }
+        }
+        return arr;
+    }
+
+    private Set<Task> tasksFor(Player player) {
+        return playerTasks.computeIfAbsent(player.getUuid(), ignored -> ConcurrentHashMap.newKeySet());
+    }
+
+    private Map<String, Task> namedTimersFor(Player player) {
+        return playerNamedTimers.computeIfAbsent(player.getUuid(), ignored -> new ConcurrentHashMap<>());
+    }
+
+    private Set<Entity> visualsFor(Player player) {
+        return playerVisuals.computeIfAbsent(player.getUuid(), ignored -> ConcurrentHashMap.newKeySet());
     }
 
     private void applyCommands(String skillId, SkillEffects.Cast cast, JsonArray commands) {
@@ -111,23 +203,65 @@ public final class ScriptSkillExecutor {
                 case "damageArea" -> handleDamageArea(cast, cmd);
                 case "damageEntity" -> handleDamageEntity(cast, cmd);
                 case "heal" -> handleHeal(cast, cmd);
+                case "shield" -> handleShield(cast, cmd);
                 case "buff" -> handleBuff(cast, cmd);
+                case "cleanse" -> handleCleanse(cast, cmd);
                 case "condition" -> handleCondition(cast, cmd);
+                case "taunt" -> handleTaunt(cast, cmd);
+                case "cooldown" -> handleCooldown(cast, cmd);
                 case "velocity" -> handleVelocity(cast, cmd);
                 case "teleport" -> handleTeleport(cast, cmd);
+                case "pull" -> handlePull(cast, cmd);
                 case "spawnProjectile" -> handleSpawnProjectile(skillId, cast, cmd);
-                case "particle" -> handleParticle(cast, cmd);
+                case "spawnZone" -> handleSpawnZone(skillId, cast, cmd);
+                case "particle" -> ScriptCommandCodec.renderParticle(
+                        cast.instance(), cmd,
+                        cast.player().getPosition().asVec().add(0, 1.0, 0),
+                        cast.player().getPosition().direction());
                 case "sound" -> handleSound(cast, cmd);
                 case "recoverResource" -> handleRecoverResource(cast, cmd);
                 case "scheduleTimer" -> handleScheduleTimer(skillId, cast, cmd);
+                case "cancelTimer" -> handleCancelTimer(skillId, cast, cmd);
                 case "telegraph" -> handleTelegraph(cast, cmd);
                 case "spawnDisplay" -> ScriptDisplayVisuals.spawnDisplay(
                         cast.instance(), cmd, cast.player().getPosition().asVec().add(0, 1.0, 0),
-                        cast.player().getPosition().yaw(), null, null);
+                        cast.player().getPosition().yaw(), visualsFor(cast.player()), tasksFor(cast.player()));
                 case "playSprite" -> ScriptDisplayVisuals.playSprite(
                         cast.instance(), cmd, cast.player().getPosition().asVec().add(0, 1.0, 0),
-                        null, null);
+                        visualsFor(cast.player()), tasksFor(cast.player()));
+                case "announce" -> handleAnnounce(cast, cmd);
+                case "title" -> ScriptCommandCodec.sendTitle(uiRecipients(cast, cmd), cmd);
+                case "actionBar" -> ScriptCommandCodec.sendActionBar(uiRecipients(cast, cmd), cmd);
                 default -> { }
+            }
+        }
+    }
+
+    private Collection<Player> uiRecipients(SkillEffects.Cast cast, JsonObject cmd) {
+        String mode = ScriptCommandCodec.string(cmd, "target", "self").toLowerCase(Locale.ROOT);
+        if ("nearby".equals(mode)) {
+            double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 24.0), 1.0, 128.0);
+            Vec origin = cast.player().getPosition().asVec();
+            var list = new ArrayList<Player>();
+            for (Player other : cast.instance().getPlayers()) {
+                if (other.isOnline() && other.getPosition().distanceSquared(origin) <= radius * radius) {
+                    list.add(other);
+                }
+            }
+            return list;
+        }
+        return List.of(cast.player());
+    }
+
+    private void handleAnnounce(SkillEffects.Cast cast, JsonObject cmd) {
+        String message = ScriptCommandCodec.string(cmd, "message", "");
+        if (message.isBlank()) return;
+        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 24.0), 1.0, 128.0);
+        Vec origin = cast.player().getPosition().asVec();
+        Component text = Component.text(message, NamedTextColor.GOLD);
+        for (Player other : cast.instance().getPlayers()) {
+            if (other.isOnline() && other.getPosition().distanceSquared(origin) <= radius * radius) {
+                other.sendMessage(text);
             }
         }
     }
@@ -148,11 +282,24 @@ public final class ScriptSkillExecutor {
                 double height = Math.clamp(ScriptCommandCodec.number(cmd, "height", radius), 0.25, 48.0);
                 yield cast.targeting().radius(cast.instance(), origin, radius, height, maxTargets, requireLos);
             }
+            case "ring" -> {
+                double outer = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 5.0), 0.5, 48.0);
+                double inner = Math.clamp(ScriptCommandCodec.number(cmd, "innerRadius", outer * 0.5), 0.0, outer - 0.1);
+                double height = Math.clamp(ScriptCommandCodec.number(cmd, "height", 3.0), 0.25, 48.0);
+                yield cast.targeting().ring(cast.instance(), origin, inner, outer, height, maxTargets, requireLos);
+            }
+            case "box" -> {
+                double length = Math.clamp(ScriptCommandCodec.number(cmd, "length",
+                        ScriptCommandCodec.number(cmd, "range", 8.0)), 0.5, 64.0);
+                double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", 3.0), 0.4, 32.0);
+                double height = Math.clamp(ScriptCommandCodec.number(cmd, "height", 3.0), 0.5, 32.0);
+                yield cast.targeting().box(cast.instance(), origin, direction, length, width, height, maxTargets, requireLos);
+            }
             case "cone" -> {
                 double range = Math.clamp(ScriptCommandCodec.number(cmd, "range", 6.0), 0.5, 48.0);
                 double angle = Math.clamp(ScriptCommandCodec.number(cmd, "angle", 60.0), 5.0, 360.0);
                 Vec eye = ScriptCommandCodec.jsonToVec(cmd.get("origin"), cast.player().getPosition().asVec().add(0, cast.player().getEyeHeight(), 0));
-                yield cast.targeting().cone(cast.instance(), defaultOrigin, eye, direction, range, angle, maxTargets);
+                yield cast.targeting().cone(cast.instance(), eye, eye, direction, range, angle, maxTargets);
             }
             case "arc" -> {
                 double range = Math.clamp(ScriptCommandCodec.number(cmd, "range", 4.5), 0.5, 48.0);
@@ -164,7 +311,9 @@ public final class ScriptSkillExecutor {
             case "line" -> {
                 double range = Math.clamp(ScriptCommandCodec.number(cmd, "range", 12.0), 0.5, 64.0);
                 double padding = Math.clamp(ScriptCommandCodec.number(cmd, "padding", 0.6), 0.1, 4.0);
-                yield cast.targeting().line(cast.instance(), origin, direction, range, padding, requireLos)
+                Vec lineOrigin = ScriptCommandCodec.jsonToVec(cmd.get("origin"),
+                        cast.player().getPosition().asVec().add(0, cast.player().getEyeHeight(), 0));
+                yield cast.targeting().line(cast.instance(), lineOrigin, direction, range, padding, requireLos)
                         .limit(maxTargets)
                         .map(hit -> hit.entity())
                         .toList();
@@ -178,13 +327,20 @@ public final class ScriptSkillExecutor {
         SkillDamage.Attack attack = ScriptCommandCodec.parseAttack(ScriptCommandCodec.string(cmd, "attack", "MAGIC"));
         SkillDamage.Element element = ScriptCommandCodec.parseElement(ScriptCommandCodec.string(cmd, "element", "NONE"));
         double ratio = Math.clamp(ScriptCommandCodec.number(cmd, "ratio", 1.0), 0.0, 100.0);
+        double defPen = Math.clamp(ScriptCommandCodec.number(cmd, "defensePenetration", 0.0), 0.0, 1.0);
+        double bonusCrit = Math.clamp(ScriptCommandCodec.number(cmd, "bonusCritRate", 0.0), -100.0, 200.0);
+        double lifesteal = Math.clamp(ScriptCommandCodec.number(cmd, "lifestealRatio", 0.0), 0.0, 1.0);
         double knockback = Math.clamp(ScriptCommandCodec.number(cmd, "knockback", 0.0), -5.0, 5.0);
         String hitParticle = ScriptCommandCodec.string(cmd, "hitParticle", "");
         String hitSound = ScriptCommandCodec.string(cmd, "hitSound", "");
 
+        double totalLifesteal = 0d;
         for (LivingEntity target : targets) {
-            var hit = cast.strike(target, attack, element, ratio);
+            var hit = cast.strike(target, attack, element, ratio, defPen, bonusCrit);
             if (!hit.damaged()) continue;
+            if (lifesteal > 0d) {
+                totalLifesteal += (hit.applied() + hit.shieldDamage()) * lifesteal;
+            }
             if (Math.abs(knockback) > 1.0e-4) {
                 Vec pushDir = ScriptCommandCodec.normalizeOrDefault(
                         target.getPosition().asVec().sub(origin).withY(0), direction.withY(0));
@@ -196,8 +352,11 @@ public final class ScriptSkillExecutor {
                         new Vec(0.3, 0.3, 0.3), 0.05f, 8);
             }
             if (!hitSound.isBlank()) {
-                cast.sound(target.getPosition().asVec(), hitSound, 0.8f, 1.0f);
+                ScriptCommandCodec.safeSound(cast.instance(), target.getPosition().asVec(), hitSound, 0.8f, 1.0f);
             }
+        }
+        if (totalLifesteal > 0d) {
+            applyDirectHeal(cast, cast.player(), totalLifesteal);
         }
     }
 
@@ -207,19 +366,70 @@ public final class ScriptSkillExecutor {
         SkillDamage.Attack attack = ScriptCommandCodec.parseAttack(ScriptCommandCodec.string(cmd, "attack", "MAGIC"));
         SkillDamage.Element element = ScriptCommandCodec.parseElement(ScriptCommandCodec.string(cmd, "element", "NONE"));
         double ratio = Math.clamp(ScriptCommandCodec.number(cmd, "ratio", 1.0), 0.0, 100.0);
-        var hit = cast.strike(target, attack, element, ratio);
+        double defPen = Math.clamp(ScriptCommandCodec.number(cmd, "defensePenetration", 0.0), 0.0, 1.0);
+        double bonusCrit = Math.clamp(ScriptCommandCodec.number(cmd, "bonusCritRate", 0.0), -100.0, 200.0);
+        double lifesteal = Math.clamp(ScriptCommandCodec.number(cmd, "lifestealRatio", 0.0), 0.0, 1.0);
+        var hit = cast.strike(target, attack, element, ratio, defPen, bonusCrit);
+        if (!hit.damaged()) return;
+        if (lifesteal > 0d) {
+            applyDirectHeal(cast, cast.player(), (hit.applied() + hit.shieldDamage()) * lifesteal);
+        }
         double knockback = Math.clamp(ScriptCommandCodec.number(cmd, "knockback", 0.0), -5.0, 5.0);
-        if (hit.damaged() && Math.abs(knockback) > 1.0e-4) {
+        if (Math.abs(knockback) > 1.0e-4) {
             Vec pushDir = ScriptCommandCodec.normalizeOrDefault(
                     target.getPosition().asVec().sub(cast.player().getPosition().asVec()).withY(0), cast.forward());
             SkillMovement.applyMobVelocity(cast, target, pushDir.mul(knockback).withY(0.25));
         }
+        String hitParticle = ScriptCommandCodec.string(cmd, "hitParticle", "");
+        if (!hitParticle.isBlank()) {
+            Vec center = target.getPosition().asVec().add(0, target.getEyeHeight() * 0.5, 0);
+            SkillVisuals.cloud(cast.instance(), center, ScriptCommandCodec.resolveParticle(hitParticle),
+                    new Vec(0.3, 0.3, 0.3), 0.05f, 8);
+        }
+        String hitSound = ScriptCommandCodec.string(cmd, "hitSound", "");
+        if (!hitSound.isBlank()) {
+            ScriptCommandCodec.safeSound(cast.instance(), target.getPosition().asVec(), hitSound, 0.8f, 1.0f);
+        }
     }
 
     private void handleHeal(SkillEffects.Cast cast, JsonObject cmd) {
-        String targetMode = ScriptCommandCodec.string(cmd, "target", "self").toLowerCase(Locale.ROOT);
         double flat = Math.max(0.0, ScriptCommandCodec.number(cmd, "amount", 0.0));
         double percent = Math.clamp(ScriptCommandCodec.number(cmd, "percentMaxHealth", 0.0), 0.0, 1.0);
+        for (Player recipient : partyRecipients(cast, cmd)) {
+            double maxHp = recipient.getAttributeValue(Attribute.MAX_HEALTH);
+            applyDirectHeal(cast, recipient, flat + maxHp * percent);
+        }
+    }
+
+    private void applyDirectHeal(SkillEffects.Cast cast, Player recipient, double rawAmount) {
+        if (rawAmount <= 0 || SkillConditions.healingBlocked(recipient)) return;
+        double maxHp = recipient.getAttributeValue(Attribute.MAX_HEALTH);
+        double healAmount = rawAmount * cast.hpRecoveryMultiplier();
+        float before = recipient.getHealth();
+        float after = (float) Math.min(maxHp, before + healAmount);
+        if (after > before) {
+            recipient.setHealth(after);
+            cast.resources().healed(cast.player(), recipient, after - before);
+        }
+    }
+
+    private void handleShield(SkillEffects.Cast cast, JsonObject cmd) {
+        double flat = Math.max(0.0, ScriptCommandCodec.number(cmd, "amount", 0.0));
+        double percent = Math.clamp(ScriptCommandCodec.number(cmd, "percentMaxHealth", 0.0), 0.0, 1.0);
+        int durationTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 0), 0, 20 * 600);
+        for (Player recipient : partyRecipients(cast, cmd)) {
+            double total = flat + recipient.getAttributeValue(Attribute.MAX_HEALTH) * percent;
+            if (total <= 0) continue;
+            if (durationTicks > 0) {
+                cast.resources().grantTemporaryShield(recipient, total, durationTicks);
+            } else {
+                cast.recoverShield(recipient, total);
+            }
+        }
+    }
+
+    private List<Player> partyRecipients(SkillEffects.Cast cast, JsonObject cmd) {
+        String targetMode = ScriptCommandCodec.string(cmd, "target", "self").toLowerCase(Locale.ROOT);
         List<Player> recipients = new ArrayList<>();
         if ("partyradius".equals(targetMode)) {
             double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 8.0), 0.5, 48.0);
@@ -231,44 +441,95 @@ public final class ScriptSkillExecutor {
         } else {
             recipients.add(cast.player());
         }
-        double recoveryScale = cast.hpRecoveryMultiplier();
-        for (Player recipient : recipients) {
-            if (Boolean.TRUE.equals(recipient.getTag(SkillEffects.HEALING_BLOCKED))) continue;
-            double maxHp = recipient.getAttributeValue(Attribute.MAX_HEALTH);
-            double healAmount = (flat + maxHp * percent) * recoveryScale;
-            if (healAmount <= 0) continue;
-            float before = recipient.getHealth();
-            float after = (float) Math.min(maxHp, before + healAmount);
-            if (after > before) {
-                recipient.setHealth(after);
-                cast.resources().healed(cast.player(), recipient, after - before);
-            }
-        }
+        return recipients;
     }
 
     private void handleBuff(SkillEffects.Cast cast, JsonObject cmd) {
         String targetMode = ScriptCommandCodec.string(cmd, "target", "self").toLowerCase(Locale.ROOT);
-        LivingEntity target = "entity".equals(targetMode)
-                ? findLivingEntity(cast.instance(), ScriptCommandCodec.string(cmd, "targetId", ""))
-                : cast.player();
-        if (target == null) return;
         String buffId = ScriptCommandCodec.string(cmd, "buffId", "ts_buff");
         long duration = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 60), 1, 20 * 600);
         boolean negative = ScriptCommandCodec.bool(cmd, "negative", false);
         List<SkillBuffs.Modifier> modifiers = ScriptCommandCodec.parseModifiers(ScriptCommandCodec.array(cmd, "modifiers"));
-        if (!modifiers.isEmpty()) {
-            cast.buff(target, buffId, duration, modifiers, negative);
+        if (modifiers.isEmpty()) return;
+
+        switch (targetMode) {
+            case "entity" -> {
+                LivingEntity target = findLivingEntity(cast.instance(), ScriptCommandCodec.string(cmd, "targetId", ""));
+                if (target != null) cast.buff(target, buffId, duration, modifiers, negative);
+            }
+            case "partyradius" -> {
+                for (Player ally : partyRecipients(cast, cmd)) {
+                    cast.buff(ally, buffId, duration, modifiers, negative);
+                }
+            }
+            case "enemiesradius" -> {
+                Vec origin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), cast.player().getPosition().asVec());
+                double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 6.0), 0.5, 48.0);
+                for (LivingEntity enemy : cast.targeting().sphere(cast.instance(), origin, radius, 32, false)) {
+                    cast.buff(enemy, buffId, duration, modifiers, true);
+                }
+            }
+            default -> cast.buff(cast.player(), buffId, duration, modifiers, negative);
+        }
+    }
+
+    private void handleCleanse(SkillEffects.Cast cast, JsonObject cmd) {
+        for (Player recipient : partyRecipients(cast, cmd)) {
+            cast.clearNegativeEffects(recipient);
         }
     }
 
     private void handleCondition(SkillEffects.Cast cast, JsonObject cmd) {
-        LivingEntity target = findLivingEntity(cast.instance(), ScriptCommandCodec.string(cmd, "targetId", ""));
-        if (target == null) return;
         SkillConditions.Type type = ScriptCommandCodec.parseCondition(ScriptCommandCodec.string(cmd, "condition", ""));
         if (type == null) return;
         long duration = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 60), 1, 20 * 300);
         double power = Math.clamp(ScriptCommandCodec.number(cmd, "power", 1.0), 0.0, 10.0);
-        cast.condition(target, type, 100.0, duration, power);
+        double chance = Math.clamp(ScriptCommandCodec.number(cmd, "chance", 100.0), 0.0, 100.0);
+        SkillDamage.Attack attack = ScriptCommandCodec.parseAttack(ScriptCommandCodec.string(cmd, "attack", "MAGIC"));
+        String targetId = ScriptCommandCodec.string(cmd, "targetId", "");
+        if (!targetId.isBlank()) {
+            LivingEntity target = findLivingEntity(cast.instance(), targetId);
+            if (target != null) cast.condition(target, type, chance, duration, power, attack);
+            return;
+        }
+        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 4.0), 0.5, 48.0);
+        Vec origin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), cast.player().getPosition().asVec());
+        for (LivingEntity enemy : cast.targeting().sphere(cast.instance(), origin, radius, 32, false)) {
+            cast.condition(enemy, type, chance, duration, power, attack);
+        }
+    }
+
+    private void handleTaunt(SkillEffects.Cast cast, JsonObject cmd) {
+        long duration = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 100), 1, 20 * 60);
+        String targetId = ScriptCommandCodec.string(cmd, "targetId", "");
+        if (!targetId.isBlank()) {
+            LivingEntity target = findLivingEntity(cast.instance(), targetId);
+            if (target != null) cast.resources().taunt(cast.player(), target, duration);
+            return;
+        }
+        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 8.0), 0.5, 48.0);
+        Vec origin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), cast.player().getPosition().asVec());
+        for (LivingEntity enemy : cast.targeting().sphere(cast.instance(), origin, radius, 32, false)) {
+            cast.resources().taunt(cast.player(), enemy, duration);
+        }
+    }
+
+    private void handleCooldown(SkillEffects.Cast cast, JsonObject cmd) {
+        String action = ScriptCommandCodec.string(cmd, "action", "clear").toLowerCase(Locale.ROOT);
+        String targetSkill = ScriptCommandCodec.string(cmd, "skillId", "");
+        long ticks = Math.clamp(ScriptCommandCodec.integer(cmd, "ticks", 0), 0, 20 * 600);
+        switch (action) {
+            case "clearall" -> cast.clearAllCooldowns();
+            case "reduce" -> {
+                if (!targetSkill.isBlank() && ticks > 0) cast.reduceCooldown(targetSkill, ticks);
+            }
+            case "set" -> {
+                if (!targetSkill.isBlank() && ticks > 0) cast.setCooldown(targetSkill, ticks);
+            }
+            default -> {
+                if (!targetSkill.isBlank()) cast.clearCooldown(targetSkill);
+            }
+        }
     }
 
     private void handleVelocity(SkillEffects.Cast cast, JsonObject cmd) {
@@ -290,6 +551,21 @@ public final class ScriptSkillExecutor {
 
     private void handleTeleport(SkillEffects.Cast cast, JsonObject cmd) {
         if (SkillConditions.movementBlocked(cast.player())) return;
+        String targetId = ScriptCommandCodec.string(cmd, "targetId", "");
+        if (!targetId.isBlank()) {
+            LivingEntity target = findLivingEntity(cast.instance(), targetId);
+            if (target != null) {
+                double behind = Math.clamp(ScriptCommandCodec.number(cmd, "behindDistance", 1.6), 0.5, 16.0);
+                Vec targetPos = target.getPosition().asVec();
+                Vec targetDir = ScriptCommandCodec.normalizeOrDefault(target.getPosition().direction().withY(0), cast.forward());
+                Vec dest = targetPos.sub(targetDir.mul(behind));
+                if (isSafeTeleportDestination(cast.instance(), dest)) {
+                    Pos lookingAt = new Pos(dest.x(), dest.y(), dest.z()).withLookAt(targetPos.add(0, target.getEyeHeight(), 0));
+                    cast.player().teleport(lookingAt);
+                }
+            }
+            return;
+        }
         if (cmd.has("forwardDistance")) {
             double dist = Math.clamp(ScriptCommandCodec.number(cmd, "forwardDistance", 4.0), -24.0, 24.0);
             if (dist >= 0) SkillMovement.dash(cast, dist);
@@ -297,16 +573,34 @@ public final class ScriptSkillExecutor {
             return;
         }
         Vec targetPos = ScriptCommandCodec.jsonToVec(cmd.get("position"), null);
-        if (targetPos != null && cast.instance().isChunkLoaded(targetPos)) {
+        if (targetPos != null && isSafeTeleportDestination(cast.instance(), targetPos)) {
             Pos current = cast.player().getPosition();
             cast.player().teleport(new Pos(targetPos.x(), targetPos.y(), targetPos.z(), current.yaw(), current.pitch()));
+        }
+    }
+
+    private static boolean isSafeTeleportDestination(Instance world, Vec pos) {
+        return world != null && pos != null && world.isChunkLoaded(pos)
+                && !isSolidBlock(world, pos) && !isSolidBlock(world, pos.add(0, 1.0, 0));
+    }
+
+    private void handlePull(SkillEffects.Cast cast, JsonObject cmd) {
+        Vec origin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), cast.player().getPosition().asVec());
+        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 6.0), 0.5, 32.0);
+        double strength = Math.clamp(ScriptCommandCodec.number(cmd, "strength", 0.8), -4.0, 4.0);
+        double upward = Math.clamp(ScriptCommandCodec.number(cmd, "upward", 0.25), -2.0, 3.0);
+        int maxTargets = Math.clamp(ScriptCommandCodec.integer(cmd, "maxTargets", 16), 1, 64);
+        for (LivingEntity target : cast.targeting().sphere(cast.instance(), origin, radius, maxTargets, false)) {
+            Vec delta = origin.sub(target.getPosition().asVec()).withY(0);
+            Vec dir = ScriptCommandCodec.normalizeOrDefault(delta, cast.forward());
+            SkillMovement.applyMobVelocity(cast, target, dir.mul(strength).withY(upward));
         }
     }
 
     private void handleSpawnProjectile(String skillId, SkillEffects.Cast cast, JsonObject cmd) {
         Vec eyeDefault = cast.player().getPosition().asVec().add(0, cast.player().getEyeHeight(), 0);
         Vec origin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), eyeDefault);
-        Vec direction = ScriptCommandCodec.normalizeOrDefault(
+        Vec initialDir = ScriptCommandCodec.normalizeOrDefault(
                 ScriptCommandCodec.jsonToVec(cmd.get("direction"), cast.player().getPosition().direction()),
                 cast.forward());
         double speed = Math.clamp(ScriptCommandCodec.number(cmd, "speed", 1.5), 0.2, 6.0);
@@ -314,119 +608,261 @@ public final class ScriptSkillExecutor {
         double hitRadius = Math.clamp(ScriptCommandCodec.number(cmd, "hitRadius", 0.45), 0.1, 3.0);
         boolean piercing = ScriptCommandCodec.bool(cmd, "piercing", false);
         int maxHits = Math.clamp(ScriptCommandCodec.integer(cmd, "maxHits", piercing ? 8 : 1), 1, 32);
+        double homingStrength = Math.clamp(ScriptCommandCodec.number(cmd, "homingStrength", 0.0), 0.0, 1.0);
+        double homingRange = Math.clamp(ScriptCommandCodec.number(cmd, "homingRange", 12.0), 1.0, 48.0);
+        double gravity = Math.clamp(ScriptCommandCodec.number(cmd, "gravity", 0.0), -0.5, 0.5);
+        int maxBounces = Math.clamp(ScriptCommandCodec.integer(cmd, "bounces", 0), 0, 8);
+        String itemModel = ScriptCommandCodec.string(cmd, "itemModel", "");
+        String material = ScriptCommandCodec.string(cmd, "material", "minecraft:paper");
         Particle trail = ScriptCommandCodec.resolveParticle(ScriptCommandCodec.string(cmd, "trailParticle", "flame"));
         Particle hitFx = ScriptCommandCodec.resolveParticle(ScriptCommandCodec.string(cmd, "hitParticle", "crit"));
         String onHitTag = ScriptCommandCodec.string(cmd, "onHitTag", "default");
         JsonObject initialState = ScriptCommandCodec.object(cmd, "state").deepCopy();
 
-        int totalSteps = Math.max(1, (int) Math.ceil(range / speed));
+        Set<Entity> visuals = visualsFor(cast.player());
+        Set<Task> tracked = tasksFor(cast.player());
+        Entity modelEntity = itemModel.isBlank() ? null
+                : ScriptDisplayVisuals.spawnModelFollower(cast.instance(), origin, material, itemModel, cmd.get("modelScale"), visuals);
+
         Set<UUID> hitIds = new HashSet<>();
         Vec[] cursor = { origin };
+        Vec[] dirRef = { initialDir };
         double[] traveled = { 0.0 };
+        int[] bouncesLeft = { maxBounces };
 
-        cast.instance().scheduler().scheduleTask(() -> {
-            if (!cast.present()) return TaskSchedule.stop();
+        Task[] taskRef = new Task[1];
+        Runnable cleanup = () -> {
+            if (modelEntity != null && !modelEntity.isRemoved()) modelEntity.remove();
+            if (modelEntity != null) visuals.remove(modelEntity);
+            if (taskRef[0] != null) tracked.remove(taskRef[0]);
+        };
+
+        taskRef[0] = cast.instance().scheduler().scheduleTask(() -> {
+            if (!cast.present()) {
+                cleanup.run();
+                return TaskSchedule.stop();
+            }
             double step = Math.min(speed, range - traveled[0]);
             if (step <= 1.0e-4) {
-                notifyProjectileHit(skillId, cast, onHitTag, "range", cursor[0], direction, null, initialState);
+                notifyProjectileHit(skillId, cast, onHitTag, "range", cursor[0], dirRef[0], null, initialState);
+                cleanup.run();
                 return TaskSchedule.stop();
             }
+
+            // 誘導 & 重力更新
+            Vec dir = dirRef[0];
+            if (homingStrength > 1.0e-4) {
+                var candidates = cast.targeting().sphere(cast.instance(), cursor[0], homingRange, 4, false);
+                for (LivingEntity candidate : candidates) {
+                    if (hitIds.contains(candidate.getUuid())) continue;
+                    Vec toTarget = candidate.getPosition().asVec().add(0, candidate.getEyeHeight() * 0.5, 0).sub(cursor[0]);
+                    if (toTarget.lengthSquared() > 1.0e-4) {
+                        dir = ScriptCommandCodec.normalizeOrDefault(
+                                dir.mul(1.0 - homingStrength).add(toTarget.normalize().mul(homingStrength)), dir);
+                    }
+                    break;
+                }
+            }
+            if (Math.abs(gravity) > 1.0e-5) {
+                dir = ScriptCommandCodec.normalizeOrDefault(dir.sub(0, gravity, 0), dir);
+            }
+            dirRef[0] = dir;
+
             Vec start = cursor[0];
-            Vec next = start.add(direction.mul(step));
-            SkillVisuals.line(cast.instance(), start, next, 0.45, trail);
+            Vec next = start.add(dir.mul(step));
+            var blockHit = dev.astralrecord.server.feature.skill.effect.SkillTargeting.blockHit(
+                    cast.instance(), start, dir.mul(step));
+            double clearStep = blockHit == null ? step : Math.min(step, blockHit.clearDistance());
 
-            // Check block collision
-            if (!cast.instance().isChunkLoaded(next) || isSolidBlock(cast.instance(), next)) {
-                SkillVisuals.cloud(cast.instance(), next, hitFx, new Vec(0.25, 0.25, 0.25), 0.05f, 8);
-                notifyProjectileHit(skillId, cast, onHitTag, "block", next, direction, null, initialState);
-                return TaskSchedule.stop();
-            }
-
-            // Check entity hits along step
-            var hits = cast.targeting().line(cast.instance(), start, direction, step, hitRadius, false).toList();
+            var hits = cast.targeting().line(cast.instance(), start, dir, clearStep, hitRadius, blockHit != null).toList();
             for (var hit : hits) {
                 LivingEntity victim = hit.entity();
                 if (!hitIds.add(victim.getUuid())) continue;
-                Vec impactPos = start.add(direction.mul(hit.distance()));
+                Vec impactPos = start.add(dir.mul(hit.distance()));
+                SkillVisuals.line(cast.instance(), start, impactPos, 0.45, trail);
                 SkillVisuals.cloud(cast.instance(), impactPos, hitFx, new Vec(0.25, 0.25, 0.25), 0.05f, 8);
-                notifyProjectileHit(skillId, cast, onHitTag, "entity", impactPos, direction, victim, initialState);
+                notifyProjectileHit(skillId, cast, onHitTag, "entity", impactPos, dir, victim, initialState);
                 if (!piercing || hitIds.size() >= maxHits) {
+                    cleanup.run();
                     return TaskSchedule.stop();
                 }
             }
 
+            if (!cast.instance().isChunkLoaded(next) || blockHit != null || isSolidBlock(cast.instance(), next)) {
+                Vec impact = blockHit != null ? blockHit.position() : next;
+                SkillVisuals.line(cast.instance(), start, impact, 0.45, trail);
+                if (bouncesLeft[0] > 0 && cast.instance().isChunkLoaded(next)) {
+                    bouncesLeft[0]--;
+                    dirRef[0] = reflectDirection(cast.instance(), start, impact, dir);
+                    SkillVisuals.point(cast.instance(), start, hitFx);
+                    traveled[0] += Math.max(0.25, clearStep * 0.5);
+                    return TaskSchedule.tick(1);
+                }
+                SkillVisuals.cloud(cast.instance(), impact, hitFx, new Vec(0.25, 0.25, 0.25), 0.05f, 8);
+                notifyProjectileHit(skillId, cast, onHitTag, "block", impact, dir, null, initialState);
+                cleanup.run();
+                return TaskSchedule.stop();
+            }
+
+            SkillVisuals.line(cast.instance(), start, next, 0.45, trail);
+
             cursor[0] = next;
             traveled[0] += step;
-            if (traveled[0] >= range - 1.0e-4 || totalSteps <= 0) {
-                notifyProjectileHit(skillId, cast, onHitTag, "range", next, direction, null, initialState);
+            if (modelEntity != null && !modelEntity.isRemoved() && modelEntity.getInstance() == cast.instance()) {
+                float yaw = (float) Math.toDegrees(Math.atan2(-dir.x(), dir.z()));
+                float pitch = (float) Math.toDegrees(-Math.asin(Math.clamp(dir.y(), -1.0, 1.0)));
+                modelEntity.teleport(new Pos(next.x(), next.y(), next.z(), yaw, pitch));
+            }
+            if (traveled[0] >= range - 1.0e-4) {
+                notifyProjectileHit(skillId, cast, onHitTag, "range", next, dir, null, initialState);
+                cleanup.run();
                 return TaskSchedule.stop();
             }
             return TaskSchedule.tick(1);
         }, TaskSchedule.nextTick());
+        tracked.add(taskRef[0]);
     }
 
-    private void notifyProjectileHit(String skillId, SkillEffects.Cast cast, String tag, String reason,
-                                     Vec impactPos, Vec direction, LivingEntity target, JsonObject state) {
-        if (!cast.present() || !runtime.supports(ScriptRegistry.Kind.SKILL, skillId, "onProjectileHit")) return;
-        var payload = new JsonObject();
-        payload.addProperty("skillId", skillId);
+    private static Vec reflectDirection(Instance world, Vec start, Vec next, Vec dir) {
+        boolean flipX = isSolidBlock(world, new Vec(next.x(), start.y(), start.z()));
+        boolean flipY = isSolidBlock(world, new Vec(start.x(), next.y(), start.z()));
+        boolean flipZ = isSolidBlock(world, new Vec(start.x(), start.y(), next.z()));
+        if (!flipX && !flipY && !flipZ) flipY = true;
+        return ScriptCommandCodec.normalizeOrDefault(
+                new Vec(flipX ? -dir.x() : dir.x(), flipY ? -dir.y() : dir.y(), flipZ ? -dir.z() : dir.z()),
+                dir.neg());
+    }
+
+    private void handleSpawnZone(String skillId, SkillEffects.Cast cast, JsonObject cmd) {
+        String zoneId = ScriptCommandCodec.string(cmd, "zoneId", "zone");
+        String shape = ScriptCommandCodec.string(cmd, "shape", "circle").toLowerCase(Locale.ROOT);
+        Vec initialOrigin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), cast.player().getPosition().asVec());
+        Vec direction = ScriptCommandCodec.normalizeOrDefault(
+                ScriptCommandCodec.jsonToVec(cmd.get("direction"), cast.player().getPosition().direction()),
+                cast.forward());
+        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 4.0), 0.5, 32.0);
+        double innerRadius = Math.clamp(ScriptCommandCodec.number(cmd, "innerRadius", 0.0), 0.0, radius - 0.1);
+        double length = Math.clamp(ScriptCommandCodec.number(cmd, "length", 8.0), 0.5, 48.0);
+        double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", 2.5), 0.4, 24.0);
+        int durationTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 80), 2, 20 * 120);
+        int tickInterval = Math.clamp(ScriptCommandCodec.integer(cmd, "tickIntervalTicks", 10), 1, 20 * 10);
+        boolean followCaster = ScriptCommandCodec.bool(cmd, "followCaster", false);
+        Particle particle = ScriptCommandCodec.resolveParticle(cmd, "particle", "enchant");
+        String itemModel = ScriptCommandCodec.string(cmd, "itemModel", "");
+        String material = ScriptCommandCodec.string(cmd, "material", "minecraft:paper");
+        JsonObject zoneState = ScriptCommandCodec.object(cmd, "state").deepCopy();
+
+        Set<Entity> visuals = visualsFor(cast.player());
+        Set<Task> tracked = tasksFor(cast.player());
+        Entity modelEntity = itemModel.isBlank() ? null
+                : ScriptDisplayVisuals.spawnModelFollower(cast.instance(), initialOrigin, material, itemModel, cmd.get("modelScale"), visuals);
+
+        int maxTicks = Math.max(1, durationTicks / tickInterval);
+        int[] tickIndex = { 0 };
+        Task[] taskRef = new Task[1];
+        Runnable cleanup = () -> {
+            if (modelEntity != null && !modelEntity.isRemoved()) modelEntity.remove();
+            if (modelEntity != null) visuals.remove(modelEntity);
+            if (taskRef[0] != null) tracked.remove(taskRef[0]);
+        };
+
+        taskRef[0] = cast.instance().scheduler().scheduleTask(() -> {
+            if (!cast.present() || tickIndex[0] >= maxTicks) {
+                cleanup.run();
+                return TaskSchedule.stop();
+            }
+            Vec origin = followCaster ? cast.player().getPosition().asVec() : initialOrigin;
+            if (modelEntity != null && !modelEntity.isRemoved() && modelEntity.getInstance() == cast.instance()) {
+                modelEntity.teleport(new Pos(origin.x(), origin.y(), origin.z()));
+            }
+            String telegraphShape = "line".equals(shape) ? "box" : shape;
+            ScriptCommandCodec.renderTelegraph(cast.instance(), telegraphShape, origin, direction,
+                    radius, innerRadius, length, width, 60.0, particle);
+
+            if (supportsHook(skillId, "onZoneTick")) {
+                List<LivingEntity> enemies = switch (shape) {
+                    case "ring" -> cast.targeting().ring(cast.instance(), origin, innerRadius, radius, 3.0, 32, false);
+                    case "line" -> cast.targeting().box(cast.instance(), origin, direction, length, width, 3.0, 32, false);
+                    default -> cast.targeting().radius(cast.instance(), origin, radius, 3.0, 32, false);
+                };
+                var enemiesArr = new JsonArray();
+                for (LivingEntity e : enemies) enemiesArr.add(ScriptCommandCodec.entitySnapshot(e, origin));
+
+                var alliesArr = new JsonArray();
+                for (Player other : cast.instance().getPlayers()) {
+                    if (other.isDead() || !cast.resources().sameParty(cast.player(), other)) continue;
+                    if (inZoneShape(shape, origin, direction, other.getPosition().asVec(), radius, innerRadius, length, width)) {
+                        alliesArr.add(ScriptCommandCodec.entitySnapshot(other, origin));
+                    }
+                }
+
+                var payload = buildCastPayload(skillId, cast);
+                payload.addProperty("zoneId", zoneId);
+                payload.addProperty("tickIndex", tickIndex[0]);
+                payload.add("origin", ScriptCommandCodec.vecToJson(origin));
+                payload.addProperty("radius", radius);
+                payload.add("state", zoneState.deepCopy());
+                payload.add("enemiesInZone", enemiesArr);
+                payload.add("alliesInZone", alliesArr);
+                var resultOpt = runtime.invokeSync(ScriptRegistry.Kind.SKILL, skillId, "onZoneTick", payload, SYNC_TIMEOUT);
+                if (resultOpt.isPresent()) {
+                    JsonObject res = resultOpt.get();
+                    if (res.has("state") && res.get("state").isJsonObject()) {
+                        zoneState.entrySet().clear();
+                        res.getAsJsonObject("state").entrySet().forEach(e -> zoneState.add(e.getKey(), e.getValue().deepCopy()));
+                    }
+                    applyCommands(skillId, cast, ScriptCommandCodec.array(res, "commands"));
+                }
+            }
+            tickIndex[0]++;
+            return TaskSchedule.tick(tickInterval);
+        }, TaskSchedule.nextTick());
+        tracked.add(taskRef[0]);
+    }
+
+    private void notifyProjectileHit(
+            String skillId, SkillEffects.Cast cast, String tag, String reason,
+            Vec impactPos, Vec direction, LivingEntity target, JsonObject state) {
+        if (!runtime.supports(ScriptRegistry.Kind.SKILL, skillId, "onProjectileHit")) return;
+        var payload = buildCastPayload(skillId, cast);
         payload.addProperty("tag", tag);
         payload.addProperty("reason", reason);
         payload.add("impactPosition", ScriptCommandCodec.vecToJson(impactPos));
         payload.add("direction", ScriptCommandCodec.vecToJson(direction));
-        if (target != null) payload.add("target", ScriptCommandCodec.entitySnapshot(target, impactPos));
-        payload.add("caster", ScriptCommandCodec.entitySnapshot(cast.player(), null));
-        payload.add("params", cast.params() != null ? cast.params().deepCopy() : new JsonObject());
-        var statsObj = new JsonObject();
-        if (cast.stats() != null) cast.stats().forEach((k, v) -> {
-            if (v != null && Double.isFinite(v)) statsObj.addProperty(k, v);
-        });
-        payload.add("stats", statsObj);
+        if (target != null) {
+            payload.add("target", ScriptCommandCodec.entitySnapshot(target, impactPos));
+        }
         payload.add("state", state.deepCopy());
-
-        runtime.invokeAsync(ScriptRegistry.Kind.SKILL, skillId, "onProjectileHit", payload)
-                .thenAccept(resultOpt -> resultOpt.ifPresent(result -> {
-                    JsonArray commands = ScriptCommandCodec.array(result, "commands");
-                    if (!commands.isEmpty()) {
-                        cast.instance().scheduler().scheduleNextTick(() -> applyCommands(skillId, cast, commands));
-                    }
-                }));
+        var resultOpt = runtime.invokeSync(ScriptRegistry.Kind.SKILL, skillId, "onProjectileHit", payload, SYNC_TIMEOUT);
+        if (resultOpt.isPresent()) {
+            JsonObject res = resultOpt.get();
+            if (res.has("state") && res.get("state").isJsonObject()) {
+                state.entrySet().clear();
+                res.getAsJsonObject("state").entrySet().forEach(e -> state.add(e.getKey(), e.getValue().deepCopy()));
+            }
+            applyCommands(skillId, cast, ScriptCommandCodec.array(res, "commands"));
+        }
     }
 
-    private void handleParticle(SkillEffects.Cast cast, JsonObject cmd) {
-        String pattern = ScriptCommandCodec.string(cmd, "pattern", "point").toLowerCase(Locale.ROOT);
-        Particle particle = ScriptCommandCodec.resolveParticle(ScriptCommandCodec.string(cmd, "particle", "crit"));
-        Vec origin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), cast.player().getPosition().asVec());
-        switch (pattern) {
-            case "cloud" -> {
-                Vec spread = ScriptCommandCodec.jsonToVec(cmd.get("spread"), new Vec(0.3, 0.3, 0.3));
-                float speed = (float) Math.clamp(ScriptCommandCodec.number(cmd, "speed", 0.05), 0.0, 5.0);
-                int count = Math.clamp(ScriptCommandCodec.integer(cmd, "count", 10), 1, 100);
-                SkillVisuals.cloud(cast.instance(), origin, particle, spread, speed, count);
-            }
+    private static boolean inZoneShape(
+            String shape, Vec origin, Vec direction, Vec target,
+            double radius, double innerRadius, double length, double width) {
+        Vec delta = target.sub(origin);
+        if (Math.abs(delta.y()) > 3.0) return false;
+        return switch (shape) {
             case "ring" -> {
-                double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 2.5), 0.2, 32.0);
-                int points = Math.clamp(ScriptCommandCodec.integer(cmd, "points", 20), 4, 96);
-                SkillVisuals.ring(cast.instance(), origin, radius, points, particle);
+                double hSq = delta.x() * delta.x() + delta.z() * delta.z();
+                yield hSq >= innerRadius * innerRadius && hSq <= radius * radius;
             }
             case "line" -> {
-                Vec end = ScriptCommandCodec.jsonToVec(cmd.get("end"), origin.add(cast.forward().mul(6.0)));
-                double spacing = Math.clamp(ScriptCommandCodec.number(cmd, "spacing", 0.4), 0.1, 4.0);
-                SkillVisuals.line(cast.instance(), origin, end, spacing, particle);
+                Vec flatDir = ScriptCommandCodec.normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
+                Vec right = ScriptCommandCodec.rightVector(flatDir);
+                Vec flatDelta = delta.withY(0);
+                double along = flatDelta.dot(flatDir);
+                yield along >= -0.25 && along <= length && Math.abs(flatDelta.dot(right)) <= width * 0.5;
             }
-            case "arc" -> {
-                Vec dir = ScriptCommandCodec.normalizeOrDefault(
-                        ScriptCommandCodec.jsonToVec(cmd.get("direction"), cast.player().getPosition().direction()),
-                        cast.forward());
-                Vec right = ScriptCommandCodec.rightVector(dir);
-                double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 3.0), 0.2, 32.0);
-                double start = ScriptCommandCodec.number(cmd, "startAngle", -45.0);
-                double end = ScriptCommandCodec.number(cmd, "endAngle", 45.0);
-                int points = Math.clamp(ScriptCommandCodec.integer(cmd, "points", 16), 3, 64);
-                SkillVisuals.arc(cast.instance(), origin, dir, right, radius, start, end, points, particle);
-            }
-            default -> SkillVisuals.point(cast.instance(), origin, particle);
-        }
+            default -> delta.x() * delta.x() + delta.z() * delta.z() <= radius * radius;
+        };
     }
 
     private void handleSound(SkillEffects.Cast cast, JsonObject cmd) {
@@ -435,76 +871,99 @@ public final class ScriptSkillExecutor {
         Vec origin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), cast.player().getPosition().asVec());
         float volume = (float) Math.clamp(ScriptCommandCodec.number(cmd, "volume", 1.0), 0.0, 4.0);
         float pitch = (float) Math.clamp(ScriptCommandCodec.number(cmd, "pitch", 1.0), 0.2, 2.5);
-        cast.sound(origin, sound, volume, pitch);
+        ScriptCommandCodec.safeSound(cast.instance(), origin, sound, volume, pitch);
     }
 
     private void handleRecoverResource(SkillEffects.Cast cast, JsonObject cmd) {
         String resource = ScriptCommandCodec.string(cmd, "resource", "MANA").toUpperCase(Locale.ROOT);
-        double amount = Math.max(0.0, ScriptCommandCodec.number(cmd, "amount", 0.0));
-        double ratio = Math.clamp(ScriptCommandCodec.number(cmd, "ratio", 0.0), 0.0, 1.0);
+        double amount = ScriptCommandCodec.number(cmd, "amount", 0.0);
+        double ratio = Math.clamp(ScriptCommandCodec.number(cmd, "ratio", 0.0), -1.0, 1.0);
+        int durationTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 0), 0, 20 * 300);
+
         switch (resource) {
-            case "MANA" -> {
-                if (amount > 0) cast.recoverMana(cast.player(), amount);
-            }
             case "ENERGY" -> {
-                if (amount > 0) cast.recoverEnergy(cast.player(), amount);
-                else if (ratio > 0 && cast.recoverEnergyRatio() != null) cast.recoverEnergyRatio().accept(ratio);
+                double total = amount + cast.resources().currentResourceMaximum(cast.player(), Resource.ENERGY) * ratio;
+                if (total > 0) cast.recoverEnergy(cast.player(), total);
+                else if (total < 0) cast.resources().consume(cast.player(), Map.of(Resource.ENERGY, -total));
             }
             case "SHIELD" -> {
-                long duration = ScriptCommandCodec.integer(cmd, "durationTicks", 0);
-                if (duration > 0 && amount > 0) {
-                    cast.resources().grantTemporaryShield(cast.player(), amount, duration);
-                } else if (amount > 0) {
-                    cast.recoverShield(cast.player(), amount);
+                double total = amount + cast.player().getAttributeValue(Attribute.MAX_HEALTH) * ratio;
+                if (total > 0) {
+                    if (durationTicks > 0) cast.resources().grantTemporaryShield(cast.player(), total, durationTicks);
+                    else cast.recoverShield(cast.player(), total);
+                } else if (total < 0) {
+                    cast.resources().consumeShield(cast.player(), -total);
                 }
             }
-            default -> { }
+            default -> {
+                double total = amount + cast.resources().currentResourceMaximum(cast.player(), Resource.MANA) * ratio;
+                if (total > 0) cast.recoverMana(cast.player(), total);
+                else if (total < 0) cast.resources().consume(cast.player(), Map.of(Resource.MANA, -total));
+            }
         }
     }
 
     private void handleScheduleTimer(String skillId, SkillEffects.Cast cast, JsonObject cmd) {
         if (!runtime.supports(ScriptRegistry.Kind.SKILL, skillId, "onTimer")) return;
         String timerId = ScriptCommandCodec.string(cmd, "timerId", "default");
-        int delayTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "delayTicks", 1), 1, 20 * 120);
+        int delayTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "delayTicks", 10), 1, 20 * 120);
         int repeatTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "repeatTicks", 0), 0, 20 * 60);
-        int maxRuns = Math.clamp(ScriptCommandCodec.integer(cmd, "maxRuns", 1), 1, 100);
-        JsonObject[] stateHolder = { ScriptCommandCodec.object(cmd, "state").deepCopy() };
-        int[] runCount = { 0 };
+        int maxRuns = Math.clamp(ScriptCommandCodec.integer(cmd, "maxRuns", repeatTicks > 0 ? 10 : 1), 1, 60);
+        JsonObject timerState = ScriptCommandCodec.object(cmd, "state").deepCopy();
 
-        Runnable[] runner = new Runnable[1];
-        runner[0] = () -> {
-            if (!cast.present() || runCount[0] >= maxRuns) return;
-            int index = runCount[0]++;
-            var payload = new JsonObject();
-            payload.addProperty("skillId", skillId);
-            payload.addProperty("timerId", timerId);
-            payload.addProperty("runIndex", index);
-            payload.add("caster", ScriptCommandCodec.entitySnapshot(cast.player(), null));
-            payload.add("params", cast.params() != null ? cast.params().deepCopy() : new JsonObject());
-            var statsObj = new JsonObject();
-            if (cast.stats() != null) cast.stats().forEach((k, v) -> {
-                if (v != null && Double.isFinite(v)) statsObj.addProperty(k, v);
-            });
-            payload.add("stats", statsObj);
-            payload.add("state", stateHolder[0].deepCopy());
-            payload.add("nearbyEnemies", nearbyEnemies(cast));
+        Set<Task> tracked = tasksFor(cast.player());
+        Map<String, Task> named = namedTimersFor(cast.player());
+        String key = skillId + ":" + timerId;
+        Task previous = named.remove(key);
+        if (previous != null && previous.isAlive()) {
+            previous.cancel();
+            tracked.remove(previous);
+        }
 
-            runtime.invokeAsync(ScriptRegistry.Kind.SKILL, skillId, "onTimer", payload)
-                    .thenAccept(resultOpt -> resultOpt.ifPresent(result -> {
-                        if (result.has("state") && result.get("state").isJsonObject()) {
-                            stateHolder[0] = result.getAsJsonObject("state").deepCopy();
-                        }
-                        JsonArray commands = ScriptCommandCodec.array(result, "commands");
-                        if (!commands.isEmpty()) {
-                            cast.instance().scheduler().scheduleNextTick(() -> applyCommands(skillId, cast, commands));
-                        }
-                    }));
-
-            if (repeatTicks > 0 && runCount[0] < maxRuns && cast.present()) {
-                cast.later(repeatTicks, runner[0]);
+        int[] runIndex = { 0 };
+        Task[] taskRef = new Task[1];
+        taskRef[0] = cast.instance().scheduler().scheduleTask(() -> {
+            if (!cast.present() || runIndex[0] >= maxRuns) {
+                tracked.remove(taskRef[0]);
+                named.remove(key, taskRef[0]);
+                return TaskSchedule.stop();
             }
-        };
-        cast.later(delayTicks, runner[0]);
+            var payload = buildCastPayload(skillId, cast);
+            payload.addProperty("timerId", timerId);
+            payload.addProperty("runIndex", runIndex[0]);
+            payload.add("state", timerState.deepCopy());
+            var resultOpt = runtime.invokeSync(ScriptRegistry.Kind.SKILL, skillId, "onTimer", payload, SYNC_TIMEOUT);
+            if (resultOpt.isPresent()) {
+                JsonObject res = resultOpt.get();
+                if (res.has("state") && res.get("state").isJsonObject()) {
+                    timerState.entrySet().clear();
+                    res.getAsJsonObject("state").entrySet().forEach(e -> timerState.add(e.getKey(), e.getValue().deepCopy()));
+                }
+                applyCommands(skillId, cast, ScriptCommandCodec.array(res, "commands"));
+            }
+            runIndex[0]++;
+            if (repeatTicks <= 0 || runIndex[0] >= maxRuns || !taskRef[0].isAlive() || named.get(key) != taskRef[0]) {
+                tracked.remove(taskRef[0]);
+                named.remove(key, taskRef[0]);
+                return TaskSchedule.stop();
+            }
+            return TaskSchedule.tick(repeatTicks);
+        }, TaskSchedule.tick(delayTicks));
+        tracked.add(taskRef[0]);
+        named.put(key, taskRef[0]);
+    }
+
+    private void handleCancelTimer(String skillId, SkillEffects.Cast cast, JsonObject cmd) {
+        String timerId = ScriptCommandCodec.string(cmd, "timerId", "");
+        if (timerId.isBlank()) return;
+        Map<String, Task> named = playerNamedTimers.get(cast.player().getUuid());
+        if (named == null) return;
+        Set<Task> tracked = playerTasks.get(cast.player().getUuid());
+        Task t = named.remove(skillId + ":" + timerId);
+        if (t != null) {
+            if (t.isAlive()) t.cancel();
+            if (tracked != null) tracked.remove(t);
+        }
     }
 
     private void handleTelegraph(SkillEffects.Cast cast, JsonObject cmd) {
@@ -513,43 +972,45 @@ public final class ScriptSkillExecutor {
         Vec direction = ScriptCommandCodec.normalizeOrDefault(
                 ScriptCommandCodec.jsonToVec(cmd.get("direction"), cast.player().getPosition().direction()),
                 cast.forward());
-        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 3.0), 0.3, 32.0);
+        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 3.5), 0.3, 32.0);
+        double innerRadius = Math.clamp(ScriptCommandCodec.number(cmd, "innerRadius", 0.0), 0.0, radius - 0.1);
         double length = Math.clamp(ScriptCommandCodec.number(cmd, "length", 8.0), 0.5, 48.0);
+        double width = Math.clamp(ScriptCommandCodec.number(cmd, "width", 2.5), 0.4, 24.0);
         double angle = Math.clamp(ScriptCommandCodec.number(cmd, "angle", 60.0), 5.0, 360.0);
         int durationTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 20), 2, 200);
-        Particle particle = ScriptCommandCodec.resolveParticle(ScriptCommandCodec.string(cmd, "particle", "flame"));
+        Particle particle = ScriptCommandCodec.resolveParticle(cmd, "particle", "flame");
 
+        Set<Task> tracked = tasksFor(cast.player());
         int interval = 4;
-        int frames = Math.max(1, durationTicks / interval);
-        cast.repeat(frames, interval, frame -> {
-            switch (shape) {
-                case "line" -> SkillVisuals.line(cast.instance(), origin.add(0, 0.15, 0),
-                        origin.add(direction.withY(0).normalize().mul(length)).add(0, 0.15, 0), 0.5, particle);
-                case "cone" -> {
-                    Vec flatDir = ScriptCommandCodec.normalizeOrDefault(direction.withY(0), cast.forward());
-                    Vec right = ScriptCommandCodec.rightVector(flatDir);
-                    SkillVisuals.arc(cast.instance(), origin.add(0, 0.15, 0), flatDir, right,
-                            radius, -angle / 2.0, angle / 2.0, 18, particle);
-                }
-                default -> SkillVisuals.ring(cast.instance(), origin.add(0, 0.15, 0), radius, 24, particle);
+        int[] remaining = { Math.max(1, durationTicks / interval) };
+        Task[] taskRef = new Task[1];
+        taskRef[0] = cast.instance().scheduler().scheduleTask(() -> {
+            if (!cast.present() || remaining[0]-- <= 0) {
+                if (taskRef[0] != null) tracked.remove(taskRef[0]);
+                return TaskSchedule.stop();
             }
-        });
+            ScriptCommandCodec.renderTelegraph(cast.instance(), shape, origin, direction,
+                    radius, innerRadius, length, width, angle, particle);
+            return TaskSchedule.tick(interval);
+        }, TaskSchedule.nextTick());
+        tracked.add(taskRef[0]);
     }
 
     private static LivingEntity findLivingEntity(Instance instance, String uuidText) {
-        if (uuidText == null || uuidText.isBlank()) return null;
-        UUID id;
+        if (instance == null || uuidText == null || uuidText.isBlank()) return null;
         try {
-            id = UUID.fromString(uuidText);
+            UUID id = UUID.fromString(uuidText);
+            for (Entity entity : instance.getEntities()) {
+                if (entity instanceof LivingEntity living && entity.getUuid().equals(id)) {
+                    return living;
+                }
+            }
         } catch (IllegalArgumentException ignored) {
-            return null;
         }
-        Entity entity = instance.getEntityByUuid(id);
-        return entity instanceof LivingEntity living ? living : null;
+        return null;
     }
 
     private static boolean isSolidBlock(Instance instance, Vec point) {
-        var shape = instance.getBlock(point).collisionShape();
-        return !shape.relativeStart().samePoint(shape.relativeEnd());
+        return instance.getBlock(point.blockX(), point.blockY(), point.blockZ()).solid();
     }
 }

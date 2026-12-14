@@ -1,12 +1,10 @@
 package dev.astralrecord.server.feature.player.hud;
 
-import dev.astralrecord.server.feature.challenge.boss.BedrockBossBody;
 import dev.astralrecord.server.feature.mob.MobOverhead;
 import dev.astralrecord.server.feature.skill.gui.SkillInventoryOverlay;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.feature.skill.input.HotbarProjection;
 import net.minestom.server.network.ConnectionState;
-import dev.astralrecord.server.feature.challenge.boss.sunbird.SunbirdJavaBody;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -84,9 +82,9 @@ public final class HudPlayer extends Player {
                 if (rendered == null) return null;
                 if (rendered != original) packet = rendered;
             } else if (original != null) {
-                var rendered = MobOverhead.project(this, SunbirdJavaBody.project(this, BedrockBossBody.project(this, PlayerSettingPresentation.render(this,
+                var rendered = MobOverhead.project(this, PlayerSettingPresentation.render(this,
                         SkillInventoryOverlay.project(this, HotbarProjection.project(this,
-                                CartographHeldDisplay.project(this, original)))))));
+                                CartographHeldDisplay.project(this, original)))));
                 if (rendered != original) packet = rendered;
             }
         }

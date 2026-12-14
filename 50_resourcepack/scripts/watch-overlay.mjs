@@ -281,11 +281,22 @@ async function extractRegistries() {
         return Object.keys(doc);
     };
 
+    const actionRingIconsDoc = await readJsonSafe(join(packRoot, "hud-metadata/action-ring-icons.json"));
+    const actionRingIcons = {};
+    if (actionRingIconsDoc && typeof actionRingIconsDoc === "object" && !Array.isArray(actionRingIconsDoc)) {
+        for (const [key, val] of Object.entries(actionRingIconsDoc)) {
+            if (typeof val === "number" && Number.isInteger(val) && val > 0) {
+                actionRingIcons[key] = val;
+            }
+        }
+    }
+
     return {
         skillEffects: keysOf(skillEffectsDoc, "effects"),
         itemModels: keysOf(itemModelsDoc, "items"),
         guiIcons: keysOf(guiIconsDoc, "icons"),
-        sounds: soundsDoc && typeof soundsDoc === "object" ? Object.keys(soundsDoc) : []
+        sounds: soundsDoc && typeof soundsDoc === "object" ? Object.keys(soundsDoc) : [],
+        actionRingIcons
     };
 }
 
@@ -306,6 +317,7 @@ async function computeSignature() {
         join(packRoot, "skill-effects.json"),
         join(packRoot, "item-models.json"),
         join(packRoot, "gui-icons.json"),
+        join(packRoot, "hud-metadata/action-ring-icons.json"),
         ...(await collectFiles(join(packRoot, "assets")))
     ];
     const hash = createHash("sha256");

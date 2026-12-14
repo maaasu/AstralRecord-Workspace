@@ -10,7 +10,10 @@
     "tsBuildInfoFile": ".cache/typecheck.tsbuildinfo",
     "types": [],
     "lib": ["ES2022"],
-    "paths": { "@astralrecord/api": ["./src/shared/api.ts"] }
+    "paths": {
+      "@astralrecord/api": ["./src/shared/api.ts"],
+      "@astralrecord/kit": ["./src/shared/kit.ts"]
+    }
   },
   "include": ["src/**/*.ts"]
 }

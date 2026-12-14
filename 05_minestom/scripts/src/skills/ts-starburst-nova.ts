@@ -1,114 +1,85 @@
 import { defineSkill } from "@astralrecord/api";
+import { cmd, param, vec } from "@astralrecord/kit";
 
 /**
  * 完全 TypeScript 汎用スキルのリファレンス実装。
- * catalog.json への手動追記なしで自動検出・ホットリロードされる。
+ * - @astralrecord/kit による簡潔なコマンド・ベクトル・パラメータ記述
+ * - 誘導付き光弾 (spawnProjectile) → 着弾時爆発 & 持続星陣ゾーン (spawnZone)
+ * - ゾーン毎 tick の DoT + 引き寄せ (pull) + RGB ダスト / 螺旋パーティクル演出
+ * - YAML マスターデータ (params) による数値差し替え対応
  */
 export default defineSkill({
     id: "ts_starburst_nova",
     onCast(ctx) {
-        const range = typeof ctx.params.range === "number" ? ctx.params.range : 18;
-        const speed = typeof ctx.params.speed === "number" ? ctx.params.speed : 1.6;
+        const range = param.num(ctx.params, "range", 18);
+        const speed = param.num(ctx.params, "speed", 1.6);
+        const ratio = param.num(ctx.params, "damageRatio", 1.4);
+        const homing = param.num(ctx.params, "homingStrength", 0.12);
+
         return {
             accepted: true,
             commands: [
-                {
-                    type: "sound",
-                    sound: "minecraft:entity.blaze.shoot",
-                    volume: 0.9,
-                    pitch: 1.2,
-                },
-                {
-                    type: "spawnProjectile",
+                cmd.sound("minecraft:entity.blaze.shoot", ctx.caster.position, 0.9, 1.25),
+                cmd.helix(ctx.caster.position, 1.1, 2.2, "end_rod", 1.5, 24),
+                cmd.projectile({
                     speed,
                     range,
-                    hitRadius: 0.55,
+                    hitRadius: 0.6,
+                    homingStrength: homing,
+                    homingRange: 10,
                     trailParticle: "end_rod",
                     hitParticle: "explosion",
                     onHitTag: "starburst",
-                    state: { ratio: typeof ctx.params.damageRatio === "number" ? ctx.params.damageRatio : 1.4 },
-                },
+                    state: { ratio },
+                }),
             ],
         };
     },
     onProjectileHit(ctx) {
-        const ratio = typeof ctx.state.ratio === "number" ? ctx.state.ratio : 1.4;
+        const ratio = param.num(ctx.state, "ratio", 1.4);
+        const center = ctx.impactPosition;
+
         return {
             commands: [
-                {
-                    type: "particle",
-                    pattern: "ring",
-                    particle: "flame",
-                    origin: ctx.impactPosition,
-                    radius: 3.2,
-                    points: 24,
-                },
-                {
-                    type: "sound",
-                    sound: "minecraft:entity.generic.explode",
-                    origin: ctx.impactPosition,
-                    volume: 0.7,
-                    pitch: 1.35,
-                },
-                {
-                    type: "damageArea",
-                    shape: "sphere",
-                    origin: ctx.impactPosition,
-                    radius: 3.2,
-                    maxTargets: 6,
-                    attack: "MAGIC",
+                cmd.dust(center, [255, 196, 64], 1.6, 22, vec.of(0.8, 0.8, 0.8)),
+                cmd.ringFx(center, 3.2, "flame", 28),
+                cmd.sound("minecraft:entity.generic.explode", center, 0.75, 1.3),
+                cmd.damageSphere(center, 3.2, "MAGIC", ratio, {
                     element: "FIRE",
-                    ratio,
-                    knockback: 0.45,
-                },
-                {
-                    type: "telegraph",
+                    maxTargets: 6,
+                    bonusCritRate: 10,
+                    knockback: 0.35,
+                    hitParticle: "flame",
+                }),
+                cmd.conditionArea(center, 3.2, "BURNING", 80, { chance: 60, power: 1.0 }),
+                // 着弾地点に持続星陣を展開し、周囲の敵を引き寄せつつ継続ダメージ
+                cmd.zone({
+                    zoneId: "starburst_field",
                     shape: "circle",
-                    origin: ctx.impactPosition,
+                    origin: center,
                     radius: 3.8,
-                    durationTicks: 16,
-                    particle: "soul_fire_flame",
-                },
-                {
-                    type: "scheduleTimer",
-                    timerId: "aftershock",
-                    delayTicks: 16,
-                    state: { center: ctx.impactPosition, ratio: ratio * 0.65 },
-                },
+                    durationTicks: 60,
+                    tickIntervalTicks: 15,
+                    rgb: [120, 210, 255],
+                    state: { ratio: ratio * 0.45 },
+                }),
             ],
         };
     },
-    onTimer(ctx) {
-        if (ctx.timerId !== "aftershock") return {};
-        const center = ctx.state.center as { x: number; y: number; z: number } | undefined;
-        const ratio = typeof ctx.state.ratio === "number" ? ctx.state.ratio : 0.9;
+    onZoneTick(ctx) {
+        if (ctx.zoneId !== "starburst_field") return {};
+        const ratio = param.num(ctx.state, "ratio", 0.65);
+
         return {
             commands: [
-                {
-                    type: "particle",
-                    pattern: "ring",
-                    particle: "soul_fire_flame",
-                    origin: center,
-                    radius: 3.8,
-                    points: 28,
-                },
-                {
-                    type: "sound",
-                    sound: "minecraft:block.amethyst_block.chime",
-                    origin: center,
-                    volume: 1.0,
-                    pitch: 0.85,
-                },
-                {
-                    type: "damageArea",
-                    shape: "sphere",
-                    origin: center,
-                    radius: 3.8,
-                    maxTargets: 8,
-                    attack: "MAGIC",
+                cmd.pull(ctx.origin, ctx.radius, 0.45, 0.15, 8),
+                cmd.sound("minecraft:block.amethyst_block.chime", ctx.origin, 0.8, 1.0 + ctx.tickIndex * 0.12),
+                cmd.damageSphere(ctx.origin, ctx.radius, "MAGIC", ratio, {
                     element: "LIGHT",
-                    ratio,
-                },
+                    maxTargets: 8,
+                    defensePenetration: 0.15,
+                    lifestealRatio: 0.08,
+                }),
             ],
         };
     },

@@ -5,8 +5,6 @@ import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
-import dev.astralrecord.server.feature.skill.effect.RangedNormalBow;
-import dev.astralrecord.server.feature.skill.effect.legacy.DefensiveMigrationEffects;
 import dev.astralrecord.server.feature.player.status.CharacterCombat.Weapon;
 import dev.astralrecord.server.feature.combat.dummy.TrainingDummies;
 import dev.astralrecord.server.feature.world.NpcAttackTargeting;
@@ -61,10 +59,10 @@ public final class AttackActions {
         AttackSkill prepare(Player player, NormalAttack weapon, int slot, Pos eye, BooleanSupplier active);
     }
 
-    public record AttackSkill(RangedNormalBow bow, BiConsumer<LivingEntity, Boolean> hit, boolean replace,
+    public record AttackSkill(BiConsumer<LivingEntity, Boolean> hit, boolean replace,
                        Map<String, Double> modifiers) {
-        public static final AttackSkill NONE = new AttackSkill(null, (target, applied) -> {}, false, Map.of());
-        public static final AttackSkill REPLACED = new AttackSkill(null, (target, applied) -> {}, true, Map.of());
+        public static final AttackSkill NONE = new AttackSkill((target, applied) -> {}, false, Map.of());
+        public static final AttackSkill REPLACED = new AttackSkill((target, applied) -> {}, true, Map.of());
     }
 
     private static volatile Predicate<Instance> nonCombatWorld = ignored -> false;
@@ -84,7 +82,6 @@ public final class AttackActions {
     private Predicate<Player> leftClick = player -> false;
     private Consumer<Player> onAttack = player -> {};
     private PrepareSkill prepareSkill = (player, weapon, slot, eye, active) -> AttackSkill.NONE;
-    private PrepareSkill prepareExtraBow = (player, weapon, slot, eye, active) -> AttackSkill.NONE;
     private volatile NormalAttackTelemetry telemetry;
 
     public void telemetry(NormalAttackTelemetry telemetry) {
@@ -103,7 +100,6 @@ public final class AttackActions {
     }
 
     public void prepareSkill(PrepareSkill prepareSkill) { this.prepareSkill = prepareSkill; }
-    public void prepareExtraBow(PrepareSkill prepareExtraBow) { this.prepareExtraBow = prepareExtraBow; }
 
     public AttackActions(PlayerSessions sessions, Predicate<Entity> npc, BiConsumer<Player, Entity> npcInteraction,
                   MessageCatalog messages, HitListener hits) {
@@ -276,35 +272,16 @@ public final class AttackActions {
         player.swingMainHand();
         double strikeMultiplier = strike.damageMultiplier();
         launchNormalVolley(player, weapon, eye, strikeMultiplier, current, targetAllowed, skill);
-        var bow = skill.bow();
-        if (bow != null) {
-            int initialHeld = player.getHeldSlot();
-            for (int arrow = 1; arrow <= bow.extraCount(); arrow++) {
-                selection.instance().scheduler().scheduleTask(() -> {
-                    if (!current.getAsBoolean() || player.getHeldSlot() != initialHeld) return;
-                    var live = selected(player, session, selection.slot(), false);
-                    if (!selection.sameHand(live)) return;
-                    var extra = prepareExtraBow.prepare(player, weapon.attack(), selection.slot(), live.eye(), current);
-                    if (!extra.replace())
-                        launchNormalVolley(player, weapon, live.eye(), strikeMultiplier, current, targetAllowed, extra);
-                }, TaskSchedule.tick(arrow * Math.max(1, bow.extraInterval())), TaskSchedule.stop());
-            }
-        }
         return true;
     }
 
-    /** 1度の発射で放つ矢の集合。同じ発射の着弾順だけを共有する。 */
+    /** 1度の発射で放つ通常攻撃を処理する。 */
     private void launchNormalVolley(Player player, Weapon weapon, Pos eye, double strikeMultiplier,
                                             BooleanSupplier current, Predicate<LivingEntity> targetAllowed,
                                             AttackSkill skill) {
-        var bow = skill.bow();
-        var elements = bow == null ? Set.of("NONE") : bow.elements();
-        double criticalBonus = bow == null ? 0d : bow.criticalRateBonus();
-        var impacts = bow == null ? null : new OrderedImpacts(player);
+        var elements = Set.of("NONE");
+        double criticalBonus = 0d;
         WeaponAttacks.ProjectileHit hit = (target, ratio, point, direction) -> {
-            var slot = impacts == null ? null : impacts.next();
-            if (slot != null) player.scheduler().scheduleTask(() -> impacts.complete(slot, () -> {}),
-                    TaskSchedule.tick(3), TaskSchedule.stop());
             // 命中時の体力は対象のtickで変更し、死亡・退出・ワールド移動を再確認する。
             target.scheduler().scheduleNextTick(() -> {
                 boolean valid = false;
@@ -315,19 +292,13 @@ public final class AttackActions {
                     CombatMob mob = target instanceof CombatMob enemy ? enemy : null;
                     CombatDefense dummyDefense = dummies == null ? null : dummies.defense(target);
                     CombatDefense defense = dummyDefense != null ? dummyDefense : mob == null ? CombatDefense.NONE : mob.defense();
-                    double multiplier = strikeMultiplier * SkillConditions.damageMultiplier(player)
-                            * DefensiveMigrationEffects.outgoingMultiplier(player) * DefensiveMigrationEffects.incomingMultiplier(target)
-                            * (bow == null ? 1d : bow.damageMultiplier());
+                    double multiplier = strikeMultiplier * SkillConditions.damageMultiplier(player);
                     var resistances = mob == null ? Map.<String, Double>of() : mob.skillStats();
                     var random = ThreadLocalRandom.current();
-                    var roll = bow != null && !elements.isEmpty()
-                            ? weapon.rollDamageWithInheritedElements(ratio, multiplier, defense, criticalBonus,
-                                    elements, resistances, skill.modifiers(), random::nextDouble)
-                            : weapon.rollDamage(ratio, multiplier, defense, criticalBonus,
-                                    elements, resistances, skill.modifiers(), random::nextDouble);
+                    var roll = weapon.rollDamage(ratio, multiplier, defense, criticalBonus,
+                            elements, resistances, skill.modifiers(), random::nextDouble);
                     String attackKind = weapon.attack().kind().name();
-                    String primaryElement = elements.isEmpty() ? "NONE"
-                            : elements.stream().sorted().findFirst().orElse("NONE");
+                    String primaryElement = "NONE";
                     var telemetryListener = this.telemetry;
                     if (roll.missed()) {
                         roll.log().miss(player, true);
@@ -378,60 +349,14 @@ public final class AttackActions {
                     }
                     hits.hit(player, target, applied, finalDamage, roll.critical(), defeated);
                 } finally {
-                    if (slot != null) {
-                        boolean effective = landed;
-                        boolean eligible = valid;
-                        impacts.complete(slot, () -> {
-                            if (!eligible || !current.getAsBoolean()) return;
-                            bow.impact(target, point, direction, effective);
-                            skill.hit().accept(target, effective);
-                        });
-                    } else if (valid) {
+                    if (valid) {
                         skill.hit().accept(target, landed);
                     }
                 }
             });
         };
-        BiConsumer<net.minestom.server.coordinate.Vec, net.minestom.server.coordinate.Vec> block = (point, direction) -> {
-            if (impacts != null) impacts.complete(impacts.next(), () -> {
-                if (current.getAsBoolean()) bow.impact(null, point, direction, false);
-            });
-        };
-        int spread = bow == null ? 1 : bow.spreadCount();
-        for (int i = 0; i < spread; i++) {
-            double offset = spread == 1 ? 0d : (i / (double) (spread - 1) - 0.5d) * bow.spreadAngle();
-            attacks.cast(player, weapon.attack(), eye.withYaw(eye.yaw() + (float) offset), current, targetAllowed, hit, block);
-        }
-    }
-
-    /** 地形と敵の最初の着弾順を、敵側のダメージ処理の順序から分離する。 */
-    private static final class OrderedImpacts {
-        private final Player owner;
-        private final ArrayDeque<CompletableFuture<Runnable>> order = new ArrayDeque<>();
-
-        public OrderedImpacts(Player owner) { this.owner = owner; }
-
-        public synchronized CompletableFuture<Runnable> next() {
-            var item = new CompletableFuture<Runnable>();
-            order.addLast(item);
-            return item;
-        }
-
-        public void complete(CompletableFuture<Runnable> item, Runnable effect) {
-            if (item.complete(effect)) owner.scheduler().scheduleNextTick(this::drain);
-        }
-
-        private void drain() {
-            while (true) {
-                Runnable effect;
-                synchronized (this) {
-                    var first = order.peekFirst();
-                    if (first == null || !first.isDone()) return;
-                    effect = order.removeFirst().join();
-                }
-                effect.run();
-            }
-        }
+        BiConsumer<net.minestom.server.coordinate.Vec, net.minestom.server.coordinate.Vec> block = (point, direction) -> {};
+        attacks.cast(player, weapon.attack(), eye, current, targetAllowed, hit, block);
     }
 
     private void showDegradation(Player player, Session session, NormalAttackChain.Degradation degradation) {

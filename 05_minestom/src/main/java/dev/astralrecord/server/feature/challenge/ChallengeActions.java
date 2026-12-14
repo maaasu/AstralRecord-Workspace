@@ -31,7 +31,6 @@ import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.InputSeat;
 import dev.astralrecord.server.shared.text.MessageCatalog;
-import dev.astralrecord.server.feature.challenge.boss.selenea.SeleneaChallengeFight;
 import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.util.Arrays;
@@ -99,11 +98,7 @@ import dev.astralrecord.server.feature.player.FieldDefeatRewards;
 import dev.astralrecord.server.feature.quest.QuestActions;
 import dev.astralrecord.server.feature.world.BlockReach;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
-import dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasChunkReceipts;
-import dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasRitualFight;
 import dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasScriptureDrop;
-import dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasSlamBinding;
-import dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasSlamFight;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonCartograph;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonReturnEffects;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonRoomGuides;
@@ -147,8 +142,6 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     private final Task admissionTimer;
     private final Task dungeonReturnEffectsTimer;
     private final ChallengeReceptionDisplay receptions;
-    private final dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasChunkReceipts morgrasReceipts =
-            new dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasChunkReceipts();
     private volatile PlayerTelemetryService telemetry;
 
     public void telemetry(PlayerTelemetryService telemetry) {
@@ -170,18 +163,6 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     private volatile Predicate<Player> challengePanelPack = player -> false;
     private final ChallengePanelPlayback panels = new ChallengePanelPlayback();
     private final EntryProtectionGlow entryGlow = new EntryProtectionGlow();
-    private volatile boolean sunbirdPack;
-    private volatile boolean morgrasPack;
-    private volatile boolean seleneaPack;
-    private volatile java.util.function.Predicate<Player> seleneaBedrockPack=p->false;
-    private final MessageCatalog experimentalSeleneaMessages;
-
-    public void enableSeleneaPack(boolean available) { seleneaPack=available; }
-    public void enableSeleneaBedrockPack(java.util.function.Predicate<Player> ready) { seleneaBedrockPack=ready; }
-
-    public void enableMorgrasPack(boolean available) { morgrasPack = available; }
-
-    public void enableSunbirdPack(boolean available) { sunbirdPack = available; }
 
     public void enableChallengeCountdownPack(boolean available) { challengeCountdownPack = available; }
     public void enableDungeonClearSound(Predicate<Player> javaPack, Predicate<Player> bedrockPack) {
@@ -207,7 +188,6 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                      AdminCommandAccess adminAccess, ChannelBoosts boosts, GuideActions guide, FieldAfk afk,
                      Predicate<Player> javaReceptionReady, MessageCatalog receptionMessages) {
         this.api = api;
-        this.experimentalSeleneaMessages = loadExperimentalSeleneaMessages(root);
         this.masters = masters;
         this.worlds = worlds;
         this.sessions = sessions;
@@ -233,16 +213,6 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         var returnEffectInterval = TaskSchedule.tick(DungeonReturnEffects.INTERVAL_TICKS);
         dungeonReturnEffectsTimer = MinecraftServer.getSchedulerManager().buildTask(this::showDungeonReturnEffects)
                 .delay(returnEffectInterval).repeat(returnEffectInterval).schedule();
-    }
-
-    private static MessageCatalog loadExperimentalSeleneaMessages(Path root) {
-        try {
-            return MessageCatalog.load(root).requireKeys("P_7650","P_7656","P_7731");
-        } catch (java.io.IOException failed) {
-            System.getLogger(ChallengeActions.class.getName()).log(System.Logger.Level.WARNING,
-                    "セレネア用の言語辞書を読み込めません", failed);
-            return null;
-        }
     }
 
     public void onSkillRevivePending(Consumer<Player> listener) {
@@ -317,7 +287,6 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     }
 
     public void start() {
-        morgrasReceipts.start();
         masterReads.scheduleWithFixedDelay(this::refreshCatalog, 0, 15, TimeUnit.SECONDS);
     }
 
@@ -983,96 +952,10 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 player -> player.getGameMode() != GameMode.SPECTATOR && isCurrent(player)
                         && player.getInstance() == instance && run.members().contains(player),
                 this::defense, null, 1, 1, 0, 0);
-        if (run.definition().type() == ChallengeType.DUNGEON && "morgras".equals(mobId)) {
-            var binding = dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasSlamBinding.from(master);
-            if (binding != null) {
-                var fight = new dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasSlamFight(
-                    mob, instance, run.id(), binding, () -> run.state() == State.RUNNING && run.instance() == instance,
-                    run::members, player -> isCurrent(player) && run.containsMember(player), run::inDungeonBossRoom,
-                    player -> {
-                        var session = sessions.get(player);
-                        return session == null || session.character == null ? java.util.Map.of()
-                                : dev.astralrecord.server.feature.player.status.CharacterSkillStats.from(
-                                        session.character, player.getHeldSlot(), masters.snapshot()).values();
-                    });
-                fight.enablePackArt(player -> morgrasPack && ServerResourcePack.isApplied(player));
-                fight.enableRootLane(dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasSlamBinding.rootLane(master));
-                fight.enableRings(dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasSlamBinding.briarRing(master),
-                        dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasSlamBinding.mossQuake(master));
-                fight.enableSpore(dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasSlamBinding.sporePool(master));
-                mob.attachMorgrasSlam(fight);
-            }
-        }
-        if (run.definition().type() == ChallengeType.DUNGEON && "morgras".equals(mobId)) {
-            var ritual = new dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasRitualFight(
-                    mob, instance, point, run.id(), morgrasReceipts,
-                    () -> run.state() == State.RUNNING && run.instance() == instance,
-                    run::members, player -> isCurrent(player) && run.containsMember(player), run::inDungeonBossRoom,
-                    player -> {
-                        var session = sessions.get(player);
-                        return session == null || session.character == null ? java.util.Map.of()
-                                : dev.astralrecord.server.feature.player.status.CharacterSkillStats.from(
-                                        session.character, player.getHeldSlot(), masters.snapshot()).values();
-                    });
-            ritual.enableJavaModels(player -> morgrasPack && ServerResourcePack.isApplied(player));
-            mob.attachMorgrasRitual(ritual);
-        }
-        if (usesBossBody(run.definition().type(), mobId)) mob.enableBedrockBossBody();
-        boolean seleneaTrial=experimentalSeleneaMessages!=null && run.definition().type()==ChallengeType.BOSS
-                && SeleneaChallengeFight.enabled(mobId,run.definition().fieldWorld());
-        if(seleneaTrial) mob.useVerifiedSeleneaBedrockPack(seleneaBedrockPack);
-        if (morgrasPack && "morgras".equals(mobId)) mob.enableMorgrasJavaBody(ServerResourcePack::isApplied);
         if (run.definition().type() == ChallengeType.BOSS) {
             mob.eventNode().addListener(EntityDamageEvent.class, event -> sessions.activity.bossDamage(run, mob, event));
-            if (dev.astralrecord.server.feature.skill.effect.SunbirdStrikeEffects.MASTER_ID.equals(mobId)) {
-                if (sunbirdPack) mob.enableSunbirdJavaBody(ServerResourcePack::isApplied);
-                var fight = new dev.astralrecord.server.feature.challenge.boss.sunbird.SunbirdArenaFight(
-                        mob, instance, point, () -> run.state() == State.RUNNING && run.instance() == instance, run::members,
-                        player -> isCurrent(player) && run.containsMember(player), player -> {
-                            var session = sessions.get(player);
-                            return session == null || session.character == null ? java.util.Map.of()
-                                    : dev.astralrecord.server.feature.player.status.CharacterSkillStats.from(
-                                            session.character, player.getHeldSlot(), masters.snapshot()).values();
-                        }, java.util.concurrent.ThreadLocalRandom.current());
-                fight.enablePackEffects(player -> sunbirdPack && ServerResourcePack.isApplied(player));
-                mob.attachSunbirdFight(fight);
-            }
         }
-        return mob.setInstance(instance, point).thenApply(ignored -> {
-            if (seleneaTrial && run.state() == State.RUNNING && run.instance() == instance && !mob.isRemoved()) {
-                try {
-                    var fight=new SeleneaChallengeFight(mob,instance,point,
-                            () -> run.state() == State.RUNNING && run.instance() == instance, run::members,
-                            player -> isCurrent(player) && run.containsMember(player), player -> {
-                                var participant = sessions.get(player);
-                                return participant == null || participant.character == null ? java.util.Map.of()
-                                        : dev.astralrecord.server.feature.player.status.CharacterSkillStats.from(
-                                                participant.character,player.getHeldSlot(),masters.snapshot()).values();
-                            },experimentalSeleneaMessages,sessions::language,run.members().size());
-                    if(seleneaPack) fight.enableJavaPresentation(ServerResourcePack::isApplied);
-                    fight.enableBedrockPresentation(seleneaBedrockPack);
-                    mob.attachSeleneaFight(fight);
-                    fight.enableSupport(roleId -> snapshot.mob(roleId).orElse(null),this::defense,
-                            experimentalSeleneaMessages,sessions::language,player -> {
-                                if (run.state()==State.RUNNING && player.getInstance()==instance && isCurrent(player)
-                                        && run.containsMember(player) && !player.isDead() && !player.isInvulnerable()
-                                        && !blockedIncomingDamage(run, player)
-                                        && player.getGameMode()!=GameMode.SPECTATOR && player.getGameMode()!=GameMode.CREATIVE) {
-                                    confirmChallengeDeath(run,player,mob,true,()->{});
-                                }
-                            });
-                } catch (IllegalArgumentException unavailable) {
-                    System.getLogger(ChallengeActions.class.getName()).log(System.Logger.Level.WARNING,
-                            "セレネア試験用の会場が使用できません。通常のボスに戻します。", unavailable);
-                }
-            }
-            return mob;
-        });
-    }
-
-    public static boolean usesBossBody(ChallengeType type, String mobId) {
-        // Morgras is the final room's boss in Moss Tomb, not a stand-alone boss run.
-        return type == ChallengeType.BOSS || "morgras".equals(mobId);
+        return mob.setInstance(instance, point).thenApply(ignored -> mob);
     }
 
     @Override public void rejoined(Run run, Player player) {
@@ -1520,9 +1403,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             try {
                 admission.close();
-                suspendRuns(rewards::claiming, () -> runs.shutdown().whenComplete((unused, failure) -> {
-                    morgrasReceipts.close();
-                }), stopped);
+                suspendRuns(rewards::claiming, runs::shutdown, stopped);
             } catch (RuntimeException failure) {
                 stopped.completeExceptionally(failure);
             }

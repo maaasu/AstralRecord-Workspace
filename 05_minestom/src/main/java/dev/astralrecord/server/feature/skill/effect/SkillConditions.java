@@ -18,7 +18,6 @@ import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.tag.Tag;
 import net.minestom.server.timer.TaskSchedule;
-import dev.astralrecord.server.feature.skill.effect.legacy.DefensiveMigrationEffects;
 
 /** スキルの状態異常を対象のインスタンスと存命期間に結び付ける。 */
 public final class SkillConditions {
@@ -196,7 +195,7 @@ public final class SkillConditions {
                     var source = current.source();
                     double amount = current.power();
                     if (source instanceof CombatMob mob)
-                        amount *= damageMultiplier(mob) * DefensiveMigrationEffects.incomingMultiplier(target);
+                        amount *= damageMultiplier(mob);
                     if (current.customDamage() != null) {
                         if (amount > 0 && Double.isFinite(amount)) current.customDamage().accept(amount);
                     } else {
