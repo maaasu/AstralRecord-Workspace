@@ -6,28 +6,45 @@
     if (management) initializeBanEditor(management);
 
     function initializePlayerPicker(form) {
-        const channel = form.querySelector('[data-user-channel]');
         const role = form.querySelector('[data-user-role]');
         const query = form.querySelector('[data-player-query]');
         const candidates = form.querySelector('[data-player-candidates]');
         const status = form.querySelector('[data-search-status]');
         const feedback = form.querySelector('[data-member-feedback]');
-        if (!channel || !role || !query || !candidates || !status || !feedback) return;
+        if (!role || !query || !candidates || !status || !feedback) return;
         let timer, request;
         let generation = 0;
-        let channelRole = role.value;
-        const targetList = () => {
-            if (channel.value === 'authority') return form.querySelector('[data-user-list="authority"]');
-            if (!/^\d+$/.test(channel.value) || !['debug', 'whitelist'].includes(role.value)) return null;
-            return form.querySelector(`[data-user-list="${role.value}"][data-channel-index="${channel.value}"]`);
+
+        const EXCLUSIVE_ROLES = ['web-admin', 'game-admin', 'builder'];
+        const FIELD_PREFIX = {
+            'web-admin': 'Input.AuthorityUsers',
+            'game-admin': 'Input.GameAdminUsers',
+            'builder': 'Input.BuilderUsers',
+            'whitelist': 'Input.WhitelistUsers',
         };
-        const targetLabel = () => `${channel.selectedOptions[0]?.textContent ?? ''} / ${role.selectedOptions[0]?.textContent ?? ''}`;
+        const ROLE_LABELS = {
+            'web-admin': 'Web有効管理者',
+            'game-admin': 'Web無効管理者',
+            'builder': 'ビルダー',
+            'whitelist': 'ホワイトリスト',
+        };
+
+        const listByRole = roleKey => form.querySelector(`[data-user-list="${roleKey}"]`);
+        const targetList = () => listByRole(role.value);
         const contains = (list, uuid) => list && Array.from(list.querySelectorAll('li[data-user-uuid]'))
             .some(item => item.dataset.userUuid.toLowerCase() === uuid.toLowerCase());
-        const refreshNames = list => list.querySelectorAll('input[type="hidden"]').forEach((input, index) => {
-            input.name = list.dataset.userList === 'authority' ? `Input.AuthorityUsers[${index}]`
-                : `Input.Channels[${list.dataset.channelIndex}].${list.dataset.userList === 'debug' ? 'DebugUsers' : 'WhitelistUsers'}[${index}]`;
-        });
+        const refreshList = list => {
+            if (!list) return;
+            const roleKey = list.dataset.userList;
+            const prefix = FIELD_PREFIX[roleKey];
+            const items = list.querySelectorAll('li[data-user-uuid]');
+            items.forEach((item, index) => {
+                const input = item.querySelector('input[type="hidden"]');
+                if (input && prefix) input.name = `${prefix}[${index}]`;
+            });
+            const badge = form.querySelector(`[data-role-count="${roleKey}"]`);
+            if (badge) badge.textContent = `${items.length} 名`;
+        };
         const updateButtons = () => {
             const list = targetList();
             candidates.querySelectorAll('[data-add-network-user]').forEach(button => {
@@ -36,22 +53,8 @@
                 button.textContent = added ? '追加済み' : '追加';
             });
         };
-        const updateTarget = () => {
-            const authority = channel.value === 'authority';
-            role.replaceChildren(...(authority ? [new Option('全体の管理権限', 'authority')]
-                : [new Option('デバッグ利用者', 'debug'), new Option('ホワイトリスト', 'whitelist')]));
-            role.disabled = authority;
-            if (!authority) role.value = channelRole;
-            feedback.textContent = '';
-            updateButtons();
-        };
-        channel.addEventListener('change', updateTarget);
-        role.addEventListener('change', () => { channelRole = role.value; feedback.textContent = ''; updateButtons(); });
-        form.querySelectorAll('[data-channel-label]').forEach(input => input.addEventListener('input', () => {
-            const option = Array.from(channel.options).find(item => item.value === input.dataset.channelLabel);
-            if (option) option.textContent = input.value.trim() || '名前未設定の接続先';
-        }));
-        updateTarget();
+        role.addEventListener('change', () => { feedback.textContent = ''; updateButtons(); });
+
         function playerText(player) {
             const text = document.createElement('span');
             const name = document.createElement('strong');
@@ -96,7 +99,7 @@
                 const result = await response.json();
                 if (searchGeneration !== generation) return;
                 renderPlayers(result.players);
-                status.textContent = result.players.length ? `${result.players.length}人の候補が見つかりました。追加先を確認して選択してください。` : '一致するMCIDが見つかりませんでした。';
+                status.textContent = result.players.length ? `${result.players.length} 人の候補が見つかりました。追加先を確認して選択してください。` : '一致する MCID が見つかりませんでした。';
             } catch (error) {
                 if (error.name !== 'AbortError' && searchGeneration === generation)
                     status.textContent = '候補を取得できませんでした。入力し直して再試行してください。';
@@ -110,7 +113,7 @@
             generation++;
             candidates.replaceChildren();
             candidates.setAttribute('aria-busy', 'false');
-            if (!query.value.trim()) { status.textContent = 'MCIDを入力すると候補が表示されます。'; return; }
+            if (!query.value.trim()) { status.textContent = 'MCID を入力すると候補が表示されます。'; return; }
             status.textContent = '候補を検索しています…';
             const current = generation;
             timer = setTimeout(() => search(current), immediate ? 0 : 250);
@@ -127,16 +130,31 @@
             if (removeAction) {
                 const list = removeAction.closest('[data-user-list]');
                 removeAction.closest('li')?.remove();
-                if (list) refreshNames(list);
+                refreshList(list);
                 updateButtons();
                 feedback.textContent = '一覧から外しました。「設定を保存する」で反映します。';
                 return;
             }
             const addAction = event.target.closest('[data-add-network-user]');
             if (!addAction) return;
-            const list = targetList();
+            const roleKey = role.value;
+            const list = listByRole(roleKey);
             const userUuid = addAction.dataset.userUuid;
             if (!list || !userUuid || contains(list, userUuid)) return;
+            let movedFrom = null;
+            if (EXCLUSIVE_ROLES.includes(roleKey)) {
+                EXCLUSIVE_ROLES.filter(other => other !== roleKey).forEach(other => {
+                    const otherList = listByRole(other);
+                    const existing = otherList?.querySelector(`li[data-user-uuid="${userUuid}"]`)
+                        ?? Array.from(otherList?.querySelectorAll('li[data-user-uuid]') ?? [])
+                            .find(el => el.dataset.userUuid.toLowerCase() === userUuid.toLowerCase());
+                    if (existing) {
+                        existing.remove();
+                        refreshList(otherList);
+                        movedFrom = ROLE_LABELS[other];
+                    }
+                });
+            }
             const item = document.createElement('li');
             item.dataset.userUuid = userUuid;
             const input = document.createElement('input');
@@ -149,9 +167,12 @@
             removeActionButton.textContent = '外す';
             item.append(playerText({ userUuid, mcid: addAction.dataset.mcid }), input, removeActionButton);
             list.append(item);
-            refreshNames(list);
+            refreshList(list);
             updateButtons();
-            feedback.textContent = `${addAction.dataset.mcid} を「${targetLabel()}」に追加しました。「設定を保存する」で反映します。`;
+            const label = ROLE_LABELS[roleKey] ?? roleKey;
+            feedback.textContent = movedFrom
+                ? `${addAction.dataset.mcid} を「${movedFrom}」から「${label}」へ移動しました。「設定を保存する」で反映します。`
+                : `${addAction.dataset.mcid} を「${label}」に追加しました。「設定を保存する」で反映します。`;
         });
     }
 

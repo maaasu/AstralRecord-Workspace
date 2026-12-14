@@ -30,6 +30,10 @@ public final class AdminCommandAccess {
         run(player, "world_admin_denied", "world_admin_permission_unavailable", action);
     }
 
+    public void runBuilder(Player player, Consumer<Session> action) {
+        runBuilder(player, "world_admin_denied", "world_admin_permission_unavailable", action);
+    }
+
     public void runWorld(Player player, Runnable action) {
         if (!sessions.worldManagementReady(player)) {
             send(player, sessions.get(player), "request_pending");
@@ -41,6 +45,15 @@ public final class AdminCommandAccess {
     }
 
     public void run(Player player, String denied, String unavailable, Consumer<Session> action) {
+        runChecked(player, false, denied, unavailable, action);
+    }
+
+    public void runBuilder(Player player, String denied, String unavailable, Consumer<Session> action) {
+        runChecked(player, true, denied, unavailable, action);
+    }
+
+    private void runChecked(Player player, boolean builderAllowed, String denied, String unavailable,
+                            Consumer<Session> action) {
         Session session = sessions.get(player);
         if (!ready(player, session)) {
             send(player, session, "inventory_loading");
@@ -51,11 +64,14 @@ public final class AdminCommandAccess {
         if (!sessions.submit(session, () -> {
             if (!ready(player, session) || generation != session.characterGeneration
                     || instance != player.getInstance()) return;
-            String error = permissionError(player, denied, unavailable);
+            String error = builderAllowed
+                    ? permissionErrorBuilder(player, denied, unavailable)
+                    : permissionError(player, denied, unavailable);
             sessions.onTick(player, session, () -> {
                 if (!ready(player, session) || generation != session.characterGeneration
                         || instance != player.getInstance()) return;
-                if (error == null && maySuggest(player)) action.accept(session);
+                boolean permitted = builderAllowed ? maySuggestBuilder(player) : maySuggest(player);
+                if (error == null && permitted) action.accept(session);
                 else send(player, session, error == null ? denied : error);
             });
         })) {
@@ -72,9 +88,18 @@ public final class AdminCommandAccess {
         return maySuggest(player, false);
     }
 
+    public boolean maySuggestBuilder(Player player) {
+        return player.isOnline() && users.maySuggestBuilder(player.getUuid());
+    }
+
     /** キャッシュはコマンドツリーの表示だけに使い、入力の実行は run で照会する。 */
     public CommandCondition condition(boolean consoleAllowed) {
         return condition(consoleAllowed, false);
+    }
+
+    public CommandCondition conditionBuilder(boolean consoleAllowed) {
+        return (sender, input) -> sender instanceof Player player && (input != null || maySuggestBuilder(player))
+                || consoleAllowed && sender instanceof ConsoleSender;
     }
 
     public CommandCondition condition(boolean consoleAllowed, boolean permissionCommand) {
@@ -93,13 +118,26 @@ public final class AdminCommandAccess {
                         if (ready(player, session)) permissionError(player, "world_admin_denied",
                                 "world_admin_permission_unavailable");
                     });
-                }), TaskSchedule.seconds(30), TaskSchedule.seconds(30));
+                }), TaskSchedule.seconds(5), TaskSchedule.seconds(5));
         MinecraftServer.getSchedulerManager().buildShutdownTask(task::cancel);
     }
 
     /** すでに接続キュー上で実行する処理も、同じ実効権限を使う。 */
     public String permissionError(Player player, String denied, String unavailable) {
         return permissionError(player, false, denied, unavailable);
+    }
+
+    public String permissionErrorBuilder(Player player, String denied, String unavailable) {
+        var session = sessions.get(player);
+        if (session == null || !sessions.isCurrent(player, session) || !player.isOnline()) return denied;
+        try {
+            boolean allowed = users.isBuilderOrAdmin(player.getUuid());
+            return allowed && sessions.isCurrent(player, session) && player.isOnline() ? null : denied;
+        } catch (IOException | RuntimeException failure) {
+            return unavailable;
+        } finally {
+            sessions.onTick(player, session, () -> syncClient(player, session));
+        }
     }
 
     public String permissionError(Player player, boolean permissionCommand, String denied, String unavailable) {
@@ -119,14 +157,18 @@ public final class AdminCommandAccess {
     public void syncClient(Player player, Session session) {
         if (!sessions.isCurrent(player, session) || !player.isOnline()) return;
         boolean admin = maySuggest(player);
+        boolean builder = maySuggestBuilder(player);
         boolean permission = users.maySuggest(player.getUuid(), true);
-        int level = admin ? GAME_MASTER_LEVEL : 0;
+        int level = builder ? GAME_MASTER_LEVEL : 0;
         if (player.getPermissionLevel() != level) player.setPermissionLevel(level);
-        if (!admin && sessions.adminCharacter(player) && player.getGameMode() != GameMode.ADVENTURE) {
+        if (!builder && sessions.adminCharacter(player) && player.getGameMode() != GameMode.ADVENTURE) {
             player.setGameMode(GameMode.ADVENTURE);
         }
-        if (admin != session.adminCommandsVisible || permission != session.permissionCommandsVisible) {
+        if (admin != session.adminCommandsVisible
+                || builder != session.builderCommandsVisible
+                || permission != session.permissionCommandsVisible) {
             session.adminCommandsVisible = admin;
+            session.builderCommandsVisible = builder;
             session.permissionCommandsVisible = permission;
             player.refreshCommands();
         }

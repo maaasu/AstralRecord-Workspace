@@ -49,10 +49,12 @@ record ManagedNetworkSettings(
                 throw new IllegalArgumentException("Managed channel serverId is duplicated: " + channel.serverId());
             }
         }
+        Set<UUID> authorities = new java.util.LinkedHashSet<>(uuidSet(array(json, "authorityUsers")));
+        authorities.addAll(uuidSet(array(json, "gameAdminUsers")));
         return new ManagedNetworkSettings(
             number(json, "revision", 0), text(json, "lobbyServerId"),
             number(json, "transferCooldownSeconds", 30), number(json, "tabRefreshSeconds", 2),
-            number(json, "presenceHeartbeatSeconds", 10), uuidSet(array(json, "authorityUsers")), channelMap);
+            number(json, "presenceHeartbeatSeconds", 10), authorities, channelMap);
     }
 
     JsonObject toBootstrapJson() {

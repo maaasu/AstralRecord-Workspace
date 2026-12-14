@@ -7,12 +7,13 @@ using AstralRecordApi.Models;
 using AstralRecordApi.Options;
 using AstralRecordApi.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace AstralRecordApi.Repositories;
 
 public sealed class NetworkManagementRepository(
     ManagementDbContext managementDb, AstralRecordDbContext gameDb, TimeProvider clock,
-    ServerBoostScope? boostScope = null) : INetworkManagementRepository
+    ServerBoostScope? boostScope = null, IOptions<WebAuthOptions>? webAuthOptions = null) : INetworkManagementRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -21,6 +22,30 @@ public sealed class NetworkManagementRepository(
         var row = await managementDb.NetworkSettings.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1);
         if (row is null) return null;
         var settings = Deserialize(row);
+        if (includePlayers && (settings.AuthorityUsers is null || settings.AuthorityUsers.Count == 0))
+        {
+            var webAdmins = await managementDb.Players.AsNoTracking()
+                .Where(x => x.WebAdmin)
+                .Select(x => x.PlayerUuid)
+                .OrderBy(x => x)
+                .ToArrayAsync();
+            if (webAdmins.Length > 0)
+            {
+                settings = Copy(settings, row.Revision, []);
+                settings = new ManagedNetworkSettings
+                {
+                    Revision = settings.Revision, LobbyServerId = settings.LobbyServerId,
+                    TransferCooldownSeconds = settings.TransferCooldownSeconds,
+                    TabRefreshSeconds = settings.TabRefreshSeconds,
+                    PresenceHeartbeatSeconds = settings.PresenceHeartbeatSeconds,
+                    WhitelistEnabled = settings.WhitelistEnabled, WhitelistUsers = settings.WhitelistUsers,
+                    AuthorityUsers = webAdmins,
+                    GameAdminUsers = settings.GameAdminUsers.Except(webAdmins).ToArray(),
+                    BuilderUsers = settings.BuilderUsers.Except(webAdmins).ToArray(),
+                    Channels = settings.Channels,
+                };
+            }
+        }
         return Copy(settings, row.Revision, includePlayers ? await ResolvePlayersAsync(AllUserIds(settings)) : []);
     }
 
@@ -52,10 +77,22 @@ public sealed class NetworkManagementRepository(
             if ((row?.Revision ?? 0) != request.Revision) throw new NetworkManagementConflictException();
             EnsureCanonicalGameServer(normalized);
             var previous = row is null ? null : Deserialize(row);
-            var newUserIds = AllUserIds(normalized).Except(previous is null ? [] : AllUserIds(previous)).ToArray();
+            var currentWebAdmins = await managementDb.Players.AsNoTracking()
+                .Where(player => player.WebAdmin)
+                .Select(player => player.PlayerUuid)
+                .ToArrayAsync();
+            var existingIds = (previous is null ? Enumerable.Empty<Guid>() : AllUserIds(previous))
+                .Concat(currentWebAdmins);
+            var newUserIds = AllUserIds(normalized).Except(existingIds).ToArray();
             var knownIds = await gameDb.Users.AsNoTracking().Where(user => !user.IsDeleted && newUserIds.Contains(user.Uuid))
                 .Select(user => user.Uuid).ToListAsync();
             if (newUserIds.Except(knownIds).Any()) throw new ArgumentException("追加するプレイヤーは登録済みMCIDの候補から選択してください。");
+            var explicitlyAllowed = webAuthOptions?.Value.AdditionalAdminPlayerUuids?.Contains(actorUuid) == true;
+            var previouslyAuthority = previous?.AuthorityUsers?.Contains(actorUuid) == true
+                || currentWebAdmins.Contains(actorUuid);
+            var syncWebAdmins = normalized.AuthorityUsers.Count > 0 || previous is not null;
+            if (actorUuid != Guid.Empty && !explicitlyAllowed && syncWebAdmins && previouslyAuthority && !normalized.AuthorityUsers.Contains(actorUuid))
+                throw new ArgumentException("自分自身のWeb有効管理者権限は外せません。");
             var before = row?.SettingsJson;
             if (row is null)
             {
@@ -66,6 +103,8 @@ public sealed class NetworkManagementRepository(
             row.Revision++;
             row.UpdatedAtUtc = Now();
             row.UpdatedBy = actorUuid;
+            if (syncWebAdmins)
+                await SyncWebAdminsAsync(normalized.AuthorityUsers);
             AddAudit(auditId, "settings.update", actorUuid, null, before, row.SettingsJson);
             await SaveAsync();
             return (await GetSettingsAsync(includePlayers: true))!;
@@ -99,7 +138,10 @@ public sealed class NetworkManagementRepository(
         if (actorUuid == Guid.Empty) return true;
         var permission = await gameDb.Users.AsNoTracking().Where(user => user.Uuid == actorUuid && !user.IsDeleted)
             .Select(user => (int?)user.Permission).FirstOrDefaultAsync() ?? 0;
-        return permission >= 99 || (await GetSettingsAsync())?.AuthorityUsers.Contains(actorUuid) == true;
+        var settings = await GetSettingsAsync();
+        return permission >= 99
+            || settings?.AuthorityUsers.Contains(actorUuid) == true
+            || settings?.GameAdminUsers.Contains(actorUuid) == true;
     }
 
     public async Task<NetworkBanStateResponse?> GetBanAsync(Guid userUuid)
@@ -236,6 +278,10 @@ public sealed class NetworkManagementRepository(
             if (ids is null || ids.Count > 5000 || ids.Contains(Guid.Empty)) throw new ArgumentException("プレイヤーUUIDの一覧が不正です。");
             return ids.Distinct().Order().ToArray();
         }
+        var authorityUsers = Members(source.AuthorityUsers);
+        var gameAdminUsers = Members(source.GameAdminUsers ?? []).Except(authorityUsers).ToArray();
+        var builderUsers = Members(source.BuilderUsers ?? []).Except(authorityUsers).Except(gameAdminUsers).ToArray();
+        var whitelistUsers = Members(source.WhitelistUsers ?? []);
         var channels = source.Channels.Select(channel =>
         {
             if (channel is null || string.IsNullOrEmpty(channel.ServerId) || !Regex.IsMatch(channel.ServerId, "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
@@ -247,8 +293,8 @@ public sealed class NetworkManagementRepository(
                 ServerId = channel.ServerId, DisplayName = channel.DisplayName.Trim(), IsGame = channel.IsGame,
                 NetworkBoostEnabled = channel.IsGame && channel.NetworkBoostEnabled,
                 MaxPlayers = channel.MaxPlayers, DonorExtraPlayers = channel.DonorExtraPlayers, AdminExtraPlayers = channel.AdminExtraPlayers,
-                DiscordEnabled = channel.DiscordEnabled, WhitelistEnabled = channel.WhitelistEnabled, DonorOnly = channel.DonorOnly,
-                DebugUsers = Members(channel.DebugUsers), WhitelistUsers = Members(channel.WhitelistUsers),
+                DiscordEnabled = channel.DiscordEnabled, WhitelistEnabled = false, DonorOnly = channel.DonorOnly,
+                DebugUsers = [], WhitelistUsers = [],
             };
         }).ToArray();
         if (channels.Select(x => x.ServerId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != channels.Length
@@ -258,17 +304,60 @@ public sealed class NetworkManagementRepository(
         {
             Revision = 0, LobbyServerId = source.LobbyServerId, TransferCooldownSeconds = source.TransferCooldownSeconds,
             TabRefreshSeconds = source.TabRefreshSeconds, PresenceHeartbeatSeconds = source.PresenceHeartbeatSeconds,
-            AuthorityUsers = Members(source.AuthorityUsers), Channels = channels,
+            WhitelistEnabled = source.WhitelistEnabled, WhitelistUsers = whitelistUsers,
+            AuthorityUsers = authorityUsers, GameAdminUsers = gameAdminUsers, BuilderUsers = builderUsers,
+            Channels = channels,
         };
     }
 
-    private static IEnumerable<Guid> AllUserIds(ManagedNetworkSettings settings) => settings.AuthorityUsers
-        .Concat(settings.Channels.SelectMany(x => x.DebugUsers.Concat(x.WhitelistUsers))).Distinct();
+    private async Task SyncWebAdminsAsync(IReadOnlyList<Guid> webAdminIds)
+    {
+        var desired = webAdminIds.ToHashSet();
+        var now = Now();
+        var currentRows = await managementDb.Players
+            .Where(player => player.WebAdmin || desired.Contains(player.PlayerUuid))
+            .ToListAsync();
+        var byId = currentRows.ToDictionary(player => player.PlayerUuid);
+        foreach (var row in currentRows)
+        {
+            var shouldBeAdmin = desired.Contains(row.PlayerUuid);
+            if (row.WebAdmin != shouldBeAdmin)
+            {
+                row.WebAdmin = shouldBeAdmin;
+                row.UpdatedAt = now;
+            }
+        }
+        var missing = desired.Where(id => !byId.ContainsKey(id)).ToArray();
+        if (missing.Length == 0) return;
+        var names = await gameDb.Users.AsNoTracking()
+            .Where(user => !user.IsDeleted && missing.Contains(user.Uuid))
+            .ToDictionaryAsync(user => user.Uuid, user => user.Mcid);
+        foreach (var id in missing)
+        {
+            managementDb.Players.Add(new ManagementPlayerEntity
+            {
+                PlayerUuid = id,
+                Mcid = names.GetValueOrDefault(id, string.Empty),
+                WebAdmin = true,
+                CreatedAt = now,
+                UpdatedAt = now,
+            });
+        }
+    }
+
+    private static IEnumerable<Guid> AllUserIds(ManagedNetworkSettings settings) => (settings.AuthorityUsers ?? [])
+        .Concat(settings.GameAdminUsers ?? [])
+        .Concat(settings.BuilderUsers ?? [])
+        .Concat(settings.WhitelistUsers ?? [])
+        .Concat(settings.Channels.SelectMany(x => (x.DebugUsers ?? []).Concat(x.WhitelistUsers ?? [])))
+        .Distinct();
     private static ManagedNetworkSettings Copy(ManagedNetworkSettings source, int revision, IReadOnlyList<NetworkManagedPlayer> players) => new()
     {
         Revision = revision, LobbyServerId = source.LobbyServerId, TransferCooldownSeconds = source.TransferCooldownSeconds,
         TabRefreshSeconds = source.TabRefreshSeconds, PresenceHeartbeatSeconds = source.PresenceHeartbeatSeconds,
-        Channels = source.Channels, AuthorityUsers = source.AuthorityUsers, Players = players,
+        WhitelistEnabled = source.WhitelistEnabled, WhitelistUsers = source.WhitelistUsers ?? [],
+        AuthorityUsers = source.AuthorityUsers ?? [], GameAdminUsers = source.GameAdminUsers ?? [],
+        BuilderUsers = source.BuilderUsers ?? [], Channels = source.Channels, Players = players,
     };
     private static ManagedNetworkSettings Deserialize(ManagedNetworkSettingsEntity row) => JsonSerializer.Deserialize<ManagedNetworkSettings>(row.SettingsJson, JsonOptions)
         ?? throw new InvalidDataException("Managed network settings are empty.");
