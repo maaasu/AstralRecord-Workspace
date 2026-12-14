@@ -38,6 +38,10 @@ public final class BuildSelectionOverlay {
         current = BuildSelectionPayload.EMPTY;
     }
 
+    public static void setLocal(BlockPos p1, BlockPos p2) {
+        current = new BuildSelectionPayload(p1, p2);
+    }
+
     private static void render(LevelRenderContext context) {
         BuildSelectionPayload selection = current;
         if (selection == null || selection.isEmpty()) {
