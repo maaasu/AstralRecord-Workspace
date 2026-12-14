@@ -10,16 +10,16 @@
 
     var classes = new (string Id, string Theme, string Name, string Description)[]
     {
-        ("swordsman", "sword", "ソードマン", "剣を手に前線に立ち、モブを引きつけながら仲間を守ります。"),
-        ("hunter", "bow", "ハンター", "動きながらモブとの間合いを取り、離れた場所から弓で狙い撃ちます。"),
-        ("mage", "magic", "メイジ", "雷などの属性魔法でモブを攻撃し、回復魔法で仲間を支えます。")
+        ("swordsman", "sword", "ソードマン", "剣で前線を支え、敵を引き受ける近接職。"),
+        ("hunter", "bow", "ハンター", "機動力を活かし、弓で遠距離から狙い撃つ。"),
+        ("mage", "magic", "メイジ", "属性魔法の攻撃と回復で仲間を支える。")
     };
     var webFeatures = new (string Icon, string Name, string Description)[]
     {
-        ("emerald", "マーケット", "プレイヤーが出品した装備や素材を探して購入。購入した品はゲーム内のメールに届きます。"),
-        ("spyglass", "自分の討伐モブ図鑑", "自分が倒したモブを見返し、モブごとの討伐数を確認できます。"),
-        ("book", "メールと報酬", "届いたメールを確認し、通貨報酬は「通貨を受け取る」から受け取れます。アイテム報酬はゲーム内のメールで受け取ります。"),
-        ("target", "プレイヤー一覧", "プロフィールを公開したプレイヤーのクラスやレベル、スキルツリーを見られます。")
+        ("emerald", "マーケット", "出品アイテムを検索・購入。購入品はゲーム内メールへ届きます。"),
+        ("spyglass", "討伐モブ図鑑", "討伐したモブをフィールド・ダンジョン・ボス別に確認。"),
+        ("book", "メールと報酬", "通貨報酬の受け取りや届いたメールの確認ができます。"),
+        ("target", "プレイヤー一覧", "公開プレイヤーのクラスやスキルツリーを閲覧できます。")
     };
 }
 
@@ -55,8 +55,8 @@
                             <p class="ar-home-wordmark" aria-hidden="true">ASTRAL RECORD</p>
                         </div>
                     </div>
-                    <h1 class="ar-home-title" id="hero-title">スキルツリーとランダム迷宮で遊ぶ Minecraft RPG</h1>
-                    <p class="ar-home-intro">3つのクラス、照準まわりでスキルを選ぶアクションリング、挑むたびに構造が変わるランダムダンジョン。Java版・統合版どちらも MOD 不要で参加できます。</p>
+                    <h1 class="ar-home-title" id="hero-title">Minecraft RPG サーバー</h1>
+                    <p class="ar-home-intro">3クラス・アクションリング・ランダム迷宮。MOD不要で参加できます。</p>
                     <div class="ar-home-actions">
                         <a href="#join" class="ar-btn-gilded ar-cta-play">
                             <img src="~/images/minecraft/iron_sword.png" width="22" height="22" alt="" class="ar-cta-icon" aria-hidden="true" />
@@ -102,8 +102,8 @@
         <section class="ar-home-section ar-home-features" id="features" aria-labelledby="features-title">
             <div class="container">
                 <div class="ar-home-heading" data-home-reveal>
-                    <h2 id="features-title">街を出たら、次はどこへ行こう。</h2>
-                    <p>クラスを選び、スキルツリーで伸ばしたい能力やスキルを決めよう。剣・弓・魔法を軸に、自分好みの戦い方を組み立てられる RPG です。</p>
+                    <h2 id="features-title">3つのクラスと育成</h2>
+                    <p>剣・弓・魔法からクラスを選び、スキルツリーで自分好みのビルドを組み立てます。</p>
                 </div>
                 <div class="ar-home-feature-stack">
                     <div class="ar-home-class-intro" data-home-reveal>
@@ -129,7 +129,7 @@
                     <article class="ar-panel-block ar-home-tree-intro" data-home-reveal>
                         <header class="ar-home-tree-intro__copy">
                             <h3>スキルツリー</h3>
-                            <p>全クラス共通の PP とクラスごとの CP を使って、伸ばしたい能力や覚えたいスキルを選べます。同じクラスでも、育て方しだいで戦い方が変わります。</p>
+                            <p>共通の PP とクラス専用の CP で能力やスキルを解放。同じクラスでも育成次第で戦い方が変わります。</p>
                         </header>
                         <img src="~/images/home/skilltree-overview.webp"
                              srcset="@Url.Content("~/images/home/skilltree-overview-800.webp") 800w, @Url.Content("~/images/home/skilltree-overview.webp") 1600w"
@@ -191,7 +191,7 @@
             <div class="ar-home-heading" data-home-reveal>
                 <h2 id="action-ring-title"><span class="ar-nowrap">Astral Record</span> <span class="ar-nowrap">独自の</span><span class="ar-nowrap">スキル発動システム</span></h2>
                 <h3 class="ar-home-ring-title">アクションリング</h3>
-                <p>キーを押すと照準のまわりにアクションリングが開き、使いたいスキルを選んで発動できます。視線で選んでキーを離す操作と、クリックで発動する操作を設定で切り替えられます。戦闘中も剣と魔法をすばやく使い分けられます。</p>
+                <p>照準まわりにスキルリングを開き、視線またはクリックで発動する操作を切替可能。戦闘中も素早く技を使い分けられます。</p>
             </div>
         </div>
     </section>
@@ -218,7 +218,7 @@
             <div class="ar-home-heading" data-home-reveal>
                 <h2 id="dungeon-title"><span class="ar-nowrap">潜るたび、</span><span class="ar-nowrap">ちがう迷宮。</span></h2>
                 <h3 class="ar-home-ring-title">ランダムダンジョン</h3>
-                <p>部屋の数も、つながり方も、挑むたびに変わります。地図を頼りに迷宮を進み、スキルを駆使してモブの群れを切り抜け、最奥で待つボスに挑みましょう。一人でも、最大4人のパーティーでも挑戦できます。</p>
+                <p>部屋の数も構造も挑むたびに変化。ソロでも最大4人パーティーでも最奥のボスへ挑めます。</p>
             </div>
         </div>
     </section>

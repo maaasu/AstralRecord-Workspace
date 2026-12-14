@@ -24,7 +24,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="@metaDescription" />
-    <meta name="theme-color" content="#17120f" />
+    <meta name="theme-color" content="#13151a" />
     <title>@ViewData["Title"] - Astral Record</title>
     <link rel="icon" type="image/x-icon" href="~/favicon.ico" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
@@ -77,49 +77,90 @@
     </nav>
     <div class="offcanvas offcanvas-start ar-menu" tabindex="-1" id="site-menu" aria-labelledby="site-menu-title">
         <div class="offcanvas-header">
-            <div>
-                <h2 class="offcanvas-title" id="site-menu-title">@(signedIn ? "プレイヤーメニュー" : "メニュー")</h2>
-                @if (signedIn)
-                {
-                    <span class="ar-menu-player">@User.Identity?.Name</span>
-                }
+            <div class="ar-menu-brand">
+                <img src="~/images/icon-emblem-256.webp" width="40" height="40" alt="" class="ar-menu-crest" />
+                <div>
+                    <h2 class="offcanvas-title" id="site-menu-title">@(signedIn ? "プレイヤーメニュー" : "メニュー")</h2>
+                    @if (signedIn)
+                    {
+                        <span class="ar-menu-player">@User.Identity?.Name</span>
+                    }
+                    else
+                    {
+                        <span class="ar-menu-sub">Astral Record</span>
+                    }
+                </div>
             </div>
             <button type="button" class="ar-btn-stone ar-menu-close" data-bs-dismiss="offcanvas" aria-label="メニューを閉じる"></button>
         </div>
         <div class="offcanvas-body">
             <nav class="ar-menu-section" aria-label="公開ページ">
-                <a asp-page="/Index" aria-current="@(isHomePage ? "page" : null)">ホーム</a>
-                <a asp-page="/Index" asp-fragment="features" aria-current="@(isHomePage ? "location" : null)">ゲーム紹介</a>
-                <a asp-page="/Releases/Index" aria-current="@(isReleasePage ? "page" : null)">お知らせ</a>
-                <a asp-page="/Index" asp-fragment="join">参加方法</a>
+                <a asp-page="/Index" aria-current="@(isHomePage ? "page" : null)">
+                    <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/nether_star.png" width="22" height="22" alt="" /></span>
+                    <span class="ar-menu-text">ホーム</span>
+                </a>
+                <a asp-page="/Index" asp-fragment="features" aria-current="@(isHomePage ? "location" : null)">
+                    <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/iron_sword.png" width="22" height="22" alt="" /></span>
+                    <span class="ar-menu-text">ゲーム紹介</span>
+                </a>
+                <a asp-page="/Releases/Index" aria-current="@(isReleasePage ? "page" : null)">
+                    <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/book.png" width="22" height="22" alt="" /></span>
+                    <span class="ar-menu-text">お知らせ</span>
+                </a>
+                <a asp-page="/Index" asp-fragment="join">
+                    <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/recovery_compass.png" width="22" height="22" alt="" /></span>
+                    <span class="ar-menu-text">参加方法</span>
+                </a>
                 @if (signedIn)
                 {
-                    <a asp-page="/MyPage" aria-current="@(pagePath == "/MyPage" ? "page" : null)">マイページ</a>
+                    <a asp-page="/MyPage" aria-current="@(pagePath == "/MyPage" ? "page" : null)">
+                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/clock.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-text">マイページ</span>
+                    </a>
                 }
                 else
                 {
-                    <a asp-page="/Login" aria-current="@(pagePath == "/Login" ? "page" : null)">ログイン</a>
+                    <a asp-page="/Login" aria-current="@(pagePath == "/Login" ? "page" : null)">
+                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/soul_lantern.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-text">ログイン</span>
+                    </a>
                 }
-            </nav>
-            <nav class="ar-menu-section" aria-label="規約と案内">
-                <p class="ar-menu-label">規約・ご案内</p>
-                <a asp-page="/Terms" aria-current="@(pagePath == "/Terms" ? "page" : null)">利用規約</a>
-                <a asp-page="/Privacy" aria-current="@(pagePath == "/Privacy" ? "page" : null)">プライバシーポリシー</a>
             </nav>
             @if (signedIn)
             {
                 <nav class="ar-menu-section" aria-label="ゲーム">
                     <p class="ar-menu-label">ゲーム</p>
-                    <a asp-page="/Bestiary/Index">討伐モブ図鑑</a>
-                    <a asp-page="/Players/Index">プレイヤー一覧</a>
-                    <a asp-page="/Market/Index">マーケット</a>
+                    <a asp-page="/Bestiary/Index">
+                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/spyglass.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-text">討伐モブ図鑑</span>
+                    </a>
+                    <a asp-page="/Players/Index">
+                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/target.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-text">プレイヤー一覧</span>
+                    </a>
+                    <a asp-page="/Market/Index">
+                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/emerald.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-text">マーケット</span>
+                    </a>
                 </nav>
                 <nav class="ar-menu-section" aria-label="アカウント">
                     <p class="ar-menu-label">アカウント</p>
-                    <a asp-page="/Mail/Index">メール</a>
-                    <a asp-page="/AstraldShop/Index">有償アストラルドショップ</a>
-                    <a asp-page="/Donations/Index">寄付</a>
-                    <a asp-page="/LoginSettings">ログイン・連携設定</a>
+                    <a asp-page="/Mail/Index">
+                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/bell.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-text">メール</span>
+                    </a>
+                    <a asp-page="/AstraldShop/Index">
+                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/beacon.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-text">有償アストラルドショップ</span>
+                    </a>
+                    <a asp-page="/Donations/Index">
+                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/heart_of_the_sea.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-text">寄付</span>
+                    </a>
+                    <a asp-page="/LoginSettings">
+                        <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/anvil.png" width="22" height="22" alt="" /></span>
+                        <span class="ar-menu-text">ログイン・連携設定</span>
+                    </a>
                 </nav>
                 var webAdminAuthorization = await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "WebAdminVisible");
                 if (webAdminAuthorization.Succeeded)
@@ -134,21 +175,35 @@
                     <nav class="ar-menu-section" aria-label="管理者専用">
                         <p class="ar-menu-label">管理者専用</p>
                         <a asp-page="/Admin/Donations/Index">
-                            <span>寄付申請管理</span>
+                            <span class="ar-menu-text">寄付申請管理</span>
                             @if (pendingDonationCount > 0)
                             {
                                 <span class="ar-menu-badge"><span class="visually-hidden">申請中 </span>@pendingDonationCount<span class="visually-hidden">件</span></span>
                             }
                         </a>
-                        <a asp-page="/Admin/Items">アイテム</a>
-                        <a asp-page="/Admin/Network">ネットワーク設定</a>
-                        <a asp-page="/Admin/Defense">防衛戦管理</a>
-                        <a asp-page="/Admin/History/SameIp">プレイヤー活動履歴</a>
-                        <a asp-page="/Players/Vip">VIPプレイヤー一覧</a>
+                        <a asp-page="/Admin/Items"><span class="ar-menu-text">アイテム</span></a>
+                        <a asp-page="/Admin/Network"><span class="ar-menu-text">ネットワーク設定</span></a>
+                        <a asp-page="/Admin/Defense"><span class="ar-menu-text">防衛戦管理</span></a>
+                        <a asp-page="/Admin/History/SameIp"><span class="ar-menu-text">プレイヤー活動履歴</span></a>
+                        <a asp-page="/Players/Vip"><span class="ar-menu-text">VIPプレイヤー一覧</span></a>
                     </nav>
                 }
                 <a class="ar-menu-logout" asp-page="/Logout" data-logout-open>ログアウト</a>
             }
+            <nav class="ar-menu-section ar-menu-section--legal" aria-label="規約と案内">
+                <p class="ar-menu-label">規約・ご案内</p>
+                <a asp-page="/Terms" aria-current="@(pagePath == "/Terms" ? "page" : null)">
+                    <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/shield.png" width="22" height="22" alt="" /></span>
+                    <span class="ar-menu-text">利用規約</span>
+                </a>
+                <a asp-page="/Privacy" aria-current="@(pagePath == "/Privacy" ? "page" : null)">
+                    <span class="ar-menu-slot" aria-hidden="true"><img src="~/images/minecraft/book.png" width="22" height="22" alt="" /></span>
+                    <span class="ar-menu-text">プライバシーポリシー</span>
+                </a>
+            </nav>
+            <div class="ar-menu-foot">
+                <a href="https://discord.gg/Fja6zmpjGX" class="ar-btn-gilded w-100" target="_blank" rel="noopener noreferrer">公式Discordへ</a>
+            </div>
         </div>
     </div>
     @if (signedIn)

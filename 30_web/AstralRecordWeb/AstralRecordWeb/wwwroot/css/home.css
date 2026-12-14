@@ -14,9 +14,9 @@
 .ar-home-join {
     position: relative;
     background:
-        linear-gradient(180deg, rgba(23, 18, 15, 0.72), rgba(28, 22, 18, 0.82)),
-        url('/images/pixel-earth-stone.png') repeat;
-    background-size: auto, 96px 96px;
+        linear-gradient(180deg, rgba(18, 21, 27, 0.72), rgba(22, 26, 34, 0.8)),
+        url('/images/pixel-deepslate-wall.png') repeat;
+    background-size: auto, 160px 160px;
     image-rendering: pixelated;
     border-top: 0;
     border-bottom: 0;
@@ -29,8 +29,8 @@
     position: absolute;
     left: 0;
     right: 0;
-    height: 16px;
-    background: url('/images/pixel-timber-border.png') repeat-x center / 64px 16px;
+    height: 18px;
+    background: url('/images/pixel-stone-molding.png') repeat-x center / 96px 18px;
     image-rendering: pixelated;
     pointer-events: none;
 }
@@ -99,9 +99,9 @@ body.ar-journal--home {
 }
 
 .ar-journal--home .ar-cosmos {
-    --ar-cosmos-cool: rgba(154, 128, 96, 0.16);
-    --ar-cosmos-warm: rgba(196, 146, 86, 0.16);
-    --ar-cosmos-arc: rgba(232, 206, 152, 0.24);
+    --ar-cosmos-cool: rgba(112, 134, 174, 0.16);
+    --ar-cosmos-warm: rgba(206, 174, 118, 0.14);
+    --ar-cosmos-arc: rgba(204, 218, 240, 0.24);
     background: transparent;
 }
 
@@ -110,7 +110,7 @@ body.ar-journal--home {
     mask-image: linear-gradient(#000 22%, #000c 48%, #0009 72%, #000b);
 }
 
-/* Hero stage: subtle dark gameplay video + handcrafted drifting pixel night sky */
+/* Hero stage: subtle dark gameplay video + rich pixel-art twilight citadel sky */
 .ar-home-stage {
     position: relative;
 }
@@ -121,18 +121,18 @@ body.ar-journal--home {
     z-index: -3;
     pointer-events: none;
     background:
-        url('/images/pixel-sky-tile.png') repeat-x top / 960px 540px,
-        linear-gradient(180deg, #16110e 0%, #1d1713 55%, #17120f 100%);
+        url('/images/pixel-sky-tile.png') repeat-x bottom / 1200px 600px,
+        linear-gradient(180deg, #0d1019 0%, #151a28 55%, #13151a 100%);
     image-rendering: pixelated;
 }
 
 [data-motion-state="running"] .ar-home-stage__backdrop {
-    animation: ar-pixel-sky-drift 90s linear infinite;
+    animation: ar-pixel-sky-drift 110s linear infinite;
 }
 
 @keyframes ar-pixel-sky-drift {
-    from { background-position: 0 0, 0 0; }
-    to { background-position: 960px 0, 0 0; }
+    from { background-position: 0 bottom, 0 0; }
+    to { background-position: 1200px bottom, 0 0; }
 }
 
 .ar-home-stage__viewport {
@@ -186,12 +186,12 @@ video.ar-home-media {
     opacity: .3;
 }
 
-/* Deep warm earth-night veil so the gameplay video stays subtly alive in the background */
+/* Deep neutral slate-night veil so gameplay video stays subtle while pixel citadel sky shines */
 .ar-home-stage__shade {
     z-index: 1;
     background:
-        linear-gradient(180deg, rgba(20, 15, 12, 0.72) 0%, rgba(23, 18, 15, 0.52) 44%, rgba(23, 18, 15, 0.88) 100%),
-        radial-gradient(ellipse 64% 58% at 50% 46%, rgba(26, 20, 16, 0.34) 0%, rgba(20, 15, 12, 0.74) 100%);
+        linear-gradient(180deg, rgba(14, 16, 22, 0.62) 0%, rgba(16, 19, 26, 0.44) 44%, rgba(19, 21, 26, 0.88) 100%),
+        radial-gradient(ellipse 64% 58% at 50% 46%, rgba(18, 22, 30, 0.28) 0%, rgba(14, 16, 22, 0.68) 100%);
 }
 
 .ar-journal .ar-home-hero__content {
@@ -404,14 +404,15 @@ video.ar-home-media {
     50% { transform: translateY(4px); }
 }
 
-/* Server Address Strip — grounded full-width seam bar */
+/* Server Address Strip — grounded deepslate seam bar */
 .ar-home-connect {
     position: relative;
     z-index: 2;
-    background: rgba(24, 19, 16, 0.88);
-    backdrop-filter: blur(6px);
-    border-top: 1px solid rgba(168, 128, 82, 0.28);
-    border-bottom: 1px solid rgba(168, 128, 82, 0.2);
+    background:
+        linear-gradient(180deg, rgba(20, 23, 29, 0.9), rgba(16, 19, 24, 0.94)),
+        url('/images/pixel-deepslate-wall.png') repeat 0 0 / 160px 160px;
+    border-top: 2px solid #3c4352;
+    border-bottom: 2px solid #2b303c;
 }
 
 .ar-home-connect__inner {
@@ -506,9 +507,12 @@ video.ar-home-media {
     font-size: 12px;
 }
 
-/* Features & Classes — open, borderless game presentation over warm earth-stone */
+/* Features & Classes — open presentation over rich deepslate stone masonry */
 .ar-home-features {
-    background: linear-gradient(180deg, rgba(23, 18, 15, 0.78) 0%, rgba(28, 22, 18, 0.86) 36%, rgba(23, 18, 15, 0.8) 100%);
+    background:
+        linear-gradient(180deg, rgba(17, 20, 26, 0.74) 0%, rgba(21, 24, 31, 0.82) 38%, rgba(17, 20, 26, 0.78) 100%),
+        url('/images/pixel-deepslate-wall.png') repeat 0 0 / 160px 160px;
+    image-rendering: pixelated;
 }
 
 .ar-home-feature-stack {
@@ -918,8 +922,8 @@ a.ar-home-news__latest::after {
 
 .ar-home-connection {
     padding: 18px 20px;
-    background: rgba(23, 18, 15, 0.88);
-    border: 1px solid rgba(168, 128, 82, 0.32);
+    background: rgba(18, 21, 27, 0.9);
+    border: 1px solid #454d5e;
 }
 
 .ar-home-connection__address {
@@ -990,7 +994,7 @@ a.ar-home-news__latest::after {
 
 .ar-home-notices {
     padding: 20px 24px;
-    background: rgba(23, 18, 15, 0.86);
+    background: rgba(18, 21, 27, 0.88);
     border-left: 3px solid var(--ar-amber);
 }
 
