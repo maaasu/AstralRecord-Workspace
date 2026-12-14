@@ -8,6 +8,8 @@ import dev.astralrecord.server.feature.challenge.ChallengeLoot;
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.combat.NormalAttack;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -91,6 +93,7 @@ public final class CombatMob extends EntityCreature {
     private static final float BODY_TURN_PER_TICK = 10;
     private static final float HEAD_TURN_PER_TICK = 12;
     private static final int WANDER_PATH_TICKS = 100;
+    private static final PerfSection PERF_AI = Perf.section("mob.ai");
 
     private final MobMaster.Definition definition;
     private final Pos home;
@@ -639,10 +642,15 @@ public final class CombatMob extends EntityCreature {
 
     @Override
     public void update(long time) {
+        long perfStarted = PERF_AI.start();
         try {
             updateCombat(time);
         } finally {
-            updateOverhead();
+            try {
+                updateOverhead();
+            } finally {
+                PERF_AI.stop(perfStarted);
+            }
         }
     }
 

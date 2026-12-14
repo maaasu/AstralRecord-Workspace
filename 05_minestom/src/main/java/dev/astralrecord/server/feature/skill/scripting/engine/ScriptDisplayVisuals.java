@@ -3,6 +3,8 @@ package dev.astralrecord.server.feature.skill.scripting.engine;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -37,6 +39,10 @@ import net.minestom.server.timer.TaskSchedule;
 public final class ScriptDisplayVisuals {
     private static final int MAX_DURATION_TICKS = 20 * 60;
     private static final int MAX_SPRITE_FRAMES = 64;
+    private static final PerfSection PERF_FOLLOW = Perf.section("skill.visual.follow");
+    private static final PerfSection PERF_ANIMATION = Perf.section("skill.visual.animation");
+    private static final PerfSection PERF_CLEANUP = Perf.section("skill.visual.cleanup");
+    private static final PerfSection PERF_SPRITE = Perf.section("skill.visual.sprite");
 
     private ScriptDisplayVisuals() {}
 
@@ -120,7 +126,7 @@ public final class ScriptDisplayVisuals {
                         }
                         int[] remaining = { durationTicks };
                         Task[] followRef = new Task[1];
-                        followRef[0] = world.scheduler().scheduleTask(() -> {
+                        followRef[0] = world.scheduler().scheduleTask(PERF_FOLLOW.wrapSupplier(() -> {
                             if (entity.isRemoved() || entity.getInstance() != world
                                     || followTarget.isRemoved() || followTarget.getInstance() != world
                                     || remaining[0]-- <= 0) {
@@ -136,13 +142,13 @@ public final class ScriptDisplayVisuals {
                                     targetPos.z() + offset.z(),
                                     targetPos.yaw(), pitch));
                             return TaskSchedule.tick(1);
-                        }, TaskSchedule.nextTick());
+                        }), TaskSchedule.nextTick());
                         if (trackedTasks != null) trackedTasks.add(followRef[0]);
                         return;
                     }
                     if (end != null || endScale != null) {
                         Task[] animRef = new Task[1];
-                        animRef[0] = world.scheduler().scheduleTask(() -> {
+                        animRef[0] = world.scheduler().scheduleTask(PERF_ANIMATION.wrap(() -> {
                             if (trackedTasks != null && animRef[0] != null) trackedTasks.remove(animRef[0]);
                             if (entity.isRemoved() || entity.getInstance() != world) return;
                             if (endScale != null) {
@@ -155,15 +161,15 @@ public final class ScriptDisplayVisuals {
                             if (end != null && world.isChunkLoaded(end)) {
                                 entity.teleport(new Pos(end.x(), end.y(), end.z(), yaw, pitch));
                             }
-                        }, TaskSchedule.tick(1), TaskSchedule.stop());
+                        }), TaskSchedule.tick(1), TaskSchedule.stop());
                         if (trackedTasks != null) trackedTasks.add(animRef[0]);
                     }
                     Task[] cleanupRef = new Task[1];
-                    cleanupRef[0] = world.scheduler().scheduleTask(() -> {
+                    cleanupRef[0] = world.scheduler().scheduleTask(PERF_CLEANUP.wrap(() -> {
                         if (!entity.isRemoved()) entity.remove();
                         if (trackedEntities != null) trackedEntities.remove(entity);
                         if (trackedTasks != null && cleanupRef[0] != null) trackedTasks.remove(cleanupRef[0]);
-                    }, TaskSchedule.tick(durationTicks), TaskSchedule.stop());
+                    }), TaskSchedule.tick(durationTicks), TaskSchedule.stop());
                     if (trackedTasks != null) trackedTasks.add(cleanupRef[0]);
                 }));
         return entity;
@@ -259,7 +265,7 @@ public final class ScriptDisplayVisuals {
                     }
                     int[] idx = { 1 };
                     Task[] taskRef = new Task[1];
-                    taskRef[0] = world.scheduler().scheduleTask(() -> {
+                    taskRef[0] = world.scheduler().scheduleTask(PERF_SPRITE.wrapSupplier(() -> {
                         if (entity.isRemoved() || entity.getInstance() != world) {
                             if (trackedEntities != null) trackedEntities.remove(entity);
                             if (trackedTasks != null && taskRef[0] != null) trackedTasks.remove(taskRef[0]);
@@ -275,7 +281,7 @@ public final class ScriptDisplayVisuals {
                         entity.editEntityMeta(TextDisplayMeta.class, meta ->
                                 meta.setText(Component.text(glyph).font(fontKey)));
                         return TaskSchedule.tick(frameTicks);
-                    }, TaskSchedule.tick(frameTicks));
+                    }), TaskSchedule.tick(frameTicks));
                     if (trackedTasks != null) trackedTasks.add(taskRef[0]);
                 }));
         return entity;

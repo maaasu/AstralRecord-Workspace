@@ -7,6 +7,8 @@ import dev.astralrecord.server.feature.skill.SkillCasting;
 import dev.astralrecord.server.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.server.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.server.feature.skill.scripting.engine.ScriptSkillExecutor;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.HashSet;
 import java.util.List;
@@ -44,6 +46,9 @@ public final class SkillEffects {
 
     private static final Vec UP = new Vec(0, 1, 0);
     private static final double EPSILON = 1.0E-6;
+    private static final PerfSection PERF_PROJECTILE = Perf.section("skill.effect.projectile");
+    private static final PerfSection PERF_LATER = Perf.section("skill.effect.later");
+    private static final PerfSection PERF_REPEAT = Perf.section("skill.effect.repeat");
     private final Function<Player, Map<String, Double>> supportTargetStats;
     private final Predicate<LivingEntity> hostileTarget;
     private final Resources resources;
@@ -212,7 +217,7 @@ public final class SkillEffects {
                            BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact,
                            java.util.function.Consumer<Vec> moveVisual, Runnable closeVisual,
                            Set<Player> visualViewers) {
-        cast.instance.scheduler().scheduleTask(new Supplier<>() {
+        cast.instance.scheduler().scheduleTask(PERF_PROJECTILE.wrapSupplier(new Supplier<TaskSchedule>() {
             private Vec current = origin;
             private double remaining = shot.range;
             private final Set<UUID> struck = new HashSet<>();
@@ -263,7 +268,7 @@ public final class SkillEffects {
                 if (moveVisual != null) moveVisual.accept(next);
                 return TaskSchedule.nextTick();
             }
-        }, TaskSchedule.nextTick());
+        }), TaskSchedule.nextTick());
     }
 
     private static void trailStep(Instance instance, Vec start, Vec end, Particle trail, Set<Player> visualViewers) {
@@ -426,9 +431,9 @@ public final class SkillEffects {
                 if (present()) action.run();
                 return;
             }
-            instance.scheduler().scheduleTask(() -> {
+            instance.scheduler().scheduleTask(PERF_LATER.wrap(() -> {
                 if (present()) action.run();
-            }, TaskSchedule.tick(ticks), TaskSchedule.stop());
+            }), TaskSchedule.tick(ticks), TaskSchedule.stop());
         }
 
         public void repeat(int frames, IntConsumer action) {
@@ -440,7 +445,7 @@ public final class SkillEffects {
         }
 
         public void repeat(int frames, int interval, IntConsumer action, Runnable finished) {
-            instance.scheduler().scheduleTask(new Supplier<>() {
+            instance.scheduler().scheduleTask(PERF_REPEAT.wrapSupplier(new Supplier<TaskSchedule>() {
                 private int frame;
 
                 @Override public TaskSchedule get() {
@@ -456,7 +461,7 @@ public final class SkillEffects {
                     finished.run();
                     return TaskSchedule.stop();
                 }
-            }, TaskSchedule.nextTick());
+            }), TaskSchedule.nextTick());
         }
 
         public double positive(String key, double fallback) {

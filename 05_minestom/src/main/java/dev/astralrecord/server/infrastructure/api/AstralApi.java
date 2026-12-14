@@ -22,6 +22,8 @@ import dev.astralrecord.server.feature.skill.tree.view.SkillTreeDisplays;
 import dev.astralrecord.server.feature.skill.tree.view.SkillTreeViewEvaluation;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.infrastructure.master.RuntimeFilebaseCategory;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.net.URI;
@@ -214,8 +216,24 @@ public final class AstralApi {
         return send(request, allowMissing, allowCreated, RejectionMode.SNAPSHOT);
     }
 
+    private static PerfSection apiSection(HttpRequest request) {
+        String method = request.method().toLowerCase(java.util.Locale.ROOT);
+        String path = request.uri().getPath();
+        String bucket = "root";
+        if (path != null) {
+            for (String segment : path.split("/")) {
+                if (segment.isEmpty() || "api".equalsIgnoreCase(segment)) continue;
+                bucket = segment;
+                break;
+            }
+        }
+        return Perf.section("api." + method + "." + bucket);
+    }
+
     private JsonElement send(HttpRequest request, boolean allowMissing, boolean allowCreated,
                              RejectionMode mode) throws IOException {
+        PerfSection section = apiSection(request);
+        long perfStarted = section.start();
         try {
             var result = transport.send(request);
             // 明示的に選んだ参加必須の読み取りだけ、一時的なゲートウェイ応答から一度復旧を試みる。
@@ -256,6 +274,8 @@ public final class AstralApi {
             throw new IOException("API通信が中断されました", interrupted);
         } catch (RuntimeException invalid) {
             throw new IOException("API応答の形式が不正です", invalid);
+        } finally {
+            section.stop(perfStarted);
         }
     }
 

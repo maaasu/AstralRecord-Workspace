@@ -11,6 +11,8 @@ import dev.astralrecord.server.feature.skill.effect.SkillDamage;
 import dev.astralrecord.server.feature.skill.effect.SkillVisuals;
 import dev.astralrecord.server.feature.skill.scripting.engine.ScriptCommandCodec;
 import dev.astralrecord.server.feature.skill.scripting.engine.ScriptDisplayVisuals;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import dev.astralrecord.server.infrastructure.scripting.DynamicContentRuntime;
 import dev.astralrecord.server.infrastructure.scripting.ScriptRegistry;
 import java.util.ArrayList;
@@ -64,11 +66,18 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     private static final int MAX_COMMANDS = 128;
     private static final int MAX_SPAWNED_MINIONS = 16;
     private static final int MAX_ARENA_BLOCKS = 256;
+    private static final PerfSection PERF_PROJECTILE = Perf.section("mob.script.projectile");
+    private static final PerfSection PERF_ZONE = Perf.section("mob.script.zone");
+    private static final PerfSection PERF_TELEGRAPH = Perf.section("mob.script.telegraph");
+    private static final PerfSection PERF_ARENA_BLOCK = Perf.section("mob.script.arena_block");
+    private static final PerfSection PERF_TIMER = Perf.section("mob.script.timer");
 
     private final CombatMob mob;
     private final DynamicContentRuntime runtime;
     private final ScriptRegistry.Kind kind;
     private final String scriptId;
+    /** ティック側（文脈の組み立て・コマンド適用）とワーカー側（JS 実行）を同名の区間で計測する。 */
+    private final PerfSection perfSection;
     private final MinionSpawner minionSpawner;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean inFlight = new AtomicBoolean();
@@ -108,6 +117,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         this.runtime = Objects.requireNonNull(runtime);
         this.kind = Objects.requireNonNull(kind);
         this.scriptId = Objects.requireNonNull(scriptId);
+        this.perfSection = Perf.scriptSection(kind.name().toLowerCase(java.util.Locale.ROOT), scriptId);
         this.minionSpawner = minionSpawner;
         this.lastHealthRatio = healthRatio();
     }
@@ -148,6 +158,15 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
 
     @Override
     public void tick(long tick) {
+        long perfStarted = perfSection.start();
+        try {
+            tickScript(tick);
+        } finally {
+            perfSection.stop(perfStarted);
+        }
+    }
+
+    private void tickScript(long tick) {
         if (closed.get() || mob.isDead() || mob.isRemoved() || mob.getInstance() == null) return;
         if (!started) {
             started = true;
@@ -285,7 +304,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                         return;
                     }
                     try {
-                        JsonObject payload = payloadSupplier.get();
+                        JsonObject payload = perfSection.call(payloadSupplier);
                         runtime.invokeAsync(kind, scriptId, hook, payload).whenComplete((resultOpt, error) -> {
                             if (error != null || resultOpt == null || resultOpt.isEmpty() || closed.get()) {
                                 if (releaseInFlight) inFlight.set(false);
@@ -302,7 +321,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                             mob.scheduler().scheduleNextTick(() -> {
                                 try {
                                     if (!closed.get() && !mob.isDead() && !mob.isRemoved() && mob.getInstance() == world) {
-                                        applyResult(result, isolatedStateTarget);
+                                        perfSection.run(() -> applyResult(result, isolatedStateTarget));
                                     }
                                 } finally {
                                     if (releaseInFlight) inFlight.set(false);
@@ -744,7 +763,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             if (taskRef[0] != null) tasks.remove(taskRef[0]);
         };
 
-        taskRef[0] = world.scheduler().scheduleTask(() -> {
+        taskRef[0] = world.scheduler().scheduleTask(PERF_PROJECTILE.wrapSupplier(() -> {
             if (closed.get() || mob.isDead() || mob.getInstance() != world) {
                 cleanup.run();
                 return TaskSchedule.stop();
@@ -827,7 +846,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 return TaskSchedule.stop();
             }
             return TaskSchedule.tick(1);
-        }, TaskSchedule.nextTick());
+        }), TaskSchedule.nextTick());
         tasks.add(taskRef[0]);
     }
 
@@ -876,7 +895,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             if (taskRef[0] != null) tasks.remove(taskRef[0]);
         };
 
-        taskRef[0] = world.scheduler().scheduleTask(() -> {
+        taskRef[0] = world.scheduler().scheduleTask(PERF_ZONE.wrapSupplier(() -> {
             if (closed.get() || mob.isDead() || mob.getInstance() != world || tickIndex[0] >= maxTicks) {
                 cleanup.run();
                 return TaskSchedule.stop();
@@ -911,7 +930,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             }
             tickIndex[0]++;
             return TaskSchedule.tick(tickInterval);
-        }, TaskSchedule.nextTick());
+        }), TaskSchedule.nextTick());
         tasks.add(taskRef[0]);
     }
 
@@ -932,7 +951,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         int interval = 4;
         int[] remaining = { Math.max(1, durationTicks / interval) };
         Task[] taskRef = new Task[1];
-        taskRef[0] = world.scheduler().scheduleTask(() -> {
+        taskRef[0] = world.scheduler().scheduleTask(PERF_TELEGRAPH.wrapSupplier(() -> {
             if (closed.get() || mob.isDead() || mob.getInstance() != world || remaining[0]-- <= 0) {
                 if (taskRef[0] != null) tasks.remove(taskRef[0]);
                 return TaskSchedule.stop();
@@ -940,7 +959,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             ScriptCommandCodec.renderTelegraph(world, shape, origin, direction,
                     radius, innerRadius, length, width, angle, particle);
             return TaskSchedule.tick(interval);
-        }, TaskSchedule.nextTick());
+        }), TaskSchedule.nextTick());
         tasks.add(taskRef[0]);
     }
 
@@ -1083,7 +1102,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         }
         if (durationTicks > 0 && !applied.isEmpty()) {
             Task[] taskRef = new Task[1];
-            taskRef[0] = world.scheduler().scheduleTask(() -> {
+            taskRef[0] = world.scheduler().scheduleTask(PERF_ARENA_BLOCK.wrap(() -> {
                 if (taskRef[0] != null) tasks.remove(taskRef[0]);
                 for (BlockVec bv : applied) {
                     BlockBackup backup = arenaBlockBackups.get(bv);
@@ -1093,7 +1112,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                         }
                     }
                 }
-            }, TaskSchedule.tick(durationTicks), TaskSchedule.stop());
+            }), TaskSchedule.tick(durationTicks), TaskSchedule.stop());
             tasks.add(taskRef[0]);
         }
     }
@@ -1113,7 +1132,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         }
         int[] runs = { 0 };
         Task[] taskRef = new Task[1];
-        taskRef[0] = world.scheduler().scheduleTask(() -> {
+        taskRef[0] = world.scheduler().scheduleTask(PERF_TIMER.wrapSupplier(() -> {
             if (closed.get() || mob.isDead() || mob.getInstance() != world || runs[0] >= maxRuns) {
                 tasks.remove(taskRef[0]);
                 namedTimers.remove(timerId, taskRef[0]);
@@ -1128,7 +1147,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 return TaskSchedule.stop();
             }
             return TaskSchedule.tick(repeatTicks);
-        }, TaskSchedule.tick(delayTicks));
+        }), TaskSchedule.tick(delayTicks));
         tasks.add(taskRef[0]);
         namedTimers.put(timerId, taskRef[0]);
     }

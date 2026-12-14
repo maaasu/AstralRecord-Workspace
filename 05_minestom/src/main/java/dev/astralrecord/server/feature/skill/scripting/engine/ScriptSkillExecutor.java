@@ -10,6 +10,8 @@ import dev.astralrecord.server.feature.skill.effect.SkillDamage;
 import dev.astralrecord.server.feature.skill.effect.SkillEffects;
 import dev.astralrecord.server.feature.skill.effect.SkillMovement;
 import dev.astralrecord.server.feature.skill.effect.SkillVisuals;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import dev.astralrecord.server.infrastructure.scripting.DynamicContentRuntime;
 import dev.astralrecord.server.infrastructure.scripting.ScriptRegistry;
 import java.time.Duration;
@@ -46,6 +48,10 @@ public final class ScriptSkillExecutor {
     private static final int MAX_COMMANDS_PER_INVOCATION = 128;
     private static final double NEARBY_SEARCH_RADIUS = 24.0;
     private static final int MAX_NEARBY_ENEMIES = 16;
+    private static final PerfSection PERF_PROJECTILE = Perf.section("skill.script.projectile");
+    private static final PerfSection PERF_ZONE = Perf.section("skill.script.zone");
+    private static final PerfSection PERF_TIMER = Perf.section("skill.script.timer");
+    private static final PerfSection PERF_TELEGRAPH = Perf.section("skill.script.telegraph");
 
     private final DynamicContentRuntime runtime;
     private final Map<UUID, Set<Task>> playerTasks = new ConcurrentHashMap<>();
@@ -637,7 +643,7 @@ public final class ScriptSkillExecutor {
             if (taskRef[0] != null) tracked.remove(taskRef[0]);
         };
 
-        taskRef[0] = cast.instance().scheduler().scheduleTask(() -> {
+        taskRef[0] = cast.instance().scheduler().scheduleTask(PERF_PROJECTILE.wrapSupplier(() -> {
             if (!cast.present()) {
                 cleanup.run();
                 return TaskSchedule.stop();
@@ -719,7 +725,7 @@ public final class ScriptSkillExecutor {
                 return TaskSchedule.stop();
             }
             return TaskSchedule.tick(1);
-        }, TaskSchedule.nextTick());
+        }), TaskSchedule.nextTick());
         tracked.add(taskRef[0]);
     }
 
@@ -766,7 +772,7 @@ public final class ScriptSkillExecutor {
             if (taskRef[0] != null) tracked.remove(taskRef[0]);
         };
 
-        taskRef[0] = cast.instance().scheduler().scheduleTask(() -> {
+        taskRef[0] = cast.instance().scheduler().scheduleTask(PERF_ZONE.wrapSupplier(() -> {
             if (!cast.present() || tickIndex[0] >= maxTicks) {
                 cleanup.run();
                 return TaskSchedule.stop();
@@ -816,7 +822,7 @@ public final class ScriptSkillExecutor {
             }
             tickIndex[0]++;
             return TaskSchedule.tick(tickInterval);
-        }, TaskSchedule.nextTick());
+        }), TaskSchedule.nextTick());
         tracked.add(taskRef[0]);
     }
 
@@ -922,7 +928,7 @@ public final class ScriptSkillExecutor {
 
         int[] runIndex = { 0 };
         Task[] taskRef = new Task[1];
-        taskRef[0] = cast.instance().scheduler().scheduleTask(() -> {
+        taskRef[0] = cast.instance().scheduler().scheduleTask(PERF_TIMER.wrapSupplier(() -> {
             if (!cast.present() || runIndex[0] >= maxRuns) {
                 tracked.remove(taskRef[0]);
                 named.remove(key, taskRef[0]);
@@ -948,7 +954,7 @@ public final class ScriptSkillExecutor {
                 return TaskSchedule.stop();
             }
             return TaskSchedule.tick(repeatTicks);
-        }, TaskSchedule.tick(delayTicks));
+        }), TaskSchedule.tick(delayTicks));
         tracked.add(taskRef[0]);
         named.put(key, taskRef[0]);
     }
@@ -984,7 +990,7 @@ public final class ScriptSkillExecutor {
         int interval = 4;
         int[] remaining = { Math.max(1, durationTicks / interval) };
         Task[] taskRef = new Task[1];
-        taskRef[0] = cast.instance().scheduler().scheduleTask(() -> {
+        taskRef[0] = cast.instance().scheduler().scheduleTask(PERF_TELEGRAPH.wrapSupplier(() -> {
             if (!cast.present() || remaining[0]-- <= 0) {
                 if (taskRef[0] != null) tracked.remove(taskRef[0]);
                 return TaskSchedule.stop();
@@ -992,7 +998,7 @@ public final class ScriptSkillExecutor {
             ScriptCommandCodec.renderTelegraph(cast.instance(), shape, origin, direction,
                     radius, innerRadius, length, width, angle, particle);
             return TaskSchedule.tick(interval);
-        }, TaskSchedule.nextTick());
+        }), TaskSchedule.nextTick());
         tracked.add(taskRef[0]);
     }
 
