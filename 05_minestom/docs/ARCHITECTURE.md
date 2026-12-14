@@ -29,11 +29,11 @@
 | 戦闘 | [feature/combat](../src/main/java/dev/astralrecord/server/feature/combat/) | 攻撃・防御・ダメージ表示、`effect/`、`dummy/` |
 | スキル | [feature/skill](../src/main/java/dev/astralrecord/server/feature/skill/) | 詠唱・発動、`input/`、`gui/`、`hud/`、`disk/`、`tree/`、`scripting/{pilot,program}/`、`effect/{compiled,legacy}/` |
 | モブ | [feature/mob](../src/main/java/dev/astralrecord/server/feature/mob/) | 戦闘 Mob、AI、スポナー、頭上ゲージ・攻撃予告 |
-| 挑戦（ダンジョン・ボス・防衛） | [feature/challenge](../src/main/java/dev/astralrecord/server/feature/challenge/) | 受付・進行・報酬・`hud/`・`panel/`、`dungeon/`、`defense/`、`boss/{morgras,selenea,sunbird}/` |
+| 挑戦（ダンジョン・ボス） | [feature/challenge](../src/main/java/dev/astralrecord/server/feature/challenge/) | 受付・進行・報酬・`hud/`・`panel/`、`dungeon/`、`boss/{morgras,selenea,sunbird}/` |
 | クエスト・進行 | [feature/quest](../src/main/java/dev/astralrecord/server/feature/quest/) | クエスト（`gui/`・`hud/`・`service/`）、`guide/`、`record/` |
 | 生活・ペット | [feature/life](../src/main/java/dev/astralrecord/server/feature/life/) | `fishing/`、`gathering/`、`pet/` |
 | ソーシャル・ブースト | [feature/social](../src/main/java/dev/astralrecord/server/feature/social/) | `party/`、`channelboost/` |
-| ワールド・建築 | [feature/world](../src/main/java/dev/astralrecord/server/feature/world/) | ワールド・NPC・`admin/`、`teleporter/`、`textdisplay/`、`builder/` |
+| ワールド | [feature/world](../src/main/java/dev/astralrecord/server/feature/world/) | ワールド・NPC・`admin/`、`teleporter/`、`textdisplay/` |
 
 新規機能は該当ドメインの `feature/<ドメイン名>` 配下に配置し、コマンド・画面・業務ロジックを機能単位で完結させます。`core/` には起動配線とセッション調停のみを置き、機能固有クラスは入れません。
 

@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.challenge.boss.selenea;
 
+import dev.astralrecord.server.infrastructure.network.BedrockVelocityPackRoute;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.function.Predicate;
@@ -13,7 +14,6 @@ import net.minestom.server.tag.Tag;
 
 /** Presentation-only acknowledgement from the private proxy route; not a player permission. */
 public final class SeleneaBedrockReadiness {
-    public static final String VERIFIED_ROUTE_FLAG="astralrecord.boss.selenea.verifiedVelocityPackRoute";
     public static final String CHANNEL = "astralrecord:network";
     private static final byte[] MESSAGE = asciiUtf("selenea_ready");
     private static final Tag<Boolean> PACK = Tag.Transient("astralrecord:verified_selenea_bedrock_pack");
@@ -27,7 +27,7 @@ public final class SeleneaBedrockReadiness {
 
     /** The operator confirms a private Modern-Forwarding backend and the channel-filtering AstralRecord proxy. */
     public static SeleneaBedrockReadiness install() {
-        if(!verifiedRoute(Boolean.getBoolean(VERIFIED_ROUTE_FLAG),MinecraftServer.process().auth())) {
+        if(!BedrockVelocityPackRoute.isVerified(MinecraftServer.process().auth())) {
             return new SeleneaBedrockReadiness(p->false,p->false);
         }
         var readiness=new SeleneaBedrockReadiness(p->true,

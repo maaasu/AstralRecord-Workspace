@@ -9,23 +9,18 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.nio.file.Path;
 import java.time.Clock;
-import java.time.DateTimeException;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.text.Component;
 
-/** 接続可否、ユーザー登録、運営権限と参加制御の変更を扱う。 */
+/** 接続可否、ユーザー登録、運営権限の変更を扱う。 */
 public final class UserAccess {
     private static final int ADMIN_LEVEL = 99;
     private static final Role UNAUTHORIZED = new Role(false, false);
-    private static final DateTimeFormatter DISPLAY_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss");
     private final UserManagementApi users;
-    private final UserAccessSettings settings;
     private final MessageCatalog messages;
     private final Clock clock;
     // 接続時と実行時に確認した権限を、通信を待たないコマンド補完にだけ使う。
@@ -36,12 +31,6 @@ public final class UserAccess {
         volatile Role visible = UNAUTHORIZED;
     }
 
-    public record BanWindow(long days, Instant expiry) {
-        public static BanWindow indefinite() {
-            return new BanWindow(0, null);
-        }
-    }
-
     public UserAccess(Path root, AstralApi api) throws IOException {
         this(root, new UserManagementApi(api), Clock.systemDefaultZone());
     }
@@ -49,7 +38,6 @@ public final class UserAccess {
     UserAccess(Path root, UserManagementApi users, Clock clock) throws IOException {
         this.users = users;
         this.clock = clock;
-        settings = new UserAccessSettings(root);
         messages = MessageCatalog.load(root).requireKeys("P_5307", "P_5313", "P_7112",
                 "user_access_channel", "user_access_vip", "user_access_editing");
     }
@@ -71,21 +59,11 @@ public final class UserAccess {
     }
 
     private Component admit(UUID userId, String mcid, InetAddress ip, RoleState state) throws IOException {
-        Role role;
-        boolean registered;
-        if (settings.managed()) {
-            Admission admission = users.admission(userId);
-            String denial = denial(admission);
-            if (denial != null) return gameMessage("ja", denial);
-            registered = admission.registered();
-            role = networkRole(admission);
-        } else {
-            if (!settings.allowsLocally(userId)) return gameMessage("ja", "P_7112");
-            User user = users.findUser(userId);
-            if (user != null && user.bannedAt(LocalDateTime.now(clock))) return banDisconnect();
-            registered = user != null;
-            role = UNAUTHORIZED;
-        }
+        Admission admission = users.admission(userId);
+        String denial = denial(admission);
+        if (denial != null) return gameMessage("ja", denial);
+        boolean registered = admission.registered();
+        Role role = networkRole(admission);
 
         String globalIp = ip == null ? "" : ip.getHostAddress();
         LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
@@ -101,11 +79,6 @@ public final class UserAccess {
             }
         }
         if (updated == null || !updated.mcid().equals(mcid)) return unavailable();
-        if (!settings.managed()) {
-            if (updated.bannedAt(LocalDateTime.now(clock))) return banDisconnect();
-            if (!settings.allowsLocally(userId)) return gameMessage("ja", "P_7112");
-            role = localRole(updated);
-        }
         publishRole(userId, state, role);
         return null;
     }
@@ -140,14 +113,8 @@ public final class UserAccess {
             if (suggestionRoles.get(userId) != state) return UNAUTHORIZED;
             Role role;
             try {
-                if (settings.managed()) {
-                    Admission admission = users.admission(userId);
-                    role = denial(admission) == null && admission.registered() ? networkRole(admission) : UNAUTHORIZED;
-                } else {
-                    User user = users.findUser(userId);
-                    role = user == null || user.bannedAt(LocalDateTime.now(clock)) || !settings.allowsLocally(userId)
-                            ? UNAUTHORIZED : localRole(user);
-                }
+                Admission admission = users.admission(userId);
+                role = denial(admission) == null && admission.registered() ? networkRole(admission) : UNAUTHORIZED;
             } catch (IOException | RuntimeException failure) {
                 publishRole(userId, state, UNAUTHORIZED);
                 throw failure;
@@ -170,15 +137,6 @@ public final class UserAccess {
 
     private static Role networkRole(Admission admission) {
         return new Role(admission.permission() >= ADMIN_LEVEL, admission.debugUser());
-    }
-
-    private Role localRole(User user) {
-        boolean debug = settings.isDebugUser(user.uuid());
-        try {
-            return new Role(user.permission() >= ADMIN_LEVEL || users.isNetworkAuthority(user.uuid()), debug);
-        } catch (IOException unavailable) {
-            return new Role(false, debug);
-        }
     }
 
     public boolean maySuggest(UUID userId, boolean permissionCommand) {
@@ -219,61 +177,8 @@ public final class UserAccess {
         }
     }
 
-    public BanWindow temporaryBan(String days) {
-        try {
-            long count = Long.parseLong(days);
-            if (count <= 0) return null;
-            Instant expiry = clock.instant().truncatedTo(ChronoUnit.SECONDS).plus(count, ChronoUnit.DAYS);
-            // 既存 API の DateTime と DateTimeOffset が表現できる期限を使う。
-            if (LocalDateTime.ofInstant(expiry, clock.getZone()).getYear() > 9999
-                    || LocalDateTime.ofInstant(expiry, java.time.ZoneOffset.UTC).getYear() > 9999) return null;
-            return new BanWindow(count, expiry);
-        } catch (ArithmeticException | DateTimeException | NumberFormatException invalid) {
-            return null;
-        }
-    }
-
-    public boolean ban(UUID id, BanWindow period, UUID actor) throws IOException {
-        try {
-            return settings.managed()
-                    ? users.setNetworkBan(id, period.expiry(), actor, settings.moderationKey()) != null
-                    : users.setLegacyBan(id, period.expiry() == null ? null
-                            : LocalDateTime.ofInstant(period.expiry(), clock.getZone()), actor) != null;
-        } finally {
-            forget(id);
-        }
-    }
-
-    public String displayExpiry(BanWindow period) {
-        return DISPLAY_TIME.format(LocalDateTime.ofInstant(period.expiry(), clock.getZone()));
-    }
-
-    public boolean managed() {
-        return settings.managed();
-    }
-
-    public boolean allowsLocally(UUID id) {
-        return settings.managed() || settings.allowsLocally(id);
-    }
-
-    public boolean setWhitelistEnabled(Boolean enabled) throws IOException {
-        return settings.setEnabled(enabled);
-    }
-
-    public void setWhitelistUser(UUID id, boolean add) throws IOException {
-        settings.setUser(id, add);
-    }
-
     public Component unavailable() {
         return gameMessage("ja", "P_5313");
-    }
-
-    public Component banDisconnect() {
-        return gameMessage("ja", "P_5307");
-    }
-
-    public Component maintenanceDisconnect() {
-        return gameMessage("ja", "P_7113");
     }
 
     public Component gameMessage(String language, String key, Component... values) {

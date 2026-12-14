@@ -38,20 +38,12 @@ import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.core.ServerResourcePack;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
 
-/** 共有環境を変更せず実際の起動順と保存処理を検証するための、既定無効のループバック専用経路。 */
+/** 釣りランタイムの起動とセッション連携を組み立てます。 */
 public final class FishingLoopbackPreview {
-    private static final String FLAG = "astralrecord.fishing.loopbackPreview";
     private static final System.Logger LOG = System.getLogger(FishingLoopbackPreview.class.getName());
     private static final Gson JSON = new Gson();
 
     private FishingLoopbackPreview() {}
-
-    public static boolean requested() { return Boolean.getBoolean(FLAG); }
-
-    public static boolean allowed(boolean explicit, AstralApi api, String bind) {
-        return explicit && api != null && api.usesNumericLoopbackEndpoints()
-                && ("127.0.0.1".equals(bind) || "::1".equals(bind) || "[::1]".equals(bind));
-    }
 
     public static Predicate<Player> npcPriority(Predicate<Entity> isNpc) {
         return player -> NpcAttackTargeting.find(player,
@@ -60,12 +52,8 @@ public final class FishingLoopbackPreview {
 
     public static FishingPacketGate start(Path root, AstralApi api, MasterData masters, PlayerSessions sessions,
                                    Worlds worlds, InventoryActions inventories, ServerResourcePack pack,
-                                   ServerResourcePack.Features packFeatures, String bind, Function<Entity, Player> companionOwner, Predicate<Entity> isNpc) {
-        boolean explicit = requested();
-        if (!allowed(explicit, api, bind)) {
-            if (explicit) LOG.log(System.Logger.Level.WARNING, "釣りの検証起動には隔離されたローカルAPIが必要です");
-            return null;
-        }
+                                   ServerResourcePack.Features packFeatures, Function<Entity, Player> companionOwner, Predicate<Entity> isNpc) {
+        if (api == null) return null;
 
         ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("fishing-preview-io").factory());
         FishingRuntime started = null;

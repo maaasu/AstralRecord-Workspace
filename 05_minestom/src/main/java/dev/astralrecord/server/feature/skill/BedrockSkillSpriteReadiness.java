@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.skill;
 
+import dev.astralrecord.server.infrastructure.network.BedrockVelocityPackRoute;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.feature.skill.input.ActionRingIcons;
 import java.nio.ByteBuffer;
@@ -16,7 +17,6 @@ import net.minestom.server.tag.Tag;
 
 /** Geyser 経由で演出を使えるかだけを表す。権限や戦闘判定には使わない。 */
 public final class BedrockSkillSpriteReadiness {
-    private static final String VERIFIED_ROUTE = "astralrecord.skillEffects.verifiedVelocityPackRoute";
     private static final String CHANNEL = "astralrecord:network";
     private static final byte[] READY = utf("skill_effects_v2_ready");
     private static final Tag<Boolean> PACK = Tag.Transient("astralrecord:verified_skill_effect_sprite_pack");
@@ -42,7 +42,7 @@ public final class BedrockSkillSpriteReadiness {
         if (!(auth instanceof Auth.Velocity)) return new BedrockSkillSpriteReadiness(player -> false, false);
         var readiness = new BedrockSkillSpriteReadiness(player ->
                 MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player.getUuid()) == player,
-                safeRoute(Boolean.getBoolean(VERIFIED_ROUTE), auth));
+                BedrockVelocityPackRoute.isVerified(auth));
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerPluginMessageEvent.class, event ->
                 readiness.accept(event.getPlayer(), event.getIdentifier(), event.getMessage()));

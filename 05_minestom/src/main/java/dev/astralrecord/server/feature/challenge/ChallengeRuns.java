@@ -229,7 +229,7 @@ public final class ChallengeRuns implements AutoCloseable {
 
         /** 最終敵の候補だけ受領表示を待つ。特定できても報酬表示は勝利の確定後に限る。 */
         public boolean finalRewardCandidate(UUID foe) {
-            if (defense() || !foe.equals(lastFoeDefeated)) return false;
+            if (!foe.equals(lastFoeDefeated)) return false;
             return dungeon() ? arena != null && arena.rooms() != null && lastFoeDefeatRoom == arena.rooms().layout.bossRoomId()
                     : lastFoeDefeatRoom == -1;
         }
@@ -255,10 +255,6 @@ public final class ChallengeRuns implements AutoCloseable {
 
         private boolean dungeon() {
             return arena != null && arena.rooms() != null;
-        }
-
-        private boolean defense() {
-            return definition.type() == ChallengeType.DEFENSE;
         }
 
     }
@@ -292,7 +288,6 @@ public final class ChallengeRuns implements AutoCloseable {
             return switch (type) {
                 case BOSS -> bosses;
                 case DUNGEON -> dungeons;
-                case DEFENSE -> OptionalInt.empty();
             };
         }
     }
@@ -366,7 +361,7 @@ public final class ChallengeRuns implements AutoCloseable {
     public synchronized ChallengeHud.Snapshot hud(Player player) {
         UUID id = player.getUuid();
         Run run = participants.get(id);
-        if (run == null || run.defense() || run.members.get(id) != player
+        if (run == null || run.members.get(id) != player
                 || run.leaving.contains(id) || !sameAccount(run, player)) return null;
         var phase = switch (run.state) {
             case PREPARING -> ChallengeHud.Phase.PREPARING;
@@ -414,7 +409,7 @@ public final class ChallengeRuns implements AutoCloseable {
     /** Called while the party roster is locked; only read the concurrent index and volatile state. */
     public boolean partyMutationBlocked(UUID id) {
         Run run = participants.get(id);
-        if (run == null || run.definition().type() == ChallengeType.DEFENSE) return false;
+        if (run == null) return false;
         return switch (run.state()) {
             case PREPARING, COUNTDOWN, RUNNING, RESULT -> true;
             case CLOSING, CLOSED -> false;
@@ -620,7 +615,6 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     private void countdown(Run run, int seconds) {
-        if (run.defense()) return;
         for (Player player : run.members()) {
             if (!player.isOnline() || player.getInstance() != run.instance() || !hooks.isCurrent(player)
                     || run.leaving.contains(player.getUuid()) || run.transfers.contains(player.getUuid())) continue;
@@ -661,7 +655,7 @@ public final class ChallengeRuns implements AutoCloseable {
                     finish(run, Outcome.ABANDONED);
                     return;
                 }
-                if (!run.defense()) run.resultRoster = run.members().stream()
+                run.resultRoster = run.members().stream()
                         .map(player -> new ResultMember(player.getUuid(), hooks.resultMemberName(player))).toList();
                 run.startedAtNanos = System.nanoTime();
                 run.state = State.RUNNING;
@@ -672,7 +666,7 @@ public final class ChallengeRuns implements AutoCloseable {
                 }
                 hooks.started(run);
                 if (run.state == State.RUNNING && run.dungeon()) cleared(run, run.arena.rooms().layout.startRoomId());
-                else if (run.state == State.RUNNING && !run.defense()) launch(run, -1);
+                else if (run.state == State.RUNNING) launch(run, -1);
             } else if (run.state == State.COUNTDOWN) {
                 countdown(run, run.seconds);
             } else if (run.state == State.RUNNING) {
@@ -783,7 +777,6 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     private static int bossHealthRoom(Run run) {
-        if (run.defense()) return Integer.MIN_VALUE;
         return run.dungeon() ? run.arena.rooms().layout.bossRoomId() : -1;
     }
 
@@ -802,7 +795,7 @@ public final class ChallengeRuns implements AutoCloseable {
 
     private void refreshBossHealth(Run run) {
         int room = bossHealthRoom(run);
-        if (run.state != State.RUNNING || run.defense()
+        if (run.state != State.RUNNING
                 || run.dungeon() && run.progress.state(room) != DungeonMapRoomState.ACTIVE) {
             run.bossHealth.clear();
             return;
@@ -837,7 +830,7 @@ public final class ChallengeRuns implements AutoCloseable {
     public synchronized boolean recordDamage(Player player, Entity enemy, float applied) {
         if (!Float.isFinite(applied) || applied <= 0 || enemy == null) return false;
         var run = participants.get(player.getUuid());
-        if (run == null || run.defense() || run.state != State.RUNNING || run.instance() != player.getInstance()
+        if (run == null || run.state != State.RUNNING || run.instance() != player.getInstance()
                 || !run.containsMember(player) || !sameAccount(run, player)) return false;
         var foe = run.foes.get(enemy.getUuid());
         if (foe == null || foe.entity() != enemy) return false;
@@ -849,7 +842,7 @@ public final class ChallengeRuns implements AutoCloseable {
     public synchronized boolean recordTaken(Player target, double applied) {
         if (!Double.isFinite(applied) || applied <= 0) return false;
         var run = participants.get(target.getUuid());
-        if (run == null || run.defense() || run.state != State.RUNNING || run.instance() != target.getInstance()
+        if (run == null || run.state != State.RUNNING || run.instance() != target.getInstance()
                 || !run.containsMember(target) || !sameAccount(run, target)
                 || target.getGameMode() == GameMode.SPECTATOR) return false;
         run.encounterTaken.merge(target.getUuid(), applied, Double::sum);
@@ -860,7 +853,7 @@ public final class ChallengeRuns implements AutoCloseable {
     public synchronized boolean recordHealing(Player source, Player target, float applied) {
         if (!Float.isFinite(applied) || applied <= 0) return false;
         var run = participants.get(source.getUuid());
-        if (run == null || run.defense() || run.state != State.RUNNING
+        if (run == null || run.state != State.RUNNING
                 || run.instance() != source.getInstance() || source.getInstance() != target.getInstance()
                 || participants.get(target.getUuid()) != run || !run.containsMember(source) || !run.containsMember(target)
                 || !sameAccount(run, source) || !sameAccount(run, target)
@@ -962,7 +955,7 @@ public final class ChallengeRuns implements AutoCloseable {
     public synchronized boolean entryProtected(Run run, Player player) {
         UUID id = player.getUuid();
         return run.state == State.RUNNING && run.members.get(id) == player && run.instance() == player.getInstance()
-                && (!run.defense() && run.revive.containsKey(id)
+                && (run.revive.containsKey(id)
                     || run.dungeon() && (run.transfers.contains(id) || run.emergencyJoining.contains(id))
                     || player.getAliveTicks() < run.entryProtectionUntil.getOrDefault(id, 0L));
     }
@@ -977,21 +970,20 @@ public final class ChallengeRuns implements AutoCloseable {
         if (run.revive.containsKey(player.getUuid())) return true;
         var pending = new PendingRevival(player, Math.max(1, run.definition.reviveDelaySeconds()));
         run.revive.put(player.getUuid(), pending);
-        if (run.defense()) run.deaths++;
         player.setHealth(20);
         player.setGameMode(GameMode.SPECTATOR);
         return true;
     }
 
     private void confirmDeath(Run run, UUID id, PendingRevival pending) {
-        if (run.defense() || pending.counted) return;
+        if (pending.counted) return;
         pending.counted = true;
         run.encounterDeaths.merge(id, 1, Integer::sum);
         if (++run.deaths > run.definition.deathLimit()) finish(run, Outcome.DEFEAT);
     }
 
     private boolean exceedsDeathLimit(Run run, PendingRevival pending) {
-        return !run.defense() && !pending.counted && run.deaths >= run.definition.deathLimit();
+        return !pending.counted && run.deaths >= run.definition.deathLimit();
     }
 
     private void reviveNormally(Run run, UUID id, PendingRevival pending) {
@@ -1045,7 +1037,7 @@ public final class ChallengeRuns implements AutoCloseable {
             if (run.dungeon()) {
                 run.currentRooms.put(id, run.arena.rooms().layout.startRoomId());
                 protectEntry(run, player, ROOM_ENTRY_PROTECTION_TICKS);
-            } else if (!run.defense()) {
+            } else {
                 protectEntry(run, player, BOSS_REVIVAL_PROTECTION_TICKS);
             }
             run.revive.remove(id, pending);
@@ -1088,7 +1080,6 @@ public final class ChallengeRuns implements AutoCloseable {
             if (!player.setGameMode(pending.mode) || !currentRevival(run, player, pending)) return false;
             player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
             if (!run.revive.remove(id, pending)) return false;
-            if (run.defense()) run.deaths--;
             return true;
         } finally {
             pending.reviving = false;
@@ -1144,7 +1135,7 @@ public final class ChallengeRuns implements AutoCloseable {
                 || run.state != State.RUNNING
                 || !run.reconnectSeconds.containsKey(id)) return false;
         // ボスの復活待ちを引き継ぐ接続では、会場へ戻る前に観戦状態へ戻す。
-        if (!run.defense() && run.revive.containsKey(id) && player.getGameMode() != GameMode.SPECTATOR
+        if (run.revive.containsKey(id) && player.getGameMode() != GameMode.SPECTATOR
                 && !player.setGameMode(GameMode.SPECTATOR)) return false;
         run.reconnectSeconds.remove(id);
         synchronized (run) {
@@ -1469,7 +1460,7 @@ public final class ChallengeRuns implements AutoCloseable {
                 hooks.rejoined(run, player);
                 if (gateRejoin) hooks.notice(player, Notice.GATE_REJOINED, 0);
             } else if (rejoined && run.state == State.RESULT && run.outcome == Outcome.VICTORY
-                    && !run.dungeon() && !run.defense()) {
+                    && !run.dungeon()) {
                 recoverVictoryParticipants(run);
             }
         } finally {
@@ -1501,11 +1492,8 @@ public final class ChallengeRuns implements AutoCloseable {
         if (run.state == State.RUNNING && pending != null) confirmDeath(run, id, pending);
         if (disconnected
                 && run.state == State.RUNNING
-                && (run.defense() || !run.dungeon() && pending != null)) {
-            int grace =
-                    run.defense()
-                            ? ChallengeMasterValues.integer(run.definition.raw(), "reconnectGraceSeconds", 0)
-                            : pending.seconds;
+                && !run.dungeon() && pending != null) {
+            int grace = pending.seconds;
             if (grace > 0) {
                 run.reconnectSeconds.put(id, grace);
                 return;
@@ -1531,7 +1519,7 @@ public final class ChallengeRuns implements AutoCloseable {
     public synchronized void finish(Run run, Outcome outcome) {
         if (run.outcome != null || runs.get(run.id) != run) return;
         run.outcome = outcome;
-        if (outcome == Outcome.VICTORY && !run.defense()) {
+        if (outcome == Outcome.VICTORY) {
             long elapsed = elapsedSeconds(run);
             run.victorySummary = new VictorySummary(elapsed, run.encounterDamage, run.encounterDeaths, run.encounterHealing,
                     run.encounterTaken, run.resultRoster);
@@ -1545,7 +1533,7 @@ public final class ChallengeRuns implements AutoCloseable {
         boolean win = outcome == Outcome.VICTORY;
         run.seconds = run.dungeon() ? 30 : 15;
         try {
-            if (win && !run.defense()) recoverVictoryParticipants(run);
+            if (win) recoverVictoryParticipants(run);
             if (win && run.dungeon()) run.instance().setBlock(run.rewardPosition(), Block.CHEST);
             hooks.resolved(
                     run,

@@ -77,28 +77,10 @@ public final class DisplayCommands implements AutoCloseable {
         this.admin = admin;
         var localMessages = api.messages();
         messages = localMessages.withPackagedJapaneseFallback();
-        Map<?, ?> settings = Map.of();
-        Path legacy = null;
-        Path fallback = null;
-        try {
-            var loaded = DisplayDataFile.readSettings(root.resolve("config/server-displays.yml"));
-            if (loaded.get("legacyDirectory") instanceof String configured && !configured.isBlank()) {
-                legacy = root.resolve(configured).normalize();
-            } else {
-                String paperData = System.getenv("DEV2_PAPER_DATA");
-                if (paperData != null && !paperData.isBlank()) fallback = root.resolve(paperData).normalize();
-                legacy = root.resolve("plugins/AstralRecord");
-            }
-            settings = loaded;
-        } catch (IOException | java.nio.file.InvalidPathException invalid) {
-            System.getLogger(DisplayCommands.class.getName()).log(System.Logger.Level.WARNING,
-                    "表示設定を読み込めません。旧版の自動取込は行わず、既存のDev2配置で起動します: "
-                            + invalid.getMessage());
-        }
-        text = new DisplayPlacements(this::resolveInstance, dataFile(root, legacy, fallback, "text_displays.yml"),
+        text = new DisplayPlacements(this::resolveInstance, new DisplayDataFile(root, null, "text_displays.yml"),
                 false, value -> true, DisplayPlacements::displayText);
-        records = new ServerRecords(this::resolveInstance, dataFile(root, legacy, fallback, "server_records.yml"),
-                reader, localMessages, refreshInterval(settings), setting(settings, "limit", 10, 1, 20));
+        records = new ServerRecords(this::resolveInstance, new DisplayDataFile(root, null, "server_records.yml"),
+                reader, localMessages, 30, 10);
         visits = new RecordVisits(worlds, player -> {
             var session = sessions.get(player);
             if (session != null) sessions.scheduleSettingsSave(session, api,
@@ -111,11 +93,6 @@ public final class DisplayCommands implements AutoCloseable {
         MinecraftServer.getCommandManager().register(textCommand, recordCommand);
         registerEvents();
         records.start();
-    }
-
-    private static DisplayDataFile dataFile(Path root, Path legacy, Path fallback, String name) {
-        Path source = legacy != null && fallback != null && Files.notExists(legacy.resolve(name)) ? fallback : legacy;
-        return new DisplayDataFile(root, source, name);
     }
 
     /** マスターで解決名が変わったら、読み込み済みチャンクも再評価する。 */
@@ -133,19 +110,6 @@ public final class DisplayCommands implements AutoCloseable {
         }
     }
 
-    private static int refreshInterval(Map<?, ?> settings) {
-        if (settings.get("refreshIntervalSeconds") instanceof Number number) {
-            long interval = number.longValue();
-            if (interval >= 5 && interval <= 86_400) return (int) interval;
-        }
-        return 30;
-    }
-
-    private static int setting(Map<?, ?> settings, String key, int fallback, int min, int max) {
-        if (!(settings.get(key) instanceof Number number)) return fallback;
-        return (int) Math.clamp(number.longValue(), min, max);
-    }
-
     private static void load(DisplayPlacements placements, String name) {
         try {
             placements.reload();
@@ -153,7 +117,7 @@ public final class DisplayCommands implements AutoCloseable {
             var logger = System.getLogger(DisplayCommands.class.getName());
             if (report.origin() == DisplayDataFile.Origin.MISSING) {
                 logger.log(System.Logger.Level.INFO,
-                        name + "の配置ファイルがありません。Dev2 の data/ と server-displays.yml の旧版取込先を確認してください。");
+                        name + "の配置ファイルがありません。data/ を確認してください。");
             } else {
                 logger.log(System.Logger.Level.INFO, "{0}の配置を{1}件読み込みました。取込元: {2}",
                         name, report.placements(),

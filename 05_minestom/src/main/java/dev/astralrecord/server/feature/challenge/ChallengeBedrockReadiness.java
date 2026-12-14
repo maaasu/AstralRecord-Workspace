@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.challenge;
 
+import dev.astralrecord.server.infrastructure.network.BedrockVelocityPackRoute;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -15,9 +16,6 @@ import net.minestom.server.tag.Tag;
 
 /** Geyser 経由で演出を使えるかだけを表す。権限や戦闘判定には使わない。 */
 public final class ChallengeBedrockReadiness {
-    private static final String COUNTDOWN_ROUTE = "astralrecord.challengeCountdown.verifiedVelocityPackRoute";
-    private static final String CLEAR_ROUTE = "astralrecord.dungeonClearSound.verifiedVelocityPackRoute";
-    private static final String OVERHEAD_ROUTE = "astralrecord.mobOverhead.verifiedVelocityPackRoute";
     private static final String CHANNEL = "astralrecord:network";
     private static final byte[] COUNTDOWN = utf("challenge_countdown_v1_ready");
     private static final byte[] CLEAR = utf("dungeon_clear_sound_v1_ready");
@@ -44,14 +42,12 @@ public final class ChallengeBedrockReadiness {
     /** 接続元を制限した Modern Forwarding と対象経路が運用で確認済みの場合だけ待ち受ける。 */
     public static ChallengeBedrockReadiness install() {
         var auth = MinecraftServer.process().auth();
-        boolean countdown = safeRoute(Boolean.getBoolean(COUNTDOWN_ROUTE), auth);
-        boolean clear = safeRoute(Boolean.getBoolean(CLEAR_ROUTE), auth);
-        boolean overhead = countdown || clear || safeRoute(Boolean.getBoolean(OVERHEAD_ROUTE), auth);
+        boolean verified = BedrockVelocityPackRoute.isVerified(auth);
         // 戦績プレートの通知は、ほかの演出の有効化とは独立して Velocity から届く。
         if (!(auth instanceof Auth.Velocity)) return new ChallengeBedrockReadiness(player -> false, false, false, false);
         var readiness = new ChallengeBedrockReadiness(player ->
                 MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player.getUuid()) == player,
-                countdown, clear, overhead);
+                verified, verified, verified);
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerPluginMessageEvent.class, event ->
                 readiness.accept(event.getPlayer(), event.getIdentifier(), event.getMessage()));

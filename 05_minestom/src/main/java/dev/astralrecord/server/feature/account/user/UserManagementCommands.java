@@ -1,21 +1,16 @@
 package dev.astralrecord.server.feature.account.user;
 
-import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
 import dev.astralrecord.server.core.PlayerSessions.Session;
-import dev.astralrecord.server.feature.account.user.UserAccess.BanWindow;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.api.UserManagementApi;
 import java.io.IOException;
-import java.time.Duration;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
@@ -33,20 +28,14 @@ import dev.astralrecord.server.core.GameCommands;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
 
-/** ユーザーと接続制御の管理コマンドを、接続の処理キューへ渡す。 */
+/** ユーザー権限の管理コマンドを、接続の処理キューへ渡す。 */
 public final class UserManagementCommands {
     private static final System.Logger LOG = System.getLogger(UserManagementCommands.class.getName());
-    private static final long SUGGESTION_TTL = Duration.ofSeconds(3).toNanos();
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final UserAccess access;
     private final AdminCommandAccess admin;
     private final Set<UUID> changingPermissions = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> changingBans = ConcurrentHashMap.newKeySet();
-    private final AtomicBoolean searchingNames = new AtomicBoolean();
-    private volatile SearchResult registeredNames = new SearchResult("", List.of(), 0);
-
-    private record SearchResult(String prefix, List<String> names, long fetchedAt) {}
 
     private record Caller(CommandSender sender, Session session) {
         public UUID actor() {
@@ -73,14 +62,14 @@ public final class UserManagementCommands {
     public static void register(AstralApi api, PlayerSessions sessions, UserAccess access, AdminCommandAccess admin) {
         var commands = new UserManagementCommands(api, sessions, access, admin);
         MinecraftServer.getCommandManager().register(commands.permissionCommand("user", true),
-                commands.permissionCommand("uperm", false), commands.banCommand(), commands.whitelistCommand());
+                commands.permissionCommand("uperm", false));
     }
 
     private Command permissionCommand(String name, boolean nested) {
         var command = new Command(name);
         configureVisibility(command, true);
         var level = choices("permission_level", true, "PLAYER", "ADMIN", "0", "99");
-        var target = playerArgument(true, false);
+        var target = playerArgument(true);
         String usage = nested ? "user_permission_usage" : "user_uperm_usage";
         command.setDefaultExecutor((sender, context) -> authorize(sender, true, caller -> send(caller, usage)));
         if (nested) {
@@ -135,118 +124,6 @@ public final class UserManagementCommands {
                 changingPermissions.remove(target);
             }
         });
-    }
-
-    private Command banCommand() {
-        var command = new Command("ban");
-        configureVisibility(command, false);
-        command.setDefaultExecutor((sender, context) ->
-                authorize(sender, false, caller -> send(caller, "user_ban_usage")));
-        var mcid = playerArgument(false, true);
-        var kind = choices("duration", false, "indefinite", "temporary");
-        var days = choices("days", false, "1", "7", "30");
-        command.addSyntax((sender, context) -> ban(sender, context, 3, context.get(mcid), context.get(kind), null),
-                mcid, kind);
-        command.addSyntax((sender, context) -> ban(sender, context, 4, context.get(mcid), context.get(kind),
-                context.get(days)), mcid, kind, days);
-        return command;
-    }
-
-    private void ban(CommandSender sender, CommandContext context, int count, String mcid, String kind, String days) {
-        authorize(sender, false, caller -> {
-            if (!GameCommands.hasTokenCount(context, count)
-                    || !(days == null ? "indefinite" : "temporary").equalsIgnoreCase(kind)) {
-                send(caller, "user_ban_usage");
-                return;
-            }
-            BanWindow period = days == null ? BanWindow.indefinite() : access.temporaryBan(days);
-            if (period == null) {
-                send(caller, "P_5311");
-                return;
-            }
-            var target = access.findByMcid(mcid);
-            if (target == null) {
-                send(caller, "P_7115", mcid);
-                return;
-            }
-            if (!changingBans.add(target.uuid())) {
-                send(caller, "P_5309");
-                return;
-            }
-            try {
-                if (!access.ban(target.uuid(), period, caller.actor())) {
-                    send(caller, "P_7115", mcid);
-                    return;
-                }
-                onTick(() -> kickBanned(target.uuid()));
-                if (period.expiry() == null) send(caller, "P_5308", target.mcid());
-                else send(caller, "P_5312", target.mcid(), period.days(), access.displayExpiry(period));
-            } finally {
-                changingBans.remove(target.uuid());
-            }
-        });
-    }
-
-    private Command whitelistCommand() {
-        var command = new Command("whitelist", "wl");
-        configureVisibility(command, false);
-        command.setDefaultExecutor((sender, context) -> authorize(sender, false, caller -> {
-            if (!canChangeWhitelist(caller)) return;
-            if (GameCommands.hasTokenCount(context, 1)) setEnabled(caller, null);
-            else whitelistUsage(caller, context);
-        }));
-        var state = choices("enabled", false, "true", "false");
-        command.addSyntax((sender, context) -> authorize(sender, false, caller -> {
-            if (!canChangeWhitelist(caller)) return;
-            String value = context.get(state);
-            if (!GameCommands.hasTokenCount(context, 3)
-                    || !"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value)) {
-                whitelistUsage(caller, context);
-                return;
-            }
-            setEnabled(caller, Boolean.parseBoolean(value));
-        }), keyword("enable"), state);
-        var operation = choices("operation", false, "add", "remove");
-        var mcid = playerArgument(false, true);
-        command.addSyntax((sender, context) -> authorize(sender, false, caller -> {
-            if (!canChangeWhitelist(caller)) return;
-            String action = context.get(operation);
-            if (!GameCommands.hasTokenCount(context, 4)
-                    || !"add".equalsIgnoreCase(action) && !"remove".equalsIgnoreCase(action)) {
-                whitelistUsage(caller, context);
-                return;
-            }
-            String name = context.get(mcid);
-            var target = access.findByMcid(name);
-            if (target == null) {
-                send(caller, "P_7115", name);
-                return;
-            }
-            boolean add = "add".equalsIgnoreCase(action);
-            access.setWhitelistUser(target.uuid(), add);
-            send(caller, add ? "P_7116" : "P_7117", target.mcid());
-        }), keyword("user"), operation, mcid);
-        return command;
-    }
-
-    private boolean canChangeWhitelist(Caller caller) {
-        if (!access.managed()) return true;
-        send(caller, "P_7119");
-        return false;
-    }
-
-    private void setEnabled(Caller caller, Boolean enabled) throws IOException {
-        boolean saved = access.setWhitelistEnabled(enabled);
-        if (saved) onTick(() -> {
-            connectedPlayers().filter(player -> !access.allowsLocally(player.getUuid()))
-                    .forEach(player -> player.kick(access.maintenanceDisconnect()));
-        });
-        send(caller, saved ? "P_7110" : "P_7111");
-    }
-
-    private void whitelistUsage(Caller caller, CommandContext context) {
-        String root = context.getInput().strip().split("\\s+", 2)[0];
-        send(caller, "user_whitelist_usage", "wl".equalsIgnoreCase(root) ? "wl" : "whitelist");
     }
 
     private void authorize(CommandSender sender, boolean permissionCommand, Operation operation) {
@@ -312,35 +189,15 @@ public final class UserManagementCommands {
         return word;
     }
 
-    private ArgumentWord playerArgument(boolean permissionCommand, boolean includeRegistered) {
+    private ArgumentWord playerArgument(boolean permissionCommand) {
         var word = Word("player");
         word.setSuggestionCallback((sender, context, suggestion) -> {
             if (!visible(sender, permissionCommand)) return;
             Stream<String> online = MinecraftServer.getConnectionManager().getOnlinePlayers().stream()
                     .filter(Player::isOnline).map(Player::getUsername);
-            if (includeRegistered) {
-                fetchRegisteredNames(sender, prefix(suggestion));
-                online = Stream.concat(online, registeredNames.names().stream());
-            }
             addSuggestions(suggestion, online);
         });
         return word;
-    }
-
-    private void fetchRegisteredNames(CommandSender sender, String prefix) {
-        SearchResult cached = registeredNames;
-        if (prefix.equals(cached.prefix()) && System.nanoTime() - cached.fetchedAt() < SUGGESTION_TTL) return;
-        if (!searchingNames.compareAndSet(false, true)) return;
-        Thread.startVirtualThread(ApiConnectionStatus.forSender(sender, () -> {
-            try {
-                registeredNames = new SearchResult(prefix, access.suggestMcids(prefix), System.nanoTime());
-            } catch (IOException failure) {
-                // 最後に確認できた補完と、現在のオンライン名はそのまま利用できる。
-                registeredNames = new SearchResult(prefix, cached.names(), System.nanoTime());
-            } finally {
-                searchingNames.set(false);
-            }
-        }));
     }
 
     private static void addSuggestions(Suggestion suggestion, Stream<String> candidates) {
@@ -378,17 +235,6 @@ public final class UserManagementCommands {
         }
     }
 
-    private void kickBanned(UUID target) {
-        connectedPlayers().filter(player -> target.equals(player.getUuid()))
-                .forEach(player -> player.kick(access.banDisconnect()));
-    }
-
-    private Stream<Player> connectedPlayers() {
-        var connections = MinecraftServer.getConnectionManager();
-        return Stream.concat(connections.getConfigPlayers().stream(), connections.getOnlinePlayers().stream())
-                .filter(Player::isOnline);
-    }
-
     private void send(Caller caller, String key, Object... values) {
         var components = Arrays.stream(values).map(value -> Component.text(String.valueOf(value)))
                 .toArray(Component[]::new);
@@ -399,9 +245,5 @@ public final class UserManagementCommands {
         } else {
             caller.sender().sendMessage(access.gameMessage(caller.language(), key, components));
         }
-    }
-
-    private static void onTick(Runnable action) {
-        MinecraftServer.getSchedulerManager().scheduleNextTick(action);
     }
 }

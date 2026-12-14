@@ -10,13 +10,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.ChunkRange;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.InstanceContainer;
-import net.minestom.server.instance.block.Block;
 
 /** Wait for Minestom's destination range before allowing a normal world transfer to commit. */
 final class WorldTransfer {
@@ -35,17 +33,7 @@ final class WorldTransfer {
 
     CompletableFuture<Void> move(Player player, InstanceContainer destination, Pos at, Pos respawn,
                                  BooleanSupplier permitted) {
-        return move(player, destination, at, respawn, permitted, false);
-    }
-
-    CompletableFuture<Void> moveToBuilderSpawn(Player player, InstanceContainer destination, Pos at,
-                                              BooleanSupplier permitted) {
-        return move(player, destination, at, at, permitted, true);
-    }
-
-    private CompletableFuture<Void> move(Player player, InstanceContainer destination, Pos at, Pos respawn,
-                                         BooleanSupplier permitted, boolean groundSpawn) {
-        var request = new Request(player, player.getInstance(), destination, at, respawn, permitted, groundSpawn,
+        var request = new Request(player, player.getInstance(), destination, at, respawn, permitted,
                 System.nanoTime() + timeoutNanos, new CompletableFuture<>());
         var previous = pending.put(player.getUuid(), request);
         if (previous != null) cancel(previous);
@@ -109,8 +97,8 @@ final class WorldTransfer {
                         finish(request, new IllegalStateException("移動先のチャンクを読み込めませんでした"));
                         return;
                     }
-                    Pos landing = request.groundSpawn() ? builderLanding(destination, request.at()) : request.at();
-                    spawn = request.groundSpawn() ? landing : request.respawn();
+                    Pos landing = request.at();
+                    spawn = request.respawn();
                     moved = player.getInstance() == destination ? player.teleport(landing)
                             : player.setInstance(destination, landing);
                     if (moved == null) {
@@ -153,30 +141,6 @@ final class WorldTransfer {
         }
     }
 
-    /** 建築用の既定スポーンだけ、同じ縦列の足場を使う。空洞や危険な床は移動しない。 */
-    static Pos builderLanding(Instance destination, Pos wanted) {
-        var dimension = MinecraftServer.getDimensionTypeRegistry().get(destination.getDimensionType());
-        if (dimension == null) throw new IllegalStateException("建築ワールドの高さを確認できません");
-        int x = wanted.blockX(), z = wanted.blockZ();
-        int start = Math.min(wanted.blockY(), dimension.maxY() - 2);
-        for (int y = start; y > dimension.minY(); y--) {
-            var feet = destination.getBlock(x, y, z);
-            var head = destination.getBlock(x, y + 1, z);
-            if (!isAir(feet) || !isAir(head)) break;
-            var floor = destination.getBlock(x, y - 1, z);
-            String block = floor.key().value();
-            if (floor.solid() && !floor.fluid() && !block.equals("magma_block") && !block.equals("cactus")
-                    && !block.endsWith("campfire") && !block.equals("powder_snow") && !block.equals("sweet_berry_bush"))
-                return y == wanted.blockY() ? wanted : new Pos(wanted.x(), y, wanted.z(), wanted.yaw(), wanted.pitch());
-            if (!isAir(floor)) break;
-        }
-        throw new IllegalStateException("建築ワールドのスポーン直下に安全な床がありません");
-    }
-
-    private static boolean isAir(Block block) {
-        return block.compare(Block.AIR) || block.compare(Block.CAVE_AIR) || block.compare(Block.VOID_AIR);
-    }
-
     private void finish(Request request, Throwable failure) {
         pending.remove(request.player().getUuid(), request);
         if (failure == null) request.result().complete(null);
@@ -184,5 +148,5 @@ final class WorldTransfer {
     }
 
     private record Request(Player player, Instance source, InstanceContainer destination, Pos at, Pos respawn,
-                           BooleanSupplier permitted, boolean groundSpawn, long deadline, CompletableFuture<Void> result) {}
+                           BooleanSupplier permitted, long deadline, CompletableFuture<Void> result) {}
 }

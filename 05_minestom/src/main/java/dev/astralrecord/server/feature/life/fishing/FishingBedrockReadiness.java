@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.life.fishing;
 
 import dev.astralrecord.server.feature.life.fishing.gui.FishingViewCapabilities;
+import dev.astralrecord.server.infrastructure.network.BedrockVelocityPackRoute;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -18,7 +19,6 @@ import net.minestom.server.tag.Tag;
 
 /** 確認済みの非公開 Velocity 経路がない場合、統合版は通常のフォールバックを使う。 */
 public final class FishingBedrockReadiness {
-    public static final String VERIFIED_ROUTE = "astralrecord.fishing.verifiedVelocityPackRoute";
     public static final String CHANNEL = "astralrecord:network";
     private static final byte[] MARKERS = message("fishing_ready");
     private static final byte[] SOUNDS = message("gameplay_sounds_ready");
@@ -32,7 +32,7 @@ public final class FishingBedrockReadiness {
     }
 
     public static FishingBedrockReadiness install(EventNode<Event> events) {
-        if (!safeRoute(Boolean.getBoolean(VERIFIED_ROUTE), MinecraftServer.process().auth()))
+        if (!BedrockVelocityPackRoute.isVerified(MinecraftServer.process().auth()))
             return new FishingBedrockReadiness(player -> false, player -> false);
         var readiness = new FishingBedrockReadiness(player -> true,
                 player -> MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player.getUuid()) == player);

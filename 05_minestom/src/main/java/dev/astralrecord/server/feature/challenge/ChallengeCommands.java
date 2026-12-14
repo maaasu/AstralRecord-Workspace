@@ -47,9 +47,6 @@ public final class ChallengeCommands {
         void startDungeon(Player player, String id);
         void leaveDungeon(Player player);
         boolean joinEmergency(Player player, UUID sessionId, int roomId);
-        void joinDefense(Player player);
-        void leaveDefense(Player player);
-        void showDefenseStatus(Player player);
         List<Entry> entries();
         void teleportToEntry(Player player, Kind kind, String id);
         boolean openDrop(Player player);
@@ -69,7 +66,6 @@ public final class ChallengeCommands {
         var commands = new ChallengeCommands(actions);
         commands.register("boss", commands::boss, true);
         commands.register("dungeon", commands::dungeon, false);
-        commands.register("defense", commands::defense, false);
         commands.register("drop", commands::drop, false);
         commands.registerEntry("bosstp", Kind.BOSS);
         commands.registerEntry("dungeontp", Kind.DUNGEON);
@@ -250,23 +246,6 @@ public final class ChallengeCommands {
             return;
         }
         if (!actions.joinEmergency(player, sessionId, roomId)) send(player, "challenge_emergency_failed");
-    }
-
-    private void defense(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player player)) {
-            send(sender, "player_only");
-            return;
-        }
-        if (args.length > 1) {
-            send(sender, "challenge_defense_usage");
-            return;
-        }
-        switch (args.length == 0 ? "status" : args[0].toLowerCase(Locale.ROOT)) {
-            case "join" -> actions.joinDefense(player);
-            case "leave" -> actions.leaveDefense(player);
-            case "status" -> actions.showDefenseStatus(player);
-            default -> send(sender, "challenge_defense_usage");
-        }
     }
 
     private void drop(CommandSender sender, String[] args) {

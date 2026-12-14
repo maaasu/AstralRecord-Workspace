@@ -60,7 +60,6 @@ import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
  * ＋近景アイコン＋2段階LODラベル＋単一当たり判定）と俯瞰モードをプレイヤー単位で管理する。
  */
 public final class SkillTreeDisplays {
-    private static final String PREVIEW = "astralrecord.skilltree.preview";
     private static final String TREE = "skill_tree";
     private static final int FOCUS_TICKS = 2;
     private static final int REFRESH_TICKS = 10;
@@ -233,23 +232,11 @@ public final class SkillTreeDisplays {
     private final Predicate<Player> javaPack;
     private final ConcurrentHashMap<Player, Entry> entries = new ConcurrentHashMap<>();
 
-    public static boolean previewEnabled() { return displayEnabled(false); }
-    static boolean displayEnabled(boolean bedrock) {
-        return Boolean.parseBoolean(System.getProperty(PREVIEW, "true"))
-                && (!bedrock || Boolean.parseBoolean(System.getProperty("astralrecord.skilltree.bedrockPreview", "true")));
-    }
-    // 保存済みの能力補正は表示設定や新規習得フラグとは独立して適用する。
-    public static boolean modifiersEnabled() {
-        return Boolean.parseBoolean(System.getProperty("astralrecord.skilltree.modifiers", "true"));
-    }
-    public static boolean unlockEnabled() {
-        return previewEnabled() && modifiersEnabled()
-                && Boolean.parseBoolean(System.getProperty("astralrecord.skilltree.unlock", "true"));
-    }
-    public static boolean relockEnabled() {
-        return unlockEnabled()
-                && Boolean.parseBoolean(System.getProperty("astralrecord.skilltree.relock", "true"));
-    }
+    public static boolean previewEnabled() { return true; }
+    static boolean displayEnabled(boolean bedrock) { return true; }
+    public static boolean modifiersEnabled() { return true; }
+    public static boolean unlockEnabled() { return true; }
+    public static boolean relockEnabled() { return true; }
 
     public boolean isSkillTreeWorld(Player player) {
         return player != null && worlds.isSkillTree(player.getInstance());
