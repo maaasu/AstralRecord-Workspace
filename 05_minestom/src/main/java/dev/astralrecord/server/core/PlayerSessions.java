@@ -194,6 +194,7 @@ public final class PlayerSessions {
         public volatile boolean reloading;
         public volatile boolean economyBusy;
         public boolean adminCommandsVisible;
+        public boolean builderCommandsVisible;
         public boolean permissionCommandsVisible;
         public volatile long diagnosticWorldChanges;
         public final InventoryMemory inventory = new InventoryMemory();

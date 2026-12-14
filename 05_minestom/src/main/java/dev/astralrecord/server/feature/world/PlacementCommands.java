@@ -139,13 +139,13 @@ public final class PlacementCommands implements AutoCloseable {
         manager.register(placements);
 
         var teleporter = new Command("teleporter");
-        teleporter.setCondition(admins.condition(false));
+        teleporter.setCondition(admins.conditionBuilder(false));
         teleporter.setDefaultExecutor((sender, context) -> teleporterAdmin(sender,
                 (player, session) -> usage(player, session, TELEPORTER_USAGE)));
         var name = Word("waystoneName");
         var lock = Word("lockEnabled");
         lock.setSuggestionCallback((sender, context, suggestion) -> {
-            if (!(sender instanceof Player player) || !admins.maySuggest(player)) return;
+            if (!(sender instanceof Player player) || !admins.maySuggestBuilder(player)) return;
             String prefix = GameCommands.suggestionPrefix(suggestion);
             for (String value : new String[] {"true", "false"}) {
                 if (value.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(value));
@@ -154,7 +154,7 @@ public final class PlacementCommands implements AutoCloseable {
         var cost = ArgumentType.Long("unlockGold");
         var icon = Word("icon");
         icon.setSuggestionCallback((sender, context, suggestion) -> {
-            if (!(sender instanceof Player player) || !admins.maySuggest(player)) return;
+            if (!(sender instanceof Player player) || !admins.maySuggestBuilder(player)) return;
             String prefix = GameCommands.suggestionPrefix(suggestion);
             if (prefix.isBlank()) return;
             Material.values().stream().filter(material -> material != Material.AIR)
@@ -175,7 +175,7 @@ public final class PlacementCommands implements AutoCloseable {
         }), Literal("set"), name, lock, cost, icon);
         var id = Word("waystoneId");
         id.setSuggestionCallback((sender, context, suggestion) -> {
-            if (!(sender instanceof Player player) || !admins.maySuggest(player)) return;
+            if (!(sender instanceof Player player) || !admins.maySuggestBuilder(player)) return;
             String prefix = GameCommands.suggestionPrefix(suggestion);
             state.waystones().values().stream().filter(stone -> stone.lookupId().startsWith(prefix))
                     .map(WaystoneDefinition::id).sorted().limit(40)
@@ -204,7 +204,7 @@ public final class PlacementCommands implements AutoCloseable {
 
     private void teleporterAdmin(CommandSender sender, BiConsumer<Player, Session> action) {
         if (closed) return;
-        if (sender instanceof Player player) admins.run(player, session -> action.accept(player, session));
+        if (sender instanceof Player player) admins.runBuilder(player, session -> action.accept(player, session));
         else send(sender, null, "player_only");
     }
 

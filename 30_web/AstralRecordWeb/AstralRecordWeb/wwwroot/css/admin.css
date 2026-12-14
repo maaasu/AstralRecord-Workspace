@@ -87,6 +87,11 @@ body.ar-admin main :is(.ar-network-user-list li, .ar-network-candidates li, .ar-
     background: var(--admin-input);
     border-color: var(--admin-border);
 }
+body.ar-admin main .ar-network-role-card {
+    background: var(--admin-glass-raised);
+    border-color: var(--admin-border);
+    border-radius: 4px;
+}
 body.ar-admin main :is(.ar-panel, .ar-item-card) :is(p, li, dd) { line-height: 1.65; }
 
 body.ar-admin main :is(.form-control, .form-select, .ar-input, .ar-history-filters input, .ar-history-filters select,
@@ -189,6 +194,7 @@ body.ar-admin main .ar-history-table-wrap { margin-block: 12px; }
     body.ar-admin main .ar-network-grid,
     body.ar-admin main .ar-network-search,
     body.ar-admin main .ar-network-access-lists,
+    body.ar-admin main .ar-network-role-grid,
     body.ar-admin main .ar-defense-summary,
     body.ar-admin main .ar-ban-state,
     body.ar-admin main .ar-ban-confirm { grid-template-columns: minmax(0, 1fr); }

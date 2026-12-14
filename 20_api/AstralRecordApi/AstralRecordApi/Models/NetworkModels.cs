@@ -17,7 +17,9 @@ public sealed record NetworkAdmissionResponse(
     bool Whitelisted = false,
     bool ChannelKnown = false,
     bool SettingsInitialized = false,
-    string VipTier = "NONE", DateTime? VipExpiresAt = null);
+    string VipTier = "NONE", DateTime? VipExpiresAt = null,
+    bool Builder = false,
+    bool WebAdmin = false);
 
 public sealed record NetworkPlayerHeartbeatRequest(
     Guid Uuid,

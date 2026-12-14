@@ -156,35 +156,119 @@ public sealed class NetworkManagementRepositoryTests
     }
 
     [Fact]
-    public async Task ChannelRoles_AreIsolated_AndDebugDoesNotElevatePermission()
+    public async Task NetworkRolesAndWhitelist_AreUnifiedAcrossChannels_AndSyncWebAdminFlag()
     {
         await using var fixture = await Fixture.Create();
-        await fixture.Repository.BootstrapAsync(new ManagedNetworkSettings
-        {
-            Channels = [Settings().Channels[0], new()
-            {
-                ServerId = "dev", DisplayName = "開発", IsGame = true, WhitelistEnabled = true,
-                DebugUsers = [fixture.UserId],
-            }, new() { ServerId = "private", DisplayName = "限定", IsGame = true, WhitelistEnabled = true }],
-        });
-        var debug = await fixture.Repository.GetChannelAccessAsync(fixture.UserId, "DEV");
-        Assert.True(debug.Allowed);
-        Assert.True(debug.DebugUser);
-        Assert.False(debug.IsAuthority);
-        Assert.Equal(0, debug.Permission);
-        Assert.False((await fixture.Repository.GetChannelAccessAsync(fixture.UserId, "private")).Allowed);
-        Assert.False((await fixture.Repository.GetChannelAccessAsync(fixture.UserId, "unknown")).ChannelKnown);
-        Assert.False(await fixture.Repository.CanManageBanFromGameAsync(fixture.UserId));
-        var current = (await fixture.Repository.GetSettingsAsync())!;
+        var gameAdminId = Guid.NewGuid();
+        var builderId = Guid.NewGuid();
+        var whitelistedId = Guid.NewGuid();
+        var plainId = Guid.NewGuid();
+        fixture.Game.Users.AddRange(
+            new UserEntity { Uuid = gameAdminId, Mcid = "GameAdmin" },
+            new UserEntity { Uuid = builderId, Mcid = "BuilderUser" },
+            new UserEntity { Uuid = whitelistedId, Mcid = "Whitelisted" },
+            new UserEntity { Uuid = plainId, Mcid = "PlainPlayer" });
+        await fixture.Game.SaveChangesAsync();
+
         await fixture.Repository.UpdateSettingsAsync(new ManagedNetworkSettings
         {
-            Revision = current.Revision, Channels = current.Channels, AuthorityUsers = [fixture.UserId],
+            WhitelistEnabled = true,
+            WhitelistUsers = [whitelistedId],
+            AuthorityUsers = [fixture.UserId],
+            GameAdminUsers = [gameAdminId, fixture.UserId],
+            BuilderUsers = [builderId, gameAdminId],
+            Channels = [Settings().Channels[0], new() { ServerId = "dev", DisplayName = "開発", IsGame = true }],
         }, fixture.UserId);
-        var authority = await fixture.Repository.GetChannelAccessAsync(fixture.UserId, "private");
-        Assert.True(authority.Allowed);
-        Assert.Equal(99, authority.Permission);
-        Assert.True(await fixture.Repository.CanManageBanFromGameAsync(fixture.UserId));
-        Assert.True(await fixture.Repository.CanManageBanFromGameAsync(Guid.Empty));
+
+        var loaded = (await fixture.Repository.GetSettingsAsync(includePlayers: true))!;
+        Assert.Equal([fixture.UserId], loaded.AuthorityUsers);
+        Assert.Equal([gameAdminId], loaded.GameAdminUsers);
+        Assert.Equal([builderId], loaded.BuilderUsers);
+        Assert.Equal([whitelistedId], loaded.WhitelistUsers);
+        Assert.True(loaded.WhitelistEnabled);
+
+        var webAdmin = await fixture.Repository.GetChannelAccessAsync(fixture.UserId, "dev");
+        Assert.True(webAdmin.Allowed);
+        Assert.True(webAdmin.IsAuthority);
+        Assert.True(webAdmin.WebAdmin);
+        Assert.False(webAdmin.Builder);
+        Assert.Equal(99, webAdmin.Permission);
+
+        var gameAdmin = await fixture.Repository.GetChannelAccessAsync(gameAdminId, "dev");
+        Assert.True(gameAdmin.Allowed);
+        Assert.True(gameAdmin.IsAuthority);
+        Assert.False(gameAdmin.WebAdmin);
+        Assert.False(gameAdmin.Builder);
+        Assert.Equal(99, gameAdmin.Permission);
+        Assert.True(await fixture.Repository.CanManageBanFromGameAsync(gameAdminId));
+
+        var builder = await fixture.Repository.GetChannelAccessAsync(builderId, "dev");
+        Assert.True(builder.Allowed);
+        Assert.False(builder.IsAuthority);
+        Assert.False(builder.WebAdmin);
+        Assert.True(builder.Builder);
+        Assert.Equal(10, builder.Permission);
+        Assert.False(await fixture.Repository.CanManageBanFromGameAsync(builderId));
+
+        var whitelisted = await fixture.Repository.GetChannelAccessAsync(whitelistedId, "dev");
+        Assert.True(whitelisted.Allowed);
+        Assert.True(whitelisted.Whitelisted);
+        Assert.Equal(0, whitelisted.Permission);
+
+        var plain = await fixture.Repository.GetChannelAccessAsync(plainId, "dev");
+        Assert.False(plain.Allowed);
+        Assert.False((await fixture.Repository.GetChannelAccessAsync(plainId, "unknown")).ChannelKnown);
+
+        // Web有効管理者フラグが ManagementDB.Players に同期され、Web無効管理者は false のまま
+        var managementPlayers = await fixture.Management.Players.AsNoTracking().ToDictionaryAsync(x => x.PlayerUuid);
+        Assert.True(managementPlayers[fixture.UserId].WebAdmin);
+        Assert.False(managementPlayers.ContainsKey(gameAdminId) && managementPlayers[gameAdminId].WebAdmin);
+
+        // 自分自身の Web 有効管理者権限を外す操作は拒否される
+        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Repository.UpdateSettingsAsync(new ManagedNetworkSettings
+        {
+            Revision = loaded.Revision,
+            WhitelistEnabled = true,
+            AuthorityUsers = [],
+            GameAdminUsers = [fixture.UserId],
+            Channels = loaded.Channels,
+        }, fixture.UserId));
+    }
+
+    [Fact]
+    public async Task InitialMigrationFromLegacyWebAdmin_PreventsSelfLockout_AndAllowsExplicitClearingByAdditionalAdmin()
+    {
+        await using var fixture = await Fixture.Create();
+        var otherId = Guid.NewGuid();
+        var superAdminId = Guid.NewGuid();
+        fixture.Game.Users.Add(new UserEntity { Uuid = otherId, Mcid = "OtherAdmin" });
+        await fixture.Game.SaveChangesAsync();
+        fixture.Management.Players.Add(new ManagementPlayerEntity
+        {
+            PlayerUuid = fixture.UserId, Mcid = "Tester", WebAdmin = true,
+            CreatedAt = fixture.Clock.GetUtcNow().UtcDateTime, UpdatedAt = fixture.Clock.GetUtcNow().UtcDateTime,
+        });
+        await fixture.Management.SaveChangesAsync();
+        await fixture.Repository.BootstrapAsync(Settings());
+
+        // 初回移行直後、既存 WebAdmin が自分を外して別ユーザーを入れる保存は拒否される
+        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Repository.UpdateSettingsAsync(new ManagedNetworkSettings
+        {
+            Revision = 1,
+            AuthorityUsers = [otherId],
+            Channels = Settings().Channels,
+        }, fixture.UserId));
+
+        // AdditionalAdminPlayerUuids の管理者が全員外した場合は dbo.player.WebAdmin も false に同期される
+        var repoWithSuper = new NetworkManagementRepository(fixture.Management, fixture.Game, fixture.Clock, null,
+            Microsoft.Extensions.Options.Options.Create(new WebAuthOptions { AdditionalAdminPlayerUuids = [superAdminId] }));
+        await repoWithSuper.UpdateSettingsAsync(new ManagedNetworkSettings
+        {
+            Revision = 1,
+            AuthorityUsers = [],
+            Channels = Settings().Channels,
+        }, superAdminId);
+        Assert.False((await fixture.Management.Players.AsNoTracking().SingleAsync(x => x.PlayerUuid == fixture.UserId)).WebAdmin);
     }
 
     [Fact]

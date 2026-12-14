@@ -98,6 +98,42 @@ public sealed class NetworkManagementTests
     }
 
     [Fact]
+    public async Task NetworkSettings_RendersUnifiedRolesAndGlobalWhitelist_AndSubmitsThem()
+    {
+        var api = new ManagementHandler { Admin = true };
+        await using var factory = new ManagementFactory(api);
+        using var client = Client(factory);
+        await Login(client);
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync("/Admin/Network"));
+        Assert.Contains("Web有効管理者", html);
+        Assert.Contains("Web無効管理者", html);
+        Assert.Contains("ビルダー", html);
+        Assert.Contains("ネットワーク全体のホワイトリストを有効にする", html);
+        Assert.DoesNotContain("デバッグ利用者", html);
+
+        var webAdmin = Guid.NewGuid();
+        var gameAdmin = Guid.NewGuid();
+        var builder = Guid.NewGuid();
+        var whitelisted = Guid.NewGuid();
+        var form = SettingsForm(Token(html));
+        form.AddRange([
+            new("Input.WhitelistEnabled", "true"),
+            new("Input.AuthorityUsers[1]", webAdmin.ToString()),
+            new("Input.GameAdminUsers[0]", gameAdmin.ToString()),
+            new("Input.BuilderUsers[0]", builder.ToString()),
+            new("Input.WhitelistUsers[0]", whitelisted.ToString()),
+        ]);
+        using var saved = await client.PostAsync("/Admin/Network?handler=Save", new FormUrlEncodedContent(form));
+        Assert.Equal(HttpStatusCode.Found, saved.StatusCode);
+        using var body = JsonDocument.Parse(api.LastSettingsBody);
+        Assert.True(body.RootElement.GetProperty("whitelistEnabled").GetBoolean());
+        Assert.Equal(webAdmin, body.RootElement.GetProperty("authorityUsers")[1].GetGuid());
+        Assert.Equal(gameAdmin, body.RootElement.GetProperty("gameAdminUsers")[0].GetGuid());
+        Assert.Equal(builder, body.RootElement.GetProperty("builderUsers")[0].GetGuid());
+        Assert.Equal(whitelisted, body.RootElement.GetProperty("whitelistUsers")[0].GetGuid());
+    }
+
+    [Fact]
     public async Task NetworkSettings_SaveNeedsCsrf_RechecksAdmin_AndStoresOnlyUserUuids()
     {
         var api = new ManagementHandler { Admin = true };

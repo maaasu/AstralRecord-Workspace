@@ -37,7 +37,8 @@ public sealed class NetworkController(
             !editing && !banned && (settings is null || access.Allowed), editing ? "player_editing" : banned ? "banned" : settings is not null && !access.ChannelKnown ? "unknown_channel" : settings is not null && !access.Allowed ? (access.DonorOnly && !access.IsVip ? "vip_required" : "not_whitelisted") : null,
             settings is null ? authorityPermission : access.Permission, ban?.IsIndefinite ?? user?.BanIndefinite ?? false, banDate, user?.AccountId,
             timeProvider.GetUtcNow().UtcDateTime, ban?.Reason, ban?.ExpiresAtUtc,
-            access.DebugUser, access.Whitelisted, access.ChannelKnown, settings is not null, access.VipTier, access.VipExpiresAt));
+            access.DebugUser, access.Whitelisted, access.ChannelKnown, settings is not null, access.VipTier, access.VipExpiresAt,
+            access.Builder, access.WebAdmin));
     }
 
     [HttpPut("players/{uuid:guid}")]
@@ -139,10 +140,15 @@ public sealed class NetworkController(
         return Ok(runtimeService.ReplaceAuthorities(request));
     }
 
-    /// <summary>現在のサーバー最高権限UUID一覧を返します。</summary>
+    /// <summary>現在のゲーム内管理権限UUID一覧（Web有効・Web無効管理者の両方）を返します。</summary>
     [HttpGet("authorities")]
     [ProducesResponseType<IReadOnlyList<Guid>>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetAuthorities() => Ok((await management.GetSettingsAsync())?.AuthorityUsers ?? runtimeService.GetAuthorities());
+    public async Task<IActionResult> GetAuthorities()
+    {
+        var settings = await management.GetSettingsAsync();
+        if (settings is null) return Ok(runtimeService.GetAuthorities());
+        return Ok(settings.AuthorityUsers.Concat(settings.GameAdminUsers).Distinct().ToArray());
+    }
 
     /// <summary>ProxyとRPGへ永続設定を返します。移行前は404です。</summary>
     [HttpGet("settings")]

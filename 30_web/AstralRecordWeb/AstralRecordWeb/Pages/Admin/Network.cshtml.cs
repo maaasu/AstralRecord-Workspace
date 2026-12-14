@@ -13,8 +13,7 @@ public sealed class NetworkModel(NetworkManagementApiClient networkManagementApi
 {
     [BindProperty] public ManagedNetworkSettingsInput Input { get; set; } = new();
     [BindProperty] public string? PlayerQuery { get; set; }
-    [BindProperty] public string PlayerTargetChannel { get; set; } = "0";
-    [BindProperty] public string PlayerTargetRole { get; set; } = "debug";
+    [BindProperty] public string PlayerTargetRole { get; set; } = "web-admin";
     public IReadOnlyDictionary<Guid, string> PlayerNames { get; private set; } = new Dictionary<Guid, string>();
     public bool IsUninitialized { get; private set; }
     public string? ErrorMessage { get; private set; }
@@ -50,12 +49,7 @@ public sealed class NetworkModel(NetworkManagementApiClient networkManagementApi
     public IActionResult OnPostRemoveChannel(int channelIndex)
     {
         if (channelIndex >= 0 && channelIndex < Input.Channels.Count)
-        {
             Input.Channels.RemoveAt(channelIndex);
-            if (int.TryParse(PlayerTargetChannel, out var selected))
-                PlayerTargetChannel = Input.Channels.Count == 0 ? "authority"
-                    : Math.Clamp(selected > channelIndex ? selected - 1 : selected, 0, Input.Channels.Count - 1).ToString();
-        }
         return Page();
     }
 
@@ -84,7 +78,7 @@ public sealed class NetworkModel(NetworkManagementApiClient networkManagementApi
         var result = await networkManagementApiClient.SaveSettingsAsync(actor, Input.ToSettings(), ct);
         if (result.Succeeded)
         {
-            StatusMessage = "ネットワーク設定を保存しました。";
+            StatusMessage = "ネットワーク設定・権限を保存しました。ゲームサーバーには数秒以内に反映されます。";
             return RedirectToPage();
         }
 
@@ -119,7 +113,11 @@ public sealed class ManagedNetworkSettingsInput
     public int TransferCooldownSeconds { get; set; } = 30;
     public int TabRefreshSeconds { get; set; } = 2;
     public int PresenceHeartbeatSeconds { get; set; } = 10;
+    public bool WhitelistEnabled { get; set; }
+    public List<Guid> WhitelistUsers { get; set; } = [];
     public List<Guid> AuthorityUsers { get; set; } = [];
+    public List<Guid> GameAdminUsers { get; set; } = [];
+    public List<Guid> BuilderUsers { get; set; } = [];
     public List<ManagedNetworkChannelInput> Channels { get; set; } = [];
 
     public static ManagedNetworkSettingsInput Initial() => new()
@@ -135,7 +133,11 @@ public sealed class ManagedNetworkSettingsInput
         TransferCooldownSeconds = settings.TransferCooldownSeconds,
         TabRefreshSeconds = settings.TabRefreshSeconds,
         PresenceHeartbeatSeconds = settings.PresenceHeartbeatSeconds,
-        AuthorityUsers = settings.AuthorityUsers.ToList(),
+        WhitelistEnabled = settings.WhitelistEnabled,
+        WhitelistUsers = (settings.WhitelistUsers ?? []).ToList(),
+        AuthorityUsers = (settings.AuthorityUsers ?? []).ToList(),
+        GameAdminUsers = (settings.GameAdminUsers ?? []).ToList(),
+        BuilderUsers = (settings.BuilderUsers ?? []).ToList(),
         Channels = settings.Channels.Select(ManagedNetworkChannelInput.From).ToList(),
     };
 
@@ -146,7 +148,11 @@ public sealed class ManagedNetworkSettingsInput
         TransferCooldownSeconds = TransferCooldownSeconds,
         TabRefreshSeconds = TabRefreshSeconds,
         PresenceHeartbeatSeconds = PresenceHeartbeatSeconds,
+        WhitelistEnabled = WhitelistEnabled,
+        WhitelistUsers = WhitelistUsers.Distinct().ToArray(),
         AuthorityUsers = AuthorityUsers.Distinct().ToArray(),
+        GameAdminUsers = GameAdminUsers.Distinct().ToArray(),
+        BuilderUsers = BuilderUsers.Distinct().ToArray(),
         Channels = Channels.Select(channel => channel.ToChannel()).ToArray(),
     };
 }
@@ -161,10 +167,7 @@ public sealed class ManagedNetworkChannelInput
     public int DonorExtraPlayers { get; set; }
     public int AdminExtraPlayers { get; set; }
     public bool DiscordEnabled { get; set; } = true;
-    public bool WhitelistEnabled { get; set; }
     public bool DonorOnly { get; set; }
-    public List<Guid> DebugUsers { get; set; } = [];
-    public List<Guid> WhitelistUsers { get; set; } = [];
 
     public static ManagedNetworkChannelInput Create(IEnumerable<ManagedNetworkChannelInput> existing)
     {
@@ -185,10 +188,7 @@ public sealed class ManagedNetworkChannelInput
         DonorExtraPlayers = channel.DonorExtraPlayers,
         AdminExtraPlayers = channel.AdminExtraPlayers,
         DiscordEnabled = channel.DiscordEnabled,
-        WhitelistEnabled = channel.WhitelistEnabled,
         DonorOnly = channel.DonorOnly,
-        DebugUsers = channel.DebugUsers.ToList(),
-        WhitelistUsers = channel.WhitelistUsers.ToList(),
     };
 
     public ManagedNetworkChannel ToChannel() => new()
@@ -201,9 +201,6 @@ public sealed class ManagedNetworkChannelInput
         DonorExtraPlayers = DonorExtraPlayers,
         AdminExtraPlayers = AdminExtraPlayers,
         DiscordEnabled = DiscordEnabled,
-        WhitelistEnabled = WhitelistEnabled,
         DonorOnly = DonorOnly,
-        DebugUsers = DebugUsers.Distinct().ToArray(),
-        WhitelistUsers = WhitelistUsers.Distinct().ToArray(),
     };
 }

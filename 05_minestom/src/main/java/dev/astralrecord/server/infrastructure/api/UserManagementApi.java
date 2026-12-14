@@ -29,7 +29,13 @@ public final class UserManagementApi {
     }
 
     public record Admission(boolean settingsInitialized, boolean channelKnown, boolean admitted, boolean registered,
-                            String denyReason, int permission, boolean debugUser) {}
+                            String denyReason, int permission, boolean debugUser, boolean builder) {
+        public Admission(boolean settingsInitialized, boolean channelKnown, boolean admitted, boolean registered,
+                         String denyReason, int permission, boolean debugUser) {
+            this(settingsInitialized, channelKnown, admitted, registered, denyReason, permission, debugUser,
+                    permission >= 10 && permission < 99);
+        }
+    }
 
     public record NetworkBan(int revision, String reason, boolean active, boolean indefinite, Instant expiry) {}
 
@@ -72,9 +78,12 @@ public final class UserManagementApi {
         try {
             JsonObject body = get("network/admissions/" + id + "?serverId=" + api.serverId(), false).getAsJsonObject();
             requireId(body, "uuid", id);
+            int permission = number(body, "permission");
+            boolean builder = body.has("builder") && !body.get("builder").isJsonNull()
+                    ? flag(body, "builder") : permission >= 10 && permission < 99;
             return new Admission(flag(body, "settingsInitialized"), flag(body, "channelKnown"),
                     flag(body, "admitted"), flag(body, "registered"), optionalString(body, "denyReason"),
-                    number(body, "permission"), flag(body, "debugUser"));
+                    permission, flag(body, "debugUser"), builder);
         } catch (RuntimeException invalid) {
             throw invalidResponse();
         }

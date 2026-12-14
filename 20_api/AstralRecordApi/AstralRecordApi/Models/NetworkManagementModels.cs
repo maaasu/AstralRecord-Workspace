@@ -7,7 +7,14 @@ public sealed class ManagedNetworkSettings
     public int TransferCooldownSeconds { get; init; } = 30;
     public int TabRefreshSeconds { get; init; } = 2;
     public int PresenceHeartbeatSeconds { get; init; } = 10;
+    public bool WhitelistEnabled { get; init; }
+    public IReadOnlyList<Guid> WhitelistUsers { get; init; } = [];
+    /// <summary>Web 有効管理者（Web 管理画面とゲーム内管理コマンドの両方を利用可能）。</summary>
     public IReadOnlyList<Guid> AuthorityUsers { get; init; } = [];
+    /// <summary>Web 無効管理者（ゲーム内管理コマンドのみ利用可能、Web 管理画面は利用不可）。</summary>
+    public IReadOnlyList<Guid> GameAdminUsers { get; init; } = [];
+    /// <summary>ビルダー（ゲーム内建築系コマンドのみ利用可能、Web 管理画面は利用不可）。</summary>
+    public IReadOnlyList<Guid> BuilderUsers { get; init; } = [];
     public IReadOnlyList<ManagedNetworkChannel> Channels { get; init; } = [];
     // Response-only display metadata. UUID lists remain the persisted authority.
     public IReadOnlyList<NetworkManagedPlayer> Players { get; init; } = [];
@@ -55,4 +62,4 @@ public sealed class NetworkBanUpdateRequest
 public sealed record NetworkChannelAccessResponse(
     Guid UserUuid, string ServerId, bool ChannelKnown, bool IsAuthority,
     bool DebugUser, bool Whitelisted, bool WhitelistEnabled, bool Allowed, int Permission, bool DonorOnly = false, bool IsVip = false,
-    string VipTier = "NONE", DateTime? VipExpiresAt = null);
+    string VipTier = "NONE", DateTime? VipExpiresAt = null, bool Builder = false, bool WebAdmin = false);

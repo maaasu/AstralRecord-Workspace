@@ -7,7 +7,11 @@ public sealed class ManagedNetworkSettings
     public int TransferCooldownSeconds { get; init; } = 30;
     public int TabRefreshSeconds { get; init; } = 2;
     public int PresenceHeartbeatSeconds { get; init; } = 10;
+    public bool WhitelistEnabled { get; init; }
+    public IReadOnlyList<Guid> WhitelistUsers { get; init; } = [];
     public IReadOnlyList<Guid> AuthorityUsers { get; init; } = [];
+    public IReadOnlyList<Guid> GameAdminUsers { get; init; } = [];
+    public IReadOnlyList<Guid> BuilderUsers { get; init; } = [];
     public IReadOnlyList<ManagedNetworkChannel> Channels { get; init; } = [];
     // Response-only display metadata. UUID lists remain the persisted authority.
     public IReadOnlyList<NetworkManagedPlayer> Players { get; init; } = [];
@@ -23,10 +27,7 @@ public sealed class ManagedNetworkChannel
     public int DonorExtraPlayers { get; init; }
     public int AdminExtraPlayers { get; init; }
     public bool DiscordEnabled { get; init; } = true;
-    public bool WhitelistEnabled { get; init; }
     public bool DonorOnly { get; init; }
-    public IReadOnlyList<Guid> DebugUsers { get; init; } = [];
-    public IReadOnlyList<Guid> WhitelistUsers { get; init; } = [];
 }
 
 public sealed record NetworkManagedPlayer(Guid UserUuid, string Mcid);
@@ -54,4 +55,6 @@ public sealed class NetworkBanUpdateRequest
 
 public sealed record NetworkChannelAccessResponse(
     Guid UserUuid, string ServerId, bool ChannelKnown, bool IsAuthority,
-    bool DebugUser, bool Whitelisted, bool WhitelistEnabled, bool Allowed, int Permission);
+    bool DebugUser, bool Whitelisted, bool WhitelistEnabled, bool Allowed, int Permission,
+    bool DonorOnly = false, bool IsVip = false, string VipTier = "NONE", DateTime? VipExpiresAt = null,
+    bool Builder = false, bool WebAdmin = false);

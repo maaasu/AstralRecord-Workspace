@@ -18,15 +18,16 @@ import net.kyori.adventure.text.Component;
 
 /** 接続可否、ユーザー登録、運営権限の変更を扱う。 */
 public final class UserAccess {
+    private static final int BUILDER_LEVEL = 10;
     private static final int ADMIN_LEVEL = 99;
-    private static final Role UNAUTHORIZED = new Role(false, false);
+    private static final Role UNAUTHORIZED = new Role(false, false, false);
     private final UserManagementApi users;
     private final MessageCatalog messages;
     private final Clock clock;
     // 接続時と実行時に確認した権限を、通信を待たないコマンド補完にだけ使う。
     private final ConcurrentHashMap<UUID, RoleState> suggestionRoles = new ConcurrentHashMap<>();
 
-    private record Role(boolean admin, boolean debug) {}
+    private record Role(boolean admin, boolean builder, boolean debug) {}
     private static final class RoleState {
         volatile Role visible = UNAUTHORIZED;
     }
@@ -102,6 +103,12 @@ public final class UserAccess {
         return refreshRole(userId).admin();
     }
 
+    /** 管理者またはビルダー権限の最新値をサーバーtick外で確認する。 */
+    public boolean isBuilderOrAdmin(UUID userId) throws IOException {
+        Role role = refreshRole(userId);
+        return role.admin() || role.builder();
+    }
+
     public boolean canChangePermission(UUID userId) throws IOException {
         Role role = refreshRole(userId);
         return role.admin() || role.debug();
@@ -136,7 +143,9 @@ public final class UserAccess {
     }
 
     private static Role networkRole(Admission admission) {
-        return new Role(admission.permission() >= ADMIN_LEVEL, admission.debugUser());
+        boolean admin = admission.permission() >= ADMIN_LEVEL;
+        boolean builder = !admin && (admission.builder() || admission.permission() >= BUILDER_LEVEL);
+        return new Role(admin, builder, admission.debugUser());
     }
 
     public boolean maySuggest(UUID userId, boolean permissionCommand) {
@@ -144,6 +153,13 @@ public final class UserAccess {
         if (current == null) return false;
         Role role = current.visible;
         return role.admin() || permissionCommand && role.debug();
+    }
+
+    public boolean maySuggestBuilder(UUID userId) {
+        RoleState current = suggestionRoles.get(userId);
+        if (current == null) return false;
+        Role role = current.visible;
+        return role.admin() || role.builder();
     }
 
     public void forget(UUID userId) {

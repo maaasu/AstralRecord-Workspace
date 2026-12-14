@@ -80,11 +80,12 @@ public final class WorldAdminCommands {
 
     private Command worldCommand() {
         var command = new Command("world");
-        command.setCondition(access.condition(false));
+        command.setCondition(access.conditionBuilder(false));
         command.setDefaultExecutor(this::execute);
-        for (String action : List.of("list", "loaded", "reload")) {
+        for (String action : List.of("list", "loaded")) {
             command.addSyntax(this::execute, Literal(action));
         }
+        command.addConditionalSyntax(access.condition(false), this::execute, Literal("reload"));
         command.addSyntax(this::execute, Literal("info"),
                 suggest("worldId", () -> administration.catalog().keySet()));
         command.addSyntax(this::execute, Literal("tp"), suggest("worldId", administration::loadedNames));
@@ -96,7 +97,7 @@ public final class WorldAdminCommands {
 
     private Command teleportCommand() {
         var command = new Command("wtp");
-        command.setCondition(access.condition(false));
+        command.setCondition(access.conditionBuilder(false));
         command.setDefaultExecutor(this::execute);
         command.addSyntax(this::execute, suggest("worldId", administration::loadedNames));
         return command;
@@ -104,7 +105,7 @@ public final class WorldAdminCommands {
 
     private Command itemCommand() {
         var command = new Command("adminitem");
-        command.setCondition(access.condition(false));
+        command.setCondition(access.conditionBuilder(false));
         command.setDefaultExecutor(this::execute);
         return command;
     }
@@ -112,7 +113,7 @@ public final class WorldAdminCommands {
     private ArgumentWord suggest(String argument, Supplier<? extends Iterable<String>> names) {
         var word = Word(argument);
         word.setSuggestionCallback((sender, context, suggestion) -> {
-            if (!(sender instanceof Player player) || !access.maySuggest(player)) return;
+            if (!(sender instanceof Player player) || !access.maySuggestBuilder(player)) return;
             String prefix = GameCommands.suggestionPrefix(suggestion);
             for (String name : names.get()) {
                 if (name.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(name));
@@ -127,8 +128,10 @@ public final class WorldAdminCommands {
             return;
         }
         String[] args = context.getInput().strip().split("\\s+");
-        access.run(player, session -> {
-            switch (context.getCommandName().toLowerCase(Locale.ROOT)) {
+        String commandName = context.getCommandName().toLowerCase(Locale.ROOT);
+        boolean adminOnly = "world".equals(commandName) && args.length >= 2 && "reload".equalsIgnoreCase(args[1]);
+        java.util.function.Consumer<Session> action = session -> {
+            switch (commandName) {
                 case "world" -> world(player, session, args);
                 case "wtp" -> {
                     if (args.length == 2) teleport(player, session, args[1]);
@@ -139,7 +142,9 @@ public final class WorldAdminCommands {
                     else usage(player, session, "/adminitem");
                 }
             }
-        });
+        };
+        if (adminOnly) access.run(player, action);
+        else access.runBuilder(player, action);
     }
 
     private void world(Player player, Session session, String[] args) {
@@ -289,7 +294,7 @@ public final class WorldAdminCommands {
 
     private void useItem(Player player, PlayerHand hand) {
         var previous = BedrockInventoryBridge.page(player.getOpenInventory());
-        access.run(player, session -> {
+        access.runBuilder(player, session -> {
             if (BedrockInventoryBridge.page(player.getOpenInventory()) == previous
                     && AdminWorldTeleportItem.matches(player.getItemInHand(hand))) {
                 openMenu(player, session);
@@ -299,7 +304,7 @@ public final class WorldAdminCommands {
 
     private void openMenu(Player player, Session session) {
         new WorldAdminMenu(player, messages, session.language, List.copyOf(administration.catalog().values()),
-                worlds::contains, (menu, id) -> access.run(player, current -> {
+                worlds::contains, (menu, id) -> access.runBuilder(player, current -> {
                     if (BedrockInventoryBridge.page(player.getOpenInventory()) != menu) return;
                     if (!worlds.contains(id)) {
                         send(player, current, "P_5760", Component.text(id));

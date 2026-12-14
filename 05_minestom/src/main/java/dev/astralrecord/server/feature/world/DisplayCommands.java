@@ -134,13 +134,13 @@ public final class DisplayCommands implements AutoCloseable {
 
     private Command command(String name, boolean ranking) {
         var command = new Command(name);
-        if (!ranking) command.setCondition(admin.condition(false));
+        if (!ranking) command.setCondition(admin.conditionBuilder(false));
         var action = Word("action");
         action.setSuggestionCallback((sender, context, suggestion) -> {
             if (!(sender instanceof Player player)) return;
             var options = new ArrayList<String>();
             if (ranking) options.addAll(List.of("help", "back"));
-            if (admin.maySuggest(player)) {
+            if (admin.maySuggestBuilder(player)) {
                 options.addAll(ranking ? RECORD_OPERATIONS : TEXT_OPERATIONS);
                 if (ranking) options.addAll(RANKINGS);
             }
@@ -148,7 +148,7 @@ public final class DisplayCommands implements AutoCloseable {
         });
         var arguments = StringArray("arguments");
         arguments.setSuggestionCallback((sender, context, suggestion) -> {
-            if (!(sender instanceof Player player) || !admin.maySuggest(player)) return;
+            if (!(sender instanceof Player player) || !admin.maySuggestBuilder(player)) return;
             String operation = context.get(action);
             if (operation == null) return;
             switch (operation.toLowerCase(Locale.ROOT)) {
@@ -222,7 +222,7 @@ public final class DisplayCommands implements AutoCloseable {
                 default -> {}
             }
         }
-        admin.run(player, session -> {
+        admin.runBuilder(player, session -> {
             if (closed) return;
             try {
                 if (ranking) manageRecords(player, operation, args);

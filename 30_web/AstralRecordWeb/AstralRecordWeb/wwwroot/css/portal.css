@@ -109,7 +109,7 @@ main, .ar-footer { position: relative; }
 .ar-network-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .ar-network-grid label, .ar-network-search label { display: grid; gap: .4rem; color: var(--ar-text-muted); font-size: .85rem; }
 .ar-network-grid input, .ar-network-search input, .ar-network-search select { width: 100%; border: 1px solid #91c9e24d; border-radius: 7px; padding: .58rem .68rem; color: var(--ar-text); background: #07101de6; }
-.ar-network-search { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: .8rem; }
+.ar-network-search { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 1rem; }
 .ar-network-search label { min-width: 0; }
 .ar-network-search select:disabled { opacity: .75; }
 .ar-search-status { color: var(--ar-text-muted); font-size: .85rem; margin: 1rem 0 .6rem; min-height: 1.5em; }
@@ -123,8 +123,12 @@ main, .ar-footer { position: relative; }
 .ar-network-channels > header { margin: .5rem 0; }
 .ar-network-channels h2, .ar-network-channels h3 { margin: 0; }
 .ar-network-channels p { color: var(--ar-text-muted); margin: .4rem 0 0; }
-.ar-network-access-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1.2rem; }
+.ar-network-access-lists, .ar-network-role-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1.2rem; }
 .ar-network-access-lists h4 { font-size: .92rem; margin-bottom: .7rem; }
+.ar-network-role-card { display: flex; flex-direction: column; gap: .6rem; padding: 1rem; border: 1px solid #91c9e228; border-radius: 8px; background: #0a142399; }
+.ar-network-role-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.ar-network-role-head h3 { font-size: 1rem; margin: 0; }
+.ar-network-role-card > .ar-portal-sub { margin: 0; font-size: .84rem; }
 .ar-network-user-list, .ar-network-candidates { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
 .ar-network-user-list li, .ar-network-candidates li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .65rem .75rem; border: 1px solid #91c9e228; border-radius: 7px; background: #07101d9e; }
 .ar-network-user-list span, .ar-network-candidates span { display: grid; min-width: 0; }

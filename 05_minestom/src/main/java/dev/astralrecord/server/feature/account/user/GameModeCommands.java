@@ -60,7 +60,7 @@ public final class GameModeCommands {
                             PlayerProfiles profiles, AdminCommandAccess admin) {
         var commands = new GameModeCommands(api, accounts, sessions, profiles, admin);
         var command = new Command("gamemode");
-        command.setCondition(admin.condition(true));
+        command.setCondition(admin.conditionBuilder(true));
         command.setDefaultExecutor((sender, context) -> commands.authorizedUsage(sender));
         var mode = Word("gamemode").from(MODES);
         mode.setSuggestionCallback((sender, context, suggestion) -> {
@@ -71,7 +71,7 @@ public final class GameModeCommands {
         });
         var target = Word("player");
         target.setSuggestionCallback((sender, context, suggestion) -> {
-            if (!commands.maySuggest(sender)) return;
+            if (!(sender instanceof ConsoleSender || sender instanceof Player player && admin.maySuggest(player))) return;
             String prefix = GameCommands.suggestionPrefix(suggestion);
             if (sender instanceof Player && "@s".startsWith(prefix)) suggestion.addEntry(new SuggestionEntry("@s"));
             MinecraftServer.getConnectionManager().getOnlinePlayers().stream().map(Player::getUsername)
@@ -93,7 +93,7 @@ public final class GameModeCommands {
     }
 
     private boolean maySuggest(CommandSender sender) {
-        return sender instanceof ConsoleSender || sender instanceof Player player && admin.maySuggest(player);
+        return sender instanceof ConsoleSender || sender instanceof Player player && admin.maySuggestBuilder(player);
     }
 
     private void request(CommandSender sender, GameMode mode, String name) {
@@ -102,7 +102,12 @@ public final class GameModeCommands {
                 : MinecraftServer.getConnectionManager().getOnlinePlayerByUsername(name);
         Target target = capture(selected);
         if (self != null) {
-            admin.run(self, session -> execute(sender, session, mode, name, selected, target));
+            boolean selfOnly = name == null || "@s".equals(name) || selected == self;
+            if (selfOnly) {
+                admin.runBuilder(self, session -> execute(sender, session, mode, name, selected, target));
+            } else {
+                admin.run(self, session -> execute(sender, session, mode, name, selected, target));
+            }
         } else if (sender instanceof ConsoleSender) {
             MinecraftServer.getSchedulerManager().scheduleNextTick(
                     () -> execute(sender, null, mode, name, selected, target));
@@ -181,12 +186,12 @@ public final class GameModeCommands {
 
     private void verify(CommandSender sender, Session actorSession, Target target, long generation,
                         boolean checkTarget) throws IOException {
-        if (checkTarget) checkPermission(target.player(), "game_mode_target_admin_required");
+        if (checkTarget) checkPermission(target.player(), true, "game_mode_target_admin_required");
         if (sender instanceof Player player) {
             if (!player.isOnline() || !sessions.isCurrent(player, actorSession) || actorSession.transferring) {
                 throw new PlayerProfiles.ChangeBusy();
             }
-            checkPermission(player, "world_admin_denied");
+            checkPermission(player, player == target.player(), "world_admin_denied");
             if (!sessions.isCurrent(player, actorSession) || actorSession.transferring) {
                 throw new PlayerProfiles.ChangeBusy();
             }
@@ -194,8 +199,10 @@ public final class GameModeCommands {
         if (!matches(target, generation, target.account().mode())) throw new PlayerProfiles.ChangeBusy();
     }
 
-    private void checkPermission(Player player, String denied) throws Denied {
-        String error = admin.permissionError(player, denied, "world_admin_permission_unavailable");
+    private void checkPermission(Player player, boolean builderAllowed, String denied) throws Denied {
+        String error = builderAllowed
+                ? admin.permissionErrorBuilder(player, denied, "world_admin_permission_unavailable")
+                : admin.permissionError(player, denied, "world_admin_permission_unavailable");
         if (error != null) throw new Denied(error);
     }
 
@@ -217,11 +224,14 @@ public final class GameModeCommands {
     }
 
     private void apply(CommandSender sender, Player target, GameMode mode) {
-        if (sender instanceof Player actor && !admin.maySuggest(actor)) {
-            send(sender, "world_admin_denied");
-            return;
+        if (sender instanceof Player actor) {
+            boolean permitted = actor == target ? admin.maySuggestBuilder(actor) : admin.maySuggest(actor);
+            if (!permitted) {
+                send(sender, "world_admin_denied");
+                return;
+            }
         }
-        if (mode != GameMode.ADVENTURE && !admin.maySuggest(target)) {
+        if (mode != GameMode.ADVENTURE && !admin.maySuggestBuilder(target)) {
             send(sender, "game_mode_target_admin_required");
             return;
         }
@@ -243,7 +253,7 @@ public final class GameModeCommands {
     }
 
     private void authorizedUsage(CommandSender sender) {
-        if (sender instanceof Player player) admin.run(player, session -> usage(player));
+        if (sender instanceof Player player) admin.runBuilder(player, session -> usage(player));
         else if (sender instanceof ConsoleSender) usage(sender);
     }
 
