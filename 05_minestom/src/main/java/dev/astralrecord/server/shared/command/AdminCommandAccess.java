@@ -4,6 +4,7 @@ import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.account.user.UserAccess;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import java.io.IOException;
+import java.util.UUID;
 import java.util.function.Consumer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.ConsoleSender;
@@ -90,6 +91,11 @@ public final class AdminCommandAccess {
 
     public boolean maySuggestBuilder(Player player) {
         return player.isOnline() && users.maySuggestBuilder(player.getUuid());
+    }
+
+    /** 切断イベント中（player.isOnline() == false）でも参照できるキャッシュ済みビルダー／管理者判定。 */
+    public boolean cachedBuilder(UUID userId) {
+        return users.maySuggestBuilder(userId);
     }
 
     /** キャッシュはコマンドツリーの表示だけに使い、入力の実行は run で照会する。 */

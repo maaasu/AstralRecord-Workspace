@@ -331,8 +331,8 @@ public final class GameEvents {
                                 Status.builder()
                                         .description(
                                                 Component.text(api.characterRuntimeReady()
-                                                        ? "AstralRecord Dev2 | Minestom 26.3"
-                                                        : "AstralRecord Dev2 | 参加受付準備中"))
+                                                        ? "AstralRecord dev | Minestom 26.3"
+                                                        : "AstralRecord dev | 参加受付準備中"))
                                         .playerInfo(
                                                 new Status.PlayerInfo(
                                                         MinecraftServer.getConnectionManager()

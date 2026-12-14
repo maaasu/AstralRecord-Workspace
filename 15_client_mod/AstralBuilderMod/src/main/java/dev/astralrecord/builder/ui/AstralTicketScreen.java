@@ -2,6 +2,7 @@ package dev.astralrecord.builder.ui;
 
 import dev.astralrecord.builder.AstralBuilderClientMod;
 import dev.astralrecord.builder.api.BuilderWebClient;
+import dev.astralrecord.builder.selection.BuildSelectionOverlay;
 import dev.astralrecord.builder.world.TicketWorldMeta;
 import java.awt.Desktop;
 import java.net.URI;
@@ -33,6 +34,9 @@ public final class AstralTicketScreen extends Screen {
         super(Component.literal("AstralRecord 建築チケット"));
         this.focusedShortId = focusedShortId;
         this.singleplayerTicket = singleplayerTicket;
+        if (focusedShortId != null && !focusedShortId.isBlank()) {
+            BuildSelectionOverlay.setFocusedTicket(focusedShortId);
+        }
     }
 
     @Override
@@ -83,8 +87,12 @@ public final class AstralTicketScreen extends Screen {
                 }).bounds(x, y + 56, panelW / 2 - 4, 20).build());
         returnOnly.active = !busy;
 
+        addRenderableWidget(Button.builder(Component.literal("設定"), b ->
+                minecraft.gui.setScreen(new AstralBuilderSettingsScreen(this)))
+                .bounds(x + panelW / 2 + 4, y + 56, panelW / 4 - 4, 20).build());
+
         addRenderableWidget(Button.builder(Component.literal("閉じる"), b -> onClose())
-                .bounds(x + panelW / 2 + 4, y + 56, panelW / 2 - 4, 20).build());
+                .bounds(x + (panelW * 3) / 4 + 4, y + 56, panelW / 4 - 4, 20).build());
     }
 
     private void initMultiplayerTicketList() {
@@ -142,18 +150,24 @@ public final class AstralTicketScreen extends Screen {
         }).bounds(left + 68, footerY, 64, 20).build());
         nextBtn.active = page + 1 < totalPages && !busy;
 
-        Button refreshBtn = addRenderableWidget(Button.builder(Component.literal("↻ 更新"), b -> loadTickets())
-                .bounds(left + 140, footerY, 64, 20).build());
+        Button refreshBtn = addRenderableWidget(Button.builder(Component.literal("↻ 更新"), b -> {
+            loadTickets();
+            BuildSelectionOverlay.refreshWorldTicketsAsync(minecraft);
+        }).bounds(left + 136, footerY, 58, 20).build());
         refreshBtn.active = !loading && !busy;
+
+        addRenderableWidget(Button.builder(Component.literal("設定"), b ->
+                minecraft.gui.setScreen(new AstralBuilderSettingsScreen(this)))
+                .bounds(left + 198, footerY, 52, 20).build());
 
         addRenderableWidget(Button.builder(Component.literal("Webで開く"), b -> {
             String url = AstralBuilderClientMod.webBaseUrl(minecraft) + "/Builder/Tickets"
                     + (focusedShortId != null && !focusedShortId.isBlank() ? "/" + focusedShortId : "");
             openExternal(url);
-        }).bounds(left + panelW - 144, footerY, 76, 20).build());
+        }).bounds(left + panelW - 140, footerY, 74, 20).build());
 
         addRenderableWidget(Button.builder(Component.literal("閉じる"), b -> onClose())
-                .bounds(left + panelW - 64, footerY, 64, 20).build());
+                .bounds(left + panelW - 62, footerY, 62, 20).build());
 
         if (tickets.isEmpty() && !loading && statusMessage == null) {
             loadTickets();
