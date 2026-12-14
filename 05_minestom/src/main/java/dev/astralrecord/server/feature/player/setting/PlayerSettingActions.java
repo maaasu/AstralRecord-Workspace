@@ -91,7 +91,7 @@ public final class PlayerSettingActions {
     }
 
     public boolean canSuggest(Player player, PlayerSettingKey key) {
-        return key != null && key != SERVER_RECORD_RETURN && key != LANGUAGE && available(player, key)
+        return key != null && key != SERVER_RECORD_RETURN && key != BUILDER_SESSION && key != LANGUAGE && available(player, key)
                 && (key != SPAWNER_VISUAL_MODE || spawnerViewer.test(player))
                 && (key != ADVENTURE_RECORD_SUPER_MODE || access.maySuggest(player.getUuid(), false));
     }
@@ -128,7 +128,7 @@ public final class PlayerSettingActions {
     public void list(Player player) {
         ready(player, session -> {
             for (var key : PlayerSettingKey.values()) {
-                if (key == SERVER_RECORD_RETURN || key == LANGUAGE || key == PERFORMANCE_INFO_DISPLAY || key == ADVENTURE_RECORD_SUPER_MODE
+                if (key == SERVER_RECORD_RETURN || key == BUILDER_SESSION || key == LANGUAGE || key == PERFORMANCE_INFO_DISPLAY || key == ADVENTURE_RECORD_SUPER_MODE
                         || key == SPAWNER_VISUAL_MODE && !spawnerViewer.test(player)) continue;
                 if (!available(player, key)) send(player, "P_6812", name(player, key));
                 else send(player, "P_5322", name(player, key), Component.text(key.label(session.settings.value(key))));
@@ -138,7 +138,7 @@ public final class PlayerSettingActions {
 
     public void change(Player player, String input, String value) {
         var key = PlayerSettingKey.find(input);
-        if (key == null || key == SERVER_RECORD_RETURN) { send(player, "P_5323", Component.text(input)); return; }
+        if (key == null || key == SERVER_RECORD_RETURN || key == BUILDER_SESSION) { send(player, "P_5323", Component.text(input)); return; }
         if (key == LANGUAGE) { send(player, "P_5324", Component.text(key.name()), Component.text(value)); return; }
         if (!available(player, key)) { send(player, "P_6812", name(player, key)); return; }
         if (key == SPAWNER_VISUAL_MODE && !spawnerViewer.test(player)) { send(player, "P_5719"); return; }

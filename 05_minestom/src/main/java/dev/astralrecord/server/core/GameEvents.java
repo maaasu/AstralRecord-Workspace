@@ -11,6 +11,7 @@ import dev.astralrecord.server.feature.player.DoubleJump;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.account.user.UserAccess;
 import dev.astralrecord.server.feature.world.Worlds;
+import dev.astralrecord.server.feature.world.buildticket.BuilderSessionState;
 import dev.astralrecord.server.infrastructure.api.AccountManagementApi;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
@@ -389,7 +390,8 @@ public final class GameEvents {
             LobbyTransfers transfers,
             ServerResourcePack packs,
             AdminCommandAccess admin,
-            UserAccess access) {
+            UserAccess access,
+            Worlds worlds) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(
                 PlayerMoveEvent.class,
@@ -420,6 +422,7 @@ public final class GameEvents {
         events.addListener(
                 PlayerDisconnectEvent.class,
                 event -> {
+                    BuilderSessionState.captureOnDisconnect(event.getPlayer(), worlds, admin);
                     access.forget(event.getPlayer().getUuid());
                     transfers.endSession(event.getPlayer());
                 });

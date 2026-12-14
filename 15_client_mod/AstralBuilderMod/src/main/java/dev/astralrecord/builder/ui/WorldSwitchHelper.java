@@ -13,12 +13,16 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.storage.LevelResource;
 
-/** マルチプレイ ⇔ チケット用シングルプレイ Void ワールド間のワンクリック移動を担うヘルパー。 */
+/** マルチプレイ ⇔ チケット用シングルプレイ Void ワールド間の安全な切断・ワンクリック移動・自動反映を担うヘルパー。 */
 public final class WorldSwitchHelper {
     private static final String DEFAULT_SERVER_ADDRESS = "play.astralrecord.com";
     private static final String DEFAULT_SERVER_NAME = "AstralRecord";
+
+    /** 「提出してサーバーへ戻る」押下後、Dev2 へ復帰した瞬間に自動 apply するチケット ID。 */
+    private static volatile String pendingApplyTicketId;
 
     private WorldSwitchHelper() {}
 
@@ -33,7 +37,19 @@ public final class WorldSwitchHelper {
         }
     }
 
-    /** チケットを取得して Void ワールドを生成し、そのままワンクリックでシングルプレイへ移動する。 */
+    /** Minestom サーバーから SERVER_READY を受信した際、提出直後のチケットがあれば自動で /build ticket apply を実行する。 */
+    public static void onServerReady(Minecraft client) {
+        String ticketId = pendingApplyTicketId;
+        if (ticketId == null || ticketId.isBlank()) return;
+        pendingApplyTicketId = null;
+        client.execute(() -> {
+            if (client.player != null && client.player.connection != null) {
+                client.player.connection.sendCommand("build ticket apply " + ticketId);
+            }
+        });
+    }
+
+    /** チケットを取得して Void ワールドを生成し、マルチプレイを正常切断してからシングルプレイへ移動する。 */
     public static void stageAndEnterTicketWorld(Minecraft client, String shortId, Consumer<String> onStatus, Consumer<String> onError) {
         ServerData currentServer = client.getCurrentServer();
         String returnAddress = currentServer != null && currentServer.ip != null && !currentServer.ip.isBlank()
@@ -47,6 +63,8 @@ public final class WorldSwitchHelper {
                 String folderName = AstralBuilderClientMod.stageTicketById(client, shortId, returnAddress, returnName);
                 client.execute(() -> {
                     if (client.level != null) {
+                        // Velocity プロキシへ正規の切断パケットを送信してからローカルワールドを開く（「すでに参加中」を防止）
+                        client.level.disconnect(Component.literal("建築チケット作業ワールドへ移動します"));
                         client.disconnect(new TitleScreen(), false, false);
                     }
                     client.createWorldOpenFlows().openWorld(folderName, () -> client.gui.setScreen(new TitleScreen()));
@@ -57,7 +75,7 @@ public final class WorldSwitchHelper {
         });
     }
 
-    /** シングルプレイのチケットワールドから編集を提出し、必要に応じてそのままサーバーへ戻る。 */
+    /** シングルプレイのチケットワールドから編集を提出し、必要に応じてサーバーへ戻って自動反映する。 */
     public static void submitAndOptionallyReturn(
             Minecraft client, String note, boolean returnAfterSubmit,
             Consumer<String> onStatus, Consumer<String> onError) {
@@ -90,6 +108,7 @@ public final class WorldSwitchHelper {
                 client.execute(() -> {
                     onStatus.accept("提出完了！ " + shortId + " (v" + rev + ")");
                     if (returnAfterSubmit && meta != null) {
+                        pendingApplyTicketId = shortId;
                         returnToServer(client, meta);
                     }
                 });
@@ -100,7 +119,7 @@ public final class WorldSwitchHelper {
         });
     }
 
-    /** シングルプレイのチケットワールドを保存・終了して元のサーバーへワンクリック帰還する。 */
+    /** シングルプレイのチケットワールドを正規に保存・終了して元のサーバーへワンクリック帰還する。 */
     public static void returnToServer(Minecraft client, TicketWorldMeta meta) {
         String address = meta != null && meta.returnServerAddress() != null && !meta.returnServerAddress().isBlank()
                 ? meta.returnServerAddress() : DEFAULT_SERVER_ADDRESS;
@@ -108,6 +127,7 @@ public final class WorldSwitchHelper {
                 ? meta.returnServerName() : DEFAULT_SERVER_NAME;
         client.execute(() -> {
             if (client.level != null) {
+                client.level.disconnect(Component.literal("サーバーへ戻ります"));
                 client.disconnectWithSavingScreen();
             }
             TitleScreen title = new TitleScreen();

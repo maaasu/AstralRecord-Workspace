@@ -305,67 +305,7 @@ app.MapGet("/resource-packs/java/{sha1}.zip",
     .AllowAnonymous();
 
 // Fabric クライアント MOD 向け BFF（インターネット越しに内部 API を直接公開しない）
-var builderModBrowserLogins = new System.Collections.Concurrent.ConcurrentDictionary<string, (Guid UserUuid, string Mcid, Guid SessionVersion, DateTimeOffset ExpiresAtUtc)>(StringComparer.Ordinal);
-static string SanitizeBuilderReturnUrl(string? returnUrl)
-{
-    if (string.IsNullOrWhiteSpace(returnUrl)) return "/Builder/Tickets";
-    var trimmed = returnUrl.Trim();
-    if (!trimmed.StartsWith("/Builder/", StringComparison.OrdinalIgnoreCase)
-        || trimmed.Contains("//", StringComparison.Ordinal)
-        || trimmed.Contains('\\', StringComparison.Ordinal)
-        || trimmed.Contains('\r') || trimmed.Contains('\n'))
-        return "/Builder/Tickets";
-    return trimmed;
-}
-
 var builderModGroup = app.MapGroup("/api/builder-mod").AllowAnonymous();
-builderModGroup.MapPost("/browser-session", async (HttpContext ctx, BuildTicketApiClient api, WebAuthApiClient webAuth, CancellationToken ct) =>
-{
-    ctx.Response.Headers.CacheControl = "no-store";
-    var token = ctx.Request.Headers["X-Builder-Token"].FirstOrDefault();
-    if (string.IsNullOrWhiteSpace(token)) return Results.Unauthorized();
-    var resolved = await api.ResolveTokenAsync(token, ct);
-    if (resolved is null) return Results.Unauthorized();
-    var cred = await webAuth.GetCredentialsAsync(resolved.UserUuid, ct);
-    if (cred is null || cred.SessionVersion == Guid.Empty) return Results.Unauthorized();
-
-    var now = DateTimeOffset.UtcNow;
-    foreach (var stale in builderModBrowserLogins.Where(kv => kv.Value.ExpiresAtUtc <= now).Select(kv => kv.Key).ToList())
-        builderModBrowserLogins.TryRemove(stale, out _);
-
-    var code = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))
-        .Replace('+', '-').Replace('/', '_').TrimEnd('=');
-    builderModBrowserLogins[code] = (resolved.UserUuid, resolved.Mcid, cred.SessionVersion, now.AddSeconds(60));
-
-    var safeReturn = SanitizeBuilderReturnUrl(ctx.Request.Query["returnUrl"].FirstOrDefault());
-    var loginPath = $"/api/builder-mod/browser-login?code={Uri.EscapeDataString(code)}&returnUrl={Uri.EscapeDataString(safeReturn)}";
-    return Results.Ok(new { loginPath });
-});
-builderModGroup.MapGet("/browser-login", async (HttpContext ctx) =>
-{
-    ctx.Response.Headers.CacheControl = "no-store";
-    ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
-    var code = ctx.Request.Query["code"].FirstOrDefault();
-    var safeReturn = SanitizeBuilderReturnUrl(ctx.Request.Query["returnUrl"].FirstOrDefault());
-    if (string.IsNullOrWhiteSpace(code) || !builderModBrowserLogins.TryRemove(code, out var pending)
-        || pending.ExpiresAtUtc <= DateTimeOffset.UtcNow)
-    {
-        return Results.LocalRedirect("/Login?ReturnUrl=" + Uri.EscapeDataString(safeReturn));
-    }
-
-    var claims = new List<System.Security.Claims.Claim>
-    {
-        new(System.Security.Claims.ClaimTypes.NameIdentifier, pending.UserUuid.ToString()),
-        new(System.Security.Claims.ClaimTypes.Name, pending.Mcid),
-        new(WebSession.VersionClaim, pending.SessionVersion.ToString()),
-    };
-    await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignInAsync(
-        ctx,
-        CookieAuthenticationDefaults.AuthenticationScheme,
-        new System.Security.Claims.ClaimsPrincipal(
-            new System.Security.Claims.ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)));
-    return Results.LocalRedirect(safeReturn);
-});
 builderModGroup.MapGet("/tickets", async (HttpContext ctx, BuildTicketApiClient api, CancellationToken ct) =>
 {
     var token = ctx.Request.Headers["X-Builder-Token"].FirstOrDefault();

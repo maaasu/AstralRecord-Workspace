@@ -37,6 +37,7 @@ public enum PlayerSettingKey {
     ADVENTURE_RECORD_SUPER_MODE(false),
     SPAWNER_VISUAL_MODE("NORMAL", List.of("NORMAL", "LIGHT", "OFF"), List.of("通常", "軽量", "非表示")),
     SERVER_RECORD_RETURN("{}", List.of(), List.of()),
+    BUILDER_SESSION("{}", List.of(), List.of()),
     LANGUAGE("ja", List.of("ja", "en"), List.of("日本語", "English"));
 
     private final String initial;
@@ -91,7 +92,7 @@ public enum PlayerSettingKey {
     }
 
     String decode(String json) {
-        if (this == SERVER_RECORD_RETURN) return json;
+        if (this == SERVER_RECORD_RETURN || this == BUILDER_SESSION) return json;
         JsonElement value = JsonParser.parseString(json);
         if (value instanceof JsonObject wrapper)
             value = this != LANGUAGE && wrapper.has("enabled") ? wrapper.get("enabled") : wrapper.get("value");
@@ -100,7 +101,7 @@ public enum PlayerSettingKey {
     }
 
     String encode(String value) {
-        if (this == SERVER_RECORD_RETURN) return value;
+        if (this == SERVER_RECORD_RETURN || this == BUILDER_SESSION) return value;
         JsonObject wrapper = new JsonObject();
         if (isToggle()) wrapper.addProperty("enabled", "ON".equals(value));
         else wrapper.addProperty("value", value);

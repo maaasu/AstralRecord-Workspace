@@ -87,7 +87,6 @@ public final class BuildCommands {
     }
 
     public static void register(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access) {
-        CreativeSessionPersistence.register(root, worlds, sessions, access);
         var commands = new BuildCommands(root, worlds, api, sessions, access);
         var manager = MinecraftServer.getCommandManager();
         manager.register(commands.buildCommand());
