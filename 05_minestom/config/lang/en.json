@@ -1417,7 +1417,6 @@
   "skilltree_test_bedrock": "Bedrock (server state): nodes {0}, labels {1}, particle edge candidates {2} (max 16), beacons {3}. Client rendering unverified.",
   "P_7120": "&cAFK",
   "account_usage": "/account <create|rename|mode|delete|switch|uuid|clone|confirm|progression> ...",
-  "account_usage_standard": "/account <create|rename|mode|delete|switch|uuid|clone|confirm> ...",
   "account_progression_usage": "/account progression <presetId> [player] [level 1-50]",
   "account_progression_unknown": "Progression preset \"{id}\" not found.",
   "account_progression_unavailable": "Wait until the target player is ready for actions before running this.",

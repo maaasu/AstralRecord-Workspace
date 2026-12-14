@@ -109,7 +109,7 @@ public final class AccountManagementCommands {
     }
 
     private Command accountCommand() {
-        var command = managementCommand("account", accountUsage());
+        var command = managementCommand("account", "account_usage");
         syntax(command, "create", this::create);
         syntax(command, "create", this::create, "player");
         syntax(command, "rename", this::rename, "name");
@@ -126,17 +126,11 @@ public final class AccountManagementCommands {
         syntax(command, "clone", this::requestClone, "source", "target_or_source_slot", "slot_or_target");
         syntax(command, "clone", this::requestClone, "source_player", "source_slot_or_name", "target_player", "slot");
         syntax(command, "confirm", this::confirm, "token");
-        if (api.progressionPresetsEnabled()) {
-            addSyntax(command, "progression", this::captureProgression);
-            addSyntax(command, "progression", this::captureProgression, "preset_id");
-            addSyntax(command, "progression", this::captureProgression, "preset_id", "player_or_level");
-            addSyntax(command, "progression", this::captureProgression, "preset_id", "player_or_level", "level_or_player");
-        }
+        addSyntax(command, "progression", this::captureProgression);
+        addSyntax(command, "progression", this::captureProgression, "preset_id");
+        addSyntax(command, "progression", this::captureProgression, "preset_id", "player_or_level");
+        addSyntax(command, "progression", this::captureProgression, "preset_id", "player_or_level", "level_or_player");
         return command;
-    }
-
-    private String accountUsage() {
-        return api.progressionPresetsEnabled() ? "account_usage" : "account_usage_standard";
     }
 
     private Command modeAlias() {
@@ -171,7 +165,7 @@ public final class AccountManagementCommands {
         command.addSyntax((sender, context) -> {
             if (!GameCommands.hasTokenCount(context, arguments.length + 1)) {
                 dispatch(sender, (actor, ignored) -> send(actor,
-                        subcommand == null ? "account_mode_usage" : accountUsage()), new String[0]);
+                        subcommand == null ? "account_mode_usage" : "account_usage"), new String[0]);
                 return;
             }
             var values = new String[words.length];
