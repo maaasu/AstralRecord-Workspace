@@ -10,7 +10,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.cef.browser.CefBrowser;
 
 /** MCEF Modern（任意導入）を安全にラップするゲーム内 Chromium ブラウザハンドル。 */
 public final class McefBrowserHandle implements AutoCloseable {
@@ -60,23 +59,33 @@ public final class McefBrowserHandle implements AutoCloseable {
     }
 
     public void loadUrl(String url) {
-        CefBrowser cef = browser.getCefBrowser();
-        if (cef != null) cef.loadURL(url);
+        invokeCef("loadURL", new Class<?>[] { String.class }, url);
     }
 
     public void reload() {
-        CefBrowser cef = browser.getCefBrowser();
-        if (cef != null) cef.reload();
+        invokeCef("reload", new Class<?>[0]);
     }
 
     public void goBack() {
-        CefBrowser cef = browser.getCefBrowser();
-        if (cef != null && cef.canGoBack()) cef.goBack();
+        Object can = invokeCef("canGoBack", new Class<?>[0]);
+        if (Boolean.TRUE.equals(can)) {
+            invokeCef("goBack", new Class<?>[0]);
+        }
     }
 
     public String currentUrl() {
-        CefBrowser cef = browser.getCefBrowser();
-        return cef == null ? null : cef.getURL();
+        Object url = invokeCef("getURL", new Class<?>[0]);
+        return url instanceof String s ? s : null;
+    }
+
+    private Object invokeCef(String methodName, Class<?>[] paramTypes, Object... args) {
+        try {
+            Object cef = browser.getClass().getMethod("getCefBrowser").invoke(browser);
+            if (cef == null) return null;
+            return cef.getClass().getMethod(methodName, paramTypes).invoke(cef, args);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     public void mouseClicked(MouseButtonEvent event, boolean doubleClick) {
