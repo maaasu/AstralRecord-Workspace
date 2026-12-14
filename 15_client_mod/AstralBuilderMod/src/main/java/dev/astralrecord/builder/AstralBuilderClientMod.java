@@ -28,7 +28,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.storage.LevelResource;
-import org.lwjgl.glfw.GLFW;
 
 /** AstralBuilderMod のクライアントエントリーポイント。 */
 public final class AstralBuilderClientMod implements ClientModInitializer {
@@ -44,7 +43,7 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
                 context.client().execute(() -> handleServerUiCommand(context.client(), payload.command())));
 
         KeyMapping openMenuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.astral-builder-mod.open_menu", InputConstants.Type.KEYBOARD, GLFW.GLFW_KEY_B, KeyMapping.Category.MISC));
+                "key.astral-builder-mod.open_menu", InputConstants.Type.KEYBOARD, InputConstants.KEY_B, KeyMapping.Category.MISC));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openMenuKey.consumeClick()) {
                 openContextGui(client);
