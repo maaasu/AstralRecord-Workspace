@@ -65,7 +65,8 @@ public final class LocalTelemetryWriter implements AutoCloseable {
         CHAT("chat"),
         CHALLENGE("challenge"),
         ACTIVITY("activity"),
-        SNAPSHOT("snapshot");
+        SNAPSHOT("snapshot"),
+        PERF("perf");
 
         private final String fileSuffix;
 

@@ -13,6 +13,9 @@ import dev.astralrecord.server.feature.mob.CombatMobs;
 import dev.astralrecord.server.feature.mob.MobCommands;
 import dev.astralrecord.server.feature.mob.SpawnerDisplays;
 import dev.astralrecord.server.infrastructure.network.TickMetricsPublisher;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfCommands;
+import dev.astralrecord.server.infrastructure.perf.PerfService;
 import dev.astralrecord.server.feature.social.party.PartyFeature;
 import dev.astralrecord.server.feature.player.DoubleJump;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
@@ -131,7 +134,7 @@ public final class Dev2Server {
     private static final int GUIDE_REMINDER_TICKS = 10 * 60 * 20;
     private static final Set<String> CONSOLE_COMMANDS =
             Set.of("uuid", "web", "user", "uperm", "ban", "whitelist", "wl", "account", "am", "worldplacements",
-                    "gamemode", "exp", "level", "masterdata", "content", "flyspeed", "adminmessage", "adminmsg", "setting", "settings");
+                    "gamemode", "exp", "level", "masterdata", "content", "flyspeed", "adminmessage", "adminmsg", "setting", "settings", "perf");
     private final Path root;
     private final AstralApi api;
     private final MasterData masters;
@@ -152,6 +155,7 @@ public final class Dev2Server {
     private final SkillActions skills;
     private final PlayerTelemetryService telemetry;
     private final TickMetricsPublisher tickMetrics = new TickMetricsPublisher();
+    private final PerfService perf;
     private final GuideActions guide;
     private final ScheduledExecutorService masterUpdates =
             Executors.newSingleThreadScheduledExecutor(
@@ -409,6 +413,7 @@ public final class Dev2Server {
                         return masters.snapshot().revision();
                     }
                 });
+        this.perf = new PerfService(telemetry.telemetryRoot(), telemetry.serverId(), telemetry::recordPerf);
         sessions.activity.telemetry(this.telemetry);
         quests.onQuestComplete(this.telemetry::recordQuestComplete);
         operations.announcementObserver(this.telemetry::recordAdminAnnouncement);
@@ -820,6 +825,7 @@ public final class Dev2Server {
         var contentReload = new ContentReloadCommands(
                 root, api, masters, mobs, challenges, dynamicContent, dynamicResourcePack);
         contentReload.register(adminAccess, messagesWithFallback);
+        PerfCommands.register(perf, adminAccess, messagesWithFallback);
         BlockReach.register(player -> gatherings.holdsAuthorizedPlacementTool(player)
                 || challenges.hasDungeonBlockInReach(player));
         var scheduler = MinecraftServer.getSchedulerManager();
@@ -864,7 +870,12 @@ public final class Dev2Server {
         tickMetrics.register();
         sessions.activity.start(api);
         telemetry.start();
-        Runtime.getRuntime().addShutdownHook(new Thread(telemetry::close, "astral-telemetry-shutdown"));
+        perf.start();
+        MinecraftServer.getSchedulerManager().buildShutdownTask(perf::close);
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            perf.close();
+            telemetry.close();
+        }, "astral-telemetry-shutdown"));
         try {
         startGameplaySubsystems.run();
         server.start(address, port);
@@ -884,7 +895,7 @@ public final class Dev2Server {
         var reminders = scheduler.buildTask(() -> guide.sendReminders(guideHasPackHud))
                 .delay(reminderInterval).repeat(reminderInterval).schedule();
         scheduler.buildShutdownTask(reminders::cancel);
-        var follow = scheduler.buildTask(pets.feature::tick)
+        var follow = scheduler.buildTask(Perf.section("pet.tick").wrap(pets.feature::tick))
                 .repeat(TaskSchedule.nextTick()).schedule();
         scheduler.buildShutdownTask(() -> {
             follow.cancel();
@@ -911,6 +922,7 @@ public final class Dev2Server {
                 : "Dev2 の参加受付は準備中です。保存セッションは未確立です　起動処理の所要時間", startupStartedAt);
         readConsole();
         } finally {
+            perf.close();
             telemetry.close();
         }
     }

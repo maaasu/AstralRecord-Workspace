@@ -5,6 +5,7 @@ import java.io.OutputStream;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -22,6 +23,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Supplier;
 
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.EnvironmentAccess;
@@ -132,7 +135,9 @@ public final class GraalScriptRuntime implements AutoCloseable {
         if (ready == null || !ready.getOrDefault(key, Set.of()).contains(hook))
             return reject("Runtime not ready or hook is absent");
         if (jsonInput.length() > limits.maxInputChars()) return reject("Script input exceeds size limit");
-        return submit(() -> {
+        // ワーカー上の JS 実行時間を async 区間として計測する（ティック側の待ち時間は呼び出し元で計測）。
+        PerfSection section = Perf.scriptSection(key.kind().name().toLowerCase(Locale.ROOT), key.id());
+        return submit(() -> section.call(() -> {
             var context = opened.get();
             if (context == null) throw new ScriptFailure("Script runtime closed");
             context.resetLimits();
@@ -141,7 +146,7 @@ public final class GraalScriptRuntime implements AutoCloseable {
             String json = result.asString();
             if (json.length() > limits.maxOutputChars()) throw new ScriptFailure("Script output exceeds size limit");
             return json;
-        }, limits.callTime(), false);
+        }), limits.callTime(), false);
     }
 
     public State state() {

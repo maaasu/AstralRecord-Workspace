@@ -25,6 +25,7 @@ import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
+import dev.astralrecord.server.infrastructure.perf.Perf;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.CoordConversion;
 import net.minestom.server.coordinate.Point;
@@ -152,7 +153,8 @@ public final class CombatMobs implements AutoCloseable {
     public synchronized void start() {
         if (closed || task != null) return;
         MinecraftServer.getGlobalEventHandler().addChild(placementGuards);
-        task = MinecraftServer.getSchedulerManager().scheduleTask(this::update, TaskSchedule.nextTick(), TaskSchedule.tick(STEP));
+        task = MinecraftServer.getSchedulerManager().scheduleTask(
+                Perf.section("mob.spawner").wrap(this::update), TaskSchedule.nextTick(), TaskSchedule.tick(STEP));
     }
 
     @Override

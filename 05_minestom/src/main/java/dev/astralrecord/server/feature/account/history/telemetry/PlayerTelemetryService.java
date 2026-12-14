@@ -119,6 +119,15 @@ public final class PlayerTelemetryService implements AutoCloseable {
         return writer.telemetryRoot();
     }
 
+    public String serverId() {
+        return writer.serverId();
+    }
+
+    /** エンベロープ組み立て済みのパフォーマンス計測レコードを perf ストリームへ非ブロッキングで投入する。 */
+    public void recordPerf(Instant timestamp, JsonObject payload) {
+        safe(() -> writer.enqueue(Stream.PERF, timestamp, payload));
+    }
+
     public boolean inChallenge(Player player) {
         return player != null && context.activeChallenge(player) != null;
     }

@@ -4,11 +4,13 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.astralrecord.server.infrastructure.perf.Perf;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -234,6 +236,9 @@ public final class DynamicContentRuntime implements AutoCloseable {
         if (gen == null || closed.get() || !gen.supports(kind, id, hook)) {
             return Optional.empty();
         }
+        // 同期呼び出しはティックスレッドを待たせるため、待ち時間を含めて呼び出し側の区間として計測する。
+        var section = Perf.scriptSection(kind.name().toLowerCase(Locale.ROOT), id);
+        long started = section.start();
         try {
             var key = new ScriptRegistry.Key(kind, id);
             String raw = gen.runtime().invoke(key, hook, GSON.toJson(payload))
@@ -246,6 +251,8 @@ public final class DynamicContentRuntime implements AutoCloseable {
         } catch (Exception failure) {
             System.err.println("[TS Script] " + kind + "/" + id + "#" + hook + " 実行エラー: " + failure.getMessage());
             return Optional.empty();
+        } finally {
+            section.stop(started);
         }
     }
 
