@@ -1,5 +1,8 @@
 package dev.astralrecord.builder.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.astralrecord.builder.api.BuilderWebClient;
+import dev.astralrecord.builder.config.AstralBuilderConfig;
 import dev.astralrecord.builder.world.TicketWorldMeta;
 import java.awt.Desktop;
 import java.net.URI;
@@ -24,11 +27,13 @@ public final class AstralBuilderBrowserScreen extends Screen {
     private static final int MARGIN = 10;
     private static final Pattern TICKET_URL_PATTERN = Pattern.compile("/Builder/Tickets/(B-[A-Za-z0-9]+)", Pattern.CASE_INSENSITIVE);
     private static final String MCEF_MODRINTH_URL = "https://modrinth.com/mod/mcef-modern";
+    private static final BuilderWebClient WEB_CLIENT = new BuilderWebClient();
 
     private final String initialUrl;
     private String activeShortId;
     private final TicketWorldMeta singleplayerTicket;
     private McefBrowserHandle browser;
+    private boolean autoLoginRequested;
     private Button enterWorldButton;
     private String statusMessage;
 
@@ -94,10 +99,16 @@ public final class AstralBuilderBrowserScreen extends Screen {
         int viewW = browserPixelWidth();
         int viewH = browserPixelHeight();
         if (browser == null) {
-            browser = McefBrowserHandle.tryCreate(initialUrl, viewW, viewH);
+            browser = McefBrowserHandle.tryCreate("about:blank", viewW, viewH);
+            if (browser != null && !autoLoginRequested) {
+                autoLoginRequested = true;
+                loadWithAutoLogin();
+            }
         } else {
             browser.resize(viewW, viewH);
+            browser.setFocus(true);
         }
+        this.setFocused(null);
 
         if (browser == null) {
             int cx = this.width / 2;
@@ -137,20 +148,30 @@ public final class AstralBuilderBrowserScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (super.mouseClicked(event, doubleClick)) return true;
         if (browser != null && isInsideBrowser(event.x(), event.y())) {
+            this.setFocused(null);
             browser.mouseClicked(translateMouse(event), doubleClick);
             return true;
         }
-        return false;
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         if (browser != null && isInsideBrowser(event.x(), event.y())) {
             browser.mouseReleased(translateMouse(event));
+            return true;
         }
         return super.mouseReleased(event);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (browser != null && isInsideBrowser(event.x(), event.y())) {
+            browser.mouseMoved(toBrowserX(event.x()), toBrowserY(event.y()));
+            return true;
+        }
+        return super.mouseDragged(event, dx, dy);
     }
 
     @Override
@@ -172,18 +193,23 @@ public final class AstralBuilderBrowserScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (super.keyPressed(event)) return true;
+        if (event.key() == InputConstants.KEY_ESCAPE) {
+            return super.keyPressed(event);
+        }
         if (browser != null) {
+            this.setFocused(null);
+            browser.setFocus(true);
             browser.keyPressed(event);
             return true;
         }
-        return false;
+        return super.keyPressed(event);
     }
 
     @Override
     public boolean keyReleased(KeyEvent event) {
-        if (browser != null) {
+        if (browser != null && event.key() != InputConstants.KEY_ESCAPE) {
             browser.keyReleased(event);
+            return true;
         }
         return super.keyReleased(event);
     }
@@ -191,10 +217,48 @@ public final class AstralBuilderBrowserScreen extends Screen {
     @Override
     public boolean charTyped(CharacterEvent event) {
         if (browser != null) {
+            this.setFocused(null);
+            browser.setFocus(true);
             browser.charTyped(event);
             return true;
         }
         return super.charTyped(event);
+    }
+
+    private void loadWithAutoLogin() {
+        Minecraft mc = this.minecraft != null ? this.minecraft : Minecraft.getInstance();
+        String returnPath = extractPath(initialUrl);
+        Thread.startVirtualThread(() -> {
+            String target = initialUrl;
+            try {
+                AstralBuilderConfig cfg = AstralBuilderConfig.loadOrCreate(mc.gameDirectory.toPath().resolve("config"));
+                if (cfg.isConfigured()) {
+                    target = WEB_CLIENT.requestBrowserLoginUrl(cfg, returnPath);
+                }
+            } catch (Exception ignored) {
+                // 未設定または通信失敗時はそのまま通常 URL を開く
+            }
+            String finalUrl = target;
+            mc.execute(() -> {
+                if (browser != null) {
+                    browser.loadUrl(finalUrl);
+                    browser.setFocus(true);
+                }
+            });
+        });
+    }
+
+    private static String extractPath(String url) {
+        try {
+            URI uri = URI.create(url);
+            String path = uri.getRawPath();
+            if (path != null && path.startsWith("/Builder/")) {
+                return path;
+            }
+        } catch (Exception ignored) {
+            // Fallback.
+        }
+        return "/Builder/Tickets";
     }
 
     @Override

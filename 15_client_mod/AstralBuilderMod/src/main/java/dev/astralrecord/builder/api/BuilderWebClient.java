@@ -34,6 +34,19 @@ public final class BuilderWebClient {
         }
     }
 
+    public String requestBrowserLoginUrl(AstralBuilderConfig config, String returnPath) throws IOException {
+        String safePath = (returnPath == null || !returnPath.startsWith("/")) ? "/Builder/Tickets" : returnPath;
+        HttpRequest req = requestBuilder(config, "/api/builder-mod/browser-session?returnUrl=" + encode(safePath))
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+        HttpResponse<String> res = sendString(req);
+        if (res.statusCode() != 200) throw new IOException("自動ログインURLの取得に失敗しました (HTTP " + res.statusCode() + ")");
+        JsonObject obj = JsonParser.parseString(res.body()).getAsJsonObject();
+        String loginPath = obj.get("loginPath").getAsString();
+        String base = config.webBaseUrl.endsWith("/") ? config.webBaseUrl.substring(0, config.webBaseUrl.length() - 1) : config.webBaseUrl;
+        return base + loginPath;
+    }
+
     public List<TicketItem> listTickets(AstralBuilderConfig config) throws IOException {
         HttpRequest req = requestBuilder(config, "/api/builder-mod/tickets").GET().build();
         HttpResponse<String> res = sendString(req);
