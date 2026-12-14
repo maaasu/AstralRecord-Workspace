@@ -55,6 +55,8 @@ public sealed class PublicSiteRenderingTests
         var join = ExtractSection(body, "<section class=\"ar-home-join\" id=\"join\"");
 
         Assert.Contains("data-public-phase=\"open-alpha\"", body);
+        Assert.Contains("ar-home-crest", hero);
+        Assert.Contains("ASTRAL RECORD", hero);
         Assert.Contains("href=\"#join\"", hero);
         Assert.Contains("今すぐ参加する", hero);
         Assert.NotEmpty(stage);

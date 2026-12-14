@@ -15,12 +15,15 @@ public sealed class IndexModel(BestiaryApiClient bestiary) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid? AccountId { get; set; }
     [BindProperty(SupportsGet = true), StringLength(100)] public string? Query { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Source { get; set; }
     [BindProperty(SupportsGet = true)] public string? Category { get; set; }
     [BindProperty(SupportsGet = true)] public string? Sort { get; set; }
     [BindProperty(SupportsGet = true), Range(1, 100000)] public int PageNumber { get; set; } = 1;
     public WebBestiaryListResponse? Record { get; private set; }
     public Guid ViewerUserUuid { get; private set; }
     public IReadOnlyList<WebBestiaryMobSummaryResponse> Mobs { get; private set; } = [];
+    public string ActiveSource { get; private set; } = "ALL";
+    public IReadOnlyDictionary<string, int> SourceCounts { get; private set; } = new Dictionary<string, int>();
     public int MatchingCount { get; private set; }
     public int PageCount => Math.Max(1, (MatchingCount + 23) / 24);
     public string? ErrorMessage { get; private set; }
@@ -31,7 +34,9 @@ public sealed class IndexModel(BestiaryApiClient bestiary) : PageModel
         ViewerUserUuid = viewer;
         Sort ??= "recent";
         if (!ModelState.IsValid) return BadRequest(ModelState);
-        if (Category is not (null or "" or "ENEMY" or "BOSS") || Sort is not ("recent" or "count" or "name")) return BadRequest();
+        if (Source is not (null or "" or "FIELD" or "DUNGEON" or "BOSS_INSTANCE" or "ALL")
+            || Category is not (null or "" or "ENEMY" or "BOSS")
+            || Sort is not ("recent" or "count" or "name")) return BadRequest();
         var result = await bestiary.GetListAsync(viewer, AccountId, ct);
         if (result.Status == HttpStatusCode.NotFound) return NotFound();
         if (!result.Succeeded)
@@ -41,7 +46,25 @@ public sealed class IndexModel(BestiaryApiClient bestiary) : PageModel
         }
         Record = result.Value!;
         AccountId = Record.AccountId;
-        var filtered = Record.Mobs.Where(mob => (string.IsNullOrWhiteSpace(Query) || mob.Name.Contains(Query.Trim(), StringComparison.OrdinalIgnoreCase))
+
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["FIELD"] = Record.Mobs.Count(mob => mob.SpawnSources.Contains("FIELD", StringComparer.Ordinal)),
+            ["DUNGEON"] = Record.Mobs.Count(mob => mob.SpawnSources.Contains("DUNGEON", StringComparer.Ordinal)),
+            ["BOSS_INSTANCE"] = Record.Mobs.Count(mob => mob.SpawnSources.Contains("BOSS_INSTANCE", StringComparer.Ordinal)),
+            ["ALL"] = Record.Mobs.Count,
+        };
+        SourceCounts = counts;
+        ActiveSource = !string.IsNullOrEmpty(Source)
+            ? Source
+            : counts["FIELD"] > 0 ? "FIELD"
+            : counts["DUNGEON"] > 0 ? "DUNGEON"
+            : counts["BOSS_INSTANCE"] > 0 ? "BOSS_INSTANCE"
+            : "ALL";
+
+        var filtered = Record.Mobs.Where(mob =>
+            (ActiveSource == "ALL" || mob.SpawnSources.Contains(ActiveSource, StringComparer.Ordinal))
+            && (string.IsNullOrWhiteSpace(Query) || mob.Name.Contains(Query.Trim(), StringComparison.OrdinalIgnoreCase))
             && (string.IsNullOrEmpty(Category) || mob.Category == Category));
         var sorted = Sort switch
         {

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ja">
 @inject Microsoft.Extensions.Options.IOptions<AstralRecordWeb.Options.PublicSiteOptions> PublicSiteOptionsAccessor
 @inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
@@ -24,7 +24,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="@metaDescription" />
-    <meta name="theme-color" content="#0c0e12" />
+    <meta name="theme-color" content="#0b0a09" />
     <title>@ViewData["Title"] - Astral Record</title>
     <link rel="icon" type="image/x-icon" href="~/favicon.ico" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
@@ -69,14 +69,16 @@
                     <a asp-page="/Login" aria-current="@(pagePath == "/Login" ? "page" : null)">ログイン</a>
                 }
             </div>
-            <partial name="_MotionControl" />
-            <a class="ar-btn-gilded ar-nav-join d-md-none" asp-page="/Index" asp-fragment="join">参加</a>
-            <button class="ar-btn-stone ar-menu-toggle @(signedIn ? "" : "d-md-none")" type="button"
-                    data-bs-toggle="offcanvas" data-bs-target="#site-menu" aria-controls="site-menu" aria-expanded="false"
-                    aria-label="@(signedIn ? "プレイヤーメニュー" : "メニュー")">
-                <span class="ar-menu-lines" aria-hidden="true"><i></i><i></i></span><span class="d-none d-md-inline">メニュー</span>
-            </button>
-            <a class="ar-btn-gilded ar-nav-join d-none d-md-inline-flex" asp-page="/Index" asp-fragment="join">今すぐ参加</a>
+            <div class="ar-nav-actions">
+                <partial name="_MotionControl" />
+                <a class="ar-btn-gilded ar-nav-join d-md-none" asp-page="/Index" asp-fragment="join">参加</a>
+                <button class="ar-btn-stone ar-menu-toggle @(signedIn ? "" : "d-md-none")" type="button"
+                        data-bs-toggle="offcanvas" data-bs-target="#site-menu" aria-controls="site-menu" aria-expanded="false"
+                        aria-label="@(signedIn ? "プレイヤーメニュー" : "メニュー")">
+                    <span class="ar-menu-lines" aria-hidden="true"><i></i><i></i></span><span class="d-none d-md-inline">メニュー</span>
+                </button>
+                <a class="ar-btn-gilded ar-nav-join d-none d-md-inline-flex" asp-page="/Index" asp-fragment="join">今すぐ参加</a>
+            </div>
         </div>
     </nav>
     <div class="offcanvas offcanvas-end ar-menu" tabindex="-1" id="site-menu" aria-labelledby="site-menu-title">

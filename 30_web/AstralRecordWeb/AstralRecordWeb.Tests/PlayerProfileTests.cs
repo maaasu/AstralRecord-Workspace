@@ -176,6 +176,51 @@ public sealed class PlayerProfileTests
     }
 
     [Fact]
+    public async Task Bestiary_FiltersBySpawnSourceUpfront_AndPreservesSourceAcrossDetail()
+    {
+        var api = new ProfileHandler { VariedSpawnSources = true };
+        await using var factory = new ProfileFactory(api);
+        using var client = Client(factory);
+        await Login(client);
+
+        // 初期表示ではフィールドモブへ最初から絞り込まれる
+        var defaultList = WebUtility.HtmlDecode(await client.GetStringAsync("/bestiary"));
+        Assert.Contains("森のゾンビ", defaultList);
+        Assert.DoesNotContain("遺跡スケルトン", defaultList);
+        Assert.DoesNotContain("冥河の渡し守カロン", defaultList);
+        Assert.Contains("ar-bestiary-source-tab is-active is-field", defaultList);
+
+        // ダンジョンタブへ切り替え
+        var dungeonList = WebUtility.HtmlDecode(await client.GetStringAsync("/bestiary?source=DUNGEON"));
+        Assert.DoesNotContain("森のゾンビ", dungeonList);
+        Assert.Contains("遺跡スケルトン", dungeonList);
+        Assert.DoesNotContain("冥河の渡し守カロン", dungeonList);
+        Assert.Contains("ar-bestiary-source-tab is-active is-dungeon", dungeonList);
+
+        // ボスインスタンスタブへ切り替え
+        var bossList = WebUtility.HtmlDecode(await client.GetStringAsync("/bestiary?source=BOSS_INSTANCE"));
+        Assert.DoesNotContain("森のゾンビ", bossList);
+        Assert.DoesNotContain("遺跡スケルトン", bossList);
+        Assert.Contains("冥河の渡し守カロン", bossList);
+        Assert.Contains("ar-bestiary-source-tab is-active is-boss-instance", bossList);
+
+        // 詳細ページと戻りリンクで source パラメータが維持される
+        var detailPath = Link(defaultList, "ar-mob-card");
+        var explicitList = WebUtility.HtmlDecode(await client.GetStringAsync("/bestiary?source=FIELD"));
+        var explicitDetailPath = Link(explicitList, "ar-mob-card");
+        Assert.Contains("source=FIELD", explicitDetailPath);
+        var detail = WebUtility.HtmlDecode(await client.GetStringAsync(explicitDetailPath));
+        Assert.Contains("ar-mob-source is-field", detail);
+        var backPath = Link(detail, "ar-bestiary-back");
+        Assert.Contains("source=FIELD", backPath);
+        Assert.NotEmpty(detailPath);
+
+        // 不正な source は 400
+        using var invalidSource = await client.GetAsync("/bestiary?source=INVALID");
+        Assert.Equal(HttpStatusCode.BadRequest, invalidSource.StatusCode);
+    }
+
+    [Fact]
     public async Task MyPage_UsesLiveSelectedAccount_AndOnlyVisibilityCanBeChanged()
     {
         var api = new ProfileHandler();
@@ -420,6 +465,7 @@ public sealed class PlayerProfileTests
         public bool EmptyBestiary { get; set; }
         public bool MultiSlot { get; set; }
         public bool ManyBestiaryMobs { get; set; }
+        public bool VariedSpawnSources { get; set; }
         public string? LastVisibilityViewer { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -452,6 +498,7 @@ public sealed class PlayerProfileTests
                     mobId = "zombie", name = "森のゾンビ", category = "ENEMY", level = 5, entityType = "ZOMBIE", defeatCount = 1234L,
                     firstDefeatedAt = "2026-09-01T00:00:00Z", lastDefeatedAt = "2026-09-15T12:34:56Z", lore = new[] { "森を彷徨う敵。" },
                     equipment,
+                    spawnSources = VariedSpawnSources ? new[] { "FIELD" } : Array.Empty<string>(),
                     levels = BestiaryEquipment ? new object[]
                     {
                         new { level = 5, name = "森のゾンビ", equipment },
@@ -471,6 +518,13 @@ public sealed class PlayerProfileTests
                 };
                 var mobs = EmptyBestiary ? Array.Empty<object>() : ManyBestiaryMobs
                     ? Enumerable.Range(0, 24).Select(i => (object)new { mobId = $"other-{i}", name = "森のゾンビ", category = "ENEMY", level = 5, entityType = "ZOMBIE", defeatCount = 1L, lastDefeatedAt = "2026-09-15T12:34:56Z" }).Append(mob).ToArray()
+                    : VariedSpawnSources
+                    ? new object[]
+                    {
+                        mob,
+                        new { mobId = "dungeon_skeleton", name = "遺跡スケルトン", category = "ENEMY", level = 15, entityType = "SKELETON", spawnSources = new[] { "DUNGEON" }, defeatCount = 12L, lastDefeatedAt = "2026-09-15T11:00:00Z" },
+                        new { mobId = "boss_charon", name = "冥河の渡し守カロン", category = "BOSS", level = 20, entityType = "BOGGED", spawnSources = new[] { "BOSS_INSTANCE" }, defeatCount = 2L, lastDefeatedAt = "2026-09-15T10:00:00Z" },
+                    }
                     : new object[] { mob };
                 return uri.AbsolutePath == "/api/web-bestiary"
                     ? Json(new { currentAccount = account, accounts = new[] { account }, mobs, totalDefeats = EmptyBestiary ? 0L : 1234L })

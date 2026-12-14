@@ -52,7 +52,7 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
     color: var(--ar-text);
 }
 .ar-portal-heading.ar-panel-block {
-    --ar-panel-fill: linear-gradient(90deg, #0c0e12f5, #0c0e12db 48%, #0c0e1299),
+    --ar-panel-fill: linear-gradient(90deg, rgba(11, 10, 9, 0.96), rgba(11, 10, 9, 0.86) 48%, rgba(11, 10, 9, 0.64)),
         var(--ar-town-photo) center 46% / cover no-repeat, var(--ar-surface);
 }
 .ar-journal .ar-portal-heading > div { min-width: 0; }
@@ -322,8 +322,8 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
     position: sticky;
     z-index: 5;
     top: var(--ar-navbar-h);
-    background: #0c0e12b8;
-    backdrop-filter: blur(10px);
+    background: rgba(11, 10, 9, 0.94);
+    backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--ar-line);
 }
 .ar-player-hub.is-loading::after {
