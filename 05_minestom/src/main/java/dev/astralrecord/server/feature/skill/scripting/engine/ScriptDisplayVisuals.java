@@ -4,8 +4,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -43,13 +45,15 @@ public final class ScriptDisplayVisuals {
             JsonObject cmd,
             Vec defaultOrigin,
             float defaultYaw,
-            List<Entity> trackedEntities,
-            List<Task> trackedTasks) {
+            Collection<Entity> trackedEntities,
+            Collection<Task> trackedTasks) {
         if (world == null || cmd == null) return null;
         String kind = ScriptCommandCodec.string(cmd, "kind", "item").toLowerCase(Locale.ROOT);
         Vec origin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), defaultOrigin);
         Vec end = cmd.has("end") && cmd.get("end").isJsonObject()
                 ? ScriptCommandCodec.jsonToVec(cmd.get("end"), origin) : null;
+        String followEntityId = ScriptCommandCodec.string(cmd, "followEntityId", "");
+        Vec offset = ScriptCommandCodec.jsonToVec(cmd.get("offset"), Vec.ZERO);
         Vec scale = parseScale(cmd.get("scale"), Vec.ONE);
         Vec endScale = cmd.has("endScale") ? parseScale(cmd.get("endScale"), scale) : null;
         float yaw = (float) ScriptCommandCodec.number(cmd, "yaw", defaultYaw);
@@ -61,6 +65,12 @@ public final class ScriptDisplayVisuals {
         BillboardConstraints billboard = parseBillboard(ScriptCommandCodec.string(cmd, "billboard", "fixed"));
         boolean glowing = ScriptCommandCodec.bool(cmd, "glowing", false);
 
+        Entity followTarget = resolveEntityById(world, followEntityId);
+        if (followTarget != null) {
+            origin = followTarget.getPosition().asVec().add(offset);
+        }
+        if (!world.isChunkLoaded(origin)) return null;
+
         Entity entity;
         if ("block".equals(kind)) {
             Block block = resolveBlock(ScriptCommandCodec.string(cmd, "block", "minecraft:glass"));
@@ -71,7 +81,7 @@ public final class ScriptDisplayVisuals {
                 meta.setScale(scale);
                 meta.setBillboardRenderConstraints(billboard);
                 meta.setHasGlowingEffect(glowing);
-                meta.setPosRotInterpolationDuration(interpolationTicks);
+                meta.setPosRotInterpolationDuration(followTarget != null ? 1 : interpolationTicks);
                 meta.setTransformationInterpolationDuration(interpolationTicks);
             });
         } else {
@@ -86,52 +96,130 @@ public final class ScriptDisplayVisuals {
                 meta.setScale(scale);
                 meta.setBillboardRenderConstraints(billboard);
                 meta.setHasGlowingEffect(glowing);
-                meta.setPosRotInterpolationDuration(interpolationTicks);
+                meta.setPosRotInterpolationDuration(followTarget != null ? 1 : interpolationTicks);
                 meta.setTransformationInterpolationDuration(interpolationTicks);
             });
         }
 
         if (trackedEntities != null) trackedEntities.add(entity);
-        entity.setInstance(world, new Pos(origin.x(), origin.y(), origin.z(), yaw, pitch)).thenRun(() -> {
-            if (entity.isRemoved() || entity.getInstance() != world) {
-                if (trackedEntities != null) trackedEntities.remove(entity);
-                return;
-            }
-            if (end != null || endScale != null) {
-                Task[] animRef = new Task[1];
-                animRef[0] = world.scheduler().scheduleTask(() -> {
-                    if (trackedTasks != null && animRef[0] != null) trackedTasks.remove(animRef[0]);
-                    if (entity.isRemoved() || entity.getInstance() != world) return;
-                    if (endScale != null) {
-                        entity.editEntityMeta(AbstractDisplayMeta.class, meta -> {
-                            meta.setTransformationInterpolationStartDelta(0);
-                            meta.setTransformationInterpolationDuration(interpolationTicks);
-                            meta.setScale(endScale);
+        Vec initialOrigin = origin;
+        entity.setInstance(world, new Pos(initialOrigin.x(), initialOrigin.y(), initialOrigin.z(), yaw, pitch))
+                .whenComplete((ignored, err) -> world.scheduler().scheduleNextTick(() -> {
+                    if (err != null || entity.isRemoved() || entity.getInstance() != world) {
+                        if (!entity.isRemoved()) entity.remove();
+                        if (trackedEntities != null) trackedEntities.remove(entity);
+                        return;
+                    }
+                    if (followTarget != null) {
+                        if (endScale != null) {
+                            entity.editEntityMeta(AbstractDisplayMeta.class, meta -> {
+                                meta.setTransformationInterpolationStartDelta(0);
+                                meta.setTransformationInterpolationDuration(interpolationTicks);
+                                meta.setScale(endScale);
+                            });
+                        }
+                        int[] remaining = { durationTicks };
+                        Task[] followRef = new Task[1];
+                        followRef[0] = world.scheduler().scheduleTask(() -> {
+                            if (entity.isRemoved() || entity.getInstance() != world
+                                    || followTarget.isRemoved() || followTarget.getInstance() != world
+                                    || remaining[0]-- <= 0) {
+                                if (!entity.isRemoved()) entity.remove();
+                                if (trackedEntities != null) trackedEntities.remove(entity);
+                                if (trackedTasks != null && followRef[0] != null) trackedTasks.remove(followRef[0]);
+                                return TaskSchedule.stop();
+                            }
+                            Pos targetPos = followTarget.getPosition();
+                            entity.teleport(new Pos(
+                                    targetPos.x() + offset.x(),
+                                    targetPos.y() + offset.y(),
+                                    targetPos.z() + offset.z(),
+                                    targetPos.yaw(), pitch));
+                            return TaskSchedule.tick(1);
+                        }, TaskSchedule.nextTick());
+                        if (trackedTasks != null) trackedTasks.add(followRef[0]);
+                        return;
+                    }
+                    if (end != null || endScale != null) {
+                        Task[] animRef = new Task[1];
+                        animRef[0] = world.scheduler().scheduleTask(() -> {
+                            if (trackedTasks != null && animRef[0] != null) trackedTasks.remove(animRef[0]);
+                            if (entity.isRemoved() || entity.getInstance() != world) return;
+                            if (endScale != null) {
+                                entity.editEntityMeta(AbstractDisplayMeta.class, meta -> {
+                                    meta.setTransformationInterpolationStartDelta(0);
+                                    meta.setTransformationInterpolationDuration(interpolationTicks);
+                                    meta.setScale(endScale);
+                                });
+                            }
+                            if (end != null && world.isChunkLoaded(end)) {
+                                entity.teleport(new Pos(end.x(), end.y(), end.z(), yaw, pitch));
+                            }
+                        }, TaskSchedule.tick(1), TaskSchedule.stop());
+                        if (trackedTasks != null) trackedTasks.add(animRef[0]);
+                    }
+                    Task[] cleanupRef = new Task[1];
+                    cleanupRef[0] = world.scheduler().scheduleTask(() -> {
+                        if (!entity.isRemoved()) entity.remove();
+                        if (trackedEntities != null) trackedEntities.remove(entity);
+                        if (trackedTasks != null && cleanupRef[0] != null) trackedTasks.remove(cleanupRef[0]);
+                    }, TaskSchedule.tick(durationTicks), TaskSchedule.stop());
+                    if (trackedTasks != null) trackedTasks.add(cleanupRef[0]);
+                }));
+        return entity;
+    }
+
+    /** 弾丸・設置ゾーン等の位置に追従する軽量 ItemDisplay モデルを生成する。 */
+    public static Entity spawnModelFollower(
+            Instance world,
+            Vec origin,
+            String material,
+            String itemModel,
+            JsonElement scaleEl,
+            Collection<Entity> trackedEntities) {
+        if (world == null || origin == null || !world.isChunkLoaded(origin) || itemModel == null || itemModel.isBlank()) return null;
+        ItemStack stack = buildItemStack(material == null || material.isBlank() ? "minecraft:paper" : material, itemModel);
+        Vec scale = parseScale(scaleEl, Vec.ONE);
+        Entity entity = new Entity(EntityType.ITEM_DISPLAY);
+        entity.setNoGravity(true);
+        entity.editEntityMeta(ItemDisplayMeta.class, meta -> {
+            meta.setItemStack(stack);
+            meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
+            meta.setScale(scale);
+            meta.setBillboardRenderConstraints(BillboardConstraints.FIXED);
+            meta.setPosRotInterpolationDuration(1);
+        });
+        if (trackedEntities != null) trackedEntities.add(entity);
+        entity.setInstance(world, new Pos(origin.x(), origin.y(), origin.z()))
+                .whenComplete((ignored, err) -> {
+                    if (err != null) {
+                        world.scheduler().scheduleNextTick(() -> {
+                            if (!entity.isRemoved()) entity.remove();
+                            if (trackedEntities != null) trackedEntities.remove(entity);
                         });
                     }
-                    if (end != null) {
-                        entity.teleport(new Pos(end.x(), end.y(), end.z(), yaw, pitch));
-                    }
-                }, TaskSchedule.tick(1), TaskSchedule.stop());
-                if (trackedTasks != null) trackedTasks.add(animRef[0]);
-            }
-            Task[] cleanupRef = new Task[1];
-            cleanupRef[0] = world.scheduler().scheduleTask(() -> {
-                if (!entity.isRemoved()) entity.remove();
-                if (trackedEntities != null) trackedEntities.remove(entity);
-                if (trackedTasks != null && cleanupRef[0] != null) trackedTasks.remove(cleanupRef[0]);
-            }, TaskSchedule.tick(durationTicks), TaskSchedule.stop());
-            if (trackedTasks != null) trackedTasks.add(cleanupRef[0]);
-        });
+                });
         return entity;
+    }
+
+    private static Entity resolveEntityById(Instance world, String rawId) {
+        if (world == null || rawId == null || rawId.isBlank()) return null;
+        try {
+            UUID id = UUID.fromString(rawId);
+            for (Entity entity : world.getEntities()) {
+                if (entity.getUuid().equals(id)) return entity;
+            }
+        } catch (IllegalArgumentException ignored) {
+        }
+        return null;
     }
 
     public static Entity playSprite(
             Instance world,
             JsonObject cmd,
             Vec defaultOrigin,
-            List<Entity> trackedEntities,
-            List<Task> trackedTasks) {
+            Collection<Entity> trackedEntities,
+            Collection<Task> trackedTasks) {
         if (world == null || cmd == null) return null;
         JsonArray rawFrames = ScriptCommandCodec.array(cmd, "frames");
         List<String> frames = new ArrayList<>();
@@ -146,6 +234,7 @@ public final class ScriptDisplayVisuals {
         String fontName = ScriptCommandCodec.string(cmd, "font", "astralrecord:skill_effect");
         Key fontKey = parseKeyOrDefault(fontName, Key.key("astralrecord:skill_effect"));
         Vec origin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), defaultOrigin);
+        if (!world.isChunkLoaded(origin)) return null;
         double scaleVal = Math.clamp(ScriptCommandCodec.number(cmd, "scale", 1.5), 0.1, 32.0);
         int frameTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "frameTicks", 2), 1, 40);
         BillboardConstraints billboard = parseBillboard(ScriptCommandCodec.string(cmd, "billboard", "center"));
@@ -161,32 +250,34 @@ public final class ScriptDisplayVisuals {
         });
 
         if (trackedEntities != null) trackedEntities.add(entity);
-        entity.setInstance(world, new Pos(origin.x(), origin.y(), origin.z())).thenRun(() -> {
-            if (entity.isRemoved() || entity.getInstance() != world) {
-                if (trackedEntities != null) trackedEntities.remove(entity);
-                return;
-            }
-            int[] idx = { 1 };
-            Task[] taskRef = new Task[1];
-            taskRef[0] = world.scheduler().scheduleTask(() -> {
-                if (entity.isRemoved() || entity.getInstance() != world) {
-                    if (trackedEntities != null) trackedEntities.remove(entity);
-                    if (trackedTasks != null && taskRef[0] != null) trackedTasks.remove(taskRef[0]);
-                    return TaskSchedule.stop();
-                }
-                if (idx[0] >= frames.size()) {
-                    entity.remove();
-                    if (trackedEntities != null) trackedEntities.remove(entity);
-                    if (trackedTasks != null && taskRef[0] != null) trackedTasks.remove(taskRef[0]);
-                    return TaskSchedule.stop();
-                }
-                String glyph = frames.get(idx[0]++);
-                entity.editEntityMeta(TextDisplayMeta.class, meta ->
-                        meta.setText(Component.text(glyph).font(fontKey)));
-                return TaskSchedule.tick(frameTicks);
-            }, TaskSchedule.tick(frameTicks));
-            if (trackedTasks != null) trackedTasks.add(taskRef[0]);
-        });
+        entity.setInstance(world, new Pos(origin.x(), origin.y(), origin.z()))
+                .whenComplete((ignored, err) -> world.scheduler().scheduleNextTick(() -> {
+                    if (err != null || entity.isRemoved() || entity.getInstance() != world) {
+                        if (!entity.isRemoved()) entity.remove();
+                        if (trackedEntities != null) trackedEntities.remove(entity);
+                        return;
+                    }
+                    int[] idx = { 1 };
+                    Task[] taskRef = new Task[1];
+                    taskRef[0] = world.scheduler().scheduleTask(() -> {
+                        if (entity.isRemoved() || entity.getInstance() != world) {
+                            if (trackedEntities != null) trackedEntities.remove(entity);
+                            if (trackedTasks != null && taskRef[0] != null) trackedTasks.remove(taskRef[0]);
+                            return TaskSchedule.stop();
+                        }
+                        if (idx[0] >= frames.size()) {
+                            entity.remove();
+                            if (trackedEntities != null) trackedEntities.remove(entity);
+                            if (trackedTasks != null && taskRef[0] != null) trackedTasks.remove(taskRef[0]);
+                            return TaskSchedule.stop();
+                        }
+                        String glyph = frames.get(idx[0]++);
+                        entity.editEntityMeta(TextDisplayMeta.class, meta ->
+                                meta.setText(Component.text(glyph).font(fontKey)));
+                        return TaskSchedule.tick(frameTicks);
+                    }, TaskSchedule.tick(frameTicks));
+                    if (trackedTasks != null) trackedTasks.add(taskRef[0]);
+                }));
         return entity;
     }
 
@@ -194,7 +285,7 @@ public final class ScriptDisplayVisuals {
             LivingEntity target,
             JsonObject cmd,
             AtomicReference<Entity> attachedDisplay,
-            List<Entity> trackedEntities) {
+            Collection<Entity> trackedEntities) {
         if (target == null || cmd == null) return;
         String slot = ScriptCommandCodec.string(cmd, "slot", "display").toLowerCase(Locale.ROOT);
         boolean clear = ScriptCommandCodec.bool(cmd, "clear", false);

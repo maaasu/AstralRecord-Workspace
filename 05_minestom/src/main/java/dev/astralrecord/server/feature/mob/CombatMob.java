@@ -1,12 +1,5 @@
 package dev.astralrecord.server.feature.mob;
 
-import dev.astralrecord.server.feature.challenge.boss.BedrockBossBody;
-import dev.astralrecord.server.feature.challenge.boss.selenea.SeleneaChallengeFight;
-import dev.astralrecord.server.feature.challenge.boss.sunbird.SunbirdJavaBody;
-import dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasJavaBody;
-import dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasSlamFight;
-import dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasRitualFight;
-import dev.astralrecord.server.feature.challenge.boss.sunbird.SunbirdArenaFight;
 import dev.astralrecord.server.feature.combat.CombatLog;
 import dev.astralrecord.server.feature.account.history.PlayerActivityEvents;
 import com.google.gson.JsonObject;
@@ -135,30 +128,12 @@ public final class CombatMob extends EntityCreature {
     private long wanderExpires;
     private boolean wandering;
     private long nextAttack;
-    private long nextBowCast;
-    private BowCast bowCast;
-    private long nextGroveCast;
-    private GroveCast groveCast;
-    private boolean preferGrove;
-    private SunbirdArenaFight sunbirdFight;
     private volatile ManagedMobFight managedFight;
     private volatile ManagedMobRetirement managedFightRetirement;
     private Consumer<RuntimeException> managedFightFailure;
     private enum ManagedFightState { UNMANAGED, RUNNING, STOPPED }
     // Normal attacks queued before opt-in can be evaluated on the victim's owner.
     private volatile ManagedFightState managedFightState = ManagedFightState.UNMANAGED;
-    private SeleneaChallengeFight seleneaFight;
-    private boolean seleneaSupportAnchor;
-    private boolean seleneaSupportRemnant;
-    private BedrockBossBody bedrockBossBody;
-    private SunbirdJavaBody sunbirdJavaBody;
-    private MorgrasJavaBody morgrasJavaBody;
-    private MorgrasSlamFight morgrasSlam;
-    private MorgrasRitualFight morgrasRitual;
-
-    private record BowCast(LivingEntity target, Pos origin, Vec direction, long startTick, long releaseTick,
-                           MobTelegraph.Lane lane) {}
-    private record GroveCast(LivingEntity target, long startTick, long releaseTick) {}
 
     private final MobOverhead overhead = new MobOverhead();
     private final MobTelegraph telegraph = new MobTelegraph();
@@ -232,34 +207,6 @@ public final class CombatMob extends EntityCreature {
         return moveSpeed * Math.min(moveSpeed, 1d) / (1d - PAPER_GROUND_DRAG);
     }
 
-    public void enableBedrockBossBody() {
-        if (challenge && bedrockBossBody == null) bedrockBossBody = BedrockBossBody.attach(definition.id(), this);
-    }
-
-    public void useVerifiedSeleneaBedrockPack(Predicate<Player> ready) {
-        if (bedrockBossBody != null && "selenea_eclipse_witch".equals(mobId()))
-            bedrockBossBody.useVerifiedSeleneaReadiness(ready);
-    }
-
-    public void enableSunbirdJavaBody(java.util.function.Predicate<Player> ready) {
-        if (challenge && sunbirdJavaBody == null) sunbirdJavaBody = new SunbirdJavaBody(ready);
-    }
-
-    public void enableMorgrasJavaBody(java.util.function.Predicate<Player> ready) {
-        if (challenge && morgrasJavaBody == null) morgrasJavaBody = new MorgrasJavaBody(ready);
-    }
-
-    public void attachMorgrasSlam(MorgrasSlamFight fight) {
-        if (!challenge || morgrasSlam != null || managedFightState != ManagedFightState.UNMANAGED) throw new IllegalStateException("同じボスに複数の専用戦闘を接続できません");
-        morgrasSlam = java.util.Objects.requireNonNull(fight);
-    }
-
-    public void attachSunbirdFight(SunbirdArenaFight fight) {
-        if (!challenge || sunbirdFight != null || managedFightState != ManagedFightState.UNMANAGED)
-            throw new IllegalStateException("同じボスに複数の専用戦闘を接続できません");
-        sunbirdFight = java.util.Objects.requireNonNull(fight);
-    }
-
     /**
      * Explicit owner-thread content controller. Callers select approved content before attaching.
      * The owner applies actions and visuals; closing or reporting failure must not record a defeat.
@@ -277,8 +224,7 @@ public final class CombatMob extends EntityCreature {
 
     /** Trusted content registration only, before the entity is exposed to any instance. */
     public void attachManagedFight(ManagedMobFight fight, Consumer<RuntimeException> onFailure) {
-        if (!challenge || getInstance() != null || isDead() || isRemoved() || sunbirdFight != null
-                || morgrasSlam != null || morgrasRitual != null || seleneaFight != null
+        if (!challenge || getInstance() != null || isDead() || isRemoved()
                 || managedFightState != ManagedFightState.UNMANAGED)
             throw new IllegalStateException("管理戦闘を接続できません");
         java.util.Objects.requireNonNull(fight);
@@ -290,11 +236,9 @@ public final class CombatMob extends EntityCreature {
         managedFightState = ManagedFightState.RUNNING;
     }
 
-    /** フィールド・ダンジョン・ボス共通で TypeScript コントローラを接続する。既存の専用ボス制御がある場合は接続しない。 */
+    /** フィールド・ダンジョン・ボス共通で TypeScript コントローラを接続する。 */
     public boolean attachDynamicScript(ManagedMobFight fight) {
-        if (isDead() || isRemoved() || sunbirdFight != null
-                || morgrasSlam != null || morgrasRitual != null || seleneaFight != null
-                || managedFightState != ManagedFightState.UNMANAGED) {
+        if (isDead() || isRemoved() || managedFightState != ManagedFightState.UNMANAGED) {
             return false;
         }
         java.util.Objects.requireNonNull(fight);
@@ -377,18 +321,6 @@ public final class CombatMob extends EntityCreature {
         }
     }
 
-    public void attachMorgrasRitual(MorgrasRitualFight ritual) {
-        if (!challenge || morgrasRitual != null || managedFightState != ManagedFightState.UNMANAGED) throw new IllegalStateException("duplicate Morgras ritual");
-        morgrasRitual = java.util.Objects.requireNonNull(ritual);
-    }
-
-    public void attachSeleneaFight(SeleneaChallengeFight fight) {
-        if (!challenge || seleneaFight != null || managedFightState != ManagedFightState.UNMANAGED) throw new IllegalStateException("duplicate Selenea fight");
-        seleneaFight = java.util.Objects.requireNonNull(fight);
-    }
-
-    private double seleneaIncomingFactor() { return seleneaFight == null ? 1 : seleneaFight.incomingDamageFactor(); }
-
     /** Minestom's SCALE attribute changes the client appearance, not the server bounding box. */
     public void setCombatPresentationScale(double next) {
         if(!Double.isFinite(next) || next<=0) throw new IllegalArgumentException("Invalid combat scale");
@@ -400,33 +332,6 @@ public final class CombatMob extends EntityCreature {
         setBoundingBox(new net.minestom.server.collision.BoundingBox(
                 box.relativeStart().mul(ratio),box.relativeEnd().mul(ratio)));
         attribute.setBaseValue(next);
-    }
-
-    /** Constructs a staged, anchored native page from its own master, without challenge foe registration. */
-    public static CombatMob seleneaSupport(JsonObject master, int level, Pos anchor, Predicate<Player> eligible,
-                                           Function<Player, CombatDefense> defense, double maximum, boolean remnant) {
-        final MobMaster.ChallengeDefinition parsed;
-        try {
-            parsed = MobMaster.challenge(master,level);
-        } catch (IOException ex) {
-            throw new IllegalArgumentException("Invalid Selenea support master",ex);
-        }
-        String id=parsed.mob().id();
-        if (!java.util.Set.of("selenea_ward_page","selenea_lunar_page","selenea_wrath_page","selenea_mercy_page").contains(id)
-                || !(maximum>0) || !Double.isFinite(maximum) || !(parsed.mob().health()>0)) {
-            throw new IllegalArgumentException("Not a valid Selenea page");
-        }
-        var actor=challenge(master,level,anchor,eligible,defense,null,maximum/parsed.mob().health(),1,0,0);
-        actor.seleneaSupportAnchor=true;
-        actor.seleneaSupportRemnant=remnant;
-        actor.setAutoViewable(false);
-        actor.setNoGravity(true);
-        if (remnant) {
-            actor.setCombatPresentationScale(.6);
-            actor.collidesWithEntities=false;
-            actor.setInvulnerable(true);
-        }
-        return actor;
     }
 
     /** Converts an accepted heal through the challenge mob's own HP scale. */
@@ -442,9 +347,7 @@ public final class CombatMob extends EntityCreature {
         var retirement = managedFightRetirement;
         var controller = managedFight;
         return managedFightState == ManagedFightState.STOPPED || (retirement != null && retirement.rejectedWithoutOwner())
-                || (controller != null && controller.immune())
-                || sunbirdFight != null && sunbirdFight.immune() || morgrasRitual != null && morgrasRitual.protectedNow()
-                || seleneaSupportRemnant || seleneaIncomingFactor() == 0;
+                || (controller != null && controller.immune());
     }
 
     @Override
@@ -457,14 +360,7 @@ public final class CombatMob extends EntityCreature {
                 return;
             }
         }
-        if (bedrockBossBody != null) bedrockBossBody.close();
-        if (sunbirdJavaBody != null) sunbirdJavaBody.close(this);
-        if (morgrasJavaBody != null) morgrasJavaBody.close(this);
-        if (morgrasSlam != null) morgrasSlam.close();
-        if (morgrasRitual != null) morgrasRitual.close();
-        if (sunbirdFight != null) sunbirdFight.close();
         closeManagedFight(null);
-        if (seleneaFight != null) seleneaFight.close();
         if (challenge) {
             overhead.close();
             telegraph.dispose();
@@ -507,14 +403,7 @@ public final class CombatMob extends EntityCreature {
     }
 
     private void removeMob(boolean permanent) {
-        if (bedrockBossBody != null) bedrockBossBody.close();
-        if (sunbirdJavaBody != null) sunbirdJavaBody.close(this);
-        if (morgrasJavaBody != null) morgrasJavaBody.close(this);
-        if (morgrasSlam != null) morgrasSlam.close();
-        if (morgrasRitual != null) morgrasRitual.close();
-        if (sunbirdFight != null) sunbirdFight.close();
         closeManagedFight(null);
-        if (seleneaFight != null) seleneaFight.close();
         overhead.close();
         if (permanent) telegraph.dispose();
         else telegraph.close();
@@ -654,8 +543,7 @@ public final class CombatMob extends EntityCreature {
 
     public boolean canBeAttackedBy(Player player) {
         if (fishingCombat != null) return fishingCombat.canAttack(player, this);
-        return !phaseImmune() && (!challenge || eligible.test(player))
-                && (seleneaFight==null || seleneaFight.canReceiveAttackFrom(player));
+        return !phaseImmune() && (!challenge || eligible.test(player));
     }
     public float currentHealth() { return (float) toCombatHealth(getHealth()); }
     public double maximumHealth() { return toCombatHealth(getAttributeValue(Attribute.MAX_HEALTH)); }
@@ -670,12 +558,8 @@ public final class CombatMob extends EntityCreature {
         if (phaseImmune()) return false;
         if (challenge) {
             if (damage.getAttacker() instanceof Player player && !canBeAttackedBy(player)) return false;
-            double nativeDamage = damage.getAmount() / nativeScale * seleneaIncomingFactor();
-            if (morgrasRitual != null && nativeDamage > 0) {
-                nativeDamage = morgrasRitual.limitNativeDamage(nativeDamage);
-                if (nativeDamage <= 0) return false;
-            }
-            damage.setAmount((float)nativeDamage);
+            double nativeDamage = damage.getAmount() / nativeScale;
+            damage.setAmount((float) nativeDamage);
         }
         float before = getHealth();
         boolean applied = super.damage(damage);
@@ -690,9 +574,6 @@ public final class CombatMob extends EntityCreature {
             }
         }
         if (applied && fishingCombat != null) fishingCombat.hit(currentHealth(), isDead());
-        if (applied && !isDead() && seleneaFight != null) seleneaFight.hurt(getAliveTicks());
-        if (applied && !isDead() && sunbirdJavaBody != null) sunbirdJavaBody.hurt(getAliveTicks());
-        if (applied && !isDead() && morgrasJavaBody != null) morgrasJavaBody.hurt(getAliveTicks());
         return applied;
     }
 
@@ -700,14 +581,7 @@ public final class CombatMob extends EntityCreature {
     public String historyName() { return definition.historyName(); }
     public int mobLevel() { return definition.level(); }
     public Component displayName() { return definition.name(); }
-    public CombatDefense defense() {
-        var base=definition.defense();
-        double factor=seleneaDefenseFactor();
-        if(factor==1) return base;
-        return new CombatDefense(base.evasion(),base.general()*factor,base.melee()*factor,base.ranged()*factor,base.magic()*factor);
-    }
-    public double seleneaDefenseFactor() { return seleneaFight==null ? 1 : seleneaFight.defenseFactor(); }
-    public double seleneaOutgoingFactor() { return seleneaFight==null ? 1 : seleneaFight.outgoingFactor(); }
+    public CombatDefense defense() { return definition.defense(); }
     public Map<String, Double> skillStats() { return definition.stats(); }
     public JsonObject scriptParams() { return definition.scriptParams().deepCopy(); }
     public double attackPower() {
@@ -774,16 +648,9 @@ public final class CombatMob extends EntityCreature {
 
     private synchronized void updateOverhead() {
         if (isDead() || isRemoved() || getInstance() == null) return;
-        int castProgress = challenge ? -1 : fieldCastProgress(getAliveTicks());
-        String castName = castProgress < 0 ? null : groveCast != null ? "星角の樹光陣"
-                : definition.bow() != null ? "狙いを定める" : definition.hex() != null ? "呪灯弾"
-                : definition.ember() != null ? "灼氷弾" : "クモ糸射出";
         overhead.update(this, currentHealth(), maximumHealth(), shield.current(), shield.displayCapacity(),
-                healthInBossBar, castProgress, castName);
-        var cast = bowCast;
-        long tick = getAliveTicks();
-        telegraph.sync(getViewers(), getInstance(),
-                challenge || cast == null || tick >= cast.releaseTick() ? null : cast.lane(), combatCues, tick);
+                healthInBossBar, -1, null);
+        telegraph.sync(getViewers(), getInstance(), null, combatCues, getAliveTicks());
     }
 
     private void updateCombat(long time) {
@@ -796,12 +663,6 @@ public final class CombatMob extends EntityCreature {
         }
         if (isDead() || getInstance() == null || fishingCombat != null) return;
         if (tickManagedFight(getAliveTicks())) return;
-        if (seleneaSupportAnchor) {
-            clearPath();
-            if (getVelocity().lengthSquared()>1e-8) setVelocity(Vec.ZERO);
-            if (getPosition().distanceSquared(home)>.01 && getInstance().isChunkLoaded(home)) teleport(home);
-            return;
-        }
         var behavior = definition.behavior();
         long tick = getAliveTicks();
         if (!challenge && Math.abs(getPosition().y() - home.y()) > MAX_SPAWN_VERTICAL_DISTANCE
@@ -811,85 +672,11 @@ public final class CombatMob extends EntityCreature {
             setTarget(null);
             pathTarget = null;
             tauntedBy = null;
-            bowCast = null;
-            groveCast = null;
             returningHome = true;
             setVelocity(Vec.ZERO);
             // 旧版の高低差帰還。待機中のモブのために出現チャンクを新規ロードしない。
             if (getInstance().isChunkLoaded(home) && (verticalReturn == null || verticalReturn.isDone()))
                 verticalReturn = teleport(home.withView(getPosition()));
-            return;
-        }
-        boolean heldBySelenea = false;
-        if (seleneaFight != null) {
-            try {
-                heldBySelenea = seleneaFight.tick(tick);
-                if (!heldBySelenea) seleneaFight = null;
-            } catch (RuntimeException failed) {
-                var previous = seleneaFight;
-                seleneaFight = null;
-                if (previous != null) previous.close();
-                System.getLogger(CombatMob.class.getName()).log(System.Logger.Level.WARNING,
-                        "セレネアの試験用戦闘を終了しました", failed);
-            }
-        }
-        boolean heldBySunbird = false;
-        if (sunbirdFight != null) {
-            try {
-                heldBySunbird = sunbirdFight.tick(tick);
-            } catch (RuntimeException failed) {
-                var failedFight = sunbirdFight;
-                sunbirdFight = null;
-                failedFight.close();
-                System.getLogger(CombatMob.class.getName()).log(System.Logger.Level.WARNING,
-                        "管理戦闘の専用戦闘を終了しました", failed);
-            }
-        }
-        boolean heldByRitual = false;
-        if (morgrasRitual != null) {
-            try {
-                heldByRitual = morgrasRitual.tick(tick);
-            } catch (RuntimeException failed) {
-                var previous = morgrasRitual;
-                morgrasRitual = null;
-                previous.close();
-                System.getLogger(CombatMob.class.getName()).log(System.Logger.Level.WARNING,
-                        "モルグラスの儀式を終了しました", failed);
-            }
-        }
-        if (heldByRitual && morgrasSlam != null) morgrasSlam.interrupt();
-        boolean heldByMorgras = false;
-        if (!heldByRitual && morgrasSlam != null) {
-            try {
-                heldByMorgras = morgrasSlam.tick(tick);
-            } catch (RuntimeException failed) {
-                morgrasSlam.close();
-                morgrasSlam = null;
-                System.getLogger(CombatMob.class.getName()).log(System.Logger.Level.WARNING,
-                        "モルグラスの専用技を終了しました", failed);
-            }
-        }
-        if (bedrockBossBody != null || sunbirdJavaBody != null) {
-            var fight = sunbirdFight;
-            if (fight == null) {
-                if (bedrockBossBody != null) bedrockBossBody.sync(this,
-                        seleneaFight != null ? seleneaFight.motion() : morgrasSlam == null ? 0 : morgrasSlam.motion(tick),
-                        seleneaFight != null ? seleneaIncomingFactor() == 0 : morgrasRitual != null && morgrasRitual.protectedNow());
-                if (sunbirdJavaBody != null) sunbirdJavaBody.close(this);
-            } else {
-                var delta = getPosition().sub(before);
-                var speed = getVelocity();
-                boolean moving = delta.x() * delta.x() + delta.z() * delta.z() > .01
-                        || speed.x() * speed.x() + speed.z() * speed.z() > 4;
-                int motion = fight.motion(tick, moving);
-                if (bedrockBossBody != null) bedrockBossBody.sync(this, motion, fight.immune());
-                if (sunbirdJavaBody != null) sunbirdJavaBody.sync(this, tick, motion);
-            }
-        }
-        if (morgrasJavaBody != null)
-            morgrasJavaBody.sync(this, tick, morgrasSlam == null ? null : morgrasSlam.pose(tick));
-        if (heldBySelenea || heldBySunbird || heldByMorgras || heldByRitual) {
-            clearPath();
             return;
         }
         // Minestom は update の後に生存 tick を加算する。
@@ -898,10 +685,6 @@ public final class CombatMob extends EntityCreature {
             shield.update(tick, !SkillConditions.healingBlocked(this));
         }
         if (SkillConditions.movementBlocked(this)) {
-            if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) {
-                bowCast = null;
-                groveCast = null;
-            }
             clearPath();
             if (wandering) endWander(tick);
             return;
@@ -911,8 +694,6 @@ public final class CombatMob extends EntityCreature {
                 if (wandering) endWander(tick);
                 clearPath();
                 pathTarget = null;
-                bowCast = null;
-                groveCast = null;
                 fieldLeashed = true;
                 nextPath = tick;
             }
@@ -961,12 +742,6 @@ public final class CombatMob extends EntityCreature {
         }
         setTarget(target);
         orient(before, target);
-        if (morgrasSlam != null && target instanceof Player castTarget && morgrasSlam.tryBegin(castTarget, tick)) {
-            clearPath();
-            setVelocity(getVelocity().withX(0).withZ(0));
-            return;
-        }
-        if (!challenge && fieldSkill(target, tick)) return;
         if (pathTarget != target) {
             if (pathTarget != null) clearPath();
             pathTarget = target;
@@ -993,11 +768,7 @@ public final class CombatMob extends EntityCreature {
         double spacingRange = challenge ? attack.range() : attack.preferredRange();
         boolean fieldRanged = !challenge
                 && (attack.kind() == NormalAttack.Kind.RANGED || attack.kind() == NormalAttack.Kind.MAGIC);
-        double holdRange = !fieldRanged ? attack.range() : definition.bow() != null
-                ? definition.bow().activationRange() : definition.hex() != null
-                        ? definition.hex().activationRange() : definition.ember() != null
-                        ? definition.ember().activationRange() : definition.web() != null
-                        ? definition.web().activationRange() : spacingRange + RANGED_RETREAT_BUFFER;
+        double holdRange = !fieldRanged ? attack.range() : spacingRange + RANGED_RETREAT_BUFFER;
         boolean canHold = fieldRanged && distanceSquared <= squared(holdRange);
         boolean visible = (closeEnough || canHold) && hasLineOfSight(target);
         // 旧版では標的がプレイヤーでも有効な戦闘ペットでも、同じ間合いを取る。
@@ -1033,180 +804,8 @@ public final class CombatMob extends EntityCreature {
         }
     }
 
-    private boolean fieldSkill(LivingEntity target, long tick) {
-        boolean ranged = definition.bow() != null || definition.hex() != null || definition.ember() != null || definition.web() != null;
-        if (groveCast != null && groveSkill(target, tick)) return true;
-        if (bowCast != null && rangedSkill(target, tick)) return true;
-        if (preferGrove && definition.grove() != null && groveSkill(target, tick)) return true;
-        if (ranged && rangedSkill(target, tick)) return true;
-        return !preferGrove && definition.grove() != null && groveSkill(target, tick);
-    }
-
-    private boolean groveSkill(LivingEntity target, long tick) {
-        var skill = definition.grove();
-        var instance = getInstance();
-        var cast = groveCast;
-        if (cast != null) {
-            if (!canProjectileHit(cast.target(), instance)) {
-                groveCast = null;
-                return false;
-            }
-            if (lastPathDestination != null) stopCurrentPath(tick);
-            if (tick >= cast.releaseTick()) {
-                groveCast = null;
-                launchGrove(instance, cast.target(), skill);
-            }
-            return true;
-        }
-        if (tick < nextGroveCast || target == null || !canProjectileHit(target, instance)) return false;
-        var from = getPosition();
-        var to = target.getPosition();
-        double x = from.x() - to.x(), z = from.z() - to.z();
-        if (Math.abs(from.y() - to.y()) > 1.25 || x * x + z * z > squared(skill.activationRange())) return false;
-        long castTicks = (long) Math.ceil(skill.castTicks() * SkillConditions.castTimeMultiplier(this));
-        if (castTicks == 0) {
-            if (!launchGrove(instance, target, skill)) return false;
-        } else groveCast = new GroveCast(target, tick, tick + Math.min(Long.MAX_VALUE - tick, castTicks));
-        if (lastPathDestination != null) stopCurrentPath(tick);
-        nextGroveCast = tick + Math.min(Long.MAX_VALUE - tick, Math.max(1L, skill.cooldownTicks()));
-        preferGrove = false;
-        return true;
-    }
-
-    private boolean launchGrove(Instance instance, LivingEntity anchor, MobGroveSkill skill) {
-        return MobGroveCircle.launch(this, instance, anchor.getPosition(), skill.radius(),
-                victim -> canProjectileHit(victim, instance), victim -> {
-                    if (victim instanceof Player player)
-                        dev.astralrecord.server.feature.skill.effect.FieldMobMagicDamage.neutral(
-                                this, player, spellStats(player), skill.damageRatio());
-                    else {
-                        var pet = victim.getTag(PREVIEW_PET_TARGET);
-                        if (pet != null) dev.astralrecord.server.feature.skill.effect.FieldMobMagicDamage.petNeutral(
-                                this, pet.defense(), skill.damageRatio(), amount -> pet.hit(this, amount));
-                    }
-                });
-    }
-
-    private boolean rangedSkill(LivingEntity target, long tick) {
-        var arrow = definition.bow();
-        var hex = definition.hex();
-        var ember = definition.ember();
-        var web = definition.web();
-        boolean useWeb = arrow == null && hex == null && ember == null && web != null;
-        if (useWeb && !(target instanceof Player)) {
-            bowCast = null;
-            return false;
-        }
-        double range = arrow != null ? arrow.activationRange() : hex != null ? hex.activationRange()
-                : ember != null ? ember.activationRange() : web.activationRange();
-        long cooldown = arrow != null ? arrow.cooldownTicks() : hex != null ? hex.cooldownTicks()
-                : ember != null ? ember.cooldownTicks() : web.cooldownTicks();
-        long castTicks = arrow != null ? arrow.castTicks() : hex != null ? hex.castTicks()
-                : ember != null ? ember.castTicks() : web.castTicks();
-        if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) {
-            bowCast = null;
-            return false;
-        }
-        var instance = getInstance();
-        if (bowCast == null && tick >= nextBowCast && target != null && canProjectileHit(target, instance)
-                && getPosition().distanceSquared(target.getPosition()) <= squared(range)
-                && hasLineOfSight(target)) {
-            var origin = getPosition().add(0, 1.35d, 0);
-            var look = target.getPosition().add(0, target.getEyeHeight(), 0).sub(origin).asVec();
-            if (look.lengthSquared() <= 1e-6) return false;
-            long time = (long) Math.ceil(castTicks * SkillConditions.castTimeMultiplier(this));
-            nextBowCast = tick + Math.min(Long.MAX_VALUE - tick, Math.max(1L, cooldown));
-            long release = tick + Math.min(Long.MAX_VALUE - tick, time);
-            // 発射時と同じ優先順（弓、呪灯弾、灼氷弾、クモ糸）で弾の当たり半径と最大到達距離を決める。
-            double hitRadius = arrow != null ? arrow.hitRadius() : hex != null ? MobArrowFlight.HEX_HIT_RADIUS
-                    : ember != null ? ember.hitRadius() : web.hitRadius();
-            double reach = arrow != null ? MobArrowFlight.reach(arrow.projectileSpeed(), Double.POSITIVE_INFINITY)
-                    : hex != null ? MobArrowFlight.hexReach()
-                    : MobArrowFlight.reach(ember != null ? ember.speed() : web.projectileSpeed(), Double.POSITIVE_INFINITY);
-            bowCast = new BowCast(target, origin, look.normalize(), tick, release,
-                    castLane(getPosition(), target.getPosition(), range, reach, hitRadius, tick, release));
-            preferGrove = definition.grove() != null;
-        }
-        var cast = bowCast;
-        if (cast == null) return false;
-        if (!canProjectileHit(cast.target(), instance)) {
-            bowCast = null;
-            return false;
-        }
-        if (lastPathDestination != null) stopCurrentPath(tick);
-        if (tick >= cast.releaseTick()) {
-            bowCast = null;
-            if (arrow != null) MobArrowFlight.launch(this, instance, cast.origin(), cast.direction(), arrow,
-                    victim -> canProjectileHit(victim, instance), victim -> applyAttack(victim, definition.offense(), arrow.damageRatio()));
-            else if (hex != null) MobArrowFlight.launchHex(this, instance, cast.origin(), cast.direction(),
-                    () -> getTarget() == cast.target() && canProjectileHit(cast.target(), instance)
-                            && !SkillConditions.movementBlocked(this) && !SkillConditions.bound(this),
-                    victim -> canProjectileHit(victim, instance), victim -> applyAttack(victim, definition.offense(), 1d));
-            else if (ember != null) MobArrowFlight.launchEmber(this, instance, cast.origin(), cast.direction(), cast.target(), ember,
-                    victim -> canProjectileHit(victim, instance), victim -> applyEmber(victim, ember));
-            else MobArrowFlight.launchWeb(this, instance, cast.origin(), cast.direction(), web,
-                    victim -> canProjectileHit(victim, instance), victim -> {
-                        if (victim instanceof Player player && applyAttack(player, definition.offense(), web.damageRatio())
-                                && web.weaknessChance() > 0)
-                            SkillConditions.applyMobWeakness(this, player, web.weaknessChance(), web.weaknessTicks(),
-                                    skillStats(), fieldConditionStats == null ? spellStats(player) : fieldConditionStats.apply(player));
-                    });
-        }
-        return true;
-    }
-
-    private void applyEmber(LivingEntity target, MobEmberSkill skill) {
-        if (!(target instanceof Player player)) {
-            var pet = target.getTag(PREVIEW_PET_TARGET);
-            if (pet != null) dev.astralrecord.server.feature.skill.effect.FieldMobMagicDamage.petFire(
-                    this, pet.defense(), skill.damageRatio(), amount -> pet.emberHit(this, amount,
-                            skill.frozenTicks(), skill.frozenChance(), skill.burningTicks(), skill.burningChance()));
-            return;
-        }
-        var stats = spellStats(player);
-        if (!dev.astralrecord.server.feature.skill.effect.FieldMobMagicDamage.fire(this, player, stats, skill.damageRatio())) return;
-        SkillConditions.applyMobMagic(this, player, SkillConditions.Type.FROZEN,
-                skill.frozenChance(), skill.frozenTicks(), stats);
-        SkillConditions.applyMobMagic(this, player, SkillConditions.Type.BURNING,
-                skill.burningChance(), skill.burningTicks(), stats);
-    }
-
     void fieldConditionStats(Function<Player, Map<String, Double>> values) {
         this.fieldConditionStats = values;
-    }
-
-    private Map<String, Double> spellStats(Player player) {
-        if (fieldSpellStats != null) return fieldSpellStats.apply(player);
-        var defense = playerDefense.apply(player);
-        return Map.of("EVASION", defense.evasion(), "DEFENSE", defense.general(), "MAGIC_DEFENSE", defense.magic());
-    }
-
-    /**
-     * 詠唱開始時に固定した射線を、Mob の足元から標的の足元へ向けて地面に描く予告。弾は同じ向きで
-     * 標的の先まで飛ぶため、標的距離と発動射程の大きい方より 4 ブロック先まで（弾の最大到達距離が上限）を示す。
-     * 誘導弾では最初の狙いを示す。
-     */
-    private static MobTelegraph.Lane castLane(Pos feet, Pos targetFeet, double range, double reach,
-                                              double hitRadius, long start, long release) {
-        var span = targetFeet.sub(feet).asVec();
-        double distance = span.length();
-        if (Math.hypot(span.x(), span.z()) < .5 || release <= start || !(reach > 0) || !Double.isFinite(reach)
-                || !Double.isFinite(range)) return null;
-        double length = Math.clamp(Math.max(distance, range) + 4, Math.min(3, reach), reach);
-        double width = Math.clamp(hitRadius * 2 + .6, .6, 2.4);
-        return new MobTelegraph.Lane(feet, span.div(distance), length, width, start, release);
-    }
-
-    private int fieldCastProgress(long tick) {
-        if (groveCast != null) return castProgress(tick, groveCast.startTick(), groveCast.releaseTick());
-        if (bowCast != null) return castProgress(tick, bowCast.startTick(), bowCast.releaseTick());
-        return -1;
-    }
-
-    private static int castProgress(long tick, long start, long release) {
-        if (tick >= release) return -1;
-        double progress = (tick - start) / (double) Math.max(1L, release - start);
-        return (int) Math.round(Math.clamp(progress, 0d, 1d) * MobOverhead.CAST_STEPS);
     }
 
     private boolean canBowHit(Player player, Instance instance) {
@@ -1418,6 +1017,24 @@ public final class CombatMob extends EntityCreature {
                 || getPosition().distanceSquared(target.getPosition()) > squared(attack.range())) return;
         if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) return;
         applyAttack(target, attack, 1d);
+    }
+
+    public boolean dealScriptAttack(Player target, NormalAttack.Kind kind, double ratio) {
+        if (target == null || !target.isOnline() || target.isDead() || ratio <= 0d || !Double.isFinite(ratio)) return false;
+        var base = definition.offense();
+        double basePower = Math.max(base.power(), definition.stats().getOrDefault("ATTACK", 10.0));
+        var offense = new MobMaster.Offense(kind == null ? base.kind() : kind,
+                basePower, base.accuracy(), base.criticalRate(), base.criticalMultiplier(),
+                base.range(), base.interval(), base.preferredRange());
+        return applyAttack(target, offense, ratio);
+    }
+
+    public Map<String, Double> scriptConditionTargetStats(Player player) {
+        if (player == null) return Map.of();
+        if (fieldConditionStats != null) return fieldConditionStats.apply(player);
+        if (fieldSpellStats != null) return fieldSpellStats.apply(player);
+        var defense = playerDefense.apply(player);
+        return Map.of("EVASION", defense.evasion(), "DEFENSE", defense.general(), "MAGIC_DEFENSE", defense.magic());
     }
 
     private boolean applyAttack(LivingEntity target, MobMaster.Offense attack, double ratio) {

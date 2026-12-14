@@ -7,18 +7,26 @@ import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.skill.effect.SkillDamage;
+import dev.astralrecord.server.feature.skill.effect.SkillVisuals;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.title.Title;
+import net.minestom.server.color.Color;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.instance.Instance;
 import net.minestom.server.particle.Particle;
 
-/** TypeScript コンテンツスクリプトとの JSON スナップショット／コマンド変換。 */
+/** TypeScript コンテンツスクリプトとの JSON スナップショット／コマンド・演出変換。 */
 public final class ScriptCommandCodec {
     private ScriptCommandCodec() {}
 
@@ -166,6 +174,170 @@ public final class ScriptCommandCodec {
         if (!key.contains(":")) key = "minecraft:" + key;
         Particle resolved = Particle.fromKey(key);
         return resolved != null ? resolved : Particle.CRIT;
+    }
+
+    public static Particle resolveParticle(JsonObject cmd, String key, String fallback) {
+        if (cmd != null && cmd.has("rgb") && cmd.get("rgb").isJsonArray()) {
+            JsonArray rgb = cmd.getAsJsonArray("rgb");
+            if (rgb.size() >= 3) {
+                int r = Math.clamp(jsonInt(rgb.get(0), 255), 0, 255);
+                int g = Math.clamp(jsonInt(rgb.get(1), 255), 0, 255);
+                int b = Math.clamp(jsonInt(rgb.get(2), 255), 0, 255);
+                float size = (float) Math.clamp(number(cmd, "size", 1.2), 0.1, 4.0);
+                return Particle.DUST.withColor(new Color(r, g, b)).withScale(size);
+            }
+        }
+        return resolveParticle(string(cmd, key, fallback));
+    }
+
+    private static int jsonInt(JsonElement el, int fallback) {
+        if (el == null || !el.isJsonPrimitive() || !el.getAsJsonPrimitive().isNumber()) return fallback;
+        double v = el.getAsDouble();
+        return Double.isFinite(v) ? (int) Math.round(v) : fallback;
+    }
+
+    /** Skill / Mob / Boss 共通の 8 パターンパーティクル描画。 */
+    public static void renderParticle(Instance world, JsonObject cmd, Vec defaultOrigin, Vec defaultDirection) {
+        if (world == null || cmd == null) return;
+        String pattern = string(cmd, "pattern", "point").toLowerCase(Locale.ROOT);
+        Particle particle = "dust".equals(pattern)
+                ? resolveParticle(cmd, "particle", "dust")
+                : resolveParticle(cmd, "particle", "crit");
+        if ("dust".equals(pattern) && !cmd.has("rgb")) {
+            float size = (float) Math.clamp(number(cmd, "size", 1.2), 0.1, 4.0);
+            particle = Particle.DUST.withColor(new Color(255, 85, 85)).withScale(size);
+        }
+        Vec origin = jsonToVec(cmd.get("origin"), defaultOrigin);
+        switch (pattern) {
+            case "cloud", "dust" -> SkillVisuals.cloud(world, origin, particle,
+                    jsonToVec(cmd.get("spread"), new Vec(0.3, 0.3, 0.3)),
+                    (float) Math.clamp(number(cmd, "speed", 0.05), 0.0, 5.0),
+                    Math.clamp(integer(cmd, "count", 10), 1, 120));
+            case "ring" -> SkillVisuals.ring(world, origin,
+                    Math.clamp(number(cmd, "radius", 3.0), 0.2, 32.0),
+                    Math.clamp(integer(cmd, "points", 24), 4, 96), particle);
+            case "line" -> SkillVisuals.line(world, origin,
+                    jsonToVec(cmd.get("end"), origin.add(defaultDirection.mul(6.0))),
+                    Math.clamp(number(cmd, "spacing", 0.4), 0.1, 4.0), particle);
+            case "arc" -> {
+                Vec dir = normalizeOrDefault(jsonToVec(cmd.get("direction"), defaultDirection), defaultDirection);
+                SkillVisuals.arc(world, origin, dir, rightVector(dir),
+                        Math.clamp(number(cmd, "radius", 3.0), 0.2, 32.0),
+                        number(cmd, "startAngle", -45.0),
+                        number(cmd, "endAngle", 45.0),
+                        Math.clamp(integer(cmd, "points", 16), 3, 64), particle);
+            }
+            case "helix" -> {
+                double radius = Math.clamp(number(cmd, "radius", 1.5), 0.2, 16.0);
+                double height = Math.clamp(number(cmd, "height", 4.0), 0.2, 24.0);
+                double turns = Math.clamp(number(cmd, "turns", 2.0), 0.25, 12.0);
+                int points = Math.clamp(integer(cmd, "points", 32), 6, 128);
+                for (int i = 0; i < points; i++) {
+                    double t = i / (double) Math.max(1, points - 1);
+                    double angle = t * turns * Math.PI * 2.0;
+                    Vec pt = origin.add(Math.cos(angle) * radius, t * height, Math.sin(angle) * radius);
+                    SkillVisuals.point(world, pt, particle);
+                }
+            }
+            case "sphere" -> {
+                double radius = Math.clamp(number(cmd, "radius", 2.5), 0.2, 20.0);
+                int points = Math.clamp(integer(cmd, "points", 32), 8, 128);
+                double goldenAngle = Math.PI * (3.0 - Math.sqrt(5.0));
+                for (int i = 0; i < points; i++) {
+                    double y = 1.0 - (i / (double) Math.max(1, points - 1)) * 2.0;
+                    double r = Math.sqrt(Math.max(0.0, 1.0 - y * y));
+                    double theta = goldenAngle * i;
+                    Vec pt = origin.add(Math.cos(theta) * r * radius, y * radius, Math.sin(theta) * r * radius);
+                    SkillVisuals.point(world, pt, particle);
+                }
+            }
+            default -> SkillVisuals.point(world, origin, particle);
+        }
+    }
+
+    /** Skill / Mob / Boss 共通の 5 形状テレグラフ描画。 */
+    public static void renderTelegraph(
+            Instance world, String shape, Vec origin, Vec direction,
+            double radius, double innerRadius, double length, double width, double angle, Particle particle) {
+        if (world == null) return;
+        Vec ground = origin.add(0, 0.15, 0);
+        Vec flatDir = normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
+        Vec right = rightVector(flatDir);
+        switch (shape) {
+            case "ring" -> {
+                SkillVisuals.ring(world, ground, radius, 28, particle);
+                if (innerRadius > 0.2 && innerRadius < radius) {
+                    SkillVisuals.ring(world, ground, innerRadius, 20, particle);
+                }
+            }
+            case "line" -> SkillVisuals.line(world, ground, ground.add(flatDir.mul(length)), 0.5, particle);
+            case "cone" -> {
+                SkillVisuals.arc(world, ground, flatDir, right, radius, -angle / 2.0, angle / 2.0, 18, particle);
+                double halfRad = Math.toRadians(angle / 2.0);
+                Vec leftEdge = flatDir.mul(Math.cos(halfRad)).add(right.mul(-Math.sin(halfRad)));
+                Vec rightEdge = flatDir.mul(Math.cos(halfRad)).add(right.mul(Math.sin(halfRad)));
+                SkillVisuals.line(world, ground, ground.add(leftEdge.mul(radius)), 0.6, particle);
+                SkillVisuals.line(world, ground, ground.add(rightEdge.mul(radius)), 0.6, particle);
+            }
+            case "box" -> {
+                double halfW = width * 0.5;
+                Vec c1 = ground.add(right.mul(-halfW));
+                Vec c2 = ground.add(right.mul(halfW));
+                Vec c3 = c2.add(flatDir.mul(length));
+                Vec c4 = c1.add(flatDir.mul(length));
+                SkillVisuals.line(world, c1, c2, 0.5, particle);
+                SkillVisuals.line(world, c2, c3, 0.5, particle);
+                SkillVisuals.line(world, c3, c4, 0.5, particle);
+                SkillVisuals.line(world, c4, c1, 0.5, particle);
+            }
+            default -> SkillVisuals.ring(world, ground, radius, 24, particle);
+        }
+    }
+
+    public static void sendTitle(Collection<Player> recipients, JsonObject cmd) {
+        if (recipients == null || recipients.isEmpty() || cmd == null) return;
+        String titleText = string(cmd, "title", "");
+        String subtitleText = string(cmd, "subtitle", "");
+        if (titleText.isBlank() && subtitleText.isBlank()) return;
+        long fadeIn = Math.clamp(integer(cmd, "fadeInTicks", 5), 0, 200) * 50L;
+        long stay = Math.clamp(integer(cmd, "stayTicks", 30), 1, 600) * 50L;
+        long fadeOut = Math.clamp(integer(cmd, "fadeOutTicks", 10), 0, 200) * 50L;
+        Title title = Title.title(
+                Component.text(titleText, NamedTextColor.GOLD),
+                Component.text(subtitleText, NamedTextColor.GRAY),
+                Title.Times.times(Duration.ofMillis(fadeIn), Duration.ofMillis(stay), Duration.ofMillis(fadeOut)));
+        for (Player player : recipients) {
+            if (player.isOnline()) player.showTitle(title);
+        }
+    }
+
+    public static void sendActionBar(Collection<Player> recipients, JsonObject cmd) {
+        if (recipients == null || recipients.isEmpty() || cmd == null) return;
+        String message = string(cmd, "message", "");
+        if (message.isBlank()) return;
+        Component bar = Component.text(message, NamedTextColor.YELLOW);
+        for (Player player : recipients) {
+            if (player.isOnline()) player.sendActionBar(bar);
+        }
+    }
+
+    public static void safeSound(Instance world, Vec origin, String sound, float volume, float pitch) {
+        if (world == null || origin == null || sound == null || sound.isBlank()) return;
+        try {
+            SkillVisuals.sound(world, origin, sound.strip(), volume, pitch);
+        } catch (RuntimeException ignored) {
+            // 不正なサウンドキーで後続コマンドを中断しない。
+        }
+    }
+
+    /** 線分 [a, b] と点 p の最小距離の二乗を返す（高速弾のすり抜け防止）。 */
+    public static double distanceSqPointToSegment(Vec a, Vec b, Vec p) {
+        Vec ab = b.sub(a);
+        double lenSq = ab.lengthSquared();
+        if (lenSq <= 1.0e-8) return a.distanceSquared(p);
+        double t = Math.clamp(p.sub(a).dot(ab) / lenSq, 0.0, 1.0);
+        Vec closest = a.add(ab.mul(t));
+        return closest.distanceSquared(p);
     }
 
     public static Vec normalizeOrDefault(Vec v, Vec fallback) {

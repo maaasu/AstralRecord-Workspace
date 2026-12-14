@@ -123,6 +123,49 @@ public final class SkillTargeting {
                 .toList();
     }
 
+    public List<LivingEntity> ring(Instance instance, Vec origin, double innerRadius, double outerRadius, double height,
+                                   int maxTargets, boolean requireLineOfSight) {
+        double innerSq = innerRadius * innerRadius;
+        double outerSq = outerRadius * outerRadius;
+        return bodies(instance, origin, Math.hypot(outerRadius, height))
+                .filter(body -> {
+                    double hSq = horizontalDistanceSquared(body.center, origin);
+                    return hSq >= innerSq && hSq <= outerSq
+                            && body.maximum.y() >= origin.y() - height && body.minimum.y() <= origin.y() + height
+                            && (!requireLineOfSight || visible(instance, origin, body.center));
+                })
+                .sorted(Comparator.comparingDouble((Body body) -> horizontalDistanceSquared(body.center, origin))
+                        .thenComparing(body -> body.entity.getUuid().toString()))
+                .limit(maxTargets)
+                .map(Body::entity)
+                .toList();
+    }
+
+    public List<LivingEntity> box(Instance instance, Vec origin, Vec direction, double length, double width, double height,
+                                  int maxTargets, boolean requireLineOfSight) {
+        Vec horizForward = direction.withY(0);
+        if (horizForward.lengthSquared() <= EPSILON) horizForward = new Vec(0, 0, 1);
+        else horizForward = horizForward.normalize();
+        Vec right = horizForward.cross(new Vec(0, 1, 0)).normalize();
+        double halfWidth = width * 0.5;
+        double searchRange = Math.hypot(Math.hypot(length, halfWidth), height);
+        Vec fwd = horizForward;
+        return bodies(instance, origin.add(fwd.mul(length * 0.5)), searchRange)
+                .filter(body -> {
+                    Vec offset = body.center.sub(origin);
+                    double depth = offset.dot(fwd);
+                    double lateral = Math.abs(offset.dot(right));
+                    return depth >= -0.25 && depth <= length && lateral <= halfWidth
+                            && body.maximum.y() >= origin.y() - 0.5 && body.minimum.y() <= origin.y() + height
+                            && (!requireLineOfSight || visible(instance, origin.add(0, 0.5, 0), body.center));
+                })
+                .sorted(Comparator.comparingDouble((Body body) -> body.center.distanceSquared(origin))
+                        .thenComparing(body -> body.entity.getUuid().toString()))
+                .limit(maxTargets)
+                .map(Body::entity)
+                .toList();
+    }
+
     /** Check one already selected body using the same range/LOS semantics as sphere(). */
     public boolean oneSphereTarget(Instance instance, LivingEntity target, Vec origin, double radius) {
         if (!canHit(instance, target)) return false;

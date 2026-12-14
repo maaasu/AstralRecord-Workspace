@@ -15,7 +15,6 @@ const root = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const apiVersion = 1;
 const compilerKeys = ["build.mjs", "package.json", "package-lock.json", "tsconfig.json"];
-const catalog = "catalog.json";
 const folders = new Map([["skill", "skills"], ["boss", "bosses"], ["mob", "mobs"]]);
 const idPattern = /^[a-z0-9][a-z0-9_.-]{0,95}$/;
 const filePattern = /^src\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.ts$/;
@@ -48,7 +47,7 @@ async function createDirectory(path) {
 
 async function scan() {
     const contents = new Map();
-    for (const key of [...compilerKeys, catalog]) contents.set(key, await regular(join(root, key)));
+    for (const key of compilerKeys) contents.set(key, await regular(join(root, key)));
 
     async function visit(relative) {
         await directory(join(root, relative));
@@ -97,32 +96,17 @@ function extractDefaultId(source, text, kind) {
 }
 
 function parseCatalog(snapshot) {
-    const document = JSON.parse(snapshot.contents.get(catalog).toString("utf8"));
-    if (!document || Object.keys(document).join(",") !== "entries" || !Array.isArray(document.entries)
-        || document.entries.length > 10_000) throw new Error("Invalid content catalog");
-
     const entries = new Set(), sources = new Set(), resolved = [];
-    for (const row of document.entries) {
-        if (!row || Object.keys(row).sort().join(",") !== "id,kind,source"
-            || typeof row.id !== "string" || !idPattern.test(row.id)
-            || !folders.has(row.kind) || typeof row.source !== "string" || !filePattern.test(row.source)
-            || !row.source.startsWith("src/" + folders.get(row.kind) + "/")
-            || !snapshot.contents.has(row.source) || entries.has(keyFor(row)) || sources.has(row.source)) {
-            throw new Error("Invalid catalog entry: " + JSON.stringify(row));
-        }
-        entries.add(keyFor(row));
-        sources.add(row.source);
-        resolved.push(row);
-    }
-
-    // Auto-discover new skill/boss/mob TypeScript modules placed under src/{skills,bosses,mobs}/
-    // without requiring manual edits to catalog.json.
+    // Auto-discover all skill/boss/mob TypeScript modules under src/{skills,bosses,mobs}/
     for (const [kind, folder] of folders.entries()) {
         const prefix = "src/" + folder + "/";
         for (const [source, bytes] of snapshot.contents.entries()) {
             if (!source.startsWith(prefix) || sources.has(source)) continue;
             const id = extractDefaultId(source, bytes.toString("utf8"), kind);
-            if (!id) continue;
+            if (!id) {
+                console.warn(`[content] skipped ${source}: missing export default define${kind[0].toUpperCase() + kind.slice(1)}({ id: "..." })`);
+                continue;
+            }
             if (!idPattern.test(id)) throw new Error("Invalid auto-discovered script id: " + id + " in " + source);
             const row = { kind, id, source };
             if (entries.has(keyFor(row))) throw new Error("Duplicate script id: " + keyFor(row));
@@ -196,6 +180,8 @@ function sourcePlugin(snapshot, entry) {
                     relative = entry.source;
                 } else if (args.kind === "import-statement" && args.path === "@astralrecord/api") {
                     relative = "src/shared/api.ts";
+                } else if (args.kind === "import-statement" && args.path === "@astralrecord/kit") {
+                    relative = "src/shared/kit.ts";
                 } else if (args.kind === "import-statement" && /^\.\.?\//.test(args.path)
                     && /^([a-zA-Z0-9_./-])+\.ts$/.test(args.path)) {
                     const absolute = resolve(args.resolveDir, args.path);
