@@ -10,8 +10,7 @@
     <div class="container">
         <header class="ar-portal-heading ar-panel-block">
             <div>
-                <p class="ar-kicker">ASTRAL EXCHANGE</p>
-                <h1>マーケット<span class="market-title-dot" aria-hidden="true">.</span></h1>
+                <h1>マーケット</h1>
                 <p class="ar-portal-sub">冒険に必要な一品を、プレイヤーから。</p>
             </div>
             <a class="btn ar-btn-outline market-history-link" asp-page="/Market/History">取引履歴を見る</a>
@@ -19,7 +18,7 @@
 
         <section class="market-wallet" aria-labelledby="market-wallet-title">
             <div class="market-wallet-balance">
-                <span class="market-wallet-icon" aria-hidden="true">G</span>
+                <span class="market-wallet-icon" aria-hidden="true"><partial name="_RpgIcon" model='"coin"' /></span>
                 <div>
                     <h2 id="market-wallet-title">現在の所持金</h2>
                     <p class="market-wallet-amount">@(Model.BuyerGold?.ToString("N0") ?? "—") <span>Gold</span></p>
@@ -35,10 +34,10 @@
                     }
                     <label for="market-buyer-account">購入・受け取りに使うアカウント</label>
                     <div class="market-account-controls">
-                        <select id="market-buyer-account" name="BuyerAccountId">
+                        <select id="market-buyer-account" name="BuyerAccountId" class="form-select">
                             @foreach (var account in Model.BuyerAccounts)
                             {
-                                <option value="@account.Uuid" selected="@(account.Uuid == Model.BuyerAccountId)">@account.AccountName #@account.SlotIndex</option>
+                                <option value="@account.Uuid" selected="@(account.Uuid == Model.BuyerAccountId)">@account.AccountName (#@account.SlotIndex)</option>
                             }
                         </select>
                         <button type="submit" class="btn ar-btn-outline">切り替え・更新</button>
@@ -59,15 +58,15 @@
                 <form method="get" class="ar-panel market-search" role="search" aria-label="マーケット検索条件" data-market-search>
                     <input type="hidden" name="BuyerAccountId" value="@Model.BuyerAccountId" />
                     <div class="market-search-heading">
-                        <div><p class="ar-portal-eyebrow">FIND YOUR ITEM</p><h2>絞り込み</h2></div>
+                        <div><h2>絞り込み</h2></div>
                         <a asp-page="/Market/Index" asp-route-BuyerAccountId="@Model.BuyerAccountId" class="market-reset">クリア</a>
                     </div>
                     <div class="market-filter-grid">
-                        <div class="market-filter-wide"><label asp-for="Query">アイテムを検索</label><input asp-for="Query" placeholder="名前・ID・説明から探す" autocomplete="off" /></div>
-                        <div><label asp-for="Category">カテゴリ</label><select asp-for="Category"><option value="">すべてのカテゴリ</option>@foreach (var value in Model.Categories) { <option value="@value">@value</option> }</select></div>
-                        <div><label asp-for="Rarity">レアリティ</label><select asp-for="Rarity"><option value="">すべてのレアリティ</option>@foreach (var value in Model.Rarities) { <option value="@value">@value</option> }</select></div>
-                        <div><label asp-for="EquipmentSlot">装備スロット</label><select asp-for="EquipmentSlot"><option value="">すべてのスロット</option>@foreach (var value in Model.EquipmentSlots) { <option value="@value">@value</option> }</select></div>
-                        <div><label asp-for="Sort">並び順</label><select asp-for="Sort"><option value="newest">新着順</option><option value="price_asc">単価が低い順</option><option value="price_desc">単価が高い順</option></select></div>
+                        <div class="market-filter-wide"><label asp-for="Query">アイテムを検索</label><input asp-for="Query" class="form-control" placeholder="名前・ID・説明から探す" autocomplete="off" /></div>
+                        <div><label asp-for="Category">カテゴリ</label><select asp-for="Category" class="form-select"><option value="">すべてのカテゴリ</option>@foreach (var value in Model.Categories) { <option value="@value">@value</option> }</select></div>
+                        <div><label asp-for="Rarity">レアリティ</label><select asp-for="Rarity" class="form-select"><option value="">すべてのレアリティ</option>@foreach (var value in Model.Rarities) { <option value="@value">@value</option> }</select></div>
+                        <div><label asp-for="EquipmentSlot">装備スロット</label><select asp-for="EquipmentSlot" class="form-select"><option value="">すべてのスロット</option>@foreach (var value in Model.EquipmentSlots) { <option value="@value">@value</option> }</select></div>
+                        <div><label asp-for="Sort">並び順</label><select asp-for="Sort" class="form-select"><option value="newest">新着順</option><option value="price_asc">単価が低い順</option><option value="price_desc">単価が高い順</option></select></div>
                     </div>
                     <div class="market-range-grid">
                         <fieldset><legend>単価</legend><div class="market-range"><input asp-for="MinimumPrice" aria-label="単価の下限" type="number" min="0" placeholder="下限" /><span>〜</span><input asp-for="MaximumPrice" aria-label="単価の上限" type="number" min="0" placeholder="上限" /></div></fieldset>
@@ -90,12 +89,12 @@
                     <div class="market-search-actions"><button type="submit" class="btn ar-btn-primary">この条件で検索</button></div>
                 </form>
                 </details>
-                <div class="market-guide"><span aria-hidden="true">✉</span><div><strong>購入後はメールで受け取り</strong><p>ゲームにログイン中は、保存処理のあとに購入が確定します。</p></div></div>
+                <div class="market-guide"><span class="market-guide-icon" aria-hidden="true"><partial name="_RpgIcon" model='"mail"' /></span><div><strong>購入後はメールで受け取り</strong><p>ゲームにログイン中は、保存処理のあとに購入が確定します。</p></div></div>
             </aside>
 
             <div class="market-results">
                 <div class="market-results-heading">
-                    <div><p class="ar-portal-eyebrow">ACTIVE LISTINGS</p><h2>出品一覧 <span>@Model.Listings.Count.ToString("N0")<small>件</small></span></h2></div>
+                    <div><h2>出品一覧 <span>@Model.Listings.Count.ToString("N0")<small>件</small></span></h2></div>
                     <p class="ar-portal-sub">全 @Model.TotalListingCount.ToString("N0") 件から表示</p>
                 </div>
                 @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
@@ -127,12 +126,19 @@
                                         </div>
                                     </div>
                                     <div class="market-seller">
-                                        <span class="market-seller-icon" aria-hidden="true">♙</span><span>出品者</span>
+                                        <span class="market-seller-icon" aria-hidden="true"><partial name="_RpgIcon" model='"user"' /></span><span>出品者</span>
                                         @if (listing.SellerUserUuid is { } sellerUuid)
                                         {
-                                            <a asp-page="/Players/Detail" asp-route-userUuid="@sellerUuid" asp-route-accountId="@listing.SellerAccountId">@Model.SellerName(listing)</a>
+                                            <a asp-page="/Players/Detail" asp-route-userUuid="@sellerUuid" asp-route-accountId="@listing.SellerAccountId">
+                                                @(string.IsNullOrWhiteSpace(listing.SellerAccountName) ? "名前不明の出品者" : listing.SellerAccountName)
+                                                @if (listing.SellerAccountSlotIndex is { } sellerSlot) { <span class="ar-slot-memo">#@sellerSlot</span> }
+                                            </a>
                                         }
-                                        else { <strong>@Model.SellerName(listing)</strong> }
+                                        else
+                                        {
+                                            <strong>@(string.IsNullOrWhiteSpace(listing.SellerAccountName) ? "名前不明の出品者" : listing.SellerAccountName)</strong>
+                                            @if (listing.SellerAccountSlotIndex is { } sellerSlot) { <span class="ar-slot-memo">#@sellerSlot</span> }
+                                        }
                                     </div>
                                     @if (entry.DisplayLore.Count > 0) { <p class="market-item-lore">@entry.DisplayLore.First()</p> }
                                     @if (equipment is not null)
@@ -169,7 +175,7 @@
                                             <div class="market-total"><span>支払合計</span><strong data-purchase-total data-confirm-label="支払合計">@listing.UnitPrice.ToString("N0") @currency（1個）</strong></div>
                                             <p class="market-balance-after" data-purchase-balance aria-live="polite">数量を変更すると合計を確認できます。</p>
                                             <button type="submit" class="btn ar-btn-primary market-buy-button">購入する</button>
-                                            <p class="market-purchase-account">受取先：@buyer.AccountName #@buyer.SlotIndex</p>
+                                            <p class="market-purchase-account">受取先：<strong>@buyer.AccountName</strong><span class="ar-slot-memo">#@buyer.SlotIndex</span></p>
                                         </form>
                                     }
                                     else

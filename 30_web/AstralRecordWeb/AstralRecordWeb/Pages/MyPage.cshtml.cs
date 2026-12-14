@@ -14,12 +14,15 @@ public class MyPageModel(
     PlayerProfileApiClient profiles,
     PaidServicesApiClient paid,
     SkillTreeEditorApiClient editor,
-    MinecraftAvatarService avatars) : PageModel
+    MinecraftAvatarService avatars,
+    DonationApiClient donations) : PageModel
 {
     public WebPlayerProfileResponse? Profile { get; private set; }
     public JsonElement? SkillTreeEditorState { get; private set; }
     public WebSkillTreeProfileResponse? EditableSkillTree { get; private set; }
     public AccountBenefits? Benefits { get; private set; }
+    public DiscordLink? DiscordLink { get; private set; }
+    public bool DiscordStatusAvailable { get; private set; }
     public string? BenefitsError { get; private set; }
     public string? ErrorMessage { get; private set; }
     [TempData] public string? StatusMessage { get; set; }
@@ -28,6 +31,16 @@ public class MyPageModel(
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var viewer)) return Challenge();
+        var discordResult = await donations.GetDiscordLinkAsync(viewer, ct);
+        if (discordResult.Succeeded)
+        {
+            DiscordLink = discordResult.Value;
+            DiscordStatusAvailable = true;
+        }
+        else if (discordResult.Status == System.Net.HttpStatusCode.NotFound)
+        {
+            DiscordStatusAvailable = true;
+        }
         var result = await profiles.GetMeAsync(viewer, ct);
         Profile = result.Value;
         if (!result.Succeeded) ErrorMessage = "プレイヤー情報を取得できませんでした。時間をおいて再読み込みしてください。";

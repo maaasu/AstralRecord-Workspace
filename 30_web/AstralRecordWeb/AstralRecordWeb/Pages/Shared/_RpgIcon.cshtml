@@ -3,10 +3,11 @@
     var name = (Model ?? string.Empty).Trim().ToLowerInvariant();
     var tone = name switch
     {
-        "home" or "user" or "gem" or "sword" => "gold",
-        "tree" or "compass" or "scroll" or "users" => "astral",
-        "market" or "mail" => "emerald",
+        "home" or "user" or "gem" or "sword" or "coin" => "gold",
+        "tree" or "compass" or "scroll" or "users" or "seal" => "astral",
+        "market" or "mail" or "check" => "emerald",
         "skull" or "heart" => "crimson",
+        "discord" => "discord",
         _ => "silver"
     };
 }
@@ -87,6 +88,26 @@
         case "copy":
             <rect x="9" y="9" width="10" height="11" rx="1.5" />
             <path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-8A1.5 1.5 0 0 1 4.5 4h8A1.5 1.5 0 0 1 14 5.5V6" />
+            break;
+        case "coin":
+            <polygon points="12 2.5 19.5 6.8 19.5 17.2 12 21.5 4.5 17.2 4.5 6.8 12 2.5" />
+            <polygon points="12 6.2 16.4 8.8 16.4 15.2 12 17.8 7.6 15.2 7.6 8.8 12 6.2" stroke-width="1.35" />
+            <polygon points="12 8.7 13.6 12 12 15.3 10.4 12 12 8.7" fill="currentColor" stroke="none" />
+            break;
+        case "discord":
+            <path fill="currentColor" stroke="none" d="M19.54 5.33A16.5 16.5 0 0 0 15.45 4c-.18.32-.39.75-.53 1.09a15.3 15.3 0 0 0-5.84 0C8.94 4.75 8.72 4.32 8.54 4a16.4 16.4 0 0 0-4.09 1.33C1.87 9.24 1.17 13.06 1.52 16.82a16.6 16.6 0 0 0 5.01 2.58c.4-.56.76-1.15 1.07-1.78-.59-.22-1.15-.5-1.68-.82.14-.1.28-.21.41-.32 3.24 1.52 6.76 1.52 9.96 0 .14.11.27.22.41.32-.53.32-1.1.6-1.69.82.31.63.67 1.22 1.07 1.78a16.5 16.5 0 0 0 5.02-2.58c.41-4.35-.7-8.13-2.56-11.49ZM8.52 14.51c-.98 0-1.78-.92-1.78-2.04s.79-2.05 1.78-2.05c1 0 1.8.92 1.78 2.05 0 1.12-.79 2.04-1.78 2.04Zm6.96 0c-.98 0-1.78-.92-1.78-2.04s.79-2.05 1.78-2.05c1 0 1.8.92 1.78 2.05 0 1.12-.78 2.04-1.78 2.04Z" />
+            break;
+        case "check":
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="m8.5 12.2 2.4 2.4 4.8-5.1" />
+            break;
+        case "seal":
+            <path d="M12 3.2 14.4 5l3 .2.9 2.9 2.3 1.9-.9 2.9.9 2.9-2.3 1.9-.9 2.9-3 .2-2.4 1.8-2.4-1.8-3-.2-.9-2.9-2.3-1.9.9-2.9-.9-2.9 2.3-1.9.9-2.9 3-.2L12 3.2Z" />
+            <polygon points="12 8.2 13.1 10.9 15.8 12 13.1 13.1 12 15.8 10.9 13.1 8.2 12 10.9 10.9 12 8.2" fill="currentColor" stroke="none" />
+            break;
+        case "search":
+            <circle cx="10.8" cy="10.8" r="6.3" />
+            <path d="m15.5 15.5 4.5 4.5" />
             break;
         default:
             <polygon points="12 3.5 14.4 9.2 20.5 9.8 15.8 13.8 17.2 19.8 12 16.6 6.8 19.8 8.2 13.8 3.5 9.8 9.6 9.2 12 3.5" />

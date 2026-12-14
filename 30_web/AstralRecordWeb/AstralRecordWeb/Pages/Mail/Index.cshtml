@@ -1,31 +1,122 @@
 @page
 @model AstralRecordWeb.Pages.Mail.IndexModel
 @{ ViewData["Title"] = "メール"; }
-<section class="ar-portal"><div class="container">
-    <header class="ar-portal-heading ar-panel-block"><div><h1>メール</h1><p class="ar-portal-sub">現在のアカウント宛のメールです。通貨報酬はWebで受け取れます。アイテム報酬はゲーム内で受け取ってください。</p></div><a asp-page="/Mail/Index" class="ar-btn-stone">最新の情報に更新</a></header>
+<section class="ar-portal ar-mail-page"><div class="container">
+    <header class="ar-portal-heading ar-panel-block">
+        <div>
+            <h1>メール</h1>
+            <p class="ar-portal-sub">夜空から届く現在のアカウント宛の便りです。通貨報酬はWebで受け取れ、アイテム報酬はゲーム内で受け取れます。</p>
+        </div>
+        <a asp-page="/Mail/Index" class="ar-btn-stone">最新の情報に更新</a>
+    </header>
     @if (Model.ErrorMessage is not null) { <div class="alert alert-warning" role="alert">@Model.ErrorMessage</div> }
     @if (Model.ClaimResult is { } result) { <div class="alert @(result.Status == "COMPLETED" ? "alert-success" : "alert-warning")" role="status">@AstralRecordWeb.Pages.Mail.IndexModel.ClaimStatus(result)</div> }
     @if (Model.Account is { } account)
     {
-        <section class="ar-panel"><h2>受取先</h2><p><strong>@account.AccountName</strong>（スロット @account.SlotIndex）</p><p>ゲーム内で選択中のアカウントが変わると、この画面からは受け取れません。</p></section>
-        @if (Model.Messages.Count == 0) { <section class="ar-panel"><p>表示できるメールはありません。</p></section> }
+        <section class="ar-panel ar-mail-recipient">
+            <div class="ar-mail-recipient__head">
+                <span class="ar-mail-recipient__icon" aria-hidden="true"><partial name="_RpgIcon" model='"mail"' /></span>
+                <div>
+                    <h2>受取先アカウント</h2>
+                    <p class="ar-account-name-line"><strong>@account.AccountName</strong><span class="ar-slot-memo">#@account.SlotIndex</span></p>
+                </div>
+            </div>
+            <p class="ar-mail-recipient__note">ゲーム内で選択中のアカウントが変わると、この画面からは受け取れません。</p>
+        </section>
+        @if (Model.Messages.Count == 0)
+        {
+            <section class="ar-panel ar-empty ar-mail-empty">
+                <span class="ar-mail-empty__seal" aria-hidden="true"><partial name="_RpgIcon" model='"seal"' /></span>
+                <p>表示できるメールはありません。</p>
+            </section>
+        }
         else
         {
-            @foreach (var mail in Model.Messages)
-            {
-                <article class="ar-panel ar-mail-message"><h2>@Html.Raw(AstralRecordWeb.Services.MinecraftTextFormatter.ToHtml(mail.Title))</h2><p style="white-space: pre-wrap">@Html.Raw(AstralRecordWeb.Services.MinecraftTextFormatter.ToHtml(mail.Body))</p>
-                    @if (mail.Rewards.Count > 0)
-                    {
-                        <p>報酬:</p><ul>@foreach (var reward in mail.Rewards) { <li>@Html.Raw(AstralRecordWeb.Services.MinecraftTextFormatter.ToHtml(Model.RewardName(reward))) × @reward.Amount.ToString("N0")（@(AstralRecordWeb.Pages.Mail.IndexModel.IsCurrency(reward) ? "通貨" : "ゲーム内で受取")）</li> }</ul>
-                    }
-                    @if (mail.CanClaimCurrency)
-                    {
-                        <form method="post" asp-page-handler="Claim" data-single-submit><input type="hidden" name="AccountId" value="@account.AccountId" /><input type="hidden" name="OperationId" value="@Guid.NewGuid()" /><input type="hidden" name="MailId" value="@mail.Id" /><button type="submit" class="btn ar-btn-primary">通貨を受け取る</button></form>
-                    }
-                    else if (mail.CurrencyClaimed && !mail.IsRead) { <p>通貨はWebで受取済みです。残りの報酬はゲーム内で受け取ってください。</p> }
-                    else { <p>@(mail.IsRead ? "受取済みです。" : "ゲーム内で受け取ってください。")</p> }
-                </article>
-            }
+            <div class="ar-mail-stack">
+                @foreach (var mail in Model.Messages)
+                {
+                    var isClaimable = mail.CanClaimCurrency;
+                    var isPartial = !isClaimable && mail.CurrencyClaimed && !mail.IsRead;
+                    var isClaimed = !isClaimable && !isPartial && mail.IsRead;
+                    var stateClass = isClaimable ? "is-claimable" : isPartial ? "is-partial" : isClaimed ? "is-claimed" : "is-ingame";
+                    <article class="ar-panel ar-mail-message ar-mail-letter @stateClass">
+                        <div class="ar-mail-letter__flap" aria-hidden="true"></div>
+                        <header class="ar-mail-letter__head">
+                            <div class="ar-mail-letter__title-group">
+                                <span class="ar-mail-wax-seal" aria-hidden="true">
+                                    <partial name="_RpgIcon" model="@(isClaimed ? "check" : "seal")" />
+                                </span>
+                                <div>
+                                    <span class="ar-mail-postmark">夜空の便り</span>
+                                    <h2>@Html.Raw(AstralRecordWeb.Services.MinecraftTextFormatter.ToHtml(mail.Title))</h2>
+                                </div>
+                            </div>
+                            <div class="ar-mail-letter__status">
+                                @if (isClaimable)
+                                {
+                                    <span class="ar-mail-stamp is-claimable"><partial name="_RpgIcon" model='"coin"' /><span>未受取</span></span>
+                                }
+                                else if (isPartial)
+                                {
+                                    <span class="ar-mail-stamp is-partial"><partial name="_RpgIcon" model='"check"' /><span>通貨受取済み</span></span>
+                                }
+                                else if (isClaimed)
+                                {
+                                    <span class="ar-mail-stamp is-claimed"><partial name="_RpgIcon" model='"check"' /><span>受取済み</span></span>
+                                }
+                                else
+                                {
+                                    <span class="ar-mail-stamp is-ingame"><partial name="_RpgIcon" model='"mail"' /><span>ゲーム内受取待ち</span></span>
+                                }
+                            </div>
+                        </header>
+                        <div class="ar-mail-letter__body">
+                            <p style="white-space: pre-wrap">@Html.Raw(AstralRecordWeb.Services.MinecraftTextFormatter.ToHtml(mail.Body))</p>
+                        </div>
+                        @if (mail.Rewards.Count > 0)
+                        {
+                            <div class="ar-mail-letter__rewards">
+                                <p class="ar-mail-rewards-label">同封された報酬</p>
+                                <ul class="ar-mail-reward-list">
+                                    @foreach (var reward in mail.Rewards)
+                                    {
+                                        var isCurrency = AstralRecordWeb.Pages.Mail.IndexModel.IsCurrency(reward);
+                                        <li class="ar-mail-reward-item @(isCurrency ? "is-currency" : "is-item")">
+                                            <span class="ar-mail-reward-icon" aria-hidden="true"><partial name="_RpgIcon" model="@(isCurrency ? "coin" : "gem")" /></span>
+                                            <span class="ar-mail-reward-name">@Html.Raw(AstralRecordWeb.Services.MinecraftTextFormatter.ToHtml(Model.RewardName(reward)))</span>
+                                            <strong class="ar-mail-reward-amount">× @reward.Amount.ToString("N0")</strong>
+                                            <span class="ar-mail-reward-tag">@(isCurrency ? "通貨" : "ゲーム内で受取")</span>
+                                        </li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+                        <footer class="ar-mail-letter__foot">
+                            @if (isClaimable)
+                            {
+                                <form method="post" asp-page-handler="Claim" data-single-submit>
+                                    <input type="hidden" name="AccountId" value="@account.AccountId" />
+                                    <input type="hidden" name="OperationId" value="@Guid.NewGuid()" />
+                                    <input type="hidden" name="MailId" value="@mail.Id" />
+                                    <button type="submit" class="btn ar-btn-primary">通貨を受け取る</button>
+                                </form>
+                            }
+                            else if (isPartial)
+                            {
+                                <p class="ar-mail-receipt is-partial"><partial name="_RpgIcon" model='"check"' /><span>通貨はWebで受取済みです。残りの報酬はゲーム内で受け取ってください。</span></p>
+                            }
+                            else if (isClaimed)
+                            {
+                                <p class="ar-mail-receipt is-claimed"><partial name="_RpgIcon" model='"check"' /><span>受取済みです。</span></p>
+                            }
+                            else
+                            {
+                                <p class="ar-mail-receipt is-ingame"><partial name="_RpgIcon" model='"compass"' /><span>ゲーム内で受け取ってください。</span></p>
+                            }
+                        </footer>
+                    </article>
+                }
+            </div>
         }
     }
 </div></section>

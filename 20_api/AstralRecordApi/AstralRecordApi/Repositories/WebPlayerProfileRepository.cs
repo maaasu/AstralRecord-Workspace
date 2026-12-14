@@ -171,12 +171,23 @@ public sealed class WebPlayerProfileRepository(
             ClassId = account.ClassId,
             ClassName = classMap.TryGetValue(account.ClassId, out var currentClass) ? StripLegacyColors(currentClass.Name) : account.ClassId,
             ClassLevel = currentClassLevel,
-            ClassProgresses = progress.Select(item => new WebPlayerClassProgressResponse
-            {
-                ClassId = item.ClassId,
-                ClassName = classMap.TryGetValue(item.ClassId, out var classValue) ? StripLegacyColors(classValue.Name) : item.ClassId,
-                Level = item.Level,
-            }).ToList(),
+            ClassProgresses = progress
+                .Select(item =>
+                {
+                    classMap.TryGetValue(item.ClassId, out var classValue);
+                    return (item, classValue);
+                })
+                .OrderBy(entry => entry.classValue?.Order ?? double.MaxValue)
+                .ThenBy(entry => entry.item.ClassId, StringComparer.OrdinalIgnoreCase)
+                .Select(entry => new WebPlayerClassProgressResponse
+                {
+                    ClassId = entry.item.ClassId,
+                    ClassName = entry.classValue is not null ? StripLegacyColors(entry.classValue.Name) : entry.item.ClassId,
+                    Level = entry.item.Level,
+                    Order = entry.classValue?.Order,
+                    MaxLevel = entry.classValue?.MaxLevel,
+                    Tier = ResolveClassTier(entry.classValue, classMap),
+                }).ToList(),
             SkillTreeClassScopes = classTrees?.Classes.ToDictionary(item => item.ClassId, item => item.ScopeClassIds)
                 ?? new Dictionary<string, IReadOnlyList<string>>(),
             SkillTreeClassPoints = BuildSkillTreeClassPoints(editor, savedClasses),
@@ -193,6 +204,24 @@ public sealed class WebPlayerProfileRepository(
             .Select(entry => entry.PayloadJson).ToListAsync())
         .Select(MasterDataPayloadJson.Deserialize<ClassResponse>).Where(item => item is not null)
         .Cast<ClassResponse>().ToDictionary(item => item.Id, StringComparer.OrdinalIgnoreCase);
+
+    private static int? ResolveClassTier(ClassResponse? classValue, IReadOnlyDictionary<string, ClassResponse> classMap)
+    {
+        if (classValue is null) return null;
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var current = classValue;
+        var depth = 0;
+        while (current is not null && visited.Add(current.Id))
+        {
+            var parentId = current.UnlockClassLevel?.FirstOrDefault(req => !string.IsNullOrWhiteSpace(req.ClassId))?.ClassId;
+            if (string.IsNullOrWhiteSpace(parentId))
+                return depth > 0 ? depth : (current.Order > 0 ? (int)Math.Floor(current.Order) : 0);
+            depth++;
+            if (!classMap.TryGetValue(parentId, out current))
+                return depth;
+        }
+        return depth;
+    }
 
     private WebSkillTreeProfileResponse EmptySkillTree() => new()
     {

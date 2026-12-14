@@ -15,6 +15,14 @@
         || string.Equals(pagePath, "/Players/Vip", StringComparison.OrdinalIgnoreCase);
     var isReleasePage = pagePath.StartsWith("/Releases/", StringComparison.OrdinalIgnoreCase);
     var signedIn = User.Identity?.IsAuthenticated == true;
+    var signedInName = User.Identity?.Name ?? string.Empty;
+    var signedInInitial = string.IsNullOrEmpty(signedInName) ? "◇" : signedInName[..1].ToUpperInvariant();
+    AstralRecordWeb.Models.DiscordLink? headerDiscordLink = null;
+    if (signedIn && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var signedInUuid))
+    {
+        var discordResult = await DonationApi.GetDiscordLinkAsync(signedInUuid, Context.RequestAborted);
+        if (discordResult.Succeeded) headerDiscordLink = discordResult.Value;
+    }
     var isPublicPage = isHomePage || isReleasePage || (!signedIn && pagePath == "/LoginSettings")
         || pagePath is "/Terms" or "/Privacy" or "/Login" or "/Error" or "/Logout" or "/Reauthenticate";
     var hasPlayerHub = signedIn && !isPublicPage && !isAdminPage
@@ -93,7 +101,32 @@
                 {
                     <a class="ar-nav-link ar-nav-link--desktop" asp-page="/Releases/Index" aria-current="@(isReleasePage ? "page" : null)">お知らせ</a>
                     <a class="ar-nav-link ar-nav-link--desktop" asp-page="/Mail/Index" aria-current="@(pagePath.StartsWith("/Mail/", StringComparison.OrdinalIgnoreCase) ? "page" : null)">メール</a>
-                    <a class="ar-btn-stone ar-nav-account" asp-page="/MyPage" aria-current="@(pagePath == "/MyPage" ? "page" : null)">マイページ</a>
+                    <a class="ar-btn-stone ar-nav-account ar-nav-account--profile" asp-page="/MyPage"
+                       aria-current="@(pagePath == "/MyPage" ? "page" : null)"
+                       title="@(signedInName) のマイページを開く">
+                        <span class="ar-nav-avatar-wrap" aria-hidden="true">
+                            <span class="ar-nav-avatar-fallback">@signedInInitial</span>
+                            <img src="@Url.Page("/MyPage", "Avatar")" width="26" height="26" alt="" class="ar-nav-avatar" loading="eager" decoding="async" />
+                        </span>
+                        <span class="ar-nav-account-meta">
+                            <strong class="ar-nav-account-name">@signedInName</strong>
+                            <small class="ar-nav-account-sub">マイページ</small>
+                        </span>
+                    </a>
+                    @if (headerDiscordLink is { } navDiscord)
+                    {
+                        <a class="ar-nav-discord @(navDiscord.IsGuildMember ? "is-guild" : "")"
+                           asp-page="/LoginSettings" asp-fragment="discord"
+                           aria-label="Discord連携中：@navDiscord.DiscordName（@(navDiscord.IsGuildMember ? "公式Discord参加確認済み" : "サーバー未確認")）">
+                            <span class="ar-nav-discord__icon" aria-hidden="true"><partial name="_RpgIcon" model='"discord"' /></span>
+                            <span class="ar-nav-discord__dot" aria-hidden="true"></span>
+                            <span class="ar-nav-discord__popover" role="tooltip">
+                                <span class="ar-nav-discord__title"><partial name="_RpgIcon" model='"discord"' /><strong>@navDiscord.DiscordName</strong></span>
+                                <span class="ar-nav-discord__status">@(navDiscord.IsGuildMember ? "公式Discord 参加確認済み" : "Discord連携済み（サーバー未確認）")</span>
+                                <span class="ar-nav-discord__hint">クリックで連携設定を確認</span>
+                            </span>
+                        </a>
+                    }
                 }
                 else
                 {
@@ -113,6 +146,10 @@
                     @if (signedIn)
                     {
                         <span class="ar-menu-player">@User.Identity?.Name</span>
+                        @if (headerDiscordLink is { } menuDiscord)
+                        {
+                            <span class="ar-menu-discord"><partial name="_RpgIcon" model='"discord"' /><span>@menuDiscord.DiscordName</span></span>
+                        }
                     }
                     else
                     {

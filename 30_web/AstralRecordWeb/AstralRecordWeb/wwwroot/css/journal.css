@@ -257,6 +257,7 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
 .ar-rpg-icon--emerald { color: #7ec492; }
 .ar-rpg-icon--crimson { color: #d98b82; }
 .ar-rpg-icon--silver { color: #aeb8cc; }
+.ar-rpg-icon--discord { color: #8ea1e1; }
 .ar-btn-gilded .ar-rpg-icon,
 .ar-btn-primary .ar-rpg-icon { color: currentColor; }
 .ar-slot {
@@ -591,6 +592,156 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     letter-spacing: .04em;
     white-space: nowrap;
 }
+.ar-journal .ar-nav-account--profile {
+    gap: 9px;
+    padding: 4px 12px 4px 7px;
+    text-align: left;
+}
+.ar-nav-avatar-wrap {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    overflow: hidden;
+    background: #141923;
+    border: 1px solid #6e7b94;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+.ar-nav-avatar-fallback {
+    font: 700 12px/1 var(--ar-display);
+    color: var(--ar-gold-bright);
+}
+.ar-nav-avatar {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    image-rendering: pixelated;
+}
+.ar-nav-account-meta {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+    min-width: 0;
+}
+.ar-nav-account-name {
+    max-width: 128px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #f4efe4;
+    font-size: 13px;
+    font-weight: 700;
+}
+.ar-nav-account-sub {
+    color: #a9b2c4;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .04em;
+}
+.ar-nav-discord {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    flex: none;
+    border: 1px solid rgba(142, 161, 225, 0.45);
+    background: linear-gradient(180deg, rgba(46, 54, 88, 0.88), rgba(26, 30, 50, 0.94));
+    box-shadow: inset 0 1px rgba(196, 208, 255, 0.2), 0 4px 12px -6px rgba(0, 0, 0, 0.8);
+    color: #b7c5f8;
+    text-decoration: none;
+    transition: transform 180ms cubic-bezier(.22, 1, .36, 1), border-color 180ms ease, background 180ms ease;
+}
+.ar-nav-discord:hover,
+.ar-nav-discord:focus-visible {
+    border-color: #9bb0f5;
+    background: linear-gradient(180deg, rgba(64, 76, 124, 0.95), rgba(36, 42, 70, 0.98));
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+.ar-nav-discord__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.ar-nav-discord__icon .ar-rpg-icon {
+    width: 19px;
+    height: 19px;
+    color: currentColor;
+}
+.ar-nav-discord__dot {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 2px solid #14171f;
+    background: var(--ar-amber);
+}
+.ar-nav-discord.is-guild .ar-nav-discord__dot {
+    background: var(--ar-emerald);
+    box-shadow: 0 0 6px var(--ar-emerald);
+}
+.ar-nav-discord__popover {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 9px);
+    z-index: 40;
+    min-width: 215px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    background: rgba(18, 22, 34, 0.98);
+    border: 1px solid rgba(142, 161, 225, 0.52);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.82);
+    color: #eef1fa;
+    text-align: left;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-4px);
+    pointer-events: none;
+    transition: opacity 170ms ease, transform 170ms ease, visibility 170ms ease;
+}
+.ar-nav-discord:hover .ar-nav-discord__popover,
+.ar-nav-discord:focus-visible .ar-nav-discord__popover {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+.ar-nav-discord__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: #ffffff;
+}
+.ar-nav-discord__title .ar-rpg-icon { width: 15px; height: 15px; }
+.ar-nav-discord__status {
+    font-size: 11.5px;
+    color: var(--ar-emerald);
+}
+.ar-nav-discord:not(.is-guild) .ar-nav-discord__status {
+    color: var(--ar-amber);
+}
+.ar-nav-discord__hint {
+    font-size: 10.5px;
+    color: var(--ar-text-muted);
+}
+.ar-menu-discord {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: #a8b7ed;
+}
+.ar-menu-discord .ar-rpg-icon { width: 14px; height: 14px; }
 .ar-nav-join, .ar-menu-toggle { flex: none; white-space: nowrap; }
 .ar-journal .ar-menu-toggle { min-height: 40px; padding-inline: 12px; }
 .ar-journal .ar-menu-toggle--mobile { display: none; }
@@ -622,7 +773,11 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     .ar-nav-ip { min-height: 36px; padding: 4px 10px; gap: 6px; }
     .ar-nav-ip__code { font-size: 11px; }
     .ar-nav-ip__copy { display: none; }
-    .ar-journal .ar-nav-account { min-height: 36px; padding: 4px 12px; font-size: 13px; }
+    .ar-journal .ar-nav-account { min-height: 36px; padding: 4px 10px; font-size: 13px; }
+    .ar-journal .ar-nav-account--profile { padding: 3px 8px 3px 5px; gap: 6px; }
+    .ar-nav-account-name { max-width: 72px; font-size: 12px; }
+    .ar-nav-account-sub { display: none; }
+    .ar-nav-discord { display: none; }
 }
 .ar-journal .ar-menu-lines { display: grid; gap: 4px; width: 16px; }
 .ar-journal .ar-menu-lines i { display: block; height: 2px; background: var(--ar-gold-bright); transition: transform 160ms ease, opacity 160ms ease; }

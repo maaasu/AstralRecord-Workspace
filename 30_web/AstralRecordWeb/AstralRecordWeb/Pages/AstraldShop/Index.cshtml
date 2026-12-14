@@ -17,7 +17,7 @@
     @if (Model.Account is { } account)
     {
         <section class="ar-shop-account" aria-label="購入先と残高">
-            <div><span class="ar-shop-account-label">購入先アカウント</span><strong>@account.AccountName</strong><span>スロット @account.SlotIndex</span></div>
+            <div><span class="ar-shop-account-label">購入先アカウント</span><p class="ar-account-name-line"><strong>@account.AccountName</strong><span class="ar-slot-memo">#@account.SlotIndex</span></p></div>
             <div><span class="ar-shop-account-label">有償アストラルド残高</span>
                 @if (Model.Benefits?.PaidAstraldBalance is { } balance) { <strong>@balance.ToString("N0")</strong> }
                 else { <strong>確認できません</strong> }
@@ -58,8 +58,8 @@
                             var boostServer = item.RequiresChannel ? Model.BoostServer : null;
                             var boostBlocked = boostServer is not null && Model.IsServerBoostBlocked(item, boostServer.ChannelId);
                             var scope = boostServer is not null
-                                ? $"ゲームサーバー全体（購入元：{selectedAccount.AccountName} / スロット {selectedAccount.SlotIndex}）"
-                                : $"{selectedAccount.AccountName}（スロット {selectedAccount.SlotIndex}）";
+                                ? $"ゲームサーバー全体（購入元：{selectedAccount.AccountName} #{selectedAccount.SlotIndex}）"
+                                : $"{selectedAccount.AccountName}（#{selectedAccount.SlotIndex}）";
                             var kind = item.EffectType switch
                             {
                                 "INSTANCE_PRIORITY" => "priority",

@@ -46,7 +46,7 @@
                                 <select name="accountId" id="bestiary-account" class="form-select" aria-describedby="bestiary-account-help">
                                     @foreach (var account in record.Accounts)
                                     {
-                                        <option value="@account.AccountId" selected="@(account.AccountId == record.AccountId)">スロット @account.SlotIndex: @account.AccountName</option>
+                                        <option value="@account.AccountId" selected="@(account.AccountId == record.AccountId)">@account.AccountName (#@account.SlotIndex)</option>
                                     }
                                 </select>
                                 <button type="submit" class="btn ar-btn-outline">表示</button>
