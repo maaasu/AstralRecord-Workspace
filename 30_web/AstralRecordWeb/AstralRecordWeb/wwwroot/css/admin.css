@@ -1,4 +1,28 @@
 /* Deepslate & Gilded dark RPG palette unified with authenticated player pages. */
+body.ar-admin {
+    --ar-bg-panel: var(--ar-surface);
+    --ar-bg-panel-2: var(--ar-surface-2);
+    --ar-border: var(--ar-line-strong);
+    --ar-soft-border: var(--ar-line);
+    --ar-gold-light: var(--ar-gold-bright);
+    --ar-teal: var(--ar-diamond);
+    --ar-paper: var(--ar-surface);
+    --ar-ink: var(--ar-text);
+    --ar-muted: var(--ar-text-muted);
+    --ar-rule: var(--ar-line);
+    --ar-brass: var(--ar-gold);
+    --ar-brass-dark: var(--ar-gold-deep);
+    --ar-wood: var(--ar-surface-2);
+    --ar-night: var(--ar-bg);
+    --ar-cream: var(--ar-text);
+    --ar-link: var(--ar-gold);
+    --bs-body-bg: var(--ar-bg);
+    --bs-body-color: var(--ar-text);
+    --bs-border-color: var(--ar-line-strong);
+    background: var(--ar-bg);
+    color: var(--ar-text);
+}
+
 body.ar-admin main {
     --admin-surface: var(--ar-surface);
     --admin-surface-raised: var(--ar-surface-2);

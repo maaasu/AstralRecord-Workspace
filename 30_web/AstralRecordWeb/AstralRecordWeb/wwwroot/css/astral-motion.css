@@ -10,15 +10,11 @@
     pointer-events: none;
     background: var(--ar-chart-paper);
 }
-.ar-player .ar-cosmos {
+.ar-player .ar-cosmos,
+.ar-admin .ar-cosmos {
     --ar-cosmos-cool: rgba(112, 134, 174, 0.16);
     --ar-cosmos-warm: rgba(186, 158, 114, 0.12);
-}
-.ar-admin .ar-cosmos {
-    --ar-cosmos-cool: #92a9a87a;
-    --ar-cosmos-warm: #c18f4b7a;
-    --ar-cosmos-arc: #8662343d;
-    background: var(--ar-grid), #dfd6c5;
+    background: var(--ar-chart-paper);
 }
 .ar-cosmos__glow { position: absolute; width: 90%; height: 105%; }
 .ar-cosmos__glow--cool {
@@ -44,7 +40,6 @@
 .ar-motion-ready .ar-cosmos__glow { animation: astral-drift 34s ease-in-out infinite alternate; }
 .ar-motion-ready .ar-cosmos__glow--warm { animation-direction: alternate-reverse; animation-duration: 41s; }
 .ar-cosmos .ar-astral-particles { opacity: .9; }
-.ar-admin .ar-cosmos .ar-astral-particles { opacity: .64; }
 .ar-cosmos__globe {
     display: none;
 }

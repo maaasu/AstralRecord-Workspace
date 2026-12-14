@@ -32,7 +32,6 @@
         { depth: 1, radius: [1.03, 1.68], alpha: .91, driftX: 34, driftY: 23, rate: .29, phase: .4 },
     ];
     const skyColors = ['180, 208, 235', '142, 219, 221', '255, 227, 175'];
-    const paperColors = ['80, 98, 106', '53, 108, 100', '135, 95, 52'];
     // The right-hand patterns keep their bright stars close to the page gutter.
     const constellations = [
         { x: .16, y: .27, phase: -.6, points: [[-.09, .032], [-.047, -.047], [.024, -.068], [.068, -.033], [.054, .031], [.096, .063]], branches: [[0, 1, 2, 3, 4, 1], [4, 5]] },
@@ -57,7 +56,7 @@
             element, canvas, context, video, viewport: element.dataset.astralScene === 'viewport',
             videoRequested: false, videoFailed: false, videoRequest: 0, width: 0, height: 0, ratio: 0,
             visible: false, particles: [], orbitShift: '',
-            palette: document.body.classList.contains('ar-admin') ? paperColors : skyColors,
+            palette: skyColors,
         };
         scenes.add(scene);
         video?.addEventListener('playing', () => {
