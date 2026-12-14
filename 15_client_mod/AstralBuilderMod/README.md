@@ -29,8 +29,13 @@ GitHub Actions で自動ビルドされた最新版 JAR を以下からダウン
 }
 ```
 
-## 使い方
-1. ゲーム内でチケット一覧画面を開き（既定キー: `B`）、対象チケットの **「取得して展開」** を押します。
-2. `saves/astral-ticket-<shortId>/` に作業ワールドが用意されるので、シングルプレイで開いて Axiom で編集します。
-3. 編集が終わったら、MOD 画面の **「このワールドを送信」** ボタン（または `/astralbuild submit [メモ]`）で自動エクスポート＆アップロードします。
-4. 開発サーバーへ入り、`/build ticket apply <shortId>` を実行して反映します。
+## 使い方（現行コマンド）
+1. 開発サーバーで `//pos1`・`//pos2`（または `//1`・`//2`・`/build wand`）で範囲を選択します（MOD 導入時は自動で 3D 枠線が表示されます）。
+2. `/build ticket create [名称]` でチケットを作成します（チャット欄にチケット URL が出力されます）。
+3. クライアント側コマンドでチケット一覧の確認・元地形の取得ができます：
+   - `/astralbuild list` : Web からオープン中のチケット一覧を取得してチャットへ表示
+   - `/astralbuild stage <shortId>` : 対象チケットの `source.schem` と座標情報（`astral-ticket.json`）を `saves/astral-ticket-<shortId>/` へ保存
+   - `/astralbuild clear` : ローカルの選択範囲 3D 枠線表示を消去
+4. ローカルのシングルプレイワールドで Axiom 等を使って編集し、`.schem` として書き出します。
+5. チャット欄のチケット URL（`https://astralrecord.com/Builder/Tickets/<shortId>`）から編集後の `.schem` をアップロードします。
+6. 開発サーバーへ戻り、`/build ticket apply <shortId>` を実行して反映します。

@@ -46,6 +46,7 @@ import net.minestom.server.tag.Tag;
 public final class BuildCommands {
     private static final Tag<Byte> WAND_TAG = Tag.Byte("astral_build_wand");
     static final String SELECTION_CHANNEL = "astralrecord:build_selection";
+    private static final String TICKET_WEB_BASE_URL = "https://astralrecord.com/Builder/Tickets/";
     private static final String USAGE = "/build <pos1|pos2|clear|wand|ticket <create [名称]|list|info <ID>|apply <ID>|rollback <ID>|delete <ID>>>";
 
     private record Selection(String worldId, Point pos1, Point pos2) {
@@ -294,9 +295,13 @@ public final class BuildCommands {
                 rememberId(created.shortId());
                 sessions.onTick(player, session, () -> {
                     String titleLabel = created.title() == null ? "（名称未設定）" : created.title();
+                    String ticketUrl = TICKET_WEB_BASE_URL + created.shortId();
                     player.sendMessage(Component.text("建築チケットを作成しました: ", NamedTextColor.GREEN)
                             .append(Component.text(created.shortId(), NamedTextColor.YELLOW, TextDecoration.BOLD))
                             .append(Component.text(" " + titleLabel, NamedTextColor.WHITE)));
+                    player.sendMessage(Component.text("チケット URL: ", NamedTextColor.GRAY)
+                            .append(Component.text(ticketUrl, NamedTextColor.AQUA, TextDecoration.UNDERLINED)
+                                    .clickEvent(ClickEvent.openUrl(ticketUrl))));
                     player.sendMessage(Component.text("Web または Fabric MOD から編集・提出後、以下で反映できます: ", NamedTextColor.GRAY)
                             .append(suggestButton("[反映コマンドを入力]", "/build ticket apply " + created.shortId(), NamedTextColor.AQUA)));
                 });
@@ -352,9 +357,13 @@ public final class BuildCommands {
                     player.sendMessage(Component.text("状態: " + item.status() + " / 最新版: v" + item.latestRevision()
                             + " / ワールド: " + item.worldId(), NamedTextColor.WHITE));
                     Bounds b = item.bounds();
+                    String ticketUrl = TICKET_WEB_BASE_URL + item.shortId();
                     player.sendMessage(Component.text("範囲: (" + b.minX() + "," + b.minY() + "," + b.minZ()
                             + ") ～ (" + b.maxX() + "," + b.maxY() + "," + b.maxZ() + ") ["
                             + b.sizeX() + "×" + b.sizeY() + "×" + b.sizeZ() + "]", NamedTextColor.GRAY));
+                    player.sendMessage(Component.text("チケット URL: ", NamedTextColor.GRAY)
+                            .append(Component.text(ticketUrl, NamedTextColor.AQUA, TextDecoration.UNDERLINED)
+                                    .clickEvent(ClickEvent.openUrl(ticketUrl))));
                 });
             } catch (IOException ex) {
                 sessions.onTick(player, session, () ->
