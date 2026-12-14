@@ -449,12 +449,14 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
 .ar-journal .ar-brand:hover { transform: scale(1.1) rotate(-3deg); filter: drop-shadow(0 0 10px rgba(230, 198, 124, 0.45)); }
 .ar-journal .ar-brand:active { transform: scale(0.96); }
 .ar-journal .ar-brand-icon, .ar-footer-wordmark img {
-    width: 34px;
-    height: 34px;
+    width: 36px;
+    height: 36px;
+    padding: 1px;
     border: 0;
     border-radius: 0;
     clip-path: none;
     object-fit: contain;
+    overflow: visible;
     filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
 }
 .ar-journal :is(.ar-brand-text, .ar-footer-wordmark) {

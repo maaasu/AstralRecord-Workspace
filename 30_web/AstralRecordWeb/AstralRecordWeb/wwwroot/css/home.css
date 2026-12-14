@@ -242,12 +242,13 @@ video.ar-home-media {
     z-index: 2;
     display: grid;
     place-items: center;
-    width: clamp(134px, 16vw, 196px);
-    height: clamp(134px, 16vw, 196px);
-    margin-bottom: clamp(-48px, -4.6vw, -32px);
-    padding: clamp(24px, 2.8vw, 34px);
+    width: clamp(164px, 20vw, 248px);
+    height: clamp(164px, 20vw, 248px);
+    margin-bottom: clamp(-44px, -4.2vw, -26px);
+    padding: 22.5%;
     background: url('/images/title-crest-medallion.png') no-repeat center / 100% 100%;
-    image-rendering: pixelated;
+    image-rendering: auto;
+    overflow: visible;
     filter: drop-shadow(0 6px 18px rgba(230, 198, 124, 0.28));
 }
 
@@ -257,10 +258,10 @@ video.ar-home-media {
     height: 100%;
     object-fit: contain;
     image-rendering: auto;
-    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.75));
+    filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.8));
 }
 
-/* Grand heraldic swallowtail RPG title banner unified with the crest */
+/* Engraved celestial filigree & ribbon RPG title banner unified with the astrolabe crest */
 .ar-home-title-banner {
     position: relative;
     z-index: 1;
@@ -268,9 +269,9 @@ video.ar-home-media {
     align-items: center;
     justify-content: center;
     max-width: 100%;
-    padding: clamp(40px, 5vw, 60px) clamp(74px, 12.5vw, 168px) clamp(26px, 3.2vw, 38px);
+    padding: clamp(38px, 4.6vw, 56px) clamp(64px, 10vw, 138px) clamp(34px, 4.2vw, 50px);
     background: url('/images/title-banner.png') no-repeat center / 100% 100%;
-    image-rendering: pixelated;
+    image-rendering: auto;
 }
 
 /* Single-line grand metallic-gold RPG title at every viewport width */
