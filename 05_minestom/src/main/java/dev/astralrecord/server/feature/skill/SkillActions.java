@@ -131,6 +131,11 @@ public final class SkillActions {
         public final AtomicLong activity = new AtomicLong();
         public final AtomicLong weaponActivity = new AtomicLong();
         public final AtomicLong bindingActivity = new AtomicLong();
+        public final AtomicLong lastAttackTick = new AtomicLong(-1L);
+        public final AtomicLong lastSkillCastTick = new AtomicLong(-1L);
+        public final AtomicLong lastDamagedTick = new AtomicLong(-1L);
+        public final AtomicLong lastUnsneakTick = new AtomicLong(-1L);
+        public final Set<String> activeTickPassives = ConcurrentHashMap.newKeySet();
         public volatile SkillLoadout loadout;
         public volatile Set<String> treeSkills = Set.of();
         public SkillEffects.DeathAnchor death;
@@ -190,7 +195,10 @@ public final class SkillActions {
         effects = new SkillEffects(this::supportStats, enemy, resources);
         disks = new SkillDisks(api, masters, sessions, inventory, this);
         ring = new ActionRing(this::ringContext, this::cast, javaRingLabel, npc);
-        attacks.skills(disks::isHeld, this::leftClick, player -> {});
+        attacks.skills(disks::isHeld, this::leftClick, player -> {
+            var state = players.get(player);
+            if (state != null) state.lastAttackTick.set(player.getAliveTicks());
+        });
         attacks.prepareSkill(this::prepareWeaponSkill);
     }
 
@@ -314,8 +322,11 @@ public final class SkillActions {
         if (!event.getDamage().hasTag(CombatLog.ATTACK))
             CombatLog.UNKNOWN.hit(player, false, health, absorbed, false, player.getHealth(),
                     Math.max(0, player.getHealth() - health), CombatLog.maximum(player));
-        if ((health > 0 || absorbed > 0) && source instanceof LivingEntity attacker && attacker != player) {
-            dispatchPassiveHook(player, state, "onDamaged", attacker, health + absorbed, false);
+        if (health > 0 || absorbed > 0) {
+            state.lastDamagedTick.set(player.getAliveTicks());
+            if (source instanceof LivingEntity attacker && attacker != player) {
+                dispatchPassiveHook(player, state, "onDamaged", attacker, health + absorbed, false);
+            }
         }
     }
 
@@ -1050,10 +1061,13 @@ public final class SkillActions {
                         && sameCastOwner.getAsBoolean() && player.getOpenInventory() == null && !state.connection.reloading
                         && weaponStillHeld.getAsBoolean() && !SkillConditions.has(player, SkillConditions.Type.FROZEN)
                         && stillPermitted(player, state, binding, weaponSlot, weapon),
-                () -> effects.executeResult(player, implementation, resolved.params(), stats,
-                        resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana,
-                        () -> active.getAsBoolean() && sameCastOwner.getAsBoolean(),
-                        build.stats().weaponTag(), weaponStillHeld, telemetryMeta),
+                () -> {
+                    state.lastSkillCastTick.set(player.getAliveTicks());
+                    return effects.executeResult(player, implementation, resolved.params(), stats,
+                            resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana,
+                            () -> active.getAsBoolean() && sameCastOwner.getAsBoolean(),
+                            build.stats().weaponTag(), weaponStillHeld, telemetryMeta);
+                },
                 finished -> {
                     report(player, state, finished);
                     if (finished == SkillCasting.Result.ACCEPTED) signal.record(player, "SKILL_CAST", definition.id());
@@ -1061,7 +1075,9 @@ public final class SkillActions {
                     if (listener != null) listener.onSkillCast(player, telemetryMeta, finished);
                     completion.accept(finished);
                 });
-        if (result != SkillCasting.Result.ACCEPTED) {
+        if (result == SkillCasting.Result.ACCEPTED) {
+            state.lastSkillCastTick.set(player.getAliveTicks());
+        } else {
             var listener = telemetry;
             if (listener != null) listener.onSkillCast(player, telemetryMeta, result);
         }
@@ -1162,7 +1178,56 @@ public final class SkillActions {
             var stats = new HashMap<>(SkillEffects.modifiers(player, build.stats().values()));
             state.casting.tick(player, stats);
             footwork(player, state, build, stats);
+            if (!player.isSneaking()) {
+                state.lastUnsneakTick.set(player.getAliveTicks());
+            }
+            if (player.getAliveTicks() % 5 == 0) {
+                dispatchPassiveTicks(player, state, build, stats);
+            }
         });
+    }
+
+    private void dispatchPassiveTicks(Player player, Runtime state, Build build, Map<String, Double> baseStats) {
+        var dynamic = effects.dynamicScripts();
+        if (dynamic == null) return;
+        Instance world = player.getInstance();
+        long activity = state.activity.get();
+        BooleanSupplier active = () -> current(player) == state && state.activity.get() == activity
+                && AttackActions.canFight(player) && player.getInstance() == world;
+        var passives = (state.loadout != null && state.loadout.selectedPreset().unlocked())
+                ? activePassives(state, build) : List.<PreparedSkill>of();
+        Set<String> currentTickIds = new HashSet<>();
+        long now = player.getAliveTicks();
+        boolean sneaking = player.isSneaking();
+        boolean casting = state.casting.isCasting();
+        boolean inSeat = InputSeat.active(player);
+        long lastAtk = state.lastAttackTick.get();
+        long lastCast = state.lastSkillCastTick.get();
+        long lastDmg = state.lastDamagedTick.get();
+        long lastUnsneak = state.lastUnsneakTick.get();
+        for (var prepared : passives) {
+            String implId = prepared.definition().implementationId();
+            if (!dynamic.supportsHook(implId, "onTick")) continue;
+            currentTickIds.add(implId);
+            state.activeTickPassives.add(implId);
+            var resolved = prepared.resolved();
+            var mergedStats = new HashMap<>(baseStats);
+            resolved.bonuses().forEach((k, v) -> mergedStats.merge(k, v, Double::sum));
+            var cast = effects.createCast(player, resolved.params(), mergedStats, resolved.sigils(),
+                    state.casting::recoverEnergy, state.casting::recoverMana, active,
+                    build.stats().weaponTag(), active, id -> resources.passive(player, id), null);
+            dynamic.executePassiveTick(implId, cast, now, sneaking, casting, inSeat, lastAtk, lastCast, lastDmg, lastUnsneak);
+        }
+        if (!state.activeTickPassives.isEmpty()) {
+            for (String previousId : List.copyOf(state.activeTickPassives)) {
+                if (currentTickIds.contains(previousId)) continue;
+                state.activeTickPassives.remove(previousId);
+                var cast = effects.createCast(player, new com.google.gson.JsonObject(), baseStats, Set.of(),
+                        state.casting::recoverEnergy, state.casting::recoverMana, active,
+                        build.stats().weaponTag(), active, id -> resources.passive(player, id), null);
+                dynamic.deactivatePassive(previousId, cast);
+            }
+        }
     }
 
     private void footwork(Player player, Runtime state, Build build, Map<String, Double> stats) {
@@ -1229,6 +1294,7 @@ public final class SkillActions {
         var state = players.get(player);
         if (state != null) synchronized (state.casting) {
             state.activity.incrementAndGet();
+            state.activeTickPassives.clear();
             state.footwork.clear();
             state.casting.close(player);
         }

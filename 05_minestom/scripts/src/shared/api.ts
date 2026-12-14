@@ -64,6 +64,18 @@ export interface BuffModifierSpec {
  * 汎用アクションコマンド（Skill / Mob / Boss 共通プリミティブ）
  * ========================================================================== */
 
+export interface RecoverOnHitSpec {
+    readonly resource: ResourceKind;
+    readonly amount?: number;
+    readonly ratio?: number;
+}
+
+export interface OnHitTimerSpec {
+    readonly timerId: string;
+    readonly delayTicks: number;
+    readonly state?: Record<string, unknown>;
+}
+
 export interface DamageAreaCommand {
     readonly type: "damageArea";
     readonly shape: AreaShape;
@@ -84,6 +96,8 @@ export interface DamageAreaCommand {
     readonly padding?: number;
     readonly maxTargets?: number;
     readonly requireLineOfSight?: boolean;
+    /** 命中判定から除外するエンティティ UUID 一覧 */
+    readonly excludeTargetIds?: readonly string[];
     readonly attack: AttackKind;
     readonly element?: ElementKind;
     readonly ratio: number;
@@ -93,9 +107,16 @@ export interface DamageAreaCommand {
     readonly bonusCritRate?: number;
     /** 与ダメージに対するHP吸収割合 (0.0 .. 1.0, スキルのみ) */
     readonly lifestealRatio?: number;
+    /** 命中ごとに発動するリソース回復 */
+    readonly recoverOnHit?: RecoverOnHitSpec;
     readonly knockback?: number;
     readonly hitParticle?: string;
+    readonly hitDisplayModel?: string;
+    readonly hitDisplayScale?: number | Vec3;
+    readonly hitDisplayDurationTicks?: number;
     readonly hitSound?: string;
+    /** 1体以上へ実際に命中した時のみ予約される追撃タイマー（state.hitTargetIds に命中対象 UUID 配列を自動付与） */
+    readonly onHitTimer?: OnHitTimerSpec;
 }
 
 export interface DamageEntityCommand {
@@ -107,8 +128,14 @@ export interface DamageEntityCommand {
     readonly defensePenetration?: number;
     readonly bonusCritRate?: number;
     readonly lifestealRatio?: number;
+    readonly recoverOnHit?: RecoverOnHitSpec;
+    readonly requireLineOfSight?: boolean;
+    readonly losOrigin?: Vec3;
     readonly knockback?: number;
     readonly hitParticle?: string;
+    readonly hitDisplayModel?: string;
+    readonly hitDisplayScale?: number | Vec3;
+    readonly hitDisplayDurationTicks?: number;
     readonly hitSound?: string;
 }
 
@@ -142,6 +169,13 @@ export interface BuffCommand {
     readonly durationTicks: number;
     readonly negative?: boolean;
     readonly modifiers: readonly BuffModifierSpec[];
+}
+
+export interface RemoveBuffCommand {
+    readonly type: "removeBuff";
+    readonly target?: "self" | "entity";
+    readonly targetId?: string;
+    readonly buffId: string;
 }
 
 export interface CleanseCommand {
@@ -299,6 +333,8 @@ export interface RecoverResourceCommand {
     readonly amount?: number;
     readonly ratio?: number;
     readonly durationTicks?: number;
+    /** true の場合、回復阻害中は正の回復を抑止する */
+    readonly respectHealingBlocked?: boolean;
 }
 
 export interface ScheduleTimerCommand {
@@ -450,6 +486,7 @@ export type ScriptCommand =
     | HealCommand
     | ShieldCommand
     | BuffCommand
+    | RemoveBuffCommand
     | CleanseCommand
     | ConditionCommand
     | TauntCommand
@@ -492,7 +529,10 @@ export interface EntitySnapshot {
     readonly health: number;
     readonly maxHealth: number;
     readonly distance?: number;
+    readonly visible?: boolean;
     readonly shield?: number;
+    /** 対象に現在付与されている状態異常名の一覧（例: "SHOCKED", "BURNING"） */
+    readonly conditions?: readonly string[];
 }
 
 export interface SkillCastContext {
@@ -529,6 +569,7 @@ export interface SkillProjectileHitContext {
     readonly params: Readonly<Record<string, unknown>>;
     readonly stats: Readonly<Record<string, number>>;
     readonly state: Readonly<Record<string, unknown>>;
+    readonly nearbyEnemies?: readonly EntitySnapshot[];
 }
 
 export interface SkillZoneTickContext {
@@ -557,6 +598,35 @@ export interface SkillPassiveEventContext {
     readonly sigils: readonly string[];
     readonly weaponTag: string;
     readonly nearbyEnemies: readonly EntitySnapshot[];
+}
+
+export interface SkillTickContext {
+    readonly skillId: string;
+    readonly tick: number;
+    readonly sneaking: boolean;
+    readonly casting: boolean;
+    readonly inInputSeat: boolean;
+    readonly healingBlocked?: boolean;
+    readonly lastAttackTick: number;
+    readonly lastSkillCastTick: number;
+    readonly lastDamagedTick: number;
+    readonly lastUnsneakTick: number;
+    readonly caster: EntitySnapshot;
+    readonly params: Readonly<Record<string, unknown>>;
+    readonly stats: Readonly<Record<string, number>>;
+    readonly sigils: readonly string[];
+    readonly weaponTag: string;
+    readonly state: Readonly<Record<string, unknown>>;
+    readonly nearbyEnemies: readonly EntitySnapshot[];
+    readonly nearbyAllies?: readonly EntitySnapshot[];
+}
+
+export interface SkillDeactivateContext {
+    readonly skillId: string;
+    readonly caster: EntitySnapshot;
+    readonly params: Readonly<Record<string, unknown>>;
+    readonly stats: Readonly<Record<string, number>>;
+    readonly state: Readonly<Record<string, unknown>>;
 }
 
 export interface SkillExecutionResult {
@@ -611,6 +681,8 @@ export interface SkillDefinition<CastContext = SkillCastContext> extends ScriptI
     readonly onDamaged?: (context: SkillPassiveEventContext) => SkillExecutionResult | void;
     readonly onDodge?: (context: SkillPassiveEventContext) => SkillExecutionResult | void;
     readonly onKill?: (context: SkillPassiveEventContext) => SkillExecutionResult | void;
+    readonly onTick?: (context: SkillTickContext) => SkillExecutionResult | void;
+    readonly onDeactivate?: (context: SkillDeactivateContext) => SkillExecutionResult | void;
 }
 
 export interface BossDefinition<EncounterContext = BossEventContext> extends ScriptIdentity {

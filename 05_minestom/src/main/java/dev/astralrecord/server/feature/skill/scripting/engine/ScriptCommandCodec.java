@@ -75,7 +75,19 @@ public final class ScriptCommandCodec {
         obj.addProperty("maxHealth", maxHealth);
         if (referenceOrigin != null) {
             obj.addProperty("distance", feet.distance(referenceOrigin));
+            if (entity.getInstance() != null) {
+                obj.addProperty("visible", dev.astralrecord.server.feature.skill.effect.SkillTargeting.visible(
+                        entity.getInstance(), referenceOrigin.add(0, 1.5, 0),
+                        dev.astralrecord.server.feature.skill.effect.SkillTargeting.center(entity)));
+            }
         }
+        var condArr = new JsonArray();
+        for (SkillConditions.Type type : SkillConditions.Type.values()) {
+            if (SkillConditions.has(entity, type)) {
+                condArr.add(type.name());
+            }
+        }
+        obj.add("conditions", condArr);
         return obj;
     }
 

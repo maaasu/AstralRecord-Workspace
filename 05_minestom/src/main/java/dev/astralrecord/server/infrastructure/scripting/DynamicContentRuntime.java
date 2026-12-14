@@ -32,7 +32,7 @@ public final class DynamicContentRuntime implements AutoCloseable {
     public static final Map<ScriptRegistry.Kind, Set<String>> ALLOWED_HOOKS = Map.of(
             ScriptRegistry.Kind.SKILL, Set.of(
                     "onCast", "onTimer", "onProjectileHit", "onZoneTick",
-                    "onNormalAttack", "onDamaged", "onDodge", "onKill"),
+                    "onNormalAttack", "onDamaged", "onDodge", "onKill", "onTick", "onDeactivate"),
             ScriptRegistry.Kind.MOB, Set.of(
                     "onStart", "onThink", "onDamaged", "onTimer", "onProjectileHit", "onZoneTick", "onEnd"),
             ScriptRegistry.Kind.BOSS, Set.of(
