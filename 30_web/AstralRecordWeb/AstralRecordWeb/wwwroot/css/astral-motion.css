@@ -1,8 +1,8 @@
 /* Decorative motion is opt-in via the controller; the static composition works without JS. */
 .ar-cosmos {
-    --ar-cosmos-cool: rgba(127, 93, 43, 0.12);
-    --ar-cosmos-warm: rgba(186, 134, 62, 0.1);
-    --ar-cosmos-arc: rgba(207, 163, 88, 0.14);
+    --ar-cosmos-cool: rgba(140, 122, 92, 0.14);
+    --ar-cosmos-warm: rgba(196, 152, 82, 0.14);
+    --ar-cosmos-arc: rgba(239, 212, 152, 0.22);
     position: fixed;
     inset: 0;
     z-index: -2;
@@ -48,7 +48,7 @@
 .ar-motion-ready .ar-cosmos__arc { animation: astral-sky-orbit 9s -4.5s ease-in-out infinite alternate; }
 .ar-motion-ready .ar-cosmos__glow { animation: astral-drift 34s ease-in-out infinite alternate; }
 .ar-motion-ready .ar-cosmos__glow--warm { animation-direction: alternate-reverse; animation-duration: 41s; }
-.ar-cosmos .ar-astral-particles { opacity: .42; }
+.ar-cosmos .ar-astral-particles { opacity: .9; }
 .ar-admin .ar-cosmos .ar-astral-particles { opacity: .64; }
 @keyframes astral-sky-orbit {
     from { transform: translateY(-16px) rotate(-13.35deg); }

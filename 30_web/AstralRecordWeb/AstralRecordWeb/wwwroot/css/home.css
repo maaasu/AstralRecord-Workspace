@@ -2,7 +2,7 @@
 .ar-journal .ar-home {
     --ar-section-space: clamp(72px, 9vw, 132px);
     overflow: clip;
-    background: #0d0c0b;
+    background: transparent;
 }
 
 .ar-home-section,
@@ -12,7 +12,7 @@
 
 .ar-home-band,
 .ar-home-join {
-    background: #13110f;
+    background: rgba(17, 15, 13, 0.72);
     border-top: 1px solid rgba(255, 255, 255, 0.06);
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
@@ -68,21 +68,23 @@
     color: #fff3d2;
 }
 
-/* Keep the shared cosmos unobtrusive on the homepage so real Minecraft scenery shines */
+/* Keep the shared interactive starry sky visible across the homepage */
 body.ar-journal--home {
     isolation: isolate;
-    background: #0d0c0b;
+    background: var(--ar-chart-paper);
+    background-attachment: fixed;
 }
 
 .ar-journal--home .ar-cosmos {
-    --ar-cosmos-cool: transparent;
-    --ar-cosmos-warm: transparent;
-    --ar-cosmos-arc: transparent;
+    --ar-cosmos-cool: rgba(145, 126, 94, 0.14);
+    --ar-cosmos-warm: rgba(196, 152, 82, 0.14);
+    --ar-cosmos-arc: rgba(239, 212, 152, 0.24);
     background: transparent;
 }
 
 .ar-journal--home .ar-cosmos .ar-astral-particles {
-    opacity: .16;
+    opacity: .92;
+    mask-image: linear-gradient(#000 22%, #000c 48%, #0009 72%, #000b);
 }
 
 /* Hero stage: bright, vivid Minecraft dusk video with natural bottom transition */
@@ -146,8 +148,8 @@ video.ar-home-media[data-video-ready="true"] {
 .ar-home-stage__shade {
     z-index: 1;
     --ar-home-shade-top: rgba(11, 10, 9, 0.56);
-    --ar-home-shade-center: rgba(11, 10, 9, 0.34);
-    --ar-home-shade-bottom: #0d0c0b;
+    --ar-home-shade-center: rgba(11, 10, 9, 0.32);
+    --ar-home-shade-bottom: rgba(13, 12, 11, 0.72);
     background:
         linear-gradient(180deg, var(--ar-home-shade-top) 0%, transparent 22%, transparent 66%, var(--ar-home-shade-bottom) 100%),
         radial-gradient(ellipse 56% 52% at 50% 46%, var(--ar-home-shade-center) 0%, transparent 74%);
@@ -307,7 +309,8 @@ video.ar-home-media[data-video-ready="true"] {
 .ar-home-connect {
     position: relative;
     z-index: 2;
-    background: #0d0c0b;
+    background: rgba(13, 12, 11, 0.76);
+    backdrop-filter: blur(6px);
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
@@ -404,9 +407,9 @@ video.ar-home-media[data-video-ready="true"] {
     font-size: 12px;
 }
 
-/* Features & Classes — open, borderless game presentation */
+/* Features & Classes — open, borderless game presentation over the dusk backdrop & starry sky */
 .ar-home-features {
-    background: #0d0c0b;
+    background: linear-gradient(180deg, rgba(13, 12, 11, 0.68) 0%, rgba(13, 12, 11, 0.82) 32%, rgba(13, 12, 11, 0.76) 100%);
 }
 
 .ar-home-feature-stack {
