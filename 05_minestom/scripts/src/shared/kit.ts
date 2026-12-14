@@ -27,6 +27,7 @@ import type {
     PlaySpriteCommand,
     PullCommand,
     RecoverResourceCommand,
+    RemoveBuffCommand,
     ResourceKind,
     RgbColor,
     ScheduleTimerCommand,
@@ -349,6 +350,11 @@ export const cmd = {
         negative: true,
         modifiers,
     }),
+    removeBuff: (buffId: string, opts: Partial<Omit<RemoveBuffCommand, "type" | "buffId">> = {}): RemoveBuffCommand => ({
+        type: "removeBuff",
+        buffId,
+        ...opts,
+    }),
     cleanse: (opts: OmitType<CleanseCommand> = {}): CleanseCommand => ({ type: "cleanse", ...opts }),
     condition: (
         targetId: string,
@@ -514,7 +520,7 @@ export const cmd = {
     }),
     resource: (
         resource: ResourceKind,
-        opts: { amount?: number; ratio?: number; durationTicks?: number },
+        opts: { amount?: number; ratio?: number; durationTicks?: number; respectHealingBlocked?: boolean },
     ): RecoverResourceCommand => ({
         type: "recoverResource",
         resource,

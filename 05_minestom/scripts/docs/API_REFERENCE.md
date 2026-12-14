@@ -26,14 +26,18 @@ import { cmd, vec, param } from "@astralrecord/kit";
 | `health` / `maxHealth` | `number` | 現在 HP / 最大 HP |
 | `distance?` | `number` | 基準座標からの距離 |
 | `shield?` | `number` | 現在シールド量（`caster`） |
+| `conditions?` | `readonly string[]` | 対象に付与中の状態異常名一覧（例: `"SHOCKED"`, `"BURNING"`） |
+| `visible?` | `boolean` | 基準座標から対象への射線 (LOS) が通っているか |
 
 ### スキルコンテキスト (`SkillCastContext` / `SkillTimerContext` / `SkillProjectileHitContext` / `SkillZoneTickContext` / `SkillPassiveEventContext`)
 - 共通: `skillId`, `caster`, `params`, `stats`, `nearbyEnemies`
 - `onCast` / パッシブ: `sigils`, `weaponTag`, `nearbyAllies?`
 - `onTimer`: `timerId`, `runIndex`, `state`, `nearbyAllies?`
-- `onProjectileHit`: `tag`, `reason` (`"entity" | "block" | "range"`), `impactPosition`, `direction`, `target?`, `state`
+- `onProjectileHit`: `tag`, `reason` (`"entity" | "block" | "range"`), `impactPosition`, `direction`, `target?`, `state`, `nearbyEnemies?`
 - `onZoneTick`: `zoneId`, `tickIndex`, `origin`, `radius`, `state`, `enemiesInZone`, `alliesInZone`
 - パッシブ (`onNormalAttack` / `onDamaged` / `onDodge` / `onKill`): `event`, `target?`, `damageAmount?`, `perfectDodge?`
+- 継続パッシブ (`onTick`, 5 tick 周期): `tick`, `sneaking`, `casting`, `inInputSeat`, `healingBlocked`, `lastAttackTick`, `lastSkillCastTick`, `lastDamagedTick`, `lastUnsneakTick`, `state`（プレイヤー×スキル単位で永続保持）
+- パッシブ解除 (`onDeactivate`): `state`（バインド解除・クラス切替・忘却・死亡・退出時にバフ後始末などを行う）
 
 ### モブ・ボスコンテキスト (`MobEventContext` / `BossEventContext`)
 - 共通: `mobId`, `entityId`, `tick`, `phase`, `self`, `target?`, `nearbyPlayers`, `stats`, `params`, `state`
@@ -47,16 +51,17 @@ import { cmd, vec, param } from "@astralrecord/kit";
 ### 攻撃・回復・防御
 | `type` | 対応 | 主なフィールド |
 |---|---|---|
-| `damageArea` | Skill / Mob / Boss | `shape` (`sphere`/`radius`/`cone`/`arc`/`line`/`ring`/`box`), `origin?`, `direction?`, `radius?`, `innerRadius?`, `height?`, `range?`, `length?`, `width?`, `angle?`, `startAngle?`, `endAngle?`, `padding?`, `maxTargets?`, `requireLineOfSight?`, `attack`, `element?`, `ratio`, `defensePenetration?` (0..1), `bonusCritRate?`, `lifestealRatio?` (0..1), `knockback?`, `hitParticle?`, `hitSound?` |
-| `damageEntity` | Skill / Mob / Boss | `targetId`, `attack`, `element?`, `ratio`, `defensePenetration?`, `bonusCritRate?`, `lifestealRatio?`, `knockback?`, `hitParticle?`, `hitSound?` |
+| `damageArea` | Skill / Mob / Boss | `shape` (`sphere`/`radius`/`cone`/`arc`/`line`/`ring`/`box`), `origin?`, `direction?`, `radius?`, `innerRadius?`, `height?`, `range?`, `length?`, `width?`, `angle?`, `startAngle?`, `endAngle?`, `padding?`, `maxTargets?`, `requireLineOfSight?`, `excludeTargetIds?`, `attack`, `element?`, `ratio`, `defensePenetration?` (0..1), `bonusCritRate?`, `lifestealRatio?` (0..1), `recoverOnHit?`, `knockback?`, `hitParticle?`, `hitDisplayModel?`, `hitDisplayScale?`, `hitDisplayDurationTicks?`, `hitSound?`, `onHitTimer?` |
+| `damageEntity` | Skill / Mob / Boss | `targetId`, `attack`, `element?`, `ratio`, `requireLineOfSight?`, `losOrigin?`, `defensePenetration?`, `bonusCritRate?`, `lifestealRatio?`, `recoverOnHit?`, `knockback?`, `hitParticle?`, `hitDisplayModel?`, `hitDisplayScale?`, `hitDisplayDurationTicks?`, `hitSound?` |
 | `heal` | Skill / Mob / Boss | `target` (`self` / `partyRadius`), `amount?`, `percentMaxHealth?`, `radius?`, `origin?` |
 | `shield` | Skill | `target?` (`self` / `partyRadius`), `amount?`, `percentMaxHealth?`, `durationTicks?` (0 で通常シールド回復), `radius?`, `origin?` |
-| `recoverResource` | Skill | `resource` (`MANA` / `ENERGY` / `SHIELD`), `amount?` (負値で消費), `ratio?` (-1..1), `durationTicks?` |
+| `recoverResource` | Skill | `resource` (`MANA` / `ENERGY` / `SHIELD`), `amount?` (負値で消費), `ratio?` (-1..1), `durationTicks?`, `respectHealingBlocked?` |
 
 ### バフ・状態異常・制御
 | `type` | 対応 | 主なフィールド |
 |---|---|---|
 | `buff` | Skill / Mob / Boss | `target` (`self`/`entity`/`partyRadius`/`enemiesRadius`), `targetId?`, `origin?`, `radius?`, `buffId`, `durationTicks`, `negative?`, `modifiers: [{ status, operation: "FLAT"|"SCALAR"|"FINAL_SCALAR", value }]` |
+| `removeBuff` | Skill | `target?` (`self` / `entity`), `targetId?`, `buffId` |
 | `cleanse` | Skill | `target?` (`self` / `partyRadius`), `origin?`, `radius?` |
 | `condition` | Skill / Mob / Boss | `targetId?` または `origin`+`radius`, `condition` (`BURNING`/`FROZEN`/`CHILLED`/`SHOCKED`/`POISON`/`BLINDNESS`/`WEAKNESS`/`HEALING_INHIBITION`), `durationTicks`, `power?`, `chance?` (0..100), `attack?` |
 | `taunt` | Skill | `targetId?` または `origin`+`radius`, `durationTicks` |
@@ -123,4 +128,4 @@ import { cmd, vec, param } from "@astralrecord/kit";
 
 ### `cmd`
 すべての `ScriptCommand` を短縮記述できるファクトリ関数群:
-`damageArea`, `damageSphere`, `damageCone`, `damageArc`, `damageLine`, `damageRing`, `damageBox`, `damageEntity`, `healSelf`, `healParty`, `shield`, `buffSelf`, `buffEntity`, `buffParty`, `debuffArea`, `cleanse`, `condition`, `conditionArea`, `taunt`, `cooldown`, `velocity`, `dash`, `backstep`, `teleport`, `teleportBehind`, `pull`, `push`, `projectile`, `zone`, `timer`, `cancelTimer`, `telegraph`, `particle`, `dust`, `helix`, `sphereFx`, `ringFx`, `lineFx`, `arcFx`, `cloudFx`, `sound`, `resource`, `display`, `sprite`, `entityModel`, `moveToward`, `lookAt`, `setPhase`, `setImmune`, `bossBar`, `clearBossBar`, `spawnMob`, `arenaBlocks`, `announce`, `title`, `actionBar`, `timeline`.
+`damageArea`, `damageSphere`, `damageCone`, `damageArc`, `damageLine`, `damageRing`, `damageBox`, `damageEntity`, `healSelf`, `healParty`, `shield`, `buffSelf`, `buffEntity`, `buffParty`, `debuffArea`, `removeBuff`, `cleanse`, `condition`, `conditionArea`, `taunt`, `cooldown`, `velocity`, `dash`, `backstep`, `teleport`, `teleportBehind`, `pull`, `push`, `projectile`, `zone`, `timer`, `cancelTimer`, `telegraph`, `particle`, `dust`, `helix`, `sphereFx`, `ringFx`, `lineFx`, `arcFx`, `cloudFx`, `sound`, `resource`, `display`, `sprite`, `entityModel`, `moveToward`, `lookAt`, `setPhase`, `setImmune`, `bossBar`, `clearBossBar`, `spawnMob`, `arenaBlocks`, `announce`, `title`, `actionBar`, `timeline`.
