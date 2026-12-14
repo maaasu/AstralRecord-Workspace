@@ -56,16 +56,30 @@
     <nav class="navbar ar-navbar fixed-top" aria-label="メインナビゲーション">
         <div class="container ar-navbar-inner">
             <div class="ar-nav-left">
-                <button class="ar-btn-stone ar-menu-toggle" type="button"
+                <button class="ar-btn-stone ar-menu-toggle @(signedIn ? "ar-menu-toggle--signed-in" : "ar-menu-toggle--mobile")" type="button"
                         data-bs-toggle="offcanvas" data-bs-target="#site-menu" aria-controls="site-menu" aria-expanded="false"
                         aria-label="@(signedIn ? "プレイヤーメニュー" : "メニュー")">
-                    <span class="ar-menu-lines" aria-hidden="true"><i></i><i></i><i></i></span><span class="d-none d-sm-inline">メニュー</span>
+                    <span class="ar-menu-lines" aria-hidden="true"><i></i><i></i><i></i></span><span class="ar-menu-toggle__label">メニュー</span>
                 </button>
+                <div class="ar-nav-links ar-nav-links--left" role="list">
+                    @if (signedIn)
+                    {
+                        <a class="ar-nav-link" asp-page="/Market/Index" aria-current="@(pagePath.StartsWith("/Market/", StringComparison.OrdinalIgnoreCase) ? "page" : null)">マーケット</a>
+                        <a class="ar-nav-link" asp-page="/Bestiary/Index" aria-current="@(pagePath.StartsWith("/Bestiary/", StringComparison.OrdinalIgnoreCase) ? "page" : null)">討伐モブ図鑑</a>
+                        <a class="ar-nav-link" asp-page="/Players/Index" aria-current="@(pagePath.StartsWith("/Players/", StringComparison.OrdinalIgnoreCase) ? "page" : null)">プレイヤー</a>
+                    }
+                    else
+                    {
+                        <a class="ar-nav-link" asp-page="/Index" asp-fragment="features" aria-current="@(isHomePage ? "location" : null)">ゲーム紹介</a>
+                        <a class="ar-nav-link" asp-page="/Releases/Index" aria-current="@(isReleasePage ? "page" : null)">お知らせ</a>
+                        <a class="ar-nav-link" asp-page="/Index" asp-fragment="join">参加方法</a>
+                    }
+                </div>
             </div>
             <div class="ar-nav-center" data-nav-center>
                 <a class="navbar-brand ar-brand" asp-page="/Index" aria-label="Astral Record ホーム"
                    aria-current="@(isHomePage ? "page" : null)">
-                    <img src="~/images/icon-emblem-256.webp" width="36" height="36" alt="" class="ar-brand-icon" />
+                    <img src="~/images/icon-emblem-256.webp" width="34" height="34" alt="" class="ar-brand-icon" />
                 </a>
                 <button type="button" class="ar-nav-ip" data-copy-header-ip data-ip="@headerEndpoint" aria-label="サーバーアドレス @headerEndpoint をコピー" title="クリックでIPをコピー">
                     <span class="ar-nav-ip__dot" aria-hidden="true"></span>
@@ -77,10 +91,14 @@
             <div class="ar-nav-explore">
                 @if (signedIn)
                 {
+                    <a class="ar-nav-link ar-nav-link--desktop" asp-page="/Releases/Index" aria-current="@(isReleasePage ? "page" : null)">お知らせ</a>
+                    <a class="ar-nav-link ar-nav-link--desktop" asp-page="/Mail/Index" aria-current="@(pagePath.StartsWith("/Mail/", StringComparison.OrdinalIgnoreCase) ? "page" : null)">メール</a>
                     <a class="ar-btn-stone ar-nav-account" asp-page="/MyPage" aria-current="@(pagePath == "/MyPage" ? "page" : null)">マイページ</a>
                 }
                 else
                 {
+                    <a class="ar-nav-link ar-nav-link--desktop" href="https://discord.gg/Fja6zmpjGX" target="_blank" rel="noopener noreferrer">Discord</a>
+                    <a class="ar-nav-link ar-nav-link--desktop" asp-page="/Terms" aria-current="@(pagePath == "/Terms" ? "page" : null)">利用規約</a>
                     <a class="ar-btn-stone ar-nav-account" asp-page="/Login" aria-current="@(pagePath == "/Login" ? "page" : null)">ログイン</a>
                 }
             </div>
