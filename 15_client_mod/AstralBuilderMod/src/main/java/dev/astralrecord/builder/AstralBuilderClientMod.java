@@ -4,16 +4,21 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.astralrecord.builder.api.BuilderWebClient;
 import dev.astralrecord.builder.config.AstralBuilderConfig;
 import dev.astralrecord.builder.selection.BuildSelectionOverlay;
+import dev.astralrecord.builder.world.LocalSchematicCodec;
+import dev.astralrecord.builder.world.TicketWorldManager;
 import dev.astralrecord.builder.world.TicketWorldMeta;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.storage.LevelResource;
 
 /** AstralBuilderMod のクライアントエントリーポイント。 */
 public final class AstralBuilderClientMod implements ClientModInitializer {
@@ -23,6 +28,7 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         BuildSelectionOverlay.register();
+        TicketWorldManager.register();
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
                 dispatcher.register(ClientCommands.literal("astralbuild")
                         .then(ClientCommands.literal("list").executes(context -> {
@@ -40,6 +46,17 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
                                             String shortId = StringArgumentType.getString(context, "shortId");
                                             stageTicketAsync(context.getSource(), shortId);
                                             return 1;
+                                        })))
+                        .then(ClientCommands.literal("submit")
+                                .executes(context -> {
+                                    submitCurrentWorldAsync(context.getSource(), null);
+                                    return 1;
+                                })
+                                .then(ClientCommands.argument("note", StringArgumentType.greedyString())
+                                        .executes(context -> {
+                                            String note = StringArgumentType.getString(context, "note");
+                                            submitCurrentWorldAsync(context.getSource(), note);
+                                            return 1;
                                         })))));
     }
 
@@ -52,8 +69,9 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
         AstralBuilderConfig config = AstralBuilderConfig.loadOrCreate(client.gameDirectory.toPath().resolve("config"));
         byte[] sourceSchem = WEB_CLIENT.downloadSource(config, item.shortId());
         Path worldDir = ticketWorkspaceDir(client, item.shortId());
-        Files.createDirectories(worldDir);
-        item.toMeta().save(worldDir);
+        TicketWorldMeta meta = item.toMeta();
+        TicketWorldManager.createVoidWorldFiles(worldDir, meta);
+        meta.save(worldDir);
         Files.write(worldDir.resolve("source.schem"), sourceSchem);
     }
 
@@ -95,9 +113,47 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
                     return;
                 }
                 stageTicketForLocalEdit(client, matched);
-                sendChat(client, source, "[AstralBuilder] saves/astral-ticket-" + matched.shortId() + "/ へ source.schem と座標情報を保存しました。");
+                sendChat(client, source, "[AstralBuilder] 作業用ボイドワールドを生成しました: saves/astral-ticket-"
+                        + matched.shortId() + "/ （シングルプレイ一覧から開くと元地形が自動配置されます）");
             } catch (IOException ex) {
                 sendError(client, source, "[AstralBuilder] エラー: " + ex.getMessage());
+            }
+        });
+    }
+
+    private static void submitCurrentWorldAsync(FabricClientCommandSource source, String note) {
+        Minecraft client = source.getClient();
+        IntegratedServer server = client.getSingleplayerServer();
+        if (server == null) {
+            source.sendError(Component.literal("[AstralBuilder] このコマンドは /astralbuild stage で生成したシングルプレイワールド内で実行してください。"));
+            return;
+        }
+        Path worldDir = server.getWorldPath(LevelResource.ROOT);
+        sendChat(client, source, "[AstralBuilder] 現在の作業ワールドから編集範囲を書き出して提出しています...");
+        CompletableFuture<byte[]> exportFuture = new CompletableFuture<>();
+        server.execute(() -> {
+            try {
+                TicketWorldMeta meta = TicketWorldMeta.load(worldDir);
+                if (meta == null) {
+                    exportFuture.completeExceptionally(new IOException("このワールドに astral-ticket.json が見つかりません。"));
+                    return;
+                }
+                exportFuture.complete(LocalSchematicCodec.exportFromLevel(server.overworld(), meta));
+            } catch (Throwable t) {
+                exportFuture.completeExceptionally(t);
+            }
+        });
+        Thread.startVirtualThread(() -> {
+            try {
+                byte[] candidateSchem = exportFuture.get();
+                TicketWorldMeta meta = TicketWorldMeta.load(worldDir);
+                int rev = uploadStagedCandidate(client, worldDir, note, candidateSchem);
+                String shortId = meta == null ? "" : meta.shortId();
+                sendChat(client, source, "[AstralBuilder] 提出完了！チケット " + shortId + " (v" + rev
+                        + ") — 開発サーバーで /build ticket apply " + shortId + " を実行して反映できます。");
+            } catch (Exception ex) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                sendError(client, source, "[AstralBuilder] 提出エラー: " + cause.getMessage());
             }
         });
     }

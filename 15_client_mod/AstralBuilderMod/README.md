@@ -32,10 +32,8 @@ GitHub Actions で自動ビルドされた最新版 JAR を以下からダウン
 ## 使い方（現行コマンド）
 1. 開発サーバーで `//pos1`・`//pos2`（または `//1`・`//2`・`/build wand`）で範囲を選択します（MOD 導入時は自動で 3D 枠線が表示されます）。
 2. `/build ticket create [名称]` でチケットを作成します（チャット欄にチケット URL が出力されます）。
-3. クライアント側コマンドでチケット一覧の確認・元地形の取得ができます：
-   - `/astralbuild list` : Web からオープン中のチケット一覧を取得してチャットへ表示
-   - `/astralbuild stage <shortId>` : 対象チケットの `source.schem` と座標情報（`astral-ticket.json`）を `saves/astral-ticket-<shortId>/` へ保存
-   - `/astralbuild clear` : ローカルの選択範囲 3D 枠線表示を消去
-4. ローカルのシングルプレイワールドで Axiom 等を使って編集し、`.schem` として書き出します。
-5. チャット欄のチケット URL（`https://astralrecord.com/Builder/Tickets/<shortId>`）から編集後の `.schem` をアップロードします。
+3. `/astralbuild stage <shortId>` を実行すると、`saves/astral-ticket-<shortId>/` にスーパーフラット（Void）作業ワールドと `source.schem` が自動生成され、シングルプレイ一覧に `[<shortId>] ...` として表示されます。
+4. シングルプレイ一覧からそのワールドを開くと、元の座標そのままの位置に元地形が自動貼り付けされ、チケット境界の 3D 枠線も表示されます。Axiom 等で自由に編集します。
+5. 編集が終わったら、そのシングルプレイワールド内で `/astralbuild submit [メモ]` を実行すると、チケット範囲を自動書き出しして Web 経由で提出します。
 6. 開発サーバーへ戻り、`/build ticket apply <shortId>` を実行して反映します。
+- その他のコマンド: `/astralbuild list`（オープン中チケット一覧）、`/astralbuild clear`（ローカル選択枠の消去）。
