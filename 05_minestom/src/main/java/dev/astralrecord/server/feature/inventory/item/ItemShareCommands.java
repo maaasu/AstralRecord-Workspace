@@ -26,20 +26,31 @@ import dev.astralrecord.server.core.PlayerSessions;
 
 /** 表示中のバッグから検証済みのアイテムを選び、サーバー内のチャットに共有する。 */
 public final class ItemShareCommands {
+    @FunctionalInterface
+    public interface ShareObserver {
+        void onItemShare(Player sender, String itemId, String itemName);
+    }
+
     private static final Pattern BAG_SELECTION = Pattern.compile("^\\[(\\d+)]\\s+(.+)$");
     private final PlayerSessions sessions;
     private final AstralApi api;
     private final InventoryMenus inventories;
+    private final ShareObserver observer;
 
-    private ItemShareCommands(PlayerSessions sessions, AstralApi api, InventoryMenus inventories) {
+    private ItemShareCommands(PlayerSessions sessions, AstralApi api, InventoryMenus inventories, ShareObserver observer) {
         this.sessions = sessions;
         this.api = api;
         this.inventories = inventories;
+        this.observer = observer;
     }
 
     /** 共通の処理を使う /showitem と /si を登録する。 */
     public static void register(PlayerSessions sessions, AstralApi api, InventoryMenus inventories) {
-        var sharing = new ItemShareCommands(sessions, api, inventories);
+        register(sessions, api, inventories, null);
+    }
+
+    public static void register(PlayerSessions sessions, AstralApi api, InventoryMenus inventories, ShareObserver observer) {
+        var sharing = new ItemShareCommands(sessions, api, inventories, observer);
         MinecraftServer.getCommandManager().register(sharing.command());
     }
 
@@ -104,6 +115,7 @@ public final class ItemShareCommands {
             viewer.sendMessage(MessageCatalog.insert(
                     Component.text(api.message(language, "command_item_shared")), senderName, tooltip));
         }
+        if (observer != null) observer.onItemShare(player, item.itemId(), item.name());
     }
 
     /** 補完と共有で同じ表示・所持データの照合を使う。 */
@@ -138,7 +150,7 @@ public final class ItemShareCommands {
         var name = item.display().get(DataComponents.CUSTOM_NAME, Component.empty());
         String plainName = PlainTextComponentSerializer.plainText().serialize(name)
                 .replaceFirst("◆\\s*", "").strip();
-        return new Choice(item.entry().slot(), plainName, item.display());
+        return new Choice(item.entry().slot(), item.entry().itemId(), plainName, item.display());
     }
 
     private static Choice find(List<Choice> items, String selection) {
@@ -158,7 +170,7 @@ public final class ItemShareCommands {
                 .findFirst().orElse(null);
     }
 
-    private record Choice(int slot, String name, ItemStack display) {
+    private record Choice(int slot, String itemId, String name, ItemStack display) {
         public String selection() {
             return "[" + slot + "] " + name;
         }

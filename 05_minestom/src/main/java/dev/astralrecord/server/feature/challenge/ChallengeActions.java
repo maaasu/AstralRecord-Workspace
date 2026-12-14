@@ -90,6 +90,7 @@ import net.minestom.server.utils.chunk.ChunkUtils;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.core.ServerResourcePack;
 import dev.astralrecord.server.core.ShutdownSequence;
+import dev.astralrecord.server.feature.account.history.telemetry.PlayerTelemetryService;
 import dev.astralrecord.server.feature.quest.guide.GuideActions;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
 import dev.astralrecord.server.feature.player.EntryProtectionGlow;
@@ -148,6 +149,15 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     private final ChallengeReceptionDisplay receptions;
     private final dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasChunkReceipts morgrasReceipts =
             new dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasChunkReceipts();
+    private volatile PlayerTelemetryService telemetry;
+
+    public void telemetry(PlayerTelemetryService telemetry) {
+        this.telemetry = telemetry;
+    }
+
+    public Run activeRun(Player player) {
+        return player == null ? null : runs.find(player).orElse(null);
+    }
     private volatile ChallengeCatalog catalog = ChallengeCatalog.empty();
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
     private String appliedRevision;
@@ -448,7 +458,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             if (Float.isFinite(amount) && amount > 0) runs.recordTaken(player, Math.min(amount, available));
             if (amount >= available) {
                 confirmChallengeDeath(run,player,event.getDamage().getAttacker() instanceof CombatMob mob ? mob : null,
-                        ()->event.setCancelled(true));
+                        false, ()->event.setCancelled(true));
             }
         });
         events.addListener(PlayerDisconnectEvent.class, event -> FieldRewardDisplay.clear(event.getPlayer()));
@@ -512,7 +522,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         Run run = runs.find(player).filter(value -> player.getInstance() == value.instance()).orElse(null);
         if (run == null) return false;
         runs.recordTaken(player, player.getHealth());
-        return confirmChallengeDeath(run, player, null, () -> {});
+        return confirmChallengeDeath(run, player, null, false, () -> {});
     }
 
     public void recordEncounterTaken(Player target, double applied) {
@@ -525,6 +535,8 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
 
     public void fieldDefeated(Player killer, CombatMob mob) {
         if (mob.inChallenge() || !mob.claimDefeat()) return;
+        var localTelemetry = this.telemetry;
+        if (localTelemetry != null) localTelemetry.recordMobDefeated(mob);
         UUID killerId = killer.getUuid();
         var attackers = mob.attackers();
         var party = parties.members(killerId);
@@ -916,7 +928,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         });
     }
 
-    private boolean confirmChallengeDeath(Run run,Player player,CombatMob cause,Runnable accepted) {
+    private boolean confirmChallengeDeath(Run run,Player player,CombatMob cause,boolean recordDamageToTelemetry,Runnable accepted) {
         float healthBefore=player.getHealth();
         boolean wasSpectator=player.getGameMode()==GameMode.SPECTATOR;
         if (!runs.death(player)) return false;
@@ -925,8 +937,24 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         CombatMob.forgetAttackerEverywhere(player.getUuid());
         if (!wasSpectator && run.definition().type()==ChallengeType.BOSS)
             sessions.activity.bossDeath(run,player);
-        if (!wasSpectator && (player.getGameMode()==GameMode.SPECTATOR || run.state()!=State.RUNNING) && cause!=null)
-            PlayerActivityEvents.mobHit(player,cause.mobId(),cause.historyName(),healthBefore,true);
+        if (!wasSpectator && (player.getGameMode()==GameMode.SPECTATOR || run.state()!=State.RUNNING)) {
+            var localTelemetry = this.telemetry;
+            if (localTelemetry != null) {
+                if (recordDamageToTelemetry) {
+                    localTelemetry.recordPlayerDamageTaken(player, cause, healthBefore, true);
+                } else {
+                    localTelemetry.recordPlayerDeathInCombat(player, cause);
+                }
+                localTelemetry.recordPlayerDeath(player,
+                        cause == null ? null : cause.mobId(),
+                        cause == null ? null : cause.historyName(),
+                        cause == null ? 0 : cause.mobLevel(),
+                        true, run.definition().id());
+            }
+            if (cause!=null) {
+                PlayerActivityEvents.mobHit(player,cause.mobId(),cause.historyName(),healthBefore,true);
+            }
+        }
         if (skillRevivePending(player) && runs.claimSkillReviveNotice(player)) {
             try { skillReviveNotice.accept(player); }
             catch (RuntimeException failure) { LOG.log(System.Logger.Level.WARNING,"挑戦中の死亡を復活陣へ通知できません",failure); }
@@ -1019,7 +1047,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                                         && run.containsMember(player) && !player.isDead() && !player.isInvulnerable()
                                         && !blockedIncomingDamage(run, player)
                                         && player.getGameMode()!=GameMode.SPECTATOR && player.getGameMode()!=GameMode.CREATIVE) {
-                                    confirmChallengeDeath(run,player,mob,()->{});
+                                    confirmChallengeDeath(run,player,mob,true,()->{});
                                 }
                             });
                 } catch (IllegalArgumentException unavailable) {
@@ -1089,6 +1117,8 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
 
     @Override public void started(Run run) {
         sessions.activity.started(run);
+        var localTelemetry = this.telemetry;
+        if (localTelemetry != null) localTelemetry.recordChallengeStarted(run);
         if (run.definition().type() == ChallengeType.DUNGEON) refreshDungeonGuides(run);
         showChallengeCancelMarker(run);
     }
@@ -1138,6 +1168,14 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     }
 
     @Override public void resolved(Run run, Outcome outcome, List<Player> eligible) {
+        var localTelemetry = this.telemetry;
+        if (localTelemetry != null) {
+            var movement = sessions.activity.dungeonMovementSnapshot(run.id());
+            localTelemetry.recordChallengeResolved(run, outcome, eligible,
+                    runs.telemetrySummary(run),
+                    movement.distances(),
+                    movement.samples());
+        }
         if (outcome == Outcome.VICTORY) {
             var marker = cancelMarkers.get(run.id());
             if (marker != null) ChallengeCancelMarker.bestEffort(
@@ -1236,6 +1274,8 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         var marker = cancelMarkers.remove(run.id());
         if (marker != null) ChallengeCancelMarker.bestEffort(marker::close);
         sessions.activity.closed(run.id());
+        var localTelemetry = this.telemetry;
+        if (localTelemetry != null) localTelemetry.recordChallengeClosed(run.id());
         rewards.close(run);
         cartograph.closed(run);
         roomGuides.close(run.id());

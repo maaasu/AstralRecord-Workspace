@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.skill.effect.legacy;
 
 import dev.astralrecord.server.feature.skill.SkillDefinition;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -247,9 +248,16 @@ public final class ArchmagePhoenixEffects {
                 processingHit = true;
                 try {
                     var stats = cast.supportTargetStats().apply(cast.player());
+                    var hitRatios = Map.of(SkillDamage.Element.FIRE, 0.30);
                     var result = SkillDamage.hit(cast.targeting(), cast.player(), target,
                             stats == null ? cast.stats() : stats, SkillDamage.Attack.MAGIC,
-                            Map.of(SkillDamage.Element.FIRE, 0.30), cast.resources().targetStats(target));
+                            hitRatios, cast.resources().targetStats(target));
+                    if (result.damaged() || result.evaded()) {
+                        var telemetryMeta = new SkillEffects.TelemetryMeta(0L, ID, ID,
+                                0, List.of(), 0L, SkillDefinition.Resource.MANA.name(), ATTACK_COST);
+                        cast.resources().skillTelemetryHit(cast.player(), target, telemetryMeta,
+                                SkillDamage.Attack.MAGIC, hitRatios, result);
+                    }
                     cast.reportHit(target, result);
                     if (result.damaged()) {
                         Vec impact = SkillTargeting.center(target);

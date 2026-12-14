@@ -84,6 +84,10 @@ public static class EditorApplication
         builder.Services.AddSingleton<MasterDataFilterIndexService>();
         builder.Services.AddSingleton<ProgressionDesignService>();
         builder.Services.AddSingleton<GameFlowService>();
+        builder.Services.AddSingleton<TelemetryMasterLookupService>();
+        builder.Services.AddSingleton<TelemetryConfigStore>();
+        builder.Services.AddSingleton<TelemetryIndexService>();
+        builder.Services.AddSingleton<TelemetryQueryService>();
         builder.Services.AddSingleton<WorkspaceItemTextures>();
         builder.Services.AddHttpClient<MinecraftIconService>((services, client) =>
         {
@@ -100,9 +104,11 @@ public static class EditorApplication
         {
             app.UseMiddleware<LocalEditorRequestBoundaryMiddleware>();
             app.UseMiddleware<DesktopSessionBoundaryMiddleware>();
-            app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/master-data/progression-design"),
+            app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/master-data/progression-design")
+                    || context.Request.Path.StartsWithSegments("/api/telemetry"),
                 branch => branch.UseResponseCompression());
             app.MapMasterDataAiEndpoints();
+            app.MapTelemetryEndpoints();
         }
 
         app.UseExceptionHandler(errorApp => errorApp.Run(async context =>

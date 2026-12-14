@@ -1516,6 +1516,15 @@ public final class ChallengeRuns implements AutoCloseable {
         else finish(run, Outcome.STOPPED);
     }
 
+    /** 勝敗を問わず、戦績マップを守る ChallengeRuns モニター上で現時点の戦績スナップショットを返す。 */
+    public synchronized VictorySummary telemetrySummary(Run run) {
+        if (run == null) return null;
+        if (run.victorySummary != null) return run.victorySummary;
+        long elapsed = elapsedSeconds(run);
+        return new VictorySummary(elapsed, run.encounterDamage, run.encounterDeaths, run.encounterHealing,
+                run.encounterTaken, run.resultRoster);
+    }
+
     public synchronized void finish(Run run, Outcome outcome) {
         if (run.outcome != null || runs.get(run.id) != run) return;
         run.outcome = outcome;

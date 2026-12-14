@@ -32,9 +32,14 @@ public final class SkillDamage {
     public enum Element { NONE, FIRE, ICE, LIGHTNING, LIGHT, DARK, WIND, EARTH, WATER }
 
     public record Hit(boolean damaged, boolean critical, boolean killed, boolean evaded,
-               float applied, float shieldDamage, double finalDamage) {
-        public static final Hit MISSED = new Hit(false, false, false, true, 0f, 0f, 0d);
-        public static final Hit BLOCKED = new Hit(false, false, false, false, 0f, 0f, 0d);
+               float applied, float shieldDamage, double finalDamage, boolean superCritical) {
+        public Hit(boolean damaged, boolean critical, boolean killed, boolean evaded,
+                   float applied, float shieldDamage, double finalDamage) {
+            this(damaged, critical, killed, evaded, applied, shieldDamage, finalDamage, false);
+        }
+
+        public static final Hit MISSED = new Hit(false, false, false, true, 0f, 0f, 0d, false);
+        public static final Hit BLOCKED = new Hit(false, false, false, false, 0f, 0f, 0d, false);
     }
 
     public record Calculation(double amount, boolean critical, boolean evaded, CombatLog log) {
@@ -78,7 +83,8 @@ public final class SkillDamage {
             shieldDamage = (float) split.shield();
             if (damage <= 0) {
                 calculated.log.hit(player, true, 0, shieldDamage, calculated.critical, mob.currentHealth(), mob.currentHealth(), mob.maximumHealth());
-                return new Hit(true, calculated.critical || calculated.log.superCritical(), false, false, 0f, shieldDamage, 0d);
+                return new Hit(true, calculated.critical || calculated.log.superCritical(), false, false,
+                        0f, shieldDamage, 0d, calculated.log.superCritical());
             }
         }
         float healthBefore = target instanceof CombatMob mob ? mob.currentHealth() : target.getHealth();
@@ -92,7 +98,7 @@ public final class SkillDamage {
             calculated.log.hit(player, true, applied, shieldDamage, calculated.critical, healthBefore, CombatLog.health(target), CombatLog.maximum(target));
         return applied > 0 || shieldDamage > 0
                 ? new Hit(true, calculated.critical || calculated.log.superCritical(), target.isDead(), false,
-                        applied, shieldDamage, finalDamage) : Hit.BLOCKED;
+                        applied, shieldDamage, finalDamage, calculated.log.superCritical()) : Hit.BLOCKED;
     }
 
     public static void shieldImpactDefenseDown(LivingEntity target, double percent, int duration) {

@@ -197,6 +197,16 @@ public partial class MainWindow : Window
                 && message.TryGetProperty("id", out var id)
                 && id.ValueKind == JsonValueKind.String && popouts.TryGetValue(id.GetString()!, out var popout))
                 popout.CloseFromBrowser();
+            if (type.ValueKind == JsonValueKind.String && type.GetString() == "select-folder"
+                && message.TryGetProperty("requestId", out var reqId)
+                && reqId.ValueKind == JsonValueKind.String)
+            {
+                var title = message.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String
+                    ? t.GetString() : "フォルダを選択";
+                var initialDir = message.TryGetProperty("initialDirectory", out var d) && d.ValueKind == JsonValueKind.String
+                    ? d.GetString() : null;
+                SelectFolderForBrowser(reqId.GetString()!, title ?? "フォルダを選択", initialDir);
+            }
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException)
         { App.RecordFailure(error); }
@@ -304,6 +314,50 @@ public partial class MainWindow : Window
         }
         catch (Exception error) { ShowFailure(error); }
         finally { changingWorkspace = false; }
+    }
+
+    private bool selectingFolder;
+
+    private void SelectFolderForBrowser(string requestId, string title, string? initialDirectory)
+    {
+        var core = Browser.CoreWebView2;
+        if (core is null) return;
+        if (!IsEnabled || checkingClose || changingWorkspace || selectingFolder)
+        {
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "folder-selected", requestId, path = (string?)null }));
+            return;
+        }
+
+        selectingFolder = true;
+        string? selectedPath = null;
+        try
+        {
+            var dialog = new OpenFolderDialog { Title = title, Multiselect = false };
+            // オフライン UNC パスの Directory.Exists は UI スレッドを数十秒ブロックするためローカルパスのみ事前確認する。
+            if (!string.IsNullOrWhiteSpace(initialDirectory)
+                && !initialDirectory.StartsWith(@"\\", StringComparison.Ordinal)
+                && !initialDirectory.StartsWith("//", StringComparison.Ordinal)
+                && Directory.Exists(initialDirectory))
+            {
+                dialog.InitialDirectory = initialDirectory;
+            }
+            if (dialog.ShowDialog(this) == true)
+                selectedPath = dialog.FolderName;
+        }
+        catch (Exception error)
+        {
+            App.RecordFailure(error);
+        }
+        finally
+        {
+            selectingFolder = false;
+        }
+        var currentCore = Browser.CoreWebView2;
+        if (currentCore is not null)
+        {
+            var payload = JsonSerializer.Serialize(new { type = "folder-selected", requestId, path = selectedPath });
+            currentCore.PostWebMessageAsJson(payload);
+        }
     }
 
     private async Task<bool> ConfirmDiscardAsync()
