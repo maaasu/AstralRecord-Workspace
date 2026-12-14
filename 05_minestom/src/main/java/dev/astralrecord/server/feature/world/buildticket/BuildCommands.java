@@ -46,8 +46,9 @@ import net.minestom.server.tag.Tag;
 public final class BuildCommands {
     private static final Tag<Byte> WAND_TAG = Tag.Byte("astral_build_wand");
     static final String SELECTION_CHANNEL = "astralrecord:build_selection";
+    static final String UI_CHANNEL = "astralrecord:build_ui";
     private static final String TICKET_WEB_BASE_URL = "https://astralrecord.com/Builder/Tickets/";
-    private static final String USAGE = "/build <pos1|pos2|clear|wand|ticket <create [名称]|list|info <ID>|apply <ID>|rollback <ID>|delete <ID>>>";
+    private static final String USAGE = "/build <pos1|pos2|clear|wand|ui|ticket <create [名称]|list|info <ID>|apply <ID>|rollback <ID>|delete <ID>>>";
 
     private record Selection(String worldId, Point pos1, Point pos2) {
         Selection withPos1(String world, Point point) {
@@ -85,6 +86,7 @@ public final class BuildCommands {
     }
 
     public static void register(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access) {
+        CreativeSessionPersistence.register(root, worlds, sessions, access);
         var commands = new BuildCommands(root, worlds, api, sessions, access);
         var manager = MinecraftServer.getCommandManager();
         manager.register(commands.buildCommand());
@@ -139,6 +141,12 @@ public final class BuildCommands {
                 setPos(player, player.getPosition(), false)), Literal("pos2"));
         command.addSyntax((sender, context) -> runPlayer(sender, this::clearSelection), Literal("clear"));
         command.addSyntax((sender, context) -> runPlayer(sender, this::giveWand), Literal("wand"));
+        command.addSyntax((sender, context) -> runPlayer(sender, player ->
+                openModUi(player, "OPEN_URL:https://astralrecord.com/Builder/Tickets")), Literal("ui"));
+        command.addSyntax((sender, context) -> runPlayer(sender, player ->
+                openModUi(player, "OPEN_URL:https://astralrecord.com/Builder/Tickets")), Literal("gui"));
+        command.addSyntax((sender, context) -> runPlayer(sender, player ->
+                openModUi(player, "OPEN_URL:https://astralrecord.com/Builder/Tickets")), Literal("browser"));
 
         var ticketId = Word("ticketId");
         ticketId.setSuggestionCallback((sender, context, suggestion) -> {
@@ -256,6 +264,10 @@ public final class BuildCommands {
         }
     }
 
+    private void openModUi(Player player, String command) {
+        player.sendPluginMessage(UI_CHANNEL, command.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     private void giveWand(Player player) {
         ItemStack wand = ItemStack.builder(Material.WOODEN_AXE)
                 .customName(Component.text("建築チケット選択ワンド", NamedTextColor.GOLD))
@@ -304,6 +316,7 @@ public final class BuildCommands {
                                     .clickEvent(ClickEvent.openUrl(ticketUrl))));
                     player.sendMessage(Component.text("Web または Fabric MOD から編集・提出後、以下で反映できます: ", NamedTextColor.GRAY)
                             .append(suggestButton("[反映コマンドを入力]", "/build ticket apply " + created.shortId(), NamedTextColor.AQUA)));
+                    openModUi(player, "OPEN_TICKET:" + created.shortId());
                 });
             } catch (IOException ex) {
                 sessions.onTick(player, session, () ->

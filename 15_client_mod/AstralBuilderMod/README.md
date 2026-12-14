@@ -19,8 +19,9 @@ GitHub Actions で自動ビルドされた最新版 JAR を以下からダウン
 
 ## 初期設定
 1. 上記リンクから `astral-builder-mod-latest.jar` をダウンロードし、Fabric（Minecraft 26.3 / Fabric API / Axiom 導入済み）の `mods/` フォルダへ配置します。
-2. Web の `/Builder/Token` 画面で自分用の MOD 連携トークンを発行します。
-3. Minecraft インスタンスの `config/astral-builder.json` に、画面に表示された JSON を保存します。
+2. ゲーム内ブラウザ表示を使う場合は、[MCEF Modern（MC 26.3 用）](https://modrinth.com/mod/mcef-modern) もあわせて `mods/` へ配置します（未導入でもクラッシュせず、ワンクリック移動・提出・外部ブラウザ起動はそのまま利用可能です）。
+3. Web の `/Builder/Token` 画面で自分用の MOD 連携トークンを発行します。
+4. Minecraft インスタンスの `config/astral-builder.json` に、画面に表示された JSON を保存します。
 
 ```json
 {
@@ -29,11 +30,10 @@ GitHub Actions で自動ビルドされた最新版 JAR を以下からダウン
 }
 ```
 
-## 使い方（現行コマンド）
+## 使い方
 1. 開発サーバーで `//pos1`・`//pos2`（または `//1`・`//2`・`/build wand`）で範囲を選択します（MOD 導入時は自動で 3D 枠線が表示されます）。
-2. `/build ticket create [名称]` でチケットを作成します（チャット欄にチケット URL が出力されます）。
-3. `/astralbuild stage <shortId>` を実行すると、`saves/astral-ticket-<shortId>/` にスーパーフラット（Void）作業ワールドと `source.schem` が自動生成され、シングルプレイ一覧に `[<shortId>] ...` として表示されます。
-4. シングルプレイ一覧からそのワールドを開くと、元の座標そのままの位置に元地形が自動貼り付けされ、チケット境界の 3D 枠線も表示されます。Axiom 等で自由に編集します。
-5. 編集が終わったら、そのシングルプレイワールド内で `/astralbuild submit [メモ]` を実行すると、チケット範囲を自動書き出しして Web 経由で提出します。
-6. 開発サーバーへ戻り、`/build ticket apply <shortId>` を実行して反映します。
-- その他のコマンド: `/astralbuild list`（オープン中チケット一覧）、`/astralbuild clear`（ローカル選択枠の消去）。
+2. `/build ticket create [名称]` を実行すると、MOD のゲーム内ブラウザ画面が自動で開き、作成されたチケット詳細と **「作業ワールドへ移動」** ボタンが表示されます（`/build ui` または `B` キーでいつでもチケット一覧ブラウザを開けます）。
+3. **「作業ワールドへ移動」** を 1 クリックすると、`saves/astral-ticket-<shortId>/` にスーパーフラット（Void）作業ワールドを生成してそのままシングルプレイへ自動移動します。元地形は元の座標そのままの位置に自動貼り付けされます。
+4. Axiom 等で編集が終わったら、そのシングルプレイワールド内で **`B` キー**（または `/astralbuild ui`）を押して GUI を開き、**「提出してサーバーへ戻る」** を 1 クリックすると、自動書き出し＆提出のうえ元のサーバーへ自動再接続します（クリエイティブモードで抜けていれば、クリエイティブ＋抜けた座標のまま復帰します）。
+   - ※ 対応するチケット作業ワールド以外の通常シングルプレイワールドでは、サーバー誘導 UI は一切表示されません。
+- その他のコマンド: `/astralbuild list`、`/astralbuild stage <shortId>`、`/astralbuild submit [メモ]`、`/astralbuild clear`。
