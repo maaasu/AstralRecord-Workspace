@@ -51,14 +51,6 @@ try {
     $start.Environment['ASTRAL_BIND'] = $BindAddress
     $start.Environment['ASTRAL_PORT'] = [string]$Port
     $start.Environment['ASTRAL_BRAND'] = $Brand
-    $start.Environment['DEV2_BIND'] = $BindAddress
-    $start.Environment['DEV2_PORT'] = [string]$Port
-    if ((Split-Path -Leaf $PSScriptRoot) -ieq '99_Dev' -and !$start.Environment['DEV2_PAPER_DATA']) {
-        $paperData = Join-Path (Split-Path -Parent $PSScriptRoot) '10_Dev/plugins/AstralRecord'
-        if (Test-Path -LiteralPath $paperData -PathType Container) {
-            $start.Environment['DEV2_PAPER_DATA'] = $paperData
-        }
-    }
     $compilerDir = Join-Path $PSScriptRoot 'graal-compiler'
     foreach ($compilerJar in @('compiler.jar', 'collections.jar', 'word.jar', 'truffle-compiler.jar')) {
         $compilerJarPath = Join-Path $compilerDir $compilerJar

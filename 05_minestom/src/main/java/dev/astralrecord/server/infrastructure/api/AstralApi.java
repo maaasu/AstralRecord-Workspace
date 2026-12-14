@@ -68,7 +68,6 @@ public final class AstralApi {
     private final String apiKey;
     private final URI api;
     private final URI placements;
-    private final BuilderSchematicApi builderSchematics;
     private final String placementWriteKey;
     private final String serverId;
     private final String channelName;
@@ -137,13 +136,6 @@ public final class AstralApi {
                 throw failure;
             }
         };
-        JsonElement builderKey = settings.get("builder_dev_key");
-        builderSchematics = http == null || builderKey == null || builderKey.isJsonNull() || builderKey.getAsString().isBlank()
-                ? null : new BuilderSchematicApi(api, http, apiKey, builderKey.getAsString(), connection);
-    }
-
-    public BuilderSchematicApi builderSchematics() {
-        return builderSchematics;
     }
 
     public String serverId() { return serverId; }
@@ -548,40 +540,6 @@ public final class AstralApi {
             throw new IOException("共有APIが Dev2 に必要なマスターのカテゴリを返しませんでした: " + String.join(", ", missing));
         }
         return snapshot;
-    }
-
-    public JsonObject defenseRequest(String method, String relativePath, String runtimeKey, JsonObject body) throws IOException {
-        return defenseRequest(method, relativePath, runtimeKey, body, Duration.ofSeconds(20));
-    }
-
-    public JsonObject defenseRequest(String method, String relativePath, String runtimeKey, JsonObject body, Duration timeout) throws IOException {
-        if (relativePath == null || runtimeKey == null || runtimeKey.isBlank()) {
-            throw new IOException("防衛戦ランタイムの要求が不正です");
-        }
-        String root = "defense/runtime/[a-zA-Z0-9_-]+";
-        String uuid = "[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}";
-        boolean poll = "GET".equals(method) && body == null
-                && relativePath.matches(root + "\\?instanceId=" + uuid);
-        boolean report = "POST".equals(method) && body != null
-                && relativePath.matches(root + "/(?:registration|runs/" + uuid + "/(?:report|rewards))");
-        if (!poll && !report) {
-            throw new IOException("防衛戦ランタイムの要求が不正です");
-        }
-        HttpRequest.Builder request = HttpRequest.newBuilder(api.resolve(relativePath)).timeout(timeout)
-                .header("X-Api-Key", apiKey).header("X-Defense-Runtime-Key", runtimeKey);
-        if (poll) {
-            request.GET();
-        } else {
-            request.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body.toString()));
-        }
-        JsonElement result = send(request.build(), false);
-        if (result instanceof JsonObject response) return response;
-        if (relativePath.endsWith("/rewards") && result.isJsonArray()) {
-            JsonObject response = new JsonObject();
-            response.add("rewards", result);
-            return response;
-        }
-        throw new IOException("防衛戦ランタイムの応答形式が不正です");
     }
 
     public PlayerSettings loadPlayerSettings(UUID player) throws IOException {

@@ -1,7 +1,6 @@
 package dev.astralrecord.server.core;
 
 import com.google.gson.JsonObject;
-import dev.astralrecord.server.feature.world.builder.BuilderCreativeActions;
 import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.combat.CombatDps;
@@ -59,7 +58,6 @@ import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.timer.TaskSchedule;
 import dev.astralrecord.server.feature.account.AccountManagementCommands;
-import dev.astralrecord.server.feature.world.builder.BuilderCommands;
 import dev.astralrecord.server.feature.challenge.ChallengeActions;
 import dev.astralrecord.server.feature.challenge.ChallengeType;
 import dev.astralrecord.server.feature.challenge.ChallengeBedrockReadiness;
@@ -208,7 +206,7 @@ public final class Dev2Server {
 
     private boolean hideQuestHud(Player player) {
         var type = challenges == null ? null : challenges.typeOf(player);
-        return type == ChallengeType.BOSS || type == ChallengeType.DEFENSE && BedrockInventoryBridge.isBedrock(player);
+        return type == ChallengeType.BOSS;
     }
 
     private boolean guideHudWorld(Player player, Worlds worlds) {
@@ -239,7 +237,7 @@ public final class Dev2Server {
         return label;
     }
 
-    private java.util.function.Consumer<String> prepareFishingPreview = ignored -> {};
+    private Runnable startGameplaySubsystems = () -> {};
 
     public Dev2Server(Path root) throws Exception {
         this.root = root;
@@ -257,7 +255,7 @@ public final class Dev2Server {
 
         long masterStartedAt = System.nanoTime();
         defenseDeployment = dev.astralrecord.server.feature.skill.scripting.DefensePilotDeployment.gameplay(
-                dev.astralrecord.server.infrastructure.scripting.ScriptDeploymentSettings.loadOptional(System::getProperty));
+                java.util.Optional.empty());
         masters = defenseDeployment.createMasterData(api::readMaster);
         masters.refresh(stage -> System.out.printf(
                 "[起動] マスターデータ %d%%　%s%n", stage.percent(), stage.description()));
@@ -323,7 +321,7 @@ public final class Dev2Server {
                             : "地形の level.dat または region がありません");
         }
         JsonObject bootstrap = api.bootstrap(terrain.worldIds(), worldDefinitions);
-        worlds = new Worlds(worldsRoot, bootstrap, worldDefinitions, worldAdmin);
+        worlds = new Worlds(worldsRoot, bootstrap, worldDefinitions);
         navigation.playerInfo(masters, worlds, this::playerDefense);
         logStartupTime("ワールドの読み込みが完了しました　" + worlds.names().size() + " ワールド", worldsStartedAt);
 
@@ -450,7 +448,6 @@ public final class Dev2Server {
         worlds.setTravelGuard(displays::allowTravel);
         var placements = PlacementCommands.register(worlds, api, sessions, adminAccess, inventories, bootstrap,
                 layout -> preparePlacements(npcManagement, dummies, layout));
-        var builder = BuilderCommands.register(root, worlds, api, sessions, adminAccess, api.builderSchematics());
         AttackActions.HitListener hits = (player, target, applied, finalDamage, critical, defeated) -> {
             var serverForResult = this;
             var challenge = serverForResult.challenges;
@@ -557,54 +554,43 @@ public final class Dev2Server {
                 });
         GameEvents.economy(worlds, masters, currency, sell, shops, market);
         gatherings.register(adminAccess::runWorld);
-        if (FishingLoopbackPreview.requested()) {
-            var fishing = new java.util.concurrent.atomic.AtomicReference<FishingPacketGate>();
-            GameEvents.combatDynamic(attacks, fishing::get);
-            prepareFishingPreview = bind -> fishing.set(FishingLoopbackPreview.start(root, api, masters,
-                    sessions, worlds, inventories, packs, packFeatures, bind, pets.feature::ownerOf, isNpc));
-        } else GameEvents.combat(attacks);
-        if (Boolean.getBoolean("astralrecord.pet.basicCombatPreview")) {
-            prepareFishingPreview = prepareFishingPreview.andThen(bind -> {
-                if (!FishingLoopbackPreview.allowed(true, api, bind)) return;
-                pets.feature.enableBasicCombatPreview(player -> {
-                    var active = sessions.gameplay(player);
-                    if (active == null || !AttackActions.canFight(player)) return null;
-                    var combat = active.character.combat();
-                    int held = player.getHeldSlot();
-                    return stat -> SkillBuffs.values(player, java.util.Map.of(stat, combat.maximumEquipmentStat(held, stat))).get(stat);
-                }, target -> AttackActions.combatTarget(target, isNpc),
-                        (owner, target, damage, health, critical, defeated) ->
-                                hits.hit(owner, target, (float) Math.min(damage, Float.MAX_VALUE), health, critical, defeated),
-                        skills::recoverFromPet);
-                MinecraftServer.getGlobalEventHandler().addListener(CombatMob.AttackEvaded.class,
-                        event -> pets.feature.ownerCombatDodge(event.player(), event.attacker()));
-                System.getLogger(Dev2Server.class.getName()).log(System.Logger.Level.INFO,
-                        "ペット基本戦闘の隔離プレビューを開始しました");
+        var fishing = new java.util.concurrent.atomic.AtomicReference<FishingPacketGate>();
+        GameEvents.combatDynamic(attacks, fishing::get);
+        startGameplaySubsystems = () -> {
+            fishing.set(FishingLoopbackPreview.start(root, api, masters,
+                    sessions, worlds, inventories, packs, packFeatures, pets.feature::ownerOf, isNpc));
+            pets.feature.enableBasicCombatPreview(player -> {
+                var active = sessions.gameplay(player);
+                if (active == null || !AttackActions.canFight(player)) return null;
+                var combat = active.character.combat();
+                int held = player.getHeldSlot();
+                return stat -> SkillBuffs.values(player, java.util.Map.of(stat, combat.maximumEquipmentStat(held, stat))).get(stat);
+            }, target -> AttackActions.combatTarget(target, isNpc),
+                    (owner, target, damage, health, critical, defeated) ->
+                            hits.hit(owner, target, (float) Math.min(damage, Float.MAX_VALUE), health, critical, defeated),
+                    skills::recoverFromPet);
+            MinecraftServer.getGlobalEventHandler().addListener(CombatMob.AttackEvaded.class,
+                    event -> pets.feature.ownerCombatDodge(event.player(), event.attacker()));
+            gatherings.enableMiningPreview(player -> {
+                var session = sessions.gameplay(player);
+                if (session == null || !AttackActions.canFight(player) || player.getOpenInventory() != null
+                        || session.uncertainInventory || session.inventoryOperationPending()
+                        || session.inventory.skillPending() || session.leaseId == null) return null;
+                var state = session.character;
+                long generation = session.characterGeneration;
+                if (state == null || !api.hasCharacterRuntime(player.getUuid(), state.accountId(), session.leaseId)) return null;
+                int held = player.getHeldSlot();
+                var item = state.hotbar().get(held + 1);
+                if (item == null || !item.matches(player.getInventory().getItemStack(held))) return null;
+                var tool = state.combat().gatheringTool(held, item.instanceId(), java.util.concurrent.ThreadLocalRandom.current()::nextDouble);
+                if (tool == null || session.character != state || session.characterGeneration != generation) return null;
+                var effective = SkillBuffs.values(player, java.util.Map.of("GATHERING_LEVEL", (double) tool.level(),
+                        "MINING_SPEED", (double) tool.miningDamage()));
+                return new Gatherings.HeldTool(state.accountId(), session.connectionIdentity(), generation, item.id(), item.instanceId(),
+                        tool.tag(), (int) Math.clamp(effective.get("GATHERING_LEVEL"), 0d, (double) Integer.MAX_VALUE),
+                        (int) Math.clamp(Math.round(effective.get("MINING_SPEED")), 1L, Integer.MAX_VALUE));
             });
-        }
-        if (Boolean.getBoolean("astralrecord.gathering.miningPreview")) {
-            prepareFishingPreview = prepareFishingPreview.andThen(bind -> {
-                if (FishingLoopbackPreview.allowed(true, api, bind)) gatherings.enableMiningPreview(player -> {
-                    var session = sessions.gameplay(player);
-                    if (session == null || !AttackActions.canFight(player) || player.getOpenInventory() != null
-                            || session.uncertainInventory || session.inventoryOperationPending()
-                            || session.inventory.skillPending() || session.leaseId == null) return null;
-                    var state = session.character;
-                    long generation = session.characterGeneration;
-                    if (state == null || !api.hasCharacterRuntime(player.getUuid(), state.accountId(), session.leaseId)) return null;
-                    int held = player.getHeldSlot();
-                    var item = state.hotbar().get(held + 1);
-                    if (item == null || !item.matches(player.getInventory().getItemStack(held))) return null;
-                    var tool = state.combat().gatheringTool(held, item.instanceId(), java.util.concurrent.ThreadLocalRandom.current()::nextDouble);
-                    if (tool == null || session.character != state || session.characterGeneration != generation) return null;
-                    var effective = SkillBuffs.values(player, java.util.Map.of("GATHERING_LEVEL", (double) tool.level(),
-                            "MINING_SPEED", (double) tool.miningDamage()));
-                    return new Gatherings.HeldTool(state.accountId(), session.connectionIdentity(), generation, item.id(), item.instanceId(),
-                            tool.tag(), (int) Math.clamp(effective.get("GATHERING_LEVEL"), 0d, (double) Integer.MAX_VALUE),
-                            (int) Math.clamp(Math.round(effective.get("MINING_SPEED")), 1L, Integer.MAX_VALUE));
-                });
-            });
-        }
+        };
         GameEvents.combatDisplay(combatDisplay);
         dev.astralrecord.server.feature.world.WorldSpawnRing.register(worlds);
         new SpawnWorldMenus(worlds, sessions, api.messages()).register();
@@ -716,8 +702,6 @@ public final class Dev2Server {
         scheduler.buildShutdownTask(dummies::close);
         scheduler.buildShutdownTask(placements::close);
         scheduler.buildShutdownTask(displays::close);
-        scheduler.buildShutdownTask(builder::close);
-        BuilderCreativeActions.register();
         logStartupTime("ゲーム機能とコマンドの初期化が完了しました", gameplayStartedAt);
     }
 
@@ -751,7 +735,7 @@ public final class Dev2Server {
         long listenerStartedAt = System.nanoTime();
         tickMetrics.register();
         sessions.activity.start(api);
-        prepareFishingPreview.accept(address);
+        startGameplaySubsystems.run();
         server.start(address, port);
         int boundPort = MinecraftServer.getServer().getPort();
         logStartupTime("待受を開始しました　アドレス " + address + " / ポート " + boundPort, listenerStartedAt);
@@ -798,12 +782,9 @@ public final class Dev2Server {
     }
 
     private void startWebServerBoostPurchases() {
-        // 配布だけでは決済を開始しない。各環境の登録済みゲームサーバーIDを別途指定する。
-        String canonical = System.getProperty("astralrecord.webServerBoostPurchases.serverId");
-        if (canonical == null || canonical.isBlank()) return;
         WebPaidPurchaseActions worker = null;
         try {
-            worker = new WebPaidPurchaseActions(api, canonical, api.webAstraldBootId(), sessions,
+            worker = new WebPaidPurchaseActions(api, api.serverId(), api.webAstraldBootId(), sessions,
                     economy, channel.boosts, 4, 4096);
             var purchases = worker;
             var scheduler = MinecraftServer.getSchedulerManager();

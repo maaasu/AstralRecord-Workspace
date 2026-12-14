@@ -407,10 +407,6 @@ public final class GameEvents {
                         if (current != null) current.diagnosticWorldChanges++;
                         return;
                     }
-                    if (!access.allowsLocally(player.getUuid())) {
-                        player.kick(access.maintenanceDisconnect());
-                        return;
-                    }
                     Session session = sessions.begin(player);
                     if (session == null) {
                         profiles.kickDuringShutdown(player);

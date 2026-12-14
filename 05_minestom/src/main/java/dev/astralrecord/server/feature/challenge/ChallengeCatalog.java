@@ -47,19 +47,17 @@ public final class ChallengeCatalog {
     private static final String DUNGEON_FOLDER = RuntimeFilebaseCategory.DUNGEON.directory() + "/";
     private final Map<ChallengeType, Map<String, Definition>> definitions;
     private final Map<String, JsonObject> mobs;
-    private final Set<String> defenseIds;
     private final ChallengeLoot loot;
 
     private ChallengeCatalog(Map<ChallengeType, Map<String, Definition>> definitions, Map<String, JsonObject> mobs,
-                             Set<String> defenseIds, ChallengeLoot loot) {
+                             ChallengeLoot loot) {
         this.definitions = Map.copyOf(definitions);
         this.mobs = Map.copyOf(mobs);
-        this.defenseIds = Set.copyOf(defenseIds);
         this.loot = loot;
     }
 
     public static ChallengeCatalog empty() {
-        return new ChallengeCatalog(Map.of(), Map.of(), Set.of(), new ChallengeLoot(Map.of()));
+        return new ChallengeCatalog(Map.of(), Map.of(), new ChallengeLoot(Map.of()));
     }
 
     public static ChallengeCatalog load(AstralApi api) throws IOException {
@@ -94,16 +92,6 @@ public final class ChallengeCatalog {
                 }
             }
 
-            Set<String> defenseIds = new LinkedHashSet<>();
-            for (JsonElement summary : source.get("Mob?category=ENEMY").getAsJsonArray()) {
-                JsonObject enemy = summary.getAsJsonObject();
-                if (!defenseEligible(enemy)) continue;
-                String id = ref(enemy.get("id"), "mob");
-                if (!defenseEligible(loadMob(source, mobs, id, "ENEMY")) || !defenseIds.add(id)) {
-                    throw new IllegalArgumentException("防衛戦の敵候補が一致しません: " + id);
-                }
-            }
-
             ChallengeLoot loot = ChallengeLoot.load(source);
             for (JsonObject mob : mobs.values()) {
                 loot.validate(object(mob, "drops"));
@@ -119,7 +107,7 @@ public final class ChallengeCatalog {
             var definitions = new EnumMap<ChallengeType, Map<String, Definition>>(ChallengeType.class);
             definitions.put(ChallengeType.BOSS, Map.copyOf(bosses));
             definitions.put(ChallengeType.DUNGEON, Map.copyOf(dungeons));
-            return new ChallengeCatalog(definitions, mobs, defenseIds, loot);
+            return new ChallengeCatalog(definitions, mobs, loot);
         } catch (RuntimeException invalid) {
             throw new IOException("挑戦マスターの形式が不正です: " + invalid.getMessage(), invalid);
         }
@@ -136,10 +124,6 @@ public final class ChallengeCatalog {
 
     public Optional<JsonObject> mob(String id) {
         return Optional.ofNullable(mobs.get(id)).map(JsonObject::deepCopy);
-    }
-
-    public List<JsonObject> defenseMobs() {
-        return defenseIds.stream().sorted().map(id -> mobs.get(id).deepCopy()).toList();
     }
 
     public List<ChallengeLoot.Reward> roll(JsonObject drops, RandomGenerator random) {
@@ -163,7 +147,6 @@ public final class ChallengeCatalog {
         return switch (definition.type()) {
             case BOSS -> loot.roll(object(definition.raw, "drops"), luck, dropRatePercent, random);
             case DUNGEON -> loot.roll(object(definition.raw, "clearRewards"), luck, dropRatePercent, random);
-            case DEFENSE -> List.of();
         };
     }
 
@@ -211,15 +194,6 @@ public final class ChallengeCatalog {
             throw new IllegalArgumentException("Mob のカテゴリが不一致です: " + id + " (" + category + ")");
         }
         return mob;
-    }
-
-    private static boolean defenseEligible(JsonObject mob) {
-        var eligible = value(mob, "defenseEligible");
-        if (eligible == null) return false;
-        if (!eligible.isJsonPrimitive() || !eligible.getAsJsonPrimitive().isBoolean()) {
-            throw new IllegalArgumentException("defenseEligible は真偽値が必要です");
-        }
-        return eligible.getAsBoolean();
     }
 
     private static Definition boss(JsonObject raw) {

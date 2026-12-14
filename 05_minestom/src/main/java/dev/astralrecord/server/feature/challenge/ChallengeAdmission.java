@@ -92,10 +92,6 @@ public final class ChallengeAdmission implements AutoCloseable {
             send(player, "closed");
             return;
         }
-        if (definition.type() == ChallengeType.DEFENSE) {
-            send(player, "busy");
-            return;
-        }
         UUID id = player.getUuid();
         PartySnapshot current = hooks.party(player);
         if (!sameRoster(party, current)) {

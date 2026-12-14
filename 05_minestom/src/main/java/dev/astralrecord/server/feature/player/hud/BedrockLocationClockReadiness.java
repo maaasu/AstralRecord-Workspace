@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.player.hud;
 
+import dev.astralrecord.server.infrastructure.network.BedrockVelocityPackRoute;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -16,7 +17,6 @@ import net.minestom.server.tag.Tag;
 
 /** Presentation readiness only. No direct/public backend should enable the proxy acknowledgement. */
 public final class BedrockLocationClockReadiness {
-    public static final String VERIFIED_ROUTE = "astralrecord.hud.verifiedVelocityPackRoute";
     public static final String CHANNEL = "astralrecord:network";
     private static final byte[] QUEST_UI_READY = message();
     private static final Tag<Boolean> PACK_READY = Tag.Transient("astralrecord:bedrock_location_clock_ready");
@@ -29,7 +29,7 @@ public final class BedrockLocationClockReadiness {
     }
 
     public static BedrockLocationClockReadiness install() {
-        if (!safeRoute(Boolean.getBoolean(VERIFIED_ROUTE), MinecraftServer.process().auth()))
+        if (!BedrockVelocityPackRoute.isVerified(MinecraftServer.process().auth()))
             return new BedrockLocationClockReadiness(player -> false, player -> false);
         var readiness = new BedrockLocationClockReadiness(player -> true,
                 player -> MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player.getUuid()) == player);

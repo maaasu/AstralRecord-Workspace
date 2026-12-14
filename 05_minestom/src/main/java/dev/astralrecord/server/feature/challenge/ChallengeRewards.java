@@ -74,8 +74,7 @@ public final class ChallengeRewards {
     }
 
     public void cleared(Run run, List<Player> eligible, ChallengeCatalog catalog, double channelDropFactor) {
-        if (run.state() != ChallengeRuns.State.RESULT || run.definition().type() == ChallengeType.DEFENSE
-                || byRun.containsKey(run)) return;
+        if (run.state() != ChallengeRuns.State.RESULT || byRun.containsKey(run)) return;
         var claims = new IdentityHashMap<Player, Rewards>();
         for (Player player : eligible) {
             if (!inResult(run, player) || !activeRecipient(run.definition().type(), player)) continue;

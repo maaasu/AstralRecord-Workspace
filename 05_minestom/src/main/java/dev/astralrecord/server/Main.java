@@ -1,7 +1,6 @@
 package dev.astralrecord.server;
 
 import dev.astralrecord.server.core.Dev2Server;
-import dev.astralrecord.server.feature.world.builder.BuilderPlacement;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -31,12 +30,11 @@ public final class Main {
         if (secret.isEmpty()) throw new IOException("Velocity転送用の共有鍵が設定されていません。");
         if (MinecraftServer.PROTOCOL_VERSION != 777)
             throw new IllegalStateException("26.3のプロトコル777が必要です。");
-        String address = propOrEnv("astral.bind", "ASTRAL_BIND", envOrDefault("DEV2_BIND", "0.0.0.0"));
-        int port = Integer.parseInt(propOrEnv("astral.port", "ASTRAL_PORT", envOrDefault("DEV2_PORT", "25574")));
+        String address = propOrEnv("astral.bind", "ASTRAL_BIND", "0.0.0.0");
+        int port = Integer.parseInt(propOrEnv("astral.port", "ASTRAL_PORT", "25574"));
         warnIfMinestomJfrDisabled();
         MinecraftServer server = MinecraftServer.init(new Auth.Velocity(secret));
         registerBlockEntityHandlers(MinecraftServer.getBlockManager());
-        BuilderPlacement.register();
         MinecraftServer.setBrandName(brand);
         System.out.printf(Locale.ROOT,
                 "[起動] 設定と Minestom の初期化が完了しました（%.3f 秒）　Minecraft %s / プロトコル %d%n",

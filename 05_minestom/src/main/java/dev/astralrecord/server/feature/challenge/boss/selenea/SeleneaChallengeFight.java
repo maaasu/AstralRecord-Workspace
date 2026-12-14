@@ -16,10 +16,8 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.instance.Instance;
 
-/** Entry point for the opt-in boss room. Its lifetime is owned by the existing challenge mob. */
+/** Entry point for the Selenea boss room. Its lifetime is owned by the existing challenge mob. */
 public final class SeleneaChallengeFight {
-    public static final String FLAG="astralrecord.boss.selenea.experimentalMechanics";
-    public static final String SUPPORT_FLAG="astralrecord.boss.selenea.experimentalSupport";
     public static final String FIELD="vanaheim_boss_selenea_field";
     private final CombatMob boss;
     private final Instance room;
@@ -49,11 +47,7 @@ public final class SeleneaChallengeFight {
     private SeleneaNativeSupport.Frame supportFrame=SeleneaNativeSupport.Frame.EMPTY;
 
     public static boolean enabled(String bossId,String fieldId) {
-        return enabled(Boolean.getBoolean(FLAG),bossId,fieldId);
-    }
-
-    public static boolean enabled(boolean explicitFlag,String bossId,String fieldId) {
-        return explicitFlag && SeleneaMagicDamage.MOB_ID.equals(bossId) && FIELD.equals(fieldId);
+        return SeleneaMagicDamage.MOB_ID.equals(bossId) && FIELD.equals(fieldId);
     }
 
     public SeleneaChallengeFight(CombatMob boss, Instance room, Pos spawn, BooleanSupplier active,
