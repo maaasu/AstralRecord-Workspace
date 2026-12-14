@@ -1,5 +1,8 @@
 package dev.astralrecord.builder.selection;
 
+import dev.astralrecord.builder.AstralBuilderClientMod;
+import dev.astralrecord.builder.api.BuilderWebClient;
+import dev.astralrecord.builder.config.AstralBuilderConfig;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -7,23 +10,33 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** サーバーで設定した Pos1 / Pos2 の選択範囲を軽量キャッシュで 3D 枠線描画するオーバーレイ。 */
+/**
+ * Pos1/Pos2 選択範囲および同一ワールド内の他チケット範囲を軽量キャッシュで 3D 枠線描画するオーバーレイ。
+ */
 public final class BuildSelectionOverlay {
     private static final GizmoStyle POS1_STYLE = GizmoStyle.strokeAndFill(0xFF4ADE80, 3.0f, 0x384ADE80);
     private static final GizmoStyle POS2_STYLE = GizmoStyle.strokeAndFill(0xFF38BDF8, 3.0f, 0x3838BDF8);
     private static final GizmoStyle BOX_STYLE = GizmoStyle.strokeAndFill(0xFFF59E0B, 2.5f, 0x16F59E0B);
+    private static final GizmoStyle OTHER_TICKET_STYLE = GizmoStyle.strokeAndFill(0xCCB8A0E6, 2.0f, 0x14B8A0E6);
+    private static final GizmoStyle ACTIVE_TICKET_STYLE = GizmoStyle.strokeAndFill(0xFF34D399, 2.8f, 0x2234D399);
     private static final int GRID_LINE = 0x88FCD34D;
     private static final int MAX_DIVISIONS_PER_AXIS = 8;
 
     private record CachedGeometry(BlockPos pos1, BlockPos pos2, AABB box, List<Vec3> gridPoints) {}
+    private record CachedTicketBox(String shortId, AABB box) {}
 
     private static volatile CachedGeometry cached;
+    private static volatile String currentWorldId;
+    private static volatile String focusedTicketId;
+    private static volatile List<CachedTicketBox> otherTicketBoxes = List.of();
+    private static volatile List<BuilderWebClient.TicketItem> allOpenTickets = List.of();
 
     private BuildSelectionOverlay() {}
 
@@ -31,8 +44,8 @@ public final class BuildSelectionOverlay {
         PayloadTypeRegistry.clientboundPlay().register(BuildSelectionPayload.TYPE, BuildSelectionPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(BuildSelectionPayload.TYPE, (payload, context) ->
                 update(payload == null ? BuildSelectionPayload.EMPTY : payload));
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> clear());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> clearAll());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clearAll());
         LevelRenderEvents.BEFORE_GIZMOS.register(BuildSelectionOverlay::render);
     }
 
@@ -40,8 +53,59 @@ public final class BuildSelectionOverlay {
         cached = null;
     }
 
+    public static void clearAll() {
+        cached = null;
+        currentWorldId = null;
+        focusedTicketId = null;
+        otherTicketBoxes = List.of();
+        allOpenTickets = List.of();
+    }
+
     public static void setLocal(BlockPos p1, BlockPos p2) {
         update(new BuildSelectionPayload(p1, p2));
+    }
+
+    public static void setFocusedTicket(String shortId) {
+        focusedTicketId = shortId;
+    }
+
+    public static void setCurrentWorld(Minecraft client, String worldId) {
+        currentWorldId = worldId;
+        rebuildWorldTicketBoxes();
+        refreshWorldTicketsAsync(client);
+    }
+
+    public static void refreshWorldTicketsAsync(Minecraft client) {
+        if (client == null || client.hasSingleplayerServer()) return;
+        Thread.startVirtualThread(() -> {
+            try {
+                AstralBuilderConfig cfg = AstralBuilderConfig.loadOrCreate(client.gameDirectory.toPath().resolve("config"));
+                if (!cfg.isConfigured()) return;
+                List<BuilderWebClient.TicketItem> fetched = AstralBuilderClientMod.fetchTickets(client);
+                allOpenTickets = List.copyOf(fetched);
+                rebuildWorldTicketBoxes();
+            } catch (Exception ignored) {
+                // 非同期更新失敗時は既存キャッシュを維持
+            }
+        });
+    }
+
+    private static void rebuildWorldTicketBoxes() {
+        String world = currentWorldId;
+        List<BuilderWebClient.TicketItem> items = allOpenTickets;
+        if (world == null || world.isBlank() || items.isEmpty()) {
+            otherTicketBoxes = List.of();
+            return;
+        }
+        List<CachedTicketBox> result = new ArrayList<>();
+        for (BuilderWebClient.TicketItem item : items) {
+            if (!world.equals(item.worldId())) continue;
+            AABB box = new AABB(
+                    item.minX(), item.minY(), item.minZ(),
+                    item.maxX() + 1.0, item.maxY() + 1.0, item.maxZ() + 1.0);
+            result.add(new CachedTicketBox(item.shortId(), box));
+        }
+        otherTicketBoxes = List.copyOf(result);
     }
 
     private static void update(BuildSelectionPayload selection) {
@@ -67,20 +131,33 @@ public final class BuildSelectionOverlay {
     }
 
     private static void render(LevelRenderContext context) {
-        CachedGeometry geom = cached;
-        if (geom == null) return;
+        boolean showPos = AstralBuilderConfig.isShowPosSelection();
+        boolean showOthers = AstralBuilderConfig.isShowOtherTickets();
+        CachedGeometry geom = showPos ? cached : null;
+        List<CachedTicketBox> tickets = showOthers ? otherTicketBoxes : List.of();
+        if (geom == null && tickets.isEmpty()) return;
+
         try (var ignored = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
-            if (geom.pos1() != null) {
-                Gizmos.cuboid(geom.pos1(), 0.008f, POS1_STYLE);
+            if (!tickets.isEmpty()) {
+                String activeId = focusedTicketId;
+                for (CachedTicketBox ticket : tickets) {
+                    boolean active = activeId != null && activeId.equalsIgnoreCase(ticket.shortId());
+                    Gizmos.cuboid(ticket.box(), active ? ACTIVE_TICKET_STYLE : OTHER_TICKET_STYLE);
+                }
             }
-            if (geom.pos2() != null) {
-                Gizmos.cuboid(geom.pos2(), 0.008f, POS2_STYLE);
-            }
-            if (geom.box() != null) {
-                Gizmos.cuboid(geom.box(), BOX_STYLE);
-                List<Vec3> pts = geom.gridPoints();
-                for (int i = 0; i + 1 < pts.size(); i += 2) {
-                    Gizmos.line(pts.get(i), pts.get(i + 1), GRID_LINE, 1.0f);
+            if (geom != null) {
+                if (geom.pos1() != null) {
+                    Gizmos.cuboid(geom.pos1(), 0.008f, POS1_STYLE);
+                }
+                if (geom.pos2() != null) {
+                    Gizmos.cuboid(geom.pos2(), 0.008f, POS2_STYLE);
+                }
+                if (geom.box() != null) {
+                    Gizmos.cuboid(geom.box(), BOX_STYLE);
+                    List<Vec3> pts = geom.gridPoints();
+                    for (int i = 0; i + 1 < pts.size(); i += 2) {
+                        Gizmos.line(pts.get(i), pts.get(i + 1), GRID_LINE, 1.0f);
+                    }
                 }
             }
         }

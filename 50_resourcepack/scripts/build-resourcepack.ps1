@@ -86,6 +86,7 @@ $hudTextShaders = @(
 ) + $hudOverlayShaders
 $java = Read-PackEntries $root @(
     'pack.mcmeta'
+    'pack.png'
     'assets/astralrecord/font/action_ring_cooldown.json'
     'assets/astralrecord/textures/font/action_ring_cooldown.png'
     'assets/astralrecord/font/action_ring_label.json'
@@ -452,6 +453,7 @@ Add-PackEntries $java $versionsRoot @(
 )
 $bedrock = Read-PackEntries $bedrockRoot @(
     'manifest.json'
+    'pack_icon.png'
     'quest-tracking-hud-version.txt'
     'ui/astralrecord_quest_hud.json'
     'textures/ui/astralrecord/quest_hud_frame.png'

@@ -102,11 +102,11 @@ public final class AstralApi {
         api = endpoint(settings.get("api_base").getAsString());
         placements = endpoint(settings.get("placement_base").getAsString());
         apiKey = settings.get("api_key").getAsString();
-        serverId = validatedSetting(settings, "server_id", "Dev2", "[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
+        serverId = validatedSetting(settings, "server_id", "dev", "[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
         if (serverId.equalsIgnoreCase("Dev2") && !serverId.equals("Dev2")) {
             throw new IOException("server_id の Dev2 は大文字小文字を区別します");
         }
-        channelName = validatedSetting(settings, "channel_name", "Dev2", "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}");
+        channelName = validatedSetting(settings, "channel_name", "dev", "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}");
         placementEnvironment = validatedSetting(settings, "placement_environment", "dev", "dev|channels");
         JsonElement placementKey = settings.get("placement_write_key");
         placementWriteKey = placementKey == null || placementKey.isJsonNull() ? "" : placementKey.getAsString();

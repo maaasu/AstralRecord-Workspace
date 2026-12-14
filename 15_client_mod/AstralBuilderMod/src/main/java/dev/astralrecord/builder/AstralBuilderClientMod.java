@@ -28,6 +28,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.storage.LevelResource;
 
 /** AstralBuilderMod のクライアントエントリーポイント。 */
@@ -37,14 +38,21 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        try {
+            AstralBuilderConfig.loadOrCreate(Minecraft.getInstance().gameDirectory.toPath().resolve("config"));
+        } catch (Throwable ignored) {
+            // Minecraft instance may initialize config lazily on first command/screen.
+        }
         BuildSelectionOverlay.register();
         TicketWorldManager.register();
         PayloadTypeRegistry.clientboundPlay().register(BuildUiPayload.TYPE, BuildUiPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(BuildUiPayload.TYPE, (payload, context) ->
                 context.client().execute(() -> handleServerUiCommand(context.client(), payload.command())));
 
+        KeyMapping.Category keyCategory = KeyMapping.Category.register(
+                Identifier.fromNamespaceAndPath("astral-builder-mod", "main"));
         KeyMapping openMenuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.astral-builder-mod.open_menu", InputConstants.Type.KEYBOARD, InputConstants.KEY_B, KeyMapping.Category.MISC));
+                "key.astral-builder-mod.open_menu", InputConstants.Type.KEYBOARD, InputConstants.KEY_B, keyCategory));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openMenuKey.consumeClick()) {
                 openContextGui(client);
@@ -102,12 +110,26 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
     private static void handleServerUiCommand(Minecraft client, String rawCommand) {
         if (rawCommand == null || rawCommand.isBlank()) return;
         if ("SERVER_READY".equals(rawCommand)) {
+            BuildSelectionOverlay.refreshWorldTicketsAsync(client);
             WorldSwitchHelper.onServerReady(client);
+            return;
+        }
+        if ("REFRESH_TICKETS".equals(rawCommand)) {
+            BuildSelectionOverlay.refreshWorldTicketsAsync(client);
+            return;
+        }
+        if (rawCommand.startsWith("WORLD:")) {
+            String worldId = rawCommand.substring("WORLD:".length()).trim();
+            if (!worldId.isEmpty()) {
+                BuildSelectionOverlay.setCurrentWorld(client, worldId);
+            }
             return;
         }
         if (rawCommand.startsWith("OPEN_TICKET:")) {
             String shortId = rawCommand.substring("OPEN_TICKET:".length()).trim();
             if (!shortId.isEmpty()) {
+                BuildSelectionOverlay.setFocusedTicket(shortId);
+                BuildSelectionOverlay.refreshWorldTicketsAsync(client);
                 client.gui.setScreen(new AstralTicketScreen(shortId, null));
             }
             return;

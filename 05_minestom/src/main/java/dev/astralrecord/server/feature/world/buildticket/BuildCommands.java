@@ -106,13 +106,16 @@ public final class BuildCommands {
         events.addListener(PlayerDisconnectEvent.class, event -> commands.selections.remove(event.getPlayer().getUuid()));
         events.addListener(PlayerSpawnEvent.class, event -> {
             Player player = event.getPlayer();
+            Instance inst = player.getInstance();
+            String currentWorld = inst == null ? null : commands.worlds.id(inst);
+            if (currentWorld != null && access.cachedBuilder(player.getUuid())) {
+                commands.openModUi(player, "WORLD:" + currentWorld);
+            }
             Selection sel = commands.selections.get(player.getUuid());
             if (sel == null) {
                 commands.sendSelection(player, null);
                 return;
             }
-            Instance inst = player.getInstance();
-            String currentWorld = inst == null ? null : commands.worlds.id(inst);
             commands.sendSelection(player, sel.worldId().equals(currentWorld) ? sel : null);
         });
         events.addListener(PlayerBlockBreakEvent.class, event -> {
@@ -268,6 +271,15 @@ public final class BuildCommands {
         player.sendPluginMessage(UI_CHANNEL, command.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
+    private void broadcastTicketsRefresh() {
+        byte[] payload = "REFRESH_TICKETS".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
+            if (access.maySuggestBuilder(p)) {
+                p.sendPluginMessage(UI_CHANNEL, payload);
+            }
+        }
+    }
+
     private void giveWand(Player player) {
         ItemStack wand = ItemStack.builder(Material.WOODEN_AXE)
                 .customName(Component.text("建築チケット選択ワンド", NamedTextColor.GOLD))
@@ -320,6 +332,7 @@ public final class BuildCommands {
                     player.sendMessage(Component.text("Web または Fabric MOD から編集・提出後、以下で反映できます: ", NamedTextColor.GRAY)
                             .append(suggestButton("[反映コマンドを入力]", "/build ticket apply " + created.shortId(), NamedTextColor.AQUA)));
                     openModUi(player, "OPEN_TICKET:" + created.shortId());
+                    broadcastTicketsRefresh();
                 });
             } catch (IOException ex) {
                 sessions.onTick(player, session, () ->
@@ -501,6 +514,7 @@ public final class BuildCommands {
                 sessions.onTick(player, session, () -> {
                     if (deleted) {
                         player.sendMessage(Component.text("チケット " + targetShortId + " を削除しました。", NamedTextColor.GREEN));
+                        broadcastTicketsRefresh();
                     } else {
                         player.sendMessage(Component.text("チケットが見つかりません: " + id, NamedTextColor.RED));
                     }
