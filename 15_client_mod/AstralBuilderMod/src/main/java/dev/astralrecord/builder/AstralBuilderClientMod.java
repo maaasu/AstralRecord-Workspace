@@ -44,7 +44,7 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
                 context.client().execute(() -> handleServerUiCommand(context.client(), payload.command())));
 
         KeyMapping openMenuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.astral-builder-mod.open_menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, KeyMapping.Category.MISC));
+                "key.astral-builder-mod.open_menu", InputConstants.Type.KEYBOARD, GLFW.GLFW_KEY_B, KeyMapping.Category.MISC));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openMenuKey.consumeClick()) {
                 openContextGui(client);
