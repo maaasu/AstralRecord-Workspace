@@ -225,15 +225,15 @@ video.ar-home-media {
     flex-direction: column;
     align-items: center;
     width: 100%;
-    max-width: 860px;
+    max-width: 880px;
 }
 
 .ar-home-title-lockup::before {
     content: '';
     position: absolute;
     z-index: 0;
-    inset: -16px -28px -10px;
-    background: radial-gradient(ellipse 58% 54% at 50% 46%, rgba(226, 184, 108, 0.22), rgba(138, 96, 206, 0.13) 48%, transparent 74%);
+    inset: -18px -28px -10px;
+    background: radial-gradient(ellipse 56% 52% at 50% 42%, rgba(78, 96, 178, 0.24), rgba(66, 178, 122, 0.12) 48%, transparent 74%);
     pointer-events: none;
 }
 
@@ -241,7 +241,7 @@ video.ar-home-media {
     position: relative;
     z-index: 2;
     display: block;
-    width: min(100%, 820px);
+    width: min(100%, 840px);
     height: auto;
     margin: 0;
     padding: 0;
