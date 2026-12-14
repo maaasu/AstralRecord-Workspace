@@ -100,6 +100,9 @@ public sealed class MobileEditorEndpointTests : IDisposable
             (HttpMethod.Get, "/api/master-data/ai/settings"),
             (HttpMethod.Get, "/api/metadata"),
             (HttpMethod.Post, "/api/master-data/catalog"),
+            (HttpMethod.Get, "/api/telemetry/config"),
+            (HttpMethod.Post, "/api/telemetry/sync"),
+            (HttpMethod.Get, "/api/telemetry/chat"),
         })
         {
             Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(method, path, origin: PublicOrigin));

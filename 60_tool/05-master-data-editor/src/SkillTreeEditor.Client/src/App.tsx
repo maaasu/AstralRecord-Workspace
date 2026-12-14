@@ -17,6 +17,7 @@ import './androidEditor.css'
 
 const MasterDataEditor = lazy(() => import('./components/MasterDataEditor').then((module) => ({ default: module.MasterDataEditor })))
 const MasterAnalytics = lazy(() => import('./components/MasterAnalytics').then((module) => ({ default: module.MasterAnalytics })))
+const TelemetryWorkspace = lazy(() => import('./components/telemetry/TelemetryWorkspace').then((module) => ({ default: module.TelemetryWorkspace })))
 const SkillTreeWorkspace = lazy(() => import('./components/SkillTreeWorkspace').then((module) => ({ default: module.SkillTreeWorkspace })))
 const SpawnerPlanningWorkspace = lazy(() => import('./components/SpawnerPlanningWorkspace').then((module) => ({ default: module.SpawnerPlanningWorkspace })))
 const GameFlowWorkspace = lazy(() => import('./components/GameFlowWorkspace').then((module) => ({ default: module.GameFlowWorkspace })))
@@ -110,17 +111,18 @@ function DockedEditor() {
   </div>
 }
 
-function WorkspaceNavigation({ page, dirtyByPage, selectPage, operationsAllowed }: {
+function WorkspaceNavigation({ page, dirtyByPage, selectPage, operationsAllowed, android = false }: {
   page: Page
   dirtyByPage: Record<EditorPage, boolean>
   selectPage: (page: Page) => void
   operationsAllowed: boolean
+  android?: boolean
 }) {
   return <div id="workspace-navigation" className="master-app-sidebar">
     <nav aria-label="開発ツール">
       {editorPageGroups.filter(group => operationsAllowed || !group.pages.includes('git')).map(group => <div key={group.label} role="group" aria-label={group.label}>
         <span className="workspace-nav-label">{group.label}</span>
-        {group.pages.map(id => {
+        {group.pages.filter(id => !android || id !== 'telemetry').map(id => {
           const item = editorPages.find(item => item.id === id)!
           return <button key={id} type="button" className="workspace-nav-item" title={editorPageDescriptions[id]} aria-label={`${item.label}${dirtyByPage[id] ? ' ●' : ''}`} aria-pressed={page === id} aria-current={page === id ? 'page' : undefined} onClick={() => selectPage(id)}>
             <AppIcon path={item.icon} /><span>{item.label}</span>{dirtyByPage[id] && <b className="workspace-nav-dirty" aria-hidden="true">●</b>}
@@ -182,6 +184,7 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
     design: designDirty,
     skilltree: treeDirty,
     analytics: analyticsDirty,
+    telemetry: false,
     flow: flowDirty,
     spawner: placementDirty,
     git: false,
@@ -220,6 +223,7 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
 
   const selectPage = (next: Page) => {
     if (!android) { docking?.show(next); return }
+    if (next === 'telemetry') return
     if (!operationsAllowed && isOperationsPage(next)) return
     setAndroidVisited(current => current.has(next) ? current : new Set([...current, next]))
     setAndroidPage(next)
@@ -232,7 +236,7 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
   const retryCapabilities = () => { setCapabilitiesError(''); setCapabilitiesRequest(value => value + 1) }
   const openToolHistory = (id: string) => { setHistoryRunId(id); selectPage('history') }
   const displayRoot = workspaceRoot || capabilities?.workspaceRoot
-  const navigation = <WorkspaceNavigation page={page} dirtyByPage={dirtyByPage} selectPage={selectPage} operationsAllowed={operationsAllowed} />
+  const navigation = <WorkspaceNavigation page={page} dirtyByPage={dirtyByPage} selectPage={selectPage} operationsAllowed={operationsAllowed} android={android} />
   const reloadMobileOperations = () => setMobileOperationsRequest(value => value + 1)
   const navigationButton = <button type="button" className="editor-command-button" aria-haspopup="dialog" aria-expanded={navigationOpen}
     aria-label="編集ナビゲーション" onClick={() => { reloadMobileOperations(); setNavigationOpen(true) }}>
@@ -275,6 +279,7 @@ function WorkspaceViews({ workspaceRoot = '', desktop, androidDisplayScale }: {
     {visited.has('flow') && showPage('flow', <Suspense fallback={<div className="loading-screen">ゲーム進行フローを読み込んでいます…</div>}><GameFlowWorkspace active={isVisible('flow')} onDirtyChange={setFlowDirty} onOpenMaster={openMaster} /></Suspense>)}
     {visited.has('skilltree') && showPage('skilltree', <Suspense fallback={<div className="loading-screen">スキルツリーを読み込んでいます…</div>}><SkillTreeWorkspace active={isVisible('skilltree')} onDirtyChange={setTreeDirty} /></Suspense>)}
     {visited.has('analytics') && showPage('analytics', <Suspense fallback={<div className="loading-screen">比較データを読み込んでいます…</div>}><MasterAnalytics onDirtyChange={android ? setAnalyticsDirty : undefined} /></Suspense>)}
+    {!android && visited.has('telemetry') && showPage('telemetry', <Suspense fallback={<div className="loading-screen">プレイ統計を読み込んでいます…</div>}><TelemetryWorkspace active={isVisible('telemetry')} onOpenMaster={openMaster} /></Suspense>)}
     {visited.has('spawner') && showPage('spawner',
       <Suspense fallback={<div className="loading-screen">ワールド配置・編集を読み込んでいます…</div>}>
         <SpawnerPlanningWorkspace active={isVisible('spawner')} onDirtyChange={setPlacementDirty}
