@@ -1,27 +1,29 @@
-/* Obsidian & Burnished Gold */
+/* Astral Midnight Indigo & Emerald Pixel-RPG */
 :root {
-    --ar-bg: #0b0a09;
-    --ar-bg-band: #110f0d;
-    --ar-surface: #171411;
-    --ar-surface-2: #201c17;
-    --ar-surface-3: #2a241d;
-    --ar-glass-band: rgba(17, 15, 13, 0.94);
-    --ar-glass: rgba(23, 20, 17, 0.92);
-    --ar-glass-raised: rgba(30, 26, 21, 0.95);
-    --ar-line: #342c22;
-    --ar-line-strong: #4e4131;
-    --ar-gold: #cfa358;
-    --ar-gold-bright: #efd498;
-    --ar-gold-deep: #7f5d2b;
-    --ar-text: #eee7d8;
-    --ar-text-muted: #aba08e;
-    --ar-text-faint: #7d7364;
-    --ar-emerald: #68bf8b;
-    --ar-redstone: #df665b;
-    --ar-diamond: #7bc8cf;
-    --ar-amber: #e2a24a;
-    --ar-shadow: 0 22px 46px -18px #000e, 0 2px 0 #0008;
-    --ar-notch: 3px;
+    --ar-bg: #080d1a;
+    --ar-bg-band: #0d1528;
+    --ar-surface: #121d35;
+    --ar-surface-2: #192746;
+    --ar-surface-3: #22345c;
+    --ar-glass-band: rgba(11, 18, 35, 0.88);
+    --ar-glass: rgba(18, 29, 53, 0.9);
+    --ar-glass-raised: rgba(25, 39, 70, 0.94);
+    --ar-line: #283b63;
+    --ar-line-strong: #3d568a;
+    --ar-gold: #4de09c;
+    --ar-gold-bright: #98f5c8;
+    --ar-gold-deep: #1f7a53;
+    --ar-amethyst: #a78bfa;
+    --ar-amethyst-bright: #c4b5fd;
+    --ar-text: #eef3ff;
+    --ar-text-muted: #9eb0d3;
+    --ar-text-faint: #6f82a8;
+    --ar-emerald: #4de09c;
+    --ar-redstone: #f06d6d;
+    --ar-diamond: #67d6f2;
+    --ar-amber: #f5b656;
+    --ar-shadow: 0 22px 46px -18px rgba(3, 6, 16, 0.92), 0 3px 0 rgba(3, 6, 16, 0.65);
+    --ar-notch: 4px;
     --ar-radius: 0;
     --ar-content: 1180px;
     --ar-wide: 1440px;
@@ -48,10 +50,10 @@
     --ar-wood: var(--ar-surface-2);
     --ar-night: var(--ar-bg);
     --ar-cream: var(--ar-text);
-    --ar-link: var(--ar-gold);
+    --ar-link: #7dd3fc;
     --ar-grid: none;
-    --ar-hairline: linear-gradient(90deg, transparent, #cfa35870 22%, #efd498b8 50%, #cfa35870 78%, transparent);
-    --ar-chart-paper: radial-gradient(ellipse 80% 45% at 50% 0%, #cfa3580d, transparent 70%), var(--ar-bg);
+    --ar-hairline: linear-gradient(90deg, transparent, rgba(77, 224, 156, 0.36) 24%, rgba(167, 139, 250, 0.56) 50%, rgba(77, 224, 156, 0.36) 76%, transparent);
+    --ar-chart-paper: radial-gradient(ellipse 80% 45% at 50% 0%, rgba(103, 214, 242, 0.08), transparent 70%), var(--ar-bg);
     --ar-airship-photo: image-set(url('/images/bg-night-1280.webp') 1x, url('/images/bg-night-1672.webp') 2x);
     --ar-town-photo: image-set(url('/images/bg-town-1280.webp') 1x, url('/images/bg-town-1920.webp') 2x);
     --ar-cut: polygon(
@@ -60,9 +62,10 @@
         100% calc(100% - var(--ar-notch)), calc(100% - var(--ar-notch)) calc(100% - var(--ar-notch)),
         calc(100% - var(--ar-notch)) 100%, var(--ar-notch) 100%,
         var(--ar-notch) calc(100% - var(--ar-notch)), 0 calc(100% - var(--ar-notch)));
-    --ar-gilded-fill: linear-gradient(180deg, #ecd08f 0%, #c69648 56%, #9f7330 100%);
-    --ar-gilded-bevel: inset 0 1px #fff3cf, inset 0 -2px #5c3f16, 0 8px 20px -12px #000d;
-    --ar-stone-bevel: inset 0 1px #ffffff16, inset 0 -2px #0008;
+    --ar-gilded-fill: linear-gradient(180deg, #39d98a 0%, #21b26d 58%, #168c54 100%);
+    --ar-gilded-fill-hover: linear-gradient(180deg, #52e89f 0%, #2ac77c 58%, #1ca162 100%);
+    --ar-gilded-bevel: inset 0 2px #9ff8c9, inset 0 -4px #0d5232, 0 8px 20px -10px rgba(7, 18, 36, 0.9);
+    --ar-stone-bevel: inset 0 2px rgba(173, 200, 255, 0.16), inset 0 -3px rgba(5, 9, 20, 0.72);
 }
 
 /* 紙色のプレイヤー・管理画面で既存の見出し、本文、リンクに使う色。 */
@@ -113,13 +116,14 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
 .ar-journal .ar-confirm :is(.ar-btn-primary, .ar-btn-outline) {
     position: relative;
     isolation: isolate;
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     min-height: 48px;
     max-width: 100%;
-    padding: 8px 20px;
+    padding: 8px 22px;
     border: 0;
     border-radius: var(--ar-radius);
     background: transparent;
@@ -127,51 +131,79 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     font: 700 14px/1.35 var(--ar-ui);
     text-align: center;
     text-decoration: none;
-    transition: transform 150ms ease, filter 150ms ease;
+    transition: transform 180ms cubic-bezier(.22, 1, .36, 1), color 180ms ease, filter 180ms ease;
 }
 .ar-journal :is(.ar-btn-gilded, .ar-plate, .ar-btn-primary) {
     --ar-button-fill: var(--ar-gilded-fill);
     --ar-button-shadow: var(--ar-gilded-bevel);
-    --ar-button-text: #1b1408;
+    --ar-button-text: #062116;
 }
 .ar-journal :is(.ar-btn-gilded, .ar-btn-stone, .ar-plate)::before,
 .ar-journal:not(.ar-player, .ar-admin) :is(.ar-btn-primary, .ar-btn-outline)::before,
 .ar-journal .ar-confirm :is(.ar-btn-primary, .ar-btn-outline)::before {
     content: '';
     position: absolute;
-    z-index: -1;
+    z-index: -2;
     inset: 0;
     clip-path: var(--ar-cut);
     background: var(--ar-button-fill, var(--ar-surface-2));
-    box-shadow: var(--ar-button-shadow, inset 0 0 0 1px var(--ar-button-line, var(--ar-gold-deep)), var(--ar-stone-bevel));
+    box-shadow: var(--ar-button-shadow, inset 0 0 0 1px var(--ar-button-line, var(--ar-line-strong)), var(--ar-stone-bevel));
     pointer-events: none;
+    transition: background 180ms ease, box-shadow 180ms ease;
+}
+.ar-journal :is(.ar-btn-gilded, .ar-btn-stone, .ar-plate)::after,
+.ar-journal:not(.ar-player, .ar-admin) :is(.ar-btn-primary, .ar-btn-outline)::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -20% auto -20% -60%;
+    width: 46%;
+    background: linear-gradient(105deg, transparent 15%, rgba(255, 255, 255, 0.34) 50%, transparent 85%);
+    transform: translateX(0) skewX(-18deg);
+    pointer-events: none;
+    opacity: 0;
 }
 .ar-journal :is(.ar-btn-gilded, .ar-btn-stone, .ar-plate):is(:hover, :active, :focus-visible),
 .ar-journal:not(.ar-player, .ar-admin) :is(.ar-btn-primary, .ar-btn-outline):is(:hover, :active, :focus-visible),
 .ar-journal .ar-confirm :is(.ar-btn-primary, .ar-btn-outline):is(:hover, :active, :focus-visible) {
     background: transparent;
     box-shadow: none;
-    color: var(--ar-button-text, var(--ar-text));
+    color: var(--ar-button-hover-text, var(--ar-button-text, var(--ar-text)));
 }
 .ar-journal :is(.ar-btn-gilded, .ar-btn-stone, .ar-plate, .ar-btn-primary, .ar-btn-outline):focus-visible {
     outline: 2px solid var(--ar-gold-bright);
     outline-offset: 3px;
 }
 @media (hover: hover) {
-    .ar-journal :is(.ar-btn-gilded, .ar-btn-stone, .ar-plate):hover:not(:disabled, .disabled, [aria-disabled="true"]),
-    .ar-journal:not(.ar-player, .ar-admin) :is(.ar-btn-primary, .ar-btn-outline):hover:not(:disabled, .disabled, [aria-disabled="true"]),
-    .ar-journal .ar-confirm :is(.ar-btn-primary, .ar-btn-outline):hover:not(:disabled) {
-        --ar-button-line: var(--ar-gold);
-        filter: brightness(1.06);
-        transform: translateY(-1px);
+    .ar-journal :is(.ar-btn-gilded, .ar-plate, .ar-btn-primary):hover:not(:disabled, .disabled, [aria-disabled="true"]) {
+        --ar-button-fill: var(--ar-gilded-fill-hover);
+        --ar-button-hover-text: #ffffff;
+        --ar-button-shadow: inset 0 2px #d1fae5, inset 0 -4px #0e5c38, 0 12px 24px -10px rgba(34, 197, 130, 0.55);
+        text-shadow: 0 1px 2px rgba(6, 33, 22, 0.8);
+        transform: translateY(-2px);
     }
+    .ar-journal :is(.ar-btn-stone, .ar-btn-outline):hover:not(:disabled, .disabled, [aria-disabled="true"]) {
+        --ar-button-fill: var(--ar-surface-3);
+        --ar-button-line: #7dd3fc;
+        --ar-button-hover-text: #ffffff;
+        transform: translateY(-2px);
+    }
+    .ar-journal :is(.ar-btn-gilded, .ar-btn-stone, .ar-plate):hover:not(:disabled, .disabled, [aria-disabled="true"])::after,
+    .ar-journal:not(.ar-player, .ar-admin) :is(.ar-btn-primary, .ar-btn-outline):hover:not(:disabled, .disabled, [aria-disabled="true"])::after {
+        opacity: 1;
+        animation: ar-btn-sheen 520ms cubic-bezier(.22, 1, .36, 1) forwards;
+    }
+}
+@keyframes ar-btn-sheen {
+    from { transform: translateX(0) skewX(-18deg); }
+    to { transform: translateX(460%) skewX(-18deg); }
 }
 .ar-journal :is(.ar-btn-gilded, .ar-btn-stone, .ar-plate):active:not(:disabled, .disabled, [aria-disabled="true"]),
 .ar-journal:not(.ar-player, .ar-admin) :is(.ar-btn-primary, .ar-btn-outline):active:not(:disabled, .disabled, [aria-disabled="true"]),
 .ar-journal .ar-confirm :is(.ar-btn-primary, .ar-btn-outline):active:not(:disabled) {
-    --ar-gilded-bevel: inset 0 3px #6f4f22, inset 0 -2px #fff1c4;
-    --ar-stone-bevel: inset 0 3px #0006, inset 0 -2px #ffffff19;
-    transform: translateY(1px);
+    --ar-gilded-bevel: inset 0 3px #0d5232, inset 0 -1px #9ff8c9;
+    --ar-stone-bevel: inset 0 3px rgba(5, 9, 20, 0.78), inset 0 -1px rgba(173, 200, 255, 0.16);
+    transform: translateY(2px);
 }
 .ar-journal :is(.ar-btn-gilded, .ar-btn-stone, .ar-plate, .ar-btn-primary, .ar-btn-outline):is(:disabled, .disabled, [aria-disabled="true"]) {
     filter: saturate(.35);
@@ -243,20 +275,20 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     height: var(--ar-navbar-h);
     min-height: 0;
     padding: 0;
-    background: linear-gradient(180deg, rgba(11, 10, 9, 0.96), rgba(11, 10, 9, 0.88));
+    background: linear-gradient(180deg, rgba(8, 13, 26, 0.96), rgba(8, 13, 26, 0.9));
     border: 0;
-    box-shadow: inset 0 -1px rgba(127, 93, 43, 0.35);
+    box-shadow: inset 0 -1px rgba(61, 86, 138, 0.55);
     backdrop-filter: blur(8px);
     transition: background 200ms ease, box-shadow 200ms ease;
 }
 .ar-journal--home .ar-navbar {
-    background: linear-gradient(180deg, rgba(9, 8, 7, 0.86), rgba(9, 8, 7, 0.25) 75%, transparent);
+    background: linear-gradient(180deg, rgba(8, 13, 26, 0.88), rgba(8, 13, 26, 0.35) 75%, transparent);
     box-shadow: none;
     backdrop-filter: none;
 }
 .ar-journal.is-scrolled .ar-navbar {
-    background: rgba(11, 10, 9, 0.95);
-    box-shadow: 0 8px 24px -16px #000, inset 0 -1px rgba(207, 163, 88, 0.32);
+    background: rgba(8, 13, 26, 0.95);
+    box-shadow: 0 8px 24px -16px #000, inset 0 -1px rgba(77, 224, 156, 0.34);
     backdrop-filter: blur(8px);
 }
 .ar-journal.is-scrolled .ar-navbar::after, .ar-journal .ar-footer::before {
@@ -296,11 +328,13 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
 }
 .ar-journal :is(.ar-brand-text, .ar-footer-wordmark) {
-    color: var(--ar-gold-bright);
+    color: #eef3ff;
     font: 700 clamp(15px, 1.9vw, 20px)/1.35 var(--ar-latin);
     letter-spacing: .1em;
     text-transform: uppercase;
+    transition: color 160ms ease;
 }
+.ar-journal .ar-brand:hover .ar-brand-text { color: var(--ar-gold-bright); }
 .ar-nav-explore {
     justify-self: center;
     display: flex;
@@ -313,14 +347,16 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     min-height: 44px;
     position: relative;
     padding-inline: 4px;
-    color: var(--ar-text);
+    color: #d6e2fb;
     font-size: 14px;
+    font-weight: 700;
     letter-spacing: .04em;
     text-decoration: none;
     white-space: nowrap;
-    transition: color 150ms ease;
+    transition: color 160ms ease, transform 160ms ease;
 }
-.ar-nav-explore a:hover, .ar-nav-explore a[aria-current] { color: var(--ar-gold-bright); }
+.ar-nav-explore a:hover { color: var(--ar-gold-bright); transform: translateY(-1px); }
+.ar-nav-explore a[aria-current] { color: var(--ar-gold-bright); }
 .ar-nav-explore a[aria-current]::after {
     content: '';
     position: absolute;
@@ -396,7 +432,7 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
 .ar-action-confirm dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 4px 16px; }
 .ar-action-confirm dd { margin: 0; }
 
-.ar-journal .ar-footer { position: relative; background: #090807f2; color: var(--ar-text); border: 0; padding-block: 48px 24px; }
+.ar-journal .ar-footer { position: relative; background: #070b16; color: var(--ar-text); border: 0; padding-block: 48px 24px; }
 .ar-journal .ar-footer::before { inset: 0 0 auto; }
 .ar-footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 32px; }
 .ar-journal .ar-footer .ar-footer-wordmark { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; text-decoration: none; }
