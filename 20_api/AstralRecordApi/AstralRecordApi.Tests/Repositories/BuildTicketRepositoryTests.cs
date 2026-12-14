@@ -103,6 +103,52 @@ public sealed class BuildTicketRepositoryTests : IDisposable
         Assert.False(repo.GetTokenStatus(user).HasToken);
     }
 
+    [Fact]
+    public void OnlinePresenceAndTeleportQueue_WorksWhenOnlineAndRejectsWhenOffline()
+    {
+        var repo = CreateRepository();
+        var builder = Guid.NewGuid();
+        var names = new Dictionary<Guid, string> { [builder] = "BuilderOne" };
+        var created = repo.CreateTicket(builder, "中央広場", "overworld", new(10, 64, 20, 20, 74, 30), 4786, ValidGzip, names);
+
+        // オフライン中はプレゼンス false かつテレポート要求は拒否される
+        Assert.False(repo.GetOnlinePresence(builder).Online);
+        Assert.Throws<BuildTicketConflictException>(() => repo.RequestTeleport(created.ShortId, builder));
+
+        // 開発サーバーがオンライン状態を同期すると有効になり、オープンチケットID一覧も返る
+        var sync1 = repo.SyncRuntime("dev", [builder]);
+        Assert.Empty(sync1.TeleportCommands);
+        Assert.Contains(created.ShortId, sync1.OpenTicketShortIds);
+
+        var presence = repo.GetOnlinePresence(builder);
+        Assert.True(presence.Online);
+        Assert.Equal("dev", presence.ServerId);
+
+        // テレポート要求を登録（中心座標: (10+20)/2+0.5=15.5, (64+74)/2+0.5=69.5, (20+30)/2+0.5=25.5）
+        var queued = repo.RequestTeleport(created.ShortId, builder)!;
+        Assert.Equal(created.ShortId, queued.ShortId);
+        Assert.Equal("overworld", queued.WorldId);
+        Assert.Equal(15.5, queued.CenterX);
+        Assert.Equal(69.5, queued.CenterY);
+        Assert.Equal(25.5, queued.CenterZ);
+
+        // 次回 sync で1回だけ払い出される
+        var sync2 = repo.SyncRuntime("dev", [builder]);
+        var cmd = Assert.Single(sync2.TeleportCommands);
+        Assert.Equal(builder, cmd.UserUuid);
+        Assert.Equal(created.ShortId, cmd.ShortId);
+        Assert.Equal(10, cmd.Bounds.MinX);
+        Assert.Equal(20, cmd.Bounds.MaxX);
+
+        var sync3 = repo.SyncRuntime("dev", [builder]);
+        Assert.Empty(sync3.TeleportCommands);
+
+        // 15秒以上同期がない場合はオフライン扱いへ戻る
+        _clock.Advance(TimeSpan.FromSeconds(16));
+        Assert.False(repo.GetOnlinePresence(builder).Online);
+        Assert.Throws<BuildTicketConflictException>(() => repo.RequestTeleport(created.ShortId, builder));
+    }
+
     private BuildTicketRepository CreateRepository()
     {
         var config = new ConfigurationBuilder()

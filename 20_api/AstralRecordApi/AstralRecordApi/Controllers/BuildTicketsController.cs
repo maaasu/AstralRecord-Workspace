@@ -238,6 +238,39 @@ public sealed class BuildTicketsController(
         return Ok(new { allowed = isWebAdmin || isBuilder, isWebAdmin, isBuilder });
     }
 
+    /// <summary>開発サーバーからオンライン中のビルダー一覧を受け取り、待機中のテレポート要求を払い出します。</summary>
+    [HttpPost("runtime/sync")]
+    public IActionResult SyncRuntime([FromBody] BuilderRuntimeSyncRequest request)
+    {
+        if (!repository.IsEnabled) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (!HasValidDevKey()) return Unauthorized();
+        return Ok(repository.SyncRuntime(request.ServerId, request.OnlineBuilderUuids ?? []));
+    }
+
+    /// <summary>対象ビルダーが現在ゲームサーバー（dev）にログイン中かどうかを返します。</summary>
+    [HttpGet("presence")]
+    public async Task<IActionResult> GetPresence([FromQuery(Name = "actor_user_uuid")] Guid actor)
+    {
+        if (!repository.IsEnabled) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (!await IsBuilderOrWebAdminAsync(actor)) return StatusCode(StatusCodes.Status403Forbidden);
+        return Ok(repository.GetOnlinePresence(actor));
+    }
+
+    /// <summary>ログイン中のビルダーを指定チケットの中心座標へテレポートさせる要求を登録します。</summary>
+    [HttpPost("{idOrShortId}/teleport")]
+    public async Task<IActionResult> RequestTeleport(string idOrShortId, [FromQuery(Name = "actor_user_uuid")] Guid actor)
+    {
+        if (!repository.IsEnabled) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (!await IsBuilderOrWebAdminAsync(actor)) return StatusCode(StatusCodes.Status403Forbidden);
+        try
+        {
+            var queued = repository.RequestTeleport(idOrShortId, actor);
+            return queued is null ? NotFound() : Ok(queued);
+        }
+        catch (BuildTicketConflictException ex) { return Conflict(new { message = ex.Message }); }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     private async Task<bool> CanAccessAsBuilderOrDevAsync(Guid? actor)
     {
         if (HasValidDevKey()) return true;

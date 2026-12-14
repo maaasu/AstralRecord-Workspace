@@ -98,4 +98,25 @@ public sealed record ResolveBuilderTokenResponse(Guid UserUuid, string Mcid, boo
 
 public sealed record BuildTicketBinaryResult(string FileName, string Sha256, byte[] Content);
 
+public sealed record BuilderOnlinePresenceResponse(bool Online, string? ServerId, DateTimeOffset? LastSeenUtc);
+public sealed record BuilderTeleportCommand(
+    Guid RequestId,
+    Guid UserUuid,
+    Guid TicketId,
+    string ShortId,
+    string WorldId,
+    BuildTicketBounds Bounds);
+public sealed record BuilderRuntimeSyncRequest(string ServerId, IReadOnlyList<Guid>? OnlineBuilderUuids);
+public sealed record BuilderRuntimeSyncResponse(
+    IReadOnlyList<BuilderTeleportCommand> TeleportCommands,
+    IReadOnlyList<string> OpenTicketShortIds);
+public sealed record RequestBuildTicketTeleportResponse(
+    Guid RequestId,
+    string ShortId,
+    string WorldId,
+    double CenterX,
+    double CenterY,
+    double CenterZ,
+    string ServerId);
+
 public sealed class BuildTicketConflictException(string message) : Exception(message);

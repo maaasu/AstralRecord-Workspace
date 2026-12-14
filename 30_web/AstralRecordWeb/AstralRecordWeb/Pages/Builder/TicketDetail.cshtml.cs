@@ -14,6 +14,8 @@ namespace AstralRecordWeb.Pages.Builder;
 public sealed class TicketDetailModel(BuildTicketApiClient apiClient) : PageModel
 {
     public BuildTicketDetail? Ticket { get; private set; }
+    public bool IsOnlineInGame { get; private set; }
+    public string? OnlineServerId { get; private set; }
     [BindProperty] public string? Title { get; set; }
     [BindProperty] public string? Note { get; set; }
     [BindProperty] public IFormFile? CandidateFile { get; set; }
@@ -25,6 +27,27 @@ public sealed class TicketDetailModel(BuildTicketApiClient apiClient) : PageMode
     {
         if (!TryGetActor(out var actor)) return Challenge();
         return await LoadAsync(id, actor, ct);
+    }
+
+    public async Task<IActionResult> OnGetPresenceAsync(string id, CancellationToken ct)
+    {
+        if (!TryGetActor(out var actor)) return Unauthorized();
+        var presence = await apiClient.GetPresenceAsync(actor, ct);
+        return new JsonResult(new { online = presence.Online, serverId = presence.ServerId });
+    }
+
+    public async Task<IActionResult> OnPostTeleportAsync(string id, CancellationToken ct)
+    {
+        if (!TryGetActor(out var actor)) return Challenge();
+        var (status, result, error) = await apiClient.RequestTeleportAsync(id, actor, ct);
+        if (status == System.Net.HttpStatusCode.Forbidden) return Forbid();
+        if (result is null)
+        {
+            ErrorMessage = error ?? "ゲーム内へテレポートできませんでした。dev サーバーにログイン中か確認してください。";
+            return await LoadAsync(id, actor, ct);
+        }
+        StatusMessage = $"チケット {result.ShortId} の中心座標 ({result.CenterX:F1}, {result.CenterY:F1}, {result.CenterZ:F1}) へテレポートを送信しました（{result.ServerId}）。";
+        return RedirectToPage(new { id = result.ShortId });
     }
 
     public async Task<IActionResult> OnPostUpdateMetadataAsync(string id, CancellationToken ct)
@@ -140,7 +163,13 @@ public sealed class TicketDetailModel(BuildTicketApiClient apiClient) : PageMode
 
     private async Task<IActionResult> LoadAsync(string id, Guid actor, CancellationToken ct)
     {
-        var (status, detail, error) = await apiClient.GetTicketAsync(id, actor, ct);
+        var ticketTask = apiClient.GetTicketAsync(id, actor, ct);
+        var presenceTask = apiClient.GetPresenceAsync(actor, ct);
+        await Task.WhenAll(ticketTask, presenceTask);
+        var (status, detail, error) = await ticketTask;
+        var presence = await presenceTask;
+        IsOnlineInGame = presence.Online;
+        OnlineServerId = presence.ServerId;
         if (status == System.Net.HttpStatusCode.Forbidden) return Forbid();
         if (status == System.Net.HttpStatusCode.NotFound) return NotFound();
         if (detail is null)

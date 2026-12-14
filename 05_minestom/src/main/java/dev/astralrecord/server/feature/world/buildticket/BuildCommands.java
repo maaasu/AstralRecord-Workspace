@@ -10,6 +10,8 @@ import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.Bounds;
+import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.RuntimeSyncResult;
+import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.TeleportCommand;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.TicketSummary;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
 import dev.astralrecord.server.shared.text.ChatActions;
@@ -24,6 +26,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -33,6 +36,8 @@ import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.coordinate.Point;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.player.PlayerBlockBreakEvent;
 import net.minestom.server.event.player.PlayerBlockInteractEvent;
@@ -42,6 +47,7 @@ import net.minestom.server.instance.Instance;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.tag.Tag;
+import net.minestom.server.timer.TaskSchedule;
 
 /** ビルダー・管理者向けの建築チケットコマンド（/build）。 */
 public final class BuildCommands {
@@ -49,7 +55,7 @@ public final class BuildCommands {
     static final String SELECTION_CHANNEL = "astralrecord:build_selection";
     static final String UI_CHANNEL = "astralrecord:build_ui";
     private static final String TICKET_WEB_BASE_URL = "https://astralrecord.com/Builder/Tickets/";
-    private static final String USAGE = "/build <pos1|pos2|clear|wand|ui|ticket <create [名称]|list|info <ID>|apply <ID>|rollback <ID>|delete <ID>>>";
+    private static final String USAGE = "/build <pos1|pos2|clear|wand|ui|tp <ID>|ticket <create [名称]|list|info <ID>|tp <ID>|apply <ID>|rollback <ID>|delete <ID>>>";
 
     private record Selection(String worldId, Point pos1, Point pos2) {
         Selection withPos1(String world, Point point) {
@@ -75,7 +81,10 @@ public final class BuildCommands {
     private final PlayerSessions sessions;
     private final AdminCommandAccess access;
     private final BuildTicketApiClient client;
+    private final String serverId;
     private final Map<UUID, Selection> selections = new ConcurrentHashMap<>();
+    private final AtomicBoolean syncInFlight = new AtomicBoolean();
+    private volatile boolean lastReportedNonEmpty = true;
     private volatile List<String> cachedTicketIds = List.of();
 
     private BuildCommands(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access) {
@@ -84,6 +93,7 @@ public final class BuildCommands {
         this.sessions = sessions;
         this.access = access;
         this.client = new BuildTicketApiClient(api);
+        this.serverId = api.channelName();
     }
 
     public static void register(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access) {
@@ -103,13 +113,22 @@ public final class BuildCommands {
         manager.register(commands.clearShortcut("/sel"));
         manager.register(commands.clearShortcut("/desel"));
         var events = MinecraftServer.getGlobalEventHandler();
-        events.addListener(PlayerDisconnectEvent.class, event -> commands.selections.remove(event.getPlayer().getUuid()));
+        events.addListener(PlayerDisconnectEvent.class, event -> {
+            UUID disconnected = event.getPlayer().getUuid();
+            commands.selections.remove(disconnected);
+            if (access.cachedBuilder(disconnected)) {
+                commands.triggerRuntimeSync(disconnected, true);
+            }
+        });
         events.addListener(PlayerSpawnEvent.class, event -> {
             Player player = event.getPlayer();
             Instance inst = player.getInstance();
             String currentWorld = inst == null ? null : commands.worlds.id(inst);
             if (currentWorld != null && access.cachedBuilder(player.getUuid())) {
                 commands.openModUi(player, "WORLD:" + currentWorld);
+                if (event.isFirstSpawn()) {
+                    commands.triggerRuntimeSync(null, true);
+                }
             }
             Selection sel = commands.selections.get(player.getUuid());
             if (sel == null) {
@@ -118,6 +137,7 @@ public final class BuildCommands {
             }
             commands.sendSelection(player, sel.worldId().equals(currentWorld) ? sel : null);
         });
+        commands.startRuntimeSync();
         events.addListener(PlayerBlockBreakEvent.class, event -> {
             Player player = event.getPlayer();
             if (!isWand(player.getItemInMainHand()) || !access.maySuggestBuilder(player)) return;
@@ -172,6 +192,10 @@ public final class BuildCommands {
                 Literal("ticket"), Literal("list"));
         command.addSyntax((sender, context) -> runPlayer(sender, player -> infoTicket(player, context.get(ticketId))),
                 Literal("ticket"), Literal("info"), ticketId);
+        command.addSyntax((sender, context) -> runPlayer(sender, player -> teleportTicket(player, context.get(ticketId))),
+                Literal("ticket"), Literal("tp"), ticketId);
+        command.addSyntax((sender, context) -> runPlayer(sender, player -> teleportTicket(player, context.get(ticketId))),
+                Literal("tp"), ticketId);
         command.addSyntax((sender, context) -> runPlayer(sender, player -> applyTicket(player, context.get(ticketId))),
                 Literal("ticket"), Literal("apply"), ticketId);
         command.addSyntax((sender, context) -> runPlayer(sender, player -> rollbackTicket(player, context.get(ticketId))),
@@ -360,6 +384,10 @@ public final class BuildCommands {
                                         Component.text(item.shortId(), NamedTextColor.YELLOW),
                                         item.shortId()))
                                 .append(Component.text(" [" + item.status() + " v" + item.latestRevision() + "] " + name + " ", NamedTextColor.WHITE))
+                                .append(runButton("[情報]", "/build ticket info " + item.shortId(), NamedTextColor.YELLOW))
+                                .append(Component.text(" "))
+                                .append(runButton("[TP]", "/build ticket tp " + item.shortId(), NamedTextColor.GREEN))
+                                .append(Component.text(" "))
                                 .append(suggestButton("[反映]", "/build ticket apply " + item.shortId(), NamedTextColor.AQUA))
                                 .append(Component.text(" "))
                                 .append(suggestButton("[削除]", "/build ticket delete " + item.shortId(), NamedTextColor.RED)));
@@ -396,6 +424,9 @@ public final class BuildCommands {
                     player.sendMessage(Component.text("範囲: (" + b.minX() + "," + b.minY() + "," + b.minZ()
                             + ") ～ (" + b.maxX() + "," + b.maxY() + "," + b.maxZ() + ") ["
                             + b.sizeX() + "×" + b.sizeY() + "×" + b.sizeZ() + "]", NamedTextColor.GRAY));
+                    player.sendMessage(Component.text(String.format(Locale.ROOT,
+                            "中心座標: (%.1f, %.1f, %.1f)  ", b.centerX(), b.centerY(), b.centerZ()), NamedTextColor.GRAY)
+                            .append(runButton("[中心座標へテレポート]", "/build ticket tp " + item.shortId(), NamedTextColor.GREEN)));
                     player.sendMessage(Component.text("チケット URL: ", NamedTextColor.GRAY)
                             .append(ChatActions.openUrl(
                                     Component.text(ticketUrl, NamedTextColor.AQUA, TextDecoration.UNDERLINED),
@@ -404,6 +435,105 @@ public final class BuildCommands {
             } catch (IOException ex) {
                 sessions.onTick(player, session, () ->
                         player.sendMessage(Component.text("チケット取得に失敗しました: " + ex.getMessage(), NamedTextColor.RED)));
+            }
+        });
+    }
+
+    private void teleportTicket(Player player, String id) {
+        var session = sessions.get(player);
+        Thread.startVirtualThread(() -> {
+            try {
+                TicketSummary item = client.getTicket(id);
+                sessions.onTick(player, session, () -> {
+                    if (item == null) {
+                        player.sendMessage(Component.text("チケットが見つかりません: " + id, NamedTextColor.RED));
+                        return;
+                    }
+                    rememberId(item.shortId());
+                    teleportToTicketCenter(player, item.shortId(), item.worldId(), item.bounds(), false);
+                });
+            } catch (IOException ex) {
+                sessions.onTick(player, session, () ->
+                        player.sendMessage(Component.text("チケット取得に失敗しました: " + ex.getMessage(), NamedTextColor.RED)));
+            }
+        });
+    }
+
+    private void teleportToTicketCenter(Player player, String shortId, String worldId, Bounds bounds, boolean fromWeb) {
+        if (!player.isOnline()) return;
+        Instance targetInstance = worlds.instance(worldId);
+        if (targetInstance == null) {
+            player.sendMessage(Component.text("対象ワールドが読み込まれていません: " + worldId, NamedTextColor.RED));
+            return;
+        }
+        Pos current = player.getPosition();
+        Pos targetPos = new Pos(bounds.centerX(), bounds.centerY(), bounds.centerZ(), current.yaw(), current.pitch());
+        boolean keepFlight = player.getGameMode() == GameMode.CREATIVE;
+        String prefix = fromWeb ? "[Web] " : "";
+        Component message = Component.text(String.format(Locale.ROOT,
+                "%sチケット %s の中心座標（%s: %.1f, %.1f, %.1f）へテレポートしました。",
+                prefix, shortId, worldId, targetPos.x(), targetPos.y(), targetPos.z()), NamedTextColor.GREEN);
+        if (targetInstance != player.getInstance()) {
+            player.setInstance(targetInstance, targetPos).thenRun(() -> {
+                if (!player.isOnline()) return;
+                if (keepFlight) {
+                    player.setAllowFlying(true);
+                    player.setFlying(true);
+                }
+                player.sendMessage(message);
+            });
+            return;
+        }
+        if (keepFlight) {
+            player.setAllowFlying(true);
+            player.setFlying(true);
+        }
+        player.teleport(targetPos);
+        player.sendMessage(message);
+    }
+
+    private void startRuntimeSync() {
+        if (!client.isConfigured()) return;
+        var task = MinecraftServer.getSchedulerManager().scheduleTask(
+                () -> triggerRuntimeSync(null, false),
+                TaskSchedule.seconds(1),
+                TaskSchedule.seconds(2));
+        MinecraftServer.getSchedulerManager().buildShutdownTask(task::cancel);
+    }
+
+    private void triggerRuntimeSync(UUID excludeUuid, boolean force) {
+        if (!client.isConfigured()) return;
+        List<UUID> onlineBuilders = new ArrayList<>();
+        for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
+            if (excludeUuid != null && excludeUuid.equals(p.getUuid())) continue;
+            if (access.maySuggestBuilder(p)) {
+                onlineBuilders.add(p.getUuid());
+            }
+        }
+        if (onlineBuilders.isEmpty() && !lastReportedNonEmpty && !force) return;
+        if (!syncInFlight.compareAndSet(false, true)) return;
+        Thread.startVirtualThread(() -> {
+            try {
+                RuntimeSyncResult result = client.syncRuntime(serverId, onlineBuilders);
+                lastReportedNonEmpty = !onlineBuilders.isEmpty();
+                if (result.openTicketShortIds() != null) {
+                    cachedTicketIds = result.openTicketShortIds();
+                }
+                for (TeleportCommand cmd : result.teleportCommands()) {
+                    Player target = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(cmd.userUuid());
+                    if (target == null || !access.maySuggestBuilder(target)) continue;
+                    var session = sessions.get(target);
+                    if (session == null) continue;
+                    sessions.onTick(target, session, () -> {
+                        if (access.maySuggestBuilder(target)) {
+                            teleportToTicketCenter(target, cmd.shortId(), cmd.worldId(), cmd.bounds(), true);
+                        }
+                    });
+                }
+            } catch (IOException ignored) {
+                // Retry on next scheduled tick.
+            } finally {
+                syncInFlight.set(false);
             }
         });
     }
@@ -550,6 +680,11 @@ public final class BuildCommands {
     private static Component suggestButton(String label, String command, NamedTextColor color) {
         return Component.text(label, color, TextDecoration.UNDERLINED)
                 .clickEvent(ClickEvent.suggestCommand(command));
+    }
+
+    private static Component runButton(String label, String command, NamedTextColor color) {
+        return Component.text(label, color, TextDecoration.UNDERLINED)
+                .clickEvent(ClickEvent.runCommand(command));
     }
 
     private static boolean isWand(ItemStack item) {

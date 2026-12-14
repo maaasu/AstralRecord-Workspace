@@ -35,4 +35,7 @@ public interface IBuildTicketRepository
     IssueBuilderTokenResponse IssueToken(Guid userUuid);
     bool RevokeToken(Guid userUuid);
     Guid? ResolveTokenOwner(string token);
+    BuilderRuntimeSyncResponse SyncRuntime(string serverId, IReadOnlyCollection<Guid> onlineBuilderUuids);
+    BuilderOnlinePresenceResponse GetOnlinePresence(Guid userUuid);
+    RequestBuildTicketTeleportResponse? RequestTeleport(string idOrShortId, Guid userUuid);
 }

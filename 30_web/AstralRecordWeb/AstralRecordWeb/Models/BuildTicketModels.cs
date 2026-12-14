@@ -70,3 +70,12 @@ public sealed record BuilderTokenStatusResponse(bool HasToken, DateTimeOffset? C
 public sealed record IssueBuilderTokenResponse(string Token, DateTimeOffset CreatedAtUtc);
 public sealed record ResolveBuilderTokenResponse(Guid UserUuid, string Mcid, bool IsWebAdmin, bool IsBuilder);
 public sealed record BuilderAccessResponse(bool Allowed, bool IsWebAdmin, bool IsBuilder);
+public sealed record BuilderOnlinePresenceResponse(bool Online, string? ServerId, DateTimeOffset? LastSeenUtc);
+public sealed record RequestBuildTicketTeleportResponse(
+    Guid RequestId,
+    string ShortId,
+    string WorldId,
+    double CenterX,
+    double CenterY,
+    double CenterZ,
+    string ServerId);
