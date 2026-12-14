@@ -54,8 +54,8 @@
 .ar-home .ar-home-class-art img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
-    object-position: center top;
+    object-fit: contain;
+    object-position: center bottom;
 }
 
 .ar-home-heading {
@@ -240,28 +240,29 @@ video.ar-home-media {
 .ar-home-crest {
     position: relative;
     z-index: 2;
-    display: grid;
-    place-items: center;
-    width: clamp(164px, 20vw, 248px);
-    height: clamp(164px, 20vw, 248px);
-    margin-bottom: clamp(-44px, -4.2vw, -26px);
-    padding: 22.5%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: clamp(168px, 19vw, 244px);
+    height: clamp(168px, 19vw, 244px);
+    margin-bottom: clamp(-22px, -2vw, -12px);
+    padding: 0;
     background: url('/images/title-crest-medallion.png') no-repeat center / 100% 100%;
     image-rendering: auto;
     overflow: visible;
-    filter: drop-shadow(0 6px 18px rgba(230, 198, 124, 0.28));
+    filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.85));
 }
 
 .ar-home-crest img {
     display: block;
-    width: 100%;
-    height: 100%;
+    width: 58%;
+    height: 58%;
     object-fit: contain;
     image-rendering: auto;
-    filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.8));
+    filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.88));
 }
 
-/* Engraved celestial filigree & ribbon RPG title banner unified with the astrolabe crest */
+/* PoE2-style architectural obsidian & tarnished-bronze gothic title plinth (generous text clearance, zero overlap) */
 .ar-home-title-banner {
     position: relative;
     z-index: 1;
@@ -269,25 +270,26 @@ video.ar-home-media {
     align-items: center;
     justify-content: center;
     max-width: 100%;
-    padding: clamp(38px, 4.6vw, 56px) clamp(64px, 10vw, 138px) clamp(34px, 4.2vw, 50px);
+    min-height: clamp(88px, 11.5vw, 148px);
+    padding: clamp(26px, 3.4vw, 42px) clamp(58px, 9.2vw, 132px);
     background: url('/images/title-banner.png') no-repeat center / 100% 100%;
     image-rendering: auto;
 }
 
-/* Single-line grand metallic-gold RPG title at every viewport width */
+/* Single-line chiseled tarnished-gold & silver RPG title at every viewport width */
 .ar-home-wordmark {
     margin: 0;
     white-space: nowrap;
-    color: #fff2cc;
-    background: linear-gradient(180deg, #fffaf0 0%, #fae3a2 48%, #d29c46 100%);
+    color: #f6ead0;
+    background: linear-gradient(180deg, #fcf7eb 0%, #e4ca90 48%, #a27b40 88%, #cfa96a 100%);
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
-    font: 700 clamp(1.45rem, 5.5vw, 4.25rem)/1.08 var(--ar-latin);
-    letter-spacing: .1em;
-    text-indent: .1em;
+    font: 700 clamp(1.35rem, 4.9vw, 3.85rem)/1.12 var(--ar-latin);
+    letter-spacing: .11em;
+    text-indent: .11em;
     text-transform: uppercase;
-    filter: drop-shadow(0 3px 0 #1f140d) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.88));
+    filter: drop-shadow(0 2px 0 #090a0e) drop-shadow(0 6px 16px rgba(0, 0, 0, 0.92));
 }
 
 .ar-home .ar-home-title {
@@ -582,25 +584,29 @@ video.ar-home-media {
     width: 100%;
     max-width: 280px;
     aspect-ratio: 1;
-    overflow: hidden;
-    border: 1px solid rgba(230, 198, 124, 0.28);
-    background: #13151a;
+    overflow: visible;
+    border: 0;
+    background: radial-gradient(ellipse 64% 56% at 50% 58%, var(--ar-class-glow, rgba(196, 158, 92, 0.16)), transparent 72%);
 }
+.ar-home-class--sword { --ar-class-glow: rgba(206, 146, 86, 0.18); }
+.ar-home-class--bow { --ar-class-glow: rgba(108, 178, 134, 0.17); }
+.ar-home-class--magic { --ar-class-glow: rgba(154, 122, 224, 0.19); }
 
 .ar-home-class-art img {
     display: block;
     width: 100%;
     height: 100%;
-    object-fit: cover;
-    object-position: center top;
+    object-fit: contain;
+    object-position: center bottom;
     image-rendering: auto;
-    filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55));
-    transition: transform 240ms cubic-bezier(.22, 1, .36, 1);
+    filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.78));
+    transition: transform 240ms cubic-bezier(.22, 1, .36, 1), filter 240ms ease;
 }
 
 @media (hover: hover) {
     .ar-home-class-card:hover .ar-home-class-art img {
-        transform: scale(1.04);
+        transform: translateY(-5px) scale(1.03);
+        filter: drop-shadow(0 20px 28px rgba(0, 0, 0, 0.88));
     }
 }
 
@@ -1186,13 +1192,14 @@ html.ar-video-open body {
         object-position: 54% center;
     }
     .ar-home-crest {
-        width: 108px;
-        height: 108px;
-        margin-bottom: -24px;
-        padding: 13px;
+        width: 132px;
+        height: 132px;
+        margin-bottom: -10px;
+        padding: 0;
     }
     .ar-home-title-banner {
-        padding: 28px 28px 13px;
+        min-height: 74px;
+        padding: 20px 32px;
     }
     .ar-home-wordmark {
         font-size: clamp(1.22rem, 6.2vw, 2.1rem);
