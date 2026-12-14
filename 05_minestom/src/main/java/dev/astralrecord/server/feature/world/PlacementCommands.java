@@ -11,6 +11,7 @@ import dev.astralrecord.server.feature.world.teleporter.WaystoneDefinition;
 import dev.astralrecord.server.feature.world.teleporter.WaystoneEntities;
 import dev.astralrecord.server.feature.world.teleporter.WaystoneMenu;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
+import dev.astralrecord.server.shared.text.ChatActions;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -243,7 +244,9 @@ public final class PlacementCommands implements AutoCloseable {
                     var current = api.worldPlacements();
                     return api.saveWaystonePlacement(current.get("revision").getAsString(), placement);
                 },
-                data -> send(player, session, "P_5959", definition.id(), colored(definition.name())));
+                data -> send(player, session, "P_5959",
+                        ChatActions.copyable(definition.id(), api.messages(), language(session)),
+                        colored(definition.name())));
     }
 
     private void remove(Player player, Session session, String id) {
@@ -272,7 +275,9 @@ public final class PlacementCommands implements AutoCloseable {
                 .sorted(Comparator.comparing(WaystoneDefinition::id)).toList();
         send(player, session, "P_5958", waystones.size());
         for (var stone : waystones)
-            send(player, session, "P_5961", stone.id(), colored(stone.name()), stone.worldName(), stone.lockEnabled(),
+            send(player, session, "P_5961",
+                    ChatActions.copyable(stone.id(), api.messages(), language(session)),
+                    colored(stone.name()), stone.worldName(), stone.lockEnabled(),
                     stone.unlockGold(), stone.displayIcon().key().value());
     }
 
@@ -347,7 +352,9 @@ public final class PlacementCommands implements AutoCloseable {
     private void reportFailure(CommandSender sender, Session session, String id, String key, Exception failure) {
         System.getLogger(PlacementCommands.class.getName()).log(System.Logger.Level.WARNING,
                 "配置を更新できませんでした", failure);
-        send(sender, session, key, id == null ? "" : id);
+        Object idArg = id == null ? ""
+                : sender instanceof Player ? ChatActions.copyable(id, api.messages(), language(session)) : id;
+        send(sender, session, key, idArg);
     }
 
     private String worldId(WaystoneDefinition stone) {

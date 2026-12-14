@@ -13,6 +13,7 @@ import dev.astralrecord.server.infrastructure.api.AccountManagementApi;
 import dev.astralrecord.server.infrastructure.api.AccountManagementApi.Account;
 import dev.astralrecord.server.infrastructure.api.AccountManagementApi.User;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.text.ChatActions;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -27,7 +28,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.ConsoleSender;
@@ -433,12 +435,12 @@ public final class AccountManagementCommands {
             account = found(account, selector);
         }
         String uuid = account.id().toString();
-        Component line = message(actor, "account_uuid", "name", account.name(), "slot", account.slot(), "uuid", uuid);
-        if (actor.sender() instanceof Player) {
-            line = line.replaceText(builder -> builder.matchLiteral(uuid)
-                    .replacement(Component.text(uuid).clickEvent(ClickEvent.copyToClipboard(uuid))));
-        }
-        deliver(actor, line);
+        String language = language(actor);
+        Object uuidValue = actor.sender() instanceof Player
+                ? ChatActions.copyable(uuid, messages, language)
+                : uuid;
+        deliver(actor, messages.formatComponent(language, "account_uuid",
+                "name", account.name(), "slot", account.slot(), "uuid", uuidValue));
     }
 
     private void requestClone(Actor actor, String[] arguments) throws IOException {
@@ -454,8 +456,16 @@ public final class AccountManagementCommands {
         if (plan.source().id().equals(plan.existing().id())) throw new CommandFailure("account_clone_in_place");
         String token = UUID.randomUUID().toString();
         confirmations.put(actor.sender(), new Confirmation(plan, token, System.nanoTime()));
-        send(actor, "account_confirm_prompt", "player", plan.target().mcid(), "slot", plan.slot(),
-                "name", plan.existing().name(), "token", token);
+        Component prompt = message(actor, "account_confirm_prompt", "player", plan.target().mcid(),
+                "slot", plan.slot(), "name", plan.existing().name(), "token", token);
+        if (actor.sender() instanceof Player) {
+            String command = "/account confirm " + token;
+            Component clickable = ChatActions.suggestCommand(
+                    Component.text(command, NamedTextColor.YELLOW, TextDecoration.UNDERLINED),
+                    command, messages, language(actor));
+            prompt = prompt.replaceText(builder -> builder.matchLiteral(command).replacement(clickable));
+        }
+        deliver(actor, prompt);
     }
 
     private ClonePlan resolveClone(Actor actor, String[] arguments) throws IOException {
@@ -508,8 +518,14 @@ public final class AccountManagementCommands {
         } catch (IOException failure) {
             throw new CommandFailure("account_clone_failed");
         }
-        send(actor, "account_cloned", "source", plan.source().name(), "player", plan.target().mcid(),
-                "slot", cloned.slot(), "name", cloned.name(), "uuid", cloned.id());
+        String uuid = cloned.id().toString();
+        String language = language(actor);
+        Object uuidValue = actor.sender() instanceof Player
+                ? ChatActions.copyable(uuid, messages, language)
+                : uuid;
+        deliver(actor, messages.formatComponent(language, "account_cloned",
+                "source", plan.source().name(), "player", plan.target().mcid(),
+                "slot", cloned.slot(), "name", cloned.name(), "uuid", uuidValue));
     }
 
     private <T> T change(Actor actor, Set<UUID> owners, AccountChange<T> operation) throws IOException {
@@ -611,7 +627,11 @@ public final class AccountManagementCommands {
     }
 
     private Component message(Actor actor, String key, Object... values) {
-        return Component.text(messages.format(actor.session() == null ? "ja" : actor.session().language, key, values));
+        return Component.text(messages.format(language(actor), key, values));
+    }
+
+    private static String language(Actor actor) {
+        return actor.session() == null ? "ja" : actor.session().language;
     }
 
     private void deliver(Actor actor, Component line) {

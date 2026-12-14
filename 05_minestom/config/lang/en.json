@@ -1890,5 +1890,8 @@
   "nexus_command_invalid_origin": "&cOrigin must be 1 to {0} characters without spaces or control characters (within storage limits).",
   "nexus_scripture_granted": "&aGranted Nexus Scripture with origin &e{0}&r&a.",
   "nexus_grant_confirming": "Confirming the Nexus Scripture grant result.",
-  "nexus_scripture_grant_failed": "&cCould not grant the Nexus Scripture."
+  "nexus_scripture_grant_failed": "&cCould not grant the Nexus Scripture.",
+  "chat_click_copy": "Click to copy",
+  "chat_click_open_url": "Click to open URL",
+  "chat_click_suggest_command": "Click to insert command"
 }

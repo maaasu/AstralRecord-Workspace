@@ -92,10 +92,21 @@ public final class MessageCatalog {
     }
 
     public String text(String language, String key) {
+        String value = findText(language, key);
+        if (value == null) throw new IllegalArgumentException("日本語メッセージがありません　" + key);
+        return value;
+    }
+
+    /** 辞書にキーがない場合でも例外を出さず既定文言へフォールバックする。 */
+    public String textOrDefault(String language, String key, String fallback) {
+        String value = findText(language, key);
+        return value != null ? value : fallback;
+    }
+
+    private String findText(String language, String key) {
         String value = "en".equals(language) ? english.get(key) : null;
         if (value == null) value = japanese.get(key);
-        if (value == null && shared != null) return shared.text(language, key);
-        if (value == null) throw new IllegalArgumentException("日本語メッセージがありません　" + key);
+        if (value == null && shared != null) return shared.findText(language, key);
         return value;
     }
 
@@ -128,6 +139,26 @@ public final class MessageCatalog {
         Map<String, Object> values = new LinkedHashMap<>();
         for (int i = 0; i < pairs.length; i += 2) values.putIfAbsent(String.valueOf(pairs[i]), pairs[i + 1]);
         return format(language, key, values);
+    }
+
+    /** 名前付きプレースホルダを 1 パスで Component へ埋め込む（色コードは解釈しないプレーン文言向け）。値が Component ならそのまま使用する。 */
+    public Component formatComponent(String language, String key, Map<String, ?> values) {
+        Component template = Component.text(text(language, key));
+        if (values.isEmpty()) return template;
+        return template.replaceText(builder -> builder.match(NAMED).replacement((match, placeholder) -> {
+            String name = match.group(1);
+            if (!values.containsKey(name)) return placeholder;
+            Object value = values.get(name);
+            return value instanceof Component component ? component : Component.text(String.valueOf(value));
+        }));
+    }
+
+    public Component formatComponent(String language, String key, Object... pairs) {
+        if (pairs.length == 0) return Component.text(text(language, key));
+        if ((pairs.length & 1) != 0) throw new IllegalArgumentException("置換引数はキーと値の組で指定してください: " + key);
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) values.putIfAbsent(String.valueOf(pairs[i]), pairs[i + 1]);
+        return formatComponent(language, key, values);
     }
 
     /** 画面側で装飾したテンプレートに Component を埋め込み、引数の内容やスタイルを再解釈しない。 */

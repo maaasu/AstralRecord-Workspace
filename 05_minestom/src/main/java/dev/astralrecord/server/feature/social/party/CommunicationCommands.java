@@ -7,6 +7,7 @@ import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.api.AstralApi.WebLoginChallenge;
+import dev.astralrecord.server.shared.text.ChatActions;
 import java.io.Console;
 import java.io.IOException;
 import java.time.ZoneId;
@@ -17,7 +18,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.ConsoleSender;
@@ -94,13 +96,12 @@ public final class CommunicationCommands {
 
     private void showUuid(CommandSender sender, Player target) {
         String uuid = target.getUuid().toString();
-        Component message = Component.text(api.messages().format(language(sender), "command_uuid_line",
-                "player", target.getUsername(), "uuid", uuid));
-        if (sender instanceof Player) {
-            message = message.replaceText(builder -> builder.matchLiteral(uuid)
-                    .replacement(Component.text(uuid).clickEvent(ClickEvent.copyToClipboard(uuid))));
-        }
-        sender.sendMessage(message);
+        String language = language(sender);
+        Object uuidValue = sender instanceof Player
+                ? ChatActions.copyable(uuid, api.messages(), language)
+                : uuid;
+        sender.sendMessage(api.messages().formatComponent(language, "command_uuid_line",
+                "player", target.getUsername(), "uuid", uuidValue));
     }
 
     private Command messageCommand() {
@@ -210,7 +211,7 @@ public final class CommunicationCommands {
         try {
             if (!hasWebLoginConnection(player, session)) return;
             if (challenge == null) send(player, "web_login_failed");
-            else player.sendMessage(Component.text(renderChallenge(session.language, challenge)));
+            else player.sendMessage(renderChallengeComponent(session.language, challenge));
         } finally {
             // 再接続も含め、先行応答の処理が終わるまで同じユーザーの再発行を待つ。
             webLoginPending.remove(player.getUuid());
@@ -243,6 +244,21 @@ public final class CommunicationCommands {
     private String renderChallenge(String language, WebLoginChallenge challenge) {
         return api.messages().format(language, "web_login_challenge", "code", challenge.code(),
                 "expires", WEB_EXPIRATION.format(challenge.expiresAt()), "url", challenge.url());
+    }
+
+    private Component renderChallengeComponent(String language, WebLoginChallenge challenge) {
+        String code = challenge.code();
+        String url = challenge.url();
+        Component copyableCode = ChatActions.copyable(
+                Component.text(code, NamedTextColor.YELLOW, TextDecoration.UNDERLINED),
+                code, api.messages(), language);
+        Component clickableUrl = ChatActions.openUrl(
+                Component.text(url, NamedTextColor.AQUA, TextDecoration.UNDERLINED),
+                url, api.messages(), language);
+        return api.messages().formatComponent(language, "web_login_challenge",
+                "code", copyableCode,
+                "expires", WEB_EXPIRATION.format(challenge.expiresAt()),
+                "url", clickableUrl);
     }
 
     private static Player onlinePlayer(String name) {

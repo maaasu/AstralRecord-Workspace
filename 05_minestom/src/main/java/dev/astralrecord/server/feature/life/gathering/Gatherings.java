@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.life.gathering.GatheringDefinitions.ObjectType;
 import dev.astralrecord.server.feature.life.gathering.GatheringDefinitions.Spawner;
 import dev.astralrecord.server.feature.life.gathering.GatheringPlacements.Site;
+import dev.astralrecord.server.shared.text.ChatActions;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -413,6 +414,10 @@ public final class Gatherings implements AutoCloseable {
 
     void tell(Player player, String key, Component... values) {
         messages.sendSystem(player, language.apply(player), key, values);
+    }
+
+    Component copyable(Player player, String value) {
+        return ChatActions.copyable(value, messages, language.apply(player));
     }
 
     Site site(Instance instance, Point point) {

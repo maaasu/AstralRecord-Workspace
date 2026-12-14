@@ -106,7 +106,7 @@ final class GatheringCommands {
         }
         var entity = gatherings.spawn(player, id);
         if (entity == null) gatherings.tell(player, "gathering_spawn_failed", Component.text(id));
-        else gatherings.tell(player, "P_5723", Component.text(id), Component.text(entity.toString()));
+        else gatherings.tell(player, "P_5723", Component.text(id), gatherings.copyable(player, entity.toString()));
     }
 
     private void give(Player player, String id, int amount) {
