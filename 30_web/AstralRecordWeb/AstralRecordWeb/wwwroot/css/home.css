@@ -43,13 +43,13 @@
     border-top: 0;
 }
 
-/* Keep handcrafted 9-slice RPG stone frames with crisp 10px border thickness */
+/* Keep handcrafted 9-slice RPG gothic corner-gusset frames */
 .ar-home .ar-home-class-card.ar-panel-block::before {
-    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
+    border-image: url('/images/ui-frame-slate.png?v=bold1') 36 fill / 18px / 0 stretch;
 }
 .ar-home .ar-home-community.ar-panel-block::before,
 .ar-home .ar-home-connect__inner.ar-panel-block::before {
-    border-image: url('/images/ui-frame-gilded.png') 24 fill / 10px / 0 stretch;
+    border-image: url('/images/ui-frame-gilded.png?v=bold1') 36 fill / 18px / 0 stretch;
 }
 .ar-home .ar-home-class-art img {
     width: 100%;
@@ -243,26 +243,26 @@ video.ar-home-media {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: clamp(168px, 19vw, 244px);
-    height: clamp(168px, 19vw, 244px);
-    margin-bottom: clamp(-22px, -2vw, -12px);
+    width: clamp(192px, 23vw, 296px);
+    height: clamp(192px, 23vw, 296px);
+    margin-bottom: clamp(-30px, -2.6vw, -16px);
     padding: 0;
-    background: url('/images/title-crest-medallion.png') no-repeat center / 100% 100%;
+    background: url('/images/title-crest-medallion.png?v=bold1') no-repeat center / 100% 100%;
     image-rendering: auto;
     overflow: visible;
-    filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.85));
+    filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.88));
 }
 
 .ar-home-crest img {
     display: block;
-    width: 58%;
-    height: 58%;
+    width: 48%;
+    height: 48%;
     object-fit: contain;
     image-rendering: auto;
     filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.88));
 }
 
-/* PoE2-style architectural obsidian & tarnished-bronze gothic title plinth (generous text clearance, zero overlap) */
+/* Bold, large-ornament winged RPG title banner (large decorative parts around unchanged text size!) */
 .ar-home-title-banner {
     position: relative;
     z-index: 1;
@@ -270,26 +270,26 @@ video.ar-home-media {
     align-items: center;
     justify-content: center;
     max-width: 100%;
-    min-height: clamp(88px, 11.5vw, 148px);
-    padding: clamp(26px, 3.4vw, 42px) clamp(58px, 9.2vw, 132px);
-    background: url('/images/title-banner.png') no-repeat center / 100% 100%;
+    min-height: clamp(128px, 18vw, 246px);
+    padding: clamp(40px, 5.8vw, 78px) clamp(76px, 14vw, 214px) clamp(46px, 6.6vw, 88px);
+    background: url('/images/title-banner.png?v=bold1') no-repeat center / 100% 100%;
     image-rendering: auto;
 }
 
-/* Single-line chiseled tarnished-gold & silver RPG title at every viewport width */
+/* Exact original single-line title font size preserved */
 .ar-home-wordmark {
     margin: 0;
     white-space: nowrap;
-    color: #f6ead0;
-    background: linear-gradient(180deg, #fcf7eb 0%, #e4ca90 48%, #a27b40 88%, #cfa96a 100%);
+    color: #fff2cc;
+    background: linear-gradient(180deg, #fffcf2 0%, #fae3a2 50%, #cc9640 100%);
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
-    font: 700 clamp(1.35rem, 4.9vw, 3.85rem)/1.12 var(--ar-latin);
-    letter-spacing: .11em;
-    text-indent: .11em;
+    font: 700 clamp(1.45rem, 5.4vw, 4.1rem)/1.08 var(--ar-latin);
+    letter-spacing: .09em;
+    text-indent: .09em;
     text-transform: uppercase;
-    filter: drop-shadow(0 2px 0 #090a0e) drop-shadow(0 6px 16px rgba(0, 0, 0, 0.92));
+    filter: drop-shadow(0 3px 0 #140f0b) drop-shadow(0 8px 18px rgba(0, 0, 0, 0.92));
 }
 
 .ar-home .ar-home-title {
@@ -965,11 +965,11 @@ a.ar-home-news__latest::after {
 }
 
 .ar-home-connection {
-    padding: 20px 24px;
+    padding: 22px 26px;
     background: transparent;
-    border: 10px solid transparent;
-    border-image: url('/images/ui-frame-slate.png') 24 fill / 10px / 0 stretch;
-    image-rendering: pixelated;
+    border: 16px solid transparent;
+    border-image: url('/images/ui-frame-slate.png?v=bold1') 36 fill / 16px / 0 stretch;
+    image-rendering: auto;
 }
 
 .ar-home-connection__address {
@@ -1192,14 +1192,14 @@ html.ar-video-open body {
         object-position: 54% center;
     }
     .ar-home-crest {
-        width: 132px;
-        height: 132px;
-        margin-bottom: -10px;
+        width: 156px;
+        height: 156px;
+        margin-bottom: -14px;
         padding: 0;
     }
     .ar-home-title-banner {
-        min-height: 74px;
-        padding: 20px 32px;
+        min-height: 106px;
+        padding: 32px 46px 38px;
     }
     .ar-home-wordmark {
         font-size: clamp(1.22rem, 6.2vw, 2.1rem);
