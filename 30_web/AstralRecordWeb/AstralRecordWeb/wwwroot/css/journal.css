@@ -332,8 +332,12 @@ body.ar-admin main .container { max-width: var(--ar-wide); }
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
+    width: 100%;
+    max-width: none;
     height: 100%;
+    margin-inline: 0;
     padding-block: 0;
+    padding-inline: clamp(14px, 2vw, 28px);
     gap: 10px;
 }
 .ar-nav-left {
