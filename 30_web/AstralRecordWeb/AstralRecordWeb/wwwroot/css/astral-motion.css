@@ -1,8 +1,8 @@
 /* Decorative motion is opt-in via the controller; the static composition works without JS. */
 .ar-cosmos {
-    --ar-cosmos-cool: rgba(67, 132, 224, 0.22);
-    --ar-cosmos-warm: rgba(146, 108, 232, 0.18);
-    --ar-cosmos-arc: rgba(125, 211, 252, 0.28);
+    --ar-cosmos-cool: rgba(154, 128, 96, 0.16);
+    --ar-cosmos-warm: rgba(196, 146, 86, 0.16);
+    --ar-cosmos-arc: rgba(232, 206, 152, 0.24);
     position: fixed;
     inset: 0;
     z-index: -2;
@@ -11,8 +11,8 @@
     background: var(--ar-chart-paper);
 }
 .ar-player .ar-cosmos {
-    --ar-cosmos-cool: rgba(56, 152, 184, 0.22);
-    --ar-cosmos-warm: rgba(124, 96, 214, 0.2);
+    --ar-cosmos-cool: rgba(154, 128, 96, 0.16);
+    --ar-cosmos-warm: rgba(196, 146, 86, 0.14);
 }
 .ar-admin .ar-cosmos {
     --ar-cosmos-cool: #92a9a87a;

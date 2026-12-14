@@ -48,21 +48,19 @@
                     <div class="ar-home-crest" aria-hidden="true">
                         <img src="~/images/icon-emblem-256.webp"
                              srcset="@Url.Content("~/images/icon-emblem-256.webp") 1x, @Url.Content("~/images/icon-emblem-512.webp") 2x"
-                             width="160" height="160" alt="" fetchpriority="high" />
+                             width="156" height="156" alt="" fetchpriority="high" />
                     </div>
-                    <p class="ar-home-wordmark" aria-hidden="true">ASTRAL RECORD</p>
+                    <div class="ar-home-title-banner">
+                        <p class="ar-home-wordmark" aria-hidden="true">ASTRAL RECORD</p>
+                    </div>
                     <h1 class="ar-home-title" id="hero-title">スキルツリーとランダム迷宮で遊ぶ Minecraft RPG</h1>
                     <p class="ar-home-intro">3つのクラス、照準まわりでスキルを選ぶアクションリング、挑むたびに構造が変わるランダムダンジョン。Java版・統合版どちらも MOD 不要で参加できます。</p>
                     <div class="ar-home-actions">
-                        <a href="#join" class="ar-btn-gilded ar-cta-play"><span>今すぐ参加する</span><span class="ar-cta-arrow" aria-hidden="true"></span></a>
-                        @if (User.Identity?.IsAuthenticated == true)
-                        {
-                            <a asp-page="/MyPage" class="ar-home-subaction">マイページを開く</a>
-                        }
-                        else
-                        {
-                            <a asp-page="/Login" class="ar-home-subaction">ログイン</a>
-                        }
+                        <a href="#join" class="ar-btn-gilded ar-cta-play">
+                            <img src="~/images/minecraft/iron_sword.png" width="22" height="22" alt="" class="ar-cta-icon" aria-hidden="true" />
+                            <span>今すぐ参加する</span>
+                            <span class="ar-cta-arrow" aria-hidden="true"></span>
+                        </a>
                     </div>
                 </div>
             </div>

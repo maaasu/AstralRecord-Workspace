@@ -24,7 +24,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="@metaDescription" />
-    <meta name="theme-color" content="#080d1a" />
+    <meta name="theme-color" content="#17120f" />
     <title>@ViewData["Title"] - Astral Record</title>
     <link rel="icon" type="image/x-icon" href="~/favicon.ico" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
@@ -45,7 +45,7 @@
     }
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Cinzel:wght@400;700;900&family=DotGothic16&family=Shippori+Mincho:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Kaisei+Decol:wght@500;700&family=MedievalSharp&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet" />
 </head>
 <body class="ar-journal @(isHomePage ? "ar-journal--home" : "ar-journal--inner") @(isAdminPage ? "ar-admin" : isPublicPage ? "ar-public" : "ar-player")">
     <partial name="_AstralAtmosphere" model='"viewport"' />
@@ -77,7 +77,7 @@
                         aria-label="@(signedIn ? "プレイヤーメニュー" : "メニュー")">
                     <span class="ar-menu-lines" aria-hidden="true"><i></i><i></i></span><span class="d-none d-md-inline">メニュー</span>
                 </button>
-                <a class="ar-btn-gilded ar-nav-join d-none d-md-inline-flex" asp-page="/Index" asp-fragment="join">今すぐ参加</a>
+                <a class="ar-btn-gilded ar-nav-join d-none d-md-inline-flex" asp-page="/Index" asp-fragment="join">接続方法</a>
             </div>
         </div>
     </nav>

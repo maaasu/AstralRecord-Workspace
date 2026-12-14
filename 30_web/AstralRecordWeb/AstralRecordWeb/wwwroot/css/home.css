@@ -14,8 +14,8 @@
 .ar-home-join {
     position: relative;
     background:
-        linear-gradient(180deg, rgba(8, 13, 26, 0.72), rgba(11, 18, 36, 0.8)),
-        url('/images/pixel-stone-tile.png') repeat;
+        linear-gradient(180deg, rgba(23, 18, 15, 0.72), rgba(28, 22, 18, 0.82)),
+        url('/images/pixel-earth-stone.png') repeat;
     background-size: auto, 96px 96px;
     image-rendering: pixelated;
     border-top: 0;
@@ -29,8 +29,8 @@
     position: absolute;
     left: 0;
     right: 0;
-    height: 12px;
-    background: url('/images/pixel-border-tile.png') repeat-x center / 64px 12px;
+    height: 16px;
+    background: url('/images/pixel-timber-border.png') repeat-x center / 64px 16px;
     image-rendering: pixelated;
     pointer-events: none;
 }
@@ -81,14 +81,14 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    color: #7dd3fc;
+    color: #f0cfa0;
     text-decoration: underline;
     text-underline-offset: 4px;
     transition: color 160ms ease;
 }
 
 .ar-home a.ar-home-link:hover {
-    color: #98f5c8;
+    color: #fff5dc;
 }
 
 /* Keep the shared interactive starry sky visible across the homepage */
@@ -99,9 +99,9 @@ body.ar-journal--home {
 }
 
 .ar-journal--home .ar-cosmos {
-    --ar-cosmos-cool: rgba(67, 132, 224, 0.2);
-    --ar-cosmos-warm: rgba(146, 108, 232, 0.16);
-    --ar-cosmos-arc: rgba(125, 211, 252, 0.26);
+    --ar-cosmos-cool: rgba(154, 128, 96, 0.16);
+    --ar-cosmos-warm: rgba(196, 146, 86, 0.16);
+    --ar-cosmos-arc: rgba(232, 206, 152, 0.24);
     background: transparent;
 }
 
@@ -110,7 +110,7 @@ body.ar-journal--home {
     mask-image: linear-gradient(#000 22%, #000c 48%, #0009 72%, #000b);
 }
 
-/* Hero stage: dark atmospheric video + handcrafted drifting 16-bit pixel night sky */
+/* Hero stage: subtle dark gameplay video + handcrafted drifting pixel night sky */
 .ar-home-stage {
     position: relative;
 }
@@ -122,7 +122,7 @@ body.ar-journal--home {
     pointer-events: none;
     background:
         url('/images/pixel-sky-tile.png') repeat-x top / 960px 540px,
-        linear-gradient(180deg, #070b18 0%, #0d1630 55%, #080d1a 100%);
+        linear-gradient(180deg, #16110e 0%, #1d1713 55%, #17120f 100%);
     image-rendering: pixelated;
 }
 
@@ -170,11 +170,11 @@ body.ar-journal--home {
 .ar-home-stage .ar-home-media img,
 .ar-home-stage video.ar-home-media {
     object-position: 50% 42%;
-    filter: saturate(0.62) brightness(0.62) contrast(1.06);
+    filter: saturate(0.55) brightness(0.56) contrast(1.06);
 }
 
 .ar-home-stage picture.ar-home-media {
-    opacity: .34;
+    opacity: .3;
 }
 
 video.ar-home-media {
@@ -183,15 +183,15 @@ video.ar-home-media {
 }
 
 .ar-home-stage video.ar-home-media[data-video-ready="true"] {
-    opacity: .34;
+    opacity: .3;
 }
 
-/* Deep midnight-indigo atmosphere so the gameplay video stays subtly alive in the background */
+/* Deep warm earth-night veil so the gameplay video stays subtly alive in the background */
 .ar-home-stage__shade {
     z-index: 1;
     background:
-        linear-gradient(180deg, rgba(7, 11, 24, 0.72) 0%, rgba(8, 13, 26, 0.56) 44%, rgba(8, 13, 26, 0.88) 100%),
-        radial-gradient(ellipse 64% 58% at 50% 46%, rgba(11, 18, 38, 0.36) 0%, rgba(7, 11, 24, 0.74) 100%);
+        linear-gradient(180deg, rgba(20, 15, 12, 0.72) 0%, rgba(23, 18, 15, 0.52) 44%, rgba(23, 18, 15, 0.88) 100%),
+        radial-gradient(ellipse 64% 58% at 50% 46%, rgba(26, 20, 16, 0.34) 0%, rgba(20, 15, 12, 0.74) 100%);
 }
 
 .ar-journal .ar-home-hero__content {
@@ -223,37 +223,48 @@ video.ar-home-media {
     filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.78));
 }
 
-/* Single-line monumental title at every viewport width */
+/* Minecraft-inspired carved stone & dark-oak title ribbon banner */
+.ar-home-title-banner {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    padding: clamp(14px, 2.2vw, 24px) clamp(44px, 7.5vw, 96px);
+    background: url('/images/title-banner.png') no-repeat center / 100% 100%;
+    image-rendering: pixelated;
+    filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.78));
+}
+
+/* Single-line rough hand-drawn title at every viewport width */
 .ar-home-wordmark {
     margin: 0;
     white-space: nowrap;
-    color: #f3f7ff;
-    font: 900 clamp(1.55rem, 6.4vw, 4.65rem)/1.08 var(--ar-latin);
-    letter-spacing: .12em;
-    text-indent: .12em;
+    color: #faebc2;
+    font: 700 clamp(1.45rem, 5.4vw, 4.1rem)/1.08 var(--ar-latin);
+    letter-spacing: .09em;
+    text-indent: .09em;
     text-transform: uppercase;
     text-shadow:
-        0 3px 0 rgba(12, 20, 44, 0.96),
-        0 8px 22px rgba(6, 10, 24, 0.9),
-        0 0 32px rgba(139, 107, 232, 0.28);
+        0 3px 0 #1f140d,
+        0 6px 14px rgba(0, 0, 0, 0.85);
 }
 
 .ar-home .ar-home-title {
-    margin: 14px 0 10px;
-    color: #e4ecff;
-    font: 700 clamp(1.1rem, 2vw, 1.5rem)/1.5 var(--ar-ui);
+    margin: 18px 0 10px;
+    color: #f6eedf;
+    font: 700 clamp(1.1rem, 2.1vw, 1.55rem)/1.5 var(--ar-display);
     letter-spacing: .04em;
-    text-shadow: 0 2px 10px rgba(5, 9, 20, 0.95);
+    text-shadow: 0 2px 10px rgba(10, 6, 4, 0.95);
     animation: none;
 }
 
 .ar-home .ar-home-intro {
     max-width: 600px;
-    margin: 0 0 28px;
-    color: #b7c7e6;
+    margin: 0 0 26px;
+    color: #d6c8b4;
     font-size: clamp(14px, 1.2vw, 15.5px);
     line-height: 1.8;
-    text-shadow: 0 1px 6px rgba(5, 9, 20, 0.95);
+    text-shadow: 0 1px 6px rgba(10, 6, 4, 0.95);
     animation: none;
 }
 
@@ -268,11 +279,24 @@ video.ar-home-media {
 }
 
 .ar-home .ar-home-actions .ar-btn-gilded {
-    min-width: 212px;
-    min-height: 54px;
+    min-width: 232px;
+    min-height: 58px;
     padding-inline: 28px;
     font-size: 16px;
     letter-spacing: .05em;
+}
+
+.ar-cta-icon {
+    flex: none;
+    image-rendering: pixelated;
+    filter: drop-shadow(0 2px 0 rgba(36, 20, 10, 0.85));
+    transition: transform 200ms cubic-bezier(.22, 1, .36, 1);
+}
+
+@media (hover: hover) {
+    .ar-cta-play:hover .ar-cta-icon {
+        transform: rotate(-10deg) scale(1.08);
+    }
 }
 
 .ar-cta-arrow {
@@ -367,10 +391,10 @@ video.ar-home-media {
 .ar-home-connect {
     position: relative;
     z-index: 2;
-    background: rgba(9, 15, 30, 0.84);
+    background: rgba(24, 19, 16, 0.88);
     backdrop-filter: blur(6px);
-    border-top: 1px solid rgba(125, 211, 252, 0.16);
-    border-bottom: 1px solid rgba(125, 211, 252, 0.12);
+    border-top: 1px solid rgba(168, 128, 82, 0.28);
+    border-bottom: 1px solid rgba(168, 128, 82, 0.2);
 }
 
 .ar-home-connect__inner {
@@ -465,9 +489,9 @@ video.ar-home-media {
     font-size: 12px;
 }
 
-/* Features & Classes — open, borderless game presentation over the indigo sky */
+/* Features & Classes — open, borderless game presentation over warm earth-stone */
 .ar-home-features {
-    background: linear-gradient(180deg, rgba(8, 13, 26, 0.74) 0%, rgba(10, 16, 32, 0.84) 36%, rgba(8, 13, 26, 0.78) 100%);
+    background: linear-gradient(180deg, rgba(23, 18, 15, 0.78) 0%, rgba(28, 22, 18, 0.86) 36%, rgba(23, 18, 15, 0.8) 100%);
 }
 
 .ar-home-feature-stack {
@@ -877,8 +901,8 @@ a.ar-home-news__latest::after {
 
 .ar-home-connection {
     padding: 18px 20px;
-    background: rgba(9, 15, 30, 0.88);
-    border: 1px solid rgba(125, 211, 252, 0.22);
+    background: rgba(23, 18, 15, 0.88);
+    border: 1px solid rgba(168, 128, 82, 0.32);
 }
 
 .ar-home-connection__address {
@@ -949,8 +973,8 @@ a.ar-home-news__latest::after {
 
 .ar-home-notices {
     padding: 20px 24px;
-    background: rgba(9, 15, 30, 0.85);
-    border-left: 3px solid var(--ar-amethyst);
+    background: rgba(23, 18, 15, 0.86);
+    border-left: 3px solid var(--ar-amber);
 }
 
 .ar-home-notices h3 {
@@ -1105,10 +1129,13 @@ html.ar-video-open body {
         height: 108px;
         margin-bottom: 8px;
     }
+    .ar-home-title-banner {
+        padding: 12px 30px;
+    }
     .ar-home-wordmark {
-        font-size: clamp(1.38rem, 7.6vw, 2.35rem);
-        letter-spacing: .08em;
-        text-indent: .08em;
+        font-size: clamp(1.22rem, 6.2vw, 2.1rem);
+        letter-spacing: .06em;
+        text-indent: .06em;
     }
     .ar-home .ar-home-title {
         font-size: clamp(1.08rem, 4.6vw, 1.35rem);
