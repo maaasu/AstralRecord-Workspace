@@ -1,0 +1,71 @@
+name: Build AstralBuilderMod
+
+on:
+  push:
+    branches: [develop, main]
+    paths:
+      - '15_client_mod/AstralBuilderMod/**'
+      - '.github/workflows/build-astral-builder-mod.yml'
+    tags:
+      - 'builder-mod-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 15_client_mod/AstralBuilderMod
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+
+      - name: Build Fabric Mod JAR
+        run: gradle build --no-daemon
+
+      - name: Prepare release JAR
+        shell: bash
+        run: |
+          mkdir -p dist
+          MAIN_JAR=$(find build/libs -maxdepth 1 -type f -name 'astral-builder-mod-*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' | head -n 1)
+          if [ -z "$MAIN_JAR" ]; then
+            echo "Built mod JAR not found in build/libs" >&2
+            ls -la build/libs
+            exit 1
+          fi
+          cp "$MAIN_JAR" dist/astral-builder-mod-latest.jar
+          cp "$MAIN_JAR" dist/
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: astral-builder-mod
+          path: 15_client_mod/AstralBuilderMod/dist/*.jar
+
+      - name: Publish latest GitHub Release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          TAG="builder-mod-latest"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/astral-builder-mod-latest.jar --clobber
+          else
+            gh release create "$TAG" dist/astral-builder-mod-latest.jar \
+              --title "AstralBuilderMod (Latest)" \
+              --notes "AstralRecord ビルダー向け Fabric クライアント MOD の最新ビルドです。README のリンクから直接ダウンロードできます。"
+          fi
