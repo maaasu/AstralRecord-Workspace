@@ -224,82 +224,47 @@ video.ar-home-media {
     display: flex;
     flex-direction: column;
     align-items: center;
-    max-width: 100%;
-    filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.88));
+    width: 100%;
+    max-width: 900px;
 }
 
 .ar-home-title-lockup::before {
     content: '';
     position: absolute;
     z-index: 0;
-    inset: -24px -40px -16px;
-    background: radial-gradient(ellipse 62% 52% at 50% 44%, rgba(162, 196, 242, 0.22), rgba(148, 114, 228, 0.12) 46%, transparent 74%);
+    inset: -24px -32px -12px;
+    background: radial-gradient(ellipse 62% 54% at 50% 48%, rgba(226, 184, 108, 0.2), rgba(138, 96, 206, 0.12) 48%, transparent 74%);
     pointer-events: none;
 }
 
 .ar-home-crest {
     position: relative;
     z-index: 2;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: clamp(192px, 23vw, 296px);
-    height: clamp(192px, 23vw, 296px);
-    margin-bottom: clamp(-30px, -2.6vw, -16px);
+    display: block;
+    width: min(100%, 860px);
+    height: auto;
+    margin: 0;
     padding: 0;
-    background: url('/images/title-crest-medallion.png?v=silver1') no-repeat center / 100% 100%;
-    image-rendering: auto;
-    overflow: visible;
-    filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.88));
+    background: none;
+    filter: drop-shadow(0 18px 32px rgba(0, 0, 0, 0.88));
 }
 
 .ar-home-crest img {
     display: block;
-    width: 48%;
-    height: 48%;
+    width: 100%;
+    height: auto;
     object-fit: contain;
     image-rendering: auto;
-    filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.88));
-}
-
-/* Bold, large-ornament winged RPG title banner in forged moonlit silver & steel (zero yellow gold) */
-.ar-home-title-banner {
-    position: relative;
-    z-index: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    max-width: 100%;
-    min-height: clamp(128px, 18vw, 246px);
-    padding: clamp(40px, 5.8vw, 78px) clamp(76px, 14vw, 214px) clamp(46px, 6.6vw, 88px);
-    background: url('/images/title-banner.png?v=silver1') no-repeat center / 100% 100%;
-    image-rendering: auto;
-}
-
-/* Exact original single-line title font size preserved in moonlit silver-white */
-.ar-home-wordmark {
-    margin: 0;
-    white-space: nowrap;
-    color: #eef3fc;
-    background: linear-gradient(180deg, #ffffff 0%, #dfe8f7 52%, #92a3be 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    font: 700 clamp(1.45rem, 5.4vw, 4.1rem)/1.08 var(--ar-latin);
-    letter-spacing: .09em;
-    text-indent: .09em;
-    text-transform: uppercase;
-    filter: drop-shadow(0 3px 0 #0c0f17) drop-shadow(0 8px 18px rgba(0, 0, 0, 0.92));
 }
 
 .ar-home .ar-home-title {
-    margin: 16px 0 10px;
-    color: #d9e1f0;
+    margin: 14px 0 10px;
+    color: #efe2c4;
     font: 700 clamp(1.05rem, 2.1vw, 1.5rem)/1.35 var(--ar-latin);
     letter-spacing: .2em;
     text-indent: .2em;
     text-transform: uppercase;
-    text-shadow: 0 2px 0 #0b0e15, 0 4px 14px rgba(0, 0, 0, 0.92);
+    text-shadow: 0 2px 0 #120e0a, 0 4px 14px rgba(0, 0, 0, 0.92);
     animation: none;
 }
 
@@ -1192,14 +1157,10 @@ html.ar-video-open body {
         object-position: 54% center;
     }
     .ar-home-crest {
-        width: 156px;
-        height: 156px;
-        margin-bottom: -14px;
+        width: 100%;
+        height: auto;
+        margin: 0;
         padding: 0;
-    }
-    .ar-home-title-banner {
-        min-height: 106px;
-        padding: 32px 46px 38px;
     }
     .ar-home-wordmark {
         font-size: clamp(1.22rem, 6.2vw, 2.1rem);
