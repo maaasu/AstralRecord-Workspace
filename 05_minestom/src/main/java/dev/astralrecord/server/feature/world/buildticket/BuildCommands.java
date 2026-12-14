@@ -12,6 +12,8 @@ import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.Bounds;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.TicketSummary;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,6 +36,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.event.player.PlayerBlockBreakEvent;
 import net.minestom.server.event.player.PlayerBlockInteractEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
+import net.minestom.server.event.player.PlayerSpawnEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -42,7 +45,8 @@ import net.minestom.server.tag.Tag;
 /** ビルダー・管理者向けの建築チケットコマンド（/build）。 */
 public final class BuildCommands {
     private static final Tag<Byte> WAND_TAG = Tag.Byte("astral_build_wand");
-    private static final String USAGE = "/build <pos1|pos2|wand|ticket <create [名称]|list|info <ID>|apply <ID>|rollback <ID>|delete <ID>>>";
+    static final String SELECTION_CHANNEL = "astralrecord:build_selection";
+    private static final String USAGE = "/build <pos1|pos2|clear|wand|ticket <create [名称]|list|info <ID>|apply <ID>|rollback <ID>|delete <ID>>>";
 
     private record Selection(String worldId, Point pos1, Point pos2) {
         Selection withPos1(String world, Point point) {
@@ -93,8 +97,21 @@ public final class BuildCommands {
         manager.register(commands.posShortcut("/2", false));
         manager.register(commands.posShortcut("2", false));
         manager.register(commands.wandShortcut("/wand"));
+        manager.register(commands.clearShortcut("/sel"));
+        manager.register(commands.clearShortcut("/desel"));
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerDisconnectEvent.class, event -> commands.selections.remove(event.getPlayer().getUuid()));
+        events.addListener(PlayerSpawnEvent.class, event -> {
+            Player player = event.getPlayer();
+            Selection sel = commands.selections.get(player.getUuid());
+            if (sel == null) {
+                commands.sendSelection(player, null);
+                return;
+            }
+            Instance inst = player.getInstance();
+            String currentWorld = inst == null ? null : commands.worlds.id(inst);
+            commands.sendSelection(player, sel.worldId().equals(currentWorld) ? sel : null);
+        });
         events.addListener(PlayerBlockBreakEvent.class, event -> {
             Player player = event.getPlayer();
             if (!isWand(player.getItemInMainHand()) || !access.maySuggestBuilder(player)) return;
@@ -119,6 +136,7 @@ public final class BuildCommands {
                 setPos(player, player.getPosition(), true)), Literal("pos1"));
         command.addSyntax((sender, context) -> runPlayer(sender, player ->
                 setPos(player, player.getPosition(), false)), Literal("pos2"));
+        command.addSyntax((sender, context) -> runPlayer(sender, this::clearSelection), Literal("clear"));
         command.addSyntax((sender, context) -> runPlayer(sender, this::giveWand), Literal("wand"));
 
         var ticketId = Word("ticketId");
@@ -166,6 +184,13 @@ public final class BuildCommands {
         return command;
     }
 
+    private Command clearShortcut(String name) {
+        var command = new Command(name);
+        command.setCondition(access.conditionBuilder(false));
+        command.setDefaultExecutor((sender, context) -> runPlayer(sender, this::clearSelection));
+        return command;
+    }
+
     private void runPlayer(CommandSender sender, java.util.function.Consumer<Player> action) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage(Component.text("このコマンドはプレイヤーのみ実行できます。", NamedTextColor.RED));
@@ -195,6 +220,38 @@ public final class BuildCommands {
             long sz = (long) bounds.maxZ() - bounds.minZ() + 1L;
             player.sendMessage(Component.text("選択範囲: " + sx + "×" + sy + "×" + sz
                     + " (" + (sx * sy * sz) + " ブロック)", NamedTextColor.GRAY));
+        }
+        sendSelection(player, updated);
+    }
+
+    private void clearSelection(Player player) {
+        selections.remove(player.getUuid());
+        sendSelection(player, null);
+        player.sendMessage(Component.text("建築選択範囲を解除しました。", NamedTextColor.GRAY));
+    }
+
+    private void sendSelection(Player player, Selection selection) {
+        try {
+            var baos = new ByteArrayOutputStream(25);
+            try (var out = new DataOutputStream(baos)) {
+                int flags = 0;
+                if (selection != null && selection.pos1() != null) flags |= 1;
+                if (selection != null && selection.pos2() != null) flags |= 2;
+                out.writeByte(flags);
+                if ((flags & 1) != 0) {
+                    out.writeInt(selection.pos1().blockX());
+                    out.writeInt(selection.pos1().blockY());
+                    out.writeInt(selection.pos1().blockZ());
+                }
+                if ((flags & 2) != 0) {
+                    out.writeInt(selection.pos2().blockX());
+                    out.writeInt(selection.pos2().blockY());
+                    out.writeInt(selection.pos2().blockZ());
+                }
+            }
+            player.sendPluginMessage(SELECTION_CHANNEL, baos.toByteArray());
+        } catch (IOException ignored) {
+            // ByteArrayOutputStream does not throw in practice.
         }
     }
 

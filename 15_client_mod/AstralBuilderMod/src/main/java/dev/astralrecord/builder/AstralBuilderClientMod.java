@@ -3,6 +3,7 @@ package dev.astralrecord.builder;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.astralrecord.builder.api.BuilderWebClient;
 import dev.astralrecord.builder.config.AstralBuilderConfig;
+import dev.astralrecord.builder.selection.BuildSelectionOverlay;
 import dev.astralrecord.builder.world.TicketWorldMeta;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,10 +22,16 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        BuildSelectionOverlay.register();
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
                 dispatcher.register(ClientCommands.literal("astralbuild")
                         .then(ClientCommands.literal("list").executes(context -> {
                             fetchTicketsAsync(context.getSource());
+                            return 1;
+                        }))
+                        .then(ClientCommands.literal("clear").executes(context -> {
+                            BuildSelectionOverlay.clear();
+                            context.getSource().sendFeedback(Component.literal("[AstralBuilder] 選択範囲の枠線表示を消去しました。"));
                             return 1;
                         }))
                         .then(ClientCommands.literal("stage")
