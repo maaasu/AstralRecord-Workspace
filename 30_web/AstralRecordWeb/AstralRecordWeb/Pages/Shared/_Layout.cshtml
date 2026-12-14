@@ -52,36 +52,30 @@
     <a class="ar-skip-link" href="#main-content">本文へ移動</a>
     <nav class="navbar ar-navbar fixed-top" aria-label="メインナビゲーション">
         <div class="container ar-navbar-inner">
-            <a class="navbar-brand ar-brand" asp-page="/Index" aria-label="Astral Record ホーム"
-               aria-current="@(isHomePage ? "page" : null)">
-                <img src="~/images/icon-emblem-256.webp" width="36" height="36" alt="" class="ar-brand-icon" />
-                <span class="ar-brand-text">Astral Record</span>
-            </a>
+            <div class="ar-nav-left">
+                <button class="ar-btn-stone ar-menu-toggle" type="button"
+                        data-bs-toggle="offcanvas" data-bs-target="#site-menu" aria-controls="site-menu" aria-expanded="false"
+                        aria-label="@(signedIn ? "プレイヤーメニュー" : "メニュー")">
+                    <span class="ar-menu-lines" aria-hidden="true"><i></i><i></i><i></i></span><span class="d-none d-sm-inline">メニュー</span>
+                </button>
+                <a class="navbar-brand ar-brand" asp-page="/Index" aria-label="Astral Record ホーム"
+                   aria-current="@(isHomePage ? "page" : null)">
+                    <img src="~/images/icon-emblem-256.webp" width="36" height="36" alt="" class="ar-brand-icon" />
+                </a>
+            </div>
             <div class="ar-nav-explore">
-                <a asp-page="/Index" asp-fragment="features" aria-current="@(isHomePage ? "location" : null)">ゲーム紹介</a>
-                <a asp-page="/Releases/Index" aria-current="@(isReleasePage ? "page" : null)">お知らせ</a>
                 @if (signedIn)
                 {
-                    <a asp-page="/MyPage" aria-current="@(pagePath == "/MyPage" ? "page" : null)">マイページ</a>
+                    <a class="ar-btn-stone ar-nav-account" asp-page="/MyPage" aria-current="@(pagePath == "/MyPage" ? "page" : null)">マイページ</a>
                 }
                 else
                 {
-                    <a asp-page="/Login" aria-current="@(pagePath == "/Login" ? "page" : null)">ログイン</a>
+                    <a class="ar-btn-stone ar-nav-account" asp-page="/Login" aria-current="@(pagePath == "/Login" ? "page" : null)">ログイン</a>
                 }
-            </div>
-            <div class="ar-nav-actions">
-                <partial name="_MotionControl" />
-                <a class="ar-btn-gilded ar-nav-join d-md-none" asp-page="/Index" asp-fragment="join">参加</a>
-                <button class="ar-btn-stone ar-menu-toggle @(signedIn ? "" : "d-md-none")" type="button"
-                        data-bs-toggle="offcanvas" data-bs-target="#site-menu" aria-controls="site-menu" aria-expanded="false"
-                        aria-label="@(signedIn ? "プレイヤーメニュー" : "メニュー")">
-                    <span class="ar-menu-lines" aria-hidden="true"><i></i><i></i></span><span class="d-none d-md-inline">メニュー</span>
-                </button>
-                <a class="ar-btn-gilded ar-nav-join d-none d-md-inline-flex" asp-page="/Index" asp-fragment="join">接続方法</a>
             </div>
         </div>
     </nav>
-    <div class="offcanvas offcanvas-end ar-menu" tabindex="-1" id="site-menu" aria-labelledby="site-menu-title">
+    <div class="offcanvas offcanvas-start ar-menu" tabindex="-1" id="site-menu" aria-labelledby="site-menu-title">
         <div class="offcanvas-header">
             <div>
                 <h2 class="offcanvas-title" id="site-menu-title">@(signedIn ? "プレイヤーメニュー" : "メニュー")</h2>
@@ -94,8 +88,10 @@
         </div>
         <div class="offcanvas-body">
             <nav class="ar-menu-section" aria-label="公開ページ">
+                <a asp-page="/Index" aria-current="@(isHomePage ? "page" : null)">ホーム</a>
                 <a asp-page="/Index" asp-fragment="features" aria-current="@(isHomePage ? "location" : null)">ゲーム紹介</a>
                 <a asp-page="/Releases/Index" aria-current="@(isReleasePage ? "page" : null)">お知らせ</a>
+                <a asp-page="/Index" asp-fragment="join">参加方法</a>
                 @if (signedIn)
                 {
                     <a asp-page="/MyPage" aria-current="@(pagePath == "/MyPage" ? "page" : null)">マイページ</a>
@@ -104,7 +100,11 @@
                 {
                     <a asp-page="/Login" aria-current="@(pagePath == "/Login" ? "page" : null)">ログイン</a>
                 }
-                <a asp-page="/Index" asp-fragment="join">参加方法</a>
+            </nav>
+            <nav class="ar-menu-section" aria-label="規約と案内">
+                <p class="ar-menu-label">規約・ご案内</p>
+                <a asp-page="/Terms" aria-current="@(pagePath == "/Terms" ? "page" : null)">利用規約</a>
+                <a asp-page="/Privacy" aria-current="@(pagePath == "/Privacy" ? "page" : null)">プライバシーポリシー</a>
             </nav>
             @if (signedIn)
             {
@@ -215,6 +215,9 @@
             <div class="ar-footer-meta">
                 <p class="ar-footer-copy mb-0">&copy; 2026 Astral Record</p>
                 <p class="ar-footer-copy mb-0">Minecraft は Mojang Studios の商標です。本サイトは Mojang Studios および Microsoft とは関係ありません。</p>
+                <div class="ar-footer-motion">
+                    <partial name="_MotionControl" />
+                </div>
             </div>
         </div>
     </footer>

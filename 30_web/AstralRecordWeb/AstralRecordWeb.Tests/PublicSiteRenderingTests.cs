@@ -33,8 +33,8 @@ public sealed class PublicSiteRenderingTests
         Assert.DoesNotContain("<video", background.Value);
         Assert.DoesNotContain("data-astral-cursor", body);
         Assert.Single(Regex.Matches(body, @"\bdata-motion-toggle(?:\s|>)").Cast<Match>());
-        var navigation = Regex.Match(body, @"(?s)<nav\b[^>]*class=""navbar ar-navbar fixed-top""[^>]*>.*?</nav>").Value;
-        Assert.Contains("data-motion-toggle", navigation);
+        var footer = Regex.Match(body, @"(?s)<footer\b[^>]*class=""ar-footer""[^>]*>.*?</footer>").Value;
+        Assert.Contains("data-motion-toggle", footer);
     }
 
     [Fact]
