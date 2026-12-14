@@ -25,6 +25,7 @@ public enum GuiSound {
     QUEST_ABANDON("close", "item.book.page_turn", .55f, .65f),
     RING_SWITCH("ring_switch", "item.book.page_turn", .42f, 1.55f),
     SKILL_LEARN(null, "block.enchantment_table.use", .68f, 1.05f),
+    SKILL_RELOCK(null, "block.grindstone.use", .55f, .95f),
     GUIDE_STEP(null, "block.amethyst_block.chime", .60f, 1.20f),
     EQUIP(null, "item.armor.equip_generic", .70f, .95f),
     UNEQUIP(null, "item.armor.equip_leather", .60f, .88f),

@@ -504,8 +504,8 @@ public final class Dev2Server {
         skills.sameParty((player, other) -> player == other || party.members(player.getUuid()).contains(other.getUuid()));
         skills.guideSignals(guide::record);
         navigation.skillMenu(player -> skills.open(player, inventories));
-        var relockDialog = new java.util.concurrent.atomic.AtomicBoolean();
-        // ツリーノードの入力をアクションリング・通常攻撃より先に確保する。
+        // ツリーノードの入力をアクションリング・通常攻撃より先に確保し、スキルツリーワールドでは戦闘・リングを無効化する。
+        AttackActions.nonCombatWorld(worlds::isSkillTree);
         SkillTreeDisplays tree = null;
         if (SkillTreeDisplays.previewEnabled()) {
             java.util.function.Function<Player, SkillTreeDisplays.Source> sourceOf = player -> {
@@ -519,10 +519,11 @@ public final class Dev2Server {
                         || !character.accountId().equals(session.leaseAccount)) return null;
                 return new SkillTreeDisplays.Source(character, lease, generation);
             };
-            tree = new SkillTreeDisplays(worlds, api, sourceOf, sessions::language);
+            tree = new SkillTreeDisplays(worlds, api, sourceOf, sessions::language, masters::snapshot,
+                    player -> ServerResourcePack.isApplied(player) && !BedrockInventoryBridge.isBedrock(player));
             tree.register();
             SkillTreePreviewControls.register(api, sessions, inventories, tree, sourceOf, profiles, guide,
-                    this::readySkills, relockDialog::get);
+                    this::readySkills, SkillTreeDisplays::relockEnabled, isNpc);
             SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), worlds, tree::diagnose);
         } else {
             SkillTreeDiagnosticCommand.register(adminAccess, api.messages().withPackagedJapaneseFallback(), worlds, null);
@@ -603,10 +604,6 @@ public final class Dev2Server {
                             (int) Math.clamp(Math.round(effective.get("MINING_SPEED")), 1L, Integer.MAX_VALUE));
                 });
             });
-        }
-        if (Boolean.getBoolean("astralrecord.skilltree.relockDialogPreview")) {
-            prepareFishingPreview = prepareFishingPreview.andThen(bind ->
-                    relockDialog.set(FishingLoopbackPreview.allowed(true, api, bind)));
         }
         GameEvents.combatDisplay(combatDisplay);
         dev.astralrecord.server.feature.world.WorldSpawnRing.register(worlds);

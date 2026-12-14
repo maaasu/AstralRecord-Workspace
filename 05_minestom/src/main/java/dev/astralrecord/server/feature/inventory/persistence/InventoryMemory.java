@@ -93,6 +93,20 @@ public final class InventoryMemory {
         current = result;
     }
 
+    /** 外部の確定済み決済（スキルツリー解除など）で進んだ所持品の版を、baseline・savedContents・current へ一括反映する。 */
+    public synchronized void adoptSettled(View expectedBaseline, View confirmed) throws IOException {
+        if (blocked() || dirty() || baseline == null || baseline != expectedBaseline || confirmed == null
+                || !baseline.accountId().equals(confirmed.accountId())
+                || !baseline.playerId().equals(confirmed.playerId()))
+            throw new IOException("所持品の表示が更新されました");
+        baseline = confirmed;
+        savedContents = confirmed;
+        current = confirmed;
+        saveFailure = false;
+        reportedConflict = false;
+        staleVersion = false;
+    }
+
     public synchronized boolean reserveQuestReward() {
         if (blocked() || current == null) return false;
         questRewardReserved = true;

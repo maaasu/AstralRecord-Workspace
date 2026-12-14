@@ -30,10 +30,21 @@ public final class SkillTreeViewPlan {
     }
     public record Node(String id, String name, String icon, Position position, Presentation presentation,
                        int requiredLevel, PointCost cost, boolean grantsSkill,
-                       Map<String, SkillTreeViewEvaluation.Modifier> effects, Set<String> filterStatuses) {
+                       Map<String, SkillTreeViewEvaluation.Modifier> effects, Set<String> filterStatuses,
+                       String requiredClass, List<String> skillIds,
+                       List<SkillTreeViewEvaluation.StatusOption> statusChoices, double statusChoiceValue,
+                       long relockGoldCost) {
         public Node {
             effects = Map.copyOf(effects);
             filterStatuses = Set.copyOf(filterStatuses);
+            skillIds = skillIds == null ? List.of() : List.copyOf(skillIds);
+            statusChoices = statusChoices == null ? List.of() : List.copyOf(statusChoices);
+        }
+        public Node(String id, String name, String icon, Position position, Presentation presentation, int requiredLevel,
+                    PointCost cost, boolean grantsSkill, Map<String, SkillTreeViewEvaluation.Modifier> effects,
+                    Set<String> filterStatuses) {
+            this(id, name, icon, position, presentation, requiredLevel, cost, grantsSkill, effects, filterStatuses,
+                    null, List.of(), List.of(), 0d, -1L);
         }
         public Node(String id, String name, String icon, Position position, Presentation presentation, int requiredLevel,
                     PointCost cost, boolean grantsSkill, Map<String, SkillTreeViewEvaluation.Modifier> effects) {
@@ -73,7 +84,10 @@ public final class SkillTreeViewPlan {
     private static final double CELL_SIZE = 8d;
 
     private record Appearance(String name, String icon, int requiredLevel, PointCost cost, boolean grantsSkill,
-                              Map<String, SkillTreeViewEvaluation.Modifier> effects, Set<String> filterStatuses) {}
+                              Map<String, SkillTreeViewEvaluation.Modifier> effects, Set<String> filterStatuses,
+                              String requiredClass, List<String> skillIds,
+                              List<SkillTreeViewEvaluation.StatusOption> statusChoices, double statusChoiceValue,
+                              long relockGoldCost) {}
     private record Placed(String id, Appearance appearance, Position position) {}
     private record Link(String left, String right) {}
 
@@ -116,15 +130,22 @@ public final class SkillTreeViewPlan {
     public static SkillTreeViewPlan fromCanonicalDefinition(String generation, JsonObject definition) {
         Objects.requireNonNull(definition);
         if (generation == null || generation.isBlank()) throw invalid("missing generation");
+        Long parsedRelockGold = SkillTreeViewEvaluation.goldCost(definition);
+        long relockGoldCost = parsedRelockGold == null ? -1L : parsedRelockGold;
         var appearances = new HashMap<String, Appearance>();
         for (var raw : array(definition, "nodes")) {
             var node = raw.getAsJsonObject();
             var id = nodeId(string(node, "nodeId"));
             var effects = SkillTreeViewEvaluation.fixedModifiers(node);
             var statuses = new HashSet<>(effects.keySet());
-            SkillTreeViewEvaluation.choiceStatuses(node).forEach(option -> statuses.add(option.id()));
+            var choices = SkillTreeViewEvaluation.choiceStatuses(node);
+            choices.forEach(option -> statuses.add(option.id()));
+            var skillIds = SkillTreeViewEvaluation.skillIds(node);
+            var requiredClass = SkillTreeViewEvaluation.requiredClass(node);
+            double choiceValue = choices.isEmpty() ? 0d : SkillTreeViewEvaluation.selectedValue(node);
             if (appearances.putIfAbsent(id, new Appearance(string(node, "name"), string(node, "icon"), requiredLevel(node), pointCost(node),
-                    SkillTreeViewEvaluation.grantsSkill(node), effects, Set.copyOf(statuses))) != null) {
+                    !skillIds.isEmpty(), effects, Set.copyOf(statuses), requiredClass, skillIds, choices, choiceValue,
+                    relockGoldCost)) != null) {
                 throw invalid("duplicate node " + id);
             }
         }
@@ -407,9 +428,12 @@ public final class SkillTreeViewPlan {
             combined.merge(selected.status(), selected.modifier(), SkillTreeViewEvaluation.Modifier::add);
             effects = combined;
         }
-        return new Node(row.id(), row.appearance().name(), row.appearance().icon(),
-                row.position(), state, row.appearance().requiredLevel(), row.appearance().cost(),
-                row.appearance().grantsSkill(), effects, row.appearance().filterStatuses());
+        var appearance = row.appearance();
+        return new Node(row.id(), appearance.name(), appearance.icon(),
+                row.position(), state, appearance.requiredLevel(), appearance.cost(),
+                appearance.grantsSkill(), effects, appearance.filterStatuses(),
+                appearance.requiredClass(), appearance.skillIds(), appearance.statusChoices(),
+                appearance.statusChoiceValue(), appearance.relockGoldCost());
     }
 
     /** Incompatible viewer state suppresses the full view. Region filtering is supplied by the transport. */
