@@ -256,6 +256,56 @@ public sealed class BuildTicketsController(
         return Ok(repository.GetOnlinePresence(actor));
     }
 
+    /// <summary>開発サーバー（dev）の稼働状態を返します。</summary>
+    [HttpGet("server-status")]
+    public async Task<IActionResult> GetServerStatus([FromQuery(Name = "actor_user_uuid")] Guid? actor)
+    {
+        if (!repository.IsEnabled) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (!await CanAccessAsBuilderOrDevAsync(actor)) return StatusCode(StatusCodes.Status403Forbidden);
+        return Ok(repository.GetServerStatus());
+    }
+
+    /// <summary>指定チケット（任意リビジョン）を稼働中の dev サーバーへ適用する要求を登録します。</summary>
+    [HttpPost("{idOrShortId}/apply")]
+    public async Task<IActionResult> RequestApply(
+        string idOrShortId,
+        [FromQuery(Name = "actor_user_uuid")] Guid? actor,
+        [FromQuery] int? revision = null,
+        [FromQuery(Name = "source_label")] string? sourceLabel = null)
+    {
+        if (!repository.IsEnabled) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (!await CanAccessAsBuilderOrDevAsync(actor)) return StatusCode(StatusCodes.Status403Forbidden);
+        var label = !string.IsNullOrWhiteSpace(sourceLabel)
+            ? sourceLabel.Trim()
+            : (HasValidDevKey() ? BuildTicketSourceType.ArchitectAi : "WEB");
+        try
+        {
+            var result = repository.RequestApply(idOrShortId, revision, actor, label);
+            return result is null ? NotFound() : Ok(result);
+        }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    /// <summary>自動適用要求の進行・完了状態を返します。</summary>
+    [HttpGet("apply-requests/{requestId:guid}")]
+    public async Task<IActionResult> GetApplyRequest(Guid requestId, [FromQuery(Name = "actor_user_uuid")] Guid? actor)
+    {
+        if (!repository.IsEnabled) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (!await CanAccessAsBuilderOrDevAsync(actor)) return StatusCode(StatusCodes.Status403Forbidden);
+        var status = repository.GetApplyRequest(requestId);
+        return status is null ? NotFound() : Ok(status);
+    }
+
+    /// <summary>開発サーバーから自動適用の完了結果（成功・ブロック数／失敗理由）を報告します。</summary>
+    [HttpPost("apply-requests/{requestId:guid}/complete")]
+    public IActionResult CompleteApplyRequest(Guid requestId, [FromBody] CompleteBuildTicketApplyRequest request)
+    {
+        if (!repository.IsEnabled) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (!HasValidDevKey()) return Unauthorized();
+        var updated = repository.CompleteApplyRequest(requestId, request);
+        return updated is null ? NotFound() : Ok(updated);
+    }
+
     /// <summary>ログイン中のビルダーを指定チケットの中心座標へテレポートさせる要求を登録します。</summary>
     [HttpPost("{idOrShortId}/teleport")]
     public async Task<IActionResult> RequestTeleport(string idOrShortId, [FromQuery(Name = "actor_user_uuid")] Guid actor)

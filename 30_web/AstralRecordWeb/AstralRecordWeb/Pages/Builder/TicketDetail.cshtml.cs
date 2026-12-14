@@ -16,6 +16,8 @@ public sealed class TicketDetailModel(BuildTicketApiClient apiClient) : PageMode
     public BuildTicketDetail? Ticket { get; private set; }
     public bool IsOnlineInGame { get; private set; }
     public string? OnlineServerId { get; private set; }
+    public bool IsDevServerOnline { get; private set; }
+    public string? DevServerId { get; private set; }
     [BindProperty] public string? Title { get; set; }
     [BindProperty] public string? Note { get; set; }
     [BindProperty] public IFormFile? CandidateFile { get; set; }
@@ -33,7 +35,32 @@ public sealed class TicketDetailModel(BuildTicketApiClient apiClient) : PageMode
     {
         if (!TryGetActor(out var actor)) return Unauthorized();
         var presence = await apiClient.GetPresenceAsync(actor, ct);
-        return new JsonResult(new { online = presence.Online, serverId = presence.ServerId });
+        return new JsonResult(new
+        {
+            online = presence.Online,
+            serverId = presence.ServerId,
+            devServerOnline = presence.DevServerOnline,
+            devServerId = presence.DevServerId,
+        });
+    }
+
+    public async Task<IActionResult> OnPostApplyRevisionAsync(string id, int? revision, CancellationToken ct)
+    {
+        if (!TryGetActor(out var actor)) return Challenge();
+        var (status, result, error) = await apiClient.RequestApplyAsync(id, revision, actor, ct);
+        if (status == System.Net.HttpStatusCode.Forbidden) return Forbid();
+        if (result is null)
+        {
+            ErrorMessage = error ?? "サーバーへの反映要求を送信できませんでした。";
+            return await LoadAsync(id, actor, ct);
+        }
+        if (!result.Queued)
+        {
+            ErrorMessage = result.Message ?? "dev サーバーが停止中のため反映できませんでした。";
+            return await LoadAsync(id, actor, ct);
+        }
+        StatusMessage = result.Message ?? $"チケット {result.ShortId} (v{result.Revision}) の反映をサーバーへ送信しました。";
+        return RedirectToPage(new { id = result.ShortId });
     }
 
     public async Task<IActionResult> OnPostTeleportAsync(string id, CancellationToken ct)
@@ -170,6 +197,8 @@ public sealed class TicketDetailModel(BuildTicketApiClient apiClient) : PageMode
         var presence = await presenceTask;
         IsOnlineInGame = presence.Online;
         OnlineServerId = presence.ServerId;
+        IsDevServerOnline = presence.DevServerOnline;
+        DevServerId = presence.DevServerId;
         if (status == System.Net.HttpStatusCode.Forbidden) return Forbid();
         if (status == System.Net.HttpStatusCode.NotFound) return NotFound();
         if (detail is null)

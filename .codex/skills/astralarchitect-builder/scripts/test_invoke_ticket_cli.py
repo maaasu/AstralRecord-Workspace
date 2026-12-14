@@ -126,5 +126,149 @@ class InvokeTicketCliTest(unittest.TestCase):
         self.assertEqual({"shell": False, "check": False}, keyword_arguments)
 
 
+class BuildTicketBridgeTest(unittest.TestCase):
+
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.work_root = Path(self.temporary.name).resolve()
+
+    def _sample_minestom_schem(self, bounds: dict[str, int], *, include_entity: bool = True) -> bytes:
+        import build_ticket_bridge as bridge
+        from astralarchitect_ticket import nbt
+
+        sx = bounds["maxX"] - bounds["minX"] + 1
+        sy = bounds["maxY"] - bounds["minY"] + 1
+        sz = bounds["maxZ"] - bounds["minZ"] + 1
+        vol = sx * sy * sz
+        blocks = {
+            "Palette": nbt.Tag(nbt.TAG_COMPOUND, {"minecraft:stone": nbt.Tag(nbt.TAG_INT, 0)}),
+            "Data": nbt.Tag(nbt.TAG_BYTE_ARRAY, bytes([0] * vol)),
+        }
+        schem: dict[str, nbt.Tag] = {
+            "Version": nbt.Tag(nbt.TAG_INT, 3),
+            "DataVersion": nbt.Tag(nbt.TAG_INT, 4786),
+            "Width": nbt.Tag(nbt.TAG_SHORT, sx),
+            "Height": nbt.Tag(nbt.TAG_SHORT, sy),
+            "Length": nbt.Tag(nbt.TAG_SHORT, sz),
+            "Offset": nbt.Tag(nbt.TAG_INT_ARRAY, [bounds["minX"], bounds["minY"], bounds["minZ"]]),
+            "Blocks": nbt.Tag(nbt.TAG_COMPOUND, blocks),
+        }
+        if include_entity:
+            schem["Entities"] = nbt.Tag(
+                nbt.TAG_LIST,
+                nbt.ListValue(
+                    nbt.TAG_COMPOUND,
+                    [nbt.Tag(nbt.TAG_COMPOUND, {"Id": nbt.Tag(nbt.TAG_STRING, "minecraft:item_frame")})],
+                ),
+            )
+        doc = nbt.Document("", nbt.Tag(nbt.TAG_COMPOUND, {"Schematic": nbt.Tag(nbt.TAG_COMPOUND, schem)}))
+        return bridge._gzip_nbt(doc)
+
+    def test_sync_cli_info_and_submit_roundtrip_online_and_offline(self) -> None:
+        import os
+        import subprocess
+        import sys
+        import build_ticket_bridge as bridge
+        from astralarchitect_ticket import nbt
+
+        bounds = {"minX": 10, "minY": 64, "minZ": 20, "maxX": 12, "maxY": 66, "maxZ": 22}
+        raw_source = self._sample_minestom_schem(bounds, include_entity=True)
+        uploaded_blobs: list[bytes] = []
+
+        detail_payload = json.dumps({
+            "ticketId": "11111111-2222-3333-4444-555555555555",
+            "shortId": "B-TEST01",
+            "title": "テスト橋",
+            "status": "OPEN",
+            "worldId": "overworld",
+            "bounds": bounds,
+            "ownerUuid": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            "ownerMcid": "BuilderOne",
+            "latestRevision": 0,
+        }).encode("utf-8")
+
+        def fake_request_online(config, method, rel_path, *, body=None, content_type=None, timeout=30.0):
+            if method == "GET" and rel_path == "build-tickets/B-TEST01":
+                return 200, detail_payload
+            if method == "GET" and rel_path == "build-tickets/B-TEST01/source":
+                return 200, raw_source
+            if method == "GET" and rel_path == "build-tickets/server-status":
+                return 200, json.dumps({"online": True, "serverId": "dev"}).encode("utf-8")
+            if method == "PUT" and rel_path == "build-tickets/B-TEST01/candidate":
+                assert body is not None
+                marker = b"Content-Type: application/octet-stream\r\n\r\n"
+                start = body.index(marker) + len(marker)
+                end = body.rindex(b"\r\n--")
+                uploaded_blobs.append(body[start:end])
+                return 200, json.dumps({"shortId": "B-TEST01", "latestRevision": 1}).encode("utf-8")
+            if method == "POST" and rel_path.startswith("build-tickets/B-TEST01/apply?"):
+                return 200, json.dumps({
+                    "requestId": "99999999-8888-7777-6666-555555555555",
+                    "queued": True,
+                    "serverOnline": True,
+                    "status": "PENDING",
+                    "shortId": "B-TEST01",
+                    "revision": 1,
+                    "serverId": "dev",
+                }).encode("utf-8")
+            if method == "GET" and rel_path == "build-tickets/apply-requests/99999999-8888-7777-6666-555555555555":
+                return 200, json.dumps({
+                    "status": "SUCCEEDED",
+                    "changedBlocks": 12,
+                    "appliedBlockEntities": 0,
+                    "appliedEntities": 1,
+                }).encode("utf-8")
+            raise AssertionError(f"Unexpected request: {method} {rel_path}")
+
+        dummy_cfg = bridge.ApiConfig("https://127.0.0.1/api", "k", "dk", None)
+        with patch.dict(os.environ, {"ASTRAL_ARCHITECT_WORK_ROOT": str(self.work_root)}):
+            with patch.object(bridge, "_request_bytes", side_effect=fake_request_online):
+                staged_dir, summary = bridge.sync_ticket("b-test01", config=dummy_cfg)
+                self.assertEqual("B-TEST01", summary["shortId"])
+                self.assertTrue(summary["devServerOnline"])
+
+                # 実際の ticket_cli.py info が正規化済み source/candidate をエラーなく読めることを検証
+                cli_cmd = wrapper.build_invocation(["--ticket-id", "B-TEST01", "--", "info"])
+                proc = subprocess.run(cli_cmd, capture_output=True, text=True, check=False)
+                self.assertEqual(0, proc.returncode, msg=proc.stderr)
+                info_json = json.loads(proc.stdout)
+                self.assertTrue(info_json["ok"])
+                self.assertEqual(27, info_json["bounds"]["volume"])
+
+                # オンライン時の submit → 自動反映 SUCCEEDED & Offset/Entities 復元検証
+                submit_res = bridge.submit_ticket("B-TEST01", note="AI初案", config=dummy_cfg)
+                self.assertTrue(submit_res["applied"])
+                self.assertEqual(1, submit_res["revision"])
+                self.assertEqual(12, submit_res["changedBlocks"])
+                self.assertEqual(1, len(uploaded_blobs))
+                restored_doc = bridge._gunzip_nbt(uploaded_blobs[0])
+                schem = bridge._schematic_compound(restored_doc)
+                self.assertEqual([10, 64, 20], schem["Offset"].value)
+                self.assertIn("Entities", schem)
+
+            # dev サーバー停止中の submit → 候補のみ保存し applied=False を返す
+            def fake_request_offline(config, method, rel_path, *, body=None, content_type=None, timeout=30.0):
+                if method == "PUT" and rel_path == "build-tickets/B-TEST01/candidate":
+                    return 200, json.dumps({"shortId": "B-TEST01", "latestRevision": 2}).encode("utf-8")
+                if method == "POST" and rel_path.startswith("build-tickets/B-TEST01/apply?"):
+                    return 200, json.dumps({
+                        "requestId": None,
+                        "queued": False,
+                        "serverOnline": False,
+                        "status": "SERVER_OFFLINE",
+                        "shortId": "B-TEST01",
+                        "revision": 2,
+                    }).encode("utf-8")
+                raise AssertionError(f"Unexpected offline request: {method} {rel_path}")
+
+            with patch.object(bridge, "_request_bytes", side_effect=fake_request_offline):
+                offline_res = bridge.submit_ticket("B-TEST01", note="AI修正案", config=dummy_cfg)
+                self.assertFalse(offline_res["applied"])
+                self.assertFalse(offline_res["devServerOnline"])
+                self.assertEqual("SERVER_OFFLINE", offline_res["applyStatus"])
+                self.assertEqual(2, offline_res["revision"])
+
+
 if __name__ == "__main__":
     unittest.main()

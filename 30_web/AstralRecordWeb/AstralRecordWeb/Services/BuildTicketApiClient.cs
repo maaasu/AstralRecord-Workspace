@@ -249,6 +249,25 @@ public sealed class BuildTicketApiClient(HttpClient httpClient, ILogger<BuildTic
         }
     }
 
+    public async Task<(HttpStatusCode Status, RequestBuildTicketApplyResponse? Result, string? Error)> RequestApplyAsync(
+        string id, int? revision, Guid actor, CancellationToken ct)
+    {
+        try
+        {
+            var revQuery = revision.HasValue ? $"&revision={revision.Value}" : string.Empty;
+            using var response = await httpClient.PostAsync(
+                $"/api/build-tickets/{Uri.EscapeDataString(id)}/apply?actor_user_uuid={actor:D}&source_label=WEB{revQuery}", null, ct);
+            if (!response.IsSuccessStatusCode) return (response.StatusCode, null, await ReadErrorAsync(response, ct));
+            var payload = await response.Content.ReadFromJsonAsync<RequestBuildTicketApplyResponse>(JsonOptions, ct);
+            return (response.StatusCode, payload, null);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to request ticket apply for {TicketId} rev={Revision}.", id, revision);
+            return (HttpStatusCode.ServiceUnavailable, null, "サーバー反映要求を送信できませんでした。");
+        }
+    }
+
     private static async Task<string?> ReadErrorAsync(HttpResponseMessage response, CancellationToken ct)
     {
         try

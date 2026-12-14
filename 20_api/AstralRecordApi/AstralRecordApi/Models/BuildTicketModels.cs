@@ -98,7 +98,13 @@ public sealed record ResolveBuilderTokenResponse(Guid UserUuid, string Mcid, boo
 
 public sealed record BuildTicketBinaryResult(string FileName, string Sha256, byte[] Content);
 
-public sealed record BuilderOnlinePresenceResponse(bool Online, string? ServerId, DateTimeOffset? LastSeenUtc);
+public sealed record BuilderOnlinePresenceResponse(
+    bool Online,
+    string? ServerId,
+    DateTimeOffset? LastSeenUtc,
+    bool DevServerOnline = false,
+    string? DevServerId = null);
+public sealed record BuilderServerStatusResponse(bool Online, string? ServerId, DateTimeOffset? LastSeenUtc);
 public sealed record BuilderTeleportCommand(
     Guid RequestId,
     Guid UserUuid,
@@ -106,10 +112,19 @@ public sealed record BuilderTeleportCommand(
     string ShortId,
     string WorldId,
     BuildTicketBounds Bounds);
+public sealed record BuilderApplyCommand(
+    Guid RequestId,
+    Guid TicketId,
+    string ShortId,
+    string WorldId,
+    BuildTicketBounds Bounds,
+    int Revision,
+    string SourceLabel);
 public sealed record BuilderRuntimeSyncRequest(string ServerId, IReadOnlyList<Guid>? OnlineBuilderUuids);
 public sealed record BuilderRuntimeSyncResponse(
     IReadOnlyList<BuilderTeleportCommand> TeleportCommands,
-    IReadOnlyList<string> OpenTicketShortIds);
+    IReadOnlyList<string> OpenTicketShortIds,
+    IReadOnlyList<BuilderApplyCommand> ApplyCommands);
 public sealed record RequestBuildTicketTeleportResponse(
     Guid RequestId,
     string ShortId,
@@ -118,5 +133,32 @@ public sealed record RequestBuildTicketTeleportResponse(
     double CenterY,
     double CenterZ,
     string ServerId);
+public sealed record RequestBuildTicketApplyResponse(
+    Guid? RequestId,
+    bool Queued,
+    bool ServerOnline,
+    string Status,
+    string ShortId,
+    int Revision,
+    string? ServerId,
+    string? Message);
+public sealed record CompleteBuildTicketApplyRequest(
+    bool Succeeded,
+    int ChangedBlocks,
+    int AppliedBlockEntities,
+    int AppliedEntities,
+    string? ErrorMessage);
+public sealed record BuildTicketApplyStatusResponse(
+    Guid RequestId,
+    string ShortId,
+    int Revision,
+    string SourceLabel,
+    string Status,
+    int? ChangedBlocks,
+    int? AppliedBlockEntities,
+    int? AppliedEntities,
+    string? ErrorMessage,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
 
 public sealed class BuildTicketConflictException(string message) : Exception(message);

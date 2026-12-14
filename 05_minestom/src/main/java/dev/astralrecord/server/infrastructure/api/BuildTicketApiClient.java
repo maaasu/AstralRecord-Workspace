@@ -36,7 +36,13 @@ public final class BuildTicketApiClient {
     public record TeleportCommand(
             UUID requestId, UUID userUuid, UUID ticketId, String shortId, String worldId, Bounds bounds) {}
 
-    public record RuntimeSyncResult(List<TeleportCommand> teleportCommands, List<String> openTicketShortIds) {}
+    public record ApplyCommand(
+            UUID requestId, UUID ticketId, String shortId, String worldId, Bounds bounds, int revision, String sourceLabel) {}
+
+    public record RuntimeSyncResult(
+            List<TeleportCommand> teleportCommands,
+            List<String> openTicketShortIds,
+            List<ApplyCommand> applyCommands) {}
 
     public record TicketSummary(
             UUID ticketId, String shortId, String title, String status, String worldId,
@@ -99,7 +105,13 @@ public final class BuildTicketApiClient {
     }
 
     public byte[] downloadCandidate(String idOrShortId) throws IOException {
-        HttpRequest request = baseBuilder("build-tickets/" + encode(idOrShortId) + "/candidate").GET().build();
+        return downloadCandidate(idOrShortId, null);
+    }
+
+    public byte[] downloadCandidate(String idOrShortId, Integer revision) throws IOException {
+        String path = "build-tickets/" + encode(idOrShortId) + "/candidate"
+                + (revision != null && revision > 0 ? "?revision=" + revision : "");
+        HttpRequest request = baseBuilder(path).GET().build();
         HttpResponse<byte[]> response = sendBytes(request);
         if (response.statusCode() == 404) return null;
         if (response.statusCode() != 200) {
@@ -169,7 +181,46 @@ public final class BuildTicketApiClient {
                 openIds.add(el.getAsString());
             }
         }
-        return new RuntimeSyncResult(List.copyOf(commands), List.copyOf(openIds));
+        List<ApplyCommand> applyCommands = new ArrayList<>();
+        JsonElement applyEl = obj.get("applyCommands");
+        if (applyEl != null && applyEl.isJsonArray()) {
+            for (JsonElement el : applyEl.getAsJsonArray()) {
+                JsonObject a = el.getAsJsonObject();
+                JsonObject b = a.getAsJsonObject("bounds");
+                Bounds bounds = new Bounds(
+                        b.get("minX").getAsInt(), b.get("minY").getAsInt(), b.get("minZ").getAsInt(),
+                        b.get("maxX").getAsInt(), b.get("maxY").getAsInt(), b.get("maxZ").getAsInt());
+                applyCommands.add(new ApplyCommand(
+                        UUID.fromString(a.get("requestId").getAsString()),
+                        UUID.fromString(a.get("ticketId").getAsString()),
+                        a.get("shortId").getAsString(),
+                        a.get("worldId").getAsString(),
+                        bounds,
+                        a.get("revision").getAsInt(),
+                        optString(a, "sourceLabel")));
+            }
+        }
+        return new RuntimeSyncResult(List.copyOf(commands), List.copyOf(openIds), List.copyOf(applyCommands));
+    }
+
+    public void reportApplyResult(
+            UUID requestId, boolean succeeded, int changedBlocks, int appliedBlockEntities, int appliedEntities, String errorMessage)
+            throws IOException {
+        JsonObject body = new JsonObject();
+        body.addProperty("succeeded", succeeded);
+        body.addProperty("changedBlocks", changedBlocks);
+        body.addProperty("appliedBlockEntities", appliedBlockEntities);
+        body.addProperty("appliedEntities", appliedEntities);
+        if (errorMessage != null && !errorMessage.isBlank()) {
+            body.addProperty("errorMessage", errorMessage);
+        }
+        HttpRequest request = baseBuilder("build-tickets/apply-requests/" + encode(requestId.toString()) + "/complete")
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> response = sendString(request);
+        if (response.statusCode() != 200) throw apiError(response.statusCode(), response.body());
     }
 
     private HttpRequest.Builder baseBuilder(String path) throws IOException {

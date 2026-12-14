@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.world.buildticket;
 
+import static net.minestom.server.command.builder.arguments.ArgumentType.Integer;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
@@ -9,6 +10,7 @@ import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient;
+import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.ApplyCommand;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.Bounds;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.RuntimeSyncResult;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.TeleportCommand;
@@ -55,7 +57,7 @@ public final class BuildCommands {
     static final String SELECTION_CHANNEL = "astralrecord:build_selection";
     static final String UI_CHANNEL = "astralrecord:build_ui";
     private static final String TICKET_WEB_BASE_URL = "https://astralrecord.com/Builder/Tickets/";
-    private static final String USAGE = "/build <pos1|pos2|clear|wand|ui|tp <ID>|ticket <create [名称]|list|info <ID>|tp <ID>|apply <ID>|rollback <ID>|delete <ID>>>";
+    private static final String USAGE = "/build <pos1|pos2|clear|wand|ui|tp <ID>|ticket <create [名称]|list|info <ID>|tp <ID>|apply <ID> [版]|rollback <ID>|delete <ID>>>";
 
     private record Selection(String worldId, Point pos1, Point pos2) {
         Selection withPos1(String world, Point point) {
@@ -196,8 +198,20 @@ public final class BuildCommands {
                 Literal("ticket"), Literal("tp"), ticketId);
         command.addSyntax((sender, context) -> runPlayer(sender, player -> teleportTicket(player, context.get(ticketId))),
                 Literal("tp"), ticketId);
-        command.addSyntax((sender, context) -> runPlayer(sender, player -> applyTicket(player, context.get(ticketId))),
+        var revisionArg = Integer("revision").min(1);
+        revisionArg.setSuggestionCallback((sender, context, suggestion) -> {
+            if (!(sender instanceof Player player) || !access.maySuggestBuilder(player)) return;
+            String prefix = GameCommands.suggestionPrefix(suggestion);
+            for (int v = 1; v <= 5; v++) {
+                String s = java.lang.Integer.toString(v);
+                if (s.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(s));
+            }
+        });
+        command.addSyntax((sender, context) -> runPlayer(sender, player -> applyTicket(player, context.get(ticketId), null)),
                 Literal("ticket"), Literal("apply"), ticketId);
+        command.addSyntax((sender, context) -> runPlayer(sender, player ->
+                        applyTicket(player, context.get(ticketId), context.get(revisionArg))),
+                Literal("ticket"), Literal("apply"), ticketId, revisionArg);
         command.addSyntax((sender, context) -> runPlayer(sender, player -> rollbackTicket(player, context.get(ticketId))),
                 Literal("ticket"), Literal("rollback"), ticketId);
         command.addSyntax((sender, context) -> runPlayer(sender, player -> deleteTicket(player, context.get(ticketId))),
@@ -510,7 +524,7 @@ public final class BuildCommands {
                 onlineBuilders.add(p.getUuid());
             }
         }
-        if (onlineBuilders.isEmpty() && !lastReportedNonEmpty && !force) return;
+        // dev サーバー稼働検知および無人時の AI 自動反映を受け取るため、稼働中は常時軽量ハートビートを送る
         if (!syncInFlight.compareAndSet(false, true)) return;
         Thread.startVirtualThread(() -> {
             try {
@@ -530,6 +544,9 @@ public final class BuildCommands {
                         }
                     });
                 }
+                for (ApplyCommand cmd : result.applyCommands()) {
+                    executeQueuedApply(cmd);
+                }
             } catch (IOException ignored) {
                 // Retry on next scheduled tick.
             } finally {
@@ -538,7 +555,74 @@ public final class BuildCommands {
         });
     }
 
-    private void applyTicket(Player player, String id) {
+    private void executeQueuedApply(ApplyCommand cmd) {
+        Thread.startVirtualThread(() -> {
+            try {
+                Instance targetInstance = worlds.instance(cmd.worldId());
+                if (targetInstance == null) {
+                    safeReportApply(cmd.requestId(), false, 0, 0, 0, "対象ワールドが読み込まれていません: " + cmd.worldId());
+                    return;
+                }
+                byte[] candidate = client.downloadCandidate(cmd.shortId(), cmd.revision());
+                if (candidate == null) {
+                    safeReportApply(cmd.requestId(), false, 0, 0, 0,
+                            "指定リビジョン v" + cmd.revision() + " の候補が見つかりません: " + cmd.shortId());
+                    return;
+                }
+                SpongeSchematicCodec.loadChunksAsync(targetInstance, cmd.bounds()).join();
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    try {
+                        byte[] snapshot = SpongeSchematicCodec.exportRegion(targetInstance, cmd.bounds());
+                        var result = SpongeSchematicCodec.applyRegion(targetInstance, cmd.bounds(), candidate);
+                        rememberId(cmd.shortId());
+                        Thread.startVirtualThread(() -> {
+                            try {
+                                Files.createDirectories(rollbackDir);
+                                Files.write(rollbackPath(cmd.shortId()), snapshot);
+                            } catch (IOException ignored) {}
+                            try {
+                                client.markApplied(cmd.shortId());
+                            } catch (IOException ignored) {}
+                            safeReportApply(cmd.requestId(), true,
+                                    result.changedBlocks(), result.appliedBlockEntities(), result.appliedEntities(), null);
+                        });
+                        String tag = "ARCHITECT_AI".equalsIgnoreCase(cmd.sourceLabel()) ? "[AI Architect] " : "[Web] ";
+                        Component notice = Component.text(tag + "チケット " + cmd.shortId() + " (v" + cmd.revision()
+                                + ") を自動反映しました（変更ブロック: " + result.changedBlocks()
+                                + " / BlockEntity: " + result.appliedBlockEntities()
+                                + " / 装飾Entity: " + result.appliedEntities() + "） ", NamedTextColor.GREEN)
+                                .append(runButton("[中心へTP]", "/build ticket tp " + cmd.shortId(), NamedTextColor.AQUA))
+                                .append(Component.text(" "))
+                                .append(suggestButton("[元に戻す]", "/build ticket rollback " + cmd.shortId(), NamedTextColor.YELLOW))
+                                .append(Component.text(" "))
+                                .append(suggestButton("[削除]", "/build ticket delete " + cmd.shortId(), NamedTextColor.RED));
+                        for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
+                            if (access.maySuggestBuilder(p)) {
+                                p.sendMessage(notice);
+                            }
+                        }
+                        broadcastTicketsRefresh();
+                    } catch (IOException | RuntimeException ex) {
+                        Thread.startVirtualThread(() ->
+                                safeReportApply(cmd.requestId(), false, 0, 0, 0, "反映に失敗しました: " + ex.getMessage()));
+                    }
+                });
+            } catch (IOException | RuntimeException ex) {
+                safeReportApply(cmd.requestId(), false, 0, 0, 0, "自動反映の準備に失敗しました: " + ex.getMessage());
+            }
+        });
+    }
+
+    private void safeReportApply(
+            UUID requestId, boolean succeeded, int changedBlocks, int appliedBlockEntities, int appliedEntities, String errorMessage) {
+        try {
+            client.reportApplyResult(requestId, succeeded, changedBlocks, appliedBlockEntities, appliedEntities, errorMessage);
+        } catch (IOException ignored) {
+            // Best-effort completion report.
+        }
+    }
+
+    private void applyTicket(Player player, String id, Integer revision) {
         var session = sessions.get(player);
         Thread.startVirtualThread(() -> {
             try {
@@ -548,18 +632,25 @@ public final class BuildCommands {
                             player.sendMessage(Component.text("チケットが見つかりません: " + id, NamedTextColor.RED)));
                     return;
                 }
-                byte[] candidate = client.downloadCandidate(ticket.shortId());
+                int targetRev = revision != null ? revision : ticket.latestRevision();
+                byte[] candidate = client.downloadCandidate(ticket.shortId(), revision);
                 if (candidate == null) {
                     sessions.onTick(player, session, () ->
-                            player.sendMessage(Component.text("まだ編集候補が提出されていません: " + ticket.shortId(), NamedTextColor.RED)));
+                            player.sendMessage(Component.text(
+                                    revision != null
+                                            ? "指定された版 v" + revision + " が見つかりません: " + ticket.shortId()
+                                            : "まだ編集候補が提出されていません: " + ticket.shortId(),
+                                    NamedTextColor.RED)));
                     return;
                 }
+                Instance targetInstance = worlds.instance(ticket.worldId());
+                if (targetInstance == null) {
+                    sessions.onTick(player, session, () ->
+                            player.sendMessage(Component.text("対象ワールドが読み込まれていません: " + ticket.worldId(), NamedTextColor.RED)));
+                    return;
+                }
+                SpongeSchematicCodec.loadChunksAsync(targetInstance, ticket.bounds()).join();
                 sessions.onTick(player, session, () -> {
-                    Instance targetInstance = worlds.instance(ticket.worldId());
-                    if (targetInstance == null) {
-                        player.sendMessage(Component.text("対象ワールドが読み込まれていません: " + ticket.worldId(), NamedTextColor.RED));
-                        return;
-                    }
                     try {
                         byte[] snapshot = SpongeSchematicCodec.exportRegion(targetInstance, ticket.bounds());
                         var result = SpongeSchematicCodec.applyRegion(targetInstance, ticket.bounds(), candidate);
@@ -574,7 +665,8 @@ public final class BuildCommands {
                             } catch (IOException ignored) {}
                         });
                         rememberId(ticket.shortId());
-                        player.sendMessage(Component.text("チケット " + ticket.shortId() + " を反映しました（変更ブロック: "
+                        player.sendMessage(Component.text("チケット " + ticket.shortId() + " (v" + targetRev
+                                + ") を反映しました（変更ブロック: "
                                 + result.changedBlocks() + " / BlockEntity: " + result.appliedBlockEntities()
                                 + " / 装飾Entity: " + result.appliedEntities() + "）。", NamedTextColor.GREEN));
                         player.sendMessage(Component.text("問題がなければチケットを削除してください → ", NamedTextColor.YELLOW)
@@ -585,7 +677,7 @@ public final class BuildCommands {
                         player.sendMessage(Component.text("反映に失敗しました: " + ex.getMessage(), NamedTextColor.RED));
                     }
                 });
-            } catch (IOException ex) {
+            } catch (IOException | RuntimeException ex) {
                 sessions.onTick(player, session, () ->
                         player.sendMessage(Component.text("候補の取得に失敗しました: " + ex.getMessage(), NamedTextColor.RED)));
             }
