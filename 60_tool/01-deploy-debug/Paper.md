@@ -83,7 +83,7 @@ Devを動かしたまま実行する場合も、プレイヤーの入場を閉�
 
 ## 入口の整理
 
-Paper 更新と 03・10 の BAT は、明示`-ConfigPath`、`deploy-debug.local.json`、`deploy-debug.config.json`の順に設定を選びます。10はPowerShell 7上でAPI/Web専用backendを実行し、Dev workflowは開始しません。新環境の配置とControl/TLS/Filebaseの未完了事項は[設定一覧](../CONFIGURATION.md)を参照してください。
+Paper 更新と 03・10 の BAT は、明示`-ConfigPath`、`deploy-debug.local.json`、`deploy-debug.config.json`の順に設定を選びます。10はPowerShell 7上でAPI/Web専用backendを実行し、Dev workflowは開始しません。新環境の配置は[APP-01 / MC-01 / DEV-01 導入メモ](../control-deploy/APP-01-MC-01-DEV-01.md)を参照してください。
 
 Control管理markerがあるPCの10はManaged設定と`-PreflightOnly`を使用します。Managedの直接配布はbackendが拒否するため、実配布は01の管理workflowで行います。01 backendのPowerShell 7起動は修正済みです。Managed設定と、管理root登録・Host接続・TLS/Filebase切替の状況は上記設定一覧を確認してから実行してください。
 

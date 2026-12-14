@@ -1,6 +1,6 @@
 # 60_tool — 開発・配布・運用ツール
 
-目的から入口を選び、環境を変更したときは [設定一覧と新環境の確認事項](CONFIGURATION.md) を確認してください。BATと専用ディレクトリの対応は「実装の責務」を参照してください。BATはどのカレントディレクトリからでも実行できます。
+目的から入口を選び、実機配置の詳細は [APP-01 / MC-01 / DEV-01 導入メモ](control-deploy/APP-01-MC-01-DEV-01.md) と各ツールの README を確認してください。BATと専用ディレクトリの対応は「実装の責務」を参照してください。BATはどのカレントディレクトリからでも実行できます。
 
 ## Minestom の開発
 
@@ -11,6 +11,7 @@
 | 本番 API・リソースパックを配布する | `05-deploy-api-resourcepack.bat` | 本番 API と `manifest.json` 向け Java/Bedrock パックを更新。[05番の手順](05-deploy-api-resourcepack/README.md) |
 | 開発 API・リソースパックを配布する | `05-deploy-dev-api-resourcepack.bat` | Dev API と `manifest-dev.json` 向けパックを更新（本番 `manifest.json` と参照中 ZIP を保護）。 |
 | Minestom `dev` をホットスワップする | `02-minestom-hotswap.bat` | 起動中の JVM で互換性のあるメソッド本体を更新（互換入口: `02-minestom-dev2-hotswap.bat`）。[02番の手順](02-deploy-debug-plugin-only/README.md) |
+| TS・関連 YAML・差分 RP を高速同期する | `dev-content-reload.bat` | TypeScript 増分ビルド・TS 関連 YAML 差分同期＆Dev API 高速シード・Java 差分オーバーレイパック生成を 3 並列実行（通常はゲーム内 `/content reload` から自動実行）。[高速コンテンツ同期](dev-content-reload/README.md) |
 
 01・02 は呼び出した作業ツリーの `05_minestom` を使用します。配布は DEV-01 で行い、稼働中は Dev2 を起動した Windows セッションを使います。ビルド・テストのみを行う場合は `-BuildOnly` を指定します。API・パックと Dev2 本体を同時に更新する場合は、05 の成功後に 01 を実行します。
 
@@ -80,7 +81,7 @@ API を配置する 05、`paper-deploy-debug.bat`、10 では、配置の前に�
 
 [control-deploy](control-deploy/README.md) は独立管理Web・Agent・Runner・CLIのpublish、登録、更新、運用有効化を担当します。ゲーム内容を配布するツールとは導入手順が異なります。
 
-[control-gate](control-gate/README.md) は従来の Paper 配布と03/16/17の実行予約と資源保護を担当する共通ライブラリです。通常は直接実行しません。Control管理markerがあるPCでは、`controlGate`未設定のLegacy実行は拒否されます。[新環境の導入メモ](control-deploy/APP-01-MC-01-DEV-01.md)と[現在の接続状況](CONFIGURATION.md#2026-10-20の実環境確認)を参照してください。
+[control-gate](control-gate/README.md) は従来の Paper 配布と03/16/17の実行予約と資源保護を担当する共通ライブラリです。通常は直接実行しません。Control管理markerがあるPCでは、`controlGate`未設定のLegacy実行は拒否されます。[新環境の導入メモ](control-deploy/APP-01-MC-01-DEV-01.md)を参照してください。
 
 [world-identity-migration](world-identity-migration/README.md) はエリヴァ超大陸の旧ワールド識別子をオフラインで一度だけ移行する補助ツールです。通常の配布入口からは呼び出しません。
 
@@ -106,11 +107,12 @@ API を配置する 05、`paper-deploy-debug.bat`、10 では、配置の前に�
 | `06-deploy-web/` | AstralRecord Web のビルドと単独配布 | 06、エディタ |
 | `07-generate-status-types/` / `08-generate-tag-types/` | 共有カタログから型生成 | 07/08 |
 | `control-deploy/` / `control-gate/` | Controlの導入・共通gate | 管理者手順・保守入口 |
+| `dev-content-reload/` | 開発環境向けの TS・関連 YAML・Java 差分 RP の 3 並列高速同期 | `dev-content-reload.bat`・Minestom `/content reload` |
 | `03-master-data-reload/legacy/` | **旧詳細操作**のFilebase同期・API seed。03は使用しない | PS1直接実行のみ |
 | `invoke-powershell7.ps1` | PowerShell 7の検出・起動とビルド環境の設定 | 01/02/03/05/06/09/10/12/16/17 |
 | `tests/` | 複数のDBツールにまたがる保護・移行検証 | 開発時 |
 
-Control・ワールド解析・環境切替などの補助ツールは、それぞれの用途名で参照できます。番号付け前のローカル設定や履歴を移す手順は [設定ガイド](CONFIGURATION.md#番号付きディレクトリへの移行) を参照してください。
+Control・ワールド解析・環境切替などの補助ツールは、それぞれの用途名で参照できます。
 
 ## 実行環境と設定
 
@@ -120,6 +122,6 @@ bootstrapは子PowerShellを起動する間だけコンソール出力とPowerSh
 
 同じ入口のビルド用Java・Maven・.NET SDKがPATHにない場合は、`build-tools.example.json`を`build-tools.local.json`へコピーし、導入済みツールの絶対ディレクトリを指定します。`javaHome`は`bin/java.exe`と`bin/javac.exe`を持つ JDK のディレクトリです。本体の 26.3 用ビルドには JDK 25 を指定します。`mavenHome`は`bin/mvn.cmd`を持つMaven、`dotnetRoot`はSDKを導入した`dotnet.exe`のディレクトリです。必要な項目だけ指定できます。bootstrapは指定内容をすべて検査してから、そのプロセスと子プロセスだけのPATHへ追加し、JAVA_HOME/DOTNET_ROOTも合わせます。Windowsのユーザー・システム環境変数や配布設定は変更しません。runtimeだけの.NET配置ではビルドできないため、`dotnet --list-sdks`でも確認してください。
 
-設定の優先順位、APP-01/MC-01/DEV-01の配置、秘密値の参照先、移行未完了事項は [CONFIGURATION.md](CONFIGURATION.md) にまとめています。各ツールの細かい引数・テスト・復旧方法は、上表から担当ディレクトリのREADMEを参照してください。
+各ツールの細かい引数・テスト・復旧方法は、上表から担当ディレクトリのREADMEを参照してください。実機配置は [APP-01 / MC-01 / DEV-01 導入メモ](control-deploy/APP-01-MC-01-DEV-01.md) を参照してください。
 
 Filebase・証明書・Controlの切替準備は [新環境への切替](environment-cutover/README.md) にまとめています。

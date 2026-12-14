@@ -8,7 +8,7 @@
 
 ## 実行環境・リモート操作
 
-実機の確認や配置が必要な場合だけ以下を参照し、アクセスできなければローカルで継続します。詳細は [配置先の正本](60_tool/CONFIGURATION.md#配置先の正本) と [APP-01 / MC-01 / DEV-01 導入メモ](60_tool/control-deploy/APP-01-MC-01-DEV-01.md) を参照します。
+実機の確認や配置が必要な場合だけ以下を参照し、アクセスできなければローカルで継続します。詳細は [APP-01 / MC-01 / DEV-01 導入メモ](60_tool/control-deploy/APP-01-MC-01-DEV-01.md) を参照します（Dev2 は `AstralRecordApiDev` / `MasterDataDB_Dev` へ分離済み）。
 
 | PC | 共有パス | 役割 | SSH エイリアス（管理者） |
 |---|---|---|---|

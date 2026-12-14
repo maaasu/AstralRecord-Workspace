@@ -16,4 +16,4 @@
 | `AstralRecordProxy.jar` | Velocityの`plugins/` |
 | `AstralRecordGeyserExtension.jar` | Velocityの`plugins/Geyser-Velocity/extensions/` |
 
-共有パスとControl管理下の配布制限は[設定一覧](../CONFIGURATION.md)を参照してください。API接続設定と起動時登録の制約は[Extension README](../../10_plugin/AstralRecordGeyserExtension/README.md)を参照してください。
+共有パスと配置先は[APP-01 / MC-01 / DEV-01 導入メモ](../control-deploy/APP-01-MC-01-DEV-01.md)を参照してください。API接続設定と起動時登録の制約は[Extension README](../../10_plugin/AstralRecordGeyserExtension/README.md)を参照してください。

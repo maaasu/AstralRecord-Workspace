@@ -10,7 +10,7 @@
 
 設定は `-ConfigPath`、`01-deploy-debug/deploy-debug.local.json`、旧 `deploy-debug/deploy-debug.local.json`、`01-deploy-debug/deploy-debug.config.json` の順で選びます。`web.projectPath` と `web.buildOutputPath` が `C:\AstralRecord-Workspace` 配下の既定パスを指す場合、呼び出した作業ツリーのパスに読み替えます。Windows の PowerShell 7 と .NET SDK 10 を使います。ビルドのみなら `web.enabled=false` でも実行できます。
 
-配布には `web.enabled=true` と、`AstralRecordApi` を設定した配置先の `appsettings.json` が必要です。配置先は IIS のサイトルートを指定してください。認証など ManagementDB の移行や API の更新を伴う変更は、Web を切り替える前に対応する既存手順を実行します。[API/Web の初回設定](../CONFIGURATION.md#apiwebの初回設定) · [Web ログイン変更時の配置](../14-management-db-migrate/README.md#webログイン変更時の配置)
+配布には `web.enabled=true` と、`AstralRecordApi` を設定した配置先の `appsettings.json` が必要です。配置先は IIS のサイトルートを指定してください。認証など ManagementDB の移行や API の更新を伴う変更は、Web を切り替える前に対応する既存手順を実行します。[Web ログイン変更時の配置](../14-management-db-migrate/README.md#webログイン変更時の配置)
 
 Control 管理下では、登録済みの Web 配置先ディレクトリに対して既存の 01 配置予約を取得します。更新は対象サイトの `app_offline.htm` を使って行い、中断・障害などで既に停止しているサイトは配布前に検出します。
 
