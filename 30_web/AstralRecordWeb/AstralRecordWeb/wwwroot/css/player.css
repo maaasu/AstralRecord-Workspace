@@ -64,27 +64,80 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 .ar-player .ar-portal-eyebrow { color: var(--ar-gold); }
 .ar-journal .ar-portal-heading p:not(.ar-kicker, .ar-portal-eyebrow) { max-width: 49rem; color: var(--ar-text-muted); line-height: 1.55; margin: .3rem 0 0; }
 .ar-player :is(.ar-portal, .ar-card) :is(.ar-btn-outline, .ar-btn-primary) {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 8px;
     min-height: 48px;
-    padding: .5rem 1rem;
+    padding: .5rem 1.15rem;
     border: 1px solid var(--ar-line-strong);
     border-radius: 0;
     clip-path: var(--ar-cut);
-    background: var(--ar-surface-2);
+    background: var(--ar-stone-fill);
     box-shadow: var(--ar-stone-bevel);
     color: var(--ar-text);
+    font-weight: 700;
     text-decoration: none;
+    transition: transform 180ms cubic-bezier(.22, 1, .36, 1), filter 180ms ease, border-color 180ms ease, box-shadow 180ms ease, color 180ms ease;
 }
-.ar-player :is(.ar-portal, .ar-card) .ar-btn-outline:is(:hover, :focus-visible) { background: var(--ar-surface-3); border-color: var(--ar-gold); }
-.ar-player :is(.ar-portal, .ar-card) .ar-btn-primary { border-color: var(--ar-gold-deep); background: var(--ar-gilded-fill); box-shadow: var(--ar-gilded-bevel); color: #1b1408; }
-.ar-player :is(.ar-portal, .ar-card) .ar-btn-primary:is(:hover, :focus-visible) { filter: brightness(1.08); transform: none; }
+.ar-player :is(.ar-portal, .ar-card) :is(.ar-btn-outline, .ar-btn-primary)::after {
+    content: '';
+    position: absolute;
+    inset: -20% auto -20% -60%;
+    width: 46%;
+    background: linear-gradient(105deg, transparent 15%, rgba(255, 255, 255, 0.34) 50%, transparent 85%);
+    transform: translateX(0) skewX(-18deg);
+    pointer-events: none;
+    opacity: 0;
+}
+.ar-player :is(.ar-portal, .ar-card) .ar-btn-outline:is(:hover, :focus-visible):not(:disabled) {
+    background: var(--ar-stone-fill-hover);
+    border-color: var(--ar-gold);
+    color: var(--ar-gold-bright);
+    transform: translateY(-2px);
+}
+.ar-player :is(.ar-portal, .ar-card) .ar-btn-primary {
+    border-color: var(--ar-gold-deep);
+    background: var(--ar-gilded-fill);
+    box-shadow: var(--ar-gilded-bevel);
+    color: #fff7e6;
+    text-shadow: 0 2px 0 rgba(36, 20, 10, 0.92);
+}
+.ar-player :is(.ar-portal, .ar-card) .ar-btn-primary:is(:hover, :focus-visible):not(:disabled) {
+    background: var(--ar-gilded-fill-hover);
+    border-color: var(--ar-gold);
+    color: #ffe58f;
+    box-shadow: inset 0 0 0 2px #2b180d, inset 0 4px rgba(255, 224, 166, 0.62), inset 0 -5px rgba(48, 26, 12, 0.82), 0 12px 24px -10px rgba(0, 0, 0, 0.85);
+    transform: translateY(-2px);
+}
+.ar-player :is(.ar-portal, .ar-card) :is(.ar-btn-primary, .ar-btn-outline):hover:not(:disabled)::after {
+    opacity: 1;
+    animation: ar-btn-sheen 520ms cubic-bezier(.22, 1, .36, 1) forwards;
+}
+.ar-player :is(.ar-portal, .ar-card) :is(.ar-btn-primary, .ar-btn-outline):active:not(:disabled) {
+    transform: translateY(2px) scale(0.985);
+    filter: brightness(0.94);
+}
 .ar-player .ar-portal .btn { max-width: 100%; min-height: 48px; white-space: normal; line-height: 1.5; }
 
-.ar-player :is(.ar-panel, .ar-stat, .ar-player-card, .ar-section-dark > .container .ar-card) {
-    background: var(--ar-glass);
-    border: 1px solid var(--ar-border);
+.ar-player :is(.ar-panel, .ar-player-card, .ar-section-dark > .container .ar-card) {
+    background: transparent;
+    border: 18px solid transparent;
+    border-image: url('/images/ui-frame-slate.png') 24 fill / 18px / 0 stretch;
+    image-rendering: pixelated;
+    border-radius: 0;
+    box-shadow: 0 14px 28px -18px rgba(0, 0, 0, 0.85);
+    color: var(--ar-ink);
+    transition: transform 180ms cubic-bezier(.22, 1, .36, 1), filter 180ms ease;
+}
+.ar-player .ar-stat {
+    background: transparent;
+    border: 12px solid transparent;
+    border-image: url('/images/ui-frame-slate.png') 24 fill / 12px / 0 stretch;
+    image-rendering: pixelated;
     border-radius: 0;
     box-shadow: none;
     color: var(--ar-ink);
@@ -134,7 +187,7 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
     margin-inline-end: .45rem;
 }
 .ar-player .ar-ban-expiry { border-color: var(--ar-rule); }
-.ar-player .ar-player-card:is(:hover, :focus-visible) { color: var(--ar-ink); background: var(--ar-glass-raised); border-color: var(--ar-brass-dark); transform: none; }
+.ar-player .ar-player-card:is(:hover, :focus-visible) { color: var(--ar-ink); filter: brightness(1.08); transform: translateY(-3px); }
 .ar-player .ar-profile-banner::after { content: none; }
 .ar-player .ar-profile-facts dt { color: var(--ar-text-muted); }
 .ar-player .ar-player-emblem { color: var(--ar-cream); border-color: var(--ar-brass); border-radius: 0; background: var(--ar-wood); animation: none; box-shadow: none; }
@@ -230,8 +283,10 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 .ar-player .ar-portal :is(.ar-item-lore, .ar-item-block li, .ar-item-tags span, .ar-item-extra span) { opacity: 1; }
 /* Shop and marketplace */
 .ar-player :is(.ar-shop-account, .market-wallet) {
-    background: var(--ar-surface-2);
-    border-color: var(--ar-gold-deep);
+    background: transparent;
+    border: 18px solid transparent;
+    border-image: url('/images/ui-frame-gilded.png') 24 fill / 18px / 0 stretch;
+    image-rendering: pixelated;
     border-radius: 0;
 }
 .ar-player :is(.ar-shop-account strong, .ar-shop-price strong, .market-wallet-amount, .market-wallet-icon,
@@ -239,18 +294,24 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 .ar-player :is(.ar-shop-nav a span:last-child, .ar-shop-account-label, .ar-shop-duration, .ar-shop-price, .market-wallet-note, .market-wallet h2) { color: var(--ar-muted); }
 .ar-player .ar-shop-card {
     --shop-accent: var(--ar-emerald);
-    background: var(--ar-glass);
-    border-color: var(--ar-border);
-    border-top-color: var(--shop-accent);
+    background: transparent;
+    border: 18px solid transparent;
+    border-image: url('/images/ui-frame-slate.png') 24 fill / 18px / 0 stretch;
+    image-rendering: pixelated;
     border-radius: 0;
+    transition: transform 180ms cubic-bezier(.22, 1, .36, 1), filter 180ms ease;
 }
+.ar-player .ar-shop-card:hover { transform: translateY(-3px); }
 .ar-player .ar-shop-card--vip { --shop-accent: #bc9bdf; }
 .ar-player .ar-shop-card--exp { --shop-accent: var(--ar-diamond); }
 .ar-player .ar-shop-card--drop { --shop-accent: var(--ar-emerald); }
-.ar-player .ar-shop-card--special { --shop-accent: var(--ar-gold-light); }
-.ar-player :is(.ar-shop-nav a, .ar-shop-help-content, .market-filter-disclosure, .market-empty) { background: var(--ar-glass); border-color: var(--ar-border); border-radius: 0; }
-.ar-player :is(.ar-shop-nav a:is(:hover, :focus-visible), .ar-shop-help[open] summary, .ar-shop-help summary:is(:hover, :focus-visible)) { background: var(--ar-bg-panel-2); border-color: var(--ar-brass-dark); }
-.ar-player .ar-shop-help summary { width: 40; height: 40; border-color: var(--player-input-border); color: var(--ar-teal); }
+.ar-player .ar-shop-card--special {
+    --shop-accent: var(--ar-gold-light);
+    border-image: url('/images/ui-frame-gilded.png') 24 fill / 18px / 0 stretch;
+}
+.ar-player :is(.ar-shop-nav a, .ar-shop-help-content, .market-filter-disclosure, .market-empty) { background: var(--ar-glass); border-color: var(--ar-border); border-radius: 0; transition: transform 160ms ease, background 160ms ease, border-color 160ms ease; }
+.ar-player :is(.ar-shop-nav a:is(:hover, :focus-visible), .ar-shop-help[open] summary, .ar-shop-help summary:is(:hover, :focus-visible)) { background: var(--ar-bg-panel-2); border-color: var(--ar-gold); transform: translateY(-2px); }
+.ar-player .ar-shop-help summary { width: 40px; height: 40px; border-color: var(--player-input-border); color: var(--ar-teal); }
 .ar-player .ar-shop-help-content { top: calc(100% + .35rem); background: var(--ar-bg-panel); box-shadow: 0 10px 25px #0008; }
 .ar-player .ar-shop-help-content strong { color: var(--ar-ink); }
 .ar-player .ar-shop-price { border-color: var(--ar-border); }
@@ -338,42 +399,65 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 @keyframes ar-hub-loading { to { background-position: 100% 0; } }
 .ar-player-hub .ar-quick-actions {
     display: flex;
-    max-width: var(--ar-wide);
-    gap: .35rem;
-    padding-block: .4rem;
+    justify-content: center;
+    max-width: var(--ar-content);
+    gap: .3rem;
+    padding-block: .42rem;
     overflow-x: auto;
     overscroll-behavior-inline: contain;
     scrollbar-width: thin;
     scrollbar-color: var(--ar-line-strong) transparent;
 }
 .ar-player-hub a.ar-quick-action {
-    display: flex;
-    flex: 1 0 auto;
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    gap: .35rem;
-    padding: .25rem .45rem;
-    min-height: 56px;
-    border: 1px solid var(--ar-line-strong);
-    background: var(--ar-glass);
-    box-shadow: var(--ar-stone-bevel);
-    color: var(--ar-text);
+    gap: .4rem;
+    padding: .32rem .72rem;
+    min-height: 40px;
+    border: 1px solid transparent;
+    clip-path: var(--ar-cut);
+    background: rgba(30, 34, 42, 0.72);
+    color: var(--ar-text-muted);
     font-size: .8125rem;
     font-weight: 700;
-    line-height: 1.4;
+    line-height: 1.3;
     text-decoration: none;
     white-space: nowrap;
+    transition: transform 180ms cubic-bezier(.22, 1, .36, 1), background 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
 }
-.ar-player-hub a.ar-quick-action:hover, .ar-player-hub a.ar-quick-action:focus-visible { background: var(--ar-glass-raised); border-color: var(--ar-gold); color: var(--ar-gold-light); }
+.ar-player-hub a.ar-quick-action:hover, .ar-player-hub a.ar-quick-action:focus-visible {
+    background: var(--ar-glass-raised);
+    border-color: var(--ar-gold-deep);
+    color: var(--ar-gold-bright);
+    transform: translateY(-2px);
+}
+.ar-player-hub a.ar-quick-action:active {
+    transform: translateY(1px);
+}
 .ar-player-hub a.ar-quick-action[aria-current="page"] {
     color: var(--ar-gold-bright);
     border-color: var(--ar-gold);
-    box-shadow: inset 0 0 0 1px var(--ar-gold-deep), var(--ar-stone-bevel);
-    background: color-mix(in srgb, var(--ar-gold) 10%, var(--ar-glass));
+    background: linear-gradient(180deg, color-mix(in srgb, var(--ar-gold) 18%, var(--ar-surface-2)), var(--ar-surface));
+    box-shadow: inset 0 -2px 0 var(--ar-gold), 0 4px 12px -6px rgba(230, 198, 124, 0.45);
+}
+.ar-quick-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: currentColor;
+}
+.ar-quick-icon .ar-rpg-icon {
+    width: 17px;
+    height: 17px;
+}
+.ar-player-hub a.ar-quick-action:hover .ar-rpg-icon,
+.ar-player-hub a.ar-quick-action[aria-current="page"] .ar-rpg-icon {
+    transform: scale(1.12);
 }
 .ar-quick-action:focus-visible { outline-offset: -3px; }
-.ar-quick-action .ar-slot { flex: none; width: 28px; height: 28px; }
-.ar-quick-action .ar-slot img { width: 22px; height: 22px; }
 .ar-player [data-player-hub-content] :target { scroll-margin-top: 76px; }
 .ar-tree-expanded .ar-player-hub { visibility: hidden; }
 .ar-tree-entry-points { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; }
@@ -387,7 +471,8 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 }
 @media (max-width: 860px) {
     .ar-player .ar-profile-banner { grid-template-columns: minmax(0, 1fr); }
-    .ar-player-hub a.ar-quick-action { flex-grow: 0; min-height: 52px; padding-inline: .6rem; }
+    .ar-player-hub .ar-quick-actions { justify-content: flex-start; }
+    .ar-player-hub a.ar-quick-action { flex-grow: 0; min-height: 38px; padding-inline: .6rem; }
     #main-content:has(.ar-skilltree-editor) > .ar-player-hub { display: none; }
     .ar-tree-entry .ar-btn-gilded { width: 100%; }
 }
