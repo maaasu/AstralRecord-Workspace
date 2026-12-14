@@ -210,8 +210,8 @@ function Get-MinestomStatus([switch]$DuringStartup) {
         }
         $s = ConvertFrom-Json -AsHashtable -InputObject ([Text.Encoding]::UTF8.GetString($bytes))
         $motd = if ($s.description -is [string]) { $s.description } else { $s.description.text }
-        $preparing = $motd -ceq 'AstralRecord Dev2 | 参加受付準備中' -and $s.players.online -eq 0
-        if (($motd -cne 'AstralRecord Dev2 | Minestom 26.3' -and !($DuringStartup -and $preparing)) -or
+        $preparing = $motd -cin @('AstralRecord dev | 参加受付準備中', 'AstralRecord Dev2 | 参加受付準備中') -and $s.players.online -eq 0
+        if (($motd -cnotin @('AstralRecord dev | Minestom 26.3', 'AstralRecord Dev2 | Minestom 26.3') -and !($DuringStartup -and $preparing)) -or
             $s.version.protocol -ne 777 -or
             $null -eq $s.players.online -or [int]$s.players.online -lt 0) { throw '25574 の応答を対象の Minestom Dev2 と確認できません。' }
         return [pscustomobject]@{ Online=[int]$s.players.online; Preparing=$preparing }

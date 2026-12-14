@@ -1,4 +1,4 @@
-#requires -Version 7.2
+﻿#requires -Version 7.2
 [CmdletBinding()]
 param([string]$UserSid)
 
@@ -69,7 +69,7 @@ function Test-Dev2InteractiveGame([int]$Port = 25574) {
             $response = [Text.Encoding]::UTF8.GetString($packetBytes, [int]$packet.Position, $size) |
                 ConvertFrom-Json -AsHashtable -Depth 16
             $motd = if ($response['description'] -is [string]) { $response['description'] } else { $response['description']['text'] }
-            if ($motd -cne 'AstralRecord Dev2 | Minestom 26.3' -or $response['version']['protocol'] -ne 777) {
+            if ($motd -cnotin @('AstralRecord dev | Minestom 26.3', 'AstralRecord Dev2 | Minestom 26.3') -or $response['version']['protocol'] -ne 777) {
                 throw '同じポートで別のアプリケーションが応答しています。'
             }
             return $true
