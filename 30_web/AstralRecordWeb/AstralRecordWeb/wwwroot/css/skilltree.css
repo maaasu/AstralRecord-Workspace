@@ -1,16 +1,16 @@
 /* Shared skill tree map for the editor and player profiles. */
 .ar-tree-sanctum {
-    --tree-bg: #110f0d;
-    --tree-map: #0b0a09;
-    --tree-panel: #171411;
-    --tree-control: #201c17;
-    --tree-hover: #2a241d;
-    --tree-line: #342c22;
-    --tree-line-strong: #584a39;
-    --tree-text: #eee7d8;
-    --tree-muted: #b3a794;
-    --tree-gold: #e2c27e;
-    --tree-gold-dark: var(--ar-gold-deep, #7f5d2b);
+    --tree-bg: #0c1324;
+    --tree-map: #080d1a;
+    --tree-panel: #121d35;
+    --tree-control: #192746;
+    --tree-hover: #22345c;
+    --tree-line: #283b63;
+    --tree-line-strong: #46629b;
+    --tree-text: #eef3ff;
+    --tree-muted: #9eb0d3;
+    --tree-gold: #4de09c;
+    --tree-gold-dark: var(--ar-gold-deep, #1f7a53);
     --tree-primary-ink: #2b2317;
     --tree-selection: #3a3220;
     --tree-teal: #9dd7c2;
@@ -729,7 +729,7 @@
         top: 8px;
         left: 8px;
         min-height: 44px;
-        background: rgba(23, 20, 17, 0.94);
+        background: rgba(18, 29, 53, 0.94);
     }
     .is-mobile-tree .ar-tree-gesture-hint {
         position: absolute;
@@ -739,7 +739,7 @@
         transform: translateX(-35%);
         margin: 0;
         padding: .4rem .6rem;
-        background: rgba(23, 20, 17, 0.94);
+        background: rgba(18, 29, 53, 0.94);
         color: var(--tree-text);
         font-size: .75rem;
         pointer-events: none;
@@ -756,7 +756,7 @@
         height: 44px;
         padding: 0;
         border: 1px solid var(--tree-line-strong);
-        background: rgba(23, 20, 17, 0.94);
+        background: rgba(18, 29, 53, 0.94);
     }
     .ar-tree-sanctum .is-mobile-tree .ar-tree-controls button:not([data-tree-zoom], [data-tree-fit]) { display: none; }
     .is-mobile-tree .ar-tree-minimap { display: none; right: 60px; bottom: var(--tree-map-controls-bottom); }
