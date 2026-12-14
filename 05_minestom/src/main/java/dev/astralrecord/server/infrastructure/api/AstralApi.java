@@ -75,7 +75,6 @@ public final class AstralApi {
     private final String placementEnvironment;
     private final MessageCatalog messages;
     private final JsonObject pack;
-    private final boolean progressionPresetsEnabled;
     private final Path configDirectory;
     private final FieldDeathExperienceSave fieldDeathExperience = new FieldDeathExperienceSave(this);
     private final Set<UUID> skillTreeWrites = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -108,10 +107,6 @@ public final class AstralApi {
         }
         channelName = validatedSetting(settings, "channel_name", "Dev2", "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}");
         placementEnvironment = validatedSetting(settings, "placement_environment", "dev", "dev|channels");
-        var enabled = settings.get("progression_presets_enabled");
-        if (enabled != null && (!(enabled instanceof JsonPrimitive flag) || !flag.isBoolean()))
-            throw new IOException("progression_presets_enabled には true または false を指定してください");
-        progressionPresetsEnabled = placementEnvironment.equals("dev") && enabled != null && enabled.getAsBoolean();
         JsonElement placementKey = settings.get("placement_write_key");
         placementWriteKey = placementKey == null || placementKey.isJsonNull() ? "" : placementKey.getAsString();
         if (placementWriteKey.chars().anyMatch(character -> character < 32 || character > 126)) {
@@ -515,7 +510,6 @@ public final class AstralApi {
         if (!RUNTIME_FILEBASE.equals(uri.getRawPath())) return get(api, relativePath, false);
 
         var directories = Arrays.stream(RuntimeFilebaseCategory.values())
-                .filter(category -> category != RuntimeFilebaseCategory.PROGRESSION_PRESET || progressionPresetsEnabled())
                 .map(RuntimeFilebaseCategory::directory).toList();
         var query = new StringBuilder(RUNTIME_FILEBASE).append("?scope=dev2");
         for (String directory : directories) {
@@ -1348,15 +1342,11 @@ public final class AstralApi {
         return characterRuntime().open(user, account);
     }
 
-    public boolean progressionPresetsEnabled() {
-        return progressionPresetsEnabled;
-    }
-
     /** 対象の接続を凍結し保存を排出した後、全セクションを同じ版付き保存で確定する。 */
     public void applyProgressionPreset(CharacterState character, UUID lease, MasterData.Snapshot masters,
                                        ProgressionPreset preset, int level, java.util.function.BooleanSupplier current) throws IOException {
-        if (!progressionPresetsEnabled() || !character.gameplay() || !hasCharacterRuntime(character.playerId(), character.accountId(), lease))
-            throw new SnapshotConflict("現在の環境またはセッションでは進行プリセットを適用できません");
+        if (!character.gameplay() || !hasCharacterRuntime(character.playerId(), character.accountId(), lease))
+            throw new SnapshotConflict("現在のセッションでは進行プリセットを適用できません");
         var owner = character.playerId();
         var account = character.accountId();
         var saved = inventoryAccount(owner, account);
