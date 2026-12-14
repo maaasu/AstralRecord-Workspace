@@ -28,7 +28,15 @@ public final class BuildTicketApiClient {
         public int sizeX() { return maxX - minX + 1; }
         public int sizeY() { return maxY - minY + 1; }
         public int sizeZ() { return maxZ - minZ + 1; }
+        public double centerX() { return (minX + maxX) / 2.0 + 0.5; }
+        public double centerY() { return (minY + maxY) / 2.0 + 0.5; }
+        public double centerZ() { return (minZ + maxZ) / 2.0 + 0.5; }
     }
+
+    public record TeleportCommand(
+            UUID requestId, UUID userUuid, UUID ticketId, String shortId, String worldId, Bounds bounds) {}
+
+    public record RuntimeSyncResult(List<TeleportCommand> teleportCommands, List<String> openTicketShortIds) {}
 
     public record TicketSummary(
             UUID ticketId, String shortId, String title, String status, String worldId,
@@ -116,6 +124,52 @@ public final class BuildTicketApiClient {
             throw apiError(response.statusCode(), response.body());
         }
         return true;
+    }
+
+    public RuntimeSyncResult syncRuntime(String serverId, List<UUID> onlineBuilderUuids) throws IOException {
+        JsonObject body = new JsonObject();
+        body.addProperty("serverId", serverId == null || serverId.isBlank() ? "dev" : serverId);
+        JsonArray uuids = new JsonArray();
+        if (onlineBuilderUuids != null) {
+            for (UUID id : onlineBuilderUuids) {
+                uuids.add(id.toString());
+            }
+        }
+        body.add("onlineBuilderUuids", uuids);
+        HttpRequest request = baseBuilder("build-tickets/runtime/sync")
+                .timeout(Duration.ofSeconds(5))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> response = sendString(request);
+        if (response.statusCode() != 200) throw apiError(response.statusCode(), response.body());
+        JsonObject obj = JsonParser.parseString(response.body()).getAsJsonObject();
+        List<TeleportCommand> commands = new ArrayList<>();
+        JsonElement cmdsEl = obj.get("teleportCommands");
+        if (cmdsEl != null && cmdsEl.isJsonArray()) {
+            for (JsonElement el : cmdsEl.getAsJsonArray()) {
+                JsonObject c = el.getAsJsonObject();
+                JsonObject b = c.getAsJsonObject("bounds");
+                Bounds bounds = new Bounds(
+                        b.get("minX").getAsInt(), b.get("minY").getAsInt(), b.get("minZ").getAsInt(),
+                        b.get("maxX").getAsInt(), b.get("maxY").getAsInt(), b.get("maxZ").getAsInt());
+                commands.add(new TeleportCommand(
+                        UUID.fromString(c.get("requestId").getAsString()),
+                        UUID.fromString(c.get("userUuid").getAsString()),
+                        UUID.fromString(c.get("ticketId").getAsString()),
+                        c.get("shortId").getAsString(),
+                        c.get("worldId").getAsString(),
+                        bounds));
+            }
+        }
+        List<String> openIds = new ArrayList<>();
+        JsonElement idsEl = obj.get("openTicketShortIds");
+        if (idsEl != null && idsEl.isJsonArray()) {
+            for (JsonElement el : idsEl.getAsJsonArray()) {
+                openIds.add(el.getAsString());
+            }
+        }
+        return new RuntimeSyncResult(List.copyOf(commands), List.copyOf(openIds));
     }
 
     private HttpRequest.Builder baseBuilder(String path) throws IOException {

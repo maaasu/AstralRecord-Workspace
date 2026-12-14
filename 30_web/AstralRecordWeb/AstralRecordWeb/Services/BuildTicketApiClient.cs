@@ -215,6 +215,40 @@ public sealed class BuildTicketApiClient(HttpClient httpClient, ILogger<BuildTic
         }
     }
 
+    public async Task<BuilderOnlinePresenceResponse> GetPresenceAsync(Guid actor, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await httpClient.GetAsync($"/api/build-tickets/presence?actor_user_uuid={actor:D}", ct);
+            if (!response.IsSuccessStatusCode) return new BuilderOnlinePresenceResponse(false, null, null);
+            return await response.Content.ReadFromJsonAsync<BuilderOnlinePresenceResponse>(JsonOptions, ct)
+                ?? new BuilderOnlinePresenceResponse(false, null, null);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to get builder online presence for {Actor}.", actor);
+            return new BuilderOnlinePresenceResponse(false, null, null);
+        }
+    }
+
+    public async Task<(HttpStatusCode Status, RequestBuildTicketTeleportResponse? Result, string? Error)> RequestTeleportAsync(
+        string id, Guid actor, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await httpClient.PostAsync(
+                $"/api/build-tickets/{Uri.EscapeDataString(id)}/teleport?actor_user_uuid={actor:D}", null, ct);
+            if (!response.IsSuccessStatusCode) return (response.StatusCode, null, await ReadErrorAsync(response, ct));
+            var payload = await response.Content.ReadFromJsonAsync<RequestBuildTicketTeleportResponse>(JsonOptions, ct);
+            return (response.StatusCode, payload, null);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to request ticket teleport for {TicketId}.", id);
+            return (HttpStatusCode.ServiceUnavailable, null, "テレポート要求を送信できませんでした。");
+        }
+    }
+
     private static async Task<string?> ReadErrorAsync(HttpResponseMessage response, CancellationToken ct)
     {
         try

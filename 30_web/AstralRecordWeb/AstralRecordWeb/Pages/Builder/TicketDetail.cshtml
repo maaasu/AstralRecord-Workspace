@@ -38,14 +38,20 @@
                         <div><dt>状態</dt><dd><span class="ar-profile-badge">@ticket.Status</span></dd></div>
                         <div><dt>ワールド</dt><dd>@ticket.WorldId</dd></div>
                         <div><dt>範囲座標</dt><dd>(@ticket.Bounds.MinX, @ticket.Bounds.MinY, @ticket.Bounds.MinZ) ～ (@ticket.Bounds.MaxX, @ticket.Bounds.MaxY, @ticket.Bounds.MaxZ)</dd></div>
+                        <div><dt>中心座標</dt><dd>(@(((ticket.Bounds.MinX + ticket.Bounds.MaxX) / 2.0 + 0.5).ToString("F1")), @(((ticket.Bounds.MinY + ticket.Bounds.MaxY) / 2.0 + 0.5).ToString("F1")), @(((ticket.Bounds.MinZ + ticket.Bounds.MaxZ) / 2.0 + 0.5).ToString("F1")))</dd></div>
                         <div><dt>サイズ</dt><dd>@ticket.Bounds.SizeX × @ticket.Bounds.SizeY × @ticket.Bounds.SizeZ</dd></div>
                         <div><dt>作成者</dt><dd>@ticket.OwnerMcid</dd></div>
                         <div><dt>現在の担当者</dt><dd>@(ticket.AssignedToMcid ?? "未割当")</dd></div>
                         <div><dt>自動削除予定</dt><dd>@Model.Jst(ticket.ExpiresAtUtc) JST</dd></div>
                     </dl>
-                    <div class="d-flex flex-wrap gap-2 mt-3">
+                    <div class="d-flex flex-wrap gap-2 mt-3 align-items-center">
+                        <form method="post" asp-page-handler="Teleport" asp-route-id="@ticket.ShortId">
+                            <button id="ar-ticket-tp-btn" type="submit" class="btn ar-btn-primary" @(Model.IsOnlineInGame ? null : "disabled")>
+                                中心座標へテレポート
+                            </button>
+                        </form>
                         <form method="post" asp-page-handler="AssignMe" asp-route-id="@ticket.ShortId">
-                            <button type="submit" class="btn ar-btn-primary">自分が担当する（引き継ぐ）</button>
+                            <button type="submit" class="btn ar-btn-outline">自分が担当する（引き継ぐ）</button>
                         </form>
                         @if (ticket.AssignedToUuid is not null)
                         {
@@ -55,6 +61,11 @@
                         }
                         <a class="btn ar-btn-outline" asp-page-handler="DownloadSource" asp-route-id="@ticket.ShortId">元地形 source.schem をDL</a>
                     </div>
+                    <p id="ar-ticket-tp-status" class="ar-portal-sub mt-2 mb-0">
+                        @(Model.IsOnlineInGame
+                            ? $"ゲームサーバー（{Model.OnlineServerId ?? "dev"}）にログイン中です。ボタンをクリックするとこのチケットの中心座標へ移動します。"
+                            : "ゲームサーバー（dev）にログインすると「中心座標へテレポート」ボタンが有効になります。")
+                    </p>
                 </section>
 
                 <section class="ar-panel">
@@ -75,7 +86,7 @@
 
             <section class="ar-panel">
                 <h2>提出履歴（@ticket.Revisions.Count 件）</h2>
-                <p class="ar-portal-sub">ゲーム内での反映コマンド：<code>/build ticket apply @ticket.ShortId</code> ／ 元に戻す：<code>/build ticket rollback @ticket.ShortId</code></p>
+                <p class="ar-portal-sub">ゲーム内コマンド：中心へ移動 <code>/build ticket tp @ticket.ShortId</code> ／ 反映 <code>/build ticket apply @ticket.ShortId</code> ／ 元に戻す <code>/build ticket rollback @ticket.ShortId</code></p>
                 @if (ticket.Revisions.Count == 0)
                 {
                     <p class="ar-portal-sub mb-0">まだ編集候補は提出されていません。Fabric MOD から編集・送信するか、下のフォームから手動でアップロードしてください。</p>
@@ -143,3 +154,28 @@
         }
     </div>
 </section>
+
+@if (Model.Ticket is { } activeTicket)
+{
+    <script>
+        (() => {
+            const btn = document.getElementById('ar-ticket-tp-btn');
+            const statusEl = document.getElementById('ar-ticket-tp-status');
+            if (!btn || !statusEl) return;
+            const url = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Url.Page("/Builder/TicketDetail", "Presence", new { id = activeTicket.ShortId })));
+            const refresh = async () => {
+                if (document.hidden) return;
+                try {
+                    const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    btn.disabled = !data.online;
+                    statusEl.textContent = data.online
+                        ? `ゲームサーバー（${data.serverId || 'dev'}）にログイン中です。ボタンをクリックするとこのチケットの中心座標へ移動します。`
+                        : 'ゲームサーバー（dev）にログインすると「中心座標へテレポート」ボタンが有効になります。';
+                } catch {}
+            };
+            window.setInterval(refresh, 5000);
+        })();
+    </script>
+}
