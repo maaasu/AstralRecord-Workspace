@@ -131,7 +131,7 @@ public final class Dev2Server {
     private static final int GUIDE_REMINDER_TICKS = 10 * 60 * 20;
     private static final Set<String> CONSOLE_COMMANDS =
             Set.of("uuid", "web", "user", "uperm", "ban", "whitelist", "wl", "account", "am", "worldplacements",
-                    "gamemode", "exp", "level", "masterdata", "flyspeed", "adminmessage", "adminmsg", "setting", "settings");
+                    "gamemode", "exp", "level", "masterdata", "content", "flyspeed", "adminmessage", "adminmsg", "setting", "settings");
     private final Path root;
     private final AstralApi api;
     private final MasterData masters;
@@ -266,7 +266,7 @@ public final class Dev2Server {
         defenseDeployment.watch(masters, failure ->
                 System.err.println("防御スクリプト更新を拒否しました。直前の有効な版を維持します: "
                         + failure.getClass().getSimpleName()));
-        dynamicContent = dev.astralrecord.server.infrastructure.scripting.DynamicContentRuntime.startIfAvailable(
+        dynamicContent = dev.astralrecord.server.infrastructure.scripting.DynamicContentRuntime.startOrCreate(
                 root,
                 gen -> System.out.printf("[TS HotReload] 反映完了: skills=%d mobs=%d bosses=%d (%s)%n",
                         gen.ids(dev.astralrecord.server.infrastructure.scripting.ScriptRegistry.Kind.SKILL).size(),
@@ -275,7 +275,7 @@ public final class Dev2Server {
                         gen.fingerprint().substring(0, 8)),
                 failure -> System.err.println("[TS HotReload] 更新を拒否しました（旧世代を維持）: " + failure.getMessage())
         ).orElse(null);
-        dynamicResourcePack = DynamicResourcePackService.startIfAvailable(
+        dynamicResourcePack = DynamicResourcePackService.startOrCreate(
                 root,
                 snap -> {
                     if (snap.overlay() != null) {
@@ -465,7 +465,8 @@ public final class Dev2Server {
             if (event.getEntity() instanceof CombatMob mob) {
                 mob.setOverheadPackReadiness(overheadPack, combatCuesPack);
                 if (dynamicContent != null) {
-                    dev.astralrecord.server.feature.mob.scripting.ScriptEntityController.attachIfScripted(mob, dynamicContent);
+                    dev.astralrecord.server.feature.mob.scripting.ScriptEntityController.attachIfScripted(
+                            mob, dynamicContent, mobs::spawnDynamicMinion);
                 }
             }
         });
@@ -826,9 +827,13 @@ public final class Dev2Server {
                 MobCommands.display(spawnerDisplays, worldAdmin, adminCharacter, adminAccess::runWorld,
                         mobMessages, sessions::language));
 
+        var contentReload = new ContentReloadCommands(
+                root, api, masters, mobs, challenges, dynamicContent, dynamicResourcePack);
+        contentReload.register(adminAccess, messagesWithFallback);
         BlockReach.register(player -> gatherings.holdsAuthorizedPlacementTool(player)
                 || challenges.hasDungeonBlockInReach(player));
         var scheduler = MinecraftServer.getSchedulerManager();
+        scheduler.buildShutdownTask(contentReload::close);
         scheduler.buildShutdownTask(spawnerDisplays::close);
         scheduler.buildShutdownTask(gatherings::close);
         scheduler.buildShutdownTask(npcManagement::close);
@@ -1054,7 +1059,7 @@ public final class Dev2Server {
                             System.err.println(
                                     "ホットスワップ要求が失敗しました　" + failed.getClass().getSimpleName());
                         }
-                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、scripts status、worldplacements reload、uuid、web login、item、enhance、flyspeed、adminmessage、user、uperm、ban、whitelist（wl）、account、am、level、exp、class、testskilltree、boss instances、stop");
+                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、content reload [all|skill|master|pack]、content status、scripts status、worldplacements reload、uuid、web login、item、enhance、flyspeed、adminmessage、user、uperm、ban、whitelist（wl）、account、am、level、exp、class、testskilltree、boss instances、stop");
                 }
             }
         }

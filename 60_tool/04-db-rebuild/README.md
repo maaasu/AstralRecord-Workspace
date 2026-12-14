@@ -5,7 +5,7 @@
 ## Config
 
 - Default source config: `\\192.168.0.88\app-01\AstralRecordApi\appsettings.json`
-- Override file: [db-rebuild.config.json](db-rebuild.config.json). The BAT prefers `db-rebuild.local.json` when present; see [configuration](../CONFIGURATION.md).
+- Override file: [db-rebuild.config.json](db-rebuild.config.json). The BAT prefers `db-rebuild.local.json` when present (Git-ignored full replacement of the config file).
 - Override keys: `connectionStrings.*`, `fileDatabase.rootPath`, `masterData.systemUserId`
 - When `seedMasterData` is `true`, the tool reuses the API `MasterDataSeeder` after recreating `MasterDataDB`
 - `fileDatabase.rootPath` is optional even when the source API settings point to a server-local path. If that path is not accessible from the machine running the tool, the tool falls back to the workspace `40_filebase` directory when it can discover it.

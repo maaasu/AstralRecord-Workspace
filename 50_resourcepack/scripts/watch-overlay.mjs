@@ -30,8 +30,145 @@ for (let i = 2; i < process.argv.length; i++) {
 const port = Number(args.get("--port") ?? 18080);
 const host = String(args.get("--host") ?? "127.0.0.1");
 const once = args.get("--once") === "true";
+const diffOnly = args.get("--diff-only") === "true";
+const publishDir = args.get("--publish-dir") ? resolve(String(args.get("--publish-dir"))) : null;
+const baseZipArg = args.get("--base-zip") ? resolve(String(args.get("--base-zip"))) : null;
+const rawBaseManifestName = String(args.get("--base-manifest") ?? "manifest-dev.json").trim();
+if (!/^[a-zA-Z0-9._-]+$/.test(rawBaseManifestName) || rawBaseManifestName.includes("..")) {
+    throw new Error(`Invalid --base-manifest file name: ${rawBaseManifestName}`);
+}
+const baseManifestName = rawBaseManifestName;
 const publicBase = String(args.get("--public-base") ?? `http://${host}:${port}`).replace(/\/$/, "");
 const outputManifest = args.get("--manifest") ? resolve(String(args.get("--manifest"))) : manifestPath;
+const maxRetainedOverlays = 5;
+
+/**
+ * 既存 ZIP の Central Directory だけを走査し、解凍せずに (path -> {crc32, size}) を高速抽出する。
+ * 差分オーバーレイ生成時にベースパックと同一内容のアセットをスキップするために使用する。
+ */
+async function readZipEntryFingerprints(zipPath) {
+    let zipInfo;
+    try {
+        zipInfo = await stat(zipPath);
+    } catch {
+        return null;
+    }
+    const cacheKey = createHash("sha256")
+        .update(`${zipPath}:${zipInfo.size}:${zipInfo.mtimeMs}`)
+        .digest("hex")
+        .slice(0, 16);
+    const cachePath = join(distDir, `.base-index-${cacheKey}.json`);
+    const cached = await readJsonSafe(cachePath);
+    if (cached && cached.entries && typeof cached.entries === "object") {
+        const map = new Map();
+        for (const [k, v] of Object.entries(cached.entries)) {
+            if (Array.isArray(v) && v.length === 2) {
+                map.set(k, { crc: v[0], size: v[1] });
+            }
+        }
+        return map;
+    }
+
+    const buf = await readFile(zipPath);
+    const minEocd = Math.max(0, buf.length - 65557);
+    let eocdOffset = -1;
+    for (let i = buf.length - 22; i >= minEocd; i--) {
+        if (buf.readUInt32LE(i) === 0x06054b50) {
+            eocdOffset = i;
+            break;
+        }
+    }
+    if (eocdOffset < 0) return null;
+    const totalEntries = buf.readUInt16LE(eocdOffset + 10);
+    const centralOffset = buf.readUInt32LE(eocdOffset + 16);
+    if (totalEntries === 0xffff || centralOffset === 0xffffffff || centralOffset >= buf.length) {
+        return null;
+    }
+    const map = new Map();
+    const serialized = Object.create(null);
+    let cursor = centralOffset;
+    for (let i = 0; i < totalEntries && cursor + 46 <= buf.length; i++) {
+        if (buf.readUInt32LE(cursor) !== 0x02014b50) break;
+        const crc = buf.readUInt32LE(cursor + 16);
+        const uncompressedSize = buf.readUInt32LE(cursor + 24);
+        const nameLen = buf.readUInt16LE(cursor + 28);
+        const extraLen = buf.readUInt16LE(cursor + 30);
+        const commentLen = buf.readUInt16LE(cursor + 32);
+        if (cursor + 46 + nameLen > buf.length) break;
+        const name = buf.subarray(cursor + 46, cursor + 46 + nameLen).toString("utf8").replace(/\\/g, "/");
+        map.set(name, { crc, size: uncompressedSize });
+        serialized[name] = [crc, uncompressedSize];
+        cursor += 46 + nameLen + extraLen + commentLen;
+    }
+    await writeAtomic(cachePath, JSON.stringify({ entries: serialized })).catch(() => {});
+    return map;
+}
+
+async function resolveBaseZipPath() {
+    if (baseZipArg) {
+        try {
+            if ((await stat(baseZipArg)).isFile()) return baseZipArg;
+        } catch {
+            return null;
+        }
+    }
+    if (publishDir) {
+        const manifestDoc = await readJsonSafe(join(publishDir, baseManifestName));
+        const sha1 = manifestDoc?.java?.sha1;
+        if (typeof sha1 === "string" && /^[0-9a-f]{40}$/i.test(sha1)) {
+            const candidate = join(publishDir, `${sha1.toLowerCase()}.zip`);
+            try {
+                if ((await stat(candidate)).isFile()) return candidate;
+            } catch {
+                // fall through
+            }
+        }
+    }
+    const localDistZip = join(distDir, "AstralRecordResourcePack.zip");
+    try {
+        if ((await stat(localDistZip)).isFile()) return localDistZip;
+    } catch {
+        // optional
+    }
+    return null;
+}
+
+async function publishOverlayArchive(sha1, zipBuffer) {
+    const fileName = `${sha1}.zip`;
+    const targetPath = join(publishDir, fileName);
+    let alreadyExists = false;
+    try {
+        alreadyExists = (await stat(targetPath)).isFile();
+    } catch {
+        alreadyExists = false;
+    }
+    if (!alreadyExists) {
+        await writeAtomic(targetPath, zipBuffer);
+    }
+
+    // 自身が配置した開発オーバーレイ ZIP のみを履歴管理し、ベースパックや manifest*.json は絶対に削除しない。
+    const historyPath = join(publishDir, ".dev-overlay-history.json");
+    const historyDoc = await readJsonSafe(historyPath);
+    const prev = Array.isArray(historyDoc?.overlays) ? historyDoc.overlays.filter(x => typeof x === "string") : [];
+    const next = [fileName, ...prev.filter(x => x !== fileName)];
+    const keep = next.slice(0, maxRetainedOverlays);
+    const prune = next.slice(maxRetainedOverlays);
+
+    const protectedFiles = new Set();
+    for (const mf of new Set(["manifest.json", "manifest-dev.json", baseManifestName])) {
+        const doc = await readJsonSafe(join(publishDir, mf));
+        const baseSha1 = doc?.java?.sha1;
+        if (typeof baseSha1 === "string" && /^[0-9a-f]{40}$/i.test(baseSha1)) {
+            protectedFiles.add(`${baseSha1.toLowerCase()}.zip`);
+        }
+    }
+    for (const oldFile of prune) {
+        if (!/^[0-9a-f]{40}\.zip$/i.test(oldFile) || protectedFiles.has(oldFile.toLowerCase())) continue;
+        await rm(join(publishDir, oldFile), { force: true }).catch(() => {});
+    }
+    await writeAtomic(historyPath, JSON.stringify({ overlays: keep }, null, 2) + "\n");
+    return fileName;
+}
 
 // CRC32 table for pure-JS ZIP (STORE method - instant packaging without external dependencies).
 const crcTable = new Uint32Array(256);
@@ -190,33 +327,70 @@ async function rebuildOverlay() {
     const entries = [];
     const mcmetaPath = join(packRoot, "pack.mcmeta");
     entries.push({ name: "pack.mcmeta", data: await readFile(mcmetaPath) });
-    const assetFiles = await collectFiles(join(packRoot, "assets"));
-    for (const file of assetFiles) {
-        entries.push({
-            name: relative(packRoot, file).replace(/\\/g, "/"),
-            data: await readFile(file)
-        });
+
+    let baseFingerprints = null;
+    if (diffOnly) {
+        const baseZip = await resolveBaseZipPath();
+        if (baseZip) {
+            baseFingerprints = await readZipEntryFingerprints(baseZip);
+        }
     }
+
+    const assetFiles = await collectFiles(join(packRoot, "assets"));
+    let skipped = 0;
+    for (const file of assetFiles) {
+        const rel = relative(packRoot, file).replace(/\\/g, "/");
+        const data = await readFile(file);
+        if (baseFingerprints) {
+            const base = baseFingerprints.get(rel);
+            if (base && base.size === data.length && base.crc === crc32(data)) {
+                skipped++;
+                continue;
+            }
+        }
+        entries.push({ name: rel, data });
+    }
+
     const zipBuffer = buildStoreZip(entries);
     const sha1 = createHash("sha1").update(zipBuffer).digest("hex");
-    const zipName = `overlay-${sha1}.zip`;
-    await mkdir(distDir, { recursive: true });
-    await writeAtomic(join(distDir, zipName), zipBuffer);
+    let zipName;
+    if (publishDir) {
+        zipName = await publishOverlayArchive(sha1, zipBuffer);
+    } else {
+        zipName = `overlay-${sha1}.zip`;
+        await mkdir(distDir, { recursive: true });
+        await writeAtomic(join(distDir, zipName), zipBuffer);
+    }
     currentZip = { name: zipName, buffer: zipBuffer };
     revision++;
+
+    const previousManifest = await readJsonSafe(outputManifest);
+    const prevRevision = typeof previousManifest?.overlay?.revision === "number" ? previousManifest.overlay.revision : 0;
+    const prevSha1 = typeof previousManifest?.overlay?.sha1 === "string" ? previousManifest.overlay.sha1 : "";
+    const effectiveRevision = prevSha1 === sha1 && prevRevision > 0 ? prevRevision : Math.max(revision, prevRevision + 1);
+    const overlayId = prevSha1 === sha1 && typeof previousManifest?.overlay?.id === "string"
+        ? previousManifest.overlay.id
+        : randomUUID();
 
     const manifest = {
         schemaVersion: 1,
         overlay: {
-            id: randomUUID(),
+            id: overlayId,
             url: `${publicBase}/${zipName}`,
             sha1,
-            revision
+            revision: effectiveRevision,
+            diffOnly: Boolean(baseFingerprints),
+            changedFiles: entries.length - 1,
+            skippedFiles: skipped,
+            bytes: zipBuffer.length
         },
         registries: await extractRegistries()
     };
     await writeAtomic(outputManifest, JSON.stringify(manifest, null, 2) + "\n");
-    console.log(`[resourcepack-overlay] rev=${revision} files=${entries.length} sha1=${sha1} -> ${outputManifest}`);
+    console.log(
+        `[resourcepack-overlay] rev=${effectiveRevision} mode=${baseFingerprints ? "diff" : "full"} `
+        + `files=${entries.length - 1} skipped=${skipped} bytes=${zipBuffer.length} sha1=${sha1} -> ${outputManifest}`
+    );
 }
 
 async function main() {

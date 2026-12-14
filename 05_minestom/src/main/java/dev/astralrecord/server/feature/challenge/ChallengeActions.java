@@ -160,7 +160,8 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     }
     private volatile ChallengeCatalog catalog = ChallengeCatalog.empty();
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
-    private String appliedRevision;
+    private final Object catalogLock = new Object();
+    private volatile String appliedRevision;
     private volatile boolean challengeCountdownPack;
     private volatile Predicate<Player> dungeonClearJavaPack = player -> false;
     private volatile Predicate<Player> dungeonClearBedrockPack = player -> false;
@@ -320,33 +321,43 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         masterReads.scheduleWithFixedDelay(this::refreshCatalog, 0, 15, TimeUnit.SECONDS);
     }
 
-    private void refreshCatalog() {
-        if (masterReads.isShutdown()) return;
-        String revision = masters.snapshot().revision();
-        if (!revision.equals(appliedRevision)) {
-            try {
-                var next = ChallengeCatalog.load(api, revision);
-                if (masterReads.isShutdown()) return;
-                // 公開時点で利用できる受付地形だけを読み込む。
-                var warnedWorlds = new HashSet<String>();
-                for (var definition : allEntries(next)) {
-                    var entrance = definition.entrance();
-                    try {
-                        worlds.prepareChallengeEntrance(entrance.world(), entrance.position());
-                    } catch (Exception unavailable) {
-                        if (catalogCancellation(masterReads.isShutdown(), unavailable)) return;
-                        if (warnedWorlds.add(entrance.world())) {
-                            LOG.log(System.Logger.Level.WARNING, "挑戦受付の地形を読み込めません　"
-                                    + entrance.world() + " (" + definition.id() + ")", unavailable);
-                        }
+    /** 定期ポーリングを待たずに現在のマスター版で挑戦・ボスカタログを即座に更新する。 */
+    public void refreshCatalogNow() throws java.io.IOException {
+        synchronized (catalogLock) {
+            if (masterReads.isShutdown()) return;
+            String revision = masters.snapshot().revision();
+            var next = ChallengeCatalog.load(api, revision);
+            if (masterReads.isShutdown()) return;
+            var warnedWorlds = new HashSet<String>();
+            for (var definition : allEntries(next)) {
+                var entrance = definition.entrance();
+                try {
+                    worlds.prepareChallengeEntrance(entrance.world(), entrance.position());
+                } catch (Exception unavailable) {
+                    if (catalogCancellation(masterReads.isShutdown(), unavailable)) return;
+                    if (warnedWorlds.add(entrance.world())) {
+                        LOG.log(System.Logger.Level.WARNING, "挑戦受付の地形を読み込めません　"
+                                + entrance.world() + " (" + definition.id() + ")", unavailable);
                     }
                 }
-                if (masterReads.isShutdown()) return;
-                catalog = next;
-                appliedRevision = revision;
-            } catch (Exception unavailable) {
-                if (!catalogCancellation(masterReads.isShutdown(), unavailable))
-                    LOG.log(System.Logger.Level.WARNING, "挑戦マスターを更新できません　" + unavailable.getMessage());
+            }
+            if (masterReads.isShutdown()) return;
+            catalog = next;
+            appliedRevision = revision;
+        }
+    }
+
+    private void refreshCatalog() {
+        synchronized (catalogLock) {
+            if (masterReads.isShutdown()) return;
+            String revision = masters.snapshot().revision();
+            if (!revision.equals(appliedRevision)) {
+                try {
+                    refreshCatalogNow();
+                } catch (Exception unavailable) {
+                    if (!catalogCancellation(masterReads.isShutdown(), unavailable))
+                        LOG.log(System.Logger.Level.WARNING, "挑戦マスターを更新できません　" + unavailable.getMessage());
+                }
             }
         }
     }

@@ -20,6 +20,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Consumer;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -244,25 +247,58 @@ public final class MasterData {
             DetailPage classes = details("Class", null);
             progress.accept(LoadStage.CLASSES_LOADED);
             String generation = classes.generation();
-            DetailPage items = details("Item", generation);
-            progress.accept(LoadStage.ITEMS_LOADED);
-            DetailPage skills = details("Skill", generation);
-            progress.accept(LoadStage.SKILLS_LOADED);
-            Map<String, JsonObject> enchants = loadOrbEnchants(items.rows());
-            progress.accept(LoadStage.ENCHANTS_LOADED);
-            Map<String, JsonObject> sets = loadSets(items.rows());
-            Map<String,JsonObject> quests = new LinkedHashMap<>(), boards = new LinkedHashMap<>();
-            Map<String,JsonObject> shops = new LinkedHashMap<>(), recipes = new LinkedHashMap<>();
+
+            Map<String, JsonObject> quests = new LinkedHashMap<>(), boards = new LinkedHashMap<>();
+            Map<String, JsonObject> shops = new LinkedHashMap<>(), recipes = new LinkedHashMap<>();
             Map<String, JsonObject> gathering = new LinkedHashMap<>(), gatheringSpawners = new LinkedHashMap<>();
             Map<String, ProgressionPreset> progressionPresets = new LinkedHashMap<>();
-            loadFilebase(progressionPresets, Map.of(
-                    RuntimeFilebaseCategory.QUEST.directory(), new FilebaseCategory("QUEST", quests),
-                    RuntimeFilebaseCategory.QUEST_BOARD.directory(), new FilebaseCategory("QUEST_BOARD", boards),
-                    RuntimeFilebaseCategory.SHOP.directory(), new FilebaseCategory("SHOP", shops),
-                    RuntimeFilebaseCategory.RECIPE.directory(), new FilebaseCategory("RECIPE", recipes),
-                    RuntimeFilebaseCategory.GATHERING.directory() + "/harvesting", new FilebaseCategory("GATHERING", gathering),
-                    RuntimeFilebaseCategory.GATHERING.directory() + "/mining", new FilebaseCategory("GATHERING", gathering),
-                    RuntimeFilebaseCategory.GATHERING_SPAWNER.directory(), new FilebaseCategory("GATHERING_SPAWNER", gatheringSpawners)));
+
+            // 独立した API 取得（Item / Skill / runtime-filebase）を仮想スレッドで並列実行してリロード時間を短縮する。
+            DetailPage items;
+            DetailPage skills;
+            try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+                Future<DetailPage> itemsFuture = pool.submit(() -> details("Item", generation));
+                Future<DetailPage> skillsFuture = pool.submit(() -> details("Skill", generation));
+                Future<Void> filebaseFuture = pool.submit(() -> {
+                    loadFilebase(progressionPresets, Map.of(
+                            RuntimeFilebaseCategory.QUEST.directory(), new FilebaseCategory("QUEST", quests),
+                            RuntimeFilebaseCategory.QUEST_BOARD.directory(), new FilebaseCategory("QUEST_BOARD", boards),
+                            RuntimeFilebaseCategory.SHOP.directory(), new FilebaseCategory("SHOP", shops),
+                            RuntimeFilebaseCategory.RECIPE.directory(), new FilebaseCategory("RECIPE", recipes),
+                            RuntimeFilebaseCategory.GATHERING.directory() + "/harvesting", new FilebaseCategory("GATHERING", gathering),
+                            RuntimeFilebaseCategory.GATHERING.directory() + "/mining", new FilebaseCategory("GATHERING", gathering),
+                            RuntimeFilebaseCategory.GATHERING_SPAWNER.directory(), new FilebaseCategory("GATHERING_SPAWNER", gatheringSpawners)));
+                    return null;
+                });
+                try {
+                    items = awaitFetch(itemsFuture);
+                    progress.accept(LoadStage.ITEMS_LOADED);
+                    skills = awaitFetch(skillsFuture);
+                    progress.accept(LoadStage.SKILLS_LOADED);
+                    awaitFetch(filebaseFuture);
+                } catch (IOException | RuntimeException failed) {
+                    itemsFuture.cancel(true);
+                    skillsFuture.cancel(true);
+                    filebaseFuture.cancel(true);
+                    throw failed;
+                }
+            }
+
+            Map<String, JsonObject> enchants;
+            Map<String, JsonObject> sets;
+            try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+                Future<Map<String, JsonObject>> enchantsFuture = pool.submit(() -> loadOrbEnchants(items.rows()));
+                Future<Map<String, JsonObject>> setsFuture = pool.submit(() -> loadSets(items.rows()));
+                try {
+                    enchants = awaitFetch(enchantsFuture);
+                    sets = awaitFetch(setsFuture);
+                } catch (IOException | RuntimeException failed) {
+                    enchantsFuture.cancel(true);
+                    setsFuture.cancel(true);
+                    throw failed;
+                }
+            }
+            progress.accept(LoadStage.ENCHANTS_LOADED);
             for (var preset : progressionPresets.values())
                 for (var checkpoint : preset.levels())
                     for (var equipment : checkpoint.equipment())
@@ -290,6 +326,20 @@ public final class MasterData {
             return ready;
         } catch (RuntimeException failure) {
             throw new IOException("マスターの内容が不正です", failure);
+        }
+    }
+
+    private static <T> T awaitFetch(Future<T> future) throws IOException {
+        try {
+            return future.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("マスター読み込みが中断されました", interrupted);
+        } catch (ExecutionException failed) {
+            Throwable cause = failed.getCause();
+            if (cause instanceof IOException io) throw io;
+            if (cause instanceof RuntimeException runtime) throw runtime;
+            throw new IOException("マスター読み込みに失敗しました", cause);
         }
     }
 

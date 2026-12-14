@@ -72,22 +72,37 @@ public class MasterDataController(
     /// <c>mode=rebuild</c> を指定すると entry/reference を全削除してから再投入します。
     /// </remarks>
     /// <param name="mode">同期モード。<c>diff</c>（既定）または <c>rebuild</c>。</param>
+    /// <param name="sources">同期対象を限定するソース名（カンマ区切りまたは複数指定、例: <c>skill,mob,buff</c>）。<c>mode=diff</c> のみ指定可能。</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
     /// <response code="200">同期成功</response>
+    /// <response code="400">パラメータの組み合わせが不正</response>
     /// <response code="422">YAML 構文エラーや必須参照未解決により同期失敗</response>
     [HttpPost("seed")]
     [ProducesResponseType<MasterDataSeedResultResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<MasterDataSeedResultResponse>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<MasterDataSeedResultResponse>> Seed(
         [FromQuery] string? mode,
+        [FromQuery] string[]? sources,
         CancellationToken cancellationToken)
     {
         var seedMode = string.Equals(mode, "rebuild", StringComparison.OrdinalIgnoreCase)
             ? MasterDataSeedMode.Rebuild
             : MasterDataSeedMode.Diff;
 
-        var result = await seeder.RunAsync(
-            MasterDataSeedTrigger.SeederApi, seedMode, cancellationToken);
+        if (sources is { Length: > 0 } && seedMode == MasterDataSeedMode.Rebuild)
+            return BadRequest(new { error = "The sources parameter is only supported when mode=diff." });
+
+        MasterDataSeedResultResponse result;
+        try
+        {
+            result = await seeder.RunAsync(
+                MasterDataSeedTrigger.SeederApi, seedMode, sources, cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
 
         return result.Status == "FAILED"
             ? UnprocessableEntity(result)

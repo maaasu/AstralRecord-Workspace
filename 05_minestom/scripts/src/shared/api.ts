@@ -182,6 +182,70 @@ export interface SetPhaseCommand {
     readonly phase: number;
 }
 
+export type DisplayBillboard = "fixed" | "vertical" | "horizontal" | "center";
+export type BossBarColor = "pink" | "blue" | "red" | "green" | "yellow" | "purple" | "white";
+
+export interface SpawnDisplayCommand {
+    readonly type: "spawnDisplay";
+    readonly kind?: "item" | "block";
+    readonly material?: string;
+    readonly itemModel?: string;
+    readonly block?: string;
+    readonly origin?: Vec3;
+    readonly end?: Vec3;
+    readonly scale?: number | Vec3;
+    readonly endScale?: number | Vec3;
+    readonly yaw?: number;
+    readonly pitch?: number;
+    readonly billboard?: DisplayBillboard;
+    readonly durationTicks?: number;
+    readonly interpolationTicks?: number;
+    readonly glowing?: boolean;
+}
+
+export interface PlaySpriteCommand {
+    readonly type: "playSprite";
+    readonly font?: string;
+    readonly frames: readonly string[];
+    readonly origin?: Vec3;
+    readonly scale?: number;
+    readonly frameTicks?: number;
+    readonly billboard?: DisplayBillboard;
+}
+
+export interface SetEntityModelCommand {
+    readonly type: "setEntityModel";
+    readonly itemModel?: string;
+    readonly material?: string;
+    readonly slot?: "head" | "mainhand" | "offhand" | "display";
+    readonly scale?: number | Vec3;
+    readonly offset?: Vec3;
+    readonly invisibleBase?: boolean;
+    readonly clear?: boolean;
+}
+
+export interface SetImmuneCommand {
+    readonly type: "setImmune";
+    readonly immune: boolean;
+}
+
+export interface BossBarCommand {
+    readonly type: "bossBar";
+    readonly action?: "show" | "clear";
+    readonly title?: string;
+    readonly progress?: number;
+    readonly color?: BossBarColor;
+    readonly radius?: number;
+}
+
+export interface SpawnMobCommand {
+    readonly type: "spawnMob";
+    readonly mobId: string;
+    readonly position?: Vec3;
+    readonly level?: number;
+    readonly maxCount?: number;
+}
+
 export type ScriptCommand =
     | DamageAreaCommand
     | DamageEntityCommand
@@ -198,7 +262,13 @@ export type ScriptCommand =
     | TelegraphCommand
     | MoveTowardCommand
     | AnnounceCommand
-    | SetPhaseCommand;
+    | SetPhaseCommand
+    | SpawnDisplayCommand
+    | PlaySpriteCommand
+    | SetEntityModelCommand
+    | SetImmuneCommand
+    | BossBarCommand
+    | SpawnMobCommand;
 
 export interface EntitySnapshot {
     readonly id: string;
@@ -260,6 +330,8 @@ export interface MobEventContext {
     readonly self: EntitySnapshot;
     readonly target?: EntitySnapshot;
     readonly nearbyPlayers: readonly EntitySnapshot[];
+    readonly stats: Readonly<Record<string, number>>;
+    readonly params: Readonly<Record<string, unknown>>;
     readonly state: Readonly<Record<string, unknown>>;
     readonly timerId?: string;
     readonly damageAmount?: number;

@@ -312,6 +312,17 @@ public final class CombatMobs implements AutoCloseable {
 
     MobMaster.Tool tool(String id) { return published.tools().get(id); }
 
+    /** TypeScript ボス・モブロジックから増援モブを指定座標へ召喚する。 */
+    public CompletableFuture<CombatMob> spawnDynamicMinion(Instance world, String mobId, Pos position) {
+        if (closed || world == null || mobId == null || mobId.isBlank() || position == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return resolveSpawn(mobId).thenCompose(definition -> {
+            if (definition == null || closed) return CompletableFuture.completedFuture(null);
+            return spawn(definition, world, position);
+        });
+    }
+
     CompletableFuture<MobMaster.FieldDefinition> resolveSpawn(String input) {
         String id = resolve(input, true);
         if (id == null) return CompletableFuture.completedFuture(null);

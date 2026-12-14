@@ -62,6 +62,8 @@ public final class DynamicContentRuntime implements AutoCloseable {
     }
 
     private static final Gson GSON = new Gson();
+    private final Object lifecycleLock = new Object();
+    private final Path distDirectory;
     private final Engine engine;
     private final GraalScriptRuntime.Limits limits;
     private final AtomicReference<Generation> active = new AtomicReference<>();
@@ -76,6 +78,8 @@ public final class DynamicContentRuntime implements AutoCloseable {
         Objects.requireNonNull(onFailure);
         this.engine = Engine.newBuilder("js").option("engine.WarnInterpreterOnly", "false").build();
         Path normalized = Objects.requireNonNull(distDirectory).toAbsolutePath().normalize();
+        this.distDirectory = normalized;
+        Files.createDirectories(normalized);
         if (Files.isRegularFile(normalized.resolve("current.json"))) {
             try {
                 loadAndSwap(ScriptBundle.read(normalized));
@@ -88,6 +92,7 @@ public final class DynamicContentRuntime implements AutoCloseable {
 
     /** 監視なしで直接 ScriptBundle を読み込むテスト・埋め込み向けコンストラクタ。 */
     public DynamicContentRuntime(GraalScriptRuntime.Limits limits) {
+        this.distDirectory = null;
         this.limits = Objects.requireNonNull(limits);
         this.onReload = ignored -> {};
         this.engine = Engine.newBuilder("js").option("engine.WarnInterpreterOnly", "false").build();
@@ -108,6 +113,19 @@ public final class DynamicContentRuntime implements AutoCloseable {
         return Optional.empty();
     }
 
+    /** 起動時にディレクトリが存在しない場合でも自動作成し、稼働中の即時リロードを受け付けられるようにする。 */
+    public static Optional<DynamicContentRuntime> startOrCreate(
+            Path serverRoot, Consumer<Generation> onReload, Consumer<Exception> onFailure) {
+        Path dir = resolveDistDirectory(serverRoot)
+                .orElseGet(() -> serverRoot.resolve("scripts").resolve("dist").toAbsolutePath().normalize());
+        try {
+            return Optional.of(new DynamicContentRuntime(dir, DEFAULT_LIMITS, onReload, onFailure));
+        } catch (IOException e) {
+            onFailure.accept(e);
+            return Optional.empty();
+        }
+    }
+
     public static Optional<DynamicContentRuntime> startIfAvailable(
             Path serverRoot, Consumer<Generation> onReload, Consumer<Exception> onFailure) {
         var dir = resolveDistDirectory(serverRoot);
@@ -120,43 +138,65 @@ public final class DynamicContentRuntime implements AutoCloseable {
         }
     }
 
-    public void loadAndSwap(ScriptBundle bundle) throws Exception {
-        if (closed.get()) return;
-        var current = active.get();
-        if (current != null && current.fingerprint().equals(bundle.fingerprint())) return;
+    /** ファイル監視のデバウンスを待たずに dist/current.json を即座に再読込し、現在の世代を返す。 */
+    public Optional<Generation> reloadNow() throws Exception {
+        synchronized (lifecycleLock) {
+            if (closed.get() || distDirectory == null) return Optional.ofNullable(active.get());
+            if (!Files.isRegularFile(distDirectory.resolve("current.json"))) {
+                return Optional.ofNullable(active.get());
+            }
+            loadAndSwap(ScriptBundle.read(distDirectory));
+            return Optional.ofNullable(active.get());
+        }
+    }
 
-        var sources = new HashMap<ScriptRegistry.Key, Source>();
-        for (var entry : bundle.entries()) {
-            var kind = switch (entry.kind()) {
-                case SKILL -> ScriptRegistry.Kind.SKILL;
-                case BOSS -> ScriptRegistry.Kind.BOSS;
-                case MOB -> ScriptRegistry.Kind.MOB;
-            };
-            var key = new ScriptRegistry.Key(kind, entry.id());
-            sources.put(key, Source.newBuilder("js", entry.source(), kind.name().toLowerCase() + "/" + entry.id() + ".js")
-                    .cached(true).buildLiteral());
+    public Path distDirectory() {
+        return distDirectory;
+    }
+
+    public void loadAndSwap(ScriptBundle bundle) throws Exception {
+        synchronized (lifecycleLock) {
+            if (closed.get()) return;
+            var current = active.get();
+            if (current != null && current.fingerprint().equals(bundle.fingerprint())) return;
+
+            var sources = new HashMap<ScriptRegistry.Key, Source>();
+            for (var entry : bundle.entries()) {
+                var kind = switch (entry.kind()) {
+                    case SKILL -> ScriptRegistry.Kind.SKILL;
+                    case BOSS -> ScriptRegistry.Kind.BOSS;
+                    case MOB -> ScriptRegistry.Kind.MOB;
+                };
+                var key = new ScriptRegistry.Key(kind, entry.id());
+                sources.put(key, Source.newBuilder("js", entry.source(), kind.name().toLowerCase() + "/" + entry.id() + ".js")
+                        .cached(true).buildLiteral());
+            }
+            if (sources.isEmpty()) {
+                var previous = active.getAndSet(null);
+                if (previous != null) previous.runtime().close();
+                return;
+            }
+            var nextRuntime = new GraalScriptRuntime(engine, limits);
+            Map<ScriptRegistry.Key, Set<String>> catalog;
+            try {
+                catalog = nextRuntime.prepareMatching(sources, ALLOWED_HOOKS)
+                        .toCompletableFuture()
+                        .get(limits.prepareTime().toMillis() + 1000L, TimeUnit.MILLISECONDS);
+            } catch (Exception | Error failure) {
+                nextRuntime.close();
+                throw failure;
+            }
+            if (closed.get()) {
+                nextRuntime.close();
+                return;
+            }
+            var nextGen = new Generation(bundle.fingerprint(), nextRuntime, catalog);
+            var previous = active.getAndSet(nextGen);
+            if (previous != null) {
+                previous.runtime().close();
+            }
+            onReload.accept(nextGen);
         }
-        if (sources.isEmpty()) {
-            var previous = active.getAndSet(null);
-            if (previous != null) previous.runtime().close();
-            return;
-        }
-        var nextRuntime = new GraalScriptRuntime(engine, limits);
-        Map<ScriptRegistry.Key, Set<String>> catalog;
-        try {
-            catalog = nextRuntime.prepareMatching(sources, ALLOWED_HOOKS)
-                    .toCompletableFuture()
-                    .get(limits.prepareTime().toMillis() + 1000L, TimeUnit.MILLISECONDS);
-        } catch (Exception | Error failure) {
-            nextRuntime.close();
-            throw failure;
-        }
-        var nextGen = new Generation(bundle.fingerprint(), nextRuntime, catalog);
-        var previous = active.getAndSet(nextGen);
-        if (previous != null) {
-            previous.runtime().close();
-        }
-        onReload.accept(nextGen);
     }
 
     public Generation current() {
@@ -213,21 +253,23 @@ public final class DynamicContentRuntime implements AutoCloseable {
 
     @Override
     public void close() {
-        if (!closed.compareAndSet(false, true)) return;
-        if (watcher != null) {
-            try {
-                watcher.close();
-            } catch (IOException ignored) {
+        synchronized (lifecycleLock) {
+            if (!closed.compareAndSet(false, true)) return;
+            if (watcher != null) {
+                try {
+                    watcher.close();
+                } catch (IOException ignored) {
+                }
             }
-        }
-        var previous = active.getAndSet(null);
-        if (previous != null) {
-            previous.runtime().close();
-            try {
-                previous.runtime().termination().toCompletableFuture().get(5, TimeUnit.SECONDS);
-            } catch (Exception ignored) {
+            var previous = active.getAndSet(null);
+            if (previous != null) {
+                previous.runtime().close();
+                try {
+                    previous.runtime().termination().toCompletableFuture().get(5, TimeUnit.SECONDS);
+                } catch (Exception ignored) {
+                }
             }
+            engine.close();
         }
-        engine.close();
     }
 }
