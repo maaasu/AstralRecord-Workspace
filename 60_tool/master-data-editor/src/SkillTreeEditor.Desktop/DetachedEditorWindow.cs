@@ -18,7 +18,7 @@ internal sealed class DetachedEditorWindow : Window
     internal DetachedEditorWindow(string title, Func<DetachedEditorWindow, Task> returnPanels)
     {
         Title = title;
-        Icon = new BitmapImage(new Uri("pack://application:,,,/Assets/AppIcon.ico"));
+        Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Assets/AppIcon.ico"));
         Background = new SolidColorBrush(Color.FromRgb(40, 44, 52));
         Foreground = new SolidColorBrush(Color.FromRgb(205, 211, 222));
         Width = 900;
