@@ -1,4 +1,4 @@
-#requires -Version 7.2
+﻿#requires -Version 7.2
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/en.json', 'Start-Minestom.ps1',
@@ -752,9 +752,15 @@ function Get-DevCompanionSyncPlan {
 
     $prevApi = $null
     $prevPack = $null
-    if (Test-Path -LiteralPath $stateFile -PathType Leaf) {
+    $readStateFile = if (Test-Path -LiteralPath $stateFile -PathType Leaf) {
+        $stateFile
+    } else {
+        $legacyStateFile = Join-Path $Target '.dev2-sync-state.json'
+        if (Test-Path -LiteralPath $legacyStateFile -PathType Leaf) { $legacyStateFile } else { $null }
+    }
+    if ($readStateFile) {
         try {
-            $saved = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($stateFile, [Text.Encoding]::UTF8))
+            $saved = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($readStateFile, [Text.Encoding]::UTF8))
             if ($saved.PSObject.Properties['apiFingerprint']) { $prevApi = [string]$saved.apiFingerprint }
             if ($saved.PSObject.Properties['resourcePackFingerprint']) { $prevPack = [string]$saved.resourcePackFingerprint }
         } catch {
