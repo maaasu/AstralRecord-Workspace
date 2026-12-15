@@ -1,19 +1,25 @@
 # メンテナンス配布 (`deploy/maintenance/`)
 
-ネットワークプラグイン（Lobby / Proxy / Geyser 拡張）や各チャネル向けの配布・復旧・パッチ公開を担当する共通基盤および実行入口です。
+Minestom `dev`（`10_Dev`）から `prod`（`10_Prod`）へのファイル配布・ワールド配置 DB 同期・マスタ投入・Prod 起動確認・パッチ公開を一貫実行するツールです。Lobby・Velocity Proxy・Geyser 拡張のビルドと配置は [`deploy/network-plugins/`](../network-plugins/README.md) へ分離しています。
 
 ## 実行方法
 
-- **エディタから**: マスターデータエディタの「ビルド・反映」→「メンテナンス配布」
-- **CLI から**: `.\60_tool\deploy\maintenance\run.bat`（`-Phase Plan` で計画確認のみ）
+- **エディタから**: マスターデータエディタの「ビルド・反映」→「メンテナンス配布」（対象項目・マスタ投入・起動待機/パッチ公開を細かく設定してから実行）
+- **CLI から**:
+  ```powershell
+  .\60_tool\deploy\maintenance\run.bat -Phase Plan -ListDistributionOptions
+  .\60_tool\deploy\maintenance\run.bat -Phase Plan
+  .\60_tool\deploy\maintenance\run.bat
+  ```
 
-## 設定ファイル
+## 設定ファイル (`schemaVersion: 2`)
 
-- `maintenance.example.json` を同フォルダの `maintenance.local.json` へコピーして配布先・Control Gate を設定します（Git 管理外）。
-- ネットワークプラグインの既定ビルド元は `60_tool/deploy/network-plugins/output/` です。
-- 実行記録は `runs/` に保存され、中断時は前回の記録から再開・復旧（`-Recovery Restart` / `Restore`）できます。
+- `maintenance.example.json` を同フォルダの `maintenance.local.json` へコピーし、`environments.dev` / `environments.prod`・`distributions`・`worldPlacementSync`・`migration`・`controlGate` を設定します（Git 管理外）。
+- 配布対象は `Runtime`（`server.jar`, `Start-Minestom.ps1`, `config/lang`, `graal-compiler`）、`Scripts`（`scripts/dist`）、`Data`（`data/text_displays.yml`）、`World`（`worlds/<category>/<name>`）、および任意の `worldPlacementSync`（`WorldPlacementDevDB` → `WorldPlacementDB`）です。
+- 環境固有の設定（`config/api.json`, `config/forwarding.secret`, `config/resource-pack.json` 等）やプレイヤーデータ配下は配布対象に含められません。
+- 実行記録は `runs/` に保存され、中断時は `-Recovery Auto` / `Restart` / `Restore` で再開・復旧できます。
 
 ## 注意事項
 
 - プレイヤー全員分の一括移行は行いません（必要時は [`db/player-migration/`](../../db/player-migration/README.md) を明示実行）。
-- 本フォルダの `Distribution.ps1`・`UpdateWorkflow.ps1` 等は `deploy/_shared/`（マスタ反映）・`deploy/astralarchitect/`・`db/player-migration/` からも共用されています。
+- 本フォルダの `Distribution.ps1`・`UpdateWorkflow.ps1`・`SkillTreeMigration.ps1` 等は `deploy/_shared/`・`deploy/astralarchitect/`・`deploy/network-plugins/`・`db/player-migration/` からも共用されています。

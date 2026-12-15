@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [ValidateSet('Preview','Commit')][string]$Phase='Preview',
@@ -28,7 +28,7 @@ try {
     $config=Get-Content -Raw -Encoding UTF8 -LiteralPath $ConfigPath | ConvertFrom-Json -AsHashtable
     if ($config.ContainsKey('devWorkflow')) { $migration=$config.devWorkflow.migration }
     else {
-        if (!$config.ContainsKey('schemaVersion') -or $config.schemaVersion -ne 1) { throw 'Unsupported schemaVersion.' }
+        if (!$config.ContainsKey('schemaVersion') -or $config.schemaVersion -notin @(1, 2)) { throw 'Unsupported schemaVersion.' }
         $migration=$config.migration
     }
     $normalized=ConvertTo-SkillTreeMigrationConfig $migration
@@ -37,7 +37,13 @@ try {
     $protectedRoots=@()
     if ($config.ContainsKey('servers')) {
         $protectedRoots+=@($config.servers | Where-Object enabled | ForEach-Object { Get-MaintenanceAbsolutePath $_.rootPath })
-        Assert-MaintenanceNetworkRunBoundary $config $RunDirectory
+    }
+    if ($config.ContainsKey('environments') -and $config['environments'] -is [Collections.IDictionary]) {
+        foreach ($slot in @('dev','prod')) {
+            if ($config.environments.ContainsKey($slot) -and $config.environments[$slot] -is [Collections.IDictionary] -and $config.environments[$slot]['rootPath']) {
+                $protectedRoots+=Get-MaintenanceAbsolutePath ([string]$config.environments[$slot]['rootPath'])
+            }
+        }
     }
     foreach ($name in @('plugin','api','web','fileDatabase')) {
         if ($config.ContainsKey($name) -and $config[$name].enabled) {

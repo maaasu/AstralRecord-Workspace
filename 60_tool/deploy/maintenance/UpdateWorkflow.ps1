@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 # Shared workflow; optional Dev-only callbacks use the existing Control reservation.
 Set-StrictMode -Version Latest
 
@@ -280,12 +280,14 @@ function Test-UpdateWorkflowDeploymentEvidence {
     param([Parameter(Mandatory)][string] $RunDirectory, [Parameter(Mandatory)][ValidateSet('Dev','Channels')][string] $Label)
     if ($Label -eq 'Dev') { return Test-Path -LiteralPath (Join-Path $RunDirectory 'deploy-action-success.json') -PathType Leaf }
     $maintenanceJournal = Join-Path $RunDirectory 'deployment.json'
-    if (Test-Path -LiteralPath $maintenanceJournal -PathType Leaf) {
-        try { $journal = Get-Content -Raw -Encoding UTF8 -LiteralPath $maintenanceJournal | ConvertFrom-Json -AsHashtable }
-        catch { throw 'The maintenance deployment journal is invalid; recovery is required.' }
-        if ($journal.status -eq 'Deployed') { return $true }
-    }
-    return $false
+    if (!(Test-Path -LiteralPath $maintenanceJournal -PathType Leaf)) { return $false }
+    try { $journal = Get-Content -Raw -Encoding UTF8 -LiteralPath $maintenanceJournal | ConvertFrom-Json -AsHashtable }
+    catch { throw 'The maintenance deployment journal is invalid; recovery is required.' }
+    if ($journal.status -cne 'Deployed') { return $false }
+    $syncRequired = (Test-UpdateWorkflowWorldPlacementSyncRequired $RunDirectory) -or
+        (Test-Path -LiteralPath (Join-Path $RunDirectory 'world-placement-sync-started.json') -PathType Leaf)
+    if ($syncRequired -and !(Test-UpdateWorkflowWorldPlacementSyncCompleted $RunDirectory)) { return $false }
+    return $true
 }
 
 function Wait-UpdateWorkflowRuntimes {
@@ -666,15 +668,8 @@ function Invoke-UpdateWorkflow {
         # Child Deploy owns run.lock while copying. Acquire it only after that child exits,
         # and keep it through startup/publication so advanced Restore cannot race this workflow.
         $runLock=[IO.File]::Open((Join-Path $runDirectory 'run.lock'),'OpenOrCreate','ReadWrite','None')
-        if ($Label -eq 'Dev' -and !(Test-UpdateWorkflowDeploymentEvidence $runDirectory $Label)) {
-            throw 'Dev deployment completion marker is missing. Recovery is required.'
-        }
-        $deploymentJournal=Join-Path $runDirectory 'deployment.json'
-        if (Test-Path -LiteralPath $deploymentJournal -PathType Leaf) {
-            $journal=Get-Content -Raw -Encoding UTF8 -LiteralPath $deploymentJournal | ConvertFrom-Json -AsHashtable
-            if ($journal.status -ne 'Deployed') { throw 'Deployment is not Deployed (possibly restored). Recovery is required before a new update.' }
-        } elseif (!(Test-UpdateWorkflowDeploymentEvidence $runDirectory $Label)) {
-            throw 'Deployment completion evidence is missing. Recovery is required.'
+        if (!(Test-UpdateWorkflowDeploymentEvidence $runDirectory $Label)) {
+            throw 'Deployment completion evidence is missing or incomplete (including world placement sync). Recovery is required.'
         }
         if ($effectiveDeploymentOnly) {
             $state.deployedRuntimes = @()

@@ -4,7 +4,9 @@ export type ToolId = 'minestom' | '02' | '03' | '05' | '06' | '09' | '12' | '16'
 export type ToolJobId = ToolId | 'world-map'
 export type ToolPage = ToolId | 'history'
 export type NetworkTarget = 'All' | 'Lobby' | 'Proxy' | 'Extension'
-export type IncludeMode = 'Include' | 'Skip'
+export type NetworkMode = 'BuildOnly' | 'Deploy'
+export type MaintenanceSeedMode = 'Config' | 'Enable' | 'Disable'
+export type MaintenanceWorkflowMode = 'Full' | 'DeployOnly'
 export type RecoveryMode = 'Auto' | 'Restart' | 'Restore'
 export type MinestomUpdateMode = 'Update' | 'KeepStopped' | 'BuildOnly' | 'RecoverOnly'
 export type ToolSettings =
@@ -14,22 +16,26 @@ export type ToolSettings =
   | { toolId: '05'; runMinestomAfter05: boolean }
   | { toolId: '06'; webMode: 'BuildOnly' | 'Deploy' }
   | { toolId: '09'; architectMode: 'BuildOnly' | 'Deploy' }
-  | { toolId: '12'; networkTarget: NetworkTarget; skipTests: boolean }
-  | { toolId: '16'; worldCopy: IncludeMode; networkPlugins: IncludeMode; recovery: RecoveryMode }
+  | { toolId: '12'; networkTarget: NetworkTarget; networkMode: NetworkMode; skipTests: boolean }
+  | { toolId: '16'; seedMasterData: MaintenanceSeedMode; workflowMode: MaintenanceWorkflowMode; recovery: RecoveryMode }
 
-export type DirectToolSettings = Exclude<ToolSettings, { toolId: '05' | '06' | '09' | '16' }>
+export type DirectToolSettings =
+  | Exclude<ToolSettings, { toolId: '05' | '06' | '09' | '12' | '16' }>
+  | { toolId: '12'; networkTarget: NetworkTarget; networkMode: 'BuildOnly'; skipTests: boolean }
 
 export interface MaintenanceDistributionSelection {
   distributionSelection: string[]
   distributionConfigurationDigest: string
 }
 
-export type ToolPlanSettings = ToolSettings | ({ toolId: '16'; recovery: RecoveryMode } & MaintenanceDistributionSelection)
+export type ToolPlanSettings =
+  | Exclude<ToolSettings, { toolId: '16' }>
+  | ({ toolId: '16'; seedMasterData: MaintenanceSeedMode; workflowMode: MaintenanceWorkflowMode; recovery: RecoveryMode } & MaintenanceDistributionSelection)
   | { toolId: 'world-map'; worldId: string }
 
 export interface MaintenanceDistributionOption {
   id: string
-  kind: 'Jar' | 'Placement' | 'Filebase' | 'World' | 'Network'
+  kind: 'Runtime' | 'Scripts' | 'Data' | 'World' | 'PlacementSync'
   label: string
   source: string
   destination: string
@@ -39,6 +45,9 @@ export interface MaintenanceDistributionOptions {
   configurationDigest: string
   options: MaintenanceDistributionOption[]
   savedSelection?: string[] | null
+  defaultSeedMasterData?: boolean
+  savedSeedMasterData?: MaintenanceSeedMode | null
+  savedWorkflowMode?: MaintenanceWorkflowMode | null
 }
 
 export interface ToolCapabilities {

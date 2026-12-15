@@ -1,9 +1,28 @@
-# Invoked only while the guided workflow owns workflow.lock.
+﻿# Invoked only while the guided workflow owns workflow.lock.
 function Test-UpdateWorkflowMigrationEvidence([string]$RunDirectory) {
     foreach ($name in @('migration-commit-started.json','skilltree-migration-state.json','skilltree-migration-result.json','skilltree-migration-targets.json')) {
         if (Test-Path -LiteralPath (Join-Path $RunDirectory $name)) { return $true }
     }
     return $false
+}
+
+function Test-UpdateWorkflowWorldPlacementSyncRequired([string]$RunDirectory) {
+    $selectionPath = Join-Path $RunDirectory 'deployment-selection.json'
+    if (!(Test-Path -LiteralPath $selectionPath -PathType Leaf)) { return $false }
+    Assert-MaintenanceNoLinks $selectionPath
+    $record = Get-Content -Raw -Encoding UTF8 -LiteralPath $selectionPath | ConvertFrom-Json -AsHashtable
+    if ($record -isnot [Collections.IDictionary] -or $record['schemaVersion'] -ne 3) { return $false }
+    return @($record['distributionIds']) -ccontains 'sync-world-placements'
+}
+
+function Test-UpdateWorkflowWorldPlacementSyncCompleted([string]$RunDirectory) {
+    $resultPath = Join-Path $RunDirectory 'world-placement-sync-result.json'
+    if (!(Test-Path -LiteralPath $resultPath -PathType Leaf)) { return $false }
+    Assert-MaintenanceNoLinks $resultPath
+    try {
+        $record = Get-Content -Raw -Encoding UTF8 -LiteralPath $resultPath | ConvertFrom-Json -AsHashtable
+        return ($record -is [Collections.IDictionary] -and [string]$record['newChannelRevision'] -match '^\d+$')
+    } catch { return $false }
 }
 
 function Test-UpdateWorkflowUndeployedRun([string]$RunDirectory, [string]$Label, [string]$Fingerprint) {
@@ -14,7 +33,7 @@ function Test-UpdateWorkflowUndeployedRun([string]$RunDirectory, [string]$Label,
         $state.status -cne 'AwaitingDeployment' -or $state.seedStatus -cne 'PENDING') { return $false }
     if (Test-UpdateWorkflowMigrationEvidence $RunDirectory) { return $false }
     # Deploying is persisted before invoking any deployment action. Contradictory evidence blocks automatic archival.
-    foreach ($name in @('control-dev-stop.json','control-dev-start.json','dev-deployment-progress.json','dev-deploy.log','deploy-action-success.json','deployment.json','patch-publication-result.json')) {
+    foreach ($name in @('control-dev-stop.json','control-dev-start.json','dev-deployment-progress.json','dev-deploy.log','deploy-action-success.json','deployment.json','world-placement-sync-started.json','world-placement-sync-result.json','patch-publication-result.json')) {
         if (Test-Path -LiteralPath (Join-Path $RunDirectory $name)) { return $false }
     }
     return $true
@@ -209,12 +228,16 @@ function Get-UpdateWorkflowRecoveryDecision([string]$RunDirectory, [string]$Labe
         }
         return @{kind='Manual';reason='旧形式のDev実行記録のため停止位置を自動判定できません。dev-deploy.logとDB・配置先を確認してください。'}
     }
+    $syncRequired = Test-UpdateWorkflowWorldPlacementSyncRequired $RunDirectory
+    $syncStarted = Test-Path -LiteralPath (Join-Path $RunDirectory 'world-placement-sync-started.json') -PathType Leaf
+    $syncCompleted = Test-UpdateWorkflowWorldPlacementSyncCompleted $RunDirectory
     $path=Join-Path $RunDirectory 'deployment.json'
     if (!(Test-Path -LiteralPath $path)) { return @{kind='Manual';reason='配布journalがありません。外部配置と前回の子プロセス終了を確認してください。'} }
     $journal=Get-Content -Raw -Encoding UTF8 -LiteralPath $path | ConvertFrom-Json -AsHashtable
-    if ($journal.version -ne 1 -or $journal.runId -notmatch '^[a-f0-9]{32}$' -or @($journal.operations).Count -eq 0) { throw '配布journalが不正です。自動復旧できません。' }
+    $opCount = @($journal.operations).Count
+    if ($journal.version -ne 1 -or $journal.runId -notmatch '^[a-f0-9]{32}$' -or ($opCount -eq 0 -and !$syncRequired)) { throw '配布journalが不正です。自動復旧できません。' }
     $indices=[Collections.Generic.HashSet[long]]::new()
-    foreach ($op in $journal.operations) {
+    foreach ($op in @($journal.operations)) {
         if (($op.index -isnot [int] -and $op.index -isnot [long]) -or $op.index -lt 0 -or !$indices.Add([long]$op.index)) { throw '配布journalの項目番号が不正です。' }
         $root=Get-MaintenanceAbsolutePath $op.root
         $relative=[IO.Path]::GetRelativePath($root,$op.destination)
@@ -225,7 +248,15 @@ function Get-UpdateWorkflowRecoveryDecision([string]$RunDirectory, [string]$Labe
             Assert-MaintenanceNoLinks $op[$name]
         }
     }
-    if ($journal.status -ceq 'Deployed') { return @{kind='Resume';reason='配布完了済みです。'} }
+    if ($journal.status -ceq 'Deployed') {
+        if ($syncRequired -or $syncStarted) {
+            if ($syncCompleted) { return @{kind='Resume';reason='配布とワールド配置DB同期が完了済みです。'} }
+            if ($syncStarted) { return @{kind='Manual';reason='ワールド配置DB同期が開始後に完了を確認できませんでした。DB状態とログを確認してください。'} }
+            if ($opCount -eq 0) { return @{kind='Fresh';reason='ワールド配置DB同期の開始前に失敗しました。記録を保全してやり直せます。'} }
+            return @{kind='Restore';reason='ファイル配布後にワールド配置DB同期が開始前に失敗しました。必要に応じてファイル復旧を行ってから再実行してください。'}
+        }
+        return @{kind='Resume';reason='配布完了済みです。'}
+    }
     $allowed=@('Pending','Prepared','Unchanged','Applying','Applied','Restoring','Restored')
     if (@($journal.operations | Where-Object { $_.status -cnotin $allowed }).Count) { throw '配布項目に不明な状態があります。自動復旧できません。' }
     if ($journal.status -ceq 'Restored' -and !@($journal.operations | Where-Object { $_.status -cin @('Applying','Applied','Restoring') }).Count) {

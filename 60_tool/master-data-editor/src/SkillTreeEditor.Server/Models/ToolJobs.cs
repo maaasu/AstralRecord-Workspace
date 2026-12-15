@@ -6,9 +6,8 @@ namespace SkillTreeEditor.Server.Models;
 public sealed record ToolJobPlanRequest(
     string ToolId,
     string? NetworkTarget = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NetworkMode = null,
     bool SkipTests = false,
-    string? WorldCopy = null,
-    string? NetworkPlugins = null,
     bool ServerAlreadyRunning = false,
     string? PluginTestMode = null,
     string? PluginTests = null,
@@ -16,6 +15,8 @@ public sealed record ToolJobPlanRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ArchitectMode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? DistributionSelection = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DistributionConfigurationDigest = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SeedMasterData = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WorkflowMode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WorldId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MinestomUpdateMode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WebMode = null,
@@ -38,7 +39,10 @@ public sealed record ToolJobMaintenanceOption(string Id, string Kind, string Lab
 public sealed record ToolJobMaintenanceOptions(
     string ConfigurationDigest,
     ToolJobMaintenanceOption[] Options,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? SavedSelection);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? SavedSelection,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DefaultSeedMasterData = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SavedSeedMasterData = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SavedWorkflowMode = null);
 
 public sealed record ToolJobPath(string Label, string Source, string Destination);
 public sealed record ToolJobConfirmation(string Id, string Label);

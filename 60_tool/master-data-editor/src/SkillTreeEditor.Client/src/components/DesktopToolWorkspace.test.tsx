@@ -19,17 +19,17 @@ const availablePlan = (fields?: Partial<ToolPlan>): ToolPlan => ({ ...plan, ...f
 const maintenanceCatalog: MaintenanceDistributionOptions = {
   configurationDigest: 'A'.repeat(64),
   options: [
-    { id: 'd1-t1', kind: 'Jar', label: 'AstralRecord.jar', source: 'Dev', destination: 'Channel1' },
-    { id: 'd1-t2', kind: 'Jar', label: 'AstralRecord.jar', source: 'Dev', destination: 'Channel2' },
-    { id: 'd2-t1', kind: 'World', label: 'worlds/skill_tree', source: 'Build', destination: 'Channel1' },
-    { id: 'd3-t1', kind: 'Jar', label: 'Custom.jar', source: 'Dev', destination: 'Channel1' },
-    { id: 'd4-t1', kind: 'Placement', label: 'npc_locations.yml', source: 'Build', destination: 'Channel1' },
-    { id: 'd5-t1', kind: 'Filebase', label: 'filebase', source: 'Build', destination: 'Channel1' },
-    { id: 'n1', kind: 'Network', label: 'AstralRecordLobby.jar', source: 'Build', destination: 'Lobby' },
-    { id: 'n2', kind: 'Network', label: 'AstralRecordProxy.jar', source: 'Build', destination: 'Proxy' },
-    { id: 'n3', kind: 'Network', label: 'AstralRecordGeyserExtension.jar', source: 'Build', destination: 'Geyser' },
+    { id: 'runtime-server-jar', kind: 'Runtime', label: 'Minestom サーバー本体 (server.jar)', source: 'dev/server.jar', destination: 'prod/server.jar' },
+    { id: 'runtime-lang', kind: 'Runtime', label: '多言語辞書 (config/lang)', source: 'dev/config/lang', destination: 'prod/config/lang' },
+    { id: 'scripts-dist', kind: 'Scripts', label: 'TypeScript スキルバンドル (scripts/dist)', source: 'dev/scripts/dist', destination: 'prod/scripts/dist' },
+    { id: 'data-text-displays', kind: 'Data', label: 'テキストディスプレイ (data/text_displays.yml)', source: 'dev/data/text_displays.yml', destination: 'prod/data/text_displays.yml' },
+    { id: 'world-hub-skill-tree', kind: 'World', label: 'ワールド: hub/skill_tree', source: 'dev/worlds/hub/skill_tree', destination: 'prod/worlds/hub/skill_tree' },
+    { id: 'sync-world-placements', kind: 'PlacementSync', label: 'ワールド配置 DB 同期', source: 'WorldPlacementDevDB', destination: 'WorldPlacementDB' },
   ],
-  savedSelection: ['d1-t2', 'n1'],
+  savedSelection: ['runtime-server-jar', 'world-hub-skill-tree'],
+  defaultSeedMasterData: true,
+  savedSeedMasterData: 'Config',
+  savedWorkflowMode: 'DeployOnly',
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -58,7 +58,7 @@ it.each([
   { toolId: 'minestom', minestomUpdateMode: 'RecoverOnly' },
   { toolId: '02' },
   { toolId: '03', serverAlreadyRunning: false, recovery: 'Auto' },
-  { toolId: '12', networkTarget: 'All', skipTests: false },
+  { toolId: '12', networkTarget: 'All', networkMode: 'BuildOnly', skipTests: false },
 ] as const)('starts $toolId with its current settings before requesting a preview', async settings => {
   vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
   vi.spyOn(toolJobApi, 'logs').mockResolvedValue({ lines: [], next: 0 })
@@ -99,14 +99,14 @@ it('displays optional previews and sends updated settings, reusing the ID if a r
   fireEvent.click(viewPlan)
   expect(await screen.findByText('編集ワークスペースと同期元が異なります。')).toBeVisible()
   expect(screen.queryByRole('group', { name: '実行前の確認' })).not.toBeInTheDocument()
-  expect(makePlan).toHaveBeenCalledExactlyOnceWith({ toolId: '12', networkTarget: 'All', skipTests: false })
+  expect(makePlan).toHaveBeenCalledExactlyOnceWith({ toolId: '12', networkTarget: 'All', networkMode: 'BuildOnly', skipTests: false })
   expect(action).toBeEnabled()
 
   fireEvent.change(screen.getByLabelText('ビルド対象'), { target: { value: 'Lobby' } })
   expect(screen.queryByRole('heading', { name: '計画の詳細' })).not.toBeInTheDocument()
   fireEvent.click(action)
   fireEvent.click(action)
-  expect(startDirect).toHaveBeenCalledExactlyOnceWith(expect.any(String), { toolId: '12', networkTarget: 'Lobby', skipTests: false })
+  expect(startDirect).toHaveBeenCalledExactlyOnceWith(expect.any(String), { toolId: '12', networkTarget: 'Lobby', networkMode: 'BuildOnly', skipTests: false })
   expect(action).toBeDisabled()
 
   await act(async () => rejectStart(new Error('応答を受信できませんでした。')))
@@ -400,9 +400,49 @@ it('requires a separate confirmation before starting a Web site deployment', asy
   expect(direct).not.toHaveBeenCalled()
 })
 
+it('requires plan review and confirmation when network build is set to Deploy', async () => {
+  let runs: ToolRun[] = []
+  vi.spyOn(toolJobApi, 'runs').mockImplementation(async () => runs)
+  vi.spyOn(toolJobApi, 'logs').mockResolvedValue({ lines: [], next: 0 })
+  const deployPlan = availablePlan({
+    id: 'network-deploy', toolId: '12',
+    paths: [{ label: 'AstralRecordProxy 配置', source: 'C:/fixture/output/AstralRecordProxy.jar', destination: '\\\\MC-01\\mc-01\\00_Proxy\\plugins\\AstralRecordProxy.jar' }],
+    confirmations: [{ id: 'deploy', label: '対象プラグインの配置先を確認した。' }],
+  })
+  const makePlan = vi.spyOn(toolJobApi, 'plan').mockResolvedValue(deployPlan)
+  const direct = vi.spyOn(toolJobApi, 'startDirect')
+  const start = vi.spyOn(toolJobApi, 'start').mockImplementation(async () => {
+    const run: ToolRun = {
+      id: 'net-run', toolId: '12', plan: deployPlan, status: 'succeeded', startedAtUtc: new Date().toISOString(),
+      finishedAtUtc: new Date().toISOString(), exitCode: 0, prompt: null,
+    }
+    runs = [run]
+    return run
+  })
+  render(<DesktopToolWorkspace {...props} page="12" />)
+
+  const mode = screen.getByLabelText('実行方法')
+  expect(mode).toHaveValue('BuildOnly')
+  fireEvent.change(mode, { target: { value: 'Deploy' } })
+  fireEvent.change(screen.getByLabelText('ビルド対象'), { target: { value: 'Proxy' } })
+  const action = screen.getByRole('button', { name: '実行' })
+  const checkPlan = screen.getByRole('button', { name: '実行計画を確認' })
+  expect(action).toBeDisabled()
+  await waitFor(() => expect(checkPlan).toBeEnabled())
+  fireEvent.click(checkPlan)
+  expect(await screen.findByText('\\\\MC-01\\mc-01\\00_Proxy\\plugins\\AstralRecordProxy.jar')).toBeVisible()
+  expect(action).toBeDisabled()
+  fireEvent.click(screen.getByRole('checkbox', { name: '対象プラグインの配置先を確認した。' }))
+  fireEvent.click(action)
+  expect(await screen.findByRole('heading', { name: '実行結果' })).toBeVisible()
+  expect(makePlan).toHaveBeenCalledExactlyOnceWith({ toolId: '12', networkTarget: 'Proxy', networkMode: 'Deploy', skipTests: false })
+  expect(start).toHaveBeenCalledExactlyOnceWith('network-deploy', ['deploy'])
+  expect(direct).not.toHaveBeenCalled()
+})
+
 it('sends the confirmed plan and typed response, and opens the completed run in history', async () => {
   const runPlan = availablePlan({
-    toolId: '16', summary: ['配布と起動確認'], confirmations: [{ id: 'serversStopped', label: 'サーバーを停止しました' }],
+    toolId: '16', summary: ['Dev → Prod 配布と起動確認'], confirmations: [{ id: 'serversStopped', label: 'サーバーを停止しました' }],
   })
   const waiting: ToolRun = {
     id: 'run', toolId: '16', plan: runPlan, status: 'waitingForInput',
@@ -411,6 +451,7 @@ it('sends the confirmed plan and typed response, and opens the completed run in 
   }
   let currentRuns: ToolRun[] = []
   vi.spyOn(toolJobApi, 'runs').mockImplementation(async () => currentRuns)
+  vi.spyOn(toolJobApi, 'maintenanceOptions').mockResolvedValue(maintenanceCatalog)
   vi.spyOn(toolJobApi, 'plan').mockResolvedValue(runPlan)
   const direct = vi.spyOn(toolJobApi, 'startDirect')
   const start = vi.spyOn(toolJobApi, 'start').mockImplementation(async () => {
@@ -426,13 +467,14 @@ it('sends the confirmed plan and typed response, and opens the completed run in 
   const view = render(<DesktopToolWorkspace {...props} page="16" />)
   const action = screen.getByRole('button', { name: '配布を開始' })
   const checkPlan = screen.getByRole('button', { name: '実行計画を確認' })
+  await screen.findByRole('checkbox', { name: /Minestom サーバー本体/ })
   await waitFor(() => expect(checkPlan).toBeEnabled())
   expect(action).toBeDisabled()
   fireEvent.click(checkPlan)
   const checkbox = await screen.findByRole('checkbox', { name: 'サーバーを停止しました' })
   expect(action).toBeDisabled()
   fireEvent.click(checkbox)
-  fireEvent.change(screen.getByLabelText('ワールドのコピー'), { target: { value: 'Include' } })
+  fireEvent.change(screen.getByLabelText('マスタ投入 (seed)'), { target: { value: 'Disable' } })
   expect(action).toBeDisabled()
   expect(checkbox).not.toBeInTheDocument()
   fireEvent.click(checkPlan)
@@ -452,43 +494,39 @@ it('sends the confirmed plan and typed response, and opens the completed run in 
   expect(screen.getByRole('heading', { name: '実行時の計画' })).toBeVisible()
 })
 
-it('plans maintenance for selected destinations and clears approvals when the choices change', async () => {
+it('plans dev-to-prod maintenance with fine-grained item and workflow selections', async () => {
   vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
-  const readOptions = vi.spyOn(toolJobApi, 'maintenanceOptions').mockResolvedValue(maintenanceCatalog)
+  vi.spyOn(toolJobApi, 'maintenanceOptions').mockResolvedValue(maintenanceCatalog)
   const makePlan = vi.spyOn(toolJobApi, 'plan').mockResolvedValue(availablePlan({
     toolId: '16', confirmations: [{ id: 'serversStopped', label: 'サーバーを停止しました' }],
   }))
   render(<DesktopToolWorkspace {...props} page="16" />)
 
-  const detailed = screen.getByRole('radio', { name: '配布先ごとに選ぶ' })
-  const normal = screen.getByRole('radio', { name: '通常配布' })
-  await waitFor(() => expect(detailed).toBeEnabled())
-  expect(normal).toBeChecked()
-  expect(readOptions).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: '実行計画を確認' }))
-  const normalConfirm = await screen.findByRole('checkbox', { name: 'サーバーを停止しました' })
-  expect(makePlan).toHaveBeenLastCalledWith({ toolId: '16', recovery: 'Auto', worldCopy: 'Skip', networkPlugins: 'Skip' })
-  fireEvent.change(screen.getByLabelText('ワールドのコピー'), { target: { value: 'Include' } })
-  expect(normalConfirm).not.toBeInTheDocument()
-  fireEvent.click(detailed)
-  const first = await screen.findByRole('checkbox', { name: /AstralRecord\.jar.*Channel1/ })
-  const second = screen.getByRole('checkbox', { name: /AstralRecord\.jar.*Channel2/ })
-  const world = screen.getByRole('checkbox', { name: /skill_tree/ })
-  const network = screen.getByRole('checkbox', { name: /AstralRecordLobby\.jar/ })
-  expect(first).toBeChecked()
-  expect(second).toBeChecked()
-  expect(world).toBeChecked()
-  expect(network).not.toBeChecked()
+  const serverJar = await screen.findByRole('checkbox', { name: /Minestom サーバー本体/ })
+  const lang = screen.getByRole('checkbox', { name: /多言語辞書/ })
+  const scripts = screen.getByRole('checkbox', { name: /TypeScript スキルバンドル/ })
+  const textDisplays = screen.getByRole('checkbox', { name: /テキストディスプレイ/ })
+  const world = screen.getByRole('checkbox', { name: /hub\/skill_tree/ })
+  const sync = screen.getByRole('checkbox', { name: /ワールド配置 DB 同期/ })
+  expect(serverJar).toBeChecked()
+  expect(lang).toBeChecked()
+  expect(scripts).toBeChecked()
+  expect(textDisplays).toBeChecked()
+  expect(sync).toBeChecked()
+  expect(world).not.toBeChecked()
 
-  fireEvent.click(first)
-  fireEvent.click(world)
-  fireEvent.click(screen.getByRole('checkbox', { name: /Custom\.jar/ }))
-  fireEvent.click(screen.getByRole('checkbox', { name: /npc_locations\.yml/ }))
-  fireEvent.click(screen.getByRole('checkbox', { name: /filebase/ }))
+  fireEvent.click(lang)
+  fireEvent.click(scripts)
+  fireEvent.click(textDisplays)
+  fireEvent.click(sync)
   fireEvent.click(screen.getByRole('button', { name: '実行計画を確認' }))
   const confirm = await screen.findByRole('checkbox', { name: 'サーバーを停止しました' })
   expect(makePlan).toHaveBeenLastCalledWith({
-    toolId: '16', recovery: 'Auto', distributionSelection: ['d1-t2'],
+    toolId: '16',
+    recovery: 'Auto',
+    seedMasterData: 'Config',
+    workflowMode: 'Full',
+    distributionSelection: ['runtime-server-jar'],
     distributionConfigurationDigest: maintenanceCatalog.configurationDigest,
   })
   fireEvent.click(confirm)
@@ -498,24 +536,26 @@ it('plans maintenance for selected destinations and clears approvals when the ch
   expect(confirm).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: '実行計画を確認' })).toBeDisabled()
   expect(screen.getByRole('button', { name: '配布を開始' })).toBeDisabled()
+
   fireEvent.click(screen.getByRole('button', { name: '全選択' }))
-  expect(network).toBeChecked()
-  expect(first).toBeChecked()
+  expect(world).toBeChecked()
+  expect(serverJar).toBeChecked()
 
   fireEvent.click(screen.getByRole('button', { name: '前回の選択を適用' }))
-  expect(first).not.toBeChecked()
-  expect(second).toBeChecked()
-  expect(world).not.toBeChecked()
-  expect(network).toBeChecked()
+  expect(serverJar).toBeChecked()
+  expect(world).toBeChecked()
+  expect(lang).not.toBeChecked()
+  expect(screen.getByLabelText('実行フロー')).toHaveValue('DeployOnly')
+  expect(screen.queryByLabelText('マスタ投入 (seed)')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '実行計画を確認' }))
   await waitFor(() => expect(makePlan).toHaveBeenLastCalledWith({
-    toolId: '16', recovery: 'Auto', distributionSelection: ['d1-t2', 'n1'],
+    toolId: '16',
+    recovery: 'Auto',
+    seedMasterData: 'Config',
+    workflowMode: 'DeployOnly',
+    distributionSelection: ['runtime-server-jar', 'world-hub-skill-tree'],
     distributionConfigurationDigest: maintenanceCatalog.configurationDigest,
   }))
-  await waitFor(() => expect(normal).toBeEnabled())
-  fireEvent.click(normal)
-  expect(screen.getByLabelText('ワールドのコピー')).toHaveValue('Include')
-  expect(screen.queryByRole('checkbox', { name: /AstralRecord\.jar.*Channel1/ })).not.toBeInTheDocument()
 })
 
 it('retries distribution discovery and clears choices when the configuration changes', async () => {
@@ -527,13 +567,10 @@ it('retries distribution discovery and clears choices when the configuration cha
     .mockResolvedValueOnce({ ...maintenanceCatalog, configurationDigest: 'B'.repeat(64), savedSelection: null })
   render(<DesktopToolWorkspace {...props} page="16" />)
 
-  const detailed = screen.getByRole('radio', { name: '配布先ごとに選ぶ' })
-  await waitFor(() => expect(detailed).toBeEnabled())
-  fireEvent.click(detailed)
   expect(await screen.findByRole('alert')).toHaveTextContent('配布設定を確認してください。')
   expect(screen.getByRole('button', { name: '実行計画を確認' })).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: '再取得' }))
-  expect(await screen.findByRole('checkbox', { name: /AstralRecord\.jar.*Channel1/ })).toBeChecked()
+  expect(await screen.findByRole('checkbox', { name: /Minestom サーバー本体/ })).toBeChecked()
 
   fireEvent.click(screen.getByRole('button', { name: '実行計画を確認' }))
   const confirmation = await screen.findByRole('checkbox', { name: '出力先を確認しました' })
@@ -541,92 +578,8 @@ it('retries distribution discovery and clears choices when the configuration cha
   expect(screen.getByRole('button', { name: '配布を開始' })).toBeEnabled()
   fireEvent.click(screen.getByRole('button', { name: '候補を再取得' }))
   expect(confirmation).not.toBeInTheDocument()
-  expect(await screen.findByRole('checkbox', { name: /AstralRecord\.jar.*Channel1/ })).not.toBeChecked()
+  expect(await screen.findByRole('checkbox', { name: /Minestom サーバー本体/ })).not.toBeChecked()
   expect(screen.getByText('配布設定が変わりました。配布対象を選び直してください。')).toBeVisible()
   expect(screen.getByRole('button', { name: '実行計画を確認' })).toBeDisabled()
   expect(screen.queryByRole('button', { name: '前回の選択を適用' })).not.toBeInTheDocument()
-})
-
-it('plans network destinations only, including after select all, and clears approval on a scope switch', async () => {
-  vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
-  vi.spyOn(toolJobApi, 'maintenanceOptions').mockResolvedValue(maintenanceCatalog)
-  const makePlan = vi.spyOn(toolJobApi, 'plan').mockResolvedValue(availablePlan({ toolId: '16' }))
-  render(<DesktopToolWorkspace {...props} page="16" />)
-
-  const networkOnly = screen.getByRole('radio', { name: 'ネットワークのみ' })
-  await waitFor(() => expect(networkOnly).toBeEnabled())
-  fireEvent.click(networkOnly)
-  const candidates = await screen.findByRole('region', { name: '配布候補' })
-  const lobby = within(candidates).getByRole('checkbox', { name: /AstralRecordLobby\.jar/ })
-  const proxy = within(candidates).getByRole('checkbox', { name: /AstralRecordProxy\.jar/ })
-  const extension = within(candidates).getByRole('checkbox', { name: /AstralRecordGeyserExtension\.jar/ })
-  expect(within(candidates).getAllByRole('checkbox')).toEqual([lobby, proxy, extension])
-  for (const candidate of [lobby, proxy, extension]) expect(candidate).toBeChecked()
-  expect(screen.getByText('前回の選択は「配布先ごとに選ぶ」で適用できます。')).toBeVisible()
-  expect(screen.queryByRole('button', { name: '前回の選択を適用' })).not.toBeInTheDocument()
-
-  fireEvent.click(proxy)
-  fireEvent.click(screen.getByRole('button', { name: '実行計画を確認' }))
-  const confirmation = await screen.findByRole('checkbox', { name: '出力先を確認しました' })
-  expect(makePlan).toHaveBeenLastCalledWith({
-    toolId: '16', recovery: 'Auto', distributionSelection: ['n1', 'n3'],
-    distributionConfigurationDigest: maintenanceCatalog.configurationDigest,
-  })
-  fireEvent.click(confirmation)
-  expect(screen.getByRole('button', { name: '配布を開始' })).toBeEnabled()
-  fireEvent.click(screen.getByRole('button', { name: '全選択' }))
-  expect(confirmation).not.toBeInTheDocument()
-  expect(proxy).toBeChecked()
-  fireEvent.click(screen.getByRole('button', { name: '実行計画を確認' }))
-  const nextConfirmation = await screen.findByRole('checkbox', { name: '出力先を確認しました' })
-  expect(nextConfirmation).not.toBeChecked()
-  expect(makePlan).toHaveBeenLastCalledWith({
-    toolId: '16', recovery: 'Auto', distributionSelection: ['n1', 'n2', 'n3'],
-    distributionConfigurationDigest: maintenanceCatalog.configurationDigest,
-  })
-  fireEvent.click(nextConfirmation)
-  fireEvent.click(screen.getByRole('radio', { name: '配布先ごとに選ぶ' }))
-  expect(nextConfirmation).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '配布を開始' })).toBeDisabled()
-  fireEvent.click(await screen.findByRole('button', { name: '前回の選択を適用' }))
-  expect(screen.getByRole('checkbox', { name: /AstralRecord\.jar.*Channel2/ })).toBeChecked()
-})
-
-it('applies a saved network selection within the network scope', async () => {
-  vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
-  vi.spyOn(toolJobApi, 'maintenanceOptions').mockResolvedValue({ ...maintenanceCatalog, savedSelection: ['n2'] })
-  const makePlan = vi.spyOn(toolJobApi, 'plan').mockResolvedValue(availablePlan({ toolId: '16' }))
-  render(<DesktopToolWorkspace {...props} page="16" />)
-
-  const networkOnly = screen.getByRole('radio', { name: 'ネットワークのみ' })
-  await waitFor(() => expect(networkOnly).toBeEnabled())
-  fireEvent.click(networkOnly)
-  fireEvent.click(await screen.findByRole('button', { name: '前回の選択を適用' }))
-  expect(screen.getByRole('checkbox', { name: /AstralRecordLobby\.jar/ })).not.toBeChecked()
-  expect(screen.getByRole('checkbox', { name: /AstralRecordProxy\.jar/ })).toBeChecked()
-  fireEvent.click(screen.getByRole('button', { name: '実行計画を確認' }))
-  expect(makePlan).toHaveBeenCalledExactlyOnceWith({
-    toolId: '16', recovery: 'Auto', distributionSelection: ['n2'],
-    distributionConfigurationDigest: maintenanceCatalog.configurationDigest,
-  })
-  await screen.findByRole('checkbox', { name: '出力先を確認しました' })
-})
-
-it('requires a configured network destination even if ordinary candidates exist', async () => {
-  vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
-  vi.spyOn(toolJobApi, 'maintenanceOptions').mockResolvedValue({
-    ...maintenanceCatalog, options: maintenanceCatalog.options.filter(option => option.kind !== 'Network'), savedSelection: null,
-  })
-  const makePlan = vi.spyOn(toolJobApi, 'plan')
-  render(<DesktopToolWorkspace {...props} page="16" />)
-
-  const networkOnly = screen.getByRole('radio', { name: 'ネットワークのみ' })
-  await waitFor(() => expect(networkOnly).toBeEnabled())
-  fireEvent.click(networkOnly)
-  expect(await screen.findByText('ネットワークの配布先が設定されていません。配布設定を確認してください。')).toBeVisible()
-  expect(screen.queryByRole('region', { name: '配布候補' })).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '全選択' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: '実行計画を確認' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: '配布を開始' })).toBeDisabled()
-  expect(makePlan).not.toHaveBeenCalled()
 })

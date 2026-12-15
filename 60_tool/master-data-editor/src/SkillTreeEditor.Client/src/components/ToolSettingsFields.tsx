@@ -1,14 +1,14 @@
-import { useId } from 'react'
-import { type IncludeMode, type MaintenanceDistributionSelection, type NetworkTarget, type RecoveryMode, type ToolId, type ToolSettings } from '../api/toolJobApi'
-import { MaintenanceDistributionFields } from './MaintenanceDistributionFields'
-
-const maintenanceScopes = {
-  network: 'ネットワークのみ',
-  normal: '通常配布',
-  detailed: '配布先ごとに選ぶ',
-} as const
-
-export type MaintenanceScope = keyof typeof maintenanceScopes
+import {
+  type MaintenanceDistributionOptions,
+  type MaintenanceDistributionSelection,
+  type MaintenanceSeedMode,
+  type MaintenanceWorkflowMode,
+  type NetworkTarget,
+  type RecoveryMode,
+  type ToolId,
+  type ToolSettings,
+} from '../api/toolJobApi'
+import { MaintenanceDistributionFields, type MaintenanceSavedOptions } from './MaintenanceDistributionFields'
 
 export const defaultToolSettings: { [Id in ToolId]: Extract<ToolSettings, { toolId: Id }> } = {
   minestom: { toolId: 'minestom', minestomUpdateMode: 'Update' },
@@ -17,8 +17,8 @@ export const defaultToolSettings: { [Id in ToolId]: Extract<ToolSettings, { tool
   '05': { toolId: '05', runMinestomAfter05: false },
   '06': { toolId: '06', webMode: 'BuildOnly' },
   '09': { toolId: '09', architectMode: 'BuildOnly' },
-  '12': { toolId: '12', networkTarget: 'All', skipTests: false },
-  '16': { toolId: '16', worldCopy: 'Skip', networkPlugins: 'Skip', recovery: 'Auto' },
+  '12': { toolId: '12', networkTarget: 'All', networkMode: 'BuildOnly', skipTests: false },
+  '16': { toolId: '16', seedMasterData: 'Config', workflowMode: 'Full', recovery: 'Auto' },
 }
 
 const deployReadiness = '配布設定で必要な入場制限、自動書き込み処理の停止、対象サーバーの準備を済ませてから実行してください。'
@@ -30,10 +30,10 @@ const networkTargets = {
   Extension: 'Geyser Extension',
 } satisfies Record<NetworkTarget, string>
 
-const includeModes = {
-  Skip: 'スキップ',
-  Include: '設定済みの対象を含める',
-} satisfies Record<IncludeMode, string>
+const workflowModes = {
+  Full: 'フル実行（配布 → マスタ投入 → Prod 起動確認 → パッチ公開）',
+  DeployOnly: '配布のみ（ファイル・配置 DB 同期のみ、起動確認・パッチ公開を省略）',
+} satisfies Record<MaintenanceWorkflowMode, string>
 
 function Choice<T extends string>({ label, value, choices, onChange }: {
   label: string; value: T; choices: Record<T, string>; onChange: (value: T) => void
@@ -62,15 +62,23 @@ function RestartChoice({ value, onChange }: {
   }} />
 }
 
-export function ToolSettingsFields({ value, onChange, maintenanceScope, onMaintenanceScopeChange, maintenanceSelection, onMaintenanceSelectionChange }: {
+export function ToolSettingsFields({
+  value,
+  onChange,
+  maintenanceSelection,
+  onMaintenanceSelectionChange,
+  maintenanceCatalog,
+  onMaintenanceCatalogLoaded,
+  onApplyMaintenanceSavedOptions,
+}: {
   value: ToolSettings
   onChange: (value: ToolSettings) => void
-  maintenanceScope: MaintenanceScope
-  onMaintenanceScopeChange: (scope: MaintenanceScope) => void
   maintenanceSelection: MaintenanceDistributionSelection | null
   onMaintenanceSelectionChange: (selection: MaintenanceDistributionSelection | null) => void
+  maintenanceCatalog?: MaintenanceDistributionOptions
+  onMaintenanceCatalogLoaded?: (catalog: MaintenanceDistributionOptions) => void
+  onApplyMaintenanceSavedOptions?: (options: MaintenanceSavedOptions) => void
 }) {
-  const distributionId = useId()
   switch (value.toolId) {
     case 'minestom':
       return <>
@@ -118,32 +126,45 @@ export function ToolSettingsFields({ value, onChange, maintenanceScope, onMainte
         onChange={architectMode => onChange({ ...value, architectMode })} />
     case '12':
       return <>
+        <Choice label="実行方法" value={value.networkMode}
+          choices={{ BuildOnly: 'ビルドのみ', Deploy: 'ビルドして配置' }}
+          onChange={networkMode => onChange({ ...value, networkMode })} />
         <Choice label="ビルド対象" value={value.networkTarget} choices={networkTargets} onChange={networkTarget => onChange({ ...value, networkTarget })} />
         <Choice label="テスト" value={value.skipTests ? 'skip' : 'run'} choices={{ run: '実行する', skip: '省略する' }}
           onChange={test => onChange({ ...value, skipTests: test === 'skip' })} />
+        {value.networkMode === 'Deploy' && <p className="tool-muted">ビルド成功後に設定済みサーバー（Lobby / Velocity Proxy / Geyser Extension）へ配置します。サーバーの停止・再起動は手動で行ってください。</p>}
       </>
-    case '16':
+    case '16': {
+      const seedDefaultLabel = maintenanceCatalog?.defaultSeedMasterData === undefined
+        ? '設定ファイルに従う'
+        : `設定ファイルに従う（現在: ${maintenanceCatalog.defaultSeedMasterData ? '実行する' : '省略する'}）`
+      const seedModes: Record<MaintenanceSeedMode, string> = {
+        Config: seedDefaultLabel,
+        Enable: '実行する',
+        Disable: '省略する',
+      }
       return <>
-        <fieldset className="tool-distribution-scope">
-          <legend>配布範囲</legend>
-          <div className="tool-distribution-modes">
-            {(Object.keys(maintenanceScopes) as MaintenanceScope[]).map(scope => <label key={scope}>
-              <input type="radio" name={distributionId} value={scope} checked={maintenanceScope === scope}
-                onChange={() => onMaintenanceScopeChange(scope)} />
-              <span>{maintenanceScopes[scope]}</span>
-            </label>)}
-          </div>
-        </fieldset>
-        {maintenanceScope === 'normal' ? <div className="tool-distribution-groups">
-          <Choice label="ワールドのコピー" value={value.worldCopy} choices={includeModes} onChange={worldCopy => onChange({ ...value, worldCopy })} />
-          <Choice label="ネットワーク Plugin" value={value.networkPlugins} choices={includeModes} onChange={networkPlugins => onChange({ ...value, networkPlugins })} />
-        </div> : <MaintenanceDistributionFields key={maintenanceScope} networkOnly={maintenanceScope === 'network'}
-          worldCopy={value.worldCopy} networkPlugins={value.networkPlugins}
-          selection={maintenanceSelection} onChange={onMaintenanceSelectionChange} />}
+        <MaintenanceDistributionFields
+          selection={maintenanceSelection}
+          onChange={onMaintenanceSelectionChange}
+          onCatalogLoaded={onMaintenanceCatalogLoaded}
+          onApplySavedOptions={onApplyMaintenanceSavedOptions}
+        />
+        <div className="tool-distribution-groups">
+          <Choice label="実行フロー" value={value.workflowMode} choices={workflowModes}
+            onChange={workflowMode => onChange({
+              ...value,
+              workflowMode,
+              seedMasterData: workflowMode === 'DeployOnly' ? 'Config' : value.seedMasterData,
+            })} />
+          {value.workflowMode === 'Full' && <Choice label="マスタ投入 (seed)" value={value.seedMasterData} choices={seedModes}
+            onChange={seedMasterData => onChange({ ...value, seedMasterData })} />}
+        </div>
         <details className="tool-disclosure">
           <summary>再開・復旧</summary>
           <RecoveryChoice value={value.recovery} onChange={recovery => onChange({ ...value, recovery })} />
         </details>
       </>
+    }
   }
 }
