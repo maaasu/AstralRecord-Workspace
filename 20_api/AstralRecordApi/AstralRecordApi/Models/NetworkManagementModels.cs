@@ -1,4 +1,43 @@
+using System.Text.Json.Serialization;
+
 namespace AstralRecordApi.Models;
+
+/// <summary>各サーバーの参加可能役職として設定できるロール識別子。</summary>
+public static class NetworkJoinRoles
+{
+    public const string WebAdmin = "web_admin";
+    public const string GameAdmin = "game_admin";
+    public const string Builder = "builder";
+    public const string Whitelist = "whitelist";
+    public const string Vip = "vip";
+    public const string Player = "player";
+
+    public static readonly IReadOnlyList<string> All =
+        [WebAdmin, GameAdmin, Builder, Whitelist, Vip, Player];
+
+    public static IReadOnlyList<string> Normalize(IEnumerable<string>? roles)
+    {
+        if (roles is null) return All;
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var role in roles)
+        {
+            var trimmed = role?.Trim();
+            if (string.IsNullOrEmpty(trimmed)) continue;
+            var canonical = All.FirstOrDefault(x => string.Equals(x, trimmed, StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException($"不正な参加可能役職が指定されています: {trimmed}");
+            set.Add(canonical);
+        }
+        return All.Where(set.Contains).ToArray();
+    }
+
+    /// <summary>旧形式（ネットワーク全体のホワイトリスト / VIP限定）の保存済み JSON から参加可能役職を引き継ぐ。</summary>
+    public static IReadOnlyList<string> ResolveFromLegacy(bool legacyWhitelistEnabled, bool legacyDonorOnly)
+    {
+        if (legacyWhitelistEnabled) return [WebAdmin, GameAdmin, Builder, Whitelist];
+        if (legacyDonorOnly) return [WebAdmin, GameAdmin, Builder, Whitelist, Vip];
+        return All;
+    }
+}
 
 public sealed class ManagedNetworkSettings
 {
@@ -7,7 +46,10 @@ public sealed class ManagedNetworkSettings
     public int TransferCooldownSeconds { get; init; } = 30;
     public int TabRefreshSeconds { get; init; } = 2;
     public int PresenceHeartbeatSeconds { get; init; } = 10;
-    public bool WhitelistEnabled { get; init; }
+    /// <summary>旧形式 JSON からの移行読込専用。保存時は出力しない。</summary>
+    [JsonPropertyName("whitelistEnabled")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LegacyWhitelistEnabled { get; init; }
     public IReadOnlyList<Guid> WhitelistUsers { get; init; } = [];
     /// <summary>Web 有効管理者（Web 管理画面とゲーム内管理コマンドの両方を利用可能）。</summary>
     public IReadOnlyList<Guid> AuthorityUsers { get; init; } = [];
@@ -30,10 +72,12 @@ public sealed class ManagedNetworkChannel
     public int DonorExtraPlayers { get; init; }
     public int AdminExtraPlayers { get; init; }
     public bool DiscordEnabled { get; init; } = true;
-    public bool DonorOnly { get; init; }
-    public bool WhitelistEnabled { get; init; }
-    public IReadOnlyList<Guid> DebugUsers { get; init; } = [];
-    public IReadOnlyList<Guid> WhitelistUsers { get; init; } = [];
+    /// <summary>このサーバーへ参加可能な役職（<see cref="NetworkJoinRoles"/>）。未設定時は旧形式または全役職許可へ解決される。</summary>
+    public IReadOnlyList<string>? AllowedRoles { get; init; }
+    /// <summary>旧形式 JSON からの移行読込専用。保存時は出力しない。</summary>
+    [JsonPropertyName("donorOnly")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LegacyDonorOnly { get; init; }
 }
 
 public sealed record NetworkManagedPlayer(Guid UserUuid, string Mcid);
@@ -61,5 +105,6 @@ public sealed class NetworkBanUpdateRequest
 
 public sealed record NetworkChannelAccessResponse(
     Guid UserUuid, string ServerId, bool ChannelKnown, bool IsAuthority,
-    bool DebugUser, bool Whitelisted, bool WhitelistEnabled, bool Allowed, int Permission, bool DonorOnly = false, bool IsVip = false,
-    string VipTier = "NONE", DateTime? VipExpiresAt = null, bool Builder = false, bool WebAdmin = false);
+    bool DebugUser, bool Whitelisted, bool Allowed, int Permission, bool IsVip = false,
+    string VipTier = "NONE", DateTime? VipExpiresAt = null, bool Builder = false, bool WebAdmin = false,
+    IReadOnlyList<string>? AllowedRoles = null);

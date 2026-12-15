@@ -130,8 +130,8 @@ class ProxyConfigTest {
             {"revision":4,"lobbyServerId":"lobby","transferCooldownSeconds":45,
              "tabRefreshSeconds":3,"presenceHeartbeatSeconds":12,"authorityUsers":["%s"],
              "channels":[
-              {"serverId":"lobby","displayName":"ロビー","isGame":false,"maxPlayers":100,"discordEnabled":true,"whitelistEnabled":false,"debugUsers":[],"whitelistUsers":[]},
-              {"serverId":"ch1","displayName":"第一","isGame":true,"maxPlayers":30,"donorExtraPlayers":5,"adminExtraPlayers":1,"discordEnabled":false,"whitelistEnabled":true,"networkBoostEnabled":true,"debugUsers":[],"whitelistUsers":[]}
+              {"serverId":"lobby","displayName":"ロビー","isGame":false,"maxPlayers":100,"discordEnabled":true},
+              {"serverId":"ch1","displayName":"第一","isGame":true,"maxPlayers":30,"donorExtraPlayers":5,"adminExtraPlayers":1,"discordEnabled":false,"networkBoostEnabled":true}
              ]}
             """.formatted(authority)).getAsJsonObject());
 

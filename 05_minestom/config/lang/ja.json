@@ -1839,6 +1839,7 @@
   "P_7117": "&aホワイトリストから &e{0}&a を削除しました。",
   "P_7119": "&cネットワーク管理中のホワイトリストは管理画面で変更してください。",
   "user_access_channel": "&cサーバーの参加設定を確認できません。時間をおいて再接続してください。",
+  "user_access_role": "&c現在の役職ではこのサーバーに参加できません。",
   "user_access_editing": "&cプレイヤーデータの編集中は参加できません。時間をおいて再接続してください。",
   "user_access_vip": "&cこのサーバーに参加するには、選択中のキャラクターに有効なVIP特典が必要です。",
   "user_permission_usage": "&e使用方法 /user permission <permission> [<player|uuid>]",

@@ -113,13 +113,6 @@ record ManagedNetworkSettings(
         return channels.get(serverId.toLowerCase(Locale.ROOT));
     }
 
-    /** ManagementDB設定のVIP限定フラグをheartbeatへ引き渡します。 */
-    @Override
-    public boolean donorOnly(String serverId) {
-        Channel channel = channel(serverId);
-        return channel != null && channel.donorOnly();
-    }
-
     private static JsonArray array(JsonObject source, String name) {
         JsonElement value = source.get(name);
         return value != null && value.isJsonArray() ? value.getAsJsonArray() : new JsonArray();
@@ -154,18 +147,12 @@ record ManagedNetworkSettings(
         boolean game,
         ProxyConfig.ServerCapacity capacity,
         boolean discordEnabled,
-        boolean whitelistEnabled,
-        boolean donorOnly,
-        boolean networkBoostEnabled,
-        Set<UUID> debugUsers,
-        Set<UUID> whitelistUsers
+        boolean networkBoostEnabled
     ) {
         Channel {
             serverId = requiredServerId(serverId, "serverId");
             displayName = displayName == null || displayName.isBlank() ? serverId : displayName.trim();
             capacity = capacity == null ? new ProxyConfig.ServerCapacity(0, 0, 0) : capacity;
-            debugUsers = Set.copyOf(debugUsers);
-            whitelistUsers = Set.copyOf(whitelistUsers);
         }
 
         static Channel fromJson(JsonObject json) {
@@ -173,9 +160,8 @@ record ManagedNetworkSettings(
                 new ProxyConfig.ServerCapacity(Math.max(0, number(json, "maxPlayers", 0)),
                     Math.max(0, number(json, "donorExtraPlayers", 0)),
                     Math.max(0, number(json, "adminExtraPlayers", 0))),
-                bool(json, "discordEnabled", true), bool(json, "whitelistEnabled", false), bool(json, "donorOnly", false),
-                bool(json, "networkBoostEnabled", false),
-                uuidSet(array(json, "debugUsers")), uuidSet(array(json, "whitelistUsers")));
+                bool(json, "discordEnabled", true),
+                bool(json, "networkBoostEnabled", false));
         }
 
         JsonObject toJson() {
@@ -187,23 +173,13 @@ record ManagedNetworkSettings(
             result.addProperty("donorExtraPlayers", capacity.donorExtraPlayers());
             result.addProperty("adminExtraPlayers", capacity.adminExtraPlayers());
             result.addProperty("discordEnabled", discordEnabled);
-            result.addProperty("whitelistEnabled", whitelistEnabled);
-            result.addProperty("donorOnly", donorOnly);
             result.addProperty("networkBoostEnabled", networkBoostEnabled);
-            result.add("debugUsers", uuidArray(debugUsers));
-            result.add("whitelistUsers", uuidArray(whitelistUsers));
             return result;
         }
 
         private static boolean bool(JsonObject source, String name, boolean fallback) {
             JsonElement value = source.get(name);
             return value == null || value.isJsonNull() ? fallback : value.getAsBoolean();
-        }
-
-        private static JsonArray uuidArray(Set<UUID> values) {
-            JsonArray result = new JsonArray();
-            values.stream().map(UUID::toString).sorted().forEach(result::add);
-            return result;
         }
     }
 }

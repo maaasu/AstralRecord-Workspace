@@ -1833,6 +1833,7 @@
   "P_7117": "&aRemoved &e{0}&a from the whitelist.",
   "P_7119": "&cNetwork-managed whitelists must be edited from the control panel.",
   "user_access_channel": "&cCould not verify server join settings. Please reconnect later.",
+  "user_access_role": "&cYour current role is not allowed to join this server.",
   "user_access_editing": "&cCannot join while player data is being edited. Please reconnect later.",
   "user_access_vip": "&cJoining this server requires an active VIP perk on your selected character.",
   "user_permission_usage": "&eUsage: /user permission <permission> [<player|uuid>]",

@@ -33,12 +33,27 @@ public sealed class NetworkController(
             ? TimeZoneInfo.ConvertTime(expiry, timeProvider.LocalTimeZone).DateTime : (DateTime?)null;
         var authorityPermission = runtimeService.IsAuthority(uuid) || user?.Permission == 99 ? 99 : 0;
         var editing = playerAdminEdits is not null && await playerAdminEdits.IsUserLockedAsync(uuid);
+        var denyReason = editing ? "player_editing"
+            : banned ? "banned"
+            : settings is not null && !access.ChannelKnown ? "unknown_channel"
+            : settings is not null && !access.Allowed ? ResolveDenyReason(access)
+            : null;
         return Ok(new NetworkAdmissionResponse(uuid, user?.Mcid ?? ban?.Mcid ?? string.Empty, user is not null,
-            !editing && !banned && (settings is null || access.Allowed), editing ? "player_editing" : banned ? "banned" : settings is not null && !access.ChannelKnown ? "unknown_channel" : settings is not null && !access.Allowed ? (access.DonorOnly && !access.IsVip ? "vip_required" : "not_whitelisted") : null,
+            !editing && !banned && (settings is null || access.Allowed), denyReason,
             settings is null ? authorityPermission : access.Permission, ban?.IsIndefinite ?? user?.BanIndefinite ?? false, banDate, user?.AccountId,
             timeProvider.GetUtcNow().UtcDateTime, ban?.Reason, ban?.ExpiresAtUtc,
             access.DebugUser, access.Whitelisted, access.ChannelKnown, settings is not null, access.VipTier, access.VipExpiresAt,
             access.Builder, access.WebAdmin));
+    }
+
+    private static string ResolveDenyReason(NetworkChannelAccessResponse access)
+    {
+        var roles = access.AllowedRoles ?? [];
+        if (!access.IsVip
+            && roles.Contains(NetworkJoinRoles.Vip, StringComparer.OrdinalIgnoreCase)
+            && !roles.Contains(NetworkJoinRoles.Player, StringComparer.OrdinalIgnoreCase))
+            return "vip_required";
+        return "role_not_allowed";
     }
 
     [HttpPut("players/{uuid:guid}")]

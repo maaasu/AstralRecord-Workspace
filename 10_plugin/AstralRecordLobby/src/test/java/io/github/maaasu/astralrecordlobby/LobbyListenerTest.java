@@ -144,14 +144,34 @@ class LobbyListenerTest {
         AsyncPlayerPreLoginEvent event = mock(AsyncPlayerPreLoginEvent.class);
         UUID playerId = UUID.randomUUID();
         when(plugin.api()).thenReturn(api);
+        when(plugin.serverId()).thenReturn("lobby");
         when(event.getUniqueId()).thenReturn(playerId);
-        when(api.getAdmission(playerId)).thenReturn(
+        when(api.getAdmission(playerId, "lobby")).thenReturn(
             new LobbyApiClient.Admission(false, 0, "player_editing", null, null));
 
         new LobbyListener(plugin, mock(ServerSelector.class), mock(WebLoginDesk.class)).onPreLogin(event);
 
         verify(event).disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
             "管理者によるプレイヤー情報の編集が行われているため参加できません。管理者にお問い合わせください。");
+        verify(plugin).finishLogin(event);
+    }
+
+    @Test
+    void roleNotAllowedRejectsLobbyLoginWithRoleReason() {
+        AstralRecordLobbyPlugin plugin = mock(AstralRecordLobbyPlugin.class);
+        LobbyApiClient api = mock(LobbyApiClient.class);
+        AsyncPlayerPreLoginEvent event = mock(AsyncPlayerPreLoginEvent.class);
+        UUID playerId = UUID.randomUUID();
+        when(plugin.api()).thenReturn(api);
+        when(plugin.serverId()).thenReturn("lobby");
+        when(event.getUniqueId()).thenReturn(playerId);
+        when(api.getAdmission(playerId, "lobby")).thenReturn(
+            new LobbyApiClient.Admission(false, 0, "role_not_allowed", null, null));
+
+        new LobbyListener(plugin, mock(ServerSelector.class), mock(WebLoginDesk.class)).onPreLogin(event);
+
+        verify(event).disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST,
+            "現在の役職ではこのサーバーに参加できません。");
         verify(plugin).finishLogin(event);
     }
 
