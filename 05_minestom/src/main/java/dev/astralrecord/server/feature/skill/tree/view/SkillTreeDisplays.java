@@ -40,6 +40,7 @@ import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.GameMode;
+import net.minestom.server.entity.ItemEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
@@ -82,6 +83,7 @@ public final class SkillTreeDisplays {
     private static final net.kyori.adventure.key.Key SKILL_TOOLTIP_FONT =
             net.kyori.adventure.key.Key.key("astralrecord", "skill_tooltip");
     private static final Component LABEL_DIVIDER = Component.text("◈──────────◈", NamedTextColor.DARK_GRAY);
+    private static final Component BEDROCK_LABEL_DIVIDER = Component.text("------------", NamedTextColor.DARK_GRAY);
 
     public record Source(CharacterState character, UUID lease, long characterGeneration) {
         Key key() {
@@ -151,7 +153,7 @@ public final class SkillTreeDisplays {
     @FunctionalInterface interface PreviewReader { Optional<Evaluated> read() throws IOException; }
 
     static final class PreviewLoad {
-        private static final long RETRY_TICKS = 200;
+        private static final long RETRY_TICKS = 40;
         private volatile CompletableFuture<Optional<Evaluated>> response;
         private volatile Optional<Evaluated> latest = Optional.empty();
         private volatile boolean closed;
@@ -165,6 +167,15 @@ public final class SkillTreeDisplays {
             if (loaded.isPresent() || (response != null && !response.isDone()) || tick < retryAt) return loaded;
             startFetch(tick + RETRY_TICKS, reader, null);
             return Optional.empty();
+        }
+
+        /** ローカルの最新評価結果を即座に反映する。 */
+        synchronized void setImmediate(Evaluated value) {
+            if (closed || value == null) return;
+            if (worker != null && worker.isAlive()) worker.interrupt();
+            latest = Optional.of(value);
+            response = CompletableFuture.completedFuture(latest);
+            retryNoticeSent = false;
         }
 
         /** 既存の表示データを維持したまま非同期で最新状態を再取得し、完了直後にコールバックする。 */
@@ -289,7 +300,7 @@ public final class SkillTreeDisplays {
                 return;
             }
             reconcileLabelsAndFocus(player, entry, known.get(), pos, lightweight, packReady,
-                    entry.lastJavaPack != packReady);
+                    BedrockInventoryBridge.isBedrock(player), entry.lastJavaPack != packReady);
             entry.lastJavaPack = packReady;
         }
     }
@@ -338,8 +349,17 @@ public final class SkillTreeDisplays {
                 entry.loading.hide(player);
                 api.messages().sendSystem(player, language.apply(player), "skilltree_load_retry");
             }
-            var known = entry.load.poll(player.getAliveTicks(),
-                    () -> ApiConnectionStatus.forSender(player).call(() -> api.readSkillTreePreview(source.character(), source.lease())));
+            var known = entry.load.current();
+            if (known.isEmpty()) {
+                var local = api.readSkillTreePreviewLocal(source.character(), source.lease());
+                if (local.isPresent()) {
+                    entry.load.setImmediate(local.get());
+                    known = local;
+                } else {
+                    known = entry.load.poll(player.getAliveTicks(),
+                            () -> ApiConnectionStatus.forSender(player).call(() -> api.readSkillTreePreview(source.character(), source.lease())));
+                }
+            }
             if (known.isEmpty()) return;
             entry.loading.hide(player);
             var active = known.get();
@@ -369,13 +389,18 @@ public final class SkillTreeDisplays {
                     int limit = bedrock ? MAX_BEDROCK_NODES : MAX_NEAR_NODES;
                     var nearby = active.plan().nearbyNodes(world, viewerPosition.x(), viewerPosition.y(), viewerPosition.z(),
                             radius, p -> instance.isChunkLoaded(position(p)), active.viewer(), limit, true);
-                    reconcileNearNodes(player, entry, nearby);
+                    reconcileNearNodes(player, entry, nearby, bedrock);
                     if (bedrock) rebuildBedrockEdges(entry, active, world, nearby);
-                    entry.lastNearPos = viewerPosition;
-                    entry.nearApplied = true;
+                    if (!nearby.isEmpty()) {
+                        entry.lastNearPos = viewerPosition;
+                        entry.nearApplied = true;
+                    } else {
+                        // チャンク読込直後などで近傍ノードが0件のときはラッチせず、次周期で再評価する。
+                        entry.nearApplied = false;
+                    }
                     nearUpdated = true;
                 }
-                reconcileLabelsAndFocus(player, entry, active, viewerPosition, lightweight, packReady,
+                reconcileLabelsAndFocus(player, entry, active, viewerPosition, lightweight, packReady, bedrock,
                         nearRefresh || movedEnough || settingChanged);
                 entry.lastLightweight = lightweight;
                 entry.lastJavaPack = packReady;
@@ -441,7 +466,8 @@ public final class SkillTreeDisplays {
         return origin != null && viewerPos.y() - origin.y() > OVERVIEW_HEIGHT_THRESHOLD;
     }
 
-    private static void reconcileNearNodes(Player player, Entry entry, List<SkillTreeViewPlan.Node> wantedList) {
+    private static void reconcileNearNodes(Player player, Entry entry, List<SkillTreeViewPlan.Node> wantedList,
+                                           boolean bedrock) {
         var wanted = new HashMap<String, SkillTreeViewPlan.Node>(wantedList.size() * 2);
         for (var node : wantedList) wanted.put(node.id(), node);
 
@@ -466,15 +492,27 @@ public final class SkillTreeDisplays {
             }
             var material = Material.fromKey(node.icon().toLowerCase(Locale.ROOT));
             if (material == null || material == Material.AIR) return;
-            var icon = new Entity(EntityType.ITEM_DISPLAY);
-            icon.setNoGravity(true);
-            icon.editEntityMeta(ItemDisplayMeta.class, meta -> {
-                meta.setItemStack(ItemStack.of(material));
-                meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
-                meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
-                meta.setScale(new Vec(.72));
-            });
-            send(player, icon, position(node.position()).add(0, 1.25, 0));
+            Entity icon;
+            Pos iconPos;
+            if (bedrock) {
+                // 統合版では未置換の ITEM_DISPLAY が描画されないため、浮遊 ItemEntity でアイコンを表示する。
+                var dropped = new ItemEntity(ItemStack.of(material));
+                dropped.setNoGravity(true);
+                icon = dropped;
+                iconPos = position(node.position()).add(0, 1.05, 0);
+            } else {
+                var display = new Entity(EntityType.ITEM_DISPLAY);
+                display.setNoGravity(true);
+                display.editEntityMeta(ItemDisplayMeta.class, meta -> {
+                    meta.setItemStack(ItemStack.of(material));
+                    meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
+                    meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+                    meta.setScale(new Vec(.72));
+                });
+                icon = display;
+                iconPos = position(node.position()).add(0, 1.25, 0);
+            }
+            send(player, icon, iconPos);
             entry.nearNodes.put(id, new NearVisual(icon, node));
         });
     }
@@ -495,7 +533,7 @@ public final class SkillTreeDisplays {
      * - 軽量表示設定時: 視線先の1ノードだけ簡易詳細（SIMPLE）を表示。
      */
     private void reconcileLabelsAndFocus(Player player, Entry entry, Evaluated active, Pos viewerPos,
-                                         boolean lightweight, boolean packReady, boolean refreshAmbient) {
+                                         boolean lightweight, boolean packReady, boolean bedrock, boolean refreshAmbient) {
         var eye = viewerPos.add(0d, player.getEyeHeight(), 0d);
         var forward = viewerPos.direction();
         var candidates = new ArrayList<SkillTreeViewPlan.Node>(entry.nearNodes.size());
@@ -570,7 +608,7 @@ public final class SkillTreeDisplays {
             boolean packChanged = entry.lastJavaPack != packReady;
             if (old != null && !packChanged && old.detail() == target.detail() && old.node().equals(target.node())) return;
             var label = old == null ? newLabelEntity() : old.display();
-            setLabel(label, target.node(), target.detail(), definitions, packReady);
+            setLabel(label, target.node(), target.detail(), definitions, packReady, bedrock);
             if (old == null) {
                 send(player, label, position(target.node().position()).add(0, 1.85, 0));
             } else if (player.isOnline()) {
@@ -900,26 +938,36 @@ public final class SkillTreeDisplays {
             return;
         }
         boolean fallbackUpdate = false;
+        boolean localApplied = false;
         synchronized (entry) {
             if (entries.get(player) != entry || !entry.scope.instanceId().equals(instance.getUuid())
                     || !entry.key.equals(source.key())) {
                 fallbackUpdate = true;
             } else {
-                entry.load.reload(
-                        () -> ApiConnectionStatus.forSender(player).call(() -> api.readSkillTreePreview(source.character(), source.lease())),
-                        () -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                            if (!player.isOnline() || entries.get(player) != entry) return;
-                            synchronized (entry) {
-                                if (entries.get(player) != entry) return;
-                                entry.overlayDataReady = false;
-                                entry.nearApplied = false;
-                                entry.lastBeaconPos = null;
-                            }
-                            update(player, false);
-                        }));
+                var local = api.readSkillTreePreviewLocal(source.character(), source.lease());
+                if (local.isPresent()) {
+                    entry.load.setImmediate(local.get());
+                    entry.overlayDataReady = false;
+                    entry.nearApplied = false;
+                    entry.lastBeaconPos = null;
+                    localApplied = true;
+                } else {
+                    entry.load.reload(
+                            () -> ApiConnectionStatus.forSender(player).call(() -> api.readSkillTreePreview(source.character(), source.lease())),
+                            () -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                                if (!player.isOnline() || entries.get(player) != entry) return;
+                                synchronized (entry) {
+                                    if (entries.get(player) != entry) return;
+                                    entry.overlayDataReady = false;
+                                    entry.nearApplied = false;
+                                    entry.lastBeaconPos = null;
+                                }
+                                update(player, false);
+                            }));
+                }
             }
         }
-        if (fallbackUpdate) {
+        if (fallbackUpdate || localApplied) {
             update(player, false);
         }
     }
@@ -954,33 +1002,34 @@ public final class SkillTreeDisplays {
     }
 
     private static void setLabel(Entity label, SkillTreeViewPlan.Node node, LabelDetail detail,
-                                 MasterData.Snapshot definitions, boolean javaPack) {
+                                 MasterData.Snapshot definitions, boolean javaPack, boolean bedrock) {
         var name = LegacyComponentSerializer.legacyAmpersand().deserialize(node.name().replace('§', '&'));
         boolean unlocked = node.presentation() == SkillTreeViewPlan.Presentation.UNLOCKED;
         boolean available = node.presentation() == SkillTreeViewPlan.Presentation.AVAILABLE;
         boolean detailed = detail == LabelDetail.DETAILED;
         boolean simple = detail == LabelDetail.SIMPLE;
         boolean compact = detail == LabelDetail.COMPACT;
+        Component divider = bedrock ? BEDROCK_LABEL_DIVIDER : LABEL_DIVIDER;
 
         Component baseHeading = unlocked ? name
                 : available ? Component.text(PlainTextComponentSerializer.plainText().serialize(name), NamedTextColor.AQUA)
                 : Component.text(PlainTextComponentSerializer.plainText().serialize(name), NamedTextColor.GRAY);
-        Component heading = nodeHeaderIcon(node, javaPack).append(Component.space()).append(baseHeading);
+        Component heading = nodeHeaderIcon(node, javaPack, bedrock).append(Component.space()).append(baseHeading);
 
         Component state = switch (node.presentation()) {
-            case BLOCKED -> Component.text("✖ 未解放", NamedTextColor.GRAY);
-            case CONDITION_BLOCKED -> Component.text("✖ 未解放・必要条件未達", NamedTextColor.RED);
-            case AVAILABLE -> Component.text("● 解放可能", NamedTextColor.GREEN);
-            case UNLOCKED -> Component.text("✔ 解放済み", NamedTextColor.GREEN);
-            case INACTIVE -> Component.text("⚠ 効果停止中: CP/PP 不足", NamedTextColor.RED);
-            case INACTIVE_CONDITION -> Component.text("⚠ 効果停止中: 解放条件未達", NamedTextColor.RED);
+            case BLOCKED -> Component.text((bedrock ? "× " : "✖ ") + "未解放", NamedTextColor.GRAY);
+            case CONDITION_BLOCKED -> Component.text((bedrock ? "× " : "✖ ") + "未解放・必要条件未達", NamedTextColor.RED);
+            case AVAILABLE -> Component.text((bedrock ? "○ " : "● ") + "解放可能", NamedTextColor.GREEN);
+            case UNLOCKED -> Component.text((bedrock ? "○ " : "✔ ") + "解放済み", NamedTextColor.GREEN);
+            case INACTIVE -> Component.text((bedrock ? "! " : "⚠ ") + "効果停止中: CP/PP 不足", NamedTextColor.RED);
+            case INACTIVE_CONDITION -> Component.text((bedrock ? "! " : "⚠ ") + "効果停止中: 解放条件未達", NamedTextColor.RED);
         };
 
         var lines = new ArrayList<Component>();
         lines.add(heading);
         if (detailed) {
             lines.add(state);
-            lines.add(LABEL_DIVIDER);
+            lines.add(divider);
         }
 
         // ポイント消費・使用クラス情報
@@ -992,7 +1041,7 @@ public final class SkillTreeDisplays {
         if (node.cost() != null && (detailed || simple || (compact && node.cost().type() == SkillTreeViewPlan.PointType.CP && classDisplay != null))) {
             var costLine = Component.empty();
             if (detailed) {
-                costLine = costLine.append(dialogIcon('\uE703', "◈", NamedTextColor.GOLD, javaPack)).append(Component.space());
+                costLine = costLine.append(dialogIcon('\uE703', bedrock ? "*" : "◈", NamedTextColor.GOLD, javaPack)).append(Component.space());
             }
             if (node.cost().type() == SkillTreeViewPlan.PointType.CP) {
                 if (classDisplay != null) {
@@ -1017,24 +1066,24 @@ public final class SkillTreeDisplays {
         if (detailed) {
             if (node.cost() != null && node.cost().type() == SkillTreeViewPlan.PointType.CP) {
                 if (classDisplay != null) {
-                    lines.add(dialogIcon('\uE700', "◆", NamedTextColor.AQUA, javaPack)
+                    lines.add(dialogIcon('\uE700', bedrock ? "-" : "◆", NamedTextColor.AQUA, javaPack)
                             .append(Component.space())
                             .append(Component.text("使用クラス: ", NamedTextColor.GRAY))
                             .append(Component.text(classDisplay, conditionColor)));
                 } else if (node.cost().amount() > 0) {
-                    lines.add(dialogIcon('\uE700', "◆", NamedTextColor.LIGHT_PURPLE, javaPack)
+                    lines.add(dialogIcon('\uE700', bedrock ? "-" : "◆", NamedTextColor.LIGHT_PURPLE, javaPack)
                             .append(Component.space())
                             .append(Component.text("使用クラス: ", NamedTextColor.GRAY))
                             .append(Component.text("クリック時にGUIで選択", NamedTextColor.LIGHT_PURPLE)));
                 }
             } else if (classDisplay != null) {
-                lines.add(dialogIcon('\uE700', "◆", NamedTextColor.AQUA, javaPack)
+                lines.add(dialogIcon('\uE700', bedrock ? "-" : "◆", NamedTextColor.AQUA, javaPack)
                         .append(Component.space())
                         .append(Component.text("必要クラス: ", NamedTextColor.GRAY))
                         .append(Component.text(classDisplay, conditionColor)));
             }
             if (node.requiredLevel() > 0) {
-                lines.add(Component.text(" ▸ 必要レベル: ", NamedTextColor.GRAY)
+                lines.add(Component.text(bedrock ? " > 必要レベル: " : " ▸ 必要レベル: ", NamedTextColor.GRAY)
                         .append(Component.text("Lv." + node.requiredLevel(), conditionColor)));
             }
         } else if (simple && classDisplay != null) {
@@ -1060,23 +1109,23 @@ public final class SkillTreeDisplays {
                             return labelName.isBlank() ? option.label() : labelName;
                         })
                         .toList();
-                lines.add(dialogIcon('\uE701', "✦", NamedTextColor.LIGHT_PURPLE, javaPack)
+                lines.add(dialogIcon('\uE701', bedrock ? "*" : "✦", NamedTextColor.LIGHT_PURPLE, javaPack)
                         .append(Component.space())
                         .append(Component.text("選択候補 (+" + bonusText + "): ", NamedTextColor.LIGHT_PURPLE))
                         .append(Component.text(String.join(" / ", candidateNames), NamedTextColor.WHITE)));
             } else if (node.effects().isEmpty()) {
-                lines.add(Component.text("✦ 選択ステータス", NamedTextColor.LIGHT_PURPLE));
+                lines.add(Component.text((bedrock ? "* " : "✦ ") + "選択ステータス", NamedTextColor.LIGHT_PURPLE));
             }
         }
 
         if (node.grantsSkill()) {
             if (detailed && !node.skillIds().isEmpty()) {
-                lines.add(LABEL_DIVIDER);
-                lines.add(dialogIcon('\uE702', "★", NamedTextColor.GOLD, javaPack)
+                lines.add(divider);
+                lines.add(dialogIcon('\uE702', bedrock ? "*" : "★", NamedTextColor.GOLD, javaPack)
                         .append(Component.space())
                         .append(Component.text("スキル使用許可", NamedTextColor.GOLD)));
                 for (String skillId : node.skillIds()) {
-                    appendSkillDetailLines(lines, skillId, definitions, javaPack);
+                    appendSkillDetailLines(lines, skillId, definitions, javaPack, bedrock);
                 }
                 lines.add(Component.text(" 解放後、スキルメニューから習得", NamedTextColor.GRAY));
             } else if (!node.skillIds().isEmpty()) {
@@ -1085,10 +1134,10 @@ public final class SkillTreeDisplays {
                     Component skillName = skillJson == null
                             ? Component.text("スキル習得", NamedTextColor.GOLD)
                             : new SkillDefinition(skillJson).name().colorIfAbsent(NamedTextColor.GOLD);
-                    lines.add(skillIcon(skillId, javaPack).append(Component.space()).append(skillName));
+                    lines.add(skillIcon(skillId, javaPack, bedrock).append(Component.space()).append(skillName));
                 }
             } else {
-                lines.add(Component.text("★スキル習得", NamedTextColor.GOLD));
+                lines.add(Component.text((bedrock ? "* " : "★") + "スキル習得", NamedTextColor.GOLD));
             }
         } else if (node.effects().isEmpty() && node.statusChoices().isEmpty() && !node.filterStatuses().isEmpty()) {
             lines.add(Component.text("選択ステータス", NamedTextColor.LIGHT_PURPLE));
@@ -1100,15 +1149,15 @@ public final class SkillTreeDisplays {
                 boolean needsGui = !node.statusChoices().isEmpty()
                         || (node.cost() != null && node.cost().type() == SkillTreeViewPlan.PointType.CP
                                 && node.cost().amount() > 0 && node.requiredClass() == null);
-                lines.add(LABEL_DIVIDER);
-                lines.add(dialogIcon('\uE705', "▸", NamedTextColor.YELLOW, javaPack)
+                lines.add(divider);
+                lines.add(dialogIcon('\uE705', bedrock ? ">" : "▸", NamedTextColor.YELLOW, javaPack)
                         .append(Component.space())
                         .append(Component.text(needsGui ? "左クリック: 選択GUIを開いて解放" : "左クリック: ノードを解放",
                                 NamedTextColor.YELLOW)));
             } else if ((unlocked || node.presentation() == SkillTreeViewPlan.Presentation.INACTIVE) && relockEnabled()) {
-                lines.add(LABEL_DIVIDER);
+                lines.add(divider);
                 String costSuffix = node.relockGoldCost() >= 0 ? " (" + node.relockGoldCost() + "G)" : "";
-                lines.add(dialogIcon('\uE703', "▸", NamedTextColor.GOLD, javaPack)
+                lines.add(dialogIcon('\uE703', bedrock ? ">" : "▸", NamedTextColor.GOLD, javaPack)
                         .append(Component.space())
                         .append(Component.text("右クリック: ノードを解除" + costSuffix, NamedTextColor.GOLD)));
             }
@@ -1122,15 +1171,15 @@ public final class SkillTreeDisplays {
         });
     }
 
-    private static Component nodeHeaderIcon(SkillTreeViewPlan.Node node, boolean javaPack) {
+    private static Component nodeHeaderIcon(SkillTreeViewPlan.Node node, boolean javaPack, boolean bedrock) {
         if (node.grantsSkill()) {
-            if (!node.skillIds().isEmpty()) return skillIcon(node.skillIds().getFirst(), javaPack);
-            return dialogIcon('\uE702', "★", NamedTextColor.GOLD, javaPack);
+            if (!node.skillIds().isEmpty()) return skillIcon(node.skillIds().getFirst(), javaPack, bedrock);
+            return dialogIcon('\uE702', bedrock ? "*" : "★", NamedTextColor.GOLD, javaPack);
         }
         if (!node.statusChoices().isEmpty()) {
-            return dialogIcon('\uE701', "✦", NamedTextColor.LIGHT_PURPLE, javaPack);
+            return dialogIcon('\uE701', bedrock ? "*" : "✦", NamedTextColor.LIGHT_PURPLE, javaPack);
         }
-        return dialogIcon('\uE701', "◆", NamedTextColor.AQUA, javaPack);
+        return dialogIcon('\uE701', bedrock ? "-" : "◆", NamedTextColor.AQUA, javaPack);
     }
 
     private static Component dialogIcon(char glyph, String fallback, NamedTextColor fallbackColor, boolean javaPack) {
@@ -1141,8 +1190,8 @@ public final class SkillTreeDisplays {
                 .decoration(TextDecoration.ITALIC, false));
     }
 
-    private static Component skillIcon(String skillId, boolean javaPack) {
-        if (!javaPack) return Component.empty().append(Component.text("★", NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false));
+    private static Component skillIcon(String skillId, boolean javaPack, boolean bedrock) {
+        if (!javaPack) return Component.empty().append(Component.text(bedrock ? "*" : "★", NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false));
         String glyph = ActionRingIcons.tooltipGlyph(skillId);
         if (glyph != null) {
             return Component.empty().append(Component.text(glyph, NamedTextColor.WHITE)
@@ -1167,11 +1216,12 @@ public final class SkillTreeDisplays {
     }
 
     private static void appendSkillDetailLines(List<Component> lines, String skillId,
-                                               MasterData.Snapshot definitions, boolean javaPack) {
+                                               MasterData.Snapshot definitions, boolean javaPack, boolean bedrock) {
         var raw = definitions == null ? null : definitions.skill(skillId);
+        String bullet = bedrock ? " > " : " ▸ ";
         if (raw == null) {
-            lines.add(Component.text(" ▸ ", NamedTextColor.DARK_GRAY)
-                    .append(skillIcon(skillId, javaPack))
+            lines.add(Component.text(bullet, NamedTextColor.DARK_GRAY)
+                    .append(skillIcon(skillId, javaPack, bedrock))
                     .append(Component.space())
                     .append(Component.text(skillId, NamedTextColor.WHITE)));
             return;
@@ -1179,8 +1229,8 @@ public final class SkillTreeDisplays {
         var def = new SkillDefinition(raw);
         String kindLabel = def.passive() ? "パッシブ" : "アクティブ";
         NamedTextColor kindColor = def.passive() ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.AQUA;
-        lines.add(Component.text(" ▸ ", NamedTextColor.DARK_GRAY)
-                .append(skillIcon(skillId, javaPack))
+        lines.add(Component.text(bullet, NamedTextColor.DARK_GRAY)
+                .append(skillIcon(skillId, javaPack, bedrock))
                 .append(Component.space())
                 .append(def.name().colorIfAbsent(NamedTextColor.WHITE))
                 .append(Component.text(" [" + kindLabel + "]", kindColor)));
@@ -1198,7 +1248,7 @@ public final class SkillTreeDisplays {
         double eng = resolved.costs().getOrDefault(SkillDefinition.Resource.ENERGY, 0d);
         if (eng > 0d) statsParts.add("ENG: " + trimNumber(eng));
         if (!statsParts.isEmpty()) {
-            lines.add(Component.text("   " + String.join(" │ ", statsParts), NamedTextColor.GRAY));
+            lines.add(Component.text("   " + String.join(bedrock ? " | " : " │ ", statsParts), NamedTextColor.GRAY));
         }
 
         var ingredients = def.aggregatedIngredients(false);

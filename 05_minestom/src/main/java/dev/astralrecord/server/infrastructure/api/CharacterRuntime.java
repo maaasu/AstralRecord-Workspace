@@ -34,6 +34,7 @@ final class CharacterRuntime {
         JsonObject skillTree;
         boolean noSavedSkillTree;
         volatile boolean uncertainSkillTreeWrite;
+        SkillTreeViewEvaluation.Progress cachedProgress;
         Lease(UUID owner) {
             this.owner = owner;
             byte[] random = new byte[32];
@@ -204,6 +205,121 @@ final class CharacterRuntime {
                 lease.noSavedSkillTree = false;
                 lease.uncertainSkillTreeWrite = false;
             }
+        }
+    }
+
+    void cacheSkillTreeProgress(UUID owner, UUID account, UUID expected, SkillTreeViewEvaluation.Progress progress) {
+        var lease = leases.get(account);
+        if (lease == null || progress == null || !account.equals(progress.accountId())) return;
+        synchronized (lease) {
+            if (valid(owner, account, expected)) lease.cachedProgress = progress;
+        }
+    }
+
+    Optional<SkillTreeViewEvaluation.Progress> cachedSkillTreeProgress(UUID owner, UUID account, UUID expected,
+                                                                       int level, String classId, int classLevel) {
+        var lease = leases.get(account);
+        if (lease == null || classId == null) return Optional.empty();
+        synchronized (lease) {
+            if (!valid(owner, account, expected) || lease.cachedProgress == null) return Optional.empty();
+            var cached = lease.cachedProgress;
+            if (!account.equals(cached.accountId()) || cached.level() != level
+                    || !classId.equalsIgnoreCase(cached.currentClass())) return Optional.empty();
+            Integer cachedClassLevel = cached.classLevels().get(cached.currentClass());
+            if (cachedClassLevel == null || cachedClassLevel != classLevel) return Optional.empty();
+            return Optional.of(cached);
+        }
+    }
+
+    Optional<SkillTreeDisplays.Evaluated> skillTreePreviewLocal(UUID owner, UUID account, UUID expected,
+                                                                SkillTreeViewEvaluation.Progress progress) {
+        var lease = leases.get(account);
+        if (lease == null || !progress.accountId().equals(account)) return Optional.empty();
+        JsonObject snapshot;
+        boolean firstVisit;
+        synchronized (lease) {
+            if (!ready() || !valid(owner, account, expected) || lease.uncertainSkillTreeWrite) return Optional.empty();
+            snapshot = lease.skillTree == null ? null : lease.skillTree.deepCopy();
+            firstVisit = lease.noSavedSkillTree;
+        }
+        if (snapshot == null && !firstVisit) return Optional.empty();
+        var definition = previewDefinition();
+        if (definition.isEmpty()) return Optional.empty();
+        var displayed = snapshot != null ? snapshot : emptyPreviewState(account);
+        var view = definition.flatMap(d -> d.evaluation().evaluate(progress, displayed)
+                .map(viewer -> new SkillTreeDisplays.Evaluated(d.plan(), viewer)));
+        return ready() && valid(owner, account, expected) ? view : Optional.empty();
+    }
+
+    Optional<AstralApi.SkillTreeOffer> skillTreeOfferLocal(UUID owner, UUID account, UUID expected,
+            SkillTreeViewEvaluation.Progress progress, String nodeId) {
+        var lease = leases.get(account);
+        if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
+        JsonObject basis;
+        synchronized (lease) {
+            if (!ready() || !valid(owner, account, expected) || lease.uncertainSkillTreeWrite) return Optional.empty();
+            basis = lease.skillTree == null && lease.noSavedSkillTree ? emptyPreviewState(account) : lease.skillTree;
+            if (basis == null) return Optional.empty();
+            basis = basis.deepCopy();
+        }
+        var definition = previewDefinition();
+        if (definition.isEmpty()) return Optional.empty();
+        if (!(basis.get("version") instanceof JsonPrimitive version) || !version.isNumber()) return Optional.empty();
+        int stateVersion;
+        try {
+            stateVersion = version.getAsBigDecimal().intValueExact();
+        } catch (ArithmeticException | NumberFormatException invalid) {
+            return Optional.empty();
+        }
+        var options = definition.get().evaluation().unlockOptions(progress, basis, nodeId);
+        return valid(owner, account, expected)
+                ? options.map(choice -> new AstralApi.SkillTreeOffer(generation, stateVersion, choice))
+                : Optional.empty();
+    }
+
+    Optional<SkillTreeViewEvaluation.RelockDraft> skillTreeRelockPreviewLocal(UUID owner, UUID account, UUID expected,
+            SkillTreeViewEvaluation.Progress progress, String nodeId) {
+        var lease = leases.get(account);
+        if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
+        JsonObject basis;
+        synchronized (lease) {
+            if (!ready() || !valid(owner, account, expected) || lease.uncertainSkillTreeWrite || lease.skillTree == null)
+                return Optional.empty();
+            basis = lease.skillTree.deepCopy();
+        }
+        var definition = previewDefinition();
+        if (definition.isEmpty()) return Optional.empty();
+        var draft = definition.get().evaluation().draftRelock(progress, basis, nodeId);
+        return ready() && valid(owner, account, expected) ? draft : Optional.empty();
+    }
+
+    Optional<SkillTreeViewEvaluation.RelockCheck> inspectSkillTreeRelockLocal(UUID owner, UUID account, UUID expected,
+            SkillTreeViewEvaluation.Progress progress, String nodeId) {
+        var lease = leases.get(account);
+        if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
+        JsonObject basis;
+        synchronized (lease) {
+            if (!ready() || !valid(owner, account, expected) || lease.uncertainSkillTreeWrite) return Optional.empty();
+            boolean firstVisit = lease.skillTree == null;
+            if (firstVisit && !lease.noSavedSkillTree) return Optional.empty();
+            basis = firstVisit ? emptyPreviewState(account) : lease.skillTree.deepCopy();
+        }
+        var definition = previewDefinition();
+        if (definition.isEmpty()) return Optional.empty();
+        var check = definition.get().evaluation().inspectRelock(progress, basis, nodeId);
+        return ready() && valid(owner, account, expected) ? check : Optional.empty();
+    }
+
+    Optional<Map<String, SkillTreeViewEvaluation.Modifier>> skillTreeModifiersLocal(UUID owner, UUID account,
+            UUID expected, SkillTreeViewEvaluation.Progress progress) {
+        var lease = leases.get(account);
+        if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
+        var definition = previewDefinition();
+        if (definition.isEmpty()) return Optional.empty();
+        synchronized (lease) {
+            if (!valid(owner, account, expected) || lease.uncertainSkillTreeWrite) return Optional.empty();
+            if (lease.skillTree == null) return lease.noSavedSkillTree ? Optional.of(Map.of()) : Optional.empty();
+            return definition.get().evaluation().earnedModifiers(progress, lease.skillTree);
         }
     }
 

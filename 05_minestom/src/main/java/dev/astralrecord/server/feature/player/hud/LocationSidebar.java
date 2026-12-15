@@ -75,6 +75,19 @@ public final class LocationSidebar {
         return rows;
     }
 
+    public static Map<String, Component> withQuest(Map<String, Component> base, Component questTracking) {
+        if (questTracking == null || questTracking.equals(Component.empty())) return base;
+        var rows = new LinkedHashMap<>(base);
+        for (String optional : List.of("ping", "mspt")) {
+            if (rows.size() + 1 <= MAX_LINES) break;
+            rows.remove(optional);
+        }
+        if (rows.size() < MAX_LINES) {
+            rows.put("quest", questTracking);
+        }
+        return rows;
+    }
+
     private static Component challengeCell(ChallengeHud.Cell cell) {
         var color = switch (cell.tone()) {
             case GRAY -> NamedTextColor.GRAY;
@@ -88,7 +101,7 @@ public final class LocationSidebar {
     }
 
     private static void addProfile(Map<String, Component> rows, StatusHud.Profile profile) {
-        rows.put("profile", Component.text("◈─── player ───◈", NamedTextColor.DARK_AQUA));
+        rows.put("profile", Component.text("--- ステータス ---", NamedTextColor.DARK_AQUA));
         rows.put("player_level", row("レベル", NamedTextColor.GOLD, "Lv." + profile.level(), NamedTextColor.YELLOW));
         if (profile.className() != null && !profile.className().isBlank()) {
             var name = LegacyComponentSerializer.legacyAmpersand().deserialize(profile.className().replace('§', '&'));
@@ -99,10 +112,10 @@ public final class LocationSidebar {
         if (profile.classProgressPercent() != null) {
             int percent = Math.clamp(profile.classProgressPercent(), 0, 100);
             int filled = percent / 10;
-            rows.put("class_exp", Component.text("EXP ", NamedTextColor.DARK_GRAY)
-                    .append(Component.text("▰".repeat(filled), NamedTextColor.AQUA))
-                    .append(Component.text("▰".repeat(10 - filled), NamedTextColor.DARK_GRAY))
-                    .append(Component.text(" " + percent + "%", NamedTextColor.WHITE)));
+            rows.put("class_exp", Component.text("EXP [", NamedTextColor.GRAY)
+                    .append(Component.text("=".repeat(filled), NamedTextColor.AQUA))
+                    .append(Component.text("-".repeat(10 - filled), NamedTextColor.DARK_GRAY))
+                    .append(Component.text("] " + percent + "%", NamedTextColor.WHITE)));
         }
         if (profile.gold() != null)
             rows.put("gold", row("Gold", NamedTextColor.GOLD,

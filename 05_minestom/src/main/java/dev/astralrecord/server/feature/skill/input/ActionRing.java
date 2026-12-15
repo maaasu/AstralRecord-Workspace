@@ -584,6 +584,10 @@ public final class ActionRing {
                 session.focusedAt, session.confirmedAt, player.getAliveTicks());
     }
 
+    public boolean isSelectingBedrock(Player player) {
+        return player != null && sessions.get(player) instanceof BedrockSession;
+    }
+
     private void closeSelection(Player player, boolean restore) {
         pendingBlockUse.remove(player);
         Session removed = sessions.remove(player);

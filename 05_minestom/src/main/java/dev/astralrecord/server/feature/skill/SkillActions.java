@@ -1492,6 +1492,10 @@ public final class SkillActions {
         return state.prepare(build.masters(), loadout, selected);
     }
 
+    public boolean isSelectingBedrockSkill(Player player) {
+        return ring.isSelectingBedrock(player);
+    }
+
     public void closeActionRing(Player player) {
         ring.close(player);
     }
