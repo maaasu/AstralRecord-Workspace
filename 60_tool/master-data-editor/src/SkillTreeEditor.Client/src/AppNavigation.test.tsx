@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { DockviewApi } from 'dockview-react'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -174,4 +174,28 @@ it('opens desktop panels from the keyboard and keeps workspace and popout comman
   expect(trigger).toHaveFocus()
   await user.click(popout)
   expect(openPopout).toHaveBeenCalledWith(expect.objectContaining({ id: 'analytics' }), expect.objectContaining({ position: expect.any(Object) }))
+})
+
+it('closes and cycles dockview tabs with Ctrl+W and Ctrl+Tab', async () => {
+  render(<App />)
+  const draft = await screen.findByLabelText('マスターの下書き')
+  fireEvent.click(screen.getByRole('button', { name: 'スキルツリー' }))
+  const tree = await screen.findByLabelText('ツリーの下書き')
+  expect(tree).toBeVisible()
+
+  const cycleNext = new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, bubbles: true, cancelable: true })
+  act(() => { window.dispatchEvent(cycleNext) })
+  expect(cycleNext.defaultPrevented).toBe(true)
+  await waitFor(() => expect(draft).toBeVisible())
+
+  const cyclePrev = new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })
+  act(() => { window.dispatchEvent(cyclePrev) })
+  expect(cyclePrev.defaultPrevented).toBe(true)
+  await waitFor(() => expect(tree).toBeVisible())
+
+  const closeKey = new KeyboardEvent('keydown', { key: 'w', ctrlKey: true, bubbles: true, cancelable: true })
+  act(() => { window.dispatchEvent(closeKey) })
+  expect(closeKey.defaultPrevented).toBe(true)
+  await waitFor(() => expect(screen.queryByLabelText('ツリーの下書き')).not.toBeInTheDocument())
+  await waitFor(() => expect(draft).toBeVisible())
 })

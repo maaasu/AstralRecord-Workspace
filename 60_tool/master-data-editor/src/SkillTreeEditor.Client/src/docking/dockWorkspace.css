@@ -6,7 +6,7 @@
   --dv-tabs-and-actions-container-background-color: var(--surface-sidebar);
   --dv-activegroup-visiblepanel-tab-background-color: var(--surface);
   --dv-activegroup-hiddenpanel-tab-background-color: var(--surface-sidebar);
-  --dv-inactivegroup-visiblepanel-tab-background-color: var(--surface-raised);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--surface);
   --dv-inactivegroup-hiddenpanel-tab-background-color: var(--surface-sidebar);
   --dv-activegroup-visiblepanel-tab-color: var(--accent);
   --dv-activegroup-hiddenpanel-tab-color: var(--text-muted);
@@ -31,13 +31,53 @@
 .dockview-theme-astral .dv-resize-container:has(> .dv-groupview) {
   border-radius: var(--radius-panel, 10px);
 }
-.dockview-theme-astral .dv-tabs-and-actions-container { padding-inline: 3px; }
-.dockview-theme-astral .dv-tab { min-width: 0; border-radius: var(--radius-control, 7px) var(--radius-control, 7px) 0 0; }
+.dockview-theme-astral .dv-tabs-and-actions-container {
+  padding-inline: 3px;
+  border-bottom: 1px solid var(--line);
+}
+.dockview-theme-astral .dv-tab {
+  min-width: 0;
+  padding: 0 6px 0 10px;
+  border-radius: var(--radius-control, 7px) var(--radius-control, 7px) 0 0;
+}
 .dockview-theme-astral .dv-tabs-container > .dv-tab:not(:first-child)::before { display: none; }
-.dockview-theme-astral .dv-default-tab { min-width: 0; }
-.dockview-theme-astral .dv-active-group .dv-active-tab { box-shadow: inset 0 1px var(--line-bright); }
-.dockview-theme-astral .dv-tab:focus-visible::after, .dockview-theme-astral .dv-tab:has(:focus-visible)::after {
-  border-radius: inherit;
+.dockview-theme-astral .dv-default-tab {
+  min-width: 0;
+  gap: 4px;
+}
+.dockview-theme-astral .dv-default-tab .dv-default-tab-content {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: 0;
+}
+.dockview-theme-astral .dv-default-tab .dv-default-tab-action {
+  border-radius: var(--radius-small, 5px);
+  color: var(--text-muted);
+}
+.dockview-theme-astral .dv-default-tab .dv-default-tab-action:hover {
+  border-radius: var(--radius-small, 5px);
+  color: var(--text);
+  background-color: var(--surface-soft);
+}
+.dockview-theme-astral .dv-default-tab .dv-default-tab-action:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1px;
+}
+.dockview-theme-astral .dv-active-group .dv-active-tab {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.dockview-theme-astral .dv-groupview > .dv-tabs-and-actions-container .dv-tabs-container > .dv-tab.dv-inactive-tab:hover {
+  background-color: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+}
+.dockview-theme-astral .dv-tab:focus-visible::after,
+.dockview-theme-astral .dv-tab:has(:focus-visible)::after {
+  display: none;
+}
+.dockview-theme-astral .dv-tab:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -2px;
 }
 .dock-panel-slot, .dock-panel-content, .dock-panel-content > .master-app-content { height: 100%; min-width: 0; min-height: 0; }
 .dock-panel-slot { overflow: hidden; }

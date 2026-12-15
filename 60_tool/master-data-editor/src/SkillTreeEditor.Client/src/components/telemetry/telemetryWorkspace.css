@@ -10,6 +10,7 @@
 
 .telemetry-toolbar {
   display: flex;
+  flex: 0 0 auto;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
@@ -89,15 +90,18 @@
 
 .telemetry-tabs {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 2px;
   padding: 0 12px;
   background: var(--panel, #252a32);
   border-bottom: 1px solid var(--border, #353b45);
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .telemetry-tab {
+  flex: 0 0 auto;
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -107,6 +111,10 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.telemetry-tab:focus-visible {
+  outline-offset: -2px;
 }
 
 .telemetry-tab:hover {
@@ -121,7 +129,7 @@
 }
 
 .telemetry-body {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   min-height: 0;
   overflow: auto;
   padding: 12px;
