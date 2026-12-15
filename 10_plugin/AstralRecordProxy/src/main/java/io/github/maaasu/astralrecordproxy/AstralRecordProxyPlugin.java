@@ -19,6 +19,7 @@ import com.velocitypowered.api.event.player.ServerPreConnectEvent;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
+import com.velocitypowered.api.network.ProtocolVersion;
 import com.velocitypowered.api.plugin.Dependency;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
@@ -36,6 +37,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.title.Title;
 import org.slf4j.Logger;
 
 import java.io.IOException;
@@ -65,6 +67,9 @@ import java.util.concurrent.atomic.AtomicReference;
     dependencies = @Dependency(id = "geyser", optional = true))
 public final class AstralRecordProxyPlugin {
     static final long SERVER_METRICS_TTL_NANOS = TimeUnit.SECONDS.toNanos(15L);
+    static final int RECOMMENDED_PROTOCOL_VERSION = 777;
+    private static final Title.Times VERSION_WARNING_TIMES =
+        Title.Times.times(Duration.ofMillis(250L), Duration.ofSeconds(5L), Duration.ofMillis(500L));
     private static final TextColor ASTRALDER_GOLD = TextColor.color(0xB88A43);
     private static final TextColor ASTRALDER_GLOW = TextColor.color(0xFFFAE8);
     private static final String LIFECYCLE_ACTION_JOIN = "join";
@@ -403,6 +408,33 @@ public final class AstralRecordProxyPlugin {
         proxy.getScheduler().buildTask(this, this::refreshTabEntries)
             .delay(Duration.ofSeconds(1L))
             .schedule();
+        if (event.getPreviousServer() == null) {
+            warnIfBelowRecommendedVersion(event.getPlayer());
+        }
+    }
+
+    private void warnIfBelowRecommendedVersion(Player player) {
+        if (!isBelowRecommendedVersion(player.getProtocolVersion(), isBedrockPlayer(player.getUniqueId()))) return;
+        proxy.getScheduler().buildTask(this, () -> {
+            if (player.isActive()) player.showTitle(versionWarningTitle());
+        }).delay(Duration.ofSeconds(1L)).schedule();
+    }
+
+    static boolean isBelowRecommendedVersion(ProtocolVersion protocolVersion, boolean bedrockConnection) {
+        return protocolVersion != null
+            && !protocolVersion.isUnknown()
+            && isBelowRecommendedProtocol(protocolVersion.getProtocol(), bedrockConnection);
+    }
+
+    static boolean isBelowRecommendedProtocol(int protocol, boolean bedrockConnection) {
+        return !bedrockConnection && protocol < RECOMMENDED_PROTOCOL_VERSION;
+    }
+
+    static Title versionWarningTitle() {
+        return Title.title(
+            Component.text("MCバージョンが不足しています", NamedTextColor.RED, TextDecoration.BOLD),
+            Component.text("バージョン 26.3 が推奨されています", NamedTextColor.YELLOW),
+            VERSION_WARNING_TIMES);
     }
 
     @Subscribe
