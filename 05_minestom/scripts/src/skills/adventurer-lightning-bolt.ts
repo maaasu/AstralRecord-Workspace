@@ -36,7 +36,8 @@ export default defineSkill({
                     itemModel: "astralrecord:skill_lightning_bolt_orb",
                     modelScale: 0.75, // 雷球サイズ
                     modelSpinDegPerTick: 35, // 高速スピン (35°/tick)
-                    trailParticle: "electric_spark", // Bedrock 版向け軌跡
+                    particleViewers: "all", // Java 版にも電撃の軌跡・着弾パーティクルを併用表示
+                    trailParticle: "electric_spark", // 飛翔軌跡パーティクル
                     hitParticle: "electric_spark",
                     onHitTag: "lightning_bolt",
                     state: { primaryRatio, chainRatio, chainRadius, maxChainTargets, shockChance, shockTicks },

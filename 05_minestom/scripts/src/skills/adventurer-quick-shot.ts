@@ -30,7 +30,8 @@ export default defineSkill({
                     itemModel: "astralrecord:skill_quick_shot_bolt",
                     modelScale: vec.of(0.42, 0.42, 1.35), // 細長い矢の比率
                     modelSpinDegPerTick: 24, // 飛翔中に進行軸周りで高速スピン (24°/tick)
-                    trailParticle: "crit", // Bedrock 版向け軌跡フォールバック
+                    particleViewers: "all", // Java 版にも控えめな軌跡・着弾パーティクルを併用表示
+                    trailParticle: "crit", // 飛翔軌跡パーティクル
                     hitParticle: "crit",
                     onHitTag: "quick_shot",
                     state: { damageRatio },
