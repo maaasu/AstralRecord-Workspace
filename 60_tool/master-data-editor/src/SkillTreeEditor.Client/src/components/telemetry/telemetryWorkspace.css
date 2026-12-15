@@ -20,8 +20,11 @@
 
 .telemetry-toolbar-group {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .telemetry-toolbar-spacer {
@@ -42,7 +45,9 @@
 .telemetry-toolbar input[type='text'],
 .telemetry-toolbar input[type='number'],
 .telemetry-subbar select,
-.telemetry-subbar input {
+.telemetry-subbar input[type='date'],
+.telemetry-subbar input[type='text'],
+.telemetry-subbar input[type='number'] {
   background: var(--input-bg, #1b1f25);
   color: var(--text, #dce1ea);
   border: 1px solid var(--border, #3c4350);
@@ -54,9 +59,11 @@
 
 .telemetry-preset-pills {
   display: inline-flex;
+  flex-wrap: wrap;
   border: 1px solid var(--border, #3c4350);
   border-radius: 5px;
   overflow: hidden;
+  max-width: 100%;
 }
 
 .telemetry-preset-pills button {
@@ -67,6 +74,7 @@
   padding: 4px 8px;
   font-size: 12px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .telemetry-preset-pills button:last-child {
@@ -240,6 +248,7 @@
   background: var(--panel, #252a32);
   border: 1px solid var(--border, #353b45);
   border-radius: 6px;
+  min-width: 0;
 }
 
 .telemetry-subbar label {
@@ -248,6 +257,8 @@
   gap: 5px;
   font-size: 12px;
   color: var(--muted, #9aa4b4);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .telemetry-badge {
