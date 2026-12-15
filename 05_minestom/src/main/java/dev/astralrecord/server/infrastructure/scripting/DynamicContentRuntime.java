@@ -43,7 +43,7 @@ public final class DynamicContentRuntime implements AutoCloseable {
     public static final GraalScriptRuntime.Limits DEFAULT_LIMITS = new GraalScriptRuntime.Limits(
             128,
             Duration.ofSeconds(5),
-            Duration.ofMillis(150),
+            Duration.ofMillis(500),
             200_000L,
             256 * 1024,
             256 * 1024
@@ -75,14 +75,18 @@ public final class DynamicContentRuntime implements AutoCloseable {
     private final GraalScriptRuntime.Limits limits;
     private final AtomicReference<Generation> active = new AtomicReference<>();
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final AtomicBoolean recovering = new AtomicBoolean();
+    private volatile long nextRecoveryAllowedNanos;
+    private volatile ScriptBundle lastBundle;
     private final ScriptBundleWatcher watcher;
     private final Consumer<Generation> onReload;
+    private final Consumer<Exception> onFailure;
 
     public DynamicContentRuntime(Path distDirectory, GraalScriptRuntime.Limits limits,
                                  Consumer<Generation> onReload, Consumer<Exception> onFailure) throws IOException {
         this.limits = Objects.requireNonNull(limits);
         this.onReload = Objects.requireNonNull(onReload);
-        Objects.requireNonNull(onFailure);
+        this.onFailure = Objects.requireNonNull(onFailure);
         this.engine = Engine.newBuilder("js").option("engine.WarnInterpreterOnly", "false").build();
         Path normalized = Objects.requireNonNull(distDirectory).toAbsolutePath().normalize();
         this.distDirectory = normalized;
@@ -102,6 +106,7 @@ public final class DynamicContentRuntime implements AutoCloseable {
         this.distDirectory = null;
         this.limits = Objects.requireNonNull(limits);
         this.onReload = ignored -> {};
+        this.onFailure = ignored -> {};
         this.engine = Engine.newBuilder("js").option("engine.WarnInterpreterOnly", "false").build();
         this.watcher = null;
     }
@@ -165,7 +170,8 @@ public final class DynamicContentRuntime implements AutoCloseable {
         synchronized (lifecycleLock) {
             if (closed.get()) return;
             var current = active.get();
-            if (current != null && current.fingerprint().equals(bundle.fingerprint())) return;
+            if (current != null && !current.runtime().state().closed()
+                    && current.fingerprint().equals(bundle.fingerprint())) return;
 
             var sources = new HashMap<ScriptRegistry.Key, Source>();
             for (var entry : bundle.entries()) {
@@ -198,12 +204,46 @@ public final class DynamicContentRuntime implements AutoCloseable {
                 return;
             }
             var nextGen = new Generation(bundle.fingerprint(), nextRuntime, catalog);
+            lastBundle = bundle;
             var previous = active.getAndSet(nextGen);
             if (previous != null) {
                 previous.runtime().close();
             }
             onReload.accept(nextGen);
         }
+    }
+
+    /** タイムアウト等で閉鎖状態になったランタイムをバックグラウンドで自動再生成する。 */
+    private void scheduleRecoveryIfClosed(Generation failedGen) {
+        if (closed.get() || failedGen == null || !failedGen.runtime().state().closed()) return;
+        if (active.get() != failedGen) return;
+        long allowedAt = nextRecoveryAllowedNanos;
+        if (allowedAt != 0L && System.nanoTime() - allowedAt < 0L) return;
+        if (!recovering.compareAndSet(false, true)) return;
+        Thread.ofVirtual().name("astral-script-recover").start(() -> {
+            try {
+                synchronized (lifecycleLock) {
+                    if (closed.get() || active.get() != failedGen) return;
+                    ScriptBundle bundle = lastBundle;
+                    if (bundle == null && distDirectory != null && Files.isRegularFile(distDirectory.resolve("current.json"))) {
+                        bundle = ScriptBundle.read(distDirectory);
+                    }
+                    if (bundle == null) return;
+                    loadAndSwap(bundle);
+                    var recovered = active.get();
+                    if (recovered != null && recovered != failedGen && !recovered.runtime().state().closed()) {
+                        nextRecoveryAllowedNanos = 0L;
+                        System.err.println("[TS Script] 閉鎖されたスクリプトランタイムを自動復旧しました (fingerprint="
+                                + recovered.fingerprint().substring(0, Math.min(8, recovered.fingerprint().length())) + ")");
+                    }
+                }
+            } catch (Exception failure) {
+                nextRecoveryAllowedNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+                onFailure.accept(failure);
+            } finally {
+                recovering.set(false);
+            }
+        });
     }
 
     public Generation current() {
@@ -226,9 +266,19 @@ public final class DynamicContentRuntime implements AutoCloseable {
         if (gen == null || closed.get() || !gen.supports(kind, id, hook)) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
+        if (gen.runtime().state().closed()) {
+            scheduleRecoveryIfClosed(gen);
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
         var key = new ScriptRegistry.Key(kind, id);
         String json = GSON.toJson(payload);
-        return gen.runtime().invoke(key, hook, json).thenApply(DynamicContentRuntime::parseResult);
+        return gen.runtime().invoke(key, hook, json)
+                .thenApply(DynamicContentRuntime::parseResult)
+                .whenComplete((ignored, err) -> {
+                    if (err != null && gen.runtime().state().closed()) {
+                        scheduleRecoveryIfClosed(gen);
+                    }
+                });
     }
 
     public Optional<JsonObject> invokeSync(
@@ -237,20 +287,35 @@ public final class DynamicContentRuntime implements AutoCloseable {
         if (gen == null || closed.get() || !gen.supports(kind, id, hook)) {
             return Optional.empty();
         }
+        if (gen.runtime().state().closed()) {
+            scheduleRecoveryIfClosed(gen);
+            return Optional.empty();
+        }
         // 同期呼び出しはティックスレッドを待たせるため、待ち時間を含めて呼び出し側の区間として計測する。
         var section = Perf.scriptSection(kind.name().toLowerCase(Locale.ROOT), id);
         long started = section.start();
         try {
             var key = new ScriptRegistry.Key(kind, id);
-            String raw = gen.runtime().invoke(key, hook, GSON.toJson(payload))
-                    .toCompletableFuture()
-                    .get(Math.max(1L, timeout.toMillis()), TimeUnit.MILLISECONDS);
+            var future = gen.runtime().invoke(key, hook, GSON.toJson(payload)).toCompletableFuture();
+            future.whenComplete((ignored, err) -> {
+                if (err != null && gen.runtime().state().closed()) {
+                    scheduleRecoveryIfClosed(gen);
+                }
+            });
+            String raw = future.get(Math.max(1L, timeout.toMillis()), TimeUnit.MILLISECONDS);
             return parseResult(raw);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return Optional.empty();
         } catch (Exception failure) {
-            System.err.println("[TS Script] " + kind + "/" + id + "#" + hook + " 実行エラー: " + failure.getMessage());
+            boolean runtimeClosed = gen.runtime().state().closed();
+            if (runtimeClosed) {
+                scheduleRecoveryIfClosed(gen);
+            }
+            String detail = failure.getMessage() != null && !failure.getMessage().isBlank()
+                    ? failure.getClass().getSimpleName() + ": " + failure.getMessage()
+                    : failure.getClass().getSimpleName();
+            System.err.println("[TS Script] " + kind + "/" + id + "#" + hook + " 実行エラー: " + detail);
             return Optional.empty();
         } finally {
             section.stop(started);
