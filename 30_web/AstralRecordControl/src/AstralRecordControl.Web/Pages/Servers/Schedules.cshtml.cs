@@ -9,6 +9,7 @@ using AstralRecordControl.Web.Pages.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
 
 namespace AstralRecordControl.Web.Pages.Servers;
 
@@ -16,9 +17,10 @@ public enum ScheduleEditorPreset { DailyRestart, DailyGeyserUpdate, Advanced, Da
 
 [Authorize(Policy = "OwnerOnly")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class SchedulesModel(InventoryStore store, IAgentOperationTransport agents, InventoryNotifier notifier, IConfiguration configuration) : PageModel
+public sealed class SchedulesModel(InventoryStore store, IAgentOperationTransport agents, InventoryNotifier notifier, IConfiguration configuration, TimeProvider? clock = null, ControlDbContext? db = null) : PageModel
 {
     public InventoryServer Server { get; private set; } = null!;
+    public ControlDisplay.RuntimeStatus ServerStatus { get; private set; } = new("確認不能", "is-warning", "状態を取得できません", null);
     public ScheduleView[] Schedules { get; private set; } = [];
     public Dictionary<Guid, ScheduleOccurrenceReport[]> History { get; } = [];
     public ScheduleManualRequest[] PendingRequests { get; private set; } = [];
@@ -57,7 +59,7 @@ public sealed class SchedulesModel(InventoryStore store, IAgentOperationTranspor
 
     public async Task<IActionResult> OnGetAsync(Guid serverId, Guid? edit = null)
     {
-        await LoadAsync(serverId);
+        await LoadAsync(serverId, includeStatus: true);
         if (ObserveOnly && !IsDev) return RedirectToPage("Edit", new { serverId });
         RequestKey = Guid.NewGuid();
         Preset = IsVelocity ? ScheduleEditorPreset.DailyProxyMaintenance : ScheduleEditorPreset.DailyRestart;
@@ -91,7 +93,7 @@ public sealed class SchedulesModel(InventoryStore store, IAgentOperationTranspor
 
     public async Task<IActionResult> OnPostSaveAsync(Guid serverId)
     {
-        await LoadAsync(serverId);
+        await LoadAsync(serverId, includeStatus: false);
         if (ObserveOnly && !IsDev) return NotFound();
         try
         {
@@ -145,6 +147,7 @@ public sealed class SchedulesModel(InventoryStore store, IAgentOperationTranspor
         catch (Exception error) when (error is InventoryFault or ArgumentException or JsonException or OverflowException or TimeZoneNotFoundException or InvalidTimeZoneException)
         {
             ModelState.AddModelError("", error is InventoryFault fault ? fault.Code : "入力内容を確認してください。");
+            await LoadAsync(serverId, includeStatus: true);
             return Page();
         }
     }
@@ -202,7 +205,7 @@ public sealed class SchedulesModel(InventoryStore store, IAgentOperationTranspor
 
     public async Task<IActionResult> OnPostRunNowAsync(Guid serverId, Guid scheduleId)
     {
-        await LoadAsync(serverId);
+        await LoadAsync(serverId, includeStatus: false);
         if (ObserveOnly && !IsDev || !Schedules.Any(s => s.Definition.ScheduleId == scheduleId)) return NotFound();
         var prepared = false;
         try
@@ -239,7 +242,7 @@ public sealed class SchedulesModel(InventoryStore store, IAgentOperationTranspor
         if (input is null || !DateTimeOffset.TryParse(input, CultureInfo.InvariantCulture, DateTimeStyles.None, out var utc) || utc.Offset != TimeSpan.Zero || !input.EndsWith('Z') && !input.EndsWith("+00:00", StringComparison.Ordinal)) throw new ArgumentException("UTC with offset is required.");
         return utc;
     }
-    private async Task LoadAsync(Guid serverId)
+    private async Task LoadAsync(Guid serverId, bool includeStatus = false)
     {
         Server = await store.ServerAsync(serverId);
         var config = ControlJson.Deserialize<ServerConfig>(Server.DesiredConfigJson);
@@ -257,6 +260,34 @@ public sealed class SchedulesModel(InventoryStore store, IAgentOperationTranspor
         GeyserDisplayEntityUpdateAvailable = GeyserAvailable && ServerProcessSupport.HasGeyserUpdateCapabilities(new UpdateGeyserPayload(UpdateGeyserDisplayEntity: true), capabilities);
         ViaVersionUpdateAvailable = GeyserAvailable && ServerProcessSupport.HasGeyserUpdateCapabilities(new UpdateGeyserPayload(UpdateViaVersion: true), capabilities);
         ProxyMaintenanceAvailable = GeyserAvailable && ServerProcessSupport.HasGeyserUpdateCapabilities(new UpdateGeyserPayload(RestartEvenIfUnchanged: true), capabilities);
+        if (includeStatus)
+        {
+            var now = (clock ?? TimeProvider.System).GetUtcNow();
+            if (ObserveOnly)
+            {
+                var token = HttpContext?.RequestAborted ?? CancellationToken.None;
+                var observed = agents is not null && config.ListenPort is int port ? await agents.ObserveExternalJavaAsync(host, port, token) : null;
+                if (IsDev && ProcessControlAvailability.SupportsDevInteractive(Server, config, host, configuration.GetValue<bool>("Control:EnableProcessControl")))
+                {
+                    var hasConflict = db is not null && ProcessControlAvailability.ConflictingReservations(
+                        Server, config, await ProcessControlAvailability.ActiveReservations(db).ToArrayAsync(token)).Any();
+                    var devState = hasConflict
+                        ? DevInteractiveResult.Busy
+                        : agents is not null ? await agents.ControlDevAsync(host, DevInteractiveAction.GetState, token) : DevInteractiveResult.Unavailable;
+                    ServerStatus = ControlDisplay.DevInteractiveState(devState, observed, ProcessControlAvailability.HasCurrentReport(host, now));
+                }
+                else
+                {
+                    ServerStatus = ControlDisplay.ExternalJavaState(observed);
+                }
+            }
+            else
+            {
+                var runtime = ControlJson.Deserialize<ServerRuntimeSnapshot[]>(host.RuntimeSnapshotJson)
+                    .SingleOrDefault(x => x.ServerId == Server.ServerId);
+                ServerStatus = ControlDisplay.ServerState(host, runtime, now);
+            }
+        }
         Schedules = await store.SchedulesAsync(serverId);
         PendingRequests = await store.PendingManualRequestsAsync(serverId);
         foreach (var row in Schedules) History[row.Definition.ScheduleId] = await store.ScheduleHistoryAsync(row.Definition.ScheduleId);

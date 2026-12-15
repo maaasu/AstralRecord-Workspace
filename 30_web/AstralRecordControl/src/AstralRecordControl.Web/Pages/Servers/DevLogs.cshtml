@@ -1,5 +1,6 @@
 @page "/Servers/{serverId:guid}/GameLogs"
 @model AstralRecordControl.Web.Pages.Servers.DevLogsModel
+@using AstralRecordControl.Web.Pages.Shared
 @{
     ViewData["Title"] = Model.Server.DisplayName + " · 操作・ログ";
     ViewData["ServerTab"] = "DevLogs";
@@ -11,11 +12,30 @@
         : currentRun is not null ? "表示中の起動記録 " + DevLogsModel.FormatRunId(currentRun)
         : Model.RequestedRun is not null ? "指定した起動記録が見つかりません。"
         : "保存されたサーバーログはありません。";
+    var serverStatus = Model.ServerStatus;
 }
-<h1>@Model.Server.DisplayName · 操作・ログ</h1>
+<div class="server-header">
+    <div class="server-header-main">
+        <h1>@Model.Server.DisplayName · 操作・ログ</h1>
+    </div>
+    <a class="button-link button-link--back" asp-page="/Servers/Index">サーバー一覧</a>
+</div>
 <partial name="_ServerTabs" model="Model.Server.ServerId" />
+
+<div class="server-status-bar" id="dev-server-status-bar" data-state="@ControlDisplay.StatusBarState(serverStatus.CssClass)" data-status-url="@Url.Page("/Servers/DevLogs", "Status", new { serverId = Model.Server.ServerId })">
+    <div class="server-status-summary">
+        <span id="dev-server-state" class="state-badge state-badge--lg @serverStatus.CssClass">@serverStatus.Label</span>
+        <div class="server-status-text">
+            <p id="dev-server-detail" class="server-status-reason" role="status" aria-live="polite">@serverStatus.Detail</p>
+        </div>
+    </div>
+</div>
+
 <section class="server-console" id="dev-server-logs" data-snapshot-url="@Url.Page("/Servers/DevLogs", "Snapshot", new { serverId = Model.Server.ServerId, runId = Model.RequestedRun })" data-requested-run="@Model.RequestedRun" data-current-run="@currentRun">
-    <h2>ライブログ</h2>
+    <div class="log-header">
+        <h2>ライブログ</h2>
+        <p id="dev-log-status" role="status" aria-live="polite">@status</p>
+    </div>
     <form method="get" asp-page="/Servers/DevLogs" asp-route-serverId="@Model.Server.ServerId" class="dev-log-picker">
         <label>起動記録
         <select id="dev-log-run" name="runId">
@@ -31,7 +51,6 @@
         </select></label>
         <button type="submit">表示</button>
     </form>
-    <p id="dev-log-status" role="status" aria-live="polite">@status</p>
     <div class="dev-log-label">
         <h3 id="dev-stdout-heading">標準出力</h3>
         <span id="dev-stdout-tail" class="secondary-text" hidden="@(Model.Snapshot?.StandardOutputTruncated != true)">ファイル末尾を表示しています。</span>

@@ -7,15 +7,22 @@
     const stderr = document.getElementById("dev-stderr");
     const stdoutTail = document.getElementById("dev-stdout-tail");
     const stderrTail = document.getElementById("dev-stderr-tail");
+    const statusBar = document.getElementById("dev-server-status-bar");
+    const serverState = document.getElementById("dev-server-state");
+    const serverDetail = document.getElementById("dev-server-detail");
     if (!root?.dataset.snapshotUrl || !selector || !status || !stdout || !stderr || !stdoutTail || !stderrTail) return;
 
     const url = new URL(root.dataset.snapshotUrl, location.href);
     if (url.origin !== location.origin) return;
+    const statusUrl = statusBar?.dataset.statusUrl ? new URL(statusBar.dataset.statusUrl, location.href) : null;
+    const validStatusUrl = statusUrl && statusUrl.origin === location.origin ? statusUrl : null;
+    const allowedBadgeClasses = new Set(["is-online", "is-offline", "is-pending", "is-warning"]);
+    const allowedBarStates = new Set(["online", "offline", "pending", "warning"]);
     const requested = root.dataset.requestedRun || "";
     const formatRun = value => `${value.slice(0, 4)}/${value.slice(4, 6)}/${value.slice(6, 8)} ${value.slice(9, 11)}:${value.slice(11, 13)}:${value.slice(13, 15)}.${value.slice(16)}`;
 
     let currentRun = root.dataset.currentRun || "";
-    let stopped = false, timer = null, request = null;
+    let stopped = false, timer = null, request = null, statusRequest = null;
     const lastText = new Map();
     const updateLog = (log, tail, text, truncated, switched) => {
         tail.hidden = !truncated;
@@ -43,8 +50,43 @@
         selector.value = ids.includes(selected) ? selected : "";
     };
     const setStatus = value => { if (status.textContent !== value) status.textContent = value; };
+    const applyServerStatus = (label, cssClass, barState, detail) => {
+        if (!statusBar || !serverState || !serverDetail) return;
+        const safeClass = allowedBadgeClasses.has(cssClass) ? cssClass : "is-warning";
+        const safeBar = allowedBarStates.has(barState) ? barState : "warning";
+        serverState.textContent = label || "確認不能";
+        serverState.className = "state-badge state-badge--lg " + safeClass;
+        statusBar.dataset.state = safeBar;
+        const nextDetail = detail || "";
+        if (serverDetail.textContent !== nextDetail) serverDetail.textContent = nextDetail;
+    };
+    const refreshServerStatus = async () => {
+        if (stopped || statusRequest || !validStatusUrl) return;
+        const pending = new AbortController();
+        statusRequest = pending;
+        const timeout = window.setTimeout(() => pending.abort(), 8000);
+        try {
+            const response = await fetch(validStatusUrl, { cache: "no-store", credentials: "same-origin", signal: pending.signal, headers: { Accept: "application/json" } });
+            if (stopped || !root.isConnected) return;
+            const final = new URL(response.url);
+            if (final.origin !== validStatusUrl.origin) throw new Error("Unexpected origin");
+            if (response.status === 401 || /^\/Login(?:\/|$)/i.test(final.pathname)) { location.assign("/Login"); return; }
+            if (!response.ok || !response.headers.get("Content-Type")?.startsWith("application/json")) throw new Error("Invalid status");
+            const value = await response.json();
+            if (stopped || !root.isConnected || pending.signal.aborted) return;
+            applyServerStatus(value.label, value.cssClass, value.barState, value.detail);
+        } catch {
+            if (!stopped && root.isConnected) {
+                applyServerStatus("確認不能", "is-warning", "warning", "サーバーの状態を取得できません。再確認します。");
+            }
+        } finally {
+            window.clearTimeout(timeout);
+            if (statusRequest === pending) statusRequest = null;
+        }
+    };
     const refresh = async () => {
         if (stopped || request) return;
+        void refreshServerStatus();
         const pending = new AbortController();
         request = pending;
         const timeout = window.setTimeout(() => pending.abort(), 8000);
@@ -80,6 +122,7 @@
         stopped = true;
         window.clearTimeout(timer);
         request?.abort();
+        statusRequest?.abort();
         window.removeEventListener("control:before-page-change", stop);
         window.removeEventListener("pagehide", stop);
     };

@@ -14,7 +14,13 @@
     var environmentId = submitted is null ? Model.Server.EnvironmentId : submitted.EnvironmentId;
     var runtimeServerId = submitted is null ? Model.Server.RuntimeServerId : submitted.RuntimeServerId;
 }
-<h1>@Model.Server.DisplayName (@Model.Server.ServerKey)</h1>
+<div class="server-header">
+    <div class="server-header-main">
+        <h1>@Model.Server.DisplayName <span class="server-key-tag">(@Model.Server.ServerKey)</span></h1>
+        <span class="state-badge @Model.ServerStatus.CssClass" title="@Model.ServerStatus.Detail">@Model.ServerStatus.Label</span>
+    </div>
+    <a class="button-link button-link--back" asp-page="/Servers/Index">サーバー一覧</a>
+</div>
 <partial name="_ServerTabs" model="Model.Server.ServerId" />
 @if (Model.DevInteractive)
 {

@@ -1,7 +1,13 @@
 @page "/Servers/{serverId:guid}/Backups"
 @model AstralRecordControl.Web.Pages.Servers.BackupsModel
 @{ ViewData["Title"] = Model.Server.DisplayName + " · バックアップ"; ViewData["ServerTab"] = "Backups"; ViewData["ServerManaged"] = true; }
-<h1>@Model.Server.DisplayName · バックアップ</h1>
+<div class="server-header">
+    <div class="server-header-main">
+        <h1>@Model.Server.DisplayName · バックアップ</h1>
+        <span class="state-badge @Model.ServerStatus.CssClass" title="@Model.ServerStatus.Detail">@Model.ServerStatus.Label</span>
+    </div>
+    <a class="button-link button-link--back" asp-page="/Servers/Index">サーバー一覧</a>
+</div>
 <partial name="_ServerTabs" model="Model.Server.ServerId" />
 <p><strong>復元範囲: ServerFiles</strong>。このサーバーのファイルが対象です。SQL・API・マスターデータ・公開状態は含みません。</p>
 @if (!Model.Enabled) { <p role="alert">PCの接続とP2機能の有効化が必要です。</p> }
@@ -18,7 +24,7 @@
     <label><input type="checkbox" id="backup-restart" /> 取得前に稼働していた場合は、取得後に再起動する</label>
     <button type="button" data-action="save-profile">設定を保存</button><button type="button" data-action="create-backup">正常停止してバックアップ取得</button><button type="button" data-action="prune-backups">保持条件による世代整理</button>
     <h2>世代一覧</h2><button type="button" data-action="refresh-backups">更新</button>
-    <table><thead><tr><th>選択</th><th>作成時刻</th><th>状態</th><th>サイズ</th><th>保護</th></tr></thead><tbody id="backup-entries"></tbody></table>
+    <div class="table-scroll"><table class="data-table"><thead><tr><th>選択</th><th>作成時刻</th><th>状態</th><th>サイズ</th><th>保護</th></tr></thead><tbody id="backup-entries"></tbody></table></div>
     <button type="button" id="backups-next" data-action="backups-next" hidden>次の世代</button>
     <button type="button" data-action="protect">保護</button><button type="button" data-action="unprotect">保護解除</button><button type="button" data-action="export-backup">ダウンロードを準備</button>
     <h2>選択した世代の復元・削除</h2>
