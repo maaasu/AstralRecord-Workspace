@@ -1,17 +1,20 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Input;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
 using Microsoft.Win32;
 using SkillTreeEditor.Server;
 using SkillTreeEditor.Server.Services;
@@ -40,6 +43,8 @@ public partial class MainWindow : Window
         this.arguments = arguments;
         InitializeComponent();
         NativeWindowFrame.Apply(this);
+        AttachTabShortcuts(Browser, () => Browser.Visibility == Visibility.Visible
+            && Browser.CoreWebView2 is not null && IsAppUri(Browser.Source?.AbsoluteUri ?? ""));
         Loaded += OnLoaded;
         Closing += OnClosing;
     }
@@ -177,6 +182,63 @@ public partial class MainWindow : Window
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
     }
 
+    private static void AttachTabShortcuts(WebView2 browser, Func<bool> canHandle)
+    {
+        var pressedCloseKeys = new HashSet<Key>();
+        browser.PreviewKeyDown += (_, e) =>
+        {
+            if (!canHandle()) return;
+            var modifiers = Keyboard.Modifiers;
+            if ((modifiers & ModifierKeys.Control) == 0
+                || (modifiers & (ModifierKeys.Alt | ModifierKeys.Windows)) != 0)
+                return;
+            var shift = (modifiers & ModifierKeys.Shift) != 0;
+            string? action = e.Key switch
+            {
+                Key.W or Key.F4 when !shift => "close-tab",
+                Key.Tab => shift ? "prev-tab" : "next-tab",
+                Key.PageDown when !shift => "next-tab",
+                Key.PageUp when !shift => "prev-tab",
+                _ => null,
+            };
+            if (action is null) return;
+            e.Handled = true;
+            if (action == "close-tab" && (e.IsRepeat || !pressedCloseKeys.Add(e.Key))) return;
+            _ = InvokeTabShortcutAsync(browser, action);
+        };
+        browser.PreviewKeyUp += (_, e) =>
+        {
+            if (e.Key is Key.LeftCtrl or Key.RightCtrl) pressedCloseKeys.Clear();
+            else pressedCloseKeys.Remove(e.Key);
+        };
+        browser.LostKeyboardFocus += (_, _) => pressedCloseKeys.Clear();
+        browser.IsKeyboardFocusWithinChanged += (_, e) =>
+        {
+            if (e.NewValue is false) pressedCloseKeys.Clear();
+        };
+    }
+
+    private static async Task InvokeTabShortcutAsync(WebView2 browser, string action)
+    {
+        try
+        {
+            var core = browser.CoreWebView2;
+            if (core is null) return;
+            await core.ExecuteScriptAsync($"window.astralEditorShortcut?.({JsonSerializer.Serialize(action)})");
+        }
+        catch (ObjectDisposedException)
+        {
+            // Closing the last panel in a popout window can dispose the WebView before ExecuteScriptAsync finishes.
+        }
+        catch (COMException) when (browser.CoreWebView2 is null)
+        {
+        }
+        catch (Exception error)
+        {
+            App.RecordFailure(error);
+        }
+    }
+
     private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (!IsAppUri(e.Source)) return;
@@ -260,6 +322,8 @@ public partial class MainWindow : Window
             if (!acceptPopouts || checkingClose || openingSession != sessionToken) { child.CloseAfterReturn(); return; }
             var core = child.Browser.CoreWebView2;
             ConfigureBrowser(core);
+            AttachTabShortcuts(current.Browser, () => current.Browser.CoreWebView2 is not null
+                && IsAppUri(current.Browser.Source?.AbsoluteUri ?? ""));
             core.DocumentTitleChanged += (_, _) =>
             {
                 if (!string.IsNullOrWhiteSpace(core.DocumentTitle))

@@ -169,4 +169,20 @@ describe('saving without losing the editing context', () => {
     expect(masterDataApi.save).toHaveBeenCalledWith(original.path, commented, 'before')
     expect(screen.getByRole('button', { name: '保存 (Ctrl+S)' })).toBeDisabled()
   })
+
+  it('closes the active master tab with Ctrl+W and confirms before discarding unsaved edits', async () => {
+    await openFile()
+    fireEvent.change(screen.getByRole('textbox', { name: '/name' }), { target: { value: '未保存の名前' } })
+    const closeEvent = new KeyboardEvent('keydown', { key: 'w', ctrlKey: true, bubbles: true, cancelable: true })
+    act(() => { window.dispatchEvent(closeEvent) })
+    expect(closeEvent.defaultPrevented).toBe(true)
+    await respondToConfirmation(false)
+    expect(screen.getByRole('tab', { name: '未保存の名前 · 未保存' })).toBeVisible()
+
+    const closeAgain = new KeyboardEvent('keydown', { key: 'w', ctrlKey: true, bubbles: true, cancelable: true })
+    act(() => { window.dispatchEvent(closeAgain) })
+    expect(closeAgain.defaultPrevented).toBe(true)
+    await respondToConfirmation(true)
+    await waitFor(() => expect(screen.queryByRole('tab', { name: '未保存の名前 · 未保存' })).not.toBeInTheDocument())
+  })
 })

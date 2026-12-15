@@ -4,6 +4,7 @@ import 'dockview-react/dist/styles/dockview.css'
 import { DockCommandMenu, type DockCommand } from './DockCommandMenu'
 import { DockIcon } from './DockIcon'
 import { DockingContext, dockPanelIds, dockPanels, isDockPanelId, isPage, useDocking, type DockPanelId, type DockingState } from './dockPanel'
+import { dispatchInnerTabShortcut, hasBlockingModal, resolveTabShortcut, type TabShortcutAction } from './tabShortcuts'
 import './dockWorkspace.css'
 
 const theme = { ...themeVisualStudio, name: 'astral', className: 'dockview-theme-astral', gap: 4, dndTabIndicator: 'line' as const }
@@ -17,7 +18,10 @@ const messages = { closeTab: (title: string) => `${title}パネルを閉じる`,
 
 export type DesktopBridge = { postMessage: (message: unknown) => void }
 declare global {
-  interface Window { astralEditorReturnPopout?: (child?: Window) => void }
+  interface Window {
+    astralEditorReturnPopout?: (child?: Window) => void
+    astralEditorShortcut?: (action: TabShortcutAction) => boolean
+  }
 }
 
 export function getDesktopBridge() {
@@ -256,8 +260,74 @@ export function DockWorkspace({ desktop, layoutKey, children }: { desktop?: Desk
       api.onDidOpenPopoutWindowFail(() => setError('別ウィンドウを開けませんでした。画面内で作業を続けられます。')),
       api.onWillClosePopoutWindow(event => desktop?.postMessage({ type: 'close-popout', id: event.id })),
     ]
+    const composingWindows = new Set<Window>()
+    const resolveTargetGroup = (targetWindow: Window) => {
+      if (api.activePanel?.api.getWindow() === targetWindow) return api.activePanel.group
+      const focusedElement = targetWindow.document.activeElement
+      if (focusedElement) {
+        const focusedGroup = api.groups.find(
+          group => group.activePanel?.api.getWindow() === targetWindow && group.element.contains(focusedElement),
+        )
+        if (focusedGroup) return focusedGroup
+      }
+      return api.groups.find(group => group.activePanel?.api.getWindow() === targetWindow)
+    }
+    const runTabShortcut = (targetWindow: Window, action: TabShortcutAction): boolean => {
+      if (composingWindows.has(targetWindow) || hasBlockingModal(targetWindow.document)) return false
+      const activeGroup = resolveTargetGroup(targetWindow)
+      const activePanel = activeGroup?.activePanel
+      if (!activeGroup || !activePanel) return false
+      if (activePanel.id === 'master' && dispatchInnerTabShortcut(targetWindow, action)) return true
+      if (action === 'close-tab') {
+        activePanel.api.close()
+        return true
+      }
+      const panels = activeGroup.panels
+      if (panels.length < 2) return false
+      const currentIndex = panels.indexOf(activePanel)
+      if (currentIndex < 0) return false
+      const delta = action === 'next-tab' ? 1 : -1
+      const nextPanel = panels[(currentIndex + delta + panels.length) % panels.length]
+      nextPanel.api.setActive()
+      return true
+    }
+    const shortcutCleanups = new Map<Window, () => void>()
+    const bindWindowShortcuts = (targetWindow: Window) => {
+      if (shortcutCleanups.has(targetWindow)) return
+      const shortcutBridge = (action: TabShortcutAction) => runTabShortcut(targetWindow, action)
+      const onCompositionStart = () => { composingWindows.add(targetWindow) }
+      const onCompositionEnd = () => { composingWindows.delete(targetWindow) }
+      const onKeyDown = (event: KeyboardEvent) => {
+        const match = resolveTabShortcut(event)
+        if (!match) return
+        event.preventDefault()
+        if (match.action === 'close-tab' && match.repeat) return
+        runTabShortcut(targetWindow, match.action)
+      }
+      targetWindow.astralEditorShortcut = shortcutBridge
+      targetWindow.addEventListener('compositionstart', onCompositionStart, true)
+      targetWindow.addEventListener('compositionend', onCompositionEnd, true)
+      targetWindow.addEventListener('blur', onCompositionEnd)
+      targetWindow.addEventListener('keydown', onKeyDown)
+      shortcutCleanups.set(targetWindow, () => {
+        composingWindows.delete(targetWindow)
+        targetWindow.removeEventListener('compositionstart', onCompositionStart, true)
+        targetWindow.removeEventListener('compositionend', onCompositionEnd, true)
+        targetWindow.removeEventListener('blur', onCompositionEnd)
+        targetWindow.removeEventListener('keydown', onKeyDown)
+        if (targetWindow.astralEditorShortcut === shortcutBridge) delete targetWindow.astralEditorShortcut
+      })
+    }
+    const unbindWindowShortcuts = (targetWindow: Window) => {
+      shortcutCleanups.get(targetWindow)?.()
+      shortcutCleanups.delete(targetWindow)
+    }
+    bindWindowShortcuts(window)
+    for (const { window: popout } of api.getPopouts()) bindWindowShortcuts(popout)
+
     const stylesheetObservers = new Map<Window, MutationObserver>()
     listeners.push(api.onDidAddPopoutGroup(({ window: child }) => {
+      bindWindowShortcuts(child)
       publish()
       const observer = new MutationObserver(records => {
         for (const record of records) {
@@ -272,6 +342,7 @@ export function DockWorkspace({ desktop, layoutKey, children }: { desktop?: Desk
       stylesheetObservers.set(child, observer)
     }))
     listeners.push(api.onDidRemovePopoutGroup(({ window: child }) => {
+      unbindWindowShortcuts(child)
       stylesheetObservers.get(child)?.disconnect()
       stylesheetObservers.delete(child)
       publish()
@@ -316,6 +387,8 @@ export function DockWorkspace({ desktop, layoutKey, children }: { desktop?: Desk
       live = false
       listeners.forEach(listener => listener.dispose())
       stylesheetObservers.forEach(observer => observer.disconnect())
+      shortcutCleanups.forEach(cleanup => cleanup())
+      shortcutCleanups.clear()
       if (window.astralEditorReturnPopout === returnPopout) delete window.astralEditorReturnPopout
     }
   }, [api, desktop, layoutKey])

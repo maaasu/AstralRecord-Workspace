@@ -5,6 +5,7 @@ import { AndroidTextCopy } from './AndroidTextCopy'
 import { ResizeHandle, usePanelSize } from './ResizeHandle'
 import { DockPanelContent, useDocking, usePanelDocument } from '../docking/dockPanel'
 import { DockIcon } from '../docking/DockIcon'
+import { dispatchInnerTabShortcut, hasBlockingModal, innerTabShortcutEvent, resolveTabShortcut, type TabShortcutAction } from '../docking/tabShortcuts'
 import { ResizableTable } from './ResizableTable'
 import { ApiError } from '../api/editorApi'
 import { masterDataApi } from '../api/masterDataApi'
@@ -263,6 +264,50 @@ export function MasterDataEditor({ active = true, android = false, androidNaviga
     window.addEventListener('beforeunload', unload)
     return () => window.removeEventListener('beforeunload', unload)
   }, [dirty])
+  const closeTabRef = useRef(closeTab)
+  closeTabRef.current = closeTab
+  const isDocked = Boolean(docking)
+  const masterWindow = docking?.documents.get('master')?.defaultView ?? window
+  useEffect(() => {
+    const onInnerShortcut = (rawEvent: Event) => {
+      const event = rawEvent as CustomEvent<TabShortcutAction>
+      const action = event.detail
+      if (!active) return
+      if (browserDialogOpen || aiOpen || tabSearchOpen || tabMenu || hasBlockingModal(masterWindow.document)) {
+        event.preventDefault()
+        return
+      }
+      const { tabs, activeId } = latestTabs.current
+      if (action === 'close-tab') {
+        if (!activeId) return
+        event.preventDefault()
+        void closeTabRef.current(activeId)
+        return
+      }
+      if (tabs.length < 2) return
+      const currentIndex = tabs.findIndex(tab => tab.id === activeId)
+      if (currentIndex < 0) return
+      event.preventDefault()
+      const delta = action === 'next-tab' ? 1 : -1
+      const nextId = tabs[(currentIndex + delta + tabs.length) % tabs.length].id
+      focusAfterSwitch.current = true
+      dispatch({ type: 'select', id: nextId })
+    }
+    masterWindow.addEventListener(innerTabShortcutEvent, onInnerShortcut)
+    if (isDocked) return () => masterWindow.removeEventListener(innerTabShortcutEvent, onInnerShortcut)
+    const onStandaloneKeyDown = (event: KeyboardEvent) => {
+      const match = resolveTabShortcut(event)
+      if (!match) return
+      event.preventDefault()
+      if (match.action === 'close-tab' && match.repeat) return
+      dispatchInnerTabShortcut(masterWindow, match.action)
+    }
+    masterWindow.addEventListener('keydown', onStandaloneKeyDown)
+    return () => {
+      masterWindow.removeEventListener(innerTabShortcutEvent, onInnerShortcut)
+      masterWindow.removeEventListener('keydown', onStandaloneKeyDown)
+    }
+  }, [active, aiOpen, browserDialogOpen, isDocked, masterWindow, tabMenu, tabSearchOpen])
   useEffect(() => { tabButtons.current.get(tabsState.activeId)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [tabsState.activeId])
   useEffect(() => {
     if (!focusAfterClose.current) return
@@ -740,7 +785,8 @@ function MasterDataEditorPane({ android, selected = true, preview = false, works
       if (saveShortcut) event.preventDefault()
       if (event.isComposing || event.repeat || createMode || diffRaw !== null || documentation || recovery || browserDialogOpen || busy) return
       if (saveShortcut) { void save(); return }
-      if ((event.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')) return
+      const target = event.target as { closest?: (selector: string) => Element | null } | null
+      if (typeof target?.closest === 'function' && target.closest('input, textarea, select, [contenteditable]')) return
       if (event.key.toLowerCase() === 'z') { event.preventDefault(); moveHistory(event.shiftKey ? 'redo' : 'undo') }
       if (event.key.toLowerCase() === 'y') { event.preventDefault(); moveHistory('redo') }
     }
@@ -987,7 +1033,7 @@ function MasterDataEditorPane({ android, selected = true, preview = false, works
         {Boolean(documentCategory?.documents.length) && <details className="master-doc-links"><summary>{documentCategory?.label} の定義書（{documentCategory?.documents.length}件）</summary>{documentCategory?.documents.map((entry) => <button className="button subtle" key={entry.path} disabled={busy} onClick={() => { void masterDataApi.documentation(entry.path).then(setDocumentation).catch(showError) }}>{entry.title}</button>)}</details>}
         {draft.source === 'raw' ? <><p className="master-muted">固有名詞・追加キーを含む全原稿を編集できます。YAMLのコメントは直接編集できます。</p><textarea className="master-raw" aria-label="マスター原稿" disabled={busy} readOnly={readOnly} spellCheck={false} value={draft.raw} onChange={(event) => { history.record({ raw: event.target.value, content: null, source: 'raw' }); setReport(null) }} onKeyDown={(event) => {
           if (readOnly) return
-          if (event.key !== 'Tab') return
+          if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey) return
           event.preventDefault(); const target = event.currentTarget; const start = target.selectionStart; const end = target.selectionEnd
           history.record({ raw: `${draft.raw.slice(0, start)}  ${draft.raw.slice(end)}`, content: null, source: 'raw' }); requestAnimationFrame(() => { target.selectionStart = target.selectionEnd = start + 2 })
         }} /></> : <MasterAiCompletion value={draft.content} snapshot={aiSnapshot} actions={() => aiActions.current ?? undefined} active={active && !browserDialogOpen && !createMode && diffRaw === null && !documentation && !recovery} predictWhileTyping={predictWhileTyping} predictionSource={predictionSource} allowAiFallback={allowAiFallback} onConfigure={onAiOpen} onUndoSuggestion={() => moveHistory('undo')} onApply={(pointer, value, expected) => {
