@@ -238,8 +238,21 @@ public final class AttackActions {
         return cast(player, session, selection, selection.eye(), player.getAliveTicks(), System.nanoTime());
     }
 
+    public TrainingDummies dummies() {
+        return dummies;
+    }
+
+    public boolean isDummy(Entity entity) {
+        return dummies != null && dummies.isDummy(entity);
+    }
+
     public static boolean combatTarget(LivingEntity target, Predicate<Entity> npc) {
-        return target.isActive() && !target.isRemoved() && !target.isDead() && !target.isInvulnerable()
+        return combatTarget(target, npc, ignored -> false);
+    }
+
+    public static boolean combatTarget(LivingEntity target, Predicate<Entity> npc, Predicate<Entity> dummy) {
+        return target.isActive() && !target.isRemoved() && !target.isDead()
+                && (!target.isInvulnerable() || dummy.test(target))
                 && !(target instanceof Player) && !npc.test(target);
     }
 

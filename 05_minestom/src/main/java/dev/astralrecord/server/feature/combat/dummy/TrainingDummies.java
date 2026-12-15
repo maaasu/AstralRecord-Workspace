@@ -406,6 +406,7 @@ public final class TrainingDummies implements AutoCloseable {
                 if (replacement.getInstance() != instance || !replacement.isActive()) {
                     throw new IllegalStateException("カカシを配置できません " + definition.id());
                 }
+                replacement.mountLabel();
                 targets.put(definition.id(), replacement);
             }
         } catch (RuntimeException failure) {

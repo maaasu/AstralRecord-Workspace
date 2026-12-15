@@ -4,10 +4,14 @@ import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.combat.dummy.TrainingDummyStore.Definition;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.component.DataComponents;
+import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.entity.metadata.display.AbstractDisplayMeta;
+import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.entity.metadata.other.ArmorStandMeta;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -18,6 +22,7 @@ final class DummyTarget extends LivingEntity {
     private static final double VISIBLE_MAX = 1024d;
     private final Definition definition;
     private final CombatDefense defense;
+    private final Entity label;
     private volatile double health = MAX_HEALTH;
     private double shield;
 
@@ -32,7 +37,8 @@ final class DummyTarget extends LivingEntity {
         var meta = (ArmorStandMeta) getEntityMeta();
         meta.setHasArms(true);
         set(DataComponents.CUSTOM_NAME, name);
-        setCustomNameVisible(true);
+        setCustomNameVisible(false);
+        this.label = createLabel(name);
         setEquipment(EquipmentSlot.HELMET, ItemStack.of(Material.LEATHER_HELMET));
         setEquipment(EquipmentSlot.CHESTPLATE, ItemStack.of(Material.LEATHER_CHESTPLATE));
         setEquipment(EquipmentSlot.LEGGINGS, ItemStack.of(Material.LEATHER_LEGGINGS));
@@ -50,11 +56,11 @@ final class DummyTarget extends LivingEntity {
         return defense;
     }
 
-    double actualHealth() {
+    synchronized double actualHealth() {
         return health;
     }
 
-    TrainingDummies.Hit hit(double damage) {
+    synchronized TrainingDummies.Hit hit(double damage) {
         if (!Double.isFinite(damage) || damage <= 0d) return TrainingDummies.Hit.NONE;
         double shieldDamage = Math.min(shield, damage);
         shield -= shieldDamage;
@@ -75,7 +81,7 @@ final class DummyTarget extends LivingEntity {
         if (getAliveTicks() % definition.recoveryTicks() == 0) recover();
     }
 
-    private void recover() {
+    private synchronized void recover() {
         health = MAX_HEALTH;
         shield = definition.shield() ? definition.shieldMax() : 0d;
         projectHealth();
@@ -83,5 +89,40 @@ final class DummyTarget extends LivingEntity {
 
     private void projectHealth() {
         setHealth((float) Math.max(1d, health / MAX_HEALTH * VISIBLE_MAX));
+    }
+
+    /** 壁越しに表示されない TextDisplay 名札を頭上に接続する。 */
+    void mountLabel() {
+        var instance = getInstance();
+        if (instance == null || isRemoved()) return;
+        label.setInstance(instance, getPosition()).join();
+        if (label.getInstance() != instance || !label.isActive()) {
+            throw new IllegalStateException("カカシの名札を配置できません " + definition.id());
+        }
+        addPassenger(label);
+    }
+
+    @Override
+    public void remove() {
+        if (!label.isRemoved()) label.remove();
+        super.remove();
+    }
+
+    private static Entity createLabel(Component name) {
+        var entity = new Entity(EntityType.TEXT_DISPLAY);
+        entity.setNoGravity(true);
+        entity.setHasPhysics(false);
+        entity.editEntityMeta(TextDisplayMeta.class, meta -> {
+            meta.setText(name);
+            meta.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.CENTER);
+            meta.setTranslation(new Vec(0, .15, 0));
+            meta.setLineWidth(240);
+            meta.setViewRange(1f);
+            meta.setShadow(true);
+            meta.setUseDefaultBackground(false);
+            meta.setBackgroundColor(0);
+            meta.setSeeThrough(false);
+        });
+        return entity;
     }
 }

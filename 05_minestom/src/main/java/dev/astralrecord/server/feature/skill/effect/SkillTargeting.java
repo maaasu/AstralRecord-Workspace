@@ -18,15 +18,22 @@ public final class SkillTargeting {
     private static final double BODY_SEARCH_MARGIN = 8;
     private static final BoundingBox RAY = new BoundingBox(Vec.ZERO, Vec.ZERO);
     private final Predicate<LivingEntity> hostileTarget;
+    private final Predicate<LivingEntity> invulnerableAllowed;
 
     public SkillTargeting(Predicate<LivingEntity> hostileTarget) {
+        this(hostileTarget, ignored -> false);
+    }
+
+    public SkillTargeting(Predicate<LivingEntity> hostileTarget, Predicate<LivingEntity> invulnerableAllowed) {
         this.hostileTarget = Objects.requireNonNull(hostileTarget);
+        this.invulnerableAllowed = Objects.requireNonNull(invulnerableAllowed);
     }
 
     public boolean canHit(Instance instance, Entity entity) {
         return instance != null && entity instanceof LivingEntity living && !(living instanceof Player)
                 && living.getInstance() == instance && !living.isRemoved() && !living.isDead()
-                && living.getHealth() > 0 && !living.isInvulnerable() && hostileTarget.test(living);
+                && living.getHealth() > 0 && (!living.isInvulnerable() || invulnerableAllowed.test(living))
+                && hostileTarget.test(living);
     }
 
     public List<LivingEntity> cone(Instance instance, Vec feet, Vec eye, Vec direction,
