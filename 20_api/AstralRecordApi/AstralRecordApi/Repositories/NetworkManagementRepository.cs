@@ -38,7 +38,7 @@ public sealed class NetworkManagementRepository(
                     TransferCooldownSeconds = settings.TransferCooldownSeconds,
                     TabRefreshSeconds = settings.TabRefreshSeconds,
                     PresenceHeartbeatSeconds = settings.PresenceHeartbeatSeconds,
-                    WhitelistEnabled = settings.WhitelistEnabled, WhitelistUsers = settings.WhitelistUsers,
+                    WhitelistUsers = settings.WhitelistUsers,
                     AuthorityUsers = webAdmins,
                     GameAdminUsers = settings.GameAdminUsers.Except(webAdmins).ToArray(),
                     BuilderUsers = settings.BuilderUsers.Except(webAdmins).ToArray(),
@@ -293,8 +293,8 @@ public sealed class NetworkManagementRepository(
                 ServerId = channel.ServerId, DisplayName = channel.DisplayName.Trim(), IsGame = channel.IsGame,
                 NetworkBoostEnabled = channel.IsGame && channel.NetworkBoostEnabled,
                 MaxPlayers = channel.MaxPlayers, DonorExtraPlayers = channel.DonorExtraPlayers, AdminExtraPlayers = channel.AdminExtraPlayers,
-                DiscordEnabled = channel.DiscordEnabled, WhitelistEnabled = false, DonorOnly = channel.DonorOnly,
-                DebugUsers = [], WhitelistUsers = [],
+                DiscordEnabled = channel.DiscordEnabled,
+                AllowedRoles = NetworkAccessPolicy.ResolveAllowedRoles(channel, source),
             };
         }).ToArray();
         if (channels.Select(x => x.ServerId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != channels.Length
@@ -304,7 +304,7 @@ public sealed class NetworkManagementRepository(
         {
             Revision = 0, LobbyServerId = source.LobbyServerId, TransferCooldownSeconds = source.TransferCooldownSeconds,
             TabRefreshSeconds = source.TabRefreshSeconds, PresenceHeartbeatSeconds = source.PresenceHeartbeatSeconds,
-            WhitelistEnabled = source.WhitelistEnabled, WhitelistUsers = whitelistUsers,
+            WhitelistUsers = whitelistUsers,
             AuthorityUsers = authorityUsers, GameAdminUsers = gameAdminUsers, BuilderUsers = builderUsers,
             Channels = channels,
         };
@@ -349,15 +349,27 @@ public sealed class NetworkManagementRepository(
         .Concat(settings.GameAdminUsers ?? [])
         .Concat(settings.BuilderUsers ?? [])
         .Concat(settings.WhitelistUsers ?? [])
-        .Concat(settings.Channels.SelectMany(x => (x.DebugUsers ?? []).Concat(x.WhitelistUsers ?? [])))
         .Distinct();
     private static ManagedNetworkSettings Copy(ManagedNetworkSettings source, int revision, IReadOnlyList<NetworkManagedPlayer> players) => new()
     {
         Revision = revision, LobbyServerId = source.LobbyServerId, TransferCooldownSeconds = source.TransferCooldownSeconds,
         TabRefreshSeconds = source.TabRefreshSeconds, PresenceHeartbeatSeconds = source.PresenceHeartbeatSeconds,
-        WhitelistEnabled = source.WhitelistEnabled, WhitelistUsers = source.WhitelistUsers ?? [],
+        WhitelistUsers = source.WhitelistUsers ?? [],
         AuthorityUsers = source.AuthorityUsers ?? [], GameAdminUsers = source.GameAdminUsers ?? [],
-        BuilderUsers = source.BuilderUsers ?? [], Channels = source.Channels, Players = players,
+        BuilderUsers = source.BuilderUsers ?? [],
+        Channels = source.Channels.Select(channel => new ManagedNetworkChannel
+        {
+            ServerId = channel.ServerId,
+            DisplayName = channel.DisplayName,
+            IsGame = channel.IsGame,
+            NetworkBoostEnabled = channel.NetworkBoostEnabled,
+            MaxPlayers = channel.MaxPlayers,
+            DonorExtraPlayers = channel.DonorExtraPlayers,
+            AdminExtraPlayers = channel.AdminExtraPlayers,
+            DiscordEnabled = channel.DiscordEnabled,
+            AllowedRoles = NetworkAccessPolicy.ResolveAllowedRoles(channel, source),
+        }).ToArray(),
+        Players = players,
     };
     private static ManagedNetworkSettings Deserialize(ManagedNetworkSettingsEntity row) => JsonSerializer.Deserialize<ManagedNetworkSettings>(row.SettingsJson, JsonOptions)
         ?? throw new InvalidDataException("Managed network settings are empty.");

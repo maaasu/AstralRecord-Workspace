@@ -113,7 +113,6 @@ public sealed class ManagedNetworkSettingsInput
     public int TransferCooldownSeconds { get; set; } = 30;
     public int TabRefreshSeconds { get; set; } = 2;
     public int PresenceHeartbeatSeconds { get; set; } = 10;
-    public bool WhitelistEnabled { get; set; }
     public List<Guid> WhitelistUsers { get; set; } = [];
     public List<Guid> AuthorityUsers { get; set; } = [];
     public List<Guid> GameAdminUsers { get; set; } = [];
@@ -124,9 +123,13 @@ public sealed class ManagedNetworkSettingsInput
     {
         Revision = 0,
         Channels = [
-            new ManagedNetworkChannelInput { ServerId = "lobby", DisplayName = "ロビー", IsGame = false },
-            new ManagedNetworkChannelInput { ServerId = "prod", DisplayName = "本番サーバー", IsGame = true, NetworkBoostEnabled = true },
-            new ManagedNetworkChannelInput { ServerId = "dev", DisplayName = "開発サーバー", IsGame = true },
+            new ManagedNetworkChannelInput { ServerId = "lobby", DisplayName = "ロビー", IsGame = false, AllowedRoles = [.. NetworkJoinRoles.All] },
+            new ManagedNetworkChannelInput { ServerId = "prod", DisplayName = "本番サーバー", IsGame = true, NetworkBoostEnabled = true, AllowedRoles = [.. NetworkJoinRoles.All] },
+            new ManagedNetworkChannelInput
+            {
+                ServerId = "dev", DisplayName = "開発サーバー", IsGame = true,
+                AllowedRoles = [NetworkJoinRoles.WebAdmin, NetworkJoinRoles.GameAdmin, NetworkJoinRoles.Builder],
+            },
         ],
     };
 
@@ -137,7 +140,6 @@ public sealed class ManagedNetworkSettingsInput
         TransferCooldownSeconds = settings.TransferCooldownSeconds,
         TabRefreshSeconds = settings.TabRefreshSeconds,
         PresenceHeartbeatSeconds = settings.PresenceHeartbeatSeconds,
-        WhitelistEnabled = settings.WhitelistEnabled,
         WhitelistUsers = (settings.WhitelistUsers ?? []).ToList(),
         AuthorityUsers = (settings.AuthorityUsers ?? []).ToList(),
         GameAdminUsers = (settings.GameAdminUsers ?? []).ToList(),
@@ -152,7 +154,6 @@ public sealed class ManagedNetworkSettingsInput
         TransferCooldownSeconds = TransferCooldownSeconds,
         TabRefreshSeconds = TabRefreshSeconds,
         PresenceHeartbeatSeconds = PresenceHeartbeatSeconds,
-        WhitelistEnabled = WhitelistEnabled,
         WhitelistUsers = WhitelistUsers.Distinct().ToArray(),
         AuthorityUsers = AuthorityUsers.Distinct().ToArray(),
         GameAdminUsers = GameAdminUsers.Distinct().ToArray(),
@@ -171,7 +172,9 @@ public sealed class ManagedNetworkChannelInput
     public int DonorExtraPlayers { get; set; }
     public int AdminExtraPlayers { get; set; }
     public bool DiscordEnabled { get; set; } = true;
-    public bool DonorOnly { get; set; }
+    public List<string> AllowedRoles { get; set; } = [];
+
+    public bool AllowsRole(string role) => AllowedRoles.Contains(role, StringComparer.OrdinalIgnoreCase);
 
     public static ManagedNetworkChannelInput Create(IEnumerable<ManagedNetworkChannelInput> existing)
     {
@@ -179,7 +182,7 @@ public sealed class ManagedNetworkChannelInput
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var index = 1;
         while (used.Contains($"server-{index}")) index++;
-        return new() { ServerId = $"server-{index}", DisplayName = "新しい接続先" };
+        return new() { ServerId = $"server-{index}", DisplayName = "新しい接続先", AllowedRoles = [.. NetworkJoinRoles.All] };
     }
 
     public static ManagedNetworkChannelInput From(ManagedNetworkChannel channel) => new()
@@ -192,7 +195,7 @@ public sealed class ManagedNetworkChannelInput
         DonorExtraPlayers = channel.DonorExtraPlayers,
         AdminExtraPlayers = channel.AdminExtraPlayers,
         DiscordEnabled = channel.DiscordEnabled,
-        DonorOnly = channel.DonorOnly,
+        AllowedRoles = (channel.AllowedRoles ?? NetworkJoinRoles.All).ToList(),
     };
 
     public ManagedNetworkChannel ToChannel() => new()
@@ -205,6 +208,6 @@ public sealed class ManagedNetworkChannelInput
         DonorExtraPlayers = DonorExtraPlayers,
         AdminExtraPlayers = AdminExtraPlayers,
         DiscordEnabled = DiscordEnabled,
-        DonorOnly = DonorOnly,
+        AllowedRoles = AllowedRoles.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
     };
 }

@@ -69,7 +69,7 @@ public sealed class NetworkManagementTests
         var newGameCheckbox = Regex.Match(body, "<input name=\"Input.Channels\\[3\\]\\.IsGame\"[^>]*>");
         Assert.True(newGameCheckbox.Success);
         Assert.DoesNotContain("checked", newGameCheckbox.Value);
-        Assert.Contains("「VIP限定」は入場制限です。Webブースト購入の条件ではありません。", body);
+        Assert.Contains("入場制限は「参加可能な役職」で制御します。", body);
         Assert.Contains("「ネットワークブースト対象」を有効にします。", body);
     }
 
@@ -98,7 +98,7 @@ public sealed class NetworkManagementTests
     }
 
     [Fact]
-    public async Task NetworkSettings_RendersUnifiedRolesAndGlobalWhitelist_AndSubmitsThem()
+    public async Task NetworkSettings_RendersUnifiedRolesAndPerServerAllowedRoles_AndSubmitsThem()
     {
         var api = new ManagementHandler { Admin = true };
         await using var factory = new ManagementFactory(api);
@@ -108,7 +108,9 @@ public sealed class NetworkManagementTests
         Assert.Contains("Web有効管理者", html);
         Assert.Contains("Web無効管理者", html);
         Assert.Contains("ビルダー", html);
-        Assert.Contains("ネットワーク全体のホワイトリストを有効にする", html);
+        Assert.Contains("参加可能な役職", html);
+        Assert.DoesNotContain("ネットワーク全体のホワイトリストを有効にする", html);
+        Assert.DoesNotContain("VIP限定（DONER / ASTRALDER）", html);
         Assert.DoesNotContain("デバッグ利用者", html);
 
         var webAdmin = Guid.NewGuid();
@@ -117,7 +119,6 @@ public sealed class NetworkManagementTests
         var whitelisted = Guid.NewGuid();
         var form = SettingsForm(Token(html));
         form.AddRange([
-            new("Input.WhitelistEnabled", "true"),
             new("Input.AuthorityUsers[1]", webAdmin.ToString()),
             new("Input.GameAdminUsers[0]", gameAdmin.ToString()),
             new("Input.BuilderUsers[0]", builder.ToString()),
@@ -126,7 +127,9 @@ public sealed class NetworkManagementTests
         using var saved = await client.PostAsync("/Admin/Network?handler=Save", new FormUrlEncodedContent(form));
         Assert.Equal(HttpStatusCode.Found, saved.StatusCode);
         using var body = JsonDocument.Parse(api.LastSettingsBody);
-        Assert.True(body.RootElement.GetProperty("whitelistEnabled").GetBoolean());
+        var roles = body.RootElement.GetProperty("channels")[0].GetProperty("allowedRoles")
+            .EnumerateArray().Select(x => x.GetString()!).ToArray();
+        Assert.Equal(["web_admin", "game_admin", "builder"], roles);
         Assert.Equal(webAdmin, body.RootElement.GetProperty("authorityUsers")[1].GetGuid());
         Assert.Equal(gameAdmin, body.RootElement.GetProperty("gameAdminUsers")[0].GetGuid());
         Assert.Equal(builder, body.RootElement.GetProperty("builderUsers")[0].GetGuid());
@@ -160,7 +163,9 @@ public sealed class NetworkManagementTests
         Assert.Contains(ManagementHandler.TargetId.ToString(), api.LastSettingsBody);
         Assert.DoesNotContain("mcid", api.LastSettingsBody, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("authorityUsers", api.LastSettingsBody, StringComparison.Ordinal);
-        Assert.True(System.Text.Json.JsonDocument.Parse(api.LastSettingsBody).RootElement.GetProperty("channels")[0].GetProperty("donorOnly").GetBoolean());
+        var savedRoles = System.Text.Json.JsonDocument.Parse(api.LastSettingsBody).RootElement.GetProperty("channels")[0]
+            .GetProperty("allowedRoles").EnumerateArray().Select(x => x.GetString()!).ToArray();
+        Assert.Equal(["web_admin", "game_admin", "builder"], savedRoles);
     }
 
     [Fact]
@@ -337,7 +342,10 @@ public sealed class NetworkManagementTests
             new("Input.TabRefreshSeconds", "2"), new("Input.PresenceHeartbeatSeconds", "10"),
             new("Input.AuthorityUsers[0]", ManagementHandler.TargetId.ToString()), new("Input.Channels[0].ServerId", "lobby"),
             new("Input.Channels[0].DisplayName", "ロビー"), new("Input.Channels[0].MaxPlayers", "100"),
-            new("Input.Channels[0].DonorOnly", "true"), new("Input.Channels[0].DonorExtraPlayers", "0"), new("Input.Channels[0].AdminExtraPlayers", "0"),
+            new("Input.Channels[0].AllowedRoles", "web_admin"),
+            new("Input.Channels[0].AllowedRoles", "game_admin"),
+            new("Input.Channels[0].AllowedRoles", "builder"),
+            new("Input.Channels[0].DonorExtraPlayers", "0"), new("Input.Channels[0].AdminExtraPlayers", "0"),
             new("Input.Channels[0].DiscordEnabled", "true"),
         };
         if (token is not null) fields.Add(new("__RequestVerificationToken", token));
@@ -448,7 +456,7 @@ public sealed class NetworkManagementTests
         {
             revision = 7, lobbyServerId = "lobby", transferCooldownSeconds = 30, tabRefreshSeconds = 2, presenceHeartbeatSeconds = 10,
             authorityUsers = new[] { TargetId }, players = new[] { new { userUuid = TargetId, mcid = "TargetPlayer" } },
-            channels = new[] { new { serverId = "lobby", displayName = "ロビー", isGame = false, maxPlayers = 100, donorExtraPlayers = 0, adminExtraPlayers = 0, discordEnabled = true, whitelistEnabled = false, debugUsers = Array.Empty<Guid>(), whitelistUsers = Array.Empty<Guid>() } },
+            channels = new[] { new { serverId = "lobby", displayName = "ロビー", isGame = false, maxPlayers = 100, donorExtraPlayers = 0, adminExtraPlayers = 0, discordEnabled = true, allowedRoles = new[] { "web_admin", "game_admin", "builder", "whitelist", "vip", "player" } } },
         };
         private static object Ban() => new { userUuid = TargetId, mcid = "TargetPlayer", revision = 4, isBanned = false, isActive = false, isIndefinite = false, serverTimeUtc = "2026-09-16T00:00:00Z" };
         private object Profile() => new

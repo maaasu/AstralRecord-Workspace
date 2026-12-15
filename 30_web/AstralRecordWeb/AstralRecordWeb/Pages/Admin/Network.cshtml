@@ -8,7 +8,7 @@
     <div class="ar-section-overlay"></div>
     <div class="container position-relative">
         <h1 class="ar-page-hero-title">ネットワーク設定</h1>
-        <p class="ar-page-hero-sub">管理者・ビルダー権限、ネットワーク全体のホワイトリスト、およびプロキシ接続先を一括管理します。保存した権限はゲームサーバーへ数秒以内に反映されます。</p>
+        <p class="ar-page-hero-sub">管理者・ビルダー権限、ホワイトリスト、および各サーバーの参加可能役職とプロキシ接続先を一括管理します。保存した設定はゲームサーバーへ数秒以内に反映されます。</p>
     </div>
 </section>
 
@@ -56,13 +56,6 @@
                         <label class="form-label" for="Input_PresenceHeartbeatSeconds">在席通知間隔（秒）</label>
                         <input id="Input_PresenceHeartbeatSeconds" name="Input.PresenceHeartbeatSeconds" value="@Model.Input.PresenceHeartbeatSeconds" class="form-control" type="number" min="1" required />
                     </div>
-                </div>
-                <div class="ar-network-checks">
-                    <label class="form-check">
-                        <input name="Input.WhitelistEnabled" type="checkbox" class="form-check-input" value="true" checked="@Model.Input.WhitelistEnabled" />
-                        <span class="form-check-label">ネットワーク全体のホワイトリストを有効にする（管理者・ビルダー・ホワイトリスト登録者のみ入場可）</span>
-                    </label>
-                    <input name="Input.WhitelistEnabled" type="hidden" value="false" />
                 </div>
                 <p class="ar-portal-sub mt-3 mb-0">ロビーの識別子はゲームサーバー以外の接続先 ID と一致させます。在席通知間隔は 10 秒を推奨します。</p>
             </section>
@@ -143,7 +136,7 @@
                             <h3>ホワイトリスト</h3>
                             <span class="ar-profile-badge" data-role-count="whitelist">@Model.Input.WhitelistUsers.Count 名</span>
                         </header>
-                        <p class="ar-portal-sub">ネットワーク全体のホワイトリスト有効時に入場を許可する一般プレイヤーです。</p>
+                        <p class="ar-portal-sub">各サーバーの参加可能役職で「ホワイトリスト」を有効にしている場合に入場できるプレイヤーです。</p>
                         <ul class="ar-network-user-list" data-user-list="whitelist">
                             @for (var i = 0; i < Model.Input.WhitelistUsers.Count; i++)
                             {
@@ -159,7 +152,7 @@
                 <header>
                     <div>
                         <h2 id="network-channels-title">接続先（プロキシ設定）</h2>
-                        <p>接続先識別子は Velocity の登録名と一致させます。権限・ホワイトリストは上のネットワーク全体設定へ統一されています。</p>
+                        <p>接続先識別子は Velocity の登録名と一致させます。各サーバーの参加可能役職は下のチェックボックスで個別に設定します。</p>
                     </div>
                     <button type="submit" class="btn ar-btn-outline" formaction="?handler=AddChannel">接続先を追加</button>
                 </header>
@@ -198,7 +191,6 @@
                         {
                             <input name="Input.Channels[@i].IsGame" type="hidden" value="false" />
                             <input name="Input.Channels[@i].NetworkBoostEnabled" type="hidden" value="false" />
-                            <input name="Input.Channels[@i].DonorOnly" type="hidden" value="false" />
                             <div class="ar-network-checks">
                                 <label class="form-check">
                                     <input name="Input.Channels[@i].DiscordEnabled" type="checkbox" class="form-check-input" value="true" checked="@channel.DiscordEnabled" />
@@ -206,7 +198,19 @@
                                 </label>
                                 <input name="Input.Channels[@i].DiscordEnabled" type="hidden" value="false" />
                             </div>
-                            <p class="ar-portal-sub mt-3 mb-0">ロビーはゲームサーバーではないため、ネットワークブースト対象・VIP限定の対象外です。</p>
+                            <fieldset class="mt-3">
+                                <legend class="form-label mb-2">参加可能な役職</legend>
+                                <div class="ar-network-checks">
+                                    @foreach (var role in AstralRecordWeb.Models.NetworkJoinRoles.Options)
+                                    {
+                                        <label class="form-check">
+                                            <input name="Input.Channels[@i].AllowedRoles" type="checkbox" class="form-check-input" value="@role.Key" checked="@channel.AllowsRole(role.Key)" />
+                                            <span class="form-check-label">@role.Label</span>
+                                        </label>
+                                    }
+                                </div>
+                            </fieldset>
+                            <p class="ar-portal-sub mt-3 mb-0">ロビーはゲームサーバーではないため、ネットワークブースト対象の対象外です。</p>
                         }
                         else
                         {
@@ -225,13 +229,20 @@
                                     <span class="form-check-label">Discord 通知</span>
                                 </label>
                                 <input name="Input.Channels[@i].DiscordEnabled" type="hidden" value="false" />
-                                <label class="form-check">
-                                    <input name="Input.Channels[@i].DonorOnly" type="checkbox" class="form-check-input" value="true" checked="@channel.DonorOnly" />
-                                    <span class="form-check-label">VIP限定（DONER / ASTRALDER）</span>
-                                </label>
-                                <input name="Input.Channels[@i].DonorOnly" type="hidden" value="false" />
                             </div>
-                            <p class="ar-portal-sub mt-3 mb-0">Webショップのブースト対象にする場合は、ゲームサーバーの「ネットワークブースト対象」を有効にします。「VIP限定」は入場制限です。Webブースト購入の条件ではありません。</p>
+                            <fieldset class="mt-3">
+                                <legend class="form-label mb-2">参加可能な役職</legend>
+                                <div class="ar-network-checks">
+                                    @foreach (var role in AstralRecordWeb.Models.NetworkJoinRoles.Options)
+                                    {
+                                        <label class="form-check">
+                                            <input name="Input.Channels[@i].AllowedRoles" type="checkbox" class="form-check-input" value="@role.Key" checked="@channel.AllowsRole(role.Key)" />
+                                            <span class="form-check-label">@role.Label</span>
+                                        </label>
+                                    }
+                                </div>
+                            </fieldset>
+                            <p class="ar-portal-sub mt-3 mb-0">Webショップのブースト対象にする場合は、ゲームサーバーの「ネットワークブースト対象」を有効にします。入場制限は「参加可能な役職」で制御します。</p>
                         }
                     </article>
                 }

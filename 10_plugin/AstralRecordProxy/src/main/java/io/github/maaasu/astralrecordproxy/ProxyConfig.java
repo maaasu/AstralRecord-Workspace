@@ -34,8 +34,7 @@ record ProxyConfig(
     Set<UUID> serverAuthorityUsers,
     String runtimeServerId,
     String gameServer,
-    String devServer,
-    int devMinPermission
+    String devServer
 ) implements NetworkSettings {
     ProxyConfig(String lobbyServer, List<String> gameServers, Map<String, String> channelNames,
                 Map<String, ServerCapacity> serverCapacities, long transferCooldownSeconds,
@@ -46,7 +45,7 @@ record ProxyConfig(
         this(lobbyServer, gameServers, channelNames, serverCapacities, transferCooldownSeconds,
             tabRefreshSeconds, presenceHeartbeatSeconds, apiBaseUrl, apiKey, authoritySyncKey,
             apiTimeoutMillis, discordPollMillis, settingsRefreshSeconds, allowInsecureTls,
-            tabServerAddress, discordExcludedSourceServers, serverAuthorityUsers, "proxy", "", "", 99);
+            tabServerAddress, discordExcludedSourceServers, serverAuthorityUsers, "proxy", "", "");
     }
 
     ProxyConfig(String lobbyServer, List<String> gameServers, Map<String, String> channelNames,
@@ -59,7 +58,7 @@ record ProxyConfig(
         this(lobbyServer, gameServers, channelNames, serverCapacities, transferCooldownSeconds,
             tabRefreshSeconds, presenceHeartbeatSeconds, apiBaseUrl, apiKey, authoritySyncKey,
             apiTimeoutMillis, discordPollMillis, settingsRefreshSeconds, allowInsecureTls,
-            tabServerAddress, discordExcludedSourceServers, serverAuthorityUsers, runtimeServerId, gameServer, "", 99);
+            tabServerAddress, discordExcludedSourceServers, serverAuthorityUsers, runtimeServerId, gameServer, "");
     }
 
     static ProxyConfig load(Path dataDirectory) throws IOException {
@@ -112,8 +111,7 @@ record ProxyConfig(
             uuidSet(root, "serverAuthorityUsers"),
             text(child(root, "runtime"), "serverId", "proxy"),
             text(child(root, "routing"), "gameServer", ""),
-            text(child(root, "routing"), "devServer", ""),
-            (int) number(child(root, "routing"), "devMinPermission", 99L)
+            text(child(root, "routing"), "devServer", "")
         );
     }
 
@@ -144,11 +142,11 @@ record ProxyConfig(
         Map<String, ManagedNetworkSettings.Channel> channels = new LinkedHashMap<>();
         channels.put(lobbyServer.toLowerCase(java.util.Locale.ROOT), new ManagedNetworkSettings.Channel(
             lobbyServer, channelName(lobbyServer), false, capacity(lobbyServer),
-            !isDiscordSourceServerExcluded(lobbyServer), false, false, false, Set.of(), Set.of()));
+            !isDiscordSourceServerExcluded(lobbyServer), false));
         for (String serverId : gameServers) {
             channels.putIfAbsent(serverId.toLowerCase(java.util.Locale.ROOT), new ManagedNetworkSettings.Channel(
                 serverId, channelName(serverId), true, capacity(serverId),
-                !isDiscordSourceServerExcluded(serverId), false, false, false, Set.of(), Set.of()));
+                !isDiscordSourceServerExcluded(serverId), false));
         }
         return new ManagedNetworkSettings(
             0, lobbyServer, transferCooldownSeconds, tabRefreshSeconds, presenceHeartbeatSeconds,

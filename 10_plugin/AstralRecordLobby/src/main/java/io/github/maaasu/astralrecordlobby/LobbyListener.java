@@ -77,7 +77,7 @@ final class LobbyListener implements Listener {
         UUID playerId = event.getUniqueId();
         plugin.beginLogin(event);
         try {
-            LobbyApiClient.Admission admission = plugin.api().getAdmission(playerId);
+            LobbyApiClient.Admission admission = plugin.api().getAdmission(playerId, plugin.serverId());
             if (plugin.isEditing(playerId) || "player_editing".equalsIgnoreCase(admission.denyReason())) {
                 plugin.finishLogin(event);
                 event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
@@ -86,7 +86,13 @@ final class LobbyListener implements Listener {
             }
             if (!admission.admitted()) {
                 plugin.finishLogin(event);
-                event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_BANNED, "このサーバーへの参加は禁止されています。");
+                if ("banned".equalsIgnoreCase(admission.denyReason())) {
+                    event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_BANNED, "このサーバーへの参加は禁止されています。");
+                } else if ("vip_required".equalsIgnoreCase(admission.denyReason())) {
+                    event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, "このサーバーに参加するには有効なVIP特典が必要です。");
+                } else {
+                    event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, "現在の役職ではこのサーバーに参加できません。");
+                }
                 return;
             }
             plugin.cacheAdmission(playerId, admission);

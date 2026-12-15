@@ -62,7 +62,7 @@ public sealed class NetworkRuntimeService(TimeProvider timeProvider) : INetworkR
             request.Capacity,
             request.DonorExtraPlayers,
             request.AdminExtraPlayers,
-            timeProvider.GetUtcNow().UtcDateTime, request.DonorOnly);
+            timeProvider.GetUtcNow().UtcDateTime);
         servers[presence.ServerId] = presence;
         return presence;
     }

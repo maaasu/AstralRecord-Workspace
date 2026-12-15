@@ -40,7 +40,7 @@ public final class UserAccess {
         this.users = users;
         this.clock = clock;
         messages = MessageCatalog.load(root).requireKeys("P_5307", "P_5313", "P_7112",
-                "user_access_channel", "user_access_vip", "user_access_editing");
+                "user_access_channel", "user_access_role", "user_access_vip", "user_access_editing");
     }
 
     /** サーバーtick外で判定し、許可した接続の登録名・最終参加日時・IPだけを書き込む。 */
@@ -92,6 +92,7 @@ public final class UserAccess {
         return switch (reason) {
             case "banned" -> "P_5307";
             case "not_whitelisted" -> "P_7112";
+            case "role_not_allowed" -> "user_access_role";
             case "vip_required" -> "user_access_vip";
             case "player_editing" -> "user_access_editing";
             default -> "P_5313";

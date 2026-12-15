@@ -232,7 +232,7 @@ public sealed class NetworkControllerTests
         var user = User(0, DateTime.UtcNow.AddYears(1));
         var management = new NoManagedConfiguration
         {
-            Settings = new() { AuthorityUsers = [user.Uuid], Channels = [new() { ServerId = "lobby", DisplayName = "Lobby", WhitelistEnabled = true }] },
+            Settings = new() { AuthorityUsers = [user.Uuid], Channels = [new() { ServerId = "lobby", DisplayName = "Lobby", AllowedRoles = [NetworkJoinRoles.WebAdmin] }] },
             Ban = new() { UserUuid = user.Uuid, IsActive = true, IsBanned = true, IsIndefinite = true },
         };
         var controller = new NetworkController(new FakeUserRepository(user), new NetworkRuntimeService(TimeProvider.System), TimeProvider.System, Configuration(), management);

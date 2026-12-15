@@ -97,7 +97,14 @@ public sealed class NetworkManagementRepositoryTests
         await using var f = await Fixture.Create();
         await f.Repository.BootstrapAsync(new ManagedNetworkSettings
         {
-            Channels = [new() { ServerId = "lobby", DisplayName = "Lobby" }, new() { ServerId = "vip", DisplayName = "VIP", IsGame = true, DonorOnly = true, DonorExtraPlayers = 3 }],
+            Channels = [
+                new() { ServerId = "lobby", DisplayName = "Lobby" },
+                new()
+                {
+                    ServerId = "vip", DisplayName = "VIP", IsGame = true, DonorExtraPlayers = 3,
+                    AllowedRoles = [NetworkJoinRoles.WebAdmin, NetworkJoinRoles.GameAdmin, NetworkJoinRoles.Builder, NetworkJoinRoles.Whitelist, NetworkJoinRoles.Vip],
+                },
+            ],
         });
         var vipId = Guid.NewGuid(); var normalId = Guid.NewGuid(); var now = f.Clock.GetUtcNow().UtcDateTime;
         f.Game.Accounts.AddRange(new AccountEntity { Uuid = vipId, UserId = f.UserId, AccountName = "Vip", SlotIndex = 1 },
@@ -110,7 +117,9 @@ public sealed class NetworkManagementRepositoryTests
         var access = await f.Repository.GetChannelAccessAsync(f.UserId, "vip");
         Assert.True(access.Allowed); Assert.True(access.IsVip); Assert.Equal("DONER", access.VipTier);
         Assert.Equal(0, access.Permission);
-        Assert.True((await f.Repository.GetSettingsAsync())!.Channels.Single(c => c.ServerId == "vip").DonorOnly);
+        Assert.Equal(
+            [NetworkJoinRoles.WebAdmin, NetworkJoinRoles.GameAdmin, NetworkJoinRoles.Builder, NetworkJoinRoles.Whitelist, NetworkJoinRoles.Vip],
+            (await f.Repository.GetSettingsAsync())!.Channels.Single(c => c.ServerId == "vip").AllowedRoles);
         (await f.Game.AccountBenefits.SingleAsync()).DonerExpiresAt = now;
         await f.Game.SaveChangesAsync();
         Assert.False((await f.Repository.GetChannelAccessAsync(f.UserId, "vip")).Allowed);
@@ -172,12 +181,18 @@ public sealed class NetworkManagementRepositoryTests
 
         await fixture.Repository.UpdateSettingsAsync(new ManagedNetworkSettings
         {
-            WhitelistEnabled = true,
             WhitelistUsers = [whitelistedId],
             AuthorityUsers = [fixture.UserId],
             GameAdminUsers = [gameAdminId, fixture.UserId],
             BuilderUsers = [builderId, gameAdminId],
-            Channels = [Settings().Channels[0], new() { ServerId = "dev", DisplayName = "開発", IsGame = true }],
+            Channels = [
+                Settings().Channels[0],
+                new()
+                {
+                    ServerId = "dev", DisplayName = "開発", IsGame = true,
+                    AllowedRoles = [NetworkJoinRoles.WebAdmin, NetworkJoinRoles.GameAdmin, NetworkJoinRoles.Builder, NetworkJoinRoles.Whitelist],
+                },
+            ],
         }, fixture.UserId);
 
         var loaded = (await fixture.Repository.GetSettingsAsync(includePlayers: true))!;
@@ -185,7 +200,9 @@ public sealed class NetworkManagementRepositoryTests
         Assert.Equal([gameAdminId], loaded.GameAdminUsers);
         Assert.Equal([builderId], loaded.BuilderUsers);
         Assert.Equal([whitelistedId], loaded.WhitelistUsers);
-        Assert.True(loaded.WhitelistEnabled);
+        Assert.Equal(
+            [NetworkJoinRoles.WebAdmin, NetworkJoinRoles.GameAdmin, NetworkJoinRoles.Builder, NetworkJoinRoles.Whitelist],
+            loaded.Channels.Single(c => c.ServerId == "dev").AllowedRoles);
 
         var webAdmin = await fixture.Repository.GetChannelAccessAsync(fixture.UserId, "dev");
         Assert.True(webAdmin.Allowed);
@@ -219,20 +236,85 @@ public sealed class NetworkManagementRepositoryTests
         Assert.False(plain.Allowed);
         Assert.False((await fixture.Repository.GetChannelAccessAsync(plainId, "unknown")).ChannelKnown);
 
+        // Web有効管理者のみ許可したサーバーは Web無効管理者・ビルダーを拒否する
+        await fixture.Repository.UpdateSettingsAsync(new ManagedNetworkSettings
+        {
+            Revision = loaded.Revision,
+            WhitelistUsers = [whitelistedId],
+            AuthorityUsers = [fixture.UserId],
+            GameAdminUsers = [gameAdminId],
+            BuilderUsers = [builderId],
+            Channels = [
+                Settings().Channels[0],
+                new() { ServerId = "dev", DisplayName = "開発", IsGame = true, AllowedRoles = [NetworkJoinRoles.WebAdmin] },
+            ],
+        }, fixture.UserId);
+        Assert.True((await fixture.Repository.GetChannelAccessAsync(fixture.UserId, "dev")).Allowed);
+        Assert.False((await fixture.Repository.GetChannelAccessAsync(gameAdminId, "dev")).Allowed);
+        Assert.False((await fixture.Repository.GetChannelAccessAsync(builderId, "dev")).Allowed);
+
         // Web有効管理者フラグが ManagementDB.Players に同期され、Web無効管理者は false のまま
         var managementPlayers = await fixture.Management.Players.AsNoTracking().ToDictionaryAsync(x => x.PlayerUuid);
         Assert.True(managementPlayers[fixture.UserId].WebAdmin);
         Assert.False(managementPlayers.ContainsKey(gameAdminId) && managementPlayers[gameAdminId].WebAdmin);
 
         // 自分自身の Web 有効管理者権限を外す操作は拒否される
+        var latest = (await fixture.Repository.GetSettingsAsync())!;
         await Assert.ThrowsAsync<ArgumentException>(() => fixture.Repository.UpdateSettingsAsync(new ManagedNetworkSettings
         {
-            Revision = loaded.Revision,
-            WhitelistEnabled = true,
+            Revision = latest.Revision,
             AuthorityUsers = [],
             GameAdminUsers = [fixture.UserId],
-            Channels = loaded.Channels,
+            Channels = latest.Channels,
         }, fixture.UserId));
+    }
+
+    [Fact]
+    public async Task LegacyWhitelistAndDonorOnlyJson_AreAutomaticallyMigratedToAllowedRoles()
+    {
+        await using var fixture = await Fixture.Create();
+        var legacyJson = """
+            {
+              "lobbyServerId": "lobby",
+              "whitelistEnabled": true,
+              "channels": [
+                { "serverId": "lobby", "displayName": "ロビー", "isGame": false },
+                { "serverId": "vip", "displayName": "VIP", "isGame": true, "donorOnly": true }
+              ]
+            }
+            """;
+        fixture.Management.NetworkSettings.Add(new ManagedNetworkSettingsEntity
+        {
+            Id = 1, Revision = 3, SettingsJson = legacyJson, UpdatedAtUtc = fixture.Clock.GetUtcNow().UtcDateTime,
+        });
+        await fixture.Management.SaveChangesAsync();
+
+        var loaded = (await fixture.Repository.GetSettingsAsync())!;
+        Assert.Equal(
+            [NetworkJoinRoles.WebAdmin, NetworkJoinRoles.GameAdmin, NetworkJoinRoles.Builder, NetworkJoinRoles.Whitelist],
+            loaded.Channels.Single(c => c.ServerId == "lobby").AllowedRoles);
+        Assert.Equal(
+            [NetworkJoinRoles.WebAdmin, NetworkJoinRoles.GameAdmin, NetworkJoinRoles.Builder, NetworkJoinRoles.Whitelist],
+            loaded.Channels.Single(c => c.ServerId == "vip").AllowedRoles);
+
+        // whitelistEnabled=false & donorOnly=true のケース
+        var row = await fixture.Management.NetworkSettings.SingleAsync();
+        row.SettingsJson = """
+            {
+              "lobbyServerId": "lobby",
+              "whitelistEnabled": false,
+              "channels": [
+                { "serverId": "lobby", "displayName": "ロビー", "isGame": false },
+                { "serverId": "vip", "displayName": "VIP", "isGame": true, "donorOnly": true }
+              ]
+            }
+            """;
+        await fixture.Management.SaveChangesAsync();
+        var reloaded = (await fixture.Repository.GetSettingsAsync())!;
+        Assert.Equal(NetworkJoinRoles.All, reloaded.Channels.Single(c => c.ServerId == "lobby").AllowedRoles);
+        Assert.Equal(
+            [NetworkJoinRoles.WebAdmin, NetworkJoinRoles.GameAdmin, NetworkJoinRoles.Builder, NetworkJoinRoles.Whitelist, NetworkJoinRoles.Vip],
+            reloaded.Channels.Single(c => c.ServerId == "vip").AllowedRoles);
     }
 
     [Fact]

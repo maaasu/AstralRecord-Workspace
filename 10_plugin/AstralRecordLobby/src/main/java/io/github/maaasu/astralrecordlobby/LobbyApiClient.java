@@ -57,7 +57,15 @@ final class LobbyApiClient {
     }
 
     Admission getAdmission(UUID uuid) {
-        JsonObject json = gson.fromJson(send("GET", "/api/network/admissions/" + uuid, null), JsonObject.class);
+        return getAdmission(uuid, null);
+    }
+
+    Admission getAdmission(UUID uuid, String serverId) {
+        String path = "/api/network/admissions/" + uuid;
+        if (serverId != null && !serverId.isBlank()) {
+            path += "?serverId=" + URLEncoder.encode(serverId.trim(), StandardCharsets.UTF_8);
+        }
+        JsonObject json = gson.fromJson(send("GET", path, null), JsonObject.class);
         return new Admission(
             json.get("admitted").getAsBoolean(),
             json.get("permission").getAsInt(),
@@ -220,8 +228,7 @@ final class LobbyApiClient {
                 value.get("onlineCount").getAsInt(),
                 value.get("capacity").getAsInt(),
                 optionalInt(value, "donorExtraPlayers"),
-                optionalInt(value, "adminExtraPlayers"),
-                value.has("donorOnly") && value.get("donorOnly").getAsBoolean());
+                optionalInt(value, "adminExtraPlayers"));
             servers.put(presence.serverId().toLowerCase(java.util.Locale.ROOT), presence);
         });
         return Map.copyOf(servers);
@@ -417,14 +424,8 @@ final class LobbyApiClient {
         int onlineCount,
         int capacity,
         int donorExtraPlayers,
-        int adminExtraPlayers,
-        boolean donorOnly
+        int adminExtraPlayers
     ) {
-        /** 旧状態応答ではVIP限定設定なしとして扱う。 */
-        ServerPresence(String serverId, String state, int onlineCount, int capacity,
-                       int donorExtraPlayers, int adminExtraPlayers) {
-            this(serverId, state, onlineCount, capacity, donorExtraPlayers, adminExtraPlayers, false);
-        }
 
         /**
          * 指定権限で利用できる追加枠を返す。

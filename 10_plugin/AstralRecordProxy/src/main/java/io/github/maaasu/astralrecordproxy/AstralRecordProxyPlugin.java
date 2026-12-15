@@ -834,10 +834,6 @@ public final class AstralRecordProxyPlugin {
         return config == null || config.devServer() == null ? "" : config.devServer().trim();
     }
 
-    private int devMinPermission() {
-        return config == null ? 99 : config.devMinPermission();
-    }
-
     private void requestConnection(Player player, ServerConnection source, String targetServer, int permission, boolean activeVip) {
         NetworkSettings settings = settings();
         if (player.getCurrentServer().orElse(null) != source || !allowsRoute(settings, source, targetServer)) return;
@@ -845,10 +841,6 @@ public final class AstralRecordProxyPlugin {
         int effectivePermission = serverAuthority ? 99 : permission;
         String dev = devServer();
         boolean isDevTarget = SingleGameRoute.isGameTarget(targetServer, dev);
-        if (isDevTarget && effectivePermission < devMinPermission()) {
-            player.sendMessage(Component.text("現在はテストサーバー (DEV) に接続できません。", NamedTextColor.RED));
-            return;
-        }
         RegisteredServer target = proxy.getServer(targetServer).orElse(null);
         if (target == null) {
             player.sendMessage(Component.text("接続先サーバーが見つかりません。", NamedTextColor.RED));
@@ -1282,8 +1274,7 @@ public final class AstralRecordProxyPlugin {
                 settings.channelName(serverId),
                 online ? server.getPlayersConnected().size() : 0,
                 online ? "online" : "offline",
-                capacity,
-                settings.donorOnly(serverId)
+                capacity
             ).exceptionally(apiFailure -> null);
         });
     }
@@ -1696,6 +1687,12 @@ public final class AstralRecordProxyPlugin {
         if (isBanDeny(admission)) {
             return banDisconnectReason(
                 admission.banIndefinite(), admission.banExpiresAtUtc(), admission.banReason(), OffsetDateTime.now());
+        }
+        if ("vip_required".equalsIgnoreCase(admission.denyReason())) {
+            return Component.text("このサーバーに参加するには有効なVIP特典が必要です。", NamedTextColor.RED);
+        }
+        if ("role_not_allowed".equalsIgnoreCase(admission.denyReason())) {
+            return Component.text("現在の役職ではこのサーバーに参加できません。", NamedTextColor.RED);
         }
         return Component.text("このチャンネルは許可されたプレイヤーのみ参加できます。", NamedTextColor.RED);
     }

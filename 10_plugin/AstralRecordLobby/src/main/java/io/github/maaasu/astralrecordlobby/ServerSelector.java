@@ -58,7 +58,7 @@ final class ServerSelector {
         Inventory inventory = Bukkit.createInventory(
             holder, size, Component.text(plugin.getConfig().getString("selector.title", "ゲームに参加")));
         holder.inventory = inventory;
-        populateEntries(holder, player, Map.of(), StatusLoadState.LOADING, Map.of(), StatusLoadState.LOADING);
+        populateEntries(holder, player, Map.of(), StatusLoadState.LOADING, null, Map.of(), StatusLoadState.LOADING, null);
         player.openInventory(inventory);
 
         String mainServer = LobbyGameTarget.gameServer(plugin.getConfig(), plugin.serverId());
@@ -68,8 +68,16 @@ final class ServerSelector {
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             Map<String, LobbyApiClient.ServerPresence> presences;
             StatusLoadState loadState;
+            LobbyApiClient.Admission mainAdmission = null;
+            LobbyApiClient.Admission devAdmission = null;
             try {
-                plugin.cacheAdmission(playerId, plugin.api().getAdmission(playerId));
+                plugin.cacheAdmission(playerId, plugin.api().getAdmission(playerId, plugin.serverId()));
+                if (!mainServer.isEmpty()) {
+                    mainAdmission = plugin.api().getAdmission(playerId, mainServer);
+                }
+                if (!devServer.isEmpty()) {
+                    devAdmission = plugin.api().getAdmission(playerId, devServer);
+                }
                 presences = plugin.api().getServers();
                 loadState = StatusLoadState.AVAILABLE;
             } catch (RuntimeException exception) {
@@ -92,13 +100,16 @@ final class ServerSelector {
             }
             Map<String, LobbyApiClient.ServerPresence> result = presences;
             StatusLoadState resultState = loadState;
+            LobbyApiClient.Admission resolvedMainAdmission = mainAdmission;
             Map<String, LobbyApiClient.ServerPresence> devResult = devPresences;
             StatusLoadState devResultState = devLoadState;
+            LobbyApiClient.Admission resolvedDevAdmission = devAdmission;
             Bukkit.getScheduler().runTask(plugin, () -> {
                 Player current = Bukkit.getPlayer(playerId);
                 if (current == null || !current.isOnline()
                     || current.getOpenInventory().getTopInventory().getHolder() != holder) return;
-                populateEntries(holder, current, result, resultState, devResult, devResultState);
+                populateEntries(holder, current, result, resultState, resolvedMainAdmission,
+                    devResult, devResultState, resolvedDevAdmission);
             });
         });
     }
@@ -111,8 +122,10 @@ final class ServerSelector {
         Player player,
         Map<String, LobbyApiClient.ServerPresence> presences,
         StatusLoadState loadState,
+        LobbyApiClient.Admission mainAdmission,
         Map<String, LobbyApiClient.ServerPresence> devPresences,
-        StatusLoadState devLoadState
+        StatusLoadState devLoadState,
+        LobbyApiClient.Admission devAdmission
     ) {
         holder.targets.clear();
         holder.inventory.clear();
@@ -130,6 +143,8 @@ final class ServerSelector {
         lore.add(Component.text("❖ 接続情報", NamedTextColor.AQUA, TextDecoration.BOLD));
         if (server.isEmpty()) {
             lore.add(detailLine("ゲームへの接続は準備中です", NamedTextColor.RED));
+        } else if (loadState == StatusLoadState.AVAILABLE && mainAdmission != null && !mainAdmission.admitted()) {
+            lore.add(detailLine(admissionDeniedText(mainAdmission), NamedTextColor.RED));
         } else {
             var presence = presences.get(server.toLowerCase(Locale.ROOT));
             boolean connectable = appendServerStatus(lore, presence, plugin.permissionOf(player.getUniqueId()),
@@ -164,11 +179,12 @@ final class ServerSelector {
             List<Component> devLore = createEntryLore(devConfiguredLore);
             devLore.add(Component.text("❖ 接続情報", NamedTextColor.GRAY, TextDecoration.BOLD));
             int playerPermission = plugin.permissionOf(player.getUniqueId());
-            int minPermission = config.getInt("selector.devEntry.minPermission", 99);
             if (loadState == StatusLoadState.LOADING) {
                 devLore.add(detailLine("接続情報を取得しています...", NamedTextColor.GRAY));
-            } else if (playerPermission < minPermission) {
-                devLore.add(detailLine("現在は管理者・先行体験開放時のみ接続できます", NamedTextColor.DARK_GRAY));
+            } else if (loadState == StatusLoadState.FAILED) {
+                devLore.add(detailLine("接続情報を利用できません", NamedTextColor.RED));
+            } else if (devAdmission == null || !devAdmission.admitted()) {
+                devLore.add(detailLine(admissionDeniedText(devAdmission), NamedTextColor.DARK_GRAY));
             } else {
                 var devPresence = devPresences.get(devServer.toLowerCase(Locale.ROOT));
                 boolean devConnectable = appendServerStatus(devLore, devPresence, playerPermission,
@@ -184,6 +200,17 @@ final class ServerSelector {
             devItem.setItemMeta(devMeta);
             holder.inventory.setItem(devSlot, devItem);
         }
+    }
+
+    private static String admissionDeniedText(LobbyApiClient.Admission admission) {
+        String reason = admission == null ? null : admission.denyReason();
+        if ("vip_required".equalsIgnoreCase(reason)) {
+            return "VIP限定のため接続できません（DONER / ASTRALDER）";
+        }
+        if ("unknown_channel".equalsIgnoreCase(reason)) {
+            return "ネットワーク設定に未登録のため接続できません";
+        }
+        return "現在の役職では接続できません";
     }
 
     /**
@@ -216,9 +243,6 @@ final class ServerSelector {
             return false;
         }
 
-        if (presence.donorOnly()) {
-            lore.add(detailLine("VIP限定: DONER / ASTRALDER", NamedTextColor.GOLD));
-        }
         int online = Math.max(0, presence.onlineCount());
         int baseCapacity = Math.max(0, presence.capacity());
         int extra = presence.extraFor(permission, activeVip);

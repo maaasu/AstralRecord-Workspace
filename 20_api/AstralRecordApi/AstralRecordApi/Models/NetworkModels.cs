@@ -49,8 +49,7 @@ public sealed record NetworkServerHeartbeatRequest(
     int OnlineCount,
     int Capacity,
     int DonorExtraPlayers,
-    int AdminExtraPlayers,
-    bool DonorOnly = false);
+    int AdminExtraPlayers);
 
 public sealed record NetworkServerPresenceResponse(
     string ServerId,
@@ -60,8 +59,7 @@ public sealed record NetworkServerPresenceResponse(
     int Capacity,
     int DonorExtraPlayers,
     int AdminExtraPlayers,
-    DateTime LastSeenUtc,
-    bool DonorOnly = false);
+    DateTime LastSeenUtc);
 
 public sealed record NetworkChatPublishRequest(
     Guid MessageId,
