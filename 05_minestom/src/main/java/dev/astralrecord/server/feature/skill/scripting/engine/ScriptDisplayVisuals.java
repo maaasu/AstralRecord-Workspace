@@ -5,14 +5,18 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.infrastructure.perf.Perf;
 import dev.astralrecord.server.infrastructure.perf.PerfSection;
+import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -20,6 +24,7 @@ import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.LivingEntity;
+import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
@@ -34,15 +39,27 @@ import net.minestom.server.timer.TaskSchedule;
 
 /**
  * TypeScript コマンド（spawnDisplay / playSprite / setEntityModel）を
- * リソースパックのカスタムモデル・フォントスプライトとして Minestom 上へ描画する共通ヘルパー。
+ * ItemDisplay・BlockDisplay・TextDisplay（コアシェーダー VFX 含む）＋多段キーフレーム補間で描画する汎用エンジン。
  */
 public final class ScriptDisplayVisuals {
     private static final int MAX_DURATION_TICKS = 20 * 60;
     private static final int MAX_SPRITE_FRAMES = 64;
+    private static final int MAX_KEYFRAMES = 64;
     private static final PerfSection PERF_FOLLOW = Perf.section("skill.visual.follow");
     private static final PerfSection PERF_ANIMATION = Perf.section("skill.visual.animation");
     private static final PerfSection PERF_CLEANUP = Perf.section("skill.visual.cleanup");
     private static final PerfSection PERF_SPRITE = Perf.section("skill.visual.sprite");
+
+    private record Keyframe(
+            int atTick,
+            int durationTicks,
+            Vec scale,
+            Vec translation,
+            float[] leftRotation,
+            float[] rightRotation,
+            Vec position,
+            String text,
+            TextColor color) {}
 
     private ScriptDisplayVisuals() {}
 
@@ -62,20 +79,33 @@ public final class ScriptDisplayVisuals {
         Vec offset = ScriptCommandCodec.jsonToVec(cmd.get("offset"), Vec.ZERO);
         Vec scale = parseScale(cmd.get("scale"), Vec.ONE);
         Vec endScale = cmd.has("endScale") ? parseScale(cmd.get("endScale"), scale) : null;
+        Vec translation = cmd.has("translation") ? ScriptCommandCodec.jsonToVec(cmd.get("translation"), Vec.ZERO) : null;
+        float[] leftRot = parseQuaternion(cmd.get("leftRotation"));
+        float[] rightRot = parseQuaternion(cmd.get("rightRotation"));
         float yaw = (float) ScriptCommandCodec.number(cmd, "yaw", defaultYaw);
         float pitch = (float) ScriptCommandCodec.number(cmd, "pitch", 0.0);
         int durationTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 20), 1, MAX_DURATION_TICKS);
         int interpolationTicks = Math.clamp(
                 ScriptCommandCodec.integer(cmd, "interpolationTicks", Math.max(1, durationTicks - 1)),
-                1, MAX_DURATION_TICKS);
+                0, MAX_DURATION_TICKS);
         BillboardConstraints billboard = parseBillboard(ScriptCommandCodec.string(cmd, "billboard", "fixed"));
         boolean glowing = ScriptCommandCodec.bool(cmd, "glowing", false);
+        int[] brightness = parseBrightness(cmd.get("brightness"));
+        String viewerMode = ScriptCommandCodec.string(cmd, "viewers", "all");
+        List<Keyframe> keyframes = parseKeyframes(ScriptCommandCodec.array(cmd, "keyframes"));
 
         Entity followTarget = resolveEntityById(world, followEntityId);
         if (followTarget != null) {
             origin = followTarget.getPosition().asVec().add(offset);
         }
         if (!world.isChunkLoaded(origin)) return null;
+
+        Key textFont = "text".equals(kind)
+                ? parseKeyOrDefault(ScriptCommandCodec.string(cmd, "font", "astralrecord:skill_vfx"),
+                        Key.key("astralrecord:skill_vfx"))
+                : null;
+        String initialText = "text".equals(kind) ? ScriptCommandCodec.string(cmd, "text", "") : "";
+        TextColor initialColor = "text".equals(kind) ? parseRgbColor(cmd.get("color")) : null;
 
         Entity entity;
         if ("block".equals(kind)) {
@@ -84,11 +114,23 @@ public final class ScriptDisplayVisuals {
             entity.setNoGravity(true);
             entity.editEntityMeta(BlockDisplayMeta.class, meta -> {
                 meta.setBlockState(block);
-                meta.setScale(scale);
-                meta.setBillboardRenderConstraints(billboard);
-                meta.setHasGlowingEffect(glowing);
-                meta.setPosRotInterpolationDuration(followTarget != null ? 1 : interpolationTicks);
-                meta.setTransformationInterpolationDuration(interpolationTicks);
+                applyCommonMeta(meta, scale, translation, leftRot, rightRot, billboard, glowing, brightness,
+                        followTarget != null ? 1 : (keyframes.isEmpty() ? interpolationTicks : 0));
+            });
+        } else if ("text".equals(kind)) {
+            int bgColor = ScriptCommandCodec.integer(cmd, "backgroundColor", 0);
+            boolean seeThrough = ScriptCommandCodec.bool(cmd, "seeThrough", false);
+            boolean shadow = ScriptCommandCodec.bool(cmd, "shadow", false);
+            entity = new Entity(EntityType.TEXT_DISPLAY);
+            entity.setNoGravity(true);
+            entity.editEntityMeta(TextDisplayMeta.class, meta -> {
+                meta.setText(buildTextComponent(initialText, textFont, initialColor));
+                meta.setUseDefaultBackground(false);
+                meta.setBackgroundColor(bgColor);
+                meta.setSeeThrough(seeThrough);
+                meta.setShadow(shadow);
+                applyCommonMeta(meta, scale, translation, leftRot, rightRot, billboard, glowing, brightness,
+                        followTarget != null ? 1 : (keyframes.isEmpty() ? interpolationTicks : 0));
             });
         } else {
             ItemStack stack = buildItemStack(
@@ -99,13 +141,12 @@ public final class ScriptDisplayVisuals {
             entity.editEntityMeta(ItemDisplayMeta.class, meta -> {
                 meta.setItemStack(stack);
                 meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
-                meta.setScale(scale);
-                meta.setBillboardRenderConstraints(billboard);
-                meta.setHasGlowingEffect(glowing);
-                meta.setPosRotInterpolationDuration(followTarget != null ? 1 : interpolationTicks);
-                meta.setTransformationInterpolationDuration(interpolationTicks);
+                applyCommonMeta(meta, scale, translation, leftRot, rightRot, billboard, glowing, brightness,
+                        followTarget != null ? 1 : (keyframes.isEmpty() ? interpolationTicks : 0));
             });
         }
+
+        applyViewerRule(entity, viewerMode);
 
         if (trackedEntities != null) trackedEntities.add(entity);
         Vec initialOrigin = origin;
@@ -120,7 +161,7 @@ public final class ScriptDisplayVisuals {
                         if (endScale != null) {
                             entity.editEntityMeta(AbstractDisplayMeta.class, meta -> {
                                 meta.setTransformationInterpolationStartDelta(0);
-                                meta.setTransformationInterpolationDuration(interpolationTicks);
+                                meta.setTransformationInterpolationDuration(Math.max(1, interpolationTicks));
                                 meta.setScale(endScale);
                             });
                         }
@@ -146,6 +187,54 @@ public final class ScriptDisplayVisuals {
                         if (trackedTasks != null) trackedTasks.add(followRef[0]);
                         return;
                     }
+
+                    if (!keyframes.isEmpty()) {
+                        Map<Integer, Keyframe> byTick = new HashMap<>(keyframes.size());
+                        for (Keyframe kf : keyframes) byTick.put(kf.atTick(), kf);
+                        int[] age = { 0 };
+                        String[] currentText = { initialText };
+                        TextColor[] currentColor = { initialColor };
+                        Task[] kfRef = new Task[1];
+                        kfRef[0] = world.scheduler().scheduleTask(PERF_ANIMATION.wrapSupplier(() -> {
+                            age[0]++;
+                            if (entity.isRemoved() || entity.getInstance() != world || age[0] >= durationTicks) {
+                                if (!entity.isRemoved()) entity.remove();
+                                if (trackedEntities != null) trackedEntities.remove(entity);
+                                if (trackedTasks != null && kfRef[0] != null) trackedTasks.remove(kfRef[0]);
+                                return TaskSchedule.stop();
+                            }
+                            Keyframe kf = byTick.get(age[0]);
+                            if (kf != null) {
+                                boolean hasTransform = kf.scale() != null || kf.translation() != null
+                                        || kf.leftRotation() != null || kf.rightRotation() != null;
+                                if (hasTransform) {
+                                    entity.editEntityMeta(AbstractDisplayMeta.class, meta -> {
+                                        meta.setTransformationInterpolationStartDelta(0);
+                                        meta.setTransformationInterpolationDuration(kf.durationTicks());
+                                        if (kf.scale() != null) meta.setScale(kf.scale());
+                                        if (kf.translation() != null) meta.setTranslation(kf.translation());
+                                        if (kf.leftRotation() != null) meta.setLeftRotation(kf.leftRotation());
+                                        if (kf.rightRotation() != null) meta.setRightRotation(kf.rightRotation());
+                                    });
+                                }
+                                if (textFont != null && (kf.text() != null || kf.color() != null)) {
+                                    if (kf.text() != null) currentText[0] = kf.text();
+                                    if (kf.color() != null) currentColor[0] = kf.color();
+                                    entity.editEntityMeta(TextDisplayMeta.class, meta ->
+                                            meta.setText(buildTextComponent(currentText[0], textFont, currentColor[0])));
+                                }
+                                if (kf.position() != null && world.isChunkLoaded(kf.position())) {
+                                    entity.editEntityMeta(AbstractDisplayMeta.class, meta ->
+                                            meta.setPosRotInterpolationDuration(kf.durationTicks()));
+                                    entity.teleport(new Pos(kf.position().x(), kf.position().y(), kf.position().z(), yaw, pitch));
+                                }
+                            }
+                            return TaskSchedule.tick(1);
+                        }), TaskSchedule.tick(1));
+                        if (trackedTasks != null) trackedTasks.add(kfRef[0]);
+                        return;
+                    }
+
                     if (end != null || endScale != null) {
                         Task[] animRef = new Task[1];
                         animRef[0] = world.scheduler().scheduleTask(PERF_ANIMATION.wrap(() -> {
@@ -154,7 +243,7 @@ public final class ScriptDisplayVisuals {
                             if (endScale != null) {
                                 entity.editEntityMeta(AbstractDisplayMeta.class, meta -> {
                                     meta.setTransformationInterpolationStartDelta(0);
-                                    meta.setTransformationInterpolationDuration(interpolationTicks);
+                                    meta.setTransformationInterpolationDuration(Math.max(1, interpolationTicks));
                                     meta.setScale(endScale);
                                 });
                             }
@@ -175,6 +264,46 @@ public final class ScriptDisplayVisuals {
         return entity;
     }
 
+    private static void applyCommonMeta(
+            AbstractDisplayMeta meta,
+            Vec scale,
+            Vec translation,
+            float[] leftRot,
+            float[] rightRot,
+            BillboardConstraints billboard,
+            boolean glowing,
+            int[] brightness,
+            int interpolationTicks) {
+        meta.setScale(scale);
+        if (translation != null) meta.setTranslation(translation);
+        if (leftRot != null) meta.setLeftRotation(leftRot);
+        if (rightRot != null) meta.setRightRotation(rightRot);
+        meta.setBillboardRenderConstraints(billboard);
+        meta.setHasGlowingEffect(glowing);
+        meta.setBrightness(brightness[0], brightness[1]);
+        meta.setShadowRadius(0f);
+        meta.setShadowStrength(0f);
+        meta.setPosRotInterpolationDuration(interpolationTicks);
+        meta.setTransformationInterpolationDuration(interpolationTicks);
+    }
+
+    private static void applyViewerRule(Entity entity, String viewerMode) {
+        if (viewerMode == null || viewerMode.isBlank()) return;
+        String mode = viewerMode.strip().toLowerCase(Locale.ROOT);
+        if ("java".equals(mode)) {
+            entity.updateViewableRule(player -> !BedrockInventoryBridge.isBedrock(player));
+        } else if ("bedrock".equals(mode)) {
+            entity.updateViewableRule(BedrockInventoryBridge::isBedrock);
+        }
+    }
+
+    private static Component buildTextComponent(String text, Key font, TextColor color) {
+        Component comp = Component.text(text == null ? "" : text);
+        if (font != null) comp = comp.font(font);
+        if (color != null) comp = comp.color(color);
+        return comp;
+    }
+
     /** 弾丸・設置ゾーン等の位置に追従する軽量 ItemDisplay モデルを生成する。 */
     public static Entity spawnModelFollower(
             Instance world,
@@ -182,6 +311,30 @@ public final class ScriptDisplayVisuals {
             String material,
             String itemModel,
             JsonElement scaleEl,
+            Collection<Entity> trackedEntities) {
+        return spawnModelFollower(world, origin, material, itemModel, scaleEl, "all", trackedEntities);
+    }
+
+    public static Entity spawnModelFollower(
+            Instance world,
+            Vec origin,
+            String material,
+            String itemModel,
+            JsonElement scaleEl,
+            String viewerMode,
+            Collection<Entity> trackedEntities) {
+        return spawnModelFollower(world, origin, 0f, 0f, material, itemModel, scaleEl, viewerMode, trackedEntities);
+    }
+
+    public static Entity spawnModelFollower(
+            Instance world,
+            Vec origin,
+            float yaw,
+            float pitch,
+            String material,
+            String itemModel,
+            JsonElement scaleEl,
+            String viewerMode,
             Collection<Entity> trackedEntities) {
         if (world == null || origin == null || !world.isChunkLoaded(origin) || itemModel == null || itemModel.isBlank()) return null;
         ItemStack stack = buildItemStack(material == null || material.isBlank() ? "minecraft:paper" : material, itemModel);
@@ -192,11 +345,16 @@ public final class ScriptDisplayVisuals {
             meta.setItemStack(stack);
             meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
             meta.setScale(scale);
+            meta.setBrightness(15, 15);
+            meta.setShadowRadius(0f);
+            meta.setShadowStrength(0f);
             meta.setBillboardRenderConstraints(BillboardConstraints.FIXED);
             meta.setPosRotInterpolationDuration(1);
+            meta.setTransformationInterpolationDuration(1);
         });
+        applyViewerRule(entity, viewerMode);
         if (trackedEntities != null) trackedEntities.add(entity);
-        entity.setInstance(world, new Pos(origin.x(), origin.y(), origin.z()))
+        entity.setInstance(world, new Pos(origin.x(), origin.y(), origin.z(), yaw, pitch))
                 .whenComplete((ignored, err) -> {
                     if (err != null) {
                         world.scheduler().scheduleNextTick(() -> {
@@ -206,6 +364,18 @@ public final class ScriptDisplayVisuals {
                     }
                 });
         return entity;
+    }
+
+    /** 追従モデルの Z 軸回転を 1 tick 補間で更新する（弾丸の高速スピン演出用）。 */
+    public static void applyLeftRotationZ(Entity entity, double degrees) {
+        if (entity == null || entity.isRemoved()) return;
+        double half = Math.toRadians(degrees) * 0.5;
+        float[] q = new float[]{ 0f, 0f, (float) Math.sin(half), (float) Math.cos(half) };
+        entity.editEntityMeta(AbstractDisplayMeta.class, meta -> {
+            meta.setTransformationInterpolationStartDelta(0);
+            meta.setTransformationInterpolationDuration(1);
+            meta.setLeftRotation(q);
+        });
     }
 
     private static Entity resolveEntityById(Instance world, String rawId) {
@@ -249,11 +419,14 @@ public final class ScriptDisplayVisuals {
         entity.setNoGravity(true);
         entity.editEntityMeta(TextDisplayMeta.class, meta -> {
             meta.setText(Component.text(frames.getFirst()).font(fontKey));
+            meta.setUseDefaultBackground(false);
             meta.setBackgroundColor(0);
+            meta.setBrightness(15, 15);
             meta.setScale(new Vec(scaleVal, scaleVal, scaleVal));
             meta.setBillboardRenderConstraints(billboard);
             meta.setSeeThrough(false);
         });
+        applyViewerRule(entity, ScriptCommandCodec.string(cmd, "viewers", "all"));
 
         if (trackedEntities != null) trackedEntities.add(entity);
         entity.setInstance(world, new Pos(origin.x(), origin.y(), origin.z()))
@@ -312,7 +485,6 @@ public final class ScriptDisplayVisuals {
             return;
         }
 
-        // slot == "display": パッセンジャー ItemDisplay としてカスタム 3D モデルを装着する。
         if (clear) {
             Entity old = attachedDisplay.getAndSet(null);
             if (old != null) {
@@ -407,16 +579,78 @@ public final class ScriptDisplayVisuals {
         if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()) {
             double raw = element.getAsDouble();
             if (!Double.isFinite(raw)) return fallback;
-            double v = Math.clamp(raw, 0.05, 32.0);
+            double v = Math.clamp(raw, 0.01, 64.0);
             return new Vec(v, v, v);
         }
         if (element instanceof JsonObject obj) {
-            double x = Math.clamp(ScriptCommandCodec.number(obj, "x", fallback.x()), 0.05, 32.0);
-            double y = Math.clamp(ScriptCommandCodec.number(obj, "y", fallback.y()), 0.05, 32.0);
-            double z = Math.clamp(ScriptCommandCodec.number(obj, "z", fallback.z()), 0.05, 32.0);
+            double x = Math.clamp(ScriptCommandCodec.number(obj, "x", fallback.x()), 0.01, 64.0);
+            double y = Math.clamp(ScriptCommandCodec.number(obj, "y", fallback.y()), 0.01, 64.0);
+            double z = Math.clamp(ScriptCommandCodec.number(obj, "z", fallback.z()), 0.01, 64.0);
             return new Vec(x, y, z);
         }
         return fallback;
+    }
+
+    private static float[] parseQuaternion(JsonElement el) {
+        if (!(el instanceof JsonArray arr) || arr.size() < 4) return null;
+        float[] q = new float[4];
+        double lenSq = 0.0;
+        for (int i = 0; i < 4; i++) {
+            JsonElement item = arr.get(i);
+            if (!item.isJsonPrimitive() || !item.getAsJsonPrimitive().isNumber()) return null;
+            double v = item.getAsDouble();
+            if (!Double.isFinite(v)) return null;
+            q[i] = (float) v;
+            lenSq += v * v;
+        }
+        if (lenSq < 1.0e-8) return null;
+        float invLen = (float) (1.0 / Math.sqrt(lenSq));
+        for (int i = 0; i < 4; i++) q[i] *= invLen;
+        return q;
+    }
+
+    private static TextColor parseRgbColor(JsonElement el) {
+        if (!(el instanceof JsonArray arr) || arr.size() < 3) return null;
+        int r = Math.clamp(jsonInt(arr.get(0), 255), 0, 255);
+        int g = Math.clamp(jsonInt(arr.get(1), 255), 0, 255);
+        int b = Math.clamp(jsonInt(arr.get(2), 255), 0, 255);
+        return TextColor.color(r, g, b);
+    }
+
+    private static int[] parseBrightness(JsonElement el) {
+        if (el instanceof JsonArray arr && arr.size() >= 2) {
+            return new int[]{
+                    Math.clamp(jsonInt(arr.get(0), 15), 0, 15),
+                    Math.clamp(jsonInt(arr.get(1), 15), 0, 15)
+            };
+        }
+        return new int[]{ 15, 15 };
+    }
+
+    private static int jsonInt(JsonElement el, int fallback) {
+        if (el == null || !el.isJsonPrimitive() || !el.getAsJsonPrimitive().isNumber()) return fallback;
+        double v = el.getAsDouble();
+        return Double.isFinite(v) ? (int) Math.round(v) : fallback;
+    }
+
+    private static List<Keyframe> parseKeyframes(JsonArray arr) {
+        if (arr == null || arr.isEmpty()) return List.of();
+        int limit = Math.min(arr.size(), MAX_KEYFRAMES);
+        List<Keyframe> list = new ArrayList<>(limit);
+        for (int i = 0; i < limit; i++) {
+            if (!(arr.get(i) instanceof JsonObject obj)) continue;
+            int atTick = Math.clamp(ScriptCommandCodec.integer(obj, "atTick", 1), 1, MAX_DURATION_TICKS);
+            int dur = Math.clamp(ScriptCommandCodec.integer(obj, "durationTicks", 1), 0, MAX_DURATION_TICKS);
+            Vec scale = obj.has("scale") ? parseScale(obj.get("scale"), Vec.ONE) : null;
+            Vec translation = obj.has("translation") ? ScriptCommandCodec.jsonToVec(obj.get("translation"), Vec.ZERO) : null;
+            float[] leftRot = parseQuaternion(obj.get("leftRotation"));
+            float[] rightRot = parseQuaternion(obj.get("rightRotation"));
+            Vec position = obj.has("position") ? ScriptCommandCodec.jsonToVec(obj.get("position"), null) : null;
+            String text = obj.has("text") ? ScriptCommandCodec.string(obj, "text", null) : null;
+            TextColor color = parseRgbColor(obj.get("color"));
+            list.add(new Keyframe(atTick, dur, scale, translation, leftRot, rightRot, position, text, color));
+        }
+        return list;
     }
 
     public static BillboardConstraints parseBillboard(String raw) {

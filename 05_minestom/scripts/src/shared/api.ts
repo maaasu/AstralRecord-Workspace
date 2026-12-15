@@ -53,6 +53,8 @@ export type ParticlePattern =
     | "dust";
 export type ResourceKind = "MANA" | "ENERGY" | "SHIELD";
 export type DisplayBillboard = "fixed" | "vertical" | "horizontal" | "center";
+export type ViewerFilter = "all" | "java" | "bedrock";
+export type Quaternion = readonly [number, number, number, number];
 export type BossBarColor = "pink" | "blue" | "red" | "green" | "yellow" | "purple" | "white";
 
 export interface BuffModifierSpec {
@@ -375,6 +377,10 @@ export interface SpawnProjectileCommand {
     readonly itemModel?: string;
     readonly material?: string;
     readonly modelScale?: number | Vec3;
+    /** 弾の 3D モデルを進行軸 (Z 軸) 周りに毎 tick 回転させる角度 (度) */
+    readonly modelSpinDegPerTick?: number;
+    /** 軌跡・着弾パーティクルの送信対象 (itemModel 指定時は既定 "bedrock") */
+    readonly particleViewers?: ViewerFilter;
     /** Mob/Boss 発射時の即時ダメージ倍率（onProjectileHit 省略時にも適用） */
     readonly ratio?: number;
     readonly attack?: AttackKind;
@@ -452,6 +458,8 @@ export interface ParticleCommand {
     readonly rgb?: RgbColor;
     /** pattern="dust" 時の粒子サイズ (0.1..4.0) */
     readonly size?: number;
+    /** パーティクルの表示対象 ("all" | "java" | "bedrock", 既定 "all") */
+    readonly viewers?: ViewerFilter;
 }
 
 export interface SoundCommand {
@@ -544,25 +552,51 @@ export interface SetPhaseCommand {
     readonly phase: number;
 }
 
+export interface DisplayKeyframe {
+    /** スポーンからの経過 tick でこのキーフレームを適用するタイミング (1以上) */
+    readonly atTick: number;
+    /** このキーフレームから次状態へのクライアント補間時間 (tick) */
+    readonly durationTicks: number;
+    readonly scale?: number | Vec3;
+    readonly translation?: Vec3;
+    readonly leftRotation?: Quaternion;
+    readonly rightRotation?: Quaternion;
+    readonly position?: Vec3;
+    readonly text?: string;
+    readonly color?: RgbColor;
+}
+
 export interface SpawnDisplayCommand {
     readonly type: "spawnDisplay";
-    readonly kind?: "item" | "block";
+    readonly kind?: "item" | "block" | "text";
     readonly material?: string;
     readonly itemModel?: string;
     readonly block?: string;
+    readonly font?: string;
+    readonly text?: string;
+    readonly color?: RgbColor;
+    readonly backgroundColor?: number;
+    readonly seeThrough?: boolean;
+    readonly shadow?: boolean;
     readonly origin?: Vec3;
     readonly end?: Vec3;
     /** 指定エンティティの座標に毎 tick 追従させる */
     readonly followEntityId?: string;
     readonly offset?: Vec3;
+    readonly translation?: Vec3;
     readonly scale?: number | Vec3;
     readonly endScale?: number | Vec3;
+    readonly leftRotation?: Quaternion;
+    readonly rightRotation?: Quaternion;
     readonly yaw?: number;
     readonly pitch?: number;
     readonly billboard?: DisplayBillboard;
+    readonly brightness?: readonly [number, number];
     readonly durationTicks?: number;
     readonly interpolationTicks?: number;
     readonly glowing?: boolean;
+    readonly viewers?: ViewerFilter;
+    readonly keyframes?: readonly DisplayKeyframe[];
 }
 
 export interface PlaySpriteCommand {
@@ -573,6 +607,7 @@ export interface PlaySpriteCommand {
     readonly scale?: number;
     readonly frameTicks?: number;
     readonly billboard?: DisplayBillboard;
+    readonly viewers?: ViewerFilter;
 }
 
 export interface SetEntityModelCommand {

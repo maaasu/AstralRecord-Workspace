@@ -1,27 +1,36 @@
 import { defineSkill } from "@astralrecord/api";
-import { cmd, param } from "@astralrecord/kit";
+import { cmd, param, vec, vfx } from "@astralrecord/kit";
 
 /**
  * 冒険者スキル: クイックショット (adventurer_quick_shot)
- * 素早く非貫通の矢を放ち、単体へ間接無属性ダメージを与える基礎射撃。
+ * 高速スピンする 3D 矢を直線発射し、最初に命中した敵 1 体へ遠距離ダメージを与える
  */
 export default defineSkill({
     id: "adventurer_quick_shot",
     onCast(ctx) {
-        const range = param.num(ctx.params, "range", 12.0);
-        const damageRatio = param.num(ctx.params, "damageRatio", 2.25);
+        const range = param.num(ctx.params, "range", 18.0); // 最大射程 (m)
+        const speed = param.num(ctx.params, "speed", 2.5); // 弾速 (m/tick、毎秒 50m の高速弾)
+        const hitRadius = param.num(ctx.params, "hitRadius", 0.65); // 当たり判定の太さ (m)
+        const damageRatio = param.num(ctx.params, "damageRatio", 1.15); // ダメージ倍率 (115%)
 
+        const origin = ctx.caster.eyePosition;
         return {
             accepted: true,
             commands: [
-                cmd.sound("astralrecord:skill.adventurer_quick_shot.shoot", ctx.caster.position, 1.0, 1.05),
+                cmd.sound("astralrecord:skill.adventurer_quick_shot.shoot", origin, 0.9, 1.1),
+                // 発射口に翡翠色のシェーダーフレアを一瞬表示（Java 専用）
+                vfx.shaderFlare(origin, vfx.PALETTE.JADE, 0.6, 1.25, 5, 1),
                 cmd.projectile({
-                    speed: 2.4,
+                    origin,
+                    direction: ctx.caster.direction,
+                    speed,
                     range,
-                    hitRadius: 0.45,
+                    hitRadius,
+                    piercing: false, // 非貫通（最初の 1 体で終了）
                     itemModel: "astralrecord:skill_quick_shot_bolt",
-                    modelScale: 1.0,
-                    trailParticle: "crit",
+                    modelScale: vec.of(0.42, 0.42, 1.35), // 細長い矢の比率
+                    modelSpinDegPerTick: 24, // 飛翔中に進行軸周りで高速スピン (24°/tick)
+                    trailParticle: "crit", // Bedrock 版向け軌跡フォールバック
                     hitParticle: "crit",
                     onHitTag: "quick_shot",
                     state: { damageRatio },
@@ -30,18 +39,24 @@ export default defineSkill({
         };
     },
     onProjectileHit(ctx) {
-        if (ctx.tag !== "quick_shot" || ctx.reason !== "entity" || !ctx.target) return {};
-        const damageRatio = param.num(ctx.state, "damageRatio", 2.25);
+        if (ctx.reason !== "entity" || !ctx.target) return {};
+        const damageRatio = param.num(ctx.state, "damageRatio", 1.15);
         return {
             commands: [
-                cmd.damageEntity(ctx.target.id, "RANGED", damageRatio, {
-                    element: "NONE",
-                    hitParticle: "crit",
-                    hitDisplayModel: "astralrecord:skill_quick_shot_impact",
-                    hitDisplayScale: 1.1,
-                    hitDisplayDurationTicks: 6,
-                    hitSound: "astralrecord:skill.adventurer_quick_shot.hit",
+                cmd.sound("astralrecord:skill.adventurer_quick_shot.hit", ctx.impactPosition, 0.85, 1.05),
+                // Java 版: 回転拡大 3D インパクト＋翡翠色フレア / Bedrock 版: 粒子
+                ...vfx.burstImpact({
+                    origin: ctx.impactPosition,
+                    model: "astralrecord:skill_quick_shot_impact",
+                    palette: vfx.PALETTE.JADE,
+                    startScale: 0.5,
+                    endScale: 1.45,
+                    durationTicks: 6,
+                    flareStart: 0.85,
+                    flareEnd: 1.65,
+                    fallbackParticle: "crit",
                 }),
+                cmd.damageEntity(ctx.target.id, "RANGED", damageRatio, { element: "NONE" }),
             ],
         };
     },

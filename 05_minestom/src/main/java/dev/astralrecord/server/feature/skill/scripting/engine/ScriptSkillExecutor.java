@@ -602,15 +602,42 @@ public final class ScriptSkillExecutor {
 
     private void spawnHitDisplay(SkillEffects.Cast cast, LivingEntity target, String itemModel,
                                  JsonElement scaleEl, int durationTicks) {
+        int dur = Math.max(4, durationTicks);
+        int mid = Math.max(2, dur / 2);
+        Vec peakScale = ScriptDisplayVisuals.parseScale(scaleEl, new Vec(1.4, 1.4, 1.4));
         var displayCmd = new JsonObject();
         displayCmd.addProperty("kind", "item");
         displayCmd.addProperty("itemModel", itemModel);
+        displayCmd.addProperty("viewers", "java");
         displayCmd.add("origin", ScriptCommandCodec.vecToJson(target.getPosition().asVec().add(0, target.getEyeHeight() * 0.5, 0)));
-        if (scaleEl != null) displayCmd.add("scale", scaleEl.deepCopy());
-        displayCmd.addProperty("billboard", "center");
-        displayCmd.addProperty("durationTicks", durationTicks);
+        displayCmd.add("scale", ScriptCommandCodec.vecToJson(peakScale.mul(0.38)));
+        displayCmd.addProperty("billboard", "fixed");
+        displayCmd.addProperty("durationTicks", dur);
+        var kf1 = new JsonObject();
+        kf1.addProperty("atTick", 1);
+        kf1.addProperty("durationTicks", mid);
+        kf1.add("scale", ScriptCommandCodec.vecToJson(peakScale));
+        kf1.add("leftRotation", quatJson(0.228f, 0.613f, 0.251f, 0.714f));
+        var kf2 = new JsonObject();
+        kf2.addProperty("atTick", 1 + mid);
+        kf2.addProperty("durationTicks", Math.max(1, dur - 1 - mid));
+        kf2.addProperty("scale", 0.12);
+        kf2.add("leftRotation", quatJson(0.495f, 0.793f, 0.184f, 0.304f));
+        var kfs = new JsonArray();
+        kfs.add(kf1);
+        kfs.add(kf2);
+        displayCmd.add("keyframes", kfs);
         ScriptDisplayVisuals.spawnDisplay(cast.instance(), displayCmd, target.getPosition().asVec(),
                 cast.player().getPosition().yaw(), visualsFor(cast.player()), tasksFor(cast.player()));
+    }
+
+    private static JsonArray quatJson(float x, float y, float z, float w) {
+        var arr = new JsonArray();
+        arr.add(x);
+        arr.add(y);
+        arr.add(z);
+        arr.add(w);
+        return arr;
     }
 
     private static Set<String> parseIdSet(JsonArray arr) {
@@ -997,6 +1024,9 @@ public final class ScriptSkillExecutor {
         int maxBounces = Math.clamp(ScriptCommandCodec.integer(cmd, "bounces", 0), 0, 8);
         String itemModel = ScriptCommandCodec.string(cmd, "itemModel", "");
         String material = ScriptCommandCodec.string(cmd, "material", "minecraft:paper");
+        double modelSpin = Math.clamp(ScriptCommandCodec.number(cmd, "modelSpinDegPerTick", 0.0), -180.0, 180.0);
+        var particleViewers = ScriptCommandCodec.parseViewerFilter(
+                ScriptCommandCodec.string(cmd, "particleViewers", itemModel.isBlank() ? "all" : "bedrock"));
         Particle trail = ScriptCommandCodec.resolveParticle(ScriptCommandCodec.string(cmd, "trailParticle", "flame"));
         Particle hitFx = ScriptCommandCodec.resolveParticle(ScriptCommandCodec.string(cmd, "hitParticle", "crit"));
         String onHitTag = ScriptCommandCodec.string(cmd, "onHitTag", "default");
@@ -1004,14 +1034,18 @@ public final class ScriptSkillExecutor {
 
         Set<Entity> visuals = visualsFor(cast.player());
         Set<Task> tracked = tasksFor(cast.player());
+        float initialYaw = (float) Math.toDegrees(Math.atan2(-initialDir.x(), initialDir.z()));
+        float initialPitch = (float) Math.toDegrees(-Math.asin(Math.clamp(initialDir.y(), -1.0, 1.0)));
         Entity modelEntity = itemModel.isBlank() ? null
-                : ScriptDisplayVisuals.spawnModelFollower(cast.instance(), origin, material, itemModel, cmd.get("modelScale"), visuals);
+                : ScriptDisplayVisuals.spawnModelFollower(cast.instance(), origin, initialYaw, initialPitch,
+                        material, itemModel, cmd.get("modelScale"), "java", visuals);
 
         Set<UUID> hitIds = new HashSet<>();
         Vec[] cursor = { origin };
         Vec[] dirRef = { initialDir };
         double[] traveled = { 0.0 };
         int[] bouncesLeft = { maxBounces };
+        int[] stepCount = { 0 };
 
         Task[] taskRef = new Task[1];
         Runnable cleanup = () -> {
@@ -1082,8 +1116,8 @@ public final class ScriptSkillExecutor {
                     LivingEntity victim = hit.entity();
                     if (!hitIds.add(victim.getUuid())) continue;
                     Vec impactPos = start.add(dir.mul(hit.distance()));
-                    SkillVisuals.line(cast.instance(), start, impactPos, 0.45, trail);
-                    SkillVisuals.cloud(cast.instance(), impactPos, hitFx, new Vec(0.25, 0.25, 0.25), 0.05f, 8);
+                    SkillVisuals.line(cast.instance(), start, impactPos, 0.45, trail, particleViewers);
+                    SkillVisuals.cloud(cast.instance(), impactPos, hitFx, new Vec(0.25, 0.25, 0.25), 0.05f, 8, particleViewers);
                     notifyProjectileHit(skillId, cast, onHitTag, "entity", impactPos, dir, victim, false, initialState);
                     if (!piercing || hitIds.size() >= maxHits) {
                         cleanup.run();
@@ -1105,8 +1139,8 @@ public final class ScriptSkillExecutor {
                     Vec closest = start.add(dir.mul(proj));
                     if (closest.distanceSquared(center) <= hitPadSq) {
                         hitIds.add(ally.getUuid());
-                        SkillVisuals.line(cast.instance(), start, closest, 0.45, trail);
-                        SkillVisuals.cloud(cast.instance(), closest, hitFx, new Vec(0.25, 0.25, 0.25), 0.05f, 8);
+                        SkillVisuals.line(cast.instance(), start, closest, 0.45, trail, particleViewers);
+                        SkillVisuals.cloud(cast.instance(), closest, hitFx, new Vec(0.25, 0.25, 0.25), 0.05f, 8, particleViewers);
                         notifyProjectileHit(skillId, cast, onHitTag, "entity", closest, dir, ally, true, initialState);
                         if (!piercing || hitIds.size() >= maxHits) {
                             cleanup.run();
@@ -1118,28 +1152,32 @@ public final class ScriptSkillExecutor {
 
             if (!cast.instance().isChunkLoaded(next) || blockHit != null || isSolidBlock(cast.instance(), next)) {
                 Vec impact = blockHit != null ? blockHit.position() : next;
-                SkillVisuals.line(cast.instance(), start, impact, 0.45, trail);
+                SkillVisuals.line(cast.instance(), start, impact, 0.45, trail, particleViewers);
                 if (bouncesLeft[0] > 0 && cast.instance().isChunkLoaded(next)) {
                     bouncesLeft[0]--;
                     dirRef[0] = reflectDirection(cast.instance(), start, impact, dir);
-                    SkillVisuals.point(cast.instance(), start, hitFx);
+                    SkillVisuals.point(cast.instance(), start, hitFx, particleViewers);
                     traveled[0] += Math.max(0.25, clearStep * 0.5);
                     return TaskSchedule.tick(1);
                 }
-                SkillVisuals.cloud(cast.instance(), impact, hitFx, new Vec(0.25, 0.25, 0.25), 0.05f, 8);
+                SkillVisuals.cloud(cast.instance(), impact, hitFx, new Vec(0.25, 0.25, 0.25), 0.05f, 8, particleViewers);
                 notifyProjectileHit(skillId, cast, onHitTag, "block", impact, dir, null, false, initialState);
                 cleanup.run();
                 return TaskSchedule.stop();
             }
 
-            SkillVisuals.line(cast.instance(), start, next, 0.45, trail);
+            SkillVisuals.line(cast.instance(), start, next, 0.45, trail, particleViewers);
 
             cursor[0] = next;
             traveled[0] += step;
+            stepCount[0]++;
             if (modelEntity != null && !modelEntity.isRemoved() && modelEntity.getInstance() == cast.instance()) {
                 float yaw = (float) Math.toDegrees(Math.atan2(-dir.x(), dir.z()));
                 float pitch = (float) Math.toDegrees(-Math.asin(Math.clamp(dir.y(), -1.0, 1.0)));
                 modelEntity.teleport(new Pos(next.x(), next.y(), next.z(), yaw, pitch));
+                if (Math.abs(modelSpin) > 1.0e-3) {
+                    ScriptDisplayVisuals.applyLeftRotationZ(modelEntity, stepCount[0] * modelSpin);
+                }
             }
             if (traveled[0] >= range - 1.0e-4) {
                 notifyProjectileHit(skillId, cast, onHitTag, "range", next, dir, null, false, initialState);
