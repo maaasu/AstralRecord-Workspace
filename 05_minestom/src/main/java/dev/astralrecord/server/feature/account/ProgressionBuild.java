@@ -63,9 +63,17 @@ public final class ProgressionBuild {
             }
     }
 
-    public static SkillLoadout skills(ProgressionPreset.Checkpoint checkpoint, int level, SkillLoadout before,
-                                      Set<String> permitted, MasterData.Snapshot masters) {
-        var instances = new ArrayList<>(before.skills());
+    /** 進行プリセット適用後のスキル構成と、未習得へ戻す既存スキル個体です。 */
+    public record SkillPlan(SkillLoadout loadout, List<CharacterState.Skill> removed) {
+        public SkillPlan {
+            removed = List.copyOf(removed);
+        }
+    }
+
+    public static SkillPlan skills(ProgressionPreset.Checkpoint checkpoint, int level, SkillLoadout before,
+                                   Set<String> permitted, MasterData.Snapshot masters) {
+        var remaining = new ArrayList<>(before.skills());
+        var instances = new ArrayList<CharacterState.Skill>();
         var ids = new HashMap<String, String>();
         var toLearn = new LinkedHashMap<String, ProgressionPreset.SkillConfiguration>();
         if (checkpoint.learnedSkills() == null) {
@@ -105,25 +113,55 @@ public final class ProgressionBuild {
                     sigils.add(new CharacterState.Sigil(UUID.randomUUID(), item, group, spec.slot() - 1));
                 }
             }
-            boolean exact = config != null && (!skill.passive() || skill.bindRequired());
-            var instance = instances.stream().filter(old -> old.id().equalsIgnoreCase(id)
-                            && (!exact || desired == old.level() && matchSigils(old.sigils(), sigils)))
-                    .min(Comparator.comparingInt(CharacterState.Skill::level).reversed().thenComparing(CharacterState.Skill::learnedId))
+            var instance = remaining.stream().filter(old -> old.learnedId() != null && old.id().equalsIgnoreCase(id)
+                            && desired == old.level() && matchSigils(old.sigils(), sigils))
+                    .min(Comparator.comparing(CharacterState.Skill::learnedId))
                     .orElse(null);
-            if (instance == null) {
+            if (instance != null) {
+                remaining.remove(instance);
+            } else {
                 instance = new CharacterState.Skill(id, desired, UUID.randomUUID(), 0, sigils);
-                instances.add(instance);
             }
+            instances.add(instance);
             ids.put(entry.getKey(), instance.learnedId().toString());
+        }
+        var removedIds = new HashSet<String>();
+        for (var removed : remaining) {
+            if (removed.learnedId() != null) removedIds.add(removed.learnedId().toString().toLowerCase(Locale.ROOT));
         }
         var active = slots(checkpoint.skills(), SkillLoadout.ACTIVE_SLOTS, false, permitted, ids, masters);
         var passive = slots(checkpoint.passives(), SkillLoadout.PASSIVE_SLOTS, true, permitted, ids, masters);
         var current = before.selectedPreset();
-        var presets = new ArrayList<>(before.presets());
-        presets.set(current.index() - 1, new SkillLoadout.Preset(current.index(), active, SkillLoadout.NORMAL_ATTACK,
-                passive, current.unlocked(), current.version()));
-        return new SkillLoadout(before.accountId(), instances, presets, current.index(),
+        var presets = new ArrayList<SkillLoadout.Preset>(before.presets().size());
+        for (var preset : before.presets()) {
+            if (preset.index() == current.index()) {
+                presets.add(new SkillLoadout.Preset(preset.index(), active, SkillLoadout.NORMAL_ATTACK,
+                        passive, preset.unlocked(), preset.version()));
+            } else {
+                presets.add(clearRemovedBindings(preset, removedIds));
+            }
+        }
+        var loadout = new SkillLoadout(before.accountId(), instances, presets, current.index(),
                 before.revision() + 1, before.activeSlotCount(), before.passiveSlotCount());
+        return new SkillPlan(loadout, remaining);
+    }
+
+    private static SkillLoadout.Preset clearRemovedBindings(SkillLoadout.Preset preset, Set<String> removedIds) {
+        if (removedIds.isEmpty()) return preset;
+        var active = clearRemovedSlots(preset.active(), removedIds);
+        var passive = clearRemovedSlots(preset.passive(), removedIds);
+        String leftClick = preset.leftClick() != null
+                && removedIds.contains(preset.leftClick().toLowerCase(Locale.ROOT))
+                ? SkillLoadout.NORMAL_ATTACK : preset.leftClick();
+        return new SkillLoadout.Preset(preset.index(), active, leftClick, passive, preset.unlocked(), preset.version());
+    }
+
+    private static List<String> clearRemovedSlots(List<String> slots, Set<String> removedIds) {
+        var result = new ArrayList<String>(slots.size());
+        for (var value : slots) {
+            result.add(value != null && removedIds.contains(value.toLowerCase(Locale.ROOT)) ? null : value);
+        }
+        return result;
     }
 
     private static boolean matchSigils(List<CharacterState.Sigil> a, List<CharacterState.Sigil> b) {
