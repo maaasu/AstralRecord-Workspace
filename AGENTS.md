@@ -8,13 +8,13 @@
 
 ## 実行環境・リモート操作
 
-実機の確認や配置が必要な場合だけ以下を参照し、アクセスできなければローカルで継続します。詳細は [APP-01 / MC-01 / DEV-01 導入メモ](60_tool/control-deploy/APP-01-MC-01-DEV-01.md) を参照します（Dev2 は `AstralRecordApiDev` / `MasterDataDB_Dev` へ分離済み）。
+実機の確認や配置が必要な場合だけ以下を参照し、アクセスできなければローカルで継続します。詳細は [APP-01 / MC-01 / DEV-01 導入メモ](60_tool/control-deploy/APP-01-MC-01-DEV-01.md) を参照します（Dev は `AstralRecordApiDev` / `MasterDataDB_Dev` へ分離済み）。
 
 | PC | 共有パス | 役割 | SSH エイリアス（管理者） |
 |---|---|---|---|
 | `APP-01` | `\\APP-01\app-01` | Web・API・Control Web・Filebase | `ssh app-01` |
 | `MC-01` | `\\MC-01\mc-01` | MC サーバー（Proxy / Lobby / Channel / Build） | `ssh mc-01` |
-| `DEV-01` | `\\DEV-01\AstralRecord-Dev` | 開発サーバー（Minestom Dev2 等） | ローカル実行 |
+| `DEV-01` | `\\DEV-01\AstralRecord-Dev` | 開発サーバー（Minestom Dev 等） | ローカル実行 |
 
 - `DEV-01` から `ssh mc-01 "<command>"` / `ssh app-01 "<command>"` で管理者権限コマンドを実行できる（新規セットアップ手順は [AstralRecordControl README](30_web/AstralRecordControl/README.md#ローカル-pc-への管理者-ssh-リモート実行セットアップ手順)）。
 - 実機に対する破壊的操作（ファイル削除・サービス再起動・DB 変更・設定上書き等）は、対象と影響を明示してユーザーの承認を得てから実行する。

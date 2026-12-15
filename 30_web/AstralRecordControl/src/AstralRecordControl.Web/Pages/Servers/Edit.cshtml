@@ -43,6 +43,10 @@ else
     }
     <label>既存システムのサーバーID（任意） <input name="runtimeServerId" value="@runtimeServerId" maxlength="128" /></label>
     <label>待受ポート <input type="number" name="listenPort" value="@formConfig.ListenPort" min="1" max="65535" required="@Model.Config.ObserveOnly" /></label>
+    @if (Model.Config.ObserveOnly)
+    {
+        <label>相対ディレクトリ（参照のみ） <input value="@formConfig.ServerDirectory" readonly /></label>
+    }
     @if (canEnableObservation)
     {
         <label><input type="checkbox" name="observeOnly" value="true" checked="@formConfig.ObserveOnly" /> 状態監視のみに切り替える</label>

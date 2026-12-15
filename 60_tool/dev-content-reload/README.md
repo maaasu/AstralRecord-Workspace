@@ -1,6 +1,6 @@
 # 開発環境 高速コンテンツ同期（TypeScript・関連 YAML・差分リソースパック）
 
-Minestom Dev2 の稼働中に、TypeScript（スキル・モブ・ボス）、関連 YAML マスター（`30.features.skill` / `40.features.mob` / `41.features.mob.spawner` / `65.features.dungeon` / `70.shared.buff`）、および Java 版差分オーバーレイリソースパックを **3 並列で高速同期**する開発用ツールです。
+Minestom Dev の稼働中に、TypeScript（スキル・モブ・ボス）、関連 YAML マスター（`30.features.skill` / `40.features.mob` / `41.features.mob.spawner` / `65.features.dungeon` / `70.shared.buff`）、および Java 版差分オーバーレイリソースパックを **3 並列で高速同期**する開発用ツールです。
 
 通常はゲーム内の `/content reload [all|skill|master|pack]` から自動実行されますが、CLI から直接実行することもできます。
 

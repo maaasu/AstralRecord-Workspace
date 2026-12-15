@@ -44,13 +44,13 @@ powershell -ExecutionPolicy Bypass -File 50_resourcepack/scripts/build-resourcep
 
 ## サーバー配布
 
-### Minestom Dev2
+### Minestom Dev
 
-両版のパックをビルドし、配布用アーカイブとハッシュを共有 API・Web の配布物に含めます。Dev2 の Java パックの配信設定と参加確認は、対象版の Minestom の手順に従います。統合版は独立した Proxy と Geyser 拡張の配布経路を確認します。[ビルド・配置の入口](../60_tool/README.md) · [Minestom の開発・運転](../05_minestom/README.md#ビルド配布運転) · [Geyser 拡張](../10_plugin/AstralRecordGeyserExtension/README.md)
+両版のパックをビルドし、配布用アーカイブとハッシュを共有 API・Web の配布物に含めます。Dev の Java パックの配信設定と参加確認は、対象版の Minestom の手順に従います。統合版は独立した Proxy と Geyser 拡張の配布経路を確認します。[ビルド・配置の入口](../60_tool/README.md) · [Minestom の開発・運転](../05_minestom/README.md#ビルド配布運転) · [Geyser 拡張](../10_plugin/AstralRecordGeyserExtension/README.md)
 
 ### 既存 Paper チャネル
 
-Minestom Dev2 向けの API と両版パックは [05 番](../60_tool/05-deploy-api-resourcepack/README.md) で更新します。マニフェスト方式の Dev2 は、05 の配布成功後に [01 番](../60_tool/01-deploy-debug/README.md) で起動すると新しい Java パックを取得します。統合版は Geyser 拡張の取得周期とクライアントの再接続で反映されます。
+Minestom Dev 向けの API と両版パックは [05 番](../60_tool/05-deploy-api-resourcepack/README.md) で更新します。マニフェスト方式の Dev は、05 の配布成功後に [01 番](../60_tool/01-deploy-debug/README.md) で起動すると新しい Java パックを取得します。統合版は Geyser 拡張の取得周期とクライアントの再接続で反映されます。
 
 1. 既存の Paper 環境で配布が必要な場合は、API・Web・Plugin を有効にした設定で `paper-deploy-debug.bat` を実行します。API の配置物に両版のパックと最新ハッシュを含め、対応する RPG Plugin を各チャンネルに配置します。[既存 Paper の配布手順](../60_tool/01-deploy-debug/Paper.md)
 2. [Geyser Extension の導入手順](../10_plugin/AstralRecordGeyserExtension/README.md) に従って、同じ Velocity 上の AstralRecordProxy と Geyser 拡張を更新します。Geyser で `gameplay.enable-custom-content: true` と `gameplay.force-resource-packs: true` を設定して再起動します。拡張は起動時と以後約60秒ごとに Bedrock パックを確認し、新しい接続へ配布します。

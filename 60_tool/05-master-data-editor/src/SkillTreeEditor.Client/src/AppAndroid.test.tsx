@@ -158,7 +158,7 @@ it('enables the registered device operations after a permission refresh and remo
   expect(await nav.findByRole('button', { name: 'Git 管理' })).toBeVisible()
   const tools = within(nav.getByRole('navigation', { name: 'ビルド・反映' }))
   expect(nav.getByRole('button', { name: '実行履歴' })).toBeVisible()
-  fireEvent.click(tools.getByRole('button', { name: /Minestom Dev2 更新/ }))
+  fireEvent.click(tools.getByRole('button', { name: /Minestom Dev 更新/ }))
   expect(await screen.findByRole('combobox', { name: '実行方法' })).toHaveValue('Update')
   const refreshedNav = openNavigation()
   fireEvent.click(within(refreshedNav.getByRole('navigation', { name: 'ビルド・反映' }))

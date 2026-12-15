@@ -33,7 +33,7 @@ Agent/RunnerはDEV-01・MC-01に加え、APP-01にも各1組導入する。APP-0
 | Channel2 | Purpur Java | 25571 | `Channel2` |
 | Build | Purpur Java | 25568 | `Build` |
 
-Minestom Dev は DEV-01 のローカルラッパーで運転します。Control では状態監視を設定でき、対応する版では Windows にサインイン中の起動と正常停止も台帳から操作できます。[状態監視](README.md#別の手順で運転するjavaサーバーの状態監視) · [台帳からの操作](README.md#サインイン中のDevをサーバー台帳から操作する)
+Minestom Dev は DEV-01 のローカルラッパーで運転します。Control では状態監視を設定でき、対応する版では Windows にサインイン中の起動と正常停止も台帳から操作できます。[状態監視](README.md#別の手順で運転するjavaサーバーの状態監視) · [台帳からの操作](README.md#サインイン中のdevをサーバー台帳から操作する)
 
 旧 Paper Dev の台帳は実行ファイル `PumpkinMC (PatchBukkit)`、相対ディレクトリ `10_Dev`、空の引数、停止コマンド `stop` を使用します。旧 Dev への Velocity 転送と Runner のローカル起動確認は 25567 番ポートです。MC-01 の Purpur では各ホストの Java とメモリ割当を使用します。
 

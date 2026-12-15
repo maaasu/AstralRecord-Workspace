@@ -194,7 +194,7 @@ it('copies all fetched log batches in order and makes them selectable when clipb
   })
   render(<DesktopToolWorkspace {...props} page="history" />)
 
-  const runRow = await screen.findByRole('row', { name: /Minestom Dev2 更新/ })
+  const runRow = await screen.findByRole('row', { name: /Minestom Dev 更新/ })
   await user.click(within(runRow).getByRole('button', { name: '詳細を表示' }))
   expect(await screen.findByText('テスト失敗')).toBeVisible()
   const logText = '  ビルドを開始\n\nテスト失敗  \n'
@@ -281,7 +281,7 @@ it('passes runMinestomAfter05 when the auto-run 01 checkbox is checked on tool 0
     toolId: '05',
     confirmations: [
       { id: 'deploy', label: '配置先と共有 API の影響を確認した。' },
-      { id: 'minestomAfter05', label: '05 の配布成功後に Dev2 を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。' },
+      { id: 'minestomAfter05', label: '05 の配布成功後に Dev を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。' },
     ],
   })
   const makePlan = vi.spyOn(toolJobApi, 'plan').mockResolvedValue(deployment)
@@ -291,7 +291,7 @@ it('passes runMinestomAfter05 when the auto-run 01 checkbox is checked on tool 0
   })
   render(<DesktopToolWorkspace {...props} page="05" />)
 
-  const checkbox = screen.getByRole('checkbox', { name: '配布成功後に 01 Minestom Dev2 更新を自動実行する' })
+  const checkbox = screen.getByRole('checkbox', { name: '配布成功後に 01 Minestom Dev 更新を自動実行する' })
   expect(checkbox).not.toBeChecked()
   fireEvent.click(checkbox)
   expect(checkbox).toBeChecked()
@@ -301,7 +301,7 @@ it('passes runMinestomAfter05 when the auto-run 01 checkbox is checked on tool 0
   fireEvent.click(review)
 
   fireEvent.click(await screen.findByRole('checkbox', { name: '配置先と共有 API の影響を確認した。' }))
-  fireEvent.click(screen.getByRole('checkbox', { name: '05 の配布成功後に Dev2 を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: '05 の配布成功後に Dev を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。' }))
   fireEvent.click(screen.getByRole('button', { name: '配布を開始' }))
 
   expect(await screen.findByRole('heading', { name: '実行結果' })).toBeVisible()

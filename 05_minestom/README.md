@@ -44,7 +44,7 @@ mvn -f 05_minestom/pom.xml clean verify
 - **稼働中メソッド本体のホットスワップ**: [02-deploy-debug-plugin-only](../60_tool/02-deploy-debug-plugin-only/README.md)
 - **ツールチェーンと配布対象の詳細**: [19-minestom-dev2-deploy](../60_tool/19-minestom-dev2-deploy/README.md)
 
-### 直接運転（Dev2）
+### 直接運転（Dev）
 
 デプロイ先（既定: `C:\server\AstralRecord-Dev\10_Dev`、待受 TCP 25574）で PowerShell 7 から実行します。
 

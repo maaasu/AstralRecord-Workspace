@@ -2,16 +2,16 @@ import type { ToolId, ToolJobId } from '../api/toolJobApi'
 
 export const toolSpecs = {
   minestom: {
-    label: 'Minestom Dev2 更新',
-    description: '選択中のワークスペースから Dev2 を更新します。',
+    label: 'Minestom Dev 更新',
+    description: '選択中のワークスペースから Dev を更新します。',
     action: '実行',
     steps: ['選択した方法に従ってビルド・テスト、配布、または中断した配布の復旧を実行'],
   },
   '02': {
-    label: 'Minestom Dev2 ホットスワップ',
-    description: '起動中の Dev2 JVM で互換性のあるメソッド本体を差し替えます。',
+    label: 'Minestom Dev ホットスワップ',
+    description: '起動中の Dev JVM で互換性のあるメソッド本体を差し替えます。',
     action: 'ホットスワップ',
-    steps: ['ビルドとテストを実行', '稼働中の Dev2 で差し替え結果を確認'],
+    steps: ['ビルドとテストを実行', '稼働中の Dev で差し替え結果を確認'],
   },
   '03': {
     label: 'マスタ反映',

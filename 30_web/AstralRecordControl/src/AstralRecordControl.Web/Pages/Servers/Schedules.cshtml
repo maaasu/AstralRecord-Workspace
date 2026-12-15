@@ -12,11 +12,11 @@
 <h1>@Model.Server.DisplayName — 定期再起動・予約</h1>
 <partial name="_ServerTabs" model="Model.Server.ServerId" />
 <p>適用済みの予約は管理Webに接続できなくても、このPC内で実行します。開始が60秒を超えて遅れた予約はスキップします。</p>
-@if (Model.IsDev2) { <p>DEV-01 で運転用の Windows ユーザーがサインインしている間に実行します。Dev2 の起動・停止や配布と重なった予約はスキップします。</p> }
+@if (Model.IsDev2) { <p>DEV-01 で運転用の Windows ユーザーがサインインしている間に実行します。Dev の起動・停止や配布と重なった予約はスキップします。</p> }
 else if (Model.IsVelocity) { <p>Proxyの定期再起動と更新は同じ予約にまとめられます。詳細設定の処理など、ほかの予約は実行時刻を分けてください。</p> }
 else { <p>同じサーバーの予約は実行時刻を分けてください。別の処理と重なった予約はスキップされます。</p> }
 @if (!Model.Available) { <p>予約実行は無効です。導入手順に従って有効化してください。</p> }
-else if (!Model.CanSubmit) { <p>Dev2 の予約実行には、運転操作の有効化と対応する Agent / Runner が必要です。</p> }
+else if (!Model.CanSubmit) { <p>Dev の予約実行には、運転操作の有効化と対応する Agent / Runner が必要です。</p> }
 @if (Model.Message != null) { <p role="status">@Model.Message</p> }
 <div asp-validation-summary="All"></div>
 @foreach (var request in Model.PendingRequests)

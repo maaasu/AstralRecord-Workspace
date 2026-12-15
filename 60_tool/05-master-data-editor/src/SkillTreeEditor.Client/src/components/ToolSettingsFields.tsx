@@ -90,21 +90,21 @@ export function ToolSettingsFields({ value, onChange, maintenanceScope, onMainte
           }}
           onChange={minestomUpdateMode => onChange({ ...value, minestomUpdateMode })} />
         {value.minestomUpdateMode === 'KeepStopped' && <p className="tool-muted">配布前に停止中なら停止を維持し、無人で稼働中なら再起動します。</p>}
-        <p className="tool-muted">{value.minestomUpdateMode === 'BuildOnly' ? 'この PC でビルドとテストを実行します。' : '配布・復旧は DEV-01 で行います。稼働中は Dev2 を起動した Windows セッションを使ってください。'}</p>
+        <p className="tool-muted">{value.minestomUpdateMode === 'BuildOnly' ? 'この PC でビルドとテストを実行します。' : '配布・復旧は DEV-01 で行います。稼働中は Dev を起動した Windows セッションを使ってください。'}</p>
       </>
     case '02':
-      return <p className="tool-muted">DEV-01 で Dev2 を起動した Windows セッションから実行してください。</p>
+      return <p className="tool-muted">DEV-01 で Dev を起動した Windows セッションから実行してください。</p>
     case '05':
       return <>
         <label className="tool-checkbox">
           <input type="checkbox" checked={value.runMinestomAfter05}
             onChange={event => onChange({ ...value, runMinestomAfter05: event.target.checked })} />
-          <span>配布成功後に 01 Minestom Dev2 更新を自動実行する</span>
+          <span>配布成功後に 01 Minestom Dev 更新を自動実行する</span>
         </label>
         <p className="tool-muted">
           {value.runMinestomAfter05
             ? '05 の配布が成功した場合のみ、続けて 01（ビルド・テスト・配布・起動/再起動）を DEV-01 で実行します。05 が失敗した場合は 01 を実行しません。'
-            : 'Dev2 も更新する場合は、上のチェックをオンにするか、配布の成功を確認してから「01 Minestom Dev2 更新」を実行してください。'}
+            : 'Dev も更新する場合は、上のチェックをオンにするか、配布の成功を確認してから「01 Minestom Dev 更新」を実行してください。'}
         </p>
       </>
     case '06':

@@ -164,7 +164,7 @@ function Get-RequiredJobPlan($Options) {
         $scriptFiles += (Join-Path $toolRoot '19-minestom-dev2-deploy/Deploy-MinestomDev2.ps1'),
             (Join-Path $toolRoot '19-minestom-dev2-deploy/MinestomDeployment.psm1')
         switch -CaseSensitive ($Options['minestomUpdateMode']) {
-            'Update' { $summary.Add('ビルドとテストの後に配布し、Dev2 を起動または再起動します。') }
+            'Update' { $summary.Add('ビルドとテストの後に配布し、Dev を起動または再起動します。') }
             'KeepStopped' {
                 $invoke.KeepStopped = $true
                 $summary.Add('配布前に停止中なら停止を維持し、無人で稼働中なら再起動します。')
@@ -175,21 +175,21 @@ function Get-RequiredJobPlan($Options) {
             }
             'RecoverOnly' {
                 $invoke.RecoverOnly = $true
-                $summary.Add('中断した Dev2 配布を既存の配布記録から復旧します。')
+                $summary.Add('中断した Dev 配布を既存の配布記録から復旧します。')
             }
-            default { throw 'Minestom Dev2 の実行方法を選択してください。' }
+            default { throw 'Minestom Dev の実行方法を選択してください。' }
         }
         if (-not $invoke.BuildOnly -and $env:COMPUTERNAME -ine 'DEV-01') {
             $canRun = $false
-            $warnings.Add('Dev2 の配布・復旧は DEV-01 で実行してください。')
+            $warnings.Add('Dev の配布・復旧は DEV-01 で実行してください。')
         }
     } elseif ($Options['toolId'] -ceq '02') {
         $entry = Join-Path $toolRoot '02-deploy-debug-plugin-only/HotSwap-MinestomDev2.ps1'
         $scriptFiles += Join-Path $toolRoot '19-minestom-dev2-deploy/MinestomDeployment.psm1'
-        $summary.Add('ビルドとテストの後、起動中の Dev2 JVM で互換性のあるメソッド本体を差し替えます。')
+        $summary.Add('ビルドとテストの後、起動中の Dev JVM で互換性のあるメソッド本体を差し替えます。')
         if ($env:COMPUTERNAME -ine 'DEV-01') {
             $canRun = $false
-            $warnings.Add('Dev2 のホットスワップは DEV-01 で実行してください。')
+            $warnings.Add('Dev のホットスワップは DEV-01 で実行してください。')
         }
     } elseif ($Options['toolId'] -ceq '05') {
         $entry = Join-Path $toolRoot '05-deploy-api-resourcepack/Deploy-ApiResourcePack.ps1'
@@ -220,15 +220,15 @@ function Get-RequiredJobPlan($Options) {
             $scriptFiles += $minestomEntry,
                 (Join-Path $toolRoot '19-minestom-dev2-deploy/Deploy-MinestomDev2.ps1'),
                 (Join-Path $toolRoot '19-minestom-dev2-deploy/MinestomDeployment.psm1')
-            $summary.Add('05 の配布成功後、続けて 01 Minestom Dev2 更新（ビルド・テスト・配布・起動/再起動）を自動実行します。')
-            $warnings.Add('Dev2 の Java パックが固定 URL／SHA-1 方式の場合は、設定の参照先も更新してください。')
-            $confirmations.Add(@{id='minestomAfter05';label='05 の配布成功後に Dev2 を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。'})
+            $summary.Add('05 の配布成功後、続けて 01 Minestom Dev 更新（ビルド・テスト・配布・起動/再起動）を自動実行します。')
+            $warnings.Add('Dev の Java パックが固定 URL／SHA-1 方式の場合は、設定の参照先も更新してください。')
+            $confirmations.Add(@{id='minestomAfter05';label='05 の配布成功後に Dev を停止・配布・再起動すること（無人・DEV-01 での実行）を確認した。'})
             if ($env:COMPUTERNAME -ine 'DEV-01') {
                 $canRun = $false
-                $warnings.Add('Dev2 の配布・復旧は DEV-01 で実行してください。')
+                $warnings.Add('Dev の配布・復旧は DEV-01 で実行してください。')
             }
         } else {
-            $warnings.Add('Dev2 の Java パックがマニフェスト方式なら、05 の成功後に 01 を実行すると新しいパックを読み込みます。固定 URL／SHA-1 方式では設定も更新してください。')
+            $warnings.Add('Dev の Java パックがマニフェスト方式なら、05 の成功後に 01 を実行すると新しいパックを読み込みます。固定 URL／SHA-1 方式では設定も更新してください。')
         }
     } elseif ($Options['toolId'] -ceq '06') {
         $entry = Join-Path $toolRoot '06-deploy-web/Deploy-Web.ps1'
@@ -737,11 +737,11 @@ try {
                         try { $followUpLock = [IO.File]::Open((Join-Path $root "active-$($current.FollowUpToolId).lock"), 'OpenOrCreate', 'ReadWrite', 'None') }
                         catch [IO.IOException] { throw "$($current.FollowUpToolId) は実行中です。完了後に再実行してください。" }
                     }
-                    Add-JobLog '05 の配布が成功しました。続けて 01 Minestom Dev2 更新を開始します。'
+                    Add-JobLog '05 の配布が成功しました。続けて 01 Minestom Dev 更新を開始します。'
                     $global:LASTEXITCODE = 0
                     & $current.FollowUpEntry *>&1 | ForEach-Object { Add-JobOutput $_ }
                     $result = $LASTEXITCODE
-                    Add-JobLog "01 Minestom Dev2 更新終了 (exit code $result)"
+                    Add-JobLog "01 Minestom Dev 更新終了 (exit code $result)"
                 } finally {
                     if ($followUpLock) { $followUpLock.Dispose() }
                 }
