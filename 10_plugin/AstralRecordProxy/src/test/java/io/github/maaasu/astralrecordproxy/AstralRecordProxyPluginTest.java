@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 import com.velocitypowered.api.event.player.KickedFromServerEvent;
 import com.velocitypowered.api.event.player.ServerPreConnectEvent;
+import com.velocitypowered.api.network.ProtocolVersion;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
@@ -31,6 +32,7 @@ import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.title.Title;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -237,6 +239,32 @@ class AstralRecordProxyPluginTest {
 
         assertEquals("このサーバーへの参加は禁止されています。\nBAN期限: あと2日\n解除日時: 2026年9月18日 9:00\n理由: 不正利用",
             PlainTextComponentSerializer.plainText().serialize(reason));
+    }
+
+    /** 26.3未満のJava版接続だけを警告対象とし、26.3以上・統合版・不明バージョンは除外する。 */
+    @Test
+    void warnsOnlyForNonBedrockClientsBelowRecommendedProtocol() {
+        org.junit.jupiter.api.Assertions.assertTrue(
+            AstralRecordProxyPlugin.isBelowRecommendedVersion(ProtocolVersion.MINECRAFT_1_21_11, false));
+        org.junit.jupiter.api.Assertions.assertTrue(
+            AstralRecordProxyPlugin.isBelowRecommendedProtocol(AstralRecordProxyPlugin.RECOMMENDED_PROTOCOL_VERSION - 1, false));
+        assertFalse(
+            AstralRecordProxyPlugin.isBelowRecommendedProtocol(AstralRecordProxyPlugin.RECOMMENDED_PROTOCOL_VERSION, false));
+        assertFalse(
+            AstralRecordProxyPlugin.isBelowRecommendedProtocol(AstralRecordProxyPlugin.RECOMMENDED_PROTOCOL_VERSION + 1, false));
+        assertFalse(AstralRecordProxyPlugin.isBelowRecommendedVersion(ProtocolVersion.MINECRAFT_1_21_11, true));
+        assertFalse(AstralRecordProxyPlugin.isBelowRecommendedVersion(ProtocolVersion.UNKNOWN, false));
+        assertFalse(AstralRecordProxyPlugin.isBelowRecommendedVersion(null, false));
+    }
+
+    /** バージョン警告タイトルはMCバージョン不足と26.3推奨を明示する。 */
+    @Test
+    void versionWarningTitleStatesInsufficientVersionAndRecommended263() {
+        Title warning = AstralRecordProxyPlugin.versionWarningTitle();
+        assertEquals("MCバージョンが不足しています",
+            PlainTextComponentSerializer.plainText().serialize(warning.title()));
+        assertEquals("バージョン 26.3 が推奨されています",
+            PlainTextComponentSerializer.plainText().serialize(warning.subtitle()));
     }
 
     private ProxyConfig loadConfig(String content) throws Exception {
