@@ -1,152 +1,121 @@
 import { defineSkill } from "@astralrecord/api";
 import type { EntitySnapshot, ScriptCommand, Vec3 } from "@astralrecord/api";
-import { cmd, param, vec } from "@astralrecord/kit";
+import { cmd, param, vec, vfx } from "@astralrecord/kit";
 
-function selectPrimaryTarget(
-    eye: Vec3,
-    direction: Vec3,
-    enemies: readonly EntitySnapshot[],
-    radius: number,
-): EntitySnapshot | undefined {
-    const inRange = enemies.filter(e => (e.distance ?? 99) <= radius && e.visible !== false);
-    if (inRange.length === 0) return undefined;
-    const dir = vec.normalize(direction);
+// 振りかぶりテレグラフから着弾確定までの遅延（4 tick = 0.2秒。重打撃の溜め演出）
+const IMPACT_DELAY_TICKS = 4;
 
-    // 視線ラインと当たり判定が交差する（レイ距離 <= 1.2m）対象を優先
-    let bestRayTarget: EntitySnapshot | undefined;
-    let bestRayDist = Number.POSITIVE_INFINITY;
-    for (const enemy of inRange) {
-        const center = vec.addY(enemy.position, 0.9);
-        const toEnemy = vec.sub(center, eye);
-        const along = toEnemy.x * dir.x + toEnemy.y * dir.y + toEnemy.z * dir.z;
-        if (along <= 0 || along > radius + 1.0) continue;
-        const proj = vec.add(eye, vec.mul(dir, along));
-        const perp = vec.distance(center, proj);
-        if (perp <= 1.2 && along < bestRayDist) {
-            bestRayDist = along;
-            bestRayTarget = enemy;
+/** 視線が通り射程内にいる敵から、エイム視線に最も近い主対象 1 体を選ぶ */
+function pickPrimaryTarget(eye: Vec3, forward: Vec3, origin: Vec3, radius: number, enemies: readonly EntitySnapshot[]) {
+    const dir = vec.normalize(forward);
+    let best: EntitySnapshot | undefined;
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (const enemy of enemies) {
+        if (enemy.visible === false) continue; // 壁裏の敵は主対象に選ばない
+        const dist = vec.distance(origin, enemy.position);
+        if (dist > radius) continue;
+        const rel = vec.sub(vec.addY(enemy.position, 0.9), eye);
+        const along = rel.x * dir.x + rel.y * dir.y + rel.z * dir.z;
+        const perp = vec.length(vec.sub(rel, vec.mul(dir, Math.max(0, along))));
+        // 視線方向（前方）かつエイム線に近い敵ほど優先するスコア
+        const score = (along >= 0 && perp <= 1.2 ? 0 : 100) + dist;
+        if (score < bestScore) {
+            bestScore = score;
+            best = enemy;
         }
     }
-    if (bestRayTarget) return bestRayTarget;
-
-    // 該当しなければ範囲内で最も近い対象
-    return [...inRange].sort((a, b) => (a.distance ?? 99) - (b.distance ?? 99) || a.id.localeCompare(b.id))[0];
+    return best;
 }
 
 /**
  * 冒険者スキル: スマッシュ (adventurer_smash)
- * primaryRadius 内の視線上／最寄りの主対象 1 体の足元（または前方地面）を着地点に固定し、
- * impactDelayTicks 後に主対象への直撃と着地点からの衝撃波（主対象除く最大 maxSecondaryTargets 体）を発生させる。
+ * 振り下ろし弧＋着弾点への重打撃（主対象 1 体へ高倍率＋周囲へ衝撃波ダメージ）
  */
 export default defineSkill({
     id: "adventurer_smash",
     onCast(ctx) {
-        const primaryRadius = param.num(ctx.params, "primaryRadius", 6.0);
-        const impactRadius = param.num(ctx.params, "impactRadius", 3.0);
-        const damageRatio = param.num(ctx.params, "damageRatio", 3.6);
-        const secondaryRatio = param.num(ctx.params, "secondaryRatio", 0.576);
-        const secondaryKnockback = param.num(ctx.params, "secondaryKnockback", 1.0);
-        const impactDelayTicks = Math.max(1, param.int(ctx.params, "impactDelayTicks", 8));
-        const maxSecondaryTargets = param.int(ctx.params, "maxSecondaryTargets", 8);
+        const primaryRadius = param.num(ctx.params, "primaryRadius", 3.5); // 主対象の索敵半径 (m)
+        const impactRadius = param.num(ctx.params, "impactRadius", 2.5); // 周囲衝撃波の半径 (m)
+        const primaryRatio = param.num(ctx.params, "primaryDamageRatio", 2.0); // 主対象ダメージ倍率 (200%)
+        const areaRatio = param.num(ctx.params, "areaDamageRatio", 0.5); // 周囲衝撃波ダメージ倍率 (50%)
+        const maxAreaTargets = param.int(ctx.params, "maxAreaTargets", 4); // 周囲衝撃波の最大命中数 (体)
+        const energyRecoveryRatio = param.num(ctx.params, "energyRecoveryRatio", 0.05); // 主対象命中時の ENG 回復割合 (5%)
 
-        const primary = selectPrimaryTarget(ctx.caster.eyePosition, ctx.caster.direction, ctx.nearbyEnemies, primaryRadius);
-        const impactOrigin = primary
-            ? primary.position
-            : vec.forwardFrom(ctx.caster.position, ctx.caster.direction, Math.min(2.5, primaryRadius * 0.45), true);
-        const aimDir = vec.toward(ctx.caster.position, impactOrigin, true);
-        const yaw = vec.yawFromDirection(aimDir);
+        const origin = ctx.caster.position;
+        const forward = ctx.caster.direction;
+        const primary = pickPrimaryTarget(ctx.caster.eyePosition, forward, origin, primaryRadius, ctx.nearbyEnemies);
+        // 主対象がいればその足元、いなければ前方 2.2m に着弾点を固定（テレグラフと着弾座標を一致させる）
+        const impactOrigin = primary ? primary.position : vec.forwardFrom(origin, forward, Math.min(2.2, primaryRadius * 0.7), true);
 
         return {
             accepted: true,
             commands: [
-                cmd.sound("astralrecord:skill.adventurer_smash.swing", ctx.caster.position, 1.0, 1.0),
-                cmd.display({
-                    kind: "item",
-                    itemModel: "astralrecord:skill_smash_arc",
-                    origin: vec.addY(vec.forwardFrom(ctx.caster.position, aimDir, 1.5, true), 1.2),
-                    yaw,
-                    scale: 1.8,
-                    durationTicks: impactDelayTicks + 2,
-                }),
-                cmd.telegraph({
-                    shape: "circle",
-                    origin: impactOrigin,
-                    radius: impactRadius,
-                    durationTicks: impactDelayTicks,
-                    particle: "crit",
-                }),
-                cmd.timer("smash_impact", impactDelayTicks, {
+                cmd.sound("astralrecord:skill.adventurer_smash.swing", origin, 1.0, 0.95),
+                // 振り下ろし縦弧 3D アニメーション（Java 専用）
+                vfx.smashArc(ctx.caster.eyePosition, forward, "astralrecord:skill_smash_arc", 2.6),
+                // 着弾点の予告リング（0.2秒間、琥珀色）
+                cmd.telegraph({ shape: "circle", origin: impactOrigin, radius: impactRadius, durationTicks: IMPACT_DELAY_TICKS, rgb: [255, 190, 90] }),
+                cmd.timer("impact", IMPACT_DELAY_TICKS, {
                     state: {
                         primaryId: primary?.id ?? "",
                         impactOrigin,
                         impactRadius,
-                        damageRatio,
-                        secondaryRatio,
-                        secondaryKnockback,
-                        maxSecondaryTargets,
+                        primaryRatio,
+                        areaRatio,
+                        maxAreaTargets,
+                        energyRecoveryRatio,
                     },
                 }),
             ],
         };
     },
     onTimer(ctx) {
-        if (ctx.timerId !== "smash_impact") return {};
+        if (ctx.timerId !== "impact") return {};
         const primaryId = param.str(ctx.state, "primaryId", "");
-        const impactRadius = param.num(ctx.state, "impactRadius", 3.0);
-        const damageRatio = param.num(ctx.state, "damageRatio", 3.6);
-        const secondaryRatio = param.num(ctx.state, "secondaryRatio", 0.576);
-        const secondaryKnockback = param.num(ctx.state, "secondaryKnockback", 1.0);
-        const maxSecondaryTargets = param.int(ctx.state, "maxSecondaryTargets", 8);
-
-        // 着地点は発動時のテレグラフ座標に固定する
         const impactOrigin = (ctx.state.impactOrigin as Vec3 | undefined) ?? ctx.caster.position;
-        const losOrigin = vec.addY(impactOrigin, 0.35);
+        const impactRadius = param.num(ctx.state, "impactRadius", 2.5);
+        const primaryRatio = param.num(ctx.state, "primaryDamageRatio", param.num(ctx.state, "primaryRatio", 2.0));
+        const areaRatio = param.num(ctx.state, "areaDamageRatio", param.num(ctx.state, "areaRatio", 0.5));
+        const maxAreaTargets = param.int(ctx.state, "maxAreaTargets", 4);
+        const energyRecoveryRatio = param.num(ctx.state, "energyRecoveryRatio", 0.05);
 
         const commands: ScriptCommand[] = [
-            cmd.sound("astralrecord:skill.adventurer_smash.impact", impactOrigin, 1.0, 0.95),
-            cmd.display({
-                kind: "item",
-                itemModel: "astralrecord:skill_smash_shockwave",
-                origin: vec.addY(impactOrigin, 0.2),
-                scale: impactRadius * 0.45,
-                endScale: impactRadius * 0.95,
-                durationTicks: 8,
-                interpolationTicks: 6,
-            }),
-            cmd.ringFx(vec.addY(impactOrigin, 0.15), impactRadius, "cloud", 28),
-            cmd.cloudFx(vec.addY(impactOrigin, 0.4), "crit", 18, vec.of(0.7, 0.3, 0.7), 0.12),
+            cmd.sound("astralrecord:skill.adventurer_smash.impact", impactOrigin, 1.0, 0.9),
+            // Java 版: 回転拡大 3D 衝撃波＋琥珀色シェーダーリング / Bedrock 版: 地面リング粒子
+            ...vfx.groundShockwave({ origin: impactOrigin, radius: impactRadius, model: "astralrecord:skill_smash_shockwave", palette: vfx.PALETTE.AMBER }),
         ];
 
+        // 主対象への高倍率単体打撃（視線遮蔽・命中時 ENG 回復・軽いノックバック）
         if (primaryId) {
             commands.push(
-                cmd.damageEntity(primaryId, "MELEE", damageRatio, {
+                cmd.damageEntity(primaryId, "MELEE", primaryRatio, {
                     element: "NONE",
                     requireLineOfSight: true,
-                    losOrigin,
-                    hitParticle: "explosion",
+                    losOrigin: vec.addY(impactOrigin, 1.0),
+                    knockback: 0.35, // 重打撃の押し出し量
+                    recoverOnHit: energyRecoveryRatio > 0 ? { resource: "ENERGY", ratio: energyRecoveryRatio } : undefined,
                 }),
             );
         }
 
-        if (secondaryRatio > 0 && maxSecondaryTargets > 0) {
+        // 周囲への衝撃波ダメージ（主対象は excludeTargetIds で二重ヒット防止）
+        if (areaRatio > 0 && maxAreaTargets > 0) {
             commands.push(
                 cmd.damageArea({
                     shape: "radius",
-                    origin: losOrigin,
+                    origin: impactOrigin,
                     radius: impactRadius,
-                    height: impactRadius,
-                    maxTargets: maxSecondaryTargets,
-                    excludeTargetIds: primaryId ? [primaryId] : [],
+                    height: impactRadius, // 上下方向も半径と同等に判定
+                    maxTargets: maxAreaTargets,
+                    excludeTargetIds: primaryId ? [primaryId] : undefined,
                     requireLineOfSight: true,
                     attack: "MELEE",
                     element: "NONE",
-                    ratio: secondaryRatio,
-                    knockback: secondaryKnockback,
-                    hitParticle: "crit",
+                    ratio: areaRatio,
+                    knockback: 0.25,
                 }),
             );
         }
-
         return { commands };
     },
 });

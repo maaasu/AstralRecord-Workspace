@@ -62,7 +62,7 @@
 | `teleport` | Skill / Mob / Boss | `position?` / `forwardDistance?` / `targetId`+`behindDistance?` |
 | `pull` | Skill / Mob / Boss | `origin?`, `radius`, `strength`, `upward?`, `maxTargets?` |
 | `moveToward` / `lookAt` | Mob / Boss | `targetId?`, `position?`, `speed?` (`moveToward`) |
-| `spawnProjectile` | Skill / Mob / Boss | `origin?`, `direction?`, `speed`, `range`, `hitRadius?`, `piercing?`, `maxHits?`, `hitEnemies?`, `hitAllies?`, `hitSelf?`, `homingStrength?`, `homingRange?`, `gravity?`, `bounces?`, `itemModel?`, `material?`, `modelScale?`, `ratio?`, `attack?`, `element?`, `trailParticle?`, `hitParticle?`, `onHitTag?`, `state?` |
+| `spawnProjectile` | Skill / Mob / Boss | `origin?`, `direction?`, `speed`, `range`, `hitRadius?`, `piercing?`, `maxHits?`, `hitEnemies?`, `hitAllies?`, `hitSelf?`, `homingStrength?`, `homingRange?`, `gravity?`, `bounces?`, `itemModel?`, `material?`, `modelScale?`, `modelSpinDegPerTick?`, `particleViewers?`, `ratio?`, `attack?`, `element?`, `trailParticle?`, `hitParticle?`, `onHitTag?`, `state?` |
 | `spawnZone` | Skill / Mob / Boss | `zoneId`, `shape?` (`circle`/`ring`/`line`), `origin?`, `direction?`, `radius?`, `innerRadius?`, `length?`, `width?`, `durationTicks`, `tickIntervalTicks?`, `particle?`, `rgb?`, `itemModel?`, `material?`, `modelScale?`, `followCaster?`, `state?` |
 | `spawnSummon` | Skill | `summonId`, `origin?`, `durationTicks`, `tickIntervalTicks?`, `maxCount?`, `followCaster?`, `orbitRadius?`, `orbitSpeedDeg?`, `heightOffset?`, `itemModel?`, `material?`, `modelScale?`, `particle?`, `rgb?`, `state?` |
 | `despawnSummon` | Skill | `summonId?` |
@@ -72,10 +72,10 @@
 | `type` | 対象 | フィールド |
 |---|---|---|
 | `telegraph` | Skill / Mob / Boss | `shape` (`circle`/`ring`/`line`/`cone`/`box`), `origin?`, `direction?`, `radius?`, `innerRadius?`, `length?`, `width?`, `angle?`, `durationTicks`, `particle?`, `rgb?` |
-| `particle` | Skill / Mob / Boss | `pattern` (`point`/`cloud`/`ring`/`line`/`arc`/`helix`/`sphere`/`dust`), `particle?`, `origin?`, `end?`, `direction?`, `radius?`, `height?`, `turns?`, `points?`, `startAngle?`, `endAngle?`, `spacing?`, `spread?`, `speed?`, `count?`, `rgb?`, `size?` |
+| `particle` | Skill / Mob / Boss | `pattern` (`point`/`cloud`/`ring`/`line`/`arc`/`helix`/`sphere`/`dust`), `particle?`, `origin?`, `end?`, `direction?`, `radius?`, `height?`, `turns?`, `points?`, `startAngle?`, `endAngle?`, `spacing?`, `spread?`, `speed?`, `count?`, `rgb?`, `size?`, `viewers?` |
 | `sound` | Skill / Mob / Boss | `sound`, `origin?`, `volume?`, `pitch?` |
-| `spawnDisplay` | Skill / Mob / Boss | `kind?` (`item`/`block`), `material?`, `itemModel?`, `block?`, `origin?`, `end?`, `followEntityId?`, `offset?`, `scale?`, `endScale?`, `yaw?`, `pitch?`, `billboard?`, `durationTicks?`, `interpolationTicks?`, `glowing?` |
-| `playSprite` | Skill / Mob / Boss | `font?`, `frames`, `origin?`, `scale?`, `frameTicks?`, `billboard?` |
+| `spawnDisplay` | Skill / Mob / Boss | `kind?` (`item`/`block`/`text`), `material?`, `itemModel?`, `block?`, `font?`, `text?`, `color?`, `backgroundColor?`, `seeThrough?`, `shadow?`, `origin?`, `end?`, `followEntityId?`, `offset?`, `translation?`, `scale?`, `endScale?`, `leftRotation?`, `rightRotation?`, `yaw?`, `pitch?`, `billboard?`, `brightness?`, `durationTicks?`, `interpolationTicks?`, `glowing?`, `viewers?`, `keyframes?` |
+| `playSprite` | Skill / Mob / Boss | `font?`, `frames`, `origin?`, `scale?`, `frameTicks?`, `billboard?`, `viewers?` |
 | `setEntityModel` | Mob / Boss | `itemModel?`, `material?`, `slot?` (`display`/`head`/`mainhand`/`offhand`), `scale?`, `offset?`, `invisibleBase?`, `clear?` |
 | `announce` / `title` / `actionBar` | Skill / Mob / Boss | `message` / `title`, `subtitle?`, `fadeInTicks?`, `stayTicks?`, `fadeOutTicks?`, `radius?`, `target?` (`self`/`nearby`) |
 | `setPhase` / `setImmune` | Mob / Boss | `phase` / `immune` |
@@ -86,4 +86,6 @@
 ## 3. `@astralrecord/kit` ヘルパー
 - `vec`: `of`, `zero`, `add`, `addY`, `sub`, `mul`, `horizontal`, `length`, `distance`, `horizontalDistance`, `normalize`, `lerp`, `toward`, `right`, `rotateY`, `forwardFrom`, `ringPoints`, `fanDirections`, `yawFromDirection`
 - `param`: `num`, `int`, `str`, `bool`, `numAt`
+- `quat`: `axisX`, `axisY`, `axisZ`, `mul`
+- `vfx`: `PALETTE` (`ASTRAL`/`AMBER`/`JADE`/`VOLT`), `shaderRing`, `shaderFlare`, `slashSweep`, `thrustLance`, `burstImpact`, `smashArc`, `groundShockwave`, `explosion`, `magicWave`, `chainBeam`
 - `cmd`: `damageArea`, `damageSphere`, `damageCone`, `damageArc`, `damageLine`, `damageRing`, `damageBox`, `damageEntity`, `healSelf`, `healEntity`, `healParty`, `shield`, `buffSelf`, `buffEntity`, `buffParty`, `debuffArea`, `removeBuff`, `cleanse`, `condition`, `conditionArea`, `crowdControl`, `setTag`, `addStack`, `consumeStack`, `clearTag`, `setInvulnerable`, `damageGuard`, `removeDamageGuard`, `taunt`, `cooldown`, `velocity`, `dash`, `backstep`, `teleport`, `teleportBehind`, `pull`, `push`, `projectile`, `zone`, `summon`, `despawnSummon`, `timer`, `cancelTimer`, `telegraph`, `particle`, `dust`, `helix`, `sphereFx`, `ringFx`, `lineFx`, `arcFx`, `cloudFx`, `sound`, `resource`, `display`, `sprite`, `entityModel`, `moveToward`, `lookAt`, `setPhase`, `setImmune`, `bossBar`, `clearBossBar`, `spawnMob`, `arenaBlocks`, `announce`, `title`, `actionBar`, `timeline`

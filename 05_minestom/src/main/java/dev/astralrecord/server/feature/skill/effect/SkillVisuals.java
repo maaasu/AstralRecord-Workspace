@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.skill.effect;
 
 import java.util.Set;
+import java.util.function.Predicate;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.minestom.server.coordinate.Vec;
@@ -12,6 +13,7 @@ import net.minestom.server.particle.Particle;
 /** 接続の種類に関わらず範囲と着弾を伝える粒子・効果音。 */
 public final class SkillVisuals {
     private static final double VIEW_DISTANCE_SQUARED = 32 * 32;
+    private static final Predicate<Player> ALL_VIEWERS = ignored -> true;
 
     private SkillVisuals() {}
 
@@ -20,9 +22,13 @@ public final class SkillVisuals {
     }
 
     public static void point(Instance instance, Vec point, Particle particle, Set<Player> alreadyShown) {
+        point(instance, point, particle, viewer -> !alreadyShown.contains(viewer));
+    }
+
+    public static void point(Instance instance, Vec point, Particle particle, Predicate<Player> filter) {
         var packet = new ParticlePacket(particle, point, Vec.ZERO, 0, 1);
         for (var viewer : instance.getPlayers()) {
-            if (!alreadyShown.contains(viewer) && viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED)
+            if (filter.test(viewer) && viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED)
                 viewer.sendPacket(packet);
         }
     }
@@ -44,32 +50,53 @@ public final class SkillVisuals {
     }
 
     public static void cloud(Instance instance, Vec center, Particle particle, Vec spread, float speed, int count) {
+        cloud(instance, center, particle, spread, speed, count, ALL_VIEWERS);
+    }
+
+    public static void cloud(Instance instance, Vec center, Particle particle, Vec spread, float speed, int count,
+                             Predicate<Player> filter) {
         var packet = new ParticlePacket(particle, center, spread, speed, count);
         for (var viewer : instance.getPlayers()) {
-            if (viewer.getPosition().distanceSquared(center) <= VIEW_DISTANCE_SQUARED) viewer.sendPacket(packet);
+            if (filter.test(viewer) && viewer.getPosition().distanceSquared(center) <= VIEW_DISTANCE_SQUARED)
+                viewer.sendPacket(packet);
         }
     }
 
     public static void line(Instance instance, Vec start, Vec end, double spacing, Particle particle) {
+        line(instance, start, end, spacing, particle, ALL_VIEWERS);
+    }
+
+    public static void line(Instance instance, Vec start, Vec end, double spacing, Particle particle,
+                            Predicate<Player> filter) {
         int steps = Math.max(1, (int) Math.ceil(start.distance(end) / spacing));
         for (int index = 1; index <= steps; index++) {
-            point(instance, start.lerp(end, index / (double) steps), particle);
+            point(instance, start.lerp(end, index / (double) steps), particle, filter);
         }
     }
 
     public static void ring(Instance instance, Vec center, double radius, int points, Particle particle) {
+        ring(instance, center, radius, points, particle, ALL_VIEWERS);
+    }
+
+    public static void ring(Instance instance, Vec center, double radius, int points, Particle particle,
+                            Predicate<Player> filter) {
         for (int index = 0; index < points; index++) {
             double angle = 2 * Math.PI * index / points;
-            point(instance, center.add(radius * Math.cos(angle), 0, radius * Math.sin(angle)), particle);
+            point(instance, center.add(radius * Math.cos(angle), 0, radius * Math.sin(angle)), particle, filter);
         }
     }
 
     public static void arc(Instance instance, Vec origin, Vec forward, Vec right, double radius,
                     double start, double end, int points, Particle particle) {
+        arc(instance, origin, forward, right, radius, start, end, points, particle, ALL_VIEWERS);
+    }
+
+    public static void arc(Instance instance, Vec origin, Vec forward, Vec right, double radius,
+                    double start, double end, int points, Particle particle, Predicate<Player> filter) {
         for (int index = 1; index <= points; index++) {
             double angle = Math.toRadians(start + (end - start) * index / points);
             Vec offset = forward.mul(radius * Math.cos(angle)).add(right.mul(radius * Math.sin(angle)));
-            point(instance, origin.add(offset), particle);
+            point(instance, origin.add(offset), particle, filter);
         }
     }
 

@@ -1,81 +1,79 @@
 import { defineSkill } from "@astralrecord/api";
-import { cmd, param, vec } from "@astralrecord/kit";
+import { cmd, param, vec, vfx } from "@astralrecord/kit";
 
 /**
  * 冒険者スキル: ブラストアロー (adventurer_blast_arrow)
- * 敵または地形に命中すると衝撃波を起こし、半径 radius 内の敵へ無属性の間接範囲ダメージを与える。
- * 最大射程へ無衝突で到達した場合は爆発せず消滅する。
+ * 爆発矢を発射し、敵またはブロック着弾時に範囲ダメージ＋確率で炎上を付与（射程端では不発）
  */
 export default defineSkill({
     id: "adventurer_blast_arrow",
     onCast(ctx) {
-        const range = param.num(ctx.params, "range", 14.0);
-        const radius = param.num(ctx.params, "radius", 4.5);
-        const damageRatio = param.num(ctx.params, "damageRatio", 1.74);
-        const maxTargets = param.int(ctx.params, "maxTargets", 6);
-        const speed = param.num(ctx.params, "projectileSpeed", 1.35);
-        const hitRadius = param.num(ctx.params, "projectileHitRadius", 0.45);
+        const range = param.num(ctx.params, "range", 20.0); // 最大射程 (m)
+        const speed = param.num(ctx.params, "speed", 2.0); // 弾速 (m/tick)
+        const hitRadius = param.num(ctx.params, "hitRadius", 0.7); // 当たり判定半径 (m)
+        const explosionRadius = param.num(ctx.params, "explosionRadius", 3.5); // 爆発範囲の半径 (m)
+        const damageRatio = param.num(ctx.params, "damageRatio", 1.3); // 爆発ダメージ倍率 (130%)
+        const maxTargets = param.int(ctx.params, "maxTargets", 6); // 爆発の最大同時命中数 (体)
+        const burnChance = param.num(ctx.params, "burnChance", 20.0); // 炎上付与確率 (%)
+        const burnTicks = param.int(ctx.params, "burnDurationTicks", 100); // 炎上持続時間 (100 tick = 5秒)
 
+        const origin = ctx.caster.eyePosition;
         return {
             accepted: true,
             commands: [
-                cmd.sound("astralrecord:skill.adventurer_blast_arrow.shoot", ctx.caster.position, 1.0, 1.0),
+                cmd.sound("astralrecord:skill.adventurer_blast_arrow.shoot", origin, 1.0, 1.0),
+                // 発射口に琥珀色のシェーダーフレア（Java 専用）
+                vfx.shaderFlare(origin, vfx.PALETTE.AMBER, 0.7, 1.55, 5, 1),
                 cmd.projectile({
+                    origin,
+                    direction: ctx.caster.direction,
                     speed,
                     range,
                     hitRadius,
+                    piercing: false,
                     itemModel: "astralrecord:skill_blast_arrow_bolt",
-                    modelScale: 1.1,
-                    trailParticle: "smoke",
+                    modelScale: vec.of(0.55, 0.55, 1.55), // 重厚な爆発矢の比率
+                    modelSpinDegPerTick: 18, // 飛翔スピン (18°/tick)
+                    trailParticle: "flame", // Bedrock 版向け軌跡
                     hitParticle: "explosion",
                     onHitTag: "blast_arrow",
-                    state: { radius, damageRatio, maxTargets },
+                    state: { explosionRadius, damageRatio, maxTargets, burnChance, burnTicks },
                 }),
             ],
         };
     },
     onProjectileHit(ctx) {
-        if (ctx.tag !== "blast_arrow") return {};
-        if (ctx.reason !== "entity" && ctx.reason !== "block") return {};
-
-        const radius = param.num(ctx.state, "radius", 4.5);
-        const damageRatio = param.num(ctx.state, "damageRatio", 1.74);
+        // 敵またはブロックに当たった時だけ爆発（射程端 "range" では爆発させない）
+        if (ctx.reason === "range") return {};
+        const explosionRadius = param.num(ctx.state, "explosionRadius", 3.5);
+        const damageRatio = param.num(ctx.state, "damageRatio", 1.3);
         const maxTargets = param.int(ctx.state, "maxTargets", 6);
-        const center = ctx.impactPosition;
-        // ブロック表面/内部での自己遮蔽を防ぐため、壁着弾時は進行方向の逆へわずかに手前を判定原点とする
-        const damageOrigin =
+        const burnChance = param.num(ctx.state, "burnChance", 20.0);
+        const burnTicks = param.int(ctx.state, "burnTicks", 100);
+
+        // ブロック着弾時は壁面内部めり込みによる LOS 自己遮蔽を防ぐため、進行方向と逆へ 0.15m 引き戻す
+        const pos =
             ctx.reason === "block"
-                ? vec.sub(center, vec.mul(vec.normalize(ctx.direction), 0.15))
-                : center;
+                ? vec.sub(ctx.impactPosition, vec.mul(vec.normalize(ctx.direction), 0.15))
+                : ctx.impactPosition;
 
         return {
             commands: [
-                cmd.sound("astralrecord:skill.adventurer_blast_arrow.explode", center, 1.0, 1.0),
-                cmd.display({
-                    kind: "item",
-                    itemModel: "astralrecord:skill_blast_arrow_explosion",
-                    origin: center,
-                    billboard: "center",
-                    scale: radius * 0.4,
-                    endScale: radius * 0.9,
-                    durationTicks: 8,
-                    interpolationTicks: 6,
+                cmd.sound("astralrecord:skill.adventurer_blast_arrow.explode", pos, 1.1, 0.95),
+                // Java 版: 回転拡大 3D 爆発＋水平シェーダーリング＋中心フレア / Bedrock 版: 球状炎粒子
+                ...vfx.explosion({
+                    origin: pos,
+                    radius: explosionRadius,
+                    model: "astralrecord:skill_blast_arrow_explosion",
+                    palette: vfx.PALETTE.AMBER,
                 }),
-                cmd.ringFx(center, radius, "flame", 28),
-                cmd.cloudFx(center, "explosion", 12, vec.of(0.8, 0.5, 0.8), 0.08),
-                cmd.damageArea({
-                    shape: "radius",
-                    origin: damageOrigin,
-                    radius,
-                    height: radius,
+                cmd.damageSphere(pos, explosionRadius, "RANGED", damageRatio, {
+                    element: "FIRE",
                     maxTargets,
-                    requireLineOfSight: true,
-                    attack: "RANGED",
-                    element: "NONE",
-                    ratio: damageRatio,
-                    knockback: 0,
-                    hitParticle: "crit",
+                    requireLineOfSight: true, // 爆発が厚い壁を貫通しないようにする
+                    knockback: 0.3,
                 }),
+                cmd.conditionArea(pos, explosionRadius, "BURNING", burnTicks, { chance: burnChance, attack: "RANGED" }),
             ],
         };
     },

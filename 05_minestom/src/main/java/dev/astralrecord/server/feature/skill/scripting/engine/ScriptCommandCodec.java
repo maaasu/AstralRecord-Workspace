@@ -9,7 +9,9 @@ import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.skill.effect.SkillDamage;
 import dev.astralrecord.server.feature.skill.effect.SkillVisuals;
+import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Predicate;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -238,9 +240,19 @@ public final class ScriptCommandCodec {
         return Double.isFinite(v) ? (int) Math.round(v) : fallback;
     }
 
+    public static Predicate<Player> parseViewerFilter(String raw) {
+        if (raw == null || raw.isBlank()) return ignored -> true;
+        return switch (raw.strip().toLowerCase(Locale.ROOT)) {
+            case "java" -> player -> !BedrockInventoryBridge.isBedrock(player);
+            case "bedrock" -> BedrockInventoryBridge::isBedrock;
+            default -> ignored -> true;
+        };
+    }
+
     /** Skill / Mob / Boss 共通の 8 パターンパーティクル描画。 */
     public static void renderParticle(Instance world, JsonObject cmd, Vec defaultOrigin, Vec defaultDirection) {
         if (world == null || cmd == null) return;
+        Predicate<Player> viewers = parseViewerFilter(string(cmd, "viewers", "all"));
         String pattern = string(cmd, "pattern", "point").toLowerCase(Locale.ROOT);
         Particle particle = "dust".equals(pattern)
                 ? resolveParticle(cmd, "particle", "dust")
@@ -254,20 +266,20 @@ public final class ScriptCommandCodec {
             case "cloud", "dust" -> SkillVisuals.cloud(world, origin, particle,
                     jsonToVec(cmd.get("spread"), new Vec(0.3, 0.3, 0.3)),
                     (float) Math.clamp(number(cmd, "speed", 0.05), 0.0, 5.0),
-                    Math.clamp(integer(cmd, "count", 10), 1, 120));
+                    Math.clamp(integer(cmd, "count", 10), 1, 120), viewers);
             case "ring" -> SkillVisuals.ring(world, origin,
                     Math.clamp(number(cmd, "radius", 3.0), 0.2, 32.0),
-                    Math.clamp(integer(cmd, "points", 24), 4, 96), particle);
+                    Math.clamp(integer(cmd, "points", 24), 4, 96), particle, viewers);
             case "line" -> SkillVisuals.line(world, origin,
                     jsonToVec(cmd.get("end"), origin.add(defaultDirection.mul(6.0))),
-                    Math.clamp(number(cmd, "spacing", 0.4), 0.1, 4.0), particle);
+                    Math.clamp(number(cmd, "spacing", 0.4), 0.1, 4.0), particle, viewers);
             case "arc" -> {
                 Vec dir = normalizeOrDefault(jsonToVec(cmd.get("direction"), defaultDirection), defaultDirection);
                 SkillVisuals.arc(world, origin, dir, rightVector(dir),
                         Math.clamp(number(cmd, "radius", 3.0), 0.2, 32.0),
                         number(cmd, "startAngle", -45.0),
                         number(cmd, "endAngle", 45.0),
-                        Math.clamp(integer(cmd, "points", 16), 3, 64), particle);
+                        Math.clamp(integer(cmd, "points", 16), 3, 64), particle, viewers);
             }
             case "helix" -> {
                 double radius = Math.clamp(number(cmd, "radius", 1.5), 0.2, 16.0);
@@ -278,7 +290,7 @@ public final class ScriptCommandCodec {
                     double t = i / (double) Math.max(1, points - 1);
                     double angle = t * turns * Math.PI * 2.0;
                     Vec pt = origin.add(Math.cos(angle) * radius, t * height, Math.sin(angle) * radius);
-                    SkillVisuals.point(world, pt, particle);
+                    SkillVisuals.point(world, pt, particle, viewers);
                 }
             }
             case "sphere" -> {
@@ -290,10 +302,10 @@ public final class ScriptCommandCodec {
                     double r = Math.sqrt(Math.max(0.0, 1.0 - y * y));
                     double theta = goldenAngle * i;
                     Vec pt = origin.add(Math.cos(theta) * r * radius, y * radius, Math.sin(theta) * r * radius);
-                    SkillVisuals.point(world, pt, particle);
+                    SkillVisuals.point(world, pt, particle, viewers);
                 }
             }
-            default -> SkillVisuals.point(world, origin, particle);
+            default -> SkillVisuals.point(world, origin, particle, viewers);
         }
     }
 

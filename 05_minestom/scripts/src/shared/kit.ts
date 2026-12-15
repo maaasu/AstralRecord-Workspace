@@ -624,4 +624,6 @@ export const cmd = {
     despawnSummon: (summonId?: string): DespawnSummonCommand => ({ type: "despawnSummon", summonId }),
 } as const;
 
+export { vfx, quat, VFX_PALETTE } from "./vfx.ts";
+export type { VfxPalette } from "./vfx.ts";
 export type { AttackKind, ElementKind, ConditionKind, CrowdControlKind, Vec3, RgbColor, ScriptCommand };
