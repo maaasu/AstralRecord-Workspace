@@ -8,6 +8,7 @@ import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.combat.CombatRewardPlaque;
 import dev.astralrecord.server.feature.combat.FieldRewardDisplay;
 import dev.astralrecord.server.feature.combat.FieldRewardText;
+import dev.astralrecord.server.feature.combat.ItemDropAnimation;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
 import dev.astralrecord.server.feature.account.history.PlayerActivityEvents;
@@ -30,9 +31,11 @@ import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.GuiSound;
 import dev.astralrecord.server.shared.gui.InputSeat;
+import dev.astralrecord.server.shared.item.ItemAppearance;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.nio.file.Path;
 import java.text.MessageFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -441,14 +444,19 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                         false, ()->event.setCancelled(true));
             }
         });
-        events.addListener(PlayerDisconnectEvent.class, event -> FieldRewardDisplay.clear(event.getPlayer()));
+        events.addListener(PlayerDisconnectEvent.class, event -> {
+            FieldRewardDisplay.clear(event.getPlayer());
+            ItemDropAnimation.clear(event.getPlayer());
+        });
         events.addListener(PlayerDeathEvent.class, event -> {
             FieldRewardDisplay.clear(event.getPlayer());
+            ItemDropAnimation.clear(event.getPlayer());
             victoryDisplays.clear(event.getPlayer());
         });
         events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
             if (event.getEntity() instanceof Player player) {
                 FieldRewardDisplay.clear(player);
+                ItemDropAnimation.clear(player);
                 victoryDisplays.clear(player);
                 entryGlow.clear(player);
             }
@@ -563,8 +571,19 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         var defeated = mob.getUuid();
         boolean finalCandidate = run.finalRewardCandidate(defeated);
         Consumer<ChallengeProgress.Event> presentation = null;
-        if (finalCandidate) presentation = event -> settledChallengeDefeat(run, defeated, recipient, event);
-        else if (type == ChallengeType.DUNGEON && !idle) presentation = defeatNotice(recipient, run.instance(), mob, true);
+        if (finalCandidate) {
+            var death = mob.getPosition();
+            var mobId = mob.mobId();
+            var session = sessions.get(recipient);
+            presentation = event -> {
+                if (!idle && !event.drops().isEmpty()) {
+                    playDropAnimation(recipient, session, run.instance(), death, mobId, event.drops());
+                }
+                settledChallengeDefeat(run, defeated, recipient, event);
+            };
+        } else if (type == ChallengeType.DUNGEON && !idle) {
+            presentation = defeatNotice(recipient, run.instance(), mob, true);
+        }
         var loot = challengeKillLoot(type, idle, () -> {
             var rates = boosts.rates();
             var character = sessions.get(recipient).character;
@@ -646,14 +665,16 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     private Consumer<ChallengeProgress.Event> defeatNotice(Player recipient, Instance world, CombatMob mob,
                                                            boolean inDungeon) {
         var session = sessions.get(recipient);
-        if (session == null || "OFF".equals(PlayerSettings.value(recipient, PlayerSettingKey.DEFEAT_LOG_DISPLAY)))
-            return null;
+        if (session == null) return null;
         var title = mob.displayName();
         var death = mob.getPosition();
         String mobId = mob.mobId();
         var tier = rewardTier(mob.mobCategory(), inDungeon);
         boolean inFocus = FieldRewardDisplay.isInFocus(recipient, death);
         return receipt -> {
+            if (!receipt.drops().isEmpty()) {
+                playDropAnimation(recipient, session, world, death, mobId, receipt.drops());
+            }
             String mode = PlayerSettings.value(recipient, PlayerSettingKey.DEFEAT_LOG_DISPLAY);
             boolean hasDrop = !receipt.drops().isEmpty();
             boolean hasRare = receipt.drops().stream().anyMatch(drop -> drop.rare(receipt.category()));
@@ -672,6 +693,32 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 LOG.log(System.Logger.Level.WARNING, "討伐通知を表示できません　" + mobId, failure);
             }
         };
+    }
+
+    private void playDropAnimation(Player recipient, PlayerSessions.Session session, Instance world, Pos death,
+                                   String mobId, List<ChallengeLoot.Reward> drops) {
+        try {
+            var definitions = session == null || session.inventoryDefinitions == null
+                    ? masters.snapshot() : session.inventoryDefinitions;
+            var stacks = new ArrayList<net.minestom.server.item.ItemStack>();
+            for (var drop : drops) {
+                JsonObject master = definitions.item(drop.itemId());
+                boolean equipment = master != null && master.get("equipment") instanceof JsonObject;
+                var appearance = ItemAppearance.from(master);
+                if (equipment) {
+                    int count = Math.max(1, drop.amount());
+                    for (int i = 0; i < count && stacks.size() < ItemDropAnimation.MAX_ITEMS_PER_DEFEAT; i++) {
+                        stacks.add(appearance.stack(1, true));
+                    }
+                } else {
+                    stacks.add(appearance.stack(Math.max(1, drop.amount()), false));
+                }
+                if (stacks.size() >= ItemDropAnimation.MAX_ITEMS_PER_DEFEAT) break;
+            }
+            ItemDropAnimation.play(recipient, world, death, stacks);
+        } catch (RuntimeException failure) {
+            LOG.log(System.Logger.Level.WARNING, "ドロップ演出を表示できません　" + mobId, failure);
+        }
     }
 
     static CombatRewardPlaque.Tier rewardTier(String mobCategory, boolean inDungeon) {
