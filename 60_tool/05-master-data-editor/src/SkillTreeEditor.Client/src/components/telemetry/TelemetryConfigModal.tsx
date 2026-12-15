@@ -114,7 +114,7 @@ export function TelemetryConfigModal({ config, onClose, onUpdated, onRebuildCach
             <button type="button" className="button" onClick={() => addRow()}>＋ フォルダを追加</button>
           </div>
           <p style={{ margin: 0, color: 'var(--muted, #9aa4b4)', fontSize: 12 }}>
-            サーバー実行フォルダ（例: <code>C:\server\AstralRecord-Dev\99_Dev</code>）またはその配下の <code>telemetry</code> フォルダを指定します。UNC パス（<code>\\MC-01\mc-01\10_Prod\telemetry</code>）にも対応しています。
+            サーバー実行フォルダ（例: <code>C:\server\AstralRecord-Dev\10_Dev</code>）またはその配下の <code>telemetry</code> フォルダを指定します。UNC パス（<code>\\MC-01\mc-01\10_Prod\telemetry</code>）にも対応しています。
           </p>
 
           {rows.length === 0 ? (

@@ -19,6 +19,6 @@ Minestom Dev2 の稼働中に、TypeScript（スキル・モブ・ボス）、�
 
 新規の設定ファイルは不要で、既存の配置済み設定をそのまま参照します。
 
-- `C:\server\AstralRecord-Dev\99_Dev\config\api.json`（Dev API `api_base` / `api_key`）
-- `C:\server\AstralRecord-Dev\99_Dev\config\resource-pack.json`（公開 HTTPS `public_base`）
+- `C:\server\AstralRecord-Dev\10_Dev\config\api.json`（Dev API `api_base` / `api_key`）
+- `C:\server\AstralRecord-Dev\10_Dev\config\resource-pack.json`（公開 HTTPS `public_base`）
 - `60_tool/01-deploy-debug/deploy-dev.local.json`（Filebase 配布先・リソースパック公開共有先）

@@ -189,12 +189,17 @@ public sealed class IndexModel(ControlDbContext db, InventoryStore store, Invent
         ProcessControlAvailability.ConflictingReservations(server, Configuration(server), activeReservations).Any()
             ? Dev2InteractiveResult.Busy : dev2State;
 
-    public static string Dev2OperationHint(Dev2InteractiveResult state) => state switch
+    public bool IsHostOnline(InventoryServer server) =>
+        ProcessControlAvailability.HasCurrentReport(Hosts.FirstOrDefault(h => h.HostId == server.HostId), ObservedAtUtc);
+
+    public static string Dev2OperationHint(Dev2InteractiveResult state, bool hostOnline = true) => !hostOnline
+        ? "起動・停止を利用できません。DEV-01 の Agent サービス稼働と接続を確認してください。"
+        : state switch
     {
         Dev2InteractiveResult.ReadyToStart => "停止中。起動できます。",
         Dev2InteractiveResult.ReadyToStop => "稼働中。正常停止できます。",
         Dev2InteractiveResult.Busy => "配布・運転処理が終わってから操作してください。",
-        Dev2InteractiveResult.Conflict => "DEV-01で起動中のプロセスや待受ポートを確認してください。",
+        Dev2InteractiveResult.Conflict => "DEV-01で起動中のプロセス・待受ポート・応答を確認してください。",
         Dev2InteractiveResult.Failed => "DEV-01の操作ログを確認してください。",
         _ => "起動・停止を利用できません。DEV-01 のサインインと接続を確認してください。"
     };
@@ -202,7 +207,7 @@ public sealed class IndexModel(ControlDbContext db, InventoryStore store, Invent
     public HostResources Resources(InventoryHost host) => ControlJson.Deserialize<HostResources>(host.ResourcesJson);
     public ServerConfig Configuration(InventoryServer server) => ControlJson.Deserialize<ServerConfig>(server.DesiredConfigJson);
     public ControlDisplay.RuntimeStatus Status(InventoryServer server) => IsDev2Interactive(server)
-        ? ControlDisplay.Dev2InteractiveState(Dev2ActionState(server), observedGames.GetValueOrDefault(server.ServerId))
+        ? ControlDisplay.Dev2InteractiveState(Dev2ActionState(server), observedGames.GetValueOrDefault(server.ServerId), IsHostOnline(server))
         : observedGames.TryGetValue(server.ServerId, out var report)
             ? ControlDisplay.ExternalJavaState(report)
             : ControlDisplay.ServerState(Hosts.FirstOrDefault(h => h.HostId == server.HostId), runtime.GetValueOrDefault(server.ServerId), ObservedAtUtc);

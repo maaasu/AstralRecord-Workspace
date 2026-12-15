@@ -9,7 +9,7 @@ namespace AstralRecordControl.Agent;
 
 public sealed class AgentDev2ServerLogs
 {
-    private const string DefaultLogDirectory = @"C:\server\AstralRecord-Dev\99_Dev\logs";
+    private const string DefaultLogDirectory = @"C:\server\AstralRecord-Dev\10_Dev\logs";
     private const string LogPrefix = "minestom-deploy-";
     private const string OutputSuffix = ".log";
     private const string ErrorSuffix = ".err.log";

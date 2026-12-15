@@ -31,7 +31,7 @@ node --test tests/WebScript.Tests/*.test.cjs
 | フェーズ | 有効化フラグ（既定 `false`） | 内容 |
 |---|---|---|
 | **P0 基盤・台帳** | 常時有効 | 単一 Owner 認証（Cookie 365 日・利用時延長）、PC/Server/Environment 台帳、Agent 自動登録・再接続、設定 snapshot の SHA-256 検証・適用 ACK |
-| **P1 プロセス運転** | Web `Control:EnableProcessControl`<br>Runner `EnableProcessControl`<br>+ `%ProgramData%\AstralRecordControl\managed-operations.enabled` | Java / Velocity の起動・正常停止・再起動・理由付き強制終了・1 行コンソール、永続ログ（100 MiB 分割・30 分ごとに保持期限整理）、中央予約と共通 gate、Dev2 のサインイン中操作受付・状態表示 |
+| **P1 プロセス運転** | Web `Control:EnableProcessControl`<br>Runner `EnableProcessControl`<br>+ `%ProgramData%\AstralRecordControl\managed-operations.enabled` | Java / Velocity の起動・正常停止・再起動・理由付き強制終了・1 行コンソール、永続ログ（100 MiB 分割・30 分ごとに保持期限整理）、中央予約と共通 gate、Dev のサインイン中操作受付・状態表示 |
 | **P2 ファイル・バックアップ** | Web `Control:EnableFileControl`<br>Agent/Runner `enableFileControl` | 停止中ファイル閲覧/編集/転送（最大 20 GiB・4 MiB chunk 再開）、停止確認後の SHA-256 検証バックアップ、journal 付き復元（ServerFiles のみ） |
 | **P3 予約・監視・通知** | Web `Control:EnableSchedules`<br>Agent `enableSchedules` | Once / Interval / Cron（標準 `Asia/Tokyo`）の定期再起動、Velocity + ViaVersion + GeyserMC + GeyserDisplayEntity の一括事前検証・自動更新、10 秒間隔メトリクス、HTTPS Webhook 通知 |
 
@@ -41,7 +41,7 @@ node --test tests/WebScript.Tests/*.test.cjs
 
 - 管理画面の日時はブラウザー設定によらず **日本時間（JST）** で表示し、内部保存・API・Agent 通信は UTC を使用します。
 - 概要・台帳・接続 PC は 3 秒ごとに自動更新します。
-- Dev2 のようなサインイン中操作受付（`Dev2Interactive`）対応サーバーは、操作受付の状態とゲーム応答を統合して `停止中` / `起動中` / `稼働中` / `要確認` を表示します。単純な状態監視のみ（`ObserveOnly`）サーバーはゲーム応答の有無を表示します。
+- Dev のようなサインイン中操作受付（`Dev2Interactive`）対応サーバーは、操作受付の状態とゲーム応答を統合して `停止中` / `起動中` / `稼働中` / `要確認` を表示します。単純な状態監視のみ（`ObserveOnly`）サーバーはゲーム応答の有無を表示します。
 - 運転・保守履歴は完了済み・予約解放済み・要復旧なしに限り削除できます（再送照合用 ID/hash/status と実行 PC のログ・バックアップ・復旧 journal は保持）。
 
 ## 認証・主な経路

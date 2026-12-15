@@ -54,15 +54,15 @@ try {
         } -Online 0
         Invoke-StatusFixture 'AstralRecord Dev2 | 参加受付準備中' {
             try { $null=Get-MinestomStatus -DuringStartup; throw '試験失敗: 参加者のいる準備中応答を拒否しない' }
-            catch { if ($_.Exception.Message -notlike '*対象の Minestom Dev2 と確認できません*') { throw } }
+            catch { if ($_.Exception.Message -notlike '*対象の Minestom Dev と確認できません*') { throw } }
         }
         Invoke-StatusFixture 'AstralRecord Dev2 | 参加受付準備中' {
             try { $null=Get-MinestomStatus; throw '試験失敗: 通常照会で参加受付準備中の応答を拒否しない' }
-            catch { if ($_.Exception.Message -notlike '*対象の Minestom Dev2 と確認できません*') { throw } }
+            catch { if ($_.Exception.Message -notlike '*対象の Minestom Dev と確認できません*') { throw } }
         }
         Invoke-StatusFixture 'Other Minecraft Server' {
             try { $null=Get-MinestomStatus -DuringStartup; throw '試験失敗: 起動待ちで他のサーバーの応答を拒否しない' }
-            catch { if ($_.Exception.Message -notlike '*対象の Minestom Dev2 と確認できません*') { throw } }
+            catch { if ($_.Exception.Message -notlike '*対象の Minestom Dev と確認できません*') { throw } }
         }
         Check ($null -eq (Get-MinestomStatus)) '停止中の応答'
         $identityDir=Join-Path $root 'identity'
@@ -150,7 +150,7 @@ try {
             $script:pendingStart=$false; $script:stops++
         }
         $source=Join-Path $root 'source'
-        $target=Join-Path $root '99_Dev'
+        $target=Join-Path $root '10_Dev'
         foreach($d in @("$source/target","$source/target/graal-compiler","$source/config/lang","$target/config/lang","$target/worlds")){ $null=[IO.Directory]::CreateDirectory($d) }
         foreach($rel in $script:files){
             $src=if($rel -eq 'server.jar' -or $rel -like 'graal-compiler/*'){"$source/target/$rel"}else{Join-Path $source $rel}
@@ -336,7 +336,7 @@ try {
         $retryPlan = Get-Dev2CompanionSyncPlan -Repo $syncRepo -Target $syncTarget -DevConfigPath $devCfg
         Check ($retryPlan.Action -ceq 'ApiAndResourcePack') '失敗時は状態を更新せず次回再試行する'
 
-        Write-Host 'Dev2 配布・通常起動・保存セッション確認・中断復旧・外部変更の保持・実プロトコル照会・自動同期判定の試験に成功しました。'
+        Write-Host 'Dev 配布・通常起動・保存セッション確認・中断復旧・外部変更の保持・実プロトコル照会・自動同期判定の試験に成功しました。'
     } $fixtureRoot
 } finally {
     $actual=(Resolve-Path -LiteralPath $fixtureRoot).ProviderPath

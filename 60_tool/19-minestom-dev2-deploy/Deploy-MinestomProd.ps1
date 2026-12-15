@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [string]$TargetPath = '\\MC-01\mc-01\10_Prod',
-    [string]$ToolsRoot = 'C:\server\AstralRecord-Dev\99_Dev\tools',
+    [string]$ToolsRoot = 'C:\server\AstralRecord-Dev\10_Dev\tools',
     [string]$ProdHost = 'MC-01',
     [int]$ProdPort = 25575,
     [switch]$BuildOnly,

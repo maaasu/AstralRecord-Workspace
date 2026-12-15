@@ -23,7 +23,7 @@ public sealed class TelemetryConfigStore
     private static readonly (string Id, string Label, string Path)[] WellKnownCandidates =
     [
         ("prod", "本番 (MC-01 10_Prod)", @"\\MC-01\mc-01\10_Prod\telemetry"),
-        ("dev2", "開発 (DEV-01 99_Dev)", @"C:\server\AstralRecord-Dev\99_Dev\telemetry")
+        ("dev", "開発 (DEV-01 10_Dev)", @"C:\server\AstralRecord-Dev\10_Dev\telemetry")
     ];
 
     private readonly WorkspacePaths _workspace;
@@ -100,7 +100,7 @@ public sealed class TelemetryConfigStore
     }
 
     /// <summary>
-    /// ユーザーがサーバー本体フォルダ（例: <c>99_Dev</c>）を指定した場合でも、配下に <c>telemetry/</c> があれば自動補正する。
+    /// ユーザーがサーバー本体フォルダ（例: <c>10_Dev</c>）を指定した場合でも、配下に <c>telemetry/</c> があれば自動補正する。
     /// ブロッキングな SMB I/O を伴うため、必ずタイムアウト付きワーカースレッド内から呼ぶこと。
     /// </summary>
     public string ResolveTelemetryPath(string configuredPath)

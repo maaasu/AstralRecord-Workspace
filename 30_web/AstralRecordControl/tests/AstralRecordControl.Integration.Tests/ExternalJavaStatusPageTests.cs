@@ -45,7 +45,7 @@ public sealed partial class LiveTransportTests
         {
             ServerId = serverId, HostId = host.HostId, Revision = 1, Kind = ServerKind.Java, ListenPort = port,
             ManagedRootId = fixture.Resources.Roots.Single().Id, ExecutableId = fixture.Resources.Executables.Single().Id,
-            ServerDirectory = "99_Dev"
+            ServerDirectory = "10_Dev"
         };
         await fixture.OwnerApiAsync<InventoryServer>(owner, HttpMethod.Post, "/api/control/v1/servers",
             new ServerCreateRequest(host.HostId, "dev2", "Dev2", config), create: true);

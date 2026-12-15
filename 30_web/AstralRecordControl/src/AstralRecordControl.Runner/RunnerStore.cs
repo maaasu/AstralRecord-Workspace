@@ -24,7 +24,7 @@ public sealed partial class RunnerStore : IDisposable
         if (configuration.HostId == Guid.Empty) throw new ArgumentException("HostId is required.");
         if (configuration.EnableFileControl && !configuration.EnableProcessControl) throw new ArgumentException("File control requires process control.");
         LocalResourceBoundary.ValidateLocalPath(dataRoot);
-        LocalResourceBoundary.ValidateResources(configuration.LocalResources);
+        LocalResourceBoundary.ValidateResourceDefinitions(configuration.LocalResources);
         PumpkinLaunchProfile.ValidateResources(configuration);
         Directory.CreateDirectory(dataRoot);
         var path = Path.Combine(dataRoot, "runner.db");

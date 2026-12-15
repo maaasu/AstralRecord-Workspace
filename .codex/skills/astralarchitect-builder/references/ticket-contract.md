@@ -12,7 +12,7 @@ python scripts/invoke_ticket_cli.py --ticket-id B-XXXXXX -- <info|surface|slice|
 python scripts/invoke_ticket_cli.py --ticket-id B-XXXXXX -- submit [--note "..."] [--no-apply]
 ```
 
-- `sync`: `C:\server\AstralRecord-Dev\99_Dev\config\api.json` を用いて建築チケット API から `source.schem` と最新（または `--revision N` 指定）の `candidate.schem` を取得し、`%LOCALAPPDATA%\AstralRecord\architect-work\AstralArchitect\tickets\ticket-b-xxxxxx\` へ展開する（既存の `ticket_cli.py` の 3D プレビュー・ライブビューアー・設計書編集をそのまま利用可能）。
+- `sync`: `C:\server\AstralRecord-Dev\10_Dev\config\api.json` を用いて建築チケット API から `source.schem` と最新（または `--revision N` 指定）の `candidate.schem` を取得し、`%LOCALAPPDATA%\AstralRecord\architect-work\AstralArchitect\tickets\ticket-b-xxxxxx\` へ展開する（既存の `ticket_cli.py` の 3D プレビュー・ライブビューアー・設計書編集をそのまま利用可能）。
 - **バージョン管理**: 提出のたびに `v1`, `v2`, `v3`... として履歴が保存されるため、`APPLIED` 状態のチケットに対しても何度でも修正・再提出できる。
 - `submit`: 編集済み `candidate.schem` を `sourceType = ARCHITECT_AI` として新リビジョン登録する。`dev` サーバーが稼働中であれば自動でワールドへ適用（直前状態のロールバック退避付き）して完了結果（変更ブロック数）を返す。`dev` サーバーが停止中の場合は `applied: false`（`SERVER_OFFLINE`）を返し、起動後に `/build ticket apply B-XXXXXX [版]` または Web チケット詳細の「反映」ボタンで適用できる。
 - **装飾エンティティ保持**: 元チケットに額縁・絵画などの `Entities` が含まれる場合、ブリッジがサイドカーに退避し、`submit` 時に再結合して保持する。

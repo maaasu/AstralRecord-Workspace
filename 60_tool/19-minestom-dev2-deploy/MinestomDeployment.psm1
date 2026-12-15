@@ -1,4 +1,4 @@
-﻿#requires -Version 7.2
+#requires -Version 7.2
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/en.json', 'Start-Minestom.ps1',
@@ -107,7 +107,7 @@ function Build-MinestomProject {
     if (!(Test-Path -LiteralPath (Join-Path $jdk 'bin/javac.exe') -PathType Leaf)) { $jdk = $env:JAVA_HOME }
     if (!$jdk -or !(Test-Path -LiteralPath (Join-Path $jdk 'bin/javac.exe') -PathType Leaf) -or
         !(Select-String -LiteralPath (Join-Path $jdk 'release') -Pattern '^JAVA_VERSION="25(?:[.+-]|")' -Quiet)) {
-        throw 'JDK 25 を Dev2 の tools/jdk25 または JAVA_HOME に設定してください。'
+        throw 'JDK 25 を Dev の tools/jdk25 または JAVA_HOME に設定してください。'
     }
     $maven = Join-Path $ToolsRoot 'maven/bin/mvn.cmd'
     if (!(Test-Path -LiteralPath $maven -PathType Leaf)) { $maven = (Get-Command mvn.cmd -CommandType Application -ErrorAction Stop).Source }
@@ -149,7 +149,7 @@ function Build-MinestomProject {
     $zip = [IO.Compression.ZipFile]::OpenRead($jar)
     try {
         if (!$zip.GetEntry('dev/astralrecord/server/Main.class') -or !$zip.GetEntry('net/minestom/server/MinecraftServer.class')) {
-            throw '生成された JAR に Dev2 または Minestom のクラスがありません。'
+            throw '生成された JAR に Dev または Minestom のクラスがありません。'
         }
     } finally { $zip.Dispose() }
     foreach ($compilerJar in $script:files.Where({ $_ -like 'graal-compiler/*.jar' })) {
@@ -210,10 +210,10 @@ function Get-MinestomStatus([switch]$DuringStartup) {
         }
         $s = ConvertFrom-Json -AsHashtable -InputObject ([Text.Encoding]::UTF8.GetString($bytes))
         $motd = if ($s.description -is [string]) { $s.description } else { $s.description.text }
-        $preparing = $motd -cin @('AstralRecord dev | 参加受付準備中', 'AstralRecord Dev2 | 参加受付準備中') -and $s.players.online -eq 0
-        if (($motd -cnotin @('AstralRecord dev | Minestom 26.3', 'AstralRecord Dev2 | Minestom 26.3') -and !($DuringStartup -and $preparing)) -or
+        $preparing = $motd -imatch '^AstralRecord\s+(?:Dev2?|dev)\s*\|\s*参加受付準備中$' -and $s.players.online -eq 0
+        if (($motd -inotmatch '^AstralRecord\s+(?:Dev2?|dev)\s*\|\s*Minestom\b' -and !($DuringStartup -and $preparing)) -or
             $s.version.protocol -ne 777 -or
-            $null -eq $s.players.online -or [int]$s.players.online -lt 0) { throw '25574 の応答を対象の Minestom Dev2 と確認できません。' }
+            $null -eq $s.players.online -or [int]$s.players.online -lt 0) { throw '25574 の応答を対象の Minestom Dev と確認できません。' }
         return [pscustomobject]@{ Online=[int]$s.players.online; Preparing=$preparing }
     } finally { $client.Dispose() }
 }
@@ -228,8 +228,8 @@ function Test-MinestomWrapper {
 
 function Stop-MinestomSafely([string]$Target, [switch]$DuringStartup) {
     $s = Get-MinestomStatus -DuringStartup:$DuringStartup
-    if (!$s -or $s.Online -ne 0) { throw 'Dev2 が無人であることを確認できないため停止しません。' }
-    if (!(Test-MinestomWrapper)) { throw 'この Windows セッションの Dev2 通常起動ラッパーが見つかりません。' }
+    if (!$s -or $s.Online -ne 0) { throw 'Dev が無人であることを確認できないため停止しません。' }
+    if (!(Test-MinestomWrapper)) { throw 'この Windows セッションの Dev 通常起動ラッパーが見つかりません。' }
     Request-MinestomStop $Target
 }
 
@@ -244,7 +244,7 @@ function Wait-MinestomStop {
         if (!(Test-MinestomWrapper) -and !(Get-MinestomStatus)) { return }
         Start-Sleep -Milliseconds 350
     }
-    throw 'Dev2 の正常停止が期限内に完了しませんでした。'
+    throw 'Dev の正常停止が期限内に完了しませんでした。'
 }
 
 function Get-MinestomListenerProcess {
@@ -292,7 +292,7 @@ function Get-MinestomSaveSession([string]$Target) {
 }
 
 function Start-MinestomChecked([string]$Target, [string]$Transaction, [switch]$RequireSaveSession) {
-    if (Test-MinestomWrapper) { throw 'Dev2 は起動または停止処理中です。' }
+    if (Test-MinestomWrapper) { throw 'Dev は起動または停止処理中です。' }
     $pwshPath = (Get-Process -Id $PID).Path
     $launcher = Join-Path $Target 'Start-Minestom.ps1'
     $logs = Join-Path $Target 'logs'
@@ -307,8 +307,8 @@ function Start-MinestomChecked([string]$Target, [string]$Transaction, [switch]$R
         }
         $timer = [Diagnostics.Stopwatch]::StartNew()
         while ($true) {
-            if ($timer.Elapsed.TotalSeconds -ge 120) { throw "Dev2 の Minecraft 応答を確認できません ($prefix.log)。" }
-            if ($proc.HasExited) { throw "Dev2 の起動処理が終了しました ($prefix.err.log)。" }
+            if ($timer.Elapsed.TotalSeconds -ge 120) { throw "Dev の Minecraft 応答を確認できません ($prefix.log)。" }
+            if ($proc.HasExited) { throw "Dev の起動処理が終了しました ($prefix.err.log)。" }
             if (Test-MinestomWrapper) {
                 $status = Get-MinestomStatus -DuringStartup
                 if ($status -and !$status.Preparing) { break }
@@ -319,7 +319,7 @@ function Start-MinestomChecked([string]$Target, [string]$Transaction, [switch]$R
         $timer.Restart()
         $lastState = '状態ファイルなし、または無効'
         while ($timer.Elapsed.TotalSeconds -lt $script:saveSessionTimeoutSeconds) {
-            if ($proc.HasExited) { throw "Dev2 の起動処理が終了しました ($prefix.err.log)。" }
+            if ($proc.HasExited) { throw "Dev の起動処理が終了しました ($prefix.err.log)。" }
             $session = Get-MinestomSaveSession $Target
             if ($session) {
                 $lastState = $session.State
@@ -331,7 +331,7 @@ function Start-MinestomChecked([string]$Target, [string]$Transaction, [switch]$R
             } else { $lastState = '状態ファイルなし、または無効' }
             Start-Sleep -Milliseconds 1000
         }
-        throw "Dev2 は起動しましたが、共有APIへの保存セッション登録を確認できません ($lastState / $prefix.log)。"
+        throw "Dev は起動しましたが、共有APIへの保存セッション登録を確認できません ($lastState / $prefix.log)。"
     } finally { $proc.Dispose() }
 }
 
@@ -345,13 +345,13 @@ function Test-OwnedMinestomStart([string]$directory) {
 }
 
 function Assert-ProductionTarget([string]$Target) {
-    if ($env:COMPUTERNAME -ine 'DEV-01' -or [IO.Path]::GetFullPath($Target).TrimEnd('\') -ine 'C:\server\AstralRecord-Dev\99_Dev') {
-        throw '操作先は DEV-01 上の C:\server\AstralRecord-Dev\99_Dev に限定しています。'
+    if ($env:COMPUTERNAME -ine 'DEV-01' -or [IO.Path]::GetFullPath($Target).TrimEnd('\') -ine 'C:\server\AstralRecord-Dev\10_Dev') {
+        throw '操作先は DEV-01 上の C:\server\AstralRecord-Dev\10_Dev に限定しています。'
     }
 }
 
 function Assert-LocalDeploymentPaths([string]$Target) {
-    if (!(Test-Path -LiteralPath $Target -PathType Container)) { throw "Dev2 のディレクトリが存在しません ($Target)。" }
+    if (!(Test-Path -LiteralPath $Target -PathType Container)) { throw "Dev のディレクトリが存在しません ($Target)。" }
     $paths = @($Target,(Join-Path $Target 'config'),(Join-Path $Target 'config/lang'),(Join-Path $Target 'graal-compiler'),(Join-Path $Target 'logs'),(Join-Path $Target '.minestom-deploy'),(Join-Path $Target '.minestom-save-session.json'))
     $paths += @((@($script:files) + @($script:legacyFiles) | Select-Object -Unique) | ForEach-Object { Join-Path $Target $_ })
     $parent = [IO.Directory]::GetParent($Target)
@@ -446,12 +446,12 @@ function Restore-DeploymentCore {
         Stop-MinestomSafely $Target -DuringStartup
         $status=$null
     } elseif (!$status -and (Test-MinestomWrapper)) {
-        if (!$owned) { throw '別の Dev2 ラッパーが起動または停止中です。退避データを保持します。' }
+        if (!$owned) { throw '別の Dev ラッパーが起動または停止中です。退避データを保持します。' }
         # 起動した Java がまだ接続を受けていない場合も、所有を確認した起動に通常停止を要求する。
         Request-MinestomStop $Target
     }
     if ($changed.Count -gt 0) {
-        if ($status) { throw '配布外で起動した Dev2 を保持しました。配布前の状態に戻すには無人時に通常停止して -RecoverOnly を実行してください。' }
+        if ($status) { throw '配布外で起動した Dev を保持しました。配布前の状態に戻すには無人時に通常停止して -RecoverOnly を実行してください。' }
         foreach ($i in $changed) {
             $dest=Join-Path $Target $planFiles[$i]
             if ($plan.oldHashes[$i]) { Write-DeploymentFile (Join-Path $directory "old$i") $dest $directory }
@@ -465,7 +465,7 @@ function Restore-DeploymentCore {
         if (!$session -or $session.State -cne 'LIVE') { Write-Warning '旧版は起動しましたが保存セッション登録は未確認です。' }
     }
     Clear-Transaction $directory
-    Write-Host '中断した Dev2 配布の前の状態を復元しました。'
+    Write-Host '中断した Dev 配布の前の状態を復元しました。'
 }
 
 function Wait-Dev2HotSwap([string]$Target) {
@@ -478,7 +478,7 @@ function Wait-Dev2HotSwap([string]$Target) {
     if ([IO.File]::Exists($result)) { return }
     $listening = @(Get-NetTCPConnection -LocalPort 25574 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
     if ($listening.Count -eq 0 -and !(Test-MinestomWrapper)) { return }
-    if ($listening.Count -ne 1) { throw 'Dev2 の稼働状態を確認できません。' }
+    if ($listening.Count -ne 1) { throw 'Dev の稼働状態を確認できません。' }
     $proc = Get-Process -Id $listening[0] -ErrorAction Stop
     try { $boot = "$($proc.Id):$($proc.StartTime.ToFileTimeUtc())" } finally { $proc.Dispose() }
     if ([IO.File]::ReadAllText((Join-Path $folder 'boot')) -cne $boot) { return }
@@ -507,8 +507,8 @@ function Publish-DeploymentCore {
     $directory=Get-TransactionDirectory $Target
     if (Test-Path -LiteralPath $directory) { throw '未完了の配布があります。先に復旧してください。' }
     $status = Get-MinestomStatus
-    if ($status -and $status.Online -gt 0) { throw "Dev2 に $($status.Online) 人参加中です。配布を開始しません。" }
-    if ([bool]$status -ne (Test-MinestomWrapper)) { throw '対象の Dev2 ラッパーと Minecraft の稼働状態が一致しません。' }
+    if ($status -and $status.Online -gt 0) { throw "Dev に $($status.Online) 人参加中です。配布を開始しません。" }
+    if ([bool]$status -ne (Test-MinestomWrapper)) { throw '対象の Dev ラッパーと Minecraft の稼働状態が一致しません。' }
     $null = [IO.Directory]::CreateDirectory($directory)
     try {
         $hashes = [Collections.Generic.List[string]]::new()
@@ -549,7 +549,7 @@ function Publish-DeploymentCore {
         throw "配布に失敗したため旧版に戻しました ($failure)。"
     }
     Clear-Transaction $directory
-    Write-Host 'Dev2 のサーバー JAR、言語辞書、起動スクリプト、Graal コンパイラ JAR を配布しました。'
+    Write-Host 'Dev のサーバー JAR、言語辞書、起動スクリプト、Graal コンパイラ JAR を配布しました。'
 }
 
 function Get-DirectoryContentFingerprint {
@@ -721,7 +721,7 @@ function Sync-Dev2CompanionArtifacts {
 function Assert-MinestomDev2Unoccupied {
     $status = Get-MinestomStatus
     if ($status -and $status.Online -gt 0) {
-        throw "Dev2 にオンラインプレイヤーが $($status.Online) 人いるため更新できません。"
+        throw "Dev にオンラインプレイヤーが $($status.Online) 人いるため更新できません。"
     }
 }
 
