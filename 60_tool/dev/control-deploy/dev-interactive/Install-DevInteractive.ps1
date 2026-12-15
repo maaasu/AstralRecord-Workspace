@@ -62,7 +62,7 @@ if ($MyInvocation.InvocationName -eq '.') { return }
 if (!$IsWindows -or $env:COMPUTERNAME -ine 'DEV-01') { throw 'Dev ブローカーは DEV-01 に配置してください。' }
 $owner = [Security.Principal.SecurityIdentifier]::new($UserSid)
 $account = $owner.Translate([Security.Principal.NTAccount]).Value
-Import-Module (Join-Path $PSScriptRoot 'Control.Deployment.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..\Control.Deployment.psm1') -Force
 $pwsh = Get-ControlAbsolutePath $PowerShellPath
 if ([IO.Path]::GetFileName($pwsh) -ine 'pwsh.exe' -or !(Test-Path -LiteralPath $pwsh -PathType Leaf)) {
     throw 'ローカルに配置済みの PowerShell 7 の pwsh.exe を指定してください。'
@@ -74,7 +74,7 @@ if ($runtime.FileMajorPart -lt 7 -or ($runtime.FileMajorPart -eq 7 -and $runtime
 
 $sources = [ordered]@{
     'Start-DevInteractiveBroker.ps1' = Get-ControlAbsolutePath (Join-Path $PSScriptRoot 'Start-DevInteractiveBroker.ps1')
-    'MinestomDeployment.psm1' = Get-ControlAbsolutePath (Join-Path $PSScriptRoot '../../deploy/minestom-dev/MinestomDeployment.psm1')
+    'MinestomDeployment.psm1' = Get-ControlAbsolutePath (Join-Path $PSScriptRoot '..\..\..\deploy\minestom-dev\MinestomDeployment.psm1')
 }
 $hashes = foreach ($source in $sources.Values) {
     if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "配布ファイルを確認できません ($source)。" }

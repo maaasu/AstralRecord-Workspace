@@ -22,4 +22,4 @@ try {
         Assert-ControlPackage $destination $component | Out-Null
     }
 } finally { Pop-Location }
-Write-Output "Control P3 package: $output"
+Write-Output "Control package: $output"
