@@ -1,7 +1,13 @@
 @page "/Servers/{serverId:guid}/Files"
 @model AstralRecordControl.Web.Pages.Servers.FilesModel
 @{ ViewData["Title"] = Model.Server.DisplayName + " · ファイル"; ViewData["ServerTab"] = "Files"; ViewData["ServerManaged"] = true; }
-<h1>@Model.Server.DisplayName · ファイル</h1>
+<div class="server-header">
+    <div class="server-header-main">
+        <h1>@Model.Server.DisplayName · ファイル</h1>
+        <span class="state-badge @Model.ServerStatus.CssClass" title="@Model.ServerStatus.Detail">@Model.ServerStatus.Label</span>
+    </div>
+    <a class="button-link button-link--back" asp-page="/Servers/Index">サーバー一覧</a>
+</div>
 <partial name="_ServerTabs" model="Model.Server.ServerId" />
 @if (!Model.Enabled) { <p role="alert">PCの接続とP2機能の有効化が必要です。</p> }
 <section id="p2-control" data-mode="files" data-server-id="@Model.Server.ServerId" data-host-id="@Model.Server.HostId" data-root-id="@Model.Config.ManagedRootId" data-directory="@Model.Config.ServerDirectory" data-kind="@Model.Config.Kind" data-enabled="@Model.Enabled.ToString().ToLowerInvariant()">
@@ -9,7 +15,7 @@
     <p>パスはこのサーバー内の相対パスです。書き込みは停止中に行い、削除したデータは退避領域へ移します。</p>
     <label>対象パス（空欄でサーバー直下）<input id="file-path" maxlength="512" /></label>
     <button type="button" data-action="list">一覧</button><button type="button" data-action="read">テキストを開く</button><button type="button" data-action="export">ダウンロードを準備</button>
-    <table><thead><tr><th>名前</th><th>種類</th><th>サイズ</th></tr></thead><tbody id="file-entries"></tbody></table>
+    <div class="table-scroll"><table class="data-table"><thead><tr><th>名前</th><th>種類</th><th>サイズ</th></tr></thead><tbody id="file-entries"></tbody></table></div>
     <button type="button" data-action="list-next" hidden id="list-next">次の一覧</button>
     <label>保存時のetag <input id="file-etag" value="absent" readonly /></label>
     <label>テキスト（保存上限64KiB・UTF-8）<textarea id="file-content" rows="16"></textarea></label>

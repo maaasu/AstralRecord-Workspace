@@ -3,7 +3,7 @@
 @using AstralRecordControl.Web.Pages.Shared
 @{ ViewData["Title"] = "運転・保守履歴"; }
 
-<div class="page-heading"><div><h1>運転・保守履歴</h1><p>処理の結果や予約の詳細を確認し、完了した履歴を整理します。</p></div><a class="button-link" asp-page="Workflows" asp-route-historyPage="@Model.HistoryPage">一覧を更新</a></div>
+<div class="page-heading"><h1>運転・保守履歴</h1><a class="button-link" asp-page="Workflows" asp-route-historyPage="@Model.HistoryPage">一覧を更新</a></div>
 @if (Model.Error != null) { <p class="status-note is-warning" role="alert">@Model.Error</p> }
 @if (Model.Notice != null) { <p class="status-note" role="status">@Model.Notice</p> }
 
@@ -26,7 +26,7 @@
 @if (Model.Selected is { } selected)
 {
     <section class="page-section workflow-detail" aria-labelledby="workflow-detail-title">
-        <div class="section-heading"><div><span class="eyebrow">HISTORY DETAIL</span><h2 id="workflow-detail-title">@Model.Title(selected) の詳細</h2><p>@Model.Target(selected)</p></div><a class="button-link" asp-page="Workflows" asp-route-historyPage="@Model.HistoryPage">詳細を閉じる</a></div>
+        <div class="section-heading"><div><h2 id="workflow-detail-title">@Model.Title(selected) の詳細</h2><p>@Model.Target(selected)</p></div><a class="button-link" asp-page="Workflows" asp-route-historyPage="@Model.HistoryPage">詳細を閉じる</a></div>
         <span class="state-badge @ControlDisplay.WorkflowStateClass(selected.Workflow.Status)">@ControlDisplay.WorkflowState(selected.Workflow.Status)</span>
         <dl class="history-facts"><dt>作成</dt><dd>@ControlDisplay.LastSeen(selected.Workflow.CreatedAtUtc)</dd><dt>最終更新</dt><dd>@ControlDisplay.LastSeen(selected.Workflow.UpdatedAtUtc)</dd></dl>
         @foreach (var child in selected.Operations)
@@ -115,7 +115,7 @@
 }
 
 <section class="page-section" aria-labelledby="history-list-title">
-    <div class="section-heading"><div><h2 id="history-list-title">履歴一覧</h2><p>新しい順に50件ずつ表示します。「詳細を開く」で処理結果・予約・復旧操作を確認できます。</p></div></div>
+    <div class="section-heading"><div><h2 id="history-list-title">履歴一覧</h2><p>新しい順に50件ずつ表示します。</p></div></div>
     @if (Model.Recent.Length == 0) { <div class="empty-state"><strong>表示する履歴はありません</strong></div> }
     else
     {

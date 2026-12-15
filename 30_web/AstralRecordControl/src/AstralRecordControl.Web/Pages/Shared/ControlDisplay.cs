@@ -37,6 +37,32 @@ public static class ControlDisplay
     };
     public sealed record RuntimeStatus(string Label, string CssClass, string Detail, ProcessState? State);
 
+    public static string ProcessStateLabel(ProcessState? state) => state switch
+    {
+        ProcessState.Stopped => "停止中",
+        ProcessState.Starting => "起動中",
+        ProcessState.Running => "稼働中",
+        ProcessState.Stopping => "停止処理中",
+        ProcessState.Unmanaged => "管理外・要確認",
+        _ => "確認不能"
+    };
+
+    public static string ProcessStateClass(ProcessState? state) => state switch
+    {
+        ProcessState.Running => "is-online",
+        ProcessState.Stopped => "is-offline",
+        ProcessState.Starting or ProcessState.Stopping => "is-pending",
+        _ => "is-warning"
+    };
+
+    public static string StatusBarState(string cssClass) => cssClass switch
+    {
+        "is-online" => "online",
+        "is-offline" => "offline",
+        "is-pending" => "pending",
+        _ => "warning"
+    };
+
     public static RuntimeStatus ExternalJavaState(ExternalJavaStatusResponse? report) => report switch
     {
         { PlayerCount: int count } => new("稼働中", "is-online", $"ゲーム応答あり（{count}人）", null),

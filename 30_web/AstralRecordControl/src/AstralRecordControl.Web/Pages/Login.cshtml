@@ -1,23 +1,20 @@
 @page
 @model AstralRecordControl.Web.Pages.LoginModel
 @{ ViewData["Title"] = "ログイン"; }
-<div class="login-shell">
-    <div class="login-intro">
-        <span class="eyebrow">ASTRALRECORD CONTROL</span>
-        <h1>サーバーを管理する</h1>
-        <p>接続状況、運転、履歴をひとつの場所で確認できます。管理者としてこの端末でログインしてください。</p>
-        <div class="login-intro-note"><span aria-hidden="true">●</span> このブラウザでログイン状態を保持します。</div>
+<section class="login-card" aria-labelledby="login-title">
+    <div class="login-brand">
+        <img src="~/images/icon-emblem-256.webp" width="38" height="38" alt="" />
+        <div>
+            <h1 id="login-title">ログイン</h1>
+            <span>AstralRecord Control</span>
+        </div>
     </div>
-    <section class="login-card" aria-labelledby="login-title">
-        <span class="eyebrow">管理者専用</span>
-        <h2 id="login-title">ログイン</h2>
-        <p>初回に設定した管理者名とパスワードを入力してください。</p>
-        <form method="post">
-            @Html.AntiForgeryToken()
-            <div asp-validation-summary="All"></div>
-            <label>管理者名 <input name="UserName" value="@Model.UserName" autocomplete="username" maxlength="256" required autofocus /></label>
-            <label>パスワード <input name="Password" type="password" autocomplete="current-password" maxlength="1024" required /></label>
-            <button class="button-primary" type="submit">管理画面を開く <span aria-hidden="true">→</span></button>
-        </form>
-    </section>
-</div>
+    <form method="post">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="All"></div>
+        <label>管理者名 <input name="UserName" value="@Model.UserName" autocomplete="username" maxlength="256" required autofocus /></label>
+        <label>パスワード <input name="Password" type="password" autocomplete="current-password" maxlength="1024" required /></label>
+        <button class="button-primary" type="submit">ログイン</button>
+    </form>
+    <p class="login-note">このブラウザでログイン状態を保持します。</p>
+</section>

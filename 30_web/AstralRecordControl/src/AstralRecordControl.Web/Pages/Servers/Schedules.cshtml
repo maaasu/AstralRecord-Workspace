@@ -9,7 +9,13 @@
     ViewData["DevLogsAvailable"] = Model.DevLogsAvailable;
     ViewData["DevScheduleTarget"] = Model.IsDev;
 }
-<h1>@Model.Server.DisplayName — 定期再起動・予約</h1>
+<div class="server-header">
+    <div class="server-header-main">
+        <h1>@Model.Server.DisplayName · 定期再起動・予約</h1>
+        <span class="state-badge @Model.ServerStatus.CssClass" title="@Model.ServerStatus.Detail">@Model.ServerStatus.Label</span>
+    </div>
+    <a class="button-link button-link--back" asp-page="/Servers/Index">サーバー一覧</a>
+</div>
 <partial name="_ServerTabs" model="Model.Server.ServerId" />
 <p>適用済みの予約は管理Webに接続できなくても、このPC内で実行します。開始が60秒を超えて遅れた予約はスキップします。</p>
 @if (Model.IsDev) { <p>DEV-01 で運転用の Windows ユーザーがサインインしている間に実行します。Dev の起動・停止や配布と重なった予約はスキップします。</p> }
@@ -123,4 +129,3 @@ else if (!Model.CanSubmit) { <p>Dev の予約実行には、運転操作の有�
     <p>日本時間は Asia/Tokyo です。変更はこのサーバーの予約にだけ適用されます。</p>
     <button disabled="@(!Model.CanSubmit)">保存</button>
 </form>
-<p><a class="button-link" asp-page="/Servers/Index">サーバー一覧へ戻る</a></p>

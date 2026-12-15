@@ -4,6 +4,7 @@
     const log = document.getElementById("server-log");
     const logStatus = document.getElementById("log-status");
     const process = document.getElementById("server-process-state");
+    const statusBar = document.getElementById("server-operation-status");
     const session = document.getElementById("server-session");
     const killSession = document.getElementById("server-kill-session");
     const availability = document.getElementById("server-availability");
@@ -17,6 +18,14 @@
     if (!root || !log || !logStatus || !process || !session || !availability || !history) return;
 
     const stateNames = { Stopped: "停止中", Starting: "起動中", Running: "稼働中", Stopping: "停止処理中", Unmanaged: "管理外・要確認" };
+    const stateClasses = { Stopped: "is-offline", Starting: "is-pending", Running: "is-online", Stopping: "is-pending", Unmanaged: "is-warning" };
+    const barStates = { "is-online": "online", "is-offline": "offline", "is-pending": "pending", "is-warning": "warning" };
+    const setProcessVisual = stateName => {
+        process.textContent = stateNames[stateName] || "確認不能";
+        const cls = stateClasses[stateName] || "is-warning";
+        if (typeof process.className === "string") process.className = "state-badge state-badge--lg " + cls;
+        if (statusBar?.dataset) statusBar.dataset.state = barStates[cls] || "warning";
+    };
     const kindNames = { Start: "起動", Stop: "正常停止", Restart: "再起動", Kill: "強制終了", ConsoleCommand: "コマンド送信", UpdateGeyser: "GeyserMC 更新", CreateBackup: "バックアップ取得", RestoreBackup: "バックアップ復元", PruneBackups: "バックアップ整理" };
     const statusNames = { Queued: "待機中", Accepted: "受付済み", Running: "実行中", Succeeded: "完了", Failed: "失敗", Rejected: "受付拒否", Expired: "期限切れ", Cancelled: "中断済み", NeedsAttention: "要確認" };
     // A pre-update shell can install a direct POST response without loading new head assets.
@@ -164,7 +173,7 @@
         if (latestOperation) {
             const latest = rows[0];
             latestOperation.hidden = !latest;
-            latestOperation.textContent = latest ? `直近の操作 ${kindNames[latest.kind] || latest.kind} · ${statusNames[latest.status] || latest.status} · ${formatTime(latest.createdAtUtc)}` : "";
+            latestOperation.textContent = latest ? `直近の操作: ${kindNames[latest.kind] || latest.kind} · ${statusNames[latest.status] || latest.status} · ${formatTime(latest.createdAtUtc)}` : "";
         }
     };
     const updateSession = (id, label) => {
@@ -179,7 +188,7 @@
             || (snapshot.stateRevision !== null && (!Number.isSafeInteger(snapshot.stateRevision) || snapshot.stateRevision < 0))) throw new Error("Invalid status");
         state = snapshot;
         statusFailed = false;
-        process.textContent = stateNames[snapshot.processState] || "確認不能";
+        setProcessVisual(snapshot.processState);
         updateSession(snapshot.currentSessionId, snapshot.currentSessionId || "なし");
         for (const form of pending ? [] : forms) {
             form.querySelector('[name="configRevision"]').value = String(snapshot.configRevision);
@@ -261,7 +270,7 @@
             if (!stopped && connected()) {
                 state = null;
                 statusFailed = true;
-                process.textContent = "確認不能";
+                setProcessVisual(null);
                 updateSession(null, "未確認");
                 setButtons();
             }
