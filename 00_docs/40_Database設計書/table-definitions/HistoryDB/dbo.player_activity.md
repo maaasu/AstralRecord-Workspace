@@ -18,4 +18,4 @@
 
 ダンジョンとボスの `duration_milliseconds` は `DATEDIFF_BIG(MILLISECOND, started_at, cleared_at)` による永続計算列とする。既存ダンジョン行の時間も移行時に自動算出され、旧APIからの追加行にも値が入る。管理APIはこの値をSQL Serverで並び替え・集計・ページングし、秒表示へ変換する。ボス参加者の `damage_dealt` は `DECIMAL(18,3)`、`death_count` は非負整数。両テーブルはイベント主キーと参加者の `(event_id, account_id)` 主キーを持つ。
 
-新規DBは `init.sql` で作成する。既存HistoryDBには API 配置前に `60_tool/15-history-db-migrate.bat` を実行する。同runnerは `migrations/20260921_player_activity.sql`、`migrations/20260924_boss_activity_duration.sql`、`migrations/20260925_player_activity_user_observation_index.sql` を順に `ConnectionStrings:History` の `HistoryDB` へ適用し、`dbo.schema_migration` にSQL hash付きで記録する。この履歴はベストエフォートであり、書込み失敗をゲーム進行の失敗として扱わない。
+新規DBは `init.sql` で作成する。既存HistoryDBには API 配置前に `60_tool/db/migrate-history/migrate.bat` を実行する。同runnerは `migrations/20260921_player_activity.sql`、`migrations/20260924_boss_activity_duration.sql`、`migrations/20260925_player_activity_user_observation_index.sql` を順に `ConnectionStrings:History` の `HistoryDB` へ適用し、`dbo.schema_migration` にSQL hash付きで記録する。この履歴はベストエフォートであり、書込み失敗をゲーム進行の失敗として扱わない。

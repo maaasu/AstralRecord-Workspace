@@ -1,5 +1,5 @@
 // Benchmark-only: actual loopback packet -> fixture binding -> SkillCasting -> approved plan.
-// Does not claim the Dev2 ActionRing/SkillActions/session/REST path is under measurement.
+// Does not claim the Dev ActionRing/SkillActions/session/REST path is under measurement.
 import com.google.gson.JsonParser;
 import com.sun.management.HotSpotDiagnosticMXBean;
 import dev.astralrecord.server.feature.combat.CombatDefense;

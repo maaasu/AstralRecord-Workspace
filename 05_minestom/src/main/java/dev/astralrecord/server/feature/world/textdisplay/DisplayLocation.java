@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minestom.server.coordinate.Pos;
 
-/** Paper のワールド名と Dev2 のワールド ID のどちらも、解決時まで原文を保持する。 */
+/** Paper のワールド名と Dev のワールド ID のどちらも、解決時まで原文を保持する。 */
 public record DisplayLocation(String world, Pos position) {
     public DisplayLocation {
         if (world == null || world.isBlank() || !Double.isFinite(position.x())

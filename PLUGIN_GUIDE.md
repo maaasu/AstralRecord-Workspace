@@ -28,7 +28,7 @@
 
 移行対象の SkillTree node/structure、shop、recipe、quest/quest_board、gathering/gathering spawner、mob spawner、dungeon は API の `GET /api/master-data/runtime-filebase` から一括取得する。Plugin は起動時に非同期で取得し、マスタ再読込時にも取得し直す。元の YAML/JSON テキストをメモリ上で既存 parser に渡し、Plugin 側へマスタのファイルコピーを作らない。取得・解析・検証を終えた準備 snapshot だけを一括公開し、失敗時は旧 snapshot を維持する。Plugin 自身の `config.yml`、world/map、および `worldPlacements.mode: local` の未移行サーバーの管理者配置情報は引き続き Plugin が管理する。
 
-`worldPlacements.mode: api` の移行済みサーバーでは、スポナー・NPC・ウェイストーン配置の正本を専用の配置 API とする。`worldPlacements.baseUrl` と `worldPlacements.environment`（`dev` / `channels`）を設定し、起動時および `/worldplacements reload` の明示操作で全種別を非同期取得・検証して一括公開する。取得失敗時は公開済み配置を保持し、ローカル YAML にフォールバックしない。Dev で `worldPlacements.writeKey` を設定すると、管理者は `/teleporter set` でウェイストーンを登録し、`/npc place` と `/npc remove` で NPC 配置を登録・削除できる。`/mob npc place` と `/mob npc remove` も同じ操作を実行し、Dev への保存後に最新の配置を一括公開する。その他の API 配置編集は World Placement Editor で行う。マスターデータの自動再読込は配置を自動更新しない。運用は [ワールド配置の管理](60_tool/world-placement/README.md) を参照する。
+`worldPlacements.mode: api` の移行済みサーバーでは、スポナー・NPC・ウェイストーン配置の正本を専用の配置 API とする。`worldPlacements.baseUrl` と `worldPlacements.environment`（`dev` / `channels`）を設定し、起動時および `/worldplacements reload` の明示操作で全種別を非同期取得・検証して一括公開する。取得失敗時は公開済み配置を保持し、ローカル YAML にフォールバックしない。Dev で `worldPlacements.writeKey` を設定すると、管理者は `/teleporter set` でウェイストーンを登録し、`/npc place` と `/npc remove` で NPC 配置を登録・削除できる。`/mob npc place` と `/mob npc remove` も同じ操作を実行し、Dev への保存後に最新の配置を一括公開する。その他の API 配置編集は World Placement Editor で行う。マスターデータの自動再読込は配置を自動更新しない。運用は [ワールド配置の管理](60_tool/db/world-placement/README.md) を参照する。
 
 Plugin 設定の `database.sqlserver`、`database.file`、`database.pool` と SQL/File/YamlDb 接続基盤は使用しない。API 側の `FileDatabase:RootPath` は維持し、先に API と filebase を配置してから Plugin を展開する。各 Minecraft サーバーへ移行対象マスタを配布する必要はない。item/skill の既存 API と、Plugin が公開済み SkillTree runtime snapshot を API へ登録する世代運用は維持する。
 
@@ -103,9 +103,9 @@ Plugin 設定の `database.sqlserver`、`database.file`、`database.pool` と SQ
 
 ステータスの適用は [Pluginのステータス処理](10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/status)、攻撃種別ごとのダメージ計算は [DamageCalculator](10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/combat/service/DamageCalculator.java) を参照します。
 
-ステータス ID・日本語表示名・カテゴリ・表示書式の正本は共有カタログです。移行対応で Paper 側の `StatusType.kt` が必要なときは `.\60_tool\07-generate-status-types.bat -IncludeLegacyPaper` で生成します。[ステータス共有カタログ](40_filebase/75.shared.status/v1.status_types.yml)
+ステータス ID・日本語表示名・カテゴリ・表示書式の正本は共有カタログです。移行対応で Paper 側の `StatusType.kt` が必要なときは `.\60_tool\dev\codegen-status\generate.bat -IncludeLegacyPaper` で生成します。[ステータス共有カタログ](40_filebase/75.shared.status/v1.status_types.yml)
 
-マスターデータタグの ID・日本語表示名・適用対象の正本は共有カタログです。移行対応で Paper 側の `MasterTagIds.java` が必要なときは `.\60_tool\08-generate-tag-types.bat -IncludeLegacyPaper` で生成します。[タグ共有カタログ](40_filebase/76.shared.tag/v1.tags.yml)
+マスターデータタグの ID・日本語表示名・適用対象の正本は共有カタログです。移行対応で Paper 側の `MasterTagIds.java` が必要なときは `.\60_tool\dev\codegen-tags\generate.bat -IncludeLegacyPaper` で生成します。[タグ共有カタログ](40_filebase/76.shared.tag/v1.tags.yml)
 
 ## パーティクル表示共通ルール
 
@@ -168,7 +168,7 @@ Plugin 設定の `database.sqlserver`、`database.file`、`database.pool` と SQ
 
 ## スキルツリー世代を含むmaster公開
 
-health監視からのauto reloadは継続する。スキルツリーのruntime登録はmaster公開完了後だけ行い、公開中は保留する。tree/class/参照skillの公開失敗は旧snapshotへ復元し、混在世代をWebへ配信しない。各serverの反映完了は個別runtimeで確認する。マスタ再読込処理の完了ごとに`publicationRevision`を進め、世代IDが同じ場合も新revisionをruntimeへ登録する。このrevisionは個別activationの成功までは保証しない。Seeder成功だけで全serverが更新済みとは判断しない。運用手順は [スキルツリーの初回導入と移行](60_tool/17-player-patch-migration/README.md#スキルツリー安全編集の初回導入) を参照する。
+health監視からのauto reloadは継続する。スキルツリーのruntime登録はmaster公開完了後だけ行い、公開中は保留する。tree/class/参照skillの公開失敗は旧snapshotへ復元し、混在世代をWebへ配信しない。各serverの反映完了は個別runtimeで確認する。マスタ再読込処理の完了ごとに`publicationRevision`を進め、世代IDが同じ場合も新revisionをruntimeへ登録する。このrevisionは個別activationの成功までは保証しない。Seeder成功だけで全serverが更新済みとは判断しない。運用手順は [スキルツリーの初回導入と移行](60_tool/db/player-migration/README.md#スキルツリー安全編集の初回導入) を参照する。
 
 ### スキルツリーruntime同期
 

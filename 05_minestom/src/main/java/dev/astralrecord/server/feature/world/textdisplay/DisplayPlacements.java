@@ -207,7 +207,7 @@ public final class DisplayPlacements implements AutoCloseable {
         }
         file.write(Map.of(rootKey(), rows));
         saved = next;
-        origin = DisplayDataFile.Origin.DEV2;
+        origin = DisplayDataFile.Origin.DEV;
     }
 
     private String rootKey() {

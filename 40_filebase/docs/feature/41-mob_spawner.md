@@ -33,7 +33,7 @@ Mob Spawner は、mob をワールド内の指定条件で出現・再出現さ�
 - 単一 Mob のスポナーは対象 Mob の ID を使い、レベルは `spawnMobs[].level` と一致させます。
 - 同じレベルの複数 Mob を抽選するスポナーは、対象群を表す ID を使います。`eriva_great_forest_lv15_spawner` は2種類の Lv.15 Mob を抽選します。
 - 隣り合うレベルの Mob を同じ狩場で抽選する場合は、狩場とレベル帯を ID に記載します。中心部と外周で半径を使い分ける場合は、用途も添えます。
-- API 管理のワールドは、[ワールド配置データ](../../../60_tool/world-placement/README.md#編集とチャンネル更新)で新旧の配置を切り替えます。
+- API 管理のワールドは、[ワールド配置データ](../../../60_tool/db/world-placement/README.md#編集とチャンネル更新)で新旧の配置を切り替えます。
 - ローカル保存方式で ID を変更する場合は、`mob_spawners.yml` の配置から参照する ID も移行します。旧 ID を持つ設置アイテムは新 ID のアイテムへ交換します。
 
 ## progression

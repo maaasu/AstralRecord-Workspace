@@ -53,9 +53,9 @@ public final class TrainingDummies implements AutoCloseable {
     private final Predicate<Player> admin;
     private final BiConsumer<Player, Runnable> authorize;
     private final TrainingDummyMenu menu;
-    private final EventNode<Event> events = EventNode.all("dev2-training-dummies");
+    private final EventNode<Event> events = EventNode.all("dev-training-dummies");
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
-            Thread.ofPlatform().name("dev2-training-dummies").daemon(true).factory());
+            Thread.ofPlatform().name("dev-training-dummies").daemon(true).factory());
     private final AtomicBoolean busy = new AtomicBoolean();
     private long placementRevision = -1L;
     private volatile Map<String, Definition> definitions = Map.of();

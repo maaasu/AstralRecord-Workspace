@@ -152,22 +152,22 @@ Codexが候補を編集しただけでは`READY`になりません。必ずMinec
 ワークスペース共通の実行入口からビルド・配置します。どのカレントディレクトリからでも実行できます。
 
 ```text
-E:\AstralRecord-Workspace\60_tool\09-astralarchitect-build-deploy.bat
+E:\AstralRecord-Workspace\60_tool\deploy\astralarchitect\deploy.bat
 ```
 
 既定ではMavenビルド後、生成JARを現在の開発サーバーの`plugins/AstralArchitect.jar`へ配置します。ビルドだけを行う場合:
 
 ```text
-E:\AstralRecord-Workspace\60_tool\09-astralarchitect-build-deploy.bat -BuildOnly
+E:\AstralRecord-Workspace\60_tool\deploy\astralarchitect\deploy.bat -BuildOnly
 ```
 
 別のサーバーへ配置する場合:
 
 ```text
-E:\AstralRecord-Workspace\60_tool\09-astralarchitect-build-deploy.bat -PluginsDirectory "D:\minecraft\plugins"
+E:\AstralRecord-Workspace\60_tool\deploy\astralarchitect\deploy.bat -PluginsDirectory "D:\minecraft\plugins"
 ```
 
-既定の配置先は`60_tool/09-astralarchitect-build-deploy/astralarchitect-deploy.config.json`で管理します。配置するのは`AstralArchitect.jar`だけで、既存の`plugins/AstralArchitect`データフォルダ、チケット、trash、画像は変更しません。配置スクリプトはサーバーを停止・再起動しないため、更新したJARは次回のサーバー再起動時に読み込まれます。
+既定の配置先は`60_tool/deploy/astralarchitect/astralarchitect-deploy.config.json`で管理します。配置するのは`AstralArchitect.jar`だけで、既存の`plugins/AstralArchitect`データフォルダ、チケット、trash、画像は変更しません。配置スクリプトはサーバーを停止・再起動しないため、更新したJARは次回のサーバー再起動時に読み込まれます。
 
 ## 開発上の注意
 

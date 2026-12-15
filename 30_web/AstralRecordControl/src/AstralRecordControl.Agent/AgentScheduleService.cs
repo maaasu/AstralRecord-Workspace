@@ -5,10 +5,10 @@ namespace AstralRecordControl.Agent;
 
 public sealed class AgentScheduleService(AgentConfiguration configuration, AgentStore store, IRunnerClient runner,
     AgentOperationHandler operations, AgentProcessControlGate processGate, TimeProvider? clock = null,
-    AgentDev2InteractiveControl? dev2Interactive = null) : BackgroundService
+    AgentDevInteractiveControl? devInteractive = null) : BackgroundService
 {
     // Allow time for the graceful stop, startup, and registration of the replacement.
-    private static readonly TimeSpan Dev2RestartObservationWindow = TimeSpan.FromMinutes(6);
+    private static readonly TimeSpan DevRestartObservationWindow = TimeSpan.FromMinutes(6);
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim tickGate = new(1, 1);
     private readonly Guid localEpoch = Guid.NewGuid();
@@ -36,11 +36,11 @@ public sealed class AgentScheduleService(AgentConfiguration configuration, Agent
         finally { tickGate.Release(); }
     }
 
-    internal bool SupportsDev2InteractiveSchedules(string[] runnerCapabilities) =>
-        configuration.EnableSchedules && processGate.Enabled && dev2Interactive is not null &&
-        configuration.Dev2InteractiveUserSid is not null &&
-        configuration.ExternalJavaStatusPorts.Contains(Dev2InteractiveProtocol.ListenPort) &&
-        runnerCapabilities.Contains(Dev2InteractiveProtocol.SchedulesCapability);
+    internal bool SupportsDevInteractiveSchedules(string[] runnerCapabilities) =>
+        configuration.EnableSchedules && processGate.Enabled && devInteractive is not null &&
+        configuration.DevInteractiveUserSid is not null &&
+        configuration.ExternalJavaStatusPorts.Contains(DevInteractiveProtocol.ListenPort) &&
+        runnerCapabilities.Contains(DevInteractiveProtocol.SchedulesCapability);
 
     public Task<ScheduleOccurrenceReport> RunNowAsync(RunScheduleNowRequest request, Guid activeEpoch, CancellationToken cancellationToken)
     {
@@ -83,8 +83,8 @@ public sealed class AgentScheduleService(AgentConfiguration configuration, Agent
                 {
                     if (report.Status == ScheduleOccurrenceStatus.NeedsAttention)
                         await ReconcileGeyserAttentionAsync(definition, report, cancellationToken);
-                    else if (definition.ExecutionTarget == ScheduleExecutionTarget.Dev2Interactive)
-                        await ProcessDev2ScheduleAsync(definition, report, cancellationToken);
+                    else if (definition.ExecutionTarget == ScheduleExecutionTarget.DevInteractive)
+                        await ProcessDevScheduleAsync(definition, report, cancellationToken);
                     else await ProcessAsync(definition, report, cancellationToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -118,46 +118,46 @@ public sealed class AgentScheduleService(AgentConfiguration configuration, Agent
         Status = ScheduleOccurrenceStatus.Pending, UpdatedAtUtc = clock.GetUtcNow()
     };
 
-    private async Task ProcessDev2ScheduleAsync(ScheduleDefinition definition, ScheduleOccurrenceReport report, CancellationToken cancellationToken)
+    private async Task ProcessDevScheduleAsync(ScheduleDefinition definition, ScheduleOccurrenceReport report, CancellationToken cancellationToken)
     {
         var starting = report.Status == ScheduleOccurrenceStatus.Pending;
         if (starting)
         {
-            var supported = SupportsDev2InteractiveSchedules(await runner.GetCapabilitiesAsync(cancellationToken));
-            var brokerSupport = supported && dev2Interactive is not null
-                ? await dev2Interactive.ProbeRestartSupportAsync(cancellationToken)
-                : (Dev2ScheduledRestartSupport?)null;
+            var supported = SupportsDevInteractiveSchedules(await runner.GetCapabilitiesAsync(cancellationToken));
+            var brokerSupport = supported && devInteractive is not null
+                ? await devInteractive.ProbeRestartSupportAsync(cancellationToken)
+                : (DevScheduledRestartSupport?)null;
             var preflightError = brokerSupport switch
             {
-                Dev2ScheduledRestartSupport.Supported => null,
-                Dev2ScheduledRestartSupport.UpdateRequired => "Dev2InteractiveUpdateRequired",
-                Dev2ScheduledRestartSupport.Unavailable => "Dev2InteractiveUnavailable",
+                DevScheduledRestartSupport.Supported => null,
+                DevScheduledRestartSupport.UpdateRequired => "DevInteractiveUpdateRequired",
+                DevScheduledRestartSupport.Unavailable => "DevInteractiveUnavailable",
                 null => "UnsupportedCapability",
                 _ => "RecoveryRequired"
             };
             cancellationToken.ThrowIfCancellationRequested();
-            var started = store.TryBeginDev2Schedule(report.OperationId, definition.Template.Steps.Single(), preflightError, clock);
+            var started = store.TryBeginDevSchedule(report.OperationId, definition.Template.Steps.Single(), preflightError, clock);
             if (started is null) return;
             report = started;
         }
 
         // A crash or lost reply after the durable Running record always leads to a query, never a second restart.
         var step = report.Steps.Single();
-        var result = dev2Interactive is null ? Dev2ScheduledRestartResult.Unavailable : starting
-            ? await dev2Interactive.RestartAsync(report.OperationId, cancellationToken)
-            : await dev2Interactive.QueryRestartAsync(report.OperationId, cancellationToken);
-        if ((result is Dev2ScheduledRestartResult.Accepted or Dev2ScheduledRestartResult.Unknown
-                || !starting && result == Dev2ScheduledRestartResult.Unavailable)
-            && clock.GetUtcNow() - report.UpdatedAtUtc <= Dev2RestartObservationWindow) return;
+        var result = devInteractive is null ? DevScheduledRestartResult.Unavailable : starting
+            ? await devInteractive.RestartAsync(report.OperationId, cancellationToken)
+            : await devInteractive.QueryRestartAsync(report.OperationId, cancellationToken);
+        if ((result is DevScheduledRestartResult.Accepted or DevScheduledRestartResult.Unknown
+                || !starting && result == DevScheduledRestartResult.Unavailable)
+            && clock.GetUtcNow() - report.UpdatedAtUtc <= DevRestartObservationWindow) return;
 
         (ScheduleOccurrenceStatus status, OperationStatus stepStatus, string? error) = result switch
         {
-            Dev2ScheduledRestartResult.Stopped => (ScheduleOccurrenceStatus.Skipped, OperationStatus.Rejected, "StateConflict"),
-            Dev2ScheduledRestartResult.Busy => (ScheduleOccurrenceStatus.Skipped, OperationStatus.Rejected, "ReservationConflict"),
-            Dev2ScheduledRestartResult.Conflict => (ScheduleOccurrenceStatus.Failed, OperationStatus.Rejected, "StateConflict"),
-            Dev2ScheduledRestartResult.Failed => (ScheduleOccurrenceStatus.Failed, OperationStatus.Failed, "Dev2RestartFailed"),
-            Dev2ScheduledRestartResult.Succeeded => (ScheduleOccurrenceStatus.Succeeded, OperationStatus.Succeeded, null),
-            Dev2ScheduledRestartResult.Unavailable when starting => (ScheduleOccurrenceStatus.Failed, OperationStatus.Rejected, "Dev2InteractiveUnavailable"),
+            DevScheduledRestartResult.Stopped => (ScheduleOccurrenceStatus.Skipped, OperationStatus.Rejected, "StateConflict"),
+            DevScheduledRestartResult.Busy => (ScheduleOccurrenceStatus.Skipped, OperationStatus.Rejected, "ReservationConflict"),
+            DevScheduledRestartResult.Conflict => (ScheduleOccurrenceStatus.Failed, OperationStatus.Rejected, "StateConflict"),
+            DevScheduledRestartResult.Failed => (ScheduleOccurrenceStatus.Failed, OperationStatus.Failed, "DevRestartFailed"),
+            DevScheduledRestartResult.Succeeded => (ScheduleOccurrenceStatus.Succeeded, OperationStatus.Succeeded, null),
+            DevScheduledRestartResult.Unavailable when starting => (ScheduleOccurrenceStatus.Failed, OperationStatus.Rejected, "DevInteractiveUnavailable"),
             _ => (ScheduleOccurrenceStatus.Failed, OperationStatus.Failed, "RecoveryRequired")
         };
         store.SaveScheduleReport(report with { Status = status, ErrorCode = error,

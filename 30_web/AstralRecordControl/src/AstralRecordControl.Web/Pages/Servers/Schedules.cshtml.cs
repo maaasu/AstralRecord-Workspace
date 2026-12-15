@@ -23,11 +23,11 @@ public sealed class SchedulesModel(InventoryStore store, IAgentOperationTranspor
     public Dictionary<Guid, ScheduleOccurrenceReport[]> History { get; } = [];
     public ScheduleManualRequest[] PendingRequests { get; private set; } = [];
     public bool Available => configuration.GetValue<bool>("Control:EnableSchedules");
-    public bool CanSubmit => Available && (!IsDev2 || Dev2SchedulesAvailable);
-    public bool IsDev2 { get; private set; }
-    public bool Dev2LogsAvailable { get; private set; }
+    public bool CanSubmit => Available && (!IsDev || DevSchedulesAvailable);
+    public bool IsDev { get; private set; }
+    public bool DevLogsAvailable { get; private set; }
     private bool ObserveOnly { get; set; }
-    private bool Dev2SchedulesAvailable { get; set; }
+    private bool DevSchedulesAvailable { get; set; }
     public ServerKind Kind { get; private set; }
     public bool IsVelocity => Kind == ServerKind.Velocity;
     public bool GeyserAvailable { get; private set; }
@@ -58,7 +58,7 @@ public sealed class SchedulesModel(InventoryStore store, IAgentOperationTranspor
     public async Task<IActionResult> OnGetAsync(Guid serverId, Guid? edit = null)
     {
         await LoadAsync(serverId);
-        if (ObserveOnly && !IsDev2) return RedirectToPage("Edit", new { serverId });
+        if (ObserveOnly && !IsDev) return RedirectToPage("Edit", new { serverId });
         RequestKey = Guid.NewGuid();
         Preset = IsVelocity ? ScheduleEditorPreset.DailyProxyMaintenance : ScheduleEditorPreset.DailyRestart;
         if (edit.HasValue)
@@ -92,7 +92,7 @@ public sealed class SchedulesModel(InventoryStore store, IAgentOperationTranspor
     public async Task<IActionResult> OnPostSaveAsync(Guid serverId)
     {
         await LoadAsync(serverId);
-        if (ObserveOnly && !IsDev2) return NotFound();
+        if (ObserveOnly && !IsDev) return NotFound();
         try
         {
             if (!ModelState.IsValid) throw new ArgumentException("Invalid form.");
@@ -120,7 +120,7 @@ public sealed class SchedulesModel(InventoryStore store, IAgentOperationTranspor
             }
             else
             {
-                steps = IsDev2
+                steps = IsDev
                     ? original?.Template.Steps ?? [new() { StepKey = "restart", Kind = OperationKind.Restart }]
                     : ControlJson.Deserialize<ScheduleStep[]>(StepsJson ?? "");
                 trigger = TriggerKind switch
@@ -203,7 +203,7 @@ public sealed class SchedulesModel(InventoryStore store, IAgentOperationTranspor
     public async Task<IActionResult> OnPostRunNowAsync(Guid serverId, Guid scheduleId)
     {
         await LoadAsync(serverId);
-        if (ObserveOnly && !IsDev2 || !Schedules.Any(s => s.Definition.ScheduleId == scheduleId)) return NotFound();
+        if (ObserveOnly && !IsDev || !Schedules.Any(s => s.Definition.ScheduleId == scheduleId)) return NotFound();
         var prepared = false;
         try
         {
@@ -247,10 +247,10 @@ public sealed class SchedulesModel(InventoryStore store, IAgentOperationTranspor
         ObserveOnly = config.ObserveOnly;
         var host = await store.HostAsync(Server.HostId);
         var capabilities = ControlJson.Deserialize<string[]>(host.CapabilitiesJson);
-        IsDev2 = ProcessControlAvailability.IsDev2External(Server, config, host);
-        Dev2LogsAvailable = ProcessControlAvailability.SupportsDev2Logs(Server, config, host);
-        Dev2SchedulesAvailable = IsDev2 && configuration.GetValue<bool>("Control:EnableProcessControl") &&
-            ProcessControlAvailability.HasDev2ScheduleCapabilities(capabilities);
+        IsDev = ProcessControlAvailability.IsDevExternal(Server, config, host);
+        DevLogsAvailable = ProcessControlAvailability.SupportsDevLogs(Server, config, host);
+        DevSchedulesAvailable = IsDev && configuration.GetValue<bool>("Control:EnableProcessControl") &&
+            ProcessControlAvailability.HasDevScheduleCapabilities(capabilities);
         GeyserAvailable = IsVelocity && configuration.GetValue<bool>("Control:EnableFileControl") &&
             capabilities.Contains("P2.Files") && ServerProcessSupport.HasGeyserUpdateCapabilities(new UpdateGeyserPayload(), capabilities);
         VelocityUpdateAvailable = GeyserAvailable && ServerProcessSupport.HasGeyserUpdateCapabilities(new UpdateGeyserPayload(UpdateVelocity: true), capabilities);

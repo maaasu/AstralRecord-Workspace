@@ -35,14 +35,14 @@ API 接続設定（`config/api.json`）、内部 CA、Velocity 転送鍵、リ�
 mvn -f 05_minestom/pom.xml clean verify
 
 # ワークスペースの配布スクリプトでビルドと成果物を確認（オフライン時は -Offline を追加）
-60_tool\01-deploy-debug.bat -BuildOnly
+60_tool\deploy\minestom-dev\deploy-dev.bat -BuildOnly
 ```
 
 ### 配布とホットスワップ
 
-- **再起動付き配布・復旧**: [01-deploy-debug](../60_tool/01-deploy-debug/README.md)（復旧は `01-deploy-debug.bat -RecoverOnly`）
-- **稼働中メソッド本体のホットスワップ**: [02-deploy-debug-plugin-only](../60_tool/02-deploy-debug-plugin-only/README.md)
-- **ツールチェーンと配布対象の詳細**: [19-minestom-dev2-deploy](../60_tool/19-minestom-dev2-deploy/README.md)
+- **再起動付き配布・復旧**: [minestom-dev](../60_tool/deploy/minestom-dev/README.md)（復旧は `deploy-dev.bat -RecoverOnly`）
+- **稼働中メソッド本体のホットスワップ**: [minestom-hotswap](../60_tool/deploy/minestom-hotswap/README.md)
+- **ツールチェーンと配布対象の詳細**: [minestom-dev](../60_tool/deploy/minestom-dev/README.md)
 
 ### 直接運転（Dev）
 

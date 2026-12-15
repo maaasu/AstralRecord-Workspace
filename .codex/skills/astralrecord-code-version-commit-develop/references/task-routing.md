@@ -11,7 +11,7 @@
 | 機能、挙動、実行可能なスクリプト、スキーマ/データ契約、ワークスペーススキルの処理、複数ファイル | 標準品質ゲート |
 | ゲームサーバーの新機能・修正・テスト | `05_minestom` と [Minestom のコード規約](../../astralrecord-code/references/minestom-code.md) を使う |
 | 旧 Paper 版の移行互換性・挙動の照合 | `10_plugin/AstralRecord` を移行元として確認する。作業範囲が旧版の調査・移行対応として明示された場合は [旧 Paper 版の規約](../../astralrecord-code/references/plugin-code.md) を使う |
-| Filebase の定義契約、Minestom / API のマスター読込・変換、装備比較・成長式 | `40_filebase` / 実装に加え `60_tool/05-master-data-editor` への影響を確認する。`../../_shared/filebase-editor-sync.md` を読み、同時に同期・検証する。定義資料だけの修正でも契約が変わる場合は設計書のみ / Filebase の直接作成として省略しない |
+| Filebase の定義契約、Minestom / API のマスター読込・変換、装備比較・成長式 | `40_filebase` / 実装に加え `60_tool/master-data-editor` への影響を確認する。`../../_shared/filebase-editor-sync.md` を読み、同時に同期・検証する。定義資料だけの修正でも契約が変わる場合は設計書のみ / Filebase の直接作成として省略しない |
 | `40_filebase` の並列作成 | パッケージ単位の作業ツリー。`parallel-filebase.md`も読む |
 | レビュー指摘の修正 | 修正スキルを使い、対象差分がある専用作業ツリーを再利用する |
 

@@ -4,8 +4,8 @@
 @{
     ViewData["Title"] = Model.Server.DisplayName;
     ViewData["ServerTab"] = "Edit";
-    ViewData["Dev2LogsAvailable"] = Model.Dev2LogsAvailable;
-    ViewData["Dev2ScheduleTarget"] = Model.Dev2ScheduleTarget;
+    ViewData["DevLogsAvailable"] = Model.DevLogsAvailable;
+    ViewData["DevScheduleTarget"] = Model.DevScheduleTarget;
     ViewData["ServerManaged"] = !Model.Config.ObserveOnly && Model.Config.Kind == ServerKind.Java;
     ViewData["ServerProcessManaged"] = !Model.Config.ObserveOnly && ServerProcessSupport.IsSupported(Model.Config.Kind);
     var canEnableObservation = !Model.Config.ObserveOnly && Model.Config.Kind == ServerKind.Java && Model.Server.AppliedRevision == 0;
@@ -16,7 +16,7 @@
 }
 <h1>@Model.Server.DisplayName (@Model.Server.ServerKey)</h1>
 <partial name="_ServerTabs" model="Model.Server.ServerId" />
-@if (Model.Dev2Interactive)
+@if (Model.DevInteractive)
 {
     <p class="notice">DEV-01 で、再起動付き配布（01番）またはホットスワップ（02番）のツールを使います。台帳からの起動・正常停止には、DEV-01 で指定ユーザーがサインインし、操作受付が稼働して Agent が Control に接続している必要があります。</p>
 }

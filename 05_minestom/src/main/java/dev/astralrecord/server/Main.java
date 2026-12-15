@@ -1,6 +1,6 @@
 package dev.astralrecord.server;
 
-import dev.astralrecord.server.core.Dev2Server;
+import dev.astralrecord.server.core.DevServer;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -40,7 +40,7 @@ public final class Main {
                 "[起動] 設定と Minestom の初期化が完了しました（%.3f 秒）　Minecraft %s / プロトコル %d%n",
                 (System.nanoTime() - startupStartedAt) / 1_000_000_000.0,
                 MinecraftServer.VERSION_NAME, MinecraftServer.PROTOCOL_VERSION);
-        new Dev2Server(root).run(server, address, port, startupStartedAt);
+        new DevServer(root).run(server, address, port, startupStartedAt);
     }
 
     private static String propOrEnv(String prop, String env, String fallback) {

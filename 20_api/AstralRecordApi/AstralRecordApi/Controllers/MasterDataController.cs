@@ -15,8 +15,8 @@ public class MasterDataController(
     IRuntimeFilebaseRepository runtimeFilebase) : ControllerBase
 {
     /// <summary>Plugin 実行時に必要な filebase 定義を一括取得する</summary>
-    /// <param name="scope">省略時は全定義。カテゴリを指定する場合は dev2 を1つ指定する。</param>
-    /// <param name="category">scope が dev2 のときに取得するディレクトリ名。省略時は旧 Dev2 互換の固定カテゴリ。</param>
+    /// <param name="scope">省略時は全定義。カテゴリを指定する場合は dev（互換: dev2）を1つ指定する。</param>
+    /// <param name="category">scope が dev / dev2 のときに取得するディレクトリ名。省略時は旧互換の固定カテゴリ。</param>
     /// <param name="cancellationToken">要求のキャンセルを通知するトークン。</param>
     /// <response code="200">定義ファイルの一貫したスナップショット</response>
     /// <response code="400">scope と category の組み合わせ、カテゴリ名、または指定回数が不正</response>
@@ -31,12 +31,12 @@ public class MasterDataController(
         if (scope is null or [])
         {
             if (category is not (null or []))
-                return BadRequest(new { error = "The category parameter requires scope=dev2." });
+                return BadRequest(new { error = "The category parameter requires scope=dev." });
             return Ok(await runtimeFilebase.GetSnapshotAsync(cancellationToken));
         }
-        if (scope is not ["dev2"])
-            return BadRequest(new { error = "Specify scope=dev2 exactly once." });
-        // category を送らない旧 Dev2 には旧契約の固定カテゴリを返し、API を先に更新できるようにする。
+        if (scope is not ["dev"] and not ["dev2"])
+            return BadRequest(new { error = "Specify scope=dev exactly once." });
+        // category を送らない旧クライアントには旧契約の固定カテゴリを返し、API を先に更新できるようにする。
         if (category is null or [])
             return Ok(await runtimeFilebase.GetLegacyDev2SnapshotAsync(cancellationToken));
 

@@ -87,13 +87,13 @@ public sealed class ScheduleTests
     }
 
     [Fact]
-    public void Dev2ScheduleTargetsAnExternalServerAndAcceptsOnlyOneImmediateRestart()
+    public void DevScheduleTargetsAnExternalServerAndAcceptsOnlyOneImmediateRestart()
     {
         var definition = Definition(new ScheduleTrigger { Kind = ScheduleTriggerKind.Once, AtUtc = DateTimeOffset.UnixEpoch });
         var restart = new ScheduleStep { StepKey = "restart", Kind = OperationKind.Restart };
         var external = definition with
         {
-            ExecutionTarget = ScheduleExecutionTarget.Dev2Interactive, Template = definition.Template with { Steps = [restart] }
+            ExecutionTarget = ScheduleExecutionTarget.DevInteractive, Template = definition.Template with { Steps = [restart] }
         };
         var snapshot = new InventorySnapshot { HostId = hostId, Revision = 1, Schedules = [ControlJson.Element(external)] };
         InventoryValidation.Validate(snapshot, hostId);

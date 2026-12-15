@@ -35,7 +35,7 @@ npm run watch
 
 ## 開発環境での高速リロード
 
-開発環境（Dev）では、ゲーム内で `/content reload [all|skill|master|pack]` を実行することで、以下を並列に実行して再起動なしで即時反映できます（CLI からは `60_tool/dev-content-reload.bat`）。
+開発環境（Dev）では、ゲーム内で `/content reload [all|skill|master|pack]` を実行することで、以下を並列に実行して再起動なしで即時反映できます（CLI からは `60_tool/deploy/dev-content-reload/reload.bat`）。
 
 1. TypeScript 増分ビルド → `dist/current.json` を `DynamicContentRuntime` へ原子的に再読込
 2. スキル／モブ／ボス／バフ関連 YAML マスターの差分シード & サーバー内キャッシュ更新

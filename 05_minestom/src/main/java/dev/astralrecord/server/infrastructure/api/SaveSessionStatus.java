@@ -36,7 +36,7 @@ final class SaveSessionStatus {
                 Files.move(temp, file, ATOMIC_MOVE, REPLACE_EXISTING);
             } finally { Files.deleteIfExists(temp); }
         } catch (IOException | SecurityException failure) {
-            System.getLogger(getClass().getName()).log(System.Logger.Level.WARNING,"Dev2の保存セッション状態を書き込めませんでした。");
+            System.getLogger(getClass().getName()).log(System.Logger.Level.WARNING,"Devの保存セッション状態を書き込めませんでした。");
         }
     }
 }

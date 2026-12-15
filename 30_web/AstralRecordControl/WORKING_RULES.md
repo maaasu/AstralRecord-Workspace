@@ -31,4 +31,4 @@
   ```powershell
   dotnet test AstralRecordControl.slnx -c Release
   ```
-- 配布・サービス更新は [Control の配布手順](../../60_tool/control-deploy/README.md) を参照する。
+- 配布・サービス更新は [Control の配布手順](../../60_tool/dev/control-deploy/README.md) を参照する。

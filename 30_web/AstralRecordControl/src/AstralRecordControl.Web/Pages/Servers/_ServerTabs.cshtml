@@ -6,15 +6,15 @@
 }
 <nav class="server-tabs" aria-label="このサーバーの画面">
     <a asp-page="/Servers/Edit" asp-route-serverId="@Model" class="@(active == "Edit" ? "is-active" : null)" aria-current="@(active == "Edit" ? "page" : null)">設定</a>
-    @if (ViewData["Dev2LogsAvailable"] is true)
+    @if (ViewData["DevLogsAvailable"] is true)
     {
-        <a asp-page="/Servers/Dev2Logs" asp-route-serverId="@Model" class="@(active == "Dev2Logs" ? "is-active" : null)" aria-current="@(active == "Dev2Logs" ? "page" : null)">操作・ログ</a>
+        <a asp-page="/Servers/DevLogs" asp-route-serverId="@Model" class="@(active == "DevLogs" ? "is-active" : null)" aria-current="@(active == "DevLogs" ? "page" : null)">操作・ログ</a>
     }
     @if (processManaged)
     {
         <a asp-page="/Servers/Operations" asp-route-serverId="@Model" class="@(active == "Operations" ? "is-active" : null)" aria-current="@(active == "Operations" ? "page" : null)">操作・ログ</a>
     }
-    @if (processManaged || ViewData["Dev2ScheduleTarget"] is true)
+    @if (processManaged || ViewData["DevScheduleTarget"] is true)
     {
         <a asp-page="/Servers/Schedules" asp-route-serverId="@Model" class="@(active == "Schedules" ? "is-active" : null)" aria-current="@(active == "Schedules" ? "page" : null)">定期再起動・予約</a>
     }

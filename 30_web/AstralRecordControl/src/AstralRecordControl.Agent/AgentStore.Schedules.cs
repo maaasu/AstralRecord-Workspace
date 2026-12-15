@@ -101,7 +101,7 @@ public sealed partial class AgentStore
         }
     }
 
-    internal ScheduleOccurrenceReport? TryBeginDev2Schedule(Guid occurrenceId, ScheduleStep step, string? preflightError, TimeProvider clock)
+    internal ScheduleOccurrenceReport? TryBeginDevSchedule(Guid occurrenceId, ScheduleStep step, string? preflightError, TimeProvider clock)
     {
         lock (sync)
         {

@@ -15,7 +15,7 @@ public final class HotbarItems {
     public static boolean add(PlayerInventory inventory, ItemStack item, int amount) {
         if (amount <= 0) return false;
         synchronized (inventory) {
-            // Dev2 では通常インベントリからのドラッグが抑止されるので、手持ちに切り替えられる枠だけを使う。
+            // Dev では通常インベントリからのドラッグが抑止されるので、手持ちに切り替えられる枠だけを使う。
             var update = new LinkedHashMap<Integer, ItemStack>();
             int remaining = amount;
             for (int slot = 0; slot < HOTBAR_SIZE && remaining > 0; slot++) {

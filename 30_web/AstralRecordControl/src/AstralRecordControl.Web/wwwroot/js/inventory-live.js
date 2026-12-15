@@ -96,7 +96,7 @@
             }
             kind.value = button.value;
             pendingOperation = button.value === "Start" ? "起動" : "正常停止";
-            dev2Operation = form.hasAttribute("data-dev2-operation");
+            dev2Operation = form.hasAttribute("data-dev-operation");
             status.textContent = `${pendingOperation}を送信しています。`;
         }
         pending = true;
@@ -108,7 +108,7 @@
     const resume = () => {
         if (pendingOperation) {
             status.textContent = dev2Operation
-                ? `Dev2の${pendingOperation}の受付結果を確認できません。最新の状態を開いてください。`
+                ? `Devの${pendingOperation}の受付結果を確認できません。最新の状態を開いてください。`
                 : `${pendingOperation}の受付結果を確認できません。履歴を確認してから、最新の状態を開いてください。`;
             if (recovery) {
                 const history = recovery.querySelector?.("[data-recover-managed-operation]");

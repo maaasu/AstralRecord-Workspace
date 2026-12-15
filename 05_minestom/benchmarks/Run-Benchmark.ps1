@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [ValidateSet('mob-only', 'tcp-matrix', 'challenge', 'split-combat')]
     [string]$Mode = 'mob-only',
@@ -163,7 +163,7 @@ if (-not $JarPath) {
     $JarPath = Join-Path $projectRoot 'target\server.jar'
 }
 if (-not (Test-Path -LiteralPath $JarPath -PathType Leaf)) {
-    throw "配布 JAR が見つかりません: $JarPath`n先に 'mvn -f 05_minestom/pom.xml clean verify' または '60_tool\01-deploy-debug.bat -BuildOnly' を実行してください。"
+    throw "配布 JAR が見つかりません: $JarPath`n先に 'mvn -f 05_minestom/pom.xml clean verify' または '60_tool\deploy\minestom-dev\deploy-dev.bat -BuildOnly' を実行してください。"
 }
 $resolvedJar = (Resolve-Path -LiteralPath $JarPath).Path
 $resolvedJavaHome = Resolve-JavaHome -ExplicitJavaHome $JavaHome -ProjectRoot $projectRoot

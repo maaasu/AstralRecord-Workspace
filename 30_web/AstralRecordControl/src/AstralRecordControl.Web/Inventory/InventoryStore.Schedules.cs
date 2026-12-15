@@ -36,11 +36,11 @@ public sealed partial class InventoryStore
         var host = await HostAsync(server.HostId);
         if (definition.HostId != host.HostId || !host.Enabled) throw new InventoryFault(400, "HostScopeMismatch");
         var capabilities = ControlJson.Deserialize<string[]>(host.CapabilitiesJson);
-        if (ProcessControlAvailability.IsDev2External(server, serverConfig, host))
+        if (ProcessControlAvailability.IsDevExternal(server, serverConfig, host))
         {
-            if (!ProcessControlAvailability.HasDev2ScheduleCapabilities(capabilities))
+            if (!ProcessControlAvailability.HasDevScheduleCapabilities(capabilities))
                 throw new InventoryFault(409, "UnsupportedCapability");
-            definition = definition with { ExecutionTarget = ScheduleExecutionTarget.Dev2Interactive };
+            definition = definition with { ExecutionTarget = ScheduleExecutionTarget.DevInteractive };
         }
         else
         {
@@ -87,7 +87,7 @@ public sealed partial class InventoryStore
         return definition;
     });
 
-    private async Task<bool> HasEnabledDev2SchedulesAsync(InventoryHost host, Guid serverId)
+    private async Task<bool> HasEnabledDevSchedulesAsync(InventoryHost host, Guid serverId)
     {
         // The Agent may have received a newer snapshot before acknowledging it.
         var snapshots = db.InventoryVersions.AsNoTracking()
@@ -97,7 +97,7 @@ public sealed partial class InventoryStore
         {
             var snapshot = ControlJson.Deserialize<InventorySnapshot>(json);
             if (snapshot.Schedules.Select(ScheduleValidation.Read).Any(schedule =>
-                schedule.ServerId == serverId && schedule.Enabled && schedule.ExecutionTarget == ScheduleExecutionTarget.Dev2Interactive))
+                schedule.ServerId == serverId && schedule.Enabled && schedule.ExecutionTarget == ScheduleExecutionTarget.DevInteractive))
                 return true;
         }
         return false;
@@ -142,12 +142,12 @@ public sealed partial class InventoryStore
         if (!definition.Enabled) throw new InventoryFault(409, "UnsupportedCapability");
         var host = await HostAsync(definition.HostId);
         if (!host.Enabled || host.RecoveryRequired || host.ConnectionState != HostConnectionState.Online || !host.ConnectionEpoch.HasValue || host.LastSeenAtUtc == null || Now - host.LastSeenAtUtc > TimeSpan.FromSeconds(30)) throw new InventoryFault(503, "HostOffline");
-        if (definition.ExecutionTarget == ScheduleExecutionTarget.Dev2Interactive)
+        if (definition.ExecutionTarget == ScheduleExecutionTarget.DevInteractive)
         {
             var server = await ServerAsync(definition.ServerId!.Value);
             var config = ControlJson.Deserialize<ServerConfig>(server.DesiredConfigJson);
-            if (!ProcessControlAvailability.IsDev2External(server, config, host) ||
-                !ProcessControlAvailability.HasDev2ScheduleCapabilities(ControlJson.Deserialize<string[]>(host.CapabilitiesJson)))
+            if (!ProcessControlAvailability.IsDevExternal(server, config, host) ||
+                !ProcessControlAvailability.HasDevScheduleCapabilities(ControlJson.Deserialize<string[]>(host.CapabilitiesJson)))
                 throw new InventoryFault(409, "UnsupportedCapability");
             var reservations = await ProcessControlAvailability.ActiveReservations(db).ToArrayAsync();
             if (ProcessControlAvailability.ConflictingReservations(server, config, reservations).Any())
@@ -201,7 +201,7 @@ public sealed partial class InventoryStore
         var snapshot = ControlJson.Deserialize<InventorySnapshot>(version.SnapshotJson);
         var definition = snapshot.Schedules.Select(ScheduleValidation.Read).SingleOrDefault(d => d.ScheduleId == report.ScheduleId && d.Revision == report.Revision) ?? throw new InventoryFault(409, "OperationConflict");
         if (definition.ServerId != report.ServerId || ControlProtocol.Hash(ControlJson.Serialize(definition)) != report.DefinitionSha256 || report.WorkflowId != ScheduleIdentity.Uuid5(report.OperationId, "workflow") || report.ReservationId != ScheduleIdentity.Uuid5(report.OperationId, "reservation")) throw new InventoryFault(409, "OperationConflict");
-        if (definition.ExecutionTarget == ScheduleExecutionTarget.Dev2Interactive)
+        if (definition.ExecutionTarget == ScheduleExecutionTarget.DevInteractive)
         {
             if (report.Fence.HasValue || report.ReservedResourceKeys.Length != 0)
                 throw new InventoryFault(409, "OperationConflict");

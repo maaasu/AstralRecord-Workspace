@@ -23,7 +23,7 @@ description: 準備済みの作業ツリーで AstralRecord の Minestom ゲー�
    - リソース Pack の素材または JSON では、ルート `README.md` の「AstralRecord Resource Pack」節。
 4. 依頼がプロジェクト境界をまたぐ場合は、プロジェクトごとに作業を分け、それぞれのルールを読む。
 
-Filebase のキー・型・必須・列挙・参照・命名などの定義契約、Minestom / API のマスター読込・変換、装備比較やプレイヤー / クラス成長式を変更する場合は、[Filebase 編集サイトの同期規則](../_shared/filebase-editor-sync.md) を読む。定義と `60_tool/05-master-data-editor` のフォーム・検証・候補・命名・比較・グラフを同時に整合させる。
+Filebase のキー・型・必須・列挙・参照・命名などの定義契約、Minestom / API のマスター読込・変換、装備比較やプレイヤー / クラス成長式を変更する場合は、[Filebase 編集サイトの同期規則](../_shared/filebase-editor-sync.md) を読む。定義と `60_tool/master-data-editor` のフォーム・検証・候補・命名・比較・グラフを同時に整合させる。
 
 対象パスと依頼から作業範囲を特定できない場合は、必要な情報を確認する。
 

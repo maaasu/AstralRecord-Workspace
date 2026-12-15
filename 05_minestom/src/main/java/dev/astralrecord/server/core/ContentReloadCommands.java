@@ -388,12 +388,12 @@ public final class ContentReloadCommands implements AutoCloseable {
         List<Path> candidates = new ArrayList<>();
         Path cursor = serverRoot.toAbsolutePath().normalize();
         for (int i = 0; i < 4 && cursor != null; i++) {
-            candidates.add(cursor.resolve("60_tool/dev-content-reload/Invoke-DevContentReload.ps1"));
+            candidates.add(cursor.resolve("60_tool/deploy/dev-content-reload/Invoke-DevContentReload.ps1"));
             cursor = cursor.getParent();
         }
         candidates.add(Path.of("").toAbsolutePath().normalize()
-                .resolve("60_tool/dev-content-reload/Invoke-DevContentReload.ps1"));
-        candidates.add(Path.of("C:/AstralRecord-Workspace/60_tool/dev-content-reload/Invoke-DevContentReload.ps1"));
+                .resolve("60_tool/deploy/dev-content-reload/Invoke-DevContentReload.ps1"));
+        candidates.add(Path.of("C:/AstralRecord-Workspace/60_tool/deploy/dev-content-reload/Invoke-DevContentReload.ps1"));
         for (Path candidate : candidates) {
             if (Files.isRegularFile(candidate)) {
                 return Optional.of(candidate.toAbsolutePath().normalize());
@@ -407,7 +407,7 @@ public final class ContentReloadCommands implements AutoCloseable {
         Optional<Path> scriptOpt = resolveSyncScript(serverRoot);
         if (scriptOpt.isEmpty()) return SyncOutcome.SKIPPED;
         Path script = scriptOpt.get();
-        Path workspace = script.getParent().getParent().getParent();
+        Path workspace = script.getParent().getParent().getParent().getParent();
         Path invokePwsh7 = workspace.resolve("60_tool/invoke-powershell7.ps1");
 
         List<String> command = new ArrayList<>();

@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Dev2 の日本語辞書と、キー単位で日本語にフォールバックする任意の英語辞書。 */
+/** Dev の日本語辞書と、キー単位で日本語にフォールバックする任意の英語辞書。 */
 public final class MessageCatalog {
     private static final Pattern NAMED = Pattern.compile("\\{([a-zA-Z_][a-zA-Z0-9_]*)}");
     private static final Pattern POSITIONAL = Pattern.compile("\\{([0-9]+)}");

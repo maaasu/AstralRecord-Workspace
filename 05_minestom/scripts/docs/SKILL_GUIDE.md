@@ -9,7 +9,7 @@ Java・JSON を編集せず TypeScript・YAML・リソースパックのみで�
 | マスターデータ | `40_filebase/30.features.skill/<name>.yml` | `implementationId` を TS の `id` に一致させる（`params` はレベル・シジル補正後に `ctx.params` へ渡される） |
 | リソースパック | `50_resourcepack/` | 3Dモデル・効果音・`hud-metadata/action-ring-icons.json` |
 
-反映: ゲーム内で `/content reload`（`all` / `skill` / `master` / `pack`）。
+反映: ゲーム内で `/content reload`（`all` / `skill` / `master` / `pack`。CLI は `60_tool/deploy/dev-content-reload/reload.bat`）。
 
 ## 利用できるフック
 | フック | 発火タイミング |

@@ -16,7 +16,7 @@
     <a asp-page="/Servers/Index" data-native-navigation>最新の状態を確認</a>
 </div>
 @if (Model.Error != null) { <p role="alert">@Model.Error</p> }
-@if (Model.Dev2OperationMessage is string message) { <p role="status">@message</p> }
+@if (Model.DevOperationMessage is string message) { <p role="status">@message</p> }
 
 <section class="page-section" aria-labelledby="server-list-heading" data-live-region="server-list">
     <div class="section-heading"><div><h2 id="server-list-heading">登録済みサーバー</h2><p>@Model.Servers.Length 件を登録しています。</p></div></div>
@@ -28,11 +28,11 @@
             var config = Model.Configuration(server);
             var kind = config.Kind;
             var status = Model.Status(server);
-            var dev2Interactive = config.ObserveOnly && Model.IsDev2Interactive(server);
+            var devInteractive = config.ObserveOnly && Model.IsDevInteractive(server);
             var actions = config.ObserveOnly ? null : Model.Actions(server);
             var showManagedActions = actions is not null && (kind is ServerKind.Java or ServerKind.Velocity || actions.CanStop);
             var logsPage = showManagedActions ? "Operations"
-                : config.ObserveOnly && Model.CanViewDev2Logs(server, config) ? "Dev2Logs"
+                : config.ObserveOnly && Model.CanViewDevLogs(server, config) ? "DevLogs"
                 : null;
             <tr>
                 <td><strong>@server.DisplayName</strong><span class="entity-key">@server.ServerKey</span></td>
@@ -41,32 +41,32 @@
                 <td>
                     @if (config.ObserveOnly)
                     {
-                        <span class="state-badge">@(dev2Interactive ? "登録済み" : "状態監視のみ")</span>
+                        <span class="state-badge">@(devInteractive ? "登録済み" : "状態監視のみ")</span>
                     }
                     else
                     {
                         <span class="state-badge @(server.DesiredRevision == server.AppliedRevision ? "is-online" : "is-pending")">@(server.DesiredRevision == server.AppliedRevision ? "適用済み" : "適用待ち")</span>
                     }
-                    @if (!config.ObserveOnly || dev2Interactive)
+                    @if (!config.ObserveOnly || devInteractive)
                     {
                         <details class="inline-details" data-live-detail="@server.ServerId">
                             <summary data-live-focus="@($"{server.ServerId}-revision")">版を表示</summary>
-                            @(dev2Interactive ? $"登録版 {server.DesiredRevision}" : $"希望 {server.DesiredRevision} / 適用 {server.AppliedRevision}")
+                            @(devInteractive ? $"登録版 {server.DesiredRevision}" : $"希望 {server.DesiredRevision} / 適用 {server.AppliedRevision}")
                         </details>
                     }
                 </td>
                 <td><div class="table-actions">
-                    @if (dev2Interactive)
+                    @if (devInteractive)
                     {
-                        var actionState = Model.Dev2ActionState(server);
-                        <form method="post" asp-page-handler="OperateDev2" class="register-operation-form" data-list-operation-form data-dev2-operation>
+                        var actionState = Model.DevActionState(server);
+                        <form method="post" asp-page-handler="OperateDev" class="register-operation-form" data-list-operation-form data-dev-operation>
                             <input type="hidden" name="serverId" value="@server.ServerId" />
                             <input type="hidden" name="requestKey" value="@Guid.NewGuid()" />
                             <input type="hidden" name="configRevision" value="@server.DesiredRevision" />
-                            <button type="submit" name="kind" value="Start" class="operation-start" disabled="@(actionState != Dev2InteractiveResult.ReadyToStart)" data-live-focus="@($"{server.ServerId}-start")" aria-label="@(server.DisplayName + "を起動")" aria-describedby="operation-state-@server.ServerId">起動</button>
-                            <button type="submit" name="kind" value="Stop" class="operation-stop" disabled="@(actionState != Dev2InteractiveResult.ReadyToStop)" data-live-focus="@($"{server.ServerId}-stop")" aria-label="@(server.DisplayName + "を正常停止")" aria-describedby="operation-state-@server.ServerId">正常停止</button>
+                            <button type="submit" name="kind" value="Start" class="operation-start" disabled="@(actionState != DevInteractiveResult.ReadyToStart)" data-live-focus="@($"{server.ServerId}-start")" aria-label="@(server.DisplayName + "を起動")" aria-describedby="operation-state-@server.ServerId">起動</button>
+                            <button type="submit" name="kind" value="Stop" class="operation-stop" disabled="@(actionState != DevInteractiveResult.ReadyToStop)" data-live-focus="@($"{server.ServerId}-stop")" aria-label="@(server.DisplayName + "を正常停止")" aria-describedby="operation-state-@server.ServerId">正常停止</button>
                         </form>
-                        <span class="secondary-text" id="operation-state-@server.ServerId">@IndexModel.Dev2OperationHint(actionState, Model.IsHostOnline(server))</span>
+                        <span class="secondary-text" id="operation-state-@server.ServerId">@IndexModel.DevOperationHint(actionState, Model.IsHostOnline(server))</span>
                     }
                     else if (actions is not null && showManagedActions)
                     {

@@ -18,9 +18,9 @@ public sealed class EditModel(ControlDbContext db, InventoryStore store, Invento
     public InventoryServer Server { get; private set; } = null!;
     public ServerConfig Config { get; private set; } = null!;
     public HostResources Resources { get; private set; } = new();
-    public bool Dev2Interactive { get; private set; }
-    public bool Dev2LogsAvailable { get; private set; }
-    public bool Dev2ScheduleTarget { get; private set; }
+    public bool DevInteractive { get; private set; }
+    public bool DevLogsAvailable { get; private set; }
+    public bool DevScheduleTarget { get; private set; }
     public InventoryEnvironment[] Environments { get; private set; } = [];
     public string? Error { get; private set; }
     public ServerUpdateRequest? Submitted { get; private set; }
@@ -73,9 +73,9 @@ public sealed class EditModel(ControlDbContext db, InventoryStore store, Invento
         Server = row; Config = ControlJson.Deserialize<ServerConfig>(row.DesiredConfigJson);
         var host = await store.HostAsync(row.HostId);
         Resources = ControlJson.Deserialize<HostResources>(host.ResourcesJson);
-        Dev2LogsAvailable = ProcessControlAvailability.SupportsDev2Logs(row, Config, host);
-        Dev2ScheduleTarget = ProcessControlAvailability.IsDev2External(row, Config, host);
-        Dev2Interactive = ProcessControlAvailability.SupportsDev2Interactive(row, Config, host,
+        DevLogsAvailable = ProcessControlAvailability.SupportsDevLogs(row, Config, host);
+        DevScheduleTarget = ProcessControlAvailability.IsDevExternal(row, Config, host);
+        DevInteractive = ProcessControlAvailability.SupportsDevInteractive(row, Config, host,
             configuration.GetValue<bool>("Control:EnableProcessControl"));
         Environments = await db.Environments.AsNoTracking().OrderBy(x => x.EnvironmentKey).ToArrayAsync(); return true;
     }

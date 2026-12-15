@@ -21,7 +21,7 @@ public final class TickMetricsPublisher {
 
     public void register() {
         var events = MinecraftServer.getGlobalEventHandler();
-        var listener = EventNode.all("dev2-tick-metrics");
+        var listener = EventNode.all("dev-tick-metrics");
         // 監視イベントと送信タスクはいずれもサーバーのティックスレッドで実行される。
         listener.addListener(ServerTickMonitorEvent.class,
                 event -> recordTick(event.getTickMonitor().getTickTime()));

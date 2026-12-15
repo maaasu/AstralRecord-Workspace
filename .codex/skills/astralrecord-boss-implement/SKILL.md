@@ -54,7 +54,7 @@ description: 99_work/boss-design 配下のボス設計書に書かれたとお�
 ### 3. 検証
 
 1. [Minestom の検証手順](../astralrecord-code/references/minestom-code.md#検証) で対象テストを実行し、警告を含む出力を確認する。
-2. `05_minestom` のビルド・全テスト・辞書は、作業ルートから `.\60_tool\01-deploy-debug.bat -BuildOnly` で確認する。
+2. `05_minestom` のビルド・全テスト・辞書は、作業ルートから `.\60_tool\deploy\minestom-dev\deploy-dev.bat -BuildOnly` で確認する。
 3. `40_filebase` を変更した場合は、`$astralrecord-master-data-author` の「検証」節に従って YAML・ID 重複・参照を確認する。
 4. 「10. 完了条件」の自動検証をすべて実行する。
 5. 「10. 完了条件」の実機確認は、ユーザーから実機確認を指示された場合だけ行う。指示がなければ全項目を「未実施」として報告に載せる。

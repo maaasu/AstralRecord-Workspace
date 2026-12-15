@@ -8,7 +8,7 @@
 
 ## 実行環境・リモート操作
 
-実機の確認や配置が必要な場合だけ以下を参照し、アクセスできなければローカルで継続します。詳細は [APP-01 / MC-01 / DEV-01 導入メモ](60_tool/control-deploy/APP-01-MC-01-DEV-01.md) を参照します（Dev は `AstralRecordApiDev` / `MasterDataDB_Dev` へ分離済み）。
+実機の確認や配置が必要な場合だけ以下を参照し、アクセスできなければローカルで継続します。詳細は [APP-01 / MC-01 / DEV-01 導入メモ](60_tool/dev/control-deploy/APP-01-MC-01-DEV-01.md) を参照します（Dev は `AstralRecordApiDev` / `MasterDataDB_Dev` へ分離済み）。
 
 | PC | 共有パス | 役割 | SSH エイリアス（管理者） |
 |---|---|---|---|
@@ -33,6 +33,8 @@
 - 並列編集では task ごとに専用 branch / git worktree を使い、作業ツリーを共有しない。
 - 無関係な未コミット差分だけを理由に停止せず、内容とステージ状態を保持して [Git スキルの分離・競合確認](.codex/skills/astralrecord-git-worktree-develop/references/unrelated-changes.md) に従う。
 - リポジトリ内の資料・スクリプトは `git rev-parse --show-toplevel` から解決し、既存資料の Windows 固定パスは同一リポジトリ内に限り作業ルートへ読み替える。
+- **テスト最小化（開発速度優先）**: 本プロジェクトは趣味開発のため、機能追加ごとに網羅的なテストを増やさない。更新時のデグレ対策として毎回実行する最小限のコアテストだけを維持する。
+- **ドキュメント・ツール肥大化防止**: 各 `README.md` / `docs/*.md` は 150 行以内を目安に簡潔に保ち、UI を見れば分かる細かい操作説明・完了済みの日付付き検証ログ・他資料との重複記載を行わない。`60_tool/` は番号採番を禁止し、役割別カテゴリ（`master-data-editor/`, `deploy/`, `db/`, `dev/`）へ配置する（詳細は [60_tool/README.md](60_tool/README.md)）。
 - 参考・確認用プレビューに画像生成 AI を使わない（実素材・描画定義でレンダリングするか実行環境でキャプチャし、作成方法を明記する）。
 
 ## Skill・サブエージェント方針

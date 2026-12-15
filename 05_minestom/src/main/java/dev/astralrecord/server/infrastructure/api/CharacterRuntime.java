@@ -14,7 +14,7 @@ import java.util.concurrent.*;
 import java.util.function.BiConsumer;
 import java.util.function.LongSupplier;
 
-/** Dev2だけの起動・参加権限。公開世代の移行、Web編集の受付、他サーバーの権限取得は扱わない。 */
+/** Devだけの起動・参加権限。公開世代の移行、Web編集の受付、他サーバーの権限取得は扱わない。 */
 final class CharacterRuntime {
     private final String ROOT;
     private final String serverId;
@@ -65,7 +65,7 @@ final class CharacterRuntime {
 
     CharacterRuntime(Path config, String serverId, Endpoint api, LongSupplier clock, BiConsumer<UUID,String> saveState) throws IOException {
         this(config, serverId, api, clock, saveState, Executors.newSingleThreadScheduledExecutor(
-                Thread.ofPlatform().daemon().name("dev2-character-runtime").factory()));
+                Thread.ofPlatform().daemon().name("dev-character-runtime").factory()));
     }
 
     CharacterRuntime(Path config, String serverId, Endpoint api, LongSupplier clock, BiConsumer<UUID,String> saveState,
@@ -81,7 +81,7 @@ final class CharacterRuntime {
         key = settings.get("runtime_key").getAsString();
         revision = settings.get("publication_revision").getAsLong();
         byte[] raw = Files.readAllBytes(config.resolve("skilltree-definition.json"));
-        if (raw.length > 4 * 1024 * 1024 || key.isBlank() || revision < 1) throw new IOException("Dev2の世代設定が不正です");
+        if (raw.length > 4 * 1024 * 1024 || key.isBlank() || revision < 1) throw new IOException("Devの世代設定が不正です");
         try {
             if (!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(raw)).equals(generation))
                 throw new IOException("配布された既存スキルツリー世代のハッシュが一致しません");
@@ -123,7 +123,7 @@ final class CharacterRuntime {
 
     /**
      * 保存を要求せず、ゲームスレッド外で現キャラクターを照合する。
-     * APIは初回view公開前に限り認める。現Dev2は編集用viewを公開しない。
+     * APIは初回view公開前に限り認める。現Devは編集用viewを公開しない。
      */
     LoginPatchPreview previewLoginPatch(UUID owner, UUID account, UUID expected) throws IOException {
         var lease = leases.get(account);
@@ -352,7 +352,7 @@ final class CharacterRuntime {
         JsonObject body = base();
         body.addProperty("serverStartedAtUtc",started.toString());
         body.addProperty("publicationRevision",revision);
-        body.addProperty("pluginVersion","AstralRecord-Minestom-Dev2");
+        body.addProperty("pluginVersion","AstralRecord-Minestom-Dev");
         body.addProperty("compatibilityVersion","skilltree-operation-v2");
         body.addProperty("canonicalSnapshotJson",canonical);
         body.addProperty("ready",true);
@@ -362,7 +362,7 @@ final class CharacterRuntime {
         } catch (IOException | RuntimeException failure) {
             long now = clock.getAsLong();
             if (!registrationFailed || now - lastRegistrationWarning >= TimeUnit.MINUTES.toNanos(1)) {
-                LOGGER.log(System.Logger.Level.WARNING,"共有APIにDev2の保存セッションを登録できませんでした。参加の受付を止め、10秒後に再試行します。");
+                LOGGER.log(System.Logger.Level.WARNING,"共有APIにDevの保存セッションを登録できませんでした。参加の受付を止め、10秒後に再試行します。");
                 lastRegistrationWarning = now;
             }
             registrationFailed = true;
@@ -371,11 +371,11 @@ final class CharacterRuntime {
         }
         deadline = grant;
         transition(Server.LIVE);
-        if (registrationFailed) LOGGER.log(System.Logger.Level.INFO,"再試行でDev2の保存セッションを登録しました。");
+        if (registrationFailed) LOGGER.log(System.Logger.Level.INFO,"再試行でDevの保存セッションを登録しました。");
         timer.scheduleWithFixedDelay(() -> ApiConnectionStatus.forServer().run(() -> {
             try { heartbeat(); }
             catch (Exception failure) {
-                LOGGER.log(System.Logger.Level.WARNING,"Dev2の保存権限の更新に失敗しました。");
+                LOGGER.log(System.Logger.Level.WARNING,"Devの保存権限の更新に失敗しました。");
             }
         }), 15, 15, TimeUnit.SECONDS);
     }
@@ -694,13 +694,13 @@ final class CharacterRuntime {
     }
 
     private void requireLive() throws IOException {
-        if (!ready()) throw new IOException("Dev2の保存権限が有効ではありません");
+        if (!ready()) throw new IOException("Devの保存権限が有効ではありません");
     }
     private void checkServer(JsonElement raw) throws IOException {
         var r = raw.getAsJsonObject();
         if (!r.get("ready").getAsBoolean() || !serverId.equals(r.get("serverId").getAsString()) ||
                 !boot.toString().equalsIgnoreCase(r.get("serverSessionId").getAsString()) ||
-                !generation.equals(r.get("definitionGenerationId").getAsString())) throw new AstralApi.SnapshotConflict("Dev2の起動世代が一致しません");
+                !generation.equals(r.get("definitionGenerationId").getAsString())) throw new AstralApi.SnapshotConflict("Devの起動世代が一致しません");
     }
     private JsonElement call(String method,String path,JsonObject body) throws IOException {
         return api.request(method,path,body,Map.of("X-SkillTree-Runtime-Key",key));

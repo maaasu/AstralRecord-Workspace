@@ -23,7 +23,7 @@ public static class ReconnectBackoff
 public sealed class AgentConnectionService(AgentConfiguration configuration, AgentStore store,
     InventoryApplier applier, AgentOperationHandler operations, AgentProcessControlGate processGate, ProtectedTokenFile tokenFile, ILogger<AgentConnectionService> logger,
     AgentScheduleService schedules, AgentMetricsSampler metrics, AgentExternalJavaStatus externalJavaStatus,
-    AgentDev2InteractiveControl dev2Interactive, AgentDev2ServerLogs dev2Logs, TimeProvider clock) : BackgroundService
+    AgentDevInteractiveControl devInteractive, AgentDevServerLogs devLogs, TimeProvider clock) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -100,14 +100,14 @@ public sealed class AgentConnectionService(AgentConfiguration configuration, Age
             try { return await externalJavaStatus.QueryAsync(request, epoch, stoppingToken); }
             catch (AgentFault fault) { throw new HubException(fault.Code.ToString()); }
         });
-        hub.On<Dev2InteractiveRequest, Dev2InteractiveResponse>(Dev2InteractiveProtocol.Method, async request =>
+        hub.On<DevInteractiveRequest, DevInteractiveResponse>(DevInteractiveProtocol.Method, async request =>
         {
-            try { return await dev2Interactive.ExecuteAsync(request, epoch, stoppingToken); }
+            try { return await devInteractive.ExecuteAsync(request, epoch, stoppingToken); }
             catch (AgentFault fault) { throw new HubException(fault.Code.ToString()); }
         });
-        hub.On<Dev2ServerLogsRequest, Dev2ServerLogsSnapshot>(Dev2ServerLogsProtocol.Method, async request =>
+        hub.On<DevServerLogsRequest, DevServerLogsSnapshot>(DevServerLogsProtocol.Method, async request =>
         {
-            try { return await dev2Logs.ReadAsync(request, epoch, stoppingToken); }
+            try { return await devLogs.ReadAsync(request, epoch, stoppingToken); }
             catch (AgentFault fault) { throw new HubException(fault.Code.ToString()); }
         });
         hub.On<RunScheduleNowRequest, RunScheduleNowResponse>("RunScheduleNow", async request =>
@@ -146,9 +146,9 @@ public sealed class AgentConnectionService(AgentConfiguration configuration, Age
                 .Concat(processGate.Enabled && configuration.EnableFileControl && runnerCapabilities.Contains(ServerProcessSupport.ProxyMaintenanceCapability) ? [ServerProcessSupport.ProxyMaintenanceCapability] : Array.Empty<string>())
                 .Concat(processGate.Enabled && configuration.EnableSchedules ? ["P3.Schedules"] : Array.Empty<string>()).Append("P3.Metrics")
                 .Concat(configuration.ExternalJavaStatusPorts.Select(ExternalJavaStatusProtocol.Capability))
-                .Concat(configuration.Dev2InteractiveUserSid is not null ? [Dev2InteractiveProtocol.Capability] : Array.Empty<string>())
-                .Concat(schedules.SupportsDev2InteractiveSchedules(runnerCapabilities) ? [Dev2InteractiveProtocol.SchedulesCapability] : Array.Empty<string>())
-                .Concat(dev2Logs.Enabled ? [Dev2ServerLogsProtocol.Capability] : Array.Empty<string>()).ToArray()
+                .Concat(configuration.DevInteractiveUserSid is not null ? [DevInteractiveProtocol.Capability] : Array.Empty<string>())
+                .Concat(schedules.SupportsDevInteractiveSchedules(runnerCapabilities) ? [DevInteractiveProtocol.SchedulesCapability] : Array.Empty<string>())
+                .Concat(devLogs.Enabled ? [DevServerLogsProtocol.Capability] : Array.Empty<string>()).ToArray()
         }, stoppingToken);
         if (hello.ProtocolVersion != ControlProtocol.Version || hello.ConnectionEpoch == Guid.Empty || hello.HeartbeatSeconds is < 1 or > 60) throw new AgentFault(ErrorCode.ProtocolMismatch);
         store.Acknowledge(hello.ControllerAckEventSeq);

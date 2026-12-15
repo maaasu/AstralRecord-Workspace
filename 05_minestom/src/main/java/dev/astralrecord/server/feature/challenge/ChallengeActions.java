@@ -138,7 +138,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     private final Set<Player> shifting = ConcurrentHashMap.newKeySet();
     private final Set<Player> traveling = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService masterReads = Executors.newSingleThreadScheduledExecutor(
-            Thread.ofVirtual().name("dev2-challenge-masters").factory());
+            Thread.ofVirtual().name("dev-challenge-masters").factory());
     private final Task admissionTimer;
     private final Task dungeonReturnEffectsTimer;
     private final ChallengeReceptionDisplay receptions;

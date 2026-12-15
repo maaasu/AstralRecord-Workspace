@@ -47,7 +47,7 @@ public final class NpcManagement implements AutoCloseable {
     private final Predicate<Player> adminMode;
     private final BiConsumer<Player, Runnable> authorize;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
-            Thread.ofPlatform().name("dev2-npc-management").daemon(true).factory());
+            Thread.ofPlatform().name("dev-npc-management").daemon(true).factory());
     private final AtomicBoolean busy = new AtomicBoolean();
     private volatile boolean closed;
     private volatile Map<String, Template> templates;

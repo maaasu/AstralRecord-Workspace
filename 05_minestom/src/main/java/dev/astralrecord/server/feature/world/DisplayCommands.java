@@ -121,7 +121,7 @@ public final class DisplayCommands implements AutoCloseable {
             } else {
                 logger.log(System.Logger.Level.INFO, "{0}の配置を{1}件読み込みました。取込元: {2}",
                         name, report.placements(),
-                        report.origin() == DisplayDataFile.Origin.PAPER_IMPORT ? "旧Paper" : "Dev2");
+                        report.origin() == DisplayDataFile.Origin.PAPER_IMPORT ? "旧Paper" : "Dev");
             }
             if (!report.unresolvedWorlds().isEmpty()) {
                 logger.log(System.Logger.Level.WARNING, "{0}の配置先ワールドが未読込です（ワールド名と件数）: {1}",

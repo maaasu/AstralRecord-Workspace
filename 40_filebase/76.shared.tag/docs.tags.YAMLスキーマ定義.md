@@ -33,7 +33,7 @@
 - 既存 ID は再採番・大小文字変更を行わない。
 - 新規タグはこのカタログへ追加してからマスターで使用する。
 - 削除済み ID は別の意味で再利用しない。
-- ゲームサーバーで処理の分岐を追加するときは、このカタログのタグ ID を参照する。生成定数を使用する API・エディタの更新は [08番の手順](../../60_tool/08-generate-tag-types/README.md) に従う。
+- ゲームサーバーで処理の分岐を追加するときは、このカタログのタグ ID を参照する。生成定数を使用する API・エディタの更新は [08番の手順](../../60_tool/dev/codegen-tags/README.md) に従う。
 - アイテムの共通 `tags[]` は `ITEM` 対象のタグを複数指定でき、一覧の絞り込みや説明欄に日本語名を表示する。
 - `EQUIPMENT` と `GATHERING_REQUIRED_TOOL` は同じ `equipment.tag` を介して照合される。
 - Rune の `rune.targetTags[]` は `EQUIPMENT` 対象タグを `equipment.tag` と照合する。

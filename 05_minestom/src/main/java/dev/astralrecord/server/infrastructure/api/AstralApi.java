@@ -58,7 +58,7 @@ import java.util.function.Predicate;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 
-/** Dev2から既存APIへ接続し、ゲーム進行は版付きスナップショットで更新する。 */
+/** Devから既存APIへ接続し、ゲーム進行は版付きスナップショットで更新する。 */
 public final class AstralApi {
     private static final System.Logger LOG = System.getLogger(AstralApi.class.getName());
     private static final String RUNTIME_FILEBASE = "master-data/runtime-filebase";
@@ -563,7 +563,7 @@ public final class AstralApi {
 
         var directories = Arrays.stream(RuntimeFilebaseCategory.values())
                 .map(RuntimeFilebaseCategory::directory).toList();
-        var query = new StringBuilder(RUNTIME_FILEBASE).append("?scope=dev2");
+        var query = new StringBuilder(RUNTIME_FILEBASE).append("?scope=dev");
         for (String directory : directories) {
             query.append("&category=").append(URLEncoder.encode(directory, StandardCharsets.UTF_8));
         }
@@ -588,16 +588,26 @@ public final class AstralApi {
         try {
             result = get(api, path, false);
         } catch (RequestRejected rejected) {
-            if (rejected.status() != 400) throw rejected;
-            throw new IOException("runtime-filebase のカテゴリ要求を共有APIが拒否しました（HTTP 400）。API と Dev2 のカテゴリ定義を確認してください", rejected);
+            if (rejected.status() == 400 && path.contains("?scope=dev&")) {
+                try {
+                    result = get(api, path.replace("?scope=dev&", "?scope=dev2&"), false);
+                } catch (RequestRejected fallbackRejected) {
+                    if (fallbackRejected.status() != 400) throw fallbackRejected;
+                    throw new IOException("runtime-filebase のカテゴリ要求を共有APIが拒否しました（HTTP 400）。API と Dev のカテゴリ定義を確認してください", fallbackRejected);
+                }
+            } else if (rejected.status() != 400) {
+                throw rejected;
+            } else {
+                throw new IOException("runtime-filebase のカテゴリ要求を共有APIが拒否しました（HTTP 400）。API と Dev のカテゴリ定義を確認してください", rejected);
+            }
         }
         if (!(result instanceof JsonObject snapshot) || !(snapshot.get("categories") instanceof JsonArray categories)
                 || categories.asList().stream().anyMatch(category -> !(category instanceof JsonPrimitive value) || !value.isString())) {
-            throw new IOException("共有APIが runtime-filebase のカテゴリ一覧を返しません。Dev2 のカテゴリ指定に対応した API へ更新してください");
+            throw new IOException("共有APIが runtime-filebase のカテゴリ一覧を返しません。Dev のカテゴリ指定に対応した API へ更新してください");
         }
         var missing = directories.stream().filter(directory -> !categories.contains(new JsonPrimitive(directory))).toList();
         if (!missing.isEmpty()) {
-            throw new IOException("共有APIが Dev2 に必要なマスターのカテゴリを返しませんでした: " + String.join(", ", missing));
+            throw new IOException("共有APIが Dev に必要なマスターのカテゴリを返しませんでした: " + String.join(", ", missing));
         }
         return snapshot;
     }
@@ -1486,7 +1496,7 @@ public final class AstralApi {
     }
     public void stopCharacterRuntime() { if (runtime != null) runtime.stop(); }
     private CharacterRuntime characterRuntime() throws IOException {
-        if (runtime == null) throw new IOException("Dev2の保存セッションを開始していません");
+        if (runtime == null) throw new IOException("Devの保存セッションを開始していません");
         return runtime;
     }
 

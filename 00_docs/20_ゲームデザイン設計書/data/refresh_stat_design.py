@@ -654,7 +654,7 @@ def refresh(check):
         '        <ul class="fx-notes">\n'
         + "".join(rate_rows)
         + '          <li><strong>ID生成元</strong>　'
-          '<a href="../../60_tool/07-generate-status-types/Program.cs">ステータス型の生成処理</a>が'
+          '<a href="../../60_tool/dev/codegen-status/Program.cs">ステータス型の生成処理</a>が'
           '<a href="../../40_filebase/75.shared.status/v1.status_types.yml">基礎ステータス定義</a>の'
           '対象となる％の指標からIDを作成し、プラグイン・API・エディタへ出力する。</li>\n'
           '        </ul>\n'

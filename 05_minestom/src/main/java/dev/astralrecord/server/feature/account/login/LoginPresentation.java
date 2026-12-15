@@ -92,7 +92,7 @@ public final class LoginPresentation {
     }
 
     Component accountLabel(String language, String name, int slotIndex, int mode, String className, int level, JsonObject job) {
-        Component result = line(language, "channel", Component.text("Dev2"));
+        Component result = line(language, "channel", Component.text("Dev"));
         if (mode != 2) {
             String shortName = job != null && job.has("shortName") && !job.get("shortName").isJsonNull()
                     ? job.get("shortName").getAsString() : className;

@@ -17,10 +17,16 @@ public sealed record AgentConfiguration
     public bool EnableFileControl { get; init; }
     public bool EnableSchedules { get; init; }
     public int[] ExternalJavaStatusPorts { get; init; } = [];
+    private string? _devInteractiveUserSid;
+    private bool _enableDevLogs;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Dev2InteractiveUserSid { get; init; }
+    public string? DevInteractiveUserSid { get => _devInteractiveUserSid; init => _devInteractiveUserSid = value; }
+    [JsonPropertyName("dev2InteractiveUserSid"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacyDev2InteractiveUserSid { get => null; init => _devInteractiveUserSid ??= value; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool EnableDev2Logs { get; init; }
+    public bool EnableDevLogs { get => _enableDevLogs; init => _enableDevLogs = value; }
+    [JsonPropertyName("enableDev2Logs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LegacyEnableDev2Logs { get => false; init => _enableDevLogs |= value; }
     public static string DefaultDataRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AstralRecordControl", "Agent");
     public Uri Validate()
     {
@@ -32,9 +38,9 @@ public sealed record AgentConfiguration
         if (ExternalJavaStatusPorts is null or { Length: > 32 } || ExternalJavaStatusPorts.Any(port => port is < 1 or > 65535)
             || ExternalJavaStatusPorts.Distinct().Count() != ExternalJavaStatusPorts.Length)
             throw new ArgumentException("externalJavaStatusPorts must contain up to 32 distinct TCP ports between 1 and 65535.");
-        if (Dev2InteractiveUserSid is { } userSid &&
+        if (DevInteractiveUserSid is { } userSid &&
             (userSid.Length is 0 or > 184 || new SecurityIdentifier(userSid).Value != userSid))
-            throw new ArgumentException("dev2InteractiveUserSid must be a canonical Windows SID.");
+            throw new ArgumentException("devInteractiveUserSid must be a canonical Windows SID.");
         AgentResourceBoundary.ValidateResourceDefinitions(LocalResources);
         return uri;
     }

@@ -1,0 +1,2282 @@
+{
+  "sourceApiAppsettingsPath": "\\\\192.168.0.88\\app-01\\AstralRecordApi\\appsettings.json",
+  "connectionStrings": {
+    "sqlServer": ""
+  },
+  "migrationsRootPath": "..\\..\\..\\00_docs\\40_Database設計書\\table-definitions\\AstralRecord\\migrations",
+  "preExistingMigrationFileNames": [],
+  "migrations": [
+    {
+      "id": "20260926_market_web_purchase",
+      "fileName": "20260926_market_web_purchase.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "market_web_purchase",
+        "primaryKey": "PK_market_web_purchase",
+        "columns": [
+          { "name": "operation_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "actor_user_uuid", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "buyer_account_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "listing_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "quantity", "sqlType": "bigint", "maxLengthBytes": 8, "isNullable": false },
+          { "name": "status", "sqlType": "nvarchar", "maxLengthBytes": 32, "isNullable": false },
+          { "name": "transaction_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": true },
+          { "name": "error_code", "sqlType": "nvarchar", "maxLengthBytes": 200, "isNullable": true },
+          { "name": "created_at", "sqlType": "datetime2", "precision": 23, "scale": 3, "isNullable": false },
+          { "name": "updated_at", "sqlType": "datetime2", "precision": 23, "scale": 3, "isNullable": false }
+        ],
+        "checkConstraints": [ "CK_market_web_purchase_quantity", "CK_market_web_purchase_status" ],
+        "indexes": [ "IX_market_web_purchase_account_status" ],
+        "indexDefinitions": [
+          {
+            "name": "IX_market_web_purchase_account_status",
+            "columns": [ "buyer_account_id", "status", "created_at" ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "20260921_skill_bind_capacity",
+      "fileName": "20260921_skill_bind_capacity.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "skill_bind_preset",
+        "primaryKey": "PK_skill_bind_preset",
+        "columns": [
+          { "name": "preset_index", "sqlType": "int", "isNullable": false }
+        ],
+        "checkConstraints": [ "CK_skill_bind_preset_index" ],
+        "indexes": []
+      }
+    },
+    {
+      "id": "20260905_account_learned_skill_operation",
+      "fileName": "20260905_account_learned_skill_operation.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account_learned_skill_operation",
+        "primaryKey": "PK_account_learned_skill_operation",
+        "columns": [
+          { "name": "operation_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "account_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "operation_type", "sqlType": "nvarchar", "maxLengthBytes": 64, "isNullable": false },
+          { "name": "request_hash", "sqlType": "char", "maxLengthBytes": 64, "isNullable": false },
+          { "name": "result_payload_json", "sqlType": "nvarchar", "maxLengthBytes": -1, "isNullable": false },
+          { "name": "created_at", "sqlType": "datetime2", "precision": 23, "scale": 3, "isNullable": false },
+          { "name": "completed_at", "sqlType": "datetime2", "precision": 23, "scale": 3, "isNullable": false },
+          { "name": "created_by", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false }
+        ],
+        "checkConstraints": [
+          "CK_account_learned_skill_operation_result_payload_json"
+        ],
+        "indexes": [
+          "IX_account_learned_skill_operation_account_created_at"
+        ],
+        "indexDefinitions": [
+          {
+            "name": "IX_account_learned_skill_operation_account_created_at",
+            "columns": [ "account_id", "created_at" ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "20260910_market_listing_create_receipt",
+      "fileName": "20260910_market_listing_create_receipt.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "market_listing_create_receipt",
+        "primaryKey": "PK_market_listing_create_receipt",
+        "columns": [
+          { "name": "operation_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "seller_account_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "request_hash", "sqlType": "char", "maxLengthBytes": 64, "isNullable": false },
+          { "name": "listing_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "response_json", "sqlType": "nvarchar", "maxLengthBytes": -1, "isNullable": false },
+          { "name": "completed_at", "sqlType": "datetime2", "precision": 23, "scale": 3, "isNullable": false },
+          { "name": "created_at", "sqlType": "datetime2", "precision": 23, "scale": 3, "isNullable": false }
+        ],
+        "checkConstraints": [
+          "CK_market_listing_create_receipt_hash",
+          "CK_market_listing_create_receipt_response_json"
+        ],
+        "indexes": [
+          "IX_market_listing_create_receipt_seller_operation"
+        ],
+        "indexDefinitions": [
+          {
+            "name": "IX_market_listing_create_receipt_seller_operation",
+            "columns": [ "seller_account_id", "operation_id" ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "20260913_account_rebirth_progress",
+      "fileName": "20260913_account_rebirth_progress.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account",
+        "primaryKey": "PK_account",
+        "columns": [
+          { "name": "highest_level", "sqlType": "int", "maxLengthBytes": 4, "isNullable": false },
+          { "name": "rebirth_original_level", "sqlType": "int", "maxLengthBytes": 4, "isNullable": true },
+          { "name": "rebirth_experience_remainder", "sqlType": "smallint", "maxLengthBytes": 2, "isNullable": false }
+        ],
+        "checkConstraints": [
+          "CK_account_highest_level",
+          "CK_account_rebirth_original_level",
+          "CK_account_rebirth_experience_remainder"
+        ],
+        "indexes": []
+      }
+    },
+    {
+      "id": "20260915_expand_rebirth_experience_remainder",
+      "fileName": "20260915_expand_rebirth_experience_remainder.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account",
+        "primaryKey": "PK_account",
+        "columns": [
+          { "name": "rebirth_experience_remainder", "sqlType": "smallint", "maxLengthBytes": 2, "isNullable": false }
+        ],
+        "checkConstraints": [
+          "CK_account_rebirth_experience_remainder"
+        ],
+        "indexes": []
+      }
+    },
+    {
+      "id": "20260921_skilltree_safe_editor",
+      "fileName": "20260921_skilltree_safe_editor.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account_skilltree_state",
+        "primaryKey": "PK_account_skilltree_state",
+        "columns": [
+          {
+            "name": "definition_generation_id",
+            "sqlType": "nvarchar",
+            "maxLengthBytes": 128,
+            "isNullable": true
+          }
+        ]
+      },
+      "additionalExpectations": [
+        {
+          "schema": "dbo",
+          "table": "skilltree_definition_generation",
+          "primaryKey": "PK_skilltree_definition_generation",
+          "columns": [
+            {
+              "name": "definition_generation_id",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "canonical_snapshot_json",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": -1
+            },
+            {
+              "name": "created_at_utc",
+              "sqlType": "datetime2",
+              "isNullable": false,
+              "precision": 23,
+              "scale": 3
+            }
+          ],
+          "checkConstraints": [
+            "CK_skilltree_definition_generation_id",
+            "CK_skilltree_definition_generation_snapshot_json"
+          ],
+          "indexes": []
+        },
+        {
+          "schema": "dbo",
+          "table": "skilltree_server_runtime",
+          "primaryKey": "PK_skilltree_server_runtime",
+          "columns": [
+            {
+              "name": "server_id",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "server_session_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "server_started_at_utc",
+              "sqlType": "datetime2",
+              "isNullable": false,
+              "precision": 23,
+              "scale": 3
+            },
+            {
+              "name": "publication_revision",
+              "sqlType": "bigint",
+              "isNullable": false
+            },
+            {
+              "name": "plugin_version",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 200
+            },
+            {
+              "name": "compatibility_version",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 200
+            },
+            {
+              "name": "definition_generation_id",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "ready",
+              "sqlType": "bit",
+              "isNullable": false,
+              "maxLengthBytes": 1
+            },
+            {
+              "name": "last_seen_utc",
+              "sqlType": "datetime2",
+              "isNullable": false,
+              "precision": 23,
+              "scale": 3
+            }
+          ],
+          "checkConstraints": [],
+          "indexes": []
+        },
+        {
+          "schema": "dbo",
+          "table": "skilltree_account_session",
+          "primaryKey": "PK_skilltree_account_session",
+          "columns": [
+            {
+              "name": "account_session_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "account_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "server_id",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "server_session_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "definition_generation_id",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "lease_token_hash",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "created_at_utc",
+              "sqlType": "datetime2",
+              "isNullable": false,
+              "precision": 23,
+              "scale": 3
+            },
+            {
+              "name": "expires_at_utc",
+              "sqlType": "datetime2",
+              "isNullable": false,
+              "precision": 23,
+              "scale": 3
+            },
+            {
+              "name": "closed",
+              "sqlType": "bit",
+              "isNullable": false,
+              "maxLengthBytes": 1
+            },
+            {
+              "name": "view_sequence",
+              "sqlType": "bigint",
+              "isNullable": false
+            }
+          ],
+          "checkConstraints": [],
+          "indexes": []
+        },
+        {
+          "schema": "dbo",
+          "table": "skilltree_server_player_view",
+          "primaryKey": "PK_skilltree_server_player_view",
+          "columns": [
+            {
+              "name": "server_id",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "account_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "server_session_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "account_session_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": true,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "definition_generation_id",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "player_state_version",
+              "sqlType": "int",
+              "isNullable": false,
+              "maxLengthBytes": 4
+            },
+            {
+              "name": "evaluation_fingerprint",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "edit_eligible",
+              "sqlType": "bit",
+              "isNullable": false,
+              "maxLengthBytes": 1
+            },
+            {
+              "name": "offline_confirmed",
+              "sqlType": "bit",
+              "isNullable": false,
+              "maxLengthBytes": 1
+            },
+            {
+              "name": "view_json",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": -1
+            },
+            {
+              "name": "last_seen_utc",
+              "sqlType": "datetime2",
+              "isNullable": false,
+              "precision": 23,
+              "scale": 3
+            }
+          ],
+          "checkConstraints": [
+            "CK_skilltree_server_player_view_version",
+            "CK_skilltree_server_player_view_json"
+          ],
+          "indexes": [
+            "IX_skilltree_server_player_view_seen"
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "skilltree_operation",
+          "primaryKey": "PK_skilltree_operation",
+          "columns": [
+            {
+              "name": "operation_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "account_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "actor_user_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "request_hash",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "target_server_id",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "expected_definition_generation_id",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "expected_player_state_version",
+              "sqlType": "int",
+              "isNullable": false,
+              "maxLengthBytes": 4
+            },
+            {
+              "name": "expected_evaluation_fingerprint",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "action",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 32
+            },
+            {
+              "name": "node_id",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 400
+            },
+            {
+              "name": "source_class_id",
+              "sqlType": "nvarchar",
+              "isNullable": true,
+              "maxLengthBytes": 200
+            },
+            {
+              "name": "status",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 64
+            },
+            {
+              "name": "reason",
+              "sqlType": "nvarchar",
+              "isNullable": true,
+              "maxLengthBytes": 1000
+            },
+            {
+              "name": "claimed_server_session_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": true,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "claimed_account_session_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": true,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "lease_token_hash",
+              "sqlType": "nvarchar",
+              "isNullable": true,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "lease_expires_at_utc",
+              "sqlType": "datetime2",
+              "isNullable": true,
+              "precision": 23,
+              "scale": 3
+            },
+            {
+              "name": "created_at_utc",
+              "sqlType": "datetime2",
+              "isNullable": false,
+              "precision": 23,
+              "scale": 3
+            },
+            {
+              "name": "expires_at_utc",
+              "sqlType": "datetime2",
+              "isNullable": false,
+              "precision": 23,
+              "scale": 3
+            },
+            {
+              "name": "completed_at_utc",
+              "sqlType": "datetime2",
+              "isNullable": true,
+              "precision": 23,
+              "scale": 3
+            }
+          ],
+          "checkConstraints": [
+            "CK_skilltree_operation_version",
+            "CK_skilltree_operation_action"
+          ],
+          "indexes": [
+            "IX_skilltree_operation_account_status",
+            "IX_skilltree_operation_server_status"
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "skilltree_migration_operation",
+          "primaryKey": "PK_skilltree_migration_operation",
+          "columns": [
+            {
+              "name": "operation_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "account_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "request_hash",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "expected_state_version",
+              "sqlType": "int",
+              "isNullable": false,
+              "maxLengthBytes": 4
+            },
+            {
+              "name": "from_generation_id",
+              "sqlType": "nvarchar",
+              "isNullable": true,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "to_generation_id",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "baseline_node_ids_json",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": -1
+            },
+            {
+              "name": "removed_node_ids_json",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": -1
+            },
+            {
+              "name": "status",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 64
+            },
+            {
+              "name": "result_json",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": -1
+            },
+            {
+              "name": "completed_at_utc",
+              "sqlType": "datetime2",
+              "isNullable": false,
+              "precision": 23,
+              "scale": 3
+            }
+          ],
+          "checkConstraints": [
+            "CK_skilltree_migration_operation_result"
+          ],
+          "indexes": []
+        }
+      ]
+    },
+    {
+      "id": "20260921_skilltree_batch_editor",
+      "fileName": "20260921_skilltree_batch_editor.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "skilltree_operation",
+        "primaryKey": "PK_skilltree_operation",
+        "columns": [
+          {
+            "name": "changes_json",
+            "sqlType": "nvarchar",
+            "maxLengthBytes": -1,
+            "isNullable": true
+          }
+        ],
+        "checkConstraints": [
+          "CK_skilltree_operation_action",
+          "CK_skilltree_operation_changes_json"
+        ]
+      }
+    },
+    {
+      "id": "20260923_rename_archer_shared_skill_ids",
+      "fileName": "20260923_rename_archer_shared_skill_ids.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account_learned_skill",
+        "primaryKey": "PK_account_learned_skill",
+        "columns": [
+          {
+            "name": "skill_id",
+            "sqlType": "nvarchar",
+            "maxLengthBytes": 256,
+            "isNullable": false
+          },
+          {
+            "name": "version",
+            "sqlType": "int",
+            "maxLengthBytes": 4,
+            "isNullable": false
+          },
+          {
+            "name": "updated_at",
+            "sqlType": "datetime2",
+            "precision": 23,
+            "scale": 3,
+            "isNullable": false
+          },
+          {
+            "name": "updated_by",
+            "sqlType": "uniqueidentifier",
+            "maxLengthBytes": 16,
+            "isNullable": false
+          },
+          {
+            "name": "is_deleted",
+            "sqlType": "bit",
+            "maxLengthBytes": 1,
+            "isNullable": false
+          }
+        ],
+        "checkConstraints": [
+          "CK_account_learned_skill_skill_id_not_blank",
+          "CK_account_learned_skill_version"
+        ],
+        "indexes": []
+      },
+      "additionalExpectations": [
+        {
+          "schema": "dbo",
+          "table": "skill_bind_preset",
+          "primaryKey": "PK_skill_bind_preset",
+          "columns": [
+            {
+              "name": "account_id",
+              "sqlType": "uniqueidentifier",
+              "maxLengthBytes": 16,
+              "isNullable": false
+            },
+            {
+              "name": "active_skill_slots_json",
+              "sqlType": "nvarchar",
+              "maxLengthBytes": -1,
+              "isNullable": false
+            },
+            {
+              "name": "left_click_skill_id",
+              "sqlType": "nvarchar",
+              "maxLengthBytes": 256,
+              "isNullable": true
+            },
+            {
+              "name": "passive_skill_slots_json",
+              "sqlType": "nvarchar",
+              "maxLengthBytes": -1,
+              "isNullable": false
+            },
+            {
+              "name": "version",
+              "sqlType": "int",
+              "maxLengthBytes": 4,
+              "isNullable": false
+            },
+            {
+              "name": "updated_at",
+              "sqlType": "datetime2",
+              "precision": 23,
+              "scale": 3,
+              "isNullable": false
+            },
+            {
+              "name": "updated_by",
+              "sqlType": "uniqueidentifier",
+              "maxLengthBytes": 16,
+              "isNullable": false
+            },
+            {
+              "name": "is_deleted",
+              "sqlType": "bit",
+              "maxLengthBytes": 1,
+              "isNullable": false
+            }
+          ],
+          "checkConstraints": [
+            "CK_skill_bind_preset_active_slots_json",
+            "CK_skill_bind_preset_passive_slots_json",
+            "CK_skill_bind_preset_version"
+          ],
+          "indexes": []
+        }
+      ]
+    },
+    {
+      "id": "20260926_account_benefits",
+      "fileName": "20260926_account_benefits.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account_benefits",
+        "primaryKey": "PK_account_benefits",
+        "columns": [
+          {
+            "name": "account_id",
+            "sqlType": "uniqueidentifier",
+            "isNullable": false,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "instance_priority_uses",
+            "sqlType": "int",
+            "isNullable": false,
+            "maxLengthBytes": 4
+          },
+          {
+            "name": "doner_expires_at",
+            "sqlType": "datetime2",
+            "isNullable": true,
+            "precision": 23,
+            "scale": 3
+          },
+          {
+            "name": "astralder_expires_at",
+            "sqlType": "datetime2",
+            "isNullable": true,
+            "precision": 23,
+            "scale": 3
+          },
+          {
+            "name": "astralder_daily_credits_remaining",
+            "sqlType": "int",
+            "isNullable": false,
+            "maxLengthBytes": 4
+          },
+          {
+            "name": "last_daily_claim_date",
+            "sqlType": "date",
+            "isNullable": true
+          }
+        ],
+        "checkConstraints": [
+          "CK_account_benefits_uses",
+          "CK_account_benefits_daily"
+        ],
+        "indexes": []
+      },
+      "additionalExpectations": [
+        {
+          "schema": "dbo",
+          "table": "account_benefit_operation",
+          "primaryKey": "PK_account_benefit_operation",
+          "columns": [
+            {
+              "name": "operation_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "account_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "kind",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 32
+            },
+            {
+              "name": "request_hash",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "status",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 32
+            },
+            {
+              "name": "reason",
+              "sqlType": "nvarchar",
+              "isNullable": true,
+              "maxLengthBytes": 200
+            },
+            {
+              "name": "inventory_entry_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": true,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "awarded_priority_uses",
+              "sqlType": "int",
+              "isNullable": false,
+              "maxLengthBytes": 4
+            },
+            {
+              "name": "refunded",
+              "sqlType": "bit",
+              "isNullable": false,
+              "maxLengthBytes": 1
+            },
+            {
+              "name": "created_at_utc",
+              "sqlType": "datetime2",
+              "isNullable": false,
+              "precision": 23,
+              "scale": 3
+            }
+          ],
+          "checkConstraints": [],
+          "indexes": []
+        },
+        {
+          "schema": "dbo",
+          "table": "user",
+          "primaryKey": "PK_user",
+          "columns": [
+            {
+              "name": "permission",
+              "sqlType": "int",
+              "isNullable": false,
+              "maxLengthBytes": 4
+            }
+          ],
+          "checkConstraints": [
+            "CK_user_permission"
+          ],
+          "indexes": []
+        }
+      ]
+    },
+    {
+      "id": "20260926_channel_boost",
+      "fileName": "20260926_channel_boost.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "channel_boost",
+        "primaryKey": "PK_channel_boost",
+        "columns": [
+          {
+            "name": "channel_id",
+            "sqlType": "nvarchar",
+            "isNullable": false,
+            "maxLengthBytes": 128
+          },
+          {
+            "name": "exp_multiplier",
+            "sqlType": "float",
+            "isNullable": true,
+            "maxLengthBytes": 8
+          },
+          {
+            "name": "exp_expires_at",
+            "sqlType": "datetime2",
+            "isNullable": true,
+            "precision": 23,
+            "scale": 3
+          },
+          {
+            "name": "exp_operation_id",
+            "sqlType": "uniqueidentifier",
+            "isNullable": true,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "exp_activator_name",
+            "sqlType": "nvarchar",
+            "isNullable": true,
+            "maxLengthBytes": 200
+          },
+          {
+            "name": "drop_multiplier",
+            "sqlType": "float",
+            "isNullable": true,
+            "maxLengthBytes": 8
+          },
+          {
+            "name": "drop_expires_at",
+            "sqlType": "datetime2",
+            "isNullable": true,
+            "precision": 23,
+            "scale": 3
+          },
+          {
+            "name": "drop_operation_id",
+            "sqlType": "uniqueidentifier",
+            "isNullable": true,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "drop_activator_name",
+            "sqlType": "nvarchar",
+            "isNullable": true,
+            "maxLengthBytes": 200
+          }
+        ],
+        "checkConstraints": [],
+        "indexes": []
+      },
+      "additionalExpectations": [
+        {
+          "schema": "dbo",
+          "table": "channel_boost_operation",
+          "primaryKey": "PK_channel_boost_operation",
+          "columns": [
+            {
+              "name": "operation_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "account_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "channel_id",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "inventory_entry_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": true,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "request_hash",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "status",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 32
+            },
+            {
+              "name": "reason",
+              "sqlType": "nvarchar",
+              "isNullable": true,
+              "maxLengthBytes": 200
+            },
+            {
+              "name": "boost_kind",
+              "sqlType": "nvarchar",
+              "isNullable": true,
+              "maxLengthBytes": 32
+            },
+            {
+              "name": "multiplier",
+              "sqlType": "float",
+              "isNullable": true,
+              "maxLengthBytes": 8
+            },
+            {
+              "name": "expires_at",
+              "sqlType": "datetime2",
+              "isNullable": true,
+              "precision": 23,
+              "scale": 3
+            },
+            {
+              "name": "event_cursor",
+              "sqlType": "bigint",
+              "isNullable": true,
+              "maxLengthBytes": 8
+            },
+            {
+              "name": "created_at",
+              "sqlType": "datetime2",
+              "isNullable": false,
+              "precision": 23,
+              "scale": 3
+            }
+          ],
+          "checkConstraints": [],
+          "indexes": []
+        },
+        {
+          "schema": "dbo",
+          "table": "channel_boost_event",
+          "primaryKey": "PK_channel_boost_event",
+          "columns": [
+            {
+              "name": "event_cursor",
+              "sqlType": "bigint",
+              "isNullable": false,
+              "maxLengthBytes": 8
+            },
+            {
+              "name": "operation_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "account_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "channel_id",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 128
+            },
+            {
+              "name": "account_name",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 200
+            },
+            {
+              "name": "vip_tier",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 32
+            },
+            {
+              "name": "boost_kind",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": 32
+            },
+            {
+              "name": "multiplier",
+              "sqlType": "float",
+              "isNullable": false,
+              "maxLengthBytes": 8
+            },
+            {
+              "name": "expires_at",
+              "sqlType": "datetime2",
+              "isNullable": false,
+              "precision": 23,
+              "scale": 3
+            },
+            {
+              "name": "created_at",
+              "sqlType": "datetime2",
+              "isNullable": false,
+              "precision": 23,
+              "scale": 3
+            }
+          ],
+          "checkConstraints": [],
+          "indexes": [
+            "UQ_channel_boost_event_operation"
+          ],
+          "indexDefinitions": [
+            {
+              "name": "UQ_channel_boost_event_operation",
+              "columns": [
+                "operation_id"
+              ]
+            }
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "channel_boost_cursor",
+          "primaryKey": "PK_channel_boost_cursor",
+          "columns": [
+            {
+              "name": "id",
+              "sqlType": "int",
+              "isNullable": false,
+              "maxLengthBytes": 4
+            },
+            {
+              "name": "last_event_cursor",
+              "sqlType": "bigint",
+              "isNullable": false,
+              "maxLengthBytes": 8
+            }
+          ],
+          "checkConstraints": [],
+          "indexes": []
+        }
+      ]
+    },
+    {
+      "id": "20260927_astrald_shop_purchase",
+      "fileName": "20260927_astrald_shop_purchase.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "astrald_shop_purchase",
+        "primaryKey": "PK_astrald_shop_purchase",
+        "columns": [
+          {
+            "name": "operation_id",
+            "sqlType": "uniqueidentifier",
+            "isNullable": false,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "actor_user_uuid",
+            "sqlType": "uniqueidentifier",
+            "isNullable": false,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "account_id",
+            "sqlType": "uniqueidentifier",
+            "isNullable": false,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "item_id",
+            "sqlType": "nvarchar",
+            "isNullable": false,
+            "maxLengthBytes": 128
+          },
+          {
+            "name": "channel_id",
+            "sqlType": "nvarchar",
+            "isNullable": true,
+            "maxLengthBytes": 128
+          },
+          {
+            "name": "request_hash",
+            "sqlType": "nvarchar",
+            "isNullable": false,
+            "maxLengthBytes": 128
+          },
+          {
+            "name": "price_paid_astrald",
+            "sqlType": "int",
+            "isNullable": false,
+            "maxLengthBytes": 4
+          },
+          {
+            "name": "effect_type",
+            "sqlType": "nvarchar",
+            "isNullable": false,
+            "maxLengthBytes": 128
+          },
+          {
+            "name": "effect_value",
+            "sqlType": "float",
+            "isNullable": false,
+            "maxLengthBytes": 8
+          },
+          {
+            "name": "duration_seconds",
+            "sqlType": "int",
+            "isNullable": true,
+            "maxLengthBytes": 4
+          },
+          {
+            "name": "status",
+            "sqlType": "nvarchar",
+            "isNullable": false,
+            "maxLengthBytes": 32
+          },
+          {
+            "name": "reason",
+            "sqlType": "nvarchar",
+            "isNullable": true,
+            "maxLengthBytes": 200
+          },
+          {
+            "name": "response_json",
+            "sqlType": "nvarchar",
+            "isNullable": true,
+            "maxLengthBytes": -1
+          },
+          {
+            "name": "created_at",
+            "sqlType": "datetime2",
+            "isNullable": false,
+            "precision": 23,
+            "scale": 3
+          },
+          {
+            "name": "updated_at",
+            "sqlType": "datetime2",
+            "isNullable": false,
+            "precision": 23,
+            "scale": 3
+          }
+        ],
+        "checkConstraints": [
+          "CK_astrald_shop_purchase_status"
+        ],
+        "indexes": [
+          "IX_astrald_shop_purchase_account_status"
+        ],
+        "indexDefinitions": [
+          {
+            "name": "IX_astrald_shop_purchase_account_status",
+            "columns": [
+              "account_id",
+              "status",
+              "created_at"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "20260927_web_mail_currency_claim",
+      "fileName": "20260927_web_mail_currency_claim.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "web_mail_currency_claim",
+        "primaryKey": "PK_web_mail_currency_claim",
+        "columns": [
+          {
+            "name": "operation_id",
+            "sqlType": "uniqueidentifier",
+            "isNullable": false,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "actor_user_uuid",
+            "sqlType": "uniqueidentifier",
+            "isNullable": false,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "account_id",
+            "sqlType": "uniqueidentifier",
+            "isNullable": false,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "mail_id",
+            "sqlType": "nvarchar",
+            "isNullable": false,
+            "maxLengthBytes": 400
+          },
+          {
+            "name": "request_hash",
+            "sqlType": "nvarchar",
+            "isNullable": false,
+            "maxLengthBytes": 128
+          },
+          {
+            "name": "currency_rewards_json",
+            "sqlType": "nvarchar",
+            "isNullable": false,
+            "maxLengthBytes": -1
+          },
+          {
+            "name": "has_non_currency_rewards",
+            "sqlType": "bit",
+            "isNullable": false,
+            "maxLengthBytes": 1
+          },
+          {
+            "name": "status",
+            "sqlType": "nvarchar",
+            "isNullable": false,
+            "maxLengthBytes": 32
+          },
+          {
+            "name": "reason",
+            "sqlType": "nvarchar",
+            "isNullable": true,
+            "maxLengthBytes": 200
+          },
+          {
+            "name": "response_json",
+            "sqlType": "nvarchar",
+            "isNullable": true,
+            "maxLengthBytes": -1
+          },
+          {
+            "name": "created_at",
+            "sqlType": "datetime2",
+            "isNullable": false,
+            "precision": 23,
+            "scale": 3
+          },
+          {
+            "name": "updated_at",
+            "sqlType": "datetime2",
+            "isNullable": false,
+            "precision": 23,
+            "scale": 3
+          }
+        ],
+        "checkConstraints": [
+          "CK_web_mail_currency_claim_status"
+        ],
+        "indexes": [
+          "UX_web_mail_currency_claim_account_mail",
+          "IX_web_mail_currency_claim_account_status"
+        ],
+        "indexDefinitions": [
+          {
+            "name": "UX_web_mail_currency_claim_account_mail",
+            "columns": [
+              "account_id",
+              "mail_id"
+            ]
+          },
+          {
+            "name": "IX_web_mail_currency_claim_account_status",
+            "columns": [
+              "account_id",
+              "status",
+              "created_at"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "20260930_skilltree_login_patch",
+      "fileName": "20260930_skilltree_login_patch.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "skilltree_definition_generation",
+        "primaryKey": "PK_skilltree_definition_generation",
+        "columns": [
+          {
+            "name": "patch_version",
+            "sqlType": "bigint",
+            "isNullable": true
+          },
+          { "name": "introduced_after_patch_version", "sqlType": "bigint", "isNullable": false }
+        ],
+        "checkConstraints": [
+          "CK_skilltree_definition_generation_patch",
+          "CK_skilltree_definition_generation_introduced"
+        ],
+        "indexes": [
+          "UX_skilltree_definition_generation_patch"
+        ]
+      }
+    },
+    {
+      "id": "20261001_pet",
+      "fileName": "20261001_pet.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "pet_instance",
+        "primaryKey": "PK_pet_instance",
+        "columns": [
+          {
+            "name": "instance_id",
+            "sqlType": "uniqueidentifier",
+            "isNullable": false,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "account_id",
+            "sqlType": "uniqueidentifier",
+            "isNullable": false,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "species_id",
+            "sqlType": "nvarchar",
+            "isNullable": false,
+            "maxLengthBytes": 128
+          },
+          {
+            "name": "item_id",
+            "sqlType": "nvarchar",
+            "isNullable": false,
+            "maxLengthBytes": 200
+          },
+          {
+            "name": "is_egg",
+            "sqlType": "bit",
+            "isNullable": false,
+            "maxLengthBytes": 1
+          },
+          {
+            "name": "origin",
+            "sqlType": "nvarchar",
+            "isNullable": false,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "details_json",
+            "sqlType": "nvarchar",
+            "isNullable": false,
+            "maxLengthBytes": -1
+          },
+          {
+            "name": "male_parent_id",
+            "sqlType": "uniqueidentifier",
+            "isNullable": true,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "female_parent_id",
+            "sqlType": "uniqueidentifier",
+            "isNullable": true,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "version",
+            "sqlType": "bigint",
+            "isNullable": false,
+            "maxLengthBytes": 8
+          },
+          {
+            "name": "created_at",
+            "sqlType": "datetime2",
+            "isNullable": false
+          },
+          {
+            "name": "updated_at",
+            "sqlType": "datetime2",
+            "isNullable": false
+          },
+          {
+            "name": "created_by",
+            "sqlType": "uniqueidentifier",
+            "isNullable": false,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "updated_by",
+            "sqlType": "uniqueidentifier",
+            "isNullable": false,
+            "maxLengthBytes": 16
+          },
+          {
+            "name": "is_deleted",
+            "sqlType": "bit",
+            "isNullable": false,
+            "maxLengthBytes": 1
+          }
+        ],
+        "checkConstraints": [
+          "CK_pet_instance_origin",
+          "CK_pet_instance_details_json",
+          "CK_pet_instance_version",
+          "CK_pet_instance_parent_pair"
+        ],
+        "indexes": [
+          "IX_pet_instance_owner"
+        ],
+        "indexDefinitions": [
+          {
+            "name": "IX_pet_instance_owner",
+            "columns": [
+              "account_id",
+              "is_deleted"
+            ]
+          }
+        ]
+      },
+      "additionalExpectations": [
+        {
+          "schema": "dbo",
+          "table": "account_pet_state",
+          "primaryKey": "PK_account_pet_state",
+          "columns": [
+            {
+              "name": "account_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "equipped_pet_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": true,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "updated_at",
+              "sqlType": "datetime2",
+              "isNullable": false
+            },
+            {
+              "name": "updated_by",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            }
+          ],
+          "checkConstraints": [],
+          "indexes": []
+        },
+        {
+          "schema": "dbo",
+          "table": "pet_operation",
+          "primaryKey": "PK_pet_operation",
+          "columns": [
+            {
+              "name": "operation_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "account_id",
+              "sqlType": "uniqueidentifier",
+              "isNullable": false,
+              "maxLengthBytes": 16
+            },
+            {
+              "name": "request_hash",
+              "sqlType": "char",
+              "isNullable": false,
+              "maxLengthBytes": 64
+            },
+            {
+              "name": "response_json",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": -1
+            },
+            {
+              "name": "affected_entry_ids_json",
+              "sqlType": "nvarchar",
+              "isNullable": false,
+              "maxLengthBytes": -1
+            },
+            {
+              "name": "completed_at",
+              "sqlType": "datetime2",
+              "isNullable": false
+            }
+          ],
+          "checkConstraints": [
+            "CK_pet_operation_json"
+          ],
+          "indexes": [
+            "IX_pet_operation_owner_completed"
+          ],
+          "indexDefinitions": [
+            {
+              "name": "IX_pet_operation_owner_completed",
+              "columns": [
+                "account_id",
+                "completed_at"
+              ]
+            }
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "inventory_entry",
+          "primaryKey": "PK_inventory_entry",
+          "columns": [],
+          "checkConstraints": [
+            "CK_inventory_entry_pet_quantity"
+          ],
+          "indexes": [
+            "UX_inventory_entry_pet_instance"
+          ],
+          "indexDefinitions": [
+            {
+              "name": "UX_inventory_entry_pet_instance",
+              "columns": [
+                "instance_id"
+              ],
+              "isUnique": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "20261002_player_admin_edit",
+      "fileName": "20261002_player_admin_edit.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "player_admin_edit_session",
+        "primaryKey": "PK_player_admin_edit_session",
+        "columns": [
+          {
+            "name": "edit_session_id",
+            "sqlType": "uniqueidentifier",
+            "maxLengthBytes": 16,
+            "isNullable": false
+          },
+          {
+            "name": "user_uuid",
+            "sqlType": "uniqueidentifier",
+            "maxLengthBytes": 16,
+            "isNullable": false
+          },
+          {
+            "name": "account_id",
+            "sqlType": "uniqueidentifier",
+            "maxLengthBytes": 16,
+            "isNullable": false
+          },
+          {
+            "name": "actor_user_uuid",
+            "sqlType": "uniqueidentifier",
+            "maxLengthBytes": 16,
+            "isNullable": false
+          },
+          {
+            "name": "reason",
+            "sqlType": "nvarchar",
+            "maxLengthBytes": 1000,
+            "isNullable": false
+          },
+          {
+            "name": "status",
+            "sqlType": "varchar",
+            "maxLengthBytes": 32,
+            "isNullable": false
+          },
+          {
+            "name": "revision",
+            "sqlType": "bigint",
+            "maxLengthBytes": 8,
+            "isNullable": false
+          },
+          {
+            "name": "expected_server_count",
+            "sqlType": "int",
+            "maxLengthBytes": 4,
+            "isNullable": false
+          },
+        {
+          "name": "item_catalog_hash",
+          "sqlType": "char",
+          "maxLengthBytes": 64,
+          "isNullable": true
+        },
+        {
+          "name": "class_catalog_hash",
+          "sqlType": "char",
+          "maxLengthBytes": 64,
+          "isNullable": true
+        },
+          {
+            "name": "created_at_utc",
+            "sqlType": "datetime2",
+            "precision": 23,
+            "scale": 3,
+            "isNullable": false
+          },
+          {
+            "name": "updated_at_utc",
+            "sqlType": "datetime2",
+            "precision": 23,
+            "scale": 3,
+            "isNullable": false
+          },
+          {
+            "name": "expires_at_utc",
+            "sqlType": "datetime2",
+            "precision": 23,
+            "scale": 3,
+            "isNullable": false
+          },
+          {
+            "name": "completed_at_utc",
+            "sqlType": "datetime2",
+            "precision": 23,
+            "scale": 3,
+            "isNullable": true
+          }
+        ],
+        "checkConstraints": [
+          "CK_player_admin_edit_session_status",
+          "CK_player_admin_edit_session_revision",
+          "CK_player_admin_edit_session_expected_servers",
+        "CK_player_admin_edit_session_catalog_hash",
+        "CK_player_admin_edit_session_class_catalog_hash",
+          "CK_player_admin_edit_session_times"
+        ],
+        "indexes": [
+          "UX_player_admin_edit_session_active_user",
+          "IX_player_admin_edit_session_account_status"
+        ],
+        "indexDefinitions": [
+          {
+            "name": "UX_player_admin_edit_session_active_user",
+            "columns": [
+              "user_uuid"
+            ]
+          },
+          {
+            "name": "IX_player_admin_edit_session_account_status",
+            "columns": [
+              "account_id",
+              "status"
+            ]
+          }
+        ]
+      },
+      "additionalExpectations": [
+        {
+          "schema": "dbo",
+          "table": "player_admin_server_runtime",
+          "primaryKey": "PK_player_admin_server_runtime",
+          "columns": [
+            {
+              "name": "server_id",
+              "sqlType": "nvarchar",
+              "maxLengthBytes": 128,
+              "isNullable": false
+            },
+            {
+              "name": "server_session_id",
+              "sqlType": "uniqueidentifier",
+              "maxLengthBytes": 16,
+              "isNullable": false
+            },
+            {
+              "name": "role",
+              "sqlType": "varchar",
+              "maxLengthBytes": 16,
+              "isNullable": false
+            },
+            {
+              "name": "enabled",
+              "sqlType": "bit",
+              "maxLengthBytes": 1,
+              "isNullable": false
+            },
+          {
+            "name": "item_catalog_hash",
+            "sqlType": "char",
+            "maxLengthBytes": 64,
+            "isNullable": true
+          },
+          {
+            "name": "class_catalog_hash",
+            "sqlType": "char",
+            "maxLengthBytes": 64,
+            "isNullable": true
+          },
+            {
+              "name": "registered_at_utc",
+              "sqlType": "datetime2",
+              "precision": 23,
+              "scale": 3,
+              "isNullable": false
+            },
+            {
+              "name": "last_seen_utc",
+              "sqlType": "datetime2",
+              "precision": 23,
+              "scale": 3,
+              "isNullable": false
+            }
+          ],
+          "checkConstraints": [
+            "CK_player_admin_server_runtime_role",
+            "CK_player_admin_server_runtime_seen",
+            "CK_player_admin_server_runtime_catalog_hash",
+            "CK_player_admin_server_runtime_class_catalog_hash"
+          ],
+          "indexes": [],
+          "indexDefinitions": []
+        },
+        {
+          "schema": "dbo",
+          "table": "player_admin_edit_drain",
+          "primaryKey": "PK_player_admin_edit_drain",
+          "columns": [
+            {
+              "name": "edit_session_id",
+              "sqlType": "uniqueidentifier",
+              "maxLengthBytes": 16,
+              "isNullable": false
+            },
+            {
+              "name": "server_id",
+              "sqlType": "nvarchar",
+              "maxLengthBytes": 128,
+              "isNullable": false
+            },
+            {
+              "name": "server_session_id",
+              "sqlType": "uniqueidentifier",
+              "maxLengthBytes": 16,
+              "isNullable": false
+            },
+            {
+              "name": "saved",
+              "sqlType": "bit",
+              "maxLengthBytes": 1,
+              "isNullable": false
+            },
+            {
+              "name": "offline",
+              "sqlType": "bit",
+              "maxLengthBytes": 1,
+              "isNullable": false
+            },
+            {
+              "name": "ack_id",
+              "sqlType": "uniqueidentifier",
+              "maxLengthBytes": 16,
+              "isNullable": true
+            },
+            {
+              "name": "acknowledged_at_utc",
+              "sqlType": "datetime2",
+              "precision": 23,
+              "scale": 3,
+              "isNullable": true
+            }
+          ],
+          "checkConstraints": [
+            "CK_player_admin_edit_drain_ack"
+          ],
+          "indexes": [
+            "IX_player_admin_edit_drain_server_ack"
+          ],
+          "indexDefinitions": [
+            {
+              "name": "IX_player_admin_edit_drain_server_ack",
+              "columns": [
+                "server_id",
+                "server_session_id",
+                "acknowledged_at_utc"
+              ]
+            }
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "player_admin_edit_operation",
+          "primaryKey": "PK_player_admin_edit_operation",
+          "columns": [
+            {
+              "name": "operation_id",
+              "sqlType": "uniqueidentifier",
+              "maxLengthBytes": 16,
+              "isNullable": false
+            },
+            {
+              "name": "edit_session_id",
+              "sqlType": "uniqueidentifier",
+              "maxLengthBytes": 16,
+              "isNullable": false
+            },
+            {
+              "name": "request_hash",
+              "sqlType": "char",
+              "maxLengthBytes": 64,
+              "isNullable": false
+            },
+            {
+              "name": "action",
+              "sqlType": "varchar",
+              "maxLengthBytes": 16,
+              "isNullable": false
+            },
+            {
+              "name": "response_json",
+              "sqlType": "nvarchar",
+              "maxLengthBytes": -1,
+              "isNullable": false
+            },
+            {
+              "name": "before_json",
+              "sqlType": "nvarchar",
+              "maxLengthBytes": -1,
+              "isNullable": false
+            },
+            {
+              "name": "after_json",
+              "sqlType": "nvarchar",
+              "maxLengthBytes": -1,
+              "isNullable": false
+            },
+            {
+              "name": "created_at_utc",
+              "sqlType": "datetime2",
+              "precision": 23,
+              "scale": 3,
+              "isNullable": false
+            },
+            {
+              "name": "audit_projected_at_utc",
+              "sqlType": "datetime2",
+              "precision": 23,
+              "scale": 3,
+              "isNullable": true
+            }
+          ],
+          "checkConstraints": [
+            "CK_player_admin_edit_operation_hash",
+            "CK_player_admin_edit_operation_action",
+            "CK_player_admin_edit_operation_json",
+            "CK_player_admin_edit_operation_projection_time"
+          ],
+          "indexes": [
+            "IX_player_admin_edit_operation_projection"
+          ],
+          "indexDefinitions": [
+            {
+              "name": "IX_player_admin_edit_operation_projection",
+              "columns": [
+                "created_at_utc"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "20261006_guide_completion_reward",
+      "fileName": "20261006_guide_completion_reward.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account_guide_completion_reward",
+        "primaryKey": "PK_account_guide_completion_reward",
+        "columns": [
+          { "name": "account_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "mail_id", "sqlType": "nvarchar", "maxLengthBytes": 256, "isNullable": true },
+          { "name": "claimed_at", "sqlType": "datetime2", "precision": 23, "scale": 3, "isNullable": false },
+          { "name": "claimed_by", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "inherited_from_account_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": true }
+        ],
+        "checkConstraints": [
+          "CK_account_guide_completion_reward_mail",
+          "CK_account_guide_completion_reward_origin"
+        ],
+        "indexes": [ "UX_account_guide_completion_reward_mail" ],
+        "indexDefinitions": [
+          { "name": "UX_account_guide_completion_reward_mail", "columns": [ "mail_id" ], "isUnique": true }
+        ]
+      }
+    },
+    {
+      "id": "20261012_account_play_time",
+      "fileName": "20261012_account_play_time.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account",
+        "primaryKey": "PK_account",
+        "columns": [
+          { "name": "play_time_seconds", "sqlType": "bigint", "maxLengthBytes": 8, "isNullable": false }
+        ],
+        "checkConstraints": [ "CK_account_play_time_seconds" ],
+        "indexes": []
+      }
+    },
+    {
+      "id": "20261013_account_controls",
+      "fileName": "20261013_account_controls.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account",
+        "primaryKey": "PK_account",
+        "columns": [
+          { "name": "selected_hotbar_slot", "sqlType": "int", "maxLengthBytes": 4, "isNullable": false },
+          { "name": "view_yaw", "sqlType": "real", "maxLengthBytes": 4, "isNullable": false },
+          { "name": "view_pitch", "sqlType": "real", "maxLengthBytes": 4, "isNullable": false },
+          { "name": "controls_version", "sqlType": "int", "maxLengthBytes": 4, "isNullable": false }
+        ],
+        "checkConstraints": [ "CK_account_controls" ],
+        "indexes": []
+      }
+    },
+    {
+      "id": "20261013_equipment_enchant_lock",
+      "fileName": "20261013_equipment_enchant_lock.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "equipment_instance_enchant",
+        "primaryKey": "PK_equipment_instance_enchant",
+        "columns": [
+          { "name": "is_locked", "sqlType": "bit", "maxLengthBytes": 1, "isNullable": false }
+        ],
+        "checkConstraints": [],
+        "indexes": []
+      }
+    },
+    {
+      "id": "20261110_equipment_protection",
+      "fileName": "20261110_equipment_protection.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "equipment_instance",
+        "primaryKey": "PK_equipment_instance",
+        "columns": [
+          { "name": "is_protected", "sqlType": "bit", "maxLengthBytes": 1, "isNullable": false }
+        ],
+        "checkConstraints": [],
+        "indexes": []
+      }
+    },
+    {
+      "id": "20261115_rename_morgras_mob_id",
+      "fileName": "20261115_rename_morgras_mob_id.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account_mob_record",
+        "primaryKey": "PK_account_mob_record",
+        "columns": [
+          { "name": "mob_id", "sqlType": "nvarchar", "isNullable": false },
+          { "name": "defeat_count", "sqlType": "bigint", "maxLengthBytes": 8, "isNullable": false }
+        ],
+        "checkConstraints": [],
+        "indexes": [ "UX_account_mob_record_account_mob" ],
+        "indexDefinitions": [
+          { "name": "UX_account_mob_record_account_mob", "columns": [ "account_id", "mob_id" ] }
+        ]
+      }
+    },
+    {
+      "id": "20261122_retire_administrator_class",
+      "fileName": "20261122_retire_administrator_class.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account",
+        "primaryKey": "PK_account",
+        "columns": [
+          { "name": "uuid", "sqlType": "uniqueidentifier", "isNullable": false },
+          { "name": "class_id", "sqlType": "nvarchar", "isNullable": false },
+          { "name": "is_deleted", "sqlType": "bit", "isNullable": false },
+          { "name": "class_level", "sqlType": "int", "isNullable": false },
+          { "name": "class_experience", "sqlType": "bigint", "isNullable": false },
+          { "name": "progress_version", "sqlType": "int", "isNullable": false },
+          { "name": "updated_at", "sqlType": "datetime2", "isNullable": false },
+          { "name": "updated_by", "sqlType": "uniqueidentifier", "isNullable": false }
+        ]
+      },
+      "additionalExpectations": [
+        {
+          "schema": "dbo",
+          "table": "account_class_progress",
+          "primaryKey": "PK_account_class_progress",
+          "columns": [
+            { "name": "account_id", "sqlType": "uniqueidentifier", "isNullable": false },
+            { "name": "class_id", "sqlType": "nvarchar", "isNullable": false },
+            { "name": "level", "sqlType": "int", "isNullable": false },
+            { "name": "experience", "sqlType": "bigint", "isNullable": false },
+            { "name": "updated_at", "sqlType": "datetime2", "isNullable": false },
+            { "name": "updated_by", "sqlType": "uniqueidentifier", "isNullable": false }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "20261125_guide_rewards_per_chapter",
+      "fileName": "20261125_guide_rewards_per_chapter.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account_guide_completion_reward",
+        "primaryKey": "PK_account_guide_completion_reward",
+        "columns": [
+          { "name": "account_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "guide_id", "sqlType": "nvarchar", "maxLengthBytes": 200, "isNullable": false },
+          { "name": "mail_id", "sqlType": "nvarchar", "maxLengthBytes": 256, "isNullable": true }
+        ],
+        "indexes": [
+          "PK_account_guide_completion_reward",
+          "UX_account_guide_completion_reward_mail"
+        ],
+        "indexDefinitions": [
+          { "name": "PK_account_guide_completion_reward", "columns": [ "account_id", "guide_id" ], "isUnique": true },
+          { "name": "UX_account_guide_completion_reward_mail", "columns": [ "mail_id" ], "isUnique": true }
+        ]
+      }
+    },
+    {
+      "id": "20261126_skilltree_selected_status",
+      "fileName": "20261126_skilltree_selected_status.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account_skilltree_unlocked_node",
+        "primaryKey": "PK_account_skilltree_unlocked_node",
+        "columns": [
+          { "name": "selected_status", "sqlType": "nvarchar", "maxLengthBytes": 128, "isNullable": true }
+        ]
+      },
+      "additionalExpectations": [
+        {
+          "schema": "dbo",
+          "table": "skilltree_operation",
+          "primaryKey": "PK_skilltree_operation",
+          "columns": [
+            { "name": "selected_status", "sqlType": "nvarchar", "maxLengthBytes": 128, "isNullable": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "20261202_item_data_retention",
+      "fileName": "20261202_item_data_retention.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "equipment_instance",
+        "primaryKey": "PK_equipment_instance",
+        "columns": [
+          { "name": "deleted_at", "sqlType": "datetime2", "isNullable": true }
+        ],
+        "indexes": [ "IX_equipment_instance_deleted_at" ],
+        "indexDefinitions": [
+          { "name": "IX_equipment_instance_deleted_at", "columns": [ "deleted_at", "equipment_instance_id" ], "isUnique": false }
+        ]
+      },
+      "additionalExpectations": [
+        {
+          "schema": "dbo",
+          "table": "inventory_entry",
+          "primaryKey": "PK_inventory_entry",
+          "columns": [
+            { "name": "deleted_at", "sqlType": "datetime2", "isNullable": true }
+          ],
+          "indexes": [ "IX_inventory_entry_deleted_at" ],
+          "indexDefinitions": [
+            { "name": "IX_inventory_entry_deleted_at", "columns": [ "deleted_at", "inventory_entry_id" ], "isUnique": false }
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "equipment_loadout_slot",
+          "primaryKey": "PK_equipment_loadout_slot",
+          "columns": [
+            { "name": "deleted_at", "sqlType": "datetime2", "isNullable": true }
+          ],
+          "indexes": [ "IX_equipment_loadout_slot_deleted_at" ],
+          "indexDefinitions": [
+            { "name": "IX_equipment_loadout_slot_deleted_at", "columns": [ "deleted_at", "equipment_loadout_slot_id" ], "isUnique": false }
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "pet_instance",
+          "primaryKey": "PK_pet_instance",
+          "columns": [
+            { "name": "deleted_at", "sqlType": "datetime2", "isNullable": true }
+          ],
+          "indexes": [ "IX_pet_instance_deleted_at" ],
+          "indexDefinitions": [
+            { "name": "IX_pet_instance_deleted_at", "columns": [ "deleted_at", "instance_id" ], "isUnique": false }
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "web_login_challenge",
+          "primaryKey": "PK_web_login_challenge",
+          "indexes": [ "IX_web_login_challenge_expires_at" ],
+          "indexDefinitions": [
+            { "name": "IX_web_login_challenge_expires_at", "columns": [ "expires_at", "challenge_id" ], "isUnique": false }
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "market_listing",
+          "primaryKey": "PK_market_listing",
+          "indexes": [ "IX_market_listing_source_inventory_entry_id" ],
+          "indexDefinitions": [
+            { "name": "IX_market_listing_source_inventory_entry_id", "columns": [ "source_inventory_entry_id" ], "isUnique": false }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "20261203_nexus_scripture",
+      "fileName": "20261203_nexus_scripture.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "equipment_instance",
+        "primaryKey": "PK_equipment_instance",
+        "columns": [
+          { "name": "nexus_origins_json", "sqlType": "nvarchar", "maxLengthBytes": 200, "isNullable": true }
+        ],
+        "checkConstraints": [ "CK_equipment_instance_nexus_origins" ]
+      },
+      "additionalExpectations": [
+        {
+          "schema": "dbo",
+          "table": "equipment_nexus_registration",
+          "primaryKey": "PK_equipment_nexus_registration",
+          "columns": [
+            { "name": "book_instance_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+            { "name": "nexus_instance_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+            { "name": "position", "sqlType": "int", "maxLengthBytes": 4, "isNullable": false }
+          ],
+          "checkConstraints": [ "CK_equipment_nexus_registration_position", "CK_equipment_nexus_registration_distinct" ],
+          "indexes": [ "UQ_equipment_nexus_registration_position" ],
+          "indexDefinitions": [
+            { "name": "UQ_equipment_nexus_registration_position", "columns": [ "nexus_instance_id", "position" ], "isUnique": true }
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "equipment_nexus_operation",
+          "primaryKey": "PK_equipment_nexus_operation",
+          "columns": [
+            { "name": "operation_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+            { "name": "account_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+            { "name": "equipment_instance_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+            { "name": "request_hash", "sqlType": "nvarchar", "maxLengthBytes": 128, "isNullable": false },
+            { "name": "result_payload_json", "sqlType": "nvarchar", "maxLengthBytes": -1, "isNullable": false },
+            { "name": "created_at", "sqlType": "datetime2", "precision": 23, "scale": 3, "isNullable": false }
+          ],
+          "checkConstraints": [ "CK_equipment_nexus_operation_json" ],
+          "indexes": [ "IX_equipment_nexus_operation_account_created_at" ],
+          "indexDefinitions": [
+            { "name": "IX_equipment_nexus_operation_account_created_at", "columns": [ "account_id", "created_at" ], "isUnique": false }
+          ]
+        }
+      ]
+    }
+  ]
+}
