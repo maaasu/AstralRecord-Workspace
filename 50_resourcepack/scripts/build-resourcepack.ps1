@@ -896,7 +896,7 @@ foreach ($shader in $hudTextShaders) {
         throw "Missing action ring VFX block in Java pack shader: $shader"
     }
 }
-if ($utf8.GetString($java['action-ring-label-version.txt']) -cne '2') {
+if ($utf8.GetString($java['action-ring-label-version.txt']) -cne '3') {
     throw 'Invalid action ring label version marker in Java resource pack.'
 }
 $java.Add('skill-visuals-version.txt', $utf8.GetBytes('2'))
@@ -909,6 +909,21 @@ Add-ActionRingBedrockPanelEntries $bedrock $skillIcons
 $java.Add('action-ring-panel.sha256', $utf8.GetBytes($skillIcons.HudRevision))
 Add-ActionRingHudJavaEntries $java $skillIcons
 $actionRingVfxFont = $utf8.GetString($java['assets/astralrecord/font/action_ring_vfx.json']) | ConvertFrom-Json
+$vfxSpriteProvider = $actionRingVfxFont.providers | Where-Object { $_.type -ceq 'bitmap' -and $_.file -ceq 'astralrecord:font/action_ring_vfx.png' } | Select-Object -First 1
+if ($null -eq $vfxSpriteProvider -or $vfxSpriteProvider.height -ne 48 -or $vfxSpriteProvider.ascent -ne -3200) {
+    throw 'Invalid or missing action_ring_vfx bitmap provider in action_ring_vfx.json. Run scripts/generators/generate-action-ring-vfx.py.'
+}
+$vfxSpriteChars = [Collections.Generic.HashSet[int]]::new()
+foreach ($row in @($vfxSpriteProvider.chars)) {
+    foreach ($ch in $row.ToCharArray()) {
+        if ([int]$ch -ne 0) { [void]$vfxSpriteChars.Add([int]$ch) }
+    }
+}
+for ($cp = 0xE200; $cp -le 0xE208; $cp++) {
+    if (-not $vfxSpriteChars.Contains($cp)) {
+        throw ('Missing action_ring_vfx sprite U+{0:X4} in action_ring_vfx.json. Run scripts/generators/generate-action-ring-vfx.py.' -f $cp)
+    }
+}
 $vfxIconProvider = $actionRingVfxFont.providers | Where-Object { $_.type -ceq 'bitmap' -and $_.file -ceq 'astralrecord:font/action_ring_vfx_icons.png' } | Select-Object -First 1
 if ($null -eq $vfxIconProvider) {
     throw 'Missing action_ring_vfx_icons bitmap provider in action_ring_vfx.json. Run scripts/generators/generate-action-ring-vfx.py.'
