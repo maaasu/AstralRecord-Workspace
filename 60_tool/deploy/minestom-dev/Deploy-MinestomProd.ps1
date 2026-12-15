@@ -58,4 +58,6 @@ Get-ChildItem -LiteralPath $compilerSource -Filter '*.jar' -File | ForEach-Objec
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $compilerDest $_.Name) -Force
 }
 
+$null = Publish-MinestomScripts -Project $project -Target $TargetPath
+
 Write-Host "[prod] 配置が完了しました: $TargetPath"
