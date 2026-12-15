@@ -60,12 +60,29 @@ public final class SkillDamage {
     public static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
                    Attack attack, Map<Element, Double> ratios, Map<String, Double> defense,
                    double defensePenetration, double bonusCritRate) {
+        return hit(targeting, player, target, stats, attack, ratios, defense, defensePenetration, bonusCritRate,
+                1.0d, 0.0d, false);
+    }
+
+    public static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
+                   Attack attack, Map<Element, Double> ratios, Map<String, Double> defense,
+                   double defensePenetration, double bonusCritRate,
+                   double shieldDamageMultiplier, double maxHealthDamageRatio, boolean guaranteedCrit) {
         if (!targeting.canHit(player.getInstance(), target)) return Hit.MISSED;
         double mitigation = 1d - Math.clamp(defensePenetration, 0d, 1d);
+        double clampedShieldMult = Double.isFinite(shieldDamageMultiplier) && shieldDamageMultiplier > 0d
+                ? Math.clamp(shieldDamageMultiplier, 0.05d, 10.0d) : 1.0d;
+        double clampedMaxHpRatio = Double.isFinite(maxHealthDamageRatio)
+                ? Math.clamp(maxHealthDamageRatio, 0.0d, 1.0d) : 0.0d;
         Map<String, Double> effectiveStats = stats;
-        if (Math.abs(bonusCritRate) > 1.0e-6) {
+        if (Math.abs(bonusCritRate) > 1.0e-6 || guaranteedCrit) {
             var copy = new java.util.HashMap<>(stats);
-            copy.put("CRITICAL_RATE", value(stats, "CRITICAL_RATE", 5d) + bonusCritRate);
+            if (guaranteedCrit) {
+                copy.put("CRITICAL_RATE", 1000d);
+                copy.put("ACCURACY", Math.max(1000d, value(stats, "ACCURACY", 95d)));
+            } else {
+                copy.put("CRITICAL_RATE", value(stats, "CRITICAL_RATE", 5d) + bonusCritRate);
+            }
             effectiveStats = copy;
         }
         var calculated = calculate(effectiveStats, SkillBuffs.values(target, defense), attack, ratios,
@@ -74,12 +91,16 @@ public final class SkillDamage {
             calculated.log.miss(player, true);
             return Hit.MISSED;
         }
-        double damage = calculated.amount * SkillConditions.damageMultiplier(player);
+        double targetMaxHp = target instanceof CombatMob mob
+                ? mob.maximumHealth()
+                : target.getAttributeValue(net.minestom.server.entity.attribute.Attribute.MAX_HEALTH);
+        double bonusMaxHpDamage = clampedMaxHpRatio > 0d && targetMaxHp > 0d ? targetMaxHp * clampedMaxHpRatio : 0d;
+        double damage = (calculated.amount + bonusMaxHpDamage) * SkillConditions.damageMultiplier(player);
         if (damage <= 0) return Hit.BLOCKED;
         boolean shieldConsumed = false;
         float shieldDamage = 0f;
         if (target instanceof CombatMob mob) {
-            var split = mob.absorbShield(damage, value(stats, "SHIELD_DAMAGE_MULTIPLIER", 1d));
+            var split = mob.absorbShield(damage, value(stats, "SHIELD_DAMAGE_MULTIPLIER", 1d) * clampedShieldMult);
             damage = split.health();
             shieldConsumed = split.shield() > 0d;
             shieldDamage = (float) split.shield();

@@ -6,9 +6,9 @@ AstralRecord のスキル・モブ AI・ボスロジックは、Java の固有�
 
 ## ドキュメント一覧
 
-- [スキル作成ガイド](docs/SKILL_GUIDE.md) — アクティブ／パッシブスキルの書き方、YAML・リソースパック連携、レシピ集
-- [モブ・ボス作成ガイド](docs/MOB_BOSS_GUIDE.md) — フィールドモブ・ボス戦のフェーズ制御、ギミック、3D モデル・アリーナブロック制御
-- [API・コマンドリファレンス](docs/API_REFERENCE.md) — `@astralrecord/api` と `@astralrecord/kit` の全フック・全コマンド・全ヘルパー一覧
+- [スキル作成仕様](docs/SKILL_GUIDE.md) — 配置・紐づけ・フック一覧・制約
+- [モブ・ボス作成仕様](docs/MOB_BOSS_GUIDE.md) — 配置・紐づけ・フック一覧・自動クリーンアップ
+- [API・コマンドリファレンス](docs/API_REFERENCE.md) — `@astralrecord/api` と `@astralrecord/kit` のコンテキスト・コマンド・ヘルパー一覧
 
 ## 要件・コマンド
 

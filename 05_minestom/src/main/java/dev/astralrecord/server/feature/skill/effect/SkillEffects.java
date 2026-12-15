@@ -207,6 +207,8 @@ public final class SkillEffects {
         if (dynamic != null) {
             dynamic.clearPlayer(player);
         }
+        SkillDefenseGuards.clear(player);
+        ScriptEntityTags.clearAll(player);
     }
 
     public static Map<String, Double> modifiers(Player player, Map<String, Double> base) {
@@ -327,9 +329,23 @@ public final class SkillEffects {
 
         public SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, Map<SkillDamage.Element, Double> ratios,
                                       double defensePenetration, double bonusCritRate) {
+            return strike(target, attack, ratios, defensePenetration, bonusCritRate, 1.0d, 0.0d, false);
+        }
+
+        public SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio,
+                                      double defensePenetration, double bonusCritRate,
+                                      double shieldDamageMultiplier, double maxHealthDamageRatio, boolean guaranteedCrit) {
+            return strike(target, attack, Map.of(element, ratio), defensePenetration, bonusCritRate,
+                    shieldDamageMultiplier, maxHealthDamageRatio, guaranteedCrit);
+        }
+
+        public SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, Map<SkillDamage.Element, Double> ratios,
+                                      double defensePenetration, double bonusCritRate,
+                                      double shieldDamageMultiplier, double maxHealthDamageRatio, boolean guaranteedCrit) {
             if (!present()) return SkillDamage.Hit.MISSED;
             var hit = SkillDamage.hit(targeting, player, target, stats, attack, ratios,
-                    resources.targetStats(target), defensePenetration, bonusCritRate);
+                    resources.targetStats(target), defensePenetration, bonusCritRate,
+                    shieldDamageMultiplier, maxHealthDamageRatio, guaranteedCrit);
             if (hit.damaged() || hit.evaded()) {
                 resources.skillTelemetryHit(player, target, telemetry, attack, ratios, hit);
             }
@@ -379,7 +395,8 @@ public final class SkillEffects {
 
         public int clearNegativeEffects(Player target) {
             if (!present() || target.getInstance() != instance) return 0;
-            int removed = resources.clearNegativeBuffs(target) + SkillBuffs.clearNegative(target);
+            int removed = resources.clearNegativeBuffs(target) + SkillBuffs.clearNegative(target)
+                    + SkillConditions.clearCrowdControls(target);
             for (var type : SkillConditions.Type.values()) if (SkillConditions.remove(target, type)) removed++;
             return removed;
         }
