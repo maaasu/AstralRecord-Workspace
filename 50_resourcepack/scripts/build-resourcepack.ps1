@@ -91,6 +91,10 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/textures/font/action_ring_cooldown.png'
     'assets/astralrecord/font/action_ring_label.json'
     'assets/astralrecord/textures/font/action_ring_label.png'
+    'assets/astralrecord/textures/font/action_ring_label_icons.png'
+    'assets/astralrecord/font/action_ring_vfx.json'
+    'assets/astralrecord/textures/font/action_ring_vfx.png'
+    'assets/astralrecord/textures/font/action_ring_vfx_icons.png'
     'assets/astralrecord/font/dodge_charges.json'
     'assets/astralrecord/textures/font/dodge_charges.png'
     'assets/astralrecord/textures/font/location_hud_adventure_icons.png'
@@ -888,6 +892,12 @@ foreach ($shader in $hudTextShaders) {
     if (-not $utf8.GetString($java[$shader]).Contains('// BEGIN ASTRALRECORD SKILL VFX')) {
         throw "Missing world-space skill VFX block in Java pack shader: $shader"
     }
+    if (-not $utf8.GetString($java[$shader]).Contains('// BEGIN ASTRALRECORD ACTION RING VFX')) {
+        throw "Missing action ring VFX block in Java pack shader: $shader"
+    }
+}
+if ($utf8.GetString($java['action-ring-label-version.txt']) -cne '2') {
+    throw 'Invalid action ring label version marker in Java resource pack.'
 }
 $java.Add('skill-visuals-version.txt', $utf8.GetBytes('2'))
 
@@ -898,6 +908,22 @@ if ($utf8.GetString($java['wide-combat-meter-version.txt']) -cne '1') {
 Add-ActionRingBedrockPanelEntries $bedrock $skillIcons
 $java.Add('action-ring-panel.sha256', $utf8.GetBytes($skillIcons.HudRevision))
 Add-ActionRingHudJavaEntries $java $skillIcons
+$actionRingVfxFont = $utf8.GetString($java['assets/astralrecord/font/action_ring_vfx.json']) | ConvertFrom-Json
+$vfxIconProvider = $actionRingVfxFont.providers | Where-Object { $_.type -ceq 'bitmap' -and $_.file -ceq 'astralrecord:font/action_ring_vfx_icons.png' } | Select-Object -First 1
+if ($null -eq $vfxIconProvider) {
+    throw 'Missing action_ring_vfx_icons bitmap provider in action_ring_vfx.json. Run scripts/generators/generate-action-ring-vfx.py.'
+}
+$vfxIconChars = [Collections.Generic.HashSet[int]]::new()
+foreach ($row in @($vfxIconProvider.chars)) {
+    foreach ($ch in $row.ToCharArray()) {
+        if ([int]$ch -ne 0) { [void]$vfxIconChars.Add([int]$ch) }
+    }
+}
+foreach ($id in $skillIcons.Ids) {
+    if (-not $vfxIconChars.Contains(0xE800 + $id)) {
+        throw "Skill sprite $id missing from action_ring_vfx.json. Regenerate with scripts/generators/generate-action-ring-vfx.py."
+    }
+}
 Add-ActionRingHudBedrockEntries $bedrock $skillIcons
 Add-ArmorAssetEntries $java $bedrock
 Add-GuiThemeEntries $java $bedrock

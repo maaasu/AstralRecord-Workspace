@@ -147,9 +147,9 @@ public final class ActionRing {
         long confirmedAt;
         long confirmationRequestedAt = -1;
 
-        JavaSession(Player player, Context context, boolean holding, boolean javaRingLabel) {
+        JavaSession(Player player, Context context, boolean holding, boolean javaRingLabel, boolean javaRingVfx) {
             super(player, context);
-            hud = new ActionRingHud(javaRingLabel);
+            hud = new ActionRingHud(javaRingLabel, javaRingVfx);
             aim = ActionRingAim.from(player.getPosition().direction());
             openedAt = player.getAliveTicks();
             this.holding = holding;
@@ -170,6 +170,7 @@ public final class ActionRing {
     private final Function<Player, Context> current;
     private final BiPredicate<Player, String> cast;
     private final boolean javaRingLabel;
+    private volatile boolean javaRingVfx;
     private final Predicate<Entity> npc;
     private final Map<Player, Session> sessions = new ConcurrentHashMap<>();
     private final Map<Player, Long> lastBedrockClick = new ConcurrentHashMap<>();
@@ -193,6 +194,11 @@ public final class ActionRing {
         this.cast = Objects.requireNonNull(cast);
         this.javaRingLabel = javaRingLabel;
         this.npc = Objects.requireNonNull(npc);
+    }
+
+    /** アクションリング v2（シェーダーVFX・飛行アニメーション・照準外ドック・アイコン付きラベル）の有効状態を設定する。 */
+    public void javaVfx(boolean enabled) {
+        this.javaRingVfx = enabled;
     }
 
     /** 配布マニフェストの Java リング互換版と照合する識別子。 */
@@ -397,7 +403,7 @@ public final class ActionRing {
         } else if (configured.size() == 1) {
             castSlot(player, configured.getFirst());
         } else if (context.javaHud()) {
-            JavaSession session = new JavaSession(player, context, holding, javaRingLabel);
+            JavaSession session = new JavaSession(player, context, holding, javaRingLabel, javaRingVfx);
             sessions.put(player, session);
             renderJava(player, session, configured);
             GuiSound.OPEN.play(player);
