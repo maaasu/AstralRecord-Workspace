@@ -181,10 +181,10 @@ Agentを旧版へ戻す場合は、旧版を起動する前に `externalJavaStat
 
 ### サインイン中のDevをサーバー台帳から操作する
 
-サーバー台帳の `dev2` はDEV-01のJava、`10_Dev`、待受ポート `25574` の状態監視設定を使います。起動・正常停止と定期再起動を使うには、対応するDEV-01のRunner・Agent、Devの操作受付、APP-01のWebを更新します。Runnerは「コンポーネント別の更新」の停止条件を満たしてから更新します。
+サーバー台帳の `dev` はDEV-01のJava、`10_Dev`、待受ポート `25574` の状態監視設定を使います。起動・正常停止と定期再起動を使うには、対応するDEV-01のRunner・Agent、Devの操作受付、APP-01のWebを更新します。Runnerは「コンポーネント別の更新」の停止条件を満たしてから更新します。
 
 1. DEV-01で、Devを普段運転するWindowsユーザーのSIDを確認します。通常のPowerShellで `[Security.Principal.WindowsIdentity]::GetCurrent().User.Value` を実行すると表示されます。
-2. DEV-01の管理者PowerShell 7で `Install-Dev2Interactive.ps1 -UserSid <対象SID>` を実行します。操作受付は対象ユーザーのログオン時に起動し、サインイン中に終了した場合は1分ごとのトリガーで起動します。更新時に旧版の受付が実行中なら、配布の完了とDevの正常停止を確認してから旧タスクを終了し、管理者PowerShellで登録をやり直します。
+2. DEV-01の管理者PowerShell 7で `Install-Dev2Interactive.ps1 -UserSid <対象SID>` を実行します。操作受付は対象ユーザーのログオン時に起動し、サインイン中に終了した場合は1分ごとのトリガーで起動します。更新時に旧版の受付が実行中なら、配布の完了とDevの正常停止を確認してから **`Disable-ScheduledTask` → `Stop-ScheduledTask`**（自動再起動を抑止してから停止）で旧タスクを終了し、管理者PowerShellで登録をやり直します。
 3. 更新したAgentの `config.json` に、既存の `externalJavaStatusPorts` の `25574` と `dev2InteractiveUserSid` を設定します。定期再起動にはAgentの `enableSchedules` とWebの `Control:EnableSchedules` を有効にします。設定変更時は事前に設定ファイルを退避し、対象サービスを再起動してAgentの再接続を確認します。
 4. サインイン中はサーバー台帳のDev行から起動・正常停止できます。操作の結果は、台帳の稼働状態と「操作・ログ」で確認します。
 5. Devの「定期再起動・予約」で時刻と有効状態を設定します。適用済みになったら「今すぐ実行」を使えます。停止中、または01・02番の配布と重なった場合はスキップします。正常停止の完了を待って起動し、共有APIへの保存セッション登録まで確認します。実行結果は予約画面の履歴で確認できます。履歴で結果を確認できない場合は、稼働状態とログを照合してください。

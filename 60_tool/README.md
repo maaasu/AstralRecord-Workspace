@@ -13,13 +13,13 @@
 | Minestom `dev` をホットスワップする | `02-minestom-hotswap.bat` | 起動中の JVM で互換性のあるメソッド本体を更新（互換入口: `02-minestom-dev2-hotswap.bat`）。[02番の手順](02-deploy-debug-plugin-only/README.md) |
 | TS・関連 YAML・差分 RP を高速同期する | `dev-content-reload.bat` | TypeScript 増分ビルド・TS 関連 YAML 差分同期＆Dev API 高速シード・Java 差分オーバーレイパック生成を 3 並列実行（通常はゲーム内 `/content reload` から自動実行）。[高速コンテンツ同期](dev-content-reload/README.md) |
 
-01・02 は呼び出した作業ツリーの `05_minestom` を使用します。配布は DEV-01 で行い、稼働中は Dev2 を起動した Windows セッションを使います。ビルド・テストのみを行う場合は `-BuildOnly` を指定します。API・パックと Dev2 本体を同時に更新する場合は、05 の成功後に 01 を実行します。
+01・02 は呼び出した作業ツリーの `05_minestom` を使用します。配布は DEV-01 で行い、稼働中は Dev を起動した Windows セッションを使います。ビルド・テストのみを行う場合は `-BuildOnly` を指定します。API・パックと Dev 本体を同時に更新する場合は、05 の成功後に 01 を実行します。
 
 ## マスタと周辺ツール
 
 | 目的 | 入口 | 責務・手順 |
 |---|---|---|
-| マスタ編集と更新ツールをアプリで使う | `AstralRecordMasterEditor.exe` | マスタ編集、Minestom Dev2 の更新、API・パックと Web の配布、共有マスターや周辺ツールの計画・実行。[デスクトップ版](05-master-data-editor/DESKTOP.md) |
+| マスタ編集と更新ツールをアプリで使う | `AstralRecordMasterEditor.exe` | マスタ編集、Minestom Dev の更新、API・パックと Web の配布、共有マスターや周辺ツールの計画・実行。[デスクトップ版](05-master-data-editor/DESKTOP.md) |
 | 共有マスターを反映する | `03-master-data-reload.bat` | 共用のマスター反映処理で Filebase 同期・seed・再読込確認・パッチ公開を行います。[マスタ反映](03-master-data-reload/README.md) |
 | Claude・Codex の古い作業ツリーを整理する | `18-worktree-cleanup.bat` | 取り込み済みの作業ツリーとブランチを整理し、管理ファイルと最新ログを更新。日次実行はメインワークスペースで `18-worktree-cleanup/Register-WorktreeCleanupTask.ps1` を実行して登録する。[対象と登録手順](../.codex/skills/astralrecord-prune-codex-worktrees/SKILL.md#日次実行) |
 
@@ -89,9 +89,9 @@ API を配置する 05、`paper-deploy-debug.bat`、10 では、配置の前に�
 
 | ディレクトリ・ファイル | 担当すること | 呼び出し元 |
 |---|---|---|
-| `01-deploy-debug/Update-MinestomDev2.ps1` | Minestom Dev2 のビルド・配布・復旧の受付 | 01 |
-| `02-deploy-debug-plugin-only/HotSwap-MinestomDev2.ps1` | Minestom Dev2 の稼働中のメソッド差し替え | 02 |
-| `19-minestom-dev2-deploy/` | Minestom Dev2 のビルド・配布・復旧 | 01 |
+| `01-deploy-debug/Update-MinestomDev2.ps1` | Minestom Dev のビルド・配布・復旧の受付 | 01 |
+| `02-deploy-debug-plugin-only/HotSwap-MinestomDev2.ps1` | Minestom Dev の稼働中のメソッド差し替え | 02 |
+| `19-minestom-dev2-deploy/` | Minestom Dev のビルド・配布・復旧 | 01 |
 | `01-deploy-debug/dev-update.ps1` | 旧 Paper Dev 更新・共有マスター反映の状態管理 | `paper-deploy-debug.bat`・03 |
 | `01-deploy-debug/deploy-debug.ps1` | 共用のビルド、DB migration、ファイル配置、API/Web 配置前検査 | 旧 Paper Dev 更新・03・05・06・10 |
 | `02-deploy-debug-plugin-only/runs/` / `03-master-data-reload/runs/` | 従来の Paper プラグイン更新・マスタ反映の実行記録 | Paper 配布、03 |

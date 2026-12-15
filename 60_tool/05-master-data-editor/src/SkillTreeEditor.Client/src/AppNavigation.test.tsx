@@ -58,7 +58,7 @@ it('shows the Minestom operations before the separately labeled Paper action', a
   render(<App />)
 
   const navigation = within(await screen.findByRole('navigation', { name: 'ビルド・反映' }))
-  const minestom = navigation.getByRole('button', { name: /01.*Minestom Dev2 更新/ })
+  const minestom = navigation.getByRole('button', { name: /01.*Minestom Dev 更新/ })
   expect(navigation.getAllByRole('button')[0]).toBe(minestom)
   fireEvent.click(minestom)
   const mode = await screen.findByRole('combobox', { name: '実行方法' })
@@ -68,7 +68,7 @@ it('shows the Minestom operations before the separately labeled Paper action', a
   ])
   expect(runs).toHaveBeenCalled()
 
-  const hotswap = navigation.getByRole('button', { name: /02.*Minestom Dev2 ホットスワップ/ })
+  const hotswap = navigation.getByRole('button', { name: /02.*Minestom Dev ホットスワップ/ })
   expect(navigation.getAllByRole('button')[1]).toBe(hotswap)
   fireEvent.click(hotswap)
   expect(await screen.findByRole('button', { name: 'ホットスワップ' })).toBeVisible()

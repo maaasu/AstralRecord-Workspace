@@ -1,6 +1,6 @@
 # 旧 Paper Dev の更新と互換運用
 
-旧 RPG プラグインの移行・互換確認と既存環境の運用に使います。ゲームサーバーの通常開発は [Minestom Dev2 の更新手順](README.md) を参照してください。この資料の旧 01・02 は、下の「入口の整理」にある Paper の各実行モードを指します。
+旧 RPG プラグインの移行・互換確認と既存環境の運用に使います。ゲームサーバーの通常開発は [Minestom Dev の更新手順](README.md) を参照してください。この資料の旧 01・02 は、下の「入口の整理」にある Paper の各実行モードを指します。
 
 Control 管理を有効にした PC で Paper 更新や 03 を実行するときは、[既存ツールgate](../control-gate/README.md)の`controlGate`を同じ設定ファイルに追加し、事前にControl CLIへ対話ログインしてください。PowerShellの`dev-update.ps1`直接実行も同じgateを通ります。管理下のDev停止/稼働状態はRunnerが確認し、`-ServersStopped`/`-ServerAlreadyRunning`はその代替証明になりません。`deploy-debug.ps1`単独の直接配布は管理下で拒否します。
 
@@ -60,7 +60,7 @@ Devを動かしたまま実行する場合も、プレイヤーの入場を閉�
 
 ## 一度だけ行う設定
 
-旧 Paper Dev は `C:\server\AstralRecord-Dev\90_Backup\10_Dev_paper` へ退避済みです。Minestom Dev2 の現用ディレクトリは `C:\server\AstralRecord-Dev\10_Dev` です。
+旧 Paper Dev は `C:\server\AstralRecord-Dev\90_Backup\10_Dev_paper` へ退避済みです。Minestom Dev の現用ディレクトリは `C:\server\AstralRecord-Dev\10_Dev` です。
 
 既存の `deploy-debug.config.json` に `devWorkflow` を追加しています。必要ならこのファイルを `deploy-debug.local.json` にコピーしてください。localが存在する場合はそちらが優先されます。明示の `-ConfigPath` も使用できます。配置先・API/Webの有効無効は既存設定を引き継ぎます。DevのJARとマスタだけなら `api.enabled` / `web.enabled` をfalseにして設定します。
 
