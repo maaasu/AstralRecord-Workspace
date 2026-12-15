@@ -22,10 +22,10 @@ final class ActionRingHud {
     private static final Key VFX_FONT = Key.key("astralrecord", "action_ring_vfx");
     private static final Key DEFAULT_FONT = Key.key("minecraft", "default");
     private static final TextColor DIMMED = TextColor.color(0x9a9eae);
-    private static final TextColor RETRACTING = TextColor.color(0x90867e);
     private static final TextColor PROMPT_MINT = TextColor.color(0x88ffaa);
     private static final int TITLE_HEARTBEAT = 16;
-    private static final int FLIGHT_TICKS = 6;
+    private static final int CONFIRM_ANIM_TICKS = 9;
+    private static final int CONFIRM_IDLE_SWITCH_TICK = CONFIRM_ANIM_TICKS + 2;
 
     // action_ring_vfx.json のスプライト符号
     private static final int VFX_HALO = 0xE200;
@@ -36,7 +36,13 @@ final class ActionRingHud {
     private static final int VFX_SPARKLES = 0xE205;
     private static final int VFX_SELECTION_AURA = 0xE206;
     private static final int VFX_RING_SHIMMER = 0xE207;
+    private static final int VFX_RING_RETRACT = 0xE208;
     private static final int VFX_SKILL_ICON_BASE = 0xE800;
+
+    private static final Component VFX_REWIND_COMPONENT = Component.text(VFX_REWIND)
+            .font(VFX_FONT)
+            .color(NamedTextColor.WHITE)
+            .shadowColor(ShadowColor.none());
 
     // action_ring_label_icons.png のインライン操作・状態アイコン
     private static final String ICON_LMB = "\uE4E0";
@@ -57,6 +63,8 @@ final class ActionRingHud {
     private Component lastImage;
     private Component lastDetail;
     private long lastSent;
+    private boolean confirmAnimSent;
+    private boolean confirmIdleSent;
 
     ActionRingHud(boolean javaRingLabel) {
         this(javaRingLabel, false);
@@ -77,8 +85,52 @@ final class ActionRingHud {
         if (confirmed >= 0) {
             ActionRing.Slot slot = slots.get(confirmed);
             if (vfxEnabled) {
-                renderConfirmedVfx(image, slot, confirmed, count, openedTick, confirmedTick, tick);
+                long elapsed = Math.max(0, tick - confirmedTick);
                 detail = label(slot, true);
+                // 確定直後のワンショット演出はクライアントの Title fadeIn（Color.a 255段階・実FPS補間）で
+                // 1パケットのまま滑らかに再生する。完了前の再送はタイマーをリセットするため完全にスキップする。
+                if (confirmAnimSent && !confirmIdleSent && elapsed < CONFIRM_IDLE_SWITCH_TICK) {
+                    if (!detail.equals(lastDetail)) {
+                        player.sendPacket(new SetTitleSubTitlePacket(detail));
+                        lastDetail = detail;
+                    }
+                    return;
+                }
+                if (!confirmAnimSent) {
+                    renderConfirmedAnimVfx(image, slot, confirmed, count);
+                    Component display = image.build();
+                    player.sendPacket(new SetTitleTimePacket(CONFIRM_ANIM_TICKS, 40, 2));
+                    if (!detail.equals(lastDetail)) {
+                        player.sendPacket(new SetTitleSubTitlePacket(detail));
+                        lastDetail = detail;
+                    }
+                    player.sendPacket(new SetTitleTextPacket(display));
+                    lastImage = display;
+                    lastSent = tick;
+                    confirmAnimSent = true;
+                    confirmIdleSent = false;
+                    return;
+                }
+                // 確定演出完了後は 0px シームレスに定常待機（GameTime 連続回転・呼吸）へ切替。
+                renderConfirmedIdleVfx(image, slot, confirmed, count);
+                Component display = image.build();
+                boolean switchingToIdle = !confirmIdleSent;
+                boolean detailChanged = !detail.equals(lastDetail);
+                if (!switchingToIdle && display.equals(lastImage) && !detailChanged && tick - lastSent < TITLE_HEARTBEAT) {
+                    return;
+                }
+                if (switchingToIdle) {
+                    player.sendPacket(new SetTitleTimePacket(0, 22, 2));
+                    confirmIdleSent = true;
+                }
+                if (detailChanged) {
+                    player.sendPacket(new SetTitleSubTitlePacket(detail));
+                    lastDetail = detail;
+                }
+                player.sendPacket(new SetTitleTextPacket(display));
+                lastImage = display;
+                lastSent = tick;
+                return;
             } else {
                 int frame = (int) Math.clamp(tick - confirmedTick, 0, 7);
                 glyph(image, 0xe409 + frame, null, false);
@@ -86,8 +138,10 @@ final class ActionRingHud {
                 if (age >= 2) detail = label(slot, true);
             }
         } else {
+            confirmAnimSent = false;
+            confirmIdleSent = false;
             if (vfxEnabled) {
-                renderRingBackdropVfx(image, age, tick);
+                renderRingBackdropVfx(image, age);
             }
             glyph(image, 0xe401 + (int) Math.clamp(age, 0, 7), null, false);
             if (age >= 2) {
@@ -106,11 +160,15 @@ final class ActionRingHud {
             }
         }
         Component display = image.build();
-        if (display.equals(lastImage) && detail.equals(lastDetail) && tick - lastSent < TITLE_HEARTBEAT) return;
+        boolean detailChanged = !detail.equals(lastDetail);
+        if (display.equals(lastImage) && !detailChanged && tick - lastSent < TITLE_HEARTBEAT) return;
         if (lastImage == null) player.sendPacket(new SetTitleTimePacket(0, 22, 2));
-        player.sendPackets(new SetTitleSubTitlePacket(detail), new SetTitleTextPacket(display));
+        if (lastImage == null || detailChanged) {
+            player.sendPacket(new SetTitleSubTitlePacket(detail));
+            lastDetail = detail;
+        }
+        player.sendPacket(new SetTitleTextPacket(display));
         lastImage = display;
-        lastDetail = detail;
         lastSent = tick;
     }
 
@@ -118,80 +176,62 @@ final class ActionRingHud {
         if (lastImage != null) player.sendPacket(new ClearTitlesPacket(true));
     }
 
-    private static void renderRingBackdropVfx(TextComponent.Builder image, long age, long tick) {
+    private static void renderRingBackdropVfx(TextComponent.Builder image, long age) {
         if (age >= 0 && age <= 6) {
             int progress = (int) Math.clamp(age * 42, 0, 255);
             vfxGlyph(image, VFX_SHOCKWAVE, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_RING, 0), progress);
         }
         if (age >= 2) {
-            vfxGlyph(image, VFX_HALO, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_RING, 1), phase(tick, 3));
-            vfxGlyph(image, VFX_RING_SHIMMER, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_RING, 7), phase(tick, 6));
+            // 回転・光弧位相はクライアントの GameTime で毎フレーム連続更新されるため、B=0 固定で毎tick再送を防ぐ。
+            vfxGlyph(image, VFX_HALO, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_RING, 1), 0);
+            vfxGlyph(image, VFX_RING_SHIMMER, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_RING, 7), 0);
         }
     }
 
     private static void renderFocusedSlotVfx(TextComponent.Builder image, int focus, int count,
                                              long focusTick, long tick) {
-        vfxGlyph(image, VFX_HALO, MARKER_SLOT_VFX, encodeSlot(0, count, focus), phase(tick, 8));
-        vfxGlyph(image, VFX_SELECTION_AURA, MARKER_SLOT_VFX, encodeSlot(1, count, focus), phase(tick, 12));
+        vfxGlyph(image, VFX_HALO, MARKER_SLOT_VFX, encodeSlot(0, count, focus), 0);
+        vfxGlyph(image, VFX_SELECTION_AURA, MARKER_SLOT_VFX, encodeSlot(1, count, focus), 0);
         long sinceFocus = tick - focusTick;
         if (sinceFocus >= 0 && sinceFocus <= 3) {
-            int progress = (int) Math.clamp(sinceFocus * 70 + 35, 0, 255);
+            int progress = (int) Math.clamp(sinceFocus * 70 + 35, 1, 255);
             vfxGlyph(image, VFX_STARBURST, MARKER_SLOT_VFX, encodeSlot(3, count, focus), progress);
         }
     }
 
-    private static void renderConfirmedVfx(TextComponent.Builder image, ActionRing.Slot slot,
-                                           int confirmed, int count, long openedTick, long confirmedTick, long tick) {
-        long elapsed = Math.max(0, tick - confirmedTick);
-        // 確定直後の数 tick は確定時の開度から外周リングを縮小退場させ、急に消える違和感を抑える。
-        int maxOpen = (int) Math.clamp(confirmedTick - openedTick, 0, 6);
-        int retractFrame = maxOpen - (int) elapsed * 2;
-        if (elapsed <= 3 && retractFrame >= 0) {
-            glyph(image, 0xe401 + retractFrame, RETRACTING, false);
-        }
-        // 選択元スロットでの確定ショックウェーブ＆閃光バースト
-        if (elapsed <= 7) {
-            int waveProgress = (int) Math.clamp(elapsed * 36 + 18, 0, 255);
-            int starProgress = (int) Math.clamp(elapsed * 38 + 20, 0, 255);
-            vfxGlyph(image, VFX_SHOCKWAVE, MARKER_SLOT_VFX, encodeSlot(2, count, confirmed), waveProgress);
-            vfxGlyph(image, VFX_STARBURST, MARKER_SLOT_VFX, encodeSlot(3, count, confirmed), starProgress);
-        }
-        // 中央クロスヘアを塞がないオープンセンター照準レティクル（確定でロックオン収束→待機呼吸）
-        if (elapsed <= FLIGHT_TICKS) {
-            int lockProgress = (int) Math.clamp(elapsed * 255 / FLIGHT_TICKS, 0, 255);
-            vfxGlyph(image, VFX_RETICLE, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_CROSSHAIR, 5), lockProgress);
-        } else {
-            vfxGlyph(image, VFX_RETICLE, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_CROSSHAIR, 6), phase(tick, 5));
-        }
-        // クロスヘア下方の待機ドック演出（回転魔法陣・逆回転スパークル・メダリオン台座）
-        if (elapsed >= 3) {
-            vfxGlyph(image, VFX_HALO, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 1), phase(tick, 5));
-            vfxGlyph(image, VFX_SPARKLES, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 2), phase(tick, 7));
-        }
-        if (elapsed >= 2 && elapsed <= FLIGHT_TICKS) {
-            int popProgress = (int) Math.clamp((elapsed - 2) * 255 / (FLIGHT_TICKS - 2), 0, 255);
-            vfxGlyph(image, VFX_MEDALLION, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 3), popProgress);
-        } else if (elapsed > FLIGHT_TICKS) {
-            vfxGlyph(image, VFX_MEDALLION, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 4), phase(tick, 4));
-        }
-        // スキルアイコン本体：リング枠から弧を描いて残像付きで待機ドックへ飛行し、到着後は呼吸待機
+    /** 確定直後の全演出（リング収束・3残像曲線飛行・照準ロックオン・ドック出現・着地バースト）を1パケットに束ねる。 */
+    private static void renderConfirmedAnimVfx(TextComponent.Builder image, ActionRing.Slot slot,
+                                               int confirmed, int count) {
+        // 外周リングの滑らかな縮小退場（シェーダー側で Color.a 進行度に応じて縮小フェードアウト）
+        vfxGlyph(image, VFX_RING_RETRACT, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_RING, 9), 0);
+        // 選択元スロットの確定ショックウェーブ＆8方向スターバースト
+        vfxGlyph(image, VFX_SHOCKWAVE, MARKER_SLOT_VFX, encodeSlot(2, count, confirmed), 0);
+        vfxGlyph(image, VFX_STARBURST, MARKER_SLOT_VFX, encodeSlot(3, count, confirmed), 0);
+        // 中央クロスヘアを塞がないオープンセンター照準レティクル（45度回転ロックオン→待機呼吸シームレス接続）
+        vfxGlyph(image, VFX_RETICLE, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_CROSSHAIR, 5), 0);
+        // クロスヘア下方の待機ドック（回転魔法陣・逆回転スパークル・メダリオン台座ポップイン→待機呼吸接続）
+        vfxGlyph(image, VFX_HALO, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 10), 0);
+        vfxGlyph(image, VFX_SPARKLES, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 11), 0);
+        vfxGlyph(image, VFX_MEDALLION, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 3), 0);
+        // スキルアイコン：3段残像（奥からシアン→黄金→金白）＋本体（手前）の連続曲線飛行→待機呼吸接続
         int iconGlyph = VFX_SKILL_ICON_BASE + sprite(slot);
-        if (elapsed <= FLIGHT_TICKS) {
-            int p = (int) Math.clamp(elapsed * 255 / FLIGHT_TICKS, 0, 255);
-            if (elapsed >= 1) {
-                vfxGlyph(image, iconGlyph, MARKER_FLIGHT_ICON, encodeSlot(2, count, confirmed), Math.max(0, p - 70));
-                vfxGlyph(image, iconGlyph, MARKER_FLIGHT_ICON, encodeSlot(1, count, confirmed), Math.max(0, p - 35));
-            }
-            vfxGlyph(image, iconGlyph, MARKER_FLIGHT_ICON, encodeSlot(0, count, confirmed), p);
-        } else {
-            vfxGlyph(image, iconGlyph, MARKER_FLIGHT_ICON, encodeSlot(3, count, confirmed), phase(tick, 4));
-        }
-        // ドック到着時のロックイン衝撃波＆スターバースト
-        if (elapsed >= FLIGHT_TICKS && elapsed <= FLIGHT_TICKS + 5) {
-            int lockBurst = (int) Math.clamp((elapsed - FLIGHT_TICKS) * 51 + 15, 0, 255);
-            vfxGlyph(image, VFX_SHOCKWAVE, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 0), lockBurst);
-            vfxGlyph(image, VFX_STARBURST, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 8), lockBurst);
-        }
+        vfxGlyph(image, iconGlyph, MARKER_FLIGHT_ICON, encodeSlot(3, count, confirmed), 0);
+        vfxGlyph(image, iconGlyph, MARKER_FLIGHT_ICON, encodeSlot(2, count, confirmed), 0);
+        vfxGlyph(image, iconGlyph, MARKER_FLIGHT_ICON, encodeSlot(1, count, confirmed), 0);
+        vfxGlyph(image, iconGlyph, MARKER_FLIGHT_ICON, encodeSlot(0, count, confirmed), 0);
+        // 待機ドック着地時のロックイン衝撃波＆8方向スターバースト
+        vfxGlyph(image, VFX_SHOCKWAVE, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 12), 0);
+        vfxGlyph(image, VFX_STARBURST, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 8), 0);
+    }
+
+    /** 確定飛行完了後の定常待機表示（5クワッドのみ、GameTime 駆動で heartbeat 以外の再送ゼロ）。 */
+    private static void renderConfirmedIdleVfx(TextComponent.Builder image, ActionRing.Slot slot,
+                                               int confirmed, int count) {
+        vfxGlyph(image, VFX_RETICLE, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_CROSSHAIR, 6), 0);
+        vfxGlyph(image, VFX_HALO, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 1), 0);
+        vfxGlyph(image, VFX_SPARKLES, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 2), 0);
+        vfxGlyph(image, VFX_MEDALLION, MARKER_ANCHOR_VFX, encodeAnchor(ANCHOR_DOCK, 4), 0);
+        vfxGlyph(image, VFX_SKILL_ICON_BASE + sprite(slot), MARKER_FLIGHT_ICON, encodeSlot(0, count, confirmed), 1);
     }
 
     private static int encodeSlot(int highBits, int count, int slot) {
@@ -204,19 +244,12 @@ final class ActionRingHud {
         return ((anchor & 7) << 5) | (style & 31);
     }
 
-    private static int phase(long tick, int speed) {
-        return (int) Math.floorMod(tick * speed, 256);
-    }
-
     private static void vfxGlyph(TextComponent.Builder image, int codePoint, int red, int green, int blue) {
         image.append(Component.text(Character.toString(codePoint))
                 .font(VFX_FONT)
                 .color(TextColor.color(red, green, blue))
                 .shadowColor(ShadowColor.none()));
-        image.append(Component.text(VFX_REWIND)
-                .font(VFX_FONT)
-                .color(NamedTextColor.WHITE)
-                .shadowColor(ShadowColor.none()));
+        image.append(VFX_REWIND_COMPONENT);
     }
 
     private static int sprite(ActionRing.Slot slot) {

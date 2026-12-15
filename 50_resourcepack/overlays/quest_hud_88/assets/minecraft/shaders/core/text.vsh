@@ -332,27 +332,40 @@ void main() {
         vec2 arRingCenter = arCenter + vec2(0.0, -12.0);
         vec2 arDock = arCenter + vec2(0.0, 52.0);
         float arT = float(questCode.b) / 255.0;
+        float arAnimT = clamp((Color.a - 0.035) / 0.965, 0.0, 1.0);
         float arTau = 6.28318530718;
+        float arRingHaloPhase = arT * arTau;
+        float arDockHaloPhase = arT * arTau;
+        float arDockSparkPhase = arT * arTau;
+        float arSweepPhase = arT * arTau;
+        float arFocusHaloPhase = arT * arTau;
+        float arFocusAuraPhase = arT * arTau;
+        float arIdlePhase = arT * arTau;
         vec3 arGold = vec3(1.0, 0.878, 0.541);
         vec3 arTeal = vec3(0.431, 0.933, 0.961);
         vec3 arWarm = vec3(1.0, 0.965, 0.843);
-        float arCornerMix = 0.5 + 0.5 * sin(float(arCorner) * 1.57079632679 + arT * arTau * 2.0);
+        float arCornerMix = 0.5 + 0.5 * sin(float(arCorner) * 1.57079632679 + arDockSparkPhase);
         vec3 arShimmer = mix(arGold, arTeal, arCornerMix);
         vec2 arPos = arCenter;
         float arSize = 0.0;
         float arRot = 0.0;
         vec3 arColor = vec3(1.0);
-        float arAlpha = 1.0;
+        float arAlpha = 0.0;
+        bool arAlphaDriven = false;
         if (questType == 228) {
             int arCount = ((questCode.g >> 3) & 7) + 1;
             int arSlot = questCode.g & 7;
             int arTrail = (questCode.g >> 6) & 3;
-            if (arTrail == 3) {
-                float arPhase = arT * arTau;
-                arPos = arDock + vec2(0.0, sin(arPhase) * 1.5);
-                arSize = 32.0 + sin(arPhase * 2.0) * 1.2;
-                arColor = mix(vec3(1.0), arWarm, 0.16 * (0.5 + 0.5 * sin(arPhase)));
+            arAlphaDriven = questCode.b == 0;
+            if (!arAlphaDriven) {
+                if (arTrail == 0) {
+                    arPos = arDock + vec2(0.0, sin(arIdlePhase) * 1.5);
+                    arSize = 32.0 + sin(arIdlePhase * 2.0) * 1.2;
+                    arColor = mix(vec3(1.0), arWarm, 0.16 * (0.5 + 0.5 * sin(arIdlePhase)));
+                    arAlpha = 1.0;
+                }
             } else {
+                float arFlyU = clamp(arAnimT / 0.62, 0.0, 1.0);
                 float arAng = arTau * float(arSlot) / float(arCount);
                 vec2 arStart = arRingCenter + vec2(sin(arAng), -cos(arAng)) * 60.0;
                 vec2 arDelta = arDock - arStart;
@@ -362,17 +375,36 @@ void main() {
                 if (arPerp.x * (arStart.x - arCenter.x) < 0.0) {
                     arPerp = -arPerp;
                 }
-                float arInv = max(0.0, 1.0 - arT);
-                float arEase = 1.0 - arInv * arInv * arInv;
-                float arArc = sin(3.14159265 * arT) * 22.0;
-                arPos = arStart + arDelta * arEase + arPerp * arArc;
                 if (arTrail == 0) {
-                    arSize = mix(36.0, 32.0, arEase) + 8.0 * sin(3.14159265 * arT);
-                    arColor = mix(vec3(1.0), arWarm, 0.25 * sin(3.14159265 * arT));
+                    if (arAnimT < 0.62) {
+                        float arInv = max(0.0, 1.0 - arFlyU);
+                        float arEase = 1.0 - arInv * arInv * arInv;
+                        float arArc = sin(3.14159265 * arFlyU) * 22.0;
+                        arPos = arStart + arDelta * arEase + arPerp * arArc;
+                        arSize = mix(36.0, 32.0, arEase) + 8.0 * sin(3.14159265 * arFlyU);
+                        arColor = mix(vec3(1.0), arWarm, 0.25 * sin(3.14159265 * arFlyU));
+                    } else {
+                        float arSettle = clamp((arAnimT - 0.62) / 0.20, 0.0, 1.0);
+                        arPos = arDock + vec2(0.0, sin(arIdlePhase) * 1.5 * arSettle);
+                        arSize = 32.0 + sin(arIdlePhase * 2.0) * 1.2 * arSettle;
+                        arColor = mix(vec3(1.0), arWarm, 0.16 * (0.5 + 0.5 * sin(arIdlePhase)) * arSettle);
+                    }
+                    arAlpha = 1.0;
                 } else {
-                    arSize = 34.0 * (1.0 - 0.10 * float(arTrail));
-                    arColor = arTrail == 1 ? mix(arGold, arWarm, arCornerMix * 0.6) : mix(arTeal, arGold, arCornerMix * 0.5);
-                    arAlpha = (arTrail == 1 ? 0.65 : 0.40) * (1.0 - 0.45 * arT);
+                    float arLag = arTrail == 1 ? 0.045 : (arTrail == 2 ? 0.10 : 0.165);
+                    float arGu = arFlyU - arLag;
+                    if (arGu > 0.0 && arAnimT < 0.74) {
+                        float arGc = min(1.0, arGu);
+                        float arInv = max(0.0, 1.0 - arGc);
+                        float arEase = 1.0 - arInv * arInv * arInv;
+                        float arArc = sin(3.14159265 * arGc) * 22.0;
+                        arPos = arStart + arDelta * arEase + arPerp * arArc;
+                        float arFade = clamp(1.0 - max(0.0, (arAnimT - 0.56) / 0.18), 0.0, 1.0);
+                        arSize = 34.0 * (1.0 - 0.07 * float(arTrail));
+                        arColor = arTrail == 1 ? mix(arWarm, arGold, arCornerMix * 0.4)
+                            : (arTrail == 2 ? mix(arGold, arWarm, arCornerMix * 0.6) : mix(arTeal, arGold, arCornerMix * 0.5));
+                        arAlpha = (arTrail == 1 ? 0.68 : (arTrail == 2 ? 0.48 : 0.32)) * arFade * (1.0 - 0.35 * arGc);
+                    }
                 }
             }
         } else if (questType == 229) {
@@ -382,27 +414,35 @@ void main() {
             float arAng = arTau * float(arSlot) / float(arCount);
             arPos = arRingCenter + vec2(sin(arAng), -cos(arAng)) * 60.0;
             if (arStyle == 0) {
-                arRot = arT * arTau;
-                arSize = 62.0 + 3.5 * sin(arT * arTau * 2.0);
+                arRot = arFocusHaloPhase;
+                arSize = 62.0 + 3.5 * sin(arFocusHaloPhase * 2.0);
                 arColor = arShimmer;
                 arAlpha = 0.88;
             } else if (arStyle == 1) {
-                arSize = 50.0 + 4.0 * sin(arT * arTau * 2.0);
+                arSize = 50.0 + 4.0 * sin(arFocusAuraPhase);
                 arColor = mix(arGold, arWarm, arCornerMix);
-                arAlpha = 0.78 + 0.15 * sin(arT * arTau * 2.0);
+                arAlpha = 0.78 + 0.15 * sin(arFocusAuraPhase);
             } else if (arStyle == 2) {
-                float arInv = max(0.0, 1.0 - arT);
-                float arEase = 1.0 - arInv * arInv * arInv;
-                arRot = arT * 0.6;
-                arSize = 34.0 + 78.0 * arEase;
-                arColor = mix(arWarm, arShimmer, arT);
-                arAlpha = arInv > 0.0 ? pow(arInv, 1.4) : 0.0;
+                arAlphaDriven = questCode.b == 0;
+                float arU = arAlphaDriven ? clamp(arAnimT / 0.68, 0.0, 1.0) : arT;
+                if (arU < 0.995) {
+                    float arInv = max(0.0, 1.0 - arU);
+                    float arEase = 1.0 - arInv * arInv * arInv;
+                    arRot = arU * 0.6;
+                    arSize = 34.0 + 78.0 * arEase;
+                    arColor = mix(arWarm, arShimmer, arU);
+                    arAlpha = arInv > 0.0 ? pow(arInv, 1.4) : 0.0;
+                }
             } else {
-                float arInv = max(0.0, 1.0 - arT);
-                arRot = arT * 1.6;
-                arSize = 28.0 + 68.0 * arT;
-                arColor = mix(vec3(1.0), arGold, arT * 0.6 + arCornerMix * 0.3);
-                arAlpha = arInv > 0.0 ? pow(arInv, 1.7) : 0.0;
+                arAlphaDriven = questCode.b == 0;
+                float arU = arAlphaDriven ? clamp(arAnimT / 0.68, 0.0, 1.0) : arT;
+                if (arU < 0.995) {
+                    float arInv = max(0.0, 1.0 - arU);
+                    arRot = arU * 1.6;
+                    arSize = 28.0 + 68.0 * arU;
+                    arColor = mix(vec3(1.0), arGold, arU * 0.6 + arCornerMix * 0.3);
+                    arAlpha = arInv > 0.0 ? pow(arInv, 1.7) : 0.0;
+                }
             }
         } else {
             int arAnchor = (questCode.g >> 5) & 7;
@@ -416,49 +456,106 @@ void main() {
                 arColor = mix(arWarm, arShimmer, arT);
                 arAlpha = (arInv > 0.0 ? pow(arInv, 1.4) : 0.0) * (arAnchor == 0 ? 0.75 : 0.95);
             } else if (arStyle == 1) {
-                arRot = arT * arTau;
-                arSize = arAnchor == 0 ? (210.0 + 3.0 * sin(arT * arTau * 2.0)) : (62.0 + 3.0 * sin(arT * arTau * 2.0));
+                float arPhase = arAnchor == 0 ? arRingHaloPhase : arDockHaloPhase;
+                arRot = arPhase;
+                arSize = arAnchor == 0 ? (210.0 + 3.0 * sin(arPhase * 2.0)) : (62.0 + 3.0 * sin(arPhase * 2.0));
                 arColor = arShimmer;
                 arAlpha = arAnchor == 0 ? 0.42 : 0.85;
             } else if (arStyle == 2) {
-                arRot = -arT * arTau;
-                arSize = arAnchor == 0 ? 216.0 : (68.0 + 3.5 * cos(arT * arTau * 2.0));
+                arRot = -arDockSparkPhase;
+                arSize = arAnchor == 0 ? 216.0 : (68.0 + 3.5 * cos(arDockSparkPhase * 2.0));
                 arColor = mix(arTeal, arWarm, arCornerMix);
                 arAlpha = arAnchor == 0 ? 0.55 : 0.92;
             } else if (arStyle == 3) {
-                float arInv = max(0.0, 1.0 - arT);
-                float arEase = 1.0 - arInv * arInv * arInv;
-                arSize = 54.0 * (0.35 + 0.65 * arEase);
-                arColor = mix(arWarm, vec3(1.0), arEase);
-                arAlpha = arEase;
+                arAlphaDriven = true;
+                if (arAnimT > 0.24) {
+                    float arU = clamp((arAnimT - 0.24) / 0.38, 0.0, 1.0);
+                    float arInv = max(0.0, 1.0 - arU);
+                    float arEase = 1.0 - arInv * arInv * arInv;
+                    float arBounce = sin(3.14159265 * arU) * 3.5;
+                    float arSettle = clamp((arAnimT - 0.62) / 0.20, 0.0, 1.0);
+                    arPos += vec2(0.0, sin(arIdlePhase) * 1.5 * arSettle);
+                    arSize = 54.0 * (0.35 + 0.65 * arEase) + arBounce + sin(arIdlePhase * 2.0) * 1.2 * arSettle;
+                    arColor = mix(mix(arWarm, vec3(1.0), arEase),
+                        mix(vec3(1.0), arWarm, 0.14 * (0.5 + 0.5 * sin(arIdlePhase + float(arCorner)))), arSettle);
+                    arAlpha = arEase;
+                }
             } else if (arStyle == 4) {
-                float arPhase = arT * arTau;
-                arPos += vec2(0.0, sin(arPhase) * 1.5);
-                arSize = 54.0 + sin(arPhase * 2.0) * 1.2;
-                arColor = mix(vec3(1.0), arWarm, 0.14 * (0.5 + 0.5 * sin(arPhase + float(arCorner))));
+                arPos += vec2(0.0, sin(arIdlePhase) * 1.5);
+                arSize = 54.0 + sin(arIdlePhase * 2.0) * 1.2;
+                arColor = mix(vec3(1.0), arWarm, 0.14 * (0.5 + 0.5 * sin(arIdlePhase + float(arCorner))));
+                arAlpha = 1.0;
             } else if (arStyle == 5) {
-                float arInv = max(0.0, 1.0 - arT);
+                arAlphaDriven = true;
+                float arU = clamp(arAnimT / 0.62, 0.0, 1.0);
+                float arInv = max(0.0, 1.0 - arU);
                 float arEase = 1.0 - arInv * arInv * arInv;
+                float arSettle = clamp((arAnimT - 0.62) / 0.20, 0.0, 1.0);
                 arRot = (1.0 - arEase) * 0.78539816;
-                arSize = 78.0 - 34.0 * arEase;
-                arColor = mix(arWarm, arGold, arEase * 0.5);
-                arAlpha = 0.45 + 0.52 * arEase;
+                arSize = (78.0 - 34.0 * arEase) + 2.5 * sin(arIdlePhase * 2.0) * arSettle;
+                arColor = mix(mix(arWarm, arGold, arEase * 0.5), mix(vec3(1.0), arShimmer, 0.35), arSettle);
+                arAlpha = mix(0.45 + 0.47 * arEase, 0.92, arSettle);
             } else if (arStyle == 6) {
-                float arPhase = arT * arTau;
-                arSize = 44.0 + 2.5 * sin(arPhase * 2.0);
+                arSize = 44.0 + 2.5 * sin(arIdlePhase * 2.0);
                 arColor = mix(vec3(1.0), arShimmer, 0.35);
                 arAlpha = 0.92;
             } else if (arStyle == 7) {
-                arRot = arT * arTau;
+                arRot = arSweepPhase;
                 arSize = 198.0;
                 arColor = mix(arTeal, arGold, arCornerMix);
                 arAlpha = 0.72;
             } else if (arStyle == 8) {
-                float arInv = max(0.0, 1.0 - arT);
-                arRot = arT * 1.4;
-                arSize = 24.0 + 58.0 * arT;
-                arColor = mix(vec3(1.0), arTeal, arT * 0.5 + arCornerMix * 0.3);
-                arAlpha = arInv > 0.0 ? pow(arInv, 1.6) : 0.0;
+                arAlphaDriven = true;
+                if (arAnimT > 0.58 && arAnimT < 0.995) {
+                    float arU = clamp((arAnimT - 0.58) / 0.415, 0.0, 1.0);
+                    float arInv = max(0.0, 1.0 - arU);
+                    arRot = arU * 1.4;
+                    arSize = 24.0 + 60.0 * arU;
+                    arColor = mix(vec3(1.0), arTeal, arU * 0.5 + arCornerMix * 0.3);
+                    arAlpha = arInv > 0.0 ? pow(arInv, 1.6) : 0.0;
+                }
+            } else if (arStyle == 9) {
+                arAlphaDriven = true;
+                if (arAnimT < 0.38) {
+                    float arU = arAnimT / 0.38;
+                    arRot = arU * 0.28;
+                    arSize = 196.0 - 116.0 * (arU * arU);
+                    arColor = mix(arWarm, arGold, arU);
+                    arAlpha = 0.82 * (1.0 - arU);
+                }
+            } else if (arStyle == 10) {
+                arAlphaDriven = true;
+                if (arAnimT > 0.30) {
+                    float arU = clamp((arAnimT - 0.30) / 0.38, 0.0, 1.0);
+                    float arInv = max(0.0, 1.0 - arU);
+                    float arEase = 1.0 - arInv * arInv * arInv;
+                    arRot = arDockHaloPhase;
+                    arSize = (62.0 + 3.0 * sin(arDockHaloPhase * 2.0)) * (0.55 + 0.45 * arEase);
+                    arColor = arShimmer;
+                    arAlpha = 0.85 * arEase;
+                }
+            } else if (arStyle == 11) {
+                arAlphaDriven = true;
+                if (arAnimT > 0.34) {
+                    float arU = clamp((arAnimT - 0.34) / 0.38, 0.0, 1.0);
+                    float arInv = max(0.0, 1.0 - arU);
+                    float arEase = 1.0 - arInv * arInv * arInv;
+                    arRot = -arDockSparkPhase;
+                    arSize = (68.0 + 3.5 * cos(arDockSparkPhase * 2.0)) * (0.60 + 0.40 * arEase);
+                    arColor = mix(arTeal, arWarm, arCornerMix);
+                    arAlpha = 0.92 * arEase;
+                }
+            } else if (arStyle == 12) {
+                arAlphaDriven = true;
+                if (arAnimT > 0.58 && arAnimT < 0.995) {
+                    float arU = clamp((arAnimT - 0.58) / 0.415, 0.0, 1.0);
+                    float arInv = max(0.0, 1.0 - arU);
+                    float arEase = 1.0 - arInv * arInv * arInv;
+                    arRot = arU * 0.45;
+                    arSize = 26.0 + 66.0 * arEase;
+                    arColor = mix(arWarm, arShimmer, arU);
+                    arAlpha = (arInv > 0.0 ? pow(arInv, 1.4) : 0.0) * 0.95;
+                }
             }
         }
         vec2 arLocal = vec2(arCorner >= 2 ? 0.5 : -0.5,
@@ -468,7 +565,7 @@ void main() {
         vec2 arPixel = arPos + vec2(arLocal.x * arCos - arLocal.y * arSin,
             arLocal.x * arSin + arLocal.y * arCos);
         gl_Position.xy = (vec2(-1.0, 1.0) + arPixel / arViewport * vec2(2.0, -2.0)) * gl_Position.w;
-        vertexColor = vec4(arColor, arAlpha * Color.a);
+        vertexColor = vec4(arColor, arAlphaDriven ? arAlpha : arAlpha * Color.a);
     }
 #endif
     // END ASTRALRECORD ACTION RING VFX

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate and preview the shader-driven Java action-ring VFX atlas and font."""
+"""Generate and preview the high-density shader-driven Java action-ring VFX atlas and font."""
 
 import argparse
 import base64
@@ -17,7 +17,8 @@ VFX_FONT = ASSETS / "font/action_ring_vfx.json"
 VFX_ATLAS = ASSETS / "textures/font/action_ring_vfx.png"
 VFX_ICONS = ASSETS / "textures/font/action_ring_vfx_icons.png"
 
-VFX_SIZE = 48
+# 96x96 pixel-art cells rendered at logical height 48 -> advance = round(96 * 48 / 96) + 1 = 49.
+VFX_SIZE = 96
 ICON_SIZE = 32
 ICON_COLUMNS = 16
 VFX_ASCENT = -3200
@@ -34,19 +35,8 @@ BURGUNDY_MID = (92, 24, 34, 235)
 TEAL_GEM = (52, 188, 202, 255)
 TEAL_GLINT = (168, 244, 248, 255)
 
-VFX_CODEPOINTS = "".join(chr(0xE200 + i) for i in range(8))
-
-
-def put_sym(img, cx, cy, dx, dy, color, mode=8):
-    """Plot pixel symmetrically (4-way or 8-way) around integer center."""
-    pts = [(dx, dy), (-dx, dy), (dx, -dy), (-dx, -dy)]
-    if mode == 8:
-        pts += [(dy, dx), (-dy, dx), (dy, -dx), (-dy, -dx)]
-    w, h = img.size
-    for px, py in pts:
-        x, y = int(round(cx + px)), int(round(cy + py))
-        if 0 <= x < w and 0 <= y < h:
-            img.putpixel((x, y), color)
+VFX_SPRITE_COUNT = 9
+VFX_CODEPOINTS = "".join(chr(0xE200 + i) for i in range(VFX_SPRITE_COUNT))
 
 
 def blend_pixel(img, x, y, color):
@@ -57,7 +47,7 @@ def blend_pixel(img, x, y, color):
 
 
 def sprite_arcane_halo():
-    """U+E200: Crisp pixel-art concentric arcane rune ring with 8 diamond nodes."""
+    """U+E200: High-density 96x96 pixel-art concentric arcane rune ring with 8 diamond nodes."""
     img = Image.new("RGBA", (VFX_SIZE, VFX_SIZE))
     c = (VFX_SIZE - 1) / 2.0
     for y in range(VFX_SIZE):
@@ -65,27 +55,30 @@ def sprite_arcane_halo():
             dx, dy = x - c, y - c
             r = math.hypot(dx, dy)
             ang = math.atan2(dy, dx)
-            # Outer delicate filigree ring
-            if 19.6 <= r <= 21.1:
+            # Outer delicate double filigree ring
+            if 40.6 <= r <= 43.0:
                 sector = abs(math.sin(ang * 4.0))
-                alpha = 215 if sector > 0.35 else 110
+                alpha = 225 if sector > 0.30 else 118
                 img.putpixel((x, y), (255, 255, 255, alpha))
-            # Inner dashed rune circle
-            elif 15.6 <= r <= 16.8:
+            elif 37.8 <= r <= 39.0:
+                if math.sin(ang * 16.0) > -0.15:
+                    img.putpixel((x, y), (255, 255, 255, 130))
+            # Mid dashed rune circle
+            elif 31.8 <= r <= 34.0:
                 dash = math.sin(ang * 8.0)
-                if dash > -0.1:
-                    img.putpixel((x, y), (255, 255, 255, 165))
-            # Subtle inner energy halo ring
-            elif 12.6 <= r <= 13.4:
-                if math.cos(ang * 8.0) > 0.35:
-                    img.putpixel((x, y), (255, 255, 255, 90))
+                if dash > -0.10:
+                    img.putpixel((x, y), (255, 255, 255, 175))
+            # Inner delicate arcane ticks
+            elif 25.4 <= r <= 27.0:
+                if math.cos(ang * 8.0) > 0.32:
+                    img.putpixel((x, y), (255, 255, 255, 100))
     # 8 crisp pixel diamonds on outer ring
     for i in range(8):
         a = i * math.tau / 8.0
-        nx, ny = c + math.cos(a) * 20.4, c + math.sin(a) * 20.4
-        rad = 2.4 if i % 2 == 0 else 1.7
-        for py in range(int(ny - 3), int(ny + 4)):
-            for px in range(int(nx - 3), int(nx + 4)):
+        nx, ny = c + math.cos(a) * 41.8, c + math.sin(a) * 41.8
+        rad = 4.6 if i % 2 == 0 else 3.3
+        for py in range(int(ny - 6), int(ny + 7)):
+            for px in range(int(nx - 6), int(nx + 7)):
                 d = abs(px - nx) + abs(py - ny)
                 if d <= rad:
                     alpha = 255 if d <= rad * 0.55 else 195
@@ -94,213 +87,263 @@ def sprite_arcane_halo():
 
 
 def sprite_starburst():
-    """U+E201: Crisp 8-ray pixel starburst flash with luminous hollow core."""
+    """U+E201: Crisp 96x96 8-ray pixel starburst flash with luminous hollow core."""
     img = Image.new("RGBA", (VFX_SIZE, VFX_SIZE))
     c = (VFX_SIZE - 1) / 2.0
     for y in range(VFX_SIZE):
         for x in range(VFX_SIZE):
             dx, dy = x - c, y - c
             r = math.hypot(dx, dy)
-            if r < 4.5 or r > 22.8:
+            if r < 9.0 or r > 45.8:
                 continue
             ax, ay = abs(dx), abs(dy)
-            # Cardinal long rays
             card_dist = min(ax, ay)
-            # Diagonal medium rays
             diag_dist = abs(ax - ay) / math.sqrt(2.0)
             alpha = 0
-            if card_dist <= 1.8 and r <= 22.5:
-                falloff = max(0.0, 1.0 - (r - 5.0) / 18.0)
-                core = 1.0 if card_dist <= 0.7 else 0.55
-                alpha = max(alpha, int(round(255 * falloff * core)))
-            if diag_dist <= 1.4 and r <= 16.5:
-                falloff = max(0.0, 1.0 - (r - 5.0) / 12.0)
-                core = 0.9 if diag_dist <= 0.6 else 0.45
-                alpha = max(alpha, int(round(255 * falloff * core)))
+            if card_dist <= 3.4 and r <= 45.2:
+                falloff = max(0.0, 1.0 - (r - 10.0) / 36.0)
+                taper = max(0.0, 1.0 - card_dist / (3.4 * (0.35 + 0.65 * falloff)))
+                alpha = max(alpha, int(round(255 * falloff * (0.35 + 0.65 * taper))))
+            if diag_dist <= 2.6 and r <= 34.0:
+                falloff = max(0.0, 1.0 - (r - 10.0) / 25.0)
+                taper = max(0.0, 1.0 - diag_dist / (2.6 * (0.35 + 0.65 * falloff)))
+                alpha = max(alpha, int(round(235 * falloff * (0.30 + 0.70 * taper))))
             # Bright inner flash ring
-            if 5.2 <= r <= 8.2:
-                ring = 1.0 - abs(r - 6.7) / 1.7
-                alpha = max(alpha, int(round(215 * ring)))
-            if alpha > 24:
+            if 10.4 <= r <= 16.4:
+                ring = 1.0 - abs(r - 13.4) / 3.2
+                alpha = max(alpha, int(round(225 * ring)))
+            if alpha > 22:
                 img.putpixel((x, y), (255, 255, 255, min(255, alpha)))
     return img
 
 
 def sprite_shockwave():
-    """U+E202: Crisp pixel-art double shockwave ring with cardinal diamond tips."""
+    """U+E202: Crisp 96x96 double shockwave ring with 8 diamond spikes."""
     img = Image.new("RGBA", (VFX_SIZE, VFX_SIZE))
     c = (VFX_SIZE - 1) / 2.0
     for y in range(VFX_SIZE):
         for x in range(VFX_SIZE):
             dx, dy = x - c, y - c
             r = math.hypot(dx, dy)
-            if 19.6 <= r <= 21.8:
-                img.putpixel((x, y), (255, 255, 255, 245))
-            elif 17.6 <= r < 19.6:
-                img.putpixel((x, y), (255, 255, 255, 130))
-            elif 15.8 <= r < 17.6:
-                img.putpixel((x, y), (255, 255, 255, 65))
-    for i in range(4):
-        a = i * math.tau / 4.0
-        nx, ny = c + math.cos(a) * 21.2, c + math.sin(a) * 21.2
-        for py in range(int(ny - 2), int(ny + 3)):
-            for px in range(int(nx - 2), int(nx + 3)):
+            if 40.0 <= r <= 43.8:
+                img.putpixel((x, y), (255, 255, 255, 248))
+            elif 36.4 <= r < 40.0:
+                img.putpixel((x, y), (255, 255, 255, 145))
+            elif 32.6 <= r < 36.4:
+                img.putpixel((x, y), (255, 255, 255, 72))
+    for i in range(8):
+        a = i * math.tau / 8.0
+        nx, ny = c + math.cos(a) * 42.6, c + math.sin(a) * 42.6
+        rad = 3.8 if i % 2 == 0 else 2.4
+        for py in range(int(ny - 5), int(ny + 6)):
+            for px in range(int(nx - 5), int(nx + 6)):
                 d = abs(px - nx) + abs(py - ny)
-                if d <= 2.1:
-                    blend_pixel(img, px, py, (255, 255, 255, 255))
+                if d <= rad:
+                    alpha = 255 if d <= rad * 0.6 else 185
+                    blend_pixel(img, px, py, (255, 255, 255, alpha))
     return img
 
 
 def sprite_armed_medallion():
-    """U+E203: Ornate dark-fantasy pixel-art medallion plate for the off-crosshair armed dock."""
+    """U+E203: High-density 96x96 dark-fantasy medallion plate for the off-crosshair armed dock."""
     img = Image.new("RGBA", (VFX_SIZE, VFX_SIZE))
     c = (VFX_SIZE - 1) / 2.0
     for y in range(VFX_SIZE):
         for x in range(VFX_SIZE):
             dx, dy = x - c, y - c
             r = math.hypot(dx, dy)
-            # Octagonal-blended distance for a crisp chamfered fantasy silhouette
             oct_r = max(abs(dx), abs(dy), (abs(dx) + abs(dy)) * 0.72)
             d = r * 0.65 + oct_r * 0.35
-            if d > 21.2:
+            if d > 42.6:
                 continue
-            if d > 19.7:
+            if d > 39.8:
                 img.putpixel((x, y), WALNUT_DARK)
-            elif d > 18.2:
-                # Top-left bright gold highlight, bottom-right warm bronze bevel
-                img.putpixel((x, y), GOLD_BRIGHT if (dx + dy) < -2.0 else GOLD)
-            elif d > 16.8:
-                img.putpixel((x, y), BRONZE if (dx + dy) > 2.0 else GOLD)
-            elif d > 15.6:
+            elif d > 36.8:
+                img.putpixel((x, y), GOLD_BRIGHT if (dx + dy) < -4.0 else GOLD)
+            elif d > 34.0:
+                img.putpixel((x, y), BRONZE if (dx + dy) > 4.0 else GOLD)
+            elif d > 31.6:
                 img.putpixel((x, y), BURGUNDY_MID)
-            elif d > 14.6:
-                img.putpixel((x, y), (218, 174, 88, 175))
+            elif d > 29.8:
+                img.putpixel((x, y), (224, 182, 96, 185))
             else:
                 img.putpixel((x, y), BURGUNDY_BG)
     # 4 cardinal crystal diamond clasps (teal top/bottom, bright gold left/right)
     for i in range(4):
         a = i * math.tau / 4.0
-        nx, ny = c + math.cos(a) * 19.4, c + math.sin(a) * 19.4
+        nx, ny = c + math.cos(a) * 39.0, c + math.sin(a) * 39.0
         gem = TEAL_GEM if i % 2 == 1 else GOLD
         glint = TEAL_GLINT if i % 2 == 1 else GOLD_BRIGHT
-        for py in range(int(ny - 3), int(ny + 4)):
-            for px in range(int(nx - 3), int(nx + 4)):
+        for py in range(int(ny - 7), int(ny + 8)):
+            for px in range(int(nx - 7), int(nx + 8)):
                 d = abs(px - nx) + abs(py - ny)
-                if d <= 1.2:
+                if d <= 2.2:
                     blend_pixel(img, px, py, glint)
-                elif d <= 2.3:
+                elif d <= 4.5:
                     blend_pixel(img, px, py, gem)
-                elif d <= 3.1:
+                elif d <= 6.2:
                     blend_pixel(img, px, py, WALNUT_DARK)
     return img
 
 
 def sprite_open_reticle():
-    """U+E204: Open-center crosshair targeting reticle (inner 26x26 is 100% transparent)."""
+    """U+E204: High-density 96x96 open-center crosshair reticle (inner 52x52 is 100% transparent)."""
     img = Image.new("RGBA", (VFX_SIZE, VFX_SIZE))
     c = (VFX_SIZE - 1) / 2.0
-    # 4 crisp corner L-brackets at radius 15..20 with subtle dark outline for sky/snow contrast.
     for sx in (-1, 1):
         for sy in (-1, 1):
-            for t in range(7):
+            for t in range(14):
                 for ox, oy, col in (
-                    (20 - t, 21, (24, 16, 12, 190)),
-                    (21, 20 - t, (24, 16, 12, 190)),
-                    (20 - t, 20, (255, 238, 175, 250)),
-                    (20, 20 - t, (255, 238, 175, 250)),
-                    (19 - t, 19, (255, 255, 240, 225)),
-                    (19, 19 - t, (255, 255, 240, 225)),
+                    (41 - t, 43, (24, 16, 12, 195)),
+                    (43, 41 - t, (24, 16, 12, 195)),
+                    (41 - t, 42, (24, 16, 12, 175)),
+                    (42, 41 - t, (24, 16, 12, 175)),
+                    (40 - t, 41, (255, 238, 175, 250)),
+                    (41, 40 - t, (255, 238, 175, 250)),
+                    (40 - t, 40, (255, 248, 212, 245)),
+                    (40, 40 - t, (255, 248, 212, 245)),
+                    (39 - t, 39, (255, 255, 244, 225)),
+                    (39, 39 - t, (255, 255, 244, 225)),
                 ):
-                    if t == 6 and ox < 14 and oy < 14:
+                    if t >= 12 and ox < 29 and oy < 29:
                         continue
                     px = int(round(c + sx * ox))
                     py = int(round(c + sy * oy))
                     blend_pixel(img, px, py, col)
             # Crisp teal-white diamond glint at each outer corner
-            for dx in range(-1, 2):
-                for dy in range(-1, 2):
-                    if abs(dx) + abs(dy) <= 1:
-                        px = int(round(c + sx * (21 + dx)))
-                        py = int(round(c + sy * (21 + dy)))
-                        col = (255, 255, 255, 255) if dx == 0 and dy == 0 else (140, 245, 250, 235)
+            for dx in range(-2, 3):
+                for dy in range(-2, 3):
+                    d = abs(dx) + abs(dy)
+                    if d <= 2:
+                        px = int(round(c + sx * (42 + dx)))
+                        py = int(round(c + sy * (42 + dy)))
+                        col = (255, 255, 255, 255) if d <= 1 else (140, 245, 250, 230)
                         blend_pixel(img, px, py, col)
-    # 4 delicate cardinal sight ticks (r = 18..21) guiding the eye to the open crosshair center
+    # 4 delicate cardinal sight ticks (r = 36..43) guiding the eye to the open crosshair center
     for i in range(4):
         a = i * math.tau / 4.0
-        for step in (18, 19, 20, 21):
-            px = int(round(c + math.cos(a) * step))
-            py = int(round(c + math.sin(a) * step))
-            alpha = 235 if step in (19, 20) else 145
-            blend_pixel(img, px, py, (255, 250, 220, alpha))
-    # Safety guarantee: inner 26x26 box around center MUST be completely empty!
-    for y in range(11, 37):
-        for x in range(11, 37):
+        for step in range(36, 44):
+            cx_t = c + math.cos(a) * step
+            cy_t = c + math.sin(a) * step
+            alpha = 240 if 38 <= step <= 41 else 150
+            for off in (-0.5, 0.5):
+                px = int(round(cx_t - math.sin(a) * off))
+                py = int(round(cy_t + math.cos(a) * off))
+                blend_pixel(img, px, py, (255, 250, 220, alpha))
+    # Safety guarantee: inner 52x52 box around center MUST be completely empty!
+    for y in range(22, 74):
+        for x in range(22, 74):
             assert img.getpixel((x, y))[3] == 0, f"Reticle leaked into crosshair center at ({x},{y})"
     return img
 
 
 def sprite_orbit_sparkles():
-    """U+E205: Counter-rotating 4-point pixel stars and sparkle dust."""
+    """U+E205: High-density 96x96 counter-rotating 4-point pixel stars and sparkle trails."""
     img = Image.new("RGBA", (VFX_SIZE, VFX_SIZE))
     c = (VFX_SIZE - 1) / 2.0
     for i in range(4):
         a = i * math.tau / 4.0 + math.pi / 4.0
-        nx, ny = c + math.cos(a) * 20.5, c + math.sin(a) * 20.5
+        nx, ny = c + math.cos(a) * 41.2, c + math.sin(a) * 41.2
         # Crisp 4-point star
-        for d in range(-2, 3):
-            alpha = 255 if d == 0 else (210 if abs(d) == 1 else 120)
+        for d in range(-4, 5):
+            alpha = 255 if d == 0 else (230 if abs(d) == 1 else (175 if abs(d) == 2 else (115 if abs(d) == 3 else 65)))
             blend_pixel(img, int(round(nx + d)), int(round(ny)), (255, 255, 255, alpha))
             blend_pixel(img, int(round(nx)), int(round(ny + d)), (255, 255, 255, alpha))
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                blend_pixel(img, int(round(nx + sx)), int(round(ny + sy)), (255, 255, 255, 190))
         # Trailing dust dots behind each star
-        for step, a_off, alpha in ((1, -0.22, 185), (2, -0.42, 115)):
-            tx, ty = c + math.cos(a + a_off) * 19.5, c + math.sin(a + a_off) * 19.5
-            blend_pixel(img, int(round(tx)), int(round(ty)), (255, 255, 255, alpha))
+        for a_off, radius, alpha, dot_r in (
+            (-0.18, 40.0, 210, 1.3),
+            (-0.34, 39.2, 155, 1.1),
+            (-0.50, 38.4, 95, 0.8),
+        ):
+            tx, ty = c + math.cos(a + a_off) * radius, c + math.sin(a + a_off) * radius
+            for py in range(int(ty - 2), int(ty + 3)):
+                for px in range(int(tx - 2), int(tx + 3)):
+                    if math.hypot(px - tx, py - ty) <= dot_r:
+                        blend_pixel(img, px, py, (255, 255, 255, alpha))
     return img
 
 
 def sprite_selection_aura():
-    """U+E206: Crisp octagonal glow halo framing the hovered slot."""
+    """U+E206: High-density 96x96 octagonal glow halo framing the hovered slot."""
     img = Image.new("RGBA", (VFX_SIZE, VFX_SIZE))
     c = (VFX_SIZE - 1) / 2.0
     for y in range(VFX_SIZE):
         for x in range(VFX_SIZE):
             dx, dy = abs(x - c), abs(y - c)
             oct_r = max(dx, dy, (dx + dy) * 0.72)
-            if 18.2 <= oct_r <= 20.4:
-                img.putpixel((x, y), (255, 255, 255, 225))
-            elif 16.4 <= oct_r < 18.2:
-                img.putpixel((x, y), (255, 255, 255, 110))
-            elif 20.4 < oct_r <= 22.0:
-                img.putpixel((x, y), (255, 255, 255, 80))
-    # Bright corner diamond accents
+            if 36.8 <= oct_r <= 41.0:
+                img.putpixel((x, y), (255, 255, 255, 232))
+            elif 33.4 <= oct_r < 36.8:
+                img.putpixel((x, y), (255, 255, 255, 118))
+            elif 41.0 < oct_r <= 44.2:
+                img.putpixel((x, y), (255, 255, 255, 85))
     for sx in (-1, 1):
         for sy in (-1, 1):
-            nx, ny = c + sx * 16.0, c + sy * 16.0
-            for py in range(int(ny - 2), int(ny + 3)):
-                for px in range(int(nx - 2), int(nx + 3)):
-                    if abs(px - nx) + abs(py - ny) <= 2.0:
-                        blend_pixel(img, px, py, (255, 255, 255, 255))
+            nx, ny = c + sx * 32.5, c + sy * 32.5
+            for py in range(int(ny - 4), int(ny + 5)):
+                for px in range(int(nx - 4), int(nx + 5)):
+                    d = abs(px - nx) + abs(py - ny)
+                    if d <= 3.8:
+                        alpha = 255 if d <= 2.0 else 190
+                        blend_pixel(img, px, py, (255, 255, 255, alpha))
     return img
 
 
 def sprite_ring_shimmer():
-    """U+E207: Dual crescent energy sweep gliding around the outer ring rim."""
+    """U+E207: High-density 96x96 dual crescent energy sweep gliding around the outer ring rim."""
     img = Image.new("RGBA", (VFX_SIZE, VFX_SIZE))
     c = (VFX_SIZE - 1) / 2.0
     for y in range(VFX_SIZE):
         for x in range(VFX_SIZE):
             dx, dy = x - c, y - c
             r = math.hypot(dx, dy)
-            if not (20.2 <= r <= 22.6):
+            if not (40.2 <= r <= 45.4):
                 continue
-            ang = math.atan2(dy, dx) % math.pi  # dual opposite arcs
-            if ang < 1.15:
-                # Bright leading head tapering softly along the trail
-                tail = 1.0 - ang / 1.15
-                radial = 1.0 - abs(r - 21.4) / 1.3
-                alpha = int(round(235 * (tail ** 1.4) * max(0.0, radial)))
-                if alpha > 24:
+            ang = math.atan2(dy, dx) % math.pi
+            if ang < 1.25:
+                tail = 1.0 - ang / 1.25
+                radial = 1.0 - abs(r - 42.8) / 2.7
+                alpha = int(round(242 * (tail ** 1.35) * max(0.0, radial)))
+                if alpha > 20:
                     img.putpixel((x, y), (255, 255, 255, min(255, alpha)))
+    # Leading bright spark heads on both opposite arcs
+    for a in (0.0, math.pi):
+        nx, ny = c + math.cos(a) * 42.8, c + math.sin(a) * 42.8
+        for py in range(int(ny - 3), int(ny + 4)):
+            for px in range(int(nx - 3), int(nx + 4)):
+                d = abs(px - nx) + abs(py - ny)
+                if d <= 2.8:
+                    blend_pixel(img, px, py, (255, 255, 255, 255 if d <= 1.4 else 200))
+    return img
+
+
+def sprite_ring_retract():
+    """U+E208: Ornate outer ring silhouette for smooth high-FPS shrink-out on confirm."""
+    img = Image.new("RGBA", (VFX_SIZE, VFX_SIZE))
+    c = (VFX_SIZE - 1) / 2.0
+    for y in range(VFX_SIZE):
+        for x in range(VFX_SIZE):
+            dx, dy = x - c, y - c
+            r = math.hypot(dx, dy)
+            # Outer bronze-gold ring matching the action-ring wheel silhouette
+            if 38.5 <= r <= 41.5:
+                img.putpixel((x, y), (255, 240, 198, 225))
+            elif 35.8 <= r < 38.5 or 41.5 < r <= 43.2:
+                img.putpixel((x, y), (218, 174, 96, 130))
+            elif 26.8 <= r <= 28.4:
+                img.putpixel((x, y), (240, 212, 152, 160))
+    # 8 small slot socket beads around the ring
+    for i in range(8):
+        a = i * math.tau / 8.0
+        nx, ny = c + math.cos(a) * 33.4, c + math.sin(a) * 33.4
+        for py in range(int(ny - 4), int(ny + 5)):
+            for px in range(int(nx - 4), int(nx + 5)):
+                d = math.hypot(px - nx, py - ny)
+                if 2.0 <= d <= 3.6:
+                    blend_pixel(img, px, py, (255, 232, 170, 210))
     return img
 
 
@@ -314,6 +357,7 @@ def build_vfx_atlas():
         sprite_orbit_sparkles(),
         sprite_selection_aura(),
         sprite_ring_shimmer(),
+        sprite_ring_retract(),
     ]
     atlas = Image.new("RGBA", (VFX_SIZE * len(sprites), VFX_SIZE))
     for i, sp in enumerate(sprites):
@@ -389,13 +433,11 @@ def composite_shader_quad(canvas, sprite, cx, cy, size, rot_rad, tint_rgb, alpha
     if alpha <= 0.01 or size <= 0.5:
         return
     clean = sprite.copy()
-    # Strip the 1-alpha advance sentinel pixel (discarded by GPU alpha test < 0.1)
     if clean.getpixel((clean.width - 1, clean.height - 1))[3] <= 2:
         clean.putpixel((clean.width - 1, clean.height - 1), (0, 0, 0, 0))
     px_size = max(1, int(round(size * scale)))
     scaled = clean.resize((px_size, px_size), Image.Resampling.NEAREST)
     if abs(rot_rad) > 1e-4:
-        # PIL rotates CCW for positive degrees; screen-space CW matches negative degrees.
         scaled = scaled.rotate(-math.degrees(rot_rad), resample=Image.Resampling.NEAREST, expand=True)
     r_ch, g_ch, b_ch, a_ch = scaled.split()
     r_ch = r_ch.point(lambda v: min(255, int(v * tint_rgb[0])))
@@ -409,30 +451,28 @@ def composite_shader_quad(canvas, sprite, cx, cy, size, rot_rad, tint_rgb, alpha
 
 
 def render_preview(path, vfx_atlas):
-    """Render a 2x3 storyboard verifying sprite sheet + hover + flight + armed off-crosshair state."""
+    """Render a 2x3 storyboard verifying 96x96 sprites + smooth flight + armed off-crosshair state."""
     tiles = json.loads((PACK / "bedrock/action-ring-icon-tiles.json").read_bytes())
     icon = Image.open(BytesIO(base64.b64decode(tiles["6"]))).convert("RGBA")
     ring_img = Image.open(PACK / "sources/action-ring-hud/opening_7.png").convert("RGBA")
     sel_img = Image.open(PACK / "sources/action-ring-hud/selected_1.png").convert("RGBA")
-    sprites = [vfx_atlas.crop((i * VFX_SIZE, 0, (i + 1) * VFX_SIZE, VFX_SIZE)) for i in range(8)]
+    sprites = [vfx_atlas.crop((i * VFX_SIZE, 0, (i + 1) * VFX_SIZE, VFX_SIZE)) for i in range(VFX_SPRITE_COUNT)]
 
     scale = 2
     panel_w, panel_h = 240, 240
     sheet = Image.new("RGBA", (panel_w * scale * 3, panel_h * scale * 2), (24, 24, 30, 255))
-    draw = ImageDraw.Draw(sheet)
 
     def draw_crosshair(panel, cx, cy):
         d = ImageDraw.Draw(panel)
         s = scale
-        # Vanilla 15x15 white crosshair
         d.rectangle((cx * s - 7 * s, cy * s - s // 2, cx * s + 7 * s, cy * s + s // 2), fill=(255, 255, 255, 220))
         d.rectangle((cx * s - s // 2, cy * s - 7 * s, cx * s + s // 2, cy * s + 7 * s), fill=(255, 255, 255, 220))
 
-    def flight_pos(slot, count, t):
+    def flight_pos(slot, count, u):
         ang = math.tau * slot / count
         sx, sy = math.sin(ang) * 60.0, -12.0 - math.cos(ang) * 60.0
         ex, ey = 0.0, 52.0
-        e = 1.0 - (1.0 - t) ** 3
+        e = 1.0 - (1.0 - u) ** 3
         dx, dy = ex - sx, ey - sy
         length = math.hypot(dx, dy)
         if abs(sx) < 4.0 or length < 1e-3:
@@ -441,27 +481,25 @@ def render_preview(path, vfx_atlas):
             px, py = -dy / length, dx / length
             if px * sx < 0:
                 px, py = -px, -py
-        arc = math.sin(math.pi * t) * 22.0
+        arc = math.sin(math.pi * u) * 22.0
         return sx + dx * e + px * arc, sy + dy * e + py * arc
 
-    # Panel 0: Sprite sheet overview
+    # Panel 0: 96x96 Sprite sheet overview (3x3 grid)
     p0 = Image.new("RGBA", (panel_w * scale, panel_h * scale), (22, 22, 28, 255))
     d0 = ImageDraw.Draw(p0)
-    names = ["Halo", "Star", "Wave", "Medal", "Reticle", "Spark", "Aura", "Sweep"]
+    names = ["Halo", "Star", "Wave", "Medal", "Reticle", "Spark", "Aura", "Sweep", "Retract"]
     for i, sp in enumerate(sprites):
-        gx, gy = (i % 4) * 114 + 18, (i // 4) * 180 + 42
-        big = sp.resize((96, 96), Image.Resampling.NEAREST)
-        p0.alpha_composite(big, (gx, gy))
-        d0.text((gx + 16, gy + 102), names[i], fill=(235, 220, 175))
-    d0.text((12, 10), "1. VFX Atlas (8 pixel sprites)", fill=(250, 228, 162))
+        gx, gy = (i % 3) * 154 + 28, (i // 3) * 142 + 40
+        p0.alpha_composite(sp, (gx, gy))
+        d0.text((gx + 22, gy + 100), names[i], fill=(235, 220, 175))
+    d0.text((12, 10), "1. 96x96 VFX Atlas (9 pixel sprites)", fill=(250, 228, 162))
     sheet.alpha_composite(p0, (0, 0))
 
-    # Panel 1..5: Animation storyboard
     stages = [
         ("2. Ring Open + Hover VFX", "hover", 0.0),
-        ("3. Confirm t=0.20 (Slot Burst)", "flight", 0.20),
-        ("4. Flight t=0.55 (Arc + Ghosts)", "flight", 0.55),
-        ("5. Lock-In t=0.95 (Dock Burst)", "flight", 0.95),
+        ("3. Confirm t=0.18 (Retract + Burst)", "flight", 0.18),
+        ("4. Flight t=0.42 (Arc + 3 Ghosts)", "flight", 0.42),
+        ("5. Lock-In t=0.72 (Dock Burst)", "flight", 0.72),
         ("6. Armed Idle (Clear Crosshair!)", "idle", 1.0),
     ]
     gold = (1.0, 0.88, 0.54)
@@ -488,43 +526,51 @@ def render_preview(path, vfx_atlas):
             panel.alpha_composite(sel_scaled, (int((rcx - 96) * scale), int((rcy - 96) * scale)))
             composite_shader_quad(panel, icon, sx, sy, 36, 0.0, (1.0, 1.0, 1.0), 1.0, scale)
         elif mode == "flight":
-            if t < 0.45:
-                f_alpha = max(0.0, 1.0 - t / 0.45) * 0.6
-                ring_scaled = ring_img.resize((192 * scale, 192 * scale), Image.Resampling.NEAREST)
-                r_ch, g_ch, b_ch, a_ch = ring_scaled.split()
-                ring_scaled = Image.merge("RGBA", (r_ch, g_ch, b_ch, a_ch.point(lambda v: int(v * f_alpha))))
-                panel.alpha_composite(ring_scaled, (int((rcx - 96) * scale), int((rcy - 96) * scale)))
-            # Confirm slot burst
-            if t < 0.8:
-                bt = min(1.0, t / 0.8)
-                composite_shader_quad(panel, sprites[2], sx, sy, 34 + 74 * (1 - (1 - bt) ** 3), bt * 0.5, gold, (1 - bt) ** 1.4, scale)
-                composite_shader_quad(panel, sprites[1], sx, sy, 28 + 64 * bt, bt * 1.4, warm, (1 - bt) ** 1.7, scale)
-            # Reticle lock-in around crosshair
-            re = 1.0 - (1.0 - t) ** 3
-            composite_shader_quad(panel, sprites[4], cx, cy, 78 - 34 * re, (1 - re) * 0.78, gold, 0.4 + 0.6 * re, scale)
-            # Dock medallion pop-in
-            if t > 0.25:
-                mt = min(1.0, (t - 0.25) / 0.55)
+            # Smooth retracting outer ring (t = 0..0.38)
+            if t < 0.38:
+                rt = t / 0.38
+                composite_shader_quad(panel, sprites[8], rcx, rcy, 196.0 - 116.0 * (rt * rt), rt * 0.28, warm, 0.82 * (1.0 - rt), scale)
+            # Confirm slot burst (t = 0..0.68)
+            if t < 0.68:
+                bt = t / 0.68
+                composite_shader_quad(panel, sprites[2], sx, sy, 34 + 78 * (1 - (1 - bt) ** 3), bt * 0.6, gold, (1 - bt) ** 1.4, scale)
+                composite_shader_quad(panel, sprites[1], sx, sy, 28 + 68 * bt, bt * 1.6, warm, (1 - bt) ** 1.7, scale)
+            # Reticle lock-in around crosshair (t = 0..0.62)
+            ru = min(1.0, t / 0.62)
+            re = 1.0 - (1.0 - ru) ** 3
+            composite_shader_quad(panel, sprites[4], cx, cy, 78 - 34 * re, (1 - re) * 0.785, gold, 0.45 + 0.47 * re, scale)
+            # Dock medallion + halo + sparkles pop-in
+            if t > 0.30:
+                ht = min(1.0, (t - 0.30) / 0.38)
+                he = 1.0 - (1.0 - ht) ** 3
+                composite_shader_quad(panel, sprites[0], dock_x, dock_y, 62 * (0.55 + 0.45 * he), ht * 1.4, teal, 0.85 * he, scale)
+            if t > 0.34:
+                st = min(1.0, (t - 0.34) / 0.38)
+                se = 1.0 - (1.0 - st) ** 3
+                composite_shader_quad(panel, sprites[5], dock_x, dock_y, 68 * (0.60 + 0.40 * se), -st * 1.4, teal, 0.92 * se, scale)
+            if t > 0.24:
+                mt = min(1.0, (t - 0.24) / 0.38)
                 me = 1.0 - (1.0 - mt) ** 3
-                composite_shader_quad(panel, sprites[0], dock_x, dock_y, 62 * me, mt * 1.2, teal, 0.72 * me, scale)
-                composite_shader_quad(panel, sprites[3], dock_x, dock_y, 54 * (0.35 + 0.65 * me), 0.0, (1.0, 1.0, 1.0), me, scale)
-            # Trailing ghosts + main flying icon
-            for ghost, dt, tint, galpha in ((2, 0.28, teal, 0.36), (1, 0.14, gold, 0.62)):
-                gt = max(0.0, t - dt)
-                if gt > 0.0:
-                    gx, gy = flight_pos(slot, count, gt)
-                    composite_shader_quad(panel, icon, cx + gx, cy + gy, 34 * (1 - 0.1 * ghost), 0.0, tint, galpha * (1 - 0.5 * t), scale)
-            fx, fy = flight_pos(slot, count, t)
-            pop = 36 - 4 * (1 - (1 - t) ** 3) + 8 * math.sin(math.pi * t)
+                bounce = math.sin(math.pi * mt) * 3.5
+                composite_shader_quad(panel, sprites[3], dock_x, dock_y, 54 * (0.35 + 0.65 * me) + bounce, 0.0, (1.0, 1.0, 1.0), me, scale)
+            # 3 trailing ghosts + main flying icon (u = t / 0.62)
+            u = min(1.0, t / 0.62)
+            for ghost, dt, tint, galpha in ((3, 0.165, teal, 0.32), (2, 0.10, gold, 0.48), (1, 0.045, warm, 0.68)):
+                gt = u - dt
+                if gt > 0.0 and t < 0.74:
+                    fade = max(0.0, 1.0 - max(0.0, (t - 0.56) / 0.18))
+                    gx, gy = flight_pos(slot, count, min(1.0, gt))
+                    composite_shader_quad(panel, icon, cx + gx, cy + gy, 34 * (1 - 0.07 * ghost), 0.0, tint, galpha * fade * (1 - 0.35 * min(1.0, gt)), scale)
+            fx, fy = flight_pos(slot, count, u)
+            pop = 36 - 4 * (1 - (1 - u) ** 3) + 8 * math.sin(math.pi * u)
             composite_shader_quad(panel, icon, cx + fx, cy + fy, pop, 0.0, (1.0, 1.0, 1.0), 1.0, scale)
-            if t > 0.85:
-                lt = (t - 0.85) / 0.15
-                composite_shader_quad(panel, sprites[2], dock_x, dock_y, 26 + 60 * lt, lt * 0.4, teal, 1.0 - lt * 0.6, scale)
-                composite_shader_quad(panel, sprites[1], dock_x, dock_y, 24 + 52 * lt, lt * 1.2, warm, 1.0 - lt * 0.5, scale)
+            if t >= 0.58:
+                lt = min(1.0, (t - 0.58) / 0.415)
+                composite_shader_quad(panel, sprites[2], dock_x, dock_y, 26 + 66 * (1 - (1 - lt) ** 3), lt * 0.45, teal, (1.0 - lt) ** 1.4, scale)
+                composite_shader_quad(panel, sprites[1], dock_x, dock_y, 24 + 60 * lt, lt * 1.4, warm, (1.0 - lt) ** 1.6, scale)
         else:
-            # Armed idle: open-center crosshair reticle + glowing armed dock below crosshair
-            composite_shader_quad(panel, sprites[4], cx, cy, 44, 0.0, gold, 0.95, scale)
-            composite_shader_quad(panel, sprites[0], dock_x, dock_y, 62, 0.55, gold, 0.82, scale)
+            composite_shader_quad(panel, sprites[4], cx, cy, 44, 0.0, gold, 0.92, scale)
+            composite_shader_quad(panel, sprites[0], dock_x, dock_y, 62, 0.55, gold, 0.85, scale)
             composite_shader_quad(panel, sprites[5], dock_x, dock_y, 68, -0.75, teal, 0.92, scale)
             composite_shader_quad(panel, sprites[3], dock_x, dock_y, 54, 0.0, (1.0, 1.0, 1.0), 1.0, scale)
             composite_shader_quad(panel, icon, dock_x, dock_y, 32, 0.0, (1.0, 1.0, 1.0), 1.0, scale)

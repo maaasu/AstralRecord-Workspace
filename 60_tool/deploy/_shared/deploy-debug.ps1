@@ -532,12 +532,12 @@ function Publish-ResourcePacks {
             $reader = [IO.StreamReader]::new($ringLabelEntry.Open())
             try { $actionRingLabel = $reader.ReadToEnd() }
             finally { $reader.Dispose() }
-            if ($actionRingLabel -cnotin @('1', '2')) { throw 'Invalid action ring label version marker.' }
+            if ($actionRingLabel -cnotin @('1', '2', '3')) { throw 'Invalid action ring label version marker.' }
             $ringLabelAssets = @(
                 'assets/astralrecord/font/action_ring_label.json'
                 'assets/astralrecord/textures/font/action_ring_label.png'
             )
-            if ($actionRingLabel -ceq '2') {
+            if ($actionRingLabel -cin @('2', '3')) {
                 $ringLabelAssets += @(
                     'assets/astralrecord/textures/font/action_ring_label_icons.png'
                     'assets/astralrecord/font/action_ring_vfx.json'
@@ -549,7 +549,16 @@ function Publish-ResourcePacks {
                 $entry = $archive.GetEntry($asset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing action ring label asset: $asset" }
             }
-            if ($actionRingLabel -ceq '2') {
+            if ($actionRingLabel -cin @('2', '3')) {
+                if ($actionRingLabel -ceq '3') {
+                    $vfxFontEntry = $archive.GetEntry('assets/astralrecord/font/action_ring_vfx.json')
+                    $vfxFontReader = [IO.StreamReader]::new($vfxFontEntry.Open())
+                    try { $vfxFontJson = $vfxFontReader.ReadToEnd() }
+                    finally { $vfxFontReader.Dispose() }
+                    if (!$vfxFontJson.ToLowerInvariant().Contains('\ue208')) {
+                        throw 'Missing v3 retract sprite U+E208 in action_ring_vfx.json.'
+                    }
+                }
                 foreach ($shaderAsset in @(
                     'assets/minecraft/shaders/core/rendertype_text.vsh'
                     'quest_hud_84/assets/minecraft/shaders/core/rendertype_text.vsh'
@@ -563,6 +572,14 @@ function Publish-ResourcePacks {
                     finally { $shaderReader.Dispose() }
                     if (!$shaderSource.Contains('// BEGIN ASTRALRECORD ACTION RING VFX')) {
                         throw "Missing action ring VFX shader block: $shaderAsset"
+                    }
+                    if ($actionRingLabel -ceq '3') {
+                        if (!$shaderSource.Contains('arAlphaDriven')) {
+                            throw "Missing v3 continuous confirm VFX logic in shader: $shaderAsset"
+                        }
+                        if ($shaderAsset -ceq 'quest_hud_97/assets/minecraft/shaders/core/text.vsh' -and !$shaderSource.Contains('minecraft:globals.glsl')) {
+                            throw "Missing globals.glsl GameTime include in 26.3 shader: $shaderAsset"
+                        }
                     }
                 }
             }

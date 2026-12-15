@@ -255,8 +255,8 @@ public final class ServerResourcePack {
         int locationVersion = pixelGlyphs && "7".equals(location) ? 7 : pixelGlyphs && "6".equals(location) ? 6 : 0;
         boolean actionRing = ActionRing.javaHudRevision().equals(property(published, "actionRingPanel"));
         String ringLabel = property(published, "actionRingLabel");
-        boolean actionRingLabel = actionRing && ("1".equals(ringLabel) || "2".equals(ringLabel));
-        boolean actionRingVfx = actionRing && "2".equals(ringLabel);
+        boolean actionRingLabel = actionRing && ("1".equals(ringLabel) || "2".equals(ringLabel) || "3".equals(ringLabel));
+        boolean actionRingVfx = actionRing && "3".equals(ringLabel);
         var selenea=published.get("seleneaPresentation");
         var fishing=published.get("fishingRodTip");
         var skillEffects = published.get("skillEffects");
