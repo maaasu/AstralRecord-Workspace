@@ -244,7 +244,7 @@ public final class AttackActions {
     }
 
     private boolean cast(Player player, Session session, Selection selection, Pos eye, long tick, long now) {
-        if (SkillConditions.has(player, SkillConditions.Type.FROZEN)) return false;
+        if (SkillConditions.has(player, SkillConditions.Type.FROZEN) || SkillConditions.stunned(player)) return false;
         State state = session.attackInput;
         Weapon weapon = selection.weapon();
         var random = ThreadLocalRandom.current();

@@ -123,6 +123,16 @@ public final class SkillBuffs {
         return buff != null && active(target, buff);
     }
 
+    public static List<String> activeIds(LivingEntity target) {
+        var state = target.getTag(STATE);
+        if (state == null || state.isEmpty()) return List.of();
+        var ids = new ArrayList<String>();
+        for (var entry : state.entrySet()) {
+            if (active(target, entry.getValue())) ids.add(entry.getKey());
+        }
+        return ids;
+    }
+
     private static boolean active(LivingEntity target, Buff buff) {
         return target.getInstance() == buff.world() && target.getAliveTicks() < buff.ends() && !target.isDead();
     }

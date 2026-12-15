@@ -24,6 +24,7 @@ import dev.astralrecord.server.feature.player.status.CharacterSkillStats;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.skill.effect.SkillDamage;
+import dev.astralrecord.server.feature.skill.effect.SkillDefenseGuards;
 import dev.astralrecord.server.feature.skill.effect.SkillEffects;
 import dev.astralrecord.server.feature.skill.gui.SkillGuiIcons.Tooltip;
 import dev.astralrecord.server.feature.skill.gui.SkillMenus;
@@ -281,11 +282,16 @@ public final class SkillActions {
             event.setCancelled(true);
             return;
         }
+        boolean internalDamage = Boolean.TRUE.equals(event.getDamage().getTag(SkillDefenseGuards.INTERNAL_DAMAGE));
+        if (!internalDamage && SkillDefenseGuards.isInvulnerable(player)) {
+            event.setCancelled(true);
+            return;
+        }
         var state = current(player);
         if (state == null) return;
         double raw = event.getDamage().getAmount();
         var source = event.getDamage().getAttacker();
-        if (source instanceof LivingEntity attacker && attacker != player && raw > 0) {
+        if (!internalDamage && source instanceof LivingEntity attacker && attacker != player && raw > 0) {
             var dodge = state.footwork.evade(player.getAliveTicks(), state.casting);
             if (dodge != SkillFootwork.Evade.NONE) {
                 event.getDamage().getTag(CombatLog.ATTACK.defaultValue(CombatLog.UNKNOWN)).miss(player, false);
@@ -304,14 +310,78 @@ public final class SkillActions {
             double reduction = SkillBuffs.values(player, Map.of(rate, base)).getOrDefault(rate, 0d);
             if (Double.isFinite(reduction)) incoming *= 1d - Math.clamp(reduction, 0d, 100d) / 100d;
         }
-        double health = state.casting.shieldDamage(raw * incoming);
-        double absorbed = Math.max(0, raw * incoming - health);
+        double scaled = raw * incoming;
+        double reflectRatio = 0.0d;
+        boolean preventDeath = false;
+        double reviveHealthRatio = 0.0d;
+        List<SkillDefenseGuards.TriggeredCallback> guardCallbacks = new ArrayList<>();
+        if (!internalDamage && scaled > 0d) {
+            LivingEntity attackerEntity = source instanceof LivingEntity le && le != player ? le : null;
+            boolean fatalEstimate = (scaled - state.casting.currentShield()) >= player.getHealth();
+            var before = dispatchBeforeDamaged(player, state, attackerEntity, scaled, fatalEstimate);
+            if (before.cancelDamage()) {
+                event.setCancelled(true);
+                if (before.reflectRatio() > 0d && attackerEntity != null
+                        && !attackerEntity.isDead() && attackerEntity.getInstance() == player.getInstance()) {
+                    double reflected = raw * before.reflectRatio();
+                    if (reflected > 0d) {
+                        var reflectDmg = Damage.fromPlayer(player, (float) Math.min(reflected, Float.MAX_VALUE));
+                        reflectDmg.setTag(SkillDefenseGuards.INTERNAL_DAMAGE, true);
+                        attackerEntity.damage(reflectDmg);
+                    }
+                }
+                return;
+            }
+            scaled *= before.damageMultiplier();
+            reflectRatio += before.reflectRatio();
+            preventDeath |= before.preventDeath();
+            reviveHealthRatio = Math.max(reviveHealthRatio, before.reviveHealthRatio());
+
+            var guard = SkillDefenseGuards.evaluateMitigation(player, scaled);
+            scaled *= guard.damageMultiplier();
+            reflectRatio = Math.min(5.0d, reflectRatio + guard.reflectRatio());
+            preventDeath |= guard.preventDeath();
+            reviveHealthRatio = Math.max(reviveHealthRatio, guard.reviveHealthRatio());
+            guardCallbacks.addAll(guard.callbacks());
+
+            if (guard.redirectToPlayerId() != null && guard.redirectRatio() > 0d && scaled > 0d) {
+                Player protector = findPartyProtector(player, guard.redirectToPlayerId(), guard.redirectRange());
+                if (protector != null) {
+                    double redirected = scaled * guard.redirectRatio();
+                    scaled = Math.max(0d, scaled - redirected);
+                    Damage redirectedDamage = source instanceof LivingEntity le
+                            ? Damage.fromEntity(le, (float) Math.min(redirected, Float.MAX_VALUE))
+                            : new Damage(event.getDamage().getType(), null, null, null, (float) Math.min(redirected, Float.MAX_VALUE));
+                    redirectedDamage.setTag(SkillDefenseGuards.INTERNAL_DAMAGE, true);
+                    protector.damage(redirectedDamage);
+                }
+            }
+        }
+        double health = state.casting.shieldDamage(scaled);
+        double absorbed = Math.max(0, scaled - health);
         if (absorbed > 0) {
             event.getDamage().setTag(CombatLog.ABSORBED, absorbed);
             if (challenges != null) challenges.recordEncounterTaken(player, absorbed);
         }
-        if (health <= 0) event.setCancelled(true);
-        else {
+        if (!internalDamage && !preventDeath && health >= player.getHealth()) {
+            var deathGuard = SkillDefenseGuards.evaluateDeathPrevention(player);
+            if (deathGuard.preventDeath()) {
+                preventDeath = true;
+                reviveHealthRatio = Math.max(reviveHealthRatio, deathGuard.reviveHealthRatio());
+                guardCallbacks.addAll(deathGuard.callbacks());
+            }
+        }
+        boolean deathPrevented = false;
+        if (preventDeath && health >= player.getHealth()) {
+            deathPrevented = true;
+            health = 0d;
+            event.setCancelled(true);
+            float maxHp = (float) player.getAttributeValue(Attribute.MAX_HEALTH);
+            float targetHp = Math.max(1.0f, Math.min(maxHp, (float) (maxHp * reviveHealthRatio)));
+            player.setHealth(targetHp);
+        } else if (health <= 0) {
+            event.setCancelled(true);
+        } else {
             event.getDamage().setAmount((float) health);
         }
         var telemetryListener = this.telemetry;
@@ -322,11 +392,116 @@ public final class SkillActions {
         if (!event.getDamage().hasTag(CombatLog.ATTACK))
             CombatLog.UNKNOWN.hit(player, false, health, absorbed, false, player.getHealth(),
                     Math.max(0, player.getHealth() - health), CombatLog.maximum(player));
+        if (!internalDamage && reflectRatio > 0d && source instanceof LivingEntity attacker && attacker != player
+                && !attacker.isDead() && attacker.getInstance() == player.getInstance()) {
+            double reflected = raw * reflectRatio;
+            if (reflected > 0d) {
+                var reflectDmg = Damage.fromPlayer(player, (float) Math.min(reflected, Float.MAX_VALUE));
+                reflectDmg.setTag(SkillDefenseGuards.INTERNAL_DAMAGE, true);
+                attacker.damage(reflectDmg);
+            }
+        }
+        if (!guardCallbacks.isEmpty()) {
+            dispatchGuardCallbacks(player, source instanceof LivingEntity le ? le : null, raw, deathPrevented, guardCallbacks);
+        }
         if (health > 0 || absorbed > 0) {
             state.lastDamagedTick.set(player.getAliveTicks());
-            if (source instanceof LivingEntity attacker && attacker != player) {
+            if (!internalDamage && source instanceof LivingEntity attacker && attacker != player) {
                 dispatchPassiveHook(player, state, "onDamaged", attacker, health + absorbed, false);
             }
+        }
+    }
+
+    private Player findPartyProtector(Player victim, UUID protectorId, double range) {
+        Instance world = victim.getInstance();
+        if (world == null || protectorId == null) return null;
+        double maxDistSq = range > 0d ? range * range : Double.MAX_VALUE;
+        for (Player other : world.getPlayers()) {
+            if (other == victim || other.isDead() || !other.isOnline() || !AttackActions.canFight(other)
+                    || !other.getUuid().equals(protectorId)) continue;
+            if (!resources.sameParty(victim, other)) return null;
+            if (other.getPosition().distanceSquared(victim.getPosition()) <= maxDistSq) return other;
+            return null;
+        }
+        return null;
+    }
+
+    private ScriptSkillExecutor.BeforeDamagedOutcome dispatchBeforeDamaged(
+            Player player, Runtime state, LivingEntity attacker, double damageAmount, boolean fatal) {
+        var dynamic = effects.dynamicScripts();
+        if (dynamic == null || !AttackActions.canFight(player)) return ScriptSkillExecutor.BeforeDamagedOutcome.PASS;
+        var loadout = state.loadout;
+        if (loadout == null || !loadout.selectedPreset().unlocked()) return ScriptSkillExecutor.BeforeDamagedOutcome.PASS;
+        var build = build(player, state);
+        var passives = activePassives(state, build);
+        if (passives.isEmpty()) return ScriptSkillExecutor.BeforeDamagedOutcome.PASS;
+        Instance world = player.getInstance();
+        long activity = state.activity.get();
+        BooleanSupplier active = () -> current(player) == state && state.activity.get() == activity
+                && AttackActions.canFight(player) && player.getInstance() == world;
+        var baseStats = SkillEffects.modifiers(player, build.stats().values());
+        boolean cancel = false;
+        double mult = 1.0d;
+        double reflect = 0.0d;
+        boolean preventDeath = false;
+        double reviveRatio = 0.0d;
+        for (var prepared : passives) {
+            String implId = prepared.definition().implementationId();
+            if (!dynamic.supportsHook(implId, "onBeforeDamaged")) continue;
+            if (state.casting.remaining(prepared.definition().cooldownId()) > 0) continue;
+            var resolved = prepared.resolved();
+            var mergedStats = new HashMap<>(baseStats);
+            resolved.bonuses().forEach((k, v) -> mergedStats.merge(k, v, Double::sum));
+            var cast = effects.createCast(player, resolved.params(), mergedStats, resolved.sigils(),
+                    state.casting::recoverEnergy, state.casting::recoverMana, active,
+                    build.stats().weaponTag(), active, id -> resources.passive(player, id), null);
+            var out = dynamic.executeBeforeDamaged(implId, cast, attacker, damageAmount, fatal);
+            if (out.cooldownOverrideTicks() > 0) {
+                state.casting.startCooldown(prepared.definition().cooldownId(), out.cooldownOverrideTicks());
+            }
+            if (out.cancelDamage()) {
+                reflect = Math.min(5.0d, reflect + out.reflectRatio());
+                cancel = true;
+                break;
+            }
+            mult *= out.damageMultiplier();
+            reflect = Math.min(5.0d, reflect + out.reflectRatio());
+            preventDeath |= out.preventDeath();
+            reviveRatio = Math.max(reviveRatio, out.reviveHealthRatio());
+        }
+        return new ScriptSkillExecutor.BeforeDamagedOutcome(cancel, mult, reflect, preventDeath, reviveRatio, 0L);
+    }
+
+    private void dispatchGuardCallbacks(Player victim, LivingEntity attacker, double rawDamage,
+                                        boolean deathPrevented, List<SkillDefenseGuards.TriggeredCallback> callbacks) {
+        var dynamic = effects.dynamicScripts();
+        Instance world = victim.getInstance();
+        if (dynamic == null || world == null) return;
+        for (var cb : callbacks) {
+            Player owner = victim.getUuid().equals(cb.ownerPlayerId()) ? victim : null;
+            if (owner == null && cb.ownerPlayerId() != null) {
+                for (Player other : world.getPlayers()) {
+                    if (other.getUuid().equals(cb.ownerPlayerId())) { owner = other; break; }
+                }
+            }
+            if (owner == null || owner.isDead() || !AttackActions.canFight(owner)) continue;
+            var ownerState = current(owner);
+            if (ownerState == null) continue;
+            var ownerBuild = build(owner, ownerState);
+            var ownerStats = SkillEffects.modifiers(owner, ownerBuild.stats().values());
+            long activity = ownerState.activity.get();
+            Player finalOwner = owner;
+            BooleanSupplier active = () -> current(finalOwner) == ownerState && ownerState.activity.get() == activity
+                    && AttackActions.canFight(finalOwner) && finalOwner.getInstance() == world;
+            var cast = effects.createCast(finalOwner, cb.castParams(), ownerStats, cb.castSigils(),
+                    ownerState.casting::recoverEnergy, ownerState.casting::recoverMana, active,
+                    ownerBuild.stats().weaponTag(), active, id -> resources.passive(finalOwner, id), null);
+            var triggerState = cb.state().deepCopy();
+            triggerState.addProperty("victimId", victim.getUuid().toString());
+            if (attacker != null) triggerState.addProperty("attackerId", attacker.getUuid().toString());
+            triggerState.addProperty("damageAmount", rawDamage);
+            triggerState.addProperty("deathPrevented", deathPrevented);
+            dynamic.invokeTriggeredTimer(cb.skillId(), cast, cb.timerId(), triggerState);
         }
     }
 
@@ -633,6 +808,37 @@ public final class SkillActions {
         }, false, Map.copyOf(deltas));
     }
 
+    private void dispatchSkillCastHook(Player player, Runtime state, String castSkillId,
+                                       String castImplementationId, String castWeaponTag) {
+        var dynamic = effects.dynamicScripts();
+        if (dynamic == null || !AttackActions.canFight(player)) return;
+        var loadout = state.loadout;
+        if (loadout == null || !loadout.selectedPreset().unlocked()) return;
+        var build = build(player, state);
+        var passives = activePassives(state, build);
+        if (passives.isEmpty()) return;
+        Instance world = player.getInstance();
+        long activity = state.activity.get();
+        BooleanSupplier active = () -> current(player) == state && state.activity.get() == activity
+                && AttackActions.canFight(player) && player.getInstance() == world;
+        var baseStats = SkillEffects.modifiers(player, build.stats().values());
+        for (var prepared : passives) {
+            String implId = prepared.definition().implementationId();
+            if (!dynamic.supportsHook(implId, "onSkillCast")) continue;
+            if (state.casting.remaining(prepared.definition().cooldownId()) > 0) continue;
+            var resolved = prepared.resolved();
+            var mergedStats = new HashMap<>(baseStats);
+            resolved.bonuses().forEach((k, v) -> mergedStats.merge(k, v, Double::sum));
+            var cast = effects.createCast(player, resolved.params(), mergedStats, resolved.sigils(),
+                    state.casting::recoverEnergy, state.casting::recoverMana, active,
+                    build.stats().weaponTag(), active, id -> resources.passive(player, id), null);
+            long cd = dynamic.executeSkillCastHook(implId, cast, castSkillId, castImplementationId, castWeaponTag);
+            if (cd > 0) {
+                state.casting.startCooldown(prepared.definition().cooldownId(), cd);
+            }
+        }
+    }
+
     private void dispatchPassiveHook(Player player, Runtime state, String hookName, LivingEntity other,
                                      double amount, boolean perfectDodge) {
         var dynamic = effects.dynamicScripts();
@@ -803,7 +1009,7 @@ public final class SkillActions {
 
     public static boolean canPreviewEquippedSkill(Player player, boolean pending, boolean hasWeapon) {
         return AttackActions.canFight(player) && !pending && hasWeapon
-                && !SkillConditions.has(player, SkillConditions.Type.FROZEN);
+                && !SkillConditions.castBlocked(player);
     }
 
     private EquippedSkillHud.Entry equippedSkill(Player player, Runtime state, SkillLoadout loadout, Build build,
@@ -1028,7 +1234,7 @@ public final class SkillActions {
         if (!effects.supports(implementation)) return deny(player, state, "skill_unavailable_effect");
         var resolved = prepared.resolved();
         var stats = new HashMap<>(SkillEffects.modifiers(player, castStats(build, resolved)));
-        if (SkillConditions.has(player, SkillConditions.Type.FROZEN)) return deny(player, state, "skill_cast_failed");
+        if (SkillConditions.castBlocked(player)) return deny(player, state, "skill_cast_failed");
 
         BooleanSupplier sameCastOwner = () -> state.connection.characterGeneration == characterGeneration;
         long heldGeneration = state.weaponActivity.get();
@@ -1059,7 +1265,7 @@ public final class SkillActions {
 
         var result = state.casting.start(player, definition, resolved, stats, () -> active.getAsBoolean()
                         && sameCastOwner.getAsBoolean() && player.getOpenInventory() == null && !state.connection.reloading
-                        && weaponStillHeld.getAsBoolean() && !SkillConditions.has(player, SkillConditions.Type.FROZEN)
+                        && weaponStillHeld.getAsBoolean() && !SkillConditions.castBlocked(player)
                         && stillPermitted(player, state, binding, weaponSlot, weapon),
                 () -> {
                     state.lastSkillCastTick.set(player.getAliveTicks());
@@ -1070,7 +1276,10 @@ public final class SkillActions {
                 },
                 finished -> {
                     report(player, state, finished);
-                    if (finished == SkillCasting.Result.ACCEPTED) signal.record(player, "SKILL_CAST", definition.id());
+                    if (finished == SkillCasting.Result.ACCEPTED) {
+                        signal.record(player, "SKILL_CAST", definition.id());
+                        dispatchSkillCastHook(player, state, definition.id(), implementation, build.stats().weaponTag());
+                    }
                     var listener = telemetry;
                     if (listener != null) listener.onSkillCast(player, telemetryMeta, finished);
                     completion.accept(finished);

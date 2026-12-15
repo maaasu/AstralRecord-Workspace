@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.combat.NormalAttack;
 import dev.astralrecord.server.feature.mob.CombatMob;
+import dev.astralrecord.server.feature.skill.effect.ScriptEntityTags;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.skill.effect.SkillDamage;
@@ -42,6 +43,7 @@ import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.GameMode;
+import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.instance.Instance;
@@ -188,7 +190,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 dispatchHook("onHealthChanged", () -> buildContext(tick, null, null, null, previous, null));
             }
         }
-        if (tick >= nextThinkTick && inFlight.compareAndSet(false, true)) {
+        if (tick >= nextThinkTick && !SkillConditions.stunned(mob) && inFlight.compareAndSet(false, true)) {
             nextThinkTick = tick + THINK_INTERVAL_TICKS;
             dispatchHook("onThink", () -> buildContext(tick, null, null, null, null, null), true);
         }
@@ -401,6 +403,68 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 case "bossBar" -> handleBossBar(world, cmd);
                 case "spawnMob" -> handleSpawnMob(world, cmd);
                 case "setArenaBlock" -> handleSetArenaBlock(world, cmd);
+                case "crowdControl" -> handleCrowdControl(world, cmd);
+                case "setTag" -> handleTagCommand(world, cmd, "set");
+                case "addStack" -> handleTagCommand(world, cmd, "add");
+                case "consumeStack" -> handleTagCommand(world, cmd, "consume");
+                case "clearTag" -> handleTagCommand(world, cmd, "clear");
+                default -> { }
+            }
+        }
+    }
+
+    private void handleCrowdControl(Instance world, JsonObject cmd) {
+        String kind = ScriptCommandCodec.string(cmd, "kind", "");
+        if (kind.isBlank()) return;
+        long duration = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 40), 1, 20 * 30);
+        double chance = Math.clamp(ScriptCommandCodec.number(cmd, "chance", 100.0), 0.0, 100.0);
+        String targetId = ScriptCommandCodec.string(cmd, "targetId", "");
+        if (!targetId.isBlank()) {
+            Player target = findPlayer(world, targetId);
+            if (target != null) ScriptCommandCodec.applyCrowdControl(target, kind, duration, chance);
+            return;
+        }
+        double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 5.0), 0.5, 48.0);
+        Vec origin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), mob.getPosition().asVec());
+        for (Player player : eligiblePlayers(world)) {
+            if (player.getPosition().distanceSquared(origin) <= radius * radius) {
+                ScriptCommandCodec.applyCrowdControl(player, kind, duration, chance);
+            }
+        }
+    }
+
+    private void handleTagCommand(Instance world, JsonObject cmd, String op) {
+        String key = ScriptCommandCodec.string(cmd, "key", "");
+        if (key.isBlank()) return;
+        String targetMode = ScriptCommandCodec.string(cmd, "target", "self").toLowerCase(Locale.ROOT);
+        List<LivingEntity> targets = switch (targetMode) {
+            case "entity" -> {
+                Player target = findPlayer(world, ScriptCommandCodec.string(cmd, "targetId", ""));
+                yield target == null ? List.of() : List.of(target);
+            }
+            case "enemiesradius" -> {
+                Vec origin = ScriptCommandCodec.jsonToVec(cmd.get("origin"), mob.getPosition().asVec());
+                double radius = Math.clamp(ScriptCommandCodec.number(cmd, "radius", 8.0), 0.5, 48.0);
+                List<LivingEntity> list = new ArrayList<>();
+                for (Player p : eligiblePlayers(world)) {
+                    if (p.getPosition().distanceSquared(origin) <= radius * radius) list.add(p);
+                }
+                yield list;
+            }
+            default -> List.of(mob);
+        };
+        for (LivingEntity target : targets) {
+            switch (op) {
+                case "set" -> ScriptEntityTags.set(target, key,
+                        ScriptCommandCodec.number(cmd, "value", 1.0),
+                        Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 0), 0, 20 * 3600));
+                case "add" -> ScriptEntityTags.add(target, key,
+                        ScriptCommandCodec.number(cmd, "delta", 1.0),
+                        ScriptCommandCodec.number(cmd, "max", 0.0),
+                        Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 0), 0, 20 * 3600));
+                case "consume" -> ScriptEntityTags.consume(target, key,
+                        ScriptCommandCodec.number(cmd, "amount", 0.0));
+                case "clear" -> ScriptEntityTags.clear(target, key);
                 default -> { }
             }
         }

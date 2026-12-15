@@ -4,10 +4,12 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.mob.CombatMob;
+import dev.astralrecord.server.feature.skill.effect.ScriptEntityTags;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.skill.effect.SkillDamage;
 import dev.astralrecord.server.feature.skill.effect.SkillVisuals;
+import java.util.concurrent.ThreadLocalRandom;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -88,7 +90,35 @@ public final class ScriptCommandCodec {
             }
         }
         obj.add("conditions", condArr);
+
+        var ccArr = new JsonArray();
+        for (String cc : SkillConditions.activeCrowdControls(entity)) {
+            ccArr.add(cc);
+        }
+        obj.add("crowdControls", ccArr);
+
+        var buffArr = new JsonArray();
+        for (String buffId : SkillBuffs.activeIds(entity)) {
+            buffArr.add(buffId);
+        }
+        obj.add("buffs", buffArr);
+
+        var tagsObj = new JsonObject();
+        ScriptEntityTags.snapshot(entity).forEach(tagsObj::addProperty);
+        obj.add("tags", tagsObj);
         return obj;
+    }
+
+    public static boolean applyCrowdControl(LivingEntity target, String kind, long durationTicks, double chance) {
+        if (target == null || kind == null || kind.isBlank() || durationTicks <= 0) return false;
+        double clampedChance = Math.clamp(chance, 0.0, 100.0);
+        if (clampedChance < 100.0 && ThreadLocalRandom.current().nextDouble(100.0) >= clampedChance) return false;
+        return switch (kind.toUpperCase(Locale.ROOT)) {
+            case "STUN" -> SkillConditions.stun(target, durationTicks);
+            case "ROOT", "BIND" -> SkillConditions.bind(target, durationTicks);
+            case "SILENCE" -> SkillConditions.silence(target, durationTicks);
+            default -> false;
+        };
     }
 
     public static String string(JsonObject obj, String key, String fallback) {

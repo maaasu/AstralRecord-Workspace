@@ -37,6 +37,7 @@ export type ConditionKind =
     | "BLINDNESS"
     | "WEAKNESS"
     | "HEALING_INHIBITION";
+export type CrowdControlKind = "STUN" | "ROOT" | "SILENCE";
 export type BuffOperation = "FLAT" | "SCALAR" | "FINAL_SCALAR";
 export type AreaShape = "sphere" | "radius" | "cone" | "arc" | "line" | "ring" | "box";
 export type TelegraphShape = "circle" | "ring" | "line" | "cone" | "box";
@@ -105,6 +106,12 @@ export interface DamageAreaCommand {
     readonly defensePenetration?: number;
     /** 追加クリティカル率 (% ポイント加算) */
     readonly bonusCritRate?: number;
+    /** シールド特効倍率 (既定 1.0) */
+    readonly shieldDamageMultiplier?: number;
+    /** 対象最大 HP 割合ダメージ加算 (0.0 .. 1.0) */
+    readonly maxHealthDamageRatio?: number;
+    /** 確定クリティカル・必中 */
+    readonly guaranteedCrit?: boolean;
     /** 与ダメージに対するHP吸収割合 (0.0 .. 1.0, スキルのみ) */
     readonly lifestealRatio?: number;
     /** 命中ごとに発動するリソース回復 */
@@ -127,6 +134,9 @@ export interface DamageEntityCommand {
     readonly ratio: number;
     readonly defensePenetration?: number;
     readonly bonusCritRate?: number;
+    readonly shieldDamageMultiplier?: number;
+    readonly maxHealthDamageRatio?: number;
+    readonly guaranteedCrit?: boolean;
     readonly lifestealRatio?: number;
     readonly recoverOnHit?: RecoverOnHitSpec;
     readonly requireLineOfSight?: boolean;
@@ -137,11 +147,13 @@ export interface DamageEntityCommand {
     readonly hitDisplayScale?: number | Vec3;
     readonly hitDisplayDurationTicks?: number;
     readonly hitSound?: string;
+    readonly onHitTimer?: OnHitTimerSpec;
 }
 
 export interface HealCommand {
     readonly type: "heal";
-    readonly target: "self" | "partyRadius";
+    readonly target: "self" | "entity" | "partyRadius";
+    readonly targetId?: string;
     readonly amount?: number;
     readonly percentMaxHealth?: number;
     readonly radius?: number;
@@ -150,7 +162,8 @@ export interface HealCommand {
 
 export interface ShieldCommand {
     readonly type: "shield";
-    readonly target?: "self" | "partyRadius";
+    readonly target?: "self" | "entity" | "partyRadius";
+    readonly targetId?: string;
     readonly amount?: number;
     readonly percentMaxHealth?: number;
     /** 一時シールド持続 tick（0または未指定なら通常シールド回復） */
@@ -180,7 +193,8 @@ export interface RemoveBuffCommand {
 
 export interface CleanseCommand {
     readonly type: "cleanse";
-    readonly target?: "self" | "partyRadius";
+    readonly target?: "self" | "entity" | "partyRadius";
+    readonly targetId?: string;
     readonly origin?: Vec3;
     readonly radius?: number;
 }
@@ -197,6 +211,98 @@ export interface ConditionCommand {
     /** 付与確率 % (0..100, 既定 100) */
     readonly chance?: number;
     readonly attack?: AttackKind;
+}
+
+export interface CrowdControlCommand {
+    readonly type: "crowdControl";
+    readonly kind: CrowdControlKind;
+    readonly targetId?: string;
+    readonly origin?: Vec3;
+    readonly radius?: number;
+    readonly durationTicks: number;
+    readonly chance?: number;
+}
+
+export interface SetTagCommand {
+    readonly type: "setTag";
+    readonly target?: "self" | "entity" | "enemiesRadius" | "partyRadius";
+    readonly targetId?: string;
+    readonly origin?: Vec3;
+    readonly radius?: number;
+    readonly key: string;
+    readonly value?: number;
+    readonly durationTicks?: number;
+}
+
+export interface AddStackCommand {
+    readonly type: "addStack";
+    readonly target?: "self" | "entity" | "enemiesRadius" | "partyRadius";
+    readonly targetId?: string;
+    readonly origin?: Vec3;
+    readonly radius?: number;
+    readonly key: string;
+    readonly delta?: number;
+    readonly max?: number;
+    readonly durationTicks?: number;
+}
+
+export interface ConsumeStackCommand {
+    readonly type: "consumeStack";
+    readonly target?: "self" | "entity";
+    readonly targetId?: string;
+    readonly key: string;
+    readonly amount?: number;
+}
+
+export interface ClearTagCommand {
+    readonly type: "clearTag";
+    readonly target?: "self" | "entity";
+    readonly targetId?: string;
+    readonly key: string;
+}
+
+export interface SetInvulnerableCommand {
+    readonly type: "setInvulnerable";
+    readonly target?: "self" | "entity" | "partyRadius";
+    readonly targetId?: string;
+    readonly origin?: Vec3;
+    readonly radius?: number;
+    readonly durationTicks: number;
+}
+
+export interface SetDamageGuardCommand {
+    readonly type: "setDamageGuard";
+    readonly target?: "self" | "entity" | "partyRadius";
+    readonly targetId?: string;
+    readonly origin?: Vec3;
+    readonly radius?: number;
+    readonly guardId: string;
+    readonly durationTicks: number;
+    /** 0 または未指定で期間中無制限、1以上で回数消費 */
+    readonly charges?: number;
+    /** 被ダメージ倍率 (0.0=完全無効, 0.5=50%軽減, 1.0=変化なし) */
+    readonly damageMultiplier?: number;
+    /** 攻撃者への反射倍率 (0.0..5.0) */
+    readonly reflectRatio?: number;
+    /** true で対象プレイヤーの被ダメージを術者へ肩代わり */
+    readonly redirectToCaster?: boolean;
+    readonly redirectRatio?: number;
+    readonly redirectRange?: number;
+    /** 致死ダメージ回避（HP 復元） */
+    readonly preventDeath?: boolean;
+    readonly reviveHealthRatio?: number;
+    /** 発動時に術者の onTimer へ通知する timerId（state に victimId / attackerId / damageAmount / deathPrevented 付与） */
+    readonly onTriggerTimerId?: string;
+    readonly state?: Record<string, unknown>;
+}
+
+export interface RemoveDamageGuardCommand {
+    readonly type: "removeDamageGuard";
+    readonly target?: "self" | "entity" | "partyRadius";
+    readonly targetId?: string;
+    readonly origin?: Vec3;
+    readonly radius?: number;
+    readonly guardId: string;
 }
 
 export interface TauntCommand {
@@ -251,6 +357,12 @@ export interface SpawnProjectileCommand {
     readonly hitRadius?: number;
     readonly piercing?: boolean;
     readonly maxHits?: number;
+    /** 敵への命中判定 (既定 true) */
+    readonly hitEnemies?: boolean;
+    /** 味方への命中判定 (既定 false) */
+    readonly hitAllies?: boolean;
+    /** hitAllies=true 時に術者自身へも命中させるか (既定 false) */
+    readonly hitSelf?: boolean;
     /** 誘導の強さ (0.0 .. 1.0) */
     readonly homingStrength?: number;
     /** 誘導索敵半径 */
@@ -292,6 +404,30 @@ export interface SpawnZoneCommand {
     readonly modelScale?: number | Vec3;
     readonly followCaster?: boolean;
     readonly state?: Record<string, unknown>;
+}
+
+export interface SpawnSummonCommand {
+    readonly type: "spawnSummon";
+    readonly summonId: string;
+    readonly origin?: Vec3;
+    readonly durationTicks: number;
+    readonly tickIntervalTicks?: number;
+    readonly maxCount?: number;
+    readonly followCaster?: boolean;
+    readonly orbitRadius?: number;
+    readonly orbitSpeedDeg?: number;
+    readonly heightOffset?: number;
+    readonly itemModel?: string;
+    readonly material?: string;
+    readonly modelScale?: number | Vec3;
+    readonly particle?: string;
+    readonly rgb?: RgbColor;
+    readonly state?: Record<string, unknown>;
+}
+
+export interface DespawnSummonCommand {
+    readonly type: "despawnSummon";
+    readonly summonId?: string;
 }
 
 export interface ParticleCommand {
@@ -489,6 +625,14 @@ export type ScriptCommand =
     | RemoveBuffCommand
     | CleanseCommand
     | ConditionCommand
+    | CrowdControlCommand
+    | SetTagCommand
+    | AddStackCommand
+    | ConsumeStackCommand
+    | ClearTagCommand
+    | SetInvulnerableCommand
+    | SetDamageGuardCommand
+    | RemoveDamageGuardCommand
     | TauntCommand
     | CooldownCommand
     | VelocityCommand
@@ -496,6 +640,8 @@ export type ScriptCommand =
     | PullCommand
     | SpawnProjectileCommand
     | SpawnZoneCommand
+    | SpawnSummonCommand
+    | DespawnSummonCommand
     | ParticleCommand
     | SoundCommand
     | RecoverResourceCommand
@@ -533,6 +679,12 @@ export interface EntitySnapshot {
     readonly shield?: number;
     /** 対象に現在付与されている状態異常名の一覧（例: "SHOCKED", "BURNING"） */
     readonly conditions?: readonly string[];
+    /** 対象に現在付与されている行動阻害 CC 一覧（"STUN" | "ROOT" | "SILENCE"） */
+    readonly crowdControls?: readonly string[];
+    /** 対象に現在付与されているバフ ID 一覧 */
+    readonly buffs?: readonly string[];
+    /** 対象に現在付与されている汎用タグ／スタック値 */
+    readonly tags?: Readonly<Record<string, number>>;
 }
 
 export interface SkillCastContext {
@@ -562,6 +714,7 @@ export interface SkillProjectileHitContext {
     readonly skillId: string;
     readonly tag: string;
     readonly reason: "entity" | "block" | "range";
+    readonly hitAlly?: boolean;
     readonly impactPosition: Vec3;
     readonly direction: Vec3;
     readonly target?: EntitySnapshot;
@@ -584,6 +737,61 @@ export interface SkillZoneTickContext {
     readonly state: Readonly<Record<string, unknown>>;
     readonly enemiesInZone: readonly EntitySnapshot[];
     readonly alliesInZone: readonly EntitySnapshot[];
+}
+
+export interface SkillSummonTickContext {
+    readonly skillId: string;
+    readonly summonId: string;
+    readonly tickIndex: number;
+    readonly origin: Vec3;
+    readonly caster: EntitySnapshot;
+    readonly params: Readonly<Record<string, unknown>>;
+    readonly stats: Readonly<Record<string, number>>;
+    readonly state: Readonly<Record<string, unknown>>;
+    readonly nearbyEnemies: readonly EntitySnapshot[];
+    readonly nearbyAllies: readonly EntitySnapshot[];
+}
+
+export interface SkillSummonTickResult extends SkillExecutionResult {
+    readonly despawn?: boolean;
+}
+
+export interface SkillBeforeDamagedContext {
+    readonly skillId: string;
+    readonly event: "onBeforeDamaged";
+    readonly caster: EntitySnapshot;
+    readonly target?: EntitySnapshot;
+    readonly damageAmount: number;
+    readonly fatal: boolean;
+    readonly params: Readonly<Record<string, unknown>>;
+    readonly stats: Readonly<Record<string, number>>;
+    readonly sigils: readonly string[];
+    readonly weaponTag: string;
+    readonly nearbyEnemies: readonly EntitySnapshot[];
+    readonly nearbyAllies?: readonly EntitySnapshot[];
+}
+
+export interface SkillBeforeDamagedResult extends SkillExecutionResult {
+    readonly cancelDamage?: boolean;
+    readonly damageMultiplier?: number;
+    readonly reflectRatio?: number;
+    readonly preventDeath?: boolean;
+    readonly reviveHealthRatio?: number;
+}
+
+export interface SkillCastPassiveContext {
+    readonly skillId: string;
+    readonly event: "onSkillCast";
+    readonly castSkillId: string;
+    readonly castImplementationId: string;
+    readonly castWeaponTag: string;
+    readonly caster: EntitySnapshot;
+    readonly params: Readonly<Record<string, unknown>>;
+    readonly stats: Readonly<Record<string, number>>;
+    readonly sigils: readonly string[];
+    readonly weaponTag: string;
+    readonly nearbyEnemies: readonly EntitySnapshot[];
+    readonly nearbyAllies?: readonly EntitySnapshot[];
 }
 
 export interface SkillPassiveEventContext {
@@ -677,10 +885,13 @@ export interface SkillDefinition<CastContext = SkillCastContext> extends ScriptI
     readonly onTimer?: (context: SkillTimerContext) => SkillExecutionResult | void;
     readonly onProjectileHit?: (context: SkillProjectileHitContext) => SkillExecutionResult | void;
     readonly onZoneTick?: (context: SkillZoneTickContext) => SkillExecutionResult | void;
+    readonly onSummonTick?: (context: SkillSummonTickContext) => SkillSummonTickResult | void;
     readonly onNormalAttack?: (context: SkillPassiveEventContext) => SkillExecutionResult | void;
     readonly onDamaged?: (context: SkillPassiveEventContext) => SkillExecutionResult | void;
+    readonly onBeforeDamaged?: (context: SkillBeforeDamagedContext) => SkillBeforeDamagedResult | void;
     readonly onDodge?: (context: SkillPassiveEventContext) => SkillExecutionResult | void;
     readonly onKill?: (context: SkillPassiveEventContext) => SkillExecutionResult | void;
+    readonly onSkillCast?: (context: SkillCastPassiveContext) => SkillExecutionResult | void;
     readonly onTick?: (context: SkillTickContext) => SkillExecutionResult | void;
     readonly onDeactivate?: (context: SkillDeactivateContext) => SkillExecutionResult | void;
 }
