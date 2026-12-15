@@ -116,24 +116,44 @@ public sealed class ToolJobServiceTests
     }
 
     [Fact]
+    public void NetworkModeDefaultsToBuildOnlyAndIsScopedToTool12()
+    {
+        Assert.Equal("BuildOnly", ToolJobService.Normalize(new ToolJobPlanRequest("12")).NetworkMode);
+        Assert.Equal("Deploy", ToolJobService.Normalize(new ToolJobPlanRequest("12", NetworkMode: "Deploy")).NetworkMode);
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("12", NetworkMode: "Invalid")));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("05", NetworkMode: "Deploy")));
+    }
+
+    [Fact]
     public void DetailedMaintenanceRequiresUniqueIdsAndTheConfigurationDigest()
     {
         var digest = new string('a', 64);
-        var request = new ToolJobPlanRequest("16", DistributionSelection: ["n2", "d1-t2"], DistributionConfigurationDigest: digest);
+        var request = new ToolJobPlanRequest(
+            "16",
+            DistributionSelection: ["world-hub-skill-tree", "runtime-server-jar"],
+            DistributionConfigurationDigest: digest,
+            SeedMasterData: "Disable",
+            WorkflowMode: "DeployOnly");
         var settings = ToolJobService.Normalize(request);
-        Assert.Equal(new[] { "d1-t2", "n2" }, settings.DistributionSelection);
+        Assert.Equal(new[] { "runtime-server-jar", "world-hub-skill-tree" }, settings.DistributionSelection);
         Assert.Equal(digest.ToUpperInvariant(), settings.DistributionConfigurationDigest);
-        Assert.Null(settings.WorldCopy);
-        Assert.Null(settings.NetworkPlugins);
-        Assert.Equal("Skip", ToolJobService.Normalize(new ToolJobPlanRequest("16")).WorldCopy);
+        Assert.Equal("Config", settings.SeedMasterData);
+        Assert.Equal("DeployOnly", settings.WorkflowMode);
+        Assert.Equal("Disable", ToolJobService.Normalize(request with { WorkflowMode = "Full" }).SeedMasterData);
+        Assert.Equal("Config", ToolJobService.Normalize(new ToolJobPlanRequest("16")).SeedMasterData);
+        Assert.Equal("Full", ToolJobService.Normalize(new ToolJobPlanRequest("16")).WorkflowMode);
 
         Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { ToolId = "01" }));
-        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { WorldCopy = "Skip" }));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { SeedMasterData = "Invalid" }));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { WorkflowMode = "Invalid" }));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("12", SeedMasterData: "Enable")));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("12", WorkflowMode: "DeployOnly")));
         Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { DistributionConfigurationDigest = null }));
         Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { DistributionSelection = null }));
         Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { DistributionSelection = [] }));
-        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { DistributionSelection = ["n1", "n1"] }));
-        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { DistributionSelection = ["d0-t1"] }));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { DistributionSelection = ["runtime-server-jar", "runtime-server-jar"] }));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { DistributionSelection = ["../escape"] }));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { DistributionSelection = ["UPPER"] }));
     }
 
     [Fact]
@@ -353,6 +373,9 @@ public sealed class ToolJobServiceTests
             var webDeployment = await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(
                 new ToolJobDirectStartRequest(Guid.NewGuid(), new ToolJobPlanRequest("06", WebMode: "Deploy")), token));
             Assert.Equal(400, webDeployment.StatusCode);
+            var networkDeployment = await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(
+                new ToolJobDirectStartRequest(Guid.NewGuid(), new ToolJobPlanRequest("12", NetworkMode: "Deploy")), token));
+            Assert.Equal(400, networkDeployment.StatusCode);
 
             File.WriteAllText(config, "{}");
             var stale = await service.CreatePlanAsync(new ToolJobPlanRequest("03", Recovery: "Auto"), token);

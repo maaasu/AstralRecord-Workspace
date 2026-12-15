@@ -101,7 +101,8 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         token.ThrowIfCancellationRequested();
         if (request.RequestId == Guid.Empty || request.Settings is null)
             throw new ToolJobException(400, "実行するツールと設定を指定してください。");
-        if (request.Settings.ToolId is not ("03" or "12" or "minestom" or "02"))
+        if (request.Settings.ToolId is not ("03" or "12" or "minestom" or "02")
+            || request.Settings.ToolId == "12" && request.Settings.NetworkMode == "Deploy")
             throw new ToolJobException(400, "直接実行できないツールです。実行計画を確認してから開始してください。");
 
         var options = Normalize(request.Settings);
@@ -270,9 +271,9 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             throw new ToolJobException(400, "対応する運用ツールを選択してください。");
         var selection = request.DistributionSelection;
         var digest = request.DistributionConfigurationDigest;
-        if (request.ToolId != "12" && (request.NetworkTarget is not null || request.SkipTests)
-            || request.ToolId != "16" && (request.WorldCopy is not null || request.NetworkPlugins is not null
-                || selection is not null || digest is not null)
+        if (request.ToolId != "12" && (request.NetworkTarget is not null || request.NetworkMode is not null || request.SkipTests)
+            || request.ToolId != "16" && (selection is not null || digest is not null
+                || request.SeedMasterData is not null || request.WorkflowMode is not null)
             || request.ToolId != "03" && request.ServerAlreadyRunning
             || request.PluginTestMode is not null || request.PluginTests is not null
             || request.ToolId != "09" && request.ArchitectMode is not null
@@ -284,8 +285,9 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             throw new ToolJobException(400, "選択したツールで使用できる項目を指定してください。");
 
         if (request.NetworkTarget is not (null or "All" or "Lobby" or "Proxy" or "Extension")
-            || request.WorldCopy is not (null or "Include" or "Skip")
-            || request.NetworkPlugins is not (null or "Include" or "Skip")
+            || request.NetworkMode is not (null or "BuildOnly" or "Deploy")
+            || request.SeedMasterData is not (null or "Config" or "Enable" or "Disable")
+            || request.WorkflowMode is not (null or "Full" or "DeployOnly")
             || request.ArchitectMode is not (null or "BuildOnly" or "Deploy")
             || request.WebMode is not (null or "BuildOnly" or "Deploy")
             || request.MinestomUpdateMode is not (null or "Update" or "KeepStopped" or "BuildOnly" or "RecoverOnly")
@@ -306,18 +308,21 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
 
         if ((selection is null) != (digest is null)
             || digest is not null && !Regex.IsMatch(digest, @"\A[0-9a-fA-F]{64}\z")
-            || selection is not null && (request.WorldCopy is not null || request.NetworkPlugins is not null
-                || selection.Length == 0 || selection.Any(id => id is null || !Regex.IsMatch(id, @"\A(?:d[1-9][0-9]*-t[1-9][0-9]*|n[1-9][0-9]*)\z"))
+            || selection is not null && (selection.Length == 0
+                || selection.Any(id => id is null || !Regex.IsMatch(id, @"\A[a-z0-9][a-z0-9_-]{0,63}\z"))
                 || selection.Distinct(StringComparer.Ordinal).Count() != selection.Length))
             throw new ToolJobException(400, "配布対象を一覧から選び直してください。");
 
         return request with
         {
             NetworkTarget = request.ToolId == "12" ? request.NetworkTarget ?? "All" : null,
-            WorldCopy = request.ToolId == "16" && selection is null ? request.WorldCopy ?? "Skip" : null,
-            NetworkPlugins = request.ToolId == "16" && selection is null ? request.NetworkPlugins ?? "Skip" : null,
+            NetworkMode = request.ToolId == "12" ? request.NetworkMode ?? "BuildOnly" : null,
             DistributionSelection = selection?.Order(StringComparer.Ordinal).ToArray(),
             DistributionConfigurationDigest = digest?.ToUpperInvariant(),
+            SeedMasterData = request.ToolId == "16"
+                ? (request.WorkflowMode == "DeployOnly" ? "Config" : request.SeedMasterData ?? "Config")
+                : null,
+            WorkflowMode = request.ToolId == "16" ? request.WorkflowMode ?? "Full" : null,
             MinestomUpdateMode = request.ToolId == "minestom" ? request.MinestomUpdateMode ?? "Update" : null,
             Recovery = request.ToolId is ("03" or "16") ? request.Recovery ?? "Auto" : null,
             ArchitectMode = request.ToolId == "09" ? request.ArchitectMode ?? "BuildOnly" : null,

@@ -1,0 +1,7 @@
+{
+  "destinations": {
+    "Lobby": "\\\\MC-01\\mc-01\\01_Lobby\\plugins",
+    "Proxy": "\\\\MC-01\\mc-01\\00_Proxy\\plugins",
+    "Extension": "\\\\MC-01\\mc-01\\00_Proxy\\plugins\\Geyser-Velocity\\extensions"
+  }
+}

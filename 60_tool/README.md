@@ -31,8 +31,8 @@ AstralRecord の運用・配布・開発ツール群です。番号採番は廃�
 | `deploy/api-resourcepack/` | API と Java / Bedrock パックの配布（prod / dev） | `deploy-prod.bat` / `deploy-dev.bat` ([手順](deploy/api-resourcepack/README.md)) |
 | `deploy/web/` | AstralRecord Web のビルド・配布 | `deploy.bat` ([手順](deploy/web/README.md)) |
 | `deploy/astralarchitect/` | AstralArchitect プラグインのビルド・配置 | `deploy.bat` |
-| `deploy/network-plugins/` | Lobby / Proxy / Geyser 拡張の JAR ビルド | `build.bat` ([手順](deploy/network-plugins/README.md)) |
-| `deploy/maintenance/` | ネットワークプラグイン・チャネル向けメンテナンス配布と共通処理 | `run.bat` ([手順](deploy/maintenance/README.md)) |
+| `deploy/network-plugins/` | Lobby / Proxy / Geyser 拡張の JAR ビルド・配置 | `build.bat` ([手順](deploy/network-plugins/README.md)) |
+| `deploy/maintenance/` | Dev → Prod 移行のメンテナンス配布と共通処理 | `run.bat` ([手順](deploy/maintenance/README.md)) |
 | `deploy/_shared/` | `master-data-reload`・`api-resourcepack`・`web` が共用する配布エンジンと `deploy-*.local.json` | 内部共有 |
 
 ## 3. `db/` — DB 管理ツール（普段触らない）

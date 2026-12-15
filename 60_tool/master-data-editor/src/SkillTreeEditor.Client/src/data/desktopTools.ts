@@ -39,15 +39,15 @@ export const toolSpecs = {
   },
   '12': {
     label: 'ネットワークビルド',
-    description: 'Lobby・Velocity Proxy・Geyser Extension の JAR をビルドします。',
+    description: 'Lobby・Velocity Proxy・Geyser Extension の JAR をビルドし、設定済みのサーバーへ配置できます。',
     action: '実行',
-    steps: ['対象とビルド環境を確認', 'Maven で対象 Plugin をビルド', 'JAR を出力先へコピー'],
+    steps: ['対象と実行方法（ビルドのみ／ビルドして配置）を確認', 'Maven で対象 Plugin をビルドして出力先へ生成', '配置を選んだ場合は各サーバーへハッシュ検証付きで配置'],
   },
   '16': {
     label: 'メンテナンス配布',
-    description: 'Dev / Build の成果物を配布設定で指定されたサーバーへ配布します。',
+    description: 'Dev（10_Dev）のサーバー成果物・スキル・ワールド・配置データを Prod（10_Prod）へ移行します。',
     action: '配布を開始',
-    steps: ['配布経路と停止条件を確認', 'JAR・配置データなどを配布', '対象サーバーの起動・新世代を確認', 'パッチ公開'],
+    steps: ['移行対象と実行フロー・マスタ投入設定を確認', 'Dev から Prod へ安全に配置（必要に応じて配置 DB 同期）', 'フル実行時はマスタ投入・Prod 起動確認・パッチ公開まで実行'],
   },
 } satisfies Record<ToolId, { label: string; description: string; action: string; steps: string[] }>
 

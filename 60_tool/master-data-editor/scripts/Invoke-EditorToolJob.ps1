@@ -51,7 +51,7 @@ function Add-JobSecret($Value) {
 function Add-JobConfigSecrets($Value, [bool]$Sensitive = $false) {
     if ($Value -is [Collections.IDictionary]) {
         foreach ($name in $Value.Keys) {
-            $sensitiveName = $name -match '(?i)(password|passwd|secret|token|credential|connectionstring|api.?key|migration.?key|^key$)'
+            $sensitiveName = $name -match '(?i)(password|passwd|secret|token|credential|connectionstring|api.?key|migration.?key|sync.?key|write.?key|^key$)'
             $reference = $name -match '(?i)(path|file|filename|variable|environment|name)$'
             Add-JobConfigSecrets $Value[$name] ($Sensitive -or ($sensitiveName -and !$reference))
         }
@@ -71,7 +71,7 @@ function Protect-JobText([string]$Text) {
     $Text = $Text -replace '\x1B\[[0-?]*[ -/]*[@-~]', ''
     $Text = $Text -replace '[\x00-\x08\x0B-\x0C\x0E-\x1F\x7F]', ''
     $Text = $Text -replace '(?i)(https?://)[^/\s@]+@', '$1[伏字]@'
-    $Text = $Text -replace '(?i)\b(authorization|x-api-key|password|passwd|access.token|client.secret|connectionstrings?|migrationkey)(["'' ]*[:=]).*', '$1$2 [伏字]'
+    $Text = $Text -replace '(?i)\b(authorization|x-api-key|x-world-placement-key|password|passwd|access.token|client.secret|connectionstrings?|migrationkey|synckey|writekey)(["'' ]*[:=]).*', '$1$2 [伏字]'
     return $Text
 }
 
@@ -109,8 +109,7 @@ function Get-JobSavedMaintenanceSelection([string]$RunDirectory, $Configuration)
     try {
         $saved = Get-MaintenanceDeploymentSelectionRecord -RunDirectory $RunDirectory -ConfigurationDigest $Configuration.digest
         if ($saved -and $null -ne $saved.distributionIds) {
-            $null = Get-MaintenanceSelectedConfig $Configuration.config $saved.worldCopy $saved.networkPlugins `
-                -DistributionIds $saved.distributionIds
+            $null = Get-MaintenanceSelectedConfig $Configuration.config -DistributionIds $saved.distributionIds
         }
         return $saved
     } catch {
@@ -120,6 +119,8 @@ function Get-JobSavedMaintenanceSelection([string]$RunDirectory, $Configuration)
 
 function Get-JobMaintenanceOptions {
     . (Join-Path $toolRoot 'deploy/maintenance/Distribution.ps1')
+    . (Join-Path $toolRoot 'deploy/maintenance/SkillTreeMigration.ps1')
+    . (Join-Path $toolRoot 'deploy/maintenance/WorldPlacementSync.ps1')
     . (Join-Path $toolRoot 'deploy/maintenance/DeploymentSelection.ps1')
     . (Join-Path $toolRoot 'deploy/maintenance/WorkflowRunRoot.ps1')
     $configPath = Join-Path $toolRoot 'deploy/maintenance/maintenance.local.json'
@@ -130,13 +131,22 @@ function Get-JobMaintenanceOptions {
             source=(Protect-JobText $_.source); destination=(Protect-JobText $_.destination)
         }
     })
-    $result = @{configurationDigest=$configuration.digest;options=$options}
+    $defaultSeed = [bool]($configuration.config['workflow'] -is [Collections.IDictionary] -and $configuration.config['workflow']['seedMasterData'] -eq $true)
+    $result = @{
+        configurationDigest=$configuration.digest
+        options=$options
+        defaultSeedMasterData=$defaultSeed
+    }
     $runRoot = Resolve-MaintenanceWorkflowRunRoot -ToolRoot $toolRoot -ConfigPath $configPath `
         -ConfiguredRunRoot $configuration.config['workflow']?['runRoot']
     $pending = Get-PendingUpdateRun -RunRoot $runRoot
     if ($pending) {
         $saved = Get-JobSavedMaintenanceSelection $pending.Directory $configuration
-        if ($saved -and $null -ne $saved.distributionIds) { $result.savedSelection = @($saved.distributionIds) }
+        if ($saved -and $null -ne $saved.distributionIds) {
+            $result.savedSelection = @($saved.distributionIds)
+            $result.savedSeedMasterData = $saved.seedMasterData
+            $result.savedWorkflowMode = $saved.workflowMode
+        }
     }
     return $result
 }
@@ -254,23 +264,40 @@ function Get-RequiredJobPlan($Options) {
         }
     } elseif ($Options['toolId'] -ceq '12') {
         $entry = Join-Path $toolRoot 'deploy/network-plugins/build-network-plugins.ps1'
-        $output = Join-Path $toolRoot 'deploy/network-plugins/output'
-        if (Test-Path -LiteralPath $output -PathType Leaf) { throw "成果物ディレクトリがファイルです: $output" }
-        $targets = [ordered]@{Lobby='AstralRecordLobby';Proxy='AstralRecordProxy';Extension='AstralRecordGeyserExtension'}
-        foreach ($target in $targets.Keys) {
-            if ($Options['networkTarget'] -cnotin @('All',$target)) { continue }
-            $artifact = $targets[$target]
-            $pom = Join-Path $workspace "10_plugin/$artifact/pom.xml"
-            if (!(Test-Path -LiteralPath $pom -PathType Leaf)) { throw "Maven プロジェクトが見つかりません: $pom" }
-            $settingsFiles += $pom
-            $paths.Add(@{label=$artifact;source=$pom;destination=(Join-Path $output "$artifact.jar")})
+        if (!(Test-Path -LiteralPath $entry -PathType Leaf)) { throw "既存ツールの起動ファイルがありません: $entry" }
+        $networkMode = if ($Options['networkMode']) { [string]$Options['networkMode'] } else { 'BuildOnly' }
+        if ($networkMode -cnotin @('BuildOnly', 'Deploy')) { throw 'ネットワークビルドの実行方法を選択してください。' }
+        $isDeploy = $networkMode -ceq 'Deploy'
+        $planArgs = @{ Target = $Options['networkTarget']; Plan = $true }
+        if ($isDeploy) { $planArgs.Deploy = $true }
+        $networkPlan = & $entry @planArgs
+        $scriptFiles += Join-Path $toolRoot 'deploy/maintenance/Distribution.ps1'
+        foreach ($proj in @($networkPlan.Projects)) {
+            $settingsFiles += $proj.PomPath
+            $paths.Add(@{label="$($proj.ArtifactId) ビルド";source=$proj.PomPath;destination=$proj.OutputJar})
+            if ($isDeploy -and $proj.DestinationJar) {
+                $paths.Add(@{label="$($proj.ArtifactId) 配置";source=$proj.OutputJar;destination=$proj.DestinationJar})
+            }
         }
         if (!$paths.Count) { throw 'ビルド対象を選択してください。' }
         $invoke.Target = $Options['networkTarget']
         if ($Options['skipTests']) { $invoke.SkipTests = $true }
-        $summary.Add('選択した Maven プロジェクトをビルドして JAR を生成します。停止が必要なサーバーはありません。')
-        $summary.Add($(if ($Options['skipTests']) { 'Maven テストを省略します。' } else { 'Maven テストを実行します。' }))
-        $confirmations.Add(@{id='build';label='対象プラグイン、テスト条件、成果物の出力先を確認した。'})
+        if ($isDeploy) {
+            $configPath = $networkPlan.ConfigPath
+            $invoke.Deploy = $true
+            $invoke.ConfigPath = $configPath
+            $settingsFiles += $configPath
+            $secureJson += $configPath
+            $summary.Add('選択したネットワークプラグインをビルドし、出力先へ生成後に各サーバーへ配置します。')
+            $summary.Add($(if ($Options['skipTests']) { 'Maven テストを省略します。' } else { 'Maven テストを実行します。' }))
+            $summary.Add('配置はハッシュ検証・自動ロールバック付きで実行します。サーバーの停止と再起動は手動で行ってください。')
+            $warnings.Add('配置対象のサーバー（Lobby / Velocity Proxy）を停止した状態で実行し、完了後に再起動してください。')
+            $confirmations.Add(@{id='deploy';label='対象プラグインのビルド条件と配置先を確認し、サーバー停止・再起動を手動で行うことを確認した。'})
+        } else {
+            $summary.Add('選択した Maven プロジェクトをビルドして JAR を生成します。サーバーへの配置は行いません。')
+            $summary.Add($(if ($Options['skipTests']) { 'Maven テストを省略します。' } else { 'Maven テストを実行します。' }))
+            $confirmations.Add(@{id='build';label='対象プラグイン、テスト条件、成果物の出力先を確認した。'})
+        }
     } elseif ($Options['toolId'] -ceq '09') {
         $entry = Join-Path $toolRoot 'deploy/astralarchitect/astralarchitect-deploy.ps1'
         if (!(Test-Path -LiteralPath $entry -PathType Leaf)) { throw "既存ツールの起動ファイルがありません: $entry" }
@@ -292,6 +319,7 @@ function Get-RequiredJobPlan($Options) {
     } else {
         $distribution = Join-Path $toolRoot 'deploy/maintenance/Distribution.ps1'
         $runtime = Join-Path $toolRoot 'deploy/maintenance/SkillTreeMigration.ps1'
+        $placementSyncScript = Join-Path $toolRoot 'deploy/maintenance/WorldPlacementSync.ps1'
         $selection = Join-Path $toolRoot 'deploy/maintenance/DeploymentSelection.ps1'
         $workflow = Join-Path $toolRoot 'deploy/maintenance/UpdateWorkflow.ps1'
         $workflowRunRoot = Join-Path $toolRoot 'deploy/maintenance/WorkflowRunRoot.ps1'
@@ -301,15 +329,16 @@ function Get-RequiredJobPlan($Options) {
         . $workflowRunRoot
         . $devRunRoot
         . $runtime
+        . $placementSyncScript
         $gateModule = Import-Module $gateScript -Force -PassThru
-        $scriptFiles += @($distribution,$runtime,$selection,$workflow,$workflowRunRoot,$devRunRoot,$gateScript,
+        $scriptFiles += @($distribution,$runtime,$placementSyncScript,$selection,$workflow,$workflowRunRoot,$devRunRoot,$gateScript,
             (Join-Path $toolRoot 'deploy/maintenance/Diagnostics.ps1'),
             (Join-Path $toolRoot 'deploy/maintenance/WorkflowRecovery.ps1'),
             (Join-Path $toolRoot 'dev/control-gate/Control.DevLifecycle.ps1'))
         $settingsFiles += Join-Path $env:ProgramData 'AstralRecordControl/managed-operations.enabled'
         $automatic = $false
         $migration = $null
-        $networkOnlyWorkflow = $false
+        $deploymentOnlyWorkflow = $false
 
         if ($Options['toolId'] -ceq '16') {
             $entry = Join-Path $toolRoot 'deploy/maintenance/maintenance.ps1'
@@ -318,8 +347,9 @@ function Get-RequiredJobPlan($Options) {
             $configuration = Get-JobMaintenanceConfiguration $configPath
             $config = $configuration.config
             $maintenanceDigest = $configuration.digest
+            Assert-MaintenanceV2Configuration $config
             if (!$config['workflow']) {
-                throw '通常のメンテナンスを実行するには workflow とパッチ公開を設定してください。'
+                throw 'メンテナンス配布を実行するには workflow を設定してください。'
             }
             $modeName = Get-ControlGateMode $config
             if (!$config.ContainsKey('migration') -or $null -eq $config['migration'] -or $config.migration['enabled'] -isnot [bool]) {
@@ -330,42 +360,61 @@ function Get-RequiredJobPlan($Options) {
                 $migration = ConvertTo-SkillTreeRuntimeConfig $config.migration
             }
             $distributionIds = $Options['distributionSelection']
-            if ($null -ne $distributionIds) {
-                if ($Options['distributionConfigurationDigest'] -cne $maintenanceDigest) {
-                    throw '候補取得後に配布設定が変わりました。配布対象を再取得してください。'
-                }
-                $selectedConfig = Get-MaintenanceSelectedConfig $config 'Include' 'Include' -DistributionIds $distributionIds
-                $invoke.DistributionSelection = $distributionIds -join ','
-                $invoke.DistributionConfigurationDigest = $maintenanceDigest
-            } else {
-                $selectedConfig = Get-MaintenanceSelectedConfig $config $Options['worldCopy'] $Options['networkPlugins']
-                $invoke.WorldCopy = $Options['worldCopy']
-                $invoke.NetworkPlugins = $Options['networkPlugins']
+            if ($null -eq $distributionIds -or @($distributionIds).Count -eq 0) {
+                throw '配布対象を1件以上選択してください。'
             }
+            if ($Options['distributionConfigurationDigest'] -cne $maintenanceDigest) {
+                throw '候補取得後に配布設定が変わりました。配布対象を再取得してください。'
+            }
+            $workflowMode = if ($Options['workflowMode']) { [string]$Options['workflowMode'] } else { 'Full' }
+            $seedMode = if ($workflowMode -ceq 'DeployOnly') { 'Config' } elseif ($Options['seedMasterData']) { [string]$Options['seedMasterData'] } else { 'Config' }
+            $selectedConfig = Get-MaintenanceSelectedConfig $config -DistributionIds $distributionIds
+            $effectiveWorkflow = Get-MaintenanceEffectiveWorkflowConfig $config -SeedMasterData $seedMode
+            $invoke.DistributionSelection = $distributionIds -join ','
+            $invoke.DistributionConfigurationDigest = $maintenanceDigest
+            $invoke.SeedMasterData = $seedMode
+            $invoke.WorkflowMode = $workflowMode
+
             $distributionPaths = @(Get-MaintenancePlan $selectedConfig 6>$null)
-            if (!$distributionPaths.Count) {
+            $hasSync = Test-MaintenanceHasWorldPlacementSync $selectedConfig
+            if (!$distributionPaths.Count -and !$hasSync) {
                 $canRun = $false
                 $warnings.Add('有効な配布対象がありません。')
             }
             foreach ($op in $distributionPaths) {
-                $paths.Add(@{label=$op.kind;source=$op.source;destination=$op.destination})
+                $paths.Add(@{label="$($op.kind): $($op.label)";source=$op.source;destination=$op.destination})
+            }
+            if ($hasSync) {
+                $syncConfig = ConvertTo-MaintenanceWorldPlacementSyncConfig $selectedConfig['worldPlacementSync']
+                $paths.Add(@{label='PlacementSync';source='WorldPlacementDevDB';destination="$($syncConfig.BaseUrl)/api/world-placements/sync"})
+                if ($syncConfig.ApiSettingsPath) { $secureJson += $syncConfig.ApiSettingsPath }
+                foreach ($name in @($syncConfig.ApiKeyEnvironmentVariable, $syncConfig.SyncKeyEnvironmentVariable)) {
+                    if ($name) { Add-JobSecret ([Environment]::GetEnvironmentVariable($name)) }
+                }
             }
             $migrationIds = if ($migrationEnabled) { @($migration.ServerIds) } else { @() }
             $gateScope = Get-MaintenanceControlGateScope -Config $config -SelectedConfig $selectedConfig `
-                -MigrationServerIds $migrationIds -MigrationEnabled:([bool]$migrationEnabled) -GateMode $modeName
-            $networkOnlyWorkflow = $gateScope.NetworkOnly
-            if ($distributionPaths.Count -and !$networkOnlyWorkflow -and !$migrationEnabled) {
-                throw '通常のメンテナンスを実行するには workflow とパッチ公開を設定してください。'
+                -MigrationServerIds $migrationIds -MigrationEnabled:([bool]$migrationEnabled) -GateMode $modeName `
+                -WorkflowMode $workflowMode
+            $deploymentOnlyWorkflow = $gateScope.DeploymentOnly
+            if (($distributionPaths.Count -or $hasSync) -and !$deploymentOnlyWorkflow -and !$migrationEnabled) {
+                $canRun = $false
+                $warnings.Add('Prod 起動待機・パッチ公開を実行するには maintenance.local.json の migration.enabled を true にしてください（配布のみ行う場合は実行フローで「配布のみ」を選択してください）。')
             }
             $serverList = @($gateScope.DisplayServerNames)
             $gatePaths = @($gateScope.AffectedPaths)
-            $runRoot = $config.workflow['runRoot']
-            if ($networkOnlyWorkflow) {
-                $summary.Add('選択したネットワークプラグインだけを配布します。チャンネルの起動確認とパッチ公開は行いません。サーバーの停止と起動は運用者が行います。')
+            $runRoot = $effectiveWorkflow['runRoot']
+            if ($deploymentOnlyWorkflow) {
+                $summary.Add('Dev → Prod 移行のファイル配布・配置同期のみを実行します。Prod の起動確認とパッチ公開は行いません。サーバーの停止と起動は運用者が行います。')
             } else {
-                $summary.Add('配布から起動確認、パッチ公開までを既存のメンテナンス手順で実行します。サーバーの停止と起動は運用者が行います。')
+                $summary.Add('Dev → Prod の配布からマスタ投入、Prod 起動確認、パッチ公開までをワークフローで一貫実行します。サーバーの停止と起動は運用者が行います。')
+                $summary.Add("マスタ投入 (seedMasterData): $(if ($effectiveWorkflow.seedMasterData) { '実行する' } else { '省略する' })")
             }
-            $summary.Add('配布済みの処理は既存の記録を使って再開します。再開時は前回と同じ配布対象を選択してください。')
+            if ($hasSync) {
+                $summary.Add('ワールド配置 DB 同期 (WorldPlacementDevDB → WorldPlacementDB) を実行します。')
+                $warnings.Add('ワールド配置 DB 同期はファイル復旧（Restore）では元に戻りません。')
+            }
+            $summary.Add('配布済みの処理は既存の記録を使って再開します。再開時は前回と同じ配布対象とオプションを選択してください。')
         } elseif ($Options['toolId'] -ceq '03') {
             $entry = Join-Path $toolRoot 'deploy/_shared/dev-update.ps1'
             $baseConfig = Join-Path $toolRoot 'deploy/_shared/deploy-debug.config.json'
@@ -486,7 +535,7 @@ function Get-RequiredJobPlan($Options) {
         $requiredState = if ($Options['serverAlreadyRunning']) { 'Running' } else { 'Stopped' }
         $runtimeNames = (@($serverList | Sort-Object -Unique) -join ', ')
         $summary.Add("対象範囲: $runtimeNames / $modeName")
-        if ($migration -and !$networkOnlyWorkflow) {
+        if ($migration -and !$deploymentOnlyWorkflow) {
             $summary.Add("公開先 API: $($migration.BaseUrl)")
         }
         $runRoot = if ($Options['toolId'] -ceq '16') {
@@ -509,24 +558,12 @@ function Get-RequiredJobPlan($Options) {
                 $settingsFiles += $previous
                 $saved = Get-JobSavedMaintenanceSelection $previousRun $configuration
                 if ($saved -and $null -ne $saved['distributionIds']) {
-                    if ($null -eq $distributionIds -or
-                        (@($distributionIds | Sort-Object) -join ',') -cne (@($saved['distributionIds'] | Sort-Object) -join ',')) {
+                    $idsChanged = (@($distributionIds | Sort-Object) -join ',') -cne (@($saved['distributionIds'] | Sort-Object) -join ',')
+                    $optionsChanged = ($seedMode -cne $saved['seedMasterData']) -or ($workflowMode -cne $saved['workflowMode'])
+                    if ($idsChanged -or $optionsChanged) {
                         $canRun = $false
-                        $warnings.Add('配布対象の詳細設定を開き、前回の選択を適用してください。')
+                        $warnings.Add('未完了の実行記録と選択内容が異なります。「前回の選択を適用」を押して同じ配布対象・実行オプションに戻してください。')
                     }
-                } elseif ($saved) {
-                    if ($Options['worldCopy'] -cne $saved['worldCopy'] -or $Options['networkPlugins'] -cne $saved['networkPlugins']) {
-                        $canRun = $false
-                        $worldMode = if ($saved['worldCopy'] -ceq 'Include') { '含める' } else { 'スキップ' }
-                        $networkMode = if ($saved['networkPlugins'] -ceq 'Include') { '含める' } else { 'スキップ' }
-                        $warnings.Add("前回と同じ簡易設定を指定してください。ワールド（$worldMode）、ネットワークプラグイン（$networkMode）。")
-                    }
-                } elseif (($Options['worldCopy'] -cne 'Include' -or $Options['networkPlugins'] -cne 'Include') -and (
-                    (Test-Path -LiteralPath (Join-Path $previousRun 'workflow-state.json') -PathType Leaf) -or
-                    (Test-Path -LiteralPath (Join-Path $previousRun 'deployment.json') -PathType Leaf) -or
-                    (Test-Path -LiteralPath (Join-Path $previousRun 'config-digest.json') -PathType Leaf))) {
-                    $canRun = $false
-                    $warnings.Add('前回の実行記録には詳細選択がありません。ワールドとネットワークプラグインを両方含めてください。')
                 }
             }
         } elseif ($Options['recovery'] -cne 'Auto') {
@@ -663,7 +700,7 @@ try {
     $editorJobContext.Directory = $JobDirectory
     $editorJobContext.StatePath = Join-Path $JobDirectory 'state.json'
     foreach ($environmentEntry in (Get-ChildItem Env:)) {
-        if ($environmentEntry.Name -match '(?i)(password|passwd|secret|token|credential|connectionstring|api.?key|migration.?key|private.?key)') {
+        if ($environmentEntry.Name -match '(?i)(password|passwd|secret|token|credential|connectionstring|api.?key|migration.?key|sync.?key|write.?key|private.?key)') {
             Add-JobSecret $environmentEntry.Value
         }
     }

@@ -1,8 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { isRunning, toolJobApi, type MaintenanceDistributionSelection, type ToolCapabilities, type ToolId, type ToolPage, type ToolPlan, type ToolRun, type ToolSettings } from '../api/toolJobApi'
+import {
+  isRunning,
+  toolJobApi,
+  type DirectToolSettings,
+  type MaintenanceDistributionOptions,
+  type MaintenanceDistributionSelection,
+  type ToolCapabilities,
+  type ToolId,
+  type ToolPage,
+  type ToolPlan,
+  type ToolPlanSettings,
+  type ToolRun,
+  type ToolSettings,
+} from '../api/toolJobApi'
 import { toolIds, toolJobLabel, toolSpecs } from '../data/desktopTools'
+import type { MaintenanceSavedOptions } from './MaintenanceDistributionFields'
 import { displayToolDate, RunStatus, ToolPlanDetails, ToolRunDetails, toolError } from './ToolRunDetails'
-import { defaultToolSettings, ToolSettingsFields, type MaintenanceScope } from './ToolSettingsFields'
+import { defaultToolSettings, ToolSettingsFields } from './ToolSettingsFields'
 import './desktopTools.css'
 
 function useRunHistory(enabled: boolean, visible: boolean, externalRevision = 0) {
@@ -132,7 +146,7 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
   onStarted: (run: ToolRun) => void; onRefresh: () => void; onOpenHistory: (id: string) => void
 }) {
   const [settings, setSettings] = useState<ToolSettings>(defaultToolSettings[id])
-  const [maintenanceScope, setMaintenanceScope] = useState<MaintenanceScope>('normal')
+  const [maintenanceCatalog, setMaintenanceCatalog] = useState<MaintenanceDistributionOptions>()
   const [maintenanceSelection, setMaintenanceSelection] = useState<MaintenanceDistributionSelection | null>(null)
   const [plan, setPlan] = useState<ToolPlan>()
   const [checked, setChecked] = useState<string[]>([])
@@ -143,15 +157,15 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
   const inFlight = useRef(false)
   const directRequestId = useRef<string>(undefined)
   const maintenance = id === '16'
-  const requiresReview = id === '05' || id === '06' || id === '09' || maintenance
+  const networkDeploy = id === '12' && settings.toolId === '12' && settings.networkMode === 'Deploy'
+  const requiresReview = id === '05' || id === '06' || id === '09' || maintenance || networkDeploy
   const spec = toolSpecs[id]
   const expired = requiresReview && plan && (plan.id === expiredId || Date.parse(plan.expiresAtUtc) <= Date.now())
   const activeRun = activeRuns.find(run => run.toolId === id)
   const otherRuns = activeRuns.filter(run => run.toolId !== id)
   const displayedRun = activeRun ?? latestRun
   const disabled = !ready || Boolean(activeRun) || Boolean(pending)
-  const usesDistributionSelection = maintenance && maintenanceScope !== 'normal'
-  const missingDistribution = usesDistributionSelection && !maintenanceSelection?.distributionSelection.length
+  const missingDistribution = maintenance && !maintenanceSelection?.distributionSelection.length
 
   useEffect(() => {
     if (!requiresReview || !plan) return
@@ -175,17 +189,34 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
     clearPlan()
     setError('')
   }, [clearPlan])
-  const updateMaintenanceScope = (scope: MaintenanceScope) => {
-    setMaintenanceScope(scope)
-    updateMaintenanceSelection(null)
-  }
-  const request = (() => {
-    if (settings.toolId === '16' && usesDistributionSelection && maintenanceSelection)
-      return { toolId: settings.toolId, recovery: settings.recovery, ...maintenanceSelection }
+  const applyMaintenanceSavedOptions = useCallback((saved: MaintenanceSavedOptions) => {
+    setSettings(current => {
+      if (current.toolId !== '16') return current
+      const nextWorkflowMode = saved.workflowMode ?? current.workflowMode
+      return {
+        ...current,
+        workflowMode: nextWorkflowMode,
+        seedMasterData: nextWorkflowMode === 'DeployOnly' ? 'Config' : (saved.seedMasterData ?? current.seedMasterData),
+      }
+    })
+    clearPlan()
+    setError('')
+  }, [clearPlan])
+  const request: ToolPlanSettings | null = (() => {
+    if (settings.toolId === '16') {
+      if (!maintenanceSelection) return null
+      return {
+        toolId: settings.toolId,
+        seedMasterData: settings.seedMasterData,
+        workflowMode: settings.workflowMode,
+        recovery: settings.recovery,
+        ...maintenanceSelection,
+      }
+    }
     return settings
   })()
   const requestPlan = async () => {
-    if (disabled || missingDistribution || inFlight.current) return
+    if (disabled || missingDistribution || !request || inFlight.current) return
     inFlight.current = true
     clearPlan()
     setPending('plan')
@@ -201,20 +232,20 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
   }
 
   const confirmed = plan?.canRun && (plan.confirmations.length ? plan.confirmations.every(item => checked.includes(item.id)) : reviewed)
-  const canStart = !disabled && !missingDistribution && (!requiresReview || (confirmed && !expired))
+  const canStart = !disabled && !missingDistribution && Boolean(request) && (!requiresReview || (confirmed && !expired))
   const start = async () => {
-    if (!canStart || inFlight.current) return
+    if (!canStart || !request || inFlight.current) return
     inFlight.current = true
     setPending('start')
     setError('')
     clearPlan()
     try {
-      if (request.toolId === '05' || request.toolId === '06' || request.toolId === '09' || request.toolId === '16') {
+      if (requiresReview) {
         if (plan) onStarted(await toolJobApi.start(plan.id, checked))
       } else {
         // Reuse the request ID when the result of a previous start is unknown.
         directRequestId.current ??= crypto.randomUUID()
-        const run = await toolJobApi.startDirect(directRequestId.current, request)
+        const run = await toolJobApi.startDirect(directRequestId.current, request as DirectToolSettings)
         directRequestId.current = undefined
         onStarted(run)
       }
@@ -232,15 +263,21 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
   return <>
     <div className="tool-heading">
       <div><h1>{spec.label}</h1><p className="tool-muted">{spec.description}</p></div>
-      {activeRun ? <RunStatus status={activeRun.status} /> : id === '09' && plan && !expired && <span className="tool-badge">{plan.canRun === false ? '実行条件を確認' : '計画を確認'}</span>}
+      {activeRun ? <RunStatus status={activeRun.status} /> : (id === '09' || networkDeploy) && plan && !expired && <span className="tool-badge">{plan.canRun === false ? '実行条件を確認' : '計画を確認'}</span>}
     </div>
     <div className={maintenance ? 'tool-maintenance-settings' : 'tool-settings-grid'}>
       <section className="tool-panel">
         <h2>実行設定</h2>
         <fieldset className="tool-settings" disabled={disabled} aria-label="実行設定">
-          <ToolSettingsFields value={settings} onChange={updateSettings} maintenanceScope={maintenanceScope}
-            onMaintenanceScopeChange={updateMaintenanceScope} maintenanceSelection={maintenanceSelection}
-            onMaintenanceSelectionChange={updateMaintenanceSelection} />
+          <ToolSettingsFields
+            value={settings}
+            onChange={updateSettings}
+            maintenanceSelection={maintenanceSelection}
+            onMaintenanceSelectionChange={updateMaintenanceSelection}
+            maintenanceCatalog={maintenanceCatalog}
+            onMaintenanceCatalogLoaded={setMaintenanceCatalog}
+            onApplyMaintenanceSavedOptions={applyMaintenanceSavedOptions}
+          />
         </fieldset>
       </section>
       {!maintenance && <section className="tool-panel">

@@ -23,7 +23,7 @@ $run = Join-Path $PWD '60_tool/db/player-migration/runs/player-patch-20260930'
 
 ## 対象範囲と接続設定
 
-認証・HTTPSの制約は [通常更新の接続設定](../../deploy/maintenance/README.md#パッチ公開の接続設定) と共通です。共通APIキーと専用migrationキーを使い、秘密情報はログや実行記録へ保存しません。
+認証・HTTPSの制約は [メンテナンス配布 README](../../deploy/maintenance/README.md) と共通です。共通APIキーと専用migrationキーを使い、秘密情報はログや実行記録へ保存しません。
 
 - `serverIds`: 更新先の実際のサーバーID一覧。全てreadyで同じ設定世代でなければ停止する。利用者をそのサーバーに限定する設定ではない。
 - `scope=AllCandidates`: DB全体の更新候補を対象にする。

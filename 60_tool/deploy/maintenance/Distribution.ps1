@@ -175,7 +175,6 @@ function Get-MaintenanceArtifactPaths([string]$Root, [string]$Relative, [string]
         (Test-Path -LiteralPath (Join-Path $Root 'plugins/data/patchbukkit/patchbukkit.config.toml') -PathType Leaf)) {
         $native = Get-PumpkinWorldPath $Root $Relative
         if (!$Source) { return $native, $canonical }
-        # Match PatchBukkit's native save detection, even when a save is incomplete.
         if ((Test-Path -LiteralPath (Join-Path $native 'level.dat') -PathType Leaf) -or
             (Test-Path -LiteralPath (Join-Path $native 'dimensions') -PathType Container) -or
             (Test-Path -LiteralPath (Join-Path $native 'region') -PathType Container)) { return $native }
@@ -199,100 +198,176 @@ function Assert-MaintenanceWorldLayout([string]$Source, [version]$TargetVersion)
     }
 }
 
-function Get-MaintenancePlan($Config) {
-    if ($Config.schemaVersion -ne 1) { throw 'Unsupported schemaVersion.' }
-    $servers = @{}
-    foreach ($server in $Config.servers) {
-        if ($server.enabled -isnot [bool]) { throw 'Server enabled must be boolean.' }
-        if ($server.id -notmatch '^[a-zA-Z0-9_-]+$' -or $servers.ContainsKey($server.id)) { throw 'Invalid or duplicate server ID.' }
-        if ($server.enabled) {
-            $serverRoot = Get-MaintenanceAbsolutePath $server.rootPath
-            if (!(Test-Path -LiteralPath $serverRoot -PathType Container)) { throw "Missing server root: $serverRoot" }
-            foreach ($previous in $servers.Values) {
-                if ($previous.enabled -and (Test-MaintenanceOverlap $serverRoot (Get-MaintenanceAbsolutePath $previous.rootPath))) { throw 'Enabled server roots overlap.' }
+function Assert-MaintenanceMinestomServerJar([string]$Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        if ($stream.ReadByte() -ne 0x50 -or $stream.ReadByte() -ne 0x4B) {
+            throw "Minestom server.jar が有効な JAR ではありません: $Path"
+        }
+        $stream.Position = 0
+        $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read, $true)
+        try {
+            if (!$archive.GetEntry('dev/astralrecord/server/Main.class') -or
+                !$archive.GetEntry('net/minestom/server/MinecraftServer.class')) {
+                throw "server.jar に AstralRecord / Minestom のエントリクラスがありません: $Path"
+            }
+        } finally { $archive.Dispose() }
+    } finally { $stream.Dispose() }
+}
+
+function Assert-MaintenanceV2Configuration([hashtable]$Config) {
+    if ($Config['schemaVersion'] -eq 1) {
+        throw 'メンテナンス配布の設定形式が Dev → Prod 移行 (schemaVersion 2) に更新されました。60_tool/deploy/maintenance/maintenance.example.json を参考に maintenance.local.json を更新してください。'
+    }
+    if ($Config['schemaVersion'] -ne 2) {
+        throw "Unsupported schemaVersion: $($Config['schemaVersion']). Expected 2."
+    }
+    if ($Config.ContainsKey('networkPlugins') -and $null -ne $Config['networkPlugins']) {
+        throw 'Lobby・Proxy・Geyser 拡張の配布はネットワークビルド (60_tool/deploy/network-plugins/) に移行しました。maintenance.local.json から networkPlugins を削除してください。'
+    }
+}
+
+function Get-MaintenanceEnvironments([hashtable]$Config, [switch]$RequireExistingDirectories) {
+    Assert-MaintenanceV2Configuration $Config
+    if (!$Config.ContainsKey('environments') -or $Config['environments'] -isnot [Collections.IDictionary]) {
+        throw 'environments.dev と environments.prod を設定してください。'
+    }
+    $envs = $Config['environments']
+    foreach ($slot in @('dev', 'prod')) {
+        if (!$envs.ContainsKey($slot) -or $envs[$slot] -isnot [Collections.IDictionary]) {
+            throw "environments.$slot が設定されていません。"
+        }
+        $id = [string]$envs[$slot]['id']
+        if ($id -notmatch '^[a-zA-Z0-9_-]+$') {
+            throw "environments.$slot.id が不正です: $id"
+        }
+        $rootPath = Get-MaintenanceAbsolutePath ([string]$envs[$slot]['rootPath'])
+        if ($RequireExistingDirectories -and !(Test-Path -LiteralPath $rootPath -PathType Container)) {
+            throw "Missing $slot environment root: $rootPath"
+        }
+    }
+    $devId = [string]$envs['dev']['id']
+    $prodId = [string]$envs['prod']['id']
+    if ($devId -ieq $prodId) {
+        throw 'environments.dev.id と environments.prod.id は異なる値にしてください。'
+    }
+    $devRoot = Get-MaintenanceAbsolutePath ([string]$envs['dev']['rootPath'])
+    $prodRoot = Get-MaintenanceAbsolutePath ([string]$envs['prod']['rootPath'])
+    if (Test-MaintenanceOverlap $devRoot $prodRoot) {
+        throw 'environments.dev.rootPath と environments.prod.rootPath が重複しています。'
+    }
+    return [pscustomobject]@{
+        Dev = [pscustomobject]@{ Id = $devId; RootPath = $devRoot }
+        Prod = [pscustomobject]@{ Id = $prodId; RootPath = $prodRoot }
+    }
+}
+
+function Get-MaintenanceDistributionRule([string]$Kind, [string]$Relative) {
+    switch -CaseSensitive ($Kind) {
+        'Runtime' {
+            switch -CaseSensitive ($Relative) {
+                'server.jar' { return [pscustomobject]@{ IsDirectory = $false; Validator = 'ServerJar' } }
+                'Start-Minestom.ps1' { return [pscustomobject]@{ IsDirectory = $false; Validator = 'File' } }
+                'config/lang' { return [pscustomobject]@{ IsDirectory = $true; Validator = 'LangDir' } }
+                'graal-compiler' { return [pscustomobject]@{ IsDirectory = $true; Validator = 'JarDir' } }
+                default { throw "Runtime で許可されていない relativePath です: $Relative" }
             }
         }
-        $servers[$server.id] = $server
+        'Scripts' {
+            if ($Relative -cne 'scripts/dist') {
+                throw "Scripts で許可されている relativePath は scripts/dist のみです: $Relative"
+            }
+            return [pscustomobject]@{ IsDirectory = $true; Validator = 'ScriptsDir' }
+        }
+        'Data' {
+            if ($Relative -cne 'data/text_displays.yml') {
+                throw "Data で許可されている relativePath は data/text_displays.yml のみです: $Relative"
+            }
+            return [pscustomobject]@{ IsDirectory = $false; Validator = 'File' }
+        }
+        'World' {
+            if ($Relative -cnotmatch '^worlds/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+$') {
+                throw "World の relativePath は worlds/<category>/<name> 形式で指定してください: $Relative"
+            }
+            return [pscustomobject]@{ IsDirectory = $true; Validator = 'WorldDir' }
+        }
+        default { throw "Unknown distribution kind: $Kind" }
+    }
+}
+
+function Get-MaintenancePlan($Config) {
+    $envs = Get-MaintenanceEnvironments $Config -RequireExistingDirectories
+    $dev = $envs.Dev
+    $prod = $envs.Prod
+
+    if (!$Config.ContainsKey('distributions') -or $null -eq $Config['distributions'] -or $Config['distributions'] -isnot [System.Collections.IList]) {
+        throw 'distributions must be a JSON array.'
     }
     $plan = [Collections.Generic.List[object]]::new()
-    foreach ($entry in $Config.distributions) {
-        if ($entry.enabled -isnot [bool]) { throw 'Distribution enabled must be boolean.' }
-        if (!$entry.enabled) { continue }
-        if ($entry.kind -notin @('Jar','Placement','Filebase','World')) { throw "Unknown kind: $($entry.kind)" }
-        if (!$servers.ContainsKey($entry.source) -or !$servers[$entry.source].enabled) { throw "Source server is missing/disabled: $($entry.source)" }
-        $sourceRoot = Get-MaintenanceAbsolutePath $servers[$entry.source].rootPath
-        if (!(Test-Path -LiteralPath $sourceRoot -PathType Container)) { throw "Missing source server root: $sourceRoot" }
-        $relative = $entry.relativePath.Replace('\','/')
-        switch ($entry.kind) {
-            Jar { if ($relative -notmatch '^plugins/[^/]+\.jar$') { throw 'Jar must select one plugins/*.jar file.' } }
-            Placement {
-                if ($relative -notmatch '^plugins/AstralRecord/(mob_spawners|gathering_spawners|npc_locations|waystones)\.yml$') { throw 'Placement must select a supported shared placement YAML.' }
+    $seenIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($entry in @($Config['distributions'])) {
+        if ($entry -isnot [Collections.IDictionary]) { throw 'Each distribution entry must be a JSON object.' }
+        if ($entry['enabled'] -isnot [bool]) { throw 'Distribution enabled must be boolean.' }
+        $id = [string]$entry['id']
+        if ($id -cnotmatch '^[a-z0-9][a-z0-9_-]{0,63}$' -or $id -ceq 'sync-world-placements') {
+            throw "Invalid distribution id: $id"
+        }
+        if (!$seenIds.Add($id)) { throw "Duplicate distribution id: $id" }
+        if (!$entry['enabled']) { continue }
+
+        $kind = [string]$entry['kind']
+        $relative = ([string]$entry['relativePath']).Replace('\', '/').Trim('/')
+        $rule = Get-MaintenanceDistributionRule $kind $relative
+        $source = Resolve-MaintenanceChild $dev.RootPath $relative
+        $destination = Resolve-MaintenanceChild $prod.RootPath $relative
+        if (!(Test-Path -LiteralPath $source)) { throw "Missing Dev source artifact: $source" }
+        $isDirectory = (Get-Item -LiteralPath $source).PSIsContainer
+        if ($isDirectory -ne $rule.IsDirectory) { throw "Wrong artifact type for $relative : $source" }
+
+        switch -CaseSensitive ($rule.Validator) {
+            'ServerJar' { Assert-MaintenanceMinestomServerJar $source }
+            'LangDir' {
+                if (!(Test-Path -LiteralPath (Join-Path $source 'ja.json') -PathType Leaf)) {
+                    throw "Language directory has no ja.json: $source"
+                }
             }
-            Filebase { if ($relative -ne 'filebase') { throw 'Filebase must select the dedicated filebase directory.' } }
-            World {
-                if ($relative -match '(^|/)(plugins|filebase|logs|backups|\.astral-maintenance)(/|$)' -and
-                    $relative -notmatch '^plugins/AstralRecord/worlds/(?!.*(^|/)(_temp|system)(/|$)).+') {
-                    throw 'World must select a dedicated world directory.'
+            'JarDir' {
+                if (@(Get-ChildItem -LiteralPath $source -Filter '*.jar' -File).Count -lt 1) {
+                    throw "Graal compiler directory has no JAR files: $source"
+                }
+            }
+            'ScriptsDir' {
+                if (!(Test-Path -LiteralPath (Join-Path $source 'current.json') -PathType Leaf) -or
+                    !(Test-Path -LiteralPath (Join-Path $source 'bundles') -PathType Container)) {
+                    throw "TypeScript scripts/dist requires current.json and bundles/: $source"
+                }
+            }
+            'WorldDir' {
+                if (!(Test-Path -LiteralPath (Join-Path $source 'level.dat') -PathType Leaf)) {
+                    throw "World has no level.dat: $source"
                 }
             }
         }
-        $source = Get-MaintenanceArtifactPaths $sourceRoot $relative $entry.kind -Source
-        if (!(Test-Path -LiteralPath $source)) { throw "Missing source artifact: $source" }
-        $directory = (Get-Item -LiteralPath $source).PSIsContainer
-        if ($directory -ne ($entry.kind -in @('Filebase','World'))) { throw "Wrong artifact type: $source" }
-        if ($entry.kind -eq 'World' -and !(Test-Path -LiteralPath (Join-Path $source 'level.dat') -PathType Leaf)) { throw "World has no level.dat: $source" }
-        if ($entry.kind -eq 'Filebase' -and !(Test-Path -LiteralPath (Join-Path $source 'config.yml') -PathType Leaf)) { throw "Filebase has no config.yml: $source" }
-        if (@($entry.targets).Count -eq 0) { throw 'Enabled distribution has no targets.' }
-        $requiredVersion = if ($entry.kind -eq 'Jar') { Get-BukkitJarMinimumVersion $source }
-        foreach ($targetId in $entry.targets) {
-            if (!$servers.ContainsKey($targetId)) { throw "Unknown target server: $targetId" }
-            if (!$servers[$targetId].enabled) { Write-Host "SKIP disabled server: $targetId"; continue }
-            $root = Get-MaintenanceAbsolutePath $servers[$targetId].rootPath
-            if (!(Test-Path -LiteralPath $root -PathType Container)) { throw "Missing destination server root: $root" }
-            $destinations = @(Get-MaintenanceArtifactPaths $root $relative $entry.kind)
-            if ($destinations.Count -gt 1) { Assert-MaintenanceWorldLayout $source (Get-BukkitServerVersion $root) }
-            foreach ($destination in $destinations) {
-                if ($requiredVersion) { Assert-BukkitTargetVersion $requiredVersion $root ([IO.Path]::GetDirectoryName($destination)) }
-                if (Test-MaintenanceOverlap $source $destination) { throw 'Source and destination overlap.' }
-                if ((Test-Path -LiteralPath $destination) -and (Get-Item -LiteralPath $destination).PSIsContainer -ne $directory) { throw 'Destination type differs.' }
-                $plan.Add([ordered]@{ index=$plan.Count; kind=$entry.kind; source=$source; destination=$destination; serverId=$targetId; root=$root; directory=$directory })
-            }
+
+        if (Test-MaintenanceOverlap $source $destination) { throw 'Source and destination overlap.' }
+        if ((Test-Path -LiteralPath $destination) -and (Get-Item -LiteralPath $destination).PSIsContainer -ne $isDirectory) {
+            throw "Destination type differs: $destination"
         }
+
+        $label = if (![string]::IsNullOrWhiteSpace([string]$entry['label'])) { [string]$entry['label'] } else { $relative }
+        $plan.Add([ordered]@{
+            index = $plan.Count
+            id = $id
+            kind = $kind
+            label = $label
+            source = $source
+            destination = $destination
+            serverId = $prod.Id
+            root = $prod.RootPath
+            directory = $isDirectory
+        })
     }
-    # Optional, already-built network JARs. Blank destinations are explicitly skipped.
-    if ($Config.ContainsKey('networkPlugins') -and $null -ne $Config.networkPlugins) {
-        $network=$Config.networkPlugins
-        foreach ($entry in $network.destinations) {
-            if ([string]::IsNullOrWhiteSpace($entry.deployDirectory)) { Write-Host "SKIP unconfigured network artifact: $($entry.artifact)"; continue }
-            if ($entry.artifact -notin @('AstralRecordLobby.jar','AstralRecordProxy.jar','AstralRecordGeyserExtension.jar')) { throw 'Unsupported network plugin artifact.' }
-            $sourceDirectory=if ([string]::IsNullOrWhiteSpace($network['sourceDirectory'])) {
-                [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../network-plugins/output'))
-            } else { $network['sourceDirectory'] }
-            $sourceDirectory=Get-MaintenanceAbsolutePath $sourceDirectory
-            $source=Resolve-MaintenanceChild $sourceDirectory $entry.artifact
-            if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "Network output JAR is missing (no build is performed): $source" }
-            $deployDirectory=Get-MaintenanceAbsolutePath $entry.deployDirectory
-            if (!(Test-Path -LiteralPath $deployDirectory -PathType Container)) { throw "Network deploy directory is missing: $deployDirectory" }
-            if ($entry.artifact -eq 'AstralRecordGeyserExtension.jar') {
-                $plugins=[IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($deployDirectory))
-                if ([IO.Path]::GetFileName($deployDirectory) -ne 'extensions' -or
-                    [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($deployDirectory)) -ne 'Geyser-Velocity' -or
-                    [IO.Path]::GetFileName($plugins) -ne 'plugins') { throw 'Geyser extension destination must be plugins/Geyser-Velocity/extensions.' }
-                $root=Get-MaintenanceAbsolutePath ([IO.Path]::GetDirectoryName($plugins))
-            } elseif ($entry.artifact -eq 'AstralRecordLobby.jar') {
-                $root = Get-BukkitServerRoot $deployDirectory
-                $expected = Get-BukkitArtifactPath $root 'plugins/AstralRecordLobby.jar'
-                if ([IO.Path]::GetDirectoryName($expected) -ine $deployDirectory) { throw "Lobby JAR の配布先は $([IO.Path]::GetDirectoryName($expected)) です。" }
-                Assert-BukkitTargetVersion (Get-BukkitJarMinimumVersion $source) $root $deployDirectory
-            } else {
-                if ([IO.Path]::GetFileName($deployDirectory) -ne 'plugins') { throw 'Proxy destination must be a plugins directory.' }
-                $root=Get-MaintenanceAbsolutePath ([IO.Path]::GetDirectoryName($deployDirectory))
-            }
-            $destination=Resolve-MaintenanceChild $root ([IO.Path]::GetRelativePath($root,(Join-Path $deployDirectory $entry.artifact)))
-            if ((Test-Path -LiteralPath $destination) -and !(Test-Path -LiteralPath $destination -PathType Leaf)) { throw 'Network destination is not a file.' }
-            $plan.Add([ordered]@{index=$plan.Count;kind='Jar';source=$source;destination=$destination;serverId='network';root=$root;directory=$false})
-        }
-    }
+
     foreach ($item in $plan) {
         foreach ($other in $plan) {
             if (Test-MaintenanceOverlap $item.destination $other.source) { throw 'A destination overlaps another distribution source.' }
@@ -303,13 +378,12 @@ function Get-MaintenancePlan($Config) {
 }
 
 function Test-MaintenanceWorldLocal([string]$Relative) {
-    # Identity and vanilla per-player state belong to each destination, never to Build.
+    # Identity and vanilla per-player state belong to each destination.
     return ($Relative.Replace('\','/').Split('/')[0] -in @('uid.dat','session.lock','players','playerdata','stats','advancements'))
 }
 
 function Get-MaintenanceSharedManifest([string]$Manifest, [switch]$World) {
     if (!$World) { return $Manifest }
-    # Derive the shared subset from the already hashed full destination. Do not read it twice.
     return (@($Manifest.Split("`n") | Where-Object {
         $_ -and !(Test-MaintenanceWorldLocal (($_ -split '\|', 3)[1]))
     }) -join "`n")
@@ -369,11 +443,11 @@ function Assert-MaintenanceRunOutsideServers([string]$RunDirectory, $Plan) {
     }
 }
 
-function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory) {
+function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory, [switch]$AllowEmptyFiles) {
     $maintenanceDiagnosticFile = New-MaintenanceDiagnosticLog $RunDirectory 'Deploy'
     Write-MaintenanceDiagnostic 'deploy.begin' @{role='Deploy'; powershell=$PSVersionTable.PSVersion.ToString()}
     $plan = @(Get-MaintenancePlan $Config)
-    if (!$plan.Count) { throw 'No enabled distribution targets.' }
+    if (!$plan.Count -and !$AllowEmptyFiles) { throw 'No enabled distribution targets.' }
     Assert-MaintenanceRunOutsideServers $RunDirectory $plan
     $journalPath = Join-Path $RunDirectory 'deployment.json'
     if (Test-Path -LiteralPath $journalPath) { throw 'This run already has a deployment. Use a new run or Restore.' }
@@ -389,7 +463,6 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory) {
     }
     Write-MaintenanceJson $journal $journalPath
     try {
-        # Capture every source before touching any destination. Cache repeated source mappings.
         $snapshots = @{}
         foreach ($op in $journal.operations) {
             if (!$snapshots.ContainsKey($op.source)) {
@@ -400,20 +473,19 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory) {
                 Copy-MaintenanceArtifact $op.source $snapshot -World:($op.kind -eq 'World')
                 $after = Get-MaintenanceManifest $op.source -World:($op.kind -eq 'World')
                 if ($before -cne $after -or $before -cne (Get-MaintenanceManifest $snapshot)) { throw 'Source changed while capturing release; retry after stopping its writer.' }
+                if ($op.kind -eq 'Runtime' -and [IO.Path]::GetFileName($op.source) -ieq 'server.jar') {
+                    Assert-MaintenanceMinestomServerJar $snapshot
+                }
                 $snapshots[$op.source] = @{ path=$snapshot; manifest=$before }
                 Write-MaintenanceDiagnostic 'capture.end' @{index=$op.index; source=$op.source}
             }
             $op.manifest = $snapshots[$op.source].manifest
-            if ($op.kind -eq 'Jar' -and ($plan[$op.index].serverId -ne 'network' -or [IO.Path]::GetFileName($op.source) -ieq 'AstralRecordLobby.jar')) {
-                Assert-BukkitTargetVersion (Get-BukkitJarMinimumVersion $snapshots[$op.source].path) $op.root ([IO.Path]::GetDirectoryName($op.destination))
-            }
         }
         foreach ($op in $journal.operations) {
             Write-Host "PREPARE [$($op.index + 1)/$($journal.operations.Count)] $($op.destination)"
             Write-MaintenanceDiagnostic 'prepare.begin' @{index=$op.index; destination=$op.destination; stage=$op.stage}
             if ($op.existed) { $op.originalManifest = Get-MaintenanceManifest $op.destination }
             if ($op.existed -and $op.manifest -ceq (Get-MaintenanceSharedManifest $op.originalManifest -World:($op.kind -eq 'World'))) {
-                # Keep the existing artifact and its local world data in place. Recheck at apply.
                 $op.status = 'Unchanged'
                 Write-MaintenanceJson $journal $journalPath
                 Write-MaintenanceDiagnostic 'prepare.unchanged' @{index=$op.index; destination=$op.destination}
@@ -425,7 +497,6 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory) {
             Copy-MaintenanceArtifact $snapshots[$op.source].path $op.stage
             if ($op.manifest -cne (Get-MaintenanceManifest $op.stage)) { throw 'Staged artifact verification failed.' }
             if ($op.kind -eq 'World' -and $op.existed) {
-                # Only link detection is needed here. Content is rehashed before the atomic swap.
                 Assert-MaintenanceTreeNoLinks $op.destination
                 foreach ($name in @('uid.dat','players','playerdata','stats','advancements')) {
                     $local = Join-Path $op.destination $name
@@ -482,10 +553,12 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory) {
 
 function Restore-MaintenanceDeployment([string]$RunDirectory) {
     if (Test-Path -LiteralPath (Join-Path $RunDirectory 'migration-commit-started.json')) { throw 'Migration commit was started. File-only restore is blocked; inspect DB migration results.' }
+    if (Test-Path -LiteralPath (Join-Path $RunDirectory 'world-placement-sync-started.json')) {
+        Write-Warning 'WorldPlacementDB 同期が開始されています。ファイル復元では DB 側の同期結果は元に戻らないため、DB 状態も確認してください。'
+    }
     $path = Join-Path $RunDirectory 'deployment.json'
     $journal = Get-Content -Raw -Encoding utf8 -LiteralPath $path | ConvertFrom-Json -AsHashtable
     if ($journal.version -ne 1 -or $journal.runId -notmatch '^[a-f0-9]{32}$') { throw 'Invalid deployment journal.' }
-    # Validate all recorded paths before moving anything; journal paths are never trusted blindly.
     foreach ($op in $journal.operations) {
         $root = Get-MaintenanceAbsolutePath $op.root
         $relative = [IO.Path]::GetRelativePath($root, $op.destination)
