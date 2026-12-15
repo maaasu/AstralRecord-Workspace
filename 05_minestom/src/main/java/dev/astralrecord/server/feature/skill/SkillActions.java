@@ -208,6 +208,7 @@ public final class SkillActions {
         skillSoundsReady = player -> ServerResourcePack.javaSkillSoundsReady(player, features);
         justDodgeSprite = new JustDodgeSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features));
         javaSkillTooltips = player -> ServerResourcePack.javaSkillTooltipsReady(player, features);
+        ring.javaVfx(features.actionRingVfx());
     }
 
     public void hitListener(AttackActions.HitListener hits) { this.hits = hits; }

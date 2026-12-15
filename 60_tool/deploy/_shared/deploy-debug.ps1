@@ -532,13 +532,39 @@ function Publish-ResourcePacks {
             $reader = [IO.StreamReader]::new($ringLabelEntry.Open())
             try { $actionRingLabel = $reader.ReadToEnd() }
             finally { $reader.Dispose() }
-            if ($actionRingLabel -cne '1') { throw 'Invalid action ring label version marker.' }
-            foreach ($asset in @(
+            if ($actionRingLabel -cnotin @('1', '2')) { throw 'Invalid action ring label version marker.' }
+            $ringLabelAssets = @(
                 'assets/astralrecord/font/action_ring_label.json'
                 'assets/astralrecord/textures/font/action_ring_label.png'
-            )) {
+            )
+            if ($actionRingLabel -ceq '2') {
+                $ringLabelAssets += @(
+                    'assets/astralrecord/textures/font/action_ring_label_icons.png'
+                    'assets/astralrecord/font/action_ring_vfx.json'
+                    'assets/astralrecord/textures/font/action_ring_vfx.png'
+                    'assets/astralrecord/textures/font/action_ring_vfx_icons.png'
+                )
+            }
+            foreach ($asset in $ringLabelAssets) {
                 $entry = $archive.GetEntry($asset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing action ring label asset: $asset" }
+            }
+            if ($actionRingLabel -ceq '2') {
+                foreach ($shaderAsset in @(
+                    'assets/minecraft/shaders/core/rendertype_text.vsh'
+                    'quest_hud_84/assets/minecraft/shaders/core/rendertype_text.vsh'
+                    'quest_hud_88/assets/minecraft/shaders/core/text.vsh'
+                    'quest_hud_97/assets/minecraft/shaders/core/text.vsh'
+                )) {
+                    $shaderEntry = $archive.GetEntry($shaderAsset)
+                    if ($null -eq $shaderEntry) { throw "Missing action ring VFX shader: $shaderAsset" }
+                    $shaderReader = [IO.StreamReader]::new($shaderEntry.Open())
+                    try { $shaderSource = $shaderReader.ReadToEnd() }
+                    finally { $shaderReader.Dispose() }
+                    if (!$shaderSource.Contains('// BEGIN ASTRALRECORD ACTION RING VFX')) {
+                        throw "Missing action ring VFX shader block: $shaderAsset"
+                    }
+                }
             }
         }
         $guiEntry = $archive.GetEntry('gui-theme-version.txt')

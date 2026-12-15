@@ -318,6 +318,159 @@ void main() {
     }
 #endif
     // END ASTRALRECORD ACTION RING COOLDOWN HUD
+    // BEGIN ASTRALRECORD ACTION RING VFX
+#if 1
+    float arVfxY = questScreen.y - questHeight * 0.5;
+    if (questProjection && questType >= 228 && questType <= 230
+            && arVfxY > 12700.0 && arVfxY < 13100.0) {
+        int arCorner = gl_VertexID & 3;
+        vec2 arViewport = vec2(2.0 / abs(ProjMat[0][0]), questHeight);
+        vec2 arCenter = arViewport * 0.5;
+        vec2 arRingCenter = arCenter + vec2(0.0, -12.0);
+        vec2 arDock = arCenter + vec2(0.0, 52.0);
+        float arT = float(questCode.b) / 255.0;
+        float arTau = 6.28318530718;
+        vec3 arGold = vec3(1.0, 0.878, 0.541);
+        vec3 arTeal = vec3(0.431, 0.933, 0.961);
+        vec3 arWarm = vec3(1.0, 0.965, 0.843);
+        float arCornerMix = 0.5 + 0.5 * sin(float(arCorner) * 1.57079632679 + arT * arTau * 2.0);
+        vec3 arShimmer = mix(arGold, arTeal, arCornerMix);
+        vec2 arPos = arCenter;
+        float arSize = 0.0;
+        float arRot = 0.0;
+        vec3 arColor = vec3(1.0);
+        float arAlpha = 1.0;
+        if (questType == 228) {
+            int arCount = ((questCode.g >> 3) & 7) + 1;
+            int arSlot = questCode.g & 7;
+            int arTrail = (questCode.g >> 6) & 3;
+            if (arTrail == 3) {
+                float arPhase = arT * arTau;
+                arPos = arDock + vec2(0.0, sin(arPhase) * 1.5);
+                arSize = 32.0 + sin(arPhase * 2.0) * 1.2;
+                arColor = mix(vec3(1.0), arWarm, 0.16 * (0.5 + 0.5 * sin(arPhase)));
+            } else {
+                float arAng = arTau * float(arSlot) / float(arCount);
+                vec2 arStart = arRingCenter + vec2(sin(arAng), -cos(arAng)) * 60.0;
+                vec2 arDelta = arDock - arStart;
+                float arLen = length(arDelta);
+                vec2 arPerp = abs(arStart.x - arCenter.x) < 4.0 || arLen < 0.001
+                    ? vec2(1.0, 0.0) : vec2(-arDelta.y, arDelta.x) / arLen;
+                if (arPerp.x * (arStart.x - arCenter.x) < 0.0) {
+                    arPerp = -arPerp;
+                }
+                float arInv = max(0.0, 1.0 - arT);
+                float arEase = 1.0 - arInv * arInv * arInv;
+                float arArc = sin(3.14159265 * arT) * 22.0;
+                arPos = arStart + arDelta * arEase + arPerp * arArc;
+                if (arTrail == 0) {
+                    arSize = mix(36.0, 32.0, arEase) + 8.0 * sin(3.14159265 * arT);
+                    arColor = mix(vec3(1.0), arWarm, 0.25 * sin(3.14159265 * arT));
+                } else {
+                    arSize = 34.0 * (1.0 - 0.10 * float(arTrail));
+                    arColor = arTrail == 1 ? mix(arGold, arWarm, arCornerMix * 0.6) : mix(arTeal, arGold, arCornerMix * 0.5);
+                    arAlpha = (arTrail == 1 ? 0.65 : 0.40) * (1.0 - 0.45 * arT);
+                }
+            }
+        } else if (questType == 229) {
+            int arCount = ((questCode.g >> 3) & 7) + 1;
+            int arSlot = questCode.g & 7;
+            int arStyle = (questCode.g >> 6) & 3;
+            float arAng = arTau * float(arSlot) / float(arCount);
+            arPos = arRingCenter + vec2(sin(arAng), -cos(arAng)) * 60.0;
+            if (arStyle == 0) {
+                arRot = arT * arTau;
+                arSize = 62.0 + 3.5 * sin(arT * arTau * 2.0);
+                arColor = arShimmer;
+                arAlpha = 0.88;
+            } else if (arStyle == 1) {
+                arSize = 50.0 + 4.0 * sin(arT * arTau * 2.0);
+                arColor = mix(arGold, arWarm, arCornerMix);
+                arAlpha = 0.78 + 0.15 * sin(arT * arTau * 2.0);
+            } else if (arStyle == 2) {
+                float arInv = max(0.0, 1.0 - arT);
+                float arEase = 1.0 - arInv * arInv * arInv;
+                arRot = arT * 0.6;
+                arSize = 34.0 + 78.0 * arEase;
+                arColor = mix(arWarm, arShimmer, arT);
+                arAlpha = arInv > 0.0 ? pow(arInv, 1.4) : 0.0;
+            } else {
+                float arInv = max(0.0, 1.0 - arT);
+                arRot = arT * 1.6;
+                arSize = 28.0 + 68.0 * arT;
+                arColor = mix(vec3(1.0), arGold, arT * 0.6 + arCornerMix * 0.3);
+                arAlpha = arInv > 0.0 ? pow(arInv, 1.7) : 0.0;
+            }
+        } else {
+            int arAnchor = (questCode.g >> 5) & 7;
+            int arStyle = questCode.g & 31;
+            arPos = arAnchor == 0 ? arRingCenter : (arAnchor == 1 ? arCenter : arDock);
+            if (arStyle == 0) {
+                float arInv = max(0.0, 1.0 - arT);
+                float arEase = 1.0 - arInv * arInv * arInv;
+                arRot = arT * 0.45;
+                arSize = arAnchor == 0 ? (48.0 + 172.0 * arEase) : (26.0 + 64.0 * arEase);
+                arColor = mix(arWarm, arShimmer, arT);
+                arAlpha = (arInv > 0.0 ? pow(arInv, 1.4) : 0.0) * (arAnchor == 0 ? 0.75 : 0.95);
+            } else if (arStyle == 1) {
+                arRot = arT * arTau;
+                arSize = arAnchor == 0 ? (210.0 + 3.0 * sin(arT * arTau * 2.0)) : (62.0 + 3.0 * sin(arT * arTau * 2.0));
+                arColor = arShimmer;
+                arAlpha = arAnchor == 0 ? 0.42 : 0.85;
+            } else if (arStyle == 2) {
+                arRot = -arT * arTau;
+                arSize = arAnchor == 0 ? 216.0 : (68.0 + 3.5 * cos(arT * arTau * 2.0));
+                arColor = mix(arTeal, arWarm, arCornerMix);
+                arAlpha = arAnchor == 0 ? 0.55 : 0.92;
+            } else if (arStyle == 3) {
+                float arInv = max(0.0, 1.0 - arT);
+                float arEase = 1.0 - arInv * arInv * arInv;
+                arSize = 54.0 * (0.35 + 0.65 * arEase);
+                arColor = mix(arWarm, vec3(1.0), arEase);
+                arAlpha = arEase;
+            } else if (arStyle == 4) {
+                float arPhase = arT * arTau;
+                arPos += vec2(0.0, sin(arPhase) * 1.5);
+                arSize = 54.0 + sin(arPhase * 2.0) * 1.2;
+                arColor = mix(vec3(1.0), arWarm, 0.14 * (0.5 + 0.5 * sin(arPhase + float(arCorner))));
+            } else if (arStyle == 5) {
+                float arInv = max(0.0, 1.0 - arT);
+                float arEase = 1.0 - arInv * arInv * arInv;
+                arRot = (1.0 - arEase) * 0.78539816;
+                arSize = 78.0 - 34.0 * arEase;
+                arColor = mix(arWarm, arGold, arEase * 0.5);
+                arAlpha = 0.45 + 0.52 * arEase;
+            } else if (arStyle == 6) {
+                float arPhase = arT * arTau;
+                arSize = 44.0 + 2.5 * sin(arPhase * 2.0);
+                arColor = mix(vec3(1.0), arShimmer, 0.35);
+                arAlpha = 0.92;
+            } else if (arStyle == 7) {
+                arRot = arT * arTau;
+                arSize = 198.0;
+                arColor = mix(arTeal, arGold, arCornerMix);
+                arAlpha = 0.72;
+            } else if (arStyle == 8) {
+                float arInv = max(0.0, 1.0 - arT);
+                arRot = arT * 1.4;
+                arSize = 24.0 + 58.0 * arT;
+                arColor = mix(vec3(1.0), arTeal, arT * 0.5 + arCornerMix * 0.3);
+                arAlpha = arInv > 0.0 ? pow(arInv, 1.6) : 0.0;
+            }
+        }
+        vec2 arLocal = vec2(arCorner >= 2 ? 0.5 : -0.5,
+            arCorner == 1 || arCorner == 2 ? 0.5 : -0.5) * arSize;
+        float arCos = cos(arRot);
+        float arSin = sin(arRot);
+        vec2 arPixel = arPos + vec2(arLocal.x * arCos - arLocal.y * arSin,
+            arLocal.x * arSin + arLocal.y * arCos);
+        gl_Position.xy = (vec2(-1.0, 1.0) + arPixel / arViewport * vec2(2.0, -2.0)) * gl_Position.w;
+        vertexColor = vec4(arColor, arAlpha * Color.a);
+        sphericalVertexDistance = 0.0;
+        cylindricalVertexDistance = 0.0;
+    }
+#endif
+    // END ASTRALRECORD ACTION RING VFX
     // BEGIN ASTRALRECORD SKILL VFX
     ivec3 vfxCode = ivec3(round(Color.rgb * 255.0));
     if (!questProjection && vfxCode.r == 254 && vfxCode.g >= 249 && vfxCode.g <= 252 && vfxCode.b >= 1 && vfxCode.b <= 63) {

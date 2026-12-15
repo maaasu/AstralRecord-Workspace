@@ -125,7 +125,8 @@ public final class ServerResourcePack {
                 && requiredSha1.equalsIgnoreCase(player.getTag(APPLIED_SHA1));
     }
 
-    public record Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
+    public record Features(boolean actionRing, boolean actionRingLabel, boolean actionRingVfx, boolean questTracking,
+                    int locationHudVersion,
                     boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown,
                     boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation,
                     boolean seleneaPresentation, String fishingRodTipSha1, String skillEffectsSha1,
@@ -140,7 +141,7 @@ public final class ServerResourcePack {
                  String dungeonClearSoundSha1, String campfireRecoverySha1, String levelUpSoundsSha1,
                  String mobOverheadSha1, String receptionDisplaySha1, String challengePanelSha1,
                  String combatRewardPlaqueSha1, String skillTooltipsSha1, String mobCombatCuesSha1) {
-            this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
+            this(actionRing, actionRingLabel, false, questTracking, locationHudVersion, profile, wideCombatMeter,
                     dodgeChargesHud, actionRingCooldown, challengeCountdown, sunbirdPresentation, morgrasPresentation,
                     seleneaPresentation, fishingRodTipSha1, skillEffectsSha1, dungeonClearSoundSha1, campfireRecoverySha1,
                     levelUpSoundsSha1, "", "", "", "", mobOverheadSha1, receptionDisplaySha1, challengePanelSha1,
@@ -148,7 +149,7 @@ public final class ServerResourcePack {
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
-            this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter,
+            this(actionRing, actionRingLabel, false, questTracking, locationHudVersion, profile, wideCombatMeter,
                     dodgeChargesHud, actionRingCooldown, false, false, false, false,
                     "", "", "", "", "", "", "", "", "", "", "", "", "", "", "");
         }
@@ -253,12 +254,16 @@ public final class ServerResourcePack {
         String location = property(published, "locationHud");
         int locationVersion = pixelGlyphs && "7".equals(location) ? 7 : pixelGlyphs && "6".equals(location) ? 6 : 0;
         boolean actionRing = ActionRing.javaHudRevision().equals(property(published, "actionRingPanel"));
+        String ringLabel = property(published, "actionRingLabel");
+        boolean actionRingLabel = actionRing && ("1".equals(ringLabel) || "2".equals(ringLabel));
+        boolean actionRingVfx = actionRing && "2".equals(ringLabel);
         var selenea=published.get("seleneaPresentation");
         var fishing=published.get("fishingRodTip");
         var skillEffects = published.get("skillEffects");
         return new Features(
                 actionRing,
-                actionRing && "1".equals(property(published, "actionRingLabel")),
+                actionRingLabel,
+                actionRingVfx,
                 pixelGlyphs && "4".equals(property(published, "questTrackingHud")),
                 locationVersion,
                 "6".equals(property(published, "profileHud")),
