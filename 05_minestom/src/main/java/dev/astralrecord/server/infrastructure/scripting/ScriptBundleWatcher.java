@@ -7,6 +7,8 @@ import static java.nio.file.StandardWatchEventKinds.OVERFLOW;
 
 import java.io.IOException;
 import java.nio.file.ClosedWatchServiceException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
@@ -54,7 +56,9 @@ public final class ScriptBundleWatcher implements AutoCloseable {
 
     private void run(Path directory, long waitNanos, Validator validator, Consumer<Exception> failure) {
         String lastAccepted = null;
-        boolean pending = true; // Validate initial artifacts even when no editor event arrives.
+        // Skip initial read only when directory is a real directory and current.json definitely does not exist.
+        boolean pending = !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)
+                || !Files.notExists(directory.resolve(MANIFEST), LinkOption.NOFOLLOW_LINKS);
         long due = System.nanoTime();
         try {
             while (!closed.get()) {
