@@ -186,31 +186,44 @@ public final class SkillTreePreviewControls {
                 if (!relockRequest(packet)) return;
                 long tick = player.getAliveTicks();
                 var previous = relockRecent.get(player);
-                if ((previous != null && tick - previous < 10) || !relockQueries.add(player)) return;
+                if ((previous != null && tick - previous < 10) || relockQueries.contains(player)) return;
                 relockRecent.put(player, tick);
                 var page = BedrockInventoryBridge.watchPageRequest(player);
+                var target = node.orElseThrow();
+                if (!relockEnabled.getAsBoolean()) {
+                    GuiSound.DENY.play(player);
+                    api.messages().sendSystem(player, sessions.language(player), "skilltree_relock_unavailable");
+                    return;
+                }
+                if (target.presentation() != SkillTreeViewPlan.Presentation.UNLOCKED
+                        && target.presentation() != SkillTreeViewPlan.Presentation.INACTIVE) {
+                    GuiSound.DENY.play(player);
+                    String key = relockReplyKey(target.presentation() == SkillTreeViewPlan.Presentation.INACTIVE_CONDITION
+                            ? SkillTreeViewEvaluation.RelockCheck.CONDITION_NOT_MET
+                            : SkillTreeViewEvaluation.RelockCheck.LOCKED_ALREADY);
+                    api.messages().sendSystem(player, sessions.language(player), key);
+                    return;
+                }
+                if (api.skillTreeWritePending(source.character().accountId())) {
+                    GuiSound.DENY.play(player);
+                    api.messages().sendSystem(player, sessions.language(player), "skilltree_save_pending");
+                    return;
+                }
+                var localDraft = api.readSkillTreeRelockPreviewLocal(source.character(), source.lease(), target.id());
+                if (localDraft.isPresent()) {
+                    presentRelockDraft(api, sessions, inventories, view, sourceOf, profiles, refreshSkills,
+                            relockEnabled, relockSuppressed, player, session, source, instance, target, localDraft.get());
+                    return;
+                }
+                var localCheck = api.readSkillTreeRelockCheckLocal(source.character(), source.lease(), target.id());
+                if (localCheck.isPresent() && localCheck.get() != SkillTreeViewEvaluation.RelockCheck.ALLOWED) {
+                    GuiSound.DENY.play(player);
+                    api.messages().sendSystem(player, sessions.language(player), relockReplyKey(localCheck.get()));
+                    return;
+                }
+                if (!relockQueries.add(player)) return;
                 if (!sessions.submit(session, () -> {
                     try {
-                        var target = node.orElseThrow();
-                        if (!relockEnabled.getAsBoolean()) {
-                            String reply = api.readSkillTreeRelockCheck(source.character(), source.lease(), target.id())
-                                    .map(SkillTreePreviewControls::relockReplyKey)
-                                    .orElse("skilltree_relock_unavailable");
-                            sessions.onTick(player, session, () -> {
-                                if (!page.getAsBoolean() || !active(player, sourceOf, source, instance)) return;
-                                GuiSound.DENY.play(player);
-                                api.messages().sendSystem(player, sessions.language(player), reply);
-                            });
-                            return;
-                        }
-                        if (api.skillTreeWritePending(source.character().accountId())) {
-                            sessions.onTick(player, session, () -> {
-                                if (!active(player, sourceOf, source, instance)) return;
-                                GuiSound.DENY.play(player);
-                                api.messages().sendSystem(player, sessions.language(player), "skilltree_save_pending");
-                            });
-                            return;
-                        }
                         var quote = api.readSkillTreeRelockPreview(source.character(), source.lease(), target.id());
                         if (quote.isEmpty()) {
                             String reply = api.readSkillTreeRelockCheck(source.character(), source.lease(), target.id())
@@ -226,29 +239,8 @@ public final class SkillTreePreviewControls {
                         var draft = quote.get();
                         sessions.onTick(player, session, () -> {
                             if (!page.getAsBoolean() || !active(player, sourceOf, source, instance)) return;
-                            var baseline = session.inventory.view();
-                            if (baseline == null || GoldCurrency.balance(baseline) < draft.goldCost()) {
-                                GuiSound.DENY.play(player);
-                                api.messages().sendSystem(player, sessions.language(player),
-                                        "skilltree_relock_insufficient_gold", Component.text(draft.goldCost()));
-                                return;
-                            }
-                            if (relockSuppressed.contains(player.getUuid())) {
-                                commitRelock(api, sessions, inventories, view, sourceOf, profiles, refreshSkills,
-                                        player, session, source, instance, target);
-                                return;
-                            }
-                            Component nodeLabel = LegacyComponentSerializer.legacyAmpersand()
-                                    .deserialize(target.name().replace('§', '&'));
-                            SkillTreeRelockInteraction.open(player, draft, nodeLabel,
-                                    () -> relockEnabled.getAsBoolean() && active(player, sourceOf, source, instance),
-                                    confirmed -> {
-                                        if (confirmed.suppressForVisit()) {
-                                            relockSuppressed.add(player.getUuid());
-                                        }
-                                        commitRelock(api, sessions, inventories, view, sourceOf, profiles, refreshSkills,
-                                                player, session, source, instance, target);
-                                    });
+                            presentRelockDraft(api, sessions, inventories, view, sourceOf, profiles, refreshSkills,
+                                    relockEnabled, relockSuppressed, player, session, source, instance, target, draft);
                         });
                     } catch (IOException failure) {
                         sessions.onTick(player, session, () -> {
@@ -274,6 +266,21 @@ public final class SkillTreePreviewControls {
                 GuiSound.DENY.play(player);
                 api.messages().sendSystem(player, sessions.language(player), unlockDenyKey(targetNode.presentation()));
             });
+            if (targetNode.presentation() != SkillTreeViewPlan.Presentation.AVAILABLE) {
+                offerUnavailable.run();
+                return;
+            }
+            if (SkillTreeDisplays.unlockEnabled() && api.skillTreeWritePending(source.character().accountId())) {
+                GuiSound.DENY.play(player);
+                api.messages().sendSystem(player, sessions.language(player), "skilltree_save_pending");
+                return;
+            }
+            var localOffer = api.readSkillTreeOfferLocal(source.character(), source.lease(), targetNode.id());
+            if (localOffer.isPresent()) {
+                openUnlockOffer(api, sessions, inventories, view, sourceOf, profiles, guide,
+                        refreshSkills, player, session, source, instance, localOffer.get());
+                return;
+            }
             if (!sessions.submit(session, () -> {
                 try {
                     if (SkillTreeDisplays.unlockEnabled() && api.skillTreeWritePending(source.character().accountId())) {
@@ -292,23 +299,8 @@ public final class SkillTreePreviewControls {
                     }
                     sessions.onTick(player, session, () -> {
                         if (!page.getAsBoolean() || !active(player, sourceOf, source, instance)) return;
-                        var definitions = inventories.definitions(session);
-                        var displayed = CharacterSkillStats.from(source.character(), player.getHeldSlot(), definitions);
-                        SkillTreeUnlockInteraction.open(player, offer.get(),
-                                () -> active(player, sourceOf, source, instance),
-                                id -> {
-                                    var clazz = definitions.characterClass(id);
-                                    if (clazz == null || !clazz.has("name")) return Component.text(id);
-                                    return LegacyComponentSerializer.legacyAmpersand().deserialize(clazz.get("name").getAsString());
-                                }, id -> displayed.values().getOrDefault(id.toUpperCase(java.util.Locale.ROOT), 0d),
-                                choice -> {
-                                    if (!SkillTreeDisplays.unlockEnabled()) {
-                                        api.messages().sendSystem(player, sessions.language(player), "skilltree_preview_read_only");
-                                        return;
-                                    }
-                                    save(api, sessions, inventories, view, sourceOf, profiles, guide,
-                                            refreshSkills, player, session, source, instance, choice);
-                                });
+                        openUnlockOffer(api, sessions, inventories, view, sourceOf, profiles, guide,
+                                refreshSkills, player, session, source, instance, offer.get());
                     });
                 } catch (IOException | RuntimeException unavailable) {
                     sessions.onTick(player, session, offerUnavailable);
@@ -365,6 +357,61 @@ public final class SkillTreePreviewControls {
         if (page.getAsBoolean() && active.getAsBoolean()) feedback.run();
     }
 
+    private static void openUnlockOffer(AstralApi api, PlayerSessions sessions, InventoryActions inventories,
+            SkillTreeDisplays view, Function<Player, SkillTreeDisplays.Source> sourceOf,
+            PlayerProfiles profiles, GuideActions guide, Consumer<Player> refreshSkills, Player player,
+            PlayerSessions.Session session, SkillTreeDisplays.Source source, Instance instance,
+            AstralApi.SkillTreeOffer offer) {
+        var definitions = inventories.definitions(session);
+        var displayed = CharacterSkillStats.from(source.character(), player.getHeldSlot(), definitions);
+        SkillTreeUnlockInteraction.open(player, offer,
+                () -> active(player, sourceOf, source, instance),
+                id -> {
+                    var clazz = definitions.characterClass(id);
+                    if (clazz == null || !clazz.has("name")) return Component.text(id);
+                    return LegacyComponentSerializer.legacyAmpersand().deserialize(clazz.get("name").getAsString());
+                }, id -> displayed.values().getOrDefault(id.toUpperCase(java.util.Locale.ROOT), 0d),
+                choice -> {
+                    if (!SkillTreeDisplays.unlockEnabled()) {
+                        api.messages().sendSystem(player, sessions.language(player), "skilltree_preview_read_only");
+                        return;
+                    }
+                    save(api, sessions, inventories, view, sourceOf, profiles, guide,
+                            refreshSkills, player, session, source, instance, choice);
+                });
+    }
+
+    private static void presentRelockDraft(AstralApi api, PlayerSessions sessions, InventoryActions inventories,
+            SkillTreeDisplays view, Function<Player, SkillTreeDisplays.Source> sourceOf,
+            PlayerProfiles profiles, Consumer<Player> refreshSkills, BooleanSupplier relockEnabled,
+            java.util.Set<java.util.UUID> relockSuppressed, Player player,
+            PlayerSessions.Session session, SkillTreeDisplays.Source source, Instance instance,
+            SkillTreeViewPlan.Node target, SkillTreeViewEvaluation.RelockDraft draft) {
+        var baseline = session.inventory.view();
+        if (baseline == null || GoldCurrency.balance(baseline) < draft.goldCost()) {
+            GuiSound.DENY.play(player);
+            api.messages().sendSystem(player, sessions.language(player),
+                    "skilltree_relock_insufficient_gold", Component.text(draft.goldCost()));
+            return;
+        }
+        if (relockSuppressed.contains(player.getUuid())) {
+            commitRelock(api, sessions, inventories, view, sourceOf, profiles, refreshSkills,
+                    player, session, source, instance, target);
+            return;
+        }
+        Component nodeLabel = LegacyComponentSerializer.legacyAmpersand()
+                .deserialize(target.name().replace('§', '&'));
+        SkillTreeRelockInteraction.open(player, draft, nodeLabel,
+                () -> relockEnabled.getAsBoolean() && active(player, sourceOf, source, instance),
+                confirmed -> {
+                    if (confirmed.suppressForVisit()) {
+                        relockSuppressed.add(player.getUuid());
+                    }
+                    commitRelock(api, sessions, inventories, view, sourceOf, profiles, refreshSkills,
+                            player, session, source, instance, target);
+                });
+    }
+
     private static void commitRelock(AstralApi api, PlayerSessions sessions, InventoryActions inventories,
             SkillTreeDisplays view, Function<Player, SkillTreeDisplays.Source> sourceOf,
             PlayerProfiles profiles, Consumer<Player> refreshSkills, Player player,
@@ -376,17 +423,21 @@ public final class SkillTreePreviewControls {
                     || !inventories.canWriteInventory(player, session, source.character().accountId())) return;
             session.economyBusy = true;
             submitted = sessions.submit(session, () -> executeRelock(api, sessions, inventories, view,
-                    sourceOf, profiles, refreshSkills, player, session, source, instance, target));
+                    sourceOf, profiles, refreshSkills, player, session, source, instance, target, true));
             if (!submitted) session.economyBusy = false;
         }
-        if (!submitted) api.messages().sendSystem(player, sessions.language(player), "request_pending");
+        if (submitted) GuiSound.SKILL_RELOCK.play(player);
+        else {
+            GuiSound.DENY.play(player);
+            api.messages().sendSystem(player, sessions.language(player), "request_pending");
+        }
     }
 
     private static void executeRelock(AstralApi api, PlayerSessions sessions, InventoryActions inventories,
             SkillTreeDisplays view, Function<Player, SkillTreeDisplays.Source> sourceOf,
             PlayerProfiles profiles, Consumer<Player> refreshSkills, Player player,
             PlayerSessions.Session session, SkillTreeDisplays.Source source, Instance instance,
-            SkillTreeViewPlan.Node target) {
+            SkillTreeViewPlan.Node target, boolean optimisticSoundPlayed) {
         boolean writeAttempted = false;
         boolean handoffToTick = false;
         try {
@@ -411,13 +462,13 @@ public final class SkillTreePreviewControls {
                 case APPLIED -> {
                     handoffToTick = true;
                     afterConfirmedUnlock(
-                            () -> api.readSkillTreeModifiers(source.character(), source.lease()),
+                            () -> readModifiersFast(api, source),
                             bonuses -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                                 synchronized (session) { session.economyBusy = false; }
                                 if (!sameCharacter(player, sourceOf, source)) return;
                                 boolean inTree = active(player, sourceOf, source, instance);
                                 if (inTree) {
-                                    GuiSound.SKILL_RELOCK.play(player);
+                                    if (!optimisticSoundPlayed) GuiSound.SKILL_RELOCK.play(player);
                                     api.messages().sendSystem(player, sessions.language(player),
                                             "skilltree_relock_success",
                                             LegacyComponentSerializer.legacyAmpersand().deserialize(target.name().replace('§', '&')),
@@ -469,7 +520,7 @@ public final class SkillTreePreviewControls {
                         if (!sameCharacter(player, sourceOf, source)) return;
                         boolean inTree = active(player, sourceOf, source, instance);
                         if (inTree) {
-                            GuiSound.SKILL_RELOCK.play(player);
+                            if (!optimisticSoundPlayed) GuiSound.SKILL_RELOCK.play(player);
                             api.messages().sendSystem(player, sessions.language(player),
                                     "skilltree_relock_success",
                                     LegacyComponentSerializer.legacyAmpersand().deserialize(target.name().replace('§', '&')),
@@ -530,10 +581,9 @@ public final class SkillTreePreviewControls {
                         choice.classId(), choice.status());
                 if (result == AstralApi.SkillTreeUnlockResult.APPLIED) {
                     afterConfirmedUnlock(
-                            () -> api.readSkillTreeModifiers(source.character(), source.lease()),
+                            () -> readModifiersFast(api, source),
                             bonuses -> sessions.onTick(player, session, () -> {
                                 if (!active(player, sourceOf, source, instance)) return;
-                                GuiSound.SKILL_LEARN.play(player);
                                 var selected = choice.offer().options();
                                 guide.record(player, "SKILLTREE_NODE_UNLOCKED", selected.nodeId());
                                 if (selected.cost() > 0) guide.record(player,
@@ -563,18 +613,36 @@ public final class SkillTreePreviewControls {
                             profiles.load(player, session, false);
                             view.refresh(player);
                         } else if (result == AstralApi.SkillTreeUnlockResult.SETTLING) {
+                            GuiSound.DENY.play(player);
                             api.messages().sendSystem(player, sessions.language(player), "skilltree_save_pending");
-                        } else api.messages().sendSystem(player, sessions.language(player), "skilltree_save_rejected");
+                        } else {
+                            GuiSound.DENY.play(player);
+                            api.messages().sendSystem(player, sessions.language(player), "skilltree_save_rejected");
+                        }
                     });
                 }
             } catch (IOException | RuntimeException unavailable) {
                 sessions.onTick(player, session, () -> {
-                    if (active(player, sourceOf, source, instance))
+                    if (active(player, sourceOf, source, instance)) {
+                        GuiSound.DENY.play(player);
                         api.messages().sendSystem(player, sessions.language(player), "skilltree_save_unavailable");
+                    }
                 });
             }
         });
-        if (!submitted) api.messages().sendSystem(player, sessions.language(player), "request_pending");
+        if (submitted) {
+            GuiSound.SKILL_LEARN.play(player);
+        } else {
+            GuiSound.DENY.play(player);
+            api.messages().sendSystem(player, sessions.language(player), "request_pending");
+        }
+    }
+
+    private static Optional<Map<String, SkillTreeViewEvaluation.Modifier>> readModifiersFast(
+            AstralApi api, SkillTreeDisplays.Source source) throws IOException {
+        var local = api.readSkillTreeModifiersLocal(source.character(), source.lease());
+        if (local.isPresent()) return local;
+        return api.readSkillTreeModifiers(source.character(), source.lease());
     }
 
     @FunctionalInterface

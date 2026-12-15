@@ -2,7 +2,6 @@ package dev.astralrecord.server.feature.player.hud;
 
 import dev.astralrecord.server.feature.mob.MobOverhead;
 import dev.astralrecord.server.feature.skill.gui.SkillInventoryOverlay;
-import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.feature.skill.input.HotbarProjection;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
@@ -24,7 +23,7 @@ import net.minestom.server.network.player.PlayerConnection;
 import dev.astralrecord.server.feature.challenge.dungeon.CartographHeldDisplay;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingPresentation;
 
-/** Java版の本人向けパケットで、RPGの実HPをバニラHUDのハート1列に換算する。 */
+/** 本人向けパケットで、RPGの実HPをバニラHUDのハート1列に換算する（Java版・統合版共通）。 */
 public final class HudPlayer extends Player {
     private static final double MAXIMUM_HEART_HUD_HEALTH = 20d;
     private static final EntityAttributesPacket.Property HEART_HUD_MAXIMUM =
@@ -65,13 +64,11 @@ public final class HudPlayer extends Player {
 
     private SendablePacket render(SendablePacket packet) {
         // Minestom 26.3の初期化・属性更新・HP同期はいずれも本人へこの経路で送る。
-        if (packet instanceof UpdateHealthPacket health && !BedrockInventoryBridge.isBedrock(this)) {
+        if (packet instanceof UpdateHealthPacket health) {
             packet = new UpdateHealthPacket(heartHudHealth(health.health()), health.food(), health.foodSaturation());
-        } else if (packet instanceof EntityAttributesPacket attributes && attributes.entityId() == getEntityId()
-                && !BedrockInventoryBridge.isBedrock(this)) {
+        } else if (packet instanceof EntityAttributesPacket attributes && attributes.entityId() == getEntityId()) {
             packet = heartHudAttributes(attributes);
-        } else if (packet instanceof EntityMetaDataPacket metadata && metadata.entityId() == getEntityId()
-                && !BedrockInventoryBridge.isBedrock(this)) {
+        } else if (packet instanceof EntityMetaDataPacket metadata && metadata.entityId() == getEntityId()) {
             // 同じプレイヤーの同期メタデータでも、クライアントの現在HPが更新される。
             packet = heartHudMetadata(metadata);
         }

@@ -656,9 +656,9 @@ public final class AstralApi {
         if (source == null || !character.gameplay() || !characterRuntimeReady()
                 || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
         var selected = readSkillTreeProgress(character);
-        return runtime == source && selected.isPresent()
-                ? source.skillTreePreview(character.playerId(), character.accountId(), leaseId, selected.get())
-                : Optional.empty();
+        if (runtime != source || selected.isEmpty()) return Optional.empty();
+        source.cacheSkillTreeProgress(character.playerId(), character.accountId(), leaseId, selected.get());
+        return source.skillTreePreview(character.playerId(), character.accountId(), leaseId, selected.get());
     }
 
     public Optional<SkillTreeViewEvaluation.InitialPoints> skillTreeInitialPoints() {
@@ -711,15 +711,73 @@ public final class AstralApi {
         }
     }
 
+    public Optional<SkillTreeDisplays.Evaluated> readSkillTreePreviewLocal(CharacterState character, UUID leaseId) {
+        var source = runtime;
+        if (source == null || !character.gameplay() || !characterRuntimeReady()
+                || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
+        var cached = source.cachedSkillTreeProgress(character.playerId(), character.accountId(), leaseId,
+                character.level(), character.classId(), character.classLevel());
+        return runtime == source && cached.isPresent()
+                ? source.skillTreePreviewLocal(character.playerId(), character.accountId(), leaseId, cached.get())
+                : Optional.empty();
+    }
+
+    public Optional<SkillTreeOffer> readSkillTreeOfferLocal(CharacterState character, UUID leaseId, String node) {
+        var source = runtime;
+        if (source == null || !character.gameplay() || !characterRuntimeReady()
+                || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
+        var cached = source.cachedSkillTreeProgress(character.playerId(), character.accountId(), leaseId,
+                character.level(), character.classId(), character.classLevel());
+        return runtime == source && cached.isPresent()
+                ? source.skillTreeOfferLocal(character.playerId(), character.accountId(), leaseId, cached.get(), node)
+                : Optional.empty();
+    }
+
+    public Optional<SkillTreeViewEvaluation.RelockDraft> readSkillTreeRelockPreviewLocal(
+            CharacterState character, UUID leaseId, String node) {
+        var source = runtime;
+        if (source == null || !character.gameplay() || !characterRuntimeReady()
+                || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
+        var cached = source.cachedSkillTreeProgress(character.playerId(), character.accountId(), leaseId,
+                character.level(), character.classId(), character.classLevel());
+        return runtime == source && cached.isPresent()
+                ? source.skillTreeRelockPreviewLocal(character.playerId(), character.accountId(), leaseId, cached.get(), node)
+                : Optional.empty();
+    }
+
+    public Optional<SkillTreeViewEvaluation.RelockCheck> readSkillTreeRelockCheckLocal(
+            CharacterState character, UUID leaseId, String node) {
+        var source = runtime;
+        if (source == null || !character.gameplay() || !characterRuntimeReady()
+                || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
+        var cached = source.cachedSkillTreeProgress(character.playerId(), character.accountId(), leaseId,
+                character.level(), character.classId(), character.classLevel());
+        return runtime == source && cached.isPresent()
+                ? source.inspectSkillTreeRelockLocal(character.playerId(), character.accountId(), leaseId, cached.get(), node)
+                : Optional.empty();
+    }
+
+    public Optional<Map<String, SkillTreeViewEvaluation.Modifier>> readSkillTreeModifiersLocal(
+            CharacterState character, UUID leaseId) {
+        var source = runtime;
+        if (source == null || !character.gameplay() || !characterRuntimeReady()
+                || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
+        var cached = source.cachedSkillTreeProgress(character.playerId(), character.accountId(), leaseId,
+                character.level(), character.classId(), character.classLevel());
+        return runtime == source && cached.isPresent()
+                ? source.skillTreeModifiersLocal(character.playerId(), character.accountId(), leaseId, cached.get())
+                : Optional.empty();
+    }
+
     public Optional<SkillTreeOffer> readSkillTreeOffer(CharacterState character, UUID leaseId, String node)
             throws IOException {
         var source = runtime;
         if (source == null || !character.gameplay() || !source.valid(character.playerId(), character.accountId(), leaseId))
             return Optional.empty();
         var progress = readSkillTreeProgress(character);
-        return runtime == source && progress.isPresent()
-                ? source.skillTreeOffer(character.playerId(), character.accountId(), leaseId, progress.get(), node)
-                : Optional.empty();
+        if (runtime != source || progress.isEmpty()) return Optional.empty();
+        source.cacheSkillTreeProgress(character.playerId(), character.accountId(), leaseId, progress.get());
+        return source.skillTreeOffer(character.playerId(), character.accountId(), leaseId, progress.get(), node);
     }
 
     /** 解除できるかを現在の保存内容で照合する。更新、ポイント返却、スキル削除は行わない。 */
@@ -860,9 +918,9 @@ public final class AstralApi {
         if (source == null || !character.gameplay() || !characterRuntimeReady()
                 || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
         var selected = readSkillTreeProgress(character, this::readWithOneGatewayRetry);
-        return runtime == source && selected.isPresent()
-                ? source.skillTreeModifiers(character.playerId(), character.accountId(), leaseId, selected.get())
-                : Optional.empty();
+        if (runtime != source || selected.isEmpty()) return Optional.empty();
+        source.cacheSkillTreeProgress(character.playerId(), character.accountId(), leaseId, selected.get());
+        return source.skillTreeModifiers(character.playerId(), character.accountId(), leaseId, selected.get());
     }
 
     private Optional<SkillTreeViewEvaluation.Progress> readSkillTreeProgress(CharacterState character)
@@ -883,8 +941,9 @@ public final class AstralApi {
                 if (levels.putIfAbsent(previewClassId(row), previewLevel(row, "level")) != null)
                     return Optional.empty();
             }
-            return Optional.of(new SkillTreeViewEvaluation.Progress(character.accountId(), character.level(),
-                    previewLevel(progress, "highestLevel"), character.classId(), levels));
+            var result = new SkillTreeViewEvaluation.Progress(character.accountId(), character.level(),
+                    previewLevel(progress, "highestLevel"), character.classId(), levels);
+            return Optional.of(result);
         } catch (RuntimeException invalid) {
             return Optional.empty();
         }

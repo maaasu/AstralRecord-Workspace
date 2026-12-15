@@ -186,7 +186,14 @@ public final class DevServer {
                 player -> skills.resourcePackCastProgress(player),
                 player -> skills.resourcePackDodgeWindowTicks(player),
                 player -> skills.resourcePackDodgeCharges(player),
-                (player, layout) -> skills.resourcePackRingCooldown(player, layout));
+                (player, layout) -> skills.resourcePackRingCooldown(player, layout),
+                player -> {
+                    if (skills == null) return null;
+                    var vitals = skills.resourcePackVitals(player);
+                    return vitals == null ? null
+                            : new CombatDisplay.Vitals(vitals.mana(), vitals.maxMana(), vitals.energy(), vitals.maxEnergy());
+                },
+                player -> skills != null && skills.isSelectingBedrockSkill(player));
     }
 
     private StatusHud.Profile hudProfile(PlayerSessions.Session session,

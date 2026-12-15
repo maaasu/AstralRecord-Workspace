@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.ToLongFunction;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -72,11 +73,24 @@ public final class CombatDisplay {
         Component render(Player player, Session session, List<ChallengeHud.Row> challenges);
     }
 
+    public record Vitals(double mana, double maxMana, double energy, double maxEnergy) {}
+
     public record ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
                        LocationRenderer location, StatusRenderer status,
                        Function<Player, Component> casting, ToLongFunction<Player> dodgeWindowTicks,
                        Function<Player, DodgeChargeHud.Display> dodge,
-                       BiFunction<Player, Integer, Component> ringCooldown) {}
+                       BiFunction<Player, Integer, Component> ringCooldown,
+                       Function<Player, Vitals> vitals,
+                       Predicate<Player> suppressActionBar) {
+        public ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
+                           LocationRenderer location, StatusRenderer status,
+                           Function<Player, Component> casting, ToLongFunction<Player> dodgeWindowTicks,
+                           Function<Player, DodgeChargeHud.Display> dodge,
+                           BiFunction<Player, Integer, Component> ringCooldown) {
+            this(features, quest, location, status, casting, dodgeWindowTicks, dodge, ringCooldown,
+                    ignored -> null, ignored -> false);
+        }
+    }
 
     private final PlayerSessions sessions;
     private final Function<Player, Component> tracking;
@@ -124,8 +138,11 @@ public final class CombatDisplay {
             state.removeNumbers(player);
             state.nextHudTick = now;
         }
-        boolean pack = session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
-        boolean hudPack = ServerResourcePack.isApplied(player) && !BedrockInventoryBridge.isBedrock(player);
+        boolean bedrock = BedrockInventoryBridge.isBedrock(player);
+        boolean pack = session.guiPackReady && !bedrock;
+        boolean hudPack = ServerResourcePack.isApplied(player) && !bedrock;
+        boolean actionBarSuppressed = resourceHud.suppressActionBar() != null
+                && resourceHud.suppressActionBar().test(player);
         Component casting = resourceHud.casting().apply(player);
         boolean questHud = PlayerSettings.enabled(player, QUEST_HUD_DISPLAY);
         boolean ringCooldown = hudPack && resourceHud.features().actionRingCooldown()
@@ -143,21 +160,30 @@ public final class CombatDisplay {
                 && fallbackLocation == state.lastFallbackLocation && bedrockQuestReady == state.lastBedrockQuestReady
                 && questHud == state.lastQuestHud && showDps == state.lastShowDps
                 && ringCooldown == state.lastRingCooldown
+                && actionBarSuppressed == state.lastActionBarSuppressed
                 && (!ringCooldown || heldSlot == state.lastRingHeldSlot)) return;
 
         boolean fixedQuest = hudPack && resourceHud.features().questTracking();
         boolean bedrockQuest = bedrockQuestPanel != null
                 && bedrockQuestPanel.update(player, state.bedrockQuest, questHud && !session.reloading);
         var challenge = session.reloading ? List.<ChallengeHud.Row>of() : challengeRows.apply(player);
-        if (fallbackLocation) state.sidebar.show(player, LocationSidebar.withChallenge(sidebarRows.apply(player), challenge));
-        else state.sidebar.clear(player);
+        if (fallbackLocation) {
+            var rows = LocationSidebar.withChallenge(sidebarRows.apply(player), challenge);
+            if (bedrock && questHud && !bedrockQuest) {
+                rows = LocationSidebar.withQuest(rows, tracking.apply(player));
+            }
+            state.sidebar.show(player, rows);
+        } else {
+            state.sidebar.clear(player);
+        }
 
         if (state.target != null && now >= state.targetUntil) state.target = null;
         double averageDps = dps.averageDps(player.getUuid(), character.accountId());
         Component details = castingActive ? casting : targetDetails(state, now, pack);
         if (showDps) details = join(details, dpsText(averageDps, fixedProfile));
         if (dodgeWindowTicks > 0L) details = join(details, dodgeWindowText(dodgeWindowTicks));
-        if (questHud && !castingActive && !fixedQuest && !bedrockQuest) details = join(details, tracking.apply(player));
+        // 統合版ではクエスト追跡をサイドバーまたは専用パネルへ出し、アクションバーに混ぜない。
+        if (!bedrock && questHud && !castingActive && !fixedQuest && !bedrockQuest) details = join(details, tracking.apply(player));
 
         Component hud;
         if (fixedProfile) {
@@ -165,7 +191,8 @@ public final class CombatDisplay {
         } else if (castingActive) {
             hud = casting;
         } else {
-            hud = join(health(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH), pack), details);
+            var vitals = resourceHud.vitals() == null ? null : resourceHud.vitals().apply(player);
+            hud = join(fallbackVitals(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH), vitals, pack), details);
         }
         if (fixedQuest) hud = hud.append(resourceHud.quest().apply(player));
         if (fixedLocation) hud = hud.append(resourceHud.location().render(player, session, challenge));
@@ -173,8 +200,10 @@ public final class CombatDisplay {
                 ? resourceHud.dodge().apply(player) : DodgeChargeHud.Display.EMPTY;
         if (ringCooldown) hud = hud.append(resourceHud.ringCooldown().apply(player, dodge.layout()));
         hud = hud.append(dodge.glyphs());
-        // Java 版は表示が変わらない間の再送を間引き、通信量を減らす。
-        if (BedrockInventoryBridge.isBedrock(player) || !hud.equals(state.lastHud)
+        // 統合版のスキル選択中は ActionRing がアクションバーを使用するため上書きしない。
+        if (actionBarSuppressed) {
+            state.lastHud = null;
+        } else if (bedrock || !hud.equals(state.lastHud)
                 || now - state.lastHudSentAt >= HUD_RESEND_TICKS) {
             player.sendActionBar(hud);
             state.lastHud = hud;
@@ -190,6 +219,7 @@ public final class CombatDisplay {
         state.lastShowDps = showDps;
         state.lastRingCooldown = ringCooldown;
         state.lastRingHeldSlot = heldSlot;
+        state.lastActionBarSuppressed = actionBarSuppressed;
         state.nextHudTick = now + REFRESH_TICKS;
     }
 
@@ -231,11 +261,11 @@ public final class CombatDisplay {
     private static Component dpsText(double average, boolean fixedProfile) {
         String value = String.format(Locale.ROOT, "%.1f", average);
         if (value.endsWith(".0")) value = value.substring(0, value.length() - 2);
-        Component text = Component.text(fixedProfile ? "[" : "〚", NamedTextColor.GRAY)
+        Component text = Component.text("[", NamedTextColor.GRAY)
                 .append(Component.text("DPS ", NamedTextColor.WHITE))
                 .append(Component.text(value, NamedTextColor.GOLD))
                 .append(Component.text("/s", NamedTextColor.WHITE))
-                .append(Component.text(fixedProfile ? "]" : "〛", NamedTextColor.GRAY));
+                .append(Component.text("]", NamedTextColor.GRAY));
         return fixedProfile ? text.font(DETAILS_FONT) : text;
     }
 
@@ -420,6 +450,21 @@ public final class CombatDisplay {
                 && player.isOnline() && player.isActive() && !player.isDead() && player.getInstance() != null;
     }
 
+    private static Component fallbackVitals(double currentHealth, double maximumHealth, Vitals vitals, boolean pack) {
+        Component line = health(currentHealth, maximumHealth, pack);
+        if (vitals != null) {
+            if (Double.isFinite(vitals.maxMana()) && vitals.maxMana() > 0d && Double.isFinite(vitals.mana())) {
+                line = join(line, Component.text("MP", NamedTextColor.AQUA)
+                        .append(Component.space()).append(values(Math.max(0d, vitals.mana()), vitals.maxMana())));
+            }
+            if (Double.isFinite(vitals.maxEnergy()) && vitals.maxEnergy() > 0d && Double.isFinite(vitals.energy())) {
+                line = join(line, Component.text("EN", NamedTextColor.YELLOW)
+                        .append(Component.space()).append(values(Math.max(0d, vitals.energy()), vitals.maxEnergy())));
+            }
+        }
+        return line;
+    }
+
     private static Component health(double current, double maximum, boolean pack) {
         Component indicator = pack ? glyph(0xe900, NamedTextColor.WHITE) : Component.text("HP", NamedTextColor.RED);
         Component line = Component.empty().append(indicator).append(Component.space()).append(values(current, maximum));
@@ -521,6 +566,7 @@ public final class CombatDisplay {
         public boolean lastShowDps;
         public boolean lastRingCooldown;
         public int lastRingHeldSlot;
+        public boolean lastActionBarSuppressed;
         public int numberSequence;
         public boolean inlineNumber;
 
