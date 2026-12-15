@@ -427,7 +427,7 @@ public static class MasterTags
                 ["staff"] = new("staff", "杖", "杖系統に関係する分類。", "COMBAT_ROLE", ["CLASS"]),
                 ["sword"] = new("sword", "剣", "剣系統に関係する分類。", "COMBAT_ROLE", ["CLASS"]),
                 ["fire"] = new("fire", "炎", "炎属性または炎をモチーフとする分類。", "ELEMENT", ["SKILL", "SKILLTREE_NODE", "MOB"]),
-                ["ice"] = new("ice", "氷", "氷属性に関係する分類。", "ELEMENT", ["SKILL", "SKILLTREE_NODE"]),
+                ["ice"] = new("ice", "氷", "氷属性に関係する分類。", "ELEMENT", ["SKILL", "SKILLTREE_NODE", "MOB"]),
                 ["lightning"] = new("lightning", "雷", "雷属性に関係する分類。", "ELEMENT", ["SKILL", "SKILLTREE_NODE", "MOB"]),
                 ["poison"] = new("poison", "毒", "毒属性に関係する分類。", "ELEMENT", ["SKILLTREE_NODE"]),
                 ["light"] = new("light", "光", "光属性に関係する分類。", "ELEMENT", ["SKILLTREE_NODE"]),
