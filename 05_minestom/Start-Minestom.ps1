@@ -63,6 +63,7 @@ try {
         '-Xms256m',
         "-Xmx$MaxHeap",
         '--enable-native-access=ALL-UNNAMED',
+        '--sun-misc-unsafe-memory-access=allow',
         '-XX:+UnlockExperimentalVMOptions',
         '-XX:+EnableJVMCI',
         "--upgrade-module-path=$compilerDir",

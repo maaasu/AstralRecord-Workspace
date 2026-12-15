@@ -282,6 +282,7 @@ public final class PlayerSessions {
                 }
                 return lease != null;
             } catch (Exception unavailable) {
+                System.err.println("保存リースの取得に失敗しました " + next.accountId() + " " + unavailable);
                 return false;
             }
         }

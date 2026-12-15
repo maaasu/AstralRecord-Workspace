@@ -106,8 +106,10 @@ final class CharacterRuntime {
     }
 
     enum LoginPatchStatus {
-        CURRENT, UPDATE_REQUIRED, CHANNEL_OUTDATED, UNPUBLISHED, INCOMPATIBLE, LEGACY_REQUIRES_REPAIR
+        CURRENT, APPLIED, UPDATE_REQUIRED, CHANNEL_OUTDATED, UNPUBLISHED, INCOMPATIBLE, LEGACY_REQUIRES_REPAIR
     }
+
+    private record LoginPatchResult(LoginPatchStatus status, int stateVersion, List<String> removedNodeIds) {}
 
     record LoginPatchPreview(LoginPatchStatus status, int stateVersion) {
         boolean matchesSavedVersion(JsonElement saved) {
@@ -130,9 +132,24 @@ final class CharacterRuntime {
         if (lease == null || !valid(owner, account, expected)) {
             throw new AstralApi.SnapshotConflict("スキルツリーの参加セッションが無効です");
         }
+        var result = requestLoginPatch(account, lease, false, 0, List.of());
+        if (!valid(owner, account, expected)) {
+            throw new AstralApi.SnapshotConflict("照合中に参加セッションが無効になりました");
+        }
+        var check = new LoginPatchPreview(result.status(), result.stateVersion());
+        if (lease.uncertainSkillTreeWrite && result.status() == LoginPatchStatus.CURRENT)
+            refreshConfirmedTree(owner, account, expected, lease, check);
+        return check;
+    }
+
+    private LoginPatchResult requestLoginPatch(UUID account, Lease lease, boolean apply,
+                                               int expectedStateVersion, List<String> removeNodeIds) throws IOException {
         var request = session(lease);
-        request.addProperty("apply", false);
-        request.add("removeNodeIds", new JsonArray());
+        request.addProperty("apply", apply);
+        if (apply) request.addProperty("expectedStateVersion", expectedStateVersion);
+        var requestedRemovals = new JsonArray();
+        removeNodeIds.forEach(requestedRemovals::add);
+        request.add("removeNodeIds", requestedRemovals);
         var response = call("POST", accountPath(account, "login-patch"), request);
         try {
             var result = response.getAsJsonObject();
@@ -144,12 +161,17 @@ final class CharacterRuntime {
             if (!version.isNumber()) throw new IllegalArgumentException("stateVersion");
             int number = version.getAsBigDecimal().intValueExact();
             if (number < 0) throw new IllegalArgumentException("stateVersion");
-            if (!valid(owner, account, expected)) {
-                throw new AstralApi.SnapshotConflict("照合中に参加セッションが無効になりました");
+            var confirmedRemovals = new ArrayList<String>();
+            var removedElement = result.get("removedNodeIds");
+            if (removedElement != null && !removedElement.isJsonNull()) {
+                if (!removedElement.isJsonArray()) throw new IllegalArgumentException("removedNodeIds");
+                for (var node : removedElement.getAsJsonArray()) {
+                    if (!(node instanceof JsonPrimitive text) || !text.isString())
+                        throw new IllegalArgumentException("removedNodeIds");
+                    confirmedRemovals.add(text.getAsString());
+                }
             }
-            var check = new LoginPatchPreview(status, number);
-            if (lease.uncertainSkillTreeWrite && status == LoginPatchStatus.CURRENT) refreshConfirmedTree(owner, account, expected, lease, check);
-            return check;
+            return new LoginPatchResult(status, number, List.copyOf(confirmedRemovals));
         } catch (RuntimeException invalid) {
             throw new IOException("スキルツリーの照合応答が不正です", invalid);
         }
@@ -404,7 +426,26 @@ final class CharacterRuntime {
                 long grant = clock.getAsLong() + LIVE_NANOS;
                 var r = call("POST",accountPath(account,"sessions"),session(lease));
                 if (!r.getAsJsonObject().get("acquired").getAsBoolean()) throw new IOException("保存権限を取得できません");
-                // 現行世代で読めることを確認する。ノードの自動移行やパッチ適用はしない。
+                // 旧世代のスキルツリー保存状態は、状態読込より先にログイン時パッチを照合・適用して現行世代へ揃える。
+                var patch = requestLoginPatch(account, lease, false, 0, List.of());
+                if (patch.status() == LoginPatchStatus.UPDATE_REQUIRED) {
+                    var requestedRemovals = patch.removedNodeIds();
+                    long applyGrant = clock.getAsLong() + LIVE_NANOS;
+                    patch = requestLoginPatch(account, lease, true, patch.stateVersion(), requestedRemovals);
+                    if (patch.status() == LoginPatchStatus.APPLIED) {
+                        if (!requestedRemovals.equals(patch.removedNodeIds())) {
+                            throw new IOException("スキルツリーのログイン時パッチ適用結果が一致しません");
+                        }
+                        grant = applyGrant;
+                        LOGGER.log(System.Logger.Level.INFO,
+                                "スキルツリーのログイン時パッチを適用しました account=" + account
+                                        + " removedNodes=" + patch.removedNodeIds().size()
+                                        + " version=" + patch.stateVersion());
+                    }
+                }
+                if (patch.status() != LoginPatchStatus.CURRENT && patch.status() != LoginPatchStatus.APPLIED) {
+                    throw new IOException("スキルツリーのログイン時パッチを適用できません (" + patch.status() + ")");
+                }
                 var state = readSkillTree(account, lease);
                 if (!account.toString().equalsIgnoreCase(state.get("accountId").getAsString())) throw new IOException("ツリー状態の所有者が一致しません");
                 var id = state.get("definitionGenerationId");

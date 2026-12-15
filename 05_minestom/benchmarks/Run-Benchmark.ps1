@@ -181,7 +181,7 @@ New-Item -ItemType Directory -Force -Path $classesDir | Out-Null
 
 $jarCopy = Join-Path $resolvedOut 'server.jar'
 Copy-Item -LiteralPath $resolvedJar -Destination $jarCopy -Force
-$graalJvmArgs = @('--enable-native-access=ALL-UNNAMED')
+$graalJvmArgs = @('--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow')
 $sourceCompilerDir = Join-Path (Split-Path -Parent $resolvedJar) 'graal-compiler'
 if (Test-Path -LiteralPath $sourceCompilerDir -PathType Container) {
     $compilerJars = @(Get-ChildItem -LiteralPath $sourceCompilerDir -Filter '*.jar' -File)
