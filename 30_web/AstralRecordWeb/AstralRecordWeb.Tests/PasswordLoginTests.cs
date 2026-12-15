@@ -26,7 +26,15 @@ public sealed class PasswordLoginTests
         Assert.Contains(api.LoginId, body);
         Assert.DoesNotContain("Minecraftで本人確認済み", body);
         Assert.Contains("管理者専用", body);
+        Assert.Contains("ビルダー専用", body);
+        Assert.Contains("/Builder/Tickets", body);
+        Assert.Contains("/Builder/Token", body);
         Assert.Contains("/Admin/Items", body);
+        var legalIndex = body.IndexOf("規約・ご案内", StringComparison.Ordinal);
+        var builderIndex = body.IndexOf("ビルダー専用", StringComparison.Ordinal);
+        var adminIndex = body.IndexOf("管理者専用", StringComparison.Ordinal);
+        var logoutIndex = body.IndexOf("class=\"ar-menu-logout\"", StringComparison.Ordinal);
+        Assert.True(legalIndex >= 0 && legalIndex < builderIndex && builderIndex < adminIndex && adminIndex < logoutIndex);
         using var denied = await client.GetAsync("/Admin/Items");
         Assert.Equal("/Reauthenticate", denied.Headers.Location?.OriginalString.Split('?')[0]);
 
@@ -86,8 +94,31 @@ public sealed class PasswordLoginTests
         var body = WebUtility.HtmlDecode(await client.GetStringAsync("/LoginSettings"));
 
         Assert.DoesNotContain("管理者専用", body);
+        Assert.DoesNotContain("ビルダー専用", body);
+        Assert.DoesNotContain("/Builder/Tickets", body);
         Assert.DoesNotContain("/Admin/Items", body);
         Assert.True(api.AuthorizationCalls > 0);
+    }
+
+    [Fact]
+    public async Task PasswordLogin_BuilderOnlyShowsBuilderMenuAtEndOfPlayerMenu()
+    {
+        var api = new AuthHandler { WebAdmin = false, Builder = true };
+        await using var factory = new AuthFactory(api, new());
+        using var client = Client(factory);
+        await Login(client, password: true);
+
+        var body = WebUtility.HtmlDecode(await client.GetStringAsync("/LoginSettings"));
+
+        Assert.Contains("ビルダー専用", body);
+        Assert.Contains("/Builder/Tickets", body);
+        Assert.Contains("/Builder/Token", body);
+        Assert.DoesNotContain("管理者専用", body);
+        Assert.DoesNotContain("/Admin/Items", body);
+        var legalIndex = body.IndexOf("規約・ご案内", StringComparison.Ordinal);
+        var builderIndex = body.IndexOf("ビルダー専用", StringComparison.Ordinal);
+        var logoutIndex = body.IndexOf("class=\"ar-menu-logout\"", StringComparison.Ordinal);
+        Assert.True(legalIndex >= 0 && legalIndex < builderIndex && builderIndex < logoutIndex);
     }
 
     [Fact]
@@ -101,6 +132,8 @@ public sealed class PasswordLoginTests
         var body = WebUtility.HtmlDecode(await client.GetStringAsync("/LoginSettings"));
 
         Assert.DoesNotContain("管理者専用", body);
+        Assert.DoesNotContain("ビルダー専用", body);
+        Assert.DoesNotContain("/Builder/Tickets", body);
         Assert.DoesNotContain("/Admin/Items", body);
         Assert.True(api.AuthorizationCalls > 0);
     }
@@ -265,6 +298,7 @@ public sealed class PasswordLoginTests
             services.AddSingleton<TimeProvider>(clock);
             services.AddHttpClient<WebAuthApiClient>().ConfigurePrimaryHttpMessageHandler(() => handler);
             services.AddHttpClient<ItemMasterApiClient>().ConfigurePrimaryHttpMessageHandler(() => handler);
+            services.AddHttpClient<BuildTicketApiClient>().ConfigurePrimaryHttpMessageHandler(() => handler);
         });
     }
     private sealed class AuthHandler : HttpMessageHandler
@@ -280,6 +314,7 @@ public sealed class PasswordLoginTests
         public bool FailState { get; set; }
         public bool RejectLogin { get; set; }
         public bool WebAdmin { get; set; } = true;
+        public bool Builder { get; set; }
         public bool TrustedBrowserValid { get; set; } = true;
         public HttpStatusCode AuthorizationStatusCode { get; set; } = HttpStatusCode.OK;
         public int Logins { get; private set; }
@@ -339,6 +374,12 @@ public sealed class PasswordLoginTests
                     (!trustedBrowserLastUsed.HasValue || Clock.Now - trustedBrowserLastUsed.Value <= TimeSpan.FromDays(7));
                 if (trusted) trustedBrowserLastUsed = Clock.Now;
                 return Json(new WebTrustedBrowserValidationResponse { Trusted = trusted });
+            }
+            if (path.StartsWith("/api/build-tickets/access/", StringComparison.Ordinal))
+            {
+                return AuthorizationStatusCode == HttpStatusCode.OK
+                    ? Json(new { allowed = WebAdmin || Builder, isWebAdmin = WebAdmin, isBuilder = Builder })
+                    : new HttpResponseMessage(AuthorizationStatusCode);
             }
             if (path == "/api/item") return Json(Array.Empty<object>());
             return new(HttpStatusCode.NotFound);

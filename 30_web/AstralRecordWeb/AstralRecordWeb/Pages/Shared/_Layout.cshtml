@@ -228,32 +228,6 @@
                         <span class="ar-menu-text">ログイン・連携設定</span>
                     </a>
                 </nav>
-                var webAdminAuthorization = await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "WebAdminVisible");
-                if (webAdminAuthorization.Succeeded)
-                {
-                    var pendingDonationCount = 0;
-                    var verifiedAdmin = await AuthorizationService.AuthorizeAsync(User, Context, "WebAdminOnly");
-                    if (verifiedAdmin.Succeeded && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor))
-                    {
-                        var countResult = await DonationApi.PendingCountAsync(actor, Context.RequestAborted);
-                        if (countResult.Succeeded) pendingDonationCount = countResult.Value!.PendingCount;
-                    }
-                    <nav class="ar-menu-section" aria-label="管理者専用">
-                        <p class="ar-menu-label">管理者専用</p>
-                        <a asp-page="/Admin/Donations/Index">
-                            <span class="ar-menu-text">寄付申請管理</span>
-                            @if (pendingDonationCount > 0)
-                            {
-                                <span class="ar-menu-badge"><span class="visually-hidden">申請中 </span>@pendingDonationCount<span class="visually-hidden">件</span></span>
-                            }
-                        </a>
-                        <a asp-page="/Admin/Items"><span class="ar-menu-text">アイテム</span></a>
-                        <a asp-page="/Admin/Network"><span class="ar-menu-text">ネットワーク設定</span></a>
-                        <a asp-page="/Admin/Defense"><span class="ar-menu-text">防衛戦管理</span></a>
-                        <a asp-page="/Admin/History/SameIp"><span class="ar-menu-text">プレイヤー活動履歴</span></a>
-                        <a asp-page="/Players/Vip"><span class="ar-menu-text">VIPプレイヤー一覧</span></a>
-                    </nav>
-                }
             }
             <nav class="ar-menu-section ar-menu-section--legal" aria-label="規約と案内">
                 <p class="ar-menu-label">規約・ご案内</p>
@@ -272,6 +246,47 @@
             </nav>
             @if (signedIn)
             {
+                var webAdminAuthorization = await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "WebAdminVisible");
+                var isWebAdmin = webAdminAuthorization.Succeeded;
+                var canAccessBuilder = isWebAdmin
+                    || (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "BuilderOrAdmin")).Succeeded;
+                if (canAccessBuilder)
+                {
+                    <nav class="ar-menu-section" aria-label="ビルダー専用">
+                        <p class="ar-menu-label">ビルダー専用</p>
+                        <a asp-page="/Builder/Tickets" aria-current="@(pagePath is "/Builder/Tickets" or "/Builder/TicketDetail" ? "page" : null)">
+                            <span class="ar-menu-text">建築チケット</span>
+                        </a>
+                        <a asp-page="/Builder/Token" aria-current="@(pagePath == "/Builder/Token" ? "page" : null)">
+                            <span class="ar-menu-text">MOD 連携トークン</span>
+                        </a>
+                    </nav>
+                }
+                if (isWebAdmin)
+                {
+                    var pendingDonationCount = 0;
+                    var verifiedAdmin = await AuthorizationService.AuthorizeAsync(User, Context, "WebAdminOnly");
+                    if (verifiedAdmin.Succeeded && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor))
+                    {
+                        var countResult = await DonationApi.PendingCountAsync(actor, Context.RequestAborted);
+                        if (countResult.Succeeded) pendingDonationCount = countResult.Value!.PendingCount;
+                    }
+                    <nav class="ar-menu-section" aria-label="管理者専用">
+                        <p class="ar-menu-label">管理者専用</p>
+                        <a asp-page="/Admin/Donations/Index" aria-current="@(pagePath.StartsWith("/Admin/Donations/", StringComparison.OrdinalIgnoreCase) ? "page" : null)">
+                            <span class="ar-menu-text">寄付申請管理</span>
+                            @if (pendingDonationCount > 0)
+                            {
+                                <span class="ar-menu-badge"><span class="visually-hidden">申請中 </span>@pendingDonationCount<span class="visually-hidden">件</span></span>
+                            }
+                        </a>
+                        <a asp-page="/Admin/Items" aria-current="@(pagePath == "/Admin/Items" ? "page" : null)"><span class="ar-menu-text">アイテム</span></a>
+                        <a asp-page="/Admin/Network" aria-current="@(pagePath == "/Admin/Network" ? "page" : null)"><span class="ar-menu-text">ネットワーク設定</span></a>
+                        <a asp-page="/Admin/Defense" aria-current="@(pagePath == "/Admin/Defense" ? "page" : null)"><span class="ar-menu-text">防衛戦管理</span></a>
+                        <a asp-page="/Admin/History/SameIp" aria-current="@(pagePath.StartsWith("/Admin/History/", StringComparison.OrdinalIgnoreCase) ? "page" : null)"><span class="ar-menu-text">プレイヤー活動履歴</span></a>
+                        <a asp-page="/Players/Vip" aria-current="@(pagePath == "/Players/Vip" ? "page" : null)"><span class="ar-menu-text">VIPプレイヤー一覧</span></a>
+                    </nav>
+                }
                 <div class="ar-menu-foot">
                     <a class="ar-menu-logout" asp-page="/Logout" data-logout-open>ログアウト</a>
                 </div>
