@@ -1073,7 +1073,7 @@ public final class AstralApi {
         UUID learnedId = UUID.nameUUIDFromBytes((operationId + "/learned-skill").getBytes(StandardCharsets.UTF_8));
         var skills = new ArrayList<>(current.skills());
         skills.add(new CharacterState.Skill(master.get("id").getAsString(), 1, learnedId, 0, List.of()));
-        return prepareSkillWrite(current, skills, null, payment);
+        return prepareSkillWrite(current, skills, List.of(), payment);
     }
 
     public SkillWrite prepareLevelUpSkill(CharacterState character, SkillLoadout current,
@@ -1088,7 +1088,7 @@ public final class AstralApi {
         var skills = new ArrayList<>(current.skills());
         skills.set(skills.indexOf(learned), new CharacterState.Skill(learned.id(), learned.level() + 1,
                 learnedId, learned.version(), learned.sigils()));
-        return prepareSkillWrite(current, skills, null, payment);
+        return prepareSkillWrite(current, skills, List.of(), payment);
     }
 
     public SkillWrite prepareForgetSkill(CharacterState character, SkillLoadout current,
@@ -1097,7 +1097,7 @@ public final class AstralApi {
         var learned = requireLearnedSkill(current, learnedId);
         var skills = new ArrayList<>(current.skills());
         skills.remove(learned);
-        return prepareSkillWrite(current, skills, learned, inventory);
+        return prepareSkillWrite(current, skills, List.of(learned), inventory);
     }
 
     public SkillWrite prepareAttachSkillSigil(CharacterState character, UUID operationId, SkillLoadout current,
@@ -1156,7 +1156,7 @@ public final class AstralApi {
         var skills = new ArrayList<>(current.skills());
         skills.set(skills.indexOf(learned), new CharacterState.Skill(learned.id(), learned.level(), learned.learnedId(),
                 learned.version(), sigils));
-        return prepareSkillWrite(current, skills, null, payment);
+        return prepareSkillWrite(current, skills, List.of(), payment);
     }
 
     private static JsonObject requireSkillMaterial(InventoryStore.View inventory, MasterData.Snapshot masters,
@@ -1225,7 +1225,7 @@ public final class AstralApi {
     }
 
     private SkillWrite prepareSkillWrite(SkillLoadout current,
-            List<CharacterState.Skill> skills, CharacterState.Skill removed, InventoryStore.View inventory)
+            List<CharacterState.Skill> skills, List<CharacterState.Skill> removed, InventoryStore.View inventory)
             throws IOException {
         long revision = Math.incrementExact(current.revision());
         var section = new JsonObject();
@@ -1258,10 +1258,13 @@ public final class AstralApi {
         }
         section.add("skills", rows);
         var deleted = new JsonArray();
-        if (removed != null) {
+        for (var entry : removed) {
+            if (entry.learnedId() == null || entry.version() < 1 || !seen.add(entry.learnedId())) {
+                throw new InventoryStore.InvalidMove("忘却する習得スキル個体の保存版が不正です");
+            }
             var row = new JsonObject();
-            row.addProperty("learnedSkillId", removed.learnedId().toString());
-            row.addProperty("expectedVersion", removed.version());
+            row.addProperty("learnedSkillId", entry.learnedId().toString());
+            row.addProperty("expectedVersion", entry.version());
             deleted.add(row);
         }
         section.add("deletedSkills", deleted);
@@ -1298,12 +1301,19 @@ public final class AstralApi {
             }
             var deleted = change.section().getAsJsonArray("deletedSkills");
             var deletedIds = confirmed.getAsJsonArray("deletedIds");
-            if (deletedIds.size() != deleted.size()) throw new IOException("忘却したスキル個体の確定結果が一致しません");
-            for (int index = 0; index < deleted.size(); index++) {
-                if (!deleted.get(index).getAsJsonObject().get("learnedSkillId").equals(deletedIds.get(index))) {
+            if (deletedIds == null || deletedIds.size() != deleted.size()) {
+                throw new IOException("忘却したスキル個体の確定結果が一致しません");
+            }
+            var expectedDeleted = new HashSet<UUID>();
+            for (var entry : deleted) {
+                expectedDeleted.add(UUID.fromString(entry.getAsJsonObject().get("learnedSkillId").getAsString()));
+            }
+            for (var entry : deletedIds) {
+                if (!expectedDeleted.remove(UUID.fromString(entry.getAsString()))) {
                     throw new IOException("忘却したスキル個体の確定結果が一致しません");
                 }
             }
+            if (!expectedDeleted.isEmpty()) throw new IOException("忘却したスキル個体の確定結果が一致しません");
             for (var value : confirmed.getAsJsonArray("entries")) {
                 var row = value.getAsJsonObject();
                 UUID id = UUID.fromString(row.get("learnedSkillId").getAsString());
@@ -1400,8 +1410,10 @@ public final class AstralApi {
             if (item.slot().equals("SKILLBOOK")) addUsableSkills(permitted,
                     masters.item(item.item().substring("item:".length())).getAsJsonObject("equipment"));
         }
-        var bindings = ProgressionBuild.skills(checkpoint, level, skills, permitted, masters);
-        var learned = skills.skills().equals(bindings.skills()) ? null : prepareSkillWrite(skills, bindings.skills(), null, inventory);
+        var skillPlan = ProgressionBuild.skills(checkpoint, level, skills, permitted, masters);
+        var bindings = skillPlan.loadout();
+        boolean skillsChanged = !skillPlan.removed().isEmpty() || !skills.skills().equals(bindings.skills());
+        var learned = skillsChanged ? prepareSkillWrite(skills, bindings.skills(), skillPlan.removed(), inventory) : null;
         if (learned != null) sections.add("learnedSkills", learned.section());
         sections.add("skillBindPresets", skillBindingSection(bindings));
         sections.add("accountProgress", progress);
