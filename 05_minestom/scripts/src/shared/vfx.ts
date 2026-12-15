@@ -135,8 +135,9 @@ function shaderVfxCommand(opts: {
     };
 }
 
-function bedrockParticle(cmd: Omit<ParticleCommand, "type" | "viewers">): ParticleCommand {
-    return { type: "particle", viewers: "bedrock", ...cmd };
+/** Java 版の 3D／シェーダー演出と併用して立体感・手応えを補う控えめな共通パーティクル */
+function accentParticle(cmd: Omit<ParticleCommand, "type" | "viewers">): ParticleCommand {
+    return { type: "particle", viewers: "all", ...cmd };
 }
 
 /* ============================================================================
@@ -263,15 +264,15 @@ export const vfx = {
             },
             // 足元の水平シェーダー衝撃波リング
             vfx.shaderRing(ringOrigin, palette, 1.35, reach * 1.05, 8, { yaw, pitch: 90, kind: 0 }),
-            // Bedrock 版閲覧者のみへ表示するフォールバック弧パーティクル
-            bedrockParticle({
+            // Java 版の 3D／シェーダー演出に星光の粒を添える控えめな弧パーティクル（全クライアント共通）
+            accentParticle({
                 pattern: "arc",
-                origin: { x: eye.x, y: eye.y - 0.5, z: eye.z },
+                origin: { x: eye.x, y: eye.y - 0.4, z: eye.z },
                 direction: forward,
-                radius: reach * 0.75,
+                radius: reach * 0.78,
                 startAngle: -(opts.fallbackHalfAngleDeg ?? 65),
                 endAngle: opts.fallbackHalfAngleDeg ?? 65,
-                points: 14,
+                points: 10,
                 particle: opts.fallbackParticle ?? "end_rod",
             }),
         ];
@@ -354,13 +355,21 @@ export const vfx = {
             },
             // 突き進行軸に直交する着弾シェーダー衝撃波リング
             vfx.shaderRing(opts.to, palette, 0.85, 2.4, 7, { yaw, pitch, kind: 2 }),
-            // Bedrock フォールバック直線粒子
-            bedrockParticle({
+            // 突き軌道と着弾点に控えめなパーティクルを併用（全クライアント共通）
+            accentParticle({
                 pattern: "line",
                 origin: opts.from,
                 end: opts.to,
-                spacing: 0.45,
+                spacing: 0.6,
                 particle: opts.fallbackParticle ?? "end_rod",
+            }),
+            accentParticle({
+                pattern: "cloud",
+                origin: opts.to,
+                particle: "crit",
+                count: 6,
+                spread: { x: 0.3, y: 0.3, z: 0.3 },
+                speed: 0.08,
             }),
         ];
     },
@@ -431,12 +440,13 @@ export const vfx = {
         }
         if (opts.fallbackParticle) {
             cmds.push(
-                bedrockParticle({
+                accentParticle({
                     pattern: "cloud",
                     origin: opts.origin,
                     particle: opts.fallbackParticle,
-                    count: 10,
-                    spread: { x: 0.35, y: 0.35, z: 0.35 },
+                    count: 6,
+                    spread: { x: 0.3, y: 0.3, z: 0.3 },
+                    speed: 0.06,
                 }),
             );
         }
@@ -493,11 +503,11 @@ export const vfx = {
                 diam * 1.15,
                 8,
             ),
-            bedrockParticle({
+            accentParticle({
                 pattern: "ring",
                 origin: { x: opts.origin.x, y: opts.origin.y + 0.15, z: opts.origin.z },
                 radius: opts.radius,
-                points: 20,
+                points: 14,
                 particle: opts.fallbackParticle ?? "crit",
             }),
         ];
@@ -530,12 +540,20 @@ export const vfx = {
             },
             vfx.shaderRing({ x: opts.origin.x, y: opts.origin.y + 0.08, z: opts.origin.z }, palette, diam * 0.4, diam * 1.18, 8),
             vfx.shaderFlare(opts.origin, palette, 1.0, diam * 0.75, 6, 1),
-            bedrockParticle({
+            accentParticle({
                 pattern: "sphere",
                 origin: opts.origin,
                 radius: opts.radius * 0.65,
-                points: 20,
+                points: 14,
                 particle: opts.fallbackParticle ?? "flame",
+            }),
+            accentParticle({
+                pattern: "cloud",
+                origin: opts.origin,
+                particle: "flame",
+                count: 8,
+                spread: { x: 0.45, y: 0.4, z: 0.45 },
+                speed: 0.08,
             }),
         ];
     },
@@ -577,14 +595,14 @@ export const vfx = {
                 ],
             },
             vfx.shaderRing(ringOrigin, palette, 1.2, reach * 1.1, 8, { yaw, pitch: 90 }),
-            bedrockParticle({
+            accentParticle({
                 pattern: "arc",
                 origin: opts.origin,
                 direction: opts.forward,
                 radius: reach * 0.75,
                 startAngle: -(opts.fallbackHalfAngleDeg ?? 45),
                 endAngle: opts.fallbackHalfAngleDeg ?? 45,
-                points: 14,
+                points: 10,
                 particle: opts.fallbackParticle ?? "enchant",
             }),
         ];
@@ -636,11 +654,11 @@ export const vfx = {
                 flareEnd: 1.6,
                 shaderKind: 2,
             }),
-            bedrockParticle({
+            accentParticle({
                 pattern: "line",
                 origin: opts.from,
                 end: opts.to,
-                spacing: 0.4,
+                spacing: 0.55,
                 particle: opts.fallbackParticle ?? "electric_spark",
             }),
         ];

@@ -34,7 +34,8 @@ export default defineSkill({
                     itemModel: "astralrecord:skill_blast_arrow_bolt",
                     modelScale: vec.of(0.55, 0.55, 1.55), // 重厚な爆発矢の比率
                     modelSpinDegPerTick: 18, // 飛翔スピン (18°/tick)
-                    trailParticle: "flame", // Bedrock 版向け軌跡
+                    particleViewers: "all", // Java 版にも炎の軌跡・着弾パーティクルを併用表示
+                    trailParticle: "flame", // 飛翔軌跡パーティクル
                     hitParticle: "explosion",
                     onHitTag: "blast_arrow",
                     state: { explosionRadius, damageRatio, maxTargets, burnChance, burnTicks },

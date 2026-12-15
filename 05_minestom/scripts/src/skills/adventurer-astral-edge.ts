@@ -47,6 +47,7 @@ export default defineSkill({
                     maxTargets,
                     requireLineOfSight: true, // 壁越しヒットを防ぐ
                     recoverOnHit: energyRecoveryRatio > 0 ? { resource: "ENERGY", ratio: energyRecoveryRatio } : undefined,
+                    hitParticle: "crit", // 命中時の控えめな火花パーティクル
                     hitDisplayModel: "astralrecord:skill_astral_edge_impact",
                     hitDisplayScale: 1.4,
                     hitDisplayDurationTicks: 6,

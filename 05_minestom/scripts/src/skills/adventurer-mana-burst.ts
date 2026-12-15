@@ -34,6 +34,7 @@ export default defineSkill({
                     element: "NONE",
                     maxTargets,
                     requireLineOfSight: true, // 壁越し遮蔽あり
+                    hitParticle: "enchanted_hit", // 命中時の魔力火花パーティクル
                     hitDisplayModel: "astralrecord:skill_mana_burst_hit",
                     hitDisplayScale: 1.5,
                     hitDisplayDurationTicks: 6,
