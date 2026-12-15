@@ -71,7 +71,7 @@ export const MASTER_TAGS = [
   { id: "staff", displayName: "杖", description: "杖系統に関係する分類。", category: "COMBAT_ROLE", appliesTo: ["CLASS"] },
   { id: "sword", displayName: "剣", description: "剣系統に関係する分類。", category: "COMBAT_ROLE", appliesTo: ["CLASS"] },
   { id: "fire", displayName: "炎", description: "炎属性または炎をモチーフとする分類。", category: "ELEMENT", appliesTo: ["SKILL", "SKILLTREE_NODE", "MOB"] },
-  { id: "ice", displayName: "氷", description: "氷属性に関係する分類。", category: "ELEMENT", appliesTo: ["SKILL", "SKILLTREE_NODE"] },
+  { id: "ice", displayName: "氷", description: "氷属性に関係する分類。", category: "ELEMENT", appliesTo: ["SKILL", "SKILLTREE_NODE", "MOB"] },
   { id: "lightning", displayName: "雷", description: "雷属性に関係する分類。", category: "ELEMENT", appliesTo: ["SKILL", "SKILLTREE_NODE", "MOB"] },
   { id: "poison", displayName: "毒", description: "毒属性に関係する分類。", category: "ELEMENT", appliesTo: ["SKILLTREE_NODE"] },
   { id: "light", displayName: "光", description: "光属性に関係する分類。", category: "ELEMENT", appliesTo: ["SKILLTREE_NODE"] },

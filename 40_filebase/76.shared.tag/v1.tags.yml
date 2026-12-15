@@ -361,7 +361,7 @@ tags:
     displayName: 氷
     description: 氷属性に関係する分類。
     category: ELEMENT
-    appliesTo: [SKILL, SKILLTREE_NODE]
+    appliesTo: [SKILL, SKILLTREE_NODE, MOB]
   - id: lightning
     displayName: 雷
     description: 雷属性に関係する分類。
