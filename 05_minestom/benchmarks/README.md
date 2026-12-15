@@ -17,7 +17,7 @@
 ```powershell
 mvn -f 05_minestom/pom.xml clean verify
 # または
-60_tool\01-deploy-debug.bat -BuildOnly
+60_tool\deploy\minestom-dev\deploy-dev.bat -BuildOnly
 ```
 
 ## 実行例（Windows PowerShell）

@@ -24,7 +24,7 @@ public sealed class ObserveOnlyInventoryTests
         var unapplied = await fixture.EnvelopeAsync();
 
         var observation = Config(dev2) with { Revision = 2, ObserveOnly = true };
-        var observed = await fixture.UpdateServerAsync(dev2, observation, "Dev2");
+        var observed = await fixture.UpdateServerAsync(dev2, observation, "Dev");
         var next = await fixture.EnvelopeAsync();
         Assert.True(InventoryStore.IsObserveOnly(observed));
         Assert.Equal(dev2.ServerId, observed.ServerId);
@@ -42,7 +42,7 @@ public sealed class ObserveOnlyInventoryTests
         Assert.Equal(0, (await fixture.Store.ServerAsync(dev2.ServerId)).AppliedRevision);
         Assert.Equal(1, (await fixture.Store.ServerAsync(other.ServerId)).AppliedRevision);
 
-        await fixture.UpdateServerAsync(observed, observation with { Revision = 3, ListenPort = 25575 }, "Dev2 preview");
+        await fixture.UpdateServerAsync(observed, observation with { Revision = 3, ListenPort = 25575 }, "Dev preview");
         Assert.Equal(other.ServerId, Assert.Single((await fixture.SnapshotAsync()).Servers).ServerId);
         await fixture.UpdateServerAsync(other, Config(other) with { Revision = 2 }, "Dev preview");
         await fixture.Store.SaveBackupProfileAsync(fixture.BackupProfile(other.ServerId), null, Guid.NewGuid());
@@ -53,7 +53,7 @@ public sealed class ObserveOnlyInventoryTests
         Assert.True(Config(persisted).ObserveOnly);
         Assert.Equal(25575, Config(persisted).ListenPort);
         await FaultAsync("UnsupportedCapability", () => fixture.UpdateServerAsync(
-            persisted, Config(persisted) with { Revision = 4, ObserveOnly = false }, "Dev2 preview"));
+            persisted, Config(persisted) with { Revision = 4, ObserveOnly = false }, "Dev preview"));
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class ObserveOnlyInventoryTests
         });
         await fixture.Db.SaveChangesAsync();
         await FaultAsync("ReservationConflict", () => fixture.UpdateServerAsync(
-            dev2, Config(dev2) with { Revision = 2, ObserveOnly = true }, "Dev2"));
+            dev2, Config(dev2) with { Revision = 2, ObserveOnly = true }, "Dev"));
         await FaultAsync("ReservationConflict", () => fixture.CreateServerAsync(
             "observed-child", "canary/10_Dev/config/child", 25575, observeOnly: true));
     }
@@ -167,7 +167,7 @@ public sealed class ObserveOnlyInventoryTests
             observation with { RestartOnCrash = true },
             observation with { DependsOnServerIds = [Guid.NewGuid()] }
         })
-            await Assert.ThrowsAsync<ArgumentException>(() => fixture.UpdateServerAsync(dev2, invalid, "Dev2"));
+            await Assert.ThrowsAsync<ArgumentException>(() => fixture.UpdateServerAsync(dev2, invalid, "Dev"));
         Assert.Equal(dev2.ServerId, Assert.Single((await fixture.SnapshotAsync()).Servers).ServerId);
     }
 

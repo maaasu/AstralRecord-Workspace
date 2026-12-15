@@ -27,4 +27,4 @@ mvn clean test package
 python -m unittest discover -s tools -p 'test_*.py'
 ```
 
-実サーバーへ配置する場合は [AstralArchitect の配置スクリプト](../../60_tool/09-astralarchitect-build-deploy.bat) を使います。実行入口は`60_tool`で管理し、スクリプトはサーバーを停止・再起動しません。
+実サーバーへ配置する場合は [AstralArchitect の配置スクリプト](../../60_tool/deploy/astralarchitect/deploy.bat) を使います。実行入口は`60_tool`で管理し、スクリプトはサーバーを停止・再起動しません。

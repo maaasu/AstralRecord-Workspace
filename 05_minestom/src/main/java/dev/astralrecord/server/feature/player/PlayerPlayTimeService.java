@@ -48,7 +48,7 @@ public final class PlayerPlayTimeService {
     private final Duration finalWait;
     private final Map<UUID, Account> accounts = new HashMap<>();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(
-            Thread.ofPlatform().daemon().name("dev2-play-time-timer").factory());
+            Thread.ofPlatform().daemon().name("dev-play-time-timer").factory());
     private boolean stopped;
     private boolean started;
 
@@ -205,7 +205,7 @@ public final class PlayerPlayTimeService {
         var scope = ApiConnectionStatus.forPlayer(lease.player(), () -> {
             synchronized (this) { return lease.equals(account.lease); }
         });
-        account.worker = Thread.ofVirtual().name("dev2-play-time-send").unstarted(() -> scope.run(() -> drain(account)));
+        account.worker = Thread.ofVirtual().name("dev-play-time-send").unstarted(() -> scope.run(() -> drain(account)));
         account.worker.start();
     }
 

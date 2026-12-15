@@ -8,8 +8,8 @@ AstralRecord のモノレポです。ゲームサーバーの新規開発と通�
 |:--|:--|:--|
 | `05_minestom/` | 主系統の RPG ゲームサーバー。Java 25・Minestom 26.3（`prod` / `dev`） | [Minestom の開発・運転](05_minestom/README.md) |
 | `10_plugin/AstralRecord/` | 廃止対象の旧 Paper RPG プラグイン。機能・データ・設定の移行元 | [旧 Paper 版の参照先](10_plugin/AstralRecord/README.md) |
-| `10_plugin/AstralRecordLobby/` | Lobby Plugin | [ネットワークPluginのビルド](60_tool/12-build-network-plugins/README.md) |
-| `10_plugin/AstralRecordProxy/` | Velocity Proxy Plugin | [ネットワークPluginのビルド](60_tool/12-build-network-plugins/README.md) |
+| `10_plugin/AstralRecordLobby/` | Lobby Plugin | [ネットワークPluginのビルド](60_tool/deploy/network-plugins/README.md) |
+| `10_plugin/AstralRecordProxy/` | Velocity Proxy Plugin | [ネットワークPluginのビルド](60_tool/deploy/network-plugins/README.md) |
 | `10_plugin/AstralRecordGeyserExtension/` | Bedrock向けカスタムヘッド、パック配布、ダメージ数値変換 | [Extension README](10_plugin/AstralRecordGeyserExtension/README.md) |
 | `10_plugin/AstralArchitect/` | AI建築候補の作成・適用 | [AstralArchitect README](10_plugin/AstralArchitect/README.md) |
 | `20_api/AstralRecordApi/` | ゲームサーバーと Web、ネットワーク用プラグインが共用する REST API | [APIの探し方](20_api/AstralRecordApi/README.md) |
@@ -28,7 +28,7 @@ AstralRecord のモノレポです。ゲームサーバーの新規開発と通�
 ## AstralRecord API
 
 - [APIの探し方](20_api/AstralRecordApi/README.md)から、Controller、利用側のコード、APIの実装・テスト規約を確認できます。
-- [ネットワーク運用手順](60_tool/14-management-db-migrate/README.md#ネットワーク管理の初回導入): ManagementDBを含む初回配置。
+- [ネットワーク運用手順](60_tool/db/migrate-management/README.md#ネットワーク管理の初回導入): ManagementDBを含む初回配置。
 
 ## AstralRecord ゲームサーバー
 
@@ -44,8 +44,8 @@ Lobby、Proxy、Geyser 拡張、AstralArchitect はそれぞれのプロジェ�
 
 - [ページ作成・変更手順](30_web/AstralRecordWeb/README.md): ファイル構成、責務分割、UI・API契約・導線の確認。
 - [Razor Pages](30_web/AstralRecordWeb/AstralRecordWeb/Pages) と [Webの設定・認証](30_web/AstralRecordWeb/AstralRecordWeb/Program.cs)。
-- [Webログイン変更時の配置](60_tool/14-management-db-migrate/README.md#webログイン変更時の配置)。
-- [06 Web ビルド・配布](60_tool/06-deploy-web/README.md) から Web サイトを単独で更新できます。
+- [Webログイン変更時の配置](60_tool/db/migrate-management/README.md#webログイン変更時の配置)。
+- [Web ビルド・配布](60_tool/deploy/web/README.md) から Web サイトを単独で更新できます。
 - [配置・DB更新手順](60_tool/README.md) に API/Web 配置前の migration と単独復旧の手順をまとめています。
 
 ## AstralRecord Filebase

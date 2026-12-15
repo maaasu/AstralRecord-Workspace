@@ -12,11 +12,11 @@ import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
-/** Paper の配置 YAML を検証して読み、Dev2 のデータディレクトリーへ保存する。 */
+/** Paper の配置 YAML を検証して読み、Dev のデータディレクトリーへ保存する。 */
 public final class DisplayDataFile {
     private static final System.Logger LOG = System.getLogger(DisplayDataFile.class.getName());
 
-    public enum Origin { MISSING, DEV2, PAPER_IMPORT }
+    public enum Origin { MISSING, DEV, PAPER_IMPORT }
     record Read<T>(T value, Origin origin) {}
 
     private final Path file;
@@ -50,10 +50,10 @@ public final class DisplayDataFile {
                 } catch (IOException unavailable) {
                     if (!allowReadOnlyImport) throw unavailable;
                     LOG.log(System.Logger.Level.WARNING,
-                            "旧版の配置を Dev2 に保存できません。旧版の配置を読み込んで表示します: " + file, unavailable);
+                            "旧版の配置を Dev に保存できません。旧版の配置を読み込んで表示します: " + file, unavailable);
                 }
             }
-            return new Read<>(result, importPrevious ? Origin.PAPER_IMPORT : Origin.DEV2);
+            return new Read<>(result, importPrevious ? Origin.PAPER_IMPORT : Origin.DEV);
         } catch (RuntimeException cause) {
             throw new IOException(file.getFileName() + " の内容を読み込めません。", cause);
         }

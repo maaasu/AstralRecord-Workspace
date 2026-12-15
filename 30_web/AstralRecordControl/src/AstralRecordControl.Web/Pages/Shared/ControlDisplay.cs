@@ -30,9 +30,9 @@ public static class ControlDisplay
         null or "" => "—", "StateConflict" => "実行時のサーバー状態が条件と一致しません",
         "ReservationConflict" => "別の処理が実行中です", "UnsupportedCapability" => "この処理に対応していません",
         "StaleRevision" => "設定の反映を待ってから実行してください", "RecoveryRequired" => "状態の確認と復旧が必要です",
-        "Dev2InteractiveUnavailable" => "DEV-01 の操作受付に接続できませんでした",
-        "Dev2InteractiveUpdateRequired" => "DEV-01 の操作受付が定期再起動に対応していません。操作受付の版と操作ログを確認してください",
-        "Dev2RestartFailed" => "正常停止または起動を完了できませんでした。DEV-01 の操作ログを確認してください",
+        "DevInteractiveUnavailable" or "Dev2InteractiveUnavailable" => "DEV-01 の操作受付に接続できませんでした",
+        "DevInteractiveUpdateRequired" or "Dev2InteractiveUpdateRequired" => "DEV-01 の操作受付が定期再起動に対応していません。操作受付の版と操作ログを確認してください",
+        "DevRestartFailed" or "Dev2RestartFailed" => "正常停止または起動を完了できませんでした。DEV-01 の操作ログを確認してください",
         "Expired" or "DeadlineExpired" or "DeadlineExceeded" => "実行開始の期限を過ぎました", _ => code
     };
     public sealed record RuntimeStatus(string Label, string CssClass, string Detail, ProcessState? State);
@@ -44,16 +44,16 @@ public static class ControlDisplay
         _ => new("確認不能", "is-warning", "Agentからゲームの状態を取得できません", null)
     };
 
-    public static RuntimeStatus Dev2InteractiveState(Dev2InteractiveResult state, ExternalJavaStatusResponse? report, bool hostOnline = true) => report switch
+    public static RuntimeStatus DevInteractiveState(DevInteractiveResult state, ExternalJavaStatusResponse? report, bool hostOnline = true) => report switch
     {
         { PlayerCount: int count } => new("稼働中", "is-online", $"ゲーム応答あり（{count}人）", null),
         _ when !hostOnline => new("確認不能", "is-warning", "DEV-01 の Agent と通信できません", null),
         _ => state switch
         {
-            Dev2InteractiveResult.ReadyToStart => new("停止中", "is-offline", "プロセスは停止しています", null),
-            Dev2InteractiveResult.ReadyToStop => new("起動中", "is-pending", "ゲームの応答を待っています", null),
-            Dev2InteractiveResult.Busy => new("処理中", "is-pending", "配布・運転処理を実行中です", null),
-            Dev2InteractiveResult.Conflict or Dev2InteractiveResult.Failed => new("要確認", "is-warning", "DEV-01のプロセス・待受ポート・操作ログを確認してください", null),
+            DevInteractiveResult.ReadyToStart => new("停止中", "is-offline", "プロセスは停止しています", null),
+            DevInteractiveResult.ReadyToStop => new("起動中", "is-pending", "ゲームの応答を待っています", null),
+            DevInteractiveResult.Busy => new("処理中", "is-pending", "配布・運転処理を実行中です", null),
+            DevInteractiveResult.Conflict or DevInteractiveResult.Failed => new("要確認", "is-warning", "DEV-01のプロセス・待受ポート・操作ログを確認してください", null),
             _ => new("確認不能", "is-warning", "DEV-01の操作受付から状態を取得できません", null)
         }
     };

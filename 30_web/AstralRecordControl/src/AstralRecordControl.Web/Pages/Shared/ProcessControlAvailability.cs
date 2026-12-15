@@ -21,21 +21,21 @@ public sealed record ProcessControlAvailability(bool Enabled, ServerRuntimeSnaps
         host is { Enabled: true, ConnectionState: HostConnectionState.Online, LastSeenAtUtc: not null }
         && now - host.LastSeenAtUtc.Value <= TimeSpan.FromSeconds(30);
 
-    public static bool IsDev2External(InventoryServer server, ServerConfig config, InventoryHost? host) =>
+    public static bool IsDevExternal(InventoryServer server, ServerConfig config, InventoryHost? host) =>
         server.ServerKey is "dev" or "dev2" &&
-        config is { ObserveOnly: true, Kind: ServerKind.Java, ListenPort: Dev2InteractiveProtocol.ListenPort, ServerDirectory: "10_Dev" } &&
+        config is { ObserveOnly: true, Kind: ServerKind.Java, ListenPort: DevInteractiveProtocol.ListenPort, ServerDirectory: "10_Dev" } &&
         host is { HostKey: "dev-01", Enabled: true } && host.HostId == server.HostId;
 
-    public static bool SupportsDev2Interactive(InventoryServer server, ServerConfig config, InventoryHost? host, bool processControlEnabled) =>
-        processControlEnabled && IsDev2External(server, config, host) &&
-        ControlJson.Deserialize<string[]>(host!.CapabilitiesJson).Contains(Dev2InteractiveProtocol.Capability);
+    public static bool SupportsDevInteractive(InventoryServer server, ServerConfig config, InventoryHost? host, bool processControlEnabled) =>
+        processControlEnabled && IsDevExternal(server, config, host) &&
+        ControlJson.Deserialize<string[]>(host!.CapabilitiesJson).Contains(DevInteractiveProtocol.Capability);
 
-    public static bool HasDev2ScheduleCapabilities(string[] capabilities) =>
-        capabilities.Contains("P3.Schedules") && capabilities.Contains(Dev2InteractiveProtocol.SchedulesCapability);
+    public static bool HasDevScheduleCapabilities(string[] capabilities) =>
+        capabilities.Contains("P3.Schedules") && capabilities.Contains(DevInteractiveProtocol.SchedulesCapability);
 
-    public static bool SupportsDev2Logs(InventoryServer server, ServerConfig config, InventoryHost? host) =>
-        IsDev2External(server, config, host) &&
-        ControlJson.Deserialize<string[]>(host!.CapabilitiesJson).Contains(Dev2ServerLogsProtocol.Capability);
+    public static bool SupportsDevLogs(InventoryServer server, ServerConfig config, InventoryHost? host) =>
+        IsDevExternal(server, config, host) &&
+        ControlJson.Deserialize<string[]>(host!.CapabilitiesJson).Contains(DevServerLogsProtocol.Capability);
 
     public static IQueryable<ControlOperation> PendingOperations(ControlDbContext db) => db.Operations.AsNoTracking()
         .Where(x => x.ServerId != null && (x.Status == OperationStatus.Queued || x.Status == OperationStatus.Accepted

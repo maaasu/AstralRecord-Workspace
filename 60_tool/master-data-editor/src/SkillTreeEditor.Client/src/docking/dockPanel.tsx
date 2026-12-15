@@ -1,0 +1,99 @@
+import { createContext, useContext, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import type { DockviewApi } from 'dockview-react'
+import { toolIds, toolSpecs } from '../data/desktopTools'
+import type { ToolPage } from '../api/toolJobApi'
+
+export const editorPages = [
+  { id: 'master', label: 'マスターデータ', icon: 'M4 3h10l4 4v14H4z M13 3v5h5 M8 12h6 M8 16h6' },
+  { id: 'design', label: '装備・入手経路', icon: 'M3 3h6v6H3z M15 15h6v6h-6z M6 9v9h9 M15 3h6v6h-6z M9 6h6' },
+  { id: 'skilltree', label: 'スキルツリー', icon: 'M12 6v5 M5 16v-5h14v5 M9 2h6v4H9z M2 16h6v5H2z M16 16h6v5h-6z' },
+  { id: 'analytics', label: '比較・成長グラフ', icon: 'M3 3v18h18 M6 15l5-6 4 3 5-8' },
+  { id: 'telemetry', label: 'プレイ統計・履歴', icon: 'M4 19h16 M7 16V9 M12 16V5 M17 16v-4' },
+  { id: 'flow', label: 'ゲーム進行フロー', icon: 'M2 4h6v5H2z M16 4h6v5h-6z M9 15h6v5H9z M8 6.5h8 M19 9v3.5h-7V15' },
+  { id: 'spawner', label: 'ワールド配置・編集', icon: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16 M15 5v16' },
+  { id: 'git', label: 'Git 管理', icon: 'M6 8v8m12-8c0 4-3 4-6 4H6 M6 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M6 16a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M18 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z' },
+] as const
+
+export type EditorPage = (typeof editorPages)[number]['id']
+export const editorPageGroups: { label: string; pages: readonly EditorPage[] }[] = [
+  { label: 'データ・配置編集', pages: ['master', 'skilltree', 'spawner'] },
+  { label: '設計・分析', pages: ['design', 'flow', 'analytics', 'telemetry'] },
+  { label: 'バージョン管理', pages: ['git'] },
+]
+export const editorPageDescriptions: Record<EditorPage, string> = {
+  master: 'アイテム・モブ・ダンジョンなどのマスター定義を編集',
+  skilltree: '職業のスキルノード・接続・習得条件を図で編集',
+  spawner: 'ワールド上のスポナー・NPC・受付地点を地図で編集',
+  design: 'ビルドの装備・スキルを設計し、アイテムの入手経路を確認',
+  analytics: '保存済みマスターの性能比較・レベル成長を確認',
+  telemetry: 'サーバーの実測プレイ統計・スキルDPS・未使用スキル・Discord風チャット検索・攻略履歴を確認',
+  flow: 'ダンジョン・ショップ・アイテムなどの参照を矢印でつなぎ、職業別の進行をフロー図で設計',
+  git: 'ファイルの差分確認、コミット、ブランチ履歴の表示',
+}
+export type Page = EditorPage | ToolPage
+export type DockPanelId = Page | 'navigation' | 'master-folders' | 'master-files' | 'master-validation'
+
+export const isToolPage = (id: DockPanelId): id is ToolPage => id === 'history' || toolIds.some(tool => tool === id)
+export const isPage = (id: DockPanelId): id is Page => editorPages.some(page => page.id === id) || isToolPage(id)
+
+export const dockPanels: Record<DockPanelId, string> = {
+  navigation: '編集ナビ',
+  'master-folders': 'フォルダ',
+  'master-files': 'ファイル・検索結果',
+  master: 'マスターデータ',
+  'master-validation': '検証結果',
+  design: '装備・入手経路',
+  skilltree: 'スキルツリー',
+  analytics: '比較・成長グラフ',
+  telemetry: 'プレイ統計・履歴',
+  flow: 'ゲーム進行フロー',
+  spawner: 'ワールド配置・編集',
+  git: 'Git 管理',
+  minestom: toolSpecs.minestom.label,
+  '02': toolSpecs['02'].label,
+  '03': toolSpecs['03'].label,
+  '05': toolSpecs['05'].label,
+  '06': toolSpecs['06'].label,
+  '09': toolSpecs['09'].label,
+  '12': toolSpecs['12'].label,
+  '16': toolSpecs['16'].label,
+  history: '実行履歴',
+}
+
+export const dockPanelIds = Object.keys(dockPanels) as DockPanelId[]
+export const isDockPanelId = (id: string): id is DockPanelId => Object.hasOwn(dockPanels, id)
+
+export interface DockingState {
+  api: DockviewApi | undefined
+  editorGroupId: string
+  targets: ReadonlyMap<DockPanelId, HTMLElement>
+  visible: ReadonlySet<DockPanelId>
+  open: ReadonlySet<DockPanelId>
+  visited: ReadonlySet<DockPanelId>
+  activeId: DockPanelId | undefined
+  documents: ReadonlyMap<DockPanelId, Document>
+  show: (id: DockPanelId, activate?: boolean) => void
+  close: (id: DockPanelId) => void
+  reset: () => void
+}
+
+export const DockingContext = createContext<DockingState | null>(null)
+const PanelDocumentContext = createContext<Document | null>(null)
+const PanelVisibilityContext = createContext(true)
+
+export const useDocking = () => useContext(DockingContext)
+export const usePanelDocument = () => useContext(PanelDocumentContext) ?? document
+export const usePanelVisibility = () => useContext(PanelVisibilityContext)
+
+export function DockPanelContent({ id, children }: { id: DockPanelId; children: ReactNode }) {
+  const docking = useDocking()
+  if (!docking) return children
+  const target = docking.targets.get(id)!
+  const ownerDocument = docking.documents.get(id) ?? document
+  // The target is stable for the entire editor session. A slot can adopt it into
+  // a different document without asking React to recreate its component tree.
+  return createPortal(<PanelDocumentContext.Provider value={ownerDocument}>
+    <PanelVisibilityContext.Provider value={docking.visible.has(id)}>{children}</PanelVisibilityContext.Provider>
+  </PanelDocumentContext.Provider>, target)
+}

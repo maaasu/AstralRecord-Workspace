@@ -1,7 +1,7 @@
 # AstralRecordControl
 
 Minecraft 本体・既存 AstralRecordWeb / API・SQL Server が停止していてもログイン・運転できる独立管理系です（.NET 10 / Windows x64）。
-設計・実装時の制約は [作業ルール](WORKING_RULES.md)、実機への導入・更新は [Control 導入手順](../../60_tool/control-deploy/README.md) と [共通 gate 手順](../../60_tool/control-gate/README.md) を参照してください。
+設計・実装時の制約は [作業ルール](WORKING_RULES.md)、実機への導入・更新は [Control 導入手順](../../60_tool/dev/control-deploy/README.md) と [共通 gate 手順](../../60_tool/dev/control-gate/README.md) を参照してください。
 
 ## プロジェクト構成
 
@@ -13,7 +13,7 @@ Minecraft 本体・既存 AstralRecordWeb / API・SQL Server が停止してい�
 | `src/AstralRecordControl.Agent` | Web への outbound 接続（HTTPS/WSS）、Inbox/Outbox、Runner IPC、設定/操作照合、監視・予約 |
 | `src/AstralRecordControl.Runner` | ローカル設定・hold・実行台帳、プロセス所有、ログ、ACL 付き named pipe |
 | `tests` | 一時 SQLite / HTTP / IPC を使う境界・状態・永続化検証 |
-| `../../60_tool/control-deploy` | Windows 向け publish・サービス登録・配布前検査・Web/Agent/Runner 更新 |
+| `../../60_tool/dev/control-deploy` | Windows 向け publish・サービス登録・配布前検査・Web/Agent/Runner 更新 |
 
 ## ビルドとテスト
 
@@ -21,8 +21,8 @@ Minecraft 本体・既存 AstralRecordWeb / API・SQL Server が停止してい�
 
 ```powershell
 dotnet test AstralRecordControl.slnx -c Release
-pwsh -NoProfile -File ../../60_tool/control-deploy/tests/deployment-preflight.ps1
-pwsh -NoProfile -File ../../60_tool/control-gate/tests/gate-entry.tests.ps1
+pwsh -NoProfile -File ../../60_tool/dev/control-deploy/tests/deployment-preflight.ps1
+pwsh -NoProfile -File ../../60_tool/dev/control-gate/tests/gate-entry.tests.ps1
 node --test tests/WebScript.Tests/*.test.cjs
 ```
 
@@ -41,7 +41,7 @@ node --test tests/WebScript.Tests/*.test.cjs
 
 - 管理画面の日時はブラウザー設定によらず **日本時間（JST）** で表示し、内部保存・API・Agent 通信は UTC を使用します。
 - 概要・台帳・接続 PC は 3 秒ごとに自動更新します。
-- Dev のようなサインイン中操作受付（`Dev2Interactive`）対応サーバーは、操作受付の状態とゲーム応答を統合して `停止中` / `起動中` / `稼働中` / `要確認` を表示します。単純な状態監視のみ（`ObserveOnly`）サーバーはゲーム応答の有無を表示します。
+- Dev のようなサインイン中操作受付（`DevInteractive`）対応サーバーは、操作受付の状態とゲーム応答を統合して `停止中` / `起動中` / `稼働中` / `要確認` を表示します。単純な状態監視のみ（`ObserveOnly`）サーバーはゲーム応答の有無を表示します。
 - 運転・保守履歴は完了済み・予約解放済み・要復旧なしに限り削除できます（再送照合用 ID/hash/status と実行 PC のログ・バックアップ・復旧 journal は保持）。
 
 ## 認証・主な経路

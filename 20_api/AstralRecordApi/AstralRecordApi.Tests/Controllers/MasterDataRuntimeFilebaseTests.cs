@@ -53,7 +53,8 @@ public sealed class MasterDataRuntimeFilebaseTests
     }
 
     [Theory]
-    [InlineData(null,new[] { "51.features.quest" }, "requires scope=dev2")]
+    [InlineData(null, new[] { "51.features.quest" }, "requires scope=dev")]
+    [InlineData(new[] { "dev" }, new[] { "unknown" }, "Unknown category: 'unknown'")]
     [InlineData(new[] { "dev2" }, new[] { "unknown" }, "Unknown category: 'unknown'")]
     [InlineData(new[] { "dev2" }, new[] { "51.features.QUEST" }, "Unknown category: '51.features.QUEST'")]
     [InlineData(new[] { "dev2" }, new[] { "51.features.quest", "51.features.quest" }, "Duplicate category: '51.features.quest'")]

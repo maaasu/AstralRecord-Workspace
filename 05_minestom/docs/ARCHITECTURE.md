@@ -57,9 +57,9 @@
 
 - GUI アイコン台帳（[gui-icons.json](../../50_resourcepack/gui-icons.json)）、アイテムモデル台帳（[item-models.json](../../50_resourcepack/item-models.json)）、HUD メタデータ、タグ定義、スキル演出定義（クラスパス専用 `dev/astralrecord/server/shared/effect/`）は [pom.xml](../pom.xml) により配布 JAR に同梱します。
 - Java 版リソースパック配信はデプロイ先の `config/resource-pack.json` で設定します（固定 URL + SHA-1、または共有 API のマニフェスト方式で `public_base` と `action_ring_panel` を指定）。
-- プレイヤー向け文言は [config/lang/](../config/lang/) の辞書と [MessageCatalog.java](../src/main/java/dev/astralrecord/server/shared/text/MessageCatalog.java) で管理します。辞書ファイルを追加する場合は読み込み側と配布対象（[MinestomDeployment.psm1](../../60_tool/19-minestom-dev2-deploy/MinestomDeployment.psm1)）の両方に反映します。
+- プレイヤー向け文言は [config/lang/](../config/lang/) の辞書と [MessageCatalog.java](../src/main/java/dev/astralrecord/server/shared/text/MessageCatalog.java) で管理します。辞書ファイルを追加する場合は読み込み側と配布対象（[MinestomDeployment.psm1](../../60_tool/deploy/minestom-dev/MinestomDeployment.psm1)）の両方に反映します。
 
 ## ビルドとテスト
 
 - テストは `src/test/java/dev/astralrecord/server/` の対応パッケージに置きます。
-- 配布 JAR の `Main-Class` は起動入口、`Premain-Class` は HotSwap エージェントを指定します。クラス構成やリソース変更を伴う反映は [01-deploy-debug](../../60_tool/01-deploy-debug/README.md)、稼働中メソッド本体のみの反映は [02-deploy-debug-plugin-only](../../60_tool/02-deploy-debug-plugin-only/README.md) を使用します。
+- 配布 JAR の `Main-Class` は起動入口、`Premain-Class` は HotSwap エージェントを指定します。クラス構成やリソース変更を伴う反映は [01-deploy-debug](../../60_tool/deploy/minestom-dev/README.md)、稼働中メソッド本体のみの反映は [deploy/minestom-hotswap](../../60_tool/deploy/minestom-hotswap/README.md) を使用します。

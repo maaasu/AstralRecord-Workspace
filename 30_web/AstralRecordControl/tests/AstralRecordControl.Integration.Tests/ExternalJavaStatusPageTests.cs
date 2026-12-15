@@ -48,7 +48,7 @@ public sealed partial class LiveTransportTests
             ServerDirectory = "10_Dev"
         };
         await fixture.OwnerApiAsync<InventoryServer>(owner, HttpMethod.Post, "/api/control/v1/servers",
-            new ServerCreateRequest(host.HostId, "dev2", "Dev2", config), create: true);
+            new ServerCreateRequest(host.HostId, "dev2", "Dev", config), create: true);
         var route = $"/Servers/{serverId}";
         var edit = await owner.GetStringAsync(route, timeout.Token);
         Assert.Contains("状態監視のみに切り替える", edit);
@@ -75,7 +75,7 @@ public sealed partial class LiveTransportTests
             var fields = new Dictionary<string, string>
             {
                 ["__RequestVerificationToken"] = csrf, ["serverId"] = serverId.ToString(), ["revision"] = revision.ToString(),
-                ["displayName"] = "Dev2", ["listenPort"] = port.ToString()
+                ["displayName"] = "Dev", ["listenPort"] = port.ToString()
             };
             if (enableObservation)
             {
@@ -92,7 +92,7 @@ public sealed partial class LiveTransportTests
         {
             var page = WebUtility.HtmlDecode(await owner.GetStringAsync("/Servers", timeout.Token));
             var match = Assert.Single(Regex.Matches(page, "<tr>.*?</tr>", RegexOptions.Singleline),
-                candidate => candidate.Value.Contains("<strong>Dev2</strong>", StringComparison.Ordinal));
+                candidate => candidate.Value.Contains("<strong>Dev</strong>", StringComparison.Ordinal));
             var row = match.Value;
             Assert.Contains("状態監視のみ", row);
             Assert.DoesNotContain("適用待ち", row);

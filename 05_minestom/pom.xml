@@ -1,7 +1,7 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <groupId>dev.astralrecord</groupId>
-  <artifactId>dev2-server</artifactId>
+  <artifactId>dev-server</artifactId>
   <version>0.1.0</version>
   <properties>
     <project.build.outputTimestamp>2026-12-04T01:41:59Z</project.build.outputTimestamp>
@@ -105,7 +105,7 @@
                 <mainClass>dev.astralrecord.server.Main</mainClass>
                 <manifestEntries>
                   <Multi-Release>true</Multi-Release>
-                  <Premain-Class>dev.astralrecord.server.infrastructure.hotswap.Dev2HotSwap</Premain-Class>
+                  <Premain-Class>dev.astralrecord.server.infrastructure.hotswap.DevHotSwap</Premain-Class>
                   <Can-Redefine-Classes>true</Can-Redefine-Classes>
                 </manifestEntries>
               </transformer>

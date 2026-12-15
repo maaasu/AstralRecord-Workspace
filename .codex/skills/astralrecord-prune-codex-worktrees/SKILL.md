@@ -42,14 +42,14 @@ python 'C:\AstralRecord-Workspace\.codex\skills\astralrecord-prune-codex-worktre
 
 ## 日次実行
 
-メインワークスペースの `60_tool\18-worktree-cleanup.bat` は `--execute --write-management` を指定して実行します。追加引数は Python スクリプトへ渡します。実行ログは `C:\AstralRecord-Worktrees\_logs\worktree-cleanup-latest.log` に毎回上書きします。
+メインワークスペースの `60_tool\dev\worktree-cleanup\cleanup.bat` は `--execute --write-management` を指定して実行します。追加引数は Python スクリプトへ渡します。実行ログは `C:\AstralRecord-Worktrees\_logs\worktree-cleanup-latest.log` に毎回上書きします。
 
 メインワークスペースで次のいずれかを実行します。登録先は `\AstralRecord\WorktreeCleanup` です。既定で毎日 12:30 に、登録したユーザーのログオン中に実行します。
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\60_tool\18-worktree-cleanup\Register-WorktreeCleanupTask.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\60_tool\18-worktree-cleanup\Register-WorktreeCleanupTask.ps1 -Time '13:00'
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\60_tool\18-worktree-cleanup\Register-WorktreeCleanupTask.ps1 -Unregister
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\60_tool\dev\worktree-cleanup\Register-WorktreeCleanupTask.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\60_tool\dev\worktree-cleanup\Register-WorktreeCleanupTask.ps1 -Time '13:00'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\60_tool\dev\worktree-cleanup\Register-WorktreeCleanupTask.ps1 -Unregister
 ```
 
 ## 他スキルとの関係

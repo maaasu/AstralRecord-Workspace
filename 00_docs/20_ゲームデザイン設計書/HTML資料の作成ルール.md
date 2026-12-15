@@ -170,7 +170,7 @@
 
 ## 10. グラフ
 
-- 図表の部品は [マスターデータエディタの基本CSS](../../60_tool/05-master-data-editor/src/SkillTreeEditor.Client/src/styles.css) と [マスターデータ用CSS](../../60_tool/05-master-data-editor/src/SkillTreeEditor.Client/src/masterData.css) を参考にし、基準HTMLの配色を使います。
+- 図表の部品は [マスターデータエディタの基本CSS](../../60_tool/master-data-editor/src/SkillTreeEditor.Client/src/styles.css) と [マスターデータ用CSS](../../60_tool/master-data-editor/src/SkillTreeEditor.Client/src/masterData.css) を参考にし、基準HTMLの配色を使います。
 - 左と下の軸に短い目盛りを置き、横方向の目盛り線を罫線色（`--rule`）で引きます。単位は軸に、系列名は図の直前の凡例に表示します。
 - 線は1.5〜2pxで、各観測点に記号を付けます。主系列は実線と丸、比較系列は破線とひし形、3本目以降は点線と三角、一点鎖線と四角です。主要レベルの点は大きく描き、DPS指標ではLv.75も主要点にします。
 - 比較する系列は同じ図に重ね、率と実数など尺度が違う図は並べます。凡例にカーソルまたはキーボードフォーカスを合わせると他の線が薄くなり、タップで固定、再タップで解除します。

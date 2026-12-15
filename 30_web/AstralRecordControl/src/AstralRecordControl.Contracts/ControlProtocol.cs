@@ -86,6 +86,7 @@ internal sealed class StrictEnumConverterFactory : JsonConverterFactory
         {
             if (reader.TokenType != JsonTokenType.String) throw new JsonException("Enum must be a string.");
             var text = reader.GetString();
+            if (typeof(T) == typeof(ScheduleExecutionTarget) && text == "Dev2Interactive") text = "DevInteractive";
             return Enum.TryParse<T>(text, false, out var value) && Enum.IsDefined(value) && value.ToString() == text
                 ? value : throw new JsonException("Unknown enum value.");
         }

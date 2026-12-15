@@ -8,7 +8,7 @@ namespace AstralRecordControl.Contracts;
 
 public enum ScheduleTriggerKind { Once, Interval, Cron }
 public enum ScheduleActionType { Operation, LocalChain, WebWorkflow }
-public enum ScheduleExecutionTarget { Runner, Dev2Interactive }
+public enum ScheduleExecutionTarget { Runner, DevInteractive }
 public enum ScheduleOccurrenceStatus { Pending, Running, Succeeded, Failed, Skipped, NeedsAttention }
 
 public sealed record ScheduleTrigger
@@ -111,9 +111,9 @@ public static class ScheduleValidation
         if (steps is null || steps.Length is < 1 or > 16 || schedule.Template.ActionType == ScheduleActionType.Operation && steps.Length != 1) throw new ArgumentException("Invalid schedule steps.");
         if (schedule.Template.ActionType == ScheduleActionType.WebWorkflow) throw new ArgumentException("Web workflows require online orchestration.");
         if (schedule.ServerId is null || steps.Any(s => s is null || !IsLocalKind(s.Kind) || s.DelaySeconds is < 0 or > 86400 || s.StepKey.Length is < 1 or > 128 || s.StepKey.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) || s.Payload.ValueKind != JsonValueKind.Object) || steps.Select(s => s.StepKey).Distinct(StringComparer.Ordinal).Count() != steps.Length) throw new ArgumentException("Invalid local schedule steps.");
-        if (schedule.ExecutionTarget == ScheduleExecutionTarget.Dev2Interactive &&
+        if (schedule.ExecutionTarget == ScheduleExecutionTarget.DevInteractive &&
             (schedule.Template.ActionType != ScheduleActionType.Operation || steps[0].Kind != OperationKind.Restart || steps[0].DelaySeconds != 0))
-            throw new ArgumentException("Dev2 interactive schedules require a single restart without delay.");
+            throw new ArgumentException("Dev interactive schedules require a single restart without delay.");
         foreach (var step in steps)
         {
             if (step.Kind == OperationKind.CreateBackup)

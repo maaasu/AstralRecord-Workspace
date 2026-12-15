@@ -156,7 +156,7 @@ public sealed partial class InventoryStore(ControlDbContext db, InventoryWriteGa
         if (request.Config.ObserveOnly && !desired.ObserveOnly)
             await RequireInactiveServerForObservationAsync(server, host);
         if (desired.ObserveOnly && desired.ListenPort != request.Config.ListenPort &&
-            await HasEnabledDev2SchedulesAsync(host, server.ServerId))
+            await HasEnabledDevSchedulesAsync(host, server.ServerId))
             throw new InventoryFault(409, "StateConflict");
         if (server.AppliedRevision < 1) return;
         if (server.DesiredRevision != server.AppliedRevision && heldKeys.Length > 0)
