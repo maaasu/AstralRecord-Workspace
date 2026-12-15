@@ -124,7 +124,7 @@ try {
     $null = New-Item -ItemType Directory -Force -Path $minestomTool, $fixtureMaven, (Join-Path $fixtureJdk 'bin'), $minestomProject
     Copy-Item -LiteralPath (Join-Path $source '19-minestom-dev2-deploy/MinestomDeployment.psm1') -Destination $minestomTool
     $deployFixture = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $source '19-minestom-dev2-deploy/Deploy-MinestomDev2.ps1')
-    $realTarget = '$target = ''C:\server\AstralRecord-Dev\99_Dev'''
+    $realTarget = '$target = ''C:\server\AstralRecord-Dev\10_Dev'''
     Assert-JobTest ($deployFixture.Contains($realTarget)) 'The deployment fixture must replace the real Dev2 target.'
     $deployFixture = $deployFixture.Replace($realTarget, '$target = Join-Path $repo ''dev''')
     $realMutex = 'Global\AstralRecord.Minestom.Dev2.Deployment'

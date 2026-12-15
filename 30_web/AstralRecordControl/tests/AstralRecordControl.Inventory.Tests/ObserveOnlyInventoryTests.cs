@@ -20,7 +20,7 @@ public sealed class ObserveOnlyInventoryTests
         var other = await fixture.CreateServerAsync("dev", "10_Dev", 25567);
         await fixture.AcknowledgeAsync(await fixture.EnvelopeAsync());
         var environment = await fixture.Store.CreateEnvironmentAsync(new("shared", "Shared"), Guid.NewGuid(), "shared");
-        var dev2 = await fixture.CreateServerAsync("dev2", "canary/99_Dev", 25574, environment.EnvironmentId);
+        var dev2 = await fixture.CreateServerAsync("dev2", "canary/10_Dev", 25574, environment.EnvironmentId);
         var unapplied = await fixture.EnvelopeAsync();
 
         var observation = Config(dev2) with { Revision = 2, ObserveOnly = true };
@@ -29,7 +29,7 @@ public sealed class ObserveOnlyInventoryTests
         Assert.True(InventoryStore.IsObserveOnly(observed));
         Assert.Equal(dev2.ServerId, observed.ServerId);
         Assert.Equal(environment.EnvironmentId, observed.EnvironmentId);
-        Assert.Equal("canary/99_Dev", Config(observed).ServerDirectory);
+        Assert.Equal("canary/10_Dev", Config(observed).ServerDirectory);
         Assert.Equal(other.ServerId, Assert.Single(InventoryValidation.ReadEnvelope(next, fixture.Host.HostId).Servers).ServerId);
         Assert.DoesNotContain("observeOnly", next.SnapshotJson, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => InventoryValidation.Validate(
@@ -64,10 +64,10 @@ public sealed class ObserveOnlyInventoryTests
         await fixture.AcknowledgeAsync(await fixture.EnvelopeAsync());
         await FaultAsync("StateConflict", () => fixture.UpdateServerAsync(
             managed, Config(managed) with { Revision = 2, ObserveOnly = true }, "Dev"));
-        var dev2 = await fixture.CreateServerAsync("dev2", "canary/99_Dev", 25574);
+        var dev2 = await fixture.CreateServerAsync("dev2", "canary/10_Dev", 25574);
         fixture.Db.Reservations.Add(new ControlReservation
         {
-            ResourceKey = ReservationService.DirectoryKey(fixture.Host.HostId, fixture.AliasRootId, "99_Dev/config"),
+            ResourceKey = ReservationService.DirectoryKey(fixture.Host.HostId, fixture.AliasRootId, "10_Dev/config"),
             ReservationId = Guid.NewGuid(),
             OwnerWorkflowId = Guid.NewGuid(),
             State = ReservationStatus.Prepared
@@ -76,7 +76,7 @@ public sealed class ObserveOnlyInventoryTests
         await FaultAsync("ReservationConflict", () => fixture.UpdateServerAsync(
             dev2, Config(dev2) with { Revision = 2, ObserveOnly = true }, "Dev2"));
         await FaultAsync("ReservationConflict", () => fixture.CreateServerAsync(
-            "observed-child", "canary/99_Dev/config/child", 25575, observeOnly: true));
+            "observed-child", "canary/10_Dev/config/child", 25575, observeOnly: true));
     }
 
     [Fact]
@@ -97,12 +97,12 @@ public sealed class ObserveOnlyInventoryTests
     public async Task ObservedServersCannotBeUsedForOperationsTransfersOrReservations()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var server = await fixture.CreateServerAsync("dev2", "canary/99_Dev", 25574, observeOnly: true);
+        var server = await fixture.CreateServerAsync("dev2", "canary/10_Dev", 25574, observeOnly: true);
         var config = Config(server);
         Assert.Empty((await fixture.SnapshotAsync()).Servers);
         var other = config with
         {
-            ServerId = Guid.NewGuid(), ManagedRootId = fixture.AliasRootId, ServerDirectory = "99_Dev/child",
+            ServerId = Guid.NewGuid(), ManagedRootId = fixture.AliasRootId, ServerDirectory = "10_Dev/child",
             ListenPort = 25575, ObserveOnly = false, AutoStart = true
         };
         var create = new ServerCreateRequest(fixture.Host.HostId, "overlap", "Overlap", other);
@@ -134,7 +134,7 @@ public sealed class ObserveOnlyInventoryTests
         await FaultAsync("UnsupportedCapability", () => Reserve(
             ReservationService.DirectoryKey(fixture.Host.HostId, config.ManagedRootId, "canary")));
         await FaultAsync("UnsupportedCapability", () => Reserve(
-            ReservationService.DirectoryKey(fixture.Host.HostId, fixture.AliasRootId, "99_Dev/config")));
+            ReservationService.DirectoryKey(fixture.Host.HostId, fixture.AliasRootId, "10_Dev/config")));
 
         var actions = ProcessControlAvailability.For(server, config, fixture.Host,
             new() { ServerId = server.ServerId, ProcessState = ProcessState.Stopped, ConfigRevision = 1 },
@@ -156,7 +156,7 @@ public sealed class ObserveOnlyInventoryTests
     public async Task ObservationRequiresAJavaPortAndDisablesAutomatedOperatingSettings()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var dev2 = await fixture.CreateServerAsync("dev2", "canary/99_Dev", 25574);
+        var dev2 = await fixture.CreateServerAsync("dev2", "canary/10_Dev", 25574);
         var observation = Config(dev2) with { Revision = 2, ObserveOnly = true };
         foreach (var invalid in new ServerConfig[]
         {

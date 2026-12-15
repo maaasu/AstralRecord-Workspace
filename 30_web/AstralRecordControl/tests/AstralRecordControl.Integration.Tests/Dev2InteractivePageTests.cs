@@ -44,7 +44,7 @@ public sealed partial class LiveTransportTests
         connectionEpoch = hello.ConnectionEpoch;
         await Invoke<ReconcileAck>(hub, "Reconcile", new ReconcileRequest { ConnectionEpoch = connectionEpoch, RunnerEpoch = runnerEpoch }, timeout.Token);
 
-        var target = await CreateServerAsync("dev2", "Dev2", "99_Dev", 25574);
+        var target = await CreateServerAsync("dev2", "Dev2", "10_Dev", 25574);
         var other = await CreateServerAsync("other", "Other", "other", 25575);
         var managed = await CreateServerAsync("dev", "Dev", "dev", 25565, observeOnly: false);
         var firstPage = await owner.GetStringAsync("/Servers", timeout.Token);

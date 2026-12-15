@@ -6,7 +6,7 @@ Set-StrictMode -Version Latest
 $common = Join-Path $PSScriptRoot '../19-minestom-dev2-deploy'
 Import-Module (Join-Path $common 'MinestomDeployment.psm1') -Force
 $project = Join-Path (Get-Item -LiteralPath $PSScriptRoot).Parent.Parent.FullName '05_minestom'
-$target = 'C:\server\AstralRecord-Dev\99_Dev'
+$target = 'C:\server\AstralRecord-Dev\10_Dev'
 if (!$BuildOnly -and $env:COMPUTERNAME -ine 'DEV-01') { throw 'Dev2 のホットスワップは DEV-01 で実行してください。' }
 
 function Assert-RegularPath([string]$path) {

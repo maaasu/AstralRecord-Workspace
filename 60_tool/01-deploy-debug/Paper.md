@@ -60,7 +60,7 @@ Devを動かしたまま実行する場合も、プレイヤーの入場を閉�
 
 ## 一度だけ行う設定
 
-旧 Paper Dev は `C:\server\AstralRecord-Dev\10_Dev` です。01/02 の `plugin.deployPath` と 09 の `pluginsDirectory` は、このルートの `plugins/data/patchbukkit/patchbukkit-plugins` を指定します。プラグインの設定とデータは `plugins/data/patchbukkit/paper-runtime/plugins/AstralRecord` にあります。Control の `bindings.paths` に登録する JAR 配布先の `path` と `relativePath` も同じディレクトリに合わせます。01/02 の `-Plan` で出力される配布先と Minecraft 版の照合を確認できます。Minestom Dev2 の現用ディレクトリは `99_Dev` です。
+旧 Paper Dev は `C:\server\AstralRecord-Dev\90_Backup\10_Dev_paper` へ退避済みです。Minestom Dev2 の現用ディレクトリは `C:\server\AstralRecord-Dev\10_Dev` です。
 
 既存の `deploy-debug.config.json` に `devWorkflow` を追加しています。必要ならこのファイルを `deploy-debug.local.json` にコピーしてください。localが存在する場合はそちらが優先されます。明示の `-ConfigPath` も使用できます。配置先・API/Webの有効無効は既存設定を引き継ぎます。DevのJARとマスタだけなら `api.enabled` / `web.enabled` をfalseにして設定します。
 

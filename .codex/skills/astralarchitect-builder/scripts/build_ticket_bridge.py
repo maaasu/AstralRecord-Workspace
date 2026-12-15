@@ -28,7 +28,7 @@ if str(TOOLS_DIR) not in sys.path:
 
 from astralarchitect_ticket import nbt  # noqa: E402
 
-DEFAULT_API_CONFIG_PATH = Path(r"C:\server\AstralRecord-Dev\99_Dev\config\api.json")
+DEFAULT_API_CONFIG_PATH = Path(r"C:\server\AstralRecord-Dev\10_Dev\config\api.json")
 WEB_TICKET_BASE_URL = "https://astralrecord.com/Builder/Tickets/"
 SHORT_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$")
 MAX_DECOMPRESSED_NBT_BYTES = 64 * 1024 * 1024

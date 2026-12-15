@@ -66,7 +66,7 @@
                             <button type="submit" name="kind" value="Start" class="operation-start" disabled="@(actionState != Dev2InteractiveResult.ReadyToStart)" data-live-focus="@($"{server.ServerId}-start")" aria-label="@(server.DisplayName + "を起動")" aria-describedby="operation-state-@server.ServerId">起動</button>
                             <button type="submit" name="kind" value="Stop" class="operation-stop" disabled="@(actionState != Dev2InteractiveResult.ReadyToStop)" data-live-focus="@($"{server.ServerId}-stop")" aria-label="@(server.DisplayName + "を正常停止")" aria-describedby="operation-state-@server.ServerId">正常停止</button>
                         </form>
-                        <span class="secondary-text" id="operation-state-@server.ServerId">@IndexModel.Dev2OperationHint(actionState)</span>
+                        <span class="secondary-text" id="operation-state-@server.ServerId">@IndexModel.Dev2OperationHint(actionState, Model.IsHostOnline(server))</span>
                     }
                     else if (actions is not null && showManagedActions)
                     {

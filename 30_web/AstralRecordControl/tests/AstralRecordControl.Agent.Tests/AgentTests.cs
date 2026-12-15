@@ -252,6 +252,69 @@ public sealed class AgentTests
         Assert.Contains((await snapshot).Holds, x => x.ReservationId == reservationId);
     }
 
+    [Fact]
+    public void UnusedMissingResourceDoesNotBreakAgentConfigurationOrInventoryValidation()
+    {
+        using var fixture = new Fixture();
+        var activeRoot = Path.Combine(fixture.Root, "servers");
+        var activeExe = Path.Combine(fixture.Root, "java.exe");
+        var missingRoot = Path.Combine(fixture.Root, "removed-root");
+        var missingExe = Path.Combine(fixture.Root, "removed-10-dev", "pumpkin.exe");
+        Directory.CreateDirectory(activeRoot);
+        File.WriteAllText(activeExe, "");
+
+        var activeRootId = Guid.NewGuid();
+        var activeExeId = Guid.NewGuid();
+        var missingRootId = Guid.NewGuid();
+        var missingExeId = Guid.NewGuid();
+
+        var resources = new HostResources
+        {
+            Roots =
+            [
+                new ManagedRoot { Id = activeRootId, Path = activeRoot, DisplayName = "Active" },
+                new ManagedRoot { Id = missingRootId, Path = missingRoot, DisplayName = "Removed" }
+            ],
+            Executables =
+            [
+                new ManagedExecutable { Id = activeExeId, Path = activeExe, Kind = ServerKind.Java, DisplayName = "Java 25" },
+                new ManagedExecutable { Id = missingExeId, Path = missingExe, Kind = ServerKind.Java, DisplayName = "Old Pumpkin" }
+            ]
+        };
+
+        var config = fixture.Configuration with { LocalResources = resources };
+        Assert.Equal(new Uri("https://control.test/"), config.Validate());
+
+        var activeInventory = new InventorySnapshot
+        {
+            HostId = config.HostId,
+            Revision = 1,
+            Servers =
+            [
+                new ServerConfig
+                {
+                    ServerId = Guid.NewGuid(),
+                    ManagedRootId = activeRootId,
+                    ExecutableId = activeExeId,
+                    Kind = ServerKind.Java,
+                    ServerDirectory = "10_Dev",
+                    ObserveOnly = true
+                }
+            ]
+        };
+        AgentResourceBoundary.ValidateInventory(activeInventory, resources);
+
+        var brokenInventory = activeInventory with
+        {
+            Servers =
+            [
+                activeInventory.Servers[0] with { ExecutableId = missingExeId }
+            ]
+        };
+        var fault = Assert.Throws<AgentFault>(() => AgentResourceBoundary.ValidateInventory(brokenInventory, resources));
+        Assert.Equal(ErrorCode.PathOutsideRoot, fault.Code);
+    }
+
     private sealed class OperationRunner : IRunnerClient
     {
         public int ExecuteCount { get; private set; }

@@ -35,7 +35,7 @@ public sealed record AgentConfiguration
         if (Dev2InteractiveUserSid is { } userSid &&
             (userSid.Length is 0 or > 184 || new SecurityIdentifier(userSid).Value != userSid))
             throw new ArgumentException("dev2InteractiveUserSid must be a canonical Windows SID.");
-        AgentResourceBoundary.ValidateResources(LocalResources);
+        AgentResourceBoundary.ValidateResourceDefinitions(LocalResources);
         return uri;
     }
 }

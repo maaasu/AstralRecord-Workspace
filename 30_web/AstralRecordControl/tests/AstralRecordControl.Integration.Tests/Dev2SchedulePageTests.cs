@@ -36,7 +36,7 @@ public sealed partial class LiveTransportTests
         }, timeout.Token);
         await Invoke<ReconcileAck>(hub, "Reconcile", new ReconcileRequest { ConnectionEpoch = hello.ConnectionEpoch, RunnerEpoch = runnerEpoch }, timeout.Token);
 
-        var dev2 = await CreateServer("dev2", "99_Dev", Dev2InteractiveProtocol.ListenPort);
+        var dev2 = await CreateServer("dev2", "10_Dev", Dev2InteractiveProtocol.ListenPort);
         var other = await CreateServer("other-observed", "other", 25575);
         var managed = await CreateServer("managed-java", "managed", 25576, false);
         var path = $"/Servers/{dev2.ServerId}/Schedules";

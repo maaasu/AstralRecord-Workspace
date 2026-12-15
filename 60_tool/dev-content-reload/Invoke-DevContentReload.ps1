@@ -4,7 +4,7 @@ param(
     [ValidateSet('all', 'skill', 'master', 'pack')]
     [string]$Scope = 'all',
     [string]$WorkspaceRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path,
-    [string]$ServerRoot = 'C:\server\AstralRecord-Dev\99_Dev',
+    [string]$ServerRoot = 'C:\server\AstralRecord-Dev\10_Dev',
     [string]$DeployConfigPath = '',
     [switch]$SkipSeed,
     [switch]$Json

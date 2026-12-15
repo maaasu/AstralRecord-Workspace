@@ -1,14 +1,14 @@
 # APP-01 / MC-01 / DEV-01への導入
 
-APP-01・MC-01・DEV-01 の配置と Control 導入のメモです。Minestom Dev2 の配布・運転は [01 番](../01-deploy-debug/README.md) と [Minestom の運転手順](../../05_minestom/README.md#ビルド配布運転) を参照してください。秘密値は各ホストの設定で管理します。
+APP-01・MC-01・DEV-01 の配置と Control 導入のメモです。Minestom Dev の配布・運転は [01 番](../01-deploy-debug/README.md) と [Minestom の運転手順](../../05_minestom/README.md#ビルド配布運転) を参照してください。秘密値は各ホストの設定で管理します。
 
 ## 配置
 
 | 用途 | PC内のパス | DEV-01からのパス |
 |---|---|---|
 | リポジトリ・Tool | DEV-01 `C:\AstralRecord-Workspace` | 同左 |
-| Minestom Dev2 | DEV-01 `C:\server\AstralRecord-Dev\99_Dev` | 同左 |
-| 旧 Paper Dev | DEV-01 `C:\server\AstralRecord-Dev\10_Dev` | 同左 |
+| Minestom Dev | DEV-01 `C:\server\AstralRecord-Dev\10_Dev` | 同左 |
+| 旧 Paper Dev（退避済み） | DEV-01 `C:\server\AstralRecord-Dev\90_Backup\10_Dev_paper` | 同左 |
 | API | APP-01 `C:\app-01\AstralRecordApi` | `\\192.168.0.88\app-01\AstralRecordApi` |
 | 公開Web | APP-01 `C:\app-01\AstralRecordWeb` | `\\192.168.0.88\app-01\AstralRecordWeb` |
 | API用Filebase | APP-01 `C:\app-01\workspace\40_filebase` | `\\192.168.0.88\app-01\workspace\40_filebase` |
@@ -25,7 +25,7 @@ Agent/RunnerはDEV-01・MC-01に加え、APP-01にも各1組導入する。APP-0
 
 | サーバー | 種別 | listen port | 既存runtime serverId |
 |---|---|---|---|
-| Minestom Dev2 | Minestom 26.3（Java 25） | 25574 | Dev2 の API 接続設定を参照 |
+| Minestom Dev | Minestom 26.3（Java 25） | 25574 | Dev の API 接続設定を参照 |
 | 旧 Paper Dev | PumpkinMC 26.3 / PatchBukkit（Java 25） | 25567 | `Dev` |
 | Proxy | Velocity | 25565 | 基本運転にruntime連携は不要。対応版Web/Agent/Runnerと`P1.Velocity`能力が必要 |
 | Lobby | Purpur Java | 25569 | `Lobby` |
@@ -33,13 +33,13 @@ Agent/RunnerはDEV-01・MC-01に加え、APP-01にも各1組導入する。APP-0
 | Channel2 | Purpur Java | 25571 | `Channel2` |
 | Build | Purpur Java | 25568 | `Build` |
 
-Minestom Dev2 は DEV-01 のローカルラッパーで運転します。Control では状態監視を設定でき、対応する版では Windows にサインイン中の起動と正常停止も台帳から操作できます。[状態監視](README.md#別の手順で運転するjavaサーバーの状態監視) · [台帳からの操作](README.md#サインイン中のdev2をサーバー台帳から操作する)
+Minestom Dev は DEV-01 のローカルラッパーで運転します。Control では状態監視を設定でき、対応する版では Windows にサインイン中の起動と正常停止も台帳から操作できます。[状態監視](README.md#別の手順で運転するjavaサーバーの状態監視) · [台帳からの操作](README.md#サインイン中のDevをサーバー台帳から操作する)
 
 旧 Paper Dev の台帳は実行ファイル `PumpkinMC (PatchBukkit)`、相対ディレクトリ `10_Dev`、空の引数、停止コマンド `stop` を使用します。旧 Dev への Velocity 転送と Runner のローカル起動確認は 25567 番ポートです。MC-01 の Purpur では各ホストの Java とメモリ割当を使用します。
 
 ## Tool設定
 
-Minestom Dev2 の 01・02 は `99_Dev` の配布経路を使います。共有マスターの 03 と旧 Paper 用の `paper-deploy-debug.bat` は `01-deploy-debug/deploy-debug.config.json` を共用します。旧 Paper Dev の Bukkit JAR 配布先は `10_Dev/plugins/data/patchbukkit/patchbukkit-plugins`、プラグイン設定・建築チケットの正本は `10_Dev/plugins/data/patchbukkit/paper-runtime/plugins`。API/Web と Filebase は APP-01 へ配置する。API接続先は配置済みWeb設定の`https://app-01:444`と一致させ、認証キーは新APIの`appsettings.json`から参照する。DBツールも同じ配置先設定を参照し、DB接続文字列をリポジトリへ複製しない。ゲーム/マスタ/履歴/管理DBの既存接続先はAPP-01を参照していることを確認済み。
+Minestom Dev の 01・02 は `10_Dev` の配布経路を使います。共有マスターの 03 と旧 Paper 用の `paper-deploy-debug.bat` は `01-deploy-debug/deploy-debug.config.json` を共用します。旧 Paper Dev は `90_Backup/10_Dev_paper` へ退避済みです。API/Web と Filebase は APP-01 へ配置する。API接続先は配置済みWeb設定の`https://app-01:444`と一致させ、認証キーは新APIの`appsettings.json`から参照する。DBツールも同じ配置先設定を参照し、DB接続文字列をリポジトリへ複製しない。ゲーム/マスタ/履歴/管理DBの既存接続先はAPP-01を参照していることを確認済み。
 
 16/17はGit管理外の`maintenance.local.json` / `player-patch-migration.local.json`を使用する。上表のrootと実際のruntime serverIdを対応させる。配布対象・公開対象は今回の更新範囲から決め、サンプルの小文字`channel1`/`channel2`をそのまま採用しない。ControlのHost/Server/Environment GUIDはWebで発行後に`controlGate`へ設定する。GUID未発行の状態でManaged設定や管理運用markerを作成しない。
 

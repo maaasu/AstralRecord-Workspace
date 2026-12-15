@@ -17,9 +17,9 @@ it('shows onboarding and auto-detected folder candidates when no sources are con
     sources: [],
     detectedCandidates: [
       {
-        suggestedId: 'dev2',
-        suggestedLabel: '開発 (DEV-01 99_Dev)',
-        path: 'C:\\server\\AstralRecord-Dev\\99_Dev\\telemetry',
+        suggestedId: 'dev',
+        suggestedLabel: '開発 (DEV-01 10_Dev)',
+        path: 'C:\\server\\AstralRecord-Dev\\10_Dev\\telemetry',
         hasManifest: true,
         fileCount: 5,
         alreadyConfigured: false,
@@ -48,7 +48,7 @@ it('shows onboarding and auto-detected folder candidates when no sources are con
 
   render(<TelemetryWorkspace active onOpenMaster={vi.fn()} />)
   expect(await screen.findByText('サーバーのテレメトリフォルダを設定してください')).toBeVisible()
-  expect(screen.getByText('開発 (DEV-01 99_Dev)')).toBeVisible()
+  expect(screen.getByText('開発 (DEV-01 10_Dev)')).toBeVisible()
 })
 
 it('displays skill DPS rows, unused master skills, YAML jump, and Discord chat search with context', async () => {

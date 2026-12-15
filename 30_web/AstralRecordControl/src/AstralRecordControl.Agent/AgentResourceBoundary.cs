@@ -5,35 +5,41 @@ namespace AstralRecordControl.Agent;
 /// <summary>Every existing path component is inspected, including ancestors of missing destinations.</summary>
 public static class AgentResourceBoundary
 {
-    public static void ValidateResources(HostResources resources)
+    public static void ValidateResourceDefinitions(HostResources resources)
     {
         if (resources.Roots.Any(r => r.Id == Guid.Empty) || resources.Executables.Any(e => e.Id == Guid.Empty)
             || resources.Roots.Select(r => r.Id).Distinct().Count() != resources.Roots.Length
             || resources.Executables.Select(e => e.Id).Distinct().Count() != resources.Executables.Length)
             throw new AgentFault(ErrorCode.PathOutsideRoot);
-        foreach (var root in resources.Roots)
-        {
-            ValidateRootPath(root);
-            if (!Directory.Exists(root.Path)) throw new AgentFault(ErrorCode.PathOutsideRoot);
-        }
+        foreach (var root in resources.Roots) ValidateRootPath(root);
         foreach (var executable in resources.Executables)
         {
             ValidateLocalPath(executable.Path);
-            if (!File.Exists(executable.Path) || !Enum.IsDefined(executable.Kind)) throw new AgentFault(ErrorCode.PathOutsideRoot);
+            if (!Enum.IsDefined(executable.Kind)) throw new AgentFault(ErrorCode.PathOutsideRoot);
         }
+    }
+
+    public static void ValidateResources(HostResources resources)
+    {
+        ValidateResourceDefinitions(resources);
+        foreach (var root in resources.Roots)
+            if (!Directory.Exists(root.Path)) throw new AgentFault(ErrorCode.PathOutsideRoot);
+        foreach (var executable in resources.Executables)
+            if (!File.Exists(executable.Path)) throw new AgentFault(ErrorCode.PathOutsideRoot);
     }
 
     public static void ValidateInventory(InventorySnapshot inventory, HostResources resources)
     {
-        ValidateResources(resources);
+        ValidateResourceDefinitions(resources);
         var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var server in inventory.Servers)
         {
             var root = resources.Roots.SingleOrDefault(r => r.Id == server.ManagedRootId)
                 ?? throw new AgentFault(ErrorCode.PathOutsideRoot);
-            if (root.BackupOnly) throw new AgentFault(ErrorCode.PathOutsideRoot);
+            if (root.BackupOnly || !Directory.Exists(root.Path)) throw new AgentFault(ErrorCode.PathOutsideRoot);
             var executable = resources.Executables.SingleOrDefault(e => e.Id == server.ExecutableId);
-            if (executable is null || !ServerProcessSupport.IsExecutableCompatible(server.Kind, executable.Kind)) throw new AgentFault(ErrorCode.PathOutsideRoot);
+            if (executable is null || !File.Exists(executable.Path) || !ServerProcessSupport.IsExecutableCompatible(server.Kind, executable.Kind))
+                throw new AgentFault(ErrorCode.PathOutsideRoot);
             var directory = Resolve(root.Path, server.ServerDirectory);
             if (File.Exists(directory) || !directories.Add(directory)) throw new AgentFault(ErrorCode.PathOutsideRoot);
             for (var index = 0; index < server.ArgumentList.Length; index++)

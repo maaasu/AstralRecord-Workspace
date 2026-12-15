@@ -24,7 +24,7 @@
 | `benchmarks/` | Windows PowerShell 向け隔離負荷ベンチマーク（[benchmarks/README.md](benchmarks/README.md)） |
 | `Start-Minestom.ps1` | サーバー起動・停止・HotSwap ラッパー（配布対象） |
 
-API 接続設定（`config/api.json`）、内部 CA、Velocity 転送鍵、リソースパック配信設定、ワールド地形、プレイヤーデータなどの環境固有ファイルはデプロイ先（例: `C:\server\AstralRecord-Dev\99_Dev`）で管理し、Git には含めません。
+API 接続設定（`config/api.json`）、内部 CA、Velocity 転送鍵、リソースパック配信設定、ワールド地形、プレイヤーデータなどの環境固有ファイルはデプロイ先（例: `C:\server\AstralRecord-Dev\10_Dev`）で管理し、Git には含めません。
 
 ## ビルド・配布・運転
 
@@ -46,7 +46,7 @@ mvn -f 05_minestom/pom.xml clean verify
 
 ### 直接運転（Dev2）
 
-デプロイ先（既定: `C:\server\AstralRecord-Dev\99_Dev`、待受 TCP 25574）で PowerShell 7 から実行します。
+デプロイ先（既定: `C:\server\AstralRecord-Dev\10_Dev`、待受 TCP 25574）で PowerShell 7 から実行します。
 
 ```powershell
 pwsh -File .\Start-Minestom.ps1

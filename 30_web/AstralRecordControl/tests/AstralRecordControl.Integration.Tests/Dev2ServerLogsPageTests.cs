@@ -46,7 +46,7 @@ public sealed partial class LiveTransportTests
         connectionEpoch = hello.ConnectionEpoch;
         await Invoke<ReconcileAck>(hub, "Reconcile", new ReconcileRequest { ConnectionEpoch = connectionEpoch, RunnerEpoch = runnerEpoch }, timeout.Token);
 
-        var target = await CreateServerAsync("dev2", "Dev2", "99_Dev", 25574);
+        var target = await CreateServerAsync("dev2", "Dev2", "10_Dev", 25574);
         var other = await CreateServerAsync("other", "Other", "other", 25575);
         var route = $"/Servers/{target.ServerId}/GameLogs";
         using var anonymous = fixture.CreateClient();

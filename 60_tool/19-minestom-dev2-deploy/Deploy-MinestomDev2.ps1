@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'MinestomDeployment.psm1') -Force
 $repo = (Get-Item -LiteralPath $PSScriptRoot).Parent.Parent.FullName
 $project = Join-Path $repo '05_minestom'
-$target = 'C:\server\AstralRecord-Dev\99_Dev'
+$target = 'C:\server\AstralRecord-Dev\10_Dev'
 if (!$BuildOnly -and $env:COMPUTERNAME -ine 'DEV-01') { throw 'Dev2 の配布・復旧は DEV-01 で実行してください。' }
 
 $mutex = [Threading.Mutex]::new($false, 'Global\AstralRecord.Minestom.Dev2.Deployment')

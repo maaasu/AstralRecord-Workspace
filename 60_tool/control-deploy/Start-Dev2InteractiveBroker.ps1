@@ -69,7 +69,7 @@ function Test-Dev2InteractiveGame([int]$Port = 25574) {
             $response = [Text.Encoding]::UTF8.GetString($packetBytes, [int]$packet.Position, $size) |
                 ConvertFrom-Json -AsHashtable -Depth 16
             $motd = if ($response['description'] -is [string]) { $response['description'] } else { $response['description']['text'] }
-            if ($motd -cnotin @('AstralRecord dev | Minestom 26.3', 'AstralRecord Dev2 | Minestom 26.3') -or $response['version']['protocol'] -ne 777) {
+            if ($motd -inotmatch '^AstralRecord\s+(?:Dev2?|dev)\s*\|\s*Minestom\b' -or $response['version']['protocol'] -ne 777) {
                 throw '同じポートで別のアプリケーションが応答しています。'
             }
             return $true
@@ -313,7 +313,7 @@ function Start-Dev2InteractiveBroker([string]$ExpectedUserSid) {
     } finally { $user.Dispose() }
     $account = [Security.Principal.NTAccount]::new('NT SERVICE\AstralRecordControl.Agent')
     $agent = $account.Translate([Security.Principal.SecurityIdentifier])
-    $target = 'C:\server\AstralRecord-Dev\99_Dev'
+    $target = 'C:\server\AstralRecord-Dev\10_Dev'
     $mutex = [Threading.Mutex]::new($false, 'Global\AstralRecord.Minestom.Dev2.Deployment')
     $worker = [PowerShell]::Create()
     $pipe = $null
