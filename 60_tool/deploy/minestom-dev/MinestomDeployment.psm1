@@ -2,8 +2,13 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/en.json', 'Start-Minestom.ps1',
-    'graal-compiler/compiler.jar', 'graal-compiler/collections.jar', 'graal-compiler/word.jar', 'graal-compiler/truffle-compiler.jar')
-$script:previousFiles = @('server.jar', 'config/lang/ja.json', 'config/lang/en.json', 'Start-Minestom.ps1')
+    'graal-compiler/compiler.jar', 'graal-compiler/collections.jar', 'graal-compiler/word.jar', 'graal-compiler/truffle-compiler.jar',
+    'scripts/dist/current.json')
+$script:previousFileSets = @(
+    @('server.jar', 'config/lang/ja.json', 'config/lang/en.json', 'Start-Minestom.ps1',
+      'graal-compiler/compiler.jar', 'graal-compiler/collections.jar', 'graal-compiler/word.jar', 'graal-compiler/truffle-compiler.jar'),
+    @('server.jar', 'config/lang/ja.json', 'config/lang/en.json', 'Start-Minestom.ps1')
+)
 # 旧版（機能別辞書分割時）の中断記録を復旧するためのファイル順定義。
 $script:legacyFiles = @('server.jar', 'config/lang/ja.json', 'config/lang/quest-ja.json', 'Start-Minestom.ps1',
     'config/lang/inventory-ja.json', 'config/lang/login-ja.json', 'config/lang/mail-ja.json',
@@ -165,11 +170,127 @@ function Build-MinestomProject {
     $parseErrors = $null
     $null = [Management.Automation.Language.Parser]::ParseFile((Join-Path $Project 'Start-Minestom.ps1'), [ref]$null, [ref]$parseErrors)
     if ($parseErrors.Count) { throw "起動スクリプトの構文が不正です ($($parseErrors[0].Message))。" }
+    Build-MinestomScripts -Project $Project -Offline:$Offline
     if ($tests -eq 0) {
         Write-Host 'Minestom 26.3 のビルドが成功しました。実行対象のテストはありません。'
     } else {
         Write-Host "Minestom 26.3 のビルドとテスト $tests 件が成功しました。"
     }
+}
+
+function Build-MinestomScripts {
+    param(
+        [Parameter(Mandatory)][string]$Project,
+        [switch]$Offline
+    )
+    $PSNativeCommandUseErrorActionPreference = $false
+    $scriptsDir = Join-Path $Project 'scripts'
+    $buildScript = Join-Path $scriptsDir 'build.mjs'
+    if (!(Test-Path -LiteralPath $buildScript -PathType Leaf)) {
+        throw "TypeScript ビルドスクリプトが見つかりません ($buildScript)。"
+    }
+    $nodeCmd = Get-Command node -CommandType Application -ErrorAction SilentlyContinue
+    if (!$nodeCmd) {
+        throw 'Node.js (node) が見つかりません。TypeScript スキルバンドルのビルドに必要です。'
+    }
+    $esbuildDir = Join-Path $scriptsDir 'node_modules\esbuild'
+    $tsDir = Join-Path $scriptsDir 'node_modules\typescript'
+    if (!(Test-Path -LiteralPath $esbuildDir -PathType Container) -or !(Test-Path -LiteralPath $tsDir -PathType Container)) {
+        $npmCmd = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue
+        if (!$npmCmd) { $npmCmd = Get-Command npm -CommandType Application -ErrorAction SilentlyContinue }
+        if (!$npmCmd) {
+            throw "node_modules が未インストールですが npm が見つかりません ($scriptsDir)。"
+        }
+        Write-Host "TypeScript 依存パッケージが未インストールのため npm ci --ignore-scripts を実行します ($scriptsDir)。"
+        $npmArgs = @('--prefix', $scriptsDir, 'ci', '--ignore-scripts')
+        if ($Offline) { $npmArgs += '--offline' }
+        $npmOutput = & $npmCmd.Source @npmArgs 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw "TypeScript 依存パッケージのインストールに失敗しました (終了コード $LASTEXITCODE): $($npmOutput -join "`n")"
+        }
+    }
+    $buildOutput = & $nodeCmd.Source $buildScript 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "TypeScript スキルバンドルのビルドに失敗しました (終了コード $LASTEXITCODE): $($buildOutput -join "`n")"
+    }
+    $manifestPath = Join-Path $scriptsDir 'dist\current.json'
+    $bundlesDir = Join-Path $scriptsDir 'dist\bundles'
+    if (!(Test-Path -LiteralPath $manifestPath -PathType Leaf) -or !(Test-Path -LiteralPath $bundlesDir -PathType Container)) {
+        throw "TypeScript ビルド成果物 (scripts/dist/current.json または bundles/) が生成されませんでした ($scriptsDir)。"
+    }
+    $summary = ($buildOutput | Where-Object { $_ } | Select-Object -Last 1)
+    Write-Host "TypeScript スキルバンドルのビルドが成功しました ($summary)。"
+}
+
+function Publish-MinestomScripts {
+    param(
+        [Parameter(Mandatory)][string]$Project,
+        [Parameter(Mandatory)][string]$Target,
+        [switch]$BundlesOnly
+    )
+    $srcDist = Join-Path $Project 'scripts\dist'
+    $srcBundles = Join-Path $srcDist 'bundles'
+    $srcCurrent = Join-Path $srcDist 'current.json'
+    if (!(Test-Path -LiteralPath $srcCurrent -PathType Leaf) -or !(Test-Path -LiteralPath $srcBundles -PathType Container)) {
+        throw "配置元の TypeScript バンドル成果物が見つかりません ($srcDist)。先に Build-MinestomScripts を実行してください。"
+    }
+    $manifest = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($srcCurrent, [Text.Encoding]::UTF8))
+    if ($null -eq $manifest -or $null -eq $manifest.PSObject.Properties['entries']) {
+        throw "TypeScript マニフェストの形式が不正です ($srcCurrent)。"
+    }
+    $dstDist = Join-Path $Target 'scripts\dist'
+    $dstBundles = Join-Path $dstDist 'bundles'
+    if (!(Test-Path -LiteralPath $dstBundles -PathType Container)) {
+        $null = [IO.Directory]::CreateDirectory($dstBundles)
+    }
+    $copied = 0
+    foreach ($entry in @($manifest.entries)) {
+        $relFile = [string]$entry.file
+        $expectedHash = [string]$entry.sha256
+        if ($relFile -notmatch '^bundles/[a-f0-9]{64}\.js$') {
+            throw "マニフェスト内のバンドルパスが不正です ($relFile)。"
+        }
+        $fileName = [IO.Path]::GetFileName($relFile)
+        $srcFile = Join-Path $srcBundles $fileName
+        if (!(Test-Path -LiteralPath $srcFile -PathType Leaf)) {
+            throw "マニフェストが参照するバンドルが見つかりません ($srcFile)。"
+        }
+        $dstFile = Join-Path $dstBundles $fileName
+        $needsCopy = $true
+        if (Test-Path -LiteralPath $dstFile -PathType Leaf) {
+            if (![string]::IsNullOrWhiteSpace($expectedHash)) {
+                $existingHash = (Get-FileHash -LiteralPath $dstFile -Algorithm SHA256).Hash
+                if ($existingHash -ieq $expectedHash) { $needsCopy = $false }
+            } else {
+                $needsCopy = $false
+            }
+        }
+        if ($needsCopy) {
+            $tmp = "$dstFile.$([guid]::NewGuid().ToString('N')).tmp"
+            try {
+                [IO.File]::Copy($srcFile, $tmp, $true)
+                [IO.File]::Move($tmp, $dstFile, $true)
+            } finally {
+                if (Test-Path -LiteralPath $tmp -PathType Leaf) {
+                    Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+                }
+            }
+            $copied++
+        }
+    }
+    if (!$BundlesOnly) {
+        $dstCurrent = Join-Path $dstDist 'current.json'
+        $tmpCurrent = "$dstCurrent.$([guid]::NewGuid().ToString('N')).tmp"
+        try {
+            [IO.File]::Copy($srcCurrent, $tmpCurrent, $true)
+            [IO.File]::Move($tmpCurrent, $dstCurrent, $true)
+        } finally {
+            if (Test-Path -LiteralPath $tmpCurrent -PathType Leaf) {
+                Remove-Item -LiteralPath $tmpCurrent -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+    return [pscustomobject]@{ CopiedBundles = $copied }
 }
 
 function Read-StatusInteger([IO.Stream]$Stream) {
@@ -352,7 +473,7 @@ function Assert-ProductionTarget([string]$Target) {
 
 function Assert-LocalDeploymentPaths([string]$Target) {
     if (!(Test-Path -LiteralPath $Target -PathType Container)) { throw "Dev のディレクトリが存在しません ($Target)。" }
-    $paths = @($Target,(Join-Path $Target 'config'),(Join-Path $Target 'config/lang'),(Join-Path $Target 'graal-compiler'),(Join-Path $Target 'logs'),(Join-Path $Target '.minestom-deploy'),(Join-Path $Target '.minestom-save-session.json'))
+    $paths = @($Target,(Join-Path $Target 'config'),(Join-Path $Target 'config/lang'),(Join-Path $Target 'graal-compiler'),(Join-Path $Target 'scripts'),(Join-Path $Target 'scripts/dist'),(Join-Path $Target 'scripts/dist/bundles'),(Join-Path $Target 'logs'),(Join-Path $Target '.minestom-deploy'),(Join-Path $Target '.minestom-save-session.json'))
     $paths += @((@($script:files) + @($script:legacyFiles) | Select-Object -Unique) | ForEach-Object { Join-Path $Target $_ })
     $parent = [IO.Directory]::GetParent($Target)
     while ($parent) { $paths += $parent.FullName; $parent = $parent.Parent }
@@ -418,7 +539,13 @@ function Restore-DeploymentCore {
         $planFiles = @($plan.files)
         $joined = $planFiles -join "`n"
         $matchesCurrent = ($planFiles.Count -eq $script:files.Count) -and ($joined -ceq ($script:files -join "`n"))
-        $matchesPrevious = ($planFiles.Count -eq $script:previousFiles.Count) -and ($joined -ceq ($script:previousFiles -join "`n"))
+        $matchesPrevious = $false
+        foreach ($prevSet in $script:previousFileSets) {
+            if (($planFiles.Count -eq $prevSet.Count) -and ($joined -ceq ($prevSet -join "`n"))) {
+                $matchesPrevious = $true
+                break
+            }
+        }
         if ($plan.wasRunning -isnot [bool] -or (!$matchesCurrent -and !$matchesPrevious) -or
             $count -ne $planFiles.Count -or $plan.newHashes.Count -ne $count) { throw '配布の復旧記録が不正です。' }
     } else {
@@ -534,6 +661,7 @@ function Publish-DeploymentCore {
         [IO.File]::WriteAllText($tmp,$state)
         [IO.File]::Move($tmp,(Join-Path $directory 'plan'))
         if ($status) { Stop-MinestomSafely $Target }
+        $null = Publish-MinestomScripts -Project $Project -Target $Target -BundlesOnly
         for ($i=0; $i -lt $script:files.Count; $i++) {
             $dst=Join-Path $Target $script:files[$i]
             $actual = if (Test-Path -LiteralPath $dst -PathType Leaf) { (Get-FileHash -LiteralPath $dst).Hash } else { '' }
@@ -549,7 +677,7 @@ function Publish-DeploymentCore {
         throw "配布に失敗したため旧版に戻しました ($failure)。"
     }
     Clear-Transaction $directory
-    Write-Host 'Dev のサーバー JAR、言語辞書、起動スクリプト、Graal コンパイラ JAR を配布しました。'
+    Write-Host 'Dev のサーバー JAR、言語辞書、起動スクリプト、Graal コンパイラ JAR、TypeScript スキルバンドルを配布しました。'
 }
 
 function Get-DirectoryContentFingerprint {
@@ -737,4 +865,4 @@ function Publish-MinestomDeployment([string]$Project, [string]$Target, [switch]$
     Publish-DeploymentCore -Project $Project -Target $Target -StartIfStopped:$StartIfStopped
 }
 
-Export-ModuleMember -Function Assert-MinestomDevUnoccupied,Build-MinestomProject,Get-DevCompanionSyncPlan,Get-MinestomDeploymentFiles,Publish-MinestomDeployment,Restore-MinestomDeployment,Sync-DevCompanionArtifacts,Wait-DevHotSwap
+Export-ModuleMember -Function Assert-MinestomDevUnoccupied,Build-MinestomProject,Build-MinestomScripts,Get-DevCompanionSyncPlan,Get-MinestomDeploymentFiles,Publish-MinestomDeployment,Publish-MinestomScripts,Restore-MinestomDeployment,Sync-DevCompanionArtifacts,Wait-DevHotSwap

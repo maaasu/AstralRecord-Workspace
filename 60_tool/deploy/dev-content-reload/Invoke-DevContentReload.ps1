@@ -59,11 +59,25 @@ if ($doTs) {
     $jobs['ts'] = Start-ThreadJob -Name 'ts-build' -ArgumentList $workspace, $server, $nodeExe -ScriptBlock {
         param($ws, $srv, $node)
         $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $false
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         $scriptsDir = Join-Path $ws '05_minestom\scripts'
         $buildScript = Join-Path $scriptsDir 'build.mjs'
         if (-not (Test-Path -LiteralPath $buildScript -PathType Leaf)) {
             throw "build.mjs が見つかりません: $buildScript"
+        }
+        $esbuildDir = Join-Path $scriptsDir 'node_modules\esbuild'
+        $tsDir = Join-Path $scriptsDir 'node_modules\typescript'
+        if (-not (Test-Path -LiteralPath $esbuildDir -PathType Container) -or -not (Test-Path -LiteralPath $tsDir -PathType Container)) {
+            $npmCmd = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue
+            if (-not $npmCmd) { $npmCmd = Get-Command npm -CommandType Application -ErrorAction SilentlyContinue }
+            if (-not $npmCmd) {
+                throw "05_minestom/scripts の node_modules が未インストールですが npm が見つかりません。"
+            }
+            $npmOut = & $npmCmd.Source --prefix $scriptsDir ci --ignore-scripts 2>&1
+            if ($LASTEXITCODE -ne 0) {
+                throw "TypeScript 依存パッケージのインストールに失敗しました (npm ci): $($npmOut -join "`n")"
+            }
         }
         $output = & $node $buildScript 2>&1
         if ($LASTEXITCODE -ne 0) {
@@ -254,7 +268,7 @@ $results = [ordered]@{}
 $errors = @()
 
 if ($jobs.Count -gt 0) {
-    $null = Wait-Job -Job $jobs.Values
+    $null = Wait-Job -Job @($jobs.Values)
     foreach ($key in $jobs.Keys) {
         $job = $jobs[$key]
         try {
