@@ -9,7 +9,9 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'Control.Deployment.psm1') -Force
+$modulePath = @((Join-Path $PSScriptRoot 'Control.Deployment.psm1'), (Join-Path $PSScriptRoot '..\Control.Deployment.psm1')) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if (-not $modulePath) { throw 'Control.Deployment.psm1 was not found.' }
+Import-Module $modulePath -Force
 $source = Assert-ControlPackage $PackageDirectory $Component
 $binaryRoot = Get-ControlAbsolutePath (Join-Path $InstallRoot $Component)
 if (-not $DataRoot) { $DataRoot = Join-Path $env:ProgramData "AstralRecordControl\$Component" }

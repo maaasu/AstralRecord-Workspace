@@ -3,7 +3,9 @@
 param([Parameter(Mandatory)][string]$PackageDirectory)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-Import-Module (Join-Path $PSScriptRoot 'Control.Deployment.psm1') -Force
+$modulePath=@((Join-Path $PSScriptRoot 'Control.Deployment.psm1'),(Join-Path $PSScriptRoot '..\Control.Deployment.psm1')) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if (!$modulePath) { throw 'Control.Deployment.psm1 was not found.' }
+Import-Module $modulePath -Force
 if (!$IsWindows) { throw 'The Control CLI requires Windows.' }
 $source=Assert-ControlPackage $PackageDirectory 'Cli'
 $base=Get-ControlAbsolutePath (Join-Path $env:LOCALAPPDATA 'AstralRecordControl\Cli')

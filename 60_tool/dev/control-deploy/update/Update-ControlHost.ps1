@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory)][string]$PackageDirectory)
 Set-StrictMode -Version Latest
@@ -77,7 +77,9 @@ if ($MyInvocation.InvocationName -ne '.') {
         if (-not [Security.Principal.WindowsPrincipal]::new($identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
             throw 'Update-Control.batを右クリックし「管理者として実行」を選択してください。'
         }
-        Import-Module (Join-Path $PSScriptRoot 'Control.Deployment.psm1') -Force
+        $modulePath = @((Join-Path $PSScriptRoot 'Control.Deployment.psm1'), (Join-Path $PSScriptRoot '..\Control.Deployment.psm1')) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+        if (-not $modulePath) { throw 'Control.Deployment.psm1 が見つかりません。' }
+        Import-Module $modulePath -Force
         $computerName = [Environment]::MachineName
         $PackageDirectory = Resolve-ControlHostPackage $PackageDirectory $computerName $PSScriptRoot
         $deploymentDirectory = Join-Path (Split-Path -Parent $PackageDirectory) 'Deployment'

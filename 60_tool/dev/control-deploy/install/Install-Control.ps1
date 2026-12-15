@@ -13,7 +13,9 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'Control.Deployment.psm1') -Force
+$modulePath = @((Join-Path $PSScriptRoot 'Control.Deployment.psm1'), (Join-Path $PSScriptRoot '..\Control.Deployment.psm1')) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if (-not $modulePath) { throw 'Control.Deployment.psm1 was not found.' }
+Import-Module $modulePath -Force
 if (-not $IsWindows) { throw 'Windows services are required.' }
 if ($EnableManagedOperations -and $Component -ne 'Runner') { throw 'Managed operations attestation is installed with Runner on each game PC.' }
 if ($KeepManual -and $Start) { throw 'KeepManual cannot be combined with Start.' }
@@ -54,7 +56,7 @@ $sid = [Security.Principal.NTAccount]::new("NT SERVICE\$serviceName").Translate(
 Set-ControlAcl $binaryRoot $sid -ReadOnly
 Set-ControlAcl $data $sid
 if ($EnableManagedOperations) {
-    $marker=Enable-ControlManagedOperations (Join-Path $PSScriptRoot '../..')
+    $marker=Enable-ControlManagedOperations (Join-Path $PSScriptRoot '..\..\..')
     Write-Output "Managed tool attestation: $marker"
 }
 if (-not $KeepManual) {

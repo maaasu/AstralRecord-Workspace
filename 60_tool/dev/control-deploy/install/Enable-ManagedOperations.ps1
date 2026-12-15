@@ -1,7 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [string]$ToolRoot=(Join-Path $PSScriptRoot '../..'),
+    [string]$ToolRoot=(Join-Path $PSScriptRoot '..\..\..'),
     [switch]$Renew,
     [string]$CliPath='',
     [string]$RunnerDataRoot=(Join-Path $env:ProgramData 'AstralRecordControl\Runner')
@@ -9,7 +9,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if (!$IsWindows) { throw 'Windows is required.' }
-Import-Module (Join-Path $PSScriptRoot 'Control.Deployment.psm1') -Force
+$modulePath=@((Join-Path $PSScriptRoot 'Control.Deployment.psm1'),(Join-Path $PSScriptRoot '..\Control.Deployment.psm1')) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if (!$modulePath) { throw 'Control.Deployment.psm1 was not found.' }
+Import-Module $modulePath -Force
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 if (![Security.Principal.WindowsPrincipal]::new($identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Managed operations attestation requires an elevated OS administrator.' }
 $service=Get-CimInstance Win32_Service -Filter "Name='AstralRecordControl.Runner'"

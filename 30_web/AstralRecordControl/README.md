@@ -21,8 +21,6 @@ Minecraft 本体・既存 AstralRecordWeb / API・SQL Server が停止してい�
 
 ```powershell
 dotnet test AstralRecordControl.slnx -c Release
-pwsh -NoProfile -File ../../60_tool/dev/control-deploy/tests/deployment-preflight.ps1
-pwsh -NoProfile -File ../../60_tool/dev/control-gate/tests/gate-entry.tests.ps1
 node --test tests/WebScript.Tests/*.test.cjs
 ```
 
