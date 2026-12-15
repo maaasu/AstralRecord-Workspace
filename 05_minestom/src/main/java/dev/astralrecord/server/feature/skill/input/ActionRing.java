@@ -307,6 +307,8 @@ public final class ActionRing {
             if (session != null) {
                 event.setCancelled(true);
                 if (interact.hand() == PlayerHand.MAIN) use(player);
+            } else if (interact.hand() == PlayerHand.MAIN && use(player, context(player), true)) {
+                event.setCancelled(true);
             }
         } else if (packet instanceof ClientAttackPacket hit) {
             if (session != null && npcTarget(player, hit.targetId())) closeSelection(player, true);

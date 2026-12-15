@@ -2,6 +2,8 @@ package dev.astralrecord.server.feature.skill.effect;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.feature.combat.CombatLog;
+import dev.astralrecord.server.feature.combat.dummy.TrainingDummies;
 import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.skill.SkillCasting;
 import dev.astralrecord.server.feature.skill.SkillDefinition.Resource;
@@ -99,6 +101,8 @@ public final class SkillEffects {
             var stats = target.getTag(TARGET_STATS);
             return stats == null ? Map.of() : stats;
         }
+        default boolean isDummy(LivingEntity target) { return false; }
+        default TrainingDummies dummies() { return null; }
         default boolean skillSoundReady(Player viewer) { return false; }
         default void healed(Player source, Player target, float amount) {}
         default void hit(Player source, LivingEntity target, float applied, double finalDamage,
@@ -195,7 +199,8 @@ public final class SkillEffects {
         Vec right = forward.cross(UP);
         right = right.lengthSquared() > EPSILON ? right.normalize() : new Vec(1, 0, 0);
         var targeting = new SkillTargeting(target -> hostileTarget.test(target)
-                && (!(target instanceof CombatMob mob) || mob.canBeAttackedBy(player)));
+                && (!(target instanceof CombatMob mob) || mob.canBeAttackedBy(player)),
+                resources::isDummy);
         return new Cast(player, player.getInstance(), feet, eye, forward, right,
                 params == null ? new JsonObject() : params, Map.copyOf(stats), recoverEnergyRatio, recoverMana,
                 active, supportTargetStats, targeting, Set.copyOf(sigils), resources, resources.manaRatio(player),
@@ -345,7 +350,7 @@ public final class SkillEffects {
             if (!present()) return SkillDamage.Hit.MISSED;
             var hit = SkillDamage.hit(targeting, player, target, stats, attack, ratios,
                     resources.targetStats(target), defensePenetration, bonusCritRate,
-                    shieldDamageMultiplier, maxHealthDamageRatio, guaranteedCrit);
+                    shieldDamageMultiplier, maxHealthDamageRatio, guaranteedCrit, resources.dummies());
             if (hit.damaged() || hit.evaded()) {
                 resources.skillTelemetryHit(player, target, telemetry, attack, ratios, hit);
             }
@@ -365,6 +370,20 @@ public final class SkillEffects {
         public boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration,
                           double strength, SkillDamage.Attack attack) {
             if (!present() || !targeting.canHit(instance, target)) return false;
+            var dummies = resources.dummies();
+            DoubleConsumer dummyDamage = dummies != null && resources.isDummy(target) ? amount -> {
+                var before = dummies.vitals(target);
+                var hit = dummies.hit(target, amount);
+                if (hit.applied() > 0f || hit.finalDamage() > 0d) {
+                    var after = dummies.vitals(target);
+                    if (before != null && after != null && hit.applied() > 0f) {
+                        CombatLog.UNKNOWN.hit(player, true, hit.applied(), false,
+                                before.current(), after.current(), before.maximum());
+                    }
+                    resources.dotTelemetryHit(player, target, telemetry, type, hit.applied(), hit.finalDamage(), false);
+                    resources.hit(player, target, hit.applied(), hit.finalDamage(), false, false);
+                }
+            } : null;
             boolean applied = SkillConditions.apply(player, target, type, chance, duration, strength, attack, stats,
                     resources.targetStats(target), () -> present() && targeting.canHit(instance, target),
                     (victim, appliedDamage, finalDamage) -> {
@@ -372,6 +391,7 @@ public final class SkillEffects {
                         resources.dotTelemetryHit(player, victim, telemetry, type, appliedDamage, finalDamage, dead);
                         resources.hit(player, victim, appliedDamage, finalDamage, false, dead);
                     },
+                    dummyDamage,
                     SkillConditions.DurationPolicy.STANDARD);
             if (applied) {
                 resources.conditionApplied(player, target, type);

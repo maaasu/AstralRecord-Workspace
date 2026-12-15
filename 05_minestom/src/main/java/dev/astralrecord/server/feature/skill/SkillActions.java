@@ -10,6 +10,7 @@ import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.combat.CombatDisplay;
 import dev.astralrecord.server.feature.combat.CombatLog;
 import dev.astralrecord.server.feature.combat.NormalAttack;
+import dev.astralrecord.server.feature.combat.dummy.TrainingDummies;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
 import dev.astralrecord.server.feature.inventory.item.PotionRecovery;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
@@ -192,7 +193,8 @@ public final class SkillActions {
         this.sessions = sessions;
         this.javaRingArt = javaRingArt;
         this.attacks = attacks;
-        enemy = target -> target instanceof CombatMob && AttackActions.combatTarget(target, npc);
+        enemy = target -> (target instanceof CombatMob || attacks.isDummy(target))
+                && AttackActions.combatTarget(target, npc, attacks::isDummy);
         effects = new SkillEffects(this::supportStats, enemy, resources);
         disks = new SkillDisks(api, masters, sessions, inventory, this);
         ring = new ActionRing(this::ringContext, this::cast, javaRingLabel, npc);
@@ -612,8 +614,27 @@ public final class SkillActions {
             return skill == null ? null : skill.resolve(new CharacterState.Skill(skillId, skill.maxLevel()), snapshot::item);
         }
 
+        @Override public boolean isDummy(LivingEntity target) {
+            return attacks.isDummy(target);
+        }
+
+        @Override public TrainingDummies dummies() {
+            return attacks.dummies();
+        }
+
         @Override public Map<String, Double> targetStats(LivingEntity target) {
             var extra = SkillEffects.Resources.super.targetStats(target);
+            var dummies = attacks.dummies();
+            if (dummies != null) {
+                var dummyDefense = dummies.defense(target);
+                if (dummyDefense != null) {
+                    var stats = new HashMap<>(Map.of("EVASION", dummyDefense.evasion(), "DEFENSE", dummyDefense.general(),
+                            "MELEE_DEFENSE", dummyDefense.melee(), "RANGED_DEFENSE", dummyDefense.ranged(),
+                            "MAGIC_DEFENSE", dummyDefense.magic(), "KNOCKBACK_RESISTANCE", 100d));
+                    stats.putAll(extra);
+                    return stats;
+                }
+            }
             if (!(target instanceof CombatMob mob)) return extra;
             var defense = mob.defense();
             var stats = new HashMap<>(Map.of("EVASION", defense.evasion(), "DEFENSE", defense.general(),

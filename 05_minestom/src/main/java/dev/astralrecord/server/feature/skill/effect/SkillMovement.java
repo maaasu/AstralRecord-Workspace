@@ -34,7 +34,7 @@ public final class SkillMovement {
 
     public static void applyMobVelocity(SkillEffects.Cast cast, LivingEntity target, Vec velocity) {
         Instance world = cast.instance();
-        if (!cast.present() || !cast.targeting().canHit(world, target)) return;
+        if (!cast.present() || cast.resources().isDummy(target) || !cast.targeting().canHit(world, target)) return;
         var stats = target.getTag(SkillEffects.TARGET_STATS);
         double resistance = stats == null ? 0 : SkillDamage.value(stats, "KNOCKBACK_RESISTANCE", 0);
         MobHitKnockback.apply(world, target, velocity, resistance);

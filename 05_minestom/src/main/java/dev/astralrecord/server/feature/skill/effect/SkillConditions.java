@@ -74,8 +74,16 @@ public final class SkillConditions {
     public static boolean apply(Player source, LivingEntity target, Type type, double chance, long duration, double strength,
                          SkillDamage.Attack attack, Map<String, Double> sourceStats, Map<String, Double> targetStats,
                          BooleanSupplier active, DamageListener onDamage, DurationPolicy durationPolicy) {
-        return applyFrom(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage,
+        return apply(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage,
                 null, durationPolicy);
+    }
+
+    public static boolean apply(Player source, LivingEntity target, Type type, double chance, long duration, double strength,
+                         SkillDamage.Attack attack, Map<String, Double> sourceStats, Map<String, Double> targetStats,
+                         BooleanSupplier active, DamageListener onDamage, DoubleConsumer customDamage,
+                         DurationPolicy durationPolicy) {
+        return applyFrom(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage,
+                customDamage, durationPolicy);
     }
 
     /** Physical web only inflicts weakness after a confirmed hit. */

@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.skill.effect;
 
 import dev.astralrecord.server.feature.combat.CombatLog;
+import dev.astralrecord.server.feature.combat.dummy.TrainingDummies;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.DoubleSupplier;
@@ -68,6 +69,15 @@ public final class SkillDamage {
                    Attack attack, Map<Element, Double> ratios, Map<String, Double> defense,
                    double defensePenetration, double bonusCritRate,
                    double shieldDamageMultiplier, double maxHealthDamageRatio, boolean guaranteedCrit) {
+        return hit(targeting, player, target, stats, attack, ratios, defense, defensePenetration, bonusCritRate,
+                shieldDamageMultiplier, maxHealthDamageRatio, guaranteedCrit, null);
+    }
+
+    public static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
+                   Attack attack, Map<Element, Double> ratios, Map<String, Double> defense,
+                   double defensePenetration, double bonusCritRate,
+                   double shieldDamageMultiplier, double maxHealthDamageRatio, boolean guaranteedCrit,
+                   TrainingDummies dummies) {
         if (!targeting.canHit(player.getInstance(), target)) return Hit.MISSED;
         double mitigation = 1d - Math.clamp(defensePenetration, 0d, 1d);
         double clampedShieldMult = Double.isFinite(shieldDamageMultiplier) && shieldDamageMultiplier > 0d
@@ -91,12 +101,28 @@ public final class SkillDamage {
             calculated.log.miss(player, true);
             return Hit.MISSED;
         }
-        double targetMaxHp = target instanceof CombatMob mob
-                ? mob.maximumHealth()
-                : target.getAttributeValue(net.minestom.server.entity.attribute.Attribute.MAX_HEALTH);
+        var dummyVitals = dummies == null ? null : dummies.vitals(target);
+        double targetMaxHp = dummyVitals != null
+                ? dummyVitals.maximum()
+                : target instanceof CombatMob mob
+                        ? mob.maximumHealth()
+                        : target.getAttributeValue(net.minestom.server.entity.attribute.Attribute.MAX_HEALTH);
         double bonusMaxHpDamage = clampedMaxHpRatio > 0d && targetMaxHp > 0d ? targetMaxHp * clampedMaxHpRatio : 0d;
         double damage = (calculated.amount + bonusMaxHpDamage) * SkillConditions.damageMultiplier(player);
         if (damage <= 0) return Hit.BLOCKED;
+        if (dummyVitals != null) {
+            var hitResult = dummies.hit(target, damage);
+            float applied = hitResult.applied();
+            if (applied <= 0f && hitResult.finalDamage() <= 0d) return Hit.BLOCKED;
+            var after = dummies.vitals(target);
+            double currentAfter = after == null ? dummyVitals.current() : after.current();
+            if (applied > 0f) {
+                calculated.log.hit(player, true, applied, 0f, calculated.critical,
+                        dummyVitals.current(), currentAfter, dummyVitals.maximum());
+            }
+            return new Hit(true, calculated.critical || calculated.log.superCritical(), false, false,
+                    applied, 0f, hitResult.finalDamage(), calculated.log.superCritical());
+        }
         boolean shieldConsumed = false;
         float shieldDamage = 0f;
         if (target instanceof CombatMob mob) {
