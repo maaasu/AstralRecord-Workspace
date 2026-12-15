@@ -64,8 +64,6 @@ public final class BuilderSessionState {
         String encoded = json.toString();
         if (!encoded.equals(settings.value(PlayerSettingKey.BUILDER_SESSION))) {
             settings.edit(Map.of(PlayerSettingKey.BUILDER_SESSION, encoded));
-            System.out.printf("[BuilderSession] 退出状態を保存: %s mode=%s world=%s flySpeed=%.3f%n",
-                    player.getUsername(), mode, worldId, flySpeed);
         }
     }
 
