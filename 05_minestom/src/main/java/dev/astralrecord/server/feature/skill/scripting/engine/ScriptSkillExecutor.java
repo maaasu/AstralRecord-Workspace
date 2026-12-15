@@ -46,7 +46,7 @@ import net.minestom.server.timer.TaskSchedule;
  * Java 側の汎用プリミティブで実行するエンジン。
  */
 public final class ScriptSkillExecutor {
-    private static final Duration SYNC_TIMEOUT = Duration.ofMillis(120);
+    private static final Duration SYNC_TIMEOUT = Duration.ofMillis(450);
     private static final int MAX_COMMANDS_PER_INVOCATION = 128;
     private static final double NEARBY_SEARCH_RADIUS = 24.0;
     private static final int MAX_NEARBY_ENEMIES = 16;
