@@ -346,7 +346,7 @@ public final class MailMenus {
                 if (!context.current().getAsBoolean()) return;
                 if ((result == ClaimResult.READ || result == ClaimResult.CLAIMED) && logical() == shown)
                     updateCard(entry.withRead());
-                if (result == ClaimResult.CLAIMED) GuiSound.SUCCESS.play(player);
+                if (result == ClaimResult.CLAIMED) GuiSound.CLAIM.play(player);
                 else if (result != ClaimResult.READ && result != ClaimResult.CONFIRMING) GuiSound.DENY.play(player);
                 if (result.message == null) return;
                 NamedTextColor color = switch (result) {

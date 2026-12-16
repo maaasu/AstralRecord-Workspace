@@ -175,7 +175,7 @@ public final class LoginBonusActions {
                                         item == null ? null : item.get("name"), storedFreya));
                             }
                             guide.record(player, "LOGIN_BONUS_CLAIMED", null);
-                            GuiSound.SUCCESS.play(player);
+                            GuiSound.CLAIM.play(player);
                             if (page.getAsBoolean()) open(player, month);
                         }), rejected);
             } catch (RewardUnavailable unavailable) {

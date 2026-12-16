@@ -49,14 +49,14 @@ def player():
         noise = rng.uniform(-1, 1, len(t))
         rumble = np.convolve(noise, np.hanning(45) / 22, mode="same")
         phase = 47 * t + 53 * (1 - np.exp(-15 * t)) / 15
-        return envelope(t, 0.004, 0.18) * (
-            0.81 * np.sin(2 * np.pi * phase) + 0.28 * rumble
-        ) + 0.20 * noise * envelope(t, 0.001, 0.021)
+        return envelope(t, 0.006, 0.14) * (
+            0.42 * np.sin(2 * np.pi * phase) + 0.14 * rumble
+        ) + 0.08 * noise * envelope(t, 0.002, 0.016)
 
     place(mix, 0, 0.63, impact)
     place(mix, 0.10, 0.59, lambda t: np.sin(np.pi * t / 0.59) ** 2 * (
-        0.26 * sweep(t, 83, 290, 0.59) + 0.08 * sweep(t, 166, 580, 0.59)
-        + 0.035 * sweep(t, 330, 873, 0.59)
+        0.16 * sweep(t, 83, 290, 0.59) + 0.05 * sweep(t, 166, 580, 0.59)
+        + 0.02 * sweep(t, 330, 873, 0.59)
     ))
 
     # D major: the rising bell call lands over an open fifth and a major third.
@@ -65,7 +65,7 @@ def player():
         place(mix, offset, 2.15 - offset, lambda t: gain * bell(t, pitch, .38, METAL))
     for pitch, gain in ((146.83, .32), (220, .24), (369.99, .20)):
         place(mix, .70, 1.45, lambda t: gain * bell(t, pitch, .48, CRYSTAL))
-    return mix, .80
+    return mix, .55
 
 
 def reincarnation():
@@ -79,7 +79,7 @@ def reincarnation():
         place(mix, echo, 1.94 - echo, lambda t: .22 * gain * bell(t, pitch * 1.002, .32, CRYSTAL))
     for pitch in (329.63, 493.88):
         place(mix, .75, 1.19, lambda t: .18 * bell(t, pitch, .47, CRYSTAL))
-    return mix, .68
+    return mix, .48
 
 
 def class_level():
@@ -91,7 +91,7 @@ def class_level():
         place(mix, offset, duration, lambda t: .34 * bell(t, pitch, .20, brass))
     for pitch, gain in ((196, .30), (392, .24), (493.88, .18)):
         place(mix, .65, .78, lambda t: gain * bell(t, pitch, .27, brass))
-    return mix, .70
+    return mix, .50
 
 
 def encode(samples, peak, serial):
