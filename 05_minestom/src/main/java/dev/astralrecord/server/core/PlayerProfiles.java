@@ -494,7 +494,7 @@ public final class PlayerProfiles {
             session.inventory.initialize(loaded.bag(), loaded.writable());
             var view = session.inventory.view();
             if (view != null) character = view.project(character);
-            if (session.settings != null && player.getTag(PlayerSettings.TAG) != session.settings)
+            if (session.settings != null)
                 PlayerSettingActions.projectSettings(player, session.settings);
             projectCharacter(player, character, switched, loaded.resetControls());
             if (view != null)

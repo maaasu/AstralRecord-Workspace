@@ -37,6 +37,7 @@ import dev.astralrecord.server.feature.quest.record.AdventureRecordMenus;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.InputSeat;
+import dev.astralrecord.server.shared.item.ItemTooltip;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import dev.astralrecord.server.feature.player.PlayerPlayTimeService;
 import java.io.BufferedReader;
@@ -176,7 +177,8 @@ public final class DevServer {
                             : hudPerformance(player);
                     return EquippedSkillHud.render(spectating ? List.of() : skills.resourcePackSkillEntries(player),
                             performance, api.messages(), session.language, features.locationHudVersion(),
-                            spectating ? null : hudLocation(player, worlds), challengeRows);
+                            spectating ? null : hudLocation(player, worlds), challengeRows,
+                            spectating ? List.of() : hudBuffs(player));
                 },
                 (player, session, character, details) -> {
                     var vitals = skills.resourcePackVitals(player);
@@ -252,6 +254,55 @@ public final class DevServer {
             return label.withRegion(region.name(), region.level());
         }
         return label;
+    }
+
+    private List<EquippedSkillHud.BuffEntry> hudBuffs(Player player) {
+        boolean showBuffs = PlayerSettings.enabled(player, PlayerSettingKey.BUFF_SIDEBAR_DISPLAY);
+        var active = SkillBuffs.active(player);
+        if (active.isEmpty()) return List.of();
+        var entries = new java.util.ArrayList<EquippedSkillHud.BuffEntry>(active.size());
+        for (var buff : active) {
+            if (!showBuffs && !buff.negative()) continue;
+            entries.add(new EquippedSkillHud.BuffEntry(
+                    buffLabel(buff),
+                    buff.remainingTicks(),
+                    buff.negative(),
+                    buffIconGlyph(buff)));
+        }
+        return List.copyOf(entries);
+    }
+
+    private static String buffLabel(SkillBuffs.Active buff) {
+        if (!buff.modifiers().isEmpty()) {
+            String status = buff.modifiers().getFirst().status();
+            String label = ItemTooltip.statusLabel(status);
+            if (!label.isBlank()) return label;
+        }
+        String raw = buff.id();
+        int sep = Math.max(raw.lastIndexOf('/'), raw.lastIndexOf(':'));
+        if (sep >= 0 && sep + 1 < raw.length()) raw = raw.substring(sep + 1);
+        return raw.replace('_', ' ');
+    }
+
+    private static int buffIconGlyph(SkillBuffs.Active buff) {
+        if (!buff.modifiers().isEmpty()) {
+            String status = buff.modifiers().getFirst().status().toUpperCase(Locale.ROOT);
+            int glyph = switch (status) {
+                case "ATTACK", "PHYSICAL_ATTACK", "STRENGTH" -> 0xEA02;
+                case "DEFENSE", "VITALITY" -> 0xEA03;
+                case "ATTACK_SPEED", "COOLDOWN_REDUCTION", "HASTE" -> 0xEA04;
+                case "MOVEMENT_SPEED", "AGILITY" -> 0xEA05;
+                case "MAGIC_ATTACK", "INTELLIGENCE" -> 0xEA06;
+                case "MAGIC_DEFENSE" -> 0xEA07;
+                case "CRITICAL_RATE", "LUCK" -> 0xEA08;
+                case "CRITICAL_DAMAGE" -> 0xEA09;
+                case "MP_REGEN", "MAX_MANA" -> 0xEA0A;
+                case "HP_REGEN", "MAX_HEALTH" -> 0xEA0D;
+                default -> 0;
+            };
+            if (glyph != 0) return glyph;
+        }
+        return buff.negative() ? 0xEA01 : 0xEA00;
     }
 
     private Runnable startGameplaySubsystems = () -> {};
@@ -503,9 +554,11 @@ public final class DevServer {
         var combatDisplay = new CombatDisplay(sessions,
                 player -> hideQuestHud(player) ? Component.empty() : quests.tracking(player),
                 resourceHud(packFeatures, quests, worlds), dps,
-                player -> LocationSidebar.rows(hudLocation(player, worlds), hudPerformance(player),
-                        LocationSidebar.clockAvailable(player, bedrockLocationClock::ready),
-                        fallbackHudProfile(player, packFeatures)), bedrockQuestPanel, this::challengeHudRows);
+                player -> LocationSidebar.withBuffs(
+                        LocationSidebar.rows(hudLocation(player, worlds), hudPerformance(player),
+                                LocationSidebar.clockAvailable(player, bedrockLocationClock::ready),
+                                fallbackHudProfile(player, packFeatures)),
+                        hudBuffs(player)), bedrockQuestPanel, this::challengeHudRows);
         var displays = DisplayCommands.register(root, worlds, api, sessions, adminAccess, api::serverRecords);
         WorldAdminCommands.register(worlds, api, sessions, adminAccess, worldDefinitions, displays::refreshWorldDisplays);
         TeleportCommands.register(worlds, api, sessions, adminAccess);

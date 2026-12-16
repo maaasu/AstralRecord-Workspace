@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.skill.effect;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,8 @@ public final class SkillBuffs {
     public enum Operation { FLAT, SCALAR, FINAL_SCALAR }
 
     public record Modifier(String status, Operation operation, double value) {}
+
+    public record Active(String id, long remainingTicks, boolean negative, List<Modifier> modifiers) {}
 
     private record Buff(Instance world, long ends, List<Modifier> modifiers, boolean negative) {}
     private static final Tag<Map<String, Buff>> STATE = Tag.Transient("astralrecord.skill.buffs");
@@ -131,6 +134,23 @@ public final class SkillBuffs {
             if (active(target, entry.getValue())) ids.add(entry.getKey());
         }
         return ids;
+    }
+
+    /** 有効な一時バフ・デバフをデバフ優先・残り時間順で返す。 */
+    public static List<Active> active(LivingEntity target) {
+        var state = target.getTag(STATE);
+        if (state == null || state.isEmpty()) return List.of();
+        long now = target.getAliveTicks();
+        var result = new ArrayList<Active>(state.size());
+        for (var entry : state.entrySet()) {
+            Buff buff = entry.getValue();
+            if (!active(target, buff)) continue;
+            result.add(new Active(entry.getKey(), Math.max(1L, buff.ends() - now), buff.negative(), buff.modifiers()));
+        }
+        result.sort(Comparator.comparing(Active::negative).reversed()
+                .thenComparingLong(Active::remainingTicks)
+                .thenComparing(Active::id));
+        return List.copyOf(result);
     }
 
     private static boolean active(LivingEntity target, Buff buff) {

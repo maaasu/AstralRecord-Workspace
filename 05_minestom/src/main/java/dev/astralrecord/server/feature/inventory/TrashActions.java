@@ -137,8 +137,11 @@ public final class TrashActions {
             } else if (slot == BACK) {
                 GuiSound.SELECT.play(player);
                 finish(draft);
-                player.closeInventory();
+                // 別画面を直接開いてカーソル位置を維持し、開けなかった場合だけ閉じる。
                 inventory.menus.openMain(player);
+                if (BedrockInventoryBridge.page(player.getOpenInventory()) == draft.page) {
+                    player.closeInventory();
+                }
             }
         }
         return true;

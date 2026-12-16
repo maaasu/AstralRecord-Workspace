@@ -16,6 +16,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.packet.server.ServerPacket;
+import net.minestom.server.network.packet.server.play.CloseWindowPacket;
 import net.minestom.server.network.packet.server.play.DamageEventPacket;
 import net.minestom.server.network.packet.server.play.EntityAttributesPacket;
 import net.minestom.server.network.packet.server.play.EntityMetaDataPacket;
@@ -26,6 +27,7 @@ import net.minestom.server.network.player.PlayerConnection;
 import dev.astralrecord.server.feature.challenge.dungeon.CartographHeldDisplay;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingPresentation;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.gui.DialogMenus;
 
 /** 本人向けパケットで、RPGの実HPをバニラHUDのハート1列に換算する（Java版・統合版共通）。 */
 public final class HudPlayer extends Player {
@@ -79,6 +81,10 @@ public final class HudPlayer extends Player {
         if (getPlayerConnection().getServerState() == ConnectionState.PLAY) {
             var original = SendablePacket.extractServerPacket(ConnectionState.PLAY, packet);
             if (BedrockInventoryBridge.isBedrock(this) && suppressBedrockMobHurt(original)) {
+                return null;
+            }
+            if (original instanceof CloseWindowPacket
+                    && Boolean.TRUE.equals(getTag(DialogMenus.SUPPRESS_CLOSE_WINDOW_PACKET))) {
                 return null;
             }
             if (original instanceof ParticlePacket particles) {

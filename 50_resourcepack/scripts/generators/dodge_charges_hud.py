@@ -141,6 +141,9 @@ def injection(version):
             vec2 origin = vec2(left, top);
             origin += stride * vec2(questCode.g % columns, questCode.g / columns);
             int corner = {vertex} & 3;
+            if ((questScreen.y - questHeight > 4037.0) != (corner == 1 || corner == 2)) {{
+                corner ^= 2;
+            }}
             vec2 pixel = origin + size * vec2(corner >= 2 ? 1.0 : 0.0,
                 corner == 1 || corner == 2 ? 1.0 : 0.0);
             gl_Position.xy = (vec2(-1.0, 1.0) + pixel / viewport * vec2(2.0, -2.0)) * gl_Position.w;

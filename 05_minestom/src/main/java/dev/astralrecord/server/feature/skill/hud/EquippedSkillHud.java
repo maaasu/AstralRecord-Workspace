@@ -39,6 +39,8 @@ public final class EquippedSkillHud {
     private static final int PERFORMANCE_GREEN = 8;
     private static final int PERFORMANCE_RED = 9;
     private static final int PERFORMANCE_YELLOW = 10;
+    private static final int MAX_ROWS = 32;
+    private static final int MAX_BUFF_ROWS = 5;
 
     public enum State {
         READY("P_5677", PERFORMANCE_GREEN), MANA("P_5895", 4), ENERGY("P_5896", 4), BLOCKED("P_5897", 4), COOLDOWN(null, 6);
@@ -53,6 +55,8 @@ public final class EquippedSkillHud {
     }
 
     public record Entry(int slot, String name, long remainingTicks, State state) {}
+
+    public record BuffEntry(String name, long remainingTicks, boolean negative, int iconGlyph) {}
 
     public record Performance(boolean showMspt, boolean showPing, double mspt, int ping) {
         private boolean hasMspt() { return showMspt && Double.isFinite(mspt) && mspt >= 0; }
@@ -120,13 +124,30 @@ public final class EquippedSkillHud {
     public static Component render(List<Entry> entries, Performance performance,
                                    MessageCatalog messages, String language, int version, Location location,
                                    List<ChallengeHud.Row> challengeRows) {
+        return render(entries, performance, messages, language, version, location, challengeRows, List.of());
+    }
+
+    public static Component render(List<Entry> entries, Performance performance,
+                                   MessageCatalog messages, String language, int version, Location location,
+                                   List<ChallengeHud.Row> challengeRows, List<BuffEntry> buffs) {
         if (!HudGlyphs.available() || (version != 6 && version != 7)) return Component.empty();
         var locationRows = locationRows(location, version == 7);
         boolean showPerformance = performance.hasMspt() || performance.hasPing();
         int headerRows = locationRows.size() + (showPerformance ? 1 : 0);
         int skillStart = headerRows == 0 ? 0 : headerRows + 1;
         int challengeStart = entries.isEmpty() ? headerRows : skillStart + entries.size() + 1;
-        int rows = challengeStart + challengeRows.size();
+        int baseRows = Math.min(MAX_ROWS, challengeStart + challengeRows.size());
+        int buffStart = baseRows;
+        int buffCount = 0;
+        if (buffs != null && !buffs.isEmpty() && baseRows < MAX_ROWS) {
+            int remaining = MAX_ROWS - baseRows;
+            if (baseRows > 0 && remaining >= 2) {
+                buffStart = baseRows + 1;
+                remaining--;
+            }
+            buffCount = Math.min(MAX_BUFF_ROWS, Math.min(buffs.size(), remaining));
+        }
+        int rows = buffCount == 0 ? baseRows : buffStart + buffCount;
         if (rows == 0) return Component.empty();
         int textMarker = (rows - 1) / 2 * 8;
         int parity = ((rows - 1) & 1) * 128;
@@ -139,9 +160,13 @@ public final class EquippedSkillHud {
                 rows, textMarker, parity, locationRows.size());
         if (!entries.isEmpty()) appendSkills(background, foreground, entries, messages, language, version,
                 skillStart, rows, textMarker, parity);
-        for (int index = 0; index < challengeRows.size(); index++) {
+        int maxChallenges = Math.max(0, baseRows - challengeStart);
+        for (int index = 0; index < Math.min(challengeRows.size(), maxChallenges); index++) {
             appendChallenge(background, foreground, challengeRows.get(index), rows,
                     challengeStart + index, textMarker, parity);
+        }
+        for (int index = 0; index < buffCount; index++) {
+            appendBuff(background, foreground, buffs.get(index), version, rows, buffStart + index, textMarker, parity);
         }
         return background.append(foreground.build().children()).build();
     }
@@ -328,6 +353,31 @@ public final class EquippedSkillHud {
         HudGlyphs.appendPixelText(result, metric.value(), right - valueLeft, valueLeft,
                 textMarker + (metric.palette() & 7), parity | 64, true);
         return labelLeft;
+    }
+
+    private static void appendBuff(TextComponent.Builder background, TextComponent.Builder foreground,
+                                   BuffEntry buff, int version, int rows, int row, int textMarker, int parity) {
+        int encoded = parity + row;
+        String time = formatRemaining(buff.remainingTicks());
+        int timeWidth = HudGlyphs.pixelWidth(time);
+        int timeLeft = RIGHT - timeWidth;
+        int iconSpace = version == 7 && buff.iconGlyph() != 0 ? HEADING_ICON_SPACE : 0;
+        String name = fit(buff.name(), timeLeft - 5 - LEFT - iconSpace);
+        if (iconSpace > 0) {
+            HudGlyphs.appendGlyph(foreground, ICON_FONT, buff.iconGlyph(), ICON_ADVANCE, textMarker + 7, LEFT, encoded);
+        }
+        int palette = buff.negative() ? RED : PERFORMANCE_GREEN;
+        int nameRight = HudGlyphs.appendPixelText(foreground, name, timeLeft - 5 - LEFT - iconSpace,
+                LEFT + iconSpace, textMarker + (palette & 7), encoded + (palette >= 8 ? 64 : 0), true);
+        int valueRight = Math.max(nameRight, HudGlyphs.appendPixelText(foreground, time, timeWidth, timeLeft,
+                textMarker + GOLD, encoded, true));
+        appendBackground(background, rows, row, LEFT, valueRight);
+    }
+
+    public static String formatRemaining(long ticks) {
+        if (ticks < 1200L) return seconds(ticks);
+        long totalSeconds = Math.max(0L, ticks / 20L);
+        return String.format(Locale.ROOT, "%d:%02d", totalSeconds / 60L, totalSeconds % 60L);
     }
 
     static String seconds(long ticks) {

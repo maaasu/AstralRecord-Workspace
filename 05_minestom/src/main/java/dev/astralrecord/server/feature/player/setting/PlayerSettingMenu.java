@@ -82,8 +82,11 @@ public final class PlayerSettingMenu {
     }
 
     public void open() {
-        boolean standalone = player.getOpenInventory() == null;
-        finish(player);
+        boolean standalone = player.getOpenInventory() == null && !DialogMenus.isOpen(player);
+        // 画面切り替え時にカーソル位置を中央へ戻さないよう、ClearDialogPacket は送らずセッションのみ解除する。
+        DialogMenus.detach(player);
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE))
+            page.getTag(PAGE).save();
         draw();
         menu.setTag(PAGE, this);
         BedrockInventoryBridge.onReplace(menu, this::save);

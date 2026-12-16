@@ -349,6 +349,14 @@ public final class CombatDisplay {
         state.nextHudTick = 0;
     }
 
+    /** 設定変更直後の次ティックでHUDを再描画させる。 */
+    public static void invalidateHud(Player player) {
+        State state = player.getTag(STATE);
+        if (state == null) return;
+        state.nextHudTick = 0;
+        state.lastHud = null;
+    }
+
     public void reset(Player player) {
         reset(player, true);
     }
