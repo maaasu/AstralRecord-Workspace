@@ -1,5 +1,6 @@
 package dev.astralrecord.server.infrastructure.scripting;
 
+import dev.astralrecord.server.ServerExceptions;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.time.Duration;
@@ -246,7 +247,9 @@ public final class GraalScriptRuntime implements AutoCloseable {
             if (closing.get()) { abandon(); return; }
             ScheduledFuture<?> timer;
             try {
-                timer = watchdog.schedule(this::expire, duration.toNanos(), TimeUnit.NANOSECONDS);
+                timer = watchdog.schedule(
+                        ServerExceptions.guarded("GraalScriptRuntime#expire", this::expire),
+                        duration.toNanos(), TimeUnit.NANOSECONDS);
             } catch (RejectedExecutionException closed) {
                 abandon();
                 return;

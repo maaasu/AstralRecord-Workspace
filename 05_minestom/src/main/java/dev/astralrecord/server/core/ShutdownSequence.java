@@ -1,5 +1,6 @@
 package dev.astralrecord.server.core;
 
+import dev.astralrecord.server.ServerExceptions;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -21,6 +22,7 @@ public final class ShutdownSequence {
         try {
             challenges.suspend().get(wait.toNanos(), TimeUnit.NANOSECONDS);
         } catch (TimeoutException | ExecutionException unfinished) {
+            ServerExceptions.report("ShutdownSequence#attempt", unfinished);
             return Result.HELD_CHALLENGES;
         }
 

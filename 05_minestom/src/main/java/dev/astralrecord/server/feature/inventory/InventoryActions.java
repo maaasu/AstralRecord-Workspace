@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.challenge.ChallengeLoot.Reward;
 import dev.astralrecord.server.feature.account.character.CharacterState;
@@ -150,6 +151,7 @@ public final class InventoryActions {
                     .toArray(Component[]::new));
             redraw(player, expected, session, render);
         } catch (IOException unavailable) {
+            ServerExceptions.report("InventoryActions#dispatchInventory", unavailable);
             if (!session.inventory.blocked()) message(player, session, "inventory_retry");
             redraw(player, expected, session, render);
         }
@@ -208,12 +210,14 @@ public final class InventoryActions {
                             } else view = session.inventory.view();
                         }
                     } catch (IOException | RuntimeException invalid) {
+                        ServerExceptions.report("InventoryActions#readLocal", invalid);
                         failure.accept(invalid);
                         return;
                     }
                     success.accept(view);
                 });
             } catch (IOException | RuntimeException unavailable) {
+                ServerExceptions.report("InventoryActions#readLocal", unavailable);
                 sessions.onTick(player, session, () -> {
                     if (currentInventoryRead(player, session, account, generation)) failure.accept(unavailable);
                 });
@@ -275,6 +279,7 @@ public final class InventoryActions {
                         }, deny);
                 session.uncertainInventory = false;
             } catch (IOException | RuntimeException failure) {
+                ServerExceptions.report("InventoryActions#acceptReward", failure);
                 if (session.inventory.rewardPending(operation)) session.uncertainInventory = true;
                 else deny.run();
             } finally {
@@ -699,6 +704,7 @@ public final class InventoryActions {
                         menus.projectBag(player, inventoryData(current, definitions(session), session, updated));
                     }
                 } catch (IOException | RuntimeException invalid) {
+                    ServerExceptions.report("InventoryActions#showQuestReward", invalid);
                     menus.invalidate(player);
                     message(player, session, "inventory_retry");
                 }
@@ -838,6 +844,7 @@ public final class InventoryActions {
                     if (projectInventory(player, session, updated, null))
                         menus.projectBag(player, inventoryData(saved, definitions(session), session, updated));
                 } catch (IOException | RuntimeException invalid) {
+                    ServerExceptions.report("InventoryActions#refreshPersistedInventory", invalid);
                     menus.invalidate(player);
                     message(player, session, "inventory_retry");
                 }
@@ -878,7 +885,7 @@ public final class InventoryActions {
                         String key = session.inventory.blocked() && !session.inventory.skillPending()
                                 ? "inventory_save_conflict" : "inventory_save_pending";
                         sessions.onTick(player, session, () -> message(player, session, key));
-                        System.err.println("所持品の保存を保留しました　" + unavailable.getClass().getSimpleName());
+                        ServerExceptions.report("InventoryActions#requestSave", unavailable);
                     }
                 } finally {
                     session.inventory.clearSaveQueue();
@@ -905,6 +912,7 @@ public final class InventoryActions {
                 }
             } catch (IOException unavailable) {
                 // 次の周期または退出時に同じ保存要求を照合する。
+                ServerExceptions.report("InventoryActions#maintainSettings", unavailable);
             } finally {
                 session.settingsMaintenance.set(false);
             }

@@ -1,5 +1,7 @@
 package dev.astralrecord.server.feature.mob;
 
+import dev.astralrecord.server.ServerExceptions;
+
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.feature.combat.CombatDisplay;
 import java.io.IOException;
@@ -136,6 +138,7 @@ public final class MobOverhead {
             return;
         }
         registration.whenComplete((ignored, error) -> {
+            if (error != null) ServerExceptions.report("MobOverhead#create", error);
             synchronized (this) {
                 if (error == null && display == label && mob.getInstance() == instance && !mob.isDead() && !mob.isRemoved()) {
                     mob.addPassenger(label);

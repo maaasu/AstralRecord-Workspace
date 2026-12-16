@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.economy.shop;
 import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.server.feature.economy.shop.ShopCatalog.Product;
 import dev.astralrecord.server.feature.economy.shop.ShopCatalog.Shop;
@@ -124,6 +125,7 @@ public final class ShopCommands {
             try {
                 shop = npc ? ShopCatalog.npcShop(definitions, input) : ShopCatalog.commandShop(definitions, input);
             } catch (RuntimeException invalidDefinition) {
+                ServerExceptions.report("ShopCommands#open", invalidDefinition);
                 tell(player, "shop_item_unavailable");
                 return;
             }
@@ -246,6 +248,7 @@ public final class ShopCommands {
                     product.amount(), quote, id -> loreItemName(player, page, id),
                     id -> "currency".equalsIgnoreCase(ShopCatalog.text(page.definitions().item(id), "category"))));
         } catch (IOException | RuntimeException invalid) {
+            ServerExceptions.report("ShopCommands#productButton", invalid);
             icon = addLore(icon, listingLore(api.messages(), settlement.language(player), page.shop().exchange(),
                     product.amount(), null, id -> loreItemName(player, page, id), ignored -> false));
         }
@@ -285,6 +288,7 @@ public final class ShopCommands {
         try {
             quote = ShopSettlement.preview(page.view(), product, page.definitions().item(product.itemId()), quantity);
         } catch (IOException | RuntimeException invalid) {
+            ServerExceptions.report("ShopCommands#confirm", invalid);
             tell(player, "shop_item_unavailable");
             GuiSound.DENY.play(player);
             return false;

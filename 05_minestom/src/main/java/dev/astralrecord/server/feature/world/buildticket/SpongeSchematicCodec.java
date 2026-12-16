@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.world.buildticket;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.Bounds;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -332,7 +333,8 @@ public final class SpongeSchematicCodec {
             Entity entity = new Entity(type);
             entity.setTag(BUILD_DECOR_TAG, (byte) 1);
             entity.setNoGravity(true);
-            entity.setInstance(instance, new Pos(ex, ey, ez, yaw, pitch));
+            ServerExceptions.observe("SpongeSchematicCodec#applyRegion",
+                    entity.setInstance(instance, new Pos(ex, ey, ez, yaw, pitch)));
             appliedEntities++;
         }
 
@@ -371,6 +373,7 @@ public final class SpongeSchematicCodec {
         try {
             return block.withProperties(props);
         } catch (IllegalArgumentException ignored) {
+            // 未対応のブロックプロパティは既定状態へフォールバックする。
             return block;
         }
     }

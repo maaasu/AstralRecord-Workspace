@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.skill.tree.view;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
@@ -194,6 +195,7 @@ public final class SkillTreeDisplays {
                 try {
                     value = reader.read();
                 } catch (IOException | RuntimeException unavailable) {
+                    ServerExceptions.report("SkillTreeDisplays#startFetch", unavailable);
                     value = Optional.empty();
                 }
                 boolean notify = false;
@@ -697,7 +699,7 @@ public final class SkillTreeDisplays {
                 restoreFlight(player, saved);
                 entry.lastOverlayPos = null;
                 entry.lastNearPos = null;
-                player.teleport(saved.returnPosition());
+                ServerExceptions.observe("SkillTreeDisplays#toggleOverview", player.teleport(saved.returnPosition()));
                 return OverviewResult.EXITED;
             }
             var current = player.getPosition();
@@ -708,7 +710,8 @@ public final class SkillTreeDisplays {
             clearLabelsAndInteraction(player, entry);
             entry.lastNearPos = null;
             entry.lastOverlayPos = null;
-            player.teleport(new Pos(entry.origin.x(), entry.origin.y() + OVERVIEW_ALTITUDE, entry.origin.z(), 0f, 90f));
+            ServerExceptions.observe("SkillTreeDisplays#toggleOverview",
+                    player.teleport(new Pos(entry.origin.x(), entry.origin.y() + OVERVIEW_ALTITUDE, entry.origin.z(), 0f, 90f)));
             return OverviewResult.ENTERED;
         }
     }
@@ -761,7 +764,7 @@ public final class SkillTreeDisplays {
                 entry.lastOverlayPos = null;
             }
         }
-        player.teleport(destination);
+        ServerExceptions.observe("SkillTreeDisplays#exitOverviewTo", player.teleport(destination));
     }
 
     private static void restoreFlight(Player player, OverviewState saved) {

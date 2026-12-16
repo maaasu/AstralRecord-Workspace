@@ -4,6 +4,7 @@ import static net.minestom.server.command.builder.arguments.ArgumentType.Literal
 import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.api.AstralApi.WebLoginChallenge;
@@ -192,7 +193,8 @@ public final class CommunicationCommands {
                     challenge = api.issueWebLoginChallenge(player.getUuid(), player.getUsername());
                 }
             } catch (IOException unavailable) {
-                // 発行詳細やコードはログに出さず、本人だけに失敗を案内する。
+                // 発行失敗の原因のみ記録し、コードは失敗時に存在しない。本人へ失敗を案内する。
+                ServerExceptions.report("CommunicationCommands#issueForPlayer", unavailable);
             } finally {
                 var result = challenge;
                 MinecraftServer.getSchedulerManager().scheduleNextTick(() -> finishWebLogin(player, session, result));
@@ -236,6 +238,7 @@ public final class CommunicationCommands {
                     terminal.flush();
                 }
             } catch (IOException unavailable) {
+                ServerExceptions.report("CommunicationCommands#issueForConsole", unavailable);
                 send(sender, "web_login_failed");
             }
         });

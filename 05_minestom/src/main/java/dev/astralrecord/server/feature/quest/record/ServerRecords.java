@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.quest.record;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.world.textdisplay.DisplayDataFile;
 import dev.astralrecord.server.feature.world.textdisplay.DisplayPlacements;
 import dev.astralrecord.server.shared.text.MessageCatalog;
@@ -107,17 +108,17 @@ public final class ServerRecords implements AutoCloseable {
         requests.submit(() -> {
             try {
                 Snapshot next = decode(reader.read(limit), limit);
-                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> publish(next));
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> publish(next, null));
             } catch (IOException | RuntimeException failure) {
-                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> publish(null));
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> publish(null, failure));
             }
         });
     }
 
-    private synchronized void publish(Snapshot next) {
+    private synchronized void publish(Snapshot next, Throwable failure) {
         if (closed) return;
         pending = false;
-        if (next == null && !view.failed()) System.err.println("サーバーレコードの集計結果を取得できませんでした。");
+        if (next == null && !view.failed()) ServerExceptions.report("ServerRecords#refresh", failure);
         view = next == null ? new View(view.snapshot(), true) : new View(next, false);
         placements.showLoaded();
         placements.refreshText();

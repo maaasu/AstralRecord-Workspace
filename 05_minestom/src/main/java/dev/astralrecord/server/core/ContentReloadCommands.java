@@ -2,6 +2,7 @@ package dev.astralrecord.server.core;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.challenge.ChallengeActions;
 import dev.astralrecord.server.feature.mob.CombatMobs;
 import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
@@ -232,6 +233,7 @@ public final class ContentReloadCommands implements AutoCloseable {
         try {
             worker.execute(ApiConnectionStatus.forSender(caller.sender(), () -> executeReload(caller, scope)));
         } catch (java.util.concurrent.RejectedExecutionException rejected) {
+            if (!closed) ServerExceptions.report("ContentReloadCommands#handle", rejected);
             running.set(false);
             caller.send("content_reload_failed", Component.text("リロードワーカーが停止しています"));
         }
@@ -377,6 +379,7 @@ public final class ContentReloadCommands implements AutoCloseable {
             try {
                 masterRev = masters.snapshot().revision().substring(0, 8);
             } catch (IllegalStateException notReady) {
+                // 初回マスター読込完了前は "loading" と表示する。
                 masterRev = "loading";
             }
         }
@@ -447,6 +450,7 @@ public final class ContentReloadCommands implements AutoCloseable {
                 try (var in = process.getInputStream()) {
                     return new String(in.readAllBytes(), StandardCharsets.UTF_8);
                 } catch (IOException e) {
+                    ServerExceptions.report("ContentReloadCommands#runWorkspaceSyncScript", e);
                     return "";
                 }
             }, runnable -> Thread.ofVirtual().name("content-sync-stdout").start(runnable));
@@ -462,7 +466,8 @@ public final class ContentReloadCommands implements AutoCloseable {
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 throw interrupted;
-            } catch (Exception ignored) {
+            } catch (Exception failure) {
+                ServerExceptions.report("ContentReloadCommands#runWorkspaceSyncScript", failure);
                 output = "";
             }
             long elapsed = elapsedMs(start);
@@ -490,6 +495,7 @@ public final class ContentReloadCommands implements AutoCloseable {
                         return obj.getAsJsonArray("errors").get(0).getAsString();
                     }
                 } catch (RuntimeException ignored) {
+                    // JSON 以外の出力行は通常のエラー行として扱う。
                 }
             }
             if (!trimmed.isEmpty()) return trimmed.length() > 160 ? trimmed.substring(0, 160) : trimmed;

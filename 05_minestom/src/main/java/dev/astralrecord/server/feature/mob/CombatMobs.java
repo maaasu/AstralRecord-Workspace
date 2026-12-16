@@ -1,5 +1,7 @@
 package dev.astralrecord.server.feature.mob;
 
+import dev.astralrecord.server.ServerExceptions;
+
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.world.Worlds;
@@ -420,7 +422,9 @@ public final class CombatMobs implements AutoCloseable {
         Pos position = spawnPosition(site.placement, definition.mob(), random);
         if (position == null) return true;
 
-        site.mobs.add(register(definition, site.placement.instance(), position));
+        var spawned = register(definition, site.placement.instance(), position);
+        ServerExceptions.observe("CombatMobs#attempt", spawned.registration());
+        site.mobs.add(spawned);
         return true;
     }
 

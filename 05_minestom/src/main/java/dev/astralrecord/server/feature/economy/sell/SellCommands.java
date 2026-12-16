@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.economy.sell;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Entry;
@@ -134,6 +135,9 @@ public final class SellCommands {
                 notes.add(message(player, "sell_stage_unit_price", Component.text(subtotal / selected)));
                 notes.add(message(player, "sell_stage_subtotal", Component.text(subtotal)));
             } catch (IOException invalid) {
+                if (!(invalid instanceof SellSettlement.Rejected) && !(invalid instanceof InventoryStore.InvalidMove)) {
+                    ServerExceptions.report("SellCommands#showItems", invalid);
+                }
                 notes.add(message(player, "inventory_retry"));
             }
             icon = icon.withLore(notes);
@@ -165,6 +169,9 @@ public final class SellCommands {
             value = message(player, "sell_stage_total", Component.text(SellSettlement.total(
                     draft.inventory, draft.definitions, draft.selected).gold()));
         } catch (IOException invalid) {
+            if (!(invalid instanceof SellSettlement.Rejected) && !(invalid instanceof InventoryStore.InvalidMove)) {
+                ServerExceptions.report("SellCommands#showItems", invalid);
+            }
             value = message(player, "inventory_retry");
         }
         menu.setItemStack(46, InventoryMenusPaperArt.icon("guide", control(Material.KNOWLEDGE_BOOK,
@@ -325,6 +332,9 @@ public final class SellCommands {
                 GuiSound.CONFIRM.play(player);
             }
         } catch (IOException invalid) {
+            if (!(invalid instanceof SellSettlement.Rejected) && !(invalid instanceof InventoryStore.InvalidMove)) {
+                ServerExceptions.report("SellCommands#showConfirmation", invalid);
+            }
             GuiSound.DENY.play(player);
             tell(player, "inventory_retry");
         }

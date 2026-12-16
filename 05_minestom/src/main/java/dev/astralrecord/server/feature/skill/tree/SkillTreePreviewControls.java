@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.skill.tree;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.economy.currency.GoldCurrency;
 import dev.astralrecord.server.feature.skill.tree.view.SkillTreeDisplays;
 import dev.astralrecord.server.feature.skill.tree.view.SkillTreeRelockInteraction;
@@ -178,7 +179,7 @@ public final class SkillTreePreviewControls {
                 var previous = recent.get(player);
                 if (previous == null || tick - previous > 1) {
                     recent.put(player, tick);
-                    player.teleport(beacon.get());
+                    ServerExceptions.observe("SkillTreePreviewControls#register", player.teleport(beacon.get()));
                 }
                 return;
             }
@@ -243,6 +244,7 @@ public final class SkillTreePreviewControls {
                                     relockEnabled, relockSuppressed, player, session, source, instance, target, draft);
                         });
                     } catch (IOException failure) {
+                        ServerExceptions.report("SkillTreePreviewControls#relockPreview", failure);
                         sessions.onTick(player, session, () -> {
                             if (page.getAsBoolean() && active(player, sourceOf, source, instance)) {
                                 GuiSound.DENY.play(player);
@@ -303,6 +305,7 @@ public final class SkillTreePreviewControls {
                                 refreshSkills, player, session, source, instance, offer.get());
                     });
                 } catch (IOException | RuntimeException unavailable) {
+                    ServerExceptions.report("SkillTreePreviewControls#readSkillTreeOffer", unavailable);
                     sessions.onTick(player, session, offerUnavailable);
                 }
             })) showIfCurrent(page, stillHere,
@@ -454,6 +457,7 @@ public final class SkillTreePreviewControls {
                 try {
                     session.inventory.adoptSettled(baseline, result.inventory());
                 } catch (IOException | RuntimeException failure) {
+                    ServerExceptions.report("SkillTreePreviewControls#executeRelock", failure);
                     adoptedInventory = false;
                 }
             }
@@ -489,6 +493,7 @@ public final class SkillTreePreviewControls {
                                         if (inTree) view.refresh(player);
                                     }
                                 } catch (IOException | RuntimeException failure) {
+                                    ServerExceptions.report("SkillTreePreviewControls#executeRelock", failure);
                                     profiles.load(player, session, false);
                                     if (inTree) view.refresh(player);
                                 }
@@ -541,6 +546,7 @@ public final class SkillTreePreviewControls {
                 }
             }
         } catch (IOException | RuntimeException unavailable) {
+            ServerExceptions.report("SkillTreePreviewControls#executeRelock", unavailable);
             boolean uncertain = writeAttempted;
             handoffToTick = true;
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
@@ -603,6 +609,7 @@ public final class SkillTreePreviewControls {
                                         view.refresh(player);
                                     }
                                 } catch (IOException | RuntimeException failure) {
+                                    ServerExceptions.report("SkillTreePreviewControls#save", failure);
                                     profiles.load(player, session, false);
                                 }
                             }));
@@ -622,6 +629,7 @@ public final class SkillTreePreviewControls {
                     });
                 }
             } catch (IOException | RuntimeException unavailable) {
+                ServerExceptions.report("SkillTreePreviewControls#save", unavailable);
                 sessions.onTick(player, session, () -> {
                     if (active(player, sourceOf, source, instance)) {
                         GuiSound.DENY.play(player);

@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.skill.tree.view;
 
 import com.google.gson.JsonParser;
+import dev.astralrecord.server.ServerExceptions;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -92,6 +93,7 @@ final class SkillTreeOverviewTiles {
             }
             return new TileManifest(fallback, Map.copyOf(sets), Map.copyOf(classes));
         } catch (IOException | RuntimeException failure) {
+            ServerExceptions.report("SkillTreeOverviewTiles#loadTileManifest", failure);
             return new TileManifest("shared", Map.of(), Map.of());
         }
     }

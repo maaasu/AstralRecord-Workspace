@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.inventory.storage;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.feature.inventory.storage.gui.StorageMenus;
@@ -142,6 +143,9 @@ public final class StorageActions {
             var view = inventory.mutateLocal(player, change.shown().inventory(), current -> result.inventory());
             updated = new StorageMenus.Result(StorageService.view(view, inventory.definitions(session)), result.moved());
         } catch (Exception error) {
+            if (!(error instanceof StorageService.MoveRejected)) {
+                ServerExceptions.report("StorageActions#dispatch", error);
+            }
             failure.accept(error);
             return;
         }

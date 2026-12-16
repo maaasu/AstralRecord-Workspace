@@ -1,5 +1,7 @@
 package dev.astralrecord.server.feature.inventory.gui;
 
+import dev.astralrecord.server.ServerExceptions;
+
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
@@ -216,6 +218,7 @@ public final class ItemProtectionMenus {
             }
             openPage(player, returnPage, back, null);
         } catch (IOException failed) {
+            ServerExceptions.report("ItemProtectionMenus#applyProtection", failed);
             GuiSound.DENY.play(player);
             api.messages().sendSystem(player, lang, "inventory_retry");
             openPage(player, returnPage, back, null);

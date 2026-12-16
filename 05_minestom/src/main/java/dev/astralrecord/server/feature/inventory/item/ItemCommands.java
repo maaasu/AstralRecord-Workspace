@@ -1,5 +1,7 @@
 package dev.astralrecord.server.feature.inventory.item;
 
+import dev.astralrecord.server.ServerExceptions;
+
 import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 
@@ -180,10 +182,12 @@ public final class ItemCommands {
                                 Component.text(entry.id()), Component.text(entry.name()));
                     });
                 } catch (IOException | RuntimeException unavailable) {
+                    ServerExceptions.report("ItemCommands#load", unavailable);
                     respond(sender, session, () -> send(sender, "item_master_load_failed"));
                 }
             }));
         } catch (RejectedExecutionException stopped) {
+            ServerExceptions.report("ItemCommands#load", stopped);
             send(sender, "item_master_load_failed");
         }
     }
@@ -240,6 +244,7 @@ public final class ItemCommands {
             inventory.requestSave(target.player());
             notifyParties(sender, target, "P_5240", Component.text(item.name()), Component.text(changed.amount()));
         } catch (IOException unavailable) {
+            ServerExceptions.report("ItemCommands#grant", unavailable);
             send(sender, "inventory_retry");
         }
     }
@@ -269,6 +274,7 @@ public final class ItemCommands {
             notifyParties(sender, target, "P_5230", Component.text(changed.name()), Component.text(changed.previousLevel()),
                     Component.text(changed.level()), Component.text(changed.maxLevel()));
         } catch (IOException unavailable) {
+            ServerExceptions.report("ItemCommands#enhance", unavailable);
             send(sender, "P_5232");
         }
     }

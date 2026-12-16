@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -151,8 +152,9 @@ final class JfrProfiler implements AutoCloseable {
         var job = new Job(profileId, trigger, reason, requestedBy, startedAt.truncatedTo(ChronoUnit.SECONDS),
                 endedAt.truncatedTo(ChronoUnit.SECONDS), done);
         try {
-            worker.schedule(() -> capture(job), delaySeconds, TimeUnit.SECONDS);
+            worker.schedule(ServerExceptions.guarded("JfrProfiler#capture", () -> capture(job)), delaySeconds, TimeUnit.SECONDS);
         } catch (RejectedExecutionException stopped) {
+            if (!closed) ServerExceptions.report("JfrProfiler#request", stopped);
             activeProfileId = null;
             return null;
         }
@@ -331,6 +333,7 @@ final class JfrProfiler implements AutoCloseable {
             Duration duration = event.getDuration(field);
             return duration == null ? 0.0 : duration.toNanos() / 1_000_000.0;
         } catch (IllegalArgumentException missing) {
+            // イベント種別に対象フィールドがない場合は 0 として扱う。
             return 0.0;
         }
     }

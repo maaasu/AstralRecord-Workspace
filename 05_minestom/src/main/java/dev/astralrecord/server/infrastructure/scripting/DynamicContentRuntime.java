@@ -336,6 +336,7 @@ public final class DynamicContentRuntime implements AutoCloseable {
                 try {
                     watcher.close();
                 } catch (IOException ignored) {
+                    // 終了時の監視クローズ失敗は無視する。
                 }
             }
             var previous = active.getAndSet(null);
@@ -344,6 +345,7 @@ public final class DynamicContentRuntime implements AutoCloseable {
                 try {
                     previous.runtime().termination().toCompletableFuture().get(5, TimeUnit.SECONDS);
                 } catch (Exception ignored) {
+                    // 停止処理中の終了待機失敗は無視してエンジンを閉じる。
                 }
             }
             engine.close();

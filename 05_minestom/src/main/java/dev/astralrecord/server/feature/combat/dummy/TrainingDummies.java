@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.combat.dummy;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.combat.dummy.TrainingDummyMenu.Change;
 import dev.astralrecord.server.feature.combat.dummy.TrainingDummyStore.Definition;
@@ -350,6 +351,8 @@ public final class TrainingDummies implements AutoCloseable {
                 }
             }));
         } catch (RejectedExecutionException stopped) {
+            // 停止処理に伴う拒否は正常終了のため、稼働中の拒否のみ記録する。
+            if (!closed) ServerExceptions.report("TrainingDummies#submit", stopped);
             busy.set(false);
         }
     }

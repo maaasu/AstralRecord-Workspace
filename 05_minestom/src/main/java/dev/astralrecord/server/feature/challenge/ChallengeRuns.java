@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.challenge;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.server.feature.mob.DungeonMobProfile;
 import dev.astralrecord.server.feature.mob.CombatMob;
@@ -1016,8 +1017,12 @@ public final class ChallengeRuns implements AutoCloseable {
         run.pending--;
         UUID id = player.getUuid();
         try {
-            if (!currentRevival(run, player, pending)) return;
+            if (!currentRevival(run, player, pending)) {
+                if (error != null) ServerExceptions.report("ChallengeRuns#completeNormalRevival", error);
+                return;
+            }
             if (exceedsDeathLimit(run, pending)) {
+                if (error != null) ServerExceptions.report("ChallengeRuns#completeNormalRevival", error);
                 confirmDeath(run, id, pending);
                 return;
             }
@@ -1075,7 +1080,11 @@ public final class ChallengeRuns implements AutoCloseable {
                 teleport.cancel(false);
                 return false;
             }
-            if (teleport.isCompletedExceptionally() || !player.getPosition().samePoint(pending.position)
+            if (teleport.isCompletedExceptionally()) {
+                ServerExceptions.observe("ChallengeRuns#reviveWithSkill", teleport);
+                return false;
+            }
+            if (!player.getPosition().samePoint(pending.position)
                     || !currentRevival(run, player, pending)) return false;
             if (!player.setGameMode(pending.mode) || !currentRevival(run, player, pending)) return false;
             player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
@@ -1265,7 +1274,7 @@ public final class ChallengeRuns implements AutoCloseable {
             return false;
         Pos destination = run.arena.rooms().clearedDestination(run.instance(), room);
         if (destination == null) return false;
-        player.teleport(destination);
+        ServerExceptions.observe("ChallengeRuns#teleportToClearedRoom", player.teleport(destination));
         return true;
     }
 
@@ -1288,41 +1297,43 @@ public final class ChallengeRuns implements AutoCloseable {
         try {
             player.teleport(run.arena.rooms().center(room))
                     .whenComplete(
-                            (v, e) ->
-                                    main(
-                                            () -> {
-                                                synchronized (this) {
-                                                    run.emergencyTransferring = false;
-                                                    run.pending--;
-                                                    boolean ok =
-                                                            e == null
-                                                                    && canMap(player, run)
-                                                                    && run.state == State.RUNNING
-                                                                    && emergencyTarget(run, room);
-                                                    if (ok) {
-                                                        long duration =
-                                                                Math.max(
-                                                                        1,
-                                                                        run.definition
-                                                                                        .timeLimitSeconds()
-                                                                                / run.arena
-                                                                                        .rooms()
-                                                                                        .count());
-                                                        run.emergencyReadyAt =
-                                                                System.nanoTime()
-                                                                        + duration * 1_000_000_000L;
-                                                        for (Player member : run.members())
-                                                            if (member != player
-                                                                    && canMap(member, run))
-                                                                run.emergencyInvitations.put(
-                                                                        member.getUuid(), room);
-                                                        recordRoomEntry(run, player, room);
-                                                        launch(run, room);
-                                                    }
-                                                    done.complete(ok);
-                                                    reclaim(run);
+                            (v, e) -> {
+                                if (e != null) ServerExceptions.report("ChallengeRuns#emergency", e);
+                                main(
+                                        () -> {
+                                            synchronized (this) {
+                                                run.emergencyTransferring = false;
+                                                run.pending--;
+                                                boolean ok =
+                                                        e == null
+                                                                && canMap(player, run)
+                                                                && run.state == State.RUNNING
+                                                                && emergencyTarget(run, room);
+                                                if (ok) {
+                                                    long duration =
+                                                            Math.max(
+                                                                    1,
+                                                                    run.definition
+                                                                                    .timeLimitSeconds()
+                                                                            / run.arena
+                                                                                    .rooms()
+                                                                                    .count());
+                                                    run.emergencyReadyAt =
+                                                            System.nanoTime()
+                                                                    + duration * 1_000_000_000L;
+                                                    for (Player member : run.members())
+                                                        if (member != player
+                                                                && canMap(member, run))
+                                                            run.emergencyInvitations.put(
+                                                                    member.getUuid(), room);
+                                                    recordRoomEntry(run, player, room);
+                                                    launch(run, room);
                                                 }
-                                            }));
+                                                done.complete(ok);
+                                                reclaim(run);
+                                            }
+                                        });
+                            });
         } catch (RuntimeException failure) {
             run.emergencyTransferring = false;
             run.pending--;
@@ -1352,6 +1363,7 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     private synchronized void completeEmergencyJoin(Player player, Run run, int room, Throwable failure) {
+        if (failure != null) ServerExceptions.report("ChallengeRuns#completeEmergencyJoin", failure);
         UUID id = player.getUuid();
         run.emergencyJoining.remove(id);
         run.pending--;
@@ -1386,9 +1398,12 @@ public final class ChallengeRuns implements AutoCloseable {
         run.bossHealth.remove(player);
         run.pending++;
         try {
-            player.setInstance(back.instance(), back.position()).whenComplete((ignored, error) ->
-                    main(() -> finishGateReturn(run, player, back)));
+            player.setInstance(back.instance(), back.position()).whenComplete((ignored, error) -> {
+                if (error != null) ServerExceptions.report("ChallengeRuns#returnGate", error);
+                main(() -> finishGateReturn(run, player, back));
+            });
         } catch (RuntimeException failed) {
+            ServerExceptions.report("ChallengeRuns#returnGate", failed);
             finishGateReturn(run, player, back);
         }
         return true;
@@ -1440,6 +1455,7 @@ public final class ChallengeRuns implements AutoCloseable {
 
     private synchronized void finishExtraTransfer(Run run, Player player, boolean rejoined,
                                                   boolean gateRejoin, Throwable error) {
+        if (error != null) ServerExceptions.report("ChallengeRuns#finishExtraTransfer", error);
         UUID id = player.getUuid();
         if (!run.transfers.remove(id)) return;
         run.pending--;
@@ -1569,7 +1585,8 @@ public final class ChallengeRuns implements AutoCloseable {
                 run.revive.remove(id, pending);
                 // 開始地点へ戻せない場合も、会場内で移動と報酬の操作ができるようにする。
                 var spawn = run.spawn();
-                if (arena.isChunkLoaded(spawn)) player.teleport(spawn);
+                if (arena.isChunkLoaded(spawn))
+                    ServerExceptions.observe("ChallengeRuns#recoverVictoryParticipants", player.teleport(spawn));
             } catch (RuntimeException unavailable) {
                 System.err.println("勝利後の復帰を処理できません: " + run.id + " / " + unavailable);
             }
@@ -1577,7 +1594,7 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     private void failure(Run run, Throwable error) {
-        System.err.println("挑戦 " + run.id + " の処理に失敗しました: " + error);
+        ServerExceptions.report("ChallengeRuns#failure:" + run.id, error);
         run.ready.completeExceptionally(error);
         if (run.outcome == null) finish(run, Outcome.FAILED);
         else reclaim(run);
@@ -1623,6 +1640,7 @@ public final class ChallengeRuns implements AutoCloseable {
                                                 }
                                             }));
         } catch (RuntimeException e) {
+            ServerExceptions.report("ChallengeRuns#evacuate", e);
             run.leaving.remove(id);
         }
     }

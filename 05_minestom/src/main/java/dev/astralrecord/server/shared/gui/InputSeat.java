@@ -1,5 +1,6 @@
 package dev.astralrecord.server.shared.gui;
 
+import dev.astralrecord.server.ServerExceptions;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
@@ -115,11 +116,13 @@ public final class InputSeat {
         player.setTag(TAG, taken);
         // 乗ると乗車位置の分だけ沈むため、座席を持ち上げて立っていた高さに座らせる。
         double lift = -EntityUtils.getPassengerPositionOffset(taken.seat, player, 0).y();
-        taken.seat.setInstance(instance, taken.origin.add(0, lift, 0)).thenRun(() -> player.scheduler().scheduleNextTick(() -> {
-            if (!taken.released && player.isOnline() && player.getInstance() == instance && player.getVehicle() == null)
-                taken.seat.addPassenger(player);
-            else if (taken.released && !taken.seat.isRemoved()) taken.seat.remove();
-        }));
+        ServerExceptions.observe(
+                "InputSeat#take",
+                taken.seat.setInstance(instance, taken.origin.add(0, lift, 0)).thenRun(() -> player.scheduler().scheduleNextTick(() -> {
+                    if (!taken.released && player.isOnline() && player.getInstance() == instance && player.getVehicle() == null)
+                        taken.seat.addPassenger(player);
+                    else if (taken.released && !taken.seat.isRemoved()) taken.seat.remove();
+                })));
         return taken;
     }
 
@@ -152,7 +155,7 @@ public final class InputSeat {
         if (!seat.isRemoved()) seat.remove();
         if (restore && riding && player.isOnline() && player.getInstance() == instance) {
             var now = player.getPosition();
-            player.teleport(origin.withView(now.yaw(), now.pitch()));
+            ServerExceptions.observe("InputSeat#release", player.teleport(origin.withView(now.yaw(), now.pitch())));
         }
         if (!player.isOnline()) {
             if (player.getTag(TAG) == this) player.removeTag(TAG);

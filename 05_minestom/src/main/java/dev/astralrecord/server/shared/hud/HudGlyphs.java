@@ -1,5 +1,6 @@
 package dev.astralrecord.server.shared.hud;
 
+import dev.astralrecord.server.ServerExceptions;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -129,6 +130,7 @@ public final class HudGlyphs {
             }
             return Map.copyOf(advances);
         } catch (IOException | NumberFormatException invalid) {
+            ServerExceptions.report("HudGlyphs#loadAdvances", invalid);
             return Map.of();
         }
     }

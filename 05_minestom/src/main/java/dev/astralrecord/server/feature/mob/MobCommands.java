@@ -1,5 +1,7 @@
 package dev.astralrecord.server.feature.mob;
 
+import dev.astralrecord.server.ServerExceptions;
+
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
@@ -111,15 +113,18 @@ public final class MobCommands {
                 messages.sendSystem(player, language.apply(player), "P_5738");
                 return;
             }
-            displays.changeMode(player, selected).whenComplete((ignored, failure) -> player.scheduler().scheduleNextTick(() -> {
-                if (!player.isOnline() || !spawnerViewer.test(player)) return;
-                var key = failure == null ? switch (selected) {
-                    case NORMAL -> "P_5735";
-                    case LIGHT -> "P_5736";
-                    case OFF -> "P_5737";
-                } : "mob_display_save_failed";
-                messages.sendSystem(player, language.apply(player), key);
-            }));
+            displays.changeMode(player, selected).whenComplete((ignored, failure) -> {
+                if (failure != null) ServerExceptions.report("MobCommands#spawnerDisplay", failure);
+                player.scheduler().scheduleNextTick(() -> {
+                    if (!player.isOnline() || !spawnerViewer.test(player)) return;
+                    var key = failure == null ? switch (selected) {
+                        case NORMAL -> "P_5735";
+                        case LIGHT -> "P_5736";
+                        case OFF -> "P_5737";
+                    } : "mob_display_save_failed";
+                    messages.sendSystem(player, language.apply(player), key);
+                });
+            });
         });
         command.setDefaultExecutor(execute);
         command.addSyntax(execute, mode);
@@ -160,11 +165,14 @@ public final class MobCommands {
     }
 
     private void reload(Player player, CombatMobs.PlacementSource placements) {
-        mobs.refreshPlacements(placements).whenComplete((count, failure) -> player.scheduler().scheduleNextTick(() -> {
-            if (!player.isOnline() || !admin.test(player)) return;
-            if (failure == null) send(player, "P_5700", Component.text(count));
-            else failed(player, "Mob の定義・配置を再読み込みできませんでした。");
-        }));
+        mobs.refreshPlacements(placements).whenComplete((count, failure) -> {
+            if (failure != null) ServerExceptions.report("MobCommands#reload", failure);
+            player.scheduler().scheduleNextTick(() -> {
+                if (!player.isOnline() || !admin.test(player)) return;
+                if (failure == null) send(player, "P_5700", Component.text(count));
+                else failed(player, "Mob の定義・配置を再読み込みできませんでした。");
+            });
+        });
     }
 
     private void list(Player player) {
@@ -177,22 +185,27 @@ public final class MobCommands {
         var instance = player.getInstance();
         var position = player.getPosition();
         if (instance == null) return;
-        mobs.resolveSpawn(selector).whenComplete((definition, failure) -> player.scheduler().scheduleNextTick(() -> {
-            if (!player.isOnline() || !admin.test(player) || player.getInstance() != instance) return;
-            if (failure != null) {
-                failed(player, "Mob の詳細を取得できませんでした。");
-            } else if (definition == null) {
-                send(player, "P_5703", Component.text(selector));
-            } else {
-                mobs.spawn(definition, instance, position).whenComplete((mob, spawnFailure) ->
+        mobs.resolveSpawn(selector).whenComplete((definition, failure) -> {
+            if (failure != null) ServerExceptions.report("MobCommands#spawn(resolve)", failure);
+            player.scheduler().scheduleNextTick(() -> {
+                if (!player.isOnline() || !admin.test(player) || player.getInstance() != instance) return;
+                if (failure != null) {
+                    failed(player, "Mob の詳細を取得できませんでした。");
+                } else if (definition == null) {
+                    send(player, "P_5703", Component.text(selector));
+                } else {
+                    mobs.spawn(definition, instance, position).whenComplete((mob, spawnFailure) -> {
+                        if (spawnFailure != null) ServerExceptions.report("MobCommands#spawn", spawnFailure);
                         player.scheduler().scheduleNextTick(() -> {
                             if (!player.isOnline() || !admin.test(player)) return;
                             if (spawnFailure == null) send(player, "P_5704", Component.text(mob.mobId()),
                                     ChatActions.copyable(mob.getUuid().toString(), messages, language.apply(player)));
                             else failed(player, "Mob を出現させられませんでした。");
-                        }));
-            }
-        }));
+                        });
+                    });
+                }
+            });
+        });
     }
 
     private void give(Player player, Predicate<Player> adminMode, String id, int count) {

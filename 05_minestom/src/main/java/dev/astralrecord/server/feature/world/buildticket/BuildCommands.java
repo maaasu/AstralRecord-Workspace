@@ -5,6 +5,7 @@ import static net.minestom.server.command.builder.arguments.ArgumentType.Literal
 import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.GameCommands;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.world.Worlds;
@@ -86,6 +87,7 @@ public final class BuildCommands {
     private final String serverId;
     private final Map<UUID, Selection> selections = new ConcurrentHashMap<>();
     private final AtomicBoolean syncInFlight = new AtomicBoolean();
+    private final AtomicBoolean runtimeSyncFailed = new AtomicBoolean();
     private volatile boolean lastReportedNonEmpty = true;
     private volatile List<String> cachedTicketIds = List.of();
 
@@ -346,6 +348,7 @@ public final class BuildCommands {
         try {
             sourceSchem = SpongeSchematicCodec.exportRegion(instance, bounds);
         } catch (IOException ex) {
+            ServerExceptions.report("BuildCommands#createTicket", ex);
             player.sendMessage(Component.text("元地形の書き出しに失敗しました: " + ex.getMessage(), NamedTextColor.RED));
             return;
         }
@@ -373,6 +376,7 @@ public final class BuildCommands {
                     broadcastTicketsRefresh();
                 });
             } catch (IOException ex) {
+                ServerExceptions.report("BuildCommands#createTicket", ex);
                 sessions.onTick(player, session, () ->
                         player.sendMessage(Component.text("チケット作成に失敗しました: " + ex.getMessage(), NamedTextColor.RED)));
             }
@@ -408,6 +412,7 @@ public final class BuildCommands {
                     }
                 });
             } catch (IOException ex) {
+                ServerExceptions.report("BuildCommands#listTickets", ex);
                 sessions.onTick(player, session, () ->
                         player.sendMessage(Component.text("チケット一覧の取得に失敗しました: " + ex.getMessage(), NamedTextColor.RED)));
             }
@@ -447,6 +452,7 @@ public final class BuildCommands {
                                     ticketUrl)));
                 });
             } catch (IOException ex) {
+                ServerExceptions.report("BuildCommands#infoTicket", ex);
                 sessions.onTick(player, session, () ->
                         player.sendMessage(Component.text("チケット取得に失敗しました: " + ex.getMessage(), NamedTextColor.RED)));
             }
@@ -467,6 +473,7 @@ public final class BuildCommands {
                     teleportToTicketCenter(player, item.shortId(), item.worldId(), item.bounds(), false);
                 });
             } catch (IOException ex) {
+                ServerExceptions.report("BuildCommands#teleportTicket", ex);
                 sessions.onTick(player, session, () ->
                         player.sendMessage(Component.text("チケット取得に失敗しました: " + ex.getMessage(), NamedTextColor.RED)));
             }
@@ -488,21 +495,22 @@ public final class BuildCommands {
                 "%sチケット %s の中心座標（%s: %.1f, %.1f, %.1f）へテレポートしました。",
                 prefix, shortId, worldId, targetPos.x(), targetPos.y(), targetPos.z()), NamedTextColor.GREEN);
         if (targetInstance != player.getInstance()) {
-            player.setInstance(targetInstance, targetPos).thenRun(() -> {
-                if (!player.isOnline()) return;
-                if (keepFlight) {
-                    player.setAllowFlying(true);
-                    player.setFlying(true);
-                }
-                player.sendMessage(message);
-            });
+            ServerExceptions.observe("BuildCommands#teleportToTicketCenter",
+                    player.setInstance(targetInstance, targetPos).thenRun(() -> {
+                        if (!player.isOnline()) return;
+                        if (keepFlight) {
+                            player.setAllowFlying(true);
+                            player.setFlying(true);
+                        }
+                        player.sendMessage(message);
+                    }));
             return;
         }
         if (keepFlight) {
             player.setAllowFlying(true);
             player.setFlying(true);
         }
-        player.teleport(targetPos);
+        ServerExceptions.observe("BuildCommands#teleportToTicketCenter", player.teleport(targetPos));
         player.sendMessage(message);
     }
 
@@ -529,6 +537,7 @@ public final class BuildCommands {
         Thread.startVirtualThread(() -> {
             try {
                 RuntimeSyncResult result = client.syncRuntime(serverId, onlineBuilders);
+                runtimeSyncFailed.set(false);
                 lastReportedNonEmpty = !onlineBuilders.isEmpty();
                 if (result.openTicketShortIds() != null) {
                     cachedTicketIds = result.openTicketShortIds();
@@ -547,8 +556,11 @@ public final class BuildCommands {
                 for (ApplyCommand cmd : result.applyCommands()) {
                     executeQueuedApply(cmd);
                 }
-            } catch (IOException ignored) {
-                // Retry on next scheduled tick.
+            } catch (IOException failure) {
+                // 定期ポーリングのため連続失敗時は初回のみ記録し、次回スケジュールで再試行する。
+                if (runtimeSyncFailed.compareAndSet(false, true)) {
+                    ServerExceptions.report("BuildCommands#triggerRuntimeSync", failure);
+                }
             } finally {
                 syncInFlight.set(false);
             }
@@ -579,10 +591,14 @@ public final class BuildCommands {
                             try {
                                 Files.createDirectories(rollbackDir);
                                 Files.write(rollbackPath(cmd.shortId()), snapshot);
-                            } catch (IOException ignored) {}
+                            } catch (IOException ex) {
+                                ServerExceptions.report("BuildCommands#executeQueuedApply", ex);
+                            }
                             try {
                                 client.markApplied(cmd.shortId());
-                            } catch (IOException ignored) {}
+                            } catch (IOException ex) {
+                                ServerExceptions.report("BuildCommands#executeQueuedApply", ex);
+                            }
                             safeReportApply(cmd.requestId(), true,
                                     result.changedBlocks(), result.appliedBlockEntities(), result.appliedEntities(), null);
                         });
@@ -603,11 +619,13 @@ public final class BuildCommands {
                         }
                         broadcastTicketsRefresh();
                     } catch (IOException | RuntimeException ex) {
+                        ServerExceptions.report("BuildCommands#executeQueuedApply", ex);
                         Thread.startVirtualThread(() ->
                                 safeReportApply(cmd.requestId(), false, 0, 0, 0, "反映に失敗しました: " + ex.getMessage()));
                     }
                 });
             } catch (IOException | RuntimeException ex) {
+                ServerExceptions.report("BuildCommands#executeQueuedApply", ex);
                 safeReportApply(cmd.requestId(), false, 0, 0, 0, "自動反映の準備に失敗しました: " + ex.getMessage());
             }
         });
@@ -617,8 +635,8 @@ public final class BuildCommands {
             UUID requestId, boolean succeeded, int changedBlocks, int appliedBlockEntities, int appliedEntities, String errorMessage) {
         try {
             client.reportApplyResult(requestId, succeeded, changedBlocks, appliedBlockEntities, appliedEntities, errorMessage);
-        } catch (IOException ignored) {
-            // Best-effort completion report.
+        } catch (IOException ex) {
+            ServerExceptions.report("BuildCommands#safeReportApply", ex);
         }
     }
 
@@ -659,10 +677,14 @@ public final class BuildCommands {
                             try {
                                 Files.createDirectories(rollbackDir);
                                 Files.write(rollbackPath(ticket.shortId()), snapshot);
-                            } catch (IOException ignored) {}
+                            } catch (IOException ex) {
+                                ServerExceptions.report("BuildCommands#applyTicket", ex);
+                            }
                             try {
                                 client.markApplied(ticket.shortId());
-                            } catch (IOException ignored) {}
+                            } catch (IOException ex) {
+                                ServerExceptions.report("BuildCommands#applyTicket", ex);
+                            }
                         });
                         rememberId(ticket.shortId());
                         player.sendMessage(Component.text("チケット " + ticket.shortId() + " (v" + targetRev
@@ -674,10 +696,12 @@ public final class BuildCommands {
                                 .append(Component.text("  "))
                                 .append(suggestButton("[元に戻す]", "/build ticket rollback " + ticket.shortId(), NamedTextColor.AQUA)));
                     } catch (IOException ex) {
+                        ServerExceptions.report("BuildCommands#applyTicket", ex);
                         player.sendMessage(Component.text("反映に失敗しました: " + ex.getMessage(), NamedTextColor.RED));
                     }
                 });
             } catch (IOException | RuntimeException ex) {
+                ServerExceptions.report("BuildCommands#applyTicket", ex);
                 sessions.onTick(player, session, () ->
                         player.sendMessage(Component.text("候補の取得に失敗しました: " + ex.getMessage(), NamedTextColor.RED)));
             }
@@ -712,10 +736,12 @@ public final class BuildCommands {
                         player.sendMessage(Component.text("チケット " + ticket.shortId()
                                 + " を適用前の状態へ戻しました（復元ブロック: " + result.changedBlocks() + "）。", NamedTextColor.GREEN));
                     } catch (IOException ex) {
+                        ServerExceptions.report("BuildCommands#rollbackTicket", ex);
                         player.sendMessage(Component.text("ロールバックに失敗しました: " + ex.getMessage(), NamedTextColor.RED));
                     }
                 });
             } catch (IOException ex) {
+                ServerExceptions.report("BuildCommands#rollbackTicket", ex);
                 sessions.onTick(player, session, () ->
                         player.sendMessage(Component.text("ロールバック処理に失敗しました: " + ex.getMessage(), NamedTextColor.RED)));
             }
@@ -742,6 +768,7 @@ public final class BuildCommands {
                     }
                 });
             } catch (IOException ex) {
+                ServerExceptions.report("BuildCommands#deleteTicket", ex);
                 sessions.onTick(player, session, () ->
                         player.sendMessage(Component.text("チケットの削除に失敗しました: " + ex.getMessage(), NamedTextColor.RED)));
             }

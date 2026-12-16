@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.player.playerclass;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
@@ -69,6 +70,7 @@ public final class ClassSelectionActions {
                     if (current(owner) && nearby.getAsBoolean() && visit.getAsBoolean()) show(owner, state);
                 });
             } catch (IOException | RuntimeException invalid) {
+                ServerExceptions.report("ClassSelectionActions#open", invalid);
                 sessions.onTick(player, session, () -> {
                     if (current(owner) && nearby.getAsBoolean() && visit.getAsBoolean()) message(owner, "class_selection_unavailable");
                 });
@@ -259,6 +261,7 @@ public final class ClassSelectionActions {
             // 管理者によるレベル変更が確実に拒否された場合は再読込しない。
             if (levelChange) attempted = false;
         } catch (IOException | RuntimeException invalid) {
+            ServerExceptions.report("ClassSelectionActions#persist", invalid);
             // 応答不明でも成功を表示せず、確定した状態を読み直す。
             if (levelChange && attempted) error = "level_command_unknown";
         } finally {

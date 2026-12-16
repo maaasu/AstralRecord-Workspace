@@ -2,6 +2,7 @@ package dev.astralrecord.server.core;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.life.fishing.gui.FishingViewCapabilities;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenus;
@@ -216,6 +217,7 @@ public final class ServerResourcePack {
             if (player.isOnline()) player.kick(notice(api, language, "pack_required_timeout"));
             waiting.complete(null);
         }, TaskSchedule.duration(timeout), TaskSchedule.stop());
+        ServerExceptions.observe("ServerResourcePack#require", waiting);
         waiting.whenComplete((ignored, failure) -> expiry.cancel());
         // 要求発行中に切断した場合も、構成処理内に未完了の待ちを残さない。
         if (!player.isOnline()) waiting.complete(null);
@@ -225,6 +227,7 @@ public final class ServerResourcePack {
         try {
             return api.loadPlayerSettings(player.getUuid()).value(PlayerSettingKey.LANGUAGE);
         } catch (IOException unavailable) {
+            ServerExceptions.report("ServerResourcePack#configurationLanguage", unavailable);
             return "ja";
         }
     }
@@ -244,6 +247,7 @@ public final class ServerResourcePack {
             // 固定URLモードだけは配布側の同SHA情報を別途参照する。
             return features(sha1, api.resourcePackManifest().getAsJsonObject("java"));
         } catch (IOException | RuntimeException unavailable) {
+            ServerExceptions.report("ServerResourcePack#publishedFeatures", unavailable);
             return Features.NONE;
         }
     }

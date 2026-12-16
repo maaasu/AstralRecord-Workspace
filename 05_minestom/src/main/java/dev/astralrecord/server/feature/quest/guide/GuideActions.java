@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.quest.guide;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.quest.guide.GuideService.Signal;
 import dev.astralrecord.server.feature.world.Worlds;
@@ -172,6 +173,7 @@ public final class GuideActions {
                     if (sessions.gameplay(player) == session && session.characterGeneration == generation) display.run();
                 });
             } catch (IOException | RuntimeException unavailable) {
+                ServerExceptions.report("GuideActions#submit", unavailable);
                 sessions.onTick(player, session, () -> {
                     if (sessions.gameplay(player) == session && session.characterGeneration == generation)
                         api.messages().sendSystem(player, session.language, "guide_unavailable");

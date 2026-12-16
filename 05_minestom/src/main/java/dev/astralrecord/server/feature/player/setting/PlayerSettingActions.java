@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.player.setting;
 
 import static dev.astralrecord.server.feature.player.setting.PlayerSettingKey.*;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.mob.SpawnerDisplays;
 import dev.astralrecord.server.feature.account.user.UserAccess;
@@ -120,6 +121,7 @@ public final class PlayerSettingActions {
                     if (!session.transferring && previous == player.getOpenInventory()) action.accept(session);
                 });
             } catch (IOException unavailable) {
+                ServerExceptions.report("PlayerSettingActions#ready", unavailable);
                 sessions.onTick(player, session, () -> send(player, "P_5325"));
             }
         })) send(player, "request_pending");
@@ -155,6 +157,7 @@ public final class PlayerSettingActions {
                         else send(player, "P_5061");
                     });
                 } catch (IOException failure) {
+                    ServerExceptions.report("PlayerSettingActions#change", failure);
                     sessions.onTick(player, session, () -> send(player, "P_5326"));
                 }
             })) send(player, "request_pending");
@@ -191,6 +194,7 @@ public final class PlayerSettingActions {
         try {
             notify.run();
         } catch (IllegalArgumentException missing) {
+            // メッセージキー未定義時のフォールバック表示。
             player.sendMessage(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand()
                     .deserialize("&8[&6AstralRecord&8]&r " + fallback));
         }

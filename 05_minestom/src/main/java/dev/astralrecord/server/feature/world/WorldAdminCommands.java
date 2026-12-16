@@ -4,6 +4,7 @@ import static net.minestom.server.command.builder.arguments.ArgumentType.Literal
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
 import com.google.gson.JsonArray;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.world.admin.AdminWorldTeleportItem;
 import dev.astralrecord.server.feature.world.admin.WorldAdminMenu;
@@ -16,6 +17,8 @@ import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
@@ -220,14 +223,22 @@ public final class WorldAdminCommands {
             return;
         }
         var instance = worlds.instance(id);
-        worlds.travelToDefaultSpawn(player, id, true).whenComplete((unused, error) -> sessions.onTick(player, session, () -> {
-            if (!access.ready(player, session)) return;
-            if (error == null && player.getInstance() == instance) {
-                send(player, session, "P_5761", definition == null ? Component.text(id) : definition.display());
-            } else {
-                send(player, session, "P_5766", Component.text(id), Component.text(id));
+        worlds.travelToDefaultSpawn(player, id, true).whenComplete((unused, error) -> {
+            if (error != null) {
+                Throwable cause = error instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : error;
+                if (!(cause instanceof CancellationException)) {
+                    ServerExceptions.report("WorldAdminCommands#teleport", cause);
+                }
             }
-        }));
+            sessions.onTick(player, session, () -> {
+                if (!access.ready(player, session)) return;
+                if (error == null && player.getInstance() == instance) {
+                    send(player, session, "P_5761", definition == null ? Component.text(id) : definition.display());
+                } else {
+                    send(player, session, "P_5766", Component.text(id), Component.text(id));
+                }
+            });
+        });
     }
 
     private void reload(Player player, Session session) {

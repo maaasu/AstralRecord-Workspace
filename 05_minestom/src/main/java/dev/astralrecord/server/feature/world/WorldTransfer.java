@@ -1,10 +1,12 @@
 package dev.astralrecord.server.feature.world;
 
+import dev.astralrecord.server.ServerExceptions;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -132,7 +134,15 @@ final class WorldTransfer {
     }
 
     private void completeMove(Request request, Pos spawn, Throwable failure) {
-        if (pending.get(request.player().getUuid()) != request) return;
+        if (pending.get(request.player().getUuid()) != request) {
+            if (failure != null) {
+                Throwable cause = failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
+                if (!(cause instanceof CancellationException)) {
+                    ServerExceptions.report("WorldTransfer#completeMove", cause);
+                }
+            }
+            return;
+        }
         if (failure == null && request.player().getInstance() == request.destination()) {
             if (spawn != null) request.player().setRespawnPoint(spawn);
             finish(request, null);
@@ -143,6 +153,7 @@ final class WorldTransfer {
 
     private void finish(Request request, Throwable failure) {
         pending.remove(request.player().getUuid(), request);
+        // 移動失敗は呼び出し元へ返す future に伝播させ、呼び出し側で文脈付きログを記録する。
         if (failure == null) request.result().complete(null);
         else request.result().completeExceptionally(failure);
     }

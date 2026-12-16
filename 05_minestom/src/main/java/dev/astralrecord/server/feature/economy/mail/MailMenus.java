@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.economy.mail;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.economy.currency.GoldCurrency;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.economy.mail.MailService.Entry;
@@ -176,6 +177,7 @@ public final class MailMenus {
                 try {
                     result = context.current().getAsBoolean() ? load.run() : null;
                 } catch (IOException unavailable) {
+                    ServerExceptions.report("MailMenus#submit", unavailable);
                     result = () -> {
                         GuiSound.DENY.play(player);
                         player.sendMessage(label("mail_unavailable"));

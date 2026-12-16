@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.inventory;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
@@ -111,6 +112,7 @@ public final class BundleOpening {
         try {
             definition = BundleSettlement.fixedDefinition(model);
         } catch (IOException invalid) {
+            ServerExceptions.report("BundleOpening#use", invalid);
             notices.accept(player, "bundle_unavailable");
             return true;
         }
@@ -185,6 +187,7 @@ public final class BundleOpening {
             return Sound.sound(Key.key(key), Sound.Source.PLAYER,
                     decimal(sound, "volume", 1f, 4f), decimal(sound, "pitch", 1f, 2f));
         } catch (IllegalArgumentException invalid) {
+            // 未知または不正なサウンドキーは無視する。
             return null;
         }
     }
@@ -203,6 +206,7 @@ public final class BundleOpening {
                     new Vec(decimal(row, "offsetX", 0f, 4f), decimal(row, "offsetY", 0f, 4f),
                             decimal(row, "offsetZ", 0f, 4f)), decimal(row, "extra", 0f, 2f), count);
         } catch (IllegalArgumentException invalid) {
+            // 未知または不正なパーティクルキーは無視する。
             return null;
         }
     }

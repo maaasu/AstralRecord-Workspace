@@ -254,6 +254,7 @@ public final class NpcManagement implements AutoCloseable {
                 }
             }));
         } catch (RejectedExecutionException stopped) {
+            // サーバー停止中の実行拒否は無視する。
             busy.set(false);
         }
     }

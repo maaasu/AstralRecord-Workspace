@@ -1,10 +1,13 @@
 package dev.astralrecord.server.feature.skill.tree;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
@@ -102,7 +105,14 @@ public final class SkillTreeRoute<C> {
             travel = CompletableFuture.failedFuture(problem);
         }
         var reply = new CompletableFuture<Result>();
-        travel.whenComplete((ignored, failure) -> dispatch.accept(() -> {
+        travel.whenComplete((ignored, failure) -> {
+            if (failure != null) {
+                Throwable cause = failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
+                if (!(cause instanceof CancellationException)) {
+                    ServerExceptions.report("SkillTreeRoute#move", cause);
+                }
+            }
+            dispatch.accept(() -> {
             if (!permitted.getAsBoolean()) {
                 if (!entering && visit.origin != null && TREE.equals(gateway.currentWorld(connection))
                         && Objects.equals(visit.owner, gateway.owner(connection)))
@@ -118,7 +128,8 @@ public final class SkillTreeRoute<C> {
                 visits.remove(connection, visit);
             }
             reply.complete(!arrived ? Result.UNAVAILABLE : entering ? Result.ENTERED : Result.RETURNED);
-        }));
+            });
+        });
         return reply;
     }
 

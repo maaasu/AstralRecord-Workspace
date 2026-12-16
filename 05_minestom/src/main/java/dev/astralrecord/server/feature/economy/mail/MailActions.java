@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.economy.mail;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.economy.mail.MailMenus.ClaimResult;
 import dev.astralrecord.server.feature.quest.service.QuestService.RewardUnavailable;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
@@ -104,6 +105,7 @@ public final class MailActions {
                     default -> ClaimResult.FAILED;
                 };
             } catch (IOException failure) {
+                ServerExceptions.report("MailActions#claim", failure);
                 if (!session.inventory.rewardPending(operation)) return ClaimResult.FAILED;
                 outcome.thenAccept(result -> sessions.onTick(player, session, () -> settled.accept(result)));
                 return ClaimResult.CONFIRMING;

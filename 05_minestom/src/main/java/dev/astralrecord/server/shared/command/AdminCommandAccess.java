@@ -1,5 +1,6 @@
 package dev.astralrecord.server.shared.command;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.account.user.UserAccess;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
@@ -140,6 +141,7 @@ public final class AdminCommandAccess {
             boolean allowed = users.isBuilderOrAdmin(player.getUuid());
             return allowed && sessions.isCurrent(player, session) && player.isOnline() ? null : denied;
         } catch (IOException | RuntimeException failure) {
+            ServerExceptions.report("AdminCommandAccess#permissionErrorBuilder", failure);
             return unavailable;
         } finally {
             sessions.onTick(player, session, () -> syncClient(player, session));
@@ -154,6 +156,7 @@ public final class AdminCommandAccess {
                     : users.isAdministrator(player.getUuid());
             return allowed && sessions.isCurrent(player, session) && player.isOnline() ? null : denied;
         } catch (IOException | RuntimeException failure) {
+            ServerExceptions.report("AdminCommandAccess#permissionError", failure);
             return unavailable;
         } finally {
             sessions.onTick(player, session, () -> syncClient(player, session));

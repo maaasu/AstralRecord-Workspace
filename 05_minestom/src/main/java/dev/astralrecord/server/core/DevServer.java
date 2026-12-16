@@ -1,6 +1,7 @@
 package dev.astralrecord.server.core;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.server.feature.combat.CombatDefense;
 import dev.astralrecord.server.feature.combat.CombatDps;
@@ -329,6 +330,10 @@ public final class DevServer {
         }
         JsonObject bootstrap = api.bootstrap(terrain.worldIds(), worldDefinitions);
         worlds = new Worlds(worldsRoot, bootstrap, worldDefinitions);
+        dev.astralrecord.server.ServerExceptions.setWorldNameResolver(instance -> {
+            String id = worlds.worldId(instance);
+            return id != null ? id : instance.getUuid().toString();
+        });
         navigation.playerInfo(masters, worlds, this::playerDefense);
         logStartupTime("ワールドの読み込みが完了しました　" + worlds.names().size() + " ワールド", worldsStartedAt);
 
@@ -911,17 +916,19 @@ public final class DevServer {
         try {
             api.startCharacterRuntime();
         } catch (Exception unavailable) {
+            ServerExceptions.report("DevServer#startCharacterRuntime", unavailable);
             System.err.println("Devの保存セッションの初期化に失敗しました。設定を確認してください。参加は受け付けません。");
         }
         sessions.startPlayTime();
         market.startWebPurchasePolling();
         startWebServerBoostPurchases();
         challenges.start();
-        masterUpdates.execute(guide::refreshReminderDefinitions);
-        masterUpdates.scheduleWithFixedDelay(() -> {
+        masterUpdates.execute(ServerExceptions.guarded(
+                "DevServer#refreshReminderDefinitions", guide::refreshReminderDefinitions));
+        masterUpdates.scheduleWithFixedDelay(ServerExceptions.guarded("DevServer#masterUpdates", () -> {
             operations.refreshMastersIfChanged();
             guide.refreshReminderDefinitions();
-        }, 30, 30, TimeUnit.SECONDS);
+        }), 30, 30, TimeUnit.SECONDS);
         logStartupTime("運用サービスの起動処理にかかった時間", servicesStartedAt);
         System.out.println(npcStatus("ja"));
         System.out.println(masterStatus());
@@ -950,6 +957,7 @@ public final class DevServer {
             });
         } catch (IOException | RuntimeException unavailable) {
             if (worker != null) worker.close();
+            ServerExceptions.report("DevServer#startWebServerBoostPurchases", unavailable);
             System.err.println("Webサーバーブースト購入の保留処理を開始できません。決済は実行しません。");
         }
     }

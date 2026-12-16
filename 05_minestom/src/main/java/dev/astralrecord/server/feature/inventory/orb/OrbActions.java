@@ -1,5 +1,7 @@
 package dev.astralrecord.server.feature.inventory.orb;
 
+import dev.astralrecord.server.ServerExceptions;
+
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
@@ -262,6 +264,7 @@ public final class OrbActions {
             GuiSound.DENY.play(player);
             send(player, session, denied.reason() == StorageService.Reason.NO_SPACE ? "P_5992" : "P_5289");
         } catch (IOException unavailable) {
+            ServerExceptions.report("OrbActions#withdraw", unavailable);
             GuiSound.DENY.play(player);
             send(player, session, "P_5290");
             open(player, null);
@@ -485,14 +488,15 @@ public final class OrbActions {
             else send(player, session, declined.key());
             return;
         } catch (IOException stale) {
+            ServerExceptions.report("OrbActions#execute", stale);
             GuiSound.DENY.play(player);
             send(player, session, "P_5290");
             open(player, selection.orb().id());
             return;
         } catch (RuntimeException unexpected) {
+            ServerExceptions.report("OrbActions#execute", unexpected);
             GuiSound.DENY.play(player);
             send(player, session, "orb_operation_error");
-            System.err.println("オーブの操作結果を確認できません　" + unexpected.getClass().getSimpleName());
             return;
         }
         boolean allFailed = !operations.isEmpty() && operations.stream()

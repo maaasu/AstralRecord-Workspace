@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.quest.record;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.challenge.ChallengeLoot;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
@@ -122,15 +123,18 @@ public final class AdventureRecordMenus {
             } catch (IOException e) {
                 throw new java.io.UncheckedIOException(e);
             }
-        }).whenComplete((state, error) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-            if (!player.isOnline() || !request.getAsBoolean()) return;
-            if (error != null || state == null) {
-                GuiSound.DENY.play(player);
-                api.messages().sendSystem(player, lang, "adventure_load_failed");
-                return;
-            }
-            showMobList(player, state, GuiSound.OPEN);
-        }));
+        }).whenComplete((state, error) -> {
+            if (error != null) ServerExceptions.report("AdventureRecordMenus#open", error);
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                if (!player.isOnline() || !request.getAsBoolean()) return;
+                if (error != null || state == null) {
+                    GuiSound.DENY.play(player);
+                    api.messages().sendSystem(player, lang, "adventure_load_failed");
+                    return;
+                }
+                showMobList(player, state, GuiSound.OPEN);
+            });
+        });
     }
 
     private Catalog loadCatalog(String revision) throws IOException {
@@ -140,8 +144,9 @@ public final class AdventureRecordMenus {
         ChallengeLoot loot = null;
         try {
             loot = ChallengeLoot.loadFieldTables(api::readMaster);
-        } catch (IOException ignored) {
+        } catch (IOException failure) {
             // ルートテーブル読込失敗時は直接ドロップのみで継続する
+            ServerExceptions.report("AdventureRecordMenus#loadCatalog", failure);
         }
         List<MobEntry> mobs = new ArrayList<>();
         Set<String> droppable = new LinkedHashSet<>();
@@ -734,6 +739,7 @@ public final class AdventureRecordMenus {
         try {
             return obj.get(key).getAsDouble();
         } catch (RuntimeException ignored) {
+            // 数値変換できない項目は既定値へフォールバックする。
             return fallback;
         }
     }

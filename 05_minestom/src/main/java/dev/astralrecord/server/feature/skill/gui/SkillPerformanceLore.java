@@ -81,6 +81,7 @@ final class SkillPerformanceLore {
         try {
             return learned == null ? definition.resolveForLevel(1, items) : definition.resolve(learned, items);
         } catch (IllegalArgumentException | IllegalStateException invalid) {
+            // スキル定義やレベルが解決できない場合は性能欄を省略する。
             return null;
         }
     }

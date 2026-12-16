@@ -142,6 +142,7 @@ public final class SkillTreeViewEvaluation {
             adjacent.replaceAll((id, other) -> Set.copyOf(other));
             return Optional.of(new SkillTreeViewEvaluation(generation, root, initial, goldCost(definition), nodes, adjacent, parents));
         } catch (RuntimeException invalid) {
+            // 定義 JSON の形式不正時は未検証扱い（empty）として表示を抑止する。
             return Optional.empty();
         }
     }
@@ -237,6 +238,7 @@ public final class SkillTreeViewEvaluation {
         try {
             if (sourceClass != null) source = classId(sourceClass);
         } catch (IllegalArgumentException invalid) {
+            // 不正な職業 ID 入力は未検証扱いとする。
             return Optional.empty();
         }
         if (node.points() == Points.PASSIVE_POINT) {
@@ -287,6 +289,7 @@ public final class SkillTreeViewEvaluation {
                 }
             }
         } catch (RuntimeException invalid) {
+            // 保持状態 JSON の形式不正時は未検証扱い（empty）とする。
             return Optional.empty();
         }
         return Optional.of(Map.copyOf(totals));
@@ -371,6 +374,7 @@ public final class SkillTreeViewEvaluation {
             }
             return Optional.of(new Evaluation(new SkillTreeViewPlan.Viewer(generation, presentations, chosen), Map.copyOf(cpLeft), Set.copyOf(unlocked)));
         } catch (RuntimeException invalid) {
+            // 保持状態 JSON の形式不正時は未検証扱い（empty）とする。
             return Optional.empty();
         }
     }

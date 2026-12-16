@@ -1,5 +1,6 @@
 package dev.astralrecord.server.core;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.skill.gui.SkillInventoryOverlay;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.core.PlayerSessions.Session;
@@ -373,6 +374,7 @@ public final class GameEvents {
             accounts.ensureSelected(player.getUuid(), player.getUsername());
             return player.isOnline();
         } catch (IOException | CompletionException unavailable) {
+            ServerExceptions.report("GameEvents#admit(" + player.getUsername() + ")", unavailable);
             System.err.println("参加に必要な登録情報を確認できませんでした。");
             player.kick(admissionFailure(api, access));
             return false;

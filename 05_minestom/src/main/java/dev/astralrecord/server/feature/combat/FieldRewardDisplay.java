@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.combat;
 
+import dev.astralrecord.server.ServerExceptions;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -161,6 +162,7 @@ public final class FieldRewardDisplay {
             }
             placement.whenComplete((ignored, failure) -> {
                 placementSettled.complete(null);
+                if (failure != null) ServerExceptions.report("FieldRewardDisplay#spawn", failure);
                 if (closed.get()) return;
                 if (failure != null || !canShow(player, scene, anchor)
                         || parts.stream().anyMatch(part -> scene.getEntityById(part.getEntityId()) != part)) {
