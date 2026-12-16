@@ -178,6 +178,10 @@ def injection(version):
             && (questPixelFont || (questScreen.y > questHeight + 4000.0
                 && questScreen.y < questHeight + 4120.0))) {{
         int questCorner = {vertex} & 3; // TL, BL, BR, TR in the vanilla glyph quad.
+        float questMidY = (questPixelFont ? 3779.0 : 4035.5) + (textShadow ? 1.0 : 0.0);
+        if ((questScreen.y - questHeight > questMidY) != (questCorner == 1 || questCorner == 2)) {{
+            questCorner ^= 2;
+        }}
         vec2 questSize = vec2(2.0 / abs(ProjMat[0][0]), questHeight);
         float panelHeight = float({PADDING * 2} + {ROW_HEIGHT} * questRows);
         float left = clamp(questSize.x - {WIDTH}.0, 0.0, {LEFT}.0);
@@ -310,6 +314,12 @@ def location_injection(version):
             tint = vec4(vec3(ink) / 255.0, 1.0);
         }}
         int corner = {vertex} & 3;
+        float locationMidY = locationBackground ? 4035.5
+            : locationIcon ? 4070.5
+            : (locationPixelAscent ? 3779.0 : 4036.5) + (locationShadow ? 1.0 : 0.0);
+        if ((questScreen.y - questHeight > locationMidY) != (corner == 1 || corner == 2)) {{
+            corner ^= 2;
+        }}
         vec2 pixel = windowOrigin + (origin + size * vec2(corner >= 2 ? 1.0 : 0.0,
             corner == 1 || corner == 2 ? 1.0 : 0.0)) * scale;
         gl_Position.xy = (vec2(-1.0, 1.0) + pixel / screen * vec2(2.0, -2.0)) * gl_Position.w;
@@ -395,6 +405,9 @@ def ring_injection(version):
             size = 0.0; // Preserve the zero-advance protocol but never obscure existing HUDs.
         }}
         int corner = {vertex} & 3;
+        if ((questScreen.y - questHeight > 4038.0) != (corner == 1 || corner == 2)) {{
+            corner ^= 2;
+        }}
         vec2 position = center + size * vec2(corner >= 2 ? 0.5 : -0.5,
             corner == 1 || corner == 2 ? 0.5 : -0.5);
         gl_Position.xy = (vec2(-1.0, 1.0) + position / viewportSize * vec2(2.0, -2.0)) * gl_Position.w;
