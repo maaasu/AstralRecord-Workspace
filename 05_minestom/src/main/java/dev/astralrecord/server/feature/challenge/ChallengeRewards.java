@@ -286,7 +286,7 @@ public final class ChallengeRewards {
             }
             if (!sameAccount(player, rewards)) return;
             if (!claim.received().isEmpty()) {
-                if (source != null) GuiSound.SUCCESS.play(player);
+                if (source != null) GuiSound.CLAIM.play(player);
                 send(player, rewards.session, "challenge_rewards_received",
                         Component.text(claim.received().stream().mapToLong(Reward::amount).sum()));
                 if (run.definition().type() == ChallengeType.BOSS)

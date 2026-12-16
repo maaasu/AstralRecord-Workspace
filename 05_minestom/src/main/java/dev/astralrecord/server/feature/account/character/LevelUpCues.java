@@ -47,23 +47,23 @@ public final class LevelUpCues {
         if (level > 0 && !rebirth) {
             heading = Component.text("レベルアップ", NamedTextColor.GOLD);
             cue = "player";
-            fallback = List.of(note(0, "bass", .65f, .79f), note(0, "bell", .55f, .79f),
-                    note(4, "bell", .62f, 1f), note(8, "bell", .67f, 1.19f),
-                    note(14, "bass", .54f, 1.19f), note(14, "bell", .74f, 1.59f));
+            fallback = List.of(note(0, "bass", .42f, .79f), note(0, "bell", .36f, .79f),
+                    note(4, "bell", .40f, 1f), note(8, "bell", .44f, 1.19f),
+                    note(14, "bass", .35f, 1.19f), note(14, "bell", .48f, 1.59f));
             stay = 1150;
         } else if (level > 0) {
             heading = Component.text("転生中のレベルアップ", NamedTextColor.AQUA);
             cue = "reincarnation";
-            fallback = List.of(note(0, "chime", .52f, .67f), note(3, "chime", .54f, 1f),
-                    note(6, "chime", .56f, 1.26f), note(10, "chime", .60f, 1.50f),
-                    note(15, "flute", .38f, 1f), note(15, "chime", .64f, 2f));
+            fallback = List.of(note(0, "chime", .34f, .67f), note(3, "chime", .36f, 1f),
+                    note(6, "chime", .38f, 1.26f), note(10, "chime", .40f, 1.50f),
+                    note(15, "flute", .26f, 1f), note(15, "chime", .42f, 2f));
             stay = 1100;
         } else {
             heading = Component.text("クラスレベルアップ", NamedTextColor.LIGHT_PURPLE);
             cue = "class";
-            fallback = List.of(note(0, "bit", .46f, .75f), note(2, "bit", .45f, .75f),
-                    note(6, "bit", .49f, .94f), note(9, "bit", .53f, 1.12f),
-                    note(13, "harp", .65f, .94f), note(13, "bit", .57f, 1.50f));
+            fallback = List.of(note(0, "bit", .30f, .75f), note(2, "bit", .30f, .75f),
+                    note(6, "bit", .33f, .94f), note(9, "bit", .35f, 1.12f),
+                    note(13, "harp", .42f, .94f), note(13, "bit", .38f, 1.50f));
             stay = 950;
         }
         var player = level > 0 ? Component.text("Lv." + level, NamedTextColor.WHITE) : Component.empty();
@@ -73,7 +73,7 @@ public final class LevelUpCues {
                 : level > 0 ? player : clazz;
         return new Cue(Title.title(heading.decorate(TextDecoration.BOLD), subtitle,
                 Title.Times.times(Duration.ZERO, Duration.ofMillis(stay), Duration.ofMillis(250))),
-                packReady ? List.of(new Note(0, sound("astralrecord:level_up." + cue, .85f, 1f))) : fallback);
+                packReady ? List.of(new Note(0, sound("astralrecord:level_up." + cue, .50f, 1f))) : fallback);
     }
 
     private static Note note(int tick, String instrument, float volume, float pitch) {

@@ -29,6 +29,7 @@ public enum GuiSound {
     GUIDE_STEP(null, "block.amethyst_block.chime", .60f, 1.20f),
     EQUIP(null, "item.armor.equip_generic", .70f, .95f),
     UNEQUIP(null, "item.armor.equip_leather", .60f, .88f),
+    CLAIM(null, "item.armor.equip_generic", .58f, 1.05f),
     DUMMY("dummy", "block.note_block.hat", .26f, .80f),
     CLOSE("close", "block.chest.close", .50f, .85f);
 
