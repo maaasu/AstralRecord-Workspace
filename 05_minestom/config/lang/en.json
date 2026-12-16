@@ -30,6 +30,8 @@
   "skilltree_load_retry": "&eFailed to load the Skill Tree. Retrying automatically.",
   "skilltree_route_busy": "&ePlease wait until the transfer completes.",
   "skilltree_route_usage": "&7Usage: /skilltree [back|help|node highlight [true|false]|node filter [stat[:stat...]]]",
+  "skilltree_bedrock_return_subtitle": "&7Use &e/skilltree back &7to return to base",
+  "skilltree_bedrock_center_notice": "&b[Bedrock Edition Notice]\n&fYou can also edit and review your Skill Tree on the official website.\n&7In-game editing may feel heavy depending on your device specs,\n&eso we recommend editing via the website.\n&8(Return to base: /skilltree back)",
   "skilltree_help": "&e/skilltree &7to enter the tree, &e/skilltree back &7to return to base.\n&e/skilltree node highlight [true|false] &7to toggle yellow beams on skill nodes.\n&e/skilltree node filter [stat[:stat...]] &7to show purple beams on matching nodes. Omit, or use off/clear to reset.\n&e/setting skill_tree_compact_display on &7to enable compact node display.",
   "skilltree_help_points": "&7You start with {0} PP and gain {1} CP upon unlocking a class for the first time. You earn 1 PP per new highest player level, and per class level you earn 2 CP as Adventurer or 1 CP for other classes.",
   "skilltree_help_unavailable": "Could not retrieve initial point settings for the Skill Tree.",

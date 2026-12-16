@@ -113,6 +113,7 @@ public final class SkillTreeDisplays {
         final Map<String, LabelVisual> labels = new HashMap<>();
         final Map<String, SkillTreeBeaconPackets.Beacon> beacons = new HashMap<>();
         final List<EdgePacket> bedrockEdges = new ArrayList<>();
+        Entity bedrockCenterNotice;
         SkillTreeViewPlan.View cachedOverlay;
         Entity focusInteraction;
         String focusedNodeId;
@@ -438,6 +439,8 @@ public final class SkillTreeDisplays {
                     entry.lastOverlayPos = viewerPosition;
                     entry.overlayModeAtSync = highOverview;
                 }
+            } else {
+                reconcileBedrockCenterNotice(player, entry, highOverview);
             }
 
             // ビーコン（ハイライト設定または移動時のみ空間グリッドで更新）
@@ -462,6 +465,35 @@ public final class SkillTreeDisplays {
                 entry.lastHighlight = highlight;
             }
         }
+    }
+
+    private void reconcileBedrockCenterNotice(Player player, Entry entry, boolean highOverview) {
+        if (highOverview || entry.origin == null) {
+            clearBedrockCenterNotice(player, entry);
+            return;
+        }
+        if (entry.bedrockCenterNotice != null) return;
+        var notice = new Entity(EntityType.TEXT_DISPLAY);
+        notice.setNoGravity(true);
+        var text = api.messages().component(language.apply(player), "skilltree_bedrock_center_notice");
+        notice.editEntityMeta(TextDisplayMeta.class, meta -> {
+            meta.setText(text);
+            meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+            meta.setScale(new Vec(1.0));
+            meta.setLineWidth(320);
+            meta.setBackgroundColor(0xA80A1020);
+            meta.setUseDefaultBackground(false);
+            meta.setTextOpacity((byte) -1);
+            meta.setShadow(true);
+        });
+        send(player, notice, entry.origin.add(0, 1.8, 0));
+        entry.bedrockCenterNotice = notice;
+    }
+
+    private static void clearBedrockCenterNotice(Player player, Entry entry) {
+        if (entry.bedrockCenterNotice == null) return;
+        if (player.isOnline()) player.sendPacket(new DestroyEntitiesPacket(List.of(entry.bedrockCenterNotice.getEntityId())));
+        entry.bedrockCenterNotice = null;
     }
 
     private static boolean isOverviewHeight(Pos viewerPos, Pos origin) {
@@ -998,6 +1030,7 @@ public final class SkillTreeDisplays {
             SkillTreeOverviewTiles.clearOverlay(player, entry.overlayNodes, entry.overlayEdges);
             clearNearNodes(player, entry);
             clearLabelsAndInteraction(player, entry);
+            clearBedrockCenterNotice(player, entry);
             SkillTreeBeaconPackets.reconcile(player, entry.beacons, Map.of());
             entry.bedrockEdges.clear();
             return preserved;

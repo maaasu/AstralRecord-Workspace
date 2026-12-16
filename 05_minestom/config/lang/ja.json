@@ -36,6 +36,8 @@
   "skilltree_overview_outside": "&cスキルツリーワールド内で /skilltree overview を実行してください。",
   "skilltree_overview_waiting": "&eスキルツリーの読み込み完了後に /skilltree overview を実行してください。",
   "skilltree_overview_bedrock_unsupported": "&e全体俯瞰モードは Java 版専用です。",
+  "skilltree_bedrock_return_subtitle": "&7拠点へ戻るには &e/skilltree back &7を入力してください",
+  "skilltree_bedrock_center_notice": "&b【統合版限定のご案内】\n&fスキルツリーは公式ウェブサイトからも編集・確認ができます。\n&7端末や動作環境のスペックによってはゲーム内での操作が重い場合があるため、\n&eウェブサイトからの編集を推奨しています。\n&8（拠点へ戻る: /skilltree back）",
   "skilltree_overview_warp": "&a指定したノード付近へ移動しました。",
   "skilltree_help_points": "&7初期値は {0} PP、クラス初解放時に {1} CP です。過去最高のプレイヤーレベルが1上がるごとに1 PP、クラスレベルが1上がるごとに冒険者は2 CP、その他のクラスは1 CPを獲得します。",
   "skilltree_help_unavailable": "スキルツリーの初期ポイント設定を取得できません。",
