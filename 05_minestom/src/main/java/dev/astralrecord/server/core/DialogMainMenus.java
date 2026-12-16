@@ -154,11 +154,14 @@ public final class DialogMainMenus {
         if (backToMenu) {
             Component backLabel = DialogMenus.iconLabel(player, "back",
                     Component.text(plainLegacy(text(language, "setting_back_menu")), NamedTextColor.WHITE));
-            builder.exitAndClose(backLabel, Component.text("メインメニューへ戻ります", NamedTextColor.GRAY),
+            // チェストGUIへ戻るため ClearDialogPacket を挟まずに遷移し、カーソル位置を維持する。
+            builder.exitAction(backLabel, Component.text("メインメニューへ戻ります", NamedTextColor.GRAY),
                     DialogMenus.WIDE_BUTTON_WIDTH, () -> {
                         GuiSound.SELECT.play(player);
                         if (validSettingsSession(player, session, generation)) {
                             inventories.openMain(player);
+                        } else {
+                            DialogMenus.close(player);
                         }
                     });
         } else {
@@ -303,6 +306,9 @@ public final class DialogMainMenus {
             if (!changes.isEmpty()) {
                 session.settings.edit(changes);
                 navigation.settings.publish(player, session, changes, true);
+            }
+            if (keys.contains(NIGHT_VISION) && !changes.containsKey(NIGHT_VISION)) {
+                PlayerSettingActions.syncNightVision(player);
             }
         }
         if (nextLanguage != null) {

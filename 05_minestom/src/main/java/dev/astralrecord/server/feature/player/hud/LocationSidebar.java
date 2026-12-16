@@ -88,6 +88,27 @@ public final class LocationSidebar {
         return rows;
     }
 
+    /** サイドバーへ一時バフ・デバフ一覧を追加する。 */
+    public static Map<String, Component> withBuffs(Map<String, Component> base, List<EquippedSkillHud.BuffEntry> buffs) {
+        if (buffs == null || buffs.isEmpty()) return base;
+        var rows = new LinkedHashMap<>(base);
+        int desired = Math.min(5, buffs.size());
+        for (String optional : List.of("ping", "mspt")) {
+            if (rows.size() + desired <= MAX_LINES) break;
+            rows.remove(optional);
+        }
+        int limit = Math.min(desired, Math.max(0, MAX_LINES - rows.size()));
+        for (int index = 0; index < limit; index++) {
+            var buff = buffs.get(index);
+            var tone = buff.negative() ? NamedTextColor.RED : NamedTextColor.GREEN;
+            rows.put("buff_" + index, Component.text("◆ ", tone)
+                    .append(Component.text(buff.name(), NamedTextColor.WHITE))
+                    .append(Component.text(" [" + EquippedSkillHud.formatRemaining(buff.remainingTicks()) + "]",
+                            NamedTextColor.YELLOW)));
+        }
+        return rows;
+    }
+
     private static Component challengeCell(ChallengeHud.Cell cell) {
         var color = switch (cell.tone()) {
             case GRAY -> NamedTextColor.GRAY;

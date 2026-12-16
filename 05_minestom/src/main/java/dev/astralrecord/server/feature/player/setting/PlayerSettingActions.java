@@ -4,6 +4,7 @@ import static dev.astralrecord.server.feature.player.setting.PlayerSettingKey.*;
 
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
+import dev.astralrecord.server.feature.combat.CombatDisplay;
 import dev.astralrecord.server.feature.mob.SpawnerDisplays;
 import dev.astralrecord.server.feature.account.user.UserAccess;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
@@ -62,7 +63,7 @@ public final class PlayerSettingActions {
     public static void applyLoaded(Player player, PlayerSettings settings) {
         // 停止準備の取り消しで、まだ投影していないキャラクターの効果を有効にしない。
         if (player.getTag(PlayerSettings.TAG) != settings) return;
-        nightVision(player);
+        syncNightVision(player);
         PlayerSettingPresentation.refreshEquipment(player);
         PlayerSettingMenu.refresh(player);
     }
@@ -85,14 +86,17 @@ public final class PlayerSettingActions {
         }
     }
 
-    private static void nightVision(Player player) {
+    /** プレイヤー設定の暗視（NIGHT_VISION）をクライアントへ再同期する。 */
+    public static void syncNightVision(Player player) {
         if (PlayerSettings.enabled(player, NIGHT_VISION))
             player.addEffect(new Potion(PotionEffect.NIGHT_VISION, 0, Potion.INFINITE_DURATION, Potion.ICON_FLAG));
         else player.removeEffect(PotionEffect.NIGHT_VISION);
     }
 
     public boolean canSuggest(Player player, PlayerSettingKey key) {
-        return key != null && key != SERVER_RECORD_RETURN && key != BUILDER_SESSION && key != LANGUAGE && available(player, key)
+        return key != null && key != SERVER_RECORD_RETURN && key != BUILDER_SESSION && key != LANGUAGE
+                && key != TEMP_DROP_DISPLAY && key != TEMP_BLOCK_DISPLAY && key != PERFORMANCE_INFO_DISPLAY
+                && available(player, key)
                 && (key != SPAWNER_VISUAL_MODE || spawnerViewer.test(player))
                 && (key != ADVENTURE_RECORD_SUPER_MODE || access.maySuggest(player.getUuid(), false));
     }
@@ -130,7 +134,9 @@ public final class PlayerSettingActions {
     public void list(Player player) {
         ready(player, session -> {
             for (var key : PlayerSettingKey.values()) {
-                if (key == SERVER_RECORD_RETURN || key == BUILDER_SESSION || key == LANGUAGE || key == PERFORMANCE_INFO_DISPLAY || key == ADVENTURE_RECORD_SUPER_MODE
+                if (key == SERVER_RECORD_RETURN || key == BUILDER_SESSION || key == LANGUAGE
+                        || key == PERFORMANCE_INFO_DISPLAY || key == ADVENTURE_RECORD_SUPER_MODE
+                        || key == TEMP_DROP_DISPLAY || key == TEMP_BLOCK_DISPLAY
                         || key == SPAWNER_VISUAL_MODE && !spawnerViewer.test(player)) continue;
                 if (!available(player, key)) send(player, "P_6812", name(player, key));
                 else send(player, "P_5322", name(player, key), Component.text(key.label(session.settings.value(key))));
@@ -140,7 +146,11 @@ public final class PlayerSettingActions {
 
     public void change(Player player, String input, String value) {
         var key = PlayerSettingKey.find(input);
-        if (key == null || key == SERVER_RECORD_RETURN || key == BUILDER_SESSION) { send(player, "P_5323", Component.text(input)); return; }
+        if (key == null || key == SERVER_RECORD_RETURN || key == BUILDER_SESSION
+                || key == TEMP_DROP_DISPLAY || key == TEMP_BLOCK_DISPLAY) {
+            send(player, "P_5323", Component.text(input));
+            return;
+        }
         if (key == LANGUAGE) { send(player, "P_5324", Component.text(key.name()), Component.text(value)); return; }
         if (!available(player, key)) { send(player, "P_6812", name(player, key)); return; }
         if (key == SPAWNER_VISUAL_MODE && !spawnerViewer.test(player)) { send(player, "P_5719"); return; }
@@ -179,9 +189,10 @@ public final class PlayerSettingActions {
                     settingNotice(player, "設定の保存を確認できませんでした。", () -> send(player, "P_5326")));
         });
         player.setTag(PlayerSettings.TAG, session.settings);
-        if (changes.containsKey(NIGHT_VISION)) nightVision(player);
+        if (changes.containsKey(NIGHT_VISION)) syncNightVision(player);
         if (changes.containsKey(ARMOR_DISPLAY) || changes.containsKey(RANDOM_STATUS_RANGE_DISPLAY))
             PlayerSettingPresentation.refreshEquipment(player);
+        CombatDisplay.invalidateHud(player);
         if (announce && changes.containsKey(SPAWNER_VISUAL_MODE)) displays.settingsUpdated(player);
         if (announce) changes.forEach((key, value) -> settingNotice(player,
                 "設定を変更しました（" + key.label(value) + "）。",

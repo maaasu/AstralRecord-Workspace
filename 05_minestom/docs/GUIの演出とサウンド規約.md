@@ -60,6 +60,16 @@
 | リング切替 | `RING_SWITCH` | アクションリングの枠移動 |
 | 画面を閉じる | `CLOSE` | 閉じるボタンによる終了 |
 
+## 画面遷移とカーソル位置の維持規約
+
+クライアントは画面が一旦 `null` へ戻ったとき（`CloseWindowPacket` または `ClearDialogPacket` の受信後）にのみマウスカーソルを画面中央へ戻すため、**GUI 間の遷移では事前に閉じるパケットを送らず次の画面で直接置き換える**。
+
+- **Chest → Chest**: 同じ型・タイトルの更新は `ActionMenu.refreshFrom`（および統合版向け `BedrockInventoryBridge.refresh`）、別画面への遷移は `player.closeInventory()` を挟まず `BedrockInventoryBridge.open` を直接呼ぶ。
+- **Dialog → Dialog**: `button` / `submitButton` / `exitAction` の中から直接次の `DialogMenus.Builder#show*` を呼び、`DialogMenus.close` や `CloseWindowPacket` を送らない。
+- **Chest → Dialog**: `DialogMenus` 側でサーバー側の開中インベントリ状態を閉じる際、`CloseWindowPacket` を抑止したまま `ShowDialogPacket` で画面を直接置き換える。
+- **Dialog → Chest**: `button` / `exitAction` から直接インベントリを開く（`InventoryOpenEvent` で `ClearDialogPacket` を送らず Dialog セッションのみ解除する）。
+- **ゲーム画面へ戻る終了時のみ**: `player.closeInventory()` / `DialogMenus.close` / `buttonAndClose` / `exitClose` / `exitAndClose` を使い、明示的に閉じる。
+
 ## 関連
 
 - リソースパックの効果音仕様: [ボスと演出仕様（効果音）](../../50_resourcepack/docs/ボスと演出仕様.md#効果音)

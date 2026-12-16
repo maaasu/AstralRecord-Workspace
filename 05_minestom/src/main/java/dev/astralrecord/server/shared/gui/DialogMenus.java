@@ -34,7 +34,6 @@ import net.minestom.server.event.player.PlayerCustomClickEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
-import net.minestom.server.network.packet.server.play.CloseWindowPacket;
 import net.minestom.server.network.player.ResolvableProfile;
 import net.minestom.server.tag.Tag;
 
@@ -50,6 +49,8 @@ public final class DialogMenus {
     private static final String NAMESPACE = "astralrecord";
     private static final String KEY_PREFIX = "d/";
     private static final Tag<Session> ACTIVE = Tag.Transient("astralrecord.dialog_session");
+    public static final Tag<Boolean> SUPPRESS_CLOSE_WINDOW_PACKET =
+            Tag.Transient("astralrecord.suppress_close_window_packet");
     private static final AtomicLong TOKENS = new AtomicLong(1L);
     private static final Map<String, Character> ICON_GLYPHS = Map.ofEntries(
             Map.entry("status", '\uE700'),
@@ -90,13 +91,8 @@ public final class DialogMenus {
         events.addListener(PlayerCustomClickEvent.class, DialogMenus::onCustomClick);
         events.addListener(PlayerDisconnectEvent.class, event -> event.getPlayer().removeTag(ACTIVE));
         events.addListener(InventoryOpenEvent.class, event -> {
-            var player = event.getPlayer();
-            if (player.hasTag(ACTIVE)) {
-                player.removeTag(ACTIVE);
-                if (player.isOnline() && !BedrockInventoryBridge.isBedrock(player)) {
-                    player.closeDialog();
-                }
-            }
+            // 次の画面（OpenWindowPacket）がダイアログを直接置き換えるため ClearDialogPacket は送らずセッションのみ解除する。
+            event.getPlayer().removeTag(ACTIVE);
         });
     }
 
@@ -129,6 +125,11 @@ public final class DialogMenus {
         if (player == null || !player.isOnline()) return;
         Session session = player.getTag(ACTIVE);
         if (session != null && session.onRefresh != null) session.onRefresh.run();
+    }
+
+    /** 進行中のセッションだけを解除し、ClearDialogPacket は送らない（別画面へ直接遷移する場合に使用）。 */
+    public static void detach(Player player) {
+        if (player != null) player.removeTag(ACTIVE);
     }
 
     public static void close(Player player) {
@@ -235,8 +236,15 @@ public final class DialogMenus {
     }
 
     private static void dismissInventory(Player player) {
-        if (player.getOpenInventory() != null) player.closeInventory();
-        else player.sendPacket(new CloseWindowPacket(0));
+        if (player.getOpenInventory() == null) return;
+        // サーバー側の開中インベントリ状態を閉じて検証しつつ、CloseWindowPacket は抑止して
+        // 後続の ShowDialogPacket で直接画面を置き換える（カーソル位置リセットを防ぐ）。
+        player.setTag(SUPPRESS_CLOSE_WINDOW_PACKET, Boolean.TRUE);
+        try {
+            player.closeInventory();
+        } finally {
+            player.removeTag(SUPPRESS_CLOSE_WINDOW_PACKET);
+        }
     }
 
     private record Handler(Consumer<CompoundBinaryTag> action, boolean closesDialog) {}
@@ -322,7 +330,7 @@ public final class DialogMenus {
             return this;
         }
 
-        /** 押下後にチェスト GUI 等へ遷移するボタン（ダイアログを閉じてから処理を実行）。 */
+        /** 押下後にダイアログを完全に閉じてゲーム画面へ戻るボタン（他画面へ遷移する場合は {@link #button} を使う）。 */
         public Builder buttonAndClose(Component label, Component tooltip, int width, Runnable action) {
             buttons.add(staticButton(label, tooltip, width, action, true));
             return this;
@@ -355,7 +363,7 @@ public final class DialogMenus {
             return this;
         }
 
-        /** 下部単独の戻る・切替ボタン（チェスト画面など別種画面を開く場合）。 */
+        /** 下部単独の戻る・終了ボタン（押下後にゲーム画面へ戻る場合のみ使用し、他画面へ遷移する場合は {@link #exitAction} を使う）。 */
         public Builder exitAndClose(Component label, Component tooltip, int width, Runnable action) {
             exitButton = staticButton(label, tooltip, width, action, true);
             return this;

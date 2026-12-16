@@ -49,6 +49,7 @@ import net.minestom.server.event.player.PlayerEntityInteractEvent;
 import net.minestom.server.event.player.PlayerMoveEvent;
 import net.minestom.server.event.player.PlayerPacketEvent;
 import net.minestom.server.event.player.PlayerResourcePackStatusEvent;
+import net.minestom.server.event.player.PlayerRespawnEvent;
 import net.minestom.server.event.player.PlayerSpawnEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.event.player.PlayerUseItemEvent;
@@ -66,6 +67,7 @@ import dev.astralrecord.server.feature.quest.guide.GuideActions;
 import dev.astralrecord.server.feature.economy.market.MarketCommands;
 import dev.astralrecord.server.feature.life.pet.PetActions;
 import dev.astralrecord.server.feature.player.FieldAfk;
+import dev.astralrecord.server.feature.player.setting.PlayerSettingActions;
 import dev.astralrecord.server.feature.quest.QuestActions;
 import dev.astralrecord.server.feature.economy.sell.SellCommands;
 import dev.astralrecord.server.feature.economy.shop.ShopCommands;
@@ -414,6 +416,8 @@ public final class GameEvents {
                     if (!event.isFirstSpawn()) {
                         Session current = sessions.get(player);
                         if (current != null) current.diagnosticWorldChanges++;
+                        // ワールド移動の RespawnPacket でクライアントの暗視効果が消えるため再同期する。
+                        PlayerSettingActions.syncNightVision(player);
                         return;
                     }
                     Session session = sessions.begin(player);
@@ -426,6 +430,10 @@ public final class GameEvents {
                     profiles.load(player, session, true);
                     admin.syncClient(player, session);
                 });
+        events.addListener(
+                PlayerRespawnEvent.class,
+                // リスポーン時も RespawnPacket でクライアント側の効果が消えるため再同期する。
+                event -> PlayerSettingActions.syncNightVision(event.getPlayer()));
         events.addListener(
                 PlayerDisconnectEvent.class,
                 event -> {
