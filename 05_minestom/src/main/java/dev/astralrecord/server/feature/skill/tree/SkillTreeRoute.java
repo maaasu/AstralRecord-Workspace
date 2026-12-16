@@ -3,7 +3,10 @@ package dev.astralrecord.server.feature.skill.tree;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
+import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.server.shared.hud.TitleYield;
 import dev.astralrecord.server.shared.text.MessageCatalog;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -11,6 +14,8 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.title.Title;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.coordinate.Pos;
@@ -206,5 +211,12 @@ public final class SkillTreeRoute<C> {
             case RETURNED, STALE -> null;
         };
         if (key != null) messages.sendSystem(player, sessions.language(player), key);
+        if (result == Result.ENTERED && BedrockInventoryBridge.isBedrock(player)) {
+            // 統合版ではスキルツリー内の帰還 NPC が見えないため、サブタイトルで帰還コマンドを案内する。
+            var times = Title.Times.times(Duration.ofMillis(250), Duration.ofSeconds(5), Duration.ofMillis(500));
+            TitleYield.before(player, times);
+            var subtitle = messages.component(sessions.language(player), "skilltree_bedrock_return_subtitle");
+            player.showTitle(Title.title(Component.empty(), subtitle, times));
+        }
     }
 }

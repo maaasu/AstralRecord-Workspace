@@ -15,13 +15,17 @@ import net.minestom.server.entity.MetadataDef;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.packet.server.ServerPacket;
+import net.minestom.server.network.packet.server.play.DamageEventPacket;
 import net.minestom.server.network.packet.server.play.EntityAttributesPacket;
 import net.minestom.server.network.packet.server.play.EntityMetaDataPacket;
+import net.minestom.server.network.packet.server.play.EntityStatusPacket;
 import net.minestom.server.network.packet.server.play.UpdateHealthPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import dev.astralrecord.server.feature.challenge.dungeon.CartographHeldDisplay;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingPresentation;
+import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 
 /** 本人向けパケットで、RPGの実HPをバニラHUDのハート1列に換算する（Java版・統合版共通）。 */
 public final class HudPlayer extends Player {
@@ -74,6 +78,9 @@ public final class HudPlayer extends Player {
         }
         if (getPlayerConnection().getServerState() == ConnectionState.PLAY) {
             var original = SendablePacket.extractServerPacket(ConnectionState.PLAY, packet);
+            if (BedrockInventoryBridge.isBedrock(this) && suppressBedrockMobHurt(original)) {
+                return null;
+            }
             if (original instanceof ParticlePacket particles) {
                 var rendered = PlayerSettingPresentation.particles(this, particles);
                 if (rendered == null) return null;
@@ -117,6 +124,22 @@ public final class HudPlayer extends Player {
         var entries = new HashMap<>(metadata.entries());
         entries.put(index, Metadata.Float(heartHudHealth(health)));
         return new EntityMetaDataPacket(metadata.entityId(), entries);
+    }
+
+    /** 統合版ではモブ被弾イベントがプレイヤー旧ダメージ音として再生されるため、プレイヤー以外の被弾通知を止める。 */
+    private boolean suppressBedrockMobHurt(ServerPacket packet) {
+        int entityId;
+        if (packet instanceof DamageEventPacket damage) {
+            entityId = damage.targetEntityId();
+        } else if (packet instanceof EntityStatusPacket status && status.status() == 2) {
+            entityId = status.entityId();
+        } else {
+            return false;
+        }
+        if (entityId == getEntityId()) return false;
+        var instance = getInstance();
+        var target = instance == null ? null : instance.getEntityById(entityId);
+        return !(target instanceof Player);
     }
 
     private float heartHudHealth(float health) {
