@@ -117,6 +117,7 @@ $java = Read-PackEntries $root @(
     'assets/minecraft/textures/gui/sprites/hud/hotbar_selection.png.mcmeta'
     'assets/minecraft/textures/gui/sprites/hud/hotbar_offhand_left.png'
     'assets/minecraft/textures/gui/sprites/hud/hotbar_offhand_right.png'
+    'assets/astralrecord/items/hotbar_empty_slot.json'
     'assets/astralrecord/items/boss_reception_altar.json'
     'assets/astralrecord/items/dungeon_reception_gate.json'
     'assets/astralrecord/models/world/boss_reception_altar.json'
@@ -451,6 +452,7 @@ Add-PackEntries $java $versionsRoot @(
     'fishing-visuals-version.txt'
     'fishing-rod-tip-version.txt'
     'reception-display-version.txt'
+    'hotbar-empty-slot-version.txt'
     'mob-overhead-version.txt'
     'player-progress-hud-version.txt'
     'wide-combat-meter-version.txt'
@@ -831,6 +833,9 @@ if ($utf8.GetString($java['fishing-rod-tip-version.txt']) -cne '1') {
 $receptionVersionMarker = 'reception-display-version.txt'
 if ($utf8.GetString($java[$receptionVersionMarker]) -cne '1') {
     throw 'Invalid reception display version marker in resource pack.'
+}
+if ($utf8.GetString($java['hotbar-empty-slot-version.txt']) -cne '1') {
+    throw 'Invalid hotbar empty slot version marker in resource pack.'
 }
 $bedrock.Add($receptionVersionMarker, $java[$receptionVersionMarker])
 $receptionAnimationFrames = foreach ($style in @('boss', 'dungeon')) {

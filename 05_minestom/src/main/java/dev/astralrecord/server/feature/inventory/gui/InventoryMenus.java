@@ -96,6 +96,7 @@ public final class InventoryMenus {
     private static final Tag<String> PROJECTED = Tag.String("astralrecord.projected_item");
     private static final Tag<String> PROJECTED_INSTANCE = Tag.String("astralrecord.instance");
     private static final Tag<Boolean> NATIVE_BAG = Tag.Boolean("astralrecord.bag_display");
+    private static final String EMPTY_HOTBAR_MODEL = "astralrecord:hotbar_empty_slot";
     private static final LegacyComponentSerializer COLORS =
             LegacyComponentSerializer.legacyAmpersand();
     private static final int PRESETS_PER_PAGE = 27;
@@ -132,6 +133,7 @@ public final class InventoryMenus {
     private final Dispatch dispatch;
     private final SelectHeldSlot selectHeldSlot;
     private final Predicate<Player> javaGuiPack;
+    private volatile Predicate<Player> hotbarEmptySlotPack = player -> false;
     private final BiConsumer<Player, String> navigate;
     private final Consumer<Player> mainOpened;
     private final Function<Player, ItemStack> equippedPet;
@@ -188,6 +190,11 @@ public final class InventoryMenus {
 
     public void currencyDetails(Function<Data, List<Component>> details) {
         currencyDetails = details;
+    }
+
+    /** Java 版の空きホットバー手元非表示モデルを含む配布パックが適用済みかを判定する。 */
+    public void enableHotbarEmptySlotPack(Predicate<Player> ready) {
+        hotbarEmptySlotPack = ready == null ? player -> false : ready;
     }
 
     // Paper の /inventory は通常所持品を再表示し、別のコンテナを開かない。
@@ -357,17 +364,27 @@ public final class InventoryMenus {
     }
 
     private void renderEmptyHotbar(Player p, State s) {
+        boolean bedrock = BedrockInventoryBridge.isBedrock(p);
+        boolean hideHeldModel = !bedrock && hotbarEmptySlotPack.test(p);
         for (int n = 1; n <= 9; n++) {
             if (s.cells.containsKey(hotbar(n))) continue;
-            Material type =
-                    n == p.getHeldSlot() + 1
-                            ? Material.STONE_BUTTON
-                            : BedrockInventoryBridge.isBedrock(p)
-                                    ? Material.GLOW_LICHEN
-                                    : Material.GRAY_STAINED_GLASS_PANE;
-            ItemStack icon =
-                    item(type, msg(s, "hotbar_dummy", "n", n))
-                            .withLore(text(msg(s, "hotbar_dummy_help")));
+            ItemStack icon;
+            if (hideHeldModel) {
+                icon =
+                        item(Material.PAPER, msg(s, "hotbar_dummy", "n", n))
+                                .withLore(text(msg(s, "hotbar_dummy_help")))
+                                .with(DataComponents.ITEM_MODEL, EMPTY_HOTBAR_MODEL);
+            } else {
+                Material type =
+                        n == p.getHeldSlot() + 1
+                                ? Material.STONE_BUTTON
+                                : bedrock
+                                        ? Material.GLOW_LICHEN
+                                        : Material.GRAY_STAINED_GLASS_PANE;
+                icon =
+                        item(type, msg(s, "hotbar_dummy", "n", n))
+                                .withLore(text(msg(s, "hotbar_dummy_help")));
+            }
             if (s.preferredHotbar == n)
                 icon = icon.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
             nativeItem(p, n - 1, icon);
