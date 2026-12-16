@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.skill.scripting.engine;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.infrastructure.perf.Perf;
 import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
@@ -151,7 +152,9 @@ public final class ScriptDisplayVisuals {
         if (trackedEntities != null) trackedEntities.add(entity);
         Vec initialOrigin = origin;
         entity.setInstance(world, new Pos(initialOrigin.x(), initialOrigin.y(), initialOrigin.z(), yaw, pitch))
-                .whenComplete((ignored, err) -> world.scheduler().scheduleNextTick(() -> {
+                .whenComplete((ignored, err) -> {
+                    if (err != null) ServerExceptions.report("ScriptDisplayVisuals#spawnDisplay", err);
+                    world.scheduler().scheduleNextTick(() -> {
                     if (err != null || entity.isRemoved() || entity.getInstance() != world) {
                         if (!entity.isRemoved()) entity.remove();
                         if (trackedEntities != null) trackedEntities.remove(entity);
@@ -260,7 +263,8 @@ public final class ScriptDisplayVisuals {
                         if (trackedTasks != null && cleanupRef[0] != null) trackedTasks.remove(cleanupRef[0]);
                     }), TaskSchedule.tick(durationTicks), TaskSchedule.stop());
                     if (trackedTasks != null) trackedTasks.add(cleanupRef[0]);
-                }));
+                });
+                });
         return entity;
     }
 
@@ -357,6 +361,7 @@ public final class ScriptDisplayVisuals {
         entity.setInstance(world, new Pos(origin.x(), origin.y(), origin.z(), yaw, pitch))
                 .whenComplete((ignored, err) -> {
                     if (err != null) {
+                        ServerExceptions.report("ScriptDisplayVisuals#spawnModelFollower", err);
                         world.scheduler().scheduleNextTick(() -> {
                             if (!entity.isRemoved()) entity.remove();
                             if (trackedEntities != null) trackedEntities.remove(entity);
@@ -386,6 +391,7 @@ public final class ScriptDisplayVisuals {
                 if (entity.getUuid().equals(id)) return entity;
             }
         } catch (IllegalArgumentException ignored) {
+            // 不正な UUID 文字列は無視する。
         }
         return null;
     }
@@ -430,7 +436,9 @@ public final class ScriptDisplayVisuals {
 
         if (trackedEntities != null) trackedEntities.add(entity);
         entity.setInstance(world, new Pos(origin.x(), origin.y(), origin.z()))
-                .whenComplete((ignored, err) -> world.scheduler().scheduleNextTick(() -> {
+                .whenComplete((ignored, err) -> {
+                    if (err != null) ServerExceptions.report("ScriptDisplayVisuals#playSprite", err);
+                    world.scheduler().scheduleNextTick(() -> {
                     if (err != null || entity.isRemoved() || entity.getInstance() != world) {
                         if (!entity.isRemoved()) entity.remove();
                         if (trackedEntities != null) trackedEntities.remove(entity);
@@ -456,7 +464,8 @@ public final class ScriptDisplayVisuals {
                         return TaskSchedule.tick(frameTicks);
                     }), TaskSchedule.tick(frameTicks));
                     if (trackedTasks != null) trackedTasks.add(taskRef[0]);
-                }));
+                });
+                });
         return entity;
     }
 
@@ -668,6 +677,7 @@ public final class ScriptDisplayVisuals {
         try {
             return Key.key(raw.strip().toLowerCase(Locale.ROOT));
         } catch (RuntimeException ignored) {
+            // 不正なキー文字列は既定値へフォールバックする。
             return fallback;
         }
     }

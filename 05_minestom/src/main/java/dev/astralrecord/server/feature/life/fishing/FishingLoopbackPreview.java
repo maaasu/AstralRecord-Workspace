@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.life.fishing;
 
 import com.google.gson.Gson;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.life.fishing.gui.FishingFeedback;
 import dev.astralrecord.server.feature.life.fishing.gui.FishingPresentation;
 import dev.astralrecord.server.feature.life.fishing.service.FishingCatch;
@@ -81,19 +82,22 @@ public final class FishingLoopbackPreview {
                             MinecraftServer.getSchedulerManager().buildTask(() -> sessions.onTick(player, session, pending))
                                     .delay(TaskSchedule.seconds(3)).schedule();
                         }
-                        result.whenComplete((receipt, failure) -> sessions.onTick(player, session, () -> {
-                            if (!current.getAsBoolean()) return;
-                            if (failure != null || receipt == null || !receipt.has("fishingReceipt")) {
-                                feedback.rejected(player);
-                                return;
-                            }
-                            var decoded = JSON.fromJson(receipt.get("fishingReceipt"), FishingReceipt.class);
-                            if (decoded != null && proof.operation().equals(decoded.operation())) feedback.saved(player, decoded);
-                        }));
+                        result.whenComplete((receipt, failure) -> {
+                            if (failure != null) ServerExceptions.report("FishingLoopbackPreview#start", failure);
+                            sessions.onTick(player, session, () -> {
+                                if (!current.getAsBoolean()) return;
+                                if (failure != null || receipt == null || !receipt.has("fishingReceipt")) {
+                                    feedback.rejected(player);
+                                    return;
+                                }
+                                var decoded = JSON.fromJson(receipt.get("fishingReceipt"), FishingReceipt.class);
+                                if (decoded != null && proof.operation().equals(decoded.operation())) feedback.saved(player, decoded);
+                            });
+                        });
                     });
             var awards = new FishingRewardQueue(sessions, binding);
             var runtime = new FishingRuntime(events, contexts, new NativeFishingCombat(companionOwner), awards,
-                    (player, failure) -> LOG.log(System.Logger.Level.WARNING, "釣果を所持品キューに渡せませんでした"),
+                    (player, failure) -> ServerExceptions.report("FishingLoopbackPreview#enqueue", failure),
                     feedback, npcPriority(isNpc), RandomGenerator.getDefault());
             started = runtime;
             var scheduler = MinecraftServer.getSchedulerManager();
@@ -107,10 +111,10 @@ public final class FishingLoopbackPreview {
                             if (!current.revision().equals(generation.get().revision()))
                                 generation.set(readGeneration(current, api));
                         } catch (IOException | RuntimeException failure) {
-                            LOG.log(System.Logger.Level.WARNING, "釣りの検証データを更新できませんでした");
+                            ServerExceptions.report("FishingLoopbackPreview#refreshGeneration", failure);
                         } finally { busy.set(false); }
                     });
-                } catch (RejectedExecutionException closed) { busy.set(false); }
+                } catch (RejectedExecutionException closed) { /* シャットダウン中の再投入は無視する */ busy.set(false); }
             }, TaskSchedule.tick(100), TaskSchedule.tick(100));
             scheduler.buildShutdownTask(() -> {
                 task.cancel();
@@ -132,6 +136,7 @@ public final class FishingLoopbackPreview {
                 catch (RuntimeException cleanup) { invalid.addSuppressed(cleanup); }
             }
             worker.shutdownNow();
+            ServerExceptions.report("FishingLoopbackPreview#start", invalid);
             LOG.log(System.Logger.Level.WARNING, "釣りの検証条件を満たさないため無効のまま起動します");
             return null;
         }

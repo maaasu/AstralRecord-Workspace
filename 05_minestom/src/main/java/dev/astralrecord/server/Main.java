@@ -19,6 +19,7 @@ public final class Main {
         long startupStartedAt = System.nanoTime();
         TimestampedPrintStream.install();
         StandardLogChannels.install();
+        ServerExceptions.configureSystemProperties();
         String brand = propOrEnv("astral.brand", "ASTRAL_BRAND", "AstralRecord");
         System.out.printf(Locale.ROOT, "[起動] %s の起動を開始します。%n", brand);
         Path root =
@@ -34,6 +35,7 @@ public final class Main {
         int port = Integer.parseInt(propOrEnv("astral.port", "ASTRAL_PORT", "25574"));
         warnIfMinestomJfrDisabled();
         MinecraftServer server = MinecraftServer.init(new Auth.Velocity(secret));
+        ServerExceptions.install();
         registerBlockEntityHandlers(MinecraftServer.getBlockManager());
         MinecraftServer.setBrandName(brand);
         System.out.printf(Locale.ROOT,

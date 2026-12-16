@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.social.channelboost;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -58,7 +59,7 @@ public final class ChannelBoosts implements AutoCloseable {
     }
 
     public void start() {
-        poller.scheduleWithFixedDelay(this::poll, 0, 5, TimeUnit.SECONDS);
+        poller.scheduleWithFixedDelay(ServerExceptions.guarded("ChannelBoosts#poll", this::poll), 0, 5, TimeUnit.SECONDS);
     }
 
     @Override

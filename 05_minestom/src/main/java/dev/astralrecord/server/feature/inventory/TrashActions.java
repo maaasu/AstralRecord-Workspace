@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.inventory;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
@@ -196,6 +197,7 @@ public final class TrashActions {
         } catch (InventoryStore.InvalidMove denied) {
             notifyDenial(draft, denied);
         } catch (IOException unavailable) {
+            ServerExceptions.report("TrashActions#update", unavailable);
             message(draft.player, draft.session, "inventory_retry");
         }
     }
@@ -218,6 +220,7 @@ public final class TrashActions {
             notifyDenial(draft, denied);
             return;
         } catch (IOException unavailable) {
+            ServerExceptions.report("TrashActions#commit", unavailable);
             finish(draft);
             draft.player.closeInventory();
             message(draft.player, draft.session, "inventory_retry");

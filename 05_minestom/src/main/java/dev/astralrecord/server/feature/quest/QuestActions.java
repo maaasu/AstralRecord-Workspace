@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.quest;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.server.feature.social.channelboost.ChannelBoosts;
@@ -129,6 +130,7 @@ public final class QuestActions {
             } catch (IOException unavailable) {
                 if (session.questTracking == null)
                     reportUnavailable(player, session, character.accountId(), generation, unavailable);
+                else ServerExceptions.report("QuestActions#refreshTracking", unavailable);
             }
         })) {
             MinecraftServer.getSchedulerManager().buildTask(() -> {
@@ -169,6 +171,7 @@ public final class QuestActions {
             } catch (AstralApi.RequestRejected rejected) {
                 reportUnavailable(player, session, account, generation, rejected);
             } catch (IOException unavailable) {
+                ServerExceptions.report("QuestActions#queueKill", unavailable);
                 retryKill(player, session, account, lease, defeat, 20);
             } catch (RuntimeException invalidState) {
                 reportUnavailable(player, session, account, generation, invalidState);
@@ -307,6 +310,7 @@ public final class QuestActions {
             try {
                 notice = api.messages().system(session.language, "quest_unavailable");
             } catch (IllegalArgumentException missing) {
+                // メッセージキー未定義時のフォールバック表示。
                 notice = colored("&8[&6AstralRecord&8]&r クエストの状態を確認できませんでした。もう一度開いて進行を確認してください。");
             }
             player.sendMessage(notice);

@@ -405,6 +405,7 @@ public final class StorageService {
             metadata.remove(ACQUIRED_AT);
             return metadata.isEmpty() ? null : metadata.toString();
         } catch (JsonParseException invalid) {
+            // 壊れた旧メタデータは破棄する。
             return null;
         }
     }

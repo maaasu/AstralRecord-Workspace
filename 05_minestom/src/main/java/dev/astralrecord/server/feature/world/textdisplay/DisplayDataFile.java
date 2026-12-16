@@ -91,6 +91,7 @@ public final class DisplayDataFile {
             try {
                 Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException unsupported) {
+                // アトミック移動非対応のファイルシステムでは通常の上書き移動へフォールバックする。
                 Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
             }
         } finally {

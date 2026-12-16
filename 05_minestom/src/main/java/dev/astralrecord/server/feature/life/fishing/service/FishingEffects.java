@@ -12,7 +12,7 @@ public interface FishingEffects {
         private final FishingEffects delegate;private final boolean owns;
         Guard(FishingEffects delegate){this.delegate=delegate;boolean value=false;try{value=delegate.ownsCastDisplay();}catch(RuntimeException failure){failed(failure);}owns=value;}
         private void run(Runnable action){try{action.run();}catch(RuntimeException failure){failed(failure);}}
-        @Override public void failed(RuntimeException failure){try{delegate.failed(failure);}catch(RuntimeException ignored){}}
+        @Override public void failed(RuntimeException failure){try{delegate.failed(failure);}catch(RuntimeException ignored){ /* 診断の二次例外は進行へ波及させない */ }}
         @Override public boolean ownsCastDisplay(){return owns;}
         @Override public void castFrame(Player p,Pos t,Pos h,double l,boolean taut){run(()->delegate.castFrame(p,t,h,l,taut));}
         @Override public void castClosed(Player p){run(()->delegate.castClosed(p));}

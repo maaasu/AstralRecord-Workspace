@@ -1,10 +1,13 @@
 package dev.astralrecord.server.feature.social.channelboost;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import java.io.IOException;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
@@ -63,7 +66,14 @@ public final class ChannelBoostActions {
                 boosts.applyActivation(reply);
                 return reply;
             };
-        }).whenComplete((reply, failure) -> sessions.onTick(player, session, () -> {
+        }).whenComplete((reply, failure) -> {
+            if (failure != null) {
+                Throwable cause = failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
+                if (!(cause instanceof CancellationException)) {
+                    ServerExceptions.report("ChannelBoostActions#use", cause);
+                }
+            }
+            sessions.onTick(player, session, () -> {
             var current = sessions.gameplay(player);
             if (current != session || !account.equals(current.character.accountId())) return;
             String key;
@@ -73,7 +83,8 @@ public final class ChannelBoostActions {
                     && "boost_already_active".equals(reply.get("reason").getAsString())) key = "P_7614";
             else key = "P_7607";
             api.messages().sendSystem(player, session.language, key);
-        }));
+            });
+        });
         return true;
     }
 }

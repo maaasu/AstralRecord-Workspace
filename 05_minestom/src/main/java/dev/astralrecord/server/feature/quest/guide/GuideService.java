@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.quest.guide;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -183,6 +184,7 @@ public final class GuideService {
             try {
                 if (deliver(context, progress, chapter, eligible)) rewardsSent.add(chapter);
             } catch (IOException unavailable) {
+                ServerExceptions.report("GuideService#update", unavailable);
                 if (rewardFailure == null) rewardFailure = unavailable;
             }
         }

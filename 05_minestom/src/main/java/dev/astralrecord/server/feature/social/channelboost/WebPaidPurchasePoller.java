@@ -1,11 +1,14 @@
 package dev.astralrecord.server.feature.social.channelboost;
 
+import dev.astralrecord.server.ServerExceptions;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 
 /** 未接続のポーラー。I/O・保存排他・復旧はホストの保存laneが担当する。 */
@@ -61,6 +64,7 @@ public final class WebPaidPurchasePoller implements AutoCloseable {
     private final int maxActive, maxTracked;
     private final Map<UUID, Slot> slots = new LinkedHashMap<>();
     private boolean closed;
+    private boolean queryFailureReported;
 
     public WebPaidPurchasePoller(Host host, String canonical, int maxActive, int maxTracked) {
         if (canonical == null || canonical.isBlank() || maxActive < 1 || maxTracked < maxActive)
@@ -138,13 +142,29 @@ public final class WebPaidPurchasePoller implements AutoCloseable {
             @SuppressWarnings("unchecked")
             var query = (CompletionStage<List<Pending>>) slot.active;
             query.whenComplete((queue, error) -> {
+                Throwable reportFailure = null;
                 synchronized (this) {
-                    if (closed || slots.get(actor.account) != slot) return;
-                    slot.active = null;
-                    slot.pendingQuery = error == null ? first(queue, actor.account) : null;
+                    if (error == null) {
+                        queryFailureReported = false;
+                    } else if (!closed) {
+                        Throwable cause = error instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : error;
+                        if (!(cause instanceof CancellationException) && !queryFailureReported) {
+                            queryFailureReported = true;
+                            reportFailure = cause;
+                        }
+                    }
+                    if (!closed && slots.get(actor.account) == slot) {
+                        slot.active = null;
+                        slot.pendingQuery = error == null ? first(queue, actor.account) : null;
+                    }
                 }
+                if (reportFailure != null) ServerExceptions.report("WebPaidPurchasePoller#query", reportFailure);
             });
         } catch (RuntimeException unavailable) {
+            if (!queryFailureReported) {
+                queryFailureReported = true;
+                ServerExceptions.report("WebPaidPurchasePoller#query", unavailable);
+            }
             slots.remove(actor.account, slot);
         }
     }
@@ -162,6 +182,12 @@ public final class WebPaidPurchasePoller implements AutoCloseable {
             @SuppressWarnings("unchecked")
             var result = (CompletionStage<Outcome>) slot.active;
             result.whenComplete((outcome, error) -> {
+                if (error != null) {
+                    Throwable cause = error instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : error;
+                    if (!(cause instanceof CancellationException)) {
+                        ServerExceptions.report("WebPaidPurchasePoller#settle", cause);
+                    }
+                }
                 synchronized (this) {
                     if (closed || slots.get(actor.account) != slot) return;
                     slot.active = null;
@@ -170,6 +196,7 @@ public final class WebPaidPurchasePoller implements AutoCloseable {
                 }
             });
         } catch (RuntimeException unknown) {
+            ServerExceptions.report("WebPaidPurchasePoller#settle", unknown);
             slot.active = null;
         }
     }

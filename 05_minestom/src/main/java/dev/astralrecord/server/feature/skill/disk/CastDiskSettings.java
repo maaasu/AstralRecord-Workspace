@@ -32,6 +32,7 @@ public record CastDiskSettings(int actionSlotIndex, int weaponHotbarSlot) {
                 return new CastDiskSettings(readSlot(disk, ACTION, ACTION_SLOTS), readSlot(disk, WEAPON, WEAPON_SLOTS));
             }
         } catch (RuntimeException | IOException invalid) {
+            // メタデータ書式不正時は未設定として扱う。
             return UNSET;
         }
         return UNSET;

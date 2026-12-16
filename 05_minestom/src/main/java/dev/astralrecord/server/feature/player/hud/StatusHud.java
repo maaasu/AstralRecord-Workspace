@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.player.hud;
 
+import dev.astralrecord.server.ServerExceptions;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -270,6 +271,7 @@ public final class StatusHud {
             }
             return Map.copyOf(advances);
         } catch (IOException | IllegalArgumentException | IndexOutOfBoundsException invalid) {
+            ServerExceptions.report("StatusHud#loadClassNameAdvances", invalid);
             return Map.of();
         }
     }

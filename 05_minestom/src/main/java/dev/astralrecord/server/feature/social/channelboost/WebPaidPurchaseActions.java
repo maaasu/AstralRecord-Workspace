@@ -86,14 +86,20 @@ public final class WebPaidPurchaseActions implements WebPaidPurchasePoller.Host,
         var session = player == null ? null : sessions.gameplay(player);
         if (session == null || !sessions.submit(session, () -> {
             try {
-                if (!current(captured)) throw new IOException("キャラクターが変更されました");
+                if (!current(captured)) {
+                    future.completeExceptionally(new java.util.concurrent.CancellationException("キャラクターが変更されました"));
+                    return;
+                }
                 var entries = transport.pending(captured.player(), captured.account(), captured.lease());
-                if (!current(captured)) throw new IOException("キャラクターが変更されました");
+                if (!current(captured)) {
+                    future.completeExceptionally(new java.util.concurrent.CancellationException("キャラクターが変更されました"));
+                    return;
+                }
                 future.complete(entries.stream().map(entry -> new Pending(entry.operationId(), entry.accountId())).toList());
             } catch (IOException | RuntimeException error) {
-                future.completeExceptionally(new IOException("Web購入の保留一覧を確認できません"));
+                future.completeExceptionally(new IOException("Web購入の保留一覧を確認できません", error));
             }
-        })) future.completeExceptionally(new IOException("Web購入の照会を開始できません"));
+        })) future.completeExceptionally(new java.util.concurrent.CancellationException("Web購入の照会を開始できません"));
         return future;
     }
 

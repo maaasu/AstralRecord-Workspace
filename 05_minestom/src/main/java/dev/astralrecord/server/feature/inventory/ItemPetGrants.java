@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.inventory;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryItemGrant;
 import dev.astralrecord.server.feature.inventory.item.AdminItemCatalog;
@@ -90,10 +91,12 @@ public final class ItemPetGrants {
             } catch (IOException unavailable) {
                 if (session.pendingPetGrant != this) return;
                 if (unconfirmed == null && granted == 0) {
+                    ServerExceptions.report("ItemPetGrants.Operation#run", unavailable);
                     finish(RETRY);
                 } else {
                     session.uncertainInventory = true;
                     if (!announced) {
+                        ServerExceptions.report("ItemPetGrants.Operation#run", unavailable);
                         announced = true;
                         notifyResult(0, PENDING);
                     }
@@ -139,6 +142,7 @@ public final class ItemPetGrants {
             try {
                 species = api.petGrantSpecies(itemId, egg);
             } catch (IOException unavailable) {
+                ServerExceptions.report("ItemPetGrants.Operation#prepare", unavailable);
                 stop(FAILED);
                 return;
             }
@@ -156,6 +160,7 @@ public final class ItemPetGrants {
             try {
                 api.inventoryAccount(player.getUuid(), account);
             } catch (IOException unavailable) {
+                ServerExceptions.report("ItemPetGrants.Operation#canStartAnother", unavailable);
                 return false;
             }
             return inventory.canWriteInventory(player, session, account);
@@ -170,6 +175,7 @@ public final class ItemPetGrants {
                 }
                 granted++;
             } catch (AstralApi.PetGrantRejected rejected) {
+                ServerExceptions.report("ItemPetGrants.Operation#resolve", rejected);
                 stop(FAILED);
             }
             unconfirmed = null;

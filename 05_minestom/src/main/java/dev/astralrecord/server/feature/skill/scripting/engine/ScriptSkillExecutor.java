@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.skill.scripting.engine;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.server.feature.skill.effect.ScriptEntityTags;
 import dev.astralrecord.server.feature.skill.effect.SkillBuffs;
@@ -968,7 +969,7 @@ public final class ScriptSkillExecutor {
                 Vec dest = targetPos.sub(targetDir.mul(behind));
                 if (isSafeTeleportDestination(cast.instance(), dest)) {
                     Pos lookingAt = new Pos(dest.x(), dest.y(), dest.z()).withLookAt(targetPos.add(0, target.getEyeHeight(), 0));
-                    cast.player().teleport(lookingAt);
+                    ServerExceptions.observe("ScriptSkillExecutor#handleTeleport", cast.player().teleport(lookingAt));
                 }
             }
             return;
@@ -982,7 +983,8 @@ public final class ScriptSkillExecutor {
         Vec targetPos = ScriptCommandCodec.jsonToVec(cmd.get("position"), null);
         if (targetPos != null && isSafeTeleportDestination(cast.instance(), targetPos)) {
             Pos current = cast.player().getPosition();
-            cast.player().teleport(new Pos(targetPos.x(), targetPos.y(), targetPos.z(), current.yaw(), current.pitch()));
+            ServerExceptions.observe("ScriptSkillExecutor#handleTeleport",
+                    cast.player().teleport(new Pos(targetPos.x(), targetPos.y(), targetPos.z(), current.yaw(), current.pitch())));
         }
     }
 
@@ -1638,6 +1640,7 @@ public final class ScriptSkillExecutor {
                 }
             }
         } catch (IllegalArgumentException ignored) {
+            // 不正な UUID 文字列は無視する。
         }
         return null;
     }

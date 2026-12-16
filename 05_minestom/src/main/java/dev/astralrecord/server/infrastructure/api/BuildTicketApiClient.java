@@ -302,7 +302,9 @@ public final class BuildTicketApiClient {
             JsonObject obj = JsonParser.parseString(body).getAsJsonObject();
             String msg = optString(obj, "message");
             if (msg != null && !msg.isBlank()) return new IOException(msg);
-        } catch (RuntimeException ignored) {}
+        } catch (RuntimeException ignored) {
+            // エラー本文が JSON でない場合は HTTP ステータスのみを返す。
+        }
         return new IOException("建築チケットAPIエラー (HTTP " + status + ")");
     }
 

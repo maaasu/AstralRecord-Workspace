@@ -1,6 +1,7 @@
 package dev.astralrecord.server.core;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.account.character.CharacterLoad;
 import dev.astralrecord.server.feature.skill.tree.view.SkillTreeDisplays;
@@ -158,6 +159,7 @@ public final class PlayerProfiles {
                                             afterReload.run();
                                         });
                             } catch (Exception error) {
+                                ServerExceptions.report("PlayerProfiles#load(" + player.getUsername() + ")", error);
                                 sessions.onTick(
                                         player,
                                         session,
@@ -352,8 +354,13 @@ public final class PlayerProfiles {
                     player.kick(api.messages().component(session.language, "unavailable"));
                 }
                 return null;
-            }).whenComplete((ignored, cleanupFailure) -> target.restored().completeExceptionally(
-                    failed instanceof ChangeReloadFailed unrecovered ? unrecovered : new ChangeReloadFailed(failed)));
+            }).whenComplete((ignored, cleanupFailure) -> {
+                if (cleanupFailure != null) {
+                    ServerExceptions.report("PlayerProfiles#transitionAccount", cleanupFailure);
+                }
+                target.restored().completeExceptionally(
+                        failed instanceof ChangeReloadFailed unrecovered ? unrecovered : new ChangeReloadFailed(failed));
+            });
         }
     }
 
@@ -419,6 +426,7 @@ public final class PlayerProfiles {
             try {
                 PlayerSettingActions.loadSettings(player, session, api, sessions);
             } catch (IOException unavailable) {
+                ServerExceptions.report("PlayerProfiles#readState:loadSettings", unavailable);
                 System.err.println("プレイヤー設定を読み込めませんでした。定期保存時に再取得します。");
             }
         }
@@ -436,6 +444,7 @@ public final class PlayerProfiles {
                 }
             } catch (IOException unavailable) {
                 // 保存済みの能力補正が取れなくても入場を妨げず、読み込み失敗を記録する。
+                ServerExceptions.report("PlayerProfiles#readState:skillTreeModifiers", unavailable);
                 System.err.println("スキルツリーの能力補正を読み込めませんでした。");
             }
         }
@@ -504,7 +513,7 @@ public final class PlayerProfiles {
             session.character = null;
             if (joining) login.failed(session.login, null);
             else message(player, session, "unavailable");
-            System.err.println("プレイヤーへの所持品反映に失敗しました　" + badItem.getClass().getSimpleName());
+            ServerExceptions.report("PlayerProfiles#show(" + player.getUsername() + ")", badItem);
             return false;
         }
         session.character = character;
@@ -557,6 +566,7 @@ public final class PlayerProfiles {
         try {
             return api.hasOtherByGlobalIp(player.getUuid(), peer.getAddress());
         } catch (IOException unavailable) {
+            ServerExceptions.report("PlayerProfiles#sameIp", unavailable);
             return null;
         }
     }
@@ -565,6 +575,7 @@ public final class PlayerProfiles {
         try {
             return api.unreadMailCount(state.accountId());
         } catch (IOException unavailable) {
+            ServerExceptions.report("PlayerProfiles#unreadCount", unavailable);
             return 0;
         }
     }

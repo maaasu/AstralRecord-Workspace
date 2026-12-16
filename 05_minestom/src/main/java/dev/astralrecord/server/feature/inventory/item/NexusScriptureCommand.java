@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.inventory.item;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.GameCommands;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
@@ -66,6 +67,7 @@ public final class NexusScriptureCommand {
                             }
                         });
                     } catch (IOException unavailable) {
+                        ServerExceptions.report("NexusScriptureCommand#register", unavailable);
                         sessions.onTick(player, session, () -> {
                             if (session.characterGeneration == generation) {
                                 messages.sendSystem(player, session.language, session.inventory.questRewardPending()

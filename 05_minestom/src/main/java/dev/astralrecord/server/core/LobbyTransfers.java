@@ -1,5 +1,6 @@
 package dev.astralrecord.server.core;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.feature.account.login.LoginPresentation;
@@ -157,6 +158,7 @@ public final class LobbyTransfers {
                                                                             session, character,
                                                                             values);
                                                                 } catch (IOException failure) {
+                                                                    ServerExceptions.report("LobbyTransfers#watchSelectedSlot", failure);
                                                                     System.err.println(
                                                                             "選択スロットの保存応答を確認できません。移動・退出時に再照合します。");
                                                                 }
@@ -298,6 +300,7 @@ public final class LobbyTransfers {
                                             .schedule();
                                 });
                     } catch (Exception error) {
+                        ServerExceptions.report("LobbyTransfers#returnToLobby", error);
                         MinecraftServer.getSchedulerManager()
                                 .scheduleNextTick(
                                         () -> {

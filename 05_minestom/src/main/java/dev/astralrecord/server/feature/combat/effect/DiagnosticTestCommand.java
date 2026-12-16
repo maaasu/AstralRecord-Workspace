@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.combat.effect;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.inventory.persistence.NexusScriptureGrant.Origin;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -64,6 +65,7 @@ public final class DiagnosticTestCommand {
                                         messages.sendSystem(player, session.language, "P_5056", Component.text(a ? "A" : "B"));
                                 });
                     } catch (IOException unavailable) {
+                        ServerExceptions.report("DiagnosticTestCommand#register", unavailable);
                         sessions.onTick(player, session, () -> {
                             if (session.characterGeneration == generation)
                                 messages.sendSystem(player, session.language, session.inventory.questRewardPending()
@@ -90,20 +92,22 @@ public final class DiagnosticTestCommand {
         actor.setHasPhysics(false);
         actor.updateViewableRule(viewer -> viewer == player);
         long generation = session.characterGeneration;
-        actor.setInstance(world, position.add(position.direction().mul(2)).add(0, 0.2, 0)).whenComplete((ok, failure) ->
-                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                    if (!sessions.isCurrent(player, session) || player.getInstance() != world
-                            || session.characterGeneration != generation) {
-                        actor.remove();
-                        return;
-                    }
-                    if (failure != null) {
-                        actor.remove();
-                        messages.sendSystem(player, session.language, "test_skin_failed");
-                        return;
-                    }
-                    messages.sendSystem(player, session.language, "P_5051");
-                    actor.scheduleRemove(Duration.ofSeconds(10));
-                }));
+        actor.setInstance(world, position.add(position.direction().mul(2)).add(0, 0.2, 0)).whenComplete((ok, failure) -> {
+            if (failure != null) ServerExceptions.report("DiagnosticTestCommand#showSkin", failure);
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                if (!sessions.isCurrent(player, session) || player.getInstance() != world
+                        || session.characterGeneration != generation) {
+                    actor.remove();
+                    return;
+                }
+                if (failure != null) {
+                    actor.remove();
+                    messages.sendSystem(player, session.language, "test_skin_failed");
+                    return;
+                }
+                messages.sendSystem(player, session.language, "P_5051");
+                actor.scheduleRemove(Duration.ofSeconds(10));
+            });
+        });
     }
 }

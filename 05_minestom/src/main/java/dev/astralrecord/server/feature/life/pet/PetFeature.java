@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.life.pet;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
@@ -359,16 +360,25 @@ public final class PetFeature implements AutoCloseable {
         } catch (RuntimeException error) {
             operation = CompletableFuture.failedFuture(error);
         }
-        operation.whenComplete((result, failure) -> onTick(player, state, () -> {
-            state.busy = false;
-            if (success != null) {
-                String feedback = feedback(result, failure, success);
-                if (detail != null && feedback.equals(success)) tell(player, feedback, detail);
-                else tell(player, feedback);
+        operation.whenComplete((result, failure) -> {
+            if (failure != null) {
+                Throwable cause = failure instanceof java.util.concurrent.CompletionException && failure.getCause() != null
+                        ? failure.getCause() : failure;
+                if (!(cause instanceof AstralApi.RequestRejected rejected && rejected.status() == 404)) {
+                    ServerExceptions.report("PetFeature#submit", cause);
+                }
             }
-            state.refreshAt = 0;
-            refresh(player, state);
-        }));
+            onTick(player, state, () -> {
+                state.busy = false;
+                if (success != null) {
+                    String feedback = feedback(result, failure, success);
+                    if (detail != null && feedback.equals(success)) tell(player, feedback, detail);
+                    else tell(player, feedback);
+                }
+                state.refreshAt = 0;
+                refresh(player, state);
+            });
+        });
     }
 
     void withPermission(Player player, State state, Runnable action) {
@@ -379,12 +389,15 @@ public final class PetFeature implements AutoCloseable {
         }
         state.checkingPermission = true;
         CompletableFuture.supplyAsync(() -> ApiConnectionStatus.forSender(player).call(() -> adminPermissionError.apply(player)), reads)
-                .whenComplete((denied, failure) -> onTick(player, state, () -> {
-                    state.checkingPermission = false;
-                    if (failure != null) tell(player, "P_9619");
-                    else if (denied != null) tell(player, denied);
-                    else action.run();
-                }));
+                .whenComplete((denied, failure) -> {
+                    if (failure != null) ServerExceptions.report("PetFeature#withPermission", failure);
+                    onTick(player, state, () -> {
+                        state.checkingPermission = false;
+                        if (failure != null) tell(player, "P_9619");
+                        else if (denied != null) tell(player, denied);
+                        else action.run();
+                    });
+                });
     }
 
     private void admin(CommandSender sender, BiConsumer<Player, State> action) {
@@ -443,18 +456,21 @@ public final class PetFeature implements AutoCloseable {
             }
         }), reads);
         state.loading = task;
-        task.whenComplete((data, failure) -> onTick(player, state, () -> {
-            if (state.loading != task) return;
-            state.loading = null;
-            state.refreshAt = System.nanoTime() + (failure == null ? ACCOUNT_REFRESH : READ_RETRY);
-            var callbacks = List.copyOf(state.readers);
-            state.readers.clear();
-            if (failure == null) {
-                state.data = data;
-                menus.refresh(player, state, data);
-            }
-            for (var callback : callbacks) callback.accept(failure == null ? data : null);
-        }));
+        task.whenComplete((data, failure) -> {
+            if (failure != null) ServerExceptions.report("PetFeature#refresh", failure);
+            onTick(player, state, () -> {
+                if (state.loading != task) return;
+                state.loading = null;
+                state.refreshAt = System.nanoTime() + (failure == null ? ACCOUNT_REFRESH : READ_RETRY);
+                var callbacks = List.copyOf(state.readers);
+                state.readers.clear();
+                if (failure == null) {
+                    state.data = data;
+                    menus.refresh(player, state, data);
+                }
+                for (var callback : callbacks) callback.accept(failure == null ? data : null);
+            });
+        });
     }
 
     private synchronized Master loadMaster() throws IOException {

@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.world.buildticket;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
 import dev.astralrecord.server.feature.world.Worlds;
@@ -121,6 +122,7 @@ public final class BuilderSessionState {
                                 json.has("yaw") ? json.get("yaw").getAsFloat() : 0.0f,
                                 json.has("pitch") ? json.get("pitch").getAsFloat() : 0.0f);
                     } catch (RuntimeException ignored) {
+                        // 座標の書式不正時は位置復元をスキップする。
                         targetPos = null;
                     }
                 }
@@ -136,15 +138,16 @@ public final class BuilderSessionState {
                 final Pos finalPos = targetPos;
                 System.out.printf("[BuilderSession] クリエイティブ復元（ワールド移動）: %s -> %s (%.1f, %.1f, %.1f) flySpeed=%s%n",
                         player.getUsername(), finalWorld, finalPos.x(), finalPos.y(), finalPos.z(), finalSpeed);
-                player.setInstance(target, finalPos).thenRun(() -> {
-                    if (!player.isOnline()) return;
-                    applyCreativeAbilities(player, finalSpeed);
-                    notifyWorldAndReady(player, finalWorld);
-                });
+                ServerExceptions.observe("BuilderSessionState#restoreOnLogin",
+                        player.setInstance(target, finalPos).thenRun(() -> {
+                            if (!player.isOnline()) return;
+                            applyCreativeAbilities(player, finalSpeed);
+                            notifyWorldAndReady(player, finalWorld);
+                        }));
                 return;
             }
             if (target != null && targetPos != null) {
-                player.teleport(targetPos);
+                ServerExceptions.observe("BuilderSessionState#restoreOnLogin", player.teleport(targetPos));
                 applyCreativeAbilities(player, finalSpeed);
             }
             String currentWorld = player.getInstance() == null ? null : worlds.id(player.getInstance());

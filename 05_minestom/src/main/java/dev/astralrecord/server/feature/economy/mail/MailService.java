@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.economy.mail;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -112,6 +113,7 @@ public final class MailService {
             Entry saved = markRead(displayed, mail.accountId(), updatedBy);
             return saved == null ? null : new Detail(saved, false);
         } catch (IOException unavailable) {
+            ServerExceptions.report("MailService#markVisibleRead", unavailable);
             return new Detail(displayed, true);
         }
     }
@@ -159,6 +161,7 @@ public final class MailService {
             }
             return Optional.of(result);
         } catch (IOException | IllegalArgumentException | ArithmeticException invalid) {
+            // 添付形式が未対応または不正な場合は受取不可として扱い、一覧・本文の表示を継続する。
             return Optional.empty();
         }
     }

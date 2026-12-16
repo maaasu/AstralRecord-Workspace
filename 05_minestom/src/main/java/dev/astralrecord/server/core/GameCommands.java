@@ -2,6 +2,7 @@ package dev.astralrecord.server.core;
 
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenus;
@@ -195,10 +196,13 @@ public final class GameCommands {
                                 ? worlds.moveWithinWorldGuarded(p, world, worlds.spawn(world), permitted)
                                 : worlds.travelFromSpawn(p, world, permitted);
                         travel.whenComplete((unused, error) -> {
-                            if (error != null) MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                                if (permitted.getAsBoolean())
-                                    p.sendMessage(Component.text(api.message(session.language, "world_unavailable")));
-                            });
+                            if (error != null) {
+                                ServerExceptions.reportAsync("GameCommands#astralWorld", error);
+                                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                                    if (permitted.getAsBoolean())
+                                        p.sendMessage(Component.text(api.message(session.language, "world_unavailable")));
+                                });
+                            }
                         });
                     },
                     Literal("world"),

@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.player;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -75,7 +76,7 @@ public final class PlayerPlayTimeService {
     public synchronized void start() {
         if (started || stopped) return;
         started = true;
-        timer.scheduleWithFixedDelay(this::flush, 60, 60, TimeUnit.SECONDS);
+        timer.scheduleWithFixedDelay(ServerExceptions.guarded("PlayerPlayTimeService#flush", this::flush), 60, 60, TimeUnit.SECONDS);
     }
 
     /** ゲームプレイ用のリース取得が確定したときだけ呼ぶ。転送のために再取得した場合は休止状態にする。 */

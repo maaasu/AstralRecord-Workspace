@@ -3,6 +3,7 @@ package dev.astralrecord.server.feature.mob.scripting;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.combat.NormalAttack;
 import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.skill.effect.ScriptEntityTags;
@@ -90,6 +91,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     private final Map<String, Task> namedTimers = new ConcurrentHashMap<>();
     private final List<Entity> trackedVisuals = new CopyOnWriteArrayList<>();
     private final List<Entity> spawnedMinions = new CopyOnWriteArrayList<>();
+    private final Set<String> reportedFailedHooks = ConcurrentHashMap.newKeySet();
     private record BlockBackup(Block original, long generation) {}
 
     private final Map<BlockVec, BlockBackup> arenaBlockBackups = new ConcurrentHashMap<>();
@@ -230,7 +232,11 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         if (world != null && runtime.supports(kind, scriptId, "onEnd")) {
             JsonObject endCtx = buildContext(mob.getAliveTicks(), null, null, null, null, null);
             runtime.invokeAsync(kind, scriptId, "onEnd", endCtx).whenComplete((resultOpt, err) -> {
-                if (err != null || resultOpt == null || resultOpt.isEmpty()) return;
+                if (err != null) {
+                    ServerExceptions.report("ScriptEntityController#close(" + scriptId + "/onEnd)", err);
+                    return;
+                }
+                if (resultOpt == null || resultOpt.isEmpty()) return;
                 JsonArray cmds = ScriptCommandCodec.array(resultOpt.get(), "commands");
                 if (cmds.isEmpty()) return;
                 world.scheduler().scheduleNextTick(() -> applyTerminalCommands(world, cmds));
@@ -308,7 +314,16 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                     try {
                         JsonObject payload = perfSection.call(payloadSupplier);
                         runtime.invokeAsync(kind, scriptId, hook, payload).whenComplete((resultOpt, error) -> {
-                            if (error != null || resultOpt == null || resultOpt.isEmpty() || closed.get()) {
+                            if (error != null) {
+                                if (reportedFailedHooks.add(hook)) {
+                                    ServerExceptions.reportAsync("ScriptEntityController#dispatchHook(" + scriptId + "/" + hook + ")", error);
+                                }
+                                if (releaseInFlight) inFlight.set(false);
+                                step.complete(null);
+                                return;
+                            }
+                            reportedFailedHooks.remove(hook);
+                            if (resultOpt == null || resultOpt.isEmpty() || closed.get()) {
                                 if (releaseInFlight) inFlight.set(false);
                                 step.complete(null);
                                 return;
@@ -332,6 +347,9 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                             });
                         });
                     } catch (RuntimeException failed) {
+                        if (reportedFailedHooks.add(hook)) {
+                            ServerExceptions.report("ScriptEntityController#dispatchHook(" + scriptId + "/" + hook + ")", failed);
+                        }
                         if (releaseInFlight) inFlight.set(false);
                         step.complete(null);
                     }
@@ -1130,7 +1148,11 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         minionSpawner.spawn(world, targetMobId, new Pos(pos.x(), pos.y(), pos.z()))
                 .whenComplete((entity, error) -> {
                     try {
-                        if (entity == null || error != null) return;
+                        if (error != null) {
+                            ServerExceptions.report("ScriptEntityController#handleSpawnMob(" + targetMobId + ")", error);
+                            return;
+                        }
+                        if (entity == null) return;
                         if (closed.get() || mob.isDead() || mob.isRemoved()) {
                             world.scheduler().scheduleNextTick(() -> {
                                 if (!entity.isRemoved()) entity.remove();

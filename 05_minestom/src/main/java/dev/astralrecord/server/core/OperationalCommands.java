@@ -1,5 +1,6 @@
 package dev.astralrecord.server.core;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
@@ -153,6 +154,7 @@ public final class OperationalCommands implements AutoCloseable {
         try {
             masterUpdates.execute(ApiConnectionStatus.forSender(caller.sender(), () -> refreshMasters(caller)));
         } catch (RejectedExecutionException stopped) {
+            if (!closed) ServerExceptions.report("OperationalCommands#requestMasterReload", stopped);
             masterRefreshActive.set(false);
             caller.send("operations_master_start_failed");
         }

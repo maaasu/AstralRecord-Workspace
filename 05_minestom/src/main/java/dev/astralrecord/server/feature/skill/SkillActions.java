@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.skill;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.core.ServerResourcePack;
@@ -46,6 +47,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -761,6 +764,7 @@ public final class SkillActions {
         try {
             return api.runtimeSkillPermissions(character, lease);
         } catch (IOException | RuntimeException unavailable) {
+            ServerExceptions.report("SkillActions#treeSkills", unavailable);
             return null;
         }
     }
@@ -1646,7 +1650,13 @@ public final class SkillActions {
                                     dev.astralrecord.server.shared.gui.GuiSound.SUCCESS.play(player);
                                 }
                             });
-                        } else reconcile(player, inventory, state, page);
+                        } else {
+                            Throwable cause = rejected instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : rejected;
+                            if (!(cause instanceof InventoryStore.InvalidMove) && !(cause instanceof CancellationException)) {
+                                ServerExceptions.report("SkillActions#edit", cause);
+                            }
+                            reconcile(player, inventory, state, page);
+                        }
                     } finally {
                         release(player, state);
                     }
@@ -1654,10 +1664,12 @@ public final class SkillActions {
                 try {
                     inventory.saveStagedSkill(state.connection);
                 } catch (IOException uncertain) {
+                    ServerExceptions.report("SkillActions#edit", uncertain);
                     if (!result.isDone()) sessions.onTick(player, state.connection,
                             () -> deny(player, state, "request_pending"));
                 }
             } catch (InventoryStore.InvalidMove denied) {
+                // 所持・条件不整合などの仕様上の拒否。
                 sessions.onTick(player, state.connection, () -> {
                     if (current(player) == state) {
                         dev.astralrecord.server.shared.gui.GuiSound.DENY.play(player);
@@ -1665,6 +1677,7 @@ public final class SkillActions {
                     }
                 });
             } catch (IOException | RuntimeException failed) {
+                ServerExceptions.report("SkillActions#edit", failed);
                 if (!staged) reconcile(player, inventory, state, page);
             } finally {
                 if (!staged) release(player, state);
@@ -1682,6 +1695,7 @@ public final class SkillActions {
             saved = api.loadSkillLoadout(state.connection.character);
         } catch (IOException | RuntimeException unavailable) {
             // 再読込できない間は既存のスキル表示を使わない。
+            ServerExceptions.report("SkillActions#reconcile", unavailable);
         }
         applyLoadout(player, inventory, state, page, saved, true);
     }
@@ -1745,6 +1759,7 @@ public final class SkillActions {
         } catch (AstralApi.SnapshotConflict | InventoryStore.InvalidMove rejected) {
             throw rejected;
         } catch (IOException uncertain) {
+            // 応答不明な初回失敗のみ 1 回再試行する（再試行失敗は呼び出し元へ送出）。
             return save.run();
         }
     }

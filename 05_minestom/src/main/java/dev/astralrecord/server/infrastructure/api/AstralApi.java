@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.account.ProgressionBuild;
 import dev.astralrecord.server.feature.account.ProgressionPreset;
 import dev.astralrecord.server.feature.inventory.persistence.ProgressionInventory;
@@ -286,6 +287,7 @@ public final class AstralApi {
             return Set.of("account_not_found", "egg_not_found", "pet_not_found", "master_not_found").contains(failure)
                     ? receipt : null;
         } catch (RuntimeException invalid) {
+            // 応答本文が想定 JSON でない場合は通常の HTTP エラーとして扱う。
             return null;
         }
     }
@@ -297,6 +299,7 @@ public final class AstralApi {
                     && new JsonPrimitive("Player state snapshot conflict").equals(problem.get("title"))
                     && new JsonPrimitive("accountProgress section conflicts with current state.").equals(problem.get("detail"));
         } catch (RuntimeException invalid) {
+            // 応答本文が想定 JSON でない場合は通常の競合エラーとして扱う。
             return false;
         }
     }
@@ -827,6 +830,7 @@ public final class AstralApi {
         try {
             plan = SkillTreeRelockSettlement.prepare(baseline, draft, prepared.authority(), operation, revision);
         } catch (IllegalArgumentException insufficient) {
+            // 残高不足による準備拒否は通常分岐として案内する。
             return new SkillTreeRelockResult(SkillTreeRelockStatus.INSUFFICIENT_GOLD, null, draft.goldCost());
         }
         InventoryStore.View updated;
@@ -844,6 +848,7 @@ public final class AstralApi {
         try {
             adopted = characterRuntime().adoptSkillTreeRelock(prepared);
         } catch (IOException | RuntimeException uncertain) {
+            ServerExceptions.report("AstralApi#commitSkillTreeRelock", uncertain);
             adopted = false;
         }
         return new SkillTreeRelockResult(
@@ -945,6 +950,7 @@ public final class AstralApi {
                     previewLevel(progress, "highestLevel"), character.classId(), levels);
             return Optional.of(result);
         } catch (RuntimeException invalid) {
+            ServerExceptions.report("AstralApi#readSkillTreeProgress", invalid);
             return Optional.empty();
         }
     }

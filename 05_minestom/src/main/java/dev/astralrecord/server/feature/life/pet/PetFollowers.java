@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.life.pet;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.life.pet.PetData.Master;
@@ -146,18 +147,21 @@ final class PetFollowers {
         }
         followers.put(owner, next);
         try {
-            entity.setInstance(world, desired).whenComplete((ignored, failure) -> MinecraftServer.getSchedulerManager()
-                    .scheduleNextTick(() -> {
-                        if (closed || failure != null || followers.get(owner) != next || !owner.isOnline()
-                                || owner.getInstance() != world) {
-                            followers.remove(owner, next);
-                            entity.remove();
-                            return;
-                        }
-                        next.ready = true;
-                        onFollow.accept(owner, pet.species());
-                    }));
+            entity.setInstance(world, desired).whenComplete((ignored, failure) -> {
+                if (failure != null && !closed) ServerExceptions.report("PetFollowers#spawn", failure);
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    if (closed || failure != null || followers.get(owner) != next || !owner.isOnline()
+                            || owner.getInstance() != world) {
+                        followers.remove(owner, next);
+                        entity.remove();
+                        return;
+                    }
+                    next.ready = true;
+                    onFollow.accept(owner, pet.species());
+                });
+            });
         } catch (RuntimeException unavailable) {
+            if (!closed) ServerExceptions.report("PetFollowers#spawn", unavailable);
             followers.remove(owner, next);
             entity.remove();
         }

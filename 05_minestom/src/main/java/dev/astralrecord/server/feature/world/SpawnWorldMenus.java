@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.world;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.shared.gui.ActionMenu;
@@ -12,6 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
@@ -189,16 +192,25 @@ public final class SpawnWorldMenus {
         var guard = new Object();
         if (pending.putIfAbsent(player, guard) != null) return;
         worlds.travelFromSpawn(player, destination, () -> sameCharacter.getAsBoolean() && permitted.getAsBoolean())
-                .whenComplete((ignored, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                    if (pending.remove(player, guard) && failure != null && sameCharacter.getAsBoolean())
-                        player.sendMessage(travelFailure(session.language));
-                }));
+                .whenComplete((ignored, failure) -> {
+                    if (failure != null) {
+                        Throwable cause = failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
+                        if (!(cause instanceof CancellationException)) {
+                            ServerExceptions.report("SpawnWorldMenus#move", cause);
+                        }
+                    }
+                    MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                        if (pending.remove(player, guard) && failure != null && sameCharacter.getAsBoolean())
+                            player.sendMessage(travelFailure(session.language));
+                    });
+                });
     }
 
     private Component travelFailure(String language) {
         try {
             return messages.system(language, "P_7812");
         } catch (IllegalArgumentException missing) {
+            // メッセージキー未定義時のフォールバック表示。
             return LegacyComponentSerializer.legacyAmpersand().deserialize(
                     "&8[&6AstralRecord&8]&r &c移動できませんでした。時間をおいてもう一度お試しください。");
         }

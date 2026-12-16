@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.account.character;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.player.playerclass.AdministrativeProgress;
 import dev.astralrecord.server.feature.player.playerclass.AdministrativeProgress.LevelArgument;
 import dev.astralrecord.server.feature.player.playerclass.AdministrativeProgress.Plan;
@@ -196,6 +197,7 @@ public final class LevelCommand {
         } catch (AstralApi.SnapshotConflict | AstralApi.RequestRejected rejected) {
             attempted = false;
         } catch (IOException | RuntimeException failure) {
+            ServerExceptions.report("LevelCommand#request", failure);
             if (attempted && (this.operation == Operation.LEVEL || target.session().inventory.rewardPending(operation)))
                 error = this.operation.unknown;
         } finally {

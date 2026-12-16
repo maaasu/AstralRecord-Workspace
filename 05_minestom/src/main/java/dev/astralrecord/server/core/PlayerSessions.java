@@ -1,5 +1,6 @@
 package dev.astralrecord.server.core;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.account.character.CharacterState;
@@ -231,6 +232,9 @@ public final class PlayerSessions {
                             (ignored, previousError) -> {
                                 try {
                                     ApiConnectionStatus.forPlayer(userId, () -> !departed).run(action);
+                                } catch (Throwable failure) {
+                                    ServerExceptions.report("PlayerSessions#submit", failure);
+                                    if (failure instanceof Error error) throw error;
                                 } finally {
                                     synchronized (this) {
                                         queued--;
@@ -250,7 +254,7 @@ public final class PlayerSessions {
                                 return null;
                             },
                             executor);
-            return tail;
+            return ServerExceptions.observe("PlayerSessions#finish", tail);
         }
 
         public boolean updateLease(AstralApi api, CharacterState next) {
@@ -293,6 +297,7 @@ public final class PlayerSessions {
                 finishPlayTime();
                 api.closeCharacterRuntime(leaseAccount, leaseId);
             } catch (Exception unavailable) {
+                ServerExceptions.report("PlayerSessions#closeLease(" + leaseAccount + ")", unavailable);
                 System.err.println("キャラクター保存セッションの終了応答を確認できませんでした。");
             } finally {
                 leaseAccount = null;

@@ -5,6 +5,7 @@ import static net.minestom.server.command.builder.arguments.ArgumentType.Literal
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.economy.currency.GoldCurrency;
 import dev.astralrecord.server.feature.world.teleporter.WaystoneDefinition;
@@ -21,6 +22,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -323,6 +326,7 @@ public final class PlacementCommands implements AutoCloseable {
                 }
             }));
         } catch (RejectedExecutionException stopped) {
+            // サーバー停止中の実行拒否は無視する。
             finishPlacementUpdate();
         }
     }
@@ -421,6 +425,7 @@ public final class PlacementCommands implements AutoCloseable {
             if (key.equals(viewKey(player))) ids = api.unlockedWaystones(key.account());
         } catch (IOException unavailable) {
             // 表示用なので操作を失敗させず、既定表示のまま再取得を待つ。
+            ServerExceptions.report("PlacementCommands#loadWaystoneView", unavailable);
         } finally {
             waystoneViewReads.release();
             Set<String> confirmed = ids;
@@ -471,6 +476,7 @@ public final class PlacementCommands implements AutoCloseable {
                 }
             });
         } catch (IOException unavailable) {
+            ServerExceptions.report("PlacementCommands#readUnlocks", unavailable);
             interactionResult(visit, () -> send(visit.player(), visit.session(), "P_5964"));
         }
     }
@@ -545,6 +551,7 @@ public final class PlacementCommands implements AutoCloseable {
                 playUnlockSound(visit);
             });
         } catch (IOException | RuntimeException failure) {
+            ServerExceptions.report("PlacementCommands#payAndUnlock", failure);
             String message = session.inventory.waystoneUnlockPending() ? "waystone_unlock_pending" : "P_5963";
             interactionResult(visit, () -> send(visit.player(), session, message));
         } finally {
@@ -604,12 +611,19 @@ public final class PlacementCommands implements AutoCloseable {
         player.closeInventory();
         worlds.moveWithinWorldGuarded(player, world, target.position().withView(player.getPosition()),
                 () -> canVisit(visit) && target.enabled() && target.equals(state.waystones().get(target.lookupId())))
-                .whenComplete((unused, failure) ->
-                sessions.onTick(player, visit.session(), () -> {
-                    if (!currentCharacter(visit)) return;
-                    if (failure == null) send(player, visit.session(), "P_5953", colored(target.name()));
-                    else send(player, visit.session(), "P_5954");
-                }));
+                .whenComplete((unused, failure) -> {
+                    if (failure != null) {
+                        Throwable cause = failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
+                        if (!(cause instanceof CancellationException)) {
+                            ServerExceptions.report("PlacementCommands#travel", cause);
+                        }
+                    }
+                    sessions.onTick(player, visit.session(), () -> {
+                        if (!currentCharacter(visit)) return;
+                        if (failure == null) send(player, visit.session(), "P_5953", colored(target.name()));
+                        else send(player, visit.session(), "P_5954");
+                    });
+                });
     }
 
     private static void playUnlockSound(WaystoneVisit visit) {

@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.challenge;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.challenge.ChallengeAdmission.PartySnapshot;
 import dev.astralrecord.server.feature.social.channelboost.ChannelBoosts;
 import dev.astralrecord.server.feature.challenge.ChallengeCatalog.Definition;
@@ -290,7 +291,9 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     }
 
     public void start() {
-        masterReads.scheduleWithFixedDelay(this::refreshCatalog, 0, 15, TimeUnit.SECONDS);
+        masterReads.scheduleWithFixedDelay(
+                ServerExceptions.guarded("ChallengeActions#refreshCatalog", this::refreshCatalog),
+                0, 15, TimeUnit.SECONDS);
     }
 
     /** 定期ポーリングを待たずに現在のマスター版で挑戦・ボスカタログを即座に更新する。 */
@@ -944,6 +947,11 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         runs.start(definition, id, players, initiator,
                 (mob, level) -> DungeonMobProfile.resolve(current.mob(mob).orElseThrow(), level)).whenComplete((run, failure) -> {
             if (failure == null) return;
+            Throwable cause = failure instanceof java.util.concurrent.CompletionException wrapped && wrapped.getCause() != null
+                    ? wrapped.getCause() : failure;
+            if (!(cause instanceof ChallengeRuns.CapacityReached)) {
+                ServerExceptions.report("ChallengeActions#start", cause);
+            }
             sessions.activity.closed(id);
             runMasters.remove(id);
             runParties.remove(id);
@@ -1410,17 +1418,20 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 }
             });
             return active;
-        }).whenComplete((nothing, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-            traveling.remove(player);
-            if (sessions.isCurrent(player, session)) {
-                if (failure == null) {
-                    runs.leave(player);
-                    player.setRespawnPoint(position);
-                    message(player, "challenge_entry_arrived", plain(definition.name()));
+        }).whenComplete((nothing, failure) -> {
+            if (failure != null) ServerExceptions.report("ChallengeActions#teleportToEntry", failure);
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                traveling.remove(player);
+                if (sessions.isCurrent(player, session)) {
+                    if (failure == null) {
+                        runs.leave(player);
+                        player.setRespawnPoint(position);
+                        message(player, "challenge_entry_arrived", plain(definition.name()));
+                    }
+                    else message(player, "challenge_entry_unavailable");
                 }
-                else message(player, "challenge_entry_unavailable");
-            }
-        }));
+            });
+        });
     }
 
     @Override public boolean openDrop(Player player) {

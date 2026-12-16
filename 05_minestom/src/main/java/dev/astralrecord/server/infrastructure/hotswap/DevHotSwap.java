@@ -1,6 +1,7 @@
 package dev.astralrecord.server.infrastructure.hotswap;
 
 import com.google.gson.Gson;
+import dev.astralrecord.server.ServerExceptions;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.classfile.ClassFile;
@@ -79,6 +80,7 @@ public final class DevHotSwap {
         try {
             applyChecked(root, work, operationId);
         } catch (Exception | LinkageError failure) {
+            ServerExceptions.report("DevHotSwap#apply", failure);
             String reason = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
             saveResult(work, new Receipt(operationId, "REJECTED", reason, activeHash));
         }

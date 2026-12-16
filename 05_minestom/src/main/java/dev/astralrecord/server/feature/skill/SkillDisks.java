@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.skill;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
@@ -176,6 +177,7 @@ public final class SkillDisks {
             inventory.mutateLocal(player, view,
                     current -> InventoryStore.configureSkillDisk(current, row, change, loadout.activeSlotCount()));
         } catch (IOException | RuntimeException failed) {
+            ServerExceptions.report("SkillDisks#saveSettings", failed);
             message(player, held, "skill_save_failed");
         }
         var updated = held(player);
@@ -191,6 +193,7 @@ public final class SkillDisks {
             var row = findRow(held, view);
             inventory.mutateLocal(player, view, current -> InventoryStore.wearSkillDisk(current, row));
         } catch (IOException | RuntimeException failed) {
+            ServerExceptions.report("SkillDisks#consume", failed);
             message(player, held, "skill_disk_unavailable");
         }
     }

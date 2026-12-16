@@ -6,6 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSerializer;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 
 import java.time.Clock;
@@ -64,8 +65,9 @@ public final class PlayerActivityHistoryService {
     public synchronized void start() {
         if (accepting || worker.isShutdown()) return;
         accepting = true;
-        timer = worker.scheduleWithFixedDelay(this::scheduleFlush, FLUSH_PERIOD_SECONDS,
-                FLUSH_PERIOD_SECONDS, TimeUnit.SECONDS);
+        timer = worker.scheduleWithFixedDelay(
+                ServerExceptions.guarded("PlayerActivityHistoryService#scheduleFlush", this::scheduleFlush),
+                FLUSH_PERIOD_SECONDS, FLUSH_PERIOD_SECONDS, TimeUnit.SECONDS);
     }
 
     public void stop() {
@@ -74,11 +76,11 @@ public final class PlayerActivityHistoryService {
             accepting = false;
             timer.cancel(false);
             collectDamage(true);
-            worker.execute(() -> {
+            worker.execute(ServerExceptions.guarded("PlayerActivityHistoryService#stop", () -> {
                 while (flushBatches()) {
                     // 停止の待機期限まで、残った窓を含めてバッチ単位で送る。
                 }
-            });
+            }));
             worker.shutdown();
         }
         try {
@@ -149,7 +151,7 @@ public final class PlayerActivityHistoryService {
     synchronized void scheduleFlush() {
         if (!accepting || scheduled || clock.millis() < retryAfterMillis) return;
         scheduled = true;
-        worker.execute(() -> {
+        worker.execute(ServerExceptions.guarded("PlayerActivityHistoryService#flush", () -> {
             try {
                 collectDamage(false);
                 flushBatches();
@@ -159,7 +161,7 @@ public final class PlayerActivityHistoryService {
                     if (queued.size() >= FLUSH_THRESHOLD) scheduleFlush();
                 }
             }
-        });
+        }));
     }
 
     private synchronized ActivityBatch nextBatch() {

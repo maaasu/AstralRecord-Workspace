@@ -1,5 +1,6 @@
 package dev.astralrecord.server.core;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.infrastructure.api.ApiConnectionStatus;
 import net.minestom.server.entity.Player;
 import com.google.gson.JsonObject;
@@ -106,6 +107,7 @@ public final class TabAccountBenefits implements AutoCloseable {
                     result.complete(parse(owner.account(), reader.load(owner.account())));
                 } catch (IOException | RuntimeException unavailable) {
                     // 読取障害は表示済みの有効期限を伸ばさず、既存値を期限内だけ保持する。
+                    ServerExceptions.report("TabAccountBenefits#refresh", unavailable);
                     result.complete(null);
                 }
             }));

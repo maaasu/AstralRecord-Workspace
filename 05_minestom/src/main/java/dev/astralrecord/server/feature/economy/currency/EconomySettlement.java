@@ -1,6 +1,9 @@
 package dev.astralrecord.server.feature.economy.currency;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
+import dev.astralrecord.server.feature.economy.sell.SellSettlement;
+import dev.astralrecord.server.feature.economy.shop.ShopSettlement;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryReceivedStacks;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore.View;
@@ -82,14 +85,20 @@ public final class EconomySettlement {
         }
         var account = session.character.accountId();
         if (!sessions.submit(session, () -> {
+            if (!sameCharacter(player, session, account)) {
+                sessions.onTick(player, session, () -> failure.accept(new IOException("選択キャラクターが変わりました")));
+                return;
+            }
             try {
-                if (!sameCharacter(player, session, account)) throw new IOException("選択キャラクターが変わりました");
                 T result = work.get();
                 sessions.onTick(player, session, () -> {
                     if (sameCharacter(player, session, account)) success.accept(result);
                     else failure.accept(new IOException("選択キャラクターが変わりました"));
                 });
             } catch (IOException | RuntimeException unavailable) {
+                if (!isExpectedRejection(unavailable)) {
+                    ServerExceptions.report("EconomySettlement#query", unavailable);
+                }
                 sessions.onTick(player, session, () -> failure.accept(unavailable));
             }
         })) failure.accept(new IOException("取引情報の取得を開始できません"));
@@ -128,6 +137,10 @@ public final class EconomySettlement {
                     }
                 }
             } catch (IOException | RuntimeException failure) {
+                // IOException は開始前のローカル前提条件による拒否のため、予期しない実行時例外のみ記録する。
+                if (failure instanceof RuntimeException) {
+                    ServerExceptions.report("EconomySettlement#externalObserved", failure);
+                }
                 observer.completed().accept(null, owned && failure instanceof RuntimeException
                     ? new AstralApi.CommerceUncertain("購入laneの開始を確認できません") : failure);
             }
@@ -160,6 +173,7 @@ public final class EconomySettlement {
                 }
             }
         } catch (IOException denied) {
+            // 取引開始前のローカル前提条件（状態変化・同一キャラ等）による拒否。
             failure.accept(denied);
         }
     }
@@ -284,6 +298,9 @@ public final class EconomySettlement {
                     observer.reconcile().accept(result, first.session.inventory.view());
                 }
             } catch (IOException | RuntimeException error) {
+                if (!isExpectedRejection(error)) {
+                    ServerExceptions.report("EconomySettlement#advance", error);
+                }
                 recover = !(error instanceof ObserverDetached) && (decided || error instanceof AstralApi.CommerceUncertain);
                 if (recover) {
                     if (!retry) sessions.onTick(first.player, first.session,
@@ -377,6 +394,9 @@ public final class EconomySettlement {
                     throw new AstralApi.CommerceUncertain("引き続き決済の確定結果を確認しています", denial);
                 rejected = denial;
             } catch (IOException | RuntimeException denial) {
+                if (!isExpectedRejection(denial)) {
+                    ServerExceptions.report("EconomySettlement#commit", denial);
+                }
                 if (retry && denial instanceof AstralApi.SnapshotConflict conflict
                         && conflict.selectionChanged()) {
                     rejected = new AstralApi.CommerceUncertain("キャラクター切り替え後のため決済結果を照会できません", denial);
@@ -475,5 +495,17 @@ public final class EconomySettlement {
             session.uncertainInventory = false;
             inventories.showRecoveredInventory(session);
         }
+    }
+
+    /** プレイヤー向け業務拒否・競合・離席等の想定内分岐はエラーログへ出さない。 */
+    private static boolean isExpectedRejection(Throwable error) {
+        return error instanceof ObserverDetached
+                || error instanceof AstralApi.CommerceRejected
+                || error instanceof AstralApi.SnapshotConflict
+                || (error instanceof AstralApi.RequestRejected rejected
+                        && rejected.status() >= 400 && rejected.status() < 500)
+                || error instanceof InventoryStore.InvalidMove
+                || error instanceof ShopSettlement.Rejected
+                || error instanceof SellSettlement.Rejected;
     }
 }

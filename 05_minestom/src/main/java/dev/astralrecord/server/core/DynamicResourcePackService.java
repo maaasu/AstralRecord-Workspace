@@ -282,6 +282,7 @@ public final class DynamicResourcePackService implements AutoCloseable {
                     player.removeResourcePacks(previousId);
                 }
             } catch (IllegalArgumentException ignored) {
+                // タグに不正な UUID 文字列が入っている場合は削除をスキップする。
             }
         }
         var info = ResourcePackInfo.resourcePackInfo()
@@ -407,6 +408,7 @@ public final class DynamicResourcePackService implements AutoCloseable {
             try {
                 watchService.close();
             } catch (IOException ignored) {
+                // 終了時の WatchService クローズ失敗は無視する。
             }
         }
     }

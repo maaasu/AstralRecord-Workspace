@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.player;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
@@ -91,6 +92,7 @@ public final class JustDodgeSprite {
                 }
                 return false;
             } catch (RuntimeException failed) {
+                // 接続が途中で失効しても、他の閲覧者と戦闘処理は続ける。
                 remove(viewer, entity.getEntityId());
                 return true;
             }
@@ -164,6 +166,7 @@ public final class JustDodgeSprite {
                 return slot * 4 + 2; // cast, trail, impact, area
             }
         } catch (IOException | RuntimeException invalid) {
+            ServerExceptions.report("JustDodgeSprite#readImpactStyle", invalid);
             return -1;
         }
     }

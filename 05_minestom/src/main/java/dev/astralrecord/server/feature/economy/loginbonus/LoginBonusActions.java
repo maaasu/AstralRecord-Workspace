@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.economy.loginbonus;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.quest.service.QuestService.RewardUnavailable;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
@@ -99,6 +100,7 @@ public final class LoginBonusActions {
                     else if (BedrockInventoryBridge.open(player, rendered) != null && initial) GuiSound.OPEN.play(player);
                 });
             } catch (IOException | RuntimeException failure) {
+                ServerExceptions.report("LoginBonusActions#open", failure);
                 sessions.onTick(player, session, () -> {
                     if (current.getAsBoolean() && page.getAsBoolean() && reachable.getAsBoolean())
                         message(player, session, "P_5074");
@@ -185,6 +187,7 @@ public final class LoginBonusActions {
                     feedback(player, session, current, page, month, claimFailureMessage(unavailable.getMessage()));
                 }
             } catch (IOException | RuntimeException failed) {
+                ServerExceptions.report("LoginBonusActions#claim", failed);
                 if (!session.inventory.rewardPending(operation)) rejected.run();
                 else sessions.onTick(player, session, () -> {
                     if (current.getAsBoolean()) message(player, session, "request_pending");

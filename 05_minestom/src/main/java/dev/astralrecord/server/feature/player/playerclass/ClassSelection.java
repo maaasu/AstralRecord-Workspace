@@ -50,6 +50,7 @@ public final class ClassSelection {
             if (requirements.stream().anyMatch(rule -> rule.level() < 1)) return null;
             return new Choice(id, slot, minimum, flag(master, "adminChangeOnly"), flag(master, "commandOnly"), requirements);
         } catch (RuntimeException invalid) {
+            // マスター定義の項目欠落・書式不正時は選択肢から除外する。
             return null;
         }
     }

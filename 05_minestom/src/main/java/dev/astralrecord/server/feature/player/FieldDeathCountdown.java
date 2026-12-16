@@ -1,11 +1,14 @@
 package dev.astralrecord.server.feature.player;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.shared.hud.TitleYield;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.timer.TaskSchedule;
 import java.util.function.BooleanSupplier;
@@ -180,7 +183,13 @@ public final class FieldDeathCountdown {
         } catch (RuntimeException invalidWorld) {
             relocation = CompletableFuture.failedFuture(invalidWorld);
         }
-        relocation.whenComplete((ignored, error) ->
+        relocation.whenComplete((ignored, error) -> {
+                if (error != null) {
+                    Throwable cause = error instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : error;
+                    if (!(cause instanceof CancellationException)) {
+                        ServerExceptions.report("FieldDeathCountdown#rejoin", cause);
+                    }
+                }
                 sessions.onTick(player, session, () -> {
                     if (!sameCharacter.getAsBoolean()) return;
                     session.reloading = false;
@@ -211,7 +220,8 @@ public final class FieldDeathCountdown {
                     player.setEnableRespawnScreen(false);
                     player.kill();
                     show(player, seconds);
-                }));
+                });
+        });
     }
 
     /** 現在のキャラクターの読み直しだけは、受理済みの死亡の期限を維持する。 */

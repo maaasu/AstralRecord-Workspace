@@ -1,6 +1,7 @@
 package dev.astralrecord.server.infrastructure.api;
 
 import com.google.gson.*;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.skill.tree.view.SkillTreeDisplays;
 import dev.astralrecord.server.feature.skill.tree.view.SkillTreeViewEvaluation;
 import dev.astralrecord.server.feature.skill.tree.view.SkillTreeViewPlan;
@@ -59,6 +60,7 @@ final class CharacterRuntime {
     private volatile long deadline;
     private boolean registrationFailed;
     private long lastRegistrationWarning;
+    private boolean heartbeatFailureReported;
 
     CharacterRuntime(Path config, String serverId, Endpoint api, LongSupplier clock) throws IOException {
         this(config, serverId, api, clock, (boot, state) -> {});
@@ -102,6 +104,7 @@ final class CharacterRuntime {
             return previewDefinition = SkillTreeViewEvaluation.fromCanonicalDefinition(generation, definition, skillTreePermissions.initialPoints())
                     .map(evaluation -> new PreviewDefinition(plan, evaluation));
         } catch (RuntimeException invalid) {
+            ServerExceptions.report("CharacterRuntime#previewDefinition", invalid);
             return previewDefinition = Optional.empty();
         }
     }
@@ -500,22 +503,31 @@ final class CharacterRuntime {
         } catch (IOException | RuntimeException failure) {
             long now = clock.getAsLong();
             if (!registrationFailed || now - lastRegistrationWarning >= TimeUnit.MINUTES.toNanos(1)) {
-                LOGGER.log(System.Logger.Level.WARNING,"共有APIにDevの保存セッションを登録できませんでした。参加の受付を止め、10秒後に再試行します。");
+                LOGGER.log(System.Logger.Level.WARNING,"共有APIにDevの保存セッションを登録できませんでした。参加の受付を止め、10秒後に再試行します。", failure);
                 lastRegistrationWarning = now;
             }
             registrationFailed = true;
-            timer.schedule(() -> ApiConnectionStatus.forServer().run(this::register), 10, TimeUnit.SECONDS);
+            timer.schedule(ServerExceptions.guarded(
+                    "CharacterRuntime#register",
+                    () -> ApiConnectionStatus.forServer().run(this::register)), 10, TimeUnit.SECONDS);
             return;
         }
         deadline = grant;
         transition(Server.LIVE);
         if (registrationFailed) LOGGER.log(System.Logger.Level.INFO,"再試行でDevの保存セッションを登録しました。");
-        timer.scheduleWithFixedDelay(() -> ApiConnectionStatus.forServer().run(() -> {
-            try { heartbeat(); }
-            catch (Exception failure) {
-                LOGGER.log(System.Logger.Level.WARNING,"Devの保存権限の更新に失敗しました。");
+        timer.scheduleWithFixedDelay(ServerExceptions.guarded("CharacterRuntime#heartbeat", () -> ApiConnectionStatus.forServer().run(() -> {
+            try {
+                heartbeat();
+                heartbeatFailureReported = false;
+            } catch (Exception failure) {
+                if (!heartbeatFailureReported) {
+                    heartbeatFailureReported = true;
+                    LOGGER.log(System.Logger.Level.WARNING,"Devの保存権限の更新に失敗しました。", failure);
+                } else {
+                    LOGGER.log(System.Logger.Level.WARNING,"Devの保存権限の更新に失敗しました。");
+                }
             }
-        }), 15, 15, TimeUnit.SECONDS);
+        })), 15, 15, TimeUnit.SECONDS);
     }
 
     boolean ready() {

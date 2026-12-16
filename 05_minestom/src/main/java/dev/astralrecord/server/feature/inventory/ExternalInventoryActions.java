@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.inventory;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
@@ -86,6 +87,7 @@ public final class ExternalInventoryActions {
             reconcile(session);
         } catch (IOException unavailable) {
             // 保留操作は次の既存インベントリ保存周期が結果を照会する。
+            ServerExceptions.report("ExternalInventoryActions#applyOnConnectionQueue", unavailable);
         }
         return operation.result;
     }
@@ -107,7 +109,7 @@ public final class ExternalInventoryActions {
                         operation.reported = true;
                         sessions.onTick(operation.player, session, () -> api.messages().sendSystem(
                                 operation.player, session.language, "inventory_save_pending"));
-                        System.err.println("所持品を使う操作の確定結果を再確認します。");
+                        ServerExceptions.report("ExternalInventoryActions#retry", unavailable);
                     }
                 } finally {
                     synchronized (session) { operation.queued = false; }
@@ -141,6 +143,7 @@ public final class ExternalInventoryActions {
                     throw new IOException("操作対象のキャラクターが変わりました");
                 operation.request = operation.prepare.prepare(saved);
             } catch (IOException | RuntimeException invalid) {
+                // 呼び出し元の CompletableFuture へ失敗（業務拒否を含む）を伝播する。
                 finish(session, operation, invalid);
                 return;
             }
@@ -189,6 +192,7 @@ public final class ExternalInventoryActions {
                 if (recorded != null) return recorded;
             } catch (IOException unavailable) {
                 if (sameConnection(session, operation)) throw unavailable;
+                ServerExceptions.report("ExternalInventoryActions#settle", unavailable);
             }
         }
         // 退出済みの接続から消費を開始しない。再参加時に既存の確定結果を読み込む。

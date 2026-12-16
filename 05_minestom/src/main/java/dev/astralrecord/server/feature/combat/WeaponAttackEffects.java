@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.combat;
 
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.combat.effect.CueAudience;
 import java.util.HashSet;
 import java.util.Locale;
@@ -234,6 +235,7 @@ final class WeaponAttackEffects {
         display.setHasPhysics(false);
         display.setAutoViewEntities(false);
         display.setInstance(instance, start).exceptionally(error -> {
+            ServerExceptions.report("WeaponAttackEffects#placeDisplay", error);
             display.remove();
             return null;
         });

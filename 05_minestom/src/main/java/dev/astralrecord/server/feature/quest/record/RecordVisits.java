@@ -2,6 +2,7 @@ package dev.astralrecord.server.feature.quest.record;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParser;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
 import dev.astralrecord.server.feature.world.textdisplay.DisplayLocation;
@@ -10,7 +11,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -98,6 +101,7 @@ public final class RecordVisits implements AutoCloseable {
             var value = JsonParser.parseString(settings.value(PlayerSettingKey.SERVER_RECORD_RETURN)).getAsJsonObject();
             saved = value.isEmpty() ? null : DisplayLocation.read(JSON.fromJson(value, Map.class), true);
         } catch (RuntimeException malformed) {
+            ServerExceptions.report("RecordVisits#back", malformed);
             return result(Result.CANNOT_SAVE);
         }
         String target = saved == null ? null : worlds.resolve(saved.world());
@@ -140,6 +144,7 @@ public final class RecordVisits implements AutoCloseable {
         try {
             awaitChunks(transfer, loadChunks(transfer));
         } catch (RuntimeException failure) {
+            ServerExceptions.report("RecordVisits#start", failure);
             complete(transfer, Result.FAILED);
         }
         return transfer.completed;
@@ -158,8 +163,16 @@ public final class RecordVisits implements AutoCloseable {
 
     private void awaitChunks(Transfer transfer, CompletableFuture<Void> loaded) {
         loaded.orTimeout(Math.max(1, transfer.deadline - System.nanoTime()), TimeUnit.NANOSECONDS)
-                .whenComplete((ignored, failure) -> MinecraftServer.getSchedulerManager()
-                        .scheduleNextTick(() -> moveIfCurrent(transfer, failure)));
+                .whenComplete((ignored, failure) -> {
+                    if (failure != null) {
+                        Throwable cause = failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
+                        if (!(cause instanceof CancellationException)) {
+                            ServerExceptions.report("RecordVisits#awaitChunks", cause);
+                        }
+                    }
+                    MinecraftServer.getSchedulerManager()
+                            .scheduleNextTick(() -> moveIfCurrent(transfer, failure));
+                });
     }
 
     private synchronized void moveIfCurrent(Transfer transfer, Throwable loadFailure) {
@@ -179,6 +192,7 @@ public final class RecordVisits implements AutoCloseable {
             // 前読込中の表示距離変更やチャンク解放があっても、未完了のチャンクを実転送へ持ち越さない。
             var loading = loadChunks(transfer);
             if (loading.isCompletedExceptionally()) {
+                ServerExceptions.observe("RecordVisits#moveIfCurrent", loading);
                 complete(transfer, Result.FAILED);
                 return;
             }
@@ -188,8 +202,17 @@ public final class RecordVisits implements AutoCloseable {
             }
             transfer.switching = true;
             var moving = worlds.travel(player, transfer.target, transfer.position);
-            moving.whenComplete((ignored, failure) -> finish(transfer, failure == null));
+            moving.whenComplete((ignored, failure) -> {
+                if (failure != null) {
+                    Throwable cause = failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
+                    if (!(cause instanceof CancellationException)) {
+                        ServerExceptions.report("RecordVisits#moveIfCurrent", cause);
+                    }
+                }
+                finish(transfer, failure == null);
+            });
         } catch (RuntimeException failure) {
+            ServerExceptions.report("RecordVisits#moveIfCurrent", failure);
             complete(transfer, Result.FAILED);
         }
     }

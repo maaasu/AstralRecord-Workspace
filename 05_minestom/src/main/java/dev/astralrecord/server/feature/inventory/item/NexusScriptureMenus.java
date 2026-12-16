@@ -1,5 +1,7 @@
 package dev.astralrecord.server.feature.inventory.item;
 
+import dev.astralrecord.server.ServerExceptions;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -389,6 +391,10 @@ public final class NexusScriptureMenus {
             };
         }).whenComplete((receipt, failure) -> {
             pending.remove(account);
+            if (failure != null && !(failure instanceof LocalRejection)
+                    && !(failure.getCause() instanceof LocalRejection)) {
+                ServerExceptions.report("NexusScriptureMenus#submit", failure);
+            }
             sessions.onTick(player, session, () -> {
                 if (!available(player, session) || session.characterGeneration != generation
                         || !account.equals(session.character.accountId())) return;

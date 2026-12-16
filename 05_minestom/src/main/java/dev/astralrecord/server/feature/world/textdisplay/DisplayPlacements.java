@@ -1,5 +1,6 @@
 package dev.astralrecord.server.feature.world.textdisplay;
 
+import dev.astralrecord.server.ServerExceptions;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -9,7 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -258,6 +261,10 @@ public final class DisplayPlacements implements AutoCloseable {
         var spawned = new Visible(display, chunk, attachment);
         visible.put(entry.id(), spawned);
         attachment.exceptionally(failure -> {
+            Throwable cause = failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
+            if (!(cause instanceof CancellationException)) {
+                ServerExceptions.report("DisplayPlacements#show", cause);
+            }
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> removeFailed(entry.id(), spawned));
             return null;
         });
@@ -270,6 +277,7 @@ public final class DisplayPlacements implements AutoCloseable {
 
     private void despawn(String id) {
         var current = visible.remove(id);
+        // 失敗ログは show 側の exceptionally で出力済み。
         if (current != null) current.attachment().whenComplete((ignored, failure) -> current.display().remove());
     }
 
