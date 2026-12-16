@@ -71,9 +71,31 @@ final class MobMaster {
     record Spawner(double radius, Set<Block> ground, List<Candidate> candidates, List<Window> times,
                    int interval, double chance, int limit, int nearbyLimit, int typeLimit, int perPlayer) {
         List<Candidate> candidatesAt(long time, boolean overworld) {
-            if (times.stream().noneMatch(window -> window.contains(time))) return List.of();
+            boolean inWindow = false;
+            for (int i = 0; i < times.size(); i++) {
+                if (times.get(i).contains(time)) {
+                    inWindow = true;
+                    break;
+                }
+            }
+            if (!inWindow) return List.of();
+            if (!overworld || candidates.isEmpty()) return candidates;
             TimeOfDay now = Math.floorMod(time, DAY_LENGTH) < NIGHT_START ? TimeOfDay.DAY : TimeOfDay.NIGHT;
-            return candidates.stream().filter(entry -> !overworld || entry.time == TimeOfDay.ANY || entry.time == now).toList();
+            boolean allMatch = true;
+            for (int i = 0; i < candidates.size(); i++) {
+                TimeOfDay entryTime = candidates.get(i).time;
+                if (entryTime != TimeOfDay.ANY && entryTime != now) {
+                    allMatch = false;
+                    break;
+                }
+            }
+            if (allMatch) return candidates;
+            var filtered = new ArrayList<Candidate>(candidates.size());
+            for (int i = 0; i < candidates.size(); i++) {
+                Candidate entry = candidates.get(i);
+                if (entry.time == TimeOfDay.ANY || entry.time == now) filtered.add(entry);
+            }
+            return filtered;
         }
 
         boolean canRetainMobs(Spawner next) {

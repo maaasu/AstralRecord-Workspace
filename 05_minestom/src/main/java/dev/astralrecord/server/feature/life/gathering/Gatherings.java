@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.life.gathering.GatheringDefinitions.ObjectType;
 import dev.astralrecord.server.feature.life.gathering.GatheringDefinitions.Spawner;
 import dev.astralrecord.server.feature.life.gathering.GatheringPlacements.Site;
+import dev.astralrecord.server.infrastructure.perf.Perf;
 import dev.astralrecord.server.shared.text.ChatActions;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -140,7 +141,7 @@ public final class Gatherings implements AutoCloseable {
         MinecraftServer.getCommandManager().register(command);
         inputs = new GatheringInputs(this, authorize);
         inputs.register(MinecraftServer.getGlobalEventHandler());
-        tickTask = MinecraftServer.getSchedulerManager().scheduleTask(this::tick,
+        tickTask = MinecraftServer.getSchedulerManager().scheduleTask(Perf.section("life.gathering").wrap(this::tick),
                 TaskSchedule.nextTick(), TaskSchedule.nextTick());
     }
 

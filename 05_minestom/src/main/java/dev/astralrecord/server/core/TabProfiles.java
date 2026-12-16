@@ -3,6 +3,7 @@ package dev.astralrecord.server.core;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.infrastructure.master.MasterData;
+import dev.astralrecord.server.infrastructure.perf.Perf;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -45,7 +46,8 @@ public final class TabProfiles {
 
     public void register() {
         var scheduler = MinecraftServer.getSchedulerManager();
-        var task = scheduler.scheduleTask(this::publish, TaskSchedule.tick(20), TaskSchedule.tick(20));
+        var task = scheduler.scheduleTask(Perf.section("core.tab_profiles").wrap(this::publish),
+                TaskSchedule.tick(20), TaskSchedule.tick(20));
         scheduler.buildShutdownTask(() -> {
             task.cancel();
             if (benefits != null) benefits.close();

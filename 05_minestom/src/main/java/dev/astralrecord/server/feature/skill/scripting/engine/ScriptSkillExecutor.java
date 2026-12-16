@@ -27,7 +27,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.coordinate.Pos;
@@ -67,19 +72,31 @@ public final class ScriptSkillExecutor {
         public static final BeforeDamagedOutcome PASS = new BeforeDamagedOutcome(false, 1.0d, 0.0d, false, 0.0d, 0L);
     }
 
-    private record ActiveSummon(String key, Task task, Entity visual) {
+    private record ActiveSummon(String key, Task task, Entity visual, AtomicBoolean stopped) {
         void stop() {
+            stopped.set(true);
             if (task != null && task.isAlive()) task.cancel();
             if (visual != null && !visual.isRemoved()) visual.remove();
         }
     }
 
+    private record NamedTimer(Task task, AtomicBoolean cancelled) {
+        void stop() {
+            cancelled.set(true);
+            if (task != null && task.isAlive()) task.cancel();
+        }
+    }
+
     private final DynamicContentRuntime runtime;
+    private final Map<UUID, AtomicLong> playerEpochs = new ConcurrentHashMap<>();
     private final Map<UUID, Set<Task>> playerTasks = new ConcurrentHashMap<>();
-    private final Map<UUID, Map<String, Task>> playerNamedTimers = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<String, NamedTimer>> playerNamedTimers = new ConcurrentHashMap<>();
     private final Map<UUID, Set<Entity>> playerVisuals = new ConcurrentHashMap<>();
     private final Map<UUID, Map<String, JsonObject>> playerPassiveStates = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<String, AtomicBoolean>> passiveTickInFlight = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<String, AtomicLong>> passiveEpochs = new ConcurrentHashMap<>();
     private final Map<UUID, Map<String, List<ActiveSummon>>> playerSummons = new ConcurrentHashMap<>();
+    private final Set<String> reportedFailedHooks = ConcurrentHashMap.newKeySet();
 
     public ScriptSkillExecutor(DynamicContentRuntime runtime) {
         this.runtime = Objects.requireNonNull(runtime);
@@ -97,6 +114,8 @@ public final class ScriptSkillExecutor {
     public void clearPlayer(Player player) {
         if (player == null) return;
         UUID id = player.getUuid();
+        AtomicLong epoch = playerEpochs.remove(id);
+        if (epoch != null) epoch.incrementAndGet();
         var tasks = playerTasks.remove(id);
         if (tasks != null) {
             for (Task t : tasks) {
@@ -105,8 +124,8 @@ public final class ScriptSkillExecutor {
         }
         var named = playerNamedTimers.remove(id);
         if (named != null) {
-            for (Task t : named.values()) {
-                if (t != null && t.isAlive()) t.cancel();
+            for (NamedTimer t : named.values()) {
+                if (t != null) t.stop();
             }
         }
         var visuals = playerVisuals.remove(id);
@@ -124,7 +143,39 @@ public final class ScriptSkillExecutor {
                 }
             }
         }
+        var pEpochs = passiveEpochs.remove(id);
+        if (pEpochs != null) {
+            for (AtomicLong passiveEpoch : pEpochs.values()) {
+                passiveEpoch.incrementAndGet();
+            }
+        }
+        passiveTickInFlight.remove(id);
         playerPassiveStates.remove(id);
+    }
+
+    private AtomicLong playerEpoch(UUID playerId) {
+        return playerEpochs.computeIfAbsent(playerId, ignored -> new AtomicLong());
+    }
+
+    private void reportAsyncFailure(String skillId, String hook, Throwable error) {
+        String key = skillId + "#" + hook;
+        if (reportedFailedHooks.add(key)) {
+            ServerExceptions.reportAsync("ScriptSkillExecutor(" + key + ")", error);
+        }
+    }
+
+    private void clearAsyncFailure(String skillId, String hook) {
+        reportedFailedHooks.remove(skillId + "#" + hook);
+    }
+
+    private void scheduleOnWorld(Instance world, String skillId, String hook,
+                                 Runnable action, Runnable onScheduleError) {
+        try {
+            world.scheduler().scheduleNextTick(action);
+        } catch (RuntimeException scheduleFailure) {
+            reportAsyncFailure(skillId, hook, scheduleFailure);
+            if (onScheduleError != null) onScheduleError.run();
+        }
     }
 
     public SkillEffects.Execution execute(String implementationId, SkillEffects.Cast cast) {
@@ -144,30 +195,50 @@ public final class ScriptSkillExecutor {
         return new SkillEffects.Execution(true, cooldownOverride);
     }
 
-    /** パッシブスキル（onNormalAttack / onDamaged / onDodge / onKill）を実行する。戻り値は上書きCD tick（0ならCDなし）。 */
-    public long executePassiveHook(String implementationId, String hook, SkillEffects.Cast cast,
-                                   LivingEntity other, double damageAmount, boolean perfectDodge) {
-        if (!supportsHook(implementationId, hook) || !cast.present()) return 0L;
+    /** パッシブスキル（onNormalAttack / onDamaged / onDodge / onKill）を非同期で実行し、次ティックで結果を適用する。 */
+    public void executePassiveHook(String implementationId, String hook, SkillEffects.Cast cast,
+                                   LivingEntity other, double damageAmount, boolean perfectDodge,
+                                   BooleanSupplier canApply, LongConsumer onCooldownOverride) {
+        if (!supportsHook(implementationId, hook) || !cast.present()) return;
 
-        JsonObject payload = buildCastPayload(implementationId, cast);
-        payload.addProperty("event", hook);
-        if (other != null) {
-            payload.add("target", ScriptCommandCodec.entitySnapshot(other, cast.player().getPosition().asVec()));
-        }
-        if (damageAmount > 0d) {
-            payload.addProperty("damageAmount", damageAmount);
-        }
-        if ("onDodge".equals(hook)) {
-            payload.addProperty("perfectDodge", perfectDodge);
-        }
+        PerfSection perf = Perf.scriptSection("skill", implementationId);
+        JsonObject payload = perf.call(() -> {
+            JsonObject built = buildCastPayload(implementationId, cast);
+            built.addProperty("event", hook);
+            if (other != null) {
+                built.add("target", ScriptCommandCodec.entitySnapshot(other, cast.player().getPosition().asVec()));
+            }
+            if (damageAmount > 0d) {
+                built.addProperty("damageAmount", damageAmount);
+            }
+            if ("onDodge".equals(hook)) {
+                built.addProperty("perfectDodge", perfectDodge);
+            }
+            return built;
+        });
 
-        var resultOpt = runtime.invokeSync(ScriptRegistry.Kind.SKILL, implementationId, hook, payload, SYNC_TIMEOUT);
-        if (resultOpt.isEmpty()) return 0L;
-
-        JsonObject result = resultOpt.get();
-        if (!ScriptCommandCodec.bool(result, "accepted", true)) return 0L;
-        applyCommands(implementationId, cast, ScriptCommandCodec.array(result, "commands"));
-        return Math.max(0L, ScriptCommandCodec.integer(result, "cooldownOverrideTicks", 0));
+        AtomicLong epoch = playerEpoch(cast.player().getUuid());
+        long expectedEpoch = epoch.get();
+        Instance world = cast.instance();
+        runtime.invokeAsync(ScriptRegistry.Kind.SKILL, implementationId, hook, payload).whenComplete((resultOpt, error) -> {
+            if (error != null) {
+                reportAsyncFailure(implementationId, hook, error);
+                return;
+            }
+            clearAsyncFailure(implementationId, hook);
+            if (resultOpt == null || resultOpt.isEmpty() || epoch.get() != expectedEpoch) return;
+            JsonObject result = resultOpt.get();
+            scheduleOnWorld(world, implementationId, hook, () -> {
+                if (epoch.get() != expectedEpoch || !cast.present()) return;
+                if (canApply != null && !canApply.getAsBoolean()) return;
+                perf.run(() -> {
+                    if (!ScriptCommandCodec.bool(result, "accepted", true)) return;
+                    applyCommands(implementationId, cast, ScriptCommandCodec.array(result, "commands"));
+                    long cd = Math.max(0L, ScriptCommandCodec.integer(result, "cooldownOverrideTicks", 0));
+                    if (cd > 0L && onCooldownOverride != null) onCooldownOverride.accept(cd);
+                });
+            }, null);
+        });
     }
 
     /** 被弾直前のパッシブ介入（onBeforeDamaged）を実行し、軽減・無効・反射・致死回避を返す。 */
@@ -195,82 +266,203 @@ public final class ScriptSkillExecutor {
                 Math.max(0L, ScriptCommandCodec.integer(result, "cooldownOverrideTicks", 0)));
     }
 
-    /** 別アクティブスキル発動時のパッシブフック（onSkillCast）を実行する。 */
-    public long executeSkillCastHook(String implementationId, SkillEffects.Cast cast,
-                                     String castSkillId, String castImplementationId, String castWeaponTag) {
-        if (!supportsHook(implementationId, "onSkillCast") || !cast.present()) return 0L;
-        JsonObject payload = buildCastPayload(implementationId, cast);
-        payload.addProperty("event", "onSkillCast");
-        payload.addProperty("castSkillId", castSkillId == null ? "" : castSkillId);
-        payload.addProperty("castImplementationId", castImplementationId == null ? "" : castImplementationId);
-        payload.addProperty("castWeaponTag", castWeaponTag == null ? "" : castWeaponTag);
-        var resultOpt = runtime.invokeSync(ScriptRegistry.Kind.SKILL, implementationId, "onSkillCast", payload, SYNC_TIMEOUT);
-        if (resultOpt.isEmpty()) return 0L;
-        JsonObject result = resultOpt.get();
-        if (!ScriptCommandCodec.bool(result, "accepted", true)) return 0L;
-        applyCommands(implementationId, cast, ScriptCommandCodec.array(result, "commands"));
-        return Math.max(0L, ScriptCommandCodec.integer(result, "cooldownOverrideTicks", 0));
+    /** 別アクティブスキル発動時のパッシブフック（onSkillCast）を非同期で実行し、次ティックで結果を適用する。 */
+    public void executeSkillCastHook(String implementationId, SkillEffects.Cast cast,
+                                     String castSkillId, String castImplementationId, String castWeaponTag,
+                                     BooleanSupplier canApply, LongConsumer onCooldownOverride) {
+        if (!supportsHook(implementationId, "onSkillCast") || !cast.present()) return;
+        PerfSection perf = Perf.scriptSection("skill", implementationId);
+        JsonObject payload = perf.call(() -> {
+            JsonObject built = buildCastPayload(implementationId, cast);
+            built.addProperty("event", "onSkillCast");
+            built.addProperty("castSkillId", castSkillId == null ? "" : castSkillId);
+            built.addProperty("castImplementationId", castImplementationId == null ? "" : castImplementationId);
+            built.addProperty("castWeaponTag", castWeaponTag == null ? "" : castWeaponTag);
+            return built;
+        });
+        AtomicLong epoch = playerEpoch(cast.player().getUuid());
+        long expectedEpoch = epoch.get();
+        Instance world = cast.instance();
+        runtime.invokeAsync(ScriptRegistry.Kind.SKILL, implementationId, "onSkillCast", payload).whenComplete((resultOpt, error) -> {
+            if (error != null) {
+                reportAsyncFailure(implementationId, "onSkillCast", error);
+                return;
+            }
+            clearAsyncFailure(implementationId, "onSkillCast");
+            if (resultOpt == null || resultOpt.isEmpty() || epoch.get() != expectedEpoch) return;
+            JsonObject result = resultOpt.get();
+            scheduleOnWorld(world, implementationId, "onSkillCast", () -> {
+                if (epoch.get() != expectedEpoch || !cast.present()) return;
+                if (canApply != null && !canApply.getAsBoolean()) return;
+                perf.run(() -> {
+                    if (!ScriptCommandCodec.bool(result, "accepted", true)) return;
+                    applyCommands(implementationId, cast, ScriptCommandCodec.array(result, "commands"));
+                    long cd = Math.max(0L, ScriptCommandCodec.integer(result, "cooldownOverrideTicks", 0));
+                    if (cd > 0L && onCooldownOverride != null) onCooldownOverride.accept(cd);
+                });
+            }, null);
+        });
     }
 
-    /** ガード／カウンター／致死回避などのトリガーから即座に onTimer を発火する。 */
+    /** ガード／カウンター／致死回避などのトリガーから非同期で onTimer を発火する。 */
     public void invokeTriggeredTimer(String implementationId, SkillEffects.Cast cast, String timerId, JsonObject state) {
         if (!supportsHook(implementationId, "onTimer") || !cast.present() || timerId == null || timerId.isBlank()) return;
-        JsonObject payload = buildCastPayload(implementationId, cast);
-        payload.addProperty("timerId", timerId);
-        payload.addProperty("runIndex", 0);
-        payload.add("state", state != null ? state.deepCopy() : new JsonObject());
-        var resultOpt = runtime.invokeSync(ScriptRegistry.Kind.SKILL, implementationId, "onTimer", payload, SYNC_TIMEOUT);
-        if (resultOpt.isPresent()) {
-            applyCommands(implementationId, cast, ScriptCommandCodec.array(resultOpt.get(), "commands"));
-        }
+        PerfSection perf = Perf.scriptSection("skill", implementationId);
+        JsonObject payload = perf.call(() -> {
+            JsonObject built = buildCastPayload(implementationId, cast);
+            built.addProperty("timerId", timerId);
+            built.addProperty("runIndex", 0);
+            built.add("state", state != null ? state.deepCopy() : new JsonObject());
+            return built;
+        });
+        AtomicLong epoch = playerEpoch(cast.player().getUuid());
+        long expectedEpoch = epoch.get();
+        Instance world = cast.instance();
+        runtime.invokeAsync(ScriptRegistry.Kind.SKILL, implementationId, "onTimer", payload).whenComplete((resultOpt, error) -> {
+            if (error != null) {
+                reportAsyncFailure(implementationId, "onTimer", error);
+                return;
+            }
+            clearAsyncFailure(implementationId, "onTimer");
+            if (resultOpt == null || resultOpt.isEmpty() || epoch.get() != expectedEpoch) return;
+            JsonObject result = resultOpt.get();
+            scheduleOnWorld(world, implementationId, "onTimer", () -> {
+                if (epoch.get() != expectedEpoch || !cast.present()) return;
+                perf.run(() -> applyCommands(implementationId, cast, ScriptCommandCodec.array(result, "commands")));
+            }, null);
+        });
     }
 
-    /** 継続パッシブスキル（onTick）を実行する。プレイヤー×スキル単位で state を永続保持する。 */
+    /** 継続パッシブスキル（onTick）を非同期で実行し、ティックスレッドをブロックせずに次ティックで state とコマンドを適用する。 */
     public void executePassiveTick(String implementationId, SkillEffects.Cast cast, long tick,
                                    boolean sneaking, boolean casting, boolean inInputSeat,
                                    long lastAttackTick, long lastSkillCastTick, long lastDamagedTick,
                                    long lastUnsneakTick) {
         if (!supportsHook(implementationId, "onTick") || !cast.present()) return;
-        var states = playerPassiveStates.computeIfAbsent(cast.player().getUuid(), ignored -> new ConcurrentHashMap<>());
-        JsonObject state = states.computeIfAbsent(implementationId, ignored -> new JsonObject());
+        UUID playerId = cast.player().getUuid();
+        AtomicBoolean inFlight = passiveTickInFlight
+                .computeIfAbsent(playerId, ignored -> new ConcurrentHashMap<>())
+                .computeIfAbsent(implementationId, ignored -> new AtomicBoolean());
+        if (!inFlight.compareAndSet(false, true)) return;
 
-        JsonObject payload = buildCastPayload(implementationId, cast);
-        payload.addProperty("tick", tick);
-        payload.addProperty("sneaking", sneaking);
-        payload.addProperty("casting", casting);
-        payload.addProperty("inInputSeat", inInputSeat);
-        payload.addProperty("healingBlocked", SkillConditions.healingBlocked(cast.player()));
-        payload.addProperty("lastAttackTick", lastAttackTick);
-        payload.addProperty("lastSkillCastTick", lastSkillCastTick);
-        payload.addProperty("lastDamagedTick", lastDamagedTick);
-        payload.addProperty("lastUnsneakTick", lastUnsneakTick);
-        payload.add("state", state.deepCopy());
+        AtomicLong epoch = playerEpoch(playerId);
+        long expectedEpoch = epoch.get();
+        AtomicLong passiveEpoch = passiveEpochs
+                .computeIfAbsent(playerId, ignored -> new ConcurrentHashMap<>())
+                .computeIfAbsent(implementationId, ignored -> new AtomicLong());
+        PerfSection perf = Perf.scriptSection("skill", implementationId);
+        Instance world = cast.instance();
+        try {
+            var states = playerPassiveStates.computeIfAbsent(playerId, ignored -> new ConcurrentHashMap<>());
+            JsonObject existing = states.get(implementationId);
+            final JsonObject state;
+            final long expectedPassiveEpoch;
+            if (existing == null) {
+                // 新規有効化・再有効化時は世代を進め、遅延中の古い onDeactivate が新状態を消さないようにする。
+                state = new JsonObject();
+                states.put(implementationId, state);
+                expectedPassiveEpoch = passiveEpoch.incrementAndGet();
+            } else {
+                state = existing;
+                expectedPassiveEpoch = passiveEpoch.get();
+            }
 
-        var resultOpt = runtime.invokeSync(ScriptRegistry.Kind.SKILL, implementationId, "onTick", payload, SYNC_TIMEOUT);
-        if (resultOpt.isEmpty()) return;
+            JsonObject payload = perf.call(() -> {
+                JsonObject built = buildCastPayload(implementationId, cast);
+                built.addProperty("tick", tick);
+                built.addProperty("sneaking", sneaking);
+                built.addProperty("casting", casting);
+                built.addProperty("inInputSeat", inInputSeat);
+                built.addProperty("healingBlocked", SkillConditions.healingBlocked(cast.player()));
+                built.addProperty("lastAttackTick", lastAttackTick);
+                built.addProperty("lastSkillCastTick", lastSkillCastTick);
+                built.addProperty("lastDamagedTick", lastDamagedTick);
+                built.addProperty("lastUnsneakTick", lastUnsneakTick);
+                built.add("state", state.deepCopy());
+                return built;
+            });
 
-        JsonObject result = resultOpt.get();
-        if (result.has("state") && result.get("state").isJsonObject()) {
-            states.put(implementationId, result.getAsJsonObject("state").deepCopy());
+            runtime.invokeAsync(ScriptRegistry.Kind.SKILL, implementationId, "onTick", payload).whenComplete((resultOpt, error) -> {
+                if (error != null) {
+                    reportAsyncFailure(implementationId, "onTick", error);
+                    inFlight.set(false);
+                    return;
+                }
+                clearAsyncFailure(implementationId, "onTick");
+                if (resultOpt == null || resultOpt.isEmpty()
+                        || epoch.get() != expectedEpoch
+                        || passiveEpoch.get() != expectedPassiveEpoch) {
+                    inFlight.set(false);
+                    return;
+                }
+                JsonObject result = resultOpt.get();
+                scheduleOnWorld(world, implementationId, "onTick", () -> {
+                    try {
+                        if (epoch.get() != expectedEpoch
+                                || passiveEpoch.get() != expectedPassiveEpoch
+                                || !cast.present()) return;
+                        perf.run(() -> {
+                            if (result.has("state") && result.get("state").isJsonObject()) {
+                                states.put(implementationId, result.getAsJsonObject("state").deepCopy());
+                            }
+                            applyCommands(implementationId, cast, ScriptCommandCodec.array(result, "commands"));
+                        });
+                    } finally {
+                        inFlight.set(false);
+                    }
+                }, () -> inFlight.set(false));
+            });
+        } catch (RuntimeException failure) {
+            inFlight.set(false);
+            throw failure;
         }
-        applyCommands(implementationId, cast, ScriptCommandCodec.array(result, "commands"));
     }
 
-    /** パッシブスキルが非アクティブ化（枠解除・プリセット切替等）された際に状態破棄と onDeactivate を実行する。 */
+    /** パッシブスキルが非アクティブ化（枠解除・プリセット切替等）された際に状態破棄と onDeactivate を非同期で実行する。 */
     public void deactivatePassive(String implementationId, SkillEffects.Cast cast) {
         if (implementationId == null || cast == null) return;
-        var states = playerPassiveStates.get(cast.player().getUuid());
+        UUID playerId = cast.player().getUuid();
+        var states = playerPassiveStates.get(playerId);
         JsonObject previousState = states == null ? null : states.remove(implementationId);
+        AtomicLong passiveEpoch = passiveEpochs
+                .computeIfAbsent(playerId, ignored -> new ConcurrentHashMap<>())
+                .computeIfAbsent(implementationId, ignored -> new AtomicLong());
+        long expectedDeactivateEpoch = passiveEpoch.incrementAndGet();
         if (!supportsHook(implementationId, "onDeactivate") || !cast.present()) return;
-        JsonObject payload = buildCastPayload(implementationId, cast);
-        payload.add("state", previousState != null ? previousState.deepCopy() : new JsonObject());
-        var resultOpt = runtime.invokeSync(ScriptRegistry.Kind.SKILL, implementationId, "onDeactivate", payload, SYNC_TIMEOUT);
-        if (resultOpt.isPresent()) {
-            applyCommands(implementationId, cast, ScriptCommandCodec.array(resultOpt.get(), "commands"));
-        }
+        PerfSection perf = Perf.scriptSection("skill", implementationId);
+        JsonObject payload = perf.call(() -> {
+            JsonObject built = buildCastPayload(implementationId, cast);
+            built.add("state", previousState != null ? previousState.deepCopy() : new JsonObject());
+            return built;
+        });
+        AtomicLong epoch = playerEpoch(playerId);
+        long expectedEpoch = epoch.get();
+        Instance world = cast.instance();
+        runtime.invokeAsync(ScriptRegistry.Kind.SKILL, implementationId, "onDeactivate", payload).whenComplete((resultOpt, error) -> {
+            if (error != null) {
+                reportAsyncFailure(implementationId, "onDeactivate", error);
+                return;
+            }
+            clearAsyncFailure(implementationId, "onDeactivate");
+            if (resultOpt == null || resultOpt.isEmpty()
+                    || epoch.get() != expectedEpoch
+                    || passiveEpoch.get() != expectedDeactivateEpoch) return;
+            JsonObject result = resultOpt.get();
+            scheduleOnWorld(world, implementationId, "onDeactivate", () -> {
+                if (epoch.get() != expectedEpoch
+                        || passiveEpoch.get() != expectedDeactivateEpoch
+                        || !cast.present()) return;
+                perf.run(() -> applyCommands(implementationId, cast, ScriptCommandCodec.array(result, "commands")));
+            }, null);
+        });
     }
 
     private JsonObject buildCastPayload(String skillId, SkillEffects.Cast cast) {
+        return buildCastPayload(skillId, cast, true, true);
+    }
+
+    private JsonObject buildCastPayload(String skillId, SkillEffects.Cast cast,
+                                        boolean includeNearbyEnemies, boolean includeNearbyAllies) {
         var payload = new JsonObject();
         payload.addProperty("skillId", skillId);
         JsonObject casterObj = ScriptCommandCodec.entitySnapshot(cast.player(), null);
@@ -292,8 +484,12 @@ public final class ScriptSkillExecutor {
         }
         payload.add("sigils", sigilsArr);
         payload.addProperty("weaponTag", cast.weaponTag() == null ? "" : cast.weaponTag());
-        payload.add("nearbyEnemies", nearbyEnemies(cast));
-        payload.add("nearbyAllies", nearbyAllies(cast));
+        if (includeNearbyEnemies) {
+            payload.add("nearbyEnemies", nearbyEnemies(cast));
+        }
+        if (includeNearbyAllies) {
+            payload.add("nearbyAllies", nearbyAllies(cast));
+        }
         return payload;
     }
 
@@ -322,7 +518,7 @@ public final class ScriptSkillExecutor {
         return playerTasks.computeIfAbsent(player.getUuid(), ignored -> ConcurrentHashMap.newKeySet());
     }
 
-    private Map<String, Task> namedTimersFor(Player player) {
+    private Map<String, NamedTimer> namedTimersFor(Player player) {
         return playerNamedTimers.computeIfAbsent(player.getUuid(), ignored -> new ConcurrentHashMap<>());
     }
 
@@ -1048,6 +1244,9 @@ public final class ScriptSkillExecutor {
         double[] traveled = { 0.0 };
         int[] bouncesLeft = { maxBounces };
         int[] stepCount = { 0 };
+        // 貫通弾等で複数ヒットが続いても state 更新が欠落しないよう弾単位で直列実行する。
+        Object hitChainLock = new Object();
+        CompletableFuture<?>[] hitChain = { CompletableFuture.completedFuture(null) };
 
         Task[] taskRef = new Task[1];
         Runnable cleanup = () -> {
@@ -1063,7 +1262,8 @@ public final class ScriptSkillExecutor {
             }
             double step = Math.min(speed, range - traveled[0]);
             if (step <= 1.0e-4) {
-                notifyProjectileHit(skillId, cast, onHitTag, "range", cursor[0], dirRef[0], null, false, initialState);
+                notifyProjectileHit(skillId, cast, onHitTag, "range", cursor[0], dirRef[0], null, false, initialState,
+                        hitChainLock, hitChain);
                 cleanup.run();
                 return TaskSchedule.stop();
             }
@@ -1120,7 +1320,8 @@ public final class ScriptSkillExecutor {
                     Vec impactPos = start.add(dir.mul(hit.distance()));
                     SkillVisuals.line(cast.instance(), start, impactPos, 0.45, trail, particleViewers);
                     SkillVisuals.cloud(cast.instance(), impactPos, hitFx, new Vec(0.25, 0.25, 0.25), 0.05f, 8, particleViewers);
-                    notifyProjectileHit(skillId, cast, onHitTag, "entity", impactPos, dir, victim, false, initialState);
+                    notifyProjectileHit(skillId, cast, onHitTag, "entity", impactPos, dir, victim, false, initialState,
+                            hitChainLock, hitChain);
                     if (!piercing || hitIds.size() >= maxHits) {
                         cleanup.run();
                         return TaskSchedule.stop();
@@ -1143,7 +1344,8 @@ public final class ScriptSkillExecutor {
                         hitIds.add(ally.getUuid());
                         SkillVisuals.line(cast.instance(), start, closest, 0.45, trail, particleViewers);
                         SkillVisuals.cloud(cast.instance(), closest, hitFx, new Vec(0.25, 0.25, 0.25), 0.05f, 8, particleViewers);
-                        notifyProjectileHit(skillId, cast, onHitTag, "entity", closest, dir, ally, true, initialState);
+                        notifyProjectileHit(skillId, cast, onHitTag, "entity", closest, dir, ally, true, initialState,
+                                hitChainLock, hitChain);
                         if (!piercing || hitIds.size() >= maxHits) {
                             cleanup.run();
                             return TaskSchedule.stop();
@@ -1163,7 +1365,8 @@ public final class ScriptSkillExecutor {
                     return TaskSchedule.tick(1);
                 }
                 SkillVisuals.cloud(cast.instance(), impact, hitFx, new Vec(0.25, 0.25, 0.25), 0.05f, 8, particleViewers);
-                notifyProjectileHit(skillId, cast, onHitTag, "block", impact, dir, null, false, initialState);
+                notifyProjectileHit(skillId, cast, onHitTag, "block", impact, dir, null, false, initialState,
+                        hitChainLock, hitChain);
                 cleanup.run();
                 return TaskSchedule.stop();
             }
@@ -1182,7 +1385,8 @@ public final class ScriptSkillExecutor {
                 }
             }
             if (traveled[0] >= range - 1.0e-4) {
-                notifyProjectileHit(skillId, cast, onHitTag, "range", next, dir, null, false, initialState);
+                notifyProjectileHit(skillId, cast, onHitTag, "range", next, dir, null, false, initialState,
+                        hitChainLock, hitChain);
                 cleanup.run();
                 return TaskSchedule.stop();
             }
@@ -1228,58 +1432,94 @@ public final class ScriptSkillExecutor {
         int maxTicks = Math.max(1, durationTicks / tickInterval);
         int[] tickIndex = { 0 };
         Task[] taskRef = new Task[1];
-        Runnable cleanup = () -> {
+        AtomicBoolean cancelled = new AtomicBoolean();
+        AtomicBoolean inFlight = new AtomicBoolean();
+        AtomicLong epoch = playerEpoch(cast.player().getUuid());
+        long expectedEpoch = epoch.get();
+        Instance world = cast.instance();
+        PerfSection perf = Perf.scriptSection("skill", skillId);
+        Runnable releaseVisuals = () -> {
             if (modelEntity != null && !modelEntity.isRemoved()) modelEntity.remove();
             if (modelEntity != null) visuals.remove(modelEntity);
             if (taskRef[0] != null) tracked.remove(taskRef[0]);
         };
 
-        taskRef[0] = cast.instance().scheduler().scheduleTask(PERF_ZONE.wrapSupplier(() -> {
-            if (!cast.present() || tickIndex[0] >= maxTicks) {
-                cleanup.run();
+        taskRef[0] = world.scheduler().scheduleTask(PERF_ZONE.wrapSupplier(() -> {
+            if (cancelled.get() || !cast.present()) {
+                cancelled.set(true);
+                releaseVisuals.run();
+                return TaskSchedule.stop();
+            }
+            if (tickIndex[0] >= maxTicks) {
+                // 自然満了では投入済みの最終ティック結果が落ちないよう cancelled を立てずに見た目とタスクのみ回収する。
+                releaseVisuals.run();
                 return TaskSchedule.stop();
             }
             Vec origin = followCaster ? cast.player().getPosition().asVec() : initialOrigin;
-            if (modelEntity != null && !modelEntity.isRemoved() && modelEntity.getInstance() == cast.instance()) {
+            if (modelEntity != null && !modelEntity.isRemoved() && modelEntity.getInstance() == world) {
                 modelEntity.teleport(new Pos(origin.x(), origin.y(), origin.z()));
             }
             String telegraphShape = "line".equals(shape) ? "box" : shape;
-            ScriptCommandCodec.renderTelegraph(cast.instance(), telegraphShape, origin, direction,
+            ScriptCommandCodec.renderTelegraph(world, telegraphShape, origin, direction,
                     radius, innerRadius, length, width, 60.0, particle);
 
-            if (supportsHook(skillId, "onZoneTick")) {
-                List<LivingEntity> enemies = switch (shape) {
-                    case "ring" -> cast.targeting().ring(cast.instance(), origin, innerRadius, radius, 3.0, 32, false);
-                    case "line" -> cast.targeting().box(cast.instance(), origin, direction, length, width, 3.0, 32, false);
-                    default -> cast.targeting().radius(cast.instance(), origin, radius, 3.0, 32, false);
-                };
-                var enemiesArr = new JsonArray();
-                for (LivingEntity e : enemies) enemiesArr.add(ScriptCommandCodec.entitySnapshot(e, origin));
+            if (supportsHook(skillId, "onZoneTick") && inFlight.compareAndSet(false, true)) {
+                int currentTick = tickIndex[0];
+                try {
+                    List<LivingEntity> enemies = switch (shape) {
+                        case "ring" -> cast.targeting().ring(world, origin, innerRadius, radius, 3.0, 32, false);
+                        case "line" -> cast.targeting().box(world, origin, direction, length, width, 3.0, 32, false);
+                        default -> cast.targeting().radius(world, origin, radius, 3.0, 32, false);
+                    };
+                    var enemiesArr = new JsonArray();
+                    for (LivingEntity e : enemies) enemiesArr.add(ScriptCommandCodec.entitySnapshot(e, origin));
 
-                var alliesArr = new JsonArray();
-                for (Player other : cast.instance().getPlayers()) {
-                    if (other.isDead() || !cast.resources().sameParty(cast.player(), other)) continue;
-                    if (inZoneShape(shape, origin, direction, other.getPosition().asVec(), radius, innerRadius, length, width)) {
-                        alliesArr.add(ScriptCommandCodec.entitySnapshot(other, origin));
+                    var alliesArr = new JsonArray();
+                    for (Player other : world.getPlayers()) {
+                        if (other.isDead() || !cast.resources().sameParty(cast.player(), other)) continue;
+                        if (inZoneShape(shape, origin, direction, other.getPosition().asVec(), radius, innerRadius, length, width)) {
+                            alliesArr.add(ScriptCommandCodec.entitySnapshot(other, origin));
+                        }
                     }
-                }
 
-                var payload = buildCastPayload(skillId, cast);
-                payload.addProperty("zoneId", zoneId);
-                payload.addProperty("tickIndex", tickIndex[0]);
-                payload.add("origin", ScriptCommandCodec.vecToJson(origin));
-                payload.addProperty("radius", radius);
-                payload.add("state", zoneState.deepCopy());
-                payload.add("enemiesInZone", enemiesArr);
-                payload.add("alliesInZone", alliesArr);
-                var resultOpt = runtime.invokeSync(ScriptRegistry.Kind.SKILL, skillId, "onZoneTick", payload, SYNC_TIMEOUT);
-                if (resultOpt.isPresent()) {
-                    JsonObject res = resultOpt.get();
-                    if (res.has("state") && res.get("state").isJsonObject()) {
-                        zoneState.entrySet().clear();
-                        res.getAsJsonObject("state").entrySet().forEach(e -> zoneState.add(e.getKey(), e.getValue().deepCopy()));
-                    }
-                    applyCommands(skillId, cast, ScriptCommandCodec.array(res, "commands"));
+                    var payload = buildCastPayload(skillId, cast);
+                    payload.addProperty("zoneId", zoneId);
+                    payload.addProperty("tickIndex", currentTick);
+                    payload.add("origin", ScriptCommandCodec.vecToJson(origin));
+                    payload.addProperty("radius", radius);
+                    payload.add("state", zoneState.deepCopy());
+                    payload.add("enemiesInZone", enemiesArr);
+                    payload.add("alliesInZone", alliesArr);
+                    runtime.invokeAsync(ScriptRegistry.Kind.SKILL, skillId, "onZoneTick", payload).whenComplete((resultOpt, error) -> {
+                        if (error != null) {
+                            reportAsyncFailure(skillId, "onZoneTick", error);
+                            inFlight.set(false);
+                            return;
+                        }
+                        clearAsyncFailure(skillId, "onZoneTick");
+                        if (resultOpt == null || resultOpt.isEmpty() || cancelled.get() || epoch.get() != expectedEpoch) {
+                            inFlight.set(false);
+                            return;
+                        }
+                        JsonObject res = resultOpt.get();
+                        scheduleOnWorld(world, skillId, "onZoneTick", () -> {
+                            try {
+                                if (cancelled.get() || epoch.get() != expectedEpoch || !cast.present()) return;
+                                perf.run(() -> {
+                                    if (res.has("state") && res.get("state").isJsonObject()) {
+                                        zoneState.entrySet().clear();
+                                        res.getAsJsonObject("state").entrySet().forEach(e -> zoneState.add(e.getKey(), e.getValue().deepCopy()));
+                                    }
+                                    applyCommands(skillId, cast, ScriptCommandCodec.array(res, "commands"));
+                                });
+                            } finally {
+                                inFlight.set(false);
+                            }
+                        }, () -> inFlight.set(false));
+                    });
+                } catch (RuntimeException failure) {
+                    inFlight.set(false);
+                    throw failure;
                 }
             }
             tickIndex[0]++;
@@ -1290,32 +1530,87 @@ public final class ScriptSkillExecutor {
 
     private void notifyProjectileHit(
             String skillId, SkillEffects.Cast cast, String tag, String reason,
-            Vec impactPos, Vec direction, LivingEntity target, boolean hitAlly, JsonObject state) {
+            Vec impactPos, Vec direction, LivingEntity target, boolean hitAlly, JsonObject state,
+            Object hitChainLock, CompletableFuture<?>[] hitChain) {
         if (!runtime.supports(ScriptRegistry.Kind.SKILL, skillId, "onProjectileHit")) return;
-        var payload = buildCastPayload(skillId, cast);
-        // 着弾点中心・視線通過済みの周辺敵で上書きし、連鎖・爆発スキルが射程端でも取りこぼさないようにする。
-        var impactEnemies = new JsonArray();
-        for (LivingEntity enemy : cast.targeting().sphere(cast.instance(), impactPos, 16.0, 32, true)) {
-            impactEnemies.add(ScriptCommandCodec.entitySnapshot(enemy, impactPos));
-        }
-        payload.add("nearbyEnemies", impactEnemies);
-        payload.addProperty("tag", tag);
-        payload.addProperty("reason", reason);
-        payload.addProperty("hitAlly", hitAlly);
-        payload.add("impactPosition", ScriptCommandCodec.vecToJson(impactPos));
-        payload.add("direction", ScriptCommandCodec.vecToJson(direction));
-        if (target != null) {
-            payload.add("target", ScriptCommandCodec.entitySnapshot(target, impactPos));
-        }
-        payload.add("state", state.deepCopy());
-        var resultOpt = runtime.invokeSync(ScriptRegistry.Kind.SKILL, skillId, "onProjectileHit", payload, SYNC_TIMEOUT);
-        if (resultOpt.isPresent()) {
-            JsonObject res = resultOpt.get();
-            if (res.has("state") && res.get("state").isJsonObject()) {
-                state.entrySet().clear();
-                res.getAsJsonObject("state").entrySet().forEach(e -> state.add(e.getKey(), e.getValue().deepCopy()));
+        PerfSection perf = Perf.scriptSection("skill", skillId);
+        Instance world = cast.instance();
+        AtomicLong epoch = playerEpoch(cast.player().getUuid());
+        long expectedEpoch = epoch.get();
+        // 着弾時の対象・周辺敵スナップショットはヒット発生ティックで確定させ、state だけ直列チェーンで引き継ぐ。
+        JsonObject basePayload = perf.call(() -> {
+            var built = buildCastPayload(skillId, cast, false, true);
+            var impactEnemies = new JsonArray();
+            for (LivingEntity enemy : cast.targeting().sphere(world, impactPos, 16.0, 32, true)) {
+                impactEnemies.add(ScriptCommandCodec.entitySnapshot(enemy, impactPos));
             }
-            applyCommands(skillId, cast, ScriptCommandCodec.array(res, "commands"));
+            built.add("nearbyEnemies", impactEnemies);
+            built.addProperty("tag", tag);
+            built.addProperty("reason", reason);
+            built.addProperty("hitAlly", hitAlly);
+            built.add("impactPosition", ScriptCommandCodec.vecToJson(impactPos));
+            built.add("direction", ScriptCommandCodec.vecToJson(direction));
+            if (target != null) {
+                built.add("target", ScriptCommandCodec.entitySnapshot(target, impactPos));
+            }
+            return built;
+        });
+
+        synchronized (hitChainLock) {
+            hitChain[0] = hitChain[0].thenCompose(ignored -> {
+                if (epoch.get() != expectedEpoch) {
+                    return CompletableFuture.completedFuture(null);
+                }
+                CompletableFuture<Void> step = new CompletableFuture<>();
+                Runnable dispatch = () -> {
+                    if (epoch.get() != expectedEpoch || !cast.present()) {
+                        step.complete(null);
+                        return;
+                    }
+                    try {
+                        JsonObject payload = basePayload.deepCopy();
+                        payload.add("state", state.deepCopy());
+                        runtime.invokeAsync(ScriptRegistry.Kind.SKILL, skillId, "onProjectileHit", payload)
+                                .whenComplete((resultOpt, error) -> {
+                                    if (error != null) {
+                                        reportAsyncFailure(skillId, "onProjectileHit", error);
+                                        step.complete(null);
+                                        return;
+                                    }
+                                    clearAsyncFailure(skillId, "onProjectileHit");
+                                    if (resultOpt == null || resultOpt.isEmpty() || epoch.get() != expectedEpoch) {
+                                        step.complete(null);
+                                        return;
+                                    }
+                                    JsonObject res = resultOpt.get();
+                                    scheduleOnWorld(world, skillId, "onProjectileHit", () -> {
+                                        try {
+                                            if (epoch.get() != expectedEpoch || !cast.present()) return;
+                                            perf.run(() -> {
+                                                if (res.has("state") && res.get("state").isJsonObject()) {
+                                                    state.entrySet().clear();
+                                                    res.getAsJsonObject("state").entrySet().forEach(
+                                                            e -> state.add(e.getKey(), e.getValue().deepCopy()));
+                                                }
+                                                applyCommands(skillId, cast, ScriptCommandCodec.array(res, "commands"));
+                                            });
+                                        } finally {
+                                            step.complete(null);
+                                        }
+                                    }, () -> step.complete(null));
+                                });
+                    } catch (RuntimeException failure) {
+                        reportAsyncFailure(skillId, "onProjectileHit", failure);
+                        step.complete(null);
+                    }
+                };
+                if (Perf.onTickThread()) {
+                    dispatch.run();
+                } else {
+                    scheduleOnWorld(world, skillId, "onProjectileHit", dispatch, () -> step.complete(null));
+                }
+                return step;
+            });
         }
     }
 
@@ -1356,10 +1651,17 @@ public final class ScriptSkillExecutor {
         int[] tickIndex = { 0 };
         double[] angleDeg = { 0.0 };
         ActiveSummon[] handleRef = new ActiveSummon[1];
-        Runnable cleanup = () -> {
+        AtomicBoolean cancelled = new AtomicBoolean();
+        AtomicBoolean inFlight = new AtomicBoolean();
+        AtomicLong epoch = playerEpoch(cast.player().getUuid());
+        long expectedEpoch = epoch.get();
+        Instance world = cast.instance();
+        PerfSection perf = Perf.scriptSection("skill", skillId);
+        Runnable releaseVisuals = () -> {
             if (modelEntity != null && !modelEntity.isRemoved()) modelEntity.remove();
             if (modelEntity != null) visuals.remove(modelEntity);
             if (handleRef[0] != null) {
+                if (handleRef[0].task() != null && handleRef[0].task().isAlive()) handleRef[0].task().cancel();
                 tracked.remove(handleRef[0].task());
                 synchronized (bucket) {
                     bucket.remove(handleRef[0]);
@@ -1369,10 +1671,19 @@ public final class ScriptSkillExecutor {
                 }
             }
         };
+        Runnable cancelAndCleanup = () -> {
+            cancelled.set(true);
+            releaseVisuals.run();
+        };
 
-        Task task = cast.instance().scheduler().scheduleTask(PERF_SUMMON.wrapSupplier(() -> {
-            if (!cast.present() || tickIndex[0] >= maxTicks) {
-                cleanup.run();
+        Task task = world.scheduler().scheduleTask(PERF_SUMMON.wrapSupplier(() -> {
+            if (cancelled.get() || !cast.present()) {
+                cancelAndCleanup.run();
+                return TaskSchedule.stop();
+            }
+            if (tickIndex[0] >= maxTicks) {
+                // 自然満了では投入済みの最終ティック結果が落ちないよう cancelled を立てずに見た目とタスクのみ回収する。
+                releaseVisuals.run();
                 return TaskSchedule.stop();
             }
             Vec origin;
@@ -1388,51 +1699,74 @@ public final class ScriptSkillExecutor {
             } else {
                 origin = initialOrigin;
             }
-            if (modelEntity != null && !modelEntity.isRemoved() && modelEntity.getInstance() == cast.instance()) {
+            if (modelEntity != null && !modelEntity.isRemoved() && modelEntity.getInstance() == world) {
                 modelEntity.teleport(new Pos(origin.x(), origin.y(), origin.z()));
             }
             if (ambient != null) {
-                SkillVisuals.cloud(cast.instance(), origin, ambient, new Vec(0.25, 0.25, 0.25), 0.02f, 4);
+                SkillVisuals.cloud(world, origin, ambient, new Vec(0.25, 0.25, 0.25), 0.02f, 4);
             }
-            if (supportsHook(skillId, "onSummonTick")) {
-                var enemiesArr = new JsonArray();
-                for (LivingEntity e : cast.targeting().sphere(cast.instance(), origin, NEARBY_SEARCH_RADIUS, MAX_NEARBY_ENEMIES, false)) {
-                    enemiesArr.add(ScriptCommandCodec.entitySnapshot(e, origin));
-                }
-                var alliesArr = new JsonArray();
-                for (Player other : cast.instance().getPlayers()) {
-                    if (other.isDead() || !cast.resources().sameParty(cast.player(), other)) continue;
-                    if (other.getPosition().distanceSquared(origin) <= NEARBY_SEARCH_RADIUS * NEARBY_SEARCH_RADIUS) {
-                        alliesArr.add(ScriptCommandCodec.entitySnapshot(other, origin));
+            if (supportsHook(skillId, "onSummonTick") && inFlight.compareAndSet(false, true)) {
+                int currentTick = tickIndex[0];
+                try {
+                    var enemiesArr = new JsonArray();
+                    for (LivingEntity e : cast.targeting().sphere(world, origin, NEARBY_SEARCH_RADIUS, MAX_NEARBY_ENEMIES, false)) {
+                        enemiesArr.add(ScriptCommandCodec.entitySnapshot(e, origin));
                     }
-                }
-                var payload = buildCastPayload(skillId, cast);
-                payload.addProperty("summonId", summonId);
-                payload.addProperty("tickIndex", tickIndex[0]);
-                payload.add("origin", ScriptCommandCodec.vecToJson(origin));
-                payload.add("state", summonState.deepCopy());
-                payload.add("nearbyEnemies", enemiesArr);
-                payload.add("nearbyAllies", alliesArr);
-                var resultOpt = runtime.invokeSync(ScriptRegistry.Kind.SKILL, skillId, "onSummonTick", payload, SYNC_TIMEOUT);
-                if (resultOpt.isPresent()) {
-                    JsonObject res = resultOpt.get();
-                    if (res.has("state") && res.get("state").isJsonObject()) {
-                        summonState.entrySet().clear();
-                        res.getAsJsonObject("state").entrySet().forEach(e -> summonState.add(e.getKey(), e.getValue().deepCopy()));
+                    var alliesArr = new JsonArray();
+                    for (Player other : world.getPlayers()) {
+                        if (other.isDead() || !cast.resources().sameParty(cast.player(), other)) continue;
+                        if (other.getPosition().distanceSquared(origin) <= NEARBY_SEARCH_RADIUS * NEARBY_SEARCH_RADIUS) {
+                            alliesArr.add(ScriptCommandCodec.entitySnapshot(other, origin));
+                        }
                     }
-                    applyCommands(skillId, cast, ScriptCommandCodec.array(res, "commands"));
-                    if (ScriptCommandCodec.bool(res, "despawn", false)
-                            || (handleRef[0] != null && !handleRef[0].task().isAlive())) {
-                        cleanup.run();
-                        return TaskSchedule.stop();
-                    }
+                    // 召喚体中心の周辺探索で上書きするため、詠唱者中心の重複探索を省く。
+                    var payload = buildCastPayload(skillId, cast, false, false);
+                    payload.addProperty("summonId", summonId);
+                    payload.addProperty("tickIndex", currentTick);
+                    payload.add("origin", ScriptCommandCodec.vecToJson(origin));
+                    payload.add("state", summonState.deepCopy());
+                    payload.add("nearbyEnemies", enemiesArr);
+                    payload.add("nearbyAllies", alliesArr);
+                    runtime.invokeAsync(ScriptRegistry.Kind.SKILL, skillId, "onSummonTick", payload).whenComplete((resultOpt, error) -> {
+                        if (error != null) {
+                            reportAsyncFailure(skillId, "onSummonTick", error);
+                            inFlight.set(false);
+                            return;
+                        }
+                        clearAsyncFailure(skillId, "onSummonTick");
+                        if (resultOpt == null || resultOpt.isEmpty() || cancelled.get() || epoch.get() != expectedEpoch) {
+                            inFlight.set(false);
+                            return;
+                        }
+                        JsonObject res = resultOpt.get();
+                        scheduleOnWorld(world, skillId, "onSummonTick", () -> {
+                            try {
+                                if (cancelled.get() || epoch.get() != expectedEpoch || !cast.present()) return;
+                                perf.run(() -> {
+                                    if (res.has("state") && res.get("state").isJsonObject()) {
+                                        summonState.entrySet().clear();
+                                        res.getAsJsonObject("state").entrySet().forEach(e -> summonState.add(e.getKey(), e.getValue().deepCopy()));
+                                    }
+                                    applyCommands(skillId, cast, ScriptCommandCodec.array(res, "commands"));
+                                    if (ScriptCommandCodec.bool(res, "despawn", false)) {
+                                        cancelAndCleanup.run();
+                                    }
+                                });
+                            } finally {
+                                inFlight.set(false);
+                            }
+                        }, () -> inFlight.set(false));
+                    });
+                } catch (RuntimeException failure) {
+                    inFlight.set(false);
+                    throw failure;
                 }
             }
             tickIndex[0]++;
             return TaskSchedule.tick(tickInterval);
         }), TaskSchedule.nextTick());
 
-        handleRef[0] = new ActiveSummon(key, task, modelEntity);
+        handleRef[0] = new ActiveSummon(key, task, modelEntity, cancelled);
         tracked.add(task);
         synchronized (bucket) {
             bucket.add(handleRef[0]);
@@ -1546,57 +1880,108 @@ public final class ScriptSkillExecutor {
         JsonObject timerState = ScriptCommandCodec.object(cmd, "state").deepCopy();
 
         Set<Task> tracked = tasksFor(cast.player());
-        Map<String, Task> named = namedTimersFor(cast.player());
+        Map<String, NamedTimer> named = namedTimersFor(cast.player());
         String key = skillId + ":" + timerId;
-        Task previous = named.remove(key);
-        if (previous != null && previous.isAlive()) {
-            previous.cancel();
-            tracked.remove(previous);
+        NamedTimer previous = named.remove(key);
+        if (previous != null) {
+            previous.stop();
+            tracked.remove(previous.task());
         }
 
         int[] runIndex = { 0 };
-        Task[] taskRef = new Task[1];
-        taskRef[0] = cast.instance().scheduler().scheduleTask(PERF_TIMER.wrapSupplier(() -> {
-            if (!cast.present() || runIndex[0] >= maxRuns) {
-                tracked.remove(taskRef[0]);
-                named.remove(key, taskRef[0]);
+        NamedTimer[] handleRef = new NamedTimer[1];
+        AtomicBoolean cancelled = new AtomicBoolean();
+        AtomicBoolean inFlight = new AtomicBoolean();
+        AtomicLong epoch = playerEpoch(cast.player().getUuid());
+        long expectedEpoch = epoch.get();
+        Instance world = cast.instance();
+        PerfSection perf = Perf.scriptSection("skill", skillId);
+        Runnable releaseHandle = () -> {
+            if (handleRef[0] != null) {
+                tracked.remove(handleRef[0].task());
+                named.remove(key, handleRef[0]);
+            }
+        };
+        Task task = world.scheduler().scheduleTask(PERF_TIMER.wrapSupplier(() -> {
+            if (cancelled.get() || !cast.present() || runIndex[0] >= maxRuns) {
+                releaseHandle.run();
                 return TaskSchedule.stop();
             }
-            var payload = buildCastPayload(skillId, cast);
-            payload.addProperty("timerId", timerId);
-            payload.addProperty("runIndex", runIndex[0]);
-            payload.add("state", timerState.deepCopy());
-            var resultOpt = runtime.invokeSync(ScriptRegistry.Kind.SKILL, skillId, "onTimer", payload, SYNC_TIMEOUT);
-            if (resultOpt.isPresent()) {
-                JsonObject res = resultOpt.get();
-                if (res.has("state") && res.get("state").isJsonObject()) {
-                    timerState.entrySet().clear();
-                    res.getAsJsonObject("state").entrySet().forEach(e -> timerState.add(e.getKey(), e.getValue().deepCopy()));
-                }
-                applyCommands(skillId, cast, ScriptCommandCodec.array(res, "commands"));
+            if (!inFlight.compareAndSet(false, true)) {
+                return repeatTicks > 0 ? TaskSchedule.tick(repeatTicks) : TaskSchedule.tick(1);
             }
+            int currentRun = runIndex[0];
             runIndex[0]++;
-            if (repeatTicks <= 0 || runIndex[0] >= maxRuns || !taskRef[0].isAlive() || named.get(key) != taskRef[0]) {
-                tracked.remove(taskRef[0]);
-                named.remove(key, taskRef[0]);
+            boolean lastRun = repeatTicks <= 0 || runIndex[0] >= maxRuns;
+            try {
+                JsonObject payload = perf.call(() -> {
+                    var built = buildCastPayload(skillId, cast);
+                    built.addProperty("timerId", timerId);
+                    built.addProperty("runIndex", currentRun);
+                    built.add("state", timerState.deepCopy());
+                    return built;
+                });
+                runtime.invokeAsync(ScriptRegistry.Kind.SKILL, skillId, "onTimer", payload).whenComplete((resultOpt, error) -> {
+                    if (error != null) {
+                        reportAsyncFailure(skillId, "onTimer", error);
+                        if (lastRun) releaseHandle.run();
+                        inFlight.set(false);
+                        return;
+                    }
+                    clearAsyncFailure(skillId, "onTimer");
+                    if (resultOpt == null || resultOpt.isEmpty() || cancelled.get() || epoch.get() != expectedEpoch) {
+                        if (lastRun) releaseHandle.run();
+                        inFlight.set(false);
+                        return;
+                    }
+                    JsonObject res = resultOpt.get();
+                    scheduleOnWorld(world, skillId, "onTimer", () -> {
+                        try {
+                            if (cancelled.get() || epoch.get() != expectedEpoch || !cast.present()) return;
+                            // 単発・最終回はコマンド適用直前まで named に残し、発火直前の cancelTimer / 同名上書きを効かせる。
+                            if (lastRun) releaseHandle.run();
+                            perf.run(() -> {
+                                if (res.has("state") && res.get("state").isJsonObject()) {
+                                    timerState.entrySet().clear();
+                                    res.getAsJsonObject("state").entrySet().forEach(e -> timerState.add(e.getKey(), e.getValue().deepCopy()));
+                                }
+                                applyCommands(skillId, cast, ScriptCommandCodec.array(res, "commands"));
+                            });
+                        } finally {
+                            if (lastRun) releaseHandle.run();
+                            inFlight.set(false);
+                        }
+                    }, () -> {
+                        if (lastRun) releaseHandle.run();
+                        inFlight.set(false);
+                    });
+                });
+            } catch (RuntimeException failure) {
+                if (lastRun) releaseHandle.run();
+                inFlight.set(false);
+                throw failure;
+            }
+            if (lastRun || cancelled.get() || (handleRef[0] != null && named.get(key) != handleRef[0])) {
+                if (!lastRun) releaseHandle.run();
                 return TaskSchedule.stop();
             }
             return TaskSchedule.tick(repeatTicks);
         }), TaskSchedule.tick(delayTicks));
-        tracked.add(taskRef[0]);
-        named.put(key, taskRef[0]);
+        handleRef[0] = new NamedTimer(task, cancelled);
+        tracked.add(task);
+        named.put(key, handleRef[0]);
     }
 
     private void handleCancelTimer(String skillId, SkillEffects.Cast cast, JsonObject cmd) {
         String timerId = ScriptCommandCodec.string(cmd, "timerId", "");
         if (timerId.isBlank()) return;
-        Map<String, Task> named = playerNamedTimers.get(cast.player().getUuid());
+        Map<String, NamedTimer> named = playerNamedTimers.get(cast.player().getUuid());
         if (named == null) return;
         Set<Task> tracked = playerTasks.get(cast.player().getUuid());
-        Task t = named.remove(skillId + ":" + timerId);
+        NamedTimer t = named.remove(skillId + ":" + timerId);
         if (t != null) {
-            if (t.isAlive()) t.cancel();
-            if (tracked != null) tracked.remove(t);
+            t.stop();
+            if (tracked != null) tracked.remove(t.task());
         }
     }
 
@@ -1633,12 +2018,8 @@ public final class ScriptSkillExecutor {
     private static LivingEntity findLivingEntity(Instance instance, String uuidText) {
         if (instance == null || uuidText == null || uuidText.isBlank()) return null;
         try {
-            UUID id = UUID.fromString(uuidText);
-            for (Entity entity : instance.getEntities()) {
-                if (entity instanceof LivingEntity living && entity.getUuid().equals(id)) {
-                    return living;
-                }
-            }
+            Entity entity = instance.getEntityByUuid(UUID.fromString(uuidText));
+            return entity instanceof LivingEntity living ? living : null;
         } catch (IllegalArgumentException ignored) {
             // 不正な UUID 文字列は無視する。
         }

@@ -387,36 +387,64 @@ public final class CombatMobs implements AutoCloseable {
             });
         }
         if (sites.isEmpty()) return;
-        tick += STEP;
-        Map<Instance, SpawnContext> byInstance = new HashMap<>();
+        Map<Instance, SpawnContext> byInstance = new IdentityHashMap<>();
+        boolean anyPlayersOnline = false;
 
-        for (Site site : sites) {
-            var context = byInstance.computeIfAbsent(site.placement.instance(), instance -> new SpawnContext(
-                    instance.getPlayers().stream().filter(CombatMob::available).filter(eligible).toList(),
-                    instance.getTime(), overworld.test(instance)));
-            site.refresh(context);
+        for (var entry : sitesByInstance.entrySet()) {
+            Instance instance = entry.getKey();
+            var rawPlayers = instance.getPlayers();
+            List<Player> eligiblePlayers;
+            if (rawPlayers.isEmpty()) {
+                eligiblePlayers = List.of();
+            } else {
+                var list = new ArrayList<Player>(rawPlayers.size());
+                for (Player player : rawPlayers) {
+                    if (CombatMob.available(player) && eligible.test(player)) list.add(player);
+                }
+                eligiblePlayers = list;
+            }
+            if (!eligiblePlayers.isEmpty()) anyPlayersOnline = true;
+            var context = new SpawnContext(eligiblePlayers, instance.getTime(), overworld.test(instance));
+            byInstance.put(instance, context);
+            for (Site site : entry.getValue()) {
+                if (eligiblePlayers.isEmpty() && site.mobs.isEmpty()) continue;
+                site.refresh(context);
+            }
         }
+        if (!anyPlayersOnline) return;
+        // 無人期間中にスポナー抽選の初期分散（nextAttempt）が追い越されて同期集中しないよう、在室時のみ進める。
+        tick += STEP;
 
+        Map<String, Integer> populationCounts = null;
         int budget = SPAWN_ATTEMPTS_PER_STEP;
         for (int j = 0; j < sites.size() && budget > 0; j++) {
             int index = (firstSite + j) % sites.size();
             Site site = sites.get(index);
             if (tick < site.nextAttempt) continue;
             site.nextAttempt = tick + site.placement.spawner().interval();
-            if (site.canSpawn(byInstance.get(site.placement.instance()).players()) && attempt(site)) budget--;
+            var context = byInstance.get(site.placement.instance());
+            if (context == null || context.players().isEmpty()) continue;
+            if (!site.canSpawn(context.players())) continue;
+            if (populationCounts == null && site.placement.spawner().typeLimit() > 0) {
+                populationCounts = countPopulations();
+            }
+            if (attempt(site, populationCounts)) budget--;
             if (budget == 0) firstSite = (index + 1) % sites.size();
         }
     }
 
-    private boolean attempt(Site site) {
+    private boolean attempt(Site site, Map<String, Integer> populationCounts) {
         var random = ThreadLocalRandom.current();
         var spawner = site.placement.spawner();
         if (random.nextDouble(100) >= spawner.chance()) return false;
         if (nearby(site) >= spawner.nearbyLimit()) return false;
-        var candidates = site.candidates.stream()
-                .filter(entry -> !entry.field().awaitingLoot())
-                .filter(entry -> spawner.typeLimit() == 0 || population(entry.mob().id()) < spawner.typeLimit())
-                .toList();
+        int typeLimit = spawner.typeLimit();
+        var candidates = new ArrayList<MobMaster.Candidate>(site.candidates.size());
+        for (MobMaster.Candidate entry : site.candidates) {
+            if (entry.field().awaitingLoot()) continue;
+            if (typeLimit > 0 && populationCounts.getOrDefault(entry.mob().id(), 0) >= typeLimit) continue;
+            candidates.add(entry);
+        }
         if (candidates.isEmpty()) return false;
         var definition = choose(candidates, random);
         Pos position = spawnPosition(site.placement, definition.mob(), random);
@@ -425,6 +453,9 @@ public final class CombatMobs implements AutoCloseable {
         var spawned = register(definition, site.placement.instance(), position);
         ServerExceptions.observe("CombatMobs#attempt", spawned.registration());
         site.mobs.add(spawned);
+        if (populationCounts != null) {
+            populationCounts.merge(definition.mob().id(), 1, Integer::sum);
+        }
         return true;
     }
 
@@ -450,17 +481,40 @@ public final class CombatMobs implements AutoCloseable {
     }
 
     private long nearby(Site site) {
-        double radius = site.placement.spawner().radius();
+        var spawner = site.placement.spawner();
+        int limit = spawner.nearbyLimit();
+        if (limit <= 0) return 0L;
+        double radiusSquared = spawner.radius() * spawner.radius();
+        Pos origin = site.placement.origin();
         var instance = site.placement.instance();
-        var natural = sitesByInstance.getOrDefault(instance, List.of()).stream().flatMap(value -> value.mobs.stream());
-        return Stream.concat(manual.stream().filter(spawn -> spawn.instance() == instance), natural)
-                .filter(Spawned::counted)
-                .filter(spawn -> spawn.position().distanceSquared(site.placement.origin()) <= radius * radius)
-                .limit(site.placement.spawner().nearbyLimit()).count();
+        long count = 0L;
+        for (Spawned spawn : manual) {
+            if (spawn.instance() == instance && spawn.counted()
+                    && spawn.position().distanceSquared(origin) <= radiusSquared) {
+                if (++count >= limit) return count;
+            }
+        }
+        for (Site peer : sitesByInstance.getOrDefault(instance, List.of())) {
+            for (Spawned spawn : peer.mobs) {
+                if (spawn.counted() && spawn.position().distanceSquared(origin) <= radiusSquared) {
+                    if (++count >= limit) return count;
+                }
+            }
+        }
+        return count;
     }
 
-    private long population(String id) {
-        return activeMobs().filter(spawn -> spawn.mob().mobId().equals(id)).count();
+    private Map<String, Integer> countPopulations() {
+        var counts = new HashMap<String, Integer>();
+        for (Spawned spawn : manual) {
+            if (spawn.counted()) counts.merge(spawn.mob().mobId(), 1, Integer::sum);
+        }
+        for (Site site : sites) {
+            for (Spawned spawn : site.mobs) {
+                if (spawn.counted()) counts.merge(spawn.mob().mobId(), 1, Integer::sum);
+            }
+        }
+        return counts;
     }
 
     private static MobMaster.FieldDefinition choose(List<MobMaster.Candidate> candidates, ThreadLocalRandom random) {
@@ -547,17 +601,37 @@ public final class CombatMobs implements AutoCloseable {
         }
 
         private void refresh(SpawnContext context) {
-            candidates = placement.spawner().candidatesAt(context.time(), context.overworld());
             double range = placement.spawner().radius() + OUT_OF_RANGE_MARGIN;
-            boolean nearby = context.players().stream().anyMatch(player -> player.getPosition().distanceSquared(placement.origin()) <= range * range);
+            double rangeSquared = range * range;
+            Pos origin = placement.origin();
+            boolean nearby = false;
+            for (Player player : context.players()) {
+                if (player.getPosition().distanceSquared(origin) <= rangeSquared) {
+                    nearby = true;
+                    break;
+                }
+            }
+            if (!nearby && mobs.isEmpty()) {
+                candidates = List.of();
+                return;
+            }
+            candidates = placement.spawner().candidatesAt(context.time(), context.overworld());
+            if (mobs.isEmpty()) return;
+            boolean playerNearby = nearby;
             mobs.removeIf(spawn -> {
                 CombatMob mob = spawn.mob();
                 if (mob.isRemoved() || spawn.registration().isCompletedExceptionally()) return true;
                 if (mob.isDead() || !spawn.registration().isDone()) return false;
-                if (mob.inCombat() && (!nearby || mob.getHealth() < mob.getAttributeValue(Attribute.MAX_HEALTH))) return false;
-                boolean matching = candidates.stream().anyMatch(entry ->
-                        entry.mob().id().equals(mob.mobId()) && entry.mob().level() == mob.mobLevel());
-                if (nearby && matching) return false;
+                if (mob.inCombat() && (!playerNearby || mob.getHealth() < mob.getAttributeValue(Attribute.MAX_HEALTH))) return false;
+                boolean matching = false;
+                for (int i = 0; i < candidates.size(); i++) {
+                    var entry = candidates.get(i).mob();
+                    if (entry.id().equals(mob.mobId()) && entry.level() == mob.mobLevel()) {
+                        matching = true;
+                        break;
+                    }
+                }
+                if (playerNearby && matching) return false;
                 mob.remove();
                 return true;
             });
@@ -566,11 +640,19 @@ public final class CombatMobs implements AutoCloseable {
         private boolean canSpawn(List<Player> players) {
             if (candidates.isEmpty()) return false;
             var spawner = placement.spawner();
-            double radius = spawner.radius();
-            long playerCount = players.stream().filter(player ->
-                    player.getPosition().distanceSquared(placement.origin()) <= radius * radius).limit(6).count();
+            double radiusSquared = spawner.radius() * spawner.radius();
+            Pos origin = placement.origin();
+            long playerCount = 0L;
+            for (Player player : players) {
+                if (player.getPosition().distanceSquared(origin) <= radiusSquared && ++playerCount >= 6L) break;
+            }
             long desired = Math.min(spawner.limit(), playerCount * spawner.perPlayer());
-            return desired > 0 && mobs.stream().filter(Spawned::counted).count() < desired;
+            if (desired <= 0L) return false;
+            long active = 0L;
+            for (Spawned spawn : mobs) {
+                if (spawn.counted() && ++active >= desired) return false;
+            }
+            return true;
         }
     }
 }
