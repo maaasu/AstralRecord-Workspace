@@ -526,6 +526,25 @@ public final class Worlds {
         return worldTransfer.move(player, target.instance(), position, target.spawn());
     }
 
+    /** 管理テレポート用。通常移動制限（travelGuard）をバイパスし、準備完了後にも許可条件を再検査する。 */
+    public CompletableFuture<Void> travelAdmin(Player player, String id, Pos position,
+                                               java.util.function.BooleanSupplier permitted) {
+        Area target = area(id);
+        if (target.instance() == player.getInstance()) {
+            worldTransfer.cancel(player);
+            return player.teleport(position);
+        }
+        java.util.function.BooleanSupplier guard = () -> {
+            var current = layout;
+            var resolved = current.resolve(id);
+            return resolved != null && current.areas().get(resolved) == target && permitted.getAsBoolean();
+        };
+        if (!guard.getAsBoolean()) {
+            return CompletableFuture.failedFuture(new IllegalStateException("テレポート条件を満たしていません"));
+        }
+        return worldTransfer.move(player, target.instance(), position, target.spawn(), guard);
+    }
+
     /** 一般プレイヤーのスポーン入口用。ロード待ち後に同じ認可条件を検査します。 */
     public CompletableFuture<Void> travelFromSpawn(Player player, String destination,
                                                    java.util.function.BooleanSupplier permitted) {

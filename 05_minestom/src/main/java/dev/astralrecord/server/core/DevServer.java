@@ -126,6 +126,7 @@ import dev.astralrecord.server.feature.world.NavigationNpcActions;
 import dev.astralrecord.server.feature.world.NpcMessages;
 import dev.astralrecord.server.feature.world.PlacementCommands;
 import dev.astralrecord.server.feature.world.SpawnWorldMenus;
+import dev.astralrecord.server.feature.world.TeleportCommands;
 import dev.astralrecord.server.feature.world.WorldAdminCommands;
 import dev.astralrecord.server.feature.world.buildticket.BuildCommands;
 import dev.astralrecord.server.feature.world.buildticket.BuilderSessionState;
@@ -136,7 +137,7 @@ public final class DevServer {
     private static final int GUIDE_REMINDER_TICKS = 10 * 60 * 20;
     private static final Set<String> CONSOLE_COMMANDS =
             Set.of("uuid", "web", "user", "uperm", "ban", "whitelist", "wl", "account", "am", "worldplacements",
-                    "gamemode", "exp", "level", "masterdata", "content", "flyspeed", "adminmessage", "adminmsg", "setting", "settings", "perf");
+                    "gamemode", "tp", "teleport", "exp", "level", "masterdata", "content", "flyspeed", "adminmessage", "adminmsg", "setting", "settings", "perf");
     private final Path root;
     private final AstralApi api;
     private final MasterData masters;
@@ -507,6 +508,7 @@ public final class DevServer {
                         fallbackHudProfile(player, packFeatures)), bedrockQuestPanel, this::challengeHudRows);
         var displays = DisplayCommands.register(root, worlds, api, sessions, adminAccess, api::serverRecords);
         WorldAdminCommands.register(worlds, api, sessions, adminAccess, worldDefinitions, displays::refreshWorldDisplays);
+        TeleportCommands.register(worlds, api, sessions, adminAccess);
         BuildCommands.register(root, worlds, api, sessions, adminAccess);
         worlds.setTravelGuard(displays::allowTravel);
         var placements = PlacementCommands.register(worlds, api, sessions, adminAccess, inventories, bootstrap,
