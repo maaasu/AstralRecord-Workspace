@@ -10,6 +10,8 @@ import dev.astralrecord.server.feature.combat.CombatRewardPlaque;
 import dev.astralrecord.server.feature.combat.FieldRewardDisplay;
 import dev.astralrecord.server.feature.combat.FieldRewardText;
 import dev.astralrecord.server.feature.combat.ItemDropAnimation;
+import dev.astralrecord.server.feature.player.FieldDeathMarker;
+import dev.astralrecord.server.feature.player.PlayerDeathPresentation;
 import dev.astralrecord.server.feature.player.setting.PlayerSettingKey;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
 import dev.astralrecord.server.feature.account.history.PlayerActivityEvents;
@@ -157,6 +159,8 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     }
     private volatile ChallengeCatalog catalog = ChallengeCatalog.empty();
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
+    private volatile Consumer<Player> revivalRefill = ignored -> {};
+    private final Map<UUID, FieldDeathMarker> deathMarkers = new ConcurrentHashMap<>();
     private final Object catalogLock = new Object();
     private volatile String appliedRevision;
     private volatile boolean challengeCountdownPack;
@@ -221,6 +225,11 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
 
     public void onSkillRevivePending(Consumer<Player> listener) {
         skillReviveNotice = Objects.requireNonNull(listener);
+    }
+
+    /** 挑戦中の死亡から復帰したときのステータス回復（MP 等）を登録する。 */
+    public void onRevivalComplete(Consumer<Player> listener) {
+        revivalRefill = Objects.requireNonNull(listener);
     }
 
     public boolean inChallenge(Player player) { return runs.find(player).isPresent(); }
@@ -450,6 +459,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         events.addListener(PlayerDisconnectEvent.class, event -> {
             FieldRewardDisplay.clear(event.getPlayer());
             ItemDropAnimation.clear(event.getPlayer());
+            PlayerDeathPresentation.clear(event.getPlayer(), false, false);
         });
         events.addListener(PlayerDeathEvent.class, event -> {
             FieldRewardDisplay.clear(event.getPlayer());
@@ -1218,6 +1228,50 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         enrolledAccounts.remove(player);
     }
 
+    @Override public void revivalStarted(Run run, Player player, Pos position, int seconds, int totalSeconds) {
+        FieldRewardDisplay.clear(player);
+        ItemDropAnimation.clear(player);
+        victoryDisplays.clear(player);
+        String language = sessions.language(player);
+        var session = sessions.gameplay(player);
+        var character = session == null ? null : session.character;
+        String name = character == null || character.name() == null || character.name().isBlank()
+                ? player.getUsername() : character.name();
+        clearDeathMarker(player.getUuid());
+        var world = run.instance();
+        if (world != null && position != null) {
+            var marker = FieldDeathMarker.show(player, world, position,
+                    api.messages().component(language, "P_5082", Component.text(name)));
+            if (marker != null) {
+                var previous = deathMarkers.put(player.getUuid(), marker);
+                if (previous != null) previous.close();
+            }
+        }
+        PlayerDeathPresentation.begin(player, api.messages(), language, seconds, totalSeconds, world, position);
+    }
+
+    @Override public void revivalTick(Run run, Player player, int remainingSeconds, int totalSeconds) {
+        PlayerDeathPresentation.updateCountdown(player, api.messages(), sessions.language(player),
+                remainingSeconds, totalSeconds);
+    }
+
+    @Override public void revivalEnded(Run run, Player player, boolean revived) {
+        clearDeathMarker(player.getUuid());
+        PlayerDeathPresentation.clear(player, true, revived);
+        if (revived && player.isOnline()) {
+            try {
+                revivalRefill.accept(player);
+            } catch (RuntimeException failure) {
+                LOG.log(System.Logger.Level.WARNING, "挑戦復帰後のリソース回復に失敗しました", failure);
+            }
+        }
+    }
+
+    private void clearDeathMarker(UUID playerId) {
+        var marker = deathMarkers.remove(playerId);
+        if (marker != null) marker.close();
+    }
+
     @Override public void closed(Run run) {
         victoryDisplays.clearRun(run.id());
         var marker = cancelMarkers.remove(run.id());
@@ -1231,7 +1285,10 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         runMasters.remove(run.id());
         runParties.remove(run.id());
         panels.closed(run);
-        run.members().forEach(entryGlow::clear);
+        run.members().forEach(member -> {
+            clearDeathMarker(member.getUuid());
+            entryGlow.clear(member);
+        });
         run.members().forEach(enrolledAccounts::remove);
     }
 

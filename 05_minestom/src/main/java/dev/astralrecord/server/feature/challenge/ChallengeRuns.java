@@ -86,6 +86,15 @@ public final class ChallengeRuns implements AutoCloseable {
 
         /** 部屋入場や通常復帰の無敵時間を、表示側へ伝える。 */
         default void roomEntryProtected(Run run, Player player, int ticks) {}
+
+        /** 挑戦中の死亡による復活待ち開始を、表示・マーカー側へ伝える。 */
+        default void revivalStarted(Run run, Player player, Pos position, int seconds, int totalSeconds) {}
+
+        /** 挑戦中の復活カウントダウンの残り秒数更新を伝える。 */
+        default void revivalTick(Run run, Player player, int remainingSeconds, int totalSeconds) {}
+
+        /** 挑戦中の復活待ち終了（復帰成功または中断）を伝える。 */
+        default void revivalEnded(Run run, Player player, boolean revived) {}
     }
 
     public record ResultMember(UUID id, String name) {}
@@ -113,6 +122,7 @@ public final class ChallengeRuns implements AutoCloseable {
         public final Player player;
         public final Pos position;
         public final GameMode mode;
+        public final int totalSeconds;
         public int seconds;
         public boolean notified;
         public boolean reviving;
@@ -122,6 +132,7 @@ public final class ChallengeRuns implements AutoCloseable {
             this.player = player;
             this.position = player.getPosition();
             this.mode = player.getGameMode();
+            this.totalSeconds = seconds;
             this.seconds = seconds;
         }
     }
@@ -628,6 +639,30 @@ public final class ChallengeRuns implements AutoCloseable {
         }
     }
 
+    private void notifyRevivalStarted(Run run, Player player, Pos position, int seconds, int totalSeconds) {
+        try {
+            hooks.revivalStarted(run, player, position, seconds, totalSeconds);
+        } catch (RuntimeException failed) {
+            ServerExceptions.report("ChallengeRuns#revivalStarted:" + run.id(), failed);
+        }
+    }
+
+    private void notifyRevivalTick(Run run, Player player, int remainingSeconds, int totalSeconds) {
+        try {
+            hooks.revivalTick(run, player, remainingSeconds, totalSeconds);
+        } catch (RuntimeException failed) {
+            ServerExceptions.report("ChallengeRuns#revivalTick:" + run.id(), failed);
+        }
+    }
+
+    private void notifyRevivalEnded(Run run, Player player, boolean revived) {
+        try {
+            hooks.revivalEnded(run, player, revived);
+        } catch (RuntimeException failed) {
+            ServerExceptions.report("ChallengeRuns#revivalEnded:" + run.id(), failed);
+        }
+    }
+
     public synchronized void tick(Run run) {
         try {
             if (run.state == State.CLOSED) return;
@@ -674,6 +709,8 @@ public final class ChallengeRuns implements AutoCloseable {
                 for (UUID id : List.copyOf(run.reconnectSeconds.keySet())) {
                     if (run.reconnectSeconds.merge(id, -1, Integer::sum) <= 0) {
                         run.reconnectSeconds.remove(id);
+                        var expired = run.revive.remove(id);
+                        if (expired != null) notifyRevivalEnded(run, expired.player, false);
                         participants.remove(id, run);
                     }
                 }
@@ -688,8 +725,14 @@ public final class ChallengeRuns implements AutoCloseable {
                 for (var entry : List.copyOf(run.revive.entrySet())) {
                     UUID uuid = entry.getKey();
                     PendingRevival pending = entry.getValue();
-                    if (run.revive.get(uuid) != pending || pending.reviving || --pending.seconds > 0
-                            || run.transfers.contains(uuid)) continue;
+                    if (run.revive.get(uuid) != pending || pending.reviving || run.transfers.contains(uuid)) continue;
+                    if (--pending.seconds > 0) {
+                        Player member = run.members.get(uuid);
+                        if (member != null && member.isOnline() && member.getInstance() == run.instance()) {
+                            notifyRevivalTick(run, member, pending.seconds, pending.totalSeconds);
+                        }
+                        continue;
+                    }
                     reviveNormally(run, uuid, pending);
                     if (run.state != State.RUNNING) return;
                 }
@@ -969,10 +1012,12 @@ public final class ChallengeRuns implements AutoCloseable {
                 || player.getInstance() != run.instance()
                 || !sameAccount(run, player)) return false;
         if (run.revive.containsKey(player.getUuid())) return true;
-        var pending = new PendingRevival(player, Math.max(1, run.definition.reviveDelaySeconds()));
+        int delay = Math.max(1, run.definition.reviveDelaySeconds());
+        var pending = new PendingRevival(player, delay);
         run.revive.put(player.getUuid(), pending);
-        player.setHealth(20);
+        player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
         player.setGameMode(GameMode.SPECTATOR);
+        notifyRevivalStarted(run, player, pending.position, pending.seconds, pending.totalSeconds);
         return true;
     }
 
@@ -990,7 +1035,7 @@ public final class ChallengeRuns implements AutoCloseable {
     private void reviveNormally(Run run, UUID id, PendingRevival pending) {
         Player player = run.members.get(id);
         if (player == null) {
-            run.revive.remove(id, pending);
+            if (run.revive.remove(id, pending)) notifyRevivalEnded(run, pending.player, false);
             return;
         }
         if (!currentRevival(run, player, pending)) return;
@@ -1036,7 +1081,7 @@ public final class ChallengeRuns implements AutoCloseable {
                 return;
             }
             if (!currentRevival(run, player, pending)) return;
-            player.setHealth(20);
+            player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
             confirmDeath(run, id, pending);
             if (run.state != State.RUNNING) return;
             if (run.dungeon()) {
@@ -1045,7 +1090,7 @@ public final class ChallengeRuns implements AutoCloseable {
             } else {
                 protectEntry(run, player, BOSS_REVIVAL_PROTECTION_TICKS);
             }
-            run.revive.remove(id, pending);
+            if (run.revive.remove(id, pending)) notifyRevivalEnded(run, player, true);
         } catch (RuntimeException errorDuringRevival) {
             failure(run, errorDuringRevival);
         } finally {
@@ -1089,6 +1134,8 @@ public final class ChallengeRuns implements AutoCloseable {
             if (!player.setGameMode(pending.mode) || !currentRevival(run, player, pending)) return false;
             player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
             if (!run.revive.remove(id, pending)) return false;
+            // スキル蘇生は通常マップ同様、スキル側が回復・演出を完結させるため通常復帰扱いにしない。
+            notifyRevivalEnded(run, player, false);
             return true;
         } finally {
             pending.reviving = false;
@@ -1150,7 +1197,14 @@ public final class ChallengeRuns implements AutoCloseable {
         synchronized (run) {
             run.members.put(id, player);
         }
-        return transferExtra(run, player, run.spawn(), true);
+        boolean transferred = transferExtra(run, player, run.spawn(), true);
+        if (transferred) {
+            var pending = run.revive.get(id);
+            if (pending != null && pending.seconds > 0) {
+                notifyRevivalTick(run, player, pending.seconds, pending.totalSeconds);
+            }
+        }
+        return transferred;
     }
 
     public synchronized boolean rejoin(Player player, Run run, boolean emergency) {
@@ -1516,7 +1570,8 @@ public final class ChallengeRuns implements AutoCloseable {
             }
         }
         run.reconnectSeconds.remove(id);
-        run.revive.remove(player.getUuid());
+        var removedRevival = run.revive.remove(player.getUuid());
+        if (removedRevival != null) notifyRevivalEnded(run, player, false);
         if (!disconnected) evacuate(run, player);
         else participants.remove(player.getUuid(), run);
         if (run.members().isEmpty() && run.reconnectSeconds.isEmpty()
@@ -1582,7 +1637,7 @@ public final class ChallengeRuns implements AutoCloseable {
             try {
                 if (!player.setGameMode(pending.mode)) continue;
                 player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
-                run.revive.remove(id, pending);
+                if (run.revive.remove(id, pending)) notifyRevivalEnded(run, player, true);
                 // 開始地点へ戻せない場合も、会場内で移動と報酬の操作ができるようにする。
                 var spawn = run.spawn();
                 if (arena.isChunkLoaded(spawn))
@@ -1605,6 +1660,12 @@ public final class ChallengeRuns implements AutoCloseable {
         boolean resultEnded = run.state == State.RESULT && run.victorySummary != null;
         run.state = State.CLOSING;
         if (resultEnded) hooks.resultCountdown(run, 0);
+        for (var entry : List.copyOf(run.revive.entrySet())) {
+            if (run.revive.remove(entry.getKey(), entry.getValue())) {
+                Player member = run.members.getOrDefault(entry.getKey(), entry.getValue().player);
+                notifyRevivalEnded(run, member, false);
+            }
+        }
         stopBossHealth(run);
         reclaim(run);
     }
