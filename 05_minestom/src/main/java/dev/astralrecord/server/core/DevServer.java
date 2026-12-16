@@ -826,6 +826,7 @@ public final class DevServer {
         challenges.enableDungeonClearSound(player -> ServerResourcePack.javaDungeonClearSoundReady(player, packFeatures),
                 challengeBedrockPack::dungeonClearReady);
         skills.connectChallenges(challenges);
+        challenges.onRevivalComplete(skills::refillAfterFieldDeath);
         bundles.registerBlockInteraction();
         potions.registerBlockInteraction();
         nexusMenus.registerBlockInteraction();

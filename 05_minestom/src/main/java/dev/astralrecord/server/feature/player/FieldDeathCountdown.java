@@ -2,9 +2,7 @@ package dev.astralrecord.server.feature.player;
 
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.world.Worlds;
-import dev.astralrecord.server.shared.hud.TitleYield;
 import dev.astralrecord.server.shared.text.MessageCatalog;
-import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -16,7 +14,6 @@ import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.title.Title;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.player.PlayerDeathEvent;
@@ -32,7 +29,7 @@ import dev.astralrecord.server.core.PlayerSessions;
 /** フィールドの通常死亡だけ、10秒後に自動復帰させる。挑戦中・スキル蘇生は既存の経路を使う。 */
 public final class FieldDeathCountdown {
     private static final long SECOND = 1_000_000_000L;
-    private static final Title.Times TIMING = Title.Times.times(Duration.ZERO, Duration.ofMillis(1200), Duration.ofMillis(100));
+    private static final long RESPAWN_SECONDS = 10L;
     private static final Tag<Death> DEATH = Tag.Transient("astralrecord:field_death_countdown");
     private static final Tag<DeferredLogin> LOGIN = Tag.Transient("astralrecord:field_death_login");
     private record DeferredLogin(PlayerSessions.Session session, long generation, UUID account,
@@ -130,13 +127,14 @@ public final class FieldDeathCountdown {
         String name = character.name() == null || character.name().isBlank() ? player.getUsername() : character.name();
         var marker = FieldDeathMarker.show(player, world, player.getPosition(),
                 messages.component(sessions.language(player), "P_5082", Component.text(name)));
-        var death = new Death(session, session.characterGeneration, character.accountId(), world, player.getPosition(), clock.getAsLong() + 10 * SECOND,
-                player.isEnableRespawnScreen(), 10, marker);
+        var death = new Death(session, session.characterGeneration, character.accountId(), world, player.getPosition(),
+                clock.getAsLong() + RESPAWN_SECONDS * SECOND, player.isEnableRespawnScreen(), RESPAWN_SECONDS, marker);
         player.setTag(DEATH, death);
         event.setDeathText(null);
         event.setChatMessage(null);
         player.setEnableRespawnScreen(false);
-        show(player, 10);
+        PlayerDeathPresentation.begin(player, messages, sessions.language(player),
+                RESPAWN_SECONDS, RESPAWN_SECONDS, world, death.position());
         onAcceptedDeath.accept(player);
     }
 
@@ -262,7 +260,7 @@ public final class FieldDeathCountdown {
         if (!player.isDead()) { clear(player, true); return; }
         long seconds = remaining(death.deadline(), clock.getAsLong());
         if (seconds == 0) {
-            clear(player, true);
+            clear(player, true, true, true);
             recovery.respawn(player, death.world(), () -> current(player, death));
         } else if (seconds != death.displayed()) {
             player.setTag(DEATH, new Death(death.session(), death.generation(), death.account(), death.world(), death.position(),
@@ -314,23 +312,23 @@ public final class FieldDeathCountdown {
     }
 
     private void show(Player player, long seconds) {
-        String language = sessions.language(player);
-        TitleYield.before(player, TIMING);
-        player.showTitle(Title.title(messages.component(language, "P_5080"),
-                messages.component(language, "P_5081", Component.text(seconds)), TIMING));
+        PlayerDeathPresentation.updateCountdown(player, messages, sessions.language(player), seconds, RESPAWN_SECONDS);
     }
 
-    private static void clear(Player player, boolean online) { clear(player, online, true); }
+    private static void clear(Player player, boolean online) { clear(player, online, true, false); }
 
     private static void clear(Player player, boolean online, boolean clearTitle) {
+        clear(player, online, clearTitle, false);
+    }
+
+    private static void clear(Player player, boolean online, boolean clearTitle, boolean revived) {
         var death = player.getTag(DEATH);
         if (death == null) return;
         player.removeTag(DEATH);
         if (death.marker() != null) death.marker().close();
+        PlayerDeathPresentation.clear(player, online && clearTitle, online && revived);
         if (online) {
             player.setEnableRespawnScreen(death.originalScreen());
-            // キー操作メニューが表示を持っている間は、そのパネルを消さない。
-            if (clearTitle && !TitleYield.holding(player)) player.clearTitle();
         }
     }
 }

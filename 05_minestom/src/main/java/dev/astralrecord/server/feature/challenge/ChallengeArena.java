@@ -5,6 +5,7 @@ import dev.astralrecord.server.feature.world.AnvilCompatibility;
 
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.instance.InstanceContainer;
+import net.minestom.server.instance.LightingChunk;
 import net.minestom.server.instance.anvil.AnvilLoader;
 import net.minestom.server.world.DimensionType;
 
@@ -49,6 +50,8 @@ public record ChallengeArena(InstanceContainer instance, Path copy, DungeonRooms
                             id.getMostSignificantBits() ^ id.getLeastSignificantBits(), profiles, checkPreparing);
             checkPreparing.run();
             var instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+            // 動的生成チャンクは既定の DynamicChunk だと光源計算を行わないため LightingChunk を使う。
+            instance.setChunkSupplier(LightingChunk::new);
             instance.setGenerator(rooms::generate);
             return new ChallengeArena(instance, null, rooms);
         }
@@ -57,6 +60,7 @@ public record ChallengeArena(InstanceContainer instance, Path copy, DungeonRooms
                 && ("astral_observatory".equals(field)
                         || "horologium_clockwork_field".equals(field))) {
             var instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+            instance.setChunkSupplier(LightingChunk::new);
             instance.setGenerator(new ObservatoryArena("horologium_clockwork_field".equals(field)));
             instance.setTime(18000);
             return new ChallengeArena(instance, null, null);
