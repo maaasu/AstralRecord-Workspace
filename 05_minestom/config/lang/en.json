@@ -149,7 +149,7 @@
   "command_status_health": "HP {current} / {maximum}",
   "status_buff_usage": "&eUsage: {0}",
   "status_buff_unsupported": "&cUndefined stat ID: &e{0}",
-  "status_buff_invalid": "&cBoost must be > 0 and <= 1000, and duration must be 1-300 seconds.",
+  "status_buff_invalid": "&cBoost must be > 0, and duration must be an integer >= 1 second.",
   "status_buff_target_unavailable": "&cTarget character unavailable: &e{0}",
   "status_buff_applied": "&aApplied {1} +{2} to {0} for {3}s.",
   "status_buff_received": "&aAn admin applied {0} +{1} to you for {2}s.",
