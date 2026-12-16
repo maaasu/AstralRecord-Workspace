@@ -161,6 +161,29 @@ public final class MessageCatalog {
         return formatComponent(language, key, values);
     }
 
+    /**
+     * テンプレートの色コード（&amp;）だけを解釈した上で、名前付きプレースホルダを 1 パスで埋め込む。
+     * 引数の文字列に含まれる色コードは解釈しないため、プレイヤー入力の埋め込みに安全に使える。
+     */
+    public Component coloredComponent(String language, String key, Map<String, ?> values) {
+        Component template = COLORS.deserialize(text(language, key).replace('§', '&'));
+        if (values.isEmpty()) return template;
+        return template.replaceText(builder -> builder.match(NAMED).replacement((match, placeholder) -> {
+            String name = match.group(1);
+            if (!values.containsKey(name)) return placeholder;
+            Object value = values.get(name);
+            return value instanceof Component component ? component : Component.text(String.valueOf(value));
+        }));
+    }
+
+    public Component coloredComponent(String language, String key, Object... pairs) {
+        if (pairs.length == 0) return COLORS.deserialize(text(language, key).replace('§', '&'));
+        if ((pairs.length & 1) != 0) throw new IllegalArgumentException("置換引数はキーと値の組で指定してください: " + key);
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) values.putIfAbsent(String.valueOf(pairs[i]), pairs[i + 1]);
+        return coloredComponent(language, key, values);
+    }
+
     /** 画面側で装飾したテンプレートに Component を埋め込み、引数の内容やスタイルを再解釈しない。 */
     public static Component insert(Component template, Component... values) {
         if (values.length == 0) return template;
