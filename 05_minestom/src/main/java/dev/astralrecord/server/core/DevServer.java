@@ -26,6 +26,7 @@ import dev.astralrecord.server.feature.skill.hud.EquippedSkillHud;
 import dev.astralrecord.server.feature.combat.dummy.TrainingDummies;
 import dev.astralrecord.server.feature.account.user.UserAccess;
 import dev.astralrecord.server.feature.world.NpcManagement;
+import dev.astralrecord.server.feature.world.WorldChunkUnloader;
 import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.feature.skill.tree.view.SkillTreeDisplays;
 import dev.astralrecord.server.infrastructure.api.AccountManagementApi;
@@ -142,6 +143,7 @@ public final class DevServer {
     private final dev.astralrecord.server.infrastructure.scripting.DynamicContentRuntime dynamicContent;
     private final DynamicResourcePackService dynamicResourcePack;
     private final Worlds worlds;
+    private final WorldChunkUnloader chunkUnloader;
     private final Predicate<Player> guideHasPackHud;
     private final CombatMobs mobs;
     private final SpawnerDisplays spawnerDisplays;
@@ -330,6 +332,7 @@ public final class DevServer {
         }
         JsonObject bootstrap = api.bootstrap(terrain.worldIds(), worldDefinitions);
         worlds = new Worlds(worldsRoot, bootstrap, worldDefinitions);
+        chunkUnloader = new WorldChunkUnloader(worlds);
         dev.astralrecord.server.ServerExceptions.setWorldNameResolver(instance -> {
             String id = worlds.worldId(instance);
             return id != null ? id : instance.getUuid().toString();
@@ -898,9 +901,11 @@ public final class DevServer {
 
         long servicesStartedAt = System.nanoTime();
         mobs.start();
+        chunkUnloader.start();
         spawnerDisplays.start();
         channel.boosts.start();
         var scheduler = MinecraftServer.getSchedulerManager();
+        scheduler.buildShutdownTask(chunkUnloader::close);
         scheduler.buildShutdownTask(sessions.activity::stop);
         scheduler.buildShutdownTask(sessions::stopPlayTime);
         scheduler.buildShutdownTask(mobs::close);

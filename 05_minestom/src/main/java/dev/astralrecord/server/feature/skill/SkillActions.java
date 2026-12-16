@@ -36,6 +36,8 @@ import dev.astralrecord.server.feature.skill.input.ActionRing;
 import dev.astralrecord.server.feature.skill.scripting.engine.ScriptSkillExecutor;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.InputSeat;
 import java.io.IOException;
@@ -85,6 +87,7 @@ public final class SkillActions {
     private static final String NORMAL = SkillLoadout.NORMAL_ATTACK;
     private static final int DEFAULT_DODGE_INVULN_TICKS = 6;
     private static final double DEFAULT_DODGE_ENERGY_RECOVERY = 20d;
+    private static final PerfSection PERF_TICK = Perf.section("skill.tick");
 
     private final AstralApi api;
     private final MasterData masters;
@@ -279,7 +282,7 @@ public final class SkillActions {
         events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
             if (event.getEntity() instanceof Player player) interrupt(player);
         });
-        MinecraftServer.getSchedulerManager().scheduleTask(this::tick, TaskSchedule.nextTick(), TaskSchedule.tick(1));
+        MinecraftServer.getSchedulerManager().scheduleTask(PERF_TICK.wrap(this::tick), TaskSchedule.nextTick(), TaskSchedule.tick(1));
     }
 
     private void receiveDamage(EntityDamageEvent event) {
@@ -858,10 +861,10 @@ public final class SkillActions {
             var cast = effects.createCast(player, resolved.params(), mergedStats, resolved.sigils(),
                     state.casting::recoverEnergy, state.casting::recoverMana, active,
                     build.stats().weaponTag(), active, id -> resources.passive(player, id), null);
-            long cd = dynamic.executeSkillCastHook(implId, cast, castSkillId, castImplementationId, castWeaponTag);
-            if (cd > 0) {
-                state.casting.startCooldown(prepared.definition().cooldownId(), cd);
-            }
+            String cooldownId = prepared.definition().cooldownId();
+            dynamic.executeSkillCastHook(implId, cast, castSkillId, castImplementationId, castWeaponTag,
+                    () -> state.casting.remaining(cooldownId) == 0,
+                    cd -> state.casting.startCooldown(cooldownId, cd));
         }
     }
 
@@ -889,10 +892,10 @@ public final class SkillActions {
             var cast = effects.createCast(player, resolved.params(), mergedStats, resolved.sigils(),
                     state.casting::recoverEnergy, state.casting::recoverMana, active,
                     build.stats().weaponTag(), active, id -> resources.passive(player, id), null);
-            long cd = dynamic.executePassiveHook(implId, hookName, cast, other, amount, perfectDodge);
-            if (cd > 0) {
-                state.casting.startCooldown(prepared.definition().cooldownId(), cd);
-            }
+            String cooldownId = prepared.definition().cooldownId();
+            dynamic.executePassiveHook(implId, hookName, cast, other, amount, perfectDodge,
+                    () -> state.casting.remaining(cooldownId) == 0,
+                    cd -> state.casting.startCooldown(cooldownId, cd));
         }
     }
 

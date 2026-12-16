@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
@@ -41,6 +43,7 @@ public final class SpawnerDisplays implements AutoCloseable {
     private static final int MAX_PARTICLES = 4;
     private static final int BLOCK_DISTANCE_SQUARED = 32 * 32;
     private static final int DETAIL_DISTANCE_SQUARED = 8 * 8;
+    private static final PerfSection PERF_DISPLAY = Perf.section("mob.spawner_display");
 
     public enum Mode { NORMAL, LIGHT, OFF }
 
@@ -75,8 +78,8 @@ public final class SpawnerDisplays implements AutoCloseable {
         events.addListener(PlayerChunkUnloadEvent.class, this::unloadChunk);
         MinecraftServer.getGlobalEventHandler().addChild(events);
         task = MinecraftServer.getSchedulerManager().scheduleTask(
-                () -> refresh(MinecraftServer.getConnectionManager().getOnlinePlayers()), TaskSchedule.nextTick(),
-                TaskSchedule.tick(PERIOD));
+                PERF_DISPLAY.wrap(() -> refresh(MinecraftServer.getConnectionManager().getOnlinePlayers())),
+                TaskSchedule.nextTick(), TaskSchedule.tick(PERIOD));
     }
 
     public synchronized CompletableFuture<Void> changeMode(Player player, Mode mode) {
@@ -107,10 +110,16 @@ public final class SpawnerDisplays implements AutoCloseable {
             clear(player, entry.getValue());
             return true;
         });
-        var mobSites = mobs.get();
-        var gatheringSites = gatherings.get();
+        List<Player> eligiblePlayers = null;
         for (Player player : players) {
             if (!canDisplay(player)) continue;
+            if (eligiblePlayers == null) eligiblePlayers = new ArrayList<>();
+            eligiblePlayers.add(player);
+        }
+        if (eligiblePlayers == null) return;
+        var mobSites = mobs.get();
+        var gatheringSites = gatherings.get();
+        for (Player player : eligiblePlayers) {
             var viewer = viewers.computeIfAbsent(player, ignored -> new Viewer());
             render(player, viewer, store.read(player), mobSites, gatheringSites, true);
         }

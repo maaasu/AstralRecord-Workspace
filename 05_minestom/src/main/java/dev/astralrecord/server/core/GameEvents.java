@@ -16,6 +16,8 @@ import dev.astralrecord.server.feature.world.buildticket.BuilderSessionState;
 import dev.astralrecord.server.infrastructure.api.AccountManagementApi;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.DisplayedItems;
@@ -73,6 +75,9 @@ import dev.astralrecord.server.shared.command.AdminCommandAccess;
 
 /** Minestomイベントを対応するゲーム機能に配線する。 */
 public final class GameEvents {
+    private static final PerfSection PERF_ATTACK_TICK = Perf.section("combat.attack");
+    private static final PerfSection PERF_COMBAT_DISPLAY = Perf.section("hud.combat_display");
+
     private GameEvents() {}
 
     public static void inventory(PlayerSessions sessions, InventoryMenus inventories, StorageActions storage) {
@@ -282,7 +287,7 @@ public final class GameEvents {
         events.addListener(EntityAttackEvent.class, event -> {
             if (event.getEntity() instanceof Player player) attacks.attackEntity(player, event.getTarget());
         });
-        events.addListener(PlayerTickEvent.class, event -> attacks.tick(event.getPlayer()));
+        events.addListener(PlayerTickEvent.class, event -> PERF_ATTACK_TICK.run(() -> attacks.tick(event.getPlayer())));
         events.addListener(PlayerDeathEvent.class, event -> attacks.reset(event.getPlayer()));
         events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
             if (event.getEntity() instanceof Player player) attacks.leaveInstance(player);
@@ -295,7 +300,7 @@ public final class GameEvents {
 
     public static void combatDisplay(CombatDisplay display) {
         var events = MinecraftServer.getGlobalEventHandler();
-        events.addListener(PlayerTickEvent.class, event -> display.tick(event.getPlayer()));
+        events.addListener(PlayerTickEvent.class, event -> PERF_COMBAT_DISPLAY.run(() -> display.tick(event.getPlayer())));
         events.addListener(PlayerDeathEvent.class, event -> display.reset(event.getPlayer()));
         events.addListener(PlayerDisconnectEvent.class, event -> display.reset(event.getPlayer()));
         events.addListener(RemoveEntityFromInstanceEvent.class, event -> {

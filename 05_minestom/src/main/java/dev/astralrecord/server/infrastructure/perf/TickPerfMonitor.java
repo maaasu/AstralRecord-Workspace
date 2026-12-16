@@ -16,18 +16,21 @@ import net.minestom.server.instance.Instance;
 
 /**
  * {@code ServerTickMonitorEvent} ごとに呼ばれ、1 分ごとの {@code tick_minute} / {@code section_minute}、
- * 100ms 超の {@code tick_spike} を作る。ティック側では数値の加算と取り出しだけを行い、
+ * 50ms 超の {@code tick_spike} を作る。ティック側では数値の加算と取り出しだけを行い、
  * JSON の組み立てと MXBean の読み取りは記録用スレッドで行う。
  */
 final class TickPerfMonitor {
-    static final double SPIKE_THRESHOLD_MS = 100.0;
+    static final double SPIKE_THRESHOLD_MS = 50.0;
     static final double SLOW_TICK_MS = 50.0;
+    static final double SEVERE_TICK_MS = 100.0;
     static final int SPIKE_TOP_SECTIONS = 15;
     static final int MINUTE_MAX_SECTIONS = 200;
     static final int STATUS_TOP_SECTIONS = 10;
     static final int AUTO_WINDOW_TICKS = 200;
     static final double AUTO_THRESHOLD_MS = 40.0;
+    static final int AUTO_SPIKE_BURST_COUNT = 5;
     static final String AUTO_REASON = "msptAvg10s>40ms";
+    static final String AUTO_SPIKE_REASON = "ticksOver50ms10s>=5";
     private static final long MINUTE_MILLIS = 60_000L;
     private static final int HISTORY_CAPACITY = 300 * 20;
     private static final System.Logger LOG = System.getLogger(TickPerfMonitor.class.getName());
@@ -59,6 +62,7 @@ final class TickPerfMonitor {
     private int recentIndex;
     private int recentFilled;
     private double recentSum;
+    private int recentOver50;
     private long lastGcMillis = -1L;
     private final PerfRateLimiter spikeLimiter = new PerfRateLimiter(5_000L, 120, 3_600_000L);
     private final PerfRateLimiter autoLimiter = new PerfRateLimiter(600_000L, 3, 3_600_000L);
@@ -106,7 +110,7 @@ final class TickPerfMonitor {
         maxTickNanos = Math.max(maxTickNanos, nanos);
         tickHistogram.add(nanos);
         if (tickMs > SLOW_TICK_MS) over50++;
-        if (tickMs > SPIKE_THRESHOLD_MS) over100++;
+        if (tickMs > SEVERE_TICK_MS) over100++;
         remember(nowMillis, tickMs);
 
         long gcMillis = totalGcMillis();
@@ -118,13 +122,23 @@ final class TickPerfMonitor {
         List<PerfSection.TickSample> samples = emitSpike ? Perf.drainTick() : List.of();
         if (!emitSpike) Perf.clearTick();
 
-        recentSum += tickMs - recent[recentIndex];
+        double evicted = recent[recentIndex];
+        if (recentFilled == AUTO_WINDOW_TICKS && evicted > SLOW_TICK_MS) recentOver50--;
+        if (tickMs > SLOW_TICK_MS) recentOver50++;
+        recentSum += tickMs - evicted;
         recent[recentIndex] = tickMs;
         recentIndex = (recentIndex + 1) % AUTO_WINDOW_TICKS;
         if (recentFilled < AUTO_WINDOW_TICKS) recentFilled++;
-        if (recentFilled == AUTO_WINDOW_TICKS && recentSum / AUTO_WINDOW_TICKS > AUTO_THRESHOLD_MS
-                && profiler.available() && !profiler.busy() && autoLimiter.available(nowMillis)) {
-            if (profiler.requestAuto(AUTO_REASON) != null) autoLimiter.tryAcquire(nowMillis);
+        String autoReason = null;
+        if (recentFilled == AUTO_WINDOW_TICKS) {
+            if (recentSum / AUTO_WINDOW_TICKS > AUTO_THRESHOLD_MS) {
+                autoReason = AUTO_REASON;
+            } else if (recentOver50 >= AUTO_SPIKE_BURST_COUNT) {
+                autoReason = AUTO_SPIKE_REASON;
+            }
+        }
+        if (autoReason != null && profiler.available() && !profiler.busy() && autoLimiter.available(nowMillis)) {
+            if (profiler.requestAuto(autoReason) != null) autoLimiter.tryAcquire(nowMillis);
         }
 
         if (emitSpike) {

@@ -70,6 +70,8 @@ public final class GraalScriptRuntime implements AutoCloseable {
               };
             })()
             """);
+    private static final Source BRIDGE_WARMUP = Source.create("js", "(ctx) => ({ accepted: true, commands: [], n: ctx.n })");
+    private static final int BRIDGE_WARMUP_CALLS = 16;
 
     private final Engine engine;
     private final Limits limits;
@@ -181,6 +183,15 @@ public final class GraalScriptRuntime implements AutoCloseable {
             throw new ScriptFailure("Script runtime closed");
         }
         bridge = context.eval(JSON_BRIDGE);
+        // 初回スキル発動時に JSON.parse/stringify とブリッジ関数の遅延初期化でティックが止まるのを防ぐため、
+        // 読込ワーカー上で事前にウォームアップしておく。
+        var warmup = context.eval(BRIDGE_WARMUP);
+        for (int i = 0; i < BRIDGE_WARMUP_CALLS; i++) {
+            if (closing.get()) throw new ScriptFailure("Script runtime closed");
+            context.resetLimits();
+            bridge.execute(warmup, "{\"n\":" + i + "}");
+        }
+        context.resetLimits();
         var loaded = new HashMap<ScriptRegistry.Key, Set<String>>();
         for (var item : sources.entrySet()) {
             var key = item.getKey();

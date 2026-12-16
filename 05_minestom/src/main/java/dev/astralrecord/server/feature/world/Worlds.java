@@ -3,6 +3,8 @@ package dev.astralrecord.server.feature.world;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -54,6 +56,7 @@ public final class Worlds {
             List.of(FIRST_WORLD, "skill_tree", "skyhaven_isle", "arneria_island", "eriva_supercontinent");
     private static final String PAPER_WORLDS_PREFIX = "plugins/AstralRecord/worlds/";
     private static final String OVERWORLD_REGIONS = "dimensions/minecraft/overworld/region";
+    private static final PerfSection PERF_NPC_LOOK = Perf.section("world.npc_look");
     private final Path worldsRoot;
     private final Set<String> unavailableStartupWorlds;
     private final Object entranceLoads = new Object();
@@ -64,6 +67,18 @@ public final class Worlds {
     private volatile NpcLayout npcs = new NpcLayout(-1L, Map.of(), Map.of());
 
     private record Area(InstanceContainer instance, Pos spawn) {}
+
+    /** チャンク管理等で参照する通常ワールドとスポーン座標の組。 */
+    public record ManagedWorld(InstanceContainer instance, Pos spawn) {}
+
+    public List<ManagedWorld> managedWorlds() {
+        var areas = layout.areas().values();
+        var result = new ArrayList<ManagedWorld>(areas.size());
+        for (Area area : areas) {
+            result.add(new ManagedWorld(area.instance(), area.spawn()));
+        }
+        return result;
+    }
 
     private static final class MissingTerrainException extends IllegalStateException {
         MissingTerrainException(String message) { super(message); }
@@ -576,16 +591,19 @@ public final class Worlds {
     /** 待機中の生きたNPCにだけ、同一インスタンスの最寄りプレイヤーを追わせる。 */
     public void registerNpcLook(Predicate<Player> gameplay) {
         var scheduler = MinecraftServer.getSchedulerManager();
-        scheduler.buildTask(() -> {
+        scheduler.buildTask(PERF_NPC_LOOK.wrap(() -> {
             for (var npc : npcs.placements().values()) {
                 if (!(npc.entity() instanceof LivingEntity living) || !npc.active()
+                        || living.getViewers().isEmpty()
                         || !NpcLook.stationary(npc.data().get("idle_behavior"))) continue;
                 living.scheduleNextTick(entity -> {
-                    if (npc.active() && npcs.interactions().get(entity) == npc.data())
-                        NpcLook.update(living, gameplay);
+                    if (npc.active() && !living.getViewers().isEmpty()
+                            && npcs.interactions().get(entity) == npc.data()) {
+                        PERF_NPC_LOOK.run(() -> NpcLook.update(living, gameplay));
+                    }
                 });
             }
-        }).repeat(net.minestom.server.timer.TaskSchedule.tick(5)).schedule();
+        })).repeat(net.minestom.server.timer.TaskSchedule.tick(5)).schedule();
     }
 
     public int npcCount() {
