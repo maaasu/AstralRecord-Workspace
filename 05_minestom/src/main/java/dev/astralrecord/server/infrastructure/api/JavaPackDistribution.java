@@ -12,7 +12,7 @@ final class JavaPackDistribution {
             "questTrackingHud", "locationHud", "profileHud", "wideCombatMeter", "dodgeChargesHud", "challengeCountdown",
             "dungeonClearSound", "combatRewardPlaque", "levelUpSounds", "skillSounds", "skillVisuals", "campfireRecovery", "mobOverhead",
             "sunbirdPresentation", "mossZombiePresentation", "seleneaPresentation", "fishingRodTip", "skillEffects",
-            "receptionDisplay", "challengePanel", "skillTooltips", "mobCombatCues");
+            "receptionDisplay", "challengePanel", "skillTooltips", "mobCombatCues", "hotbarEmptySlot");
 
     private JavaPackDistribution() {}
 

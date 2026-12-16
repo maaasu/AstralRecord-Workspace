@@ -498,6 +498,7 @@ function Publish-ResourcePacks {
     $skillEffects = $null
     $combatRewardPlaque = $null
     $receptionDisplay = $null
+    $hotbarEmptySlot = $null
     $challengeCountdown = $null
     $challengeEntry = $null
     $challengePanel = $null
@@ -841,6 +842,18 @@ function Publish-ResourcePacks {
                     if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing reception display asset in Java pack: $asset" }
                 }
             }
+        }
+
+        $hotbarEmptySlotEntry = $archive.GetEntry('hotbar-empty-slot-version.txt')
+        if ($null -ne $hotbarEmptySlotEntry) {
+            if ($hotbarEmptySlotEntry.Length -ne 1) { throw 'Invalid hotbar empty slot version marker.' }
+            $reader = [IO.StreamReader]::new($hotbarEmptySlotEntry.Open())
+            try { $hotbarEmptySlot = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+            if ($hotbarEmptySlot -cne '1') { throw 'Unsupported hotbar empty slot version.' }
+            $hotbarEmptySlotAsset = 'assets/astralrecord/items/hotbar_empty_slot.json'
+            $entry = $archive.GetEntry($hotbarEmptySlotAsset)
+            if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing hotbar empty slot asset in Java pack: $hotbarEmptySlotAsset" }
         }
 
         $seleneaEntry = $archive.GetEntry('selenea-presentation-version.txt')
@@ -1399,6 +1412,9 @@ function Publish-ResourcePacks {
     if ($null -ne $mobCombatCues) { $javaManifest.mobCombatCues = $mobCombatCues }
     if ($null -ne $receptionDisplay) {
         $javaManifest.receptionDisplay = $receptionDisplay
+    }
+    if ($null -ne $hotbarEmptySlot) {
+        $javaManifest.hotbarEmptySlot = $hotbarEmptySlot
     }
     if ($null -ne $seleneaPresentation) {
         $javaManifest.seleneaPresentation = $seleneaPresentation

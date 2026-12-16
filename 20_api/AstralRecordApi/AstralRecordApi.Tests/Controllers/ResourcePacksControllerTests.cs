@@ -100,6 +100,10 @@ public sealed class ResourcePacksControllerTests : IDisposable
     [InlineData("menuPanel", "null", null)]
     [InlineData("menuPanel", "\"1\"", "1")]
     [InlineData("menuPanel", "\"2\"", "2")]
+    [InlineData("hotbarEmptySlot", null, null)]
+    [InlineData("hotbarEmptySlot", "null", null)]
+    [InlineData("hotbarEmptySlot", "\"1\"", "1")]
+    [InlineData("hotbarEmptySlot", "\"2\"", "2")]
     public async Task ManifestRoundTripsOptionalJavaCapability(string capability, string? capabilityJson, string? expected)
     {
         var option = capabilityJson is null ? "" : $",\"{capability}\":{capabilityJson}";

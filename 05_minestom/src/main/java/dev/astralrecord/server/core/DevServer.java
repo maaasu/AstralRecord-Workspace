@@ -461,6 +461,8 @@ public final class DevServer {
         var pack = bootstrap.getAsJsonObject("pack");
         var packs = new ServerResourcePack(pack);
         var packFeatures = ServerResourcePack.publishedFeatures(api, pack);
+        inventories.menus.enableHotbarEmptySlotPack(
+                player -> ServerResourcePack.javaHotbarEmptySlotReady(player, packFeatures));
         dev.astralrecord.server.shared.gui.DialogMenus.register();
         dev.astralrecord.server.shared.gui.DialogMenus.configure(
                 player -> ServerResourcePack.isApplied(player) && !BedrockInventoryBridge.isBedrock(player),
