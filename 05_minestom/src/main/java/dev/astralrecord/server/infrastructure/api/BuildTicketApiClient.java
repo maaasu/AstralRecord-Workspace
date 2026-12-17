@@ -149,7 +149,7 @@ public final class BuildTicketApiClient {
         }
         body.add("onlineBuilderUuids", uuids);
         HttpRequest request = baseBuilder("build-tickets/runtime/sync")
-                .timeout(Duration.ofSeconds(5))
+                .timeout(Duration.ofSeconds(8))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
                 .build();

@@ -73,7 +73,7 @@ public final class WebAstrald {
         requireCurrent(owner, account, lease);
         try {
             var reply = transport.request("GET", ROOT + "/pending/" + account, null);
-            if (reply.status() != 200) throw new IllegalArgumentException();
+            if (reply.status() != 200) throw new IOException("HTTP " + reply.status());
             var operations = new LinkedHashSet<UUID>();
             var result = new ArrayList<Pending>();
             for (var item : json(reply.body()).getAsJsonArray()) {
@@ -85,7 +85,7 @@ public final class WebAstrald {
             requireCurrent(owner, account, lease);
             return List.copyOf(result);
         } catch (IOException | RuntimeException failure) {
-            throw new IOException("Web購入の保留一覧を確認できません");
+            throw new IOException("Web購入の保留一覧を確認できません", failure);
         }
     }
 

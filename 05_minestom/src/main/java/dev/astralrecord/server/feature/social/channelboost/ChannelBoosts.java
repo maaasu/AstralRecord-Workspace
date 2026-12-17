@@ -109,6 +109,9 @@ public final class ChannelBoosts implements AutoCloseable {
                 deliveredCursor = snapshot.cursor();
                 return;
             }
+            if (snapshot.cursor() <= deliveredCursor) {
+                return;
+            }
             JsonObject page = api.channelBoostEvents(deliveredCursor);
             List<Activation> events = activations(page, deliveredCursor);
             if (!events.isEmpty()) {
