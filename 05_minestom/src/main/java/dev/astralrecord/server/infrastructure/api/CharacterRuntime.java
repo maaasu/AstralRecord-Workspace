@@ -61,6 +61,9 @@ final class CharacterRuntime {
     private boolean registrationFailed;
     private long lastRegistrationWarning;
     private boolean heartbeatFailureReported;
+    private volatile boolean webServerBoostProcessorReady;
+    private volatile String webServerBoostCanonicalServerId;
+    private volatile boolean webServerBoostMismatchWarned;
 
     CharacterRuntime(Path config, String serverId, Endpoint api, LongSupplier clock) throws IOException {
         this(config, serverId, api, clock, (boot, state) -> {});
@@ -497,6 +500,7 @@ final class CharacterRuntime {
         body.addProperty("compatibilityVersion","skilltree-operation-v2");
         body.addProperty("canonicalSnapshotJson",canonical);
         body.addProperty("ready",true);
+        body.addProperty("webServerBoostReady",false);
         long grant = clock.getAsLong() + LIVE_NANOS;
         try {
             checkServer(call("PUT",ROOT,body));
@@ -515,7 +519,13 @@ final class CharacterRuntime {
         deadline = grant;
         transition(Server.LIVE);
         if (registrationFailed) LOGGER.log(System.Logger.Level.INFO,"再試行でDevの保存セッションを登録しました。");
-        timer.scheduleWithFixedDelay(ServerExceptions.guarded("CharacterRuntime#heartbeat", () -> ApiConnectionStatus.forServer().run(() -> {
+        if (webServerBoostReadyToReport()) triggerImmediateHeartbeat();
+        timer.scheduleWithFixedDelay(ServerExceptions.guarded("CharacterRuntime#heartbeat", this::runScheduledHeartbeat),
+                15, 15, TimeUnit.SECONDS);
+    }
+
+    private void runScheduledHeartbeat() {
+        ApiConnectionStatus.forServer().run(() -> {
             try {
                 heartbeat();
                 heartbeatFailureReported = false;
@@ -527,7 +537,32 @@ final class CharacterRuntime {
                     LOGGER.log(System.Logger.Level.WARNING,"Devの保存権限の更新に失敗しました。");
                 }
             }
-        })), 15, 15, TimeUnit.SECONDS);
+        });
+    }
+
+    private void triggerImmediateHeartbeat() {
+        try {
+            timer.execute(ServerExceptions.guarded("CharacterRuntime#heartbeatImmediate", this::runScheduledHeartbeat));
+        } catch (RejectedExecutionException ignored) {
+            // 停止処理中は stop() の最終通知に任せる。
+        }
+    }
+
+    void setWebServerBoostProcessorReady(boolean ready) {
+        boolean previous = webServerBoostProcessorReady;
+        webServerBoostProcessorReady = ready;
+        if (previous != ready && server == Server.LIVE && isWebServerBoostAcceptedServer()) {
+            triggerImmediateHeartbeat();
+        }
+    }
+
+    boolean isWebServerBoostAcceptedServer() {
+        String target = webServerBoostCanonicalServerId;
+        return ready() && target != null && !target.isBlank() && serverId.equalsIgnoreCase(target);
+    }
+
+    private boolean webServerBoostReadyToReport() {
+        return webServerBoostProcessorReady && isWebServerBoostAcceptedServer();
     }
 
     boolean ready() {
@@ -784,7 +819,9 @@ final class CharacterRuntime {
         requireLive();
         try {
             long grant = clock.getAsLong() + LIVE_NANOS;
-            var body = base(); body.addProperty("ready",true);
+            var body = base();
+            body.addProperty("ready",true);
+            body.addProperty("webServerBoostReady", webServerBoostReadyToReport());
             checkServer(call("POST",ROOT+"/heartbeat",body));
             deadline = grant;
             // 有効期限を延ばし、前回の書き込みに失敗していても最新状態を公開し直す。
@@ -848,6 +885,7 @@ final class CharacterRuntime {
     synchronized void stop() {
         Server was = server;
         server = Server.CLOSED;
+        webServerBoostProcessorReady = false;
         timer.shutdownNow();
         leases.forEach((id,lease) -> {
             try { close(id,lease.id); }
@@ -856,7 +894,9 @@ final class CharacterRuntime {
             }
         });
         if (was == Server.LIVE) {
-            var body = base(); body.addProperty("ready",false);
+            var body = base();
+            body.addProperty("ready",false);
+            body.addProperty("webServerBoostReady",false);
             try { call("POST",ROOT+"/heartbeat",body); }
             catch (Exception ignored) { /* API側でもTTLで失効する */ }
         }
@@ -870,6 +910,20 @@ final class CharacterRuntime {
         if (!r.get("ready").getAsBoolean() || !serverId.equals(r.get("serverId").getAsString()) ||
                 !boot.toString().equalsIgnoreCase(r.get("serverSessionId").getAsString()) ||
                 !generation.equals(r.get("definitionGenerationId").getAsString())) throw new AstralApi.SnapshotConflict("Devの起動世代が一致しません");
+        updateWebServerBoostTarget(r);
+    }
+    private void updateWebServerBoostTarget(JsonObject response) {
+        String target = null;
+        if (response.get("webServerBoostCanonicalServerId") instanceof JsonPrimitive value && value.isString()) {
+            String trimmed = value.getAsString().strip();
+            if (!trimmed.isEmpty()) target = trimmed;
+        }
+        webServerBoostCanonicalServerId = target;
+        if (target != null && !serverId.equalsIgnoreCase(target) && !webServerBoostMismatchWarned) {
+            webServerBoostMismatchWarned = true;
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "Webブーストの受付を停止しました。APIの対象は " + target + "、このサーバーは " + serverId + " です");
+        }
     }
     private JsonElement call(String method,String path,JsonObject body) throws IOException {
         return api.request(method,path,body,Map.of("X-SkillTree-Runtime-Key",key));

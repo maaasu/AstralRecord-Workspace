@@ -9,6 +9,7 @@
 | `plugin_version` / `compatibility_version` | 実行Pluginの互換性情報 |
 | `definition_generation_id` | 成功して公開した定義世代 |
 | `ready` / `last_seen_utc` | 準備完了とheartbeat最終時刻 |
+| `web_server_boost_ready` | Web購入サーバーブーストの受付準備完了（未通知の旧版や再起動直後は `0`） |
 
 reload失敗時は新世代・readyを更新しない。heartbeat TTLを越えた行は現在世代の保証に使わない。
 

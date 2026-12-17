@@ -84,8 +84,13 @@ public sealed class IndexModel(PaidServicesApiClient paid, PlayerProfileApiClien
         }
         var item = Catalog.Items.FirstOrDefault(x => x.ItemId == ItemId);
         var boostServer = BoostServer;
+        if (item is { RequiresChannel: true } && boostServer is null)
+        {
+            ErrorMessage = "現在、Prodでブーストを受け付けていません。";
+            return Page();
+        }
         if (OperationId == Guid.Empty || AccountId != Account.AccountId || item is null || ExpectedPricePaidAstrald <= 0
-            || (item.RequiresChannel && (boostServer is null || boostServer.ChannelId != ChannelId))
+            || (item.RequiresChannel && boostServer!.ChannelId != ChannelId)
             || (!item.RequiresChannel && !string.IsNullOrEmpty(ChannelId)))
         {
             ErrorMessage = "購入内容または現在のアカウントが変わりました。ページを再読み込みしてください。";
@@ -117,6 +122,7 @@ public sealed class IndexModel(PaidServicesApiClient paid, PlayerProfileApiClien
             "insufficient_paid_astrald" => "有償アストラルドの残高が不足しています。購入は成立していません。",
             "boost_already_active" => "サーバーでは同種のブーストが有効です。購入は成立していません。",
             "network_boost_disabled" => "このサーバーではWebからブーストを発動できません。購入は成立していません。",
+            "server_boost_unavailable" => "現在、Prodでブーストを受け付けていません。購入は成立していません。",
             "account_not_current" => "ゲーム内で選択中のアカウントが変わりました。購入は成立していません。ページを更新してください。",
             "unknown_channel" or "channel_not_allowed" => "対象サーバーの設定が変わりました。ページを再読み込みしてください。購入は成立していません。",
             "price_changed" or "offer_changed" => "商品価格または内容が変わりました。購入は成立していません。ページを更新してください。",

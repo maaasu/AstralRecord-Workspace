@@ -1012,13 +1012,20 @@ public final class DevServer {
             var purchases = worker;
             var scheduler = MinecraftServer.getSchedulerManager();
             var schedule = scheduler.buildTask(() -> {
-                if (!sessions.draining()) purchases.poll();
+                if (sessions.draining()) {
+                    api.setWebServerBoostProcessorReady(false);
+                    return;
+                }
+                purchases.poll();
             }).delay(TaskSchedule.seconds(5)).repeat(TaskSchedule.seconds(5)).schedule();
             scheduler.buildShutdownTask(() -> {
+                api.setWebServerBoostProcessorReady(false);
                 schedule.cancel();
                 purchases.close();
             });
+            api.setWebServerBoostProcessorReady(true);
         } catch (IOException | RuntimeException unavailable) {
+            api.setWebServerBoostProcessorReady(false);
             if (worker != null) worker.close();
             ServerExceptions.report("DevServer#startWebServerBoostPurchases", unavailable);
             System.err.println("Webサーバーブースト購入の保留処理を開始できません。決済は実行しません。");
@@ -1092,7 +1099,10 @@ public final class DevServer {
                 case "stop", "/stop" -> {
                     ShutdownSequence.Result result;
                     try {
-                        result = ShutdownSequence.attempt(challenges, transfers::prepareShutdown, Duration.ofSeconds(30));
+                        result = ShutdownSequence.attempt(challenges, () -> {
+                            api.setWebServerBoostProcessorReady(false);
+                            transfers.prepareShutdown();
+                        }, Duration.ofSeconds(30));
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
                         throw new IOException("挑戦会場の回収待機が中断しました", interrupted);
@@ -1101,6 +1111,7 @@ public final class DevServer {
                         System.err.println("挑戦会場を回収中のため停止を保留しました。");
                         continue;
                     }
+                    api.setWebServerBoostProcessorReady(false);
                     if (dynamicResourcePack != null) dynamicResourcePack.close();
                     if (dynamicContent != null) dynamicContent.close();
                     operations.close();

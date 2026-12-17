@@ -24,8 +24,9 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
     public async Task<AstraldShopCatalogResponse> GetCatalogAsync()
     {
         var offers = await ReadOffersAsync();
+        var now = Now();
         AstraldShopChannelResponse[] channels = boostScope.PauseNewWebServerBoostPurchases ? []
-            : boostScope.GameChannels(await network.GetSettingsAsync()).Where(x => x.NetworkBoostEnabled)
+            : (await EligibleBoostChannelsAsync(now))
                 .Select(x => new AstraldShopChannelResponse(x.ServerId.ToLowerInvariant(), x.DisplayName)).ToArray();
         return new(offers.Values.Where(AllowsNewOffer).Select(x => x.Display).ToArray(), channels);
     }
@@ -69,13 +70,15 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
             if (!offers.TryGetValue(itemId, out var offer) || !AllowsNewOffer(offer))
                 return Rejected("item_unavailable");
             if (request.ExpectedPricePaidAstrald != offer.Display.PricePaidAstrald) return Rejected("price_changed");
+            var now = Now();
             if (offer.Display.RequiresChannel)
             {
                 if (string.IsNullOrEmpty(channel)) return Rejected("unknown_channel");
                 if (!await IsNetworkBoostChannelAsync(channel)) return Rejected("network_boost_disabled");
+                if (boostScope.CanonicalId is { } canonical && !await IsCanonicalRuntimeReadyForWebBoostAsync(canonical, now))
+                    return Rejected("server_boost_unavailable");
             }
             else if (channel is not null) return Rejected("channel_not_allowed");
-            var now = Now();
             var operation = new AstraldShopPurchaseEntity
             {
                 OperationId = request.OperationId, ActorUserUuid = actor, AccountId = request.AccountId,
@@ -305,6 +308,23 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
         var raw = node is JsonObject obj ? obj["ref"]?.GetValue<string>() : node?.GetValue<string>();
         return raw?.StartsWith("item:", StringComparison.OrdinalIgnoreCase) == true ? raw[5..] : raw;
     }
+    private async Task<ManagedNetworkChannel[]> EligibleBoostChannelsAsync(DateTime now)
+    {
+        var enabled = boostScope.GameChannels(await network.GetSettingsAsync())
+            .Where(x => x.NetworkBoostEnabled)
+            .ToArray();
+        if (enabled.Length == 0 || boostScope.CanonicalId is not { } canonical) return enabled;
+        return await IsCanonicalRuntimeReadyForWebBoostAsync(canonical, now) ? enabled : [];
+    }
+
+    private async Task<bool> IsCanonicalRuntimeReadyForWebBoostAsync(string canonical, DateTime now)
+    {
+        var runtime = db.Database.IsSqlServer()
+            ? await db.SkillTreeServerRuntimes.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == canonical)
+            : await db.SkillTreeServerRuntimes.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId.ToLower() == canonical);
+        return SkillTreeOperationRepository.IsWebServerBoostReadyAndCurrent(runtime, now);
+    }
+
     private async Task<bool> IsNetworkBoostChannelAsync(string channel) => boostScope.IsNewTarget(channel)
         && boostScope.GameChannels(await network.GetSettingsAsync()).Any(x => x.NetworkBoostEnabled
             && string.Equals(x.ServerId, channel, StringComparison.OrdinalIgnoreCase));

@@ -5,14 +5,16 @@ using System.Text.Json;
 using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
+using AstralRecordApi.Options;
 using AstralRecordApi.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace AstralRecordApi.Repositories;
 
 /// <summary>Pluginのアカウント処理権限と同じ保存境界でWeb変更要求を確定します。</summary>
-public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext dbContext, INetworkRuntimeService networkRuntimeService) : ISkillTreeOperationRepository
+public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext dbContext, INetworkRuntimeService networkRuntimeService, ServerBoostScope? serverBoostScope = null) : ISkillTreeOperationRepository
 {
+    private readonly ServerBoostScope boostScope = serverBoostScope ?? ServerBoostScope.Legacy;
     private static readonly TimeSpan RuntimeTtl = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan LeaseTtl = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan OperationTtl = TimeSpan.FromDays(7);
@@ -81,6 +83,7 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
         runtime.CompatibilityVersion = request.CompatibilityVersion ?? "";
         runtime.DefinitionGenerationId = request.DefinitionGenerationId;
         runtime.Ready = request.Ready && (request.CompatibilityVersion == SupportedCompatibility || request.CompatibilityVersion == BatchCompatibility);
+        runtime.WebServerBoostReady = runtime.Ready && request.WebServerBoostReady == true;
         runtime.LastSeenUtc = DateTime.UtcNow;
         await dbContext.SaveChangesAsync();
         await tx.CommitAsync();
@@ -90,9 +93,12 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
     public async Task<SkillTreeServerRuntimeResponse?> HeartbeatServerAsync(string serverId, SkillTreeServerHeartbeatRequest request)
     {
         var now = DateTime.UtcNow;
+        var webServerBoostReady = request.Ready && request.WebServerBoostReady == true;
         var count = await dbContext.SkillTreeServerRuntimes.Where(x => x.ServerId == serverId && x.ServerSessionId == request.ServerSessionId
                 && x.DefinitionGenerationId == request.DefinitionGenerationId && (x.CompatibilityVersion == SupportedCompatibility || x.CompatibilityVersion == BatchCompatibility))
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.LastSeenUtc, now).SetProperty(x => x.Ready, request.Ready));
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.LastSeenUtc, now)
+                .SetProperty(x => x.Ready, request.Ready)
+                .SetProperty(x => x.WebServerBoostReady, webServerBoostReady));
         if (count == 0) return null;
         var runtime = await dbContext.SkillTreeServerRuntimes.AsNoTracking().SingleAsync(x => x.ServerId == serverId);
         return Runtime(runtime);
@@ -411,6 +417,8 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
     internal static bool IsReadyAndCurrent(SkillTreeServerRuntimeEntity? runtime, DateTime nowUtc) =>
         runtime is { Ready: true } && (runtime.CompatibilityVersion == SupportedCompatibility
             || runtime.CompatibilityVersion == BatchCompatibility) && runtime.LastSeenUtc >= nowUtc - RuntimeTtl;
+    internal static bool IsWebServerBoostReadyAndCurrent(SkillTreeServerRuntimeEntity? runtime, DateTime nowUtc) =>
+        IsReadyAndCurrent(runtime, nowUtc) && runtime!.WebServerBoostReady;
     private static bool ValidServer(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 64 && value == value.Trim();
     private static bool ValidHash(string? value) => value?.Length == 64 && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
     private static bool MatchesGeneration(string id, string json)
@@ -446,7 +454,18 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
     private static bool FixedEquals(string? left, string right) => left is not null && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(left), Encoding.UTF8.GetBytes(right));
     private static string? BlankToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-    private static SkillTreeServerRuntimeResponse Runtime(SkillTreeServerRuntimeEntity x) => new() { ServerId = x.ServerId, ServerSessionId = x.ServerSessionId, ServerStartedAtUtc = DateTime.SpecifyKind(x.ServerStartedAtUtc, DateTimeKind.Utc), PublicationRevision = x.PublicationRevision, DefinitionGenerationId = x.DefinitionGenerationId, Ready = x.Ready, LastSeenUtc = x.LastSeenUtc };
+    private SkillTreeServerRuntimeResponse Runtime(SkillTreeServerRuntimeEntity x) => new()
+    {
+        ServerId = x.ServerId,
+        ServerSessionId = x.ServerSessionId,
+        ServerStartedAtUtc = DateTime.SpecifyKind(x.ServerStartedAtUtc, DateTimeKind.Utc),
+        PublicationRevision = x.PublicationRevision,
+        DefinitionGenerationId = x.DefinitionGenerationId,
+        Ready = x.Ready,
+        WebServerBoostReady = x.WebServerBoostReady,
+        WebServerBoostCanonicalServerId = boostScope.CanonicalId,
+        LastSeenUtc = x.LastSeenUtc,
+    };
     private static SkillTreeOperationResponse Map(SkillTreeOperationEntity x) => new() { OperationId = x.OperationId, AccountId = x.AccountId, TargetServerId = x.TargetServerId, ExpectedDefinitionGenerationId = x.ExpectedDefinitionGenerationId, ExpectedPlayerStateVersion = x.ExpectedPlayerStateVersion, ExpectedEvaluationFingerprint = x.ExpectedEvaluationFingerprint, Action = x.Action, NodeId = x.NodeId, SourceClassId = x.SourceClassId, SelectedStatus = x.SelectedStatus, Changes = x.ChangesJson is null ? null : JsonSerializer.Deserialize<SkillTreeOperationChange[]>(x.ChangesJson), Status = x.Status, Reason = x.Reason, CreatedAtUtc = x.CreatedAtUtc, ExpiresAtUtc = x.ExpiresAtUtc, CompletedAtUtc = x.CompletedAtUtc };
     private static JsonElement? GetProperty(string? json, string name) { if (json is null) return null; try { using var doc = JsonDocument.Parse(json); return doc.RootElement.TryGetProperty(name, out var value) ? value.Clone() : null; } catch (JsonException) { return null; } }
     private static decimal? GetDecimalProperty(string? json, string name) { var value = GetProperty(json, name); return value is { ValueKind: JsonValueKind.Number } && value.Value.TryGetDecimal(out var result) ? result : null; }

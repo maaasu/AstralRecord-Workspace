@@ -319,6 +319,7 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
             entity.Property(x => x.CompatibilityVersion).HasColumnName("compatibility_version").HasMaxLength(100);
             entity.Property(x => x.DefinitionGenerationId).HasColumnName("definition_generation_id").HasMaxLength(64);
             entity.Property(x => x.Ready).HasColumnName("ready");
+            entity.Property(x => x.WebServerBoostReady).HasColumnName("web_server_boost_ready");
             entity.Property(x => x.LastSeenUtc).HasColumnName("last_seen_utc");
             entity.HasOne<SkillTreeDefinitionGenerationEntity>().WithMany().HasForeignKey(x => x.DefinitionGenerationId).OnDelete(DeleteBehavior.Restrict);
         });

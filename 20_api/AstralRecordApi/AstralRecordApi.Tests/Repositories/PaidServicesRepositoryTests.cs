@@ -575,6 +575,11 @@ public sealed class PaidServicesRepositoryTests
         f.SeedOffer("30a00014", 500, "CHANNEL_EXP_BOOST", 1.1);
         await f.Master.SaveChangesAsync();
         var caller = await f.AddRuntimeSessionAsync("game.one", now);
+        var shop = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, clock,
+            new ServerBoostScope("game.one", []));
+        var request = new AstraldShopPurchaseRequest(Guid.NewGuid(), f.AccountId, "30a00014", 500, "game.one");
+        Assert.Equal("PENDING", (await shop.CreateAsync(f.UserId, request)).Status);
+        var originalHash = (await f.Db.AstraldShopPurchases.AsNoTracking().SingleAsync()).RequestHash;
         var runtime = await f.Db.SkillTreeServerRuntimes.SingleAsync();
         runtime.LastSeenUtc = now.AddMilliseconds(-runtimeAgeMs);
         runtime.CompatibilityVersion = compatibility;
@@ -582,11 +587,6 @@ public sealed class PaidServicesRepositoryTests
         await f.Db.SaveChangesAsync();
         // A fresh account lease does not make an expired runtime heartbeat current.
         Assert.True((await f.Db.SkillTreeAccountSessions.AsNoTracking().SingleAsync()).ExpiresAtUtc > now);
-        var shop = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, clock,
-            new ServerBoostScope("game.one", []));
-        var request = new AstraldShopPurchaseRequest(Guid.NewGuid(), f.AccountId, "30a00014", 500, "game.one");
-        Assert.Equal("PENDING", (await shop.CreateAsync(f.UserId, request)).Status);
-        var originalHash = (await f.Db.AstraldShopPurchases.AsNoTracking().SingleAsync()).RequestHash;
 
         var settlement = await shop.ProcessAsync(request.OperationId, caller);
         if (!maySettle)
@@ -659,6 +659,7 @@ public sealed class PaidServicesRepositoryTests
         var clock = new FixedClock(now);
         var scope = new ServerBoostScope("game.one", ["ch1"]);
         var ticketId = f.AddTicket("30a00014", "CHANNEL_EXP_BOOST", 1.1, now);
+        await f.AddRuntimeAsync("game.one", now, webServerBoostReady: true);
         await f.Db.SaveChangesAsync();
 
         var options = new DbContextOptionsBuilder<AstralRecordDbContext>()
@@ -864,6 +865,7 @@ public sealed class PaidServicesRepositoryTests
         var confirmed = await legacy.CreateAsync(f.UserId, old);
         Assert.Equal("COMPLETED", confirmed.Status);
         Assert.Throws<ArgumentException>(() => new ServerBoostScope(null, [], restrictNewWebOffersToBoosts: true));
+        await f.AddRuntimeAsync("ch1", DateTime.UtcNow, webServerBoostReady: true);
         var restricted = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, TimeProvider.System,
             new ServerBoostScope("ch1", [], restrictNewWebOffersToBoosts: true));
         Assert.Equal("30a00014", Assert.Single((await restricted.GetCatalogAsync()).Items).ItemId);
@@ -877,6 +879,144 @@ public sealed class PaidServicesRepositoryTests
         Assert.Equal("COMPLETED", boost.Status);
         Assert.Equal(1.1, boost.Boost!.Exp!.Multiplier);
         Assert.Equal(5, (await f.Db.AccountBenefits.AsNoTracking().SingleAsync()).InstancePriorityUses);
+    }
+
+    [Fact]
+    public async Task CanonicalWebBoostRequiresReadyLiveRuntimeForCatalogAndPurchase_AndClosesOnStopOrExpiry()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Network.ExtraChannels = [
+            new() { ServerId = "prod", IsGame = true, DisplayName = "Prod", NetworkBoostEnabled = true },
+            new() { ServerId = "dev", IsGame = true, DisplayName = "Dev", NetworkBoostEnabled = false },
+        ];
+        f.SeedOffer("30a00014", 500, "CHANNEL_EXP_BOOST", 1.1);
+        await f.Master.SaveChangesAsync();
+        var now = new DateTime(2026, 12, 18, 0, 0, 0, DateTimeKind.Utc);
+        var clock = new FixedClock(now);
+        var scope = new ServerBoostScope("prod", []);
+        var shop = new AstraldShopRepository(f.Db, f.Master, f.Network, f.Items, clock, scope);
+
+        // Dev だけ稼働している状態では Prod 販売を開かない。
+        await f.AddRuntimeAsync("dev", now, webServerBoostReady: true);
+        Assert.Empty((await shop.GetCatalogAsync()).Channels);
+        Assert.Equal("network_boost_disabled", (await shop.CreateAsync(f.UserId,
+            new(Guid.NewGuid(), f.AccountId, "30a00014", 500, "dev"))).Reason);
+        Assert.Equal("server_boost_unavailable", (await shop.CreateAsync(f.UserId,
+            new(Guid.NewGuid(), f.AccountId, "30a00014", 500, "prod"))).Reason);
+        Assert.Empty(await f.Db.AstraldShopPurchases.AsNoTracking().ToArrayAsync());
+        Assert.Equal(1000, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+
+        // Prod が起動直後（購入処理未準備）の間も販売を開かない。
+        await f.AddRuntimeAsync("prod", now, webServerBoostReady: false);
+        Assert.Empty((await shop.GetCatalogAsync()).Channels);
+        Assert.Equal("server_boost_unavailable", (await shop.CreateAsync(f.UserId,
+            new(Guid.NewGuid(), f.AccountId, "30a00014", 500, "prod"))).Reason);
+
+        // Prod の購入処理準備完了で販売が開き、オフライン購入が1回だけ確定する。
+        var prodRuntime = await f.Db.SkillTreeServerRuntimes.SingleAsync(x => x.ServerId == "prod");
+        prodRuntime.WebServerBoostReady = true;
+        await f.Db.SaveChangesAsync();
+        var channel = Assert.Single((await shop.GetCatalogAsync()).Channels);
+        Assert.Equal("prod", channel.ChannelId);
+        Assert.Equal("Prod", channel.DisplayName);
+
+        var opId = Guid.NewGuid();
+        var offline = await shop.CreateAsync(f.UserId, new(opId, f.AccountId, "30a00014", 500, "prod"));
+        Assert.Equal("COMPLETED", offline.Status);
+        Assert.Equal("COMPLETED", (await shop.CreateAsync(f.UserId, new(opId, f.AccountId, "30a00014", 500, "prod"))).Status);
+        Assert.Equal(500, (await f.Db.InventoryEntries.AsNoTracking().SingleAsync(x => x.ItemId == "99a00021")).Quantity);
+
+        // 停止通知（WebServerBoostReady=false）で即座に閉じる。
+        prodRuntime = await f.Db.SkillTreeServerRuntimes.SingleAsync(x => x.ServerId == "prod");
+        prodRuntime.WebServerBoostReady = false;
+        await f.Db.SaveChangesAsync();
+        Assert.Empty((await shop.GetCatalogAsync()).Channels);
+        Assert.Equal("server_boost_unavailable", (await shop.CreateAsync(f.UserId,
+            new(Guid.NewGuid(), f.AccountId, "30a00014", 500, "prod"))).Reason);
+
+        // 稼働期限切れ（45秒超過）でも閉じる。
+        prodRuntime = await f.Db.SkillTreeServerRuntimes.SingleAsync(x => x.ServerId == "prod");
+        prodRuntime.WebServerBoostReady = true;
+        await f.Db.SaveChangesAsync();
+        clock.UtcNow = now.AddSeconds(46);
+        Assert.Empty((await shop.GetCatalogAsync()).Channels);
+        Assert.Equal("server_boost_unavailable", (await shop.CreateAsync(f.UserId,
+            new(Guid.NewGuid(), f.AccountId, "30a00014", 500, "prod"))).Reason);
+        // 同じ購入IDの再送は受付停止後でも既存結果を返す。
+        Assert.Equal("COMPLETED", (await shop.CreateAsync(f.UserId, new(opId, f.AccountId, "30a00014", 500, "prod"))).Status);
+    }
+
+    [Fact]
+    public async Task RuntimeRegisterAndHeartbeatExposeCanonicalIdAndResetBoostReadinessOnRestartOrLegacyClient()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var repo = new SkillTreeOperationRepository(f.Db, new AstralRecordApi.Services.NetworkRuntimeService(TimeProvider.System), new ServerBoostScope("prod", []));
+        var snapshot = "{}";
+        var generation = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot))).ToLowerInvariant();
+        var boot1 = Guid.NewGuid();
+        var started1 = DateTime.UtcNow.AddMinutes(-2);
+
+        // 登録時は未準備で登録され、API 側の CanonicalGameServerId が返る。
+        var registered = await repo.RegisterServerAsync("prod", new()
+        {
+            ServerSessionId = boot1,
+            ServerStartedAtUtc = started1,
+            PublicationRevision = 1,
+            PluginVersion = "AstralRecord-Minestom",
+            CompatibilityVersion = "skilltree-operation-v2",
+            DefinitionGenerationId = generation,
+            CanonicalSnapshotJson = snapshot,
+            Ready = true,
+            WebServerBoostReady = false,
+        });
+        Assert.NotNull(registered);
+        Assert.False(registered.WebServerBoostReady);
+        Assert.Equal("prod", registered.WebServerBoostCanonicalServerId);
+
+        // 購入処理準備完了の heartbeat で true になる。
+        var readyBeat = await repo.HeartbeatServerAsync("prod", new()
+        {
+            ServerSessionId = boot1,
+            DefinitionGenerationId = generation,
+            Ready = true,
+            WebServerBoostReady = true,
+        });
+        Assert.NotNull(readyBeat);
+        Assert.True(readyBeat.WebServerBoostReady);
+        Assert.Equal("prod", readyBeat.WebServerBoostCanonicalServerId);
+
+        // 古い版（WebServerBoostReady 省略 = null）からの heartbeat は未準備扱い。
+        var legacyBeat = await repo.HeartbeatServerAsync("prod", new()
+        {
+            ServerSessionId = boot1,
+            DefinitionGenerationId = generation,
+            Ready = true,
+            WebServerBoostReady = null,
+        });
+        Assert.NotNull(legacyBeat);
+        Assert.False(legacyBeat.WebServerBoostReady);
+
+        // 準備完了にした後、再起動（新 ServerSessionId）すると以前の準備完了を引き継がない。
+        await repo.HeartbeatServerAsync("prod", new()
+        {
+            ServerSessionId = boot1,
+            DefinitionGenerationId = generation,
+            Ready = true,
+            WebServerBoostReady = true,
+        });
+        var restarted = await repo.RegisterServerAsync("prod", new()
+        {
+            ServerSessionId = Guid.NewGuid(),
+            ServerStartedAtUtc = started1.AddMinutes(1),
+            PublicationRevision = 1,
+            PluginVersion = "AstralRecord-Minestom",
+            CompatibilityVersion = "skilltree-operation-v2",
+            DefinitionGenerationId = generation,
+            CanonicalSnapshotJson = snapshot,
+            Ready = true,
+        });
+        Assert.NotNull(restarted);
+        Assert.False(restarted.WebServerBoostReady);
     }
 
     private sealed class LeaseReadClockAdvance : DbCommandInterceptor
@@ -954,7 +1094,29 @@ public sealed class PaidServicesRepositoryTests
         private Guid bootId;
         private Guid accountSessionId;
         private const string LeaseToken = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        public async Task<AstraldShopProcessRequest> AddRuntimeSessionAsync(string serverId = "rpg-1", DateTime? liveAt = null)
+        public async Task AddRuntimeAsync(string serverId, DateTime liveAt, bool webServerBoostReady = true)
+        {
+            if (!await Db.SkillTreeDefinitionGenerations.AnyAsync(x => x.DefinitionGenerationId == "g"))
+                Db.SkillTreeDefinitionGenerations.Add(new() { DefinitionGenerationId = "g", CanonicalSnapshotJson = "{}", CreatedAtUtc = liveAt });
+            var existing = await Db.SkillTreeServerRuntimes.FindAsync(serverId);
+            if (existing is null)
+            {
+                Db.SkillTreeServerRuntimes.Add(new()
+                {
+                    ServerId = serverId, ServerSessionId = Guid.NewGuid(), ServerStartedAtUtc = liveAt,
+                    Ready = true, WebServerBoostReady = webServerBoostReady, LastSeenUtc = liveAt,
+                    DefinitionGenerationId = "g", CompatibilityVersion = "skilltree-operation-v2",
+                });
+            }
+            else
+            {
+                existing.Ready = true;
+                existing.WebServerBoostReady = webServerBoostReady;
+                existing.LastSeenUtc = liveAt;
+            }
+            await Db.SaveChangesAsync();
+        }
+        public async Task<AstraldShopProcessRequest> AddRuntimeSessionAsync(string serverId = "rpg-1", DateTime? liveAt = null, bool webServerBoostReady = true)
         {
             bootId = Guid.NewGuid(); accountSessionId = Guid.NewGuid();
             var now = liveAt ?? DateTime.UtcNow.AddMinutes(-1);
@@ -962,9 +1124,11 @@ public sealed class PaidServicesRepositoryTests
                 Role = "RPG", Enabled = true, RegisteredAtUtc = now, LastSeenUtc = now });
             if (liveAt is not null)
             {
-                Db.SkillTreeDefinitionGenerations.Add(new() { DefinitionGenerationId = "g", CanonicalSnapshotJson = "{}", CreatedAtUtc = now });
+                if (!await Db.SkillTreeDefinitionGenerations.AnyAsync(x => x.DefinitionGenerationId == "g"))
+                    Db.SkillTreeDefinitionGenerations.Add(new() { DefinitionGenerationId = "g", CanonicalSnapshotJson = "{}", CreatedAtUtc = now });
                 Db.SkillTreeServerRuntimes.Add(new() { ServerId = serverId, ServerSessionId = bootId,
-                    Ready = true, LastSeenUtc = now, DefinitionGenerationId = "g", CompatibilityVersion = "skilltree-operation-v1" });
+                    Ready = true, WebServerBoostReady = webServerBoostReady, LastSeenUtc = now,
+                    DefinitionGenerationId = "g", CompatibilityVersion = "skilltree-operation-v1" });
             }
             Db.SkillTreeAccountSessions.Add(new() { AccountSessionId = accountSessionId, AccountId = AccountId,
                 ServerId = serverId, ServerSessionId = bootId, DefinitionGenerationId = "g",

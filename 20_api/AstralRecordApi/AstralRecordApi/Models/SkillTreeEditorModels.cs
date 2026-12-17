@@ -29,6 +29,7 @@ public sealed class SkillTreeServerRegistrationRequest
     /// <summary>Plugin が正規化済みUTF-8 JSONとしてhash化した、表示・判定に必要な完全snapshot。</summary>
     public required string CanonicalSnapshotJson { get; init; }
     public bool Ready { get; init; }
+    public bool? WebServerBoostReady { get; init; }
 }
 
 public sealed class SkillTreeServerHeartbeatRequest
@@ -36,6 +37,7 @@ public sealed class SkillTreeServerHeartbeatRequest
     public Guid ServerSessionId { get; init; }
     public required string DefinitionGenerationId { get; init; }
     public bool Ready { get; init; }
+    public bool? WebServerBoostReady { get; init; }
 }
 
 public sealed class SkillTreeServerRuntimeResponse
@@ -48,6 +50,8 @@ public sealed class SkillTreeServerRuntimeResponse
     public long PublicationRevision { get; init; }
     public required string DefinitionGenerationId { get; init; }
     public bool Ready { get; init; }
+    public bool WebServerBoostReady { get; init; }
+    public string? WebServerBoostCanonicalServerId { get; init; }
     public DateTime LastSeenUtc { get; init; }
 }
 

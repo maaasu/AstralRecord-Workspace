@@ -694,6 +694,7 @@ CREATE TABLE [dbo].[skilltree_server_runtime] (
     [compatibility_version] NVARCHAR(100) NOT NULL,
     [definition_generation_id] NVARCHAR(64) NOT NULL,
     [ready] BIT NOT NULL,
+    [web_server_boost_ready] BIT NOT NULL CONSTRAINT [DF_skilltree_server_runtime_web_server_boost_ready] DEFAULT (0),
     [last_seen_utc] DATETIME2(3) NOT NULL,
     CONSTRAINT [PK_skilltree_server_runtime] PRIMARY KEY CLUSTERED ([server_id]),
     CONSTRAINT [FK_skilltree_server_runtime_generation] FOREIGN KEY ([definition_generation_id]) REFERENCES [dbo].[skilltree_definition_generation] ([definition_generation_id])
