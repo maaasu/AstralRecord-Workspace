@@ -1,7 +1,10 @@
+using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
 using System.Text.Json.Nodes;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
 
 namespace AstralRecordApi.Tests.Repositories;
@@ -336,12 +339,25 @@ public sealed class SkillTreeLoginPatchTests
     [Fact]
     public async Task CurrentAndNewEmptyPlayersNeedNoPatchWrite()
     {
-        await using var f = await SkillTreeOperationRepositoryTests.Fixture.CreateAsync();
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var commands = new List<string>();
+        var db = new AstralRecordDbContext(new DbContextOptionsBuilder<AstralRecordDbContext>().UseSqlite(connection)
+            .LogTo(commands.Add, [RelationalEventId.CommandExecuted]).Options);
+        await db.Database.EnsureCreatedAsync();
+        await using var f = await SkillTreeOperationRepositoryTests.Fixture.SeedAsync(db);
         await f.Repository.PublishPatchAsync(f.Server, f.Boot, new() { DefinitionGenerationId = f.Generation });
         await f.CloseAsync();
         await f.NewSessionAsync();
+        commands.Clear();
         Assert.Equal("CURRENT", (await f.Repository.PrepareLoginPatchAsync(f.Server, f.Account, Request(f, f.Generation)))?.Status);
+        Assert.Contains(commands, sql => sql.Contains("patch_version"));
+        Assert.DoesNotContain(commands, sql => sql.Contains("canonical_snapshot_json") || sql.Contains("account_skilltree_unlocked_node"));
         await f.Db.AccountSkillTreeUnlockedNodes.ExecuteDeleteAsync();
+        await f.Db.AccountSkillTreeStates.ExecuteUpdateAsync(s => s.SetProperty(x => x.DefinitionGenerationId, (string?)null));
+        var empty = await f.Repository.PrepareLoginPatchAsync(f.Server, f.Account, Request(f, f.Generation));
+        Assert.Equal("CURRENT", empty?.Status);
+        Assert.Equal(1, empty?.StateVersion);
         await f.Db.AccountSkillTreeStates.ExecuteDeleteAsync();
         Assert.Equal("CURRENT", (await f.Repository.PrepareLoginPatchAsync(f.Server, f.Account, Request(f, f.Generation)))?.Status);
         Assert.Empty(await f.Db.AccountSkillTreeStates.ToArrayAsync());
