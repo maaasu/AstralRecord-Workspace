@@ -85,6 +85,26 @@ function MsptChart({ points, spikes, bucketMinutes }: { points: PerfTimelinePoin
   const yAt = (v: number) => padT + (h - padT - padB) * (1 - Math.min(v, yMax) / yMax)
   const line = (sel: (p: PerfTimelinePointDto) => number) => points.map((p, i) => `${xAt(times[i])},${yAt(sel(p))}`).join(' ')
   const labelEvery = Math.max(1, Math.floor(points.length / 6))
+  const singleLabel = points.length === 1 || tMin === tMax
+  const labelIndices: number[] = []
+  if (singleLabel) {
+    labelIndices.push(0)
+  } else {
+    const labelW = 66
+    const gap = 10
+    const lastIdx = points.length - 1
+    const lastLeft = xAt(times[lastIdx]) - labelW
+    labelIndices.push(0)
+    let prevRight = xAt(times[0]) + labelW
+    for (let i = labelEvery; i < lastIdx; i += labelEvery) {
+      const x = xAt(times[i])
+      if (x - labelW / 2 >= prevRight + gap && x + labelW / 2 <= lastLeft - gap) {
+        labelIndices.push(i)
+        prevRight = x + labelW / 2
+      }
+    }
+    labelIndices.push(lastIdx)
+  }
   const gridValues = [0, TICK_BUDGET_MS / 2, TICK_BUDGET_MS, yMax > 100 ? 100 : null].filter((v): v is number => v !== null && v <= yMax)
 
   return (
@@ -120,11 +140,15 @@ function MsptChart({ points, spikes, bucketMinutes }: { points: PerfTimelinePoin
           <title>{`${formatJst(p.timestampUtc)}（${p.minutes}分）\n平均 ${fmt(p.msptAvg, 2)}ms / p95 ${fmt(p.msptP95, 2)}ms / 最大 ${fmt(p.msptMax, 2)}ms\nTPS ${fmt(p.tps, 2)} / プレイヤー ${p.players} / エンティティ ${p.entities} / ヒープ ${fmt(p.heapUsedMb, 0)}MB / GC ${fmt(p.gcMs, 0)}ms`}</title>
         </rect>
       ))}
-      {points.map((p, i) => (i === 0 || i === points.length - 1 || i % labelEvery === 0) ? (
-        <text key={`l-${p.timestampUtc}`} x={xAt(times[i])} y={h - 8} textAnchor="middle" fill="#8e98a8" fontSize={10}>
-          {formatJst(p.timestampUtc)}
-        </text>
-      ) : null)}
+      {labelIndices.map((i) => {
+        const p = points[i]
+        const anchor = singleLabel ? 'middle' : i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'
+        return (
+          <text key={`l-${p.timestampUtc}`} x={xAt(times[i])} y={h - 8} textAnchor={anchor} fill="#8e98a8" fontSize={10}>
+            {formatJst(p.timestampUtc)}
+          </text>
+        )
+      })}
       <text x={padL + 6} y={padT - 5} fill="#4f94f0" fontSize={10.5}>― 平均</text>
       <text x={padL + 52} y={padT - 5} fill="#e5c07b" fontSize={10.5}>― p95</text>
       <text x={padL + 96} y={padT - 5} fill="#e06c75" fontSize={10.5}>― 最大{clipped ? `（${fmt(maxMax)}ms まで・上端で切り詰め）` : ''}</text>

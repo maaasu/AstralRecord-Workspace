@@ -1130,7 +1130,7 @@ public sealed class BuildTicketRepository(
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                     using var connection = OpenConnection(path, SqliteOpenMode.ReadWriteCreate);
                     using var pragma = connection.CreateCommand();
-                    pragma.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;";
+                    pragma.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;";
                     pragma.ExecuteNonQuery();
                     using var schema = connection.CreateCommand();
                     schema.CommandText = """
@@ -1236,7 +1236,7 @@ public sealed class BuildTicketRepository(
         var connection = new SqliteConnection(builder.ConnectionString);
         connection.Open();
         using var timeout = connection.CreateCommand();
-        timeout.CommandText = "PRAGMA busy_timeout = 5000;";
+        timeout.CommandText = "PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;";
         timeout.ExecuteNonQuery();
         return connection;
     }
