@@ -129,7 +129,7 @@ public sealed class SkillTreeLoginPatchTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task UnchangedDescendantIsNotSilentlyRemovedWithChangedOrRetiredOrphan(bool retireParent)
+    public async Task DisconnectedDescendantSubtreeIsRefundedAndRemovedWithChangedOrRetiredParent(bool retireParent)
     {
         await using var f = await SkillTreeOperationRepositoryTests.Fixture.CreateAsync();
         var source = JsonNode.Parse(f.Canonical)!;
@@ -171,9 +171,17 @@ public sealed class SkillTreeLoginPatchTests
             ServerSessionId = f.Boot, AccountSessionId = f.Session, AccountLeaseToken = f.Token,
             DefinitionGenerationId = target,
         }));
-        Assert.Equal("INCOMPATIBLE", (await f.Repository.PrepareLoginPatchAsync(f.Server, f.Account,
-            Request(f, target)))?.Status);
-        Assert.Equal(3, await f.Db.AccountSkillTreeUnlockedNodes.CountAsync());
+        var preview = await f.Repository.PrepareLoginPatchAsync(f.Server, f.Account, Request(f, target));
+        Assert.Equal("UPDATE_REQUIRED", preview?.Status);
+        Assert.Equal(["gain", "tail"], preview?.RemovedNodeIds);
+        Assert.Equal(2, preview!.Refunds.Count);
+        Assert.Contains(preview.Refunds, r => r.NodeId == "gain" && r.PointType == "PP" && r.Points == 2);
+        Assert.Contains(preview.Refunds, r => r.NodeId == "tail" && r.PointType == "PP" && r.Points == 1);
+        var applied = await f.Repository.PrepareLoginPatchAsync(f.Server, f.Account,
+            Request(f, target, true, removeNodeIds: ["gain", "tail"]));
+        Assert.Equal("APPLIED", applied?.Status);
+        Assert.Equal(["root"], await f.Db.AccountSkillTreeUnlockedNodes.Select(x => x.NodeId).ToArrayAsync());
+        Assert.Equal(target, (await f.Db.AccountSkillTreeStates.SingleAsync()).DefinitionGenerationId);
     }
 
     [Fact]

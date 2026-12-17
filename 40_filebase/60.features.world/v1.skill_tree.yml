@@ -15,6 +15,6 @@ spawnLocation:
   x: 1000.5
   y: 68.0
   z: 1000.5
-  yaw: 0.0
-  pitch: 90.0
+  yaw: 19.2
+  pitch: 12.0
 description: "スキルツリーのノードを選択し、スキルを習得・強化するための専用ワールド。"

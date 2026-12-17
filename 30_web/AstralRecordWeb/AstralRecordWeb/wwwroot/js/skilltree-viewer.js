@@ -1059,8 +1059,8 @@ export function initializeViewer(viewer, viewState) {
         else draw();
     }
     else {
-        // Open on the area around the root (about five blocks each way) instead of a single node.
-        const opening = Math.min(viewportWidth, viewportHeight) / (2 * 5 * layoutScale);
+        // Open wide enough to show the central sanctuary and the 0PP start ring around the root.
+        const opening = Math.min(viewportWidth, viewportHeight) / (2 * 20 * layoutScale);
         if (opening > 0) camera.zoom = Math.max(minZoom(), Math.min(1, opening));
         focusNode(root);
     }

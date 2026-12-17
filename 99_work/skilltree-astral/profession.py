@@ -14,10 +14,12 @@ def build(profession, design):
     nodes, positions, edges, anchors = {}, {}, [], set()
     for quadrant, layout in design["quadrants"].items():
         ids = slot_ids(design, layout)
+        q_coords = design["quadrantCoords"][quadrant]
+        q_edges = design["quadrantEdges"][quadrant]
         for slot, n in ids.items():
-            u, v = design["coords"][slot]
+            x, z = q_coords[slot]
             require(n not in positions, f"{profession} のID重複 {n}")
-            positions[n] = layout["sx"] * tenths(u), layout["sz"] * tenths(v)
+            positions[n] = tenths(x), tenths(z)
             if slot in layout["skills"]:
                 continue
             key = design["assign"][quadrant][slot]
@@ -35,7 +37,7 @@ def build(profession, design):
         anchors.update(gates.values())
         ids.update(gates)
         absent = {"SK1", "SK2"} - layout["skills"].keys()
-        edges.extend((ids[a], ids[b]) for a, b in design["edges"] if a not in absent and b not in absent)
+        edges.extend((ids[a], ids[b]) for a, b in q_edges if a not in absent and b not in absent)
     return nodes, positions, edges, anchors
 
 

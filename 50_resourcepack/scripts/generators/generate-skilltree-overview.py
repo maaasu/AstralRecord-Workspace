@@ -6,7 +6,7 @@ Reads:
   - 40_filebase/20.features.class/*.yml
 
 Generates:
-  - Class-filtered 4x4 static base tiles (skipping empty tiles) + skilltree-class-tiles.json
+  - Class-filtered 6x6 static base tiles (skipping empty tiles) + skilltree-class-tiles.json
   - 3D luminous animated edge models (3D core tube + vertical/horizontal glow ribbons)
   - 3D luminous animated node pedestal models (ground glowing ring + crossed rising light curtains)
 """
@@ -32,12 +32,12 @@ MODELS = ROOT / "assets/astralrecord/models/item"
 ITEM_TEXTURES = ROOT / "assets/astralrecord/textures/item"
 MANIFEST_OUT = ROOT / "skilltree-class-tiles.json"
 
-GRID = 4
+GRID = 6
 TILE_BLOCKS = 32
 PX_PER_BLOCK = 16
 TILE_PX = TILE_BLOCKS * PX_PER_BLOCK  # 512
-CANVAS_PX = GRID * TILE_PX  # 2048
-HALF_SPAN = (GRID * TILE_BLOCKS) / 2.0  # 64.0
+CANVAS_PX = GRID * TILE_PX  # 3072
+HALF_SPAN = (GRID * TILE_BLOCKS) / 2.0  # 96.0
 
 # Static base palette (calm astral lines/sockets so 3D luminous overlays shine cleanly)
 EDGE_LOCKED = (118, 130, 166, 200)
@@ -55,22 +55,42 @@ def main():
     parser.add_argument("--check", action="store_true", help="compare the generated assets with the files on disk")
     args = parser.parse_args()
     outputs = generate()
+    orphans = find_orphan_tiles(outputs)
     if args.check:
         stale = [path for path, data in outputs.items() if not same(path, data)]
         for path in stale:
             print(f"stale: {path.relative_to(ROOT).as_posix()}", file=sys.stderr)
-        if stale:
+        for path in orphans:
+            print(f"orphan: {path.relative_to(ROOT).as_posix()}", file=sys.stderr)
+        if stale or orphans:
             return 1
         print(f"skilltree overview assets: {len(outputs)} files up to date")
     else:
+        for path in orphans:
+            path.unlink()
         for path, data in outputs.items():
             path.parent.mkdir(parents=True, exist_ok=True)
             if isinstance(data, Image.Image):
                 data.save(path, optimize=True)
             else:
                 path.write_text(data, encoding="utf-8")
-        print(f"generated {len(outputs)} skilltree overview assets")
+        print(f"generated {len(outputs)} skilltree overview assets (removed {len(orphans)} orphans)")
     return 0
+
+
+def find_orphan_tiles(outputs: dict) -> list[Path]:
+    expected = set(outputs.keys())
+    orphans: list[Path] = []
+    for directory, pattern in (
+        (ITEMS, "skilltree_tile_*.json"),
+        (MODELS, "skilltree_tile_*.json"),
+        (ITEM_TEXTURES, "skilltree_tile_*.png"),
+    ):
+        if directory.is_dir():
+            for existing in sorted(directory.glob(pattern)):
+                if existing not in expected:
+                    orphans.append(existing)
+    return orphans
 
 
 def load_class_ancestors() -> dict[str, set[str]]:

@@ -26,11 +26,11 @@ import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 
 /**
- * 全体俯瞰用の静的ベースタイル（4x4=16枚）と、同じ星座盤デザインの
+ * 全体俯瞰用の静的ベースタイル（最大6x6=36枚、空タイル除外）と、同じ星座盤デザインの
  * 軽量フラット動的オーバーレイ（解放済み・解放可能ノード／エッジ）をプレイヤー単位で管理する。
  */
 final class SkillTreeOverviewTiles {
-    static final int GRID = 4;
+    static final int GRID = 6;
     static final double TILE_BLOCKS = 32d;
     static final double HALF_SPAN = (GRID * TILE_BLOCKS) / 2d;
     static final double TILE_Y_OFFSET = 0.06;

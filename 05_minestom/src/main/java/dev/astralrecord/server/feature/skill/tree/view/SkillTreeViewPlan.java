@@ -93,12 +93,14 @@ public final class SkillTreeViewPlan {
 
     private static final class WorldIndex {
         final Position origin;
+        final Position center;
         final List<Placed> all;
         final Map<String, Placed> byId;
         final Map<Long, List<Placed>> cells;
 
-        WorldIndex(Position origin, List<Placed> all, Map<String, Placed> byId, Map<Long, List<Placed>> cells) {
+        WorldIndex(Position origin, Position center, List<Placed> all, Map<String, Placed> byId, Map<Long, List<Placed>> cells) {
             this.origin = origin;
+            this.center = center;
             this.all = all;
             this.byId = byId;
             this.cells = cells;
@@ -202,9 +204,9 @@ public final class SkillTreeViewPlan {
                 cells.computeIfAbsent(cellKey(cellCoord(p.x()), cellCoord(p.z())), ignored -> new ArrayList<>()).add(placed);
             }
             cells.replaceAll((k, v) -> List.copyOf(v));
-            Position origin = rootPos != null ? rootPos
-                    : new Position(worldName, (minX + maxX) / 2d, ySum / Math.max(1, rows.size()), (minZ + maxZ) / 2d);
-            indexedWorlds.put(worldName, new WorldIndex(origin, rows, Map.copyOf(byId), Map.copyOf(cells)));
+            Position center = new Position(worldName, (minX + maxX) / 2d, ySum / Math.max(1, rows.size()), (minZ + maxZ) / 2d);
+            Position origin = rootPos != null ? rootPos : center;
+            indexedWorlds.put(worldName, new WorldIndex(origin, center, rows, Map.copyOf(byId), Map.copyOf(cells)));
         }
         incident.replaceAll((k, v) -> List.copyOf(v));
         return new SkillTreeViewPlan(generation, Map.copyOf(indexedWorlds), links, Map.copyOf(incident));
@@ -213,6 +215,12 @@ public final class SkillTreeViewPlan {
     public Optional<Position> origin(String world) {
         var index = worlds.get(world);
         return index == null ? Optional.empty() : Optional.of(index.origin);
+    }
+
+    /** 配置済みノードの外接矩形中心（円盤中央・俯瞰カメラ基準）を返す。 */
+    public Optional<Position> center(String world) {
+        var index = worlds.get(world);
+        return index == null ? Optional.empty() : Optional.of(index.center);
     }
 
     /** 空間グリッドを使って半径内のノードだけを O(近傍セル数) で取得する。 */

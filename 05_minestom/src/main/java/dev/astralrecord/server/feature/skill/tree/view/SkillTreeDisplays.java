@@ -58,7 +58,7 @@ import net.minestom.server.network.packet.server.play.EntityTeleportPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 
 /**
- * スキルツリーの統一デザイン2層ハイブリッド描画（遠景16枚静的ベース＋同デザインの軽量フラット動的オーバーレイ
+ * スキルツリーの統一デザイン2層ハイブリッド描画（遠景静的ベース＋同デザインの軽量フラット動的オーバーレイ
  * ＋近景アイコン＋2段階LODラベル＋単一当たり判定）と俯瞰モードをプレイヤー単位で管理する。
  */
 public final class SkillTreeDisplays {
@@ -67,7 +67,7 @@ public final class SkillTreeDisplays {
     private static final int REFRESH_TICKS = 10;
     private static final double NEAR_RADIUS = 24d;
     private static final int MAX_NEAR_NODES = 48;
-    private static final double LABEL_RADIUS = 16d;
+    private static final double LABEL_RADIUS = 20d;
     private static final int MAX_AMBIENT_LABELS = 24;
     private static final double BEDROCK_RADIUS = 24d;
     private static final int MAX_BEDROCK_NODES = 32;
@@ -75,7 +75,7 @@ public final class SkillTreeDisplays {
     private static final double MOVE_THRESHOLD_SQ = 1.0d;
     private static final double OVERLAY_MOVE_THRESHOLD_SQ = 4.0d; // 2m 移動ごとに地上3D台座・導線を再評価
     private static final double BEACON_MOVE_THRESHOLD_SQ = 2.25d;
-    private static final double OVERVIEW_ALTITUDE = 85d;
+    private static final double OVERVIEW_ALTITUDE = 114d;
     private static final double OVERVIEW_HEIGHT_THRESHOLD = 14d;
     private static final double OVERVIEW_RAY_MAX = 240d;
     private static final float NODE_INTERACTION_SIZE = 1.8f;
@@ -118,6 +118,7 @@ public final class SkillTreeDisplays {
         Entity focusInteraction;
         String focusedNodeId;
         Pos origin;
+        Pos center;
         boolean overlayDataReady;
         boolean overlayModeAtSync;
         Pos lastOverlayPos;
@@ -368,6 +369,7 @@ public final class SkillTreeDisplays {
             var active = known.get();
             if (entry.origin == null) {
                 entry.origin = active.plan().origin(world).map(SkillTreeDisplays::position).orElse(player.getPosition());
+                entry.center = active.plan().center(world).map(SkillTreeDisplays::position).orElse(entry.origin);
             }
             var viewerPosition = player.getPosition();
             boolean lightweight = PlayerSettings.enabled(player, PlayerSettingKey.SKILL_TREE_COMPACT_DISPLAY);
@@ -486,7 +488,8 @@ public final class SkillTreeDisplays {
             meta.setTextOpacity((byte) -1);
             meta.setShadow(true);
         });
-        send(player, notice, entry.origin.add(0, 1.8, 0));
+        var anchor = entry.center != null ? entry.center : entry.origin;
+        send(player, notice, anchor.add(0, 1.8, 0));
         entry.bedrockCenterNotice = notice;
     }
 
@@ -714,7 +717,7 @@ public final class SkillTreeDisplays {
 
     public enum OverviewResult { ENTERED, EXITED, OUTSIDE, WAITING, UNSUPPORTED }
 
-    /** スキルツリー全体の俯瞰モード（上空85m・飛行許可）と地上視点を切り替える。 */
+    /** スキルツリー全体の俯瞰モード（円盤中央上空114m・飛行許可）と地上視点を切り替える。 */
     public OverviewResult toggleOverview(Player player) {
         var instance = player.getInstance();
         if (instance == null || !TREE.equals(worlds.worldId(instance))) return OverviewResult.OUTSIDE;
@@ -742,8 +745,9 @@ public final class SkillTreeDisplays {
             clearLabelsAndInteraction(player, entry);
             entry.lastNearPos = null;
             entry.lastOverlayPos = null;
+            var overviewAnchor = entry.center != null ? entry.center : entry.origin;
             ServerExceptions.observe("SkillTreeDisplays#toggleOverview",
-                    player.teleport(new Pos(entry.origin.x(), entry.origin.y() + OVERVIEW_ALTITUDE, entry.origin.z(), 0f, 90f)));
+                    player.teleport(new Pos(overviewAnchor.x(), overviewAnchor.y() + OVERVIEW_ALTITUDE, overviewAnchor.z(), 0f, 90f)));
             return OverviewResult.ENTERED;
         }
     }
