@@ -309,7 +309,7 @@ public final class DevServer {
 
     public DevServer(Path root) throws Exception {
         this.root = root;
-        MinecraftServer.getConnectionManager().setPlayerProvider(HudPlayer::new);
+        HudPlayer.register();
         // キー操作メニューの操作中の入力は、ブロック入力の制限を含む他のどの処理よりも先に止める。
         InputSeat.registerPacketGate();
         BlockReach.registerPacketLimit();
