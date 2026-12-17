@@ -136,6 +136,24 @@ def check_geometry(positions, edges):
         if a not in (c, d) and b not in (c, d):
             require(not intersects(positions[a], positions[b], positions[c], positions[d]),
                     f"可視接続 {a}–{b} と {c}–{d} が交差")
+    # ノードと非接続辺のクリアランスを 1.0 ブロック以上確保する（3D台座と導線の接触誤認を防止）。
+    for n, (nx, nz) in positions.items():
+        for ea, eb in edges:
+            if n in (ea, eb):
+                continue
+            ax, az = positions[ea]
+            bx, bz = positions[eb]
+            if max(ax, bx) + 10 < nx or min(ax, bx) - 10 > nx or max(az, bz) + 10 < nz or min(az, bz) - 10 > nz:
+                continue
+            dx, dz = bx - ax, bz - az
+            l2 = dx * dx + dz * dz
+            if l2 == 0:
+                dist_sq = (nx - ax) ** 2 + (nz - az) ** 2
+            else:
+                t = max(0.0, min(1.0, ((nx - ax) * dx + (nz - az) * dz) / l2))
+                px, pz = ax + t * dx, az + t * dz
+                dist_sq = (nx - px) ** 2 + (nz - pz) ** 2
+            require(dist_sq >= 10**2, f"可視ノード {n} が非接続辺 {ea}–{eb} に1.0ブロック未満で接近 ({sqrt(dist_sq)/10:.3f})")
     return sqrt(squared) / 10
 
 

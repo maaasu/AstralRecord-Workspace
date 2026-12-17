@@ -14,7 +14,7 @@ import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 
 /** 対象プレイヤーにだけ出す、習得スキルノードの目印。実ブロックは置かない。 */
 final class SkillTreeBeaconPackets {
-    static final double RANGE = 80;
+    static final double RANGE = 110;
     static final double WIDTH = .36, HEIGHT = 12, DEPTH = .08, OFFSET = 2.95;
     record Site(Pos position, Block color) {}
     record Beacon(Entity display, Pos site, double scale, Block color) {}

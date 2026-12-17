@@ -186,8 +186,9 @@ public sealed partial class SkillTreeOperationRepository
     }
 
     /// <summary>
-    /// 旧世代では連結していた解放済みノードのうち、新世代で定義・配置が削除されたものと、
-    /// 自身の接続変更で孤立したものを返す。候補除去後の保持・返還検証は呼出元で必須とする。
+    /// 旧世代では連結していた解放済みノードのうち、新世代の定義・配置削除または接続変更によって
+    /// root から孤立したサブツリーを返す。孤立した各連結成分に少なくとも1つの削除または接続変更ノードが
+    /// 含まれることを確認し、候補除去後の保持・返還検証は呼出元で必須とする。
     /// </summary>
     internal static IReadOnlyList<string>? FindChangedDisconnectedNodes(string sourceJson, string targetJson,
         IEnumerable<AccountSkillTreeUnlockedNodeEntity> unlocked)
@@ -218,12 +219,32 @@ public sealed partial class SkillTreeOperationRepository
                     || !seen.Contains(nodeId)).Order(StringComparer.Ordinal).ToArray();
             if (disconnected.Length == 0
                 || disconnected.Contains(oldRoot.GetProperty("rootNodeId").GetString()!, StringComparer.Ordinal)) return null;
-            foreach (var nodeId in disconnected)
+            var disconnectedSet = disconnected.ToHashSet(StringComparer.Ordinal);
+            var visitedComponents = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var start in disconnected)
             {
-                if (!newNodes.Contains(nodeId) || !positions.Contains(nodeId)) continue;
-                oldEdges.TryGetValue(nodeId, out var previous);
-                newEdges.TryGetValue(nodeId, out var current);
-                if ((previous ?? []).SetEquals(current ?? [])) return null;
+                if (!visitedComponents.Add(start)) continue;
+                var hasUpstreamChange = false;
+                var componentQueue = new Queue<string>();
+                componentQueue.Enqueue(start);
+                while (componentQueue.TryDequeue(out var nodeId))
+                {
+                    if (!newNodes.Contains(nodeId) || !positions.Contains(nodeId))
+                    {
+                        hasUpstreamChange = true;
+                    }
+                    else
+                    {
+                        oldEdges.TryGetValue(nodeId, out var previous);
+                        newEdges.TryGetValue(nodeId, out var current);
+                        if (!(previous ?? []).SetEquals(current ?? [])) hasUpstreamChange = true;
+                    }
+                    if (oldEdges.TryGetValue(nodeId, out var oldAdjacent))
+                        foreach (var neighbor in oldAdjacent)
+                            if (disconnectedSet.Contains(neighbor) && visitedComponents.Add(neighbor))
+                                componentQueue.Enqueue(neighbor);
+                }
+                if (!hasUpstreamChange) return null;
             }
             return disconnected;
         }

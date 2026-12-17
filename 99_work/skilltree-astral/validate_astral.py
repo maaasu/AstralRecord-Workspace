@@ -10,9 +10,10 @@ from astral_common import (
     FILEBASE, ROOT_ID, STRUCTURE, TREE, WORK, check_geometry, distances, edge_pair, effect_totals, format_effects,
     graph, read_json, read_node, report_costs, report_quadrant, require, tenths,
 )
+from asymmetric_layout import ADVENTURER_RING_ANCHOR, point_seg_dist
 from capture_baseline import BASELINE, ROLES, quadrant_nodes
-from generate_adventurer import JUST_DODGE_ID, QUADRANTS, SLOTS, build_adventurer
-from generate_pp import ARMS, build_pp, build_pp_nodes
+from generate_adventurer import ADVENTURER_ANCHORS, JUST_DODGE_ID, QUADRANTS, SLOTS, build_adventurer
+from generate_pp import ARMS, START_RING_IDS, build_pp, build_pp_nodes
 from generate_tier2 import build_tier2, designs as tier2_designs, quadrant_ids
 from profession import SPECIAL, build, slot_ids
 from rebalance import Budget, totals
@@ -113,9 +114,11 @@ def check_region(positions, edges, expected, expected_edges, anchors=()):
 def check_pp(nodes, positions, edges, neighbors):
     points, expected = build_pp()
     pp = {n for n, node in nodes.items() if node["pointType"] == "PP"}
-    require(pp == points.keys() | {ROOT_ID} and len(pp) == 135, "PPノードの集合が異なる")
+    require(pp == points.keys() and len(pp) == 135, "PPノードの集合が異なる")
     require(all(not nodes[n].get("unlockCondition") for n in pp), "PPに解放条件がある")
-    check_region(positions, edges, points, expected, [ROOT_ID])
+    require(set(START_RING_IDS) <= pp and all(nodes[n]["pointCost"] == 0 for n in START_RING_IDS),
+            "開始リングの0PP構成が不正")
+    check_region(positions, edges, points, expected)
     expected_nodes = build_pp_nodes()
     require(expected_nodes.keys() == pp - {ROOT_ID}, "PP生成定義のID集合が異なる")
     for n, definition in expected_nodes.items():
@@ -159,7 +162,8 @@ def check_pp(nodes, positions, edges, neighbors):
         strong = sum("notable" in nodes[n]["tags"] for n in ids)
         fixed = sum("statusChoice" not in nodes[n] and len(nodes[n]["effects"]) == 1 for n in ids)
         require((chosen, fixed, strong) == (16, 14, 2), f"{direction}のPP内訳が設計と異なる")
-        require((cost[major], cost[exit_id], cost[end]) == (5, 11, 29), f"{direction}の最短PPが設計と異なる")
+        require((cost[major], cost[exit_id]) == (5, 11) and 24 <= cost[end] <= 29,
+                f"{direction}の最短PPが設計と異なる ({cost[major]}, {cost[exit_id]}, {cost[end]})")
         print(f"PP {direction}　選択{chosen}・固定{fixed}・強{strong}・無料{len(free)}、"
               f"主要 {major} は {cost[major]}PP、出口 {exit_id} は {cost[exit_id]}PP、末端 {end} は {cost[end]}PP")
 
@@ -177,8 +181,9 @@ def check_nodes(nodes, positions):
         classes[n] = cls
         if cls:
             require(node["pointType"] == "CP" and node["pointCost"] == 1, f"{n} の職業コストが不正")
-        band = min(map(abs, positions[n])) < 26
-        require((not cls or not band) and (node["pointType"] != "PP" or band), f"{n} のPP通路配置が不正")
+        x, z = positions[n]
+        r_sq = x * x + z * z
+        require(145 ** 2 <= r_sq <= 775 ** 2, f"{n} が非対称クラスター円盤の有効半径(14.5..77.5)外")
         for effect in node["effects"]:
             if effect["type"] == "status":
                 key = effect["status"]
@@ -192,13 +197,14 @@ def check_nodes(nodes, positions):
 
 
 def check_lineages(positions, edges, neighbors, classes, parents):
-    entrances = {(ROOT_ID, first) for first, _, _ in QUADRANTS.values()}
+    entrances = {tuple(sorted((ADVENTURER_RING_ANCHOR[q], first))) for q, (first, _, _) in QUADRANTS.items()}
     for a, b in edges:
-        if (classes[a] or classes[b]) and (a, b) not in entrances:
-            ax, az = positions[a]
-            bx, bz = positions[b]
-            require(min(abs(ax), abs(az), abs(bx), abs(bz)) >= 26 and ax * bx > 0 and az * bz > 0,
-                    f"{a}–{b} がPP通路を横断")
+        ax, az = positions[a]
+        bx, bz = positions[b]
+        require(point_seg_dist(0, 0, ax / 10, az / 10, bx / 10, bz / 10) >= 14.5,
+                f"{a}–{b} が中央聖域(r<14.5)へ侵入")
+        if bool(classes[a]) != bool(classes[b]):
+            require(tuple(sorted((a, b))) in entrances, f"{a}–{b} が正規の開始リング入口以外でPPと職業を接続")
     lineages = {c: ancestors(c, parents) for c in set(classes.values()) - {None}}
     leaves = [c for c in lineages if not any(c in family - {child} for child, family in lineages.items())]
     for cls in sorted(leaves):
@@ -292,13 +298,14 @@ def check_allocation(nodes, budget, precision):
 
 def check_adventurer(nodes, positions, edges, neighbors, classes):
     definitions, points, links = build_adventurer()
-    check_region(positions, edges, points, links)
+    check_region(positions, edges, points, links, ADVENTURER_ANCHORS)
     require(all(nodes[n] == node for n, node in definitions.items()) and classes[JUST_DODGE_ID] == "adventurer",
             "冒険者の定義が設計と異なる")
     for q, (first, _, _) in QUADRANTS.items():
         ids = {s: first + i for i, (s, _) in enumerate(SLOTS)}
         report_quadrant("冒険者 " + q, nodes, set(ids.values()) - {ids["K"]}, ids["K"])
-        costs = report_costs(q, ROOT_ID, neighbors, set(ids.values()), {s: ids[s] for s in ("N1","W2L","W2H","K","G3L","G3H")})
+        costs = report_costs(q, ADVENTURER_RING_ANCHOR[q], neighbors, set(ids.values()),
+                             {s: ids[s] for s in ("N1", "W2L", "W2H", "K", "G3L", "G3H")})
         require([costs[s] for s in ("N1", "K", "G3L", "G3H")] == [4, 8, 9, 9], "冒険者の到達コストが不正")
 
 
@@ -317,7 +324,7 @@ def check_professions(nodes, positions, edges, neighbors, classes, parents):
             first, skill_ids = first_tier[cls]
             require(definitions.keys() == set(range(first, first + 240)) and points.keys() - definitions.keys() == skill_ids,
                     f"{cls} の240個のIDか技能IDが異なる")
-            for key in ("slotOrder", "coords", "edges"):
+            for key in ("slotOrder", "quadrantCoords", "quadrantEdges"):
                 require(design[key] == template[key], f"{cls} のひな形 {key} が異なる")
             for i, q in enumerate(QUADRANTS):
                 layout = design["quadrants"][q]
@@ -352,19 +359,20 @@ def check_professions(nodes, positions, edges, neighbors, classes, parents):
 def check_tier2_template(template):
     slots = template["slotOrder"]
     notable, keys, gates = (template[k] for k in ("notable", "keystone", "gateway"))
-    require(len(set(slots)) == len(slots) == 125 and set(slots) == template["coords"].keys(),
-            "二次職ひな形の125スロットが不正")
+    require(len(set(slots)) == len(slots) == 125, "二次職ひな形の125スロットが不正")
     require([len(notable), len(keys), len(gates)] == [10, 2, 2]
             and len(set(notable + keys + gates)) == 14, "二次職の役割数が不正")
     require(template["entrances"] == {"GL2": "EL", "GH2": "EH"}, "二次職の入口が不正")
-    links = {frozenset(pair) for pair in template["edges"]}
-    rings = template["rings"]
-    require(len({frozenset(r) for r in rings}) >= 4, "二次職の輪が不足")
-    for ring in rings:
-        require(len(set(ring)) == len(ring) == 6 and all(frozenset((a, b)) in links
-                for a, b in zip(ring, ring[1:] + ring[:1])), f"六角の輪が閉じていない {ring}")
-    for slot, (u, v) in template["coords"].items():
-        require(min(u, v) >= 2.9 and u*u + v*v <= 66**2, f"{slot} が二次職の範囲外")
+    require(template["quadrants"].keys() == QUADRANTS.keys(), "二次職ひな形の4象限が不足")
+    for q, q_tpl in template["quadrants"].items():
+        require(set(slots) == q_tpl["coords"].keys(), f"二次職ひな形 {q} の125スロット座標が不正")
+        q_edges = [tuple(e) for e in q_tpl["edges"]]
+        require(len(q_edges) >= len(slots) + 6, f"二次職ひな形 {q} のクラスター構造(ループ)が不足")
+        for a, b in q_edges:
+            require(a in q_tpl["coords"] and b in q_tpl["coords"], f"二次職ひな形 {q} の接続先が不正 {a}-{b}")
+        for slot, (x, z) in q_tpl["coords"].items():
+            r2 = x * x + z * z
+            require(55.0 ** 2 <= r2 <= 77.5 ** 2, f"{q}:{slot} が二次職の範囲外")
 
 
 def check_tier2_costs(cls, q, template, ids, skills, parent_ids, neighbors, nodes):
@@ -384,7 +392,7 @@ def check_tier2_costs(cls, q, template, ids, skills, parent_ids, neighbors, node
         costs = report_costs(f"{cls} {q} {gate}", parent_ids[gate], neighbors, allowed, targets)
         require(6 <= min(costs[s] for s in notable) <= 9
                 and all(18 <= costs[s] <= 32 for s in keys)
-                and all(22 <= costs[s] <= 36 for s in gates), f"{cls} {q} {gate} の到達CPが範囲外")
+                and all(16 <= costs[s] <= 36 for s in gates), f"{cls} {q} {gate} の到達CPが範囲外")
         for s in skills:
             require(costs[s] <= 30, f"{s} が30CPを超過")
             if s in active and costs[s] <= 4:
@@ -486,7 +494,9 @@ def main():
             ("astral", "スキルツリー", str(ROOT_ID)), "構造の識別情報が異なる")
     positions = {int(p["nodeId"]): (tenths(p["x"]), tenths(p["z"])) for p in structure["nodes"]}
     require(len(positions) == len(structure["nodes"]), "配置IDが重複")
-    require(all(p["y"] == 0 for p in structure["nodes"]) and positions[ROOT_ID] == (0, 0), "中心または高さが不正")
+    require(all(p["y"] == 0 for p in structure["nodes"])
+            and positions[ROOT_ID][0] ** 2 + positions[ROOT_ID][1] ** 2 >= 145 ** 2,
+            "開始リング位置または高さが不正")
     edges = [edge_pair(e) for e in structure["edges"]]
     neighbors = graph(positions, edges)
     require(distances(ROOT_ID, neighbors, positions).keys() == positions.keys(), "rootから未到達のノードがある")

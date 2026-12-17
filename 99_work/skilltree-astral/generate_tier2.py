@@ -22,17 +22,18 @@ def build_tier2(design, template, parent):
     cls = design["classId"]
     nodes, positions, edges, anchors = {}, {}, [], set()
     require(design["quadrants"].keys() == SIGNS.keys(), f"{cls} の象限が不足")
-    for q, (sx, sz) in SIGNS.items():
+    for q in SIGNS:
         layout = design["quadrants"][q]
+        q_template = template["quadrants"][q]
         ids = quadrant_ids(design, template, q)
         require(len(ids) == 125 and ids.keys() == layout["assign"].keys(), f"{cls} {q} の割り当てが不正")
         for slot, n in ids.items():
-            u, v = template["coords"][slot]
-            positions[n] = sx * tenths(u), sz * tenths(v)
+            x, z = q_template["coords"][slot]
+            positions[n] = tenths(x), tenths(z)
             package = design["packages"][layout["assign"][slot]]
             display = package["name"], package["icon"], package["tags"]
             nodes[n] = make_node(n, cls, display, package["values"])
-        edges.extend((ids[a], ids[b]) for a, b in template["edges"])
+        edges.extend((ids[a], ids[b]) for a, b in q_template["edges"])
         parent_ids = slot_ids(parent, parent["quadrants"][q])
         for gate, entrance in template["entrances"].items():
             anchors.add(parent_ids[gate])
@@ -43,8 +44,8 @@ def build_tier2(design, template, parent):
             n = ids[key]
             require(n not in positions and not design["firstId"] <= n < design["firstId"] + 500,
                     f"{cls} {q} の技能IDが重複 {n}")
-            u, v = skill["coords"]
-            positions[n] = sx * tenths(u), sz * tenths(v)
+            x, z = skill["coords"]
+            positions[n] = tenths(x), tenths(z)
             edges.append((ids[skill["parent"]], n))
     return nodes, positions, edges, anchors
 

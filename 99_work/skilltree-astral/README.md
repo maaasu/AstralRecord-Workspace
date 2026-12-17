@@ -6,10 +6,12 @@
 
 ```powershell
 $python = 'C:/Users/user/.local/bin/python3.12.exe'
+# 非対称レイアウトを変更した場合のみ --sync-designs で各設計JSONの座標・接続を更新する。
+# & $python -B -X utf8 "99_work/skilltree-astral/asymmetric_layout.py" --sync-designs
 foreach ($script in @(
+    'generate_pp.py',
     'generate_adventurer.py',
     'generate_swordsman.py',
-    'generate_pp.py',
     'generate_hunter.py',
     'generate_mage.py',
     'generate_tier2.py'
@@ -28,9 +30,10 @@ if ($validationCode -ne 0) { throw "スキルツリー配分・構造の検証�
 
 | スクリプト | 担当 |
 |---|---|
-| `generate_adventurer.py` | `adventurer_design.json` の割り当てから冒険者120個を生成し、root、ジャスト回避、中心から4入口への接続を配置する。構造ファイルがない場合はここで作成する。 |
+| `asymmetric_layout.py` | 非対称クラスター円盤（中央聖域 `r < 14.5` 空洞化、0PP開始リング、4象限非対称の冒険者・一次職・二次職クラスター）の決定論的座標・接続生成と `--sync-designs` による各設計 JSON への書き出しを担当する。 |
+| `generate_pp.py` | 0PP開始リング（7ノード）とうねる非対称PP4幹線を配置し、構造ファイルとPPノード定義（134個）を更新する。構造ファイルがない場合はここで作成する。 |
+| `generate_adventurer.py` | `adventurer_design.json` の割り当てから冒険者120個を生成し、ジャスト回避と開始リング4アンカーからの入口接続を配置する。 |
 | `generate_swordsman.py` | `swordsman_design.json` から2661〜2900と既存技能5個を配置する。 |
-| `generate_pp.py` | 無料列と小円を十字に配置し、各軸の外周を共通の菱形と18個の直線で結ぶ。既存PP134個の配置だけを更新する。 |
 | `generate_hunter.py` | `hunter_design.json` から2901〜3140と既存技能5個を配置する。 |
 | `generate_mage.py` | `mage_design.json` から3141〜3380と既存技能5個を配置する。 |
 | `generate_tier2.py` | 一次職の道標から二次職を配置する。共通の `tier2_template.json` と `tier: 2` の各職設計を読み、採番順に下表の6職を生成する。各職500ステータスと既存技能を配置し、採番を6380まで進める。 |
@@ -58,15 +61,15 @@ if ($validationCode -ne 0) { throw "スキルツリー配分・構造の検証�
 | [wizard_design.json](wizard_design.json) | 5381〜5880 | 17 |
 | [archmage_design.json](archmage_design.json) | 5881〜6380 | 16 |
 
-`astral_common.py` がJSONの入出力、領域更新、整数座標による幾何検証、グラフ探索と集計を担当します。`profession.py` は初級職の設計データを解釈します。`slotOrder`・`coords`・`edges` は3職で共通です。各職の表示・効果・技能割り当てはその職の設計データに収録しています。
+`astral_common.py` がJSONの入出力、領域更新、整数座標による幾何検証、グラフ探索と集計を担当します。`profession.py` は初級職の設計データを解釈します。`slotOrder`・`quadrantCoords`・`quadrantEdges` は3職で共通です。各職の表示・効果・技能割り当てはその職の設計データに収録しています。
 
 各生成処理は担当の配置・内部接続・親からの入口を更新します。道標から外側の職業へ向かう接続は外側の職業が所有します。番号順で保存するため、領域を個別に再生成しても、ほかの領域の配置や接続を維持できます。
 
 
 ## 二次職を追加する場合
 
-`tier2_template.json` の `slotOrder` が各象限の採番順、`coords` が正規座標、`edges` が内部接続、`entrances` が親道標と入口の対応です。`rings` は六角形の巡回順、`notable`・`keystone`・`gateway` は特殊スロットを示します。
+`tier2_template.json` の `slotOrder` が各象限の採番順、`quadrants.<NW|NE|SW|SE>.coords` が実座標（0.1ブロック刻み）、`quadrants.<NW|NE|SW|SE>.edges` が内部接続、`entrances` が親道標と入口の対応です。`notable`・`keystone`・`gateway` は特殊スロットを示します。
 
-後続の職は `paladin_design.json` と同じ形式で `<classId>_design.json` を追加します。`parentClass` に一次職、`firstId` に確保した500連番の先頭を指定します。NW・NE・SW・SEへ125個ずつ割り当てます。`packages` が表示と効果、各象限の `assign` がスロットからパッケージへの対応です。技能は既存IDを `skills` のキーとし、親スロット名または親技能ID、正規座標、配置理由を記載します。生成・検証は設計ファイルを自動検出します。
+後続の職は `paladin_design.json` と同じ形式で `<classId>_design.json` を追加します。`parentClass` に一次職、`firstId` に確保した500連番の先頭を指定します。NW・NE・SW・SEへ125個ずつ割り当てます。`packages` が表示と効果、各象限の `assign` がスロットからパッケージへの対応です。技能は既存IDを `skills` のキーとし、親スロット名または親技能ID、実座標、配置理由を記載します。生成・検証は設計ファイルを自動検出します。
 
 二次職のCP出力は、同じ象限で一次職の GL2 または GH2 を取得した状態からの追加コストです。各象限で4CP以内の能動技能、両道標から全技能への30CP上限を検査します。125個の合計で主能力の上限（21.67 × 0.5 × k）、他の主能力の合計0、攻撃速度・移動速度の上限（20 × k、15 × k）を照合します。通常123個の効果合計と K1・K2 の単体効果を個別に出力します。技能の能動・受動は当該スキル定義の `passive:` で判定します。

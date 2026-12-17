@@ -5,6 +5,10 @@ from functools import cache
 import re
 
 from astral_common import FILEBASE, ROOT_ID, STRUCTURE, WORK, distances, edge_pair, graph, read_json, read_node, require
+from generate_adventurer import JUST_DODGE_ID, QUADRANTS, SLOTS
+from generate_pp import ARMS, START_RING_IDS
+from generate_tier2 import designs as tier2_designs, quadrant_ids
+from profession import slot_ids
 from rebalance import earned_class_points, initial_points
 
 PRESETS = FILEBASE / "90.shared.progression_preset"
@@ -99,27 +103,53 @@ class Tree:
             adjacent.sort()
         self.grants = {n: {e["skillId"].removeprefix("skill:") for e in node["effects"] if e["type"] == "skill"}
                        for n, node in self.nodes.items()}
+        self.pp_arm = {ROOT_ID: "S"}
+        direction_code = {"北": "N", "東": "E", "南": "S", "西": "W"}
+        for direction, _, free, route_a, route_b, major, outer, first in ARMS:
+            code = direction_code[direction]
+            for nid in (*free, *route_a, *route_b, major, *outer, *range(first, first + 18)):
+                self.pp_arm[nid] = code
+        self.node_quadrant = {JUST_DODGE_ID: "NE"}
+        for q, (first, _, _) in QUADRANTS.items():
+            for offset in range(len(SLOTS)):
+                self.node_quadrant[first + offset] = q
+        for cls in ("swordsman", "hunter", "mage"):
+            design = read_json(WORK / f"{cls}_design.json")
+            for q, layout in design["quadrants"].items():
+                for nid in slot_ids(design, layout).values():
+                    self.node_quadrant[nid] = q
+        template = read_json(WORK / "tier2_template.json")
+        for design in tier2_designs():
+            for q, layout in design["quadrants"].items():
+                for nid in quadrant_ids(design, template, q).values():
+                    self.node_quadrant[nid] = q
+                for sk_id in layout["skills"]:
+                    self.node_quadrant[int(sk_id)] = q
 
     def pool(self, n, cls):
         node = self.nodes[n]
         return "PP" if node["pointType"] == "PP" else node.get("unlockCondition", {}).get("classId", cls)
 
     def quadrant(self, n):
-        x, z = self.position[n]
-        return ("N" if z < 0 else "S") + ("W" if x < 0 else "E")
+        return self.node_quadrant[n]
 
     def pp_order(self, directions):
+        pp_ids = {n for n in self.nodes if self.nodes[n]["pointType"] == "PP"}
+        pp_dist = distances(ROOT_ID, self.neighbors, pp_ids)
         def rank(n):
-            x, z = self.position[n]
-            arm = ("E" if x > 0 else "W") if abs(x) > abs(z) else ("S" if z > 0 else "N")
-            return (self.nodes[n]["pointCost"] > 0, (directions + "NESW").index(arm), abs(x) + abs(z), n)
-        return sorted((n for n in self.nodes if self.nodes[n]["pointType"] == "PP"), key=rank)
+            paid = self.nodes[n]["pointCost"] > 0
+            if not paid:
+                # 0PP 開始リングを root からのBFS順で先にすべて取得し、全方角のPP入口を同条件で開放する。
+                return (False, 0, pp_dist[n], n)
+            arm = self.pp_arm[n]
+            return (True, (directions + "NESW").index(arm), pp_dist[n], n)
+        return sorted(pp_ids, key=rank)
 
     def cp_order(self, cls, route, pools):
         eligible = {n for n in self.nodes if self.nodes[n]["pointType"] == "CP" and self.pool(n, cls) in pools}
         region = {n for n in eligible if self.quadrant(n) == route["quadrant"]}
         adventurer = {n for n in region if self.pool(n, cls) == "adventurer"}
-        order = [ROOT_ID]
+        order = [ROOT_ID, *(n for n in START_RING_IDS if n != ROOT_ID)]
         if cls != "adventurer":
             entry = route["entrance"]
             path = path_from(order, {entry}, self.neighbors, adventurer)
@@ -288,13 +318,40 @@ def main():
     args = parser.parse_args()
     routes = read_json(WORK / "preset_routes.json")
     files = sorted(PRESETS.glob("v1.*.yml"))
-    require({p.name[3:-4] for p in files} == routes.keys(), "経路設計とプリセットの一覧が不一致")
+    file_ids = {p.name[3:-4] for p in files}
+    require(routes.keys() <= file_ids, "経路設計に対応するプリセットファイルが不足")
     tree, classes = Tree(), load_classes()
-    blocked = dirty = rows = 0
+    blocked = dirty = rows = checked_manual = 0
     for path in files:
         data = path.read_bytes()
         text = data.decode("utf-8").replace("\r\n", "\n")
-        result, changes, missing = rebuild(text, routes[field(text, "id")], tree, classes)
+        preset_id = field(text, "id")
+        if preset_id not in routes:
+            # preset_routes.json 管理外の手動プリセットは接続・解放条件・予算超過のみ検証する。
+            header, *level_rows = re.split(r"(?=^  - level: )", text, flags=re.M)
+            cls = field(header, "classId")
+            prev = set()
+            for row in level_rows:
+                level = int(re.match(r"  - level: (\d+)", row)[1])
+                limits = budgets(classes, cls, level, int(re.search(r"^    classLevel: (\d+)", row, re.M)[1]))
+                raw_nodes = re.search(r"(?m)^    nodes: \[([^\]\n]*)\]", row)
+                require(raw_nodes is not None, f"{path.name} の nodes 行が見つからない")
+                selected = {int(s.strip()) for s in raw_nodes[1].split(",") if s.strip()}
+                require(ROOT_ID in selected and prev <= selected, f"{path.name} Lv{level}: rootまたは前行のノードが欠けている")
+                require(set(distances(ROOT_ID, tree.neighbors, selected)) == selected, f"{path.name} Lv{level}: 未接続の購入ノード")
+                spent = Counter()
+                for n in selected:
+                    node = tree.nodes[n]
+                    cond = node.get("unlockCondition", {})
+                    require(cond.get("classId", cls) in limits and cond.get("playerLevel", 0) <= level,
+                            f"{path.name} Lv{level}: {n} の解放条件を満たさない")
+                    spent[tree.pool(n, cls)] += node["pointCost"]
+                require(all(v <= limits[pool] for pool, v in spent.items()), f"{path.name} Lv{level}: 購入ポイント超過")
+                prev = selected
+                rows += 1
+            checked_manual += 1
+            continue
+        result, changes, missing = rebuild(text, routes[preset_id], tree, classes)
         if missing:
             blocked += 1
             print(path.name, "代替不足", missing)
@@ -305,7 +362,7 @@ def main():
             path.write_bytes(result.encode("utf-8"))
         for change in changes:
             print(path.name, *change)
-    print(f"検証成功 {len(files)-blocked}/{len(files)}件、{rows}行、生成差分 {dirty}件")
+    print(f"検証成功 {len(files)-blocked}/{len(files)}件（手動検証 {checked_manual}件）、{rows}行、生成差分 {dirty}件")
     raise SystemExit(1 if blocked or (args.check and dirty) else 0)
 
 
