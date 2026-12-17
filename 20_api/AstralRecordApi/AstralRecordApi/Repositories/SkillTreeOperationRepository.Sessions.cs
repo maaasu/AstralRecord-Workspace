@@ -13,12 +13,9 @@ public sealed partial class SkillTreeOperationRepository
     private async Task<bool> AcquireAccountSessionCoreAsync(string serverId, Guid accountId, SkillTreeAccountSessionRequest request)
     {
         if (request.AccountSessionId == Guid.Empty || !ValidHash(request.AccountLeaseToken)) return false;
+        var ownerUserId = await ReadSessionOwnerAsync(accountId);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var ownerUserId = await dbContext.Accounts.AsNoTracking()
-            .Where(x => x.Uuid == accountId && !x.IsDeleted)
-            .Select(x => (Guid?)x.UserId).SingleOrDefaultAsync();
-        if (!ownerUserId.HasValue || !await LockUserForPlayerAdminAsync(ownerUserId.Value)) return false;
-        if (await LockAccountAsync(accountId) is null) return false;
+        if (!ownerUserId.HasValue || !await LockSessionAccountAsync(accountId, ownerUserId.Value)) return false;
         var runtime = await VerifyRuntimeAsync(serverId, request.ServerSessionId);
         if (runtime is null || runtime.DefinitionGenerationId != request.DefinitionGenerationId) return false;
         var existing = await SkillTreeSessionReads.Query(dbContext).SingleOrDefaultAsync(x => x.AccountSessionId == request.AccountSessionId);
@@ -61,12 +58,9 @@ public sealed partial class SkillTreeOperationRepository
 
     private async Task<bool> CloseAccountSessionCoreAsync(string serverId, Guid accountId, SkillTreePlayerViewRegistrationRequest request)
     {
+        var ownerUserId = await ReadSessionOwnerAsync(accountId);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var ownerUserId = await dbContext.Accounts.AsNoTracking()
-            .Where(x => x.Uuid == accountId && !x.IsDeleted)
-            .Select(x => (Guid?)x.UserId).SingleOrDefaultAsync();
-        if (!ownerUserId.HasValue || !await LockUserForPlayerAdminAsync(ownerUserId.Value)) return false;
-        if (await LockAccountAsync(accountId) is null) return false;
+        if (!ownerUserId.HasValue || !await LockSessionAccountAsync(accountId, ownerUserId.Value)) return false;
         var completed = await SkillTreeSessionReads.Query(dbContext)
             .SingleOrDefaultAsync(x => x.AccountSessionId == request.AccountSessionId);
         if (completed?.Closed == true)
@@ -132,12 +126,17 @@ public sealed partial class SkillTreeOperationRepository
         return await dbContext.Accounts.SingleOrDefaultAsync(x => x.Uuid == accountId && !x.IsDeleted);
     }
 
-    private async Task<bool> LockUserForPlayerAdminAsync(Guid userId)
+    // 保存処理と同じく、account の共有ロックを user の排他待ちに持ち込まない。
+    private Task<Guid?> ReadSessionOwnerAsync(Guid accountId) =>
+        dbContext.Accounts.AsNoTracking().Where(x => x.Uuid == accountId && !x.IsDeleted)
+            .Select(x => (Guid?)x.UserId).SingleOrDefaultAsync();
+
+    private async Task<bool> LockSessionAccountAsync(Guid accountId, Guid userId)
     {
         var query = dbContext.Database.IsSqlServer()
             ? dbContext.Users.FromSqlInterpolated($"SELECT * FROM [dbo].[user] WITH (UPDLOCK,HOLDLOCK) WHERE [uuid] = {userId}")
             : dbContext.Users.Where(x => x.Uuid == userId);
-        return await query.AnyAsync(x => !x.IsDeleted);
+        return await query.AnyAsync(x => !x.IsDeleted) && (await LockAccountAsync(accountId))?.UserId == userId;
     }
 
     private Task<SkillTreeAccountSessionEntity?> ActiveSessionAsync(Guid accountId) =>

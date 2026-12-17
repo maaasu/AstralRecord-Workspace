@@ -37,6 +37,11 @@ public sealed class PlayerStateSnapshotRepository(
         return await strategy.ExecuteAsync(async () =>
         {
             dbContext.ChangeTracker.Clear();
+            // Serializable 内で account の共有ロックを保持して user を待つと、並行保存の
+            // account 更新と循環待ちになる。所有者は事前に読み、user → account の排他後に再検証する。
+            var ownerUserId = await dbContext.Accounts.AsNoTracking()
+                .Where(x => x.Uuid == request.AccountId && !x.IsDeleted)
+                .Select(x => (Guid?)x.UserId).SingleOrDefaultAsync();
             await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
             var existing = await FindSnapshotForUpdateAsync(request.SnapshotId);
@@ -52,10 +57,6 @@ public sealed class PlayerStateSnapshotRepository(
                     : Success(replay);
             }
 
-            // Edit start and snapshot save take the same user lock before the account lock.
-            var ownerUserId = await dbContext.Accounts.AsNoTracking()
-                .Where(x => x.Uuid == request.AccountId && !x.IsDeleted)
-                .Select(x => (Guid?)x.UserId).SingleOrDefaultAsync();
             if (!ownerUserId.HasValue)
                 return Failure(PlayerStateSnapshotSaveFailure.AccountNotFound, "Account was not found.");
             var userQuery = dbContext.Database.IsSqlServer()

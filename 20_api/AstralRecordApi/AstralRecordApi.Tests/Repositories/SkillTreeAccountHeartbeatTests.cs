@@ -2,6 +2,8 @@ using System.Data.Common;
 using System.Text.Json;
 using AstralRecordApi.Data;
 using AstralRecordApi.Models;
+using AstralRecordApi.Repositories;
+using AstralRecordApi.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -13,6 +15,65 @@ namespace AstralRecordApi.Tests.Repositories;
 
 public sealed class SkillTreeAccountHeartbeatTests
 {
+    [Theory]
+    [InlineData("acquire")]
+    [InlineData("heartbeat")]
+    [InlineData("close")]
+    [InlineData("snapshot")]
+    public async Task OwnerChangedBetweenLookupAndTransactionRejectsWrite(string operation)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var nextOwner = Guid.NewGuid();
+        f.Db.Users.Add(new() { Uuid = nextOwner, Mcid = "new-owner" });
+        await f.Db.SaveChangesAsync();
+        var expires = (await f.Db.SkillTreeAccountSessions.AsNoTracking().SingleAsync()).ExpiresAtUtc;
+        await using var db = new AstralRecordDbContext(new DbContextOptionsBuilder<AstralRecordDbContext>()
+            .UseSqlite(f.Db.Database.GetDbConnection()).AddInterceptors(new ChangeOwner(f, nextOwner)).Options);
+        var repository = new SkillTreeOperationRepository(db, new NetworkRuntimeService(TimeProvider.System));
+
+        switch (operation)
+        {
+            case "acquire":
+                Assert.False(await repository.AcquireAccountSessionAsync(f.Server, f.Account, f.SessionRequest()));
+                break;
+            case "heartbeat":
+                var result = await repository.HeartbeatAccountsAsync(f.Server, new() { Items = [Item(f)] });
+                Assert.False(Assert.Single(result!).Renewed);
+                break;
+            case "close":
+                Assert.False(await repository.CloseAccountSessionAsync(f.Server, f.Account, f.ViewRequest()));
+                break;
+            case "snapshot":
+                var saved = await new PlayerStateSnapshotRepository(db).SaveAsync(new()
+                {
+                    AccountId = f.Account, SnapshotId = Guid.NewGuid(), UpdatedBy = f.Account,
+                    RuntimeAuthority = JsonSerializer.SerializeToElement(f.ViewRequest()),
+                    PlayTime = JsonSerializer.SerializeToElement(new { accountId = f.Account, deltaSeconds = 1 }),
+                });
+                Assert.Equal(PlayerStateSnapshotSaveFailure.Conflict, saved.Failure);
+                Assert.Equal("Account owner changed.", saved.Detail);
+                break;
+        }
+        Assert.Equal(nextOwner, (await db.Accounts.AsNoTracking().SingleAsync()).UserId);
+        var session = await db.SkillTreeAccountSessions.AsNoTracking().SingleAsync();
+        Assert.False(session.Closed);
+        Assert.Equal(expires, session.ExpiresAtUtc);
+        Assert.Empty(await db.PlayerStateSnapshots.ToListAsync());
+    }
+
+    // 事前読取後、user → account の排他を取る直前に所有者が交代する場合を再現する。
+    private sealed class ChangeOwner(Fixture fixture, Guid nextOwner) : DbTransactionInterceptor
+    {
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result,
+            CancellationToken cancellationToken = default)
+        {
+            await fixture.Db.Accounts.Where(x => x.Uuid == fixture.Account)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, nextOwner), cancellationToken);
+            return result;
+        }
+    }
+
     [Fact]
     public async Task AckPreservesLegacyEditorContractAndRejectsDelayedSequence()
     {

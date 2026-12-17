@@ -102,6 +102,8 @@ public sealed partial class PlayerStateSnapshotRepositoryTests
 
         var entry = await fixture.DbContext.InventoryEntries.SingleAsync();
         entry.UpdatedAt = entry.UpdatedAt.AddSeconds(1);
+        // 所有者の事前検索が空でも、保存済みIDの応答と衝突判定を優先する。
+        (await fixture.DbContext.Accounts.SingleAsync()).IsDeleted = true;
         await fixture.DbContext.SaveChangesAsync();
 
         var replay = await new PlayerStateSnapshotRepository(fixture.DbContext).SaveAsync(request);
