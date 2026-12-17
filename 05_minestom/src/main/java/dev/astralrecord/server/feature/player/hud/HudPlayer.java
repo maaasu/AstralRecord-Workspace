@@ -8,12 +8,22 @@ import net.minestom.server.network.packet.server.play.ParticlePacket;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
+import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Metadata;
 import net.minestom.server.entity.MetadataDef;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.event.instance.InstanceChunkLoadEvent;
+import net.minestom.server.event.instance.InstanceChunkUnloadEvent;
+import net.minestom.server.instance.Chunk;
+import net.minestom.server.instance.DynamicChunk;
+import net.minestom.server.instance.LightingChunk;
+import net.minestom.server.network.packet.server.CachedPacket;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.packet.server.ServerPacket;
 import net.minestom.server.network.packet.server.play.CloseWindowPacket;
@@ -31,6 +41,8 @@ import dev.astralrecord.server.shared.gui.DialogMenus;
 
 /** 本人向けパケットで、RPGの実HPをバニラHUDのハート1列に換算する（Java版・統合版共通）。 */
 public final class HudPlayer extends Player {
+    private static final Set<CachedPacket> CHUNK_PACKETS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final double MAXIMUM_HEART_HUD_HEALTH = 20d;
     private static final EntityAttributesPacket.Property HEART_HUD_MAXIMUM =
             new EntityAttributesPacket.Property(Attribute.MAX_HEALTH, MAXIMUM_HEART_HUD_HEALTH, List.of());
@@ -38,6 +50,22 @@ public final class HudPlayer extends Player {
 
     public HudPlayer(PlayerConnection connection, GameProfile profile) {
         super(connection, profile);
+    }
+
+    public static void register() {
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(InstanceChunkLoadEvent.class, event -> trackChunk(event.getChunk(), true));
+        events.addListener(InstanceChunkUnloadEvent.class, event -> trackChunk(event.getChunk(), false));
+        MinecraftServer.getConnectionManager().setPlayerProvider(HudPlayer::new);
+    }
+
+    private static void trackChunk(Chunk chunk, boolean loaded) {
+        // この2実装は生成処理を実行せず固定のキャッシュを返す。独自チャンクの取得処理は呼ばない。
+        if (chunk.getClass() != DynamicChunk.class && chunk.getClass() != LightingChunk.class) return;
+        if (chunk.getFullDataPacket() instanceof CachedPacket packet) {
+            if (loaded) CHUNK_PACKETS.add(packet);
+            else CHUNK_PACKETS.remove(packet);
+        }
     }
 
     @Override
@@ -79,6 +107,8 @@ public final class HudPlayer extends Player {
             packet = heartHudMetadata(metadata);
         }
         if (getPlayerConnection().getServerState() == ConnectionState.PLAY) {
+            // 地形の初回パケット生成は送信スレッドに任せる。ほかのキャッシュはプレイヤー別に描画する。
+            if (packet instanceof CachedPacket cached && CHUNK_PACKETS.contains(cached)) return packet;
             var original = SendablePacket.extractServerPacket(ConnectionState.PLAY, packet);
             if (BedrockInventoryBridge.isBedrock(this) && suppressBedrockMobHurt(original)) {
                 return null;

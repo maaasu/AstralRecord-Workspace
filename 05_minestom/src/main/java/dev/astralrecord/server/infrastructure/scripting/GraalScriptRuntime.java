@@ -70,7 +70,18 @@ public final class GraalScriptRuntime implements AutoCloseable {
               };
             })()
             """);
-    private static final Source BRIDGE_WARMUP = Source.create("js", "(ctx) => ({ accepted: true, commands: [], n: ctx.n })");
+    // 初回の同期発動で遅延ロードされる座標計算、配列への追加、オブジェクト展開と小数の JSON 変換を先に通す。
+    // 実スキルの状態や乱数に触れないよう、バンドル読込前の独立した関数で行う。
+    private static final Source BRIDGE_WARMUP = Source.create("js", """
+            (ctx) => {
+              const commands = [];
+              const angle = Math.atan2(ctx.position.y, ctx.position.x);
+              const direction = { x: Math.sin(angle), y: Math.asin(0.5), z: Math.cos(angle) };
+              const ticks = Math.max(1, Math.min(8, Math.trunc(ctx.n)));
+              commands.push({ ...direction, length: Math.hypot(direction.x, direction.z), duration: Math.round(ticks * 1.5) });
+              return { accepted: Array.isArray(commands), commands };
+            }
+            """);
     private static final int BRIDGE_WARMUP_CALLS = 16;
 
     private final Engine engine;
@@ -189,7 +200,7 @@ public final class GraalScriptRuntime implements AutoCloseable {
         for (int i = 0; i < BRIDGE_WARMUP_CALLS; i++) {
             if (closing.get()) throw new ScriptFailure("Script runtime closed");
             context.resetLimits();
-            bridge.execute(warmup, "{\"n\":" + i + "}");
+            bridge.execute(warmup, "{\"n\":" + i + ",\"position\":{\"x\":1,\"y\":0.5}}");
         }
         context.resetLimits();
         var loaded = new HashMap<ScriptRegistry.Key, Set<String>>();
