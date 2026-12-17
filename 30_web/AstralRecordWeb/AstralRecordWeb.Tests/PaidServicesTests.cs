@@ -29,8 +29,8 @@ public sealed class PaidServicesTests
         Assert.Contains("type=\"hidden\" name=\"ChannelId\" value=\"channel-1\"", html);
         Assert.DoesNotContain("<select", html);
         Assert.Contains("詳しい説明", html);
-        Assert.Contains("ゲームサーバー全体に適用", html);
-        Assert.DoesNotContain("チャンネル1", html);
+        Assert.Contains("適用先　Prod", html);
+        Assert.Contains("適用先：Prod全体", html);
         Assert.DoesNotContain("商品一覧を取得できません", html);
         Assert.DoesNotContain("古いアカウント", html);
         var operationId = Guid.NewGuid();
@@ -82,6 +82,7 @@ public sealed class PaidServicesTests
     [InlineData("insufficient_paid_astrald", "有償アストラルドの残高が不足")]
     [InlineData("boost_already_active", "同種のブーストが有効")]
     [InlineData("price_changed", "商品価格または内容が変わりました")]
+    [InlineData("server_boost_unavailable", "現在、Prodでブーストを受け付けていません")]
     public async Task RejectedPurchase_ExplainsConcreteReason_WithoutClaimingCompletion(string reason, string message)
     {
         var api = new PaidHandler { RejectionReason = reason };
@@ -121,7 +122,7 @@ public sealed class PaidServicesTests
         await Login(client);
         var html = WebUtility.HtmlDecode(await client.GetStringAsync("/AstraldShop"));
         Assert.DoesNotContain("<select", html);
-        Assert.Contains("対象サーバーを確認できないため、このブーストは現在購入できません", html);
+        Assert.Contains("現在、Prodでブーストを受け付けていません", html);
         Assert.DoesNotContain("value=\"30a00014\"", html);
         Assert.DoesNotContain("name=\"ChannelId\"", html);
         Assert.Contains("value=\"priority-test\"", html);
@@ -164,15 +165,26 @@ public sealed class PaidServicesTests
     }
 
     [Fact]
-    public async Task NoChannels_ShowsUnavailableInsteadOfPurchaseForm()
+    public async Task NoChannels_ShowsUnavailableInsteadOfPurchaseForm_AndBlocksStaleSubmit()
     {
         var api = new PaidHandler { NoChannels = true };
         await using var factory = new PaidFactory(api);
         using var client = Client(factory);
         await Login(client);
         var html = WebUtility.HtmlDecode(await client.GetStringAsync("/AstraldShop"));
-        Assert.Contains("対象サーバーを確認できないため、このブーストは現在購入できません", html);
+        Assert.Contains("経験値ブースト", html);
+        Assert.Contains("現在、Prodでブーストを受け付けていません", html);
         Assert.DoesNotContain("name=\"ItemId\"", html);
+
+        // 購入画面を開いた後に受付を止めても新規注文を作らない。
+        api.NoChannels = false;
+        var openHtml = await client.GetStringAsync("/AstraldShop");
+        var fields = ShopForm(Token(openHtml), Guid.NewGuid(), PaidHandler.CurrentAccount);
+        api.NoChannels = true;
+        var response = await client.PostAsync("/AstraldShop?handler=Purchase", new FormUrlEncodedContent(fields));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(0, api.Purchases);
+        Assert.Contains("現在、Prodでブーストを受け付けていません", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
     }
 
     [Theory]
@@ -286,7 +298,7 @@ public sealed class PaidServicesTests
             {
                 var channels = NoChannels ? Array.Empty<object>() : MultipleChannels
                     ? new object[] { new { channelId = "channel-1", displayName = "チャンネル1" }, new { channelId = "channel-2", displayName = "チャンネル2" } }
-                    : new object[] { new { channelId = CanonicalServerId, displayName = "チャンネル1" } };
+                    : new object[] { new { channelId = CanonicalServerId, displayName = "Prod" } };
                 var items = new List<object>
                 {
                     SpecialOffer

@@ -56,9 +56,12 @@
                         @foreach (var item in group.Items)
                         {
                             var boostServer = item.RequiresChannel ? Model.BoostServer : null;
+                            var boostTargetName = boostServer is null
+                                ? null
+                                : string.IsNullOrWhiteSpace(boostServer.DisplayName) ? boostServer.ChannelId : boostServer.DisplayName;
                             var boostBlocked = boostServer is not null && Model.IsServerBoostBlocked(item, boostServer.ChannelId);
-                            var scope = boostServer is not null
-                                ? $"ゲームサーバー全体（購入元：{selectedAccount.AccountName} #{selectedAccount.SlotIndex}）"
+                            var scope = boostTargetName is not null
+                                ? $"{boostTargetName}全体（購入元：{selectedAccount.AccountName} #{selectedAccount.SlotIndex}）"
                                 : $"{selectedAccount.AccountName}（#{selectedAccount.SlotIndex}）";
                             var kind = item.EffectType switch
                             {
@@ -89,7 +92,7 @@
                                     <p class="ar-shop-price"><span>消費</span><strong>@item.PricePaidAstrald.ToString("N0")</strong><span>有償アストラルド</span></p>
                                     @if (item.RequiresChannel && boostServer is null)
                                     {
-                                        <p class="ar-shop-unavailable">対象サーバーを確認できないため、このブーストは現在購入できません。</p>
+                                        <p class="ar-shop-unavailable">現在、Prodでブーストを受け付けていません</p>
                                     }
                                     else
                                     {
@@ -103,7 +106,7 @@
                                             @if (boostServer is not null)
                                             {
                                                 <input type="hidden" name="ChannelId" value="@boostServer.ChannelId" />
-                                                <p class="ar-shop-account-note">ゲームサーバー全体に適用</p>
+                                                <p class="ar-shop-account-note">適用先　@boostTargetName</p>
                                                 @if (boostBlocked) { <p class="ar-shop-unavailable">同種ブーストが発動中です。終了後に購入できます。</p> }
                                             }
                                             <button class="btn ar-btn-primary" type="submit" disabled="@(Model.Benefits?.PaidAstraldBalance is null || boostBlocked)">購入して直接適用</button>

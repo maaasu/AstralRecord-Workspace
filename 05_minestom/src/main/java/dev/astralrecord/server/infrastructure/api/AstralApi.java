@@ -1416,6 +1416,16 @@ public final class AstralApi {
         return current != null && current.ready();
     }
 
+    public void setWebServerBoostProcessorReady(boolean ready) {
+        CharacterRuntime current = runtime;
+        if (current != null) current.setWebServerBoostProcessorReady(ready);
+    }
+
+    public boolean isWebServerBoostAcceptedServer() {
+        CharacterRuntime current = runtime;
+        return current != null && current.isWebServerBoostAcceptedServer();
+    }
+
     private JsonElement runtimeRequest(String method,String path,JsonObject body,Map<String,String> headers) throws IOException {
         return apiRequest(method, path, body, headers, false);
     }

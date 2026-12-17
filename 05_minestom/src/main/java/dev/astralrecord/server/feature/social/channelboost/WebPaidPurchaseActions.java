@@ -48,12 +48,13 @@ public final class WebPaidPurchaseActions implements WebPaidPurchasePoller.Host,
     }
 
     public void poll() {
+        benefits.keySet().removeIf(actor -> !current(actor));
+        if (closed || !api.isWebServerBoostAcceptedServer()) return;
         var roster = new ArrayList<Actor>();
         sessions.forEach((player, session) -> {
             var actor = actor(player);
             if (actor != null) roster.add(actor);
         });
-        benefits.keySet().removeIf(actor -> !current(actor));
         poller.poll(roster);
     }
 
@@ -63,7 +64,7 @@ public final class WebPaidPurchaseActions implements WebPaidPurchasePoller.Host,
     }
 
     private Actor actor(Player player) {
-        if (closed) return null;
+        if (closed || !api.isWebServerBoostAcceptedServer()) return null;
         var session = sessions.gameplay(player);
         if (session == null || !player.isOnline() || session.transferring || session.reloading || session.joining) return null;
         var character = session.character;
