@@ -48,11 +48,9 @@ public sealed partial class SkillTreeOperationRepository
         var request = item.Session;
         if (request.ServerSessionId == Guid.Empty || request.AccountSessionId == Guid.Empty
             || !ValidHash(request.AccountLeaseToken) || !ValidHash(request.DefinitionGenerationId)) return Rejected();
+        var userId = await ReadSessionOwnerAsync(item.AccountId);
         await using var tx = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var userId = await dbContext.Accounts.AsNoTracking().Where(x => x.Uuid == item.AccountId && !x.IsDeleted)
-            .Select(x => (Guid?)x.UserId).SingleOrDefaultAsync();
-        if (!userId.HasValue || !await LockUserForPlayerAdminAsync(userId.Value)
-            || await LockAccountAsync(item.AccountId) is null) return Rejected();
+        if (!userId.HasValue || !await LockSessionAccountAsync(item.AccountId, userId.Value)) return Rejected();
         var runtime = await VerifyRuntimeAsync(serverId, request.ServerSessionId);
         var owner = await MatchingSessionAsync(item.AccountId, serverId, request.ServerSessionId, request.AccountSessionId, request.AccountLeaseToken);
         if (runtime is null || runtime.DefinitionGenerationId != request.DefinitionGenerationId || owner is null
