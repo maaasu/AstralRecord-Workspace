@@ -62,8 +62,10 @@ public sealed partial class SkillTreeOperationRepository
         var owner = await MatchingSessionAsync(accountId, serverId, request.ServerSessionId, request.AccountSessionId, request.AccountLeaseToken);
         if (account is null || runtime?.DefinitionGenerationId != request.DefinitionGenerationId || owner is null
             || owner.DefinitionGenerationId != request.DefinitionGenerationId || owner.ViewSequence != 0) return null;
-        var target = await dbContext.SkillTreeDefinitionGenerations.FindAsync(request.DefinitionGenerationId);
-        var state = await dbContext.AccountSkillTreeStates.Include(x => x.UnlockedNodes)
+        // 通常の世代照合では、accountのロック中に大きな定義JSONや全解放ノードを転送しない。
+        var versions = dbContext.SkillTreeDefinitionGenerations.Select(x => new { x.DefinitionGenerationId, x.PatchVersion });
+        var target = await versions.SingleOrDefaultAsync(x => x.DefinitionGenerationId == request.DefinitionGenerationId);
+        var state = await dbContext.AccountSkillTreeStates
             .SingleOrDefaultAsync(x => x.AccountId == accountId && !x.IsDeleted);
         IReadOnlyList<string> removedIds = [];
         IReadOnlyList<SkillTreeMigrationRefund> refunds = [];
@@ -74,25 +76,30 @@ public sealed partial class SkillTreeOperationRepository
             RemovedNodeIds = removedIds, Refunds = refunds,
         };
         if (target?.PatchVersion is null or <= 0) return Result(SkillTreeLoginPatchStatuses.Unpublished);
-        if (state is null || state.DefinitionGenerationId == target.DefinitionGenerationId
-            || state.DefinitionGenerationId is null && state.UnlockedNodes.Count == 0)
+        if (state is null || state.DefinitionGenerationId == target.DefinitionGenerationId)
             return Result(SkillTreeLoginPatchStatuses.Current);
-        if (state.DefinitionGenerationId is null) return Result(SkillTreeLoginPatchStatuses.LegacyRequiresRepair);
-        var source = await dbContext.SkillTreeDefinitionGenerations.FindAsync(state.DefinitionGenerationId);
+        var nodes = dbContext.Entry(state).Collection(x => x.UnlockedNodes);
+        if (state.DefinitionGenerationId is null)
+            return Result(await nodes.Query().AnyAsync() ? SkillTreeLoginPatchStatuses.LegacyRequiresRepair : SkillTreeLoginPatchStatuses.Current);
+        var source = await versions.SingleOrDefaultAsync(x => x.DefinitionGenerationId == state.DefinitionGenerationId);
         if (source?.PatchVersion is null) return Result(SkillTreeLoginPatchStatuses.LegacyRequiresRepair);
         if (source.PatchVersion >= target.PatchVersion) return Result(SkillTreeLoginPatchStatuses.ChannelOutdated);
-        var verifiedRefunds = ValidateRetirementMigration(source.CanonicalSnapshotJson, target.CanonicalSnapshotJson,
-            state.UnlockedNodes, []);
+        await nodes.LoadAsync();
+        var definitions = await dbContext.SkillTreeDefinitionGenerations
+            .Where(x => x.DefinitionGenerationId == source.DefinitionGenerationId || x.DefinitionGenerationId == target.DefinitionGenerationId)
+            .Select(x => new { x.DefinitionGenerationId, x.CanonicalSnapshotJson })
+            .ToDictionaryAsync(x => x.DefinitionGenerationId, x => x.CanonicalSnapshotJson);
+        var sourceJson = definitions[source.DefinitionGenerationId];
+        var targetJson = definitions[target.DefinitionGenerationId];
+        var verifiedRefunds = ValidateRetirementMigration(sourceJson, targetJson, state.UnlockedNodes, []);
         if (verifiedRefunds is null)
         {
             // 旧状態自体が不正な場合、世代差を口実に解除しない。
-            if (ValidateRetirementMigration(source.CanonicalSnapshotJson, source.CanonicalSnapshotJson,
-                    state.UnlockedNodes, []) is null) return Result(SkillTreeLoginPatchStatuses.Incompatible);
-            var disconnected = FindChangedDisconnectedNodes(source.CanonicalSnapshotJson,
-                target.CanonicalSnapshotJson, state.UnlockedNodes);
+            if (ValidateRetirementMigration(sourceJson, sourceJson, state.UnlockedNodes, []) is null)
+                return Result(SkillTreeLoginPatchStatuses.Incompatible);
+            var disconnected = FindChangedDisconnectedNodes(sourceJson, targetJson, state.UnlockedNodes);
             if (disconnected is null) return Result(SkillTreeLoginPatchStatuses.Incompatible);
-            verifiedRefunds = ValidateRetirementMigration(source.CanonicalSnapshotJson,
-                target.CanonicalSnapshotJson, state.UnlockedNodes, disconnected);
+            verifiedRefunds = ValidateRetirementMigration(sourceJson, targetJson, state.UnlockedNodes, disconnected);
             if (verifiedRefunds is null) return Result(SkillTreeLoginPatchStatuses.Incompatible);
             removedIds = disconnected;
         }
