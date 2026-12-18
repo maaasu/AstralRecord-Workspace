@@ -69,12 +69,19 @@ public final class PetFeature implements AutoCloseable {
     private final BiFunction<Player, Mutation, CompletableFuture<JsonObject>> mutate;
     private final PetFollowers followers;
     private final PetMenus menus;
-    private final Map<Player, State> states = new ConcurrentHashMap<>();
+    // 所有者の周期は4tickのまま、同じtickで更新する接続だけを走査する。
+    private static final int FOLLOW_INTERVAL = 4;
+    private final List<Map<Player, State>> followGroups = java.util.stream.IntStream.range(0, FOLLOW_INTERVAL)
+            .<Map<Player, State>>mapToObj(i -> new ConcurrentHashMap<>()).toList();
     private final ExecutorService reads = Executors.newVirtualThreadPerTaskExecutor();
     private Master master;
     private long masterRefreshAt;
     private volatile boolean closed;
-    private int followTicks;
+    private int followPhase;
+
+    private Map<Player, State> states(Player player) {
+        return followGroups.get(Math.floorMod(player.getEntityId(), FOLLOW_INTERVAL));
+    }
 
     public PetFeature(AstralApi api, Function<Player, Access> access,
                       BiFunction<Player, Mutation, CompletableFuture<JsonObject>> mutate,
@@ -214,7 +221,7 @@ public final class PetFeature implements AutoCloseable {
     }
 
     public ItemStack equippedItem(Player player) {
-        State state = states.get(player);
+        State state = states(player).get(player);
         if (state == null) return null;
         Access active = current(player, state);
         Account data = state.data;
@@ -264,6 +271,7 @@ public final class PetFeature implements AutoCloseable {
             removeNow(player);
             return;
         }
+        var states = states(player);
         State previous = states.get(player);
         if (previous != null && previous.matches(active)) return;
         removeNow(player);
@@ -273,8 +281,9 @@ public final class PetFeature implements AutoCloseable {
     }
 
     public void tick() {
-        if (closed || ++followTicks % 4 != 0) return;
-        for (var entry : List.copyOf(states.entrySet())) {
+        if (closed) return;
+        followPhase = (followPhase + 1) % FOLLOW_INTERVAL;
+        for (var entry : followGroups.get(followPhase).entrySet()) {
             Player player = entry.getKey();
             State state = entry.getValue();
             Access active = current(player, state);
@@ -301,14 +310,14 @@ public final class PetFeature implements AutoCloseable {
     public void remove(Player player) { nextTick(() -> removeNow(player)); }
 
     private void removeNow(Player player) {
-        states.remove(player);
+        states(player).remove(player);
         followers.remove(player);
     }
 
     @Override public void close() {
         closed = true;
         followers.close();
-        states.clear();
+        followGroups.forEach(Map::clear);
         reads.shutdownNow();
     }
 
@@ -413,7 +422,7 @@ public final class PetFeature implements AutoCloseable {
 
     private State active(Player player) {
         observeNow(player);
-        State state = states.get(player);
+        State state = states(player).get(player);
         if (state == null) tell(player, "P_5065");
         return state;
     }
@@ -483,7 +492,7 @@ public final class PetFeature implements AutoCloseable {
     }
 
     Access current(Player player, State state) {
-        if (closed || states.get(player) != state || !player.isOnline()) return null;
+        if (closed || states(player).get(player) != state || !player.isOnline()) return null;
         Access current = access.apply(player);
         return current != null && current.inventory() != null && state.matches(current) ? current : null;
     }

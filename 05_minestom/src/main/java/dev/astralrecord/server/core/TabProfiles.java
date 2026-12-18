@@ -21,6 +21,7 @@ import dev.astralrecord.server.feature.player.FieldAfk;
 /** 全チャンネルのTabを描画するVelocityへ、確定済みの公開キャラクター情報だけを渡す。 */
 public final class TabProfiles {
     private static final String CHANNEL = "astralrecord:network";
+    private static final int PUBLISH_GROUPS = 4;
     private static final int REFRESH_INTERVAL = 5;
     private static final int ADMIN_MODE = 2;
 
@@ -30,6 +31,7 @@ public final class TabProfiles {
     private final FieldAfk afk;
     private final TabAccountBenefits benefits;
     private final Map<Player, Sent> sent = new HashMap<>();
+    private int nextGroup;
     private long cycle;
 
     public TabProfiles(PlayerSessions sessions, MasterData masters, String channelName, FieldAfk afk) {
@@ -46,8 +48,9 @@ public final class TabProfiles {
 
     public void register() {
         var scheduler = MinecraftServer.getSchedulerManager();
+        var interval = TaskSchedule.tick(20 / PUBLISH_GROUPS);
         var task = scheduler.scheduleTask(Perf.section("core.tab_profiles").wrap(this::publish),
-                TaskSchedule.tick(20), TaskSchedule.tick(20));
+                interval, interval);
         scheduler.buildShutdownTask(() -> {
             task.cancel();
             if (benefits != null) benefits.close();
@@ -55,14 +58,25 @@ public final class TabProfiles {
     }
 
     private void publish() {
-        cycle++;
-        var players = new HashSet<>(MinecraftServer.getConnectionManager().getOnlinePlayers());
-        sent.keySet().retainAll(players);
+        // 接続ごとの判定は毎秒、変更のない情報の再送は5秒ごとに維持する。
+        int group = nextGroup;
+        nextGroup = (group + 1) % PUBLISH_GROUPS;
+        if (group == 0) cycle++;
+        boolean cleanup = nextGroup == 0;
+        var players = MinecraftServer.getConnectionManager().getOnlinePlayers();
+        if (cleanup) sent.keySet().removeIf(player -> !player.isOnline() || sessions.get(player) == null);
+        if (players.isEmpty()) {
+            if (cleanup && benefits != null) benefits.retainConnections(java.util.Set.of());
+            return;
+        }
         var master = masters.snapshot();
         var jobs = new HashMap<String, JsonObject>();
-        var benefitConnections = benefits == null ? null : new HashSet<UUID>();
+        // 特典の掃除には今回の送信対象だけでなく、公開可能な全接続を渡す。
+        var benefitConnections = cleanup && benefits != null ? new HashSet<UUID>() : null;
         var now = benefits == null ? null : Instant.now();
         for (var player : players) {
+            boolean due = Math.floorMod(player.getEntityId(), PUBLISH_GROUPS) == group;
+            if (!due && benefitConnections == null) continue;
             var connection = player.getPlayerConnection();
             if (!player.isOnline() || connection.getServerState() != ConnectionState.PLAY
                     || connection.getClientState() != ConnectionState.PLAY) continue;
@@ -70,14 +84,15 @@ public final class TabProfiles {
             if (session == null || session.joining || session.reloading || session.transferring) continue;
             long generation = session.characterGeneration;
             var character = session.character;
-            var previous = sent.get(player);
             if (character != null && !player.getUuid().equals(character.playerId())) continue;
+            if (character != null && benefitConnections != null) benefitConnections.add(session.connectionIdentity());
+            if (!due) continue;
+            var previous = sent.get(player);
             if (character == null && previous == null) continue;
             var tier = TabAccountBenefits.Tier.NONE;
             if (benefits != null && character != null) {
                 var owner = new TabAccountBenefits.Owner(session.connectionIdentity(), character.accountId(), generation);
                 benefits.refresh(player, owner, now);
-                benefitConnections.add(owner.connection());
                 tier = benefits.currentTier(owner, now);
             }
             var info = character == null ? PublicProfile.unselected(player.getUsername())
@@ -90,7 +105,7 @@ public final class TabProfiles {
                 sent.put(player, new Sent(info, cycle));
             }
         }
-        if (benefits != null) benefits.retainConnections(benefitConnections);
+        if (benefitConnections != null) benefits.retainConnections(benefitConnections);
     }
 
     private record Sent(PublicProfile profile, long cycle) {}
