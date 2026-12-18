@@ -1,0 +1,142 @@
+# design:
+#   motif: "ソードマン / モス・トゥームの地下遺跡"
+#   progression: 0
+# アルネリア草原で推奨プレイヤーLv.5まで育ててストーンモス・ソードへ交換後、地下遺跡を1回踏破したソードマンLv.12。
+# 矢じりとかけら各6個は武器交換で消費済み。遺跡の通常敵15体と踏破報酬（受取済み）の期待値を四捨五入して合算する。
+# スマッシュ・チャレンジングロア・タンクシールドアクティベートの習得で原石(無印)を計5個消費する。
+schemaVersion: 1
+type: PROGRESSION_PRESET
+id: swordsman_chapter_7_clear
+name: "ソードマン チャプター7クリア"
+classId: swordsman
+buildId: chapter_7_clear
+levels:
+  - level: 1
+    classLevel: 1
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1056, 1059, 1063, 1064, 1067, 2541, 2542, 2543, 2546, 2551, 2552, 2553, 2558, 2559, 2560, 2661, 2662, 2663, 2664]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00002"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_astral_edge"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00415", amount: 6}
+      - {item: "item:10a00418", amount: 6}
+      - {item: "item:20a00005", amount: 1}
+      - {item: "item:20a00006", amount: 1}
+      - {item: "item:40a00003", amount: 8}
+      - {item: "item:40a00001", amount: 10}
+      - {item: "item:40a00002", amount: 9}
+      - {item: "item:40a00011", amount: 19}
+      - {item: "item:10a00019", amount: 4}
+      - {item: "item:10a00001", amount: 22}
+      - {item: "item:10a00002", amount: 4}
+      - {item: "item:10a00311", amount: 4}
+      - {item: "item:10a00020", amount: 1}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}
+  - level: 3
+    classLevel: 1
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+      - beginner_class_change
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1056, 1059, 1063, 1064, 1065, 1066, 1067, 2541, 2542, 2543, 2546, 2551, 2552, 2553, 2558, 2559, 2560, 2661, 2662, 2663, 2664]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00002"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_astral_edge"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00415", amount: 6}
+      - {item: "item:10a00418", amount: 6}
+      - {item: "item:20a00005", amount: 1}
+      - {item: "item:20a00006", amount: 1}
+      - {item: "item:40a00003", amount: 8}
+      - {item: "item:40a00001", amount: 10}
+      - {item: "item:40a00002", amount: 9}
+      - {item: "item:40a00011", amount: 19}
+      - {item: "item:10a00019", amount: 4}
+      - {item: "item:10a00001", amount: 22}
+      - {item: "item:10a00002", amount: 4}
+      - {item: "item:10a00311", amount: 4}
+      - {item: "item:10a00020", amount: 1}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}
+  - level: 5
+    classLevel: 12
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+      - beginner_class_change
+      - beginner_moss_tomb_ruins
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1056, 1059, 1063, 1064, 1065, 1066, 1067, 1082, 2541, 2542, 2543, 2546, 2551, 2552, 2553, 2558, 2559, 2560, 2661, 2662, 2663, 2664, 2665, 2666, 2671, 2672, 2673, 2674, 2677, 2695, 2701, 2702, 2714]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00466"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+      - {skill: "skill:adventurer_smash"}
+      - {skill: "skill:swordsman_challenging_roar"}
+      - {skill: "skill:swordsman_shield_activate"}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_astral_edge"}
+      - {slot: 2, skill: "skill:adventurer_smash"}
+      - {slot: 3, skill: "skill:swordsman_challenging_roar"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00036", amount: 5}
+      - {item: "item:10a00031", amount: 1}
+      - {item: "item:10a00420", amount: 3}
+      - {item: "item:10a00421", amount: 3}
+      - {item: "item:10a00422", amount: 2}
+      - {item: "item:20a00005", amount: 1}
+      - {item: "item:20a00006", amount: 1}
+      - {item: "item:40a00003", amount: 10}
+      - {item: "item:40a00001", amount: 12}
+      - {item: "item:40a00002", amount: 11}
+      - {item: "item:40a00011", amount: 21}
+      - {item: "item:10a00019", amount: 2}
+      - {item: "item:10a00025", amount: 1}
+      - {item: "item:10a00001", amount: 22}
+      - {item: "item:10a00002", amount: 4}
+      - {item: "item:10a00311", amount: 4}
+      - {item: "item:10a00020", amount: 1}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}

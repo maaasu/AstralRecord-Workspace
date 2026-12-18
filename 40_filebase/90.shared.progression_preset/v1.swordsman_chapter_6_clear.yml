@@ -1,0 +1,92 @@
+# design:
+#   motif: "ソードマン / 1次職への転職"
+#   progression: 0
+# 第5章クリアのプレイヤーLv.3・冒険者進行と所持品を引き継ぎ、ソードマンLv.1へ転職した直後を再現する。
+# Lv.1行はレベル1検証用。既定で適用するLv.3行は、ノクスソードを装備して第6章をクリアした状態。
+# 冒険者で習得したアストラルエッジとメディテーションを引き継ぎ、第6章での追加の入手や消費はない。
+schemaVersion: 1
+type: PROGRESSION_PRESET
+id: swordsman_chapter_6_clear
+name: "ソードマン チャプター6クリア"
+classId: swordsman
+buildId: chapter_6_clear
+levels:
+  - level: 1
+    classLevel: 1
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1056, 1059, 1063, 1064, 1067, 2541, 2542, 2543, 2546, 2551, 2552, 2553, 2558, 2559, 2560, 2661, 2662, 2663, 2664]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00002"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_astral_edge"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00415", amount: 6}
+      - {item: "item:10a00418", amount: 6}
+      - {item: "item:20a00005", amount: 1}
+      - {item: "item:20a00006", amount: 1}
+      - {item: "item:40a00003", amount: 8}
+      - {item: "item:40a00001", amount: 10}
+      - {item: "item:40a00002", amount: 9}
+      - {item: "item:40a00011", amount: 19}
+      - {item: "item:10a00019", amount: 4}
+      - {item: "item:10a00001", amount: 22}
+      - {item: "item:10a00002", amount: 4}
+      - {item: "item:10a00311", amount: 4}
+      - {item: "item:10a00020", amount: 1}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}
+  - level: 3
+    classLevel: 1
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+      - beginner_class_change
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1056, 1059, 1063, 1064, 1065, 1066, 1067, 2541, 2542, 2543, 2546, 2551, 2552, 2553, 2558, 2559, 2560, 2661, 2662, 2663, 2664]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00002"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_astral_edge"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00415", amount: 6}
+      - {item: "item:10a00418", amount: 6}
+      - {item: "item:20a00005", amount: 1}
+      - {item: "item:20a00006", amount: 1}
+      - {item: "item:40a00003", amount: 8}
+      - {item: "item:40a00001", amount: 10}
+      - {item: "item:40a00002", amount: 9}
+      - {item: "item:40a00011", amount: 19}
+      - {item: "item:10a00019", amount: 4}
+      - {item: "item:10a00001", amount: 22}
+      - {item: "item:10a00002", amount: 4}
+      - {item: "item:10a00311", amount: 4}
+      - {item: "item:10a00020", amount: 1}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}
