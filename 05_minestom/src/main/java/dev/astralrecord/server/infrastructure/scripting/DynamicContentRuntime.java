@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.infrastructure.perf.Perf;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -17,7 +18,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -93,7 +96,7 @@ public final class DynamicContentRuntime implements AutoCloseable {
         Files.createDirectories(normalized);
         if (Files.isRegularFile(normalized.resolve("current.json"))) {
             try {
-                loadAndSwap(ScriptBundle.read(normalized));
+                loadAndSwap(ScriptBundle.read(normalized), true);
             } catch (Exception e) {
                 onFailure.accept(e);
             }
@@ -167,6 +170,10 @@ public final class DynamicContentRuntime implements AutoCloseable {
     }
 
     public void loadAndSwap(ScriptBundle bundle) throws Exception {
+        loadAndSwap(bundle, false);
+    }
+
+    private void loadAndSwap(ScriptBundle bundle, boolean startup) throws Exception {
         synchronized (lifecycleLock) {
             if (closed.get()) return;
             var current = active.get();
@@ -189,6 +196,7 @@ public final class DynamicContentRuntime implements AutoCloseable {
                 if (previous != null) previous.runtime().close();
                 return;
             }
+            if (startup) warmCasts(sources);
             var nextRuntime = new GraalScriptRuntime(engine, limits);
             Map<ScriptRegistry.Key, Set<String>> catalog;
             try {
@@ -210,6 +218,51 @@ public final class DynamicContentRuntime implements AutoCloseable {
                 previous.runtime().close();
             }
             onReload.accept(nextGen);
+        }
+    }
+
+    /** 監視開始時だけ、同じ Engine と Source で初回発動を予熱する。状態・乱数と返却コマンドは持ち越さない。 */
+    private void warmCasts(Map<ScriptRegistry.Key, Source> sources) {
+        var skills = new HashMap<ScriptRegistry.Key, Source>();
+        sources.forEach((key, source) -> {
+            if (key.kind() == ScriptRegistry.Kind.SKILL) skills.put(key, source);
+        });
+        if (skills.isEmpty()) return;
+        long deadline = System.nanoTime() + limits.prepareTime().toNanos();
+        var runtime = new GraalScriptRuntime(engine, limits, true);
+        try (runtime) {
+            var catalog = runtime.prepareMatching(skills, Map.of(ScriptRegistry.Kind.SKILL, Set.of("onCast")))
+                    .toCompletableFuture().get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            var payload = JsonParser.parseString("""
+                    {"caster":{"position":{"x":10.2,"y":60.8,"z":1.2},"eyePosition":{"x":10.2,"y":62.42,"z":1.2},
+                    "direction":{"x":0.8,"y":0,"z":0.6}},"sigils":[],"params":{},"stats":{},
+                    "nearbyEnemies":[],"nearbyAllies":[],"weaponTag":""}
+                    """).getAsJsonObject();
+            for (var key : catalog.keySet()) {
+                if (System.nanoTime() - deadline >= 0) throw new TimeoutException("スキル予熱時間の上限に達しました");
+                payload.addProperty("skillId", key.id());
+                try {
+                    runtime.invoke(key, "onCast", GSON.toJson(payload)).toCompletableFuture()
+                            .get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+                } catch (ExecutionException failure) {
+                    ServerExceptions.report("スキル予熱/" + key.id(), failure.getCause());
+                    if (runtime.state().closed()) break;
+                }
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            ServerExceptions.report("スキル予熱中断", interrupted);
+        } catch (Exception failure) {
+            ServerExceptions.report("スキル予熱", failure);
+        } finally {
+            try {
+                runtime.termination().toCompletableFuture().get(1, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                ServerExceptions.report("スキル予熱の終了確認中断", interrupted);
+            } catch (Exception failure) {
+                ServerExceptions.report("スキル予熱の終了確認", failure);
+            }
         }
     }
 
