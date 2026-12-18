@@ -87,6 +87,7 @@ public final class GraalScriptRuntime implements AutoCloseable {
 
     private final Engine engine;
     private final Limits limits;
+    private final boolean warmupOnly;
     private final AtomicBoolean closing = new AtomicBoolean();
     private final AtomicBoolean preparing = new AtomicBoolean();
     private final AtomicReference<Context> opened = new AtomicReference<>();
@@ -101,8 +102,13 @@ public final class GraalScriptRuntime implements AutoCloseable {
 
     /** Engine の破棄は全ワーカーが停止した後に呼び出し元で行う。 */
     public GraalScriptRuntime(Engine sharedEngine, Limits limits) {
+        this(sharedEngine, limits, false);
+    }
+
+    GraalScriptRuntime(Engine sharedEngine, Limits limits, boolean warmupOnly) {
         this.engine = Objects.requireNonNull(sharedEngine);
         this.limits = Objects.requireNonNull(limits);
+        this.warmupOnly = warmupOnly;
         worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.NANOSECONDS,
                 new ArrayBlockingQueue<>(limits.queueCapacity()),
                 Thread.ofPlatform().daemon().name("astral-script-worker").factory()) {
@@ -154,21 +160,23 @@ public final class GraalScriptRuntime implements AutoCloseable {
         if (ready == null || !ready.getOrDefault(key, Set.of()).contains(hook))
             return reject("Runtime not ready or hook is absent");
         if (jsonInput.length() > limits.maxInputChars()) return reject("Script input exceeds size limit");
+        Supplier<String> call = () -> {
+            var context = opened.get();
+            if (context == null) throw new ScriptFailure("Script runtime closed");
+            context.resetLimits();
+            var result = bridge.execute(functions.get(key).get(hook), jsonInput);
+            if (!result.isString()) throw new ScriptFailure("Script did not return JSON");
+            String json = result.asString();
+            if (json.length() > limits.maxOutputChars()) throw new ScriptFailure("Script output exceeds size limit");
+            return json;
+        };
+        if (warmupOnly) return submit(call, limits.callTime(), false);
         // ワーカー上の JS 実行時間を async 区間として計測する（ティック側の待ち時間は呼び出し元で計測）。
         PerfSection section = Perf.scriptSection(key.kind().name().toLowerCase(Locale.ROOT), key.id());
         long submittedAt = measureQueue ? System.nanoTime() : 0L;
         return submit(() -> {
             if (measureQueue) SYNC_QUEUE.recordAsyncNanos(System.nanoTime() - submittedAt);
-            return section.call(() -> {
-                var context = opened.get();
-                if (context == null) throw new ScriptFailure("Script runtime closed");
-                context.resetLimits();
-                var result = bridge.execute(functions.get(key).get(hook), jsonInput);
-                if (!result.isString()) throw new ScriptFailure("Script did not return JSON");
-                String json = result.asString();
-                if (json.length() > limits.maxOutputChars()) throw new ScriptFailure("Script output exceeds size limit");
-                return json;
-            });
+            return section.call(call);
         }, limits.callTime(), false);
     }
 
@@ -288,7 +296,7 @@ public final class GraalScriptRuntime implements AutoCloseable {
             try {
                 T value = action.get();
                 if (phase.compareAndSet(Phase.RUNNING, Phase.DONE)) {
-                    if (!loading) successful.increment();
+                    if (!loading && !warmupOnly) successful.increment();
                     result.complete(value);
                 }
             } catch (PolyglotException guest) {
