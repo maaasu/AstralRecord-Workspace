@@ -29,6 +29,8 @@ final class TickPerfMonitor {
     static final int AUTO_WINDOW_TICKS = 200;
     static final double AUTO_THRESHOLD_MS = 40.0;
     static final int AUTO_SPIKE_BURST_COUNT = 5;
+    static final double AUTO_SINGLE_SPIKE_MS = 150.0;
+    static final String AUTO_SINGLE_SPIKE_REASON = "tick>=150ms";
     static final String AUTO_REASON = "msptAvg10s>40ms";
     static final String AUTO_SPIKE_REASON = "ticksOver50ms10s>=5";
     private static final long MINUTE_MILLIS = 60_000L;
@@ -137,8 +139,13 @@ final class TickPerfMonitor {
                 autoReason = AUTO_SPIKE_REASON;
             }
         }
-        if (autoReason != null && profiler.available() && !profiler.busy() && autoLimiter.available(nowMillis)) {
-            if (profiler.requestAuto(autoReason) != null) autoLimiter.tryAcquire(nowMillis);
+        boolean singleSpike = profiler.extendedDiagnostics() && tickMs >= AUTO_SINGLE_SPIKE_MS;
+        if ((singleSpike || autoReason != null) && profiler.available()
+                && !profiler.busy() && autoLimiter.available(nowMillis)) {
+            String profileId = singleSpike
+                    ? profiler.requestAutoSpike(Instant.ofEpochMilli(nowMillis), AUTO_SINGLE_SPIKE_REASON)
+                    : profiler.requestAuto(autoReason);
+            if (profileId != null) autoLimiter.tryAcquire(nowMillis);
         }
 
         if (emitSpike) {

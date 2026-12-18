@@ -94,6 +94,11 @@ public final class PerfSection {
         }
     }
 
+    /** スレッドをまたぐ待ち時間を async に記録する。tick の内訳には二重計上しない。 */
+    public void recordAsyncNanos(long nanos) {
+        async.add(Math.max(0L, nanos));
+    }
+
     private void recordTick(long nanos, boolean outermost) {
         long value = Math.max(0L, nanos);
         tick.add(value);

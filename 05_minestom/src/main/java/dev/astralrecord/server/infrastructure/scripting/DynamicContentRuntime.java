@@ -296,7 +296,7 @@ public final class DynamicContentRuntime implements AutoCloseable {
         long started = section.start();
         try {
             var key = new ScriptRegistry.Key(kind, id);
-            var future = gen.runtime().invoke(key, hook, GSON.toJson(payload)).toCompletableFuture();
+            var future = gen.runtime().invoke(key, hook, GSON.toJson(payload), true).toCompletableFuture();
             future.whenComplete((ignored, err) -> {
                 if (err != null && gen.runtime().state().closed()) {
                     scheduleRecoveryIfClosed(gen);
