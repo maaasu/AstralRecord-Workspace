@@ -156,6 +156,15 @@ public final class ServerExceptions {
                 .orElse("unknown"));
     }
 
+    /** クライアント側の応答途絶や正常停止など、サーバー障害ではない kick かどうかを判定する。 */
+    static boolean isNonErrorKick(String caller) {
+        if (caller == null || caller.isBlank()) return false;
+        return caller.startsWith("net.minestom.server.network.ConnectionManager#handleKeepAlive:")
+                || caller.startsWith("net.minestom.server.listener.common.KeepAliveListener#")
+                || caller.startsWith("net.minestom.server.network.ConnectionManager#shutdown:")
+                || caller.startsWith("dev.astralrecord.server.core.PlayerProfiles#kickDuringShutdown:");
+    }
+
     /** ソケット I/O 失敗・kick・予期しない切断の診断コンテキストを残す接続実装。 */
     static final class DiagnosticSocketConnection extends PlayerSocketConnection {
         private final AtomicReference<String> closeCause = new AtomicReference<>("unknown");
@@ -211,8 +220,10 @@ public final class ServerExceptions {
             String reason = message == null ? "" : PLAIN.serialize(message)
                     .replace('\r', ' ').replace('\n', ' ');
             closeCause.compareAndSet("unknown", "kick:" + reason);
-            System.err.printf(Locale.ROOT, "[接続切断] kick %s reason=\"%s\" caller=%s%n",
-                    describeConnection(this), reason, summarizeCaller());
+            String caller = summarizeCaller();
+            PrintStream out = isNonErrorKick(caller) ? System.out : System.err;
+            out.printf(Locale.ROOT, "[接続切断] kick %s reason=\"%s\" caller=%s%n",
+                    describeConnection(this), reason, caller);
             super.kick(message);
         }
 
