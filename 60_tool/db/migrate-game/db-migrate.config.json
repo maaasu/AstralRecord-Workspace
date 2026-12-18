@@ -2277,6 +2277,18 @@
           ]
         }
       ]
+    },
+    {
+      "id": "20261218_skilltree_server_runtime_web_boost_ready",
+      "fileName": "20261218_skilltree_server_runtime_web_boost_ready.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "skilltree_server_runtime",
+        "primaryKey": "PK_skilltree_server_runtime",
+        "columns": [
+          { "name": "web_server_boost_ready", "sqlType": "bit", "maxLengthBytes": 1, "isNullable": false }
+        ]
+      }
     }
   ]
 }
