@@ -28,9 +28,11 @@ try {
         -TestsSpecified:($PSBoundParameters.ContainsKey('Tests')) `
         -NoPlugin:($MasterDataOnly -or $ReleaseManagementOnly -or $PreflightOnly)
     if (!$ConfigPath) {
+        $devLocalPath=Join-Path $PSScriptRoot 'deploy-dev.local.json'
         $localPath=Join-Path $PSScriptRoot 'deploy-debug.local.json'
         $legacyPath=Join-Path $PSScriptRoot '../deploy-debug/deploy-debug.local.json'
-        $ConfigPath=if (Test-Path -LiteralPath $localPath -PathType Leaf) { $localPath }
+        $ConfigPath=if (!($ReleaseManagementOnly -or $PreflightOnly) -and (Test-Path -LiteralPath $devLocalPath -PathType Leaf)) { $devLocalPath }
+            elseif (Test-Path -LiteralPath $localPath -PathType Leaf) { $localPath }
             elseif (Test-Path -LiteralPath $legacyPath -PathType Leaf) { $legacyPath }
             else { Join-Path $PSScriptRoot 'deploy-debug.config.json' }
     }
@@ -69,7 +71,9 @@ try {
     if ($MasterDataOnly -and !$config.fileDatabase.enabled) { throw 'MasterDataOnly requires fileDatabase.enabled=true.' }
     $gateServerIds=@(Get-DeploymentGateRuntimeServerIds -Configuration $config -RuntimeServerIds @($normalized.ServerIds) `
         -PluginOnly:$PluginOnly -MasterDataOnly:$MasterDataOnly -ServerAlreadyRunning:$ServerAlreadyRunning)
-    $devLifecycle=Get-ControlDevLifecycleConfiguration -Configuration $config -RuntimeServerIds @($normalized.ServerIds) -ServerAlreadyRunning:$ServerAlreadyRunning
+    $devLifecycle=if ($ServerAlreadyRunning) { $null } else {
+        Get-ControlDevLifecycleConfiguration -Configuration $config -RuntimeServerIds @($normalized.ServerIds) -ServerAlreadyRunning:$ServerAlreadyRunning
+    }
     if ($ServerAlreadyRunning -and !$workflow.seedMasterData) { throw 'A running Dev requires devWorkflow.seedMasterData=true so its automatic master reload can be confirmed.' }
     if ($PluginOnly -and !$config.plugin.enabled) { throw 'PluginOnly requires plugin.enabled=true.' }
     if ($mode -eq 'Full' -and !$config.plugin.enabled -and !$config.fileDatabase.enabled -and !$config.api.enabled -and !$config.web.enabled) { throw 'No enabled deployment component.' }
@@ -134,10 +138,13 @@ try {
     $adapterId=if ($PluginOnly) { '02' } elseif ($MasterDataOnly) { '03' } else { '01' }
     $affected=@()
     if ($config.plugin.enabled -and !$MasterDataOnly) { $affected += Get-MaintenanceAbsolutePath $config.plugin.deployPath }
-    foreach ($name in @('api','web','fileDatabase')) {
-        if ($config[$name].enabled -and !$PluginOnly) { $affected += Get-MaintenanceAbsolutePath $config[$name].deployPath }
+    foreach ($name in @('api','web')) {
+        if ($config[$name].enabled -and !$PluginOnly -and !$MasterDataOnly) { $affected += Get-MaintenanceAbsolutePath $config[$name].deployPath }
     }
-    if ($config.fileDatabase.enabled -and !$PluginOnly) { $affected += Get-MaintenanceAbsolutePath $config.fileDatabase.sourcePath }
+    if ($config.fileDatabase.enabled -and !$PluginOnly) {
+        $affected += Get-MaintenanceAbsolutePath $config.fileDatabase.deployPath
+        $affected += Get-MaintenanceAbsolutePath $config.fileDatabase.sourcePath
+    }
     $requiredState=if ($MasterDataOnly -and $ServerAlreadyRunning) { 'Running' } else { 'Stopped' }
     $resumeReference=if ($resume) { $resume.RunReference } elseif ($managed) { New-ControlGateRunReference $workflow.runRoot } else { '' }
     $resumeWorkflowId=if ($resume) { $resume.WorkflowId } else { '' }
@@ -174,6 +181,7 @@ try {
         $arguments+=@('-WorkflowRunDirectory',$RunDirectory,'-WorkflowFingerprint',$fingerprint)
         if ($PluginOnly) { $arguments+='-PluginOnly' }
         if ($MasterDataOnly) { $arguments+='-MasterDataOnly' }
+        if ($ServerAlreadyRunning) { $arguments+='-ServerAlreadyRunning' }
         if ($config.plugin.enabled -and !$MasterDataOnly) {
             $arguments+=@('-TestMode',$testSelection.Mode)
             if ($testSelection.Tests) { $arguments+=@('-Tests',$testSelection.Tests) }

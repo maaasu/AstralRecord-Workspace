@@ -61,7 +61,9 @@ function Get-DevWorldMapRefreshPlan([string]$WorkspaceRoot, $Request) {
     $editorRoot = Join-Path $WorkspaceRoot '60_tool/master-data-editor'
     $toolRoot = Join-Path $WorkspaceRoot '60_tool'
     $configPath = Join-Path $editorRoot 'world-map-refresh.local.json'
-    $deploymentPath = Join-Path $toolRoot 'deploy/_shared/deploy-debug.local.json'
+    $devDeploymentPath = Join-Path $toolRoot 'deploy/_shared/deploy-dev.local.json'
+    $debugDeploymentPath = Join-Path $toolRoot 'deploy/_shared/deploy-debug.local.json'
+    $deploymentPath = if (Test-Path -LiteralPath $devDeploymentPath -PathType Leaf) { $devDeploymentPath } else { $debugDeploymentPath }
     $workflowScript = Join-Path $toolRoot 'deploy/maintenance/UpdateWorkflow.ps1'
     $gateScript = Join-Path $toolRoot 'dev/control-gate/Control.Gate.psm1'
     $plannerRoot = Join-Path $toolRoot 'dev/spawner-planner'
@@ -98,7 +100,7 @@ function Get-DevWorldMapRefreshPlan([string]$WorkspaceRoot, $Request) {
             throw '地図更新設定 world-map-refresh.local.json がありません。'
         }
         if (!(Test-Path -LiteralPath $deploymentPath -PathType Leaf)) {
-            throw 'Dev の運用設定 deploy-debug.local.json がありません。'
+            throw 'Dev の運用設定 deploy-dev.local.json / deploy-debug.local.json がありません。'
         }
         $config = Read-JobJson $configPath
         $deployment = Read-JobJson $deploymentPath
@@ -173,7 +175,7 @@ function Get-DevWorldMapRefreshPlan([string]$WorkspaceRoot, $Request) {
             $fingerprintFiles += Join-Path $plannerRoot 'policies/eriva-westroad.json'
         }
         $digests = foreach ($file in $fingerprintFiles) { (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash }
-        $descriptor = (@($worldId, $settings.Cache, $source.Path, $source.Fingerprint) + $digests) -join [char]10
+        $descriptor = (@($worldId, $deploymentPath, $settings.Cache, $source.Path, $source.Fingerprint) + $digests) -join [char]10
         $plan.Details.fingerprint = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($descriptor)))
         $plan.Details.paths = @(@{label='ワールド地図';source=$source.Path;destination=$cacheWorld})
         $plan.Details.canRun = $true

@@ -2,6 +2,7 @@
 param(
     [switch]$PluginOnly,
     [switch]$MasterDataOnly,
+    [switch]$ServerAlreadyRunning,
     [switch]$ReleaseManagementOnly,
     [switch]$PreflightOnly,
     [switch]$ApiResourcePackOnly,
@@ -39,6 +40,9 @@ if ($PluginOnly -and $ReleaseManagementOnly) {
 }
 if ($MasterDataOnly -and ($PluginOnly -or $ReleaseManagementOnly)) {
     throw "-MasterDataOnly cannot be combined with other component-only modes."
+}
+if ($ServerAlreadyRunning -and !$MasterDataOnly) {
+    throw "-ServerAlreadyRunning is only supported with -MasterDataOnly."
 }
 
 if ($PreflightOnly -and -not $ReleaseManagementOnly) {
@@ -2076,16 +2080,20 @@ if ($gateMode -eq 'Managed' -and !$PreflightOnly) {
     }
     $backendPaths=@()
     if ($config.plugin.enabled -and !$MasterDataOnly) { $backendPaths+=[IO.Path]::GetFullPath([string]$config.plugin.deployPath) }
-    foreach ($name in @('api','web','fileDatabase')) {
-        if ($config.$name.enabled -and !$PluginOnly) { $backendPaths+=[IO.Path]::GetFullPath([string]$config.$name.deployPath) }
+    foreach ($name in @('api','web')) {
+        if ($config.$name.enabled -and !$PluginOnly -and !$MasterDataOnly) { $backendPaths+=[IO.Path]::GetFullPath([string]$config.$name.deployPath) }
     }
-    if ($config.fileDatabase.enabled -and !$PluginOnly) { $backendPaths+=[IO.Path]::GetFullPath([string]$config.fileDatabase.sourcePath) }
+    if ($config.fileDatabase.enabled -and !$PluginOnly) {
+        $backendPaths+=[IO.Path]::GetFullPath([string]$config.fileDatabase.deployPath)
+        $backendPaths+=[IO.Path]::GetFullPath([string]$config.fileDatabase.sourcePath)
+    }
     $backendAdapter=if ($PluginOnly) { '02' } elseif ($MasterDataOnly) { '03' } else { '01' }
     $backendServerIds=@(Get-DeploymentGateRuntimeServerIds -Configuration $gateConfiguration `
-        -RuntimeServerIds @($gateConfiguration.devWorkflow.migration.serverIds) -PluginOnly:$PluginOnly -MasterDataOnly:$MasterDataOnly)
+        -RuntimeServerIds @($gateConfiguration.devWorkflow.migration.serverIds) -PluginOnly:$PluginOnly -MasterDataOnly:$MasterDataOnly -ServerAlreadyRunning:$ServerAlreadyRunning)
+    $backendRequiredState=if ($MasterDataOnly -and $ServerAlreadyRunning) { 'Running' } else { 'Stopped' }
     $backendGate=Enter-ControlGate -Configuration $gateConfiguration -Operation $backendAdapter `
         -RuntimeServerIds $backendServerIds -AffectedPaths $backendPaths `
-        -RequiredState 'Stopped' -RunReference $WorkflowRunDirectory
+        -RequiredState $backendRequiredState -RunReference $WorkflowRunDirectory
 }
 if (!$config.plugin.enabled -and ($TestMode -or $PSBoundParameters.ContainsKey('Tests'))) { throw 'TestMode/Tests require plugin.enabled=true.' }
 

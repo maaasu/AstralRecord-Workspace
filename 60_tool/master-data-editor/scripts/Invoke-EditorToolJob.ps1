@@ -418,9 +418,12 @@ function Get-RequiredJobPlan($Options) {
         } elseif ($Options['toolId'] -ceq '03') {
             $entry = Join-Path $toolRoot 'deploy/_shared/dev-update.ps1'
             $baseConfig = Join-Path $toolRoot 'deploy/_shared/deploy-debug.config.json'
+            $devLocalConfig = Join-Path $toolRoot 'deploy/_shared/deploy-dev.local.json'
             $localConfig = Join-Path $toolRoot 'deploy/_shared/deploy-debug.local.json'
-            $configPath = if (Test-Path -LiteralPath $localConfig) { $localConfig } else { $baseConfig }
-            $settingsFiles += @($localConfig, $baseConfig)
+            $configPath = if (Test-Path -LiteralPath $devLocalConfig -PathType Leaf) { $devLocalConfig }
+                elseif (Test-Path -LiteralPath $localConfig -PathType Leaf) { $localConfig }
+                else { $baseConfig }
+            $settingsFiles += @($devLocalConfig, $localConfig, $baseConfig)
             $testScript = Join-Path $toolRoot 'deploy/_shared/PluginTestSelection.ps1'
             $scriptFiles += @($testScript,
                 (Join-Path $toolRoot 'deploy/_shared/deploy-debug.ps1'))
@@ -434,7 +437,9 @@ function Get-RequiredJobPlan($Options) {
             $running = $Options['serverAlreadyRunning'] -eq $true
             $gateOptions = @{Configuration=$config;RuntimeServerIds=$migration.ServerIds;MasterDataOnly=$masterOnly;ServerAlreadyRunning=$running}
             $serverList = @(Get-DeploymentGateRuntimeServerIds @gateOptions)
-            $automatic = [bool](Get-ControlDevLifecycleConfiguration -Configuration $config -RuntimeServerIds $migration.ServerIds -ServerAlreadyRunning:$running)
+            $automatic = if ($running) { $false } else {
+                [bool](Get-ControlDevLifecycleConfiguration -Configuration $config -RuntimeServerIds $migration.ServerIds -ServerAlreadyRunning:$running)
+            }
             if ($masterOnly) { $invoke.MasterDataOnly = $true }
             if ($running) { $invoke.ServerAlreadyRunning = $true }
             if (!$masterOnly -and $Options['pluginTestMode'] -and ($config.plugin.enabled -or $Options['pluginTestMode'] -cne 'All')) {
