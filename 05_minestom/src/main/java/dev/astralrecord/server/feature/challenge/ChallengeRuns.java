@@ -5,6 +5,8 @@ import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
 import dev.astralrecord.server.feature.mob.DungeonMobProfile;
 import dev.astralrecord.server.feature.mob.CombatMob;
 import dev.astralrecord.server.feature.world.Worlds;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
@@ -22,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -157,6 +160,7 @@ public final class ChallengeRuns implements AutoCloseable {
         private final Set<UUID> emergencyJoining = new HashSet<>();
         private final CompletableFuture<Run> ready = new CompletableFuture<>();
         private volatile ChallengeArena arena;
+        private boolean reclaimQueued;
         private boolean arenaUnregistered;
         private CompletableFuture<Void> copyReclaim;
         private volatile State state = State.PREPARING;
@@ -324,6 +328,50 @@ public final class ChallengeRuns implements AutoCloseable {
     private Consumer<Run> dungeonMapChanged = run -> {};
     private boolean closed;
     private CompletableFuture<Void> stopped = new CompletableFuture<>();
+
+    // 複数会場で枠を共有する。要求の発行、ブロック書換、退場後の解放は互いを待たせない。
+    private final ArenaQueue chunkRequests = new ArenaQueue("challenge.prepare_chunks", 8);
+    private final ArenaQueue initialGates = new ArenaQueue("challenge.prepare_gates", 2);
+    private final ArenaQueue cleanup = new ArenaQueue("challenge.reclaim", 16);
+
+    /** ChallengeRuns のロック内で会場を一巡ずつ処理する。true なら次の一件を末尾に回す。 */
+    private final class ArenaQueue {
+        private final ArrayDeque<BooleanSupplier> pending = new ArrayDeque<>();
+        private final PerfSection section;
+        private final int limit;
+        private boolean scheduled;
+
+        ArenaQueue(String name, int limit) {
+            this.section = Perf.section(name);
+            this.limit = limit;
+        }
+
+        void add(BooleanSupplier step) {
+            pending.addLast(step);
+            if (!scheduled) {
+                scheduled = true;
+                main(section.wrap(this::advance));
+            }
+        }
+
+        private void advance() {
+            synchronized (ChallengeRuns.this) {
+                // 通常時は各処理 0.5 ms を目安とし、停止時は回収の待機期限に備えて枠を広げる。
+                long started = System.nanoTime();
+                long budget = closed ? 5_000_000L : 500_000L;
+                int remaining = closed ? limit * 8 : limit;
+                try {
+                    do {
+                        var step = pending.removeFirst();
+                        if (step.getAsBoolean()) pending.addLast(step);
+                    } while (!pending.isEmpty() && --remaining > 0 && System.nanoTime() - started < budget);
+                } finally {
+                    if (pending.isEmpty()) scheduled = false;
+                    else main(section.wrap(this::advance));
+                }
+            }
+        }
+    }
 
     public ChallengeRuns(Path root, Worlds worlds, Hooks hooks) {
         this(root, worlds, hooks, new Limits(OptionalInt.empty(), OptionalInt.empty()));
@@ -510,25 +558,60 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     private void prepareChunks(Run run, ChallengeArena arena) {
-        List<CompletableFuture<?>> chunks = new ArrayList<>();
-        chunks.add(
-                arena.instance()
-                        .loadChunk(run.spawn())
-                        .thenAccept(
-                                chunk -> {
-                                    if (chunk.getSections().stream()
-                                            .allMatch(s -> s.blockPalette().isEmpty()))
-                                        throw new IllegalStateException("入場地点の地形が空です。");
-                                }));
+        var positions = new LinkedHashSet<Pos>();
+        positions.add(run.spawn());
         if (run.dungeon()) {
             run.progress = new DungeonProgress(arena.rooms().layout);
-            for (Pos p : arena.rooms().gateChunks()) chunks.add(arena.instance().loadChunk(p));
+            positions.addAll(arena.rooms().gateChunks());
             for (var room : arena.rooms().layout.rooms())
-                chunks.add(arena.instance().loadChunk(arena.rooms().center(room.id())));
-            chunks.add(arena.instance().loadChunk(run.returnPosition()));
+                positions.add(arena.rooms().center(room.id()));
+            positions.add(run.returnPosition());
         }
-        CompletableFuture.allOf(chunks.toArray(CompletableFuture[]::new))
-                .whenComplete((v, e) -> main(() -> enter(run, e)));
+        var remaining = positions.iterator();
+        List<CompletableFuture<?>> chunks = new ArrayList<>();
+        chunkRequests.add(() -> {
+            if (run.state == State.PREPARING) {
+                try {
+                    var loaded = arena.instance().loadChunk(remaining.next());
+                    chunks.add(chunks.isEmpty() ? loaded.thenAccept(chunk -> {
+                        if (chunk.getSections().stream().allMatch(s -> s.blockPalette().isEmpty()))
+                            throw new IllegalStateException("入場地点の地形が空です。");
+                    }) : loaded);
+                    if (remaining.hasNext()) return true;
+                } catch (RuntimeException failed) {
+                    chunks.add(CompletableFuture.failedFuture(failed));
+                }
+            }
+            // 中止・失敗時も発行済みの要求を待つ。enter が pending を解放するまで会場を残す。
+            CompletableFuture.allOf(chunks.toArray(CompletableFuture[]::new))
+                    .whenComplete((v, e) -> main(() -> prepareGates(run, e)));
+            return false;
+        });
+    }
+
+    private synchronized void prepareGates(Run run, Throwable error) {
+        if (error != null || run.state != State.PREPARING || !run.dungeon()) {
+            enter(run, error);
+            return;
+        }
+        var rooms = run.arena.rooms();
+        var edges = rooms.layout.connections().iterator();
+        initialGates.add(() -> {
+            if (run.state == State.PREPARING) {
+                try {
+                    if (edges.hasNext()) {
+                        rooms.gate(run.instance(), edges.next().id(), false);
+                        return true;
+                    }
+                    run.instance().setBlock(run.returnPosition(), Block.LODESTONE);
+                } catch (RuntimeException failed) {
+                    enter(run, failed);
+                    return false;
+                }
+            }
+            enter(run, null);
+            return false;
+        });
     }
 
     private synchronized void enter(Run run, Throwable error) {
@@ -566,11 +649,6 @@ public final class ChallengeRuns implements AutoCloseable {
                     hooks.entryExcluded(run, player);
                 }
                 members = run.members();
-            }
-            if (run.dungeon()) {
-                for (var edge : run.arena.rooms().layout.connections())
-                    run.arena.rooms().gate(run.instance(), edge.id(), false);
-                run.instance().setBlock(run.returnPosition(), Block.LODESTONE);
             }
             for (Player player : members) {
                 run.pending++;
@@ -1723,17 +1801,12 @@ public final class ChallengeRuns implements AutoCloseable {
         if (run.state != State.CLOSING || run.pending > 0) return;
         if (run.arena != null) {
             if (!run.arenaUnregistered) {
+                if (run.reclaimQueued) return;
                 for (Player p : List.copyOf(run.instance().getPlayers())) evacuate(run, p);
                 if (!run.instance().getPlayers().isEmpty() || !run.leaving.isEmpty()) return;
-                for (Entity e : List.copyOf(run.instance().getEntities())) e.remove();
-                try {
-                    run.arena.unregister();
-                } catch (RuntimeException e) {
-                    System.err.println("挑戦会場の登録解除を再試行します: " + run.id + " " + e);
-                    return;
-                }
-                byInstance.remove(run.instance(), run);
-                run.arenaUnregistered = true;
+                run.reclaimQueued = true;
+                cleanup.add(() -> reclaimStep(run));
+                return;
             }
             if (run.arena.copy() != null) {
                 try {
@@ -1762,6 +1835,39 @@ public final class ChallengeRuns implements AutoCloseable {
         } finally {
             if (closed && runs.isEmpty()) stopped.complete(null);
         }
+    }
+
+    private boolean reclaimStep(Run run) {
+        var instance = run.instance();
+        if (run.pending > 0 || !run.leaving.isEmpty() || !instance.getPlayers().isEmpty()) {
+            run.reclaimQueued = false;
+            reclaim(run);
+            return false;
+        }
+        try {
+            var entities = instance.getEntities().iterator();
+            if (entities.hasNext()) {
+                entities.next().remove();
+                return true;
+            }
+            // Minestom の登録解除は残存チャンクを同期で全件解放するため、先に一件ずつ空にする。
+            var chunks = instance.getChunks().iterator();
+            if (chunks.hasNext()) {
+                instance.unloadChunk(chunks.next());
+                return true;
+            }
+            run.arena.unregister();
+        } catch (RuntimeException failed) {
+            // 既存の毎秒 tick で再試行する。登録解除に成功するまでコピーは削除しない。
+            run.reclaimQueued = false;
+            ServerExceptions.report("ChallengeRuns#reclaimStep:" + run.id, failed);
+            return false;
+        }
+        run.reclaimQueued = false;
+        byInstance.remove(instance, run);
+        run.arenaUnregistered = true;
+        reclaim(run);
+        return false;
     }
 
     @Override
