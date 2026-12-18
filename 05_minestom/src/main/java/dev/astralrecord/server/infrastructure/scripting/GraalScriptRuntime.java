@@ -83,6 +83,7 @@ public final class GraalScriptRuntime implements AutoCloseable {
             }
             """);
     private static final int BRIDGE_WARMUP_CALLS = 16;
+    private static final PerfSection SYNC_QUEUE = Perf.section("script.sync.queue");
 
     private final Engine engine;
     private final Limits limits;
@@ -142,6 +143,10 @@ public final class GraalScriptRuntime implements AutoCloseable {
 
     /** ID/フックを照合し、JSON だけで結果を返す。呼び出し元はゲーム変更を別途検証して適用する。 */
     public CompletionStage<String> invoke(ScriptRegistry.Key key, String hook, String jsonInput) {
+        return invoke(key, hook, jsonInput, false);
+    }
+
+    CompletionStage<String> invoke(ScriptRegistry.Key key, String hook, String jsonInput, boolean measureQueue) {
         Objects.requireNonNull(key);
         Objects.requireNonNull(hook);
         Objects.requireNonNull(jsonInput);
@@ -151,16 +156,20 @@ public final class GraalScriptRuntime implements AutoCloseable {
         if (jsonInput.length() > limits.maxInputChars()) return reject("Script input exceeds size limit");
         // ワーカー上の JS 実行時間を async 区間として計測する（ティック側の待ち時間は呼び出し元で計測）。
         PerfSection section = Perf.scriptSection(key.kind().name().toLowerCase(Locale.ROOT), key.id());
-        return submit(() -> section.call(() -> {
-            var context = opened.get();
-            if (context == null) throw new ScriptFailure("Script runtime closed");
-            context.resetLimits();
-            var result = bridge.execute(functions.get(key).get(hook), jsonInput);
-            if (!result.isString()) throw new ScriptFailure("Script did not return JSON");
-            String json = result.asString();
-            if (json.length() > limits.maxOutputChars()) throw new ScriptFailure("Script output exceeds size limit");
-            return json;
-        }), limits.callTime(), false);
+        long submittedAt = measureQueue ? System.nanoTime() : 0L;
+        return submit(() -> {
+            if (measureQueue) SYNC_QUEUE.recordAsyncNanos(System.nanoTime() - submittedAt);
+            return section.call(() -> {
+                var context = opened.get();
+                if (context == null) throw new ScriptFailure("Script runtime closed");
+                context.resetLimits();
+                var result = bridge.execute(functions.get(key).get(hook), jsonInput);
+                if (!result.isString()) throw new ScriptFailure("Script did not return JSON");
+                String json = result.asString();
+                if (json.length() > limits.maxOutputChars()) throw new ScriptFailure("Script output exceeds size limit");
+                return json;
+            });
+        }, limits.callTime(), false);
     }
 
     public State state() {

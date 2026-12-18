@@ -46,6 +46,11 @@ final class JfrProfiler implements AutoCloseable {
     static final int AUTO_WINDOW_SECONDS = 60;
     static final int MAX_SUMMARIES = 200;
     static final int MAX_JFR_FILES = 30;
+    private static final int AFTER_SPIKE_SECONDS = 3;
+    private static final Duration WAIT_THRESHOLD = Duration.ofMillis(20);
+    private static final List<String> WAIT_EVENTS = List.of(
+            "jdk.ThreadPark", "jdk.JavaMonitorEnter", "jdk.FileRead", "jdk.FileWrite",
+            "jdk.SocketRead", "jdk.SocketWrite");
     private static final ZoneId ZONE = ZoneId.of("Asia/Tokyo");
     private static final DateTimeFormatter ID_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.ROOT);
     private static final DateTimeFormatter YEAR = DateTimeFormatter.ofPattern("yyyy", Locale.ROOT);
@@ -67,6 +72,7 @@ final class JfrProfiler implements AutoCloseable {
     private final Path profilesRoot;
     private final String serverId;
     private final String serverSlug;
+    private final boolean extendedDiagnostics;
     private final ScheduledExecutorService worker;
     private final Consumer<JsonObject> sink;
     private final MsptSource mspt;
@@ -84,6 +90,7 @@ final class JfrProfiler implements AutoCloseable {
         this.profilesRoot = telemetryRoot.resolve("profiles");
         this.serverId = serverId;
         this.serverSlug = slug(serverId);
+        this.extendedDiagnostics = "dev".equalsIgnoreCase(serverId) || "Dev2".equals(serverId);
         this.worker = worker;
         this.sink = sink;
         this.mspt = mspt;
@@ -101,6 +108,11 @@ final class JfrProfiler implements AutoCloseable {
                 started.setMaxAge(MAX_AGE);
                 started.enable("jdk.ExecutionSample").withPeriod(SAMPLE_PERIOD).withStackTrace();
                 started.enable("jdk.GarbageCollection");
+                if (extendedDiagnostics) {
+                    for (String event : WAIT_EVENTS) {
+                        started.enable(event).withThreshold(WAIT_THRESHOLD).withStackTrace();
+                    }
+                }
                 synchronized (lock) {
                     if (closed) {
                         started.close();
@@ -114,6 +126,10 @@ final class JfrProfiler implements AutoCloseable {
                 LOG.log(System.Logger.Level.WARNING, "JFR の連続記録を開始できません。プロファイルは無効です。", unavailable);
             }
         });
+    }
+
+    boolean extendedDiagnostics() {
+        return extendedDiagnostics;
     }
 
     boolean available() {
@@ -132,6 +148,12 @@ final class JfrProfiler implements AutoCloseable {
     String requestAuto(String reason) {
         Instant now = Instant.now();
         return request("auto", reason, null, now.minusSeconds(AUTO_WINDOW_SECONDS), now, 0, null);
+    }
+
+    /** 単発の遅延前後を連続記録から切り出す。 */
+    String requestAutoSpike(Instant spikeAt, String reason) {
+        return request("auto", reason, null, spikeAt.minusSeconds(AUTO_WINDOW_SECONDS),
+                spikeAt.plusSeconds(AFTER_SPIKE_SECONDS), AFTER_SPIKE_SECONDS, null);
     }
 
     /** 指定秒数待ってから直近その秒数を切り出す。実行中・無効なら null。 */

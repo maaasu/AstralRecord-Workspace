@@ -2,13 +2,14 @@ package dev.astralrecord.server.feature.world;
 
 import dev.astralrecord.server.infrastructure.perf.Perf;
 import dev.astralrecord.server.infrastructure.perf.PerfSection;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.WeakHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.CoordConversion;
 import net.minestom.server.coordinate.Point;
@@ -31,21 +32,36 @@ import net.minestom.server.timer.TaskSchedule;
  */
 public final class WorldChunkUnloader implements AutoCloseable {
     private static final int PERIOD_TICKS = 20;
-    private static final long IDLE_CYCLES_BEFORE_UNLOAD = 60L;
-    private static final int MAX_UNLOADS_PER_CYCLE = 32;
+    private static final long IDLE_TICKS_BEFORE_UNLOAD = 60L * PERIOD_TICKS;
+    private static final int MAX_CHUNKS_PER_TICK = 128;
+    private static final int MAX_UNLOADS_PER_TICK = 2;
+    private static final int MAX_UNLOADS_PER_PERIOD = 32;
+    private static final long SWEEP_BUDGET_NANOS = 1_000_000L;
     private static final int SPAWN_KEEP_RADIUS = 2;
     private static final PerfSection PERF_UNLOAD = Perf.section("world.chunk_unload");
 
-    private final Worlds worlds;
-    private final Map<InstanceContainer, Map<Long, Long>> idleSince = new IdentityHashMap<>();
+    private final Supplier<List<Worlds.ManagedWorld>> managedWorlds;
+    // チャンクの再読込時に古いアイドル時刻を引き継がない。外部から解放された個体も保持しない。
+    private final Map<Chunk, Long> idleSince = new WeakHashMap<>();
     private final Map<InstanceContainer, Set<Long>> dirtyChunks = new ConcurrentHashMap<>();
     private final EventNode<Event> events = EventNode.all("world-chunk-unloader");
     private Task task;
-    private long cycle;
+    private long tick;
+    private long nextPass;
+    private int remainingUnloads;
+    private Iterator<Worlds.ManagedWorld> pendingWorlds;
+    private Iterator<Chunk> pendingChunks;
+    private Worlds.ManagedWorld scanningWorld;
+    private int spawnChunkX;
+    private int spawnChunkZ;
     private boolean closed;
 
     public WorldChunkUnloader(Worlds worlds) {
-        this.worlds = Objects.requireNonNull(worlds);
+        this(worlds::managedWorlds);
+    }
+
+    WorldChunkUnloader(Supplier<List<Worlds.ManagedWorld>> managedWorlds) {
+        this.managedWorlds = Objects.requireNonNull(managedWorlds);
     }
 
     public synchronized void start() {
@@ -64,7 +80,7 @@ public final class WorldChunkUnloader implements AutoCloseable {
         });
         MinecraftServer.getGlobalEventHandler().addChild(events);
         task = MinecraftServer.getSchedulerManager().scheduleTask(
-                PERF_UNLOAD.wrap(this::sweep), TaskSchedule.tick(PERIOD_TICKS), TaskSchedule.tick(PERIOD_TICKS));
+                PERF_UNLOAD.wrap(this::sweep), TaskSchedule.tick(PERIOD_TICKS), TaskSchedule.tick(1));
     }
 
     @Override
@@ -76,6 +92,9 @@ public final class WorldChunkUnloader implements AutoCloseable {
             task = null;
         }
         MinecraftServer.getGlobalEventHandler().removeChild(events);
+        pendingWorlds = null;
+        pendingChunks = null;
+        scanningWorld = null;
         idleSince.clear();
         dirtyChunks.clear();
     }
@@ -89,59 +108,76 @@ public final class WorldChunkUnloader implements AutoCloseable {
 
     private synchronized void sweep() {
         if (closed) return;
-        cycle++;
-        int remainingBudget = MAX_UNLOADS_PER_CYCLE;
-        var activeInstances = new HashSet<InstanceContainer>();
-
-        for (Worlds.ManagedWorld world : worlds.managedWorlds()) {
-            InstanceContainer instance = world.instance();
-            activeInstances.add(instance);
-            Pos spawn = world.spawn();
-            int spawnChunkX = CoordConversion.globalToChunk(spawn.blockX());
-            int spawnChunkZ = CoordConversion.globalToChunk(spawn.blockZ());
-            Set<Long> dirty = dirtyChunks.get(instance);
-            Map<Long, Long> tracked = idleSince.computeIfAbsent(instance, ignored -> new HashMap<>());
-
-            var loadedKeys = new HashSet<Long>();
-            for (Chunk chunk : instance.getChunks()) {
-                if (!chunk.isLoaded()) continue;
-                int cx = chunk.getChunkX();
-                int cz = chunk.getChunkZ();
-                long key = CoordConversion.chunkIndex(cx, cz);
-                loadedKeys.add(key);
-
-                if (isProtected(instance, chunk, cx, cz, spawnChunkX, spawnChunkZ, dirty, key)) {
-                    tracked.remove(key);
-                    continue;
-                }
-                Long firstIdle = tracked.putIfAbsent(key, cycle);
-                if (firstIdle == null || cycle - firstIdle < IDLE_CYCLES_BEFORE_UNLOAD || remainingBudget <= 0) {
-                    continue;
-                }
-                // WorldTransfer の事前読込と同じモニターで同期し、移動直前のチャンクを解放しない。
-                synchronized (instance) {
-                    if (!chunk.isLoaded() || isProtected(instance, chunk, cx, cz, spawnChunkX, spawnChunkZ, dirty, key)) {
-                        tracked.remove(key);
-                        continue;
-                    }
-                    instance.unloadChunk(chunk);
-                    tracked.remove(key);
-                    loadedKeys.remove(key);
-                    remainingBudget--;
-                }
-            }
-            tracked.keySet().retainAll(loadedKeys);
+        tick++;
+        if ((tick - 1) % PERIOD_TICKS == 0) remainingUnloads = MAX_UNLOADS_PER_PERIOD;
+        if (remainingUnloads == 0) return;
+        if (pendingWorlds == null) {
+            if (tick < nextPass) return;
+            nextPass = tick + PERIOD_TICKS;
+            pendingWorlds = managedWorlds.get().iterator();
         }
-        idleSince.keySet().retainAll(activeInstances);
+
+        int unloaded = 0;
+        long started = System.nanoTime();
+        for (int checked = 0; checked < MAX_CHUNKS_PER_TICK; checked++) {
+            // 途中で処理を中断する目安。単体の解放やロック待ちに 1ms を保証するものではない。
+            if (checked > 0 && System.nanoTime() - started >= SWEEP_BUDGET_NANOS) return;
+            if (pendingChunks == null || !pendingChunks.hasNext() || !scanningWorld.instance().isRegistered()) {
+                if (!pendingWorlds.hasNext()) {
+                    pendingWorlds = null;
+                    pendingChunks = null;
+                    scanningWorld = null;
+                    return;
+                }
+                scanningWorld = pendingWorlds.next();
+                Pos spawn = scanningWorld.spawn();
+                spawnChunkX = CoordConversion.globalToChunk(spawn.blockX());
+                spawnChunkZ = CoordConversion.globalToChunk(spawn.blockZ());
+                // Minestom のチャンクマップは並行イテレーターを返す。全件コピーはせず次のtickで続ける。
+                pendingChunks = scanningWorld.instance().getChunks().iterator();
+                continue;
+            }
+            Chunk chunk = pendingChunks.next();
+            if (inspect(scanningWorld.instance(), chunk)) {
+                unloaded++;
+                remainingUnloads--;
+                // 解放できる候補を読み飛ばさず、次のtick/周期に巡回を続ける。
+                if (unloaded >= MAX_UNLOADS_PER_TICK || remainingUnloads == 0) return;
+            }
+        }
     }
 
-    private static boolean isProtected(InstanceContainer instance, Chunk chunk, int cx, int cz,
-                                       int spawnChunkX, int spawnChunkZ, Set<Long> dirty, long key) {
+    private boolean inspect(InstanceContainer instance, Chunk chunk) {
+        if (!chunk.isLoaded()) return false;
+        int cx = chunk.getChunkX();
+        int cz = chunk.getChunkZ();
+        long key = CoordConversion.chunkIndex(cx, cz);
+        if (isProtected(instance, chunk, cx, cz, key)) {
+            idleSince.remove(chunk);
+            return false;
+        }
+        Long firstIdle = idleSince.putIfAbsent(chunk, tick);
+        if (firstIdle == null || tick - firstIdle < IDLE_TICKS_BEFORE_UNLOAD) return false;
+
+        // WorldTransfer の事前読込と同じモニターで同期し、解放直前に保護条件を再確認する。
+        synchronized (instance) {
+            if (!chunk.isLoaded() || instance.getChunk(cx, cz) != chunk || isProtected(instance, chunk, cx, cz, key)) {
+                idleSince.remove(chunk);
+                return false;
+            }
+            instance.unloadChunk(chunk);
+            idleSince.remove(chunk);
+            return true;
+        }
+    }
+
+    private boolean isProtected(InstanceContainer instance, Chunk chunk, int cx, int cz, long key) {
         if (!chunk.getViewers().isEmpty()) return true;
         if (!instance.getChunkEntities(chunk).isEmpty()) return true;
         if (Math.abs(cx - spawnChunkX) <= SPAWN_KEEP_RADIUS && Math.abs(cz - spawnChunkZ) <= SPAWN_KEEP_RADIUS) {
             return true;
         }
+        Set<Long> dirty = dirtyChunks.get(instance);
         return dirty != null && dirty.contains(key);
     }
 }
