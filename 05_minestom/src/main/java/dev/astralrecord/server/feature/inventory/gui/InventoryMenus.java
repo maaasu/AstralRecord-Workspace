@@ -4,6 +4,7 @@ import static dev.astralrecord.server.feature.inventory.gui.InventoryMenusLayout
 import static dev.astralrecord.server.feature.inventory.persistence.InventoryStore.Slot;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.inventory.persistence.NexusScriptureGrant;
 import dev.astralrecord.server.infrastructure.master.MasterData;
@@ -245,6 +246,54 @@ public final class InventoryMenus {
                 });
     }
 
+    /** 初回参加の接続キューで作成し、反映するまで states からは参照させない。 */
+    public final class PreparedBag {
+        private final State state;
+        private final boolean javaPack;
+        private final boolean bedrock;
+        private final CharacterState.Projection projection;
+        private byte renderedHeld;
+        private boolean renderedEmptySlotPack;
+
+        public PreparedBag(Data data, CharacterState character, boolean javaPack, boolean bedrock) {
+            this.javaPack = javaPack;
+            this.bedrock = bedrock;
+            state = new State(data);
+            projection = character.new Projection((item, stack) ->
+                    styled(state, stack, item.id(), item.instanceId(), javaPack, bedrock));
+            // 拡張枠の判定はプレイヤーの現在の効果を参照するため、tick 上の renderNative に任せる。
+            for (int index = 1; index <= COLUMNS * ROWS; index++) {
+                Slot cell = bag(index);
+                if (state.cells.containsKey(cell))
+                    state.icons.put(cell, createIcon(state, cell, javaPack, bedrock));
+            }
+        }
+
+        public boolean matches(Player player, String language) {
+            return javaPack == javaGuiPack.test(player) && bedrock == BedrockInventoryBridge.isBedrock(player)
+                    && Objects.equals(language, state.data.language());
+        }
+
+        public void apply(Player player, boolean switched) {
+            projection.apply(player, switched);
+        }
+
+        public void render(Player player) {
+            renderedHeld = player.getHeldSlot();
+            renderedEmptySlotPack = !bedrock && hotbarEmptySlotPack.test(player);
+            renderNative(player, state);
+        }
+
+        public void publish(Player player) {
+            // 完了前のパック変更では themeChanged による同期再描画を起こさない。
+            // GUI テーマを使わない場合も、空き枠のモデルだけ切り替わることがある。
+            if (renderedHeld != player.getHeldSlot()
+                    || (!bedrock && renderedEmptySlotPack != hotbarEmptySlotPack.test(player)))
+                renderEmptyHotbar(player, state);
+            states.put(player, state);
+        }
+    }
+
     /** キャラクター復元、操作後、画面復旧時に、現在の所持状態を表示する。 */
     public void projectBag(Player player, Data data) {
         State previous = states.get(player);
@@ -354,13 +403,19 @@ public final class InventoryMenus {
         String instanceId = stack.instanceId() == null ? null : stack.instanceId().toString();
         if (!stack.itemId().equals(current.getTag(PROJECTED))
                 || !Objects.equals(instanceId, current.getTag(PROJECTED_INSTANCE))) return;
-        JsonObject master = itemMaster(state, stack.itemId());
-        if (master == null) return;
-        ItemStack rendered = ItemAppearance.withTooltip(current, master, stack.itemId(), field(master, "name"),
-                javaGuiPack.test(player), BedrockInventoryBridge.isBedrock(player), instance(state, stack),
+        ItemStack rendered = styled(state, current, stack.itemId(), stack.instanceId(),
+                javaGuiPack.test(player), BedrockInventoryBridge.isBedrock(player));
+        if (!rendered.equals(current)) player.getInventory().setItemStack(index, rendered);
+    }
+
+    private static ItemStack styled(State state, ItemStack current, String itemId, UUID instanceId,
+                                    boolean javaPack, boolean bedrock) {
+        JsonObject master = itemMaster(state, itemId);
+        if (master == null) return current;
+        return ItemAppearance.withTooltip(current, master, itemId, field(master, "name"),
+                javaPack, bedrock, instanceId == null ? null : state.data.view().equipmentInstance(instanceId),
                 id -> itemMaster(state, id),
                 state.data.masters() == null ? null : state.data.masters()::characterClass);
-        if (!rendered.equals(current)) player.getInventory().setItemStack(index, rendered);
     }
 
     private void renderEmptyHotbar(Player p, State s) {
@@ -1080,10 +1135,11 @@ public final class InventoryMenus {
     }
 
     private ItemStack stack(Player player, State state, Slot slot) {
-        return state.icons.computeIfAbsent(slot, key -> createIcon(player, state, key));
+        return state.icons.computeIfAbsent(slot, key ->
+                createIcon(state, key, javaGuiPack.test(player), BedrockInventoryBridge.isBedrock(player)));
     }
 
-    private ItemStack createIcon(Player player, State state, Slot slot) {
+    private ItemStack createIcon(State state, Slot slot, boolean javaPack, boolean bedrock) {
         Stack stack = state.cells.get(slot);
         String title = slotTitle(state, slot);
         if (stack == null)
@@ -1093,7 +1149,7 @@ public final class InventoryMenus {
         if (name == null) name = title;
         JsonObject instance = instance(state, stack);
         ItemStack display = ItemAppearance.displayStack(master, stack.itemId(), name, stack.quantity(), stack.individual(),
-                javaGuiPack.test(player), BedrockInventoryBridge.isBedrock(player), instance,
+                javaPack, bedrock, instance,
                 id -> itemMaster(state, id),
                 state.data.masters() == null ? null : state.data.masters()::characterClass);
         if (!stack.individual() || master == null || !(master.get("equipment") instanceof JsonObject gear)) return display;

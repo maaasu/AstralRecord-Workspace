@@ -51,16 +51,31 @@ public final class InventoryMemory {
         initialize(loaded, true);
     }
 
-    public synchronized void initialize(View loaded, boolean writable) {
-        View displayed;
-        try {
-            displayed = writable ? InventoryStore.normalizeBag(loaded) : loaded;
-        } catch (IOException invalid) {
-            throw new IllegalArgumentException("バッグの表示状態を作成できません", invalid);
+    /** 正規化で表示が変わっても、保存の基準は読み込んだ版のままにする。 */
+    public static final class Initial {
+        private final View loaded;
+        private final View displayed;
+
+        public Initial(View loaded, boolean writable) {
+            this.loaded = loaded;
+            try {
+                displayed = writable ? InventoryStore.normalizeBag(loaded) : loaded;
+            } catch (IOException invalid) {
+                throw new IllegalArgumentException("バッグの表示状態を作成できません", invalid);
+            }
         }
-        baseline = loaded;
-        savedContents = loaded;
-        current = displayed;
+
+        public View view() { return displayed; }
+    }
+
+    public synchronized void initialize(View loaded, boolean writable) {
+        install(new Initial(loaded, writable));
+    }
+
+    public synchronized void install(Initial initial) {
+        baseline = initial.loaded;
+        savedContents = initial.loaded;
+        current = initial.displayed;
         pending = null;
         blocked = false;
         questRewardReserved = false;

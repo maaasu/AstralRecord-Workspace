@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.function.BiFunction;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.EquipmentSlot;
@@ -146,26 +147,42 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
         throw new IllegalStateException("キャラクターレベルが不正です");
     }
 
-    /** メインスレッドで、本人の現行セッションに一回だけ適用する。 */
-    public void apply(Player player, boolean switched) {
-        if (!playerId.equals(player.getUuid())) throw new IllegalArgumentException("キャラクターの所有者が一致しません");
-        var bar = new HashMap<Integer, ItemStack>();
-        var armor = new EnumMap<EquipmentSlot, ItemStack>(EquipmentSlot.class);
-        if (gameplay()) {
-            hotbar.forEach((index,item) -> bar.put(index,item.stack()));
+    /** プレイヤーに触れず、説明文を含む装備と経験値バーを組み立てる。 */
+    public final class Projection {
+        private final Map<Integer, ItemStack> bar = new HashMap<>();
+        private final Map<EquipmentSlot, ItemStack> armor = new EnumMap<>(EquipmentSlot.class);
+        private final float progress = experienceProgress();
+
+        public Projection(BiFunction<Item, ItemStack, ItemStack> decorate) {
+            if (!gameplay()) return;
+            hotbar.forEach((index,item) -> bar.put(index, decorate.apply(item, item.stack())));
             for (var eq : equipment) {
                 var slot = "ACCESSORY".equals(eq.slotType()) ? EquipmentSlot.OFF_HAND : ARMOR.get(eq.slotType());
-                if (slot != null && eq.slot() == 0) armor.put(slot,eq.item().stack());
+                if (slot != null && eq.slot() == 0)
+                    armor.put(slot, decorate.apply(eq.item(), eq.item().stack()));
             }
+            if (bar.containsKey(10)) armor.putIfAbsent(EquipmentSlot.OFF_HAND,bar.get(10));
         }
+
+        public void apply(Player player, boolean switched) {
+            CharacterState.this.apply(player, switched, this);
+        }
+    }
+
+    /** メインスレッドで、本人の現行セッションに一回だけ適用する。 */
+    public void apply(Player player, boolean switched) {
+        new Projection((item, stack) -> stack).apply(player, switched);
+    }
+
+    private void apply(Player player, boolean switched, Projection projection) {
+        if (!playerId.equals(player.getUuid())) throw new IllegalArgumentException("キャラクターの所有者が一致しません");
         if (gameplay() && player.getGameMode() != GameMode.ADVENTURE && (switched || player.getGameMode() != GameMode.CREATIVE)) {
             player.setGameMode(GameMode.ADVENTURE);
         } else if (mode == 2 && player.getGameMode() == GameMode.ADVENTURE) {
             player.setGameMode(GameMode.SURVIVAL);
         }
-        float progress = experienceProgress();
         player.setLevel(level);
-        player.setExp(progress);
+        player.setExp(projection.progress);
         if (switched) {
             if (!gameplay() && player.getFood() != 20) player.setFood(20);
             player.setView(yaw,pitch);
@@ -173,15 +190,14 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
         }
         health.apply(player, switched);
         for (int i = 0; i < 9; i++) {
-            ItemStack next = bar.get(i + 1);
+            ItemStack next = projection.bar.get(i + 1);
             ItemStack previous = player.getInventory().getItemStack(i);
             boolean retainAdminItem = !switched && AdminWorldTeleportItem.matches(previous);
             if (next != null || (isProjected(previous) && !retainAdminItem))
                 player.getInventory().setItemStack(i, next == null ? ItemStack.AIR : next);
         }
-        if (bar.containsKey(10)) armor.putIfAbsent(EquipmentSlot.OFF_HAND,bar.get(10));
         for (var slot : List.of(EquipmentSlot.OFF_HAND,EquipmentSlot.HELMET,EquipmentSlot.CHESTPLATE,EquipmentSlot.LEGGINGS,EquipmentSlot.BOOTS)) {
-            ItemStack next = armor.get(slot);
+            ItemStack next = projection.armor.get(slot);
             if (next != null || isProjected(player.getEquipment(slot))) player.setEquipment(slot, next == null ? ItemStack.AIR : next);
         }
     }
