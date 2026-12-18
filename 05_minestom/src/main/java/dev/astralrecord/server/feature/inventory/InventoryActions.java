@@ -40,6 +40,8 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
@@ -47,6 +49,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.sound.Sound;
 import net.minestom.server.MinecraftServer;
@@ -67,6 +70,8 @@ public final class InventoryActions {
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final MasterData masters;
+    private final ArrayDeque<Runnable> dropNotices = new ArrayDeque<>();
+    private int savePhase;
     private ConfirmedLevelUp levelUp = (player, level, rebirth, classLevel) -> {};
 
     public InventoryActions(
@@ -630,7 +635,17 @@ public final class InventoryActions {
         return "pet".equalsIgnoreCase(category) || "pet_egg".equalsIgnoreCase(category);
     }
 
+    private record DropStyle(boolean javaPack, boolean bedrock, boolean ranges) {
+        static DropStyle of(Player viewer, Session session) {
+            boolean bedrock = BedrockInventoryBridge.isBedrock(viewer);
+            return new DropStyle(!bedrock && session.guiPackReady, bedrock,
+                    PlayerSettings.enabled(viewer, RANDOM_STATUS_RANGE_DISPLAY));
+        }
+    }
+
+    /** 報酬確定後の tick で本人へ即時に通知し、他の閲覧者の分だけを順に配る。 */
     public void announceDrops(Player recipient, MasterData.Snapshot masters, String category, List<Reward> drops) {
+        Session owner = sessions.get(recipient);
         for (var drop : drops) {
             boolean rare = drop.rare(category);
             if (rare) {
@@ -640,27 +655,51 @@ public final class InventoryActions {
             }
             var master = masters.item(drop.itemId());
             String label = master != null && master.has("name") ? master.get("name").getAsString() : drop.itemId();
-            sessions.forEach((viewer, session) -> {
-                if (viewer != recipient && !rare || !PlayerSettings.enabled(viewer, DROP_LOG_DISPLAY)) return;
+            var names = new HashMap<DropStyle, Component>();
+            Function<DropStyle, Component> render = style -> {
                 var item = ItemAppearance.displayStack(master, drop.itemId(), label,
-                        drop.amount(), false, session.guiPackReady,
-                        BedrockInventoryBridge.isBedrock(viewer), null, masters::item, masters::characterClass);
-                if (PlayerSettings.enabled(viewer, RANDOM_STATUS_RANGE_DISPLAY))
-                    item = ItemTooltip.showRandomRanges(item);
-                var name = item.get(DataComponents.CUSTOM_NAME, Component.text(drop.itemId()))
+                        drop.amount(), false, style.javaPack(), style.bedrock(), null, masters::item, masters::characterClass);
+                if (style.ranges()) item = ItemTooltip.showRandomRanges(item);
+                return item.get(DataComponents.CUSTOM_NAME, Component.text(drop.itemId()))
                         .hoverEvent(item.asHoverEvent());
-                var quantity = Component.text(drop.amount());
-                if (!rare) message(viewer, session, "P_5732", name, quantity);
-                else {
-                    var rate = Component.text(BigDecimal.valueOf(drop.rate()).stripTrailingZeros().toPlainString());
-                    if (viewer == recipient) message(viewer, session, "P_5728", name, quantity, rate);
-                    else {
-                        message(viewer, session, "P_5733", Component.text(recipient.getUsername()), name, quantity, rate);
-                        viewer.playSound(Sound.sound(SoundEvent.BLOCK_GRAVEL_PLACE, Sound.Source.PLAYER, .8f, .75f));
-                    }
-                }
+            };
+            var quantity = Component.text(drop.amount());
+            var rate = rare ? Component.text(BigDecimal.valueOf(drop.rate()).stripTrailingZeros().toPlainString()) : null;
+            if (owner != null && PlayerSettings.enabled(recipient, DROP_LOG_DISPLAY)) {
+                var name = names.computeIfAbsent(DropStyle.of(recipient, owner), render);
+                if (rare) message(recipient, owner, "P_5728", name, quantity, rate);
+                else message(recipient, owner, "P_5732", name, quantity);
+            }
+            if (!rare) continue;
+            var username = Component.text(recipient.getUsername());
+            boolean idle = dropNotices.isEmpty();
+            sessions.forEach((viewer, session) -> {
+                if (viewer == recipient || !PlayerSettings.enabled(viewer, DROP_LOG_DISPLAY)) return;
+                dropNotices.addLast(() -> {
+                    if (!viewer.isOnline() || !sessions.isCurrent(viewer, session) || session.transferring
+                            || !PlayerSettings.enabled(viewer, DROP_LOG_DISPLAY)) return;
+                    var name = names.computeIfAbsent(DropStyle.of(viewer, session), render);
+                    message(viewer, session, "P_5733", username, name, quantity, rate);
+                    viewer.playSound(Sound.sound(SoundEvent.BLOCK_GRAVEL_PLACE, Sound.Source.PLAYER, .8f, .75f));
+                });
             });
+            if (idle && !dropNotices.isEmpty()) MinecraftServer.getSchedulerManager().scheduleNextTick(this::sendDropNotices);
         }
+    }
+
+    private void sendDropNotices() {
+        // 通常は8人ずつ。連続ドロップでも待ち行列が伸び続けないよう、滞留時は残りの1秒分を目安に増やす。
+        int count = Math.max(8, Math.ceilDiv(dropNotices.size(), 20));
+        while (count-- > 0 && !dropNotices.isEmpty()) {
+            try {
+                dropNotices.getFirst().run();
+            } catch (RuntimeException failure) {
+                ServerExceptions.report("InventoryActions#sendDropNotices", failure);
+            } finally {
+                dropNotices.removeFirst();
+            }
+        }
+        if (!dropNotices.isEmpty()) MinecraftServer.getSchedulerManager().scheduleNextTick(this::sendDropNotices);
     }
 
     public void notifyDiscardedDrop(Player player, Session session) {
@@ -921,14 +960,18 @@ public final class InventoryActions {
     }
 
     public void scheduleSaves() {
-        MinecraftServer.getSchedulerManager().buildTask(
-                        () -> sessions.forEach((player, session) -> {
-                            maintainSettings(player, session);
-                            requestSave(player, true);
-                        }))
-                .delay(TaskSchedule.seconds(5))
-                .repeat(TaskSchedule.seconds(5))
-                .schedule();
+        // 初回も5秒以内に確認するため、接続を5群に分けて毎秒1群を処理する。
+        var interval = TaskSchedule.seconds(1);
+        MinecraftServer.getSchedulerManager().scheduleTask(() -> {
+            int phase = savePhase;
+            savePhase = (phase + 1) % 5;
+            sessions.forEach((player, session) -> {
+                if (Math.floorMod(session.connectionIdentity().hashCode(), 5) != phase
+                        || !player.isOnline() || !sessions.isCurrent(player, session)) return;
+                maintainSettings(player, session);
+                requestSave(player, true);
+            });
+        }, interval, interval);
     }
 
     private void message(Player player, Session session, String key, Component... arguments) {
