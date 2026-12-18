@@ -58,8 +58,8 @@ nodes:
     ref: guide:beginner_moss_tomb_ruins
     icon: MOSSY_STONE_BRICKS
     label: "第7章クリア"
-    note: "モス・トゥームの地下遺跡を1回踏破。転職先で使う武器を装備している想定。踏破報酬の受け取りは任意で、受け取る前に章を達成する。"
-    x: 4880
+    note: "モス・トゥームの地下遺跡を1回踏破。転職先で使うストーンモス武器を装備している想定。踏破報酬の受け取りは任意で、受け取る前に章を達成する。"
+    x: 5120
     y: 0
 
   # ============================================================
@@ -109,11 +109,41 @@ nodes:
     note: "ノクスソードを装備し、第4章のスキル設定を引き継いだ代表例。ストーンモス武器はプレイヤーLv.4から装備できる。工賃600ゴールドの交換は任意。"
     x: 3440
     y: -220
-  - id: chapter_6_build
-    ref: progression_preset:adventurer_chapter_5_clear
-    label: "転職の開始ビルド"
-    note: "第5章クリアの代表例を使う。プレイヤーLv.3、冒険者Lv.11でミラの「クラス」からソードマンに転職すると、ノクスソードを持ったソードマンLv.1の状態を再現できる。"
+  - id: chapter_6_swordsman_build
+    ref: progression_preset:swordsman_chapter_6_clear
+    classes: [class:swordsman]
+    note: "ソードマン。プレイヤーLv.3・職業Lv.1。ノクスソードを装備し、第5章の所持品とアストラルエッジ・メディテーションを引き継ぐ。"
+    x: 4040
+    y: -220
+  - id: chapter_6_hunter_build
+    ref: progression_preset:hunter_chapter_6_clear
+    classes: [class:hunter]
+    note: "ハンター。プレイヤーLv.3・職業Lv.1。ノクスボウを装備し、第5章の所持品と習得スキルを引き継ぐ。ハンター用スキルの設定は第7章で行う。"
     x: 4280
+    y: -220
+  - id: chapter_6_mage_build
+    ref: progression_preset:mage_chapter_6_clear
+    classes: [class:mage]
+    note: "メイジ。プレイヤーLv.3・職業Lv.1。ノクススタッフを装備し、第5章の所持品と習得スキルを引き継ぐ。メイジ用スキルの設定は第7章で行う。"
+    x: 4520
+    y: -220
+  - id: chapter_7_swordsman_build
+    ref: progression_preset:swordsman_chapter_7_clear
+    classes: [class:swordsman]
+    note: "ソードマン。プレイヤーLv.5・職業Lv.12。ストーンモス・ソードを装備し、アストラルエッジ・スマッシュ・チャレンジングロアを設定、タンクシールドアクティベートを習得。"
+    x: 4880
+    y: -220
+  - id: chapter_7_hunter_build
+    ref: progression_preset:hunter_chapter_7_clear
+    classes: [class:hunter]
+    note: "ハンター。プレイヤーLv.5・職業Lv.12。ストーンモス・ボウを装備し、クイックショット・フェイドショット・アローレインを設定。"
+    x: 5120
+    y: -220
+  - id: chapter_7_mage_build
+    ref: progression_preset:mage_chapter_7_clear
+    classes: [class:mage]
+    note: "メイジ。プレイヤーLv.5・職業Lv.12。ストーンモス・スタッフを装備し、マナバースト・ライトニングボルト・ヒールオーラを設定。"
+    x: 5360
     y: -220
 
   # ============================================================
@@ -171,8 +201,8 @@ nodes:
   - { id: chapter_5_orb_rewards, role: action, icon: ENDER_PEARL, label: "討伐依頼のオーブ報酬", note: "報告時にテュール、イージス、フレイヤ、シンドリのオーブを各4個受け取る。", x: 3920, y: 220 }
 
   # 第7章の討伐対象と踏破報酬
-  - { id: chapter_7_morgras, ref: "mob:morgras", note: "モス・トゥームの地下遺跡の最深部で討伐する。", x: 4640, y: 220 }
-  - { id: chapter_7_rewards, ref: "dungeon:middle_earth_ruins", label: "遺跡の踏破報酬", note: "討伐後に開く報酬画面で30秒以内に受け取る。ルイン・コインとスキルジェムの原石(無印)は確定枠。", x: 4880, y: 220 }
+  - { id: chapter_7_morgras, ref: "mob:morgras", note: "モス・トゥームの地下遺跡の最深部で討伐する。", x: 4880, y: 220 }
+  - { id: chapter_7_rewards, ref: "dungeon:middle_earth_ruins", label: "遺跡の踏破報酬", note: "討伐後に開く報酬画面で30秒以内に受け取る。ルイン・コインとスキルジェムの原石(無印)は確定枠。", x: 5120, y: 220 }
 
 edges:
   # 主線
@@ -200,7 +230,12 @@ edges:
   - { from: chapter_3_clear, to: chapter_3_build, fromPort: top, toPort: bottom }
   - { from: chapter_4_clear, to: chapter_4_build, fromPort: top, toPort: bottom }
   - { from: chapter_5_clear, to: chapter_5_build, fromPort: top, toPort: bottom }
-  - { from: chapter_6_clear, to: chapter_6_build, fromPort: top, toPort: bottom }
+  - { from: chapter_6_clear, to: chapter_6_swordsman_build, fromPort: top, toPort: bottom, classes: [class:swordsman] }
+  - { from: chapter_6_clear, to: chapter_6_hunter_build, fromPort: top, toPort: bottom, classes: [class:hunter] }
+  - { from: chapter_6_clear, to: chapter_6_mage_build, fromPort: top, toPort: bottom, classes: [class:mage] }
+  - { from: chapter_7_clear, to: chapter_7_swordsman_build, fromPort: top, toPort: bottom, classes: [class:swordsman] }
+  - { from: chapter_7_clear, to: chapter_7_hunter_build, fromPort: top, toPort: bottom, classes: [class:hunter] }
+  - { from: chapter_7_clear, to: chapter_7_mage_build, fromPort: top, toPort: bottom, classes: [class:mage] }
 
   # 下レーン（戦闘・武器・報酬）
   - { from: action, to: starter_weapon, fromPort: bottom, toPort: top, label: "雑貨店で20G" }

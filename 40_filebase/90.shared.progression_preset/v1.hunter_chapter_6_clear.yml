@@ -1,0 +1,90 @@
+# design:
+#   motif: "ハンター / 1次職への転職"
+#   progression: 0
+# 第5章クリアのプレイヤーLv.3・冒険者進行と所持品を引き継ぎ、ハンターLv.1へ転職した直後を再現する。
+# Lv.1行はレベル1検証用。既定で適用するLv.3行は、ノクスボウを装備して第6章をクリアした状態。
+# 冒険者で習得したアストラルエッジは習得一覧へ残し、ハンター用スキルの習得・設定は第7章で行うためアクションリングは空。
+schemaVersion: 1
+type: PROGRESSION_PRESET
+id: hunter_chapter_6_clear
+name: "ハンター チャプター6クリア"
+classId: hunter
+buildId: chapter_6_clear
+levels:
+  - level: 1
+    classLevel: 1
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1059, 1060, 1061, 1063, 1068, 2571, 2572, 2573, 2576, 2581, 2582, 2583, 2588, 2589, 2590, 2961, 2962, 2963, 2964]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00003"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+    skills: []
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00415", amount: 6}
+      - {item: "item:10a00418", amount: 6}
+      - {item: "item:20a00005", amount: 1}
+      - {item: "item:20a00006", amount: 1}
+      - {item: "item:40a00003", amount: 8}
+      - {item: "item:40a00001", amount: 10}
+      - {item: "item:40a00002", amount: 9}
+      - {item: "item:40a00011", amount: 19}
+      - {item: "item:10a00019", amount: 4}
+      - {item: "item:10a00001", amount: 22}
+      - {item: "item:10a00002", amount: 4}
+      - {item: "item:10a00311", amount: 4}
+      - {item: "item:10a00020", amount: 1}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}
+  - level: 3
+    classLevel: 1
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+      - beginner_weapon_crafting
+      - beginner_class_change
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1059, 1060, 1061, 1062, 1063, 1068, 1072, 2571, 2572, 2573, 2576, 2581, 2582, 2583, 2588, 2589, 2590, 2961, 2962, 2963, 2964]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00003"}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+    skills: []
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:10a00415", amount: 6}
+      - {item: "item:10a00418", amount: 6}
+      - {item: "item:20a00005", amount: 1}
+      - {item: "item:20a00006", amount: 1}
+      - {item: "item:40a00003", amount: 8}
+      - {item: "item:40a00001", amount: 10}
+      - {item: "item:40a00002", amount: 9}
+      - {item: "item:40a00011", amount: 19}
+      - {item: "item:10a00019", amount: 4}
+      - {item: "item:10a00001", amount: 22}
+      - {item: "item:10a00002", amount: 4}
+      - {item: "item:10a00311", amount: 4}
+      - {item: "item:10a00020", amount: 1}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}
