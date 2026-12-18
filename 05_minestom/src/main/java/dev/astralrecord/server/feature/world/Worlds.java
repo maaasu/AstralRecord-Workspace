@@ -57,6 +57,8 @@ public final class Worlds {
     private static final String PAPER_WORLDS_PREFIX = "plugins/AstralRecord/worlds/";
     private static final String OVERWORLD_REGIONS = "dimensions/minecraft/overworld/region";
     private static final PerfSection PERF_NPC_LOOK = Perf.section("world.npc_look");
+    private static final int NPC_LOOK_INTERVAL = 5;
+    private int npcLookPhase;
     private final Path worldsRoot;
     private final Set<String> unavailableStartupWorlds;
     private final Object entranceLoads = new Object();
@@ -111,7 +113,15 @@ public final class Worlds {
         }
     }
 
-    private record NpcLayout(long revision, Map<String, Npc> placements, Map<Entity, JsonObject> interactions) {}
+    private record NpcLayout(long revision, Map<String, Npc> placements, Map<Entity, JsonObject> interactions,
+                             List<Npc> lookTargets) {
+        NpcLayout(long revision, Map<String, Npc> placements, Map<Entity, JsonObject> interactions) {
+            this(revision, placements, interactions, placements.values().stream()
+                    .filter(npc -> npc.entity() instanceof LivingEntity
+                            && NpcLook.stationary(npc.data().get("idle_behavior")))
+                    .toList());
+        }
+    }
 
     public static List<String> availableWorlds(Path worldsRoot) {
         return PLAYER_TRAVEL_WORLDS.stream()
@@ -611,10 +621,13 @@ public final class Worlds {
     public void registerNpcLook(Predicate<Player> gameplay) {
         var scheduler = MinecraftServer.getSchedulerManager();
         scheduler.buildTask(PERF_NPC_LOOK.wrap(() -> {
-            for (var npc : npcs.placements().values()) {
-                if (!(npc.entity() instanceof LivingEntity living) || !npc.active()
-                        || living.getViewers().isEmpty()
-                        || !NpcLook.stationary(npc.data().get("idle_behavior"))) continue;
+            var targets = npcs.lookTargets();
+            int phase = npcLookPhase;
+            npcLookPhase = (phase + 1) % NPC_LOOK_INTERVAL;
+            for (int i = phase; i < targets.size(); i += NPC_LOOK_INTERVAL) {
+                var npc = targets.get(i);
+                var living = (LivingEntity) npc.entity();
+                if (!npc.active() || living.getViewers().isEmpty()) continue;
                 living.scheduleNextTick(entity -> {
                     if (npc.active() && !living.getViewers().isEmpty()
                             && npcs.interactions().get(entity) == npc.data()) {
@@ -622,7 +635,7 @@ public final class Worlds {
                     }
                 });
             }
-        })).repeat(net.minestom.server.timer.TaskSchedule.tick(5)).schedule();
+        })).repeat(net.minestom.server.timer.TaskSchedule.nextTick()).schedule();
     }
 
     public int npcCount() {
