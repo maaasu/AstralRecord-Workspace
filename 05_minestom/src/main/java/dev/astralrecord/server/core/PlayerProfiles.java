@@ -6,11 +6,15 @@ import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.account.character.CharacterLoad;
 import dev.astralrecord.server.feature.skill.tree.view.SkillTreeDisplays;
 import dev.astralrecord.server.feature.account.character.CharacterState;
+import dev.astralrecord.server.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.server.feature.inventory.persistence.InventoryMemory;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.server.feature.account.login.LoginPresentation;
 import dev.astralrecord.server.feature.player.setting.PlayerSettings;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
+import dev.astralrecord.server.infrastructure.perf.Perf;
+import dev.astralrecord.server.infrastructure.perf.PerfSection;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -35,6 +39,11 @@ import dev.astralrecord.server.feature.economy.sell.SellCommands;
 import dev.astralrecord.server.feature.economy.trade.TradeCommands;
 
 public final class PlayerProfiles {
+    private static final PerfSection LOGIN_APPLY = Perf.section("login.apply");
+    private static final PerfSection LOGIN_INVENTORY = Perf.section("login.inventory");
+    private static final PerfSection LOGIN_READY = Perf.section("login.ready");
+    private final LoginQueue logins = new LoginQueue(task -> MinecraftServer.getSchedulerManager().scheduleNextTick(task));
+
     @FunctionalInterface
     public interface AccountChange<T> {
         T run() throws IOException;
@@ -135,6 +144,7 @@ public final class PlayerProfiles {
         if (!joining) profileReloadStarted.accept(player);
         beforeReload.accept(player);
         if (trash.isOpen(player)) player.closeInventory();
+        boolean bedrock = joining && BedrockInventoryBridge.isBedrock(player);
         boolean accepted =
                 sessions.submit(
                         session,
@@ -142,47 +152,142 @@ public final class PlayerProfiles {
                             if (!sessions.isCurrent(player, session)) return;
                             try {
                                 Loaded loaded = read(player, session, joining);
+                                if (joining) {
+                                    prepareLogin(player, session, loaded, bedrock, null);
+                                    return;
+                                }
                                 sessions.onTick(
                                         player,
                                         session,
                                         () -> {
                                             try {
-                                                if (!session.transferring) show(player, session, joining, loaded);
+                                                if (!session.transferring) show(player, session, loaded, null);
                                             } finally {
                                                 session.reloading = false;
                                                 if (!session.transferring) player.refreshCommands();
                                             }
                                             if (!session.transferring && session.character != null) {
                                                 characterReady.accept(player);
-                                                if (joining) initialLogin.accept(player);
                                             }
                                             afterReload.run();
                                         });
                             } catch (Exception error) {
                                 ServerExceptions.report("PlayerProfiles#load(" + player.getUsername() + ")", error);
+                                if (joining) {
+                                    sessions.onTick(player, session, () -> failedLogin(player, session));
+                                    return;
+                                }
                                 sessions.onTick(
                                         player,
                                         session,
                                         () -> {
                                             session.reloading = false;
-                                            if (joining) {
-                                                session.joining = false;
-                                                login.failed(session.login, null);
-                                            } else {
-                                                message(player, session, "unavailable");
-                                                if (!session.transferring && session.character != null)
-                                                    characterReady.accept(player);
-                                            }
+                                            message(player, session, "unavailable");
+                                            if (!session.transferring && session.character != null)
+                                                characterReady.accept(player);
                                             System.err.println("登録情報の取得に失敗しました。");
                                             afterReload.run();
                                         });
                             }
                         });
         if (!accepted) {
+            if (joining) {
+                failedLogin(player, session);
+                return;
+            }
             session.reloading = false;
             if (!session.transferring && session.character != null) characterReady.accept(player);
             message(player, session, "request_pending");
             afterReload.run();
+        }
+    }
+
+    private record PreparedLogin(InventoryMemory.Initial inventory, CharacterState character,
+                                 InventoryMenus.PreparedBag bag, boolean retried) {}
+
+    // 保存キューの読込に続けて、未公開の表示データだけを組み立てる。
+    private void prepareLogin(Player player, Session session, Loaded loaded, boolean bedrock, PreparedLogin previous) {
+        if (!sessions.isCurrent(player, session) || session.transferring) return;
+        try {
+            var initial = previous == null ? new InventoryMemory.Initial(loaded.bag(), loaded.writable()) : previous.inventory();
+            var view = initial.view();
+            var character = previous != null ? previous.character()
+                    : view == null ? loaded.character().state() : view.project(loaded.character().state());
+            var bag = view == null ? null : inventory.menus.new PreparedBag(
+                    InventoryActions.inventoryData(view, loaded.masters(), session, character),
+                    character, session.guiPackReady, bedrock);
+            var prepared = new PreparedLogin(initial, character, bag, previous != null);
+            sessions.onTick(player, session, () -> logins.submit(
+                    () -> LOGIN_APPLY.call(() -> applyLogin(player, session, loaded, prepared)),
+                    () -> LOGIN_INVENTORY.call(() -> renderLogin(player, session, loaded, prepared)),
+                    LOGIN_READY.wrap(() -> ready(player, session, loaded, prepared))));
+        } catch (IOException | RuntimeException invalid) {
+            ServerExceptions.report("PlayerProfiles#prepareLogin", invalid);
+            sessions.onTick(player, session, () -> resetLogin(player, session));
+        }
+    }
+
+    private boolean currentLogin(Player player, Session session) {
+        return player.isOnline() && sessions.isCurrent(player, session)
+                && session.joining && session.reloading && !session.transferring;
+    }
+
+    private void failedLogin(Player player, Session session) {
+        if (!currentLogin(player, session)) return;
+        session.joining = false;
+        session.reloading = false;
+        login.failed(session.login, null);
+    }
+
+    // 言語・パックの変更は完了直前まで起こる。旧段階を打ち切り、同じ所持版から表示だけ作り直す。
+    private boolean displayCurrent(Player player, Session session, Loaded loaded, PreparedLogin prepared) {
+        if (prepared.bag() == null || prepared.bag().matches(player, session.language)) return true;
+        boolean bedrock = BedrockInventoryBridge.isBedrock(player);
+        if (!sessions.submit(session, () -> prepareLogin(player, session, loaded, bedrock, prepared)))
+            resetLogin(player, session);
+        return false;
+    }
+
+    private boolean applyLogin(Player player, Session session, Loaded loaded, PreparedLogin prepared) {
+        if (!currentLogin(player, session)) return false;
+        try {
+            if (!displayCurrent(player, session, loaded, prepared)) return false;
+            if (prepared.bag() != null && session.character == prepared.character()) {
+                // 適用済みの所持品・選択枠・視線は初期化し直さない。
+                prepared.bag().apply(player, false);
+                return true;
+            }
+            if (show(player, session, loaded, prepared)) return true;
+            session.joining = false;
+            session.reloading = false;
+            player.refreshCommands();
+        } catch (RuntimeException failed) {
+            ServerExceptions.report("PlayerProfiles#applyLogin", failed);
+            resetLogin(player, session);
+        }
+        return false;
+    }
+
+    private boolean renderLogin(Player player, Session session, Loaded loaded, PreparedLogin prepared) {
+        if (!currentLogin(player, session) || session.character != prepared.character()) return false;
+        try {
+            if (!displayCurrent(player, session, loaded, prepared)) return false;
+            if (prepared.bag() != null) prepared.bag().render(player);
+            return true;
+        } catch (RuntimeException failed) {
+            ServerExceptions.report("PlayerProfiles#renderLogin", failed);
+            resetLogin(player, session);
+            return false;
+        }
+    }
+
+    private void resetLogin(Player player, Session session) {
+        if (!currentLogin(player, session)) return;
+        try {
+            clearProjection(player, session);
+        } finally {
+            failedLogin(player, session);
+            player.refreshCommands();
         }
     }
 
@@ -335,7 +440,7 @@ public final class PlayerProfiles {
             }
             if (reload && isChanging(target)) {
                 var loaded = readState(player, session, false, null);
-                boolean restored = result(nextTick(() -> !isChanging(target) || show(player, session, false, loaded)));
+                boolean restored = result(nextTick(() -> !isChanging(target) || show(player, session, loaded, null)));
                 if (!restored) throw new IOException("変更後のキャラクターを表示できません");
             }
             target.restored().complete(null);
@@ -463,8 +568,8 @@ public final class PlayerProfiles {
     }
 
     // キャラクター・装備・画面・チャットの反映は同一接続のサーバーtick上で行う。
-    private boolean show(Player player, Session session, boolean joining, Loaded loaded) {
-        if (joining) session.joining = false;
+    private boolean show(Player player, Session session, Loaded loaded, PreparedLogin prepared) {
+        boolean joining = prepared != null;
         if (loaded.profile() != null) {
             loaded.profile()
                     .getAsJsonArray("lines")
@@ -486,38 +591,34 @@ public final class PlayerProfiles {
             else message(player, session, "character_not_selected");
             return false;
         }
-        CharacterState character = loaded.character().state();
+        CharacterState character = joining ? prepared.character() : loaded.character().state();
         boolean switched = previous == null || !previous.accountId().equals(character.accountId());
         if (previous != null && switched) player.closeInventory();
         try {
             session.inventoryDefinitions = loaded.masters();
-            session.inventory.initialize(loaded.bag(), loaded.writable());
+            if (joining) session.inventory.install(prepared.inventory());
+            else session.inventory.initialize(loaded.bag(), loaded.writable());
             var view = session.inventory.view();
-            if (view != null) character = view.project(character);
+            if (!joining && view != null) character = view.project(character);
             if (session.settings != null)
                 PlayerSettingActions.projectSettings(player, session.settings);
-            projectCharacter(player, character, switched, loaded.resetControls());
-            if (view != null)
-                inventory.menus.projectBag(
-                        player,
-                        InventoryActions.inventoryData(
-                                view, loaded.masters(), session, character));
-            else inventory.menus.invalidate(player);
+            if (joining && prepared.bag() != null) {
+                prepared.bag().apply(player, switched);
+            } else {
+                projectCharacter(player, character, switched, loaded.resetControls());
+                if (view != null)
+                    inventory.menus.projectBag(player, InventoryActions.inventoryData(view, loaded.masters(), session, character));
+                else inventory.menus.invalidate(player);
+            }
         } catch (IOException | RuntimeException badItem) {
-            session.pausePlayTime();
-            inventory.menus.invalidate(player);
-            session.inventory.initialize(null);
-            session.inventoryDefinitions = null;
-            CharacterState.clearProjection(player);
-            player.setDisplayName(null);
-            session.character = null;
+            ServerExceptions.report("PlayerProfiles#show(" + player.getUsername() + ")", badItem);
+            clearProjection(player, session);
             if (joining) login.failed(session.login, null);
             else message(player, session, "unavailable");
-            ServerExceptions.report("PlayerProfiles#show(" + player.getUsername() + ")", badItem);
             return false;
         }
         session.character = character;
-        session.resumePlayTime(character);
+        if (!joining) session.resumePlayTime(character);
         PlayerSettingMenu.refresh(player);
         if (previous == null || !previous.name().equals(character.name())) {
             player.setDisplayName(Component.text(character.name()));
@@ -526,7 +627,32 @@ public final class PlayerProfiles {
             session.observedSlot = character.selectedHotbarSlot();
             session.controlsDue = 0;
         }
-        if (joining) {
+        if (joining) return true;
+        if (loaded.profile() != null) message(player, session, "character_ready");
+        if (character.gameplay() && !loaded.writable()) message(player, session, "quest_read_only");
+        return true;
+    }
+
+    private void clearProjection(Player player, Session session) {
+        session.pausePlayTime();
+        session.character = null;
+        session.inventory.initialize(null);
+        session.inventoryDefinitions = null;
+        inventory.menus.invalidate(player);
+        CharacterState.clearProjection(player);
+        player.setDisplayName(null);
+    }
+
+    private void ready(Player player, Session session, Loaded loaded, PreparedLogin prepared) {
+        var character = prepared.character();
+        if (!currentLogin(player, session) || session.character != character) return;
+        try {
+            if (!displayCurrent(player, session, loaded, prepared)) return;
+            // 持ち替え中の再投影で HP が下がった場合も、最終的な保持枠の上限に合わせる。
+            if (character.gameplay() && (prepared.retried() || player.getHeldSlot() != session.observedSlot))
+                character.health().apply(player, true);
+            if (prepared.bag() != null) prepared.bag().publish(player);
+            session.resumePlayTime(character);
             login.ready(
                     session.login,
                     character,
@@ -538,9 +664,17 @@ public final class PlayerProfiles {
                                     .forEach(viewer -> viewer.sendMessage(line)));
             sessions.activity.loggedIn(player, character);
             login.unread(player, session.language, loaded.unread());
-        } else if (loaded.profile() != null) message(player, session, "character_ready");
-        if (character.gameplay() && !loaded.writable()) message(player, session, "quest_read_only");
-        return true;
+            if (character.gameplay() && !loaded.writable()) message(player, session, "quest_read_only");
+        } catch (RuntimeException failed) {
+            ServerExceptions.report("PlayerProfiles#ready", failed);
+            resetLogin(player, session);
+            return;
+        }
+        session.joining = false;
+        session.reloading = false;
+        player.refreshCommands();
+        characterReady.accept(player);
+        initialLogin.accept(player);
     }
 
     public static void projectCharacter(
