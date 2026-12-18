@@ -256,6 +256,17 @@ public final class InventoryStore {
         public UUID accountId() { return account; }
         public Container container(String type) { return containers.get(type); }
 
+        /** 装備可否の判定に使うキャラクター側の入力が同じか。 */
+        public boolean sameEquipmentRequirements(View other) {
+            return level == other.level && classLevel == other.classLevel && classId.equals(other.classId)
+                    && classBonuses.equals(other.classBonuses);
+        }
+
+        /** 個体の内部データを公開・複製せず、表示の再利用可否を確認する。 */
+        public boolean sameEquipmentInstance(View other, UUID id) {
+            return id == null || Objects.equals(equipmentInstances.get(id), other.equipmentInstances.get(id));
+        }
+
         public JsonObject equipmentInstance(UUID id) {
             var instance = id == null ? null : equipmentInstances.get(id);
             return instance == null ? null : instance.deepCopy();
