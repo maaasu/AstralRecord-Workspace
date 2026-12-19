@@ -1,4 +1,4 @@
-#requires -Version 7.2
+﻿#requires -Version 7.2
 [CmdletBinding(DefaultParameterSetName='Deploy')]
 param(
     [Parameter(ParameterSetName='Build')][switch]$BuildOnly,
@@ -26,7 +26,12 @@ try {
         Assert-MinestomDevUnoccupied
         $null = Sync-DevCompanionArtifacts -Repo $repo -Target $target
     }
-    if (!$BuildOnly) { Publish-MinestomDeployment -Project $project -Target $target -StartIfStopped:$StartIfStopped }
+    if (!$BuildOnly) {
+        $exported = Build-MinestomSkillTreeDefinition -Project $project -Repo $repo -ToolsRoot (Join-Path $target 'tools')
+        $skillTreePlan = Get-MinestomSkillTreePlan -Target $target -Exported $exported
+        Write-Host $skillTreePlan.Reason
+        Publish-MinestomDeployment -Project $project -Target $target -StartIfStopped:$StartIfStopped -SkillTreePlan $skillTreePlan
+    }
 } finally {
     if ($owned) { $mutex.ReleaseMutex() }
     $mutex.Dispose()

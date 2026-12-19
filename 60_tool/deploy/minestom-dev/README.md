@@ -16,6 +16,6 @@
 ## 動作の要点
 
 - ビルドツールは `C:\server\AstralRecord-Dev\10_Dev\tools` の JDK 25 / Maven（または `60_tool/build-tools.local.json`）を使用します。
-- 配布対象は `server.jar`、`Start-Minestom.ps1`、`config/lang/*.json`、`graal-compiler/*.jar` です。
+- 配布対象は `server.jar`、`Start-Minestom.ps1`、`config/lang/*.json`、`graal-compiler/*.jar` です。加えて、`40_filebase/35.features.skilltree` などに変更がある場合は `config/skilltree-definition.json`・`config/skilltree-runtime.json` を再生成して同一トランザクションで差し替え、起動確認後に Dev API へ新世代パッチを公開します。
 - `dev` 配布は DEV-01 上で無人時にのみ実行されます。配布中は `Global\AstralRecord.Minestom.Dev.Deployment` ミューテックスでホットスワップや Control 操作と排他します。
 - `deploy-dev.local.json` と API / リソースパックに変更がある場合は、配布前に `60_tool/deploy/api-resourcepack/Deploy-ApiResourcePack.ps1 -Environment dev` を自動同期します。
