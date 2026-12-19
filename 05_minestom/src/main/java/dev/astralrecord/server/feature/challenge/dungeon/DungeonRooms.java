@@ -7,6 +7,7 @@ import dev.astralrecord.server.feature.challenge.dungeon.DungeonLayout.Point;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonLayout.Room;
 import dev.astralrecord.server.feature.mob.DungeonMobProfile;
 import net.kyori.adventure.sound.Sound;
+import net.minestom.server.MinecraftServer;
 import net.minestom.server.collision.ShapeImpl;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -16,6 +17,7 @@ import net.minestom.server.instance.generator.GenerationUnit;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.particle.Particle;
 import net.minestom.server.sound.SoundEvent;
+import net.minestom.server.timer.TaskSchedule;
 
 import java.util.*;
 import java.util.function.BiFunction;
@@ -44,6 +46,10 @@ public final class DungeonRooms {
     private final Map<Point, Room> floors = new HashMap<>();
     private final Set<Point> corridorLights = new HashSet<>();
     private final List<GatePlane> gates = new ArrayList<>();
+    private final Map<Point, Integer> gateBlockOwners;
+    private final Map<Integer, Point> treasureChests = new HashMap<>();
+    private final Map<Point, Integer> restBlocks = new HashMap<>();
+    private final Map<Integer, Pos> restRespawns = new HashMap<>();
     private final Map<Integer, Set<Point>> entrances = new HashMap<>();
     private final Map<Point, Integer> approaches = new HashMap<>();
     private final Map<Integer, Pos> entranceLandings = new HashMap<>();
@@ -109,6 +115,19 @@ public final class DungeonRooms {
                 if (!floors.containsKey(line.get(i))) corridorLights.add(line.get(i));
             for (int width = -half(); width <= half(); width++)
                 for (int depth = 0; depth <= 1; depth++) gateOwners.put(plane.at(width, depth), edge.id());
+        }
+        this.gateBlockOwners = Map.copyOf(gateOwners);
+        for (Room room : layout.rooms()) {
+            var b = room.bounds();
+            if (room.role() == DungeonLayout.RoomRole.TREASURE) {
+                treasureChests.put(room.id(), new Point(b.centerX(), b.centerZ()));
+            } else if (room.role() == DungeonLayout.RoomRole.REST) {
+                int cx = b.centerX(), cz = b.centerZ();
+                restBlocks.put(new Point(cx, cz), room.id());
+                restBlocks.put(new Point(cx, cz - 1), room.id());
+                restBlocks.put(new Point(cx + 1, cz), room.id());
+                restRespawns.put(room.id(), new Pos(cx + .5, layout.baseY() + 1, cz + 1.5));
+            }
         }
         for (var edge : layout.connections()) {
             Room child = layout.rooms().get(edge.toRoomId());
@@ -496,8 +515,67 @@ public final class DungeonRooms {
 
     public GatePlane gatePlane(int connection) { return gates.get(connection); }
 
+    public Integer gateConnectionAt(net.minestom.server.coordinate.Point pos) {
+        if (pos == null) return null;
+        int y = pos.blockY();
+        if (y <= layout.baseY() || y > layout.baseY() + generation.corridorHeight()) return null;
+        return gateBlockOwners.get(new Point(pos.blockX(), pos.blockZ()));
+    }
+
+    public Integer treasureRoomAt(net.minestom.server.coordinate.Point pos) {
+        if (pos == null || pos.blockY() != layout.baseY() + 1) return null;
+        var p = new Point(pos.blockX(), pos.blockZ());
+        for (var entry : treasureChests.entrySet()) {
+            if (entry.getValue().equals(p)) return entry.getKey();
+        }
+        return null;
+    }
+
+    public Integer restRoomAt(net.minestom.server.coordinate.Point pos) {
+        if (pos == null || pos.blockY() != layout.baseY() + 1) return null;
+        return restBlocks.get(new Point(pos.blockX(), pos.blockZ()));
+    }
+
+    public Pos restRespawnPosition(int roomId) {
+        return restRespawns.getOrDefault(roomId, center(roomId));
+    }
+
+    public Pos treasureChestPosition(int roomId) {
+        var p = treasureChests.get(roomId);
+        return p == null ? null : new Pos(p.x() + .5, layout.baseY() + 1, p.z() + .5);
+    }
+
+    public List<Pos> specialInteractPositions() {
+        List<Pos> list = new ArrayList<>();
+        int y = layout.baseY() + 1;
+        for (var p : treasureChests.values()) list.add(new Pos(p.x() + .5, y, p.z() + .5));
+        for (var p : restBlocks.keySet()) list.add(new Pos(p.x() + .5, y, p.z() + .5));
+        return list;
+    }
+
+    public void placeSpecialRoomFurnishings(InstanceContainer instance) {
+        int y = layout.baseY() + 1;
+        for (var room : layout.rooms()) {
+            var b = room.bounds();
+            int cx = b.centerX(), cz = b.centerZ();
+            if (room.role() == DungeonLayout.RoomRole.TREASURE) {
+                instance.setBlock(cx, y, cz, Block.CHEST.withProperty("facing", "south"));
+                if (room.interior(cx - 2, cz)) instance.setBlock(cx - 2, y, cz, Block.GOLD_BLOCK);
+                if (room.interior(cx + 2, cz)) instance.setBlock(cx + 2, y, cz, Block.GOLD_BLOCK);
+            } else if (room.role() == DungeonLayout.RoomRole.REST) {
+                instance.setBlock(cx, y, cz, Block.RED_BED.withProperty("part", "foot").withProperty("facing", "north"));
+                instance.setBlock(cx, y, cz - 1, Block.RED_BED.withProperty("part", "head").withProperty("facing", "north"));
+                instance.setBlock(cx + 1, y, cz, Block.CAMPFIRE.withProperty("lit", "true"));
+                if (room.interior(cx - 1, cz - 1)) instance.setBlock(cx - 1, y, cz - 1, Block.LANTERN);
+                if (room.interior(cx - 1, cz)) instance.setBlock(cx - 1, y, cz, Block.BOOKSHELF);
+            }
+        }
+    }
+
     public void gate(InstanceContainer instance, int connection, boolean open) {
         var plane = gatePlane(connection);
+        var edge = layout.connections().get(connection);
+        var toRole = layout.rooms().get(edge.toRoomId()).role();
         var fragments = new ArrayList<ParticlePacket>();
         for (int w = -half(); w <= half(); w++) {
             var visible = plane.at(w, 0);
@@ -510,7 +588,8 @@ public final class DungeonRooms {
                                 new Vec(.32, .42, .32), .04f, 18));
                 }
             }
-            fill(instance, visible, open ? Block.AIR : themeBlock("gateMaterial", Block.IRON_BARS));
+            Block closedMaterial = closedGateMaterial(toRole, w == 0);
+            fill(instance, visible, open ? Block.AIR : closedMaterial);
             fill(instance, plane.at(w, 1), open ? Block.AIR : Block.BARRIER);
         }
         if (!fragments.isEmpty()) {
@@ -525,6 +604,65 @@ public final class DungeonRooms {
                 if (position.distanceSquared(center) <= 16 * 16) viewer.playSound(sound, center);
             }
         }
+    }
+
+    private Block closedGateMaterial(DungeonLayout.RoomRole toRole, boolean centerColumn) {
+        return switch (toRole) {
+            case TREASURE -> centerColumn ? Block.GOLD_BLOCK : Block.IRON_BARS;
+            case ELITE -> centerColumn ? Block.RED_NETHER_BRICKS : Block.NETHER_BRICK_FENCE;
+            default -> themeBlock("gateMaterial", Block.IRON_BARS);
+        };
+    }
+
+    /** 施錠ゲートの開錠アニメーション（下段から順に開き、パーティクルと効果音を再生する）。 */
+    public void animateGateOpen(InstanceContainer instance, int connection, Runnable onComplete) {
+        var plane = gatePlane(connection);
+        var center = new Pos(plane.center().x() + .5, layout.baseY() + 1.5, plane.center().z() + .5);
+        var edge = layout.connections().get(connection);
+        var toRole = layout.rooms().get(edge.toRoomId()).role();
+        var unlockSound = Sound.sound(SoundEvent.BLOCK_IRON_DOOR_OPEN, Sound.Source.BLOCK, 1f, 1.1f);
+        var keyParticle = toRole == DungeonLayout.RoomRole.TREASURE ? Particle.HAPPY_VILLAGER : Particle.FLAME;
+        for (var viewer : instance.getPlayers()) {
+            if (viewer.getPosition().distanceSquared(center) <= 32 * 32) {
+                viewer.playSound(unlockSound, center);
+                viewer.sendPacket(new ParticlePacket(keyParticle, center.add(0, .5, 0), new Vec(.5, .7, .5), .05f, 24));
+            }
+        }
+        int totalHeight = generation.corridorHeight();
+        int[] step = {1};
+        MinecraftServer.getSchedulerManager().submitTask(() -> {
+            if (instance.getPlayers().isEmpty() && step[0] > totalHeight) {
+                return TaskSchedule.stop();
+            }
+            int h = step[0]++;
+            if (h <= totalHeight) {
+                for (int w = -half(); w <= half(); w++) {
+                    Point vis = plane.at(w, 0);
+                    Point bar = plane.at(w, 1);
+                    Pos pos = new Pos(vis.x() + .5, layout.baseY() + h + .5, vis.z() + .5);
+                    Block old = instance.getBlock(vis.x(), layout.baseY() + h, vis.z());
+                    instance.setBlock(vis.x(), layout.baseY() + h, vis.z(), Block.AIR);
+                    instance.setBlock(bar.x(), layout.baseY() + h, bar.z(), Block.AIR);
+                    if (!old.air() && !old.compare(Block.BARRIER)) {
+                        var pkt = new ParticlePacket(Particle.BLOCK.withBlock(old), pos, new Vec(.3, .3, .3), .05f, 14);
+                        var spark = new ParticlePacket(Particle.ENCHANT, pos, new Vec(.35, .35, .35), .1f, 8);
+                        for (var viewer : instance.getPlayers()) {
+                            if (viewer.getPosition().distanceSquared(pos) <= 48 * 48) {
+                                viewer.sendPacket(pkt);
+                                viewer.sendPacket(spark);
+                            }
+                        }
+                    }
+                }
+                var stepSound = Sound.sound(SoundEvent.BLOCK_PISTON_EXTEND, Sound.Source.BLOCK, .7f, .9f + h * .1f);
+                for (var viewer : instance.getPlayers()) {
+                    if (viewer.getPosition().distanceSquared(center) <= 24 * 24) viewer.playSound(stepSound, center);
+                }
+                return TaskSchedule.tick(4);
+            }
+            if (onComplete != null) onComplete.run();
+            return TaskSchedule.stop();
+        });
     }
 
     public void entrance(InstanceContainer instance, int room, boolean open) {

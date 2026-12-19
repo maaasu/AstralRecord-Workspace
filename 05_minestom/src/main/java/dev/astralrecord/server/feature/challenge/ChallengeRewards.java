@@ -49,6 +49,7 @@ public final class ChallengeRewards {
     private final AstralApi api;
     private final FieldAfk afk;
     private final Map<Run, Map<Player, Rewards>> byRun = new ConcurrentHashMap<>();
+    private final Map<Run, Map<Integer, Map<Player, Rewards>>> treasureByRun = new ConcurrentHashMap<>();
 
     private record CachedDisplay(Reward reward, ItemStack stack) {}
 
@@ -58,6 +59,7 @@ public final class ChallengeRewards {
         public final List<Reward> allocated;
         public final Map<Integer, Reward> pending;
         public final DropReservations.Reservation bossDrop;
+        public final Integer treasureRoomId;
         /** 報酬ごとの表示アイテムを再利用し、1件受取のたびの全件再構築を避ける。 */
         public final Map<Integer, CachedDisplay> displayCache = new HashMap<>();
         public Object cacheMasters;
@@ -68,7 +70,13 @@ public final class ChallengeRewards {
         public ActionMenu menu;
 
         public Rewards(Session session, UUID account, Map<Integer, Reward> pending, DropReservations.Reservation bossDrop) {
+            this(session, account, pending, bossDrop, null);
+        }
+
+        public Rewards(Session session, UUID account, Map<Integer, Reward> pending,
+                       DropReservations.Reservation bossDrop, Integer treasureRoomId) {
             this.bossDrop = bossDrop;
+            this.treasureRoomId = treasureRoomId;
             this.session = session;
             this.account = account;
             this.allocated = List.copyOf(pending.values());
@@ -156,6 +164,38 @@ public final class ChallengeRewards {
         return message(session, "challenge_result_reward_row", rewardName(label), Component.text(reward.amount()));
     }
 
+    public boolean openTreasure(Run run, Player player, int roomId, ChallengeCatalog catalog, double channelDropFactor) {
+        if (run == null || player == null || !run.containsMember(player)
+                || (run.state() != ChallengeRuns.State.RUNNING && run.state() != ChallengeRuns.State.RESULT)) {
+            return false;
+        }
+        Session session = sessions.get(player);
+        var character = session == null ? null : session.character;
+        if (character == null || !character.gameplay() || session.joining || session.transferring) return false;
+        var byRoom = treasureByRun.computeIfAbsent(run, ignored -> new ConcurrentHashMap<>());
+        var claims = byRoom.computeIfAbsent(roomId, ignored -> new ConcurrentHashMap<>());
+        Rewards rewards = claims.get(player);
+        if (rewards == null) {
+            var pending = new LinkedHashMap<Integer, Reward>();
+            var random = ThreadLocalRandom.current();
+            double luck = FieldDefeatRewards.luck(player, character.combat(), random);
+            DoubleSupplier dropRate = FieldDefeatRewards.dropRate(player, character.combat(), player.getHeldSlot(),
+                    channelDropFactor, random);
+            var rolled = catalog.treasureRewardsFor(run.definition(), luck, dropRate, random);
+            for (var reward : rolled) {
+                pending.put(pending.size(), reward);
+            }
+            var created = new Rewards(session, character.accountId(), pending, null, roomId);
+            var prev = claims.putIfAbsent(player, created);
+            rewards = prev != null ? prev : created;
+        }
+        synchronized (rewards) {
+            if (!eligible(run, player, rewards) || rewards.pending.isEmpty()) return false;
+            show(run, player, rewards, 0, GuiSound.OPEN);
+            return true;
+        }
+    }
+
     public boolean open(Player player, Run run) {
         Rewards rewards = rewards(run, player);
         if (rewards == null) return false;
@@ -191,6 +231,17 @@ public final class ChallengeRewards {
     }
 
     public void close(Run run) {
+        var treasureClaims = treasureByRun.remove(run);
+        if (treasureClaims != null) {
+            treasureClaims.values().forEach(map -> map.forEach((player, rewards) -> {
+                synchronized (rewards) {
+                    if (menuOpen(player, rewards.menu)) player.closeInventory();
+                    rewards.menu = null;
+                    rewards.pending.clear();
+                    rewards.displayCache.clear();
+                }
+            }));
+        }
         Map<Player, Rewards> claims = byRun.remove(run);
         if (claims == null) return;
         claims.forEach((player, rewards) -> {
@@ -215,7 +266,9 @@ public final class ChallengeRewards {
         int count = (items.size() + PAGE_SIZE - 1) / PAGE_SIZE;
         int page = Math.clamp(requestedPage, 0, count - 1);
         Session session = rewards.session;
-        Component title = rewardTitle(api.messages(), session.language, run.definition().name());
+        Component title = rewards.treasureRoomId != null
+                ? api.messages().component(session.language, "challenge_treasure_reward_title")
+                : rewardTitle(api.messages(), session.language, run.definition().name());
         boolean alreadyOpen = menuOpen(player, rewards.menu) && title.equals(rewards.menu.getTitle());
         ActionMenu targetMenu = alreadyOpen ? rewards.menu
                 : new ActionMenu(InventoryType.CHEST_6_ROW, title);
@@ -303,7 +356,10 @@ public final class ChallengeRewards {
         synchronized (rewards) {
             rewards.busy = false;
             if (rewards.bossDrop != null) rewards.bossDrop.release().run();
-            if (rewards(run, player) == rewards) {
+            boolean ownerMatch = rewards.treasureRoomId != null
+                    ? treasureRewards(run, player, rewards.treasureRoomId) == rewards
+                    : rewards(run, player) == rewards;
+            if (ownerMatch) {
                 rewards.pending.clear();
                 if (run.definition().type() == ChallengeType.DUNGEON) rewards.pending.putAll(claim.remaining());
                 rewards.displayCache.keySet().retainAll(rewards.pending.keySet());
@@ -337,6 +393,13 @@ public final class ChallengeRewards {
         return claims == null ? null : claims.get(player);
     }
 
+    private Rewards treasureRewards(Run run, Player player, int roomId) {
+        var byRoom = treasureByRun.get(run);
+        if (byRoom == null) return null;
+        var claims = byRoom.get(roomId);
+        return claims == null ? null : claims.get(player);
+    }
+
     private boolean claimEligible(Run run, Player player, Rewards rewards) {
         return eligible(run, player, rewards) && activeRecipient(run.definition().type(), player);
     }
@@ -348,7 +411,13 @@ public final class ChallengeRewards {
     private boolean eligible(Run run, Player player, Rewards rewards) {
         Session session = rewards.session;
         var character = session.character;
-        return rewards(run, player) == rewards && inResult(run, player) && sessions.isCurrent(player, session)
+        boolean ownerMatch = rewards.treasureRoomId != null
+                ? treasureRewards(run, player, rewards.treasureRoomId) == rewards
+                        && (run.state() == ChallengeRuns.State.RUNNING || run.state() == ChallengeRuns.State.RESULT)
+                        && player.isOnline() && run.instance() != null
+                        && player.getInstance() == run.instance() && run.members().contains(player)
+                : rewards(run, player) == rewards && inResult(run, player);
+        return ownerMatch && sessions.isCurrent(player, session)
                 && !session.joining && !session.transferring && !session.reloading
                 && character != null && character.gameplay() && rewards.account.equals(character.accountId());
     }

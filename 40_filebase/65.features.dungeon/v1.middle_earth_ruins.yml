@@ -19,13 +19,7 @@ clearRewards:
   items:
     - itemId: item:10a00036
       rate: 100.0
-      amount: "5"
-    - itemId: item:10a00031
-      rate: 35.0
-      amount: "3"
-    - itemId: item:10a00034
-      rate: 5.0
-      amount: "1"
+      amount: "2"
     - itemId: item:20a00024
       rate: 20.0
       amount: "1"
@@ -39,14 +33,30 @@ clearRewards:
       rate: 5.0
       amount: "1"
   lootTable: loot_table:dungeon_common_clear_rewards
+treasureRewards:
+  items:
+    - itemId: item:10a00036
+      rate: 100.0
+      amount: "3~5"
+    - itemId: item:10a00031
+      rate: 50.0
+      amount: "2~3"
+    - itemId: item:10a00034
+      rate: 15.0
+      amount: "1"
+  lootTable: loot_table:dungeon_common_clear_rewards
 generation:
   area:
     width: 112
     depth: 112
   baseY: 64
   roomCount:
-    min: 7
-    max: 9
+    min: 8
+    max: 10
+  specialRooms:
+    treasure: 1
+    rest: 1
+    elite: 2
   roomSize:
     min: 11
     max: 21
@@ -139,6 +149,14 @@ encounter:
     - mobId: mob:moss_tomb_moss_rusher
       weight: 2
   mobsPerRoom:
+    min: 2
+    max: 3
+  eliteMobPool:
+    - mobId: mob:moss_tomb_moss_rusher
+      weight: 3
+    - mobId: mob:moss_tomb_ruin_guard
+      weight: 2
+  elitesPerRoom:
     min: 2
     max: 3
   firstCombatRoomMaxMobLevel: 5

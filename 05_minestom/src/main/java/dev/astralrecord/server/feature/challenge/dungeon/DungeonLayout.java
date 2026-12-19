@@ -24,6 +24,9 @@ public record DungeonLayout(
     public enum RoomRole {
         START,
         NORMAL,
+        TREASURE,
+        REST,
+        ELITE,
         BOSS
     }
 

@@ -834,6 +834,7 @@ public final class DevServer {
         challenges.enableDungeonReturnPortal(player -> ServerResourcePack.javaDungeonReturnPortalReady(player, packFeatures));
         skills.connectChallenges(challenges);
         challenges.onRevivalComplete(skills::refillAfterFieldDeath);
+        challenges.onRestRecover(player -> skills.restoreFromNpc(player, "休息の場"));
         bundles.registerBlockInteraction();
         potions.registerBlockInteraction();
         nexusMenus.registerBlockInteraction();

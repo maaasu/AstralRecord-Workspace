@@ -13,8 +13,10 @@ public final class DungeonEncounterPlanner {
     private record Spawn(Mob mob, Pos point) {}
 
     private final List<Mob> pool = new ArrayList<>();
+    private final List<Mob> elitePool = new ArrayList<>();
     private final Mob boss;
     private final DungeonGeneration.IntRange count;
+    private final DungeonGeneration.IntRange eliteCount;
     private final int firstLevel;
     private final boolean variety;
 
@@ -24,16 +26,25 @@ public final class DungeonEncounterPlanner {
             String id = ref(row.get("mobId"), "mob");
             pool.add(new Mob(id, profiles.apply(id, integer(row, "level", 0)), DungeonGeneration.weight(row)));
         }
+        for (var entry : array(encounter, "eliteMobPool")) {
+            var row = entry.getAsJsonObject();
+            String id = ref(row.get("mobId"), "mob");
+            elitePool.add(new Mob(id, profiles.apply(id, integer(row, "level", 0)), DungeonGeneration.weight(row)));
+        }
         String id = ref(encounter.get("bossMobId"), "mob");
         boss = new Mob(id, profiles.apply(id, integer(encounter, "bossMobLevel", 0)), 1);
         count = DungeonGeneration.IntRange.read(encounter, "mobsPerRoom", 2, 4);
         count.require(1, 16, "mobsPerRoom");
+        eliteCount = DungeonGeneration.IntRange.read(encounter, "elitesPerRoom", 1, 2);
+        eliteCount.require(1, 8, "elitesPerRoom");
         firstLevel = integer(encounter, "firstCombatRoomMaxMobLevel", 10);
         variety = value(encounter, "ensureMobVariety") != null && encounter.get("ensureMobVariety").getAsBoolean();
     }
 
     public List<DungeonRooms.Foe> plan(DungeonLayout layout, DungeonLayout.Room room) {
-        if (room.role() == DungeonLayout.RoomRole.START) return List.of();
+        if (room.role() == DungeonLayout.RoomRole.START
+                || room.role() == DungeonLayout.RoomRole.REST
+                || room.role() == DungeonLayout.RoomRole.TREASURE) return List.of();
         long seed = layout.seed() ^ (0xA54FF53A5F1D36F1L * (room.id() + 1L));
         var positions = new SplittableRandom(seed);
         var b = room.bounds();
@@ -42,13 +53,16 @@ public final class DungeonEncounterPlanner {
             return List.of(new DungeonRooms.Foe(boss.id(), boss.profile().level(),
                     new Pos(b.centerX() + .5, y, b.centerZ() + .5, (float) positions.nextDouble(360), 0)));
 
-        List<Mob> eligible = room.distanceFromStart() == 1
-                ? pool.stream().filter(mob -> mob.profile().level() <= firstLevel).toList() : pool;
+        boolean eliteRoom = room.role() == DungeonLayout.RoomRole.ELITE;
+        List<Mob> sourcePool = eliteRoom && !elitePool.isEmpty() ? elitePool : pool;
+        List<Mob> eligible = !eliteRoom && room.distanceFromStart() == 1
+                ? sourcePool.stream().filter(mob -> mob.profile().level() <= firstLevel).toList() : sourcePool;
         if (eligible.isEmpty()) throw new IllegalArgumentException("部屋の抽選対象 Mob がありません: " + room.id());
         var random = new SplittableRandom(seed);
-        int size = count.min() + random.nextInt(count.max() - count.min() + 1);
+        var range = eliteRoom ? eliteCount : count;
+        int size = range.min() + random.nextInt(range.max() - range.min() + 1);
         List<Mob> selected = new ArrayList<>();
-        if (variety) {
+        if (variety && !eliteRoom) {
             Set<String> ids = new HashSet<>();
             for (var mob : eligible) if (ids.add(mob.id())) selected.add(mob);
             if (selected.size() > size) throw new IllegalArgumentException("部屋の Mob 数が種類数より少なくなっています");

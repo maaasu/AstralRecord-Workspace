@@ -29,6 +29,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import dev.astralrecord.server.feature.challenge.boss.ChallengeBossHealth;
+import dev.astralrecord.server.feature.challenge.dungeon.DungeonBossBlessing;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonLayout;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonMapLayoutPlanner;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonMapRoomState;
@@ -58,6 +59,10 @@ public final class ChallengeRuns implements AutoCloseable {
     public enum Notice { COUNTDOWN_START, DOORS_OPENED, TRANSFER_FAILED, RETURNED, RETURN_FAILED, GATE_REJOINED, EMERGENCY_JOIN_FAILED }
 
     public enum SkipResult { SKIPPED, NOT_IN_DUNGEON, INVALID_STATE, ALREADY_IN_BOSS }
+
+    public enum DungeonKeyKind { TREASURE, ELITE }
+
+    public enum UnlockGateResult { UNLOCKED, NO_KEY, NOT_LOCKED, PARENT_LOCKED, BUSY, INVALID }
 
     public interface Hooks {
         boolean isCurrent(Player player);
@@ -100,6 +105,10 @@ public final class ChallengeRuns implements AutoCloseable {
 
         /** 挑戦中の復活待ち終了（復帰成功または中断）を伝える。 */
         default void revivalEnded(Run run, Player player, boolean revived) {}
+
+        default void keyDropped(Run run, Player killer, DungeonKeyKind kind, Pos position) {}
+
+        default void eliteCleared(Run run, int roomId) {}
     }
 
     public record ResultMember(UUID id, String name) {}
@@ -187,6 +196,13 @@ public final class ChallengeRuns implements AutoCloseable {
         private boolean emergencyTransferring;
         private boolean bossSkipping;
         private long emergencyReadyAt;
+        private int treasureKeys, treasureKeysMax, eliteKeys, eliteKeysMax;
+        private int remainingNormalFoes, remainingTreasureKeysToDrop, remainingEliteKeysToDrop;
+        private final Map<UUID, Pos> customRespawns = new HashMap<>();
+        private final Map<UUID, Integer> customRespawnRooms = new HashMap<>();
+        private final Map<Integer, Set<UUID>> claimedTreasures = new HashMap<>();
+        private final List<DungeonBossBlessing> bossBlessings = new ArrayList<>();
+        private final Set<Integer> unlockingConnections = new HashSet<>();
 
         private Run(
                 UUID id,
@@ -274,6 +290,16 @@ public final class ChallengeRuns implements AutoCloseable {
 
         private Pos spawn() {
             return arena.rooms() == null ? definition.playerSpawn() : arena.rooms().spawn();
+        }
+
+        private Pos respawnPosition(UUID playerId) {
+            Pos custom = customRespawns.get(playerId);
+            return custom != null ? custom : spawn();
+        }
+
+        private int respawnRoomId(UUID playerId) {
+            Integer custom = customRespawnRooms.get(playerId);
+            return custom != null ? custom : arena.rooms().layout.startRoomId();
         }
 
         private boolean dungeon() {
@@ -465,7 +491,8 @@ public final class ChallengeRuns implements AutoCloseable {
         long elapsed = run.victorySummary == null ? elapsedSeconds(run) : run.victorySummary.elapsedSeconds();
         int totalRooms = run.dungeon() ? run.arena.rooms().layout.rooms().size() : 0;
         return new ChallengeHud.Snapshot(run.definition, phase, phaseSeconds, elapsed,
-                run.deaths, run.stage(), totalRooms, members);
+                run.deaths, run.stage(), totalRooms, members,
+                run.treasureKeys, run.treasureKeysMax, run.eliteKeys, run.eliteKeysMax, run.bossBlessings.size());
     }
 
     private static long elapsedSeconds(Run run) {
@@ -568,10 +595,23 @@ public final class ChallengeRuns implements AutoCloseable {
         var positions = new LinkedHashSet<Pos>();
         positions.add(run.spawn());
         if (run.dungeon()) {
-            run.progress = new DungeonProgress(arena.rooms().layout);
-            positions.addAll(arena.rooms().gateChunks());
-            for (var room : arena.rooms().layout.rooms())
-                positions.add(arena.rooms().center(room.id()));
+            var rooms = arena.rooms();
+            run.progress = new DungeonProgress(rooms.layout);
+            int treasureRooms = 0, eliteRooms = 0, normalFoes = 0;
+            for (var room : rooms.layout.rooms()) {
+                if (room.role() == DungeonLayout.RoomRole.TREASURE) treasureRooms++;
+                else if (room.role() == DungeonLayout.RoomRole.ELITE) eliteRooms++;
+                else if (room.role() == DungeonLayout.RoomRole.NORMAL) normalFoes += rooms.foes(room.id()).size();
+            }
+            run.treasureKeysMax = treasureRooms;
+            run.eliteKeysMax = eliteRooms;
+            run.remainingTreasureKeysToDrop = treasureRooms;
+            run.remainingEliteKeysToDrop = eliteRooms;
+            run.remainingNormalFoes = normalFoes;
+            positions.addAll(rooms.gateChunks());
+            for (var room : rooms.layout.rooms())
+                positions.add(rooms.center(room.id()));
+            positions.addAll(rooms.specialInteractPositions());
             positions.add(run.returnPosition());
             if (run.clearReturnPortalPosition() != null) positions.add(run.clearReturnPortalPosition());
         }
@@ -612,6 +652,7 @@ public final class ChallengeRuns implements AutoCloseable {
                         return true;
                     }
                     run.instance().setBlock(run.returnPosition(), Block.LODESTONE);
+                    rooms.placeSpecialRoomFurnishings(run.instance());
                 } catch (RuntimeException failed) {
                     enter(run, failed);
                     return false;
@@ -1011,9 +1052,54 @@ public final class ChallengeRuns implements AutoCloseable {
         run.lastFoeDefeatPosition = entity.getPosition();
         run.lastFoeDefeated = entity.getUuid();
         run.lastFoeDefeatRoom = foe.room();
+        if (run.dungeon()) {
+            var room = run.arena.rooms().layout.rooms().get(foe.room());
+            if (room.role() == DungeonLayout.RoomRole.NORMAL) {
+                rollNormalKeyDrop(run, killer, entity.getPosition());
+            }
+        }
         if (foe.room() == bossHealthRoom(run) && run.bossHealth.present()) tickBossHealth(run);
         checkCleared(run, foe.room());
         return true;
+    }
+
+    private void rollNormalKeyDrop(Run run, Player killer, Pos position) {
+        int foes = Math.max(1, run.remainingNormalFoes);
+        run.remainingNormalFoes = Math.max(0, run.remainingNormalFoes - 1);
+        int totalRem = run.remainingTreasureKeysToDrop + run.remainingEliteKeysToDrop;
+        if (totalRem <= 0) return;
+        var random = java.util.concurrent.ThreadLocalRandom.current();
+        if (foes <= totalRem) {
+            int dropNow = foes == 1 ? totalRem : 1;
+            for (int i = 0; i < dropNow; i++) grantRandomKey(run, killer, position, random);
+            return;
+        }
+        double chance = Math.min(1.0, (double) totalRem * 1.25 / foes);
+        if (random.nextDouble() < chance) grantRandomKey(run, killer, position, random);
+    }
+
+    private void grantRandomKey(Run run, Player killer, Pos position, java.util.Random random) {
+        int remT = run.remainingTreasureKeysToDrop;
+        int remE = run.remainingEliteKeysToDrop;
+        if (remT <= 0 && remE <= 0) return;
+        DungeonKeyKind kind;
+        if (remT > 0 && remE > 0) {
+            kind = random.nextInt(remT + remE) < remT ? DungeonKeyKind.TREASURE : DungeonKeyKind.ELITE;
+        } else {
+            kind = remT > 0 ? DungeonKeyKind.TREASURE : DungeonKeyKind.ELITE;
+        }
+        if (kind == DungeonKeyKind.TREASURE) {
+            run.remainingTreasureKeysToDrop--;
+            run.treasureKeys++;
+        } else {
+            run.remainingEliteKeysToDrop--;
+            run.eliteKeys++;
+        }
+        try {
+            hooks.keyDropped(run, killer, kind, position);
+        } catch (RuntimeException failed) {
+            ServerExceptions.report("ChallengeRuns#keyDropped:" + run.id(), failed);
+        }
     }
 
     private void checkCleared(Run run, int room) {
@@ -1035,9 +1121,20 @@ public final class ChallengeRuns implements AutoCloseable {
             dungeonMapChanged.accept(run);
             return;
         }
-        for (var edge : opened) rooms.gate(run.instance(), edge.id(), true);
+        for (var edge : opened) {
+            if (!run.progress.isKeyLocked(edge.toRoomId())) {
+                rooms.gate(run.instance(), edge.id(), true);
+            }
+        }
         dungeonMapChanged.accept(run);
         hooks.progressed(run, run.stage());
+        if (rooms.layout.rooms().get(room).role() == DungeonLayout.RoomRole.ELITE) {
+            try {
+                hooks.eliteCleared(run, room);
+            } catch (RuntimeException failed) {
+                ServerExceptions.report("ChallengeRuns#eliteCleared:" + run.id(), failed);
+            }
+        }
         if (!opened.isEmpty()) tell(run, Notice.DOORS_OPENED, 0);
     }
 
@@ -1055,7 +1152,7 @@ public final class ChallengeRuns implements AutoCloseable {
             }
         }
         recordRoomEntry(run, player, room);
-        if (run.progress.state(room) == DungeonMapRoomState.AVAILABLE
+        if (run.progress.canEnter(room)
                 && !(run.bossSkipping && room == rooms.layout.bossRoomId())) launch(run, room);
         return position;
     }
@@ -1141,19 +1238,20 @@ public final class ChallengeRuns implements AutoCloseable {
 
         pending.reviving = true;
         run.pending++;
+        Pos targetPos = run.respawnPosition(id);
         try {
-            var transfer = player.teleport(run.spawn());
+            var transfer = player.teleport(targetPos);
             if (transfer.isDone()) {
-                transfer.whenComplete((ignored, error) -> completeNormalRevival(run, player, pending, error));
+                transfer.whenComplete((ignored, error) -> completeNormalRevival(run, player, pending, targetPos, error));
             } else {
-                transfer.whenComplete((ignored, error) -> main(() -> completeNormalRevival(run, player, pending, error)));
+                transfer.whenComplete((ignored, error) -> main(() -> completeNormalRevival(run, player, pending, targetPos, error)));
             }
         } catch (RuntimeException error) {
-            completeNormalRevival(run, player, pending, error);
+            completeNormalRevival(run, player, pending, targetPos, error);
         }
     }
 
-    private synchronized void completeNormalRevival(Run run, Player player, PendingRevival pending, Throwable error) {
+    private synchronized void completeNormalRevival(Run run, Player player, PendingRevival pending, Pos targetPos, Throwable error) {
         run.pending--;
         UUID id = player.getUuid();
         try {
@@ -1171,7 +1269,7 @@ public final class ChallengeRuns implements AutoCloseable {
                 return;
             }
             GameMode mode = run.returns.get(id).mode();
-            if (!player.getPosition().samePoint(run.spawn()) || !player.setGameMode(mode) || player.getGameMode() != mode) {
+            if (!player.getPosition().samePoint(targetPos) || !player.setGameMode(mode) || player.getGameMode() != mode) {
                 failure(run, new IllegalStateException("挑戦の通常復帰先とゲームモードを確定できません"));
                 return;
             }
@@ -1180,7 +1278,7 @@ public final class ChallengeRuns implements AutoCloseable {
             confirmDeath(run, id, pending);
             if (run.state != State.RUNNING) return;
             if (run.dungeon()) {
-                run.currentRooms.put(id, run.arena.rooms().layout.startRoomId());
+                run.currentRooms.put(id, run.respawnRoomId(id));
                 protectEntry(run, player, ROOM_ENTRY_PROTECTION_TICKS);
             } else {
                 protectEntry(run, player, BOSS_REVIVAL_PROTECTION_TICKS);
@@ -1316,6 +1414,91 @@ public final class ChallengeRuns implements AutoCloseable {
         // この再入場ボタンを処理済みにし、失敗しても新規挑戦の申込みに流さない。
         transferExtra(run, player, run.spawn(), true, true);
         return true;
+    }
+
+    public synchronized DungeonRooms dungeonRooms(Run run) {
+        return run != null && run.dungeon() ? run.arena.rooms() : null;
+    }
+
+    public synchronized boolean isRoomKeyLocked(Run run, int roomId) {
+        return run != null && run.progress != null && run.progress.isKeyLocked(roomId);
+    }
+
+    public synchronized UnlockGateResult tryUnlockGate(Player player, int connection) {
+        Run run = participants.get(player.getUuid());
+        if (run == null || run.state != State.RUNNING || !run.dungeon() || !run.containsMember(player)
+                || player.getInstance() != run.instance()) return UnlockGateResult.INVALID;
+        var rooms = run.arena.rooms();
+        if (connection < 0 || connection >= rooms.layout.connections().size()) return UnlockGateResult.INVALID;
+        var edge = rooms.layout.connections().get(connection);
+        int toRoom = edge.toRoomId();
+        if (!run.progress.isKeyLocked(toRoom)) return UnlockGateResult.NOT_LOCKED;
+        if (run.progress.state(toRoom) == DungeonMapRoomState.LOCKED) return UnlockGateResult.PARENT_LOCKED;
+        if (run.unlockingConnections.contains(connection)) return UnlockGateResult.BUSY;
+        var role = rooms.layout.rooms().get(toRoom).role();
+        boolean isTreasure = role == DungeonLayout.RoomRole.TREASURE;
+        boolean isElite = role == DungeonLayout.RoomRole.ELITE;
+        if (!isTreasure && !isElite) return UnlockGateResult.NOT_LOCKED;
+        if (isTreasure && run.treasureKeys <= 0) return UnlockGateResult.NO_KEY;
+        if (isElite && run.eliteKeys <= 0) return UnlockGateResult.NO_KEY;
+        if (isTreasure) run.treasureKeys--;
+        else run.eliteKeys--;
+        run.unlockingConnections.add(connection);
+        run.progress.unlockKey(toRoom);
+        rooms.animateGateOpen(run.instance(), connection, () -> main(() -> {
+            synchronized (this) {
+                run.unlockingConnections.remove(connection);
+                dungeonMapChanged.accept(run);
+            }
+        }));
+        return UnlockGateResult.UNLOCKED;
+    }
+
+    public synchronized boolean setRespawnRoom(Player player, int roomId) {
+        Run run = participants.get(player.getUuid());
+        if (run == null || run.state != State.RUNNING || !run.dungeon() || !run.containsMember(player)
+                || player.getInstance() != run.instance()) return false;
+        var rooms = run.arena.rooms();
+        if (roomId < 0 || roomId >= rooms.layout.rooms().size()
+                || rooms.layout.rooms().get(roomId).role() != DungeonLayout.RoomRole.REST) return false;
+        run.customRespawns.put(player.getUuid(), rooms.restRespawnPosition(roomId));
+        run.customRespawnRooms.put(player.getUuid(), roomId);
+        return true;
+    }
+
+    public synchronized boolean claimTreasure(Player player, int roomId) {
+        Run run = participants.get(player.getUuid());
+        if (run == null || (run.state != State.RUNNING && run.state != State.RESULT) || !run.dungeon()
+                || !run.containsMember(player) || player.getInstance() != run.instance()) return false;
+        var rooms = run.arena.rooms();
+        if (roomId < 0 || roomId >= rooms.layout.rooms().size()
+                || rooms.layout.rooms().get(roomId).role() != DungeonLayout.RoomRole.TREASURE) return false;
+        return run.claimedTreasures.computeIfAbsent(roomId, ignored -> new HashSet<>()).add(player.getUuid());
+    }
+
+    public synchronized boolean hasClaimedTreasure(Player player, int roomId) {
+        Run run = participants.get(player.getUuid());
+        if (run == null) return false;
+        var set = run.claimedTreasures.get(roomId);
+        return set != null && set.contains(player.getUuid());
+    }
+
+    public synchronized boolean addBossBlessing(Run run, DungeonBossBlessing blessing) {
+        if (run == null || blessing == null || run.state != State.RUNNING) return false;
+        run.bossBlessings.add(blessing);
+        return true;
+    }
+
+    public synchronized Set<String> chosenBlessingIds(Run run) {
+        if (run == null) return Set.of();
+        Set<String> ids = new HashSet<>();
+        for (var b : run.bossBlessings) ids.add(b.id());
+        return Set.copyOf(ids);
+    }
+
+    public synchronized DungeonBossBlessing.Modifiers bossModifiers(Run run) {
+        if (run == null || run.bossBlessings.isEmpty()) return DungeonBossBlessing.Modifiers.IDENTITY;
+        return DungeonBossBlessing.Modifiers.combine(run.bossBlessings);
     }
 
     private boolean sameAccount(Run run, Player player) {

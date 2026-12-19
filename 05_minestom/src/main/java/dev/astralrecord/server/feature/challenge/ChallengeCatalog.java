@@ -93,6 +93,9 @@ public final class ChallengeCatalog {
                 for (JsonElement entry : array(encounter, "normalMobPool")) {
                     loadMob(source, mobs, ref(entry.getAsJsonObject().get("mobId"), "mob"), "ENEMY");
                 }
+                for (JsonElement entry : array(encounter, "eliteMobPool")) {
+                    loadMob(source, mobs, ref(entry.getAsJsonObject().get("mobId"), "mob"), "ENEMY");
+                }
             }
 
             ChallengeLoot loot = ChallengeLoot.load(source);
@@ -102,7 +105,12 @@ public final class ChallengeCatalog {
                     loot.validate(object(level.getAsJsonObject(), "drops"));
                 }
             }
-            for (Definition dungeon : dungeons.values()) loot.validate(object(dungeon.raw, "clearRewards"));
+            for (Definition dungeon : dungeons.values()) {
+                loot.validate(object(dungeon.raw, "clearRewards"));
+                if (value(dungeon.raw, "treasureRewards") != null) {
+                    loot.validate(object(dungeon.raw, "treasureRewards"));
+                }
+            }
 
             if (!revision.equals(MasterData.seedRevision(source))) {
                 throw new IOException("読み込み中に挑戦マスターの版が変わりました");
@@ -155,6 +163,14 @@ public final class ChallengeCatalog {
             case BOSS -> loot.roll(object(definition.raw, "drops"), luck, dropRatePercent, random);
             case DUNGEON -> loot.roll(object(definition.raw, "clearRewards"), luck, dropRatePercent, random);
         };
+    }
+
+    public List<ChallengeLoot.Reward> treasureRewardsFor(Definition definition, double luck,
+                                                         DoubleSupplier dropRatePercent, RandomGenerator random) {
+        if (definition.type() != ChallengeType.DUNGEON || value(definition.raw, "treasureRewards") == null) {
+            return List.of();
+        }
+        return loot.roll(object(definition.raw, "treasureRewards"), luck, dropRatePercent, random);
     }
 
     private static Map<String, Definition> loadDungeons(MasterData.Source source) throws IOException {

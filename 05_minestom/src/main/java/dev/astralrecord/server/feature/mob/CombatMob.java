@@ -107,6 +107,8 @@ public final class CombatMob extends EntityCreature {
     private final Supplier<CombatMob> core;
     private final double nativeScale;
     private final double attackScale;
+    private final double defenseScale;
+    private final double attackIntervalScale;
     private final int retaliationTicks;
     private final double retaliationRange;
     private long retaliateUntil;
@@ -174,6 +176,16 @@ public final class CombatMob extends EntityCreature {
                       Supplier<CombatMob> core,
                       double healthScale, double attackScale, int retaliationTicks, double retaliationRange,
                       MobShield configuredShield) {
+        this(definition, home, eligible, playerDefense, challenge, fieldLoot, core,
+                healthScale, attackScale, 1.0, 1.0, 1.0, retaliationTicks, retaliationRange, configuredShield);
+    }
+
+    private CombatMob(MobMaster.Definition definition, Pos home, Predicate<Player> eligible,
+                      Function<Player, CombatDefense> playerDefense, boolean challenge, MobMaster.FieldDrops fieldLoot,
+                      Supplier<CombatMob> core,
+                      double healthScale, double attackScale, double defenseScale, double speedScale,
+                      double attackIntervalScale, int retaliationTicks, double retaliationRange,
+                      MobShield configuredShield) {
         super(definition.type());
         // 確定した命中情報を読み取れるよう同tickは残し、次のtickで死亡演出待ちをせず消す。
         setRemovalAnimationDelay(1);
@@ -185,17 +197,22 @@ public final class CombatMob extends EntityCreature {
         this.fieldLoot = fieldLoot;
         this.core = core;
         this.attackScale = attackScale;
+        this.defenseScale = defenseScale;
+        this.attackIntervalScale = attackIntervalScale;
         this.retaliationTicks = retaliationTicks;
         this.retaliationRange = retaliationRange;
         double hp = definition.health() * healthScale;
-        if (!Double.isFinite(hp) || hp <= 0 || !Double.isFinite(attackScale) || attackScale < 0)
+        if (!Double.isFinite(hp) || hp <= 0 || !Double.isFinite(attackScale) || attackScale < 0
+                || !Double.isFinite(defenseScale) || defenseScale < 0
+                || !Double.isFinite(speedScale) || speedScale < 0
+                || !Double.isFinite(attackIntervalScale) || attackIntervalScale <= 0)
             throw new IllegalArgumentException("挑戦Mobの補正値が不正です");
         double visible = Math.min(hp, Attribute.MAX_HEALTH.maxValue());
         nativeScale = challenge ? hp / visible : 1;
         getAttribute(Attribute.MAX_HEALTH).setBaseValue(visible);
         shield = configuredShield == null ? MobShield.from(null, definition.stats()) : configuredShield;
         var movement = getAttribute(Attribute.MOVEMENT_SPEED);
-        movement.setBaseValue(groundMovementSpeed(movement.getBaseValue(), definition.behavior()));
+        movement.setBaseValue(groundMovementSpeed(movement.getBaseValue(), definition.behavior()) * speedScale);
         getNavigator().setNodeGenerator(MobGroundPath::new);
         getNavigator().setNodeFollower(() -> new MobGroundPath.Follower(this));
         heal();
@@ -434,6 +451,15 @@ public final class CombatMob extends EntityCreature {
                                       Function<Player, CombatDefense> defense, Supplier<CombatMob> core,
                                       double healthScale, double attackScale, int retaliationSeconds,
                                       double retaliationRange) {
+        return challenge(master, level, home, eligible, defense, core,
+                healthScale, attackScale, 1.0, 1.0, 1.0, retaliationSeconds, retaliationRange);
+    }
+
+    public static CombatMob challenge(JsonObject master, int level, Pos home, Predicate<Player> eligible,
+                                      Function<Player, CombatDefense> defense, Supplier<CombatMob> core,
+                                      double healthScale, double attackScale, double defenseScale,
+                                      double speedScale, double attackIntervalScale,
+                                      int retaliationSeconds, double retaliationRange) {
         MobMaster.ChallengeDefinition parsed;
         try {
             parsed = MobMaster.challenge(master, level);
@@ -442,6 +468,7 @@ public final class CombatMob extends EntityCreature {
         }
         JsonObject source = parsed.source();
         var mob = new CombatMob(parsed.mob(), home, eligible, defense, true, null, core, healthScale, attackScale,
+                defenseScale, speedScale, attackIntervalScale,
                 (int) Math.min(Integer.MAX_VALUE, retaliationSeconds * 20L), retaliationRange,
                 MobShield.from(source.get("shield"), parsed.mob().stats()));
         if (source.get("category") instanceof JsonPrimitive category)
@@ -594,7 +621,12 @@ public final class CombatMob extends EntityCreature {
     public String historyName() { return definition.historyName(); }
     public int mobLevel() { return definition.level(); }
     public Component displayName() { return definition.name(); }
-    public CombatDefense defense() { return definition.defense(); }
+    public CombatDefense defense() {
+        var base = definition.defense();
+        if (defenseScale == 1.0) return base;
+        return new CombatDefense(base.evasion(), base.general() * defenseScale, base.melee() * defenseScale,
+                base.ranged() * defenseScale, base.magic() * defenseScale);
+    }
     public Map<String, Double> skillStats() { return definition.stats(); }
     public JsonObject scriptParams() { return definition.scriptParams().deepCopy(); }
     public double attackPower() {
@@ -826,7 +858,7 @@ public final class CombatMob extends EntityCreature {
                     : MobTelegraph.Area.lane(getPosition().asVec(), targetPosition.asVec().sub(getPosition()),
                             1.8, attack.range());
             pendingAttack = new PendingAttack(target, area, tick + windup);
-            nextAttack = tick + attack.interval();
+            nextAttack = tick + Math.max(1L, Math.round(attack.interval() * attackIntervalScale));
             telegraph.start(area, tick, windup, Particle.DUST.withColor(new Color(255, 80, 48)), null);
             return;
         }

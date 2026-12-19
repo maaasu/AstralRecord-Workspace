@@ -35,7 +35,7 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
         ["worldRef"] = "ワールド参照",
         ["deathLimit"] = "死亡回数の上限", ["reviveDelaySeconds"] = "復活までの待機時間（秒）", ["timeLimitSeconds"] = "制限時間（秒）",
         ["entry"] = "入場地点", ["party"] = "パーティー", ["challenge"] = "挑戦ルール",
-        ["clearRewards"] = "クリア報酬", ["generation"] = "生成設定", ["theme"] = "外観テーマ", ["encounter"] = "モブの出現設定",
+        ["clearRewards"] = "クリア報酬", ["treasureRewards"] = "宝物報酬", ["generation"] = "生成設定", ["theme"] = "外観テーマ", ["encounter"] = "モブの出現設定",
         ["category"] = "カテゴリ", ["icon"] = "アイコン素材", ["iconTexture"] = "頭アイコンのテクスチャ",
         ["iconModel"] = "モブの頭アイコン",
         ["hudIconTexture"] = "Java版HUDのアイコン",
@@ -437,8 +437,8 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
         category.Equals("65.features.dungeon", MasterDataPaths.Comparison) ? path switch
         {
             "/entry/worldRef" => "world",
-            "/encounter/bossMobId" or "/encounter/normalMobPool/*/mobId" => "mob",
-            "/clearRewards/lootTable" => "loot_table",
+            "/encounter/bossMobId" or "/encounter/normalMobPool/*/mobId" or "/encounter/eliteMobPool/*/mobId" => "mob",
+            "/clearRewards/lootTable" or "/treasureRewards/lootTable" => "loot_table",
             _ => null,
         } : null;
 
