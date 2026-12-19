@@ -17,7 +17,7 @@ export const MELEE_TIMER = "melee_hit";
 
 export function prepareMelee(origin: Vec3, radius: number, ticks: number, hit: DamageEntityCommand) {
     return [
-        circle(origin, radius, ticks),
+        circle(origin, radius, ticks, MELEE_TIMER),
         cmd.timer(MELEE_TIMER, ticks, { state: { origin, radius, hit } }),
     ];
 }

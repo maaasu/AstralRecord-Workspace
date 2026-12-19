@@ -654,6 +654,10 @@ public final class CombatMob extends EntityCreature {
         telegraph.cancel(timerId);
     }
 
+    public String scriptTelegraphTimer() {
+        return telegraph.timerId();
+    }
+
     public void showHealthInBossBar() {
         healthInBossBar = true;
     }

@@ -179,6 +179,9 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     private void tickScript(long tick) {
         if (closed.get() || mob.isDead() || mob.isRemoved() || mob.getInstance() == null) return;
         if (leap != null) tickLeap(tick);
+        // 行動不能時は予告中の攻撃だけを取り消し、進行や演出のタイマーは残す。
+        String attackTimer = mob.scriptTelegraphTimer();
+        if (attackTimer != null && SkillConditions.movementBlocked(mob)) cancelTimer(attackTimer);
         if (!started) {
             started = true;
             arenaWorld = mob.getInstance();
@@ -418,7 +421,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 case "actionBar" -> ScriptCommandCodec.sendActionBar(nearbyPlayersForUi(world, cmd), cmd);
                 case "setPhase" -> phase = Math.max(1, ScriptCommandCodec.integer(cmd, "phase", phase));
                 case "scheduleTimer" -> handleScheduleTimer(world, cmd);
-                case "cancelTimer" -> handleCancelTimer(cmd);
+                case "cancelTimer" -> cancelTimer(ScriptCommandCodec.string(cmd, "timerId", ""));
                 case "spawnDisplay" -> ScriptDisplayVisuals.spawnDisplay(
                         world, cmd, mob.getPosition().asVec().add(0, 1.0, 0),
                         mob.getPosition().yaw(), trackedVisuals, tasks);
@@ -1320,10 +1323,10 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         namedTimers.put(timerId, taskRef[0]);
     }
 
-    private void handleCancelTimer(JsonObject cmd) {
-        String timerId = ScriptCommandCodec.string(cmd, "timerId", "");
+    private void cancelTimer(String timerId) {
         if (timerId.isBlank()) return;
         mob.cancelScriptTelegraph(timerId);
+        if (leap != null && timerId.equals(leap.timerId())) leap = null;
         Task t = namedTimers.remove(timerId);
         if (t != null) {
             if (t.isAlive()) t.cancel();

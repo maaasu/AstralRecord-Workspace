@@ -63,7 +63,7 @@ export default defineMob({
         return {
             state: { ...ctx.state, cooldownUntil: ctx.tick + 56, strikeOrigin: ctx.self.position },
             commands: [
-                circle(ctx.self.position, BURST_RADIUS, BURST_TICKS),
+                circle(ctx.self.position, BURST_RADIUS, BURST_TICKS, "ember_burst"),
                 cmd.sound("minecraft:entity.blaze.ambient", ctx.self.position, 0.85, 1.1),
                 cmd.timer("ember_burst", BURST_TICKS, {
                     state: { ...ctx.state, cooldownUntil: ctx.tick + 56, strikeOrigin: ctx.self.position },

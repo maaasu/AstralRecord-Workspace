@@ -104,6 +104,10 @@ final class MobTelegraph {
         if (id.equals(timerId)) close();
     }
 
+    synchronized String timerId() {
+        return timerId;
+    }
+
     synchronized void sync(Collection<? extends Player> tracking, Instance world, Predicate<Player> ready, long tick) {
         if (area == null) return;
         if (tick >= releaseTick) {

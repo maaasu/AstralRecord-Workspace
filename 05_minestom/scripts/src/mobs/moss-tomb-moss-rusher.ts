@@ -69,7 +69,7 @@ export default defineMob({
                     // 身構えの合図音（ハスクの低いうなり声）
                     cmd.sound("minecraft:entity.husk.ambient", origin, 0.95, 0.75),
                     // 突進進路を 1.5 秒間、地面の矩形テレグラフで予告する
-                    lane(origin, rushDir, rushLength, rushWidth, rushCastTicks),
+                    lane(origin, rushDir, rushLength, rushWidth, rushCastTicks, "moss_rush"),
                     // 足元に苔の粒子を巻き上げて溜め動作を分かりやすくする（全クライアント共通）
                     cmd.particle({
                         pattern: "cloud",
