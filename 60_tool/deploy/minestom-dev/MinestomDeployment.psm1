@@ -859,6 +859,28 @@ function Assert-MinestomDevUnoccupied {
     }
 }
 
+function Stop-MinestomDevSafely([string]$Target) {
+    Assert-ProductionTarget $Target
+    $status = Get-MinestomStatus
+    if ($status) {
+        Stop-MinestomSafely -Target $Target
+        return $true
+    }
+    if (Test-MinestomWrapper) {
+        throw 'Minestom Dev は起動または停止処理中です。完了後に再実行してください。'
+    }
+    return $false
+}
+
+function Start-MinestomDevChecked([string]$Target, [switch]$RequireSaveSession) {
+    Assert-ProductionTarget $Target
+    if (Get-MinestomStatus) {
+        return $false
+    }
+    Start-MinestomChecked -Target $Target -Transaction '' -RequireSaveSession:$RequireSaveSession
+    return $true
+}
+
 function Restore-MinestomDeployment([string]$Target) {
     Assert-ProductionTarget $Target
     Restore-DeploymentCore -Target $Target
@@ -871,4 +893,4 @@ function Publish-MinestomDeployment([string]$Project, [string]$Target, [switch]$
     Publish-DeploymentCore -Project $Project -Target $Target -StartIfStopped:$StartIfStopped
 }
 
-Export-ModuleMember -Function Assert-MinestomDevUnoccupied,Build-MinestomProject,Build-MinestomScripts,Get-DevCompanionSyncPlan,Get-MinestomDeploymentFiles,Publish-MinestomDeployment,Publish-MinestomScripts,Restore-MinestomDeployment,Sync-DevCompanionArtifacts,Wait-DevHotSwap
+Export-ModuleMember -Function Assert-MinestomDevUnoccupied,Build-MinestomProject,Build-MinestomScripts,Get-DevCompanionSyncPlan,Get-MinestomDeploymentFiles,Publish-MinestomDeployment,Publish-MinestomScripts,Restore-MinestomDeployment,Start-MinestomDevChecked,Stop-MinestomDevSafely,Sync-DevCompanionArtifacts,Wait-DevHotSwap
