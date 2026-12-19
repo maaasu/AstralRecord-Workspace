@@ -19,11 +19,12 @@ import { cmd, param, vec, vfx } from "@astralrecord/kit";
  *    - 苔胞子だまり (spore_pool): 標的足元 半径 1.8m 円 / 予告 34t（旧 2.0m / 30t）
  *    - 墓守の棘輪 (briar_ring): 内径 2.5m〜外径 4.8m 帯 / 予告 40t（旧 2.8m〜7.0m / 30t）
  *    - 苔むす地鳴り (moss_quake, P2): 周囲 半径 3.4m 円 / 予告 44t（旧 4.5m / 40t）
- *    - 苔灯籠の聖域 (spore_ritual, HP30% 1回限定): 3 波の安全床避難ギミック（半径 2.6m の聖域内は無傷）
+ *    - 墓守の安息陣 (spore_ritual, HP30% 1回限定): 3 波の安全床避難ギミック（半径 2.6m の苔石上は無傷）
  *
  * 3. リソースパック演出の全面活用（Java 版専用 3D モデル + コアシェーダー VFX）
  *    - warning_ring / warning_spore / warning_vine / impact_spikes / impact_spores（各 4 フレーム）
- *    - morgras_refuge_tile / morgras_refuge_lantern / morgras_refuge_ward（HP30% 聖域儀式）
+ *    - morgras_refuge_tile / morgras_refuge_lantern / morgras_refuge_ward（HP30% 安息陣）
+ *    ※ ボス HP バーは挑戦側（ChallengeBossHealth）が一元管理するため、スクリプトでは二重表示しない。
  */
 
 type SkillKey = "moss_slam" | "root_lane" | "spore_pool" | "briar_ring" | "moss_quake";
@@ -36,14 +37,10 @@ const SKILL_ORDER: readonly SkillKey[] = [
     "moss_quake",
 ];
 
-const BOSS_TITLE_P1 = "苔骸の墓守 モルグラス";
-const BOSS_TITLE_P2 = "苔骸の墓守 モルグラス【覚醒】";
-const BOSS_TITLE_RITUAL = "苔骸の墓守 モルグラス【聖域の儀式】";
-
 // 戦闘モデルの共通定義（1 歩行周期 2.4m、左右各 8 段階の歩行フレーム、被弾赤点滅 4 tick）
 const BODY_MODEL = "astralrecord:midgard_moss_zombie";
 
-// 聖域儀式（HP 30% で一度だけ発動）の基本定数
+// 墓守の安息陣（HP 30% で一度だけ発動）の基本定数
 const RITUAL_TOTAL_WAVES = 3;
 const RITUAL_WAVE_WARNING_TICKS = 56; // 2.8 秒: 部屋端からでも安全床へ間に合う猶予
 const RITUAL_SAFE_RADIUS = 2.6; // 安全床の半径（5 タイル十字 + 外周の余裕）
@@ -81,7 +78,7 @@ export default defineBoss({
                 nextMeleeTick: ctx.tick + 24,
                 // 技の予告〜硬直が終わる tick（この間は追跡と通常攻撃を止める）
                 busyUntilTick: 0,
-                // HP 30% 聖域儀式の実行管理（1 戦闘につき 1 回限定）
+                // HP 30% 墓守の安息陣の実行管理（1 戦闘につき 1 回限定）
                 ritualActive: false,
                 ritualDone: false,
                 // 次に優先して判定する技の巡回インデックス (0..4)
@@ -112,8 +109,7 @@ export default defineBoss({
                         roar: { frames: 3, curve: "roar" },
                     },
                 }),
-                cmd.bossBar(BOSS_TITLE_P1, ctx.healthRatio, "green"),
-                cmd.title(BOSS_TITLE_P1, "モス・トゥームの地下遺跡の番人", { stayTicks: 34 }),
+                cmd.title("苔骸の墓守 モルグラス", "モス・トゥームの地下遺跡の番人", { stayTicks: 34 }),
                 cmd.sound("minecraft:entity.zombie.ambient", ctx.self.position, 1.0, 0.55),
                 // 開幕の苔の予告輪と胞子（全クライアントに存在感を示す）
                 animatedEffect({
@@ -139,7 +135,7 @@ export default defineBoss({
         const ritualActive = param.bool(ctx.state, "ritualActive", false);
         const ritualDone = param.bool(ctx.state, "ritualDone", false);
 
-        // HP 30% 以下で一度だけ「苔灯籠の聖域」儀式を開始する（無敵化して 3 波の回避フェーズへ）
+        // HP 30% 以下で一度だけ「墓守の安息陣」を開始する（無敵化して 3 波の回避フェーズへ）
         if (!ritualDone && !ritualActive && ctx.healthRatio <= 0.30) {
             const safeCenter = ctx.self.position;
             return {
@@ -149,12 +145,12 @@ export default defineBoss({
                     ritualActive: true,
                     ritualWave: 1,
                     ritualSafeCenter: safeCenter,
-                    // 進行中の他スキル硬直を上書きし、儀式中は追跡・通常攻撃を止める
+                    // 進行中の他スキル硬直を上書きし、安息陣中は追跡・通常攻撃を止める
                     busyUntilTick: ctx.tick + RITUAL_WAVE_WARNING_TICKS * RITUAL_TOTAL_WAVES + 60,
                     nextSkillTick: ctx.tick + RITUAL_WAVE_WARNING_TICKS * RITUAL_TOTAL_WAVES + 80,
                 },
                 commands: [
-                    // 聖域儀式へ強制移行する際、直前に予約していた通常攻撃やスキル着弾をキャンセルする
+                    // 安息陣へ強制移行する際、直前に予約していた通常攻撃やスキル着弾をキャンセルする
                     cmd.cancelTimer("melee_hit"),
                     cmd.cancelTimer("moss_slam"),
                     cmd.cancelTimer("root_lane"),
@@ -164,11 +160,11 @@ export default defineBoss({
                     cmd.setPhase(3),
                     cmd.setImmune(true),
                     cmd.entityPose("roar", RITUAL_WAVE_WARNING_TICKS),
-                    cmd.bossBar(BOSS_TITLE_RITUAL, ctx.healthRatio, "green"),
-                    cmd.title("苔灯籠の聖域", "光る翡翠の足場へ急げ！ (1/3)", { stayTicks: 38 }),
-                    cmd.actionBar("光る聖域のタイル上へ避難しろ！", { radius: 40 }),
-                    cmd.sound("minecraft:entity.zombie_villager.converted", ctx.self.position, 1.0, 0.6),
-                    cmd.sound("minecraft:block.beacon.activate", safeCenter, 0.9, 1.15),
+                    cmd.title("墓守の安息陣", "墓火の灯る苔石へ急げ！ (1/3)", { stayTicks: 38 }),
+                    cmd.actionBar("安息の苔石の上へ避難しろ！", { radius: 40 }),
+                    cmd.sound("minecraft:entity.zombie_villager.converted", ctx.self.position, 1.0, 0.55),
+                    cmd.sound("minecraft:block.soul_soil.break", safeCenter, 1.1, 0.7),
+                    cmd.sound("minecraft:block.lantern.place", safeCenter, 1.0, 0.65),
                     ...refugeSanctuaryCommands(safeCenter, RITUAL_WAVE_WARNING_TICKS),
                     cmd.timer("ritual_impact", RITUAL_WAVE_WARNING_TICKS, {
                         state: { safeCenter, wave: 1 },
@@ -177,11 +173,9 @@ export default defineBoss({
             };
         }
 
-        // 聖域儀式中は専用タイトルを維持する
+        // 安息陣中はフェーズ 2 遷移などの二重発火を行わない
         if (ritualActive) {
-            return {
-                commands: [cmd.bossBar(BOSS_TITLE_RITUAL, ctx.healthRatio, "green")],
-            };
+            return {};
         }
 
         // HP 50% 以下でフェーズ 2 へ移行し、「苔むす地鳴り」を解放する
@@ -195,7 +189,6 @@ export default defineBoss({
                 commands: [
                     cmd.setPhase(2),
                     cmd.entityPose("roar", 28),
-                    cmd.bossBar(BOSS_TITLE_P2, ctx.healthRatio, "yellow"),
                     cmd.title("苔むす地鳴り", "遺跡の根がうねり始めた…", { stayTicks: 32 }),
                     cmd.sound("minecraft:entity.zombie_villager.converted", ctx.self.position, 1.0, 0.55),
                     vfx.shaderRing(vec.addY(ctx.self.position, 0.14), vfx.PALETTE.JADE, 1.2, 5.2, 10),
@@ -213,18 +206,14 @@ export default defineBoss({
             };
         }
 
-        const title = ctx.phase >= 2 ? BOSS_TITLE_P2 : BOSS_TITLE_P1;
-        const color = ctx.phase >= 2 ? "yellow" : "green";
-        return {
-            commands: [cmd.bossBar(title, ctx.healthRatio, color)],
-        };
+        return {};
     },
 
     onThink(ctx) {
         const target = ctx.target;
         if (!target) return {};
 
-        // 聖域儀式中はその場で咆哮し、移動・通常攻撃を行わない
+        // 安息陣中はその場で咆哮し、移動・通常攻撃を行わない
         if (param.bool(ctx.state, "ritualActive", false)) {
             return {
                 commands: [cmd.lookAt({ targetId: target.id })],
@@ -578,13 +567,13 @@ export default defineBoss({
             };
         }
 
-        // 6. 苔灯籠の聖域（HP 30% 儀式）: 着弾判定 → 護符の展開 → 次波 or 終了
+        // 6. 墓守の安息陣（HP 30%）: 着弾判定 → 護り壁の展開 → 次波 or 終了
         if (ctx.timerId === "ritual_impact") {
             const safeCenter = (ctx.state.safeCenter as Vec3 | undefined) ?? ctx.self.position;
             const wave = param.int(ctx.state, "wave", 1);
             const impactCmds: ScriptCommand[] = [
-                cmd.sound("minecraft:block.rooted_dirt.break", safeCenter, 1.2, 0.7),
-                cmd.sound("minecraft:block.amethyst_block.chime", safeCenter, 0.9, 1.1),
+                cmd.sound("minecraft:block.rooted_dirt.break", safeCenter, 1.25, 0.6),
+                cmd.sound("minecraft:block.moss.break", safeCenter, 1.2, 0.55),
                 ...refugeImpactCommands(safeCenter),
                 // 安全床（半径 2.6m）の外側〜11.5m に胞子ダメージ（安全床の上は完全無傷）
                 cmd.damageRing(safeCenter, RITUAL_SAFE_RADIUS, RITUAL_MAX_DANGER_RADIUS, "MAGIC", 0.65, {
@@ -620,8 +609,9 @@ export default defineBoss({
             return {
                 commands: [
                     cmd.entityPose("roar", RITUAL_WAVE_WARNING_TICKS),
-                    cmd.actionBar(`苔灯籠の聖域 (${wave}/${RITUAL_TOTAL_WAVES})！次の光る床へ移動しろ！`, { radius: 40 }),
-                    cmd.sound("minecraft:block.beacon.activate", safeCenter, 0.85, 1.2),
+                    cmd.actionBar(`墓守の安息陣 (${wave}/${RITUAL_TOTAL_WAVES})！次の墓火の苔石へ移動しろ！`, { radius: 40 }),
+                    cmd.sound("minecraft:block.soul_soil.break", safeCenter, 1.0, 0.7),
+                    cmd.sound("minecraft:block.lantern.place", safeCenter, 0.9, 0.65),
                     ...refugeSanctuaryCommands(safeCenter, RITUAL_WAVE_WARNING_TICKS),
                     cmd.timer("ritual_impact", RITUAL_WAVE_WARNING_TICKS, {
                         state: { safeCenter, wave },
@@ -642,9 +632,9 @@ export default defineBoss({
                 },
                 commands: [
                     cmd.setImmune(false),
-                    cmd.bossBar(BOSS_TITLE_P2, ctx.healthRatio, "yellow"),
-                    cmd.actionBar("聖域の儀式が終わった！攻撃の好機だ！", { radius: 40 }),
-                    cmd.sound("minecraft:block.beacon.deactivate", ctx.self.position, 0.9, 0.9),
+                    cmd.actionBar("墓火が消えた！攻撃の好機だ！", { radius: 40 }),
+                    cmd.sound("minecraft:block.candle.extinguish", ctx.self.position, 1.0, 0.7),
+                    cmd.sound("minecraft:block.rooted_dirt.break", ctx.self.position, 0.9, 0.65),
                     vfx.shaderRing(vec.addY(ctx.self.position, 0.14), vfx.PALETTE.JADE, 1.0, 4.8, 9),
                 ],
             };
@@ -655,10 +645,7 @@ export default defineBoss({
 
     onEnd() {
         return {
-            commands: [
-                cmd.setImmune(false),
-                cmd.clearBossBar(),
-            ],
+            commands: [cmd.setImmune(false)],
         };
     },
 });
@@ -802,7 +789,7 @@ function tryStartSkill(
                     origin: vec.addY(selfPos, 0.2),
                     radius: RING_INNER,
                     points: 16,
-                    particle: "happy_villager",
+                    particle: "spore_blossom_air",
                     viewers: "all",
                 }),
                 cmd.telegraph({
@@ -930,7 +917,7 @@ function coneSpikePoints(origin: Vec3, direction: Vec3, radius: number, angleDeg
     return pts;
 }
 
-/** 聖域儀式の次波の安全床中心を選ぶ（部屋内の実足場を保証するためボス座標または生存プレイヤー座標から選択）。 */
+/** 安息陣の次波の安全床中心を選ぶ（部屋内の実足場を保証するためボス座標または生存プレイヤー座標から選択）。 */
 function pickNextRefugeCenter(
     completedWave: number,
     bossPos: Vec3,
@@ -955,12 +942,12 @@ function pickNextRefugeCenter(
 }
 
 /**
- * HP 30% 聖域儀式の 1 波分の演出（翡翠の紋章タイル点灯 0→1→2 + 回転降下する灯籠 0→1→2 + 安全境界リング粒子）。
+ * HP 30% 安息陣の 1 波分の演出（苔石タイル点灯 0→1→2 + 墓火の灯籠が回転降下 0→1→2 + 安全境界リング粒子）。
  */
 function refugeSanctuaryCommands(center: Vec3, warningTicks: number): ScriptCommand[] {
     const stage1At = Math.max(2, Math.round(warningTicks * 0.45));
     const stage2At = Math.max(stage1At + 2, Math.round(warningTicks * 0.78));
-    // 5 タイル十字に翡翠モザイクを敷き、半径 2.6m の聖域の足元を明確に示す
+    // 5 タイル十字に安息の苔石を敷き、半径 2.6m の安全床を明確に示す
     const tileOffsets: readonly Vec3[] = [
         { x: 0, y: 0, z: 0 },
         { x: 1.5, y: 0, z: 0 },
@@ -1011,19 +998,19 @@ function refugeSanctuaryCommands(center: Vec3, warningTicks: number): ScriptComm
             { atTick: stage2At, durationTicks: 1, customModelData: { floats: [2] } },
         ],
     });
-    // 全閲覧者向け: 安全地帯の境界がひと目でわかる翡翠色のリング粒子（統合版でも迷わない）
+    // 全閲覧者向け: 安全地帯の境界が地下墓所の雰囲気を壊さずひと目でわかる魂火リング粒子（統合版でも迷わない）
     const safeRing = cmd.particle({
         pattern: "ring",
         origin: vec.addY(center, 0.22),
         radius: RITUAL_SAFE_RADIUS,
         points: 20,
-        particle: "happy_villager",
+        particle: "soul_fire_flame",
         viewers: "all",
     });
     return [...tiles, lantern, safeRing];
 }
 
-/** 聖域儀式の着弾演出（護符の盾が浮き上がり、外側へ胞子が破裂する）。 */
+/** 安息陣の着弾演出（苔石と古根の護り壁が立ち上がり、外側へ胞子が破裂する）。 */
 function refugeImpactCommands(center: Vec3): ScriptCommand[] {
     const sporePoints = vec.ringPoints(center, 4.6, 6);
     return [
