@@ -1,5 +1,7 @@
 package dev.astralrecord.server.feature.mob;
 
+import dev.astralrecord.server.feature.skill.effect.SkillVisuals;
+import dev.astralrecord.server.feature.skill.scripting.engine.ScriptCommandCodec;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -7,6 +9,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -15,7 +20,7 @@ import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta;
 import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
-import net.minestom.server.instance.EntityTracker;
+import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -23,170 +28,206 @@ import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 import net.minestom.server.network.packet.server.play.EntityTeleportPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
+import net.minestom.server.particle.Particle;
 
 /**
- * フィールド Mob の攻撃予告を、対応パックを適用した Java 接続だけに地面へ描く。
- * 表示用の Entity はインスタンスに登録せず、攻撃判定・射線・当たり範囲には関与しない。
- * 直線の外枠は射線、円の外枠は着弾範囲を示す。内側の充填は発射・着弾の時刻を示し、
- * 充填が外枠に達した瞬間に攻撃が出る。
+ * 通常 Mob の攻撃予告。全員に粒子、対応 Java パックには床の外枠・充填・発光する警告を重ねる。
+ * 表示用 Entity はパケットだけを使い、攻撃判定・射線には参加させない。
  */
 final class MobTelegraph {
-    private static final String LANE = "astralrecord:mob_telegraph_lane";
-    private static final String LANE_FILL = "astralrecord:mob_telegraph_lane_fill";
-    private static final String CIRCLE = "astralrecord:mob_telegraph_circle";
-    private static final String CIRCLE_FILL = "astralrecord:mob_telegraph_circle_fill";
-    private static final double LIFT = .045;
-    private static final double FILL_LIFT = .065;
-    private static final double MIN_FILL = .02;
-    // 表示エンティティの位置補間は 59 tick が上限。長い詠唱は区切って送り直す。
+    // 既存の警告字形。ワールド空間のこの色だけをテキストシェーダーで発光させる。
+    private static final Component WARNING = Component.text("\uE003", TextColor.color(0xFE5030))
+            .font(Key.key("astralrecord", "mob_overhead"));
     private static final int MAX_INTERPOLATION = 59;
-    private static final double CIRCLE_VIEW_RANGE = 48;
 
-    /**
-     * 発射の直線。start は Mob の足元、direction は標的の足元へ向かう単位ベクトルで、
-     * 高低差がある場合は帯も同じ傾きで描く。
-     */
-    record Lane(Pos start, Vec direction, double length, double width, long startTick, long releaseTick) {
-        Pos along(double distance, double lift) {
-            return start.add(direction.mul(distance)).add(0, lift, 0).withDirection(direction);
+    /** 円では中心と直径、帯では起点・水平方向と全幅・長さを固定し、描画と命中検査で共有する。 */
+    record Area(boolean circle, Vec origin, Vec direction, double width, double length) {
+        static Area circle(Vec center, double radius) {
+            return new Area(true, center, Vec.ZERO, radius * 2, radius * 2);
         }
-        double progress(long tick) {
-            return Math.clamp((tick - startTick) / (double) Math.max(1L, releaseTick - startTick), 0d, 1d);
+
+        static Area lane(Vec start, Vec direction, double width, double length) {
+            Vec flat = ScriptCommandCodec.normalizeOrDefault(direction.withY(0), new Vec(0, 0, 1));
+            return new Area(false, start, flat, width, length);
+        }
+
+        boolean contains(Pos feet) {
+            Vec delta = feet.asVec().sub(origin).withY(0);
+            if (circle) return delta.lengthSquared() <= width * width / 4;
+            double along = delta.dot(direction);
+            return along >= 0 && along <= length
+                    && Math.abs(delta.x() * direction.z() - delta.z() * direction.x()) <= width / 2;
+        }
+
+        /** 集団戦でも粒子数が射程に比例して増えないよう、長辺は最大 12 点にする。 */
+        void particles(Instance world, Particle particle) {
+            var ground = origin.add(0, .15, 0);
+            if (circle) {
+                SkillVisuals.ring(world, ground, width / 2, 12, particle);
+                return;
+            }
+            Vec side = ScriptCommandCodec.rightVector(direction).mul(width / 2);
+            Vec end = ground.add(direction.mul(length));
+            double step = Math.max(.8, length / 12);
+            SkillVisuals.line(world, ground.add(side), end.add(side), step, particle);
+            SkillVisuals.line(world, ground.sub(side), end.sub(side), step, particle);
+            SkillVisuals.point(world, ground, particle);
+            SkillVisuals.point(world, end, particle);
+        }
+
+        Pos center(double reach, double lift) {
+            Pos at = new Pos(origin.x(), origin.y() + lift, origin.z());
+            return circle ? at : at.add(direction.mul(reach / 2)).withDirection(direction);
         }
     }
 
-    private Lane lane;
+    private Area area;
+    private long startTick, releaseTick;
+    private String timerId;
+    private Particle particle;
     private boolean disposed;
-    private Entity outline;
-    private Entity fill;
-    /** 視聴者ごとに、次に充填の補間を送る tick（送った補間の終点、または出現後の待ち）。 */
+    private Entity outline, fill, warning;
+    /** 視聴者ごとに次の補間を送る tick。 */
     private final Map<Player, Long> viewers = new HashMap<>();
 
-    /** 毎 tick 呼び、詠唱の開始・終了と視聴者の出入りを反映する。next が null なら消す。 */
-    synchronized void sync(Collection<? extends Player> tracking, Instance world, Lane next, Predicate<Player> ready,
-                           long tick) {
+    synchronized void start(Area area, long tick, int duration, Particle particle, String timerId) {
         if (disposed) return;
-        if (next == null ? lane != null : !next.equals(lane)) {
+        close();
+        this.area = area;
+        this.startTick = tick;
+        this.releaseTick = tick + duration;
+        this.particle = particle;
+        this.timerId = timerId;
+    }
+
+    synchronized void cancel(String id) {
+        if (id.equals(timerId)) close();
+    }
+
+    synchronized String timerId() {
+        return timerId;
+    }
+
+    synchronized void sync(Collection<? extends Player> tracking, Instance world, Predicate<Player> ready, long tick) {
+        if (area == null) return;
+        if (tick >= releaseTick) {
             close();
-            lane = next;
+            return;
         }
-        if (lane == null) return;
-        var audience = new ArrayList<Player>();
-        for (var player : tracking) {
-            if (player.isOnline() && player.getInstance() == world && !BedrockInventoryBridge.isBedrock(player)
-                    && ready.test(player)) audience.add(player);
-        }
-        if (outline == null) {
-            // 対応する視聴者がいない詠唱では表示用の Entity を作らない。
-            if (audience.isEmpty()) return;
-            outline = display(LANE, new Vec(lane.width(), 1, lane.length()));
-            fill = display(LANE_FILL, new Vec(lane.width() * .78, 1, MIN_FILL));
-        }
-        viewers.entrySet().removeIf(entry -> {
-            if (audience.contains(entry.getKey())) return false;
-            if (entry.getKey().isOnline()) entry.getKey().sendPacket(destroyPacket());
+        if ((tick - startTick) % 4 == 0) area.particles(world, particle);
+        viewers.keySet().removeIf(player -> {
+            if (tracking.contains(player) && player.isOnline() && player.getInstance() == world
+                    && ready.test(player)) return false;
+            if (player.isOnline()) player.sendPacket(destroyPacket());
             return true;
         });
-        for (var player : audience) {
+        for (var player : tracking) {
+            if (!player.isOnline() || player.getInstance() != world || BedrockInventoryBridge.isBedrock(player)
+                    || !ready.test(player)) continue;
             Long aimed = viewers.get(player);
             if (aimed == null) {
-                // 新しい視聴者には現在の充填で出す。出現直後は描画の状態がなく補間が効かないため、
-                // 補間の開始は 2 tick 後に分ける。
-                viewers.put(player, tick + 2);
-                double reach = lane.length() * lane.progress(tick);
-                var packets = new ArrayList<SendablePacket>(6);
-                var center = lane.along(lane.length() / 2, LIFT);
-                packets.add(new SpawnEntityPacket(outline.getEntityId(), outline.getUuid(), EntityType.ITEM_DISPLAY,
-                        center, center.yaw(), 0, Vec.ZERO));
-                packets.add(outline.getMetadataPacket());
-                var at = lane.along(reach / 2, FILL_LIFT);
-                packets.add(new SpawnEntityPacket(fill.getEntityId(), fill.getUuid(), EntityType.ITEM_DISPLAY,
-                        at, at.yaw(), 0, Vec.ZERO));
-                packets.add(fillState(reach, 0));
-                // 出現の向きは 1/256 回転に丸められるため、補間なしの移動で正確な向きに合わせる。
-                packets.add(new EntityTeleportPacket(outline.getEntityId(), center, Vec.ZERO, 0, false));
-                packets.add(new EntityTeleportPacket(fill.getEntityId(), at, Vec.ZERO, 0, false));
+                if (outline == null) {
+                    String model = "astralrecord:mob_telegraph_" + (area.circle ? "circle" : "lane");
+                    outline = display(model, new Vec(area.width, 1, area.length));
+                    fill = display(model + "_fill", Vec.ONE);
+                    warning = warning();
+                }
+                // 出現直後は補間の始点がないため、途中参加者にも現在の進捗を送ってから補間する。
+                viewers.put(player, tick + 1);
+                var packets = new ArrayList<SendablePacket>(8);
+                Pos center = area.center(area.length, .045);
+                spawn(packets, outline, center, outline.getMetadataPacket());
+                spawn(packets, fill, area.center(reach(tick), .065), fillState(tick, 0));
+                spawn(packets, warning, center.add(0, .05, 0).withPitch(-90), warningState(tick, 0));
                 player.sendPackets(packets);
-            } else if (tick >= aimed && tick < lane.releaseTick()) {
-                long until = Math.min(lane.releaseTick(), tick + MAX_INTERPOLATION);
+            } else if (tick >= aimed) {
+                long until = Math.min(releaseTick, tick + MAX_INTERPOLATION);
                 int duration = (int) (until - tick);
-                double reach = lane.length() * lane.progress(until);
                 viewers.put(player, until);
-                // 補間時間を先に送り、同じ tick の移動から補間させる。手前の端は Mob の足元に固定される。
-                player.sendPackets(List.of(fillState(reach, duration),
-                        new EntityTeleportPacket(fill.getEntityId(), lane.along(reach / 2, FILL_LIFT), Vec.ZERO, 0, false)));
+                // 帯は手前の端を固定し、先端だけが発射時刻に外枠へ届く。
+                var packets = new ArrayList<SendablePacket>(3);
+                packets.add(fillState(until, duration));
+                packets.add(warningState(until, duration));
+                if (!area.circle) packets.add(new EntityTeleportPacket(fill.getEntityId(),
+                        area.center(reach(until), .065), Vec.ZERO, 0, false));
+                player.sendPackets(packets);
             }
         }
     }
 
-    /** Mob の消滅時に呼ぶ。以後の sync は無視し、消滅後に表示を作り直さない。 */
+    private static void spawn(List<SendablePacket> packets, Entity entity, Pos at, SendablePacket state) {
+        packets.add(new SpawnEntityPacket(entity.getEntityId(), entity.getUuid(), entity.getEntityType(),
+                at, at.yaw(), 0, Vec.ZERO));
+        packets.add(state);
+        // 出現時の角度は 1/256 回転刻み。長い帯の端がずれないよう正確な角度を送る。
+        if (at.yaw() != 0) packets.add(new EntityTeleportPacket(entity.getEntityId(), at, Vec.ZERO, 0, false));
+    }
+
     synchronized void dispose() {
         disposed = true;
         close();
     }
 
-    /** 表示用の ID は送信先だけが持つため、別のワールドへ移った視聴者に送っても影響しない。 */
     synchronized void close() {
         if (outline != null) {
-            for (var player : viewers.keySet()) if (player.isOnline()) player.sendPacket(destroyPacket());
+            var destroy = destroyPacket();
+            for (var player : viewers.keySet()) if (player.isOnline()) player.sendPacket(destroy);
         }
         viewers.clear();
-        lane = null;
-        outline = null;
-        fill = null;
+        area = null;
+        timerId = null;
+        particle = null;
+        outline = fill = warning = null;
     }
 
     private DestroyEntitiesPacket destroyPacket() {
-        return new DestroyEntitiesPacket(List.of(outline.getEntityId(), fill.getEntityId()));
+        return new DestroyEntitiesPacket(List.of(outline.getEntityId(), fill.getEntityId(), warning.getEntityId()));
     }
 
-    private SendablePacket fillState(double reach, int duration) {
+    private double progress(long tick) {
+        return Math.clamp((tick - startTick) / (double) (releaseTick - startTick), 0d, 1d);
+    }
+
+    private double reach(long tick) {
+        return Math.max(.02, area.length * progress(tick));
+    }
+
+    private SendablePacket fillState(long tick, int duration) {
+        double reach = reach(tick);
         fill.editEntityMeta(ItemDisplayMeta.class, meta -> {
             meta.setTransformationInterpolationStartDelta(0);
             meta.setTransformationInterpolationDuration(duration);
             meta.setPosRotInterpolationDuration(duration);
-            meta.setScale(new Vec(lane.width() * .78, 1, Math.max(MIN_FILL, reach)));
+            meta.setScale(new Vec(area.circle ? reach : area.width * .78, 1, reach));
         });
         return fill.getMetadataPacket();
     }
 
-    /**
-     * 着弾位置が決まった円形の攻撃を、着弾までの ticks だけ表示する。返り値で早期に消せる。
-     * 外枠は判定半径、内側の充填は中心から広がり、着弾の tick に外枠へ届く。
-     */
-    static Runnable circle(Instance world, Pos center, double radius, int ticks, Predicate<Player> ready) {
-        var audience = new ArrayList<Player>();
-        world.getEntityTracker().nearbyEntities(center, CIRCLE_VIEW_RANGE, EntityTracker.Target.PLAYERS, player -> {
-            if (player.isOnline() && player.getInstance() == world && !BedrockInventoryBridge.isBedrock(player)
-                    && ready.test(player)) audience.add(player);
+    private Entity warning() {
+        var display = new Entity(EntityType.TEXT_DISPLAY);
+        display.editEntityMeta(TextDisplayMeta.class, meta -> {
+            meta.setText(WARNING);
+            meta.setUseDefaultBackground(false);
+            meta.setBackgroundColor(0);
+            meta.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.FIXED);
+            meta.setBrightness(15, 15);
+            meta.setViewRange(1.5f);
+            // 8px の字形 (1px = 0.025m) を予告の中央に置き、細い帯でも外にはみ出させない。
+            double size = Math.min(.85, Math.min(area.width, area.length) * .55);
+            meta.setScale(new Vec(size / .2));
+            meta.setTranslation(new Vec(0, -size * .5, 0));
         });
-        if (audience.isEmpty() || ticks <= 1) return () -> {};
-        double diameter = radius * 2;
-        var ring = display(CIRCLE, new Vec(diameter, 1, diameter));
-        var charge = display(CIRCLE_FILL, new Vec(MIN_FILL, 1, MIN_FILL));
-        var ringAt = center.add(0, LIFT, 0).withView(0, 0);
-        var chargeAt = center.add(0, FILL_LIFT, 0).withView(0, 0);
-        var spawn = List.<SendablePacket>of(
-                new SpawnEntityPacket(ring.getEntityId(), ring.getUuid(), EntityType.ITEM_DISPLAY, ringAt, 0, 0, Vec.ZERO),
-                ring.getMetadataPacket(),
-                new SpawnEntityPacket(charge.getEntityId(), charge.getUuid(), EntityType.ITEM_DISPLAY, chargeAt, 0, 0, Vec.ZERO),
-                charge.getMetadataPacket());
-        for (var player : audience) player.sendPackets(spawn);
-        charge.editEntityMeta(ItemDisplayMeta.class, meta -> {
+        return display;
+    }
+
+    private SendablePacket warningState(long tick, int duration) {
+        warning.editEntityMeta(TextDisplayMeta.class, meta -> {
             meta.setTransformationInterpolationStartDelta(0);
-            meta.setTransformationInterpolationDuration(Math.min(MAX_INTERPOLATION, ticks - 1));
-            meta.setScale(new Vec(diameter, 1, diameter));
+            meta.setTransformationInterpolationDuration(duration);
+            // 透過度をクライアントで補間し、シェーダーへ充填と同じ進捗を渡す。
+            meta.setTextOpacity((byte) Math.round(144 + 111 * progress(tick)));
         });
-        var grow = charge.getMetadataPacket();
-        world.scheduler().scheduleNextTick(() -> {
-            for (var player : audience) if (player.isOnline() && player.getInstance() == world) player.sendPacket(grow);
-        });
-        var destroy = new DestroyEntitiesPacket(List.of(ring.getEntityId(), charge.getEntityId()));
-        var closed = new java.util.concurrent.atomic.AtomicBoolean();
-        return () -> {
-            if (!closed.compareAndSet(false, true)) return;
-            for (var player : audience) if (player.isOnline()) player.sendPacket(destroy);
-        };
+        return warning.getMetadataPacket();
     }
 
     private static Entity display(String model, Vec scale) {

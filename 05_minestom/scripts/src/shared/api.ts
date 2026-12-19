@@ -331,6 +331,21 @@ export interface VelocityCommand {
     readonly z?: number;
 }
 
+// モブ用。地形と衝突を確認し、onTimer の state.landing に着地候補を返す（不可なら未定義）。
+export interface PlanLeapCommand {
+    readonly type: "planLeap";
+    readonly position: Vec3;
+    readonly airTicks: number;
+    readonly timerId: string;
+}
+
+// 予告した着地点まで移動し、踏み切りと着地のそれぞれに成功したときだけ onTimer を呼ぶ。
+export interface LeapCommand extends Omit<PlanLeapCommand, "type"> {
+    readonly type: "leap";
+    readonly launchTimerId?: string;
+    readonly delayTicks: number;
+}
+
 export interface TeleportCommand {
     readonly type: "teleport";
     readonly position?: Vec3;
@@ -498,6 +513,8 @@ export interface CancelTimerCommand {
 export interface TelegraphCommand {
     readonly type: "telegraph";
     readonly shape: TelegraphShape;
+    /** モブの攻撃予約を cancelTimer で取り消す際に予告も消すための ID */
+    readonly timerId?: string;
     readonly origin?: Vec3;
     readonly direction?: Vec3;
     readonly radius?: number;
@@ -704,6 +721,8 @@ export type ScriptCommand =
     | TauntCommand
     | CooldownCommand
     | VelocityCommand
+    | PlanLeapCommand
+    | LeapCommand
     | TeleportCommand
     | PullCommand
     | SpawnProjectileCommand

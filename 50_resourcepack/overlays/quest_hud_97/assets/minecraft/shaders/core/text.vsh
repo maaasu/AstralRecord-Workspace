@@ -596,6 +596,17 @@ void main() {
 #if !defined(IS_GUI) && !defined(IS_SEE_THROUGH)
     ivec3 vfxCode = ivec3(round(Color.rgb * 255.0));
     bool vfxOrtho = abs(ProjMat[3][3] - 1.0) < 0.001 && abs(ProjMat[2][3]) < 0.001;
+    // BEGIN ASTRALRECORD MOB TELEGRAPH
+    // The warning glyph receives the same interpolated charge as the floor fill.
+    if (!vfxOrtho && all(equal(vfxCode, ivec3(254, 80, 48)))) {
+        float charge = clamp((Color.a * 255.0 - 144.0) / 111.0, 0.0, 1.0);
+        float edge = float((gl_VertexIndex & 3) >= 2);
+        float pulse = 0.5 + 0.5 * cos(charge * 12.566371 - edge * 1.6);
+        vec3 ember = mix(vec3(1.0, 0.23, 0.07), vec3(1.0, 0.76, 0.25), pulse);
+        vertexColor = vec4(mix(ember, vec3(1.0, 0.97, 0.84), smoothstep(0.7, 1.0, charge)),
+                           0.80 + 0.20 * max(pulse, charge));
+    }
+    // END ASTRALRECORD MOB TELEGRAPH
     if (!vfxOrtho && vfxCode.r == 254 && vfxCode.g >= 249 && vfxCode.g <= 252 && vfxCode.b >= 1 && vfxCode.b <= 63) {
         int vfxPalette = 252 - vfxCode.g;
         int vfxKind = vfxCode.b >> 4;

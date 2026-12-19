@@ -28,6 +28,7 @@ import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.color.Color;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
@@ -43,6 +44,7 @@ import net.minestom.server.entity.pathfinding.PPath;
 import net.minestom.server.network.packet.server.play.DamageEventPacket;
 import net.minestom.server.network.packet.server.play.EntityHeadLookPacket;
 import net.minestom.server.network.packet.server.play.EntityRotationPacket;
+import net.minestom.server.particle.Particle;
 import net.minestom.server.property.ServerProperties;
 import net.minestom.server.utils.PacketViewableUtils;
 import net.minestom.server.event.Event;
@@ -140,6 +142,8 @@ public final class CombatMob extends EntityCreature {
 
     private final MobOverhead overhead = new MobOverhead();
     private final MobTelegraph telegraph = new MobTelegraph();
+    private record PendingAttack(LivingEntity target, MobTelegraph.Area area, long releaseTick) {}
+    private PendingAttack pendingAttack;
     private volatile Predicate<Player> combatCues = player -> false;
     private volatile boolean healthInBossBar;
     private final MobShield shield;
@@ -245,6 +249,7 @@ public final class CombatMob extends EntityCreature {
             return false;
         }
         java.util.Objects.requireNonNull(fight);
+        cancelPendingAttack();
         stopManagedFightMovement();
         managedFightFailure = ignored -> {};
         managedFight = fight;
@@ -309,6 +314,7 @@ public final class CombatMob extends EntityCreature {
     private void closeManagedFight(RuntimeException failure) {
         var fight = managedFight;
         if (fight == null) return;
+        telegraph.close();
         managedFightState = ManagedFightState.STOPPED;
         managedFight = null;
         managedFightFailure = null;
@@ -409,6 +415,7 @@ public final class CombatMob extends EntityCreature {
 
     private void removeMob(boolean permanent) {
         SkillConditions.clear(this);
+        pendingAttack = null;
         closeManagedFight(null);
         overhead.close();
         if (permanent) telegraph.dispose();
@@ -635,8 +642,20 @@ public final class CombatMob extends EntityCreature {
         combatCues = cues;
     }
 
-    Predicate<Player> combatCueReadiness() {
-        return combatCues;
+    /** TS の円・帯も通常攻撃と同じ描画と寿命管理を使う。 */
+    public void showScriptTelegraph(String shape, Vec origin, Vec direction, double radius, double width,
+                                     double length, int duration, Particle particle, String timerId) {
+        var area = "circle".equals(shape) ? MobTelegraph.Area.circle(origin, radius)
+                : MobTelegraph.Area.lane(origin, direction, width, length);
+        telegraph.start(area, getAliveTicks(), duration, particle, timerId);
+    }
+
+    public void cancelScriptTelegraph(String timerId) {
+        telegraph.cancel(timerId);
+    }
+
+    public String scriptTelegraphTimer() {
+        return telegraph.timerId();
     }
 
     public void showHealthInBossBar() {
@@ -661,7 +680,7 @@ public final class CombatMob extends EntityCreature {
         if (isDead() || isRemoved() || getInstance() == null) return;
         overhead.update(this, currentHealth(), maximumHealth(), shield.current(), shield.displayCapacity(),
                 healthInBossBar, -1, null);
-        telegraph.sync(getViewers(), getInstance(), null, combatCues, getAliveTicks());
+        telegraph.sync(getViewers(), getInstance(), combatCues, getAliveTicks());
     }
 
     private void updateCombat(long time) {
@@ -672,7 +691,10 @@ public final class CombatMob extends EntityCreature {
         } finally {
             updatingNativeMovement = false;
         }
-        if (isDead() || getInstance() == null || fishingCombat != null) return;
+        if (isDead() || getInstance() == null || fishingCombat != null) {
+            cancelPendingAttack();
+            return;
+        }
         if (tickManagedFight(getAliveTicks())) return;
         var behavior = definition.behavior();
         long tick = getAliveTicks();
@@ -685,6 +707,7 @@ public final class CombatMob extends EntityCreature {
             tauntedBy = null;
             returningHome = true;
             setVelocity(Vec.ZERO);
+            cancelPendingAttack();
             // 旧版の高低差帰還。待機中のモブのために出現チャンクを新規ロードしない。
             if (getInstance().isChunkLoaded(home) && (verticalReturn == null || verticalReturn.isDone()))
                 verticalReturn = teleport(home.withView(getPosition()));
@@ -696,11 +719,13 @@ public final class CombatMob extends EntityCreature {
             shield.update(tick, !SkillConditions.healingBlocked(this));
         }
         if (SkillConditions.movementBlocked(this)) {
+            cancelPendingAttack();
             clearPath();
             if (wandering) endWander(tick);
             return;
         }
         if (!challenge && (fieldLeashed || getPosition().distanceSquared(home) > squared(behavior.leash()))) {
+            cancelPendingAttack();
             if (!fieldLeashed) {
                 if (wandering) endWander(tick);
                 clearPath();
@@ -751,6 +776,7 @@ public final class CombatMob extends EntityCreature {
             }
             returningHome = target == null && !atHome && !wanders;
         }
+        if (pendingAttack != null && pendingAttack.target != target) cancelPendingAttack();
         setTarget(target);
         orient(before, target);
         if (pathTarget != target) {
@@ -776,12 +802,34 @@ public final class CombatMob extends EntityCreature {
         var targetPosition = target.getPosition();
         double distanceSquared = getPosition().distanceSquared(targetPosition);
         boolean closeEnough = distanceSquared <= squared(attack.range());
+        if (pendingAttack != null) {
+            if (tick < pendingAttack.releaseTick) return;
+            var strike = pendingAttack;
+            pendingAttack = null;
+            swingMainHand();
+            strike.target.scheduler().scheduleNextTick(() -> attack(strike, attack));
+            return;
+        }
         double spacingRange = challenge ? attack.range() : attack.preferredRange();
         boolean fieldRanged = !challenge
                 && (attack.kind() == NormalAttack.Kind.RANGED || attack.kind() == NormalAttack.Kind.MAGIC);
         double holdRange = !fieldRanged ? attack.range() : spacingRange + RANGED_RETREAT_BUFFER;
         boolean canHold = fieldRanged && distanceSquared <= squared(holdRange);
         boolean visible = (closeEnough || canHold) && hasLineOfSight(target);
+        if (closeEnough && visible && tick >= nextAttack && attack.interval() > 0 && attack.power() > 0) {
+            finishInitialPursuit(tick);
+            if (lastPathDestination != null) stopCurrentPath(tick);
+            // 近接は自分の足元と射程、射撃・魔法は射線を固定。溜めを攻撃周期の中に収める。
+            boolean melee = attack.kind() == NormalAttack.Kind.MELEE;
+            int windup = Math.clamp(attack.interval() - 1, 1, melee ? 8 : 12);
+            var area = melee ? MobTelegraph.Area.circle(getPosition().asVec(), attack.range())
+                    : MobTelegraph.Area.lane(getPosition().asVec(), targetPosition.asVec().sub(getPosition()),
+                            1.8, attack.range());
+            pendingAttack = new PendingAttack(target, area, tick + windup);
+            nextAttack = tick + attack.interval();
+            telegraph.start(area, tick, windup, Particle.DUST.withColor(new Color(255, 80, 48)), null);
+            return;
+        }
         // 旧版では標的がプレイヤーでも有効な戦闘ペットでも、同じ間合いを取る。
         boolean canSpace = target instanceof Player || fieldRanged && canProjectileHit(target, getInstance());
         Pos retreat = canSpace && (fieldRanged || closeEnough && visible)
@@ -807,12 +855,12 @@ public final class CombatMob extends EntityCreature {
                 follow(targetPosition, stopDistance, tick);
             }
         }
-        if (closeEnough && visible && tick >= nextAttack && attack.interval() > 0 && attack.power() > 0) {
-            nextAttack = tick + attack.interval();
-            swingMainHand();
-            LivingEntity victim = target;
-            victim.scheduler().scheduleNextTick(() -> attack(victim, attack));
-        }
+    }
+
+    private void cancelPendingAttack() {
+        if (pendingAttack == null) return;
+        pendingAttack = null;
+        telegraph.close();
     }
 
     void fieldConditionStats(Function<Player, Map<String, Double>> values) {
@@ -1021,12 +1069,13 @@ public final class CombatMob extends EntityCreature {
                 12, null);
     }
 
-    private void attack(LivingEntity target, MobMaster.Offense attack) {
+    private void attack(PendingAttack strike, MobMaster.Offense attack) {
+        var target = strike.target;
         if (managedFightState != ManagedFightState.UNMANAGED) return;
         if (isDead() || isRemoved() || fieldLeashed || getTarget() != target
                 || !canReachTarget(target) || !hasLineOfSight(target)
                 || getPosition().distanceSquared(target.getPosition()) > squared(attack.range())) return;
-        if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) return;
+        if (SkillConditions.movementBlocked(this) || !strike.area.contains(target.getPosition())) return;
         applyAttack(target, attack, 1d);
     }
 

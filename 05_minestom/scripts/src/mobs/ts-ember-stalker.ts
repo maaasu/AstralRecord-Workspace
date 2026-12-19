@@ -1,5 +1,10 @@
 import { defineMob } from "@astralrecord/api";
 import { cmd, param, vec } from "@astralrecord/kit";
+import { circle, lockedShot, prepareShot } from "../shared/attack-preview.ts";
+
+const BURST_RADIUS = 3.6; // 爆発の予告円と判定の半径 (m)
+const BURST_TICKS = 16; // 足元から離れられるよう爆発まで 0.8 秒待つ
+const BOLT_TICKS = 12; // 跳弾前の射線を 0.6 秒予告する
 
 /**
  * 完全 TypeScript モブ AI のリファレンス実装。
@@ -33,6 +38,7 @@ export default defineMob({
         const dist = ctx.target.distance ?? 99;
         const burstRange = param.num(ctx.params, "burstRange", 4.2);
 
+        if (ctx.tick < param.num(ctx.state, "aimUntil", 0)) return {}; // 予告中は発射方向を維持
         if (dist > 11.0) {
             return { commands: [cmd.moveToward({ targetId: ctx.target.id, speed: 0.34 })] };
         }
@@ -40,26 +46,15 @@ export default defineMob({
             return { commands: [cmd.lookAt({ targetId: ctx.target.id })] };
         }
 
-        // 中距離: 跳弾火球
+        // 中距離では最初の反射までの射線を予告する。
         if (dist > burstRange) {
             const aim = vec.toward(ctx.self.eyePosition, ctx.target.eyePosition);
+            const shot = { origin: ctx.self.eyePosition, direction: aim, range: 16, hitRadius: 0.7 }; // 火球の射程・半径 (m)
             return {
-                state: { ...ctx.state, cooldownUntil: ctx.tick + 40 },
+                state: { ...ctx.state, cooldownUntil: ctx.tick + 40, aimUntil: ctx.tick + BOLT_TICKS },
                 commands: [
-                    cmd.lookAt({ targetId: ctx.target.id }),
-                    cmd.sound("minecraft:entity.blaze.shoot", ctx.self.position, 0.85, 1.15),
-                    cmd.projectile({
-                        origin: ctx.self.eyePosition,
-                        direction: aim,
-                        speed: 1.15,
-                        range: 16,
-                        hitRadius: 0.7,
-                        bounces: 1,
-                        ratio: param.num(ctx.params, "boltRatio", 0.95),
-                        trailParticle: "flame",
-                        hitParticle: "lava",
-                        onHitTag: "ember_bolt",
-                    }),
+                    cmd.lookAt({ position: ctx.target.eyePosition }),
+                    ...prepareShot(ctx.self.position, shot, BOLT_TICKS, "ember_bolt"),
                 ],
             };
         }
@@ -68,15 +63,9 @@ export default defineMob({
         return {
             state: { ...ctx.state, cooldownUntil: ctx.tick + 56, strikeOrigin: ctx.self.position },
             commands: [
-                cmd.telegraph({
-                    shape: "circle",
-                    origin: ctx.self.position,
-                    radius: 3.6,
-                    durationTicks: 16,
-                    rgb: [255, 80, 30],
-                }),
+                circle(ctx.self.position, BURST_RADIUS, BURST_TICKS, "ember_burst"),
                 cmd.sound("minecraft:entity.blaze.ambient", ctx.self.position, 0.85, 1.1),
-                cmd.timer("ember_burst", 16, {
+                cmd.timer("ember_burst", BURST_TICKS, {
                     state: { ...ctx.state, cooldownUntil: ctx.tick + 56, strikeOrigin: ctx.self.position },
                 }),
             ],
@@ -91,13 +80,31 @@ export default defineMob({
         };
     },
     onTimer(ctx) {
+        if (ctx.timerId === "ember_bolt") {
+            const shot = lockedShot(ctx);
+            if (!shot) return {};
+            return {
+                commands: [
+                    cmd.sound("minecraft:entity.blaze.shoot", shot.origin, 0.85, 1.15),
+                    cmd.projectile({
+                        ...shot,
+                        speed: 1.15,
+                        bounces: 1,
+                        ratio: param.num(ctx.params, "boltRatio", 0.95),
+                        trailParticle: "flame",
+                        hitParticle: "lava",
+                        onHitTag: "ember_bolt",
+                    }),
+                ],
+            };
+        }
         if (ctx.timerId !== "ember_burst") return {};
         const origin = (ctx.state.strikeOrigin as { x: number; y: number; z: number } | undefined) ?? ctx.self.position;
         return {
             commands: [
-                cmd.ringFx(origin, 3.6, "flame", 28),
+                cmd.ringFx(origin, BURST_RADIUS, "flame", 28),
                 cmd.sound("minecraft:entity.generic.explode", origin, 0.75, 1.2),
-                cmd.damageSphere(origin, 3.6, "MAGIC", param.num(ctx.params, "burstRatio", 1.25), {
+                cmd.damageSphere(origin, BURST_RADIUS, "MAGIC", param.num(ctx.params, "burstRatio", 1.25), {
                     element: "FIRE",
                     knockback: 0.5,
                 }),

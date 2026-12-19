@@ -1,5 +1,8 @@
 import { defineMob } from "@astralrecord/api";
 import { cmd, param, vec, vfx } from "@astralrecord/kit";
+import { lockedShot, prepareShot } from "../shared/attack-preview.ts";
+
+const SHOT_TIMER_ID = "bow_shot";
 
 /**
  * モス・トゥームの地下遺跡「ルイン・アーチャー」(moss_tomb_ruin_archer) の攻撃 AI。
@@ -37,12 +40,8 @@ export default defineMob({
         const dist = target.distance ?? 99;
         const visible = target.visible !== false;
 
-        // 弓の構え中は移動を止め、標的へ向きだけを合わせて射撃予告を分かりやすくする
-        if (ctx.tick < aimUntilTick) {
-            return {
-                commands: [cmd.lookAt({ targetId: target.id })],
-            };
-        }
+        // 予告の方向を維持し、横へ逃げた標的を追い直さない。
+        if (ctx.tick < aimUntilTick) return {};
 
         // 視線が遮られている、または射程外なら距離を詰める
         if (!visible || dist > activationRange) {
@@ -55,6 +54,9 @@ export default defineMob({
         if (ctx.tick >= nextShotTick) {
             const aimPos = vec.addY(target.position, 1.0); // 発射予告の照準高さ（胴体付近）
             const aimDir = vec.toward(ctx.self.eyePosition, aimPos);
+            // プレイヤー半幅 0.30m に YAML の追加半径を足し、予告と矢の判定を揃える。
+            const hitRadius = param.num(ctx.params, "projectileHitRadius", 0.20) + 0.30;
+            const shot = { origin: ctx.self.eyePosition, direction: aimDir, range: 20, hitRadius }; // 索敵圏より少し遠くまで届く矢
             const nextState = {
                 nextShotTick: ctx.tick + castTimeTicks + cooldownTicks,
                 aimUntilTick: ctx.tick + castTimeTicks,
@@ -62,7 +64,7 @@ export default defineMob({
             return {
                 state: nextState,
                 commands: [
-                    cmd.lookAt({ targetId: target.id }),
+                    cmd.lookAt({ position: aimPos }),
                     // 構え開始の合図音（少し低めのピッチで白骨の射手らしさを出す）
                     cmd.sound("minecraft:item.crossbow.loading_start", ctx.self.position, 0.8, 0.95),
                     // 矢の構えを視覚的に知らせる控えめな光粒（全クライアント共通）
@@ -75,10 +77,7 @@ export default defineMob({
                         spread: { x: 0.12, y: 0.12, z: 0.12 },
                         viewers: "all",
                     }),
-                    // 12 tick 後に発射（発射時の照準補正用に標的 ID と保険の狙い方向を渡す）
-                    cmd.timer("bow_shot", castTimeTicks, {
-                        state: { targetId: target.id, fallbackDir: aimDir },
-                    }),
+                    ...prepareShot(ctx.self.position, shot, castTimeTicks, SHOT_TIMER_ID),
                 ],
             };
         }
@@ -105,34 +104,22 @@ export default defineMob({
     },
 
     onTimer(ctx) {
-        if (ctx.timerId !== "bow_shot") return {};
-
-        // 発射時点の標的を優先して狙い、視界外なら構え時の方向へ撃つ
-        const targetId = param.str(ctx.state, "targetId", "");
-        const target = ctx.nearbyPlayers.find(p => p.id === targetId) ?? ctx.target;
-        const fallbackDir = (ctx.state.fallbackDir as { x: number; y: number; z: number } | undefined)
-            ?? ctx.self.direction;
-        const shootDir = target && target.visible !== false
-            ? vec.toward(ctx.self.eyePosition, vec.addY(target.position, 1.0))
-            : vec.normalize(fallbackDir);
+        if (ctx.timerId !== SHOT_TIMER_ID) return {};
+        const shot = lockedShot(ctx);
+        if (!shot) return {};
 
         // YAML 定義の既定値（damageRatio: 0.85, projectileSpeed: 1.25）に揃える
         const damageRatio = param.num(ctx.params, "damageRatio", 0.85);
         const projectileSpeed = param.num(ctx.params, "projectileSpeed", 1.25);
-        // 判定半径: プレイヤー半幅 0.30m + YAML の追加半径 0.20m = 0.50m（歩いて横回避できる幅）
-        const hitRadius = param.num(ctx.params, "projectileHitRadius", 0.20) + 0.30;
 
         return {
             commands: [
                 cmd.sound("minecraft:entity.arrow.shoot", ctx.self.position, 0.9, 0.95),
                 // Java 版向けの発射フレア（翡翠パレットで遺跡の雰囲気を統一）
-                vfx.shaderFlare(vec.forwardFrom(ctx.self.eyePosition, shootDir, 0.5), vfx.PALETTE.JADE, 0.35, 0.85, 5, 1),
+                vfx.shaderFlare(vec.forwardFrom(shot.origin, shot.direction, 0.5), vfx.PALETTE.JADE, 0.35, 0.85, 5, 1),
                 cmd.projectile({
-                    origin: ctx.self.eyePosition,
-                    direction: shootDir,
+                    ...shot,
                     speed: projectileSpeed,
-                    range: 20.0, // 部屋の端から端まで届く射程 (m)
-                    hitRadius,
                     attack: "RANGED",
                     ratio: damageRatio,
                     itemModel: "minecraft:arrow", // 矢の 3D モデルを追従表示（itemModel 指定が必須）

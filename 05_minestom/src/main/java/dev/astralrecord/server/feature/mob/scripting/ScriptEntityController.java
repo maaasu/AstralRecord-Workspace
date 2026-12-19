@@ -102,6 +102,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     private volatile Instance arenaWorld;
 
     private boolean started;
+    private ScriptLeap leap;
     private long nextThinkTick;
     private long nextBossBarPruneTick;
     private double bossBarRadius = 48.0;
@@ -177,6 +178,10 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
 
     private void tickScript(long tick) {
         if (closed.get() || mob.isDead() || mob.isRemoved() || mob.getInstance() == null) return;
+        if (leap != null) tickLeap(tick);
+        // 行動不能時は予告中の攻撃だけを取り消し、進行や演出のタイマーは残す。
+        String attackTimer = mob.scriptTelegraphTimer();
+        if (attackTimer != null && SkillConditions.movementBlocked(mob)) cancelTimer(attackTimer);
         if (!started) {
             started = true;
             arenaWorld = mob.getInstance();
@@ -299,11 +304,11 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     }
 
     /** コントローラ単位で全フックを直列実行し、非同期完了順の逆転による state ロストアップデートを防ぐ。 */
-    private void dispatchHook(String hook, Supplier<JsonObject> payloadSupplier,
-                              boolean releaseInFlight, JsonObject isolatedStateTarget) {
+    private boolean dispatchHook(String hook, Supplier<JsonObject> payloadSupplier,
+                                 boolean releaseInFlight, JsonObject isolatedStateTarget) {
         if (!runtime.supports(kind, scriptId, hook)) {
             if (releaseInFlight) inFlight.set(false);
-            return;
+            return false;
         }
         synchronized (hookChainLock) {
             hookChain = hookChain.thenCompose(ignored -> {
@@ -320,6 +325,11 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                     }
                     try {
                         JsonObject payload = perfSection.call(payloadSupplier);
+                        if (payload == null) { // 直列実行を待つ間に取り消されたタイマー
+                            if (releaseInFlight) inFlight.set(false);
+                            step.complete(null);
+                            return;
+                        }
                         runtime.invokeAsync(kind, scriptId, hook, payload).whenComplete((resultOpt, error) -> {
                             if (error != null) {
                                 if (reportedFailedHooks.add(hook)) {
@@ -364,6 +374,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 return step;
             });
         }
+        return true;
     }
 
     private void applyResult(JsonObject result, JsonObject isolatedStateTarget) {
@@ -396,6 +407,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             switch (type) {
                 case "moveToward" -> handleMoveToward(world, cmd);
                 case "lookAt" -> handleLookAt(world, cmd);
+                case "planLeap", "leap" -> handleLeap(world, cmd, type.equals("planLeap"));
                 case "velocity" -> handleVelocity(cmd);
                 case "teleport" -> handleTeleport(world, cmd);
                 case "pull" -> handlePull(world, cmd);
@@ -415,7 +427,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 case "actionBar" -> ScriptCommandCodec.sendActionBar(nearbyPlayersForUi(world, cmd), cmd);
                 case "setPhase" -> phase = Math.max(1, ScriptCommandCodec.integer(cmd, "phase", phase));
                 case "scheduleTimer" -> handleScheduleTimer(world, cmd);
-                case "cancelTimer" -> handleCancelTimer(cmd);
+                case "cancelTimer" -> cancelTimer(ScriptCommandCodec.string(cmd, "timerId", ""));
                 case "spawnDisplay" -> ScriptDisplayVisuals.spawnDisplay(
                         world, cmd, mob.getPosition().asVec().add(0, 1.0, 0),
                         mob.getPosition().yaw(), trackedVisuals, tasks);
@@ -557,6 +569,55 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             if (nearest != null) targetPos = nearest.getPosition().asVec().add(0, nearest.getEyeHeight(), 0);
         }
         if (targetPos != null) mob.lookAt(targetPos);
+    }
+
+    private void handleLeap(Instance world, JsonObject cmd, boolean plan) {
+        Vec position = ScriptCommandCodec.jsonToVec(cmd.get("position"), null);
+        String timerId = ScriptCommandCodec.string(cmd, "timerId", "");
+        int airTicks = ScriptCommandCodec.integer(cmd, "airTicks", 0);
+        if (position == null || timerId.isBlank() || airTicks < 2 || airTicks > 40) return;
+        if (plan) {
+            Vec landing = leap != null || SkillConditions.movementBlocked(mob)
+                    ? null : ScriptLeap.plan(mob, position, airTicks);
+            if (landing != null) mob.setVelocity(new Vec(0, mob.getVelocity().y(), 0));
+            notifyLeap(timerId, landing);
+        } else if (leap == null) {
+            int delay = Math.clamp(ScriptCommandCodec.integer(cmd, "delayTicks", 0), 0, 20 * 120);
+            String launchTimerId = ScriptCommandCodec.string(cmd, "launchTimerId", "");
+            leap = new ScriptLeap(world, position, mob.getAliveTicks() + delay, airTicks, timerId, launchTimerId);
+        }
+    }
+
+    private void tickLeap(long tick) {
+        ScriptLeap active = leap;
+        long elapsed = tick - active.launchTick();
+        if (active.world() == mob.getInstance() && !SkillConditions.movementBlocked(mob)) {
+            if (elapsed < 0) return;
+            if (elapsed == 0) {
+                if (active.launch(mob)) {
+                    if (!active.launchTimerId().isBlank()) notifyLeap(active.launchTimerId(), active.landing());
+                    return;
+                }
+            } else if (elapsed < active.airTicks() && !mob.isOnGround()) {
+                return;
+            } else if (elapsed == active.airTicks() && active.landed(mob)) {
+                mob.setVelocity(new Vec(0, mob.getVelocity().y(), 0));
+                notifyLeap(active.timerId(), active.landing());
+            }
+        }
+        mob.cancelScriptTelegraph(active.timerId());
+        leap = null;
+    }
+
+    private void notifyLeap(String timerId, Vec landing) {
+        // 通常のタイマー専用 state と異なり、計画結果を受けたときに個体の行動状態を更新する。
+        dispatchHook("onTimer", () -> {
+            JsonObject ctx = buildContext(mob.getAliveTicks(), timerId, null, null, null, null);
+            JsonObject snapshot = ctx.getAsJsonObject("state");
+            if (landing == null) snapshot.remove("landing");
+            else snapshot.add("landing", ScriptCommandCodec.vecToJson(landing));
+            return ctx;
+        });
     }
 
     private void handleVelocity(JsonObject cmd) {
@@ -1054,6 +1115,11 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         double angle = Math.clamp(ScriptCommandCodec.number(cmd, "angle", 60.0), 5.0, 360.0);
         int durationTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 20), 2, 200);
         Particle particle = ScriptCommandCodec.resolveParticle(cmd, "particle", "flame");
+        if (kind == ScriptRegistry.Kind.MOB && ("circle".equals(shape) || "box".equals(shape) || "line".equals(shape))) {
+            mob.showScriptTelegraph(shape, origin, direction, radius, width, length, durationTicks, particle,
+                    ScriptCommandCodec.string(cmd, "timerId", ""));
+            return;
+        }
 
         int interval = 4;
         int[] remaining = { Math.max(1, durationTicks / interval) };
@@ -1249,12 +1315,16 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 namedTimers.remove(timerId, taskRef[0]);
                 return TaskSchedule.stop();
             }
-            dispatchHook("onTimer", () -> buildContext(mob.getAliveTicks(), timerId, null, null, null, timerState),
-                    false, timerState);
-            runs[0]++;
-            if (repeatTicks <= 0 || runs[0] >= maxRuns || !taskRef[0].isAlive() || namedTimers.get(timerId) != taskRef[0]) {
+            boolean last = ++runs[0] >= maxRuns || repeatTicks <= 0;
+            // 満了後も先行フックでの取消・同名再予約を受け付け、最終回の実行直前にだけ登録を外す。
+            boolean queued = dispatchHook("onTimer", () -> {
+                boolean current = last ? namedTimers.remove(timerId, taskRef[0]) : namedTimers.get(timerId) == taskRef[0];
+                if (!current || mob.getInstance() != world) return null;
+                return buildContext(mob.getAliveTicks(), timerId, null, null, null, timerState);
+            }, false, timerState);
+            if (last || !queued || !taskRef[0].isAlive() || namedTimers.get(timerId) != taskRef[0]) {
                 tasks.remove(taskRef[0]);
-                namedTimers.remove(timerId, taskRef[0]);
+                if (!queued) namedTimers.remove(timerId, taskRef[0]);
                 return TaskSchedule.stop();
             }
             return TaskSchedule.tick(repeatTicks);
@@ -1263,9 +1333,10 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         namedTimers.put(timerId, taskRef[0]);
     }
 
-    private void handleCancelTimer(JsonObject cmd) {
-        String timerId = ScriptCommandCodec.string(cmd, "timerId", "");
+    private void cancelTimer(String timerId) {
         if (timerId.isBlank()) return;
+        mob.cancelScriptTelegraph(timerId);
+        if (leap != null && timerId.equals(leap.timerId())) leap = null;
         Task t = namedTimers.remove(timerId);
         if (t != null) {
             if (t.isAlive()) t.cancel();
