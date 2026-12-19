@@ -791,7 +791,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     }
 
     @Override public Component notice(CommandSender sender, String key, Object... args) {
-        if (!(sender instanceof Player player)) return Component.text(message(sender, key, args));
+        if (!(sender instanceof Player player)) return playerNotice(api.messages(), "ja", key, args);
         return playerNotice(api.messages(), sessions.language(player), key, args);
     }
 

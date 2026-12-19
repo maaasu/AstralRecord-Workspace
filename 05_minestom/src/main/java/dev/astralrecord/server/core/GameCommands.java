@@ -155,19 +155,19 @@ public final class GameCommands {
                     else
                         character
                                 .describe(api.messages(), session.language)
-                                .forEach(line -> p.sendMessage(Component.text(line)));
+                                .forEach(line -> p.sendMessage(api.messages().withSystemPrefix(session.language, Component.text(line))));
                 },
                 Literal("character"));
         astral.setDefaultExecutor(
                 (sender, ctx) -> {
                     if (sender instanceof Player p) profiles.load(p, sessions.get(p), false);
-                    else sender.sendMessage(Component.text(api.message("ja", "player_only")));
+                    else sender.sendMessage(api.messages().system("ja", "player_only"));
                 });
         for (String language : List.of("ja", "en")) {
             astral.addSyntax(
                     (sender, ctx) -> {
                         if (sender instanceof Player p) navigation.changeLanguage(p, language);
-                        else sender.sendMessage(Component.text(api.message("ja", "player_only")));
+                        else sender.sendMessage(api.messages().system("ja", "player_only"));
                     },
                     Literal("language"),
                     Literal(language));
@@ -181,7 +181,7 @@ public final class GameCommands {
             astral.addSyntax(
                     (sender, ctx) -> {
                         if (!(sender instanceof Player p)) {
-                            sender.sendMessage(Component.text(api.message("ja", "player_only")));
+                            sender.sendMessage(api.messages().system("ja", "player_only"));
                             return;
                         }
                         Session session = sessions.gameplay(p);
@@ -200,7 +200,7 @@ public final class GameCommands {
                                 ServerExceptions.reportAsync("GameCommands#astralWorld", error);
                                 MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                                     if (permitted.getAsBoolean())
-                                        p.sendMessage(Component.text(api.message(session.language, "world_unavailable")));
+                                        api.messages().sendSystem(p, session.language, "world_unavailable");
                                 });
                             }
                         });
@@ -211,9 +211,9 @@ public final class GameCommands {
         astral.addSyntax(
                 (sender, ctx) -> {
                     Session session = sender instanceof Player p ? sessions.get(p) : null;
-                    sender.sendMessage(
-                            Component.text(
-                                    npcStatus.apply(session == null ? "ja" : session.language)));
+                    String language = session == null ? "ja" : session.language;
+                    sender.sendMessage(api.messages().withSystemPrefix(language,
+                            Component.text(npcStatus.apply(language))));
                 },
                 Literal("npcs"));
         MinecraftServer.getCommandManager().register(astral);

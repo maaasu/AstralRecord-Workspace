@@ -134,7 +134,7 @@ public final class UserManagementCommands {
         } else if (sender instanceof Player player
                 && (!ready(caller) || !sessions.submit(session,
                         () -> executeAuthorized(caller, permissionCommand, operation)))) {
-            player.sendMessage(api.messages().component(caller.language(), "request_pending"));
+            api.messages().sendSystem(player, caller.language(), "request_pending");
         }
     }
 
@@ -238,12 +238,14 @@ public final class UserManagementCommands {
     private void send(Caller caller, String key, Object... values) {
         var components = Arrays.stream(values).map(value -> Component.text(String.valueOf(value)))
                 .toArray(Component[]::new);
+        Component message = api.messages().withSystemPrefix(caller.language(),
+                access.gameMessage(caller.language(), key, components));
         if (caller.sender() instanceof Player player) {
             sessions.onTick(player, caller.session(), () -> {
-                if (ready(caller)) player.sendMessage(access.gameMessage(caller.language(), key, components));
+                if (ready(caller)) player.sendMessage(message);
             });
         } else {
-            caller.sender().sendMessage(access.gameMessage(caller.language(), key, components));
+            caller.sender().sendMessage(message);
         }
     }
 }

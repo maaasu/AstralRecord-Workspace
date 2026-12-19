@@ -101,7 +101,7 @@ public final class CommunicationCommands {
         Object uuidValue = sender instanceof Player
                 ? ChatActions.copyable(uuid, api.messages(), language)
                 : uuid;
-        sender.sendMessage(api.messages().coloredComponent(language, "command_uuid_line",
+        sender.sendMessage(api.messages().systemColored(language, "command_uuid_line",
                 "player", target.getUsername(), "uuid", uuidValue));
     }
 
@@ -305,12 +305,17 @@ public final class CommunicationCommands {
     }
 
     private void send(CommandSender sender, String key, Object... values) {
-        Component message = api.messages().coloredComponent(language(sender), key, values);
+        String language = language(sender);
+        Component message = api.messages().coloredComponent(language, key, values);
         NamedTextColor fallbackColor = switch (key) {
             case "command_player_not_found", "command_target_required" -> NamedTextColor.RED;
             case "request_pending" -> NamedTextColor.YELLOW;
             default -> null;
         };
-        sender.sendMessage(fallbackColor != null ? message.colorIfAbsent(fallbackColor) : message);
+        Component line = fallbackColor != null ? message.colorIfAbsent(fallbackColor) : message;
+        if (!"command_message_sent".equals(key) && !"command_message_received".equals(key)) {
+            line = api.messages().withSystemPrefix(language, line);
+        }
+        sender.sendMessage(line);
     }
 }

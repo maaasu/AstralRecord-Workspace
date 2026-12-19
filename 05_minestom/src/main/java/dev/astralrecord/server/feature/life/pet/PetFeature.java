@@ -135,7 +135,7 @@ public final class PetFeature implements AutoCloseable {
             if (ctx.getInput().strip().equalsIgnoreCase("pet")) {
                 requestMenu(player, state, data -> menus.facility(player, state, data, null, () -> true, true));
             } else {
-                player.sendMessage(Component.text(ui(player, "pet_command_usage")));
+                tell(player, "pet_command_usage");
             }
         }));
         command.addSyntax((sender, ctx) -> admin(sender, (player, state) -> {
@@ -159,14 +159,14 @@ public final class PetFeature implements AutoCloseable {
         command.addSyntax((sender, ctx) -> admin(sender, (player, state) -> {
             String[] args = ctx.get(level);
             if (args.length != 1) {
-                player.sendMessage(Component.text(ui(player, "pet_command_usage")));
+                tell(player, "pet_command_usage");
                 return;
             }
             int target;
             try {
                 target = Integer.parseInt(args[0]);
             } catch (NumberFormatException invalid) {
-                player.sendMessage(Component.text(ui(player, "pet_command_usage")));
+                tell(player, "pet_command_usage");
                 return;
             }
             withData(player, state, data -> grow(player, state, data, target));
@@ -416,7 +416,7 @@ public final class PetFeature implements AutoCloseable {
                 if (state != null) withPermission(player, state, () -> action.accept(player, state));
             });
         } else {
-            sender.sendMessage(Component.text(api.message("ja", "player_only")));
+            sender.sendMessage(api.messages().system("ja", "player_only"));
         }
     }
 

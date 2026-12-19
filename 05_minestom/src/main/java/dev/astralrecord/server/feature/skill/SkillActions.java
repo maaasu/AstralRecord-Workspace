@@ -1562,7 +1562,7 @@ public final class SkillActions {
         if (state == null) {
             var session = sessions.get(player);
             if (session != null && !session.transferring)
-                player.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
+                api.messages().sendSystem(player, session.language, "inventory_loading");
             return;
         }
         var loadout = state.loadout;
@@ -1677,7 +1677,8 @@ public final class SkillActions {
                 sessions.onTick(player, state.connection, () -> {
                     if (current(player) == state) {
                         dev.astralrecord.server.shared.gui.GuiSound.DENY.play(player);
-                        player.sendMessage(Component.text(denied.getMessage(), NamedTextColor.RED));
+                        player.sendMessage(api.messages().withSystemPrefix(state.connection.language,
+                                Component.text(denied.getMessage(), NamedTextColor.RED)));
                     }
                 });
             } catch (IOException | RuntimeException failed) {
@@ -1784,7 +1785,8 @@ public final class SkillActions {
 
     private boolean deny(Player player, Runtime state, String key) {
         dev.astralrecord.server.shared.gui.GuiSound.DENY.play(player);
-        player.sendMessage(Component.text(api.message(state.connection.language, key), NamedTextColor.RED));
+        player.sendMessage(api.messages().withSystemPrefix(state.connection.language,
+                api.messages().component(state.connection.language, key).colorIfAbsent(NamedTextColor.RED)));
         return false;
     }
 }

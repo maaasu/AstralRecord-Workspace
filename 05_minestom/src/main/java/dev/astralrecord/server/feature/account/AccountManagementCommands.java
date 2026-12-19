@@ -49,6 +49,7 @@ public final class AccountManagementCommands {
     private static final Pattern SLOT = Pattern.compile("[0-9]{1,2}");
     private static final Pattern JAVA_NAME = Pattern.compile("[A-Za-z0-9_]{3,50}");
     private static final Pattern BEDROCK_NAME = Pattern.compile("[A-Za-z_]{3,49}");
+    private static final Pattern CLONE_PROMPT_FIELD = Pattern.compile("\\{(player|slot|name)}");
     private static final long CONFIRM_WINDOW = Duration.ofMinutes(2).toNanos();
 
     @FunctionalInterface
@@ -439,7 +440,7 @@ public final class AccountManagementCommands {
         Object uuidValue = actor.sender() instanceof Player
                 ? ChatActions.copyable(uuid, messages, language)
                 : uuid;
-        deliver(actor, messages.formatComponent(language, "account_uuid",
+        deliver(actor, messages.systemColored(language, "account_uuid",
                 "name", account.name(), "slot", account.slot(), "uuid", uuidValue));
     }
 
@@ -456,15 +457,22 @@ public final class AccountManagementCommands {
         if (plan.source().id().equals(plan.existing().id())) throw new CommandFailure("account_clone_in_place");
         String token = UUID.randomUUID().toString();
         confirmations.put(actor.sender(), new Confirmation(plan, token, System.nanoTime()));
-        Component prompt = message(actor, "account_confirm_prompt", "player", plan.target().mcid(),
-                "slot", plan.slot(), "name", plan.existing().name(), "token", token);
-        if (actor.sender() instanceof Player) {
-            String command = "/account confirm " + token;
-            Component clickable = ChatActions.suggestCommand(
-                    Component.text(command, NamedTextColor.YELLOW, TextDecoration.UNDERLINED),
-                    command, messages, language(actor));
-            prompt = prompt.replaceText(builder -> builder.matchLiteral(command).replacement(clickable));
-        }
+        String language = language(actor);
+        String command = "/account confirm " + token;
+        Component commandValue = actor.sender() instanceof Player
+                ? ChatActions.suggestCommand(
+                        Component.text(command, NamedTextColor.YELLOW, TextDecoration.UNDERLINED),
+                        command, messages, language)
+                : Component.text(command);
+        Component prompt = messages.withSystemPrefix(language,
+                messages.coloredComponent(language, "account_confirm_prompt")
+                        .replaceText(builder -> builder.matchLiteral("/account confirm {token}").replacement(commandValue))
+                        .replaceText(builder -> builder.match(CLONE_PROMPT_FIELD).replacement((match, placeholder) -> switch (match.group(1)) {
+                            case "player" -> Component.text(plan.target().mcid());
+                            case "slot" -> Component.text(plan.slot());
+                            case "name" -> Component.text(plan.existing().name());
+                            default -> placeholder;
+                        })));
         deliver(actor, prompt);
     }
 
@@ -523,7 +531,7 @@ public final class AccountManagementCommands {
         Object uuidValue = actor.sender() instanceof Player
                 ? ChatActions.copyable(uuid, messages, language)
                 : uuid;
-        deliver(actor, messages.formatComponent(language, "account_cloned",
+        deliver(actor, messages.systemColored(language, "account_cloned",
                 "source", plan.source().name(), "player", plan.target().mcid(),
                 "slot", cloned.slot(), "name", cloned.name(), "uuid", uuidValue));
     }
@@ -627,7 +635,7 @@ public final class AccountManagementCommands {
     }
 
     private Component message(Actor actor, String key, Object... values) {
-        return Component.text(messages.format(language(actor), key, values));
+        return messages.systemColored(language(actor), key, values);
     }
 
     private static String language(Actor actor) {

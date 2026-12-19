@@ -256,8 +256,7 @@ public final class QuestActions {
         if (session == null || session.joining || session.reloading || session.transferring) return;
         CharacterState character = session.character;
         if (character == null || !character.gameplay()) {
-            player.sendMessage(
-                    Component.text(api.message(session.language, "quest_character_required")));
+            api.messages().sendSystem(player, session.language, "quest_character_required");
             return;
         }
         long generation = session.characterGeneration;
@@ -293,7 +292,7 @@ public final class QuestActions {
                             }
                         });
         if (!accepted)
-            player.sendMessage(Component.text(api.message(session.language, "request_pending")));
+            api.messages().sendSystem(player, session.language, "request_pending");
     }
 
     private boolean currentQuestRequest(Player player, Session session, UUID account, long generation) {
