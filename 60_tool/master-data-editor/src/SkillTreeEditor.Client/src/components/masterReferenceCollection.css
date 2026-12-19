@@ -11,9 +11,10 @@
   justify-content: space-between;
   gap: 8px 14px;
 }
-.master-collection-header h4 { margin: 0; color: var(--text); font-size: 1rem; }
-.master-collection-header h4 small { margin-left: 6px; color: var(--text-muted); font-size: .8rem; }
-.master-collection-empty { padding: 12px; margin: 10px 0 0; color: var(--text-muted); border: 1px dashed var(--line-bright); border-radius: 7px; }
+.master-collection-header h4 { margin: 0; color: var(--text); font-size: 0.95rem; }
+.master-collection-header h4 small { margin-left: 6px; color: var(--text-muted); font-size: .8rem; font-weight: 400; }
+.master-collection-filter { width: 170px; min-width: 120px; padding: 5px 8px; font-size: 12px; }
+.master-collection-empty { padding: 12px; margin: 10px 0 0; color: var(--text-muted); border: 1px dashed var(--line-bright); border-radius: 7px; font-size: 12px; }
 .master-collection-rows { display: grid; gap: 7px; list-style: none; padding: 0; margin: 8px 0 0; }
 .master-collection-rows:empty { margin: 0; }
 .master-collection-row {
@@ -26,32 +27,140 @@
   border-radius: 8px;
   background: var(--surface-raised);
 }
-.master-collection-identity, .master-collection-option {
+.master-collection-slot {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  flex: 1 1 200px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  transition: border-color .15s, background .15s;
+}
+.master-collection-slot:hover { border-color: var(--accent); }
+.master-collection-slot.unresolved { border-color: #7d6238; }
+.master-collection-identity {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px 0 0 7px;
+  background: transparent;
   color: inherit;
   text-align: left;
-  min-width: 0;
+  cursor: pointer;
 }
-.master-collection-identity {
-  flex: 1 1 180px;
-  border: 1px solid transparent;
-  border-radius: 7px;
+.master-collection-identity:hover:not(:disabled) { background: var(--accent-soft); }
+.master-collection-identity:disabled { cursor: default; opacity: .7; }
+.master-collection-identity > span:not(.minecraft-icon) { min-width: 0; display: grid; gap: 1px; }
+.master-collection-identity strong { font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.master-collection-identity code { display: block; overflow-wrap: anywhere; color: var(--text-muted); font-size: 10.5px; }
+.master-collection-unresolved-note { color: #eac27e; font-size: 10.5px; }
+.master-reference-icon { width: 32px; height: 32px; flex-shrink: 0; }
+
+/* Dedicated top-right arrow button to navigate to the referenced definition */
+.master-slot-open-ref, .master-slot-remove {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
   background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  flex-shrink: 0;
 }
-.master-collection-identity.unresolved { flex-wrap: wrap; }
-.master-collection-identity.unresolved small { color: #eac27e; }
-.master-collection-identity > span:not(.minecraft-icon), .master-collection-option > span:not(.minecraft-icon) { min-width: 0; }
-.master-collection-identity code, .master-collection-option code { display: block; overflow-wrap: anywhere; color: var(--text-muted); font-size: .75rem; }
-.master-reference-icon { width: 38px; height: 38px; }
-.master-collection-arrow { margin-inline-start: auto; color: var(--accent); }
+.master-collection-slot > .master-slot-open-ref {
+  align-self: flex-start;
+  margin: 3px 3px 0 0;
+  border-radius: 5px;
+  color: var(--accent);
+}
+.master-slot-open-ref:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+.master-slot-remove:hover:not(:disabled) { background: #4b252b; color: #ffd8db; }
+.master-slot-open-ref:disabled, .master-slot-remove:disabled { opacity: .45; cursor: default; }
+
+/* Compact multi-column card grid for scalar collections such as allowedSigilIds */
+.master-collection-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+}
+.master-collection-card {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-raised);
+  transition: border-color .15s;
+}
+.master-collection-card:hover { border-color: var(--accent); }
+.master-collection-card.unresolved { border-color: #7d6238; }
+.master-collection-card-slot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px 6px 7px;
+  border: 0;
+  border-radius: 7px 0 0 7px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.master-collection-card-slot:hover:not(:disabled) { background: var(--accent-soft); }
+.master-collection-card-slot .master-reference-icon { width: 26px; height: 26px; }
+.master-collection-card-text { min-width: 0; display: grid; gap: 1px; }
+.master-collection-card-text strong {
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.master-collection-card-text code {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.master-collection-card-corner {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 2px;
+  border-left: 1px solid var(--line);
+}
+.master-collection-card-corner .master-slot-open-ref,
+.master-collection-card-corner .master-slot-remove {
+  width: 22px;
+  min-height: 20px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.master-collection-card-corner .master-slot-open-ref { color: var(--accent); }
+.master-collection-grid-toggle { margin-top: 8px; display: flex; justify-content: center; }
+
 .master-collection-values, .master-collection-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 .master-collection-values { align-items: start; gap: 7px; }
 .master-collection-value { display: grid; align-content: start; gap: 2px; width: 84px; font-size: .72rem; color: var(--text-muted); }
@@ -60,19 +169,48 @@
 .master-collection-status { margin-left: 6px; color: var(--text-muted); font-size: .72rem; }
 .master-reference-symbol { color: var(--accent); }
 .master-collection-picker { margin-top: 8px; padding: 10px; background: var(--surface-sidebar); border: 1px solid var(--line-bright); border-radius: 8px; }
-.master-collection-picker-header label { flex: 1; min-width: min(220px, 100%); }
-.master-collection-picker-header input { width: 100%; margin-top: 3px; }
-.master-collection-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 5px; }
-.master-collection-option { border: 1px solid var(--line); background: var(--surface-raised); border-radius: 6px; cursor: pointer; }
-button.master-collection-identity:not(:disabled):hover, .master-collection-option:not(:disabled):hover { background: var(--accent-soft); border-color: var(--accent); cursor: pointer; }
-.master-collection-picker-footer { margin-top: 8px; }
+
+/* Single reference field slot: click box to open picker dialog, click top-right ↗ to jump to definition */
 .master-reference-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
-.master-reference-selection { display: flex; align-items: center; gap: 8px; min-width: 0; grid-column: 1 / -1; overflow-wrap: anywhere; }
-.master-reference-link { padding: 6px; text-align: left; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); cursor: pointer; }
-.master-reference-link:hover:not(:disabled) { border-color: var(--accent); }
-.master-reference-link > span:last-child { margin-left: auto; color: var(--accent); }
+.master-reference-slot {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  transition: border-color .15s;
+}
+.master-reference-slot:hover { border-color: var(--accent); }
+.master-reference-slot.unresolved { border-color: #7d6238; }
+.master-reference-selection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+button.master-reference-selection { cursor: pointer; }
+button.master-reference-selection:hover:not(:disabled) { background: var(--accent-soft); }
+button.master-reference-selection:disabled { cursor: default; opacity: .7; }
+.master-reference-slot > .master-slot-open-ref {
+  align-self: flex-start;
+  margin: 3px 3px 0 0;
+  border-radius: 5px;
+  color: var(--accent);
+}
+.master-reference-selection-text { display: grid; gap: 1px; min-width: 0; }
+.master-reference-selection-text code { font-size: 10.5px; color: var(--text-muted); }
 .master-reference-id { font-size: 12px; color: var(--text-muted); }
 .master-reference-id summary { cursor: pointer; padding: 4px 0; }
 .master-reference-field > details[open] { grid-column: 1 / -1; }
-.master-reference-selection .master-reference-icon, .master-candidate .master-reference-icon { width: 25px; height: 25px; }
+.master-reference-selection .master-reference-icon, .master-candidate .master-reference-icon { width: 26px; height: 26px; }
 .master-candidate-identity { display: flex; align-items: center; gap: 7px; min-width: 0; }

@@ -17,7 +17,8 @@ import { MasterVisualReferencesContext } from '../state/masterVisualReferences'
 import { MasterReferenceButton } from './MasterReferenceButton'
 import type { MasterVisualReferences } from '../state/masterVisualReferences'
 import { useMasterArrayOrder } from '../state/useMasterArrayOrder'
-import { fishingChanceTotal, MasterReferenceCollection, ReferenceIcon } from './MasterReferenceCollection'
+import { fishingChanceTotal, MasterReferenceCollection, ReferenceIcon, referenceSymbol } from './MasterReferenceCollection'
+import { MasterEntityPicker, type MasterEntityPickerChoice } from './MasterEntityPicker'
 import { MasterRowActions } from './MasterRowActions'
 import { dungeonFieldDefault, dungeonFieldDisplayValue, dungeonFieldKeys, dungeonFieldLabel, dungeonRoomChoices, dungeonSection, dungeonSectionPaths, isDungeonMaster, isDungeonMaterialList, isDungeonWeightedList, isDungeonWeightedRow } from '../data/dungeonForm'
 import { DungeonReferenceField, dungeonReferenceKind } from './DungeonReferenceField'
@@ -94,7 +95,7 @@ const referenceFields: Readonly<Record<string, string>> = {
   itemId: 'item', caughtItemId: 'item', recipeId: 'recipe', questId: 'quest', boardId: 'quest_board', buffId: 'buff',
   worldId: 'world', worldRef: 'world', lootTableId: 'loot_table', lootTable: 'loot_table', rulesId: 'fishing_rules',
   fishId: 'fishing_fish', gatheringId: 'gathering', mobId: 'mob',
-  turnInNpcId: 'mob',
+  turnInNpcId: 'mob', requiredSkillId: 'skill', sourceSkillId: 'skill', skillId: 'skill',
 }
 
 function formReferenceKind(fields: MasterField[], path: string, value: string, visual: MasterVisualReferences | null) {
@@ -171,11 +172,12 @@ interface MasterDataFormProps {
   invalidValues?: Record<string, string>
   onNavigate?: (path: string) => void
   navigationDisabled?: boolean
+  readOnly?: boolean
   focusRequest?: { path: string } | null
   dungeonRoomSize?: JsonValue
 }
 
-export function MasterDataForm({ value, onChange, fields, references = emptyReferences, schema = {}, rootSchema = schema, path = '', onInvalid, invalidValues, onNavigate, navigationDisabled, focusRequest, dungeonRoomSize }: MasterDataFormProps) {
+export function MasterDataForm({ value, onChange, fields, references = emptyReferences, schema = {}, rootSchema = schema, path = '', onInvalid, invalidValues, onNavigate, navigationDisabled, readOnly, focusRequest, dungeonRoomSize }: MasterDataFormProps) {
   const visualReferences = useContext(MasterVisualReferencesContext)
   const dungeon = isDungeonMaster(visualReferences?.documentPath)
   const resolved = resolveSchema(schema, rootSchema)
@@ -186,7 +188,7 @@ export function MasterDataForm({ value, onChange, fields, references = emptyRefe
   const numericType = dungeonFields && Object.hasOwn(dungeonFields, key) ? dungeonFields[key].type
     : dungeon && key === 'weight' && isDungeonWeightedList(parent.replace(/\/\d+$/, '')) ? 'integer' : undefined
   const kind = valueType(value, numericType ? { ...resolved, type: numericType } : resolved, metadata)
-  const inherited = { fields, references, rootSchema, onInvalid, invalidValues, onNavigate, navigationDisabled, focusRequest, dungeonRoomSize }
+  const inherited = { fields, references, rootSchema, onInvalid, invalidValues, onNavigate, navigationDisabled, readOnly, focusRequest, dungeonRoomSize }
   const unions = Array.isArray(resolved.oneOf ?? resolved.anyOf) ? (resolved.oneOf ?? resolved.anyOf) as JsonValue[] : []
   const choices = unions.map((choice) => resolveSchema(objectOf(choice) ?? {}, rootSchema))
   const selectedUnion = Math.max(0, choices.findIndex((choice) => masterUnionMatches(choice, value, rootSchema)))
@@ -214,7 +216,7 @@ export function MasterDataForm({ value, onChange, fields, references = emptyRefe
     const collection = visualReferences && visualReferenceCollection(visualReferences.documentPath, path)
     if (visualReferences && (onNavigate || dungeon) && collection && canShowReferenceCollection(collection, values)) {
       return <MasterReferenceCollection path={path} definition={collection} context={visualReferences} values={values} references={references}
-        onChange={onChange} onNavigate={onNavigate} disabled={navigationDisabled}
+        onChange={onChange} onNavigate={onNavigate} disabled={navigationDisabled} readOnly={readOnly}
         renderNumber={(fieldPath, value, kind, change, optional) => <NumberEditor path={fieldPath} value={value} kind={kind} optional={optional}
           onChange={change} onInvalid={onInvalid} restoredText={invalidValues?.[fieldPath]} />} />
     }
@@ -278,6 +280,7 @@ export function MasterDataForm({ value, onChange, fields, references = emptyRefe
   if (kind === 'null') return <span className="master-muted">null（値なし）</span>
   const text = typeof value === 'string' ? value : String(value ?? '')
   const progressionSigilReference = /^\/levels\/\d+\/(learnedSkills|skills|passives)\/\d+\/sigils\/\d+\/item$/.test(path)
+    || (visualReferences?.documentPath.startsWith('30.features.skill/') && /^\/allowedSigilIds\/\d+$/.test(path))
   const slotLearnedSkills = progressionSlotLearnedSkills(path, visualReferences)
   const spawnerReference = /^\/spawnMobs\/\d+\/mobId$/.test(path) ? 'mob' : /^\/spawnGatherings\/\d+\/gatheringId$/.test(path) ? 'gathering' : undefined
   const referenceKind = formReferenceKind(fields, path, text, visualReferences)
@@ -285,17 +288,19 @@ export function MasterDataForm({ value, onChange, fields, references = emptyRefe
     ? referenceKind + ':' : undefined
   const enchantReferencePrefix = path === '/orb/effect/enchantMasterId' && referenceKind === 'enchant' ? 'enchant:' : undefined
   const spawnerReferencePrefix = spawnerReference && referenceKind === spawnerReference ? spawnerReference + ':' : undefined
+  const skillReferencePrefix = (path.endsWith('/requiredSkillId') || path.endsWith('/sourceSkillId')) && referenceKind === 'skill' ? 'skill:'
+    : path.endsWith('/buffId') && referenceKind === 'buff' ? 'buff:' : undefined
   const colon = text.indexOf(':')
   const existingPrefix = visualReferences && referenceKind && colon > 0 && referenceId(text, referenceKind, visualReferences.referencePrefixes) !== text
     ? text.slice(0, colon + 1) : undefined
   return <StringEditor path={path} label={masterFieldTitle(masterValueFieldKey(path), metadata?.label)} value={text} onChange={onChange} references={references} referenceKind={referenceKind}
-    referencePrefix={existingPrefix ?? enchantReferencePrefix ?? wrappedReferencePrefix ?? spawnerReferencePrefix ?? (typeof resolved.pattern === 'string' ? resolved.pattern.match(/^\^(item|skill):/)?.[0].slice(1) : undefined)}
+    referencePrefix={existingPrefix ?? skillReferencePrefix ?? enchantReferencePrefix ?? wrappedReferencePrefix ?? spawnerReferencePrefix ?? (typeof resolved.pattern === 'string' ? resolved.pattern.match(/^\^(item|skill):/)?.[0].slice(1) : undefined)}
     referenceFilter={progressionSigilReference ? isSigilReference : slotLearnedSkills
       ? entry => slotLearnedSkills.has(`skill:${referenceId(entry.value, 'skill', visualReferences?.referencePrefixes)}`)
       : path.endsWith('/caughtItemId/ref') ? isCaughtItemReference : undefined} />
 }
 
-function ObjectEditor({ value, onChange, fields, references, schema, rootSchema, path, onInvalid, invalidValues, onNavigate, navigationDisabled, focusRequest, dungeonRoomSize }: Omit<MasterDataFormProps, 'value'> & { value: JsonObject; schema: JsonObject; rootSchema: JsonObject; path: string }) {
+function ObjectEditor({ value, onChange, fields, references, schema, rootSchema, path, onInvalid, invalidValues, onNavigate, navigationDisabled, readOnly, focusRequest, dungeonRoomSize }: Omit<MasterDataFormProps, 'value'> & { value: JsonObject; schema: JsonObject; rootSchema: JsonObject; path: string }) {
   const { confirm, dialog } = useConfirmationDialog()
   const visualReferences = useContext(MasterVisualReferencesContext)
   const dungeon = isDungeonMaster(visualReferences?.documentPath)
@@ -366,7 +371,7 @@ function ObjectEditor({ value, onChange, fields, references, schema, rootSchema,
             onChange(Object.fromEntries(Object.entries(value).filter(([entry]) => entry !== key)))
           }}>項目を削除</button>}</div>
       const metadata = <><code>{key}</code><span className="master-type">{typeLabels[currentType]}</span></>
-      const form = { fields, references, rootSchema, onInvalid, invalidValues, onNavigate, navigationDisabled, focusRequest,
+      const form = { fields, references, rootSchema, onInvalid, invalidValues, onNavigate, navigationDisabled, readOnly, focusRequest,
         dungeonRoomSize: path === '/generation' ? value.roomSize : dungeonRoomSize }
       const change = (next: JsonValue) => {
         const updated = { ...value, [key]: next }
@@ -659,13 +664,61 @@ function StringEditor({ value, path, label, onChange, references, referenceKind,
   const input = multiline
     ? <textarea className="master-multiline-input" aria-label={path || '/'} rows={Math.min(12, Math.max(4, value.split('\n').length + 1))} value={value} onChange={(event) => onChange(event.target.value)} />
     : <input aria-label={path || '/'} style={rarity ? { color: rarityColor(value) } : undefined} list={!compact && candidates.length ? listId : undefined} value={value} onChange={(event) => onChange(event.target.value)} />
-  const selection = <><ReferenceIcon file={selectedFile || undefined} kind={referenceKind} /><MinecraftText value={preview || '未設定'} /></>
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const pickerOpener = useRef<HTMLButtonElement>(null)
+  const dialogChoices = useMemo<MasterEntityPickerChoice[]>(() => {
+    if (!compact || !candidates.length) return []
+    return candidates.map((entry) => {
+      const file = visualReferences ? currentReferenceFile(entry, visualReferences.files, visualReferences.referencePrefixes) : undefined
+      const category = referenceKind === 'item' ? referencedItemCategory(file) : undefined
+      const categoryLabel = category ? masterValueLabel('category', category).replace(/（[^）]*）$/, '') : undefined
+      return {
+        id: entry.value,
+        name: entry.label ?? entry.value,
+        category: categoryLabel,
+        icon: file?.icon,
+        skillId: referenceKind === 'skill' ? file?.id : undefined,
+        customModelData: file?.customModelData,
+        iconTexture: file?.iconTexture,
+        iconModel: file?.iconModel,
+        symbol: referenceSymbol(referenceKind),
+        preview: file ? { file, kind: referenceKind, label: entry.label ?? entry.value, reference: entry.value } : undefined,
+      }
+    })
+  }, [compact, candidates, referenceKind, visualReferences])
+  const selectFromPicker = (nextValue: string) => {
+    if (pickerOpener.current?.closest('fieldset:disabled')) return
+    const entry = candidates.find(candidate => candidate.value === nextValue)
+    const file = entry && visualReferences ? currentReferenceFile(entry, visualReferences.files, visualReferences.referencePrefixes) : undefined
+    if (categorizedItem && file) visualReferences?.selectCategorizedItem?.(path, nextValue, file)
+    else onChange(nextValue)
+    setPickerOpen(false)
+    requestAnimationFrame(() => pickerOpener.current?.focus())
+  }
+  const selection = <><ReferenceIcon file={selectedFile || undefined} kind={referenceKind} /><span className="master-reference-selection-text"><span><MinecraftText value={preview || '未設定'} /></span>{value && value !== preview && <code>{value}</code>}{referenceKind && !selected && !selectedFile && value && <small className="master-collection-unresolved-note">参照先が見つかりません</small>}</span></>
   return <div className={compact ? 'master-reference-field' : undefined}>
-    {compact && (selectedFile && visualReferences
-      ? <MasterReferenceButton type="button" className="master-reference-selection master-reference-link" aria-label={`${path || '/'} の定義を開く`}
-        preview={{ file: selectedFile, kind: referenceKind, label: preview, reference: value }}
-        onClick={() => visualReferences.openFile(selectedFile.path)}>{selection}<span aria-hidden="true">↗</span></MasterReferenceButton>
-      : <div className="master-reference-selection" title={value}>{selection}</div>)}
+    {compact && (
+      <div className={'master-reference-slot' + (referenceKind && !selected && !selectedFile && value ? ' unresolved' : '')}>
+        {candidates.length > 0 ? (
+          <MasterReferenceButton ref={pickerOpener} type="button" className="master-reference-selection"
+            preview={selectedFile ? { file: selectedFile, kind: referenceKind, label: preview, reference: value } : undefined}
+            aria-haspopup="dialog" aria-label={`${label}（${path}）を選択`} title={`クリックして${label}を選択`}
+            onClick={(event) => { if (!event.currentTarget.closest('fieldset:disabled')) setPickerOpen(true) }}>
+            {selection}
+          </MasterReferenceButton>
+        ) : (
+          <div className="master-reference-selection" title={value}>{selection}</div>
+        )}
+        {selectedFile && visualReferences && (
+          <button type="button" className="master-slot-open-ref" aria-label={`${path || '/'} の定義を開く`}
+            title="参照先の定義を開く" onClick={() => visualReferences.openFile(selectedFile.path)}>↗</button>
+        )}
+      </div>
+    )}
+    {compact && pickerOpen && (
+      <MasterEntityPicker title={`${label}を選択`} value={selected?.value ?? value} choices={dialogChoices}
+        onSelect={selectFromPicker} onClose={() => { setPickerOpen(false); requestAnimationFrame(() => pickerOpener.current?.focus()) }} />
+    )}
     {!compact && (colorField
       ? <div className="master-color-input">{hexColor && <span aria-hidden="true" className="master-color-swatch" style={{ backgroundColor: value }} />}{input}</div>
       : !referenceKind
@@ -673,12 +726,12 @@ function StringEditor({ value, path, label, onChange, references, referenceKind,
           editor={<>{input}{description && !visualReferences && <small className="master-line-guide">この欄は 1 つの文字列として保存します。詳細を行ごとに分ける場合は lore を使います。</small>}</>} />
         : input)}
     {!compact && !styledText && !colorField && preview !== value && <div className="master-value-label" aria-label={`${path || '/'} 選択中の名前`}>{preview}</div>}
-    {candidates.length > 0 && <>
-      {!compact && <><datalist id={listId}>{visibleCandidates.map((entry, index) => <option key={`${entry.value}-${index}`} value={entry.value}>{candidateIndex.label(entry)}</option>)}</datalist><small className="master-muted">参照候補 {candidates.length} 件。入力欄の補完は最大100件です。自由入力も可能です。</small></>}
-      <details className="master-colored-candidates" open={candidatesOpen}><summary ref={candidateSummary} aria-label={`${label}（${path}）の候補を選択`} onClick={(event) => { event.preventDefault(); if (event.currentTarget.closest('fieldset:disabled')) return; focusAfterCandidatePage.current = false; setCandidatesOpen((open) => !open) }}>{compact ? '候補を選ぶ' : label + 'の候補を選択'}</summary>{candidatesOpen && <div className="master-candidate-browser">
-        {!compact && <div className="master-candidate-current">選択中: {value ? <><MinecraftText value={selected?.label ?? value} /> <code>{value}</code></> : 'なし'}</div>}
-        <label className="master-candidate-search">候補を検索 {!compact && <small>{path || '/'}</small>}<input ref={candidateInput} type="search" aria-label={`${path || '/'} 候補を検索`} value={candidateSearch} placeholder="ID または日本語名" onChange={(event) => { setCandidateSearch(event.target.value); setCandidatePage(0) }} onKeyDown={onCandidateSearchKey} /></label>
-        {!compact && <small className="master-muted">↓ / Enterで候補へ、↑↓で移動、Enterで選択。Escapeで検索欄へ戻り、もう一度押すと閉じます。</small>}
+    {!compact && candidates.length > 0 && <>
+      <datalist id={listId}>{visibleCandidates.map((entry, index) => <option key={`${entry.value}-${index}`} value={entry.value}>{candidateIndex.label(entry)}</option>)}</datalist><small className="master-muted">参照候補 {candidates.length} 件。入力欄の補完は最大100件です。自由入力も可能です。</small>
+      <details className="master-colored-candidates" open={candidatesOpen}><summary ref={candidateSummary} aria-label={`${label}（${path}）の候補を選択`} onClick={(event) => { event.preventDefault(); if (event.currentTarget.closest('fieldset:disabled')) return; focusAfterCandidatePage.current = false; setCandidatesOpen((open) => !open) }}>{label + 'の候補を選択'}</summary>{candidatesOpen && <div className="master-candidate-browser">
+        <div className="master-candidate-current">選択中: {value ? <><MinecraftText value={selected?.label ?? value} /> <code>{value}</code></> : 'なし'}</div>
+        <label className="master-candidate-search">候補を検索 <small>{path || '/'}</small><input ref={candidateInput} type="search" aria-label={`${path || '/'} 候補を検索`} value={candidateSearch} placeholder="ID または日本語名" onChange={(event) => { setCandidateSearch(event.target.value); setCandidatePage(0) }} onKeyDown={onCandidateSearchKey} /></label>
+        <small className="master-muted">↓ / Enterで候補へ、↑↓で移動、Enterで選択。Escapeで検索欄へ戻り、もう一度押すと閉じます。</small>
         <p className="master-candidate-count" role="status">{matchingCandidates.length} 件 / 全 {candidates.length} 件{matchingCandidates.length > 0 && ` · ${currentCandidatePage + 1} / ${lastCandidatePage + 1} ページ`}</p>
         <div ref={candidateList} className="master-candidate-list">{candidatePageEntries.map((entry, index) => {
           const file = visualReferences && currentReferenceFile(entry, visualReferences.files, visualReferences.referencePrefixes)
@@ -688,9 +741,8 @@ function StringEditor({ value, path, label, onChange, references, referenceKind,
             if (event.currentTarget.matches(':disabled')) return
             if (categorizedItem && file) visualReferences?.selectCategorizedItem?.(path, entry.value, file)
             else onChange(entry.value)
-            if (compact) { setCandidatesOpen(false); candidateSummary.current?.focus() }
           }}>
-            <span className="master-candidate-identity">{compact && <ReferenceIcon file={file || undefined} kind={referenceKind} />}<MinecraftText value={entry.label ?? entry.value} /></span><code>{entry.value}</code>
+            <span className="master-candidate-identity"><MinecraftText value={entry.label ?? entry.value} /></span><code>{entry.value}</code>
           </MasterReferenceButton>
         })}{!matchingCandidates.length && <p className="master-muted">一致する候補がありません。</p>}</div>
         {lastCandidatePage > 0 && <div className="master-candidate-pages"><button type="button" className="button" disabled={currentCandidatePage === 0} onClick={(event) => { if (!event.currentTarget.matches(':disabled')) changeCandidatePage(currentCandidatePage - 1) }}>前へ</button><span>{currentCandidatePage + 1} / {lastCandidatePage + 1} ページ</span><button type="button" className="button" disabled={currentCandidatePage === lastCandidatePage} onClick={(event) => { if (!event.currentTarget.matches(':disabled')) changeCandidatePage(currentCandidatePage + 1) }}>次へ</button></div>}

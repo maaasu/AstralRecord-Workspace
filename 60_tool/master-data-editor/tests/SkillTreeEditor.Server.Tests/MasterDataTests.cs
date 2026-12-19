@@ -1285,6 +1285,53 @@ public sealed class MasterDataTests : IDisposable
         Assert.Equal(category, Assert.Single(await _service.ListAsync(category, "", CancellationToken.None)).Category);
     }
 
+    [Fact]
+    public async Task FilterIndexCollectsSkillLearnableClassesFromClassesSkillTreeAndSkillBooks()
+    {
+        Write("76.shared.tag/v1.tags.yml", "schemaVersion: 1\ntags: []\n");
+        Write("20.features.class/v1.12.hunter.yml", """
+            id: hunter
+            name: ハンター
+            usableSkills: [skill:hunter_arrow_rain]
+            """);
+        Write("20.features.class/v1.23.sharpshooter.yml", """
+            id: sharpshooter
+            name: シャープシューター
+            unlockClassLevel: [{ class: hunter, level: 50 }]
+            usableSkills: []
+            """);
+        Write("20.features.class/v1.13.mage.yml", """
+            id: mage
+            name: メイジ
+            usableSkills: []
+            """);
+        Write("30.features.skill/v1.hunter_arrow_rain.yml", "id: hunter_arrow_rain\nname: アローレイン\n");
+        Write("30.features.skill/v1.hunter_build_up.yml", "id: hunter_build_up\nname: ビルドアップ\n");
+        Write("30.features.skill/v1.common_meditation.yml", "id: common_meditation\nname: メディテーション\n");
+        Write("30.features.skill/v1.book_skill.yml", "id: book_skill\nname: スキルブック技\n");
+        Write("35.features.skilltree/nodes/1001.json", """
+            {"nodeId":"1001","unlockCondition":{"classId":"hunter"},"effects":[{"type":"skill","skillId":"hunter_build_up"}]}
+            """);
+        Write("35.features.skilltree/nodes/1002.json", """
+            {"nodeId":"1002","effects":[{"type":"skill","skillId":"common_meditation"}]}
+            """);
+        Write("10.features.item/20.equipment/v1.book.yml", """
+            id: book
+            equipment:
+              slot: SKILLBOOK
+              requiredClasses: [{ classId: mage, level: 1 }]
+              usableSkills: [skill:book_skill]
+            """);
+
+        var index = await new MasterDataFilterIndexService(_paths, _codec, new MasterTagCatalog(_workspace)).ReadAsync(CancellationToken.None);
+        var byPath = index.Entries.ToDictionary(entry => entry.Path);
+
+        Assert.Equal(new[] { "hunter" }, byPath["30.features.skill/v1.hunter_arrow_rain.yml"].Facets["learnableClasses"]);
+        Assert.Equal(new[] { "hunter", "sharpshooter" }, byPath["30.features.skill/v1.hunter_build_up.yml"].Facets["learnableClasses"]);
+        Assert.Equal(new[] { "hunter", "mage", "sharpshooter" }, byPath["30.features.skill/v1.common_meditation.yml"].Facets["learnableClasses"]);
+        Assert.Equal(new[] { "mage" }, byPath["30.features.skill/v1.book_skill.yml"].Facets["learnableClasses"]);
+    }
+
     private void Write(string path, string raw)
     {
         var full = Path.Combine(_paths.Root, path.Replace('/', Path.DirectorySeparatorChar));

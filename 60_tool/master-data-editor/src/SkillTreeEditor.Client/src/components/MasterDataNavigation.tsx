@@ -13,6 +13,8 @@ import { masterFieldTitle } from '../data/masterDataPresentation'
 import { masterValueLabel } from '../data/masterValuePresentation'
 import { categorizedItemRow, referenceId, referenceObject, setCollectionReference, visualReferenceCollection } from '../data/masterReferenceCollection'
 import { dungeonFieldDisplayValue, dungeonFieldKeys, dungeonFieldLabel, dungeonSection, dungeonSectionPaths, isDungeonMaster } from '../data/dungeonForm'
+import { isSkillMaster } from '../data/skillForm'
+import { SkillMasterOverview } from './SkillMasterOverview'
 
 const structured = (value: JsonValue | undefined): value is JsonObject | JsonValue[] => value !== null && typeof value === 'object'
 const decode = (key: string) => key.replaceAll('~1', '/').replaceAll('~0', '~')
@@ -189,9 +191,18 @@ export function MasterDataDetails({ value, path, fields, references, schema, dis
   }
   const currentPath = closestContainerPointer(value, path)
   const dungeon = isDungeonMaster(visualReferences?.documentPath)
+  const skill = isSkillMaster(visualReferences?.documentPath)
   const overview = Boolean(visualReferences) && !currentPath && value !== null && typeof value === 'object' && !Array.isArray(value)
   const current = valueAtPointer(value, currentPath)
   const crumbs = currentPath ? currentPath.split('/').slice(1).map((_, index, segments) => '/' + segments.slice(0, index + 1).join('/')) : []
+  const skillSections = overview && skill ? [
+    { path: '/name', key: 'name', label: '基本・コスト', count: undefined as number | undefined },
+    { path: '/lore', key: 'lore', label: '説明文', count: Array.isArray((value as JsonObject).lore) ? ((value as JsonObject).lore as JsonValue[]).length : undefined },
+    { path: '/params', key: 'params', label: '倍率・パラメータ', count: (value as JsonObject).params && typeof (value as JsonObject).params === 'object' && !Array.isArray((value as JsonObject).params) ? Object.keys((value as JsonObject).params as JsonObject).length : undefined },
+    { path: '/levels', key: 'levels', label: 'レベル成長', count: Array.isArray((value as JsonObject).levels) ? ((value as JsonObject).levels as JsonValue[]).length : undefined },
+    { path: '/learnRequiredItems', key: 'learnRequiredItems', label: '必要アイテム', count: (Array.isArray((value as JsonObject).learnRequiredItems) ? ((value as JsonObject).learnRequiredItems as JsonValue[]).length : 0) + (Array.isArray((value as JsonObject).levelUpRequiredItems) ? ((value as JsonObject).levelUpRequiredItems as JsonValue[]).length : 0) },
+    { path: '/allowedSigilIds', key: 'allowedSigilIds', label: 'シジル', count: Array.isArray((value as JsonObject).allowedSigilIds) ? ((value as JsonObject).allowedSigilIds as JsonValue[]).length : undefined },
+  ] : null
   const sections = overview && dungeon
     ? dungeonSectionPaths.map(path => ({ path, key: path.slice(1), value: valueAtPointer(value, path) }))
     : children(value, '').filter((child) => structured(child.value))
@@ -215,8 +226,10 @@ export function MasterDataDetails({ value, path, fields, references, schema, dis
   return <section className="master-node-editor" aria-label="マスター項目の編集">
     <div className="master-form-navigation">
       <nav className="master-section-links" aria-label="編集セクション">
-        <button type="button" className={'button compact ' + (!currentPath && !overview ? 'active' : '')} aria-current={!currentPath && !overview ? 'page' : undefined} disabled={navigationDisabled} onClick={() => selectAndFocus('')}>基本情報</button>
-        {sections.map((section) => <button type="button" key={section.path} className={'button compact ' + (currentPath === section.path || currentPath.startsWith(section.path + '/') ? 'active' : '')} aria-current={currentPath === section.path || currentPath.startsWith(section.path + '/') ? 'page' : undefined} disabled={navigationDisabled} title={section.key} onClick={() => overview ? onFocus(section.path) : selectAndFocus(section.path)}>{sectionLabel(section.path)}{Array.isArray(section.value) && <small>{section.value.length} 件</small>}</button>)}
+        <button type="button" className={'button compact ' + (!currentPath && !overview ? 'active' : '')} aria-current={!currentPath && !overview ? 'page' : undefined} disabled={navigationDisabled} onClick={() => overview && skill ? onFocus('') : selectAndFocus('')}>{overview && skill ? '性能サマリー' : '基本情報'}</button>
+        {skillSections
+          ? skillSections.map((section) => <button type="button" key={section.path} className="button compact" disabled={navigationDisabled} title={section.key} onClick={() => onFocus(section.path)}>{section.label}{section.count !== undefined && <small>{section.count} 件</small>}</button>)
+          : sections.map((section) => <button type="button" key={section.path} className={'button compact ' + (currentPath === section.path || currentPath.startsWith(section.path + '/') ? 'active' : '')} aria-current={currentPath === section.path || currentPath.startsWith(section.path + '/') ? 'page' : undefined} disabled={navigationDisabled} title={section.key} onClick={() => overview ? onFocus(section.path) : selectAndFocus(section.path)}>{sectionLabel(section.path)}{Array.isArray(section.value) && <small>{section.value.length} 件</small>}</button>)}
       </nav>
       <MasterDataSearch value={value} fields={fields} schema={schema} disabled={navigationDisabled} onSelect={overview ? () => {} : onSelect} onFocus={onFocus} dungeon={dungeon} />
     </div>
@@ -224,12 +237,29 @@ export function MasterDataDetails({ value, path, fields, references, schema, dis
       <button type="button" className="text-button" disabled={navigationDisabled} onClick={() => selectAndFocus('')}>基本情報</button>
       {crumbs.map((crumb) => <Fragment key={crumb}><span aria-hidden="true">›</span><button type="button" className="text-button" disabled={navigationDisabled} aria-current={crumb === currentPath ? 'page' : undefined} onClick={() => selectAndFocus(crumb)}>{sectionLabel(crumb)}</button></Fragment>)}
     </nav>}
-    <div className="master-node-heading"><h3 tabIndex={-1} data-node-heading data-master-field-path={overview ? '' : undefined} title={currentPath || undefined}>{sectionLabel(currentPath)}</h3>{!visualReferences && currentPath && <code>{currentPath}</code>}</div>
+    {!(overview && skill) && <div className="master-node-heading"><h3 tabIndex={-1} data-node-heading data-master-field-path={overview ? '' : undefined} title={currentPath || undefined}>{sectionLabel(currentPath)}</h3>{!visualReferences && currentPath && <code>{currentPath}</code>}</div>}
     <fieldset className="master-form-lock" disabled={disabled}>
       <MasterVisualReferencesContext.Provider value={formReferences}>
-        <MasterDataForm key={currentPath} value={current === undefined ? value : current} path={currentPath} fields={fields} references={references} schema={schemaAtPointer(schema, currentPath, value)} rootSchema={schema}
-          dungeonRoomSize={dungeon ? valueAtPointer(value, '/generation/roomSize') : undefined}
-          onInvalid={onInvalid} invalidValues={invalidValues} focusRequest={focusRequest} onNavigate={selectAndFocus} navigationDisabled={navigationDisabled} onChange={(next) => onChange(replaceAtPointer(value, currentPath, next))} />
+        {overview && skill && formReferences ? (
+          <SkillMasterOverview
+            value={value as JsonObject}
+            fields={fields}
+            references={references}
+            schema={schema}
+            visualReferences={formReferences}
+            onInvalid={onInvalid}
+            invalidValues={invalidValues}
+            focusRequest={focusRequest}
+            onNavigate={selectAndFocus}
+            navigationDisabled={navigationDisabled}
+            readOnly={disabled}
+            onChange={next => onChange(next)}
+          />
+        ) : (
+          <MasterDataForm key={currentPath} value={current === undefined ? value : current} path={currentPath} fields={fields} references={references} schema={schemaAtPointer(schema, currentPath, value)} rootSchema={schema}
+            dungeonRoomSize={dungeon ? valueAtPointer(value, '/generation/roomSize') : undefined}
+            onInvalid={onInvalid} invalidValues={invalidValues} focusRequest={focusRequest} onNavigate={selectAndFocus} navigationDisabled={navigationDisabled} readOnly={disabled} onChange={(next) => onChange(replaceAtPointer(value, currentPath, next))} />
+        )}
       </MasterVisualReferencesContext.Provider>
     </fieldset>
   </section>

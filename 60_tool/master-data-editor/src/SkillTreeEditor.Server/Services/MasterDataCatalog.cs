@@ -73,7 +73,17 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
         ["landingTicks"] = "水揚げtick", ["hangingTicks"] = "吊り下げtick", ["escapeTicks"] = "逃走tick",
         ["nibbleTicks"] = "つつきtick", ["nibbleCycleTicks"] = "つつき周期tick", ["nibbleDistance"] = "つつき距離",
         ["reelCooldownTicks"] = "巻き取り待機tick",
-        ["params"] = "固有パラメータ", ["effects"] = "効果", ["conditions"] = "条件"
+        ["params"] = "固有パラメータ", ["effects"] = "効果", ["conditions"] = "条件",
+        ["implementationId"] = "実装ID", ["cooldownTicks"] = "クールダウン (tick)", ["cooldownId"] = "共有クールダウンID",
+        ["resourceType"] = "消費リソース種別", ["resourceCost"] = "消費量", ["manaCost"] = "副MP消費量",
+        ["castTimeTicks"] = "詠唱時間 (tick)", ["conditionalLore"] = "条件付き説明文", ["requiredSkillId"] = "前提スキル",
+        ["lines"] = "表示行", ["onCast"] = "発動時演出", ["sound"] = "効果音", ["passive"] = "パッシブ設定",
+        ["bindRequired"] = "バインド必須", ["levels"] = "レベル成長設定", ["cooldownTicksDelta"] = "CD変化 (tick)",
+        ["resourceCostDelta"] = "消費量変化", ["castTimeTicksDelta"] = "詠唱時間変化 (tick)",
+        ["paramDeltas"] = "パラメータ成長差分", ["statusModifiers"] = "ステータス補正",
+        ["sigilSlotsByLevel"] = "レベル別シジル枠", ["slots"] = "枠数", ["allowedSigilIds"] = "装着可能シジル",
+        ["learnRequiredItems"] = "初回習得アイテム", ["levelUpRequiredItems"] = "レベルアップ必要アイテム",
+        ["sourceSkillId"] = "参照元スキル", ["buffId"] = "バフID"
     };
     private static readonly Dictionary<string, string> CategoryLabels = new(StringComparer.Ordinal)
     {
@@ -384,9 +394,11 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
                     var leaf = segments.LastOrDefault(segment => segment != "*") ?? key;
                     var description = Cell("説明").Replace("\\|", "|", StringComparison.Ordinal);
                     var label = Labels.GetValueOrDefault(leaf) ?? leaf;
-                    var reference = FishingReferenceKind(pointer) ?? DungeonReferenceKind(category, pointer) ?? leaf switch { "itemId" => "item", "classId" or "class" => "class", "skillId" => "skill", "enchantMasterId" => "enchant", "status" => "status", "tag" or "tags" => "tag", _ => null };
+                    var reference = FishingReferenceKind(pointer) ?? DungeonReferenceKind(category, pointer) ?? leaf switch { "itemId" or "allowedSigilIds" => "item", "classId" or "class" => "class", "skillId" or "requiredSkillId" or "sourceSkillId" => "skill", "buffId" => "buff", "enchantMasterId" => "enchant", "status" => "status", "tag" or "tags" => "tag", _ => null };
                     var enumValues = scopedKey switch
                     {
+                        "resourceType" when category.Equals(SkillCategory, MasterDataPaths.Comparison)
+                            => new JsonArray(JsonValue.Create("MANA"), JsonValue.Create("ENERGY"), JsonValue.Create("GUARD")),
                         "orb.effect.rankBasis" => new JsonArray(JsonValue.Create("CURRENT"), JsonValue.Create("TARGET")),
                         "orb.effect.enchantOperation" => new JsonArray(JsonValue.Create("OVERWRITE_RANDOM"),
                             JsonValue.Create("FILL_ONE_EMPTY"), JsonValue.Create("FILL_ALL_EMPTY"),

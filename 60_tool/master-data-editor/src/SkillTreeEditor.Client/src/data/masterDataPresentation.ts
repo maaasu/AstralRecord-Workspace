@@ -26,6 +26,16 @@ const fieldLabels: Record<string, string> = {
   unTradeable: 'トレード禁止', unSellable: '売却禁止', setId: '装備セットID',
   structureId: '構造ID', rootNodeId: '起点ノードID', nodes: 'ノード配置', edges: '接続',
   x: 'X座標', y: 'Y座標', z: 'Z座標', from: '接続元', to: '接続先',
+  implementationId: '実装ID', cooldownTicks: 'クールダウン (tick)', cooldownId: '共有クールダウンID',
+  resourceType: '消費リソース種別', resourceCost: '消費量', manaCost: '副MP消費量',
+  castTimeTicks: '詠唱時間 (tick)', conditionalLore: '条件付き説明文', requiredSkillId: '前提スキル',
+  lines: '表示行', onCast: '発動時演出', sound: '効果音', passive: 'パッシブ設定',
+  bindRequired: 'バインド必須', levels: 'レベル成長設定', cooldownTicksDelta: 'CD変化 (tick)',
+  resourceCostDelta: '消費量変化', castTimeTicksDelta: '詠唱時間変化 (tick)',
+  paramDeltas: 'パラメータ成長差分', statusModifiers: 'ステータス補正',
+  sigilSlotsByLevel: 'レベル別シジル枠', slots: '枠数', allowedSigilIds: '装着可能シジル',
+  learnRequiredItems: '初回習得アイテム', levelUpRequiredItems: 'レベルアップ必要アイテム',
+  sourceSkillId: '参照元スキル', buffId: 'バフID', params: '固有パラメータ',
 }
 export const masterFieldLabel = (key: string): string => Object.hasOwn(fieldLabels, key) ? fieldLabels[key] : masterStatusLabel(key)
 

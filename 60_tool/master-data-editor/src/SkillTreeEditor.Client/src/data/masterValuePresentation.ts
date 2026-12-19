@@ -34,6 +34,7 @@ const enumNames: Record<string, Readonly<Record<string, string>>> = {
     CLASS: 'クラス', ITEM: 'アイテム', SKILL: 'スキル', BUFF: 'バフ',
   },
   role: { TANK: 'タンク', DEALER: '攻撃役', HEALER: '回復役', SUPPORT: '支援役' },
+  resourceType: { MANA: 'マナ (MP)', ENERGY: 'エナジー (ENG)', GUARD: 'ガード (GUARD)' },
   rankBasis: { CURRENT: '現在のランク', TARGET: '到達先のランク' },
   landscape: { INDOOR: '屋内', PLAINS: '平原' },
   timeOfDay: { DAY: '昼', NIGHT: '夜' },

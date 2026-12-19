@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { registerAndroidDialog } from '../androidEditor'
 import { usePanelDocument, usePanelVisibility } from '../docking/dockPanel'
 
@@ -72,9 +73,12 @@ export function Modal({ children, ariaLabel, className = '', onClose, closeDisab
       if (previousFocus?.isConnected) previousFocus.focus()
     }
   }, [document, visible])
-  return <div className="modal-backdrop" role="presentation" onKeyDown={event => event.stopPropagation()}>
-    <section ref={dialogRef} className={`modal ${className}`} role="dialog" aria-modal="true" aria-label={ariaLabel} tabIndex={-1}>
-      {children}
-    </section>
-  </div>
+  return createPortal(
+    <div hidden={!visible} className="modal-backdrop" role="presentation" onKeyDown={event => event.stopPropagation()}>
+      <section ref={dialogRef} className={`modal ${className}`} role="dialog" aria-modal="true" aria-label={ariaLabel} tabIndex={-1}>
+        {children}
+      </section>
+    </div>,
+    document.body,
+  )
 }
