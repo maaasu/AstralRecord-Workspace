@@ -46,6 +46,7 @@ public final class ChallengeCommands {
         boolean teleportToLeader(Player player, Kind kind, UUID id);
         void startDungeon(Player player, String id);
         void leaveDungeon(Player player);
+        void skipDungeon(Player player);
         boolean joinEmergency(Player player, UUID sessionId, int roomId);
         List<Entry> entries();
         void teleportToEntry(Player player, Kind kind, String id);
@@ -54,6 +55,8 @@ public final class ChallengeCommands {
 
     private static final List<String> BOSS_PUBLIC = List.of("horologium", "cancel");
     private static final List<String> BOSS_ADMIN = List.of("instances", "list", "stop", "teleport");
+    private static final List<String> DUNGEON_PUBLIC = List.of("start", "leave");
+    private static final List<String> DUNGEON_ADMIN = List.of("skip");
     private final Actions actions;
     private final ChallengeCommandMenus menus;
 
@@ -64,9 +67,9 @@ public final class ChallengeCommands {
 
     public static void register(Actions actions) {
         var commands = new ChallengeCommands(actions);
-        commands.register("boss", commands::boss, true);
-        commands.register("dungeon", commands::dungeon, false);
-        commands.register("drop", commands::drop, false);
+        commands.register("boss", commands::boss, BOSS_PUBLIC, BOSS_ADMIN, true);
+        commands.register("dungeon", commands::dungeon, DUNGEON_PUBLIC, DUNGEON_ADMIN, false);
+        commands.register("drop", commands::drop, List.of(), List.of(), false);
         commands.registerEntry("bosstp", Kind.BOSS);
         commands.registerEntry("dungeontp", Kind.DUNGEON);
         commands.registerEntry("instancetp", null);
@@ -85,18 +88,23 @@ public final class ChallengeCommands {
         MinecraftServer.getCommandManager().register(command);
     }
 
-    private void register(String name, Invocation invocation, boolean completeBoss) {
+    private void register(String name, Invocation invocation,
+                          List<String> publicActions, List<String> adminActions,
+                          boolean allowConsoleAdmin) {
         var command = new Command(name);
         var action = Word("action");
         var arguments = StringArray("arguments");
-        if (completeBoss) {
+        if (!publicActions.isEmpty() || !adminActions.isEmpty()) {
             action.setSuggestionCallback((sender, ctx, suggestion) -> {
                 String input = suggestion.getInput();
                 String prefix = input.substring(input.lastIndexOf(' ') + 1)
                         .replace("\0", "").toLowerCase(Locale.ROOT);
                 if (input.endsWith("\0")) suggestion.setLength(0);
-                if (sender instanceof Player) addSuggestions(suggestion, BOSS_PUBLIC, prefix);
-                if (maySuggestAdmin(sender)) addSuggestions(suggestion, BOSS_ADMIN, prefix);
+                if (sender instanceof Player) addSuggestions(suggestion, publicActions, prefix);
+                if (allowConsoleAdmin ? maySuggestAdmin(sender)
+                        : sender instanceof Player player && actions.maySuggestAdmin(player)) {
+                    addSuggestions(suggestion, adminActions, prefix);
+                }
             });
         }
         CommandExecutor execute = (sender, ctx) -> {
@@ -226,9 +234,18 @@ public final class ChallengeCommands {
                 if (args.length == 1) actions.leaveDungeon(player);
                 else send(sender, "challenge_dungeon_usage");
             }
+            case "skip" -> actions.authorizeAdmin(player, () -> {
+                if (args.length == 1) actions.skipDungeon(player);
+                else send(player, "challenge_dungeon_admin_usage");
+            });
             case "emergency" -> emergency(player, args);
-            default -> send(sender, "challenge_dungeon_usage");
+            default -> dungeonHelp(player);
         }
+    }
+
+    private void dungeonHelp(Player player) {
+        send(player, "challenge_dungeon_usage");
+        if (maySuggestAdmin(player)) send(player, "challenge_dungeon_admin_usage");
     }
 
     private void emergency(Player player, String[] args) {
