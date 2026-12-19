@@ -212,7 +212,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         admission = new ChallengeAdmission(this);
         rewards = new ChallengeRewards(sessions, inventory, api, afk);
         progress = new ChallengeProgress(sessions, inventory);
-        cartograph = new DungeonCartograph(inventory, sessions, masters, runs, api.messages());
+        cartograph = new DungeonCartograph(inventory, sessions, masters, runs, api.messages(), api, () -> catalog);
         runs.onDungeonMapChanged(this::refreshDungeonGuides);
         ChallengeCommands.register(this);
         registerEvents();
@@ -365,11 +365,11 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             var player = event.getPlayer();
             victoryDisplays.clear(player);
             entryGlow.clear(player);
-            cartograph.disconnect(player);
+            UUID disconnectedAccount = readyAccounts.remove(player);
+            cartograph.disconnect(player, disconnectedAccount);
             admission.disconnected(player);
             runs.disconnected(player);
             enrolledAccounts.remove(player);
-            readyAccounts.remove(player);
             shifting.remove(player);
             traveling.remove(player);
         });
@@ -384,9 +384,13 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 enrolledAccounts.remove(player, enrolled);
             }
             UUID account = account(player);
-            if (account == null) readyAccounts.remove(player);
-            else if (!account.equals(readyAccounts.put(player, account))) {
-                runs.reconnect(player);
+            if (account == null) {
+                UUID previous = readyAccounts.remove(player);
+                if (previous != null) cartograph.clearAccount(previous);
+            } else {
+                UUID previous = readyAccounts.put(player, account);
+                if (previous != null && !previous.equals(account)) cartograph.clearAccount(previous);
+                if (!account.equals(previous)) runs.reconnect(player);
             }
         });
         events.addListener(PlayerPacketEvent.class, event -> {
@@ -435,12 +439,9 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             if (!event.isCancelled() && event.getHand() == PlayerHand.MAIN && cartograph.rightClick(event.getPlayer())) event.setCancelled(true);
         });
         events.addListener(PlayerBlockInteractEvent.class, event -> {
-            if (event.isCancelled() || event.getHand() != PlayerHand.MAIN) return;
-            var player = event.getPlayer();
-            var run = runs.find(player).orElse(null);
-            if (run == null || run.definition().type() != ChallengeType.DUNGEON || player.getInstance() != run.instance())
-                return;
-            if (cartograph.rightClick(player)) {
+            if (event.isCancelled() || event.isBlockingItemUse() || event.getHand() != PlayerHand.MAIN) return;
+            if (cartograph.rightClick(event.getPlayer())) {
+                event.setBlockingItemUse(true);
                 event.setCancelled(true);
             }
         });
@@ -1190,6 +1191,8 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             if (run.definition().type() == ChallengeType.DUNGEON)
                 eligible.forEach(player -> {
                     progress.recordDungeonClear(player, run.id(), run.definition().id());
+                    UUID owner = account(player);
+                    if (owner != null) cartograph.recordDungeonClear(player.getUuid(), owner, run.definition().id());
                     guide.record(player, "DUNGEON_CLEARED", run.definition().id());
                 });
         }
