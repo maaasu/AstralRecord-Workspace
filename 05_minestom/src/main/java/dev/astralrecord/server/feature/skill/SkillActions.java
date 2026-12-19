@@ -28,6 +28,7 @@ import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.skill.effect.SkillDamage;
 import dev.astralrecord.server.feature.skill.effect.SkillDefenseGuards;
 import dev.astralrecord.server.feature.skill.effect.SkillEffects;
+import dev.astralrecord.server.feature.skill.gui.SkillForgetMenus;
 import dev.astralrecord.server.feature.skill.gui.SkillGuiIcons.Tooltip;
 import dev.astralrecord.server.feature.skill.gui.SkillMenus;
 import dev.astralrecord.server.feature.skill.hud.ActionRingCooldownGlyphs;
@@ -150,6 +151,7 @@ public final class SkillActions {
         public SkillEffects.DeathAnchor resurrection;
         public final SkillFootwork footwork = new SkillFootwork();
         public final SkillMenus.ViewState menuView = new SkillMenus.ViewState();
+        public final SkillForgetMenus.ViewState forgetMenuView = new SkillForgetMenus.ViewState();
         private Build build;
         private MasterData.Snapshot definitionMasters;
         private SkillLoadout definitionLoadout;
@@ -185,6 +187,11 @@ public final class SkillActions {
 
     private record Build(CharacterState character, int slot, MasterData.Snapshot masters, CharacterSkillStats stats) {}
     private record PreparedSkill(SkillDefinition definition, SkillDefinition.Resolved resolved, int level) {}
+    private sealed interface RefreshTarget {
+        record Main() implements RefreshTarget {}
+        record Details(String skillId, UUID learnedId) implements RefreshTarget {}
+        record Forget(BooleanSupplier reachable) implements RefreshTarget {}
+    }
     private record OpenPage(AbstractInventory window, AbstractInventory content) {
         public OpenPage(Player player) { this(player.getOpenInventory(), BedrockInventoryBridge.page(player.getOpenInventory())); }
         public boolean stillOpen(Player player) {
@@ -1574,7 +1581,25 @@ public final class SkillActions {
         showMenu(player, inventory, state, loadout);
     }
 
-    private void showMenu(Player player, InventoryActions inventory, Runtime state, SkillLoadout loadout) {
+    public void openForgetFromNpc(Player player, InventoryActions inventory, BooleanSupplier reachable) {
+        if (!reachable.getAsBoolean()) return;
+        var state = current(player);
+        if (state == null) {
+            var session = sessions.get(player);
+            if (session != null && !session.transferring)
+                api.messages().sendSystem(player, session.language, "inventory_loading");
+            return;
+        }
+        var loadout = state.loadout;
+        if (loadout == null) {
+            reload(player, state);
+            deny(player, state, "skill_loading");
+            return;
+        }
+        showForgetMenu(player, inventory, state, loadout, reachable, true);
+    }
+
+    private SkillMenus buildSkillMenus(Player player, InventoryActions inventory, Runtime state, SkillLoadout loadout) {
         var build = build(player, state);
         var allowed = new HashSet<>(build.stats().permissions());
         allowed.addAll(state.treeSkills);
@@ -1587,13 +1612,132 @@ public final class SkillActions {
                 }
             }
         }
-        new SkillMenus(player, loadout, build.masters(), allowed, skillDisplayDenial(state, build),
+        return new SkillMenus(player, loadout, build.masters(), allowed, skillDisplayDenial(state, build),
                 proposed -> edit(player, inventory, state, loadout, proposed, null),
                 mutation -> edit(player, inventory, state, loadout, null, mutation),
                 show -> materials(player, inventory, state, loadout, show),
                 () -> inventory.menus.openMain(player), state.menuView, ownedItems,
                 state.connection.guiPackReady, skillIconsReady(player),
-                skillTooltips(player), api.messages(), state.connection.language).open();
+                skillTooltips(player), api.messages(), state.connection.language);
+    }
+
+    private void showMenu(Player player, InventoryActions inventory, Runtime state, SkillLoadout loadout) {
+        buildSkillMenus(player, inventory, state, loadout).open();
+    }
+
+    private void showSkillDetails(Player player, InventoryActions inventory, Runtime state, SkillLoadout loadout,
+                                  String skillId, UUID learnedId) {
+        buildSkillMenus(player, inventory, state, loadout).openDetails(skillId, learnedId);
+    }
+
+    private void showForgetMenu(Player player, InventoryActions inventory, Runtime state, SkillLoadout loadout,
+                                BooleanSupplier reachable, boolean playOpenSound) {
+        if (!reachable.getAsBoolean()) {
+            player.closeInventory();
+            return;
+        }
+        var build = build(player, state);
+        var allowed = new HashSet<>(build.stats().permissions());
+        allowed.addAll(state.treeSkills);
+        var invView = state.connection.inventory.view();
+        var matchingView = invView != null && invView.accountId().equals(state.account) ? invView : null;
+        new SkillForgetMenus(player, loadout, build.masters(), allowed, skillDisplayDenial(state, build), matchingView,
+                (skill, paid) -> forgetSkill(player, inventory, state, loadout, skill, paid, reachable),
+                state.forgetMenuView, state.connection.guiPackReady, skillIconsReady(player),
+                skillTooltips(player), api.messages(), state.connection.language).open(playOpenSound);
+    }
+
+    private void forgetSkill(Player player, InventoryActions inventory, Runtime state, SkillLoadout expected,
+                             CharacterState.Skill target, boolean paidForget, BooleanSupplier reachable) {
+        if (current(player) != state || state.loadout != expected || target == null || target.learnedId() == null) return;
+        if (!reachable.getAsBoolean()) {
+            player.closeInventory();
+            return;
+        }
+        if (!state.busy.compareAndSet(false, true)) {
+            deny(player, state, "request_pending");
+            return;
+        }
+        var page = new OpenPage(player);
+        var playerId = player.getUuid();
+        var refreshTarget = new RefreshTarget.Forget(reachable);
+        var skillDef = definition(masters.snapshot(), target.id());
+        String displayName = skillDef != null ? skillDef.plainName() : target.id();
+        if (!sessions.submit(state.connection, () -> {
+            boolean staged = false;
+            try {
+                var character = state.connection.character;
+                var lease = state.connection.leaseId;
+                if (!current(player, state, character) || state.loadout != expected) return;
+                if (!api.hasCharacterRuntime(playerId, state.account, lease)) throw new IOException("スキル保存セッションがありません");
+                var operation = UUID.randomUUID();
+                var snapshot = inventory.definitions(state.connection);
+                var result = inventory.stageSkill(player, state.connection, state.account, lease, operation,
+                        view -> paidForget
+                                ? api.preparePaidForgetSkill(character, operation, expected, view, snapshot,
+                                        target.learnedId(), SkillForgetMenus.PAID_FORGET_COST)
+                                : api.prepareForgetSkill(character, expected, view, target.learnedId()));
+                staged = true;
+                result.whenComplete((saved, rejected) -> {
+                    try {
+                        if (rejected == null) {
+                            applyLoadout(player, inventory, state, page, saved, false, refreshTarget);
+                            sessions.onTick(player, state.connection, () -> {
+                                if (current(player) == state) {
+                                    dev.astralrecord.server.shared.gui.GuiSound.SUCCESS.play(player);
+                                    String msg = paidForget
+                                            ? displayName + " を忘却し、初回習得素材を受け取りました。"
+                                            : displayName + " を忘却しました。";
+                                    player.sendMessage(api.messages().withSystemPrefix(state.connection.language,
+                                            Component.text(msg, NamedTextColor.GREEN)));
+                                }
+                            });
+                        } else {
+                            Throwable cause = rejected instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : rejected;
+                            if (cause instanceof InventoryStore.InvalidMove denied) {
+                                sessions.onTick(player, state.connection, () -> {
+                                    if (current(player) == state) {
+                                        dev.astralrecord.server.shared.gui.GuiSound.DENY.play(player);
+                                        player.sendMessage(api.messages().withSystemPrefix(state.connection.language,
+                                                Component.text(denied.getMessage(), NamedTextColor.RED)));
+                                    }
+                                });
+                            } else {
+                                if (!(cause instanceof CancellationException)) {
+                                    ServerExceptions.report("SkillActions#forgetSkill", cause);
+                                }
+                                reconcile(player, inventory, state, page, refreshTarget);
+                            }
+                        }
+                    } finally {
+                        release(player, state);
+                    }
+                });
+                try {
+                    inventory.saveStagedSkill(state.connection);
+                } catch (IOException uncertain) {
+                    ServerExceptions.report("SkillActions#forgetSkill", uncertain);
+                    if (!result.isDone()) sessions.onTick(player, state.connection,
+                            () -> deny(player, state, "request_pending"));
+                }
+            } catch (InventoryStore.InvalidMove denied) {
+                sessions.onTick(player, state.connection, () -> {
+                    if (current(player) == state) {
+                        dev.astralrecord.server.shared.gui.GuiSound.DENY.play(player);
+                        player.sendMessage(api.messages().withSystemPrefix(state.connection.language,
+                                Component.text(denied.getMessage(), NamedTextColor.RED)));
+                    }
+                });
+            } catch (IOException | RuntimeException failed) {
+                ServerExceptions.report("SkillActions#forgetSkill", failed);
+                if (!staged) reconcile(player, inventory, state, page, refreshTarget);
+            } finally {
+                if (!staged) release(player, state);
+            }
+        })) {
+            state.busy.set(false);
+            deny(player, state, "request_pending");
+        }
     }
 
     private void materials(Player player, InventoryActions inventory, Runtime state, SkillLoadout expected,
@@ -1615,6 +1759,10 @@ public final class SkillActions {
         var page = new OpenPage(player);
         var playerId = player.getUuid();
         int slot = player.getHeldSlot();
+        RefreshTarget refreshTarget = mutation != null
+                && (mutation.kind() == SkillMenus.Kind.LEARN || mutation.kind() == SkillMenus.Kind.LEVEL_UP)
+                ? new RefreshTarget.Details(mutation.skillId(), mutation.learnedId())
+                : new RefreshTarget.Main();
         if (!sessions.submit(state.connection, () -> {
             boolean staged = false;
             try {
@@ -1625,7 +1773,7 @@ public final class SkillActions {
                 var operation = UUID.randomUUID();
                 if (proposal != null) {
                     var saved = retry(() -> api.saveSkillLoadout(character, lease, operation, proposal));
-                    applyLoadout(player, inventory, state, page, saved, false);
+                    applyLoadout(player, inventory, state, page, saved, false, refreshTarget);
                     return;
                 }
 
@@ -1638,7 +1786,6 @@ public final class SkillActions {
                         view -> switch (mutation.kind()) {
                             case LEARN -> api.prepareLearnSkill(character, operation, expected, view, snapshot, mutation.skillId());
                             case LEVEL_UP -> api.prepareLevelUpSkill(character, expected, view, snapshot, mutation.learnedId());
-                            case FORGET -> api.prepareForgetSkill(character, expected, view, mutation.learnedId());
                             case ATTACH -> api.prepareAttachSkillSigil(character, operation, expected, view, snapshot,
                                     mutation.learnedId(), mutation.orbEntry(), mutation.sigil());
                             case DETACH -> api.prepareDetachSkillSigil(character, operation, expected, view, snapshot,
@@ -1648,7 +1795,7 @@ public final class SkillActions {
                 result.whenComplete((saved, rejected) -> {
                     try {
                         if (rejected == null) {
-                            applyLoadout(player, inventory, state, page, saved, false);
+                            applyLoadout(player, inventory, state, page, saved, false, refreshTarget);
                             sessions.onTick(player, state.connection, () -> {
                                 if (current(player) == state) {
                                     dev.astralrecord.server.shared.gui.GuiSound.SUCCESS.play(player);
@@ -1659,7 +1806,7 @@ public final class SkillActions {
                             if (!(cause instanceof InventoryStore.InvalidMove) && !(cause instanceof CancellationException)) {
                                 ServerExceptions.report("SkillActions#edit", cause);
                             }
-                            reconcile(player, inventory, state, page);
+                            reconcile(player, inventory, state, page, refreshTarget);
                         }
                     } finally {
                         release(player, state);
@@ -1683,7 +1830,7 @@ public final class SkillActions {
                 });
             } catch (IOException | RuntimeException failed) {
                 ServerExceptions.report("SkillActions#edit", failed);
-                if (!staged) reconcile(player, inventory, state, page);
+                if (!staged) reconcile(player, inventory, state, page, refreshTarget);
             } finally {
                 if (!staged) release(player, state);
             }
@@ -1693,7 +1840,7 @@ public final class SkillActions {
         }
     }
 
-    private void reconcile(Player player, InventoryActions inventory, Runtime state, OpenPage page) {
+    private void reconcile(Player player, InventoryActions inventory, Runtime state, OpenPage page, RefreshTarget target) {
         if (current(player) != state) return;
         SkillLoadout saved = null;
         try {
@@ -1702,11 +1849,11 @@ public final class SkillActions {
             // 再読込できない間は既存のスキル表示を使わない。
             ServerExceptions.report("SkillActions#reconcile", unavailable);
         }
-        applyLoadout(player, inventory, state, page, saved, true);
+        applyLoadout(player, inventory, state, page, saved, true, target);
     }
 
     private void applyLoadout(Player player, InventoryActions inventory, Runtime state, OpenPage page,
-                              SkillLoadout saved, boolean retryMessage) {
+                              SkillLoadout saved, boolean retryMessage, RefreshTarget target) {
         sessions.onTick(player, state.connection, () -> {
             if (players.get(player) != state || state.connection.character == null
                     || !state.account.equals(state.connection.character.accountId())) return;
@@ -1721,8 +1868,15 @@ public final class SkillActions {
             }
             if (retryMessage) deny(player, state, "skill_save_failed");
             if (page.stillOpen(player)) {
-                if (saved == null) player.closeInventory();
-                else showMenu(player, inventory, state, saved);
+                if (saved == null) {
+                    player.closeInventory();
+                } else if (target instanceof RefreshTarget.Details details) {
+                    showSkillDetails(player, inventory, state, saved, details.skillId(), details.learnedId());
+                } else if (target instanceof RefreshTarget.Forget forget) {
+                    showForgetMenu(player, inventory, state, saved, forget.reachable(), false);
+                } else {
+                    showMenu(player, inventory, state, saved);
+                }
             }
         });
     }

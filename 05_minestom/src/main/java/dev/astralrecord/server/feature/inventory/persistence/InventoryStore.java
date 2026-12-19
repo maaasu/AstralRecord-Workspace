@@ -855,6 +855,124 @@ public final class InventoryStore {
         return returnedItem == null ? changed : returnSigil(changed, returnedItem, operation);
     }
 
+    /** 通貨欄から指定した通常アストラルドの所持総数を返す。 */
+    public static long astraldBalance(View view) {
+        if (view == null) return 0L;
+        var currency = view.container("CURRENCY");
+        if (currency == null || !currency.enabled()) return 0L;
+        long total = 0L;
+        for (var row : currency.rows()) {
+            if (isAstraldCurrency(row)) {
+                total = total > Long.MAX_VALUE - row.quantity() ? Long.MAX_VALUE : total + row.quantity();
+            }
+        }
+        return total;
+    }
+
+    /** 通常のスキル習得素材を指定個数だけバッグへ返却できるか判定する。 */
+    public static boolean canReturnSkillItem(View view, JsonObject item, int amount) {
+        if (view == null || item == null || amount <= 0) return false;
+        var bag = view.container("BAG");
+        if (bag != null && !bag.enabled()) return false;
+        String itemId = text(item, "id");
+        String category = text(item, "category");
+        if (itemId == null || itemId.isBlank() || category == null || category.isBlank()) return false;
+        int maxStack = Math.max(1, Objects.requireNonNullElse(integer(item, "maxStack"), 64));
+        long remaining = amount;
+        var occupied = new HashSet<Integer>();
+        for (var row : bag == null ? List.<Entry>of() : bag.rows()) {
+            if (row.slot() == null || row.slot() < 1 || row.slot() > view.unlockedBagSlots()) continue;
+            occupied.add(row.slot());
+            if (remaining > 0 && maxStack > 1 && normalSkillMaterial(row) && row.metadata() == null
+                    && itemId.equalsIgnoreCase(row.itemId()) && category.equalsIgnoreCase(row.category())
+                    && row.quantity() < maxStack) {
+                remaining -= Math.min(remaining, maxStack - row.quantity());
+            }
+        }
+        return remaining <= (long) (view.unlockedBagSlots() - occupied.size()) * maxStack;
+    }
+
+    /** 有償スキル忘却：アストラルドを消費し、初回習得素材をかばんへ返却する。 */
+    public static View paidSkillForgetPayment(View view, UUID player, UUID account, long astraldCost,
+            JsonObject returnedItem, int returnAmount, UUID operation) throws IOException {
+        requireSkillInventory(view, player, account);
+        if (astraldCost <= 0 || returnedItem == null || returnAmount <= 0) {
+            throw new InvalidMove("有償忘却の条件が不正です");
+        }
+        String itemId = text(returnedItem, "id");
+        String category = text(returnedItem, "category");
+        if (itemId == null || itemId.isBlank() || category == null || category.isBlank()
+                || "equipment".equalsIgnoreCase(category) || "pet".equalsIgnoreCase(category)) {
+            throw new InvalidMove("返却素材を確認できないため有償忘却を利用できません");
+        }
+        var currency = view.container("CURRENCY");
+        if (currency == null || !currency.enabled()) {
+            throw new InvalidMove("アストラルドが不足しています");
+        }
+        long remainingCost = astraldCost;
+        var currencyRows = new ArrayList<Entry>();
+        for (var row : currency.rows()) {
+            if (remainingCost > 0 && isAstraldCurrency(row)) {
+                long used = Math.min(remainingCost, row.quantity());
+                remainingCost -= used;
+                if (used < row.quantity()) currencyRows.add(quantity(row, row.quantity() - used));
+            } else {
+                currencyRows.add(row);
+            }
+        }
+        if (remainingCost > 0) {
+            throw new InvalidMove("アストラルドが不足しています");
+        }
+        var bag = view.container("BAG");
+        if (bag != null && !bag.enabled()) {
+            throw new InvalidMove("バッグの空き枠が不足しています");
+        }
+        if (!canReturnSkillItem(view, returnedItem, returnAmount)) {
+            throw new InvalidMove("バッグの空き枠が不足しています");
+        }
+        int maxStack = Math.max(1, Objects.requireNonNullElse(integer(returnedItem, "maxStack"), 64));
+        var bagRows = new ArrayList<>(bag == null ? List.<Entry>of() : bag.rows());
+        long remainingReturn = returnAmount;
+        var occupied = new HashSet<Integer>();
+        for (int index = 0; index < bagRows.size(); index++) {
+            var row = bagRows.get(index);
+            if (row.slot() == null || row.slot() < 1 || row.slot() > view.unlockedBagSlots()) continue;
+            occupied.add(row.slot());
+            if (remainingReturn > 0 && maxStack > 1 && normalSkillMaterial(row) && row.metadata() == null
+                    && itemId.equalsIgnoreCase(row.itemId()) && category.equalsIgnoreCase(row.category())
+                    && row.quantity() < maxStack) {
+                long add = Math.min(remainingReturn, maxStack - row.quantity());
+                bagRows.set(index, quantity(row, row.quantity() + add));
+                remainingReturn -= add;
+            }
+        }
+        int stackIndex = 0;
+        for (int slot = 1; remainingReturn > 0 && slot <= view.unlockedBagSlots(); slot++) {
+            if (occupied.contains(slot)) continue;
+            long count = Math.min(remainingReturn, maxStack);
+            UUID rowId = UUID.nameUUIDFromBytes((operation + "/returned-skill-item/" + stackIndex++).getBytes(StandardCharsets.UTF_8));
+            bagRows.add(new Entry(rowId, "BAG", slot, itemId, category, null, null, count, null, null));
+            remainingReturn -= count;
+        }
+        if (remainingReturn > 0) {
+            throw new InvalidMove("バッグの空き枠が不足しています");
+        }
+        if (bag == null) {
+            UUID bagId = UUID.nameUUIDFromBytes(("astralrecord:inventory:v1:" + view.accountId() + ":GAME:BAG")
+                    .getBytes(StandardCharsets.UTF_8));
+            bag = new Container(bagId, "BAG", null, null, null, List.of());
+        }
+        return view.withContainers(Map.of(
+                "CURRENCY", currency.withRows(currencyRows),
+                "BAG", bag.withRows(bagRows)));
+    }
+
+    private static boolean isAstraldCurrency(Entry row) {
+        return normalSkillMaterial(row) && "currency".equalsIgnoreCase(row.category())
+                && (row.metadata() == null || row.metadata().isBlank())
+                && ("99a00008".equalsIgnoreCase(row.itemId()) || "astrald".equalsIgnoreCase(row.itemId()));
+    }
+
     private static void requireSkillInventory(View view, UUID player, UUID account) throws IOException {
         if (view == null || !view.playerId().equals(player) || !view.accountId().equals(account))
             throw new InvalidMove("スキル素材の所持者が一致しません");

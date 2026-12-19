@@ -4,6 +4,7 @@ import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.feature.skill.gui.SkillInventoryOverlay;
 import com.google.gson.JsonObject;
 import dev.astralrecord.server.core.PlayerSessions.Session;
+import dev.astralrecord.server.feature.inventory.InventoryActions;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.server.feature.inventory.item.ItemAdminMenu;
 import dev.astralrecord.server.feature.mob.CombatMob;
@@ -183,6 +184,27 @@ public final class GameEvents {
                 pets.visit(worlds, event.getPlayer(), event.getTarget());
         });
         events.addListener(PlayerDisconnectEvent.class, event -> pets.feature.remove(event.getPlayer()));
+    }
+
+    public static void skillForget(Worlds worlds, MasterData masters, SkillActions skills, InventoryActions inventories) {
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerEntityInteractEvent.class, event -> {
+            if (event.getHand() == PlayerHand.MAIN)
+                visitSkillForget(worlds, masters, skills, inventories, event.getPlayer(), event.getTarget(), "rightClick");
+        });
+        events.addListener(EntityAttackEvent.class, event -> {
+            if (event.getEntity() instanceof Player player)
+                visitSkillForget(worlds, masters, skills, inventories, player, event.getTarget(), "leftClick");
+        });
+    }
+
+    public static void visitSkillForget(Worlds worlds, MasterData masters, SkillActions skills, InventoryActions inventories,
+                                        Player player, Entity target, String click) {
+        var npc = worlds.npc(target);
+        if (npc == null || !npc.has("template") || !economyNpcInRange(player, target)) return;
+        if (!masters.snapshot().skillForgetForNpc(npc.get("template").getAsString(), click)) return;
+        skills.openForgetFromNpc(player, inventories,
+                () -> economyNpcInRange(player, target) && worlds.npc(target) == npc);
     }
 
     public static void economy(Worlds worlds, MasterData masters, CurrencyCommands currency,

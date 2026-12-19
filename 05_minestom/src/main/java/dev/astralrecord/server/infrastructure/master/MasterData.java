@@ -345,7 +345,8 @@ public final class MasterData {
 
     private record DetailPage(String generation, Map<String,JsonObject> rows) {}
     private record NpcClick(String template, String click) {}
-    private record NpcMenus(Map<NpcClick, String> receptions, Map<NpcClick, EconomyNpc> economy, Set<NpcClick> loginBonus) {}
+    private record NpcMenus(Map<NpcClick, String> receptions, Map<NpcClick, EconomyNpc> economy,
+                            Set<NpcClick> loginBonus, Set<NpcClick> skillForget) {}
     public enum EconomyNpcType { SELL, SHOP, MARKET, CURRENCY_EXCHANGE }
     public record EconomyNpc(EconomyNpcType type, String shopId) {}
 
@@ -500,7 +501,9 @@ public final class MasterData {
         Map<NpcClick,String> receptions = new LinkedHashMap<>();
         Map<NpcClick,EconomyNpc> economy = new LinkedHashMap<>();
         Set<NpcClick> loginBonus = new LinkedHashSet<>();
-        if (boards.isEmpty() && shops.isEmpty()) return new NpcMenus(receptions, economy, Set.copyOf(loginBonus));
+        Set<NpcClick> skillForget = new LinkedHashSet<>();
+        if (boards.isEmpty() && shops.isEmpty())
+            return new NpcMenus(receptions, economy, Set.copyOf(loginBonus), Set.copyOf(skillForget));
         for (JsonElement entry : source.get("Mob?category=NPC").getAsJsonArray()) {
             String id = requiredText(entry.getAsJsonObject(), "id");
             JsonObject npc = source.get("Mob/" + encode(id)).getAsJsonObject();
@@ -521,6 +524,8 @@ public final class MasterData {
                     var key = new NpcClick(id, click);
                     if (type.equals("LOGIN_BONUS")) {
                         loginBonus.add(key);
+                    } else if (type.equals("SKILL_FORGET")) {
+                        skillForget.add(key);
                     } else if (type.equals("QUEST") && !boards.isEmpty()) {
                         String board = optionalReference(params.get("boardId"));
                         if (board == null) board = reference(params.get("questBoardId"));
@@ -537,7 +542,7 @@ public final class MasterData {
                 }
             }
         }
-        return new NpcMenus(receptions, economy, Set.copyOf(loginBonus));
+        return new NpcMenus(receptions, economy, Set.copyOf(loginBonus), Set.copyOf(skillForget));
     }
 
     private static String encode(String text) {
@@ -660,6 +665,10 @@ public final class MasterData {
 
         public boolean loginBonusForNpc(String template, String click) {
             return menus.loginBonus().contains(new NpcClick(template, click));
+        }
+
+        public boolean skillForgetForNpc(String template, String click) {
+            return menus.skillForget().contains(new NpcClick(template, click));
         }
 
         public String boardForNpc(String template) {
