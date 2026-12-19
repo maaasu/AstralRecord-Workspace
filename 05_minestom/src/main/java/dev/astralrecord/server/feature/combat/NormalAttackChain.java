@@ -44,6 +44,12 @@ public final class NormalAttackChain {
 
     public long cooldownDuration(long tick) { return remaining(tick) == 0 ? 0 : cooldownDuration; }
 
+    /** スキル発動成功時に通常攻撃劣化のみを解除する。通常攻撃のクールダウンは維持する。 */
+    public void clearDegradation() {
+        count = 0;
+        stage = 0;
+    }
+
     public void clear() {
         nextTick = 0;
         cooldownDuration = 0;

@@ -42,12 +42,14 @@ public final class SkillConditions {
     private static final class TargetState {
         public final Instance world;
         public final Map<Type, Condition> conditions = new EnumMap<>(Type.class);
+        public final MobConditionVisuals.State visuals = new MobConditionVisuals.State();
         public double speed = 1d;
         public double slow = 1d;
         public long slowUntil;
         public long boundUntil;
         public long stunUntil;
         public long silenceUntil;
+        public long nextVisualTick;
 
         public TargetState(Instance world) { this.world = world; }
     }
@@ -152,6 +154,7 @@ public final class SkillConditions {
 
         long now = target.getAliveTicks();
         var state = activeState(target, world);
+        MobConditionVisuals.Snapshot visualSnapshot;
         synchronized (state) {
             double power = dotPower(type, strength, attack, sourceStats, targetStats);
             var old = state.conditions.get(type);
@@ -167,7 +170,10 @@ public final class SkillConditions {
                         old.nextControl(), old.controlEnd(), old.power(), old.active(), old.onDamage(), old.customDamage()));
             }
             movement(target, state, now);
+            state.nextVisualTick = now + MobConditionVisuals.INTERVAL_TICKS;
+            visualSnapshot = snapshot(state, now);
         }
+        MobConditionVisuals.showApplied(target, state.visuals, visualSnapshot, type);
         return true;
     }
 
@@ -183,66 +189,92 @@ public final class SkillConditions {
     }
 
     private static TaskSchedule tick(LivingEntity target, TargetState state) {
-        if (target.getTag(STATE) != state) return TaskSchedule.stop();
-        if (!aliveIn(target, state.world)) {
-            clear(target);
+        if (target.getTag(STATE) != state) {
+            MobConditionVisuals.clear(target, state.visuals, target.getTag(STATE) == null);
             return TaskSchedule.stop();
         }
+        if (!aliveIn(target, state.world)) {
+            clearState(target, state);
+            return TaskSchedule.stop();
+        }
+        boolean stopped = false;
+        boolean emitParticles = false;
+        MobConditionVisuals.Snapshot visualSnapshot = null;
         synchronized (state) {
-            long now = target.getAliveTicks();
-            var entries = state.conditions.entrySet().iterator();
-            while (entries.hasNext()) {
-                var entry = entries.next();
-                var current = entry.getValue();
-                if (now >= current.end() || !current.active().getAsBoolean()) {
-                    entries.remove();
-                    continue;
-                }
-                long damageAt = current.nextDamage();
-                long controlAt = current.nextControl();
-                long controlEnd = current.controlEnd();
-                if (current.power() > 0d && now >= damageAt) {
-                    var source = current.source();
-                    double amount = current.power();
-                    if (source instanceof CombatMob mob)
-                        amount *= damageMultiplier(mob);
-                    if (current.customDamage() != null) {
-                        if (amount > 0 && Double.isFinite(amount)) current.customDamage().accept(amount);
-                    } else {
-                        var damage = source instanceof Player player
-                                ? Damage.fromPlayer(player, (float) Math.min(amount, Float.MAX_VALUE))
-                                : Damage.fromEntity(source, (float) Math.min(amount, Float.MAX_VALUE));
-                        double before = CombatLog.health(target);
-                        if (amount > 0 && Double.isFinite(amount) && target.damage(damage)) {
-                            double after = CombatLog.health(target);
-                            double applied = before - after;
-                            if (applied > 0) {
-                                if (source instanceof Player player)
-                                    CombatLog.UNKNOWN.hit(player, true, applied, false, before, after, CombatLog.maximum(target));
-                                double finalDamage = target instanceof CombatMob mob
-                                        ? mob.toCombatHealth(damage.getAmount()) : damage.getAmount();
-                                current.onDamage().hit(target, (float) applied, finalDamage);
+            if (target.getTag(STATE) != state) {
+                stopped = true;
+            } else {
+                long now = target.getAliveTicks();
+                boolean removed = false;
+                var entries = state.conditions.entrySet().iterator();
+                while (entries.hasNext()) {
+                    var entry = entries.next();
+                    var current = entry.getValue();
+                    if (now >= current.end() || !current.active().getAsBoolean()) {
+                        entries.remove();
+                        removed = true;
+                        continue;
+                    }
+                    long damageAt = current.nextDamage();
+                    long controlAt = current.nextControl();
+                    long controlEnd = current.controlEnd();
+                    if (current.power() > 0d && now >= damageAt) {
+                        var source = current.source();
+                        double amount = current.power();
+                        if (source instanceof CombatMob mob)
+                            amount *= damageMultiplier(mob);
+                        if (current.customDamage() != null) {
+                            if (amount > 0 && Double.isFinite(amount)) current.customDamage().accept(amount);
+                        } else {
+                            var damage = source instanceof Player player
+                                    ? Damage.fromPlayer(player, (float) Math.min(amount, Float.MAX_VALUE))
+                                    : Damage.fromEntity(source, (float) Math.min(amount, Float.MAX_VALUE));
+                            double before = CombatLog.health(target);
+                            if (amount > 0 && Double.isFinite(amount) && target.damage(damage)) {
+                                double after = CombatLog.health(target);
+                                double applied = before - after;
+                                if (applied > 0) {
+                                    if (source instanceof Player player)
+                                        CombatLog.UNKNOWN.hit(player, true, applied, false, before, after, CombatLog.maximum(target));
+                                    double finalDamage = target instanceof CombatMob mob
+                                            ? mob.toCombatHealth(damage.getAmount()) : damage.getAmount();
+                                    current.onDamage().hit(target, (float) applied, finalDamage);
+                                }
                             }
                         }
+                        damageAt = now + 20;
                     }
-                    damageAt = now + 20;
+                    if (now >= controlAt) {
+                        controlEnd = now + 6;
+                        controlAt = now + nextShockInterval();
+                    }
+                    if (damageAt != current.nextDamage() || controlAt != current.nextControl()) {
+                        entry.setValue(new Condition(current.source(), current.end(), damageAt, controlAt,
+                                controlEnd, current.power(), current.active(), current.onDamage(), current.customDamage()));
+                    }
                 }
-                if (now >= controlAt) {
-                    controlEnd = now + 6;
-                    controlAt = now + nextShockInterval();
-                }
-                if (damageAt != current.nextDamage() || controlAt != current.nextControl()) {
-                    entry.setValue(new Condition(current.source(), current.end(), damageAt, controlAt,
-                            controlEnd, current.power(), current.active(), current.onDamage(), current.customDamage()));
+                if (state.conditions.isEmpty() && now >= state.slowUntil && now >= state.boundUntil
+                        && now >= state.stunUntil && now >= state.silenceUntil) {
+                    target.removeTag(STATE);
+                    target.getAttribute(Attribute.MOVEMENT_SPEED).removeModifier(MOVEMENT);
+                    stopped = true;
+                } else {
+                    movement(target, state, now);
+                    if (now >= state.nextVisualTick) {
+                        state.nextVisualTick = now + MobConditionVisuals.INTERVAL_TICKS;
+                        emitParticles = true;
+                        visualSnapshot = snapshot(state, now);
+                    } else if (removed) {
+                        visualSnapshot = snapshot(state, now);
+                    }
                 }
             }
-            if (state.conditions.isEmpty() && now >= state.slowUntil && now >= state.boundUntil
-                    && now >= state.stunUntil && now >= state.silenceUntil) {
-                clear(target);
-                return TaskSchedule.stop();
-            }
-            movement(target, state, now);
         }
+        if (stopped) {
+            MobConditionVisuals.clear(target, state.visuals, target.getTag(STATE) == null);
+            return TaskSchedule.stop();
+        }
+        if (visualSnapshot != null) MobConditionVisuals.sync(target, state.visuals, visualSnapshot, emitParticles);
         return TaskSchedule.tick(1);
     }
 
@@ -288,11 +320,15 @@ public final class SkillConditions {
         var world = target.getInstance();
         if (world == null || duration <= 0 || !aliveIn(target, world)) return false;
         var state = activeState(target, world);
+        MobConditionVisuals.Snapshot visualSnapshot;
         synchronized (state) {
             long now = target.getAliveTicks();
             state.boundUntil = Math.max(state.boundUntil, now + Math.min(duration, Long.MAX_VALUE - now));
             movement(target, state, now);
+            state.nextVisualTick = now + MobConditionVisuals.INTERVAL_TICKS;
+            visualSnapshot = snapshot(state, now);
         }
+        MobConditionVisuals.showCrowdControl(target, state.visuals, visualSnapshot, MobConditionVisuals.CrowdControl.BOUND);
         return true;
     }
 
@@ -300,13 +336,16 @@ public final class SkillConditions {
     public static boolean releaseBinding(LivingEntity target) {
         var state = state(target);
         if (state == null) return false;
+        MobConditionVisuals.Snapshot visualSnapshot;
         synchronized (state) {
             long now = target.getAliveTicks();
             if (state.boundUntil <= now) return false;
             state.boundUntil = 0;
             movement(target, state, now);
-            return true;
+            visualSnapshot = snapshot(state, now);
         }
+        MobConditionVisuals.sync(target, state.visuals, visualSnapshot, false);
+        return true;
     }
 
     public static boolean bound(LivingEntity target) {
@@ -319,11 +358,15 @@ public final class SkillConditions {
         var world = target.getInstance();
         if (world == null || duration <= 0 || !aliveIn(target, world)) return false;
         var state = activeState(target, world);
+        MobConditionVisuals.Snapshot visualSnapshot;
         synchronized (state) {
             long now = target.getAliveTicks();
             state.stunUntil = Math.max(state.stunUntil, now + Math.min(duration, Long.MAX_VALUE - now));
             movement(target, state, now);
+            state.nextVisualTick = now + MobConditionVisuals.INTERVAL_TICKS;
+            visualSnapshot = snapshot(state, now);
         }
+        MobConditionVisuals.showCrowdControl(target, state.visuals, visualSnapshot, MobConditionVisuals.CrowdControl.STUNNED);
         return true;
     }
 
@@ -337,10 +380,14 @@ public final class SkillConditions {
         var world = target.getInstance();
         if (world == null || duration <= 0 || !aliveIn(target, world)) return false;
         var state = activeState(target, world);
+        MobConditionVisuals.Snapshot visualSnapshot;
         synchronized (state) {
             long now = target.getAliveTicks();
             state.silenceUntil = Math.max(state.silenceUntil, now + Math.min(duration, Long.MAX_VALUE - now));
+            state.nextVisualTick = now + MobConditionVisuals.INTERVAL_TICKS;
+            visualSnapshot = snapshot(state, now);
         }
+        MobConditionVisuals.showCrowdControl(target, state.visuals, visualSnapshot, MobConditionVisuals.CrowdControl.SILENCED);
         return true;
     }
 
@@ -370,15 +417,20 @@ public final class SkillConditions {
     public static int clearCrowdControls(LivingEntity target) {
         var state = state(target);
         if (state == null) return 0;
+        int removed = 0;
+        MobConditionVisuals.Snapshot visualSnapshot = null;
         synchronized (state) {
             long now = target.getAliveTicks();
-            int removed = 0;
             if (state.boundUntil > now) { state.boundUntil = 0; removed++; }
             if (state.stunUntil > now) { state.stunUntil = 0; removed++; }
             if (state.silenceUntil > now) { state.silenceUntil = 0; removed++; }
-            if (removed > 0) movement(target, state, now);
-            return removed;
+            if (removed > 0) {
+                movement(target, state, now);
+                visualSnapshot = snapshot(state, now);
+            }
         }
+        if (visualSnapshot != null) MobConditionVisuals.sync(target, state.visuals, visualSnapshot, false);
+        return removed;
     }
 
     public static boolean has(LivingEntity target, Type type) {
@@ -418,20 +470,36 @@ public final class SkillConditions {
     public static boolean remove(LivingEntity target, Type type) {
         var state = state(target);
         if (state == null) return false;
+        MobConditionVisuals.Snapshot visualSnapshot;
         synchronized (state) {
             if (state.conditions.remove(type) == null) return false;
-            movement(target, state, target.getAliveTicks());
-            return true;
+            long now = target.getAliveTicks();
+            movement(target, state, now);
+            visualSnapshot = snapshot(state, now);
         }
+        MobConditionVisuals.sync(target, state.visuals, visualSnapshot, false);
+        return true;
     }
 
     public static void clear(LivingEntity target) {
         var state = target.getTag(STATE);
         if (state == null) return;
+        clearState(target, state);
+    }
+
+    private static void clearState(LivingEntity target, TargetState state) {
         synchronized (state) {
-            target.removeTag(STATE);
-            target.getAttribute(Attribute.MOVEMENT_SPEED).removeModifier(MOVEMENT);
+            if (target.getTag(STATE) == state) {
+                target.removeTag(STATE);
+                target.getAttribute(Attribute.MOVEMENT_SPEED).removeModifier(MOVEMENT);
+            }
         }
+        MobConditionVisuals.clear(target, state.visuals, target.getTag(STATE) == null);
+    }
+
+    private static MobConditionVisuals.Snapshot snapshot(TargetState state, long now) {
+        return MobConditionVisuals.Snapshot.copy(state.conditions.keySet(),
+                state.boundUntil > now, state.stunUntil > now, state.silenceUntil > now);
     }
 
     private static void movement(LivingEntity target, TargetState state, long now) {

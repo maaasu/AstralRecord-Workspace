@@ -365,6 +365,7 @@ public final class CombatMob extends EntityCreature {
         }
         closeManagedFight(null);
         if (challenge) {
+            SkillConditions.clear(this);
             overhead.close();
             telegraph.dispose();
             super.kill();
@@ -377,6 +378,7 @@ public final class CombatMob extends EntityCreature {
         // terminal metadata or the native death status before removal on the next tick.
         suppressNativeDeath = true;
         metadata.setNotifyAboutChanges(false);
+        SkillConditions.clear(this);
         super.kill();
         overhead.close();
         telegraph.dispose();
@@ -406,6 +408,7 @@ public final class CombatMob extends EntityCreature {
     }
 
     private void removeMob(boolean permanent) {
+        SkillConditions.clear(this);
         closeManagedFight(null);
         overhead.close();
         if (permanent) telegraph.dispose();
