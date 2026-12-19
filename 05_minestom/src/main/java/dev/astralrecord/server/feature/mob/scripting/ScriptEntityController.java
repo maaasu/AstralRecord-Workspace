@@ -1054,6 +1054,11 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
         double angle = Math.clamp(ScriptCommandCodec.number(cmd, "angle", 60.0), 5.0, 360.0);
         int durationTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 20), 2, 200);
         Particle particle = ScriptCommandCodec.resolveParticle(cmd, "particle", "flame");
+        if (kind == ScriptRegistry.Kind.MOB && ("circle".equals(shape) || "box".equals(shape) || "line".equals(shape))) {
+            mob.showScriptTelegraph(shape, origin, direction, radius, width, length, durationTicks, particle,
+                    ScriptCommandCodec.string(cmd, "timerId", ""));
+            return;
+        }
 
         int interval = 4;
         int[] remaining = { Math.max(1, durationTicks / interval) };
@@ -1266,6 +1271,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     private void handleCancelTimer(JsonObject cmd) {
         String timerId = ScriptCommandCodec.string(cmd, "timerId", "");
         if (timerId.isBlank()) return;
+        mob.cancelScriptTelegraph(timerId);
         Task t = namedTimers.remove(timerId);
         if (t != null) {
             if (t.isAlive()) t.cancel();
