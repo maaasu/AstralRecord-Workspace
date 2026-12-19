@@ -503,6 +503,7 @@ function Publish-ResourcePacks {
     $combatRewardPlaque = $null
     $receptionDisplay = $null
     $hotbarEmptySlot = $null
+    $dungeonReturnPortal = $null
     $challengeCountdown = $null
     $challengeEntry = $null
     $challengePanel = $null
@@ -858,6 +859,25 @@ function Publish-ResourcePacks {
             $hotbarEmptySlotAsset = 'assets/astralrecord/items/hotbar_empty_slot.json'
             $entry = $archive.GetEntry($hotbarEmptySlotAsset)
             if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing hotbar empty slot asset in Java pack: $hotbarEmptySlotAsset" }
+        }
+
+        $dungeonReturnPortalEntry = $archive.GetEntry('dungeon-return-portal-version.txt')
+        if ($null -ne $dungeonReturnPortalEntry) {
+            if ($dungeonReturnPortalEntry.Length -ne 1) { throw 'Invalid dungeon return portal version marker.' }
+            $reader = [IO.StreamReader]::new($dungeonReturnPortalEntry.Open())
+            try { $dungeonReturnPortal = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+            if ($dungeonReturnPortal -cne '1') { throw 'Unsupported dungeon return portal version.' }
+            foreach ($asset in @(
+                'assets/astralrecord/items/dungeon_return_portal.json'
+                'assets/astralrecord/models/world/dungeon_return_portal.json'
+                'assets/astralrecord/textures/item/world/dungeon_return_portal.png'
+                'assets/astralrecord/textures/item/world/dungeon_return_portal_animation.png'
+                'assets/astralrecord/textures/item/world/dungeon_return_portal_animation.png.mcmeta'
+            )) {
+                $entry = $archive.GetEntry($asset)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing dungeon return portal asset in Java pack: $asset" }
+            }
         }
 
         $seleneaEntry = $archive.GetEntry('selenea-presentation-version.txt')
@@ -1419,6 +1439,9 @@ function Publish-ResourcePacks {
     }
     if ($null -ne $hotbarEmptySlot) {
         $javaManifest.hotbarEmptySlot = $hotbarEmptySlot
+    }
+    if ($null -ne $dungeonReturnPortal) {
+        $javaManifest.dungeonReturnPortal = $dungeonReturnPortal
     }
     if ($null -ne $seleneaPresentation) {
         $javaManifest.seleneaPresentation = $seleneaPresentation

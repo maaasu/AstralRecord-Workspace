@@ -38,5 +38,6 @@ public sealed record JavaResourcePack(
     string? SkillVisuals = null,
     string? MobCombatCues = null,
     string? MenuPanel = null,
-    string? HotbarEmptySlot = null);
+    string? HotbarEmptySlot = null,
+    string? DungeonReturnPortal = null);
 public sealed record BedrockResourcePack(string Sha256, Guid Uuid);

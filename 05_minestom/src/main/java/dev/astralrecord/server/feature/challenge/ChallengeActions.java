@@ -107,6 +107,7 @@ import dev.astralrecord.server.feature.world.BlockReach;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
 import dev.astralrecord.server.feature.challenge.boss.morgras.MorgrasScriptureDrop;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonCartograph;
+import dev.astralrecord.server.feature.challenge.dungeon.DungeonClearPortal;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonReturnEffects;
 import dev.astralrecord.server.feature.challenge.dungeon.DungeonRoomGuides;
 
@@ -149,6 +150,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     private final Task admissionTimer;
     private final Task dungeonReturnEffectsTimer;
     private final ChallengeReceptionDisplay receptions;
+    private final DungeonClearPortal clearPortals;
     private volatile PlayerTelemetryService telemetry;
 
     public void telemetry(PlayerTelemetryService telemetry) {
@@ -170,6 +172,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     private volatile Predicate<Player> combatRewardPlaquePack = player -> false;
     private volatile java.util.function.Predicate<Player> challengeCountdownBedrockPack = player -> false;
     private volatile Predicate<Player> challengePanelPack = player -> false;
+    private volatile Predicate<Player> dungeonReturnPortalPack = player -> false;
     private final ChallengePanelPlayback panels = new ChallengePanelPlayback();
     private final EntryProtectionGlow entryGlow = new EntryProtectionGlow();
 
@@ -192,6 +195,16 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         challengePanelPack = Objects.requireNonNull(ready);
     }
 
+    /** Java 版でダンジョンクリア帰還ポータルの3Dモデルを適用済みか判定する条件を設定する。 */
+    public void enableDungeonReturnPortal(Predicate<Player> ready) {
+        dungeonReturnPortalPack = Objects.requireNonNull(ready);
+    }
+
+    /** 帰還ポータルの右クリック判定エンティティか返す（ActionRing / AttackActions の優先対象判定用）。 */
+    public boolean isClearPortalInteraction(Entity entity) {
+        return clearPortals.isInteraction(entity);
+    }
+
     public ChallengeActions(Path root, AstralApi api, MasterData masters, Worlds worlds, PlayerSessions sessions,
                      InventoryActions inventory, QuestActions quests, PartyFeature parties,
                      AdminCommandAccess adminAccess, ChannelBoosts boosts, GuideActions guide, FieldAfk afk,
@@ -202,6 +215,9 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         this.sessions = sessions;
         receptions = new ChallengeReceptionDisplay(javaReceptionReady, (viewer, definition) ->
                 ChallengeReceptionPrompt.text(receptionMessages, sessions.language(viewer), definition));
+        clearPortals = new DungeonClearPortal(
+                viewer -> dungeonReturnPortalPack.test(viewer),
+                viewer -> receptionMessages.component(sessions.language(viewer), "dungeon_clear_return_portal_prompt"));
         runs = new ChallengeRuns(root.resolve("worlds"), worlds, this, ChallengeRuns.Limits.fromEnvironment(System.getenv()));
         this.quests = quests;
         this.parties = parties;
@@ -392,6 +408,13 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 if (previous != null && !previous.equals(account)) cartograph.clearAccount(previous);
                 if (!account.equals(previous)) runs.reconnect(player);
             }
+            if (clearPortals.hasActiveIn(player.getInstance())) {
+                var run = runs.find(player).orElse(null);
+                if (run != null && run.state() == State.RESULT
+                        && clearPortals.shouldStepInReturn(run.id(), player)) {
+                    returnThroughClearPortal(run, player);
+                }
+            }
         });
         events.addListener(PlayerPacketEvent.class, event -> {
             if (event.isCancelled()) return;
@@ -405,10 +428,16 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             else if (shifting.add(player) && !InputSeat.active(player)) {
                 var run = runs.find(player).orElse(null);
                 if (run != null && run.definition().type() == ChallengeType.DUNGEON
-                        && run.instance() == player.getInstance() && run.returnPosition() != null
-                        && run.returnPosition().distanceSquared(player.getPosition()) <= 4) {
-                    runs.returnGate(player);
-                    return;
+                        && run.instance() == player.getInstance()) {
+                    if (run.returnPosition() != null
+                            && run.returnPosition().distanceSquared(player.getPosition()) <= 4) {
+                        runs.returnGate(player);
+                        return;
+                    }
+                    if (run.state() == State.RESULT && clearPortals.isInSneakRange(run.id(), player)) {
+                        returnThroughClearPortal(run, player);
+                        return;
+                    }
                 }
                 allEntries(catalog).stream().filter(definition -> inEntrance(player, definition))
                         .min(Comparator.comparingDouble(d -> d.entrance().position().distanceSquared(player.getPosition())))
@@ -420,9 +449,14 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         });
         events.addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
             var player = event.getPlayer();
-            if (event.getHand() != PlayerHand.MAIN || !player.isSneaking()) return;
+            if (event.getHand() != PlayerHand.MAIN) return;
             var run = runs.find(player).orElse(null);
             if (run == null) return;
+            if (run.state() == State.RESULT && clearPortals.matchesInteraction(run.id(), event.getTarget())) {
+                returnThroughClearPortal(run, player);
+                return;
+            }
+            if (!player.isSneaking()) return;
             var marker = cancelMarkers.get(run.id());
             if (marker != null && marker.matches(event.getTarget())) openCancelFromDrop(player);
         });
@@ -465,6 +499,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             FieldRewardDisplay.clear(event.getPlayer());
             ItemDropAnimation.clear(event.getPlayer());
             PlayerDeathPresentation.clear(event.getPlayer(), false, false);
+            clearPortals.forget(event.getPlayer(), false);
         });
         events.addListener(PlayerDeathEvent.class, event -> {
             FieldRewardDisplay.clear(event.getPlayer());
@@ -477,6 +512,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 ItemDropAnimation.clear(player);
                 victoryDisplays.clear(player);
                 entryGlow.clear(player);
+                clearPortals.forget(player, true);
             }
         });
         events.addListener(EntityDeathEvent.class, event -> {
@@ -1159,12 +1195,19 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                     }
                 }
             }
-            if (run.definition().type() == ChallengeType.DUNGEON) for (var player : eligible) {
-                if (!player.isOnline() || player.getInstance() != run.instance()) continue;
+            if (run.definition().type() == ChallengeType.DUNGEON) {
                 try {
-                    playDungeonClear(player, dungeonClearJavaPack, dungeonClearBedrockPack);
-                } catch (RuntimeException failed) {
-                    LOG.log(System.Logger.Level.WARNING, "ダンジョンクリア音を送信できません　" + run.id(), failed);
+                    clearPortals.show(run.id(), run.instance(), run.clearReturnPortalPosition(), run.members());
+                } catch (RuntimeException portalFailure) {
+                    LOG.log(System.Logger.Level.WARNING, "ダンジョン帰還ポータルを生成できません　" + run.id(), portalFailure);
+                }
+                for (var player : eligible) {
+                    if (!player.isOnline() || player.getInstance() != run.instance()) continue;
+                    try {
+                        playDungeonClear(player, dungeonClearJavaPack, dungeonClearBedrockPack);
+                    } catch (RuntimeException failed) {
+                        LOG.log(System.Logger.Level.WARNING, "ダンジョンクリア音を送信できません　" + run.id(), failed);
+                    }
                 }
             }
             sessions.activity.cleared(run);
@@ -1299,6 +1342,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     }
 
     @Override public void closed(Run run) {
+        clearPortals.closeRun(run.id());
         victoryDisplays.clearRun(run.id());
         var marker = cancelMarkers.remove(run.id());
         if (marker != null) ChallengeCancelMarker.bestEffort(marker::close);
@@ -1611,10 +1655,20 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         }
     }
 
+    private void returnThroughClearPortal(Run run, Player player) {
+        if (!clearPortals.tryClaimReturn(run.id(), player)) return;
+        if (runs.returnGate(player)) {
+            clearPortals.playReturnEffect(run.id(), player);
+        } else {
+            clearPortals.releaseReturnClaim(run.id(), player);
+        }
+    }
+
     @Override public void finish() {
         admissionTimer.cancel();
         dungeonReturnEffectsTimer.cancel();
         receptions.close();
+        clearPortals.close();
         masterReads.shutdownNow();
     }
 }

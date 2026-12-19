@@ -37,7 +37,8 @@ record DamagePack(
     boolean nyxeron,
     Set<Integer> heldWeaponModels,
     Set<ItemModel> itemModels, Set<Integer> actionRingSprites, boolean worldDisplay, boolean itemTooltips, boolean skillTooltips,
-    String actionRingHudRevision, boolean questHud, boolean receptionDisplay, boolean challengeCountdown,
+    String actionRingHudRevision, boolean questHud, boolean receptionDisplay, boolean dungeonReturnPortal,
+    boolean challengeCountdown,
     boolean dungeonClearSound, boolean levelUpSounds, boolean mobOverhead, boolean decimalDamageNumbers
 ) {
     private static final String ROOT = "../resource-packs/";
@@ -151,6 +152,32 @@ record DamagePack(
         "models/entity/reception_display.geo.json", "render_controllers/reception_display.render_controllers.json",
         "textures/entity/world/boss_reception_altar.png", "textures/entity/world/dungeon_reception_gate.png"
     );
+    private static final List<String> DUNGEON_RETURN_PORTAL_ENTRIES = List.of(
+        "entity/dungeon_return_portal.entity.json", "animations/dungeon_return_portal.animation.json",
+        "models/entity/dungeon_return_portal.geo.json",
+        "render_controllers/dungeon_return_portal.render_controllers.json",
+        "textures/entity/world/dungeon_return_portal.png"
+    );
+
+    static boolean hasDungeonReturnPortalTextures(ZipFile zip) throws IOException {
+        if (!DUNGEON_RETURN_PORTAL_ENTRIES.stream().map(zip::getEntry).allMatch(DamagePack::present)) return false;
+        try (var stream = zip.getInputStream(zip.getEntry("entity/dungeon_return_portal.entity.json"))) {
+            byte[] definition = stream.readNBytes(32_769);
+            if (definition.length > 32_768) return false;
+            var textures = JsonParser.parseString(new String(definition, StandardCharsets.UTF_8)).getAsJsonObject()
+                .getAsJsonObject("minecraft:client_entity").getAsJsonObject("description").getAsJsonObject("textures");
+            for (int frame = 0; frame < 32; frame++) {
+                String suffix = (frame < 10 ? "0" : "") + frame;
+                String name = "textures/entity/world/dungeon_return_portal_animation/portal_" + suffix;
+                if (!textureAlias(textures, "frame_" + suffix, name) || !present(zip.getEntry(name + ".png"))) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (RuntimeException invalidDefinition) {
+            return false;
+        }
+    }
 
     static boolean hasReceptionDisplayTextures(ZipFile zip) throws IOException {
         if (!RECEPTION_DISPLAY_ENTRIES.stream().map(zip::getEntry).allMatch(DamagePack::present)) return false;
@@ -234,6 +261,7 @@ record DamagePack(
             String actionRingHudRevision;
             boolean questHud;
             boolean receptionDisplay;
+            boolean dungeonReturnPortal;
             boolean challengeCountdown;
             boolean dungeonClearSound;
             boolean mobOverhead;
@@ -302,6 +330,8 @@ record DamagePack(
                     && present(zip.getEntry("textures/ui/astralrecord/quest_hud_frame.json"));
                 receptionDisplay = hasVersionOne(zip, "reception-display-version.txt")
                     && hasReceptionDisplayTextures(zip);
+                dungeonReturnPortal = hasVersionOne(zip, "dungeon-return-portal-version.txt")
+                    && hasDungeonReturnPortalTextures(zip);
                 var catalog = ItemModel.read(zip);
                 itemModels = catalog.models();
                 heldWeaponModels = ItemModel.verifiedHeldWeaponModels(zip, catalog);
@@ -317,7 +347,7 @@ record DamagePack(
             return new DamagePack(sha256, file, pack, damageNumbers, actionRing, combatResult, combatRewardPlaqueVersion,
                 weaponAttack, weaponAttackProjectiles, skillEffectsV2, fishingVisuals, gameplaySounds, sunbird, sunbirdMotion, selenea, mossZombie,
                 archmagePhoenix, nyxeron, heldWeaponModels, itemModels, actionRingSprites, worldDisplay, itemTooltips, skillTooltips, actionRingHudRevision,
-                questHud, receptionDisplay, challengeCountdown, dungeonClearSound, levelUpSounds, mobOverhead, damageNumbers && decimalDamageNumbers);
+                questHud, receptionDisplay, dungeonReturnPortal, challengeCountdown, dungeonClearSound, levelUpSounds, mobOverhead, damageNumbers && decimalDamageNumbers);
         } finally {
             if (!keep) Files.deleteIfExists(file);
         }

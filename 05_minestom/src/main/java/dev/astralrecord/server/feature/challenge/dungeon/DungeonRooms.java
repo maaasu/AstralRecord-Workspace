@@ -61,6 +61,7 @@ public final class DungeonRooms {
     private final Set<Point> outdoorLights;
     private final Block outdoorLight;
     private final int outdoorLightOffset;
+    private final Pos clearReturnPortal;
 
     public DungeonRooms(JsonObject raw, long seed, BiFunction<String, Integer, DungeonMobProfile> profiles) {
         this(raw, seed, profiles, () -> {});
@@ -146,7 +147,65 @@ public final class DungeonRooms {
         outdoorLight = light;
         // Match Paper: a collidable light replaces its support block; a passable one sits above it.
         outdoorLightOffset = light.collisionShape() instanceof ShapeImpl shape && !shape.boundingBoxes().isEmpty() ? 0 : 1;
+        clearReturnPortal = planClearReturnPortal();
         outdoorLights = light.lightEmission() > 0 ? planOutdoorLights(gateOwners.keySet(), profiles, checkPreparing) : Set.of();
+    }
+
+    private Pos planClearReturnPortal() {
+        int bossId = layout.bossRoomId();
+        Room boss = layout.rooms().get(bossId);
+        Pos center = reward();
+        Pos landing = entranceLandings.get(bossId);
+        int prefDx = 0;
+        int prefDz = -1;
+        if (landing != null) {
+            double awayX = center.x() - landing.x();
+            double awayZ = center.z() - landing.z();
+            if (Math.abs(awayX) >= Math.abs(awayZ)) {
+                prefDx = awayX >= 0 ? 1 : -1;
+                prefDz = 0;
+            } else {
+                prefDx = 0;
+                prefDz = awayZ >= 0 ? 1 : -1;
+            }
+        }
+        int[][] candidateDirs = {
+                {prefDx, prefDz},
+                {-prefDz, prefDx},
+                {prefDz, -prefDx},
+                {-prefDx, -prefDz}
+        };
+        int cx = center.blockX();
+        int cz = center.blockZ();
+        for (int[] dir : candidateDirs) {
+            for (int dist : new int[]{4, 3, 2}) {
+                int x = cx + dir[0] * dist;
+                int z = cz + dir[1] * dist;
+                // ポータル幅（左右1マスずつ）もボス部屋の床内に収まる場所を優先する。
+                int sideX = Math.abs(dir[1]);
+                int sideZ = Math.abs(dir[0]);
+                if (boss.interior(x, z) && boss.interior(x + sideX, z + sideZ)
+                        && boss.interior(x - sideX, z - sideZ)
+                        && !corridors.containsKey(new Point(x, z))) {
+                    return portalFacingCenter(x, z, center);
+                }
+            }
+        }
+        for (int[] dir : candidateDirs) {
+            for (int dist : new int[]{3, 2}) {
+                int x = cx + dir[0] * dist;
+                int z = cz + dir[1] * dist;
+                if (boss.interior(x, z)) return portalFacingCenter(x, z, center);
+            }
+        }
+        return center.add(0, 0, -2).withView(0f, 0f);
+    }
+
+    private static Pos portalFacingCenter(int x, int z, Pos center) {
+        double px = x + .5;
+        double pz = z + .5;
+        float yaw = (float) Math.toDegrees(Math.atan2(-(center.x() - px), center.z() - pz));
+        return new Pos(px, center.y(), pz, yaw, 0f);
     }
 
     private Set<Point> planOutdoorLights(Set<Point> closedGates,
@@ -157,6 +216,9 @@ public final class DungeonRooms {
         entranceLandings.values().forEach(pos -> excluded.add(new Point(pos.blockX(), pos.blockZ())));
         excluded.add(new Point(spawn().blockX(), spawn().blockZ()));
         excluded.add(new Point(reward().blockX(), reward().blockZ()));
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+                excluded.add(new Point(clearReturnPortal.blockX() + dx, clearReturnPortal.blockZ() + dz));
         for (Room room : layout.rooms()) {
             checkPreparing.run();
             excluded.addAll(encounterFootprint(room, profiles));
@@ -303,6 +365,7 @@ public final class DungeonRooms {
 
     public Pos spawn() { return center(layout.startRoomId()); }
     public Pos reward() { return center(layout.bossRoomId()); }
+    public Pos clearReturnPortal() { return clearReturnPortal; }
     public int count() { return layout.rooms().size(); }
     public List<Foe> foes(int id) { return encounters.get(id); }
 

@@ -584,7 +584,12 @@ public final class DevServer {
             if (dummyHealth == null) combatDisplay.hit(player, target, applied, finalDamage, critical);
             else combatDisplay.hit(player, target, applied, finalDamage, critical, dummyHealth.current(), dummyHealth.maximum());
         };
-        Predicate<Entity> isNpc = entity -> worlds.npc(entity) != null || placements.handles(entity);
+        Predicate<Entity> isNpc = entity -> {
+            if (worlds.npc(entity) != null || placements.handles(entity)) return true;
+            var server = this;
+            var challenge = server.challenges;
+            return challenge != null && challenge.isClearPortalInteraction(entity);
+        };
         AttackActions.HitListener ownerHits = (player, target, applied, finalDamage, critical, defeated) -> {
             hits.hit(player, target, applied, finalDamage, critical, defeated);
             if (applied > 0 && !defeated && target instanceof CombatMob mob) pets.feature.ownerCombatHit(player, mob);
@@ -826,6 +831,7 @@ public final class DevServer {
         challenges.enableCombatRewardPlaque(player -> ServerResourcePack.javaCombatRewardPlaqueReady(player, packFeatures));
         challenges.enableDungeonClearSound(player -> ServerResourcePack.javaDungeonClearSoundReady(player, packFeatures),
                 challengeBedrockPack::dungeonClearReady);
+        challenges.enableDungeonReturnPortal(player -> ServerResourcePack.javaDungeonReturnPortalReady(player, packFeatures));
         skills.connectChallenges(challenges);
         challenges.onRevivalComplete(skills::refillAfterFieldDeath);
         bundles.registerBlockInteraction();

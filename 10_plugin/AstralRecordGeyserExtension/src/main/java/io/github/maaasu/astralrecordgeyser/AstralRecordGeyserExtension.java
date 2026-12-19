@@ -81,6 +81,8 @@ public final class AstralRecordGeyserExtension implements Extension {
     private WorldDisplayEntity worldDisplays;
     private CustomEntityDefinition receptionDisplayDefinition;
     private ReceptionDisplayEntity receptionDisplays;
+    private CustomEntityDefinition dungeonReturnPortalDefinition;
+    private DungeonReturnPortalEntity dungeonReturnPortals;
     private HeldWeaponModelDisplay heldWeaponModels;
 
     @Subscribe
@@ -114,6 +116,9 @@ public final class AstralRecordGeyserExtension implements Extension {
         var receptionDefinition = ReceptionDisplayEntity.definition();
         event.register(receptionDefinition);
         receptionDisplayDefinition = receptionDefinition;
+        var returnPortalDefinition = DungeonReturnPortalEntity.definition();
+        event.register(returnPortalDefinition);
+        dungeonReturnPortalDefinition = returnPortalDefinition;
         selenea.register(event);
         nyxeron.register(event);
         var phoenix = CustomEntityDefinition.of(Identifier.of("astralrecord", "archmage_phoenix"));
@@ -147,6 +152,9 @@ public final class AstralRecordGeyserExtension implements Extension {
         worldDisplays = WorldDisplayEntity.registerProperties(event);
         if (receptionDisplayDefinition != null) {
             receptionDisplays = ReceptionDisplayEntity.registerProperties(event, receptionDisplayDefinition.identifier());
+        }
+        if (dungeonReturnPortalDefinition != null) {
+            dungeonReturnPortals = DungeonReturnPortalEntity.registerProperties(event, dungeonReturnPortalDefinition.identifier());
         }
     }
 
@@ -447,6 +455,10 @@ public final class AstralRecordGeyserExtension implements Extension {
             if (receptionDisplays != null && damagePacks.receptionDisplayReady(event.connection())) event.setCancelled(true);
             return;
         }
+        if (event.entityType().is(DROPPED_ITEM) && DungeonReturnPortalEntity.decode(event.uuid(), event.entityId()) != null) {
+            if (dungeonReturnPortals != null && damagePacks.dungeonReturnPortalReady(event.connection())) event.setCancelled(true);
+            return;
+        }
         if (!event.entityType().is(TEXT_DISPLAY)) return;
         if (ReceptionDisplayEntity.isMarker(event.uuid())) {
             var properties = receptionDisplays;
@@ -455,6 +467,17 @@ public final class AstralRecordGeyserExtension implements Extension {
                 event.setCancelled(true);
             } else {
                 event.definition(receptionDisplayDefinition);
+                event.preSpawnConsumer(entity -> properties.initialize(entity, frame));
+            }
+            return;
+        }
+        if (DungeonReturnPortalEntity.isMarker(event.uuid())) {
+            var properties = dungeonReturnPortals;
+            var frame = DungeonReturnPortalEntity.decode(event.uuid(), event.entityId());
+            if (frame == null || properties == null || !damagePacks.dungeonReturnPortalReady(event.connection())) {
+                event.setCancelled(true);
+            } else {
+                event.definition(dungeonReturnPortalDefinition);
                 event.preSpawnConsumer(entity -> properties.initialize(entity, frame));
             }
             return;
