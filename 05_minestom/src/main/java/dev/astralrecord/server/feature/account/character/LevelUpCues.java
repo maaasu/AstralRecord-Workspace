@@ -21,9 +21,11 @@ public final class LevelUpCues {
 
     private LevelUpCues() {}
 
+    /** 昇格演出のタイトル・粒子・バニラ音源を再生する（features は互換維持用で現在は未使用）。 */
     public static void play(Player player, int level, boolean rebirth, int classLevel, ServerResourcePack.Features features) {
         if (!player.isOnline() || (level <= 0 && classLevel <= 0)) return;
-        var cue = cue(level, rebirth, classLevel, ServerResourcePack.levelUpSoundsApplied(player, features));
+        // カスタム合成音は使わず、両版で一貫した Minecraft バニラ音の組み合わせを鳴らす。
+        var cue = cue(level, rebirth, classLevel, false);
         var position = player.getPosition();
         var world = player.getInstance();
         if (world == null) return;
@@ -39,31 +41,41 @@ public final class LevelUpCues {
         LevelUpParticles.play(player, level, rebirth);
     }
 
+    /** 昇格種別ごとのタイトルとバニラ音源シーケンスを組み立てる（packReady は互換維持用で現在は未使用）。 */
     public static Cue cue(int level, boolean rebirth, int classLevel, boolean packReady) {
         Component heading;
-        String cue;
-        List<Note> fallback;
+        List<Note> notes;
         long stay;
         if (level > 0 && !rebirth) {
             heading = Component.text("レベルアップ", NamedTextColor.GOLD);
-            cue = "player";
-            fallback = List.of(note(0, "bass", .42f, .79f), note(0, "bell", .36f, .79f),
-                    note(4, "bell", .40f, 1f), note(8, "bell", .44f, 1.19f),
-                    note(14, "bass", .35f, 1.19f), note(14, "bell", .48f, 1.59f));
+            // 本家の昇格音に D 基音の五度・オクターブの鐘と控えめなアメジストを重ねて GUI 成功音と区別する。
+            notes = List.of(
+                    vanilla(0, "entity.player.levelup", .58f, 1f),
+                    note(0, "bell", .32f, .794f),
+                    note(4, "bell", .36f, 1.189f),
+                    vanilla(8, "block.amethyst_block.chime", .30f, 1.20f),
+                    note(10, "bell", .40f, 1.587f));
             stay = 1150;
         } else if (level > 0) {
             heading = Component.text("転生中のレベルアップ", NamedTextColor.AQUA);
-            cue = "reincarnation";
-            fallback = List.of(note(0, "chime", .34f, .67f), note(3, "chime", .36f, 1f),
-                    note(6, "chime", .38f, 1.26f), note(10, "chime", .40f, 1.50f),
-                    note(15, "flute", .26f, 1f), note(15, "chime", .42f, 2f));
+            // アメジストとビーコンの静かな共鳴から高めの昇格音へ繋げて転生の特別感を出す。
+            notes = List.of(
+                    vanilla(0, "block.amethyst_block.chime", .42f, .95f),
+                    vanilla(0, "block.beacon.activate", .30f, 1.35f),
+                    note(4, "chime", .36f, 1f),
+                    note(8, "chime", .38f, 1.26f),
+                    vanilla(12, "entity.player.levelup", .44f, 1.18f),
+                    note(12, "flute", .26f, 1f));
             stay = 1100;
         } else {
             heading = Component.text("クラスレベルアップ", NamedTextColor.LIGHT_PURPLE);
-            cue = "class";
-            fallback = List.of(note(0, "bit", .30f, .75f), note(2, "bit", .30f, .75f),
-                    note(6, "bit", .33f, .94f), note(9, "bit", .35f, 1.12f),
-                    note(13, "harp", .42f, .94f), note(13, "bit", .38f, 1.50f));
+            // 経験値取得とハープの短い上昇フレーズで、プレイヤー昇格より軽快に聞かせる。
+            notes = List.of(
+                    vanilla(0, "entity.experience_orb.pickup", .45f, .90f),
+                    vanilla(3, "entity.experience_orb.pickup", .48f, 1.18f),
+                    note(6, "harp", .42f, .94f),
+                    note(10, "harp", .46f, 1.26f),
+                    vanilla(10, "block.amethyst_block.chime", .34f, 1.40f));
             stay = 950;
         }
         var player = level > 0 ? Component.text("Lv." + level, NamedTextColor.WHITE) : Component.empty();
@@ -73,11 +85,15 @@ public final class LevelUpCues {
                 : level > 0 ? player : clazz;
         return new Cue(Title.title(heading.decorate(TextDecoration.BOLD), subtitle,
                 Title.Times.times(Duration.ZERO, Duration.ofMillis(stay), Duration.ofMillis(250))),
-                packReady ? List.of(new Note(0, sound("astralrecord:level_up." + cue, .50f, 1f))) : fallback);
+                notes);
     }
 
     private static Note note(int tick, String instrument, float volume, float pitch) {
-        return new Note(tick, sound("minecraft:block.note_block." + instrument, volume, pitch));
+        return vanilla(tick, "block.note_block." + instrument, volume, pitch);
+    }
+
+    private static Note vanilla(int tick, String name, float volume, float pitch) {
+        return new Note(tick, sound("minecraft:" + name, volume, pitch));
     }
 
     private static Sound sound(String name, float volume, float pitch) {

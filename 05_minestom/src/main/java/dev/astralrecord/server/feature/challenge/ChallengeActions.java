@@ -1203,13 +1203,32 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         }
     }
 
+    /** ダンジョンクリア時にバニラ音源の組み合わせを再生する（javaPack/bedrockPack は互換維持用で現在は未使用）。 */
     public static void playDungeonClear(Player player, Predicate<Player> javaPack, Predicate<Player> bedrockPack) {
-        boolean custom = (BedrockInventoryBridge.isBedrock(player) ? bedrockPack : javaPack).test(player);
-        var key = net.kyori.adventure.key.Key.key(custom
-                ? "astralrecord:dungeon.clear" : "minecraft:ui.toast.challenge_complete");
-        var position = player.getPosition();
-        player.playSound(net.kyori.adventure.sound.Sound.sound(key, net.kyori.adventure.sound.Sound.Source.PLAYER,
-                .9f, 1f), position.x(), position.y(), position.z());
+        var world = player.getInstance();
+        if (!player.isOnline() || world == null) return;
+        // 進捗達成ファンファーレとビーコン起動を土台に、D 基音の五度・オクターブの鐘とアメジストで余韻を足す。
+        playClearSound(player, "ui.toast.challenge_complete", .72f, 1f);
+        playClearSound(player, "block.beacon.activate", .34f, 1.12f);
+        scheduleClearSound(player, world, 10, "block.note_block.bell", .36f, 1.189f);
+        scheduleClearSound(player, world, 16, "block.note_block.bell", .40f, 1.587f);
+        scheduleClearSound(player, world, 16, "block.amethyst_block.chime", .32f, 1f);
+    }
+
+    private static void scheduleClearSound(Player player, net.minestom.server.instance.Instance world,
+                                           int delayTicks, String name, float volume, float pitch) {
+        player.scheduler().scheduleTask(() -> {
+            if (player.isOnline() && !player.isRemoved() && !player.isDead() && player.getInstance() == world) {
+                playClearSound(player, name, volume, pitch);
+            }
+        }, net.minestom.server.timer.TaskSchedule.tick(delayTicks), net.minestom.server.timer.TaskSchedule.stop());
+    }
+
+    private static void playClearSound(Player player, String name, float volume, float pitch) {
+        player.playSound(net.kyori.adventure.sound.Sound.sound(
+                net.kyori.adventure.key.Key.key("minecraft:" + name),
+                net.kyori.adventure.sound.Sound.Source.PLAYER, volume, pitch),
+                net.kyori.adventure.sound.Sound.Emitter.self());
     }
 
     @Override public void resultCountdown(Run run, int seconds) {
