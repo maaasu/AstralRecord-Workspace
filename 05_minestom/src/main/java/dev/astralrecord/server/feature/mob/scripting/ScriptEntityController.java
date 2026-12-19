@@ -87,6 +87,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     private final AtomicBoolean immuneFlag = new AtomicBoolean();
     private final AtomicInteger pendingMinionSpawns = new AtomicInteger();
     private final AtomicReference<Entity> modelDisplay = new AtomicReference<>();
+    private final AtomicReference<AnimatedEntityModels.Handle> animatedModel = new AtomicReference<>();
     private final List<Task> tasks = new CopyOnWriteArrayList<>();
     private final Map<String, Task> namedTimers = new ConcurrentHashMap<>();
     private final List<Entity> trackedVisuals = new CopyOnWriteArrayList<>();
@@ -157,6 +158,10 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     @Override
     public void onDamaged(double amount, UUID attackerId) {
         if (closed.get() || mob.isDead() || mob.isRemoved()) return;
+        AnimatedEntityModels.Handle anim = animatedModel.get();
+        if (anim != null) {
+            anim.triggerHurt(mob.getAliveTicks());
+        }
         mob.scheduler().scheduleNextTick(() -> notifyDamaged(amount, attackerId));
     }
 
@@ -216,6 +221,8 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             if (t != null && t.isAlive()) t.cancel();
         }
         namedTimers.clear();
+        AnimatedEntityModels.Handle anim = animatedModel.getAndSet(null);
+        if (anim != null) anim.close();
         Entity attached = modelDisplay.getAndSet(null);
         if (attached != null && !attached.isRemoved()) {
             mob.removePassenger(attached);
@@ -415,8 +422,26 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 case "playSprite" -> ScriptDisplayVisuals.playSprite(
                         world, cmd, mob.getPosition().asVec().add(0, 1.0, 0),
                         trackedVisuals, tasks);
-                case "setEntityModel" -> ScriptDisplayVisuals.applyEntityModel(
-                        mob, cmd, modelDisplay, trackedVisuals);
+                case "setEntityModel" -> {
+                    if (ScriptCommandCodec.bool(cmd, "animated", false)
+                            || "animated".equalsIgnoreCase(ScriptCommandCodec.string(cmd, "mode", ""))) {
+                        AnimatedEntityModels.attachOrUpdate(mob, cmd, animatedModel, trackedVisuals);
+                    } else if (ScriptCommandCodec.bool(cmd, "clear", false)) {
+                        AnimatedEntityModels.Handle prev = animatedModel.getAndSet(null);
+                        if (prev != null) prev.close();
+                        ScriptDisplayVisuals.applyEntityModel(mob, cmd, modelDisplay, trackedVisuals);
+                    } else {
+                        ScriptDisplayVisuals.applyEntityModel(mob, cmd, modelDisplay, trackedVisuals);
+                    }
+                }
+                case "setEntityPose" -> {
+                    AnimatedEntityModels.Handle anim = animatedModel.get();
+                    if (anim != null) {
+                        String pose = ScriptCommandCodec.string(cmd, "pose", "");
+                        int dur = Math.clamp(ScriptCommandCodec.integer(cmd, "durationTicks", 20), 0, 20 * 60);
+                        anim.setPose(pose, dur, mob.getAliveTicks());
+                    }
+                }
                 case "setImmune" -> immuneFlag.set(ScriptCommandCodec.bool(cmd, "immune", false));
                 case "bossBar" -> handleBossBar(world, cmd);
                 case "spawnMob" -> handleSpawnMob(world, cmd);

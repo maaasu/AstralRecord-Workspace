@@ -1,6 +1,7 @@
 package dev.astralrecord.server.feature.player.hud;
 
 import dev.astralrecord.server.feature.mob.MobOverhead;
+import dev.astralrecord.server.feature.mob.scripting.AnimatedEntityModels;
 import dev.astralrecord.server.feature.skill.gui.SkillInventoryOverlay;
 import dev.astralrecord.server.feature.skill.input.HotbarProjection;
 import net.minestom.server.network.ConnectionState;
@@ -122,9 +123,10 @@ public final class HudPlayer extends Player {
                 if (rendered == null) return null;
                 if (rendered != original) packet = rendered;
             } else if (original != null) {
-                var rendered = MobOverhead.project(this, PlayerSettingPresentation.render(this,
-                        SkillInventoryOverlay.project(this, HotbarProjection.project(this,
-                                CartographHeldDisplay.project(this, original)))));
+                var rendered = AnimatedEntityModels.project(this, MobOverhead.project(this,
+                        PlayerSettingPresentation.render(this,
+                                SkillInventoryOverlay.project(this, HotbarProjection.project(this,
+                                        CartographHeldDisplay.project(this, original))))));
                 if (rendered != original) packet = rendered;
             }
         }

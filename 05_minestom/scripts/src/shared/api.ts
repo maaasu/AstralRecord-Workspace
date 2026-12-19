@@ -552,6 +552,18 @@ export interface SetPhaseCommand {
     readonly phase: number;
 }
 
+export interface CustomModelDataSpec {
+    readonly floats?: readonly number[];
+    readonly flags?: readonly boolean[];
+    readonly strings?: readonly string[];
+    readonly colors?: readonly number[];
+}
+
+export interface AnimatedPoseSpec {
+    readonly frames?: number;
+    readonly curve?: "raise" | "slam" | "roar" | "hold";
+}
+
 export interface DisplayKeyframe {
     /** スポーンからの経過 tick でこのキーフレームを適用するタイミング (1以上) */
     readonly atTick: number;
@@ -562,8 +574,11 @@ export interface DisplayKeyframe {
     readonly leftRotation?: Quaternion;
     readonly rightRotation?: Quaternion;
     readonly position?: Vec3;
+    readonly yaw?: number;
+    readonly pitch?: number;
     readonly text?: string;
     readonly color?: RgbColor;
+    readonly customModelData?: CustomModelDataSpec;
 }
 
 export interface SpawnDisplayCommand {
@@ -571,6 +586,7 @@ export interface SpawnDisplayCommand {
     readonly kind?: "item" | "block" | "text";
     readonly material?: string;
     readonly itemModel?: string;
+    readonly customModelData?: CustomModelDataSpec;
     readonly block?: string;
     readonly font?: string;
     readonly text?: string;
@@ -614,11 +630,28 @@ export interface SetEntityModelCommand {
     readonly type: "setEntityModel";
     readonly itemModel?: string;
     readonly material?: string;
+    readonly customModelData?: CustomModelDataSpec;
     readonly slot?: "head" | "mainhand" | "offhand" | "display";
     readonly scale?: number | Vec3;
     readonly offset?: Vec3;
     readonly invisibleBase?: boolean;
+    readonly animated?: boolean;
+    readonly mode?: "static" | "animated";
+    readonly cycleBlocks?: number;
+    readonly gaitLevels?: number;
+    readonly walkForwardKey?: string;
+    readonly walkBackwardKey?: string;
+    readonly hurtFlashTicks?: number;
+    readonly hideBaseForJava?: boolean;
+    readonly viewers?: ViewerFilter;
+    readonly poses?: Readonly<Record<string, number | AnimatedPoseSpec>>;
     readonly clear?: boolean;
+}
+
+export interface SetEntityPoseCommand {
+    readonly type: "setEntityPose";
+    readonly pose?: string | null;
+    readonly durationTicks?: number;
 }
 
 export interface SetImmuneCommand {
@@ -692,6 +725,7 @@ export type ScriptCommand =
     | SpawnDisplayCommand
     | PlaySpriteCommand
     | SetEntityModelCommand
+    | SetEntityPoseCommand
     | SetImmuneCommand
     | BossBarCommand
     | SpawnMobCommand

@@ -39,9 +39,27 @@ BASE_DISPLAY_SCALE = 2.0
 # X > 0 swings a hanging arm forward then up; body X > 0 leans the torso back.
 # Z > 0 swings a hanging arm toward +x. Child bones inherit the body rotation.
 POSES = {
-    'raise': {'body': ('x', 22.5), 'left_arm': ('x', 180.0), 'right_arm': ('x', 180.0)},
-    'slam': {'body': ('x', -72.0), 'left_arm': ('x', 75.0), 'right_arm': ('x', 75.0)},
-    'roar': {'body': ('x', 22.5), 'left_arm': ('z', 112.5), 'right_arm': ('z', -112.5)},
+    'raise': {
+        'body': ('x', 22.5),
+        'left_arm': ('x', 180.0),
+        'right_arm': ('x', 180.0),
+        'left_leg': ('x', -14.0),
+        'right_leg': ('x', 12.0),
+    },
+    'slam': {
+        'body': ('x', -72.0),
+        'left_arm': ('x', 75.0),
+        'right_arm': ('x', 75.0),
+        'left_leg': ('x', 22.0),
+        'right_leg': ('x', -18.0),
+    },
+    'roar': {
+        'body': ('x', 22.5),
+        'left_arm': ('z', 112.5),
+        'right_arm': ('z', -112.5),
+        'left_leg': ('x', -12.0),
+        'right_leg': ('x', 14.0),
+    },
 }
 POSE_ORDER = ('raise', 'slam', 'roar')
 BODY_CHILDREN = ('head', 'left_arm', 'right_arm')
@@ -162,7 +180,10 @@ def bone_transforms(pose, pivots):
     spec = POSES[pose]
     body_axis, body_angle = spec['body']
     body = Affine.about(body_axis, body_angle, pivots['body'])
-    result = {'root': Affine(), 'left_leg': Affine(), 'right_leg': Affine(), 'body': body, 'head': body}
+    result = {'root': Affine(), 'body': body, 'head': body}
+    for leg in ('left_leg', 'right_leg'):
+        leg_spec = spec.get(leg)
+        result[leg] = Affine.about(leg_spec[0], leg_spec[1], pivots[leg]) if leg_spec else Affine()
     for arm in ('left_arm', 'right_arm'):
         # Arms are children of body, exactly as the Bedrock bones are parented.
         axis, angle = spec[arm]

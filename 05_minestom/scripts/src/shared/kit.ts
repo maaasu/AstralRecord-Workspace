@@ -42,6 +42,7 @@ import type {
     SetArenaBlockCommand,
     SetDamageGuardCommand,
     SetEntityModelCommand,
+    SetEntityPoseCommand,
     SetImmuneCommand,
     SetInvulnerableCommand,
     SetPhaseCommand,
@@ -548,6 +549,11 @@ export const cmd = {
     entityModel: (spec: OmitType<SetEntityModelCommand>): SetEntityModelCommand => ({
         type: "setEntityModel",
         ...spec,
+    }),
+    entityPose: (pose: string | null, durationTicks = 0): SetEntityPoseCommand => ({
+        type: "setEntityPose",
+        pose,
+        durationTicks,
     }),
     moveToward: (spec: OmitType<MoveTowardCommand>): MoveTowardCommand => ({ type: "moveToward", ...spec }),
     lookAt: (spec: OmitType<LookAtCommand>): LookAtCommand => ({ type: "lookAt", ...spec }),
