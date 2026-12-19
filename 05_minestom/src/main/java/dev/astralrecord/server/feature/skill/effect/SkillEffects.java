@@ -78,6 +78,7 @@ public final class SkillEffects {
         Resources NONE = new Resources() {};
 
         default double manaRatio(Player player) { return 0d; }
+        default double currentResource(Player player, Resource resource) { return 0d; }
         default double recover(Player player, Resource resource, double amount) { return 0d; }
         default double currentResourceMaximum(Player player, Resource resource) { return 0d; }
         default boolean consume(Player player, Map<Resource, Double> costs) { return false; }
@@ -341,16 +342,32 @@ public final class SkillEffects {
                                       double defensePenetration, double bonusCritRate,
                                       double shieldDamageMultiplier, double maxHealthDamageRatio, boolean guaranteedCrit) {
             return strike(target, attack, Map.of(element, ratio), defensePenetration, bonusCritRate,
-                    shieldDamageMultiplier, maxHealthDamageRatio, guaranteedCrit);
+                    shieldDamageMultiplier, maxHealthDamageRatio, guaranteedCrit, 0.0d);
+        }
+
+        public SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio,
+                                      double defensePenetration, double bonusCritRate,
+                                      double shieldDamageMultiplier, double maxHealthDamageRatio, boolean guaranteedCrit,
+                                      double bonusSuperCritRate) {
+            return strike(target, attack, Map.of(element, ratio), defensePenetration, bonusCritRate,
+                    shieldDamageMultiplier, maxHealthDamageRatio, guaranteedCrit, bonusSuperCritRate);
         }
 
         public SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, Map<SkillDamage.Element, Double> ratios,
                                       double defensePenetration, double bonusCritRate,
                                       double shieldDamageMultiplier, double maxHealthDamageRatio, boolean guaranteedCrit) {
+            return strike(target, attack, ratios, defensePenetration, bonusCritRate,
+                    shieldDamageMultiplier, maxHealthDamageRatio, guaranteedCrit, 0.0d);
+        }
+
+        public SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, Map<SkillDamage.Element, Double> ratios,
+                                      double defensePenetration, double bonusCritRate,
+                                      double shieldDamageMultiplier, double maxHealthDamageRatio, boolean guaranteedCrit,
+                                      double bonusSuperCritRate) {
             if (!present()) return SkillDamage.Hit.MISSED;
             var hit = SkillDamage.hit(targeting, player, target, stats, attack, ratios,
                     resources.targetStats(target), defensePenetration, bonusCritRate,
-                    shieldDamageMultiplier, maxHealthDamageRatio, guaranteedCrit, resources.dummies());
+                    shieldDamageMultiplier, maxHealthDamageRatio, guaranteedCrit, bonusSuperCritRate, resources.dummies());
             if (hit.damaged() || hit.evaded()) {
                 resources.skillTelemetryHit(player, target, telemetry, attack, ratios, hit);
             }

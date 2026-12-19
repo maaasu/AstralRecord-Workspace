@@ -663,4 +663,71 @@ export const vfx = {
             }),
         ];
     },
+
+    /** 回転しながら展開・収束する 3D 立体魔法陣＋水平シェーダーリング＋補助パーティクル */
+    magicCircle: (opts: {
+        origin: Vec3;
+        radius: number;
+        model: string;
+        palette?: VfxPalette;
+        durationTicks?: number;
+        heightScale?: number;
+        spinDeg?: number;
+        fallbackParticle?: string;
+    }): ScriptCommand[] => {
+        const diam = Math.max(1.4, opts.radius * 2.0);
+        const hScale = opts.heightScale ?? Math.max(1.0, opts.radius * 0.65);
+        const dur = Math.max(6, Math.trunc(opts.durationTicks ?? 18));
+        const mid = Math.max(2, Math.floor(dur * 0.3));
+        const holdEnd = Math.max(mid + 1, dur - 4);
+        const spin = opts.spinDeg ?? 90;
+        const palette = opts.palette ?? VFX_PALETTE.ASTRAL;
+        const groundOrigin: Vec3 = { x: opts.origin.x, y: opts.origin.y + 0.06, z: opts.origin.z };
+        return [
+            {
+                type: "spawnDisplay",
+                kind: "item",
+                itemModel: opts.model,
+                origin: groundOrigin,
+                scale: { x: diam * 0.35, y: hScale * 0.3, z: diam * 0.35 },
+                leftRotation: quat.axisY(0),
+                durationTicks: dur,
+                viewers: "java",
+                keyframes: [
+                    {
+                        atTick: 1,
+                        durationTicks: mid,
+                        leftRotation: quat.axisY(spin * 0.45),
+                        scale: { x: diam, y: hScale, z: diam },
+                    },
+                    {
+                        atTick: 1 + mid,
+                        durationTicks: Math.max(1, holdEnd - mid),
+                        leftRotation: quat.axisY(spin),
+                        scale: { x: diam * 1.04, y: hScale * 1.05, z: diam * 1.04 },
+                    },
+                    {
+                        atTick: Math.min(dur - 1, 1 + holdEnd),
+                        durationTicks: Math.max(1, dur - holdEnd - 1),
+                        leftRotation: quat.axisY(spin * 1.25),
+                        scale: { x: diam * 1.12, y: 0.04, z: diam * 1.12 },
+                    },
+                ],
+            },
+            vfx.shaderRing(
+                { x: opts.origin.x, y: opts.origin.y + 0.12, z: opts.origin.z },
+                palette,
+                diam * 0.45,
+                diam * 1.12,
+                Math.min(12, dur),
+            ),
+            accentParticle({
+                pattern: "ring",
+                origin: { x: opts.origin.x, y: opts.origin.y + 0.18, z: opts.origin.z },
+                radius: opts.radius,
+                points: Math.min(20, Math.max(10, Math.round(opts.radius * 4))),
+                particle: opts.fallbackParticle ?? "end_rod",
+            }),
+        ];
+    },
 } as const;

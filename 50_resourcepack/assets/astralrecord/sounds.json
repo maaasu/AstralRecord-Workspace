@@ -400,6 +400,156 @@
       "astralrecord:skill/adventurer_lightning_bolt/chain"
     ]
   },
+  "skill.hunter_arrow_rain.shoot": {
+    "sounds": [
+      "astralrecord:skill/hunter_arrow_rain/shoot"
+    ]
+  },
+  "skill.hunter_arrow_rain.volley": {
+    "sounds": [
+      "astralrecord:skill/hunter_arrow_rain/volley"
+    ]
+  },
+  "skill.hunter_arrow_rain.impact": {
+    "sounds": [
+      "astralrecord:skill/hunter_arrow_rain/impact"
+    ]
+  },
+  "skill.hunter_build_up.activate": {
+    "sounds": [
+      "astralrecord:skill/hunter_build_up/activate"
+    ]
+  },
+  "skill.hunter_crash_arrow.shoot": {
+    "sounds": [
+      "astralrecord:skill/hunter_crash_arrow/shoot"
+    ]
+  },
+  "skill.hunter_crash_arrow.shatter": {
+    "sounds": [
+      "astralrecord:skill/hunter_crash_arrow/shatter"
+    ]
+  },
+  "skill.hunter_fade_shot.burst": {
+    "sounds": [
+      "astralrecord:skill/hunter_fade_shot/burst"
+    ]
+  },
+  "skill.hunter_heal_arrow.shoot": {
+    "sounds": [
+      "astralrecord:skill/hunter_heal_arrow/shoot"
+    ]
+  },
+  "skill.hunter_heal_arrow.bloom": {
+    "sounds": [
+      "astralrecord:skill/hunter_heal_arrow/bloom"
+    ]
+  },
+  "skill.mage_blink.warp": {
+    "sounds": [
+      "astralrecord:skill/mage_blink/warp"
+    ]
+  },
+  "skill.mage_fireball.cast": {
+    "sounds": [
+      "astralrecord:skill/mage_fireball/cast"
+    ]
+  },
+  "skill.mage_fireball.explode": {
+    "sounds": [
+      "astralrecord:skill/mage_fireball/explode"
+    ]
+  },
+  "skill.mage_frost_ball.cast": {
+    "sounds": [
+      "astralrecord:skill/mage_frost_ball/cast"
+    ]
+  },
+  "skill.mage_frost_ball.shatter": {
+    "sounds": [
+      "astralrecord:skill/mage_frost_ball/shatter"
+    ]
+  },
+  "skill.mage_frost_blizzard.cast": {
+    "sounds": [
+      "astralrecord:skill/mage_frost_blizzard/cast"
+    ]
+  },
+  "skill.mage_frost_blizzard.swirl": {
+    "sounds": [
+      "astralrecord:skill/mage_frost_blizzard/swirl"
+    ]
+  },
+  "skill.mage_heal_aura.cast": {
+    "sounds": [
+      "astralrecord:skill/mage_heal_aura/cast"
+    ]
+  },
+  "skill.mage_sparking.cast": {
+    "sounds": [
+      "astralrecord:skill/mage_sparking/cast"
+    ]
+  },
+  "skill.mage_sparking.burst": {
+    "sounds": [
+      "astralrecord:skill/mage_sparking/burst"
+    ]
+  },
+  "skill.mage_sparking.zap": {
+    "sounds": [
+      "astralrecord:skill/mage_sparking/zap"
+    ]
+  },
+  "skill.swordsman_bastion_strike.parry": {
+    "sounds": [
+      "astralrecord:skill/swordsman_bastion_strike/parry"
+    ]
+  },
+  "skill.swordsman_bastion_strike.counter": {
+    "sounds": [
+      "astralrecord:skill/swordsman_bastion_strike/counter"
+    ]
+  },
+  "skill.swordsman_challenging_roar.roar": {
+    "sounds": [
+      "astralrecord:skill/swordsman_challenging_roar/roar"
+    ]
+  },
+  "skill.swordsman_exept_stamp.leap": {
+    "sounds": [
+      "astralrecord:skill/swordsman_exept_stamp/leap"
+    ]
+  },
+  "skill.swordsman_exept_stamp.dive": {
+    "sounds": [
+      "astralrecord:skill/swordsman_exept_stamp/dive"
+    ]
+  },
+  "skill.swordsman_exept_stamp.impact": {
+    "sounds": [
+      "astralrecord:skill/swordsman_exept_stamp/impact"
+    ]
+  },
+  "skill.swordsman_flame_rush.sweep": {
+    "sounds": [
+      "astralrecord:skill/swordsman_flame_rush/sweep"
+    ]
+  },
+  "skill.swordsman_flame_rush.cleave": {
+    "sounds": [
+      "astralrecord:skill/swordsman_flame_rush/cleave"
+    ]
+  },
+  "skill.swordsman_shield_drain.slash": {
+    "sounds": [
+      "astralrecord:skill/swordsman_shield_drain/slash"
+    ]
+  },
+  "skill.swordsman_shield_drain.absorb": {
+    "sounds": [
+      "astralrecord:skill/swordsman_shield_drain/absorb"
+    ]
+  },
   "campfire.recover": {
     "sounds": [
       "astralrecord:campfire/recover"
