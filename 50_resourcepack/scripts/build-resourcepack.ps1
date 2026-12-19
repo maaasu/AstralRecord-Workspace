@@ -894,6 +894,9 @@ foreach ($shader in $hudTextShaders) {
     if (-not $utf8.GetString($java[$shader]).Contains('// BEGIN ASTRALRECORD LOCATION HUD V7')) {
         throw "Missing Location HUD version 7 relocation in Java pack shader: $shader"
     }
+    if (-not $utf8.GetString($java[$shader]).Contains('// BEGIN ASTRALRECORD MOB TELEGRAPH')) {
+        throw "Missing mob telegraph in Java pack shader: $shader"
+    }
     if (-not $utf8.GetString($java[$shader]).Contains('// BEGIN ASTRALRECORD SKILL VFX')) {
         throw "Missing world-space skill VFX block in Java pack shader: $shader"
     }
