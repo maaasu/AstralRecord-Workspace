@@ -3,9 +3,16 @@ package dev.astralrecord.server.infrastructure.scripting;
 import dev.astralrecord.server.ServerExceptions;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.management.GarbageCollectorMXBean;
+import java.lang.management.ManagementFactory;
+import java.lang.management.MemoryMXBean;
+import java.lang.management.MemoryUsage;
+import java.lang.management.OperatingSystemMXBean;
+import java.lang.management.ThreadMXBean;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -83,7 +90,31 @@ public final class GraalScriptRuntime implements AutoCloseable {
             }
             """);
     private static final int BRIDGE_WARMUP_CALLS = 16;
+    private static final int MAX_STACK_FRAMES = 6;
     private static final PerfSection SYNC_QUEUE = Perf.section("script.sync.queue");
+    private static final List<GarbageCollectorMXBean> STW_GC_BEANS;
+    private static final List<GarbageCollectorMXBean> CONCURRENT_GC_BEANS;
+    private static final ThreadMXBean THREAD_BEAN = ManagementFactory.getThreadMXBean();
+    private static final boolean THREAD_CPU_TIME_SUPPORTED = THREAD_BEAN.isThreadCpuTimeSupported();
+    private static final MemoryMXBean MEMORY_BEAN = ManagementFactory.getMemoryMXBean();
+    private static final OperatingSystemMXBean OS_BEAN = ManagementFactory.getOperatingSystemMXBean();
+    private static final long GC_SUSPECT_MIN_MS = 50L;
+    private static final long WATCHDOG_LAG_SUSPECT_MS = 100L;
+    private static final long EARLY_RUNTIME_AGE_MS = 5_000L;
+
+    static {
+        var stw = new ArrayList<GarbageCollectorMXBean>();
+        var concurrent = new ArrayList<GarbageCollectorMXBean>();
+        for (var bean : ManagementFactory.getGarbageCollectorMXBeans()) {
+            if (isConcurrentGcBean(bean.getName())) {
+                concurrent.add(bean);
+            } else {
+                stw.add(bean);
+            }
+        }
+        STW_GC_BEANS = List.copyOf(stw);
+        CONCURRENT_GC_BEANS = List.copyOf(concurrent);
+    }
 
     private final Engine engine;
     private final Limits limits;
@@ -97,6 +128,12 @@ public final class GraalScriptRuntime implements AutoCloseable {
     private final CompletableFuture<Void> contextStopped = new CompletableFuture<>();
     private final LongAdder successful = new LongAdder(), failed = new LongAdder(), rejected = new LongAdder();
     private final Map<ScriptRegistry.Key, Map<String, Value>> functions = new HashMap<>();
+    private final Map<ScriptRegistry.Key, Map<String, long[]>> callCounts = new HashMap<>();
+    private final long createdAtNanos = System.nanoTime();
+    private volatile boolean ready;
+    private volatile long readyAtNanos;
+    private volatile Thread workerThread;
+    private volatile Job<?> activeJob;
     private volatile Map<ScriptRegistry.Key, Set<String>> catalog;
     private Value bridge;
 
@@ -114,7 +151,10 @@ public final class GraalScriptRuntime implements AutoCloseable {
                 Thread.ofPlatform().daemon().name("astral-script-worker").factory()) {
             @Override protected void terminated() {
                 functions.clear();
+                callCounts.clear();
                 bridge = null;
+                workerThread = null;
+                activeJob = null;
                 workerStopped.complete(null);
             }
         };
@@ -144,7 +184,7 @@ public final class GraalScriptRuntime implements AutoCloseable {
         allowedHooks.forEach((kind, names) -> hooks.put(Objects.requireNonNull(kind), Set.copyOf(names)));
         if (sourceCopy.isEmpty()) throw new IllegalArgumentException("Script bundle is empty");
         if (!preparing.compareAndSet(false, true)) throw new IllegalStateException("Runtime already prepared");
-        return submit(() -> load(sourceCopy, hooks, skipNonMatching), limits.prepareTime(), true);
+        return submit(null, null, sourceCopy.size(), -1, () -> load(sourceCopy, hooks, skipNonMatching), limits.prepareTime(), true);
     }
 
     /** ID/フックを照合し、JSON だけで結果を返す。呼び出し元はゲーム変更を別途検証して適用する。 */
@@ -160,21 +200,25 @@ public final class GraalScriptRuntime implements AutoCloseable {
         if (ready == null || !ready.getOrDefault(key, Set.of()).contains(hook))
             return reject("Runtime not ready or hook is absent");
         if (jsonInput.length() > limits.maxInputChars()) return reject("Script input exceeds size limit");
+        int inputChars = jsonInput.length();
         Supplier<String> call = () -> {
             var context = opened.get();
             if (context == null) throw new ScriptFailure("Script runtime closed");
+            setActiveStage("resetLimits");
             context.resetLimits();
+            setActiveStage("bridgeExecute");
             var result = bridge.execute(functions.get(key).get(hook), jsonInput);
+            setActiveStage("readOutput");
             if (!result.isString()) throw new ScriptFailure("Script did not return JSON");
             String json = result.asString();
             if (json.length() > limits.maxOutputChars()) throw new ScriptFailure("Script output exceeds size limit");
             return json;
         };
-        if (warmupOnly) return submit(call, limits.callTime(), false);
+        if (warmupOnly) return submit(key, hook, -1, inputChars, call, limits.callTime(), false);
         // ワーカー上の JS 実行時間を async 区間として計測する（ティック側の待ち時間は呼び出し元で計測）。
         PerfSection section = Perf.scriptSection(key.kind().name().toLowerCase(Locale.ROOT), key.id());
         long submittedAt = measureQueue ? System.nanoTime() : 0L;
-        return submit(() -> {
+        return submit(key, hook, -1, inputChars, () -> {
             if (measureQueue) SYNC_QUEUE.recordAsyncNanos(System.nanoTime() - submittedAt);
             return section.call(call);
         }, limits.callTime(), false);
@@ -195,6 +239,7 @@ public final class GraalScriptRuntime implements AutoCloseable {
     private Map<ScriptRegistry.Key, Set<String>> load(Map<ScriptRegistry.Key, Source> sources,
                                                       Map<ScriptRegistry.Kind, Set<String>> allowedHooks,
                                                       boolean skipNonMatching) {
+        setActiveStage("createContext");
         var context = Context.newBuilder("js").engine(engine)
                 .allowAllAccess(false).allowHostAccess(HostAccess.NONE)
                 .allowHostClassLookup(name -> false).allowHostClassLoading(false)
@@ -210,9 +255,11 @@ public final class GraalScriptRuntime implements AutoCloseable {
             if (opened.compareAndSet(context, null)) context.close(true);
             throw new ScriptFailure("Script runtime closed");
         }
+        setActiveStage("evalBridge");
         bridge = context.eval(JSON_BRIDGE);
         // 初回スキル発動時に JSON.parse/stringify とブリッジ関数の遅延初期化でティックが止まるのを防ぐため、
         // 読込ワーカー上で事前にウォームアップしておく。
+        setActiveStage("warmup");
         var warmup = context.eval(BRIDGE_WARMUP);
         for (int i = 0; i < BRIDGE_WARMUP_CALLS; i++) {
             if (closing.get()) throw new ScriptFailure("Script runtime closed");
@@ -224,6 +271,7 @@ public final class GraalScriptRuntime implements AutoCloseable {
         for (var item : sources.entrySet()) {
             var key = item.getKey();
             if (closing.get()) throw new ScriptFailure("Script runtime closed");
+            setActiveStage("eval:" + key.kind().name() + "/" + key.id());
             var descriptor = context.eval(item.getValue());
             var id = descriptor.hasMembers() ? descriptor.getMember("id") : null;
             if (id == null || !id.isString() || !key.id().equals(id.asString()))
@@ -249,13 +297,21 @@ public final class GraalScriptRuntime implements AutoCloseable {
             loaded.put(key, Set.copyOf(handlers.keySet()));
         }
         if (closing.get()) throw new ScriptFailure("Script runtime closed");
+        readyAtNanos = System.nanoTime();
+        ready = true;
         catalog = Map.copyOf(loaded);
         return catalog;
     }
 
-    private <T> CompletionStage<T> submit(Supplier<T> action, Duration duration, boolean loading) {
+    private void setActiveStage(String stage) {
+        Job<?> job = activeJob;
+        if (job != null) job.stage = stage;
+    }
+
+    private <T> CompletionStage<T> submit(ScriptRegistry.Key key, String hook, int prepareCount,
+                                          int inputChars, Supplier<T> action, Duration duration, boolean loading) {
         if (closing.get()) return reject("Script runtime closed");
-        var task = new Job<>(action, duration, loading);
+        var task = new Job<>(key, hook, prepareCount, inputChars, action, duration, loading, System.nanoTime());
         try {
             worker.execute(task);
         } catch (RejectedExecutionException full) {
@@ -270,26 +326,71 @@ public final class GraalScriptRuntime implements AutoCloseable {
     }
 
     private final class Job<T> implements Runnable {
+        private final ScriptRegistry.Key key;
+        private final String hook;
+        private final int prepareCount;
+        private final int inputChars;
         private final Supplier<T> action;
         private final Duration duration;
         private final boolean loading;
+        private final long submittedAtNanos;
         private final CompletableFuture<T> result = new CompletableFuture<>();
         private final AtomicReference<Phase> phase = new AtomicReference<>(Phase.RUNNING);
+        private volatile boolean started;
+        private volatile long startedAtNanos;
+        private volatile long workerThreadId = -1L;
+        private volatile long gcCountBefore = -1L;
+        private volatile long gcTimeMsBefore = -1L;
+        private volatile long gcConcurrentMsBefore = -1L;
+        private volatile long workerCpuBeforeNanos = -1L;
+        private volatile long callSeq;
+        private volatile boolean firstCall;
+        private volatile String stage = "init";
 
-        private Job(Supplier<T> action, Duration duration, boolean loading) {
+        private Job(ScriptRegistry.Key key, String hook, int prepareCount, int inputChars,
+                    Supplier<T> action, Duration duration, boolean loading, long submittedAtNanos) {
+            this.key = key;
+            this.hook = hook;
+            this.prepareCount = prepareCount;
+            this.inputChars = inputChars;
             this.action = action;
             this.duration = duration;
             this.loading = loading;
+            this.submittedAtNanos = submittedAtNanos;
+        }
+
+        private String formatTarget() {
+            if (loading) return "prepare(" + prepareCount + " scripts)";
+            return key.kind().name() + "/" + key.id() + "#" + hook;
         }
 
         @Override public void run() {
             if (closing.get()) { abandon(); return; }
+            Thread current = Thread.currentThread();
+            workerThread = current;
+            workerThreadId = current.threadId();
+            startedAtNanos = System.nanoTime();
+            started = true;
+            gcCountBefore = sumGcCount(STW_GC_BEANS);
+            gcTimeMsBefore = sumGcTimeMs(STW_GC_BEANS);
+            gcConcurrentMsBefore = sumGcTimeMs(CONCURRENT_GC_BEANS);
+            workerCpuBeforeNanos = currentThreadCpuNanos();
+            if (!loading) {
+                long[] counter = callCounts
+                        .computeIfAbsent(key, ignored -> new HashMap<>())
+                        .computeIfAbsent(hook, ignored -> new long[1]);
+                long seq = ++counter[0];
+                callSeq = seq;
+                firstCall = seq == 1L;
+            }
+            activeJob = this;
             ScheduledFuture<?> timer;
             try {
                 timer = watchdog.schedule(
                         ServerExceptions.guarded("GraalScriptRuntime#expire", this::expire),
                         duration.toNanos(), TimeUnit.NANOSECONDS);
             } catch (RejectedExecutionException closed) {
+                activeJob = null;
                 abandon();
                 return;
             }
@@ -311,20 +412,105 @@ public final class GraalScriptRuntime implements AutoCloseable {
                 finishFailure(new ScriptFailure("Script runtime failed: " + fatal.getClass().getSimpleName()));
                 throw fatal;
             } finally {
+                activeJob = null;
                 timer.cancel(false);
             }
         }
 
         private void expire() {
             if (!phase.compareAndSet(Phase.RUNNING, Phase.TIMED_OUT)) return;
-            shutdown();
-            // Future の期限だけで済ませず、ゲスト実行を明示的に取り消す。
-            if (!loading) failed.increment();
+            // context.close(true) 前に状態・スタック・GC/CPU 差分を採取する。
+            // 診断処理が Error 等で失敗しても停止・キャンセル・Future 完了は必ず実行する。
+            String message = null;
             try {
-                cancelContext();
+                message = buildTimeoutMessageSafe();
             } finally {
-                result.completeExceptionally(new TimeoutException("Script wall-clock deadline exceeded"));
+                String finalMessage = message != null
+                        ? message
+                        : "Script wall-clock deadline exceeded [target=" + formatTarget()
+                                + ", stage=" + stage + ", diagnosticsError=unexpected]";
+                shutdown();
+                // Future の期限だけで済ませず、ゲスト実行を明示的に取り消す。
+                if (!loading) failed.increment();
+                try {
+                    cancelContext();
+                } finally {
+                    result.completeExceptionally(new TimeoutException(finalMessage));
+                }
             }
+        }
+
+        private String buildTimeoutMessageSafe() {
+            try {
+                return buildTimeoutMessage();
+            } catch (Throwable failure) {
+                ServerExceptions.report("GraalScriptRuntime#timeoutDiagnostics", failure);
+                return "Script wall-clock deadline exceeded [target=" + formatTarget()
+                        + ", stage=" + stage
+                        + ", diagnosticsError=" + failure.getClass().getSimpleName() + "]";
+            }
+        }
+
+        private String buildTimeoutMessage() {
+            long now = System.nanoTime();
+            long deadlineMs = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(duration.toNanos()));
+            long wallMs = started ? Math.max(0L, TimeUnit.NANOSECONDS.toMillis(now - startedAtNanos)) : -1L;
+            long watchdogLagMs = wallMs >= 0L ? Math.max(0L, wallMs - deadlineMs) : -1L;
+            long queueWaitMs = started
+                    ? Math.max(0L, TimeUnit.NANOSECONDS.toMillis(startedAtNanos - submittedAtNanos)) : -1L;
+            long ageBase = (!loading && ready) ? readyAtNanos : createdAtNanos;
+            long runtimeAgeMs = Math.max(0L, TimeUnit.NANOSECONDS.toMillis(now - ageBase));
+
+            long workerCpuAfter = threadCpuNanos(workerThreadId);
+            long workerCpuMs = (workerCpuBeforeNanos >= 0L && workerCpuAfter >= workerCpuBeforeNanos)
+                    ? TimeUnit.NANOSECONDS.toMillis(workerCpuAfter - workerCpuBeforeNanos) : -1L;
+
+            long gcCountAfter = sumGcCount(STW_GC_BEANS);
+            long gcTimeAfter = sumGcTimeMs(STW_GC_BEANS);
+            long gcConcurrentAfter = sumGcTimeMs(CONCURRENT_GC_BEANS);
+            long gcCountDelta = (gcCountBefore >= 0L && gcCountAfter >= gcCountBefore)
+                    ? gcCountAfter - gcCountBefore : -1L;
+            long gcMsDelta = (gcTimeMsBefore >= 0L && gcTimeAfter >= gcTimeMsBefore)
+                    ? gcTimeAfter - gcTimeMsBefore : -1L;
+            long gcConcurrentDelta = (gcConcurrentMsBefore >= 0L && gcConcurrentAfter >= gcConcurrentMsBefore)
+                    ? gcConcurrentAfter - gcConcurrentMsBefore : -1L;
+
+            // HotSpot の safepoint 待ちで cancelContext() が遅れるトレードオフはあるが、
+            // 強制キャンセル前の実行箇所を特定できる利点を優先してここで採取する。
+            Thread workerRef = workerThread;
+            String workerState = workerRef != null ? workerRef.getState().name() : "n/a";
+            String topFrame = summarizeStack(workerRef);
+
+            String suspect = classifySuspect(loading, deadlineMs, watchdogLagMs, workerCpuMs, gcMsDelta,
+                    firstCall, runtimeAgeMs);
+
+            var sb = new StringBuilder(256);
+            sb.append("Script wall-clock deadline exceeded [target=").append(formatTarget());
+            sb.append(", stage=").append(stage);
+            sb.append(", suspect=").append(suspect);
+            sb.append(", wallMs=").append(wallMs);
+            sb.append(", deadlineMs=").append(deadlineMs);
+            sb.append(", watchdogLagMs=").append(watchdogLagMs);
+            sb.append(", workerCpuMs=").append(workerCpuMs >= 0L ? workerCpuMs : "n/a");
+            sb.append(", gcCount=").append(gcCountDelta >= 0L ? "+" + gcCountDelta : "n/a");
+            sb.append(", gcMs=").append(gcMsDelta >= 0L ? "+" + gcMsDelta : "n/a");
+            if (gcConcurrentDelta > 0L) {
+                sb.append(", gcConcurrentMs=+").append(gcConcurrentDelta);
+            }
+            sb.append(", queueWaitMs=").append(queueWaitMs);
+            if (!loading) {
+                sb.append(", firstCall=").append(firstCall);
+                sb.append(", callSeq=").append(callSeq);
+            }
+            if (inputChars >= 0) {
+                sb.append(", inputChars=").append(inputChars);
+            }
+            sb.append(", runtimeAgeMs=").append(runtimeAgeMs);
+            appendSystemMetrics(sb);
+            sb.append(", workerState=").append(workerState);
+            sb.append(", topFrame=").append(topFrame);
+            sb.append(']');
+            return sb.toString();
         }
 
         private void abandon() {
@@ -359,6 +545,104 @@ public final class GraalScriptRuntime implements AutoCloseable {
     private void cancelContext() {
         var context = opened.getAndSet(null);
         if (context != null) context.close(true);
+    }
+
+    private static boolean isConcurrentGcBean(String name) {
+        if (name == null) return false;
+        String lower = name.toLowerCase(Locale.ROOT);
+        return (lower.contains("concurrent") || lower.contains("cycles")) && !lower.contains("pause");
+    }
+
+    private static String classifySuspect(boolean loading, long deadlineMs, long watchdogLagMs,
+                                          long workerCpuMs, long gcMsDelta, boolean firstCall, long runtimeAgeMs) {
+        long gcThreshold = Math.min(Math.max(1L, deadlineMs / 2L), Math.max(GC_SUSPECT_MIN_MS, deadlineMs / 4L));
+        boolean gcLikely = gcMsDelta >= gcThreshold;
+        var suspects = new ArrayList<String>(5);
+        if (gcLikely) suspects.add("gc_pause");
+        if (watchdogLagMs >= WATCHDOG_LAG_SUSPECT_MS) suspects.add("watchdog_delayed");
+        if (workerCpuMs >= 0L && workerCpuMs >= (deadlineMs * 6L) / 10L) {
+            suspects.add("script_cpu_bound");
+        } else if (workerCpuMs >= 0L && workerCpuMs < deadlineMs / 4L && !gcLikely) {
+            suspects.add("cpu_contention_or_stall");
+        }
+        if (!loading && firstCall) suspects.add("first_call");
+        if (!loading && runtimeAgeMs < EARLY_RUNTIME_AGE_MS) suspects.add("early_runtime");
+        return suspects.isEmpty() ? "unknown" : String.join("+", suspects);
+    }
+
+    private static long sumGcCount(List<GarbageCollectorMXBean> beans) {
+        long count = 0L;
+        boolean hasValue = false;
+        for (int i = 0; i < beans.size(); i++) {
+            long c = beans.get(i).getCollectionCount();
+            if (c >= 0L) {
+                count += c;
+                hasValue = true;
+            }
+        }
+        return hasValue ? count : -1L;
+    }
+
+    private static long sumGcTimeMs(List<GarbageCollectorMXBean> beans) {
+        long timeMs = 0L;
+        boolean hasValue = false;
+        for (int i = 0; i < beans.size(); i++) {
+            long t = beans.get(i).getCollectionTime();
+            if (t >= 0L) {
+                timeMs += t;
+                hasValue = true;
+            }
+        }
+        return hasValue ? timeMs : -1L;
+    }
+
+    private static long currentThreadCpuNanos() {
+        if (!THREAD_CPU_TIME_SUPPORTED || !THREAD_BEAN.isThreadCpuTimeEnabled()) return -1L;
+        return THREAD_BEAN.getCurrentThreadCpuTime();
+    }
+
+    private static long threadCpuNanos(long threadId) {
+        if (threadId <= 0L || !THREAD_CPU_TIME_SUPPORTED || !THREAD_BEAN.isThreadCpuTimeEnabled()) {
+            return -1L;
+        }
+        return THREAD_BEAN.getThreadCpuTime(threadId);
+    }
+
+    private static void appendSystemMetrics(StringBuilder sb) {
+        // procCpu / sysCpu は MXBean の直近観測区間平均のため参考値（初回は n/a になり得る）。
+        if (OS_BEAN instanceof com.sun.management.OperatingSystemMXBean sunOs) {
+            sb.append(", procCpu=").append(formatPercent(sunOs.getProcessCpuLoad()));
+            sb.append(", sysCpu=").append(formatPercent(sunOs.getCpuLoad()));
+        }
+        MemoryUsage heap = MEMORY_BEAN.getHeapMemoryUsage();
+        long usedMb = heap.getUsed() / (1024L * 1024L);
+        long maxMb = heap.getMax() > 0L ? heap.getMax() / (1024L * 1024L) : -1L;
+        sb.append(", heap=").append(usedMb);
+        if (maxMb > 0L) sb.append('/').append(maxMb);
+        sb.append("MB");
+    }
+
+    private static String formatPercent(double ratio) {
+        return Double.isFinite(ratio) && ratio >= 0.0 ? Math.round(ratio * 100.0) + "%" : "n/a";
+    }
+
+    private static String summarizeStack(Thread thread) {
+        if (thread == null) return "n/a";
+        StackTraceElement[] frames = thread.getStackTrace();
+        if (frames.length == 0) return "empty";
+        int limit = Math.min(MAX_STACK_FRAMES, frames.length);
+        var sb = new StringBuilder(160);
+        for (int i = 0; i < limit; i++) {
+            if (i > 0) sb.append(" -> ");
+            StackTraceElement frame = frames[i];
+            String className = frame.getClassName();
+            int lastDot = className.lastIndexOf('.');
+            String simpleClass = lastDot >= 0 ? className.substring(lastDot + 1) : className;
+            sb.append(simpleClass).append('.').append(frame.getMethodName());
+            int line = frame.getLineNumber();
+            if (line >= 0) sb.append(':').append(line);
+        }
+        return sb.toString();
     }
 
     private static String bounded(String message) {
