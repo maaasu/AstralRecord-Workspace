@@ -102,6 +102,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     private volatile Instance arenaWorld;
 
     private boolean started;
+    private ScriptLeap leap;
     private long nextThinkTick;
     private long nextBossBarPruneTick;
     private double bossBarRadius = 48.0;
@@ -177,6 +178,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
 
     private void tickScript(long tick) {
         if (closed.get() || mob.isDead() || mob.isRemoved() || mob.getInstance() == null) return;
+        if (leap != null) tickLeap(tick);
         if (!started) {
             started = true;
             arenaWorld = mob.getInstance();
@@ -396,6 +398,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             switch (type) {
                 case "moveToward" -> handleMoveToward(world, cmd);
                 case "lookAt" -> handleLookAt(world, cmd);
+                case "planLeap", "leap" -> handleLeap(world, cmd, type.equals("planLeap"));
                 case "velocity" -> handleVelocity(cmd);
                 case "teleport" -> handleTeleport(world, cmd);
                 case "pull" -> handlePull(world, cmd);
@@ -557,6 +560,55 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
             if (nearest != null) targetPos = nearest.getPosition().asVec().add(0, nearest.getEyeHeight(), 0);
         }
         if (targetPos != null) mob.lookAt(targetPos);
+    }
+
+    private void handleLeap(Instance world, JsonObject cmd, boolean plan) {
+        Vec position = ScriptCommandCodec.jsonToVec(cmd.get("position"), null);
+        String timerId = ScriptCommandCodec.string(cmd, "timerId", "");
+        int airTicks = ScriptCommandCodec.integer(cmd, "airTicks", 0);
+        if (position == null || timerId.isBlank() || airTicks < 2 || airTicks > 40) return;
+        if (plan) {
+            Vec landing = leap != null || SkillConditions.movementBlocked(mob)
+                    ? null : ScriptLeap.plan(mob, position, airTicks);
+            if (landing != null) mob.setVelocity(new Vec(0, mob.getVelocity().y(), 0));
+            notifyLeap(timerId, landing);
+        } else if (leap == null) {
+            int delay = Math.clamp(ScriptCommandCodec.integer(cmd, "delayTicks", 0), 0, 20 * 120);
+            String launchTimerId = ScriptCommandCodec.string(cmd, "launchTimerId", "");
+            leap = new ScriptLeap(world, position, mob.getAliveTicks() + delay, airTicks, timerId, launchTimerId);
+        }
+    }
+
+    private void tickLeap(long tick) {
+        ScriptLeap active = leap;
+        long elapsed = tick - active.launchTick();
+        if (active.world() == mob.getInstance() && !SkillConditions.movementBlocked(mob)) {
+            if (elapsed < 0) return;
+            if (elapsed == 0) {
+                if (active.launch(mob)) {
+                    if (!active.launchTimerId().isBlank()) notifyLeap(active.launchTimerId(), active.landing());
+                    return;
+                }
+            } else if (elapsed < active.airTicks() && !mob.isOnGround()) {
+                return;
+            } else if (elapsed == active.airTicks() && active.landed(mob)) {
+                mob.setVelocity(new Vec(0, mob.getVelocity().y(), 0));
+                notifyLeap(active.timerId(), active.landing());
+            }
+        }
+        mob.cancelScriptTelegraph(active.timerId());
+        leap = null;
+    }
+
+    private void notifyLeap(String timerId, Vec landing) {
+        // 通常のタイマー専用 state と異なり、計画結果を受けたときに個体の行動状態を更新する。
+        dispatchHook("onTimer", () -> {
+            JsonObject ctx = buildContext(mob.getAliveTicks(), timerId, null, null, null, null);
+            JsonObject snapshot = ctx.getAsJsonObject("state");
+            if (landing == null) snapshot.remove("landing");
+            else snapshot.add("landing", ScriptCommandCodec.vecToJson(landing));
+            return ctx;
+        });
     }
 
     private void handleVelocity(JsonObject cmd) {
