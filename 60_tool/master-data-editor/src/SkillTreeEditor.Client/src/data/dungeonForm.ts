@@ -18,7 +18,7 @@ const material = (id: string) => [{ material: id, weight: 1 }]
 // These values are presented in the form and only materialized when edited.
 const sections: Readonly<Record<string, Readonly<Record<string, DungeonFormField>>>> = {
   '': {
-    schemaVersion: field('スキーマバージョン'), id: field('ID'), displayName: field('表示名'), recommendedLevel: field('推奨プレイヤーレベル'),
+    schemaVersion: field('スキーマバージョン'), id: field('ID'), displayName: field('表示名'), icon: field('アイコン素材', 'MOSSY_STONE_BRICKS'), recommendedLevel: field('推奨プレイヤーレベル'),
     entry: field('入場地点', {}), party: field('パーティー', {}), challenge: field('挑戦ルール', {}),
     encounter: field('モブの出現設定', {}), clearRewards: field('クリア報酬', {}),
     generation: field('生成設定', {}), theme: field('外観テーマ', {}),

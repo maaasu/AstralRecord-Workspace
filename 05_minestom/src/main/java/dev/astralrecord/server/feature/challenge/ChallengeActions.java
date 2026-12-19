@@ -30,6 +30,7 @@ import dev.astralrecord.server.feature.world.Worlds;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
+import dev.astralrecord.server.feature.quest.record.AdventureRecordMobIcon;
 import dev.astralrecord.server.shared.gui.ActionMenu;
 import dev.astralrecord.server.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.server.shared.gui.GuiSound;
@@ -1477,6 +1478,29 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
                 definition.id(), plain(definition.name()),
                 definition.recommendedLevel() > 0 ? definition.recommendedLevel() : null,
                 List.of(formatEntryDetails(definition)), worlds.contains(definition.entrance().world()))).toList();
+    }
+
+    @Override public ItemStack entryIcon(ChallengeCommands.Entry entry, Component title, List<Component> lore) {
+        var definition = catalog.find(type(entry.kind()), entry.id()).orElse(null);
+        if (definition == null) return null;
+        JsonObject raw = definition.raw();
+        if (definition.type() == ChallengeType.DUNGEON) {
+            return ItemStack.of(ChallengeCatalog.dungeonIcon(raw)).withCustomName(title).withLore(lore);
+        }
+        String variantKind = raw.has("variant") && raw.get("variant").isJsonObject()
+                ? optionalText(raw.getAsJsonObject("variant"), "kind", "") : "";
+        return AdventureRecordMobIcon.create(definition.id(),
+                optionalText(raw, "entityType", "ZOMBIE"),
+                optionalText(raw, "icon", ""),
+                optionalText(raw, "iconModel", ""),
+                optionalText(raw, "iconTexture", ""),
+                variantKind, title, lore);
+    }
+
+    private static String optionalText(JsonObject raw, String key, String fallback) {
+        var element = ChallengeMasterValues.value(raw, key);
+        return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()
+                ? element.getAsString() : fallback;
     }
 
     private String formatEntryDetails(Definition definition) {

@@ -19,6 +19,7 @@ import net.minestom.server.command.builder.condition.CommandCondition;
 import net.minestom.server.command.builder.suggestion.Suggestion;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.entity.Player;
+import net.minestom.server.item.ItemStack;
 import dev.astralrecord.server.core.GameCommands;
 
 /** 挑戦コマンドの構文と表示を担当し、状態操作を各サービスに委譲する。 */
@@ -49,6 +50,9 @@ public final class ChallengeCommands {
         void skipDungeon(Player player);
         boolean joinEmergency(Player player, UUID sessionId, int roomId);
         List<Entry> entries();
+        default ItemStack entryIcon(Entry entry, Component title, List<Component> lore) {
+            return null;
+        }
         void teleportToEntry(Player player, Kind kind, String id);
         boolean openDrop(Player player);
     }

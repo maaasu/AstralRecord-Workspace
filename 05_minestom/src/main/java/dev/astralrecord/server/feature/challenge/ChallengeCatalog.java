@@ -8,6 +8,7 @@ import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.infrastructure.master.RuntimeFilebaseCategory;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.item.Material;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -17,6 +18,7 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -44,6 +46,7 @@ public final class ChallengeCatalog {
     }
 
     private static final Gson GSON = new GsonBuilder().serializeNulls().create();
+    public static final Material DEFAULT_DUNGEON_ICON = Material.MOSSY_STONE_BRICKS;
     private static final String DUNGEON_FOLDER = RuntimeFilebaseCategory.DUNGEON.directory() + "/";
     private final Map<ChallengeType, Map<String, Definition>> definitions;
     private final Map<String, JsonObject> mobs;
@@ -220,9 +223,21 @@ public final class ChallengeCatalog {
                 ? 0 : Math.max(30, integer(c, "timeLimitSeconds", 600));
         int level = integer(raw, "recommendedLevel", 0);
         if (level < 1) throw new IllegalArgumentException("recommendedLevel が不正です");
+        dungeonIcon(raw);
         return new Definition(ChallengeType.DUNGEON, ref(raw.get("id"), "dungeon"), text(raw, "displayName"),
                 entrance, null, null, null, min, Math.max(min, integer(party, "max", 4)), time,
                 Math.max(0, integer(c, "deathLimit", 5)), Math.max(1, integer(c, "reviveDelaySeconds", 5)), level, raw);
+    }
+
+    /** ダンジョン定義の icon（未指定時は既定素材）を解決し、明示された不正値は拒否する。 */
+    public static Material dungeonIcon(JsonObject raw) {
+        if (raw == null || !raw.has("icon")) return DEFAULT_DUNGEON_ICON;
+        String key = text(raw, "icon").trim().toLowerCase(Locale.ROOT);
+        Material material = Material.fromKey(key);
+        if (material == null || material == Material.AIR) {
+            throw new IllegalArgumentException("icon の素材が不正です: " + raw.get("icon").getAsString());
+        }
+        return material;
     }
 
     private static Pos position(JsonObject raw) {
