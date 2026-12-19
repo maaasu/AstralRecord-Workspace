@@ -24,6 +24,7 @@ interface ReferenceCollectionDefinition {
   dropFlags?: boolean
   placement?: PlacementKind
   dialog?: boolean
+  scalar?: boolean
   candidatePath?: RegExp
 }
 
@@ -85,6 +86,17 @@ const fish: ReferenceCollectionDefinition = {
   kind: 'fishing_fish', key: 'fishId', title: '釣れる魚', noun: '魚', encoding: 'wrapped',
   fields: [{ key: 'chancePercent', label: '確率 (%)', input: 'decimal', defaultValue: 0 }],
 }
+const skillLearnItems: ReferenceCollectionDefinition = {
+  kind: 'item', key: 'itemId', title: '初回習得アイテム', noun: 'アイテム', encoding: 'bare', dialog: true,
+  fields: [quantity], initial: { amount: 1 },
+}
+const skillLevelUpItems: ReferenceCollectionDefinition = {
+  ...skillLearnItems, title: 'レベルアップ必要アイテム',
+}
+const skillAllowedSigils: ReferenceCollectionDefinition = {
+  kind: 'item', key: 'itemId', title: '装着可能シジル', noun: 'シジル', encoding: 'bare', dialog: true, scalar: true,
+  fields: [], candidatePath: /^10\.features\.item\/70\.sigil\//,
+}
 
 export function isVisualDropContainer(documentPath: string, path: string) {
   const mob = /^40\.features\.mob\/(enemy|boss)\//.test(documentPath)
@@ -116,11 +128,16 @@ export function visualReferenceCollection(documentPath: string, path: string) {
       return documentPath.startsWith('10.features.item/50.bundle/') && path === '/bundle/items' ? bundleRewards : undefined
     case '65.features.dungeon': return dungeonReferenceCollection(path)
     case '46.features.fishing.area': return /^\/levelRanges\/\d+\/fish$/.test(path) ? fish : undefined
+    case '30.features.skill':
+      if (path === '/learnRequiredItems') return skillLearnItems
+      if (path === '/levelUpRequiredItems') return skillLevelUpItems
+      return path === '/allowedSigilIds' ? skillAllowedSigils : undefined
   }
   return undefined
 }
 
 export function canShowReferenceCollection(definition: ReferenceCollectionDefinition, values: JsonValue[]) {
+  if (definition.scalar) return values.every(value => typeof value === 'string')
   return values.every(value => {
     const row = referenceObject(value)
     return row !== null && (definition.key !== 'ref' || typeof row.ref === 'string')
@@ -185,7 +202,18 @@ export function setCollectionReference(entry: JsonObject, definition: ReferenceC
   return { ...entry, [definition.key]: wrapped ? { ...wrapper, ref } : ref, ...categoryFields }
 }
 
-export function newCollectionEntry(definition: ReferenceCollectionDefinition, values: JsonValue[], id: string, file?: MasterFileSummary): JsonObject {
+export function formatScalarCollectionReference(previous: string, definition: ReferenceCollectionDefinition, id: string,
+  prefixes?: Readonly<Record<string, string>> | null): string {
+  if (!id) return ''
+  const colon = previous.indexOf(':')
+  const knownPrefix = colon > 0 && referenceId(previous, definition.kind, prefixes) !== previous
+  const prefix = knownPrefix ? previous.slice(0, colon + 1)
+    : definition.encoding === 'bare' ? '' : definition.kind + ':'
+  return prefix + id
+}
+
+export function newCollectionEntry(definition: ReferenceCollectionDefinition, values: JsonValue[], id: string, file?: MasterFileSummary): JsonValue {
+  if (definition.scalar) return formatScalarCollectionReference('', definition, id)
   const base = { ...definition.initial }
   if (definition.kind === 'fishing_fish') base.chancePercent = values.length === 0 ? 100 : 1
   if (definition.placement === 'shop') {

@@ -15,7 +15,7 @@ export const facetLabels: Record<string, string> = {
   world: 'ワールド', entityType: 'エンティティ種別', passiveConfigured: 'パッシブ設定', enabled: '有効・無効',
   role: 'クラス役割', requiredToolTags: '必要な道具タグ', worldType: 'ワールド種別',
   unTradeable: 'トレード', unSellable: '売却', enchantEnabled: 'エンチャント可能', enhanceEnabled: '強化可能',
-  requiredClasses: '装備可能クラス', classRestricted: '装備クラス制限', handType: '持ち方', equipmentTag: '装備種別タグ', setId: '装備セット',
+  requiredClasses: '装備可能クラス', learnableClasses: '習得できる職業', classRestricted: '装備クラス制限', handType: '持ち方', equipmentTag: '装備種別タグ', setId: '装備セット',
 }
 
 export interface NumericFilterRange { min: string; max: string }

@@ -61,7 +61,7 @@
 .master-no-results p { margin: 0; }
 .master-no-results strong { color: var(--text); }
 .master-browser-switch { display: none; }
-.master-filter-dialog { width: min(820px, calc(100vw - 32px)); max-height: min(920px, calc(100vh - 32px)); }
+.master-filter-dialog { width: min(820px, calc(100vw - 32px)); max-height: min(920px, calc(100dvh - 32px)); }
 .master-filter-dialog > form { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .master-dialog-kicker { color: var(--gold); font-size: 11px; }
 .master-filter-dialog h2 { margin: 4px 0 6px; font-size: 20px; }
@@ -70,7 +70,7 @@
 .master-filter-section { margin: 0; padding: 16px; border: 1px solid var(--line-bright); border-radius: var(--radius-panel); min-width: 0; background: var(--surface-sidebar); }
 .master-filter-section legend { padding: 0 7px; font-size: 13px; font-weight: 600; color: var(--text); }
 .master-filter-section p { margin: 0 0 12px; color: var(--text-muted); font-size: 11px; line-height: 1.7; }
-.master-filter-fields, .master-range-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.master-filter-fields, .master-range-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 14px 16px; }
 .master-filter-section label { display: grid; gap: 6px; min-width: 0; color: var(--text-muted); font-size: 12px; }
 .master-filter-section input, .master-filter-section select { min-width: 0; max-width: 100%; padding: 9px; font-size: 12px; }
 .master-range-field { padding: 11px; border-radius: var(--radius-control); background: var(--surface-raised); min-width: 0; }

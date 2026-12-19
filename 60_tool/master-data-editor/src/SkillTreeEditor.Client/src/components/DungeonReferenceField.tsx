@@ -57,7 +57,7 @@ export function DungeonReferenceField({ path, label, kind, value, references, co
   const candidate = catalog.byId.get(id)
   const file = candidate ? files.get(candidate.path) : undefined
   const name = candidate?.label || file?.name || value || '未設定'
-  const selection = <><ReferenceIcon file={file} kind={kind} /><MinecraftText value={name} /></>
+  const selection = <><ReferenceIcon file={file} kind={kind} /><span className="master-reference-selection-text"><span><MinecraftText value={name} /></span>{value && value !== name && <code>{value}</code>}{!file && value && <small>参照先が見つかりません</small>}</span></>
   const select = (nextId: string) => {
     if (!disabled && opener.current && !opener.current.matches(':disabled') && catalog.choices.some(choice => choice.id === nextId) && nextId !== id) {
       const prefix = id === value ? kind + ':' : value.slice(0, value.indexOf(':') + 1)
@@ -66,12 +66,14 @@ export function DungeonReferenceField({ path, label, kind, value, references, co
     setOpen(false)
   }
   return <div className="master-reference-field dungeon-reference-field">
-    {file ? <MasterReferenceButton type="button" className="master-reference-selection master-reference-link"
-      preview={{ file, kind, label: name, reference: value }}
-      aria-label={path + ' の定義を開く'} disabled={disabled} onClick={() => openFile(file.path)}>{selection}<span aria-hidden="true">↗</span></MasterReferenceButton>
-      : <div className="master-reference-selection" title={value}>{selection}{value && <small>参照先が見つかりません</small>}</div>}
-    <button ref={opener} type="button" className="button compact" aria-haspopup="dialog" aria-label={`${label}（${path}）を選択`}
-      data-master-field-path={path} disabled={disabled} onClick={() => setOpen(true)}>{value ? '変更' : '候補を選ぶ'}</button>
+    <div className={'master-reference-slot' + (!file && value ? ' unresolved' : '')}>
+      <MasterReferenceButton ref={opener} type="button" className="master-reference-selection"
+        preview={file ? { file, kind, label: name, reference: value } : undefined}
+        aria-haspopup="dialog" aria-label={`${label}（${path}）を選択`} title={`クリックして${label}を選択`}
+        data-master-field-path={path} disabled={disabled} onClick={() => setOpen(true)}>{selection}</MasterReferenceButton>
+      {file && <button type="button" className="master-slot-open-ref" aria-label={path + ' の定義を開く'}
+        title="参照先の定義を開く" disabled={disabled} onClick={() => openFile(file.path)}>↗</button>}
+    </div>
     <details className="master-reference-id"><summary>IDを入力</summary>
       <input aria-label={path} value={value} onChange={event => onChange(event.target.value)} />
     </details>

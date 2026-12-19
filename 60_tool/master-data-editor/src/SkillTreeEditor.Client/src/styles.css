@@ -212,6 +212,7 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; }
 .toast button { border: 0; color: inherit; background: none; cursor: pointer; }
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 24px; background: #05070bd9; backdrop-filter: blur(3px); }
+.modal-backdrop[hidden] { display: none; }
 .modal { width: min(900px, 95vw); max-height: 92vh; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; border: 1px solid var(--line-bright); border-radius: var(--radius-panel); background: var(--surface); box-shadow: 0 25px 80px #000; overflow: hidden; }
 .settings-dialog { width: min(620px, 90vw); grid-template-rows: auto minmax(0, 1fr) auto; }
 .modal-header { display: flex; align-items: flex-start; justify-content: space-between; padding: 18px 20px 12px; border-bottom: 1px solid var(--line); }

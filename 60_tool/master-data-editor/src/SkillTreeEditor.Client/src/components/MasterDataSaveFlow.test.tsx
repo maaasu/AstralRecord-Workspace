@@ -185,4 +185,110 @@ describe('saving without losing the editing context', () => {
     await respondToConfirmation(true)
     await waitFor(() => expect(screen.queryByRole('tab', { name: '未保存の名前 · 未保存' })).not.toBeInTheDocument())
   })
+
+  it('shows skill summary, opens item picker on slot click, opens reference on arrow button, and portals class filter dialog', async () => {
+    const skillDoc: MasterDocument = {
+      path: '30.features.skill/v1.hunter_arrow_rain.yml',
+      format: 'yaml',
+      revision: 's1',
+      raw: 'id: hunter_arrow_rain\n',
+      content: {
+        schemaVersion: 1,
+        id: 'hunter_arrow_rain',
+        type: 'SKILL',
+        implementationId: 'hunter_arrow_rain',
+        name: '&aアローレイン',
+        description: '&8【概要】 &7矢の雨を降らせる。',
+        lore: ['&b【攻撃】 &f間接攻撃力{skill.effectiveDamageRatios[0]:percent}%、半径{skill.radius}m。'],
+        cooldownTicks: 240,
+        resourceType: 'ENERGY',
+        resourceCost: 16,
+        manaCost: 8,
+        castTimeTicks: 30,
+        requiredLevel: 1,
+        maxLevel: 3,
+        levels: [
+          { level: 2, statusModifiers: [{ status: 'SKILL_DAMAGE_INCREASE', value: 5 }], paramDeltas: { radius: 0.5 } },
+          { level: 3, statusModifiers: [{ status: 'SKILL_DAMAGE_INCREASE', value: 5 }], paramDeltas: { radius: 0.5 } },
+        ],
+        sigilSlotsByLevel: [{ level: 1, slots: 1 }, { level: 3, slots: 2 }],
+        allowedSigilIds: ['70a00001'],
+        learnRequiredItems: [{ itemId: '10a00019', amount: 2 }],
+        levelUpRequiredItems: [],
+        params: { radius: 3, damageRatios: [0.8, 0.4] },
+        tags: ['active'],
+      },
+      issues: [],
+    }
+    const itemDoc: MasterDocument = {
+      path: '10.features.item/10.material/v1.10a00019.core.yml',
+      format: 'yaml',
+      revision: 'i1',
+      raw: 'id: 10a00019\nname: 魔石\n',
+      content: { id: '10a00019', name: '魔石' },
+      issues: [],
+    }
+    vi.spyOn(masterDataApi, 'catalog').mockResolvedValue({
+      root: '/skill-fixture',
+      backups: '/backups',
+      referencePrefixes: { item: 'item', class: 'class', skill: 'skill' },
+      categories: [
+        { id: '30.features.skill', label: 'スキル', directory: '30.features.skill', fileCount: 2, fields: [], documents: [], jsonSchemas: [], templates: [] },
+      ],
+    })
+    vi.spyOn(masterDataApi, 'files').mockResolvedValue([
+      { path: skillDoc.path, category: '30.features.skill', format: 'yaml', name: '&aアローレイン', id: 'hunter_arrow_rain', revision: 's1', size: 120, modifiedUtc: '' },
+      { path: '30.features.skill/v1.mage_fireball.yml', category: '30.features.skill', format: 'yaml', name: '&cファイアボール', id: 'mage_fireball', revision: 's2', size: 90, modifiedUtc: '' },
+      { path: itemDoc.path, category: '10.features.item/10.material', format: 'yaml', name: '魔石', id: '10a00019', icon: 'EMERALD', revision: 'i1', size: 60, modifiedUtc: '' },
+      { path: '10.features.item/10.material/v1.10a00020.gem.yml', category: '10.features.item/10.material', format: 'yaml', name: '星晶石', id: '10a00020', icon: 'DIAMOND', revision: 'i2', size: 60, modifiedUtc: '' },
+      { path: '10.features.item/70.sigil/v1.70a00001.power.yml', category: '10.features.item/70.sigil', format: 'yaml', name: '威力のシジル', id: '70a00001', icon: 'NETHER_STAR', revision: 'g1', size: 60, modifiedUtc: '' },
+      { path: '20.features.class/v1.12.hunter.yml', category: '20.features.class', format: 'yaml', name: '&aハンター', id: 'hunter', revision: 'c1', size: 60, modifiedUtc: '' },
+      { path: '20.features.class/v1.13.mage.yml', category: '20.features.class', format: 'yaml', name: '&9メイジ', id: 'mage', revision: 'c2', size: 60, modifiedUtc: '' },
+    ])
+    vi.spyOn(masterDataApi, 'filterIndex').mockResolvedValue({
+      sources: [],
+      skillTags: [],
+      tags: [],
+      entries: [
+        { path: skillDoc.path, facets: { learnableClasses: ['hunter'], passiveConfigured: ['false'] }, numbers: {} },
+        { path: '30.features.skill/v1.mage_fireball.yml', facets: { learnableClasses: ['mage'], passiveConfigured: ['false'] }, numbers: {} },
+      ],
+    })
+    vi.spyOn(masterDataApi, 'candidates').mockResolvedValue([
+      { path: itemDoc.path, pointer: '/id', value: '10a00019', label: '魔石', kind: 'item' },
+      { path: '10.features.item/10.material/v1.10a00020.gem.yml', pointer: '/id', value: '10a00020', label: '星晶石', kind: 'item' },
+      { path: '10.features.item/70.sigil/v1.70a00001.power.yml', pointer: '/id', value: '70a00001', label: '威力のシジル', kind: 'item' },
+      { path: '20.features.class/v1.12.hunter.yml', pointer: '/id', value: 'hunter', label: '&aハンター', kind: 'class' },
+      { path: '20.features.class/v1.13.mage.yml', pointer: '/id', value: 'mage', label: '&9メイジ', kind: 'class' },
+    ])
+    vi.spyOn(masterDataApi, 'file').mockImplementation(async path => path === itemDoc.path ? itemDoc : skillDoc)
+
+    render(<MasterDataEditor />)
+    // 1. Filter skills by learnable class via portaled filter dialog
+    fireEvent.click(await screen.findByRole('button', { name: /詳細フィルター/ }))
+    const filterDialog = await screen.findByRole('dialog', { name: '詳細フィルター' })
+    expect(filterDialog.parentElement?.parentElement).toBe(document.body)
+    fireEvent.change(screen.getByLabelText('習得できる職業'), { target: { value: 'hunter' } })
+    fireEvent.click(screen.getByRole('button', { name: '条件を適用' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '詳細フィルター' })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /アローレイン/ })).toBeVisible()
+    expect(screen.queryByRole('button', { name: /ファイアボール/ })).not.toBeInTheDocument()
+
+    // 2. Open skill and inspect summary dashboard + sigil/item slots
+    fireEvent.click(screen.getByRole('button', { name: /アローレイン/ }))
+    await screen.findByRole('heading', { name: '性能サマリー' })
+    expect(screen.getByText(/80% → Lv3 実効 88%/)).toBeVisible()
+    expect(screen.getByText('威力のシジル')).toBeVisible()
+
+    // 3. Clicking the item slot opens the picker dialog (does not navigate away)
+    fireEvent.click(screen.getByRole('button', { name: '魔石 のアイテムを変更' }))
+    expect(await screen.findByRole('dialog', { name: 'アイテムを変更' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: /星晶石/ }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'アイテムを変更' })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: '星晶石 のアイテムを変更' })).toBeVisible()
+
+    // 4. Clicking the arrow button navigates to the referenced definition
+    fireEvent.click(screen.getByRole('button', { name: '星晶石 の定義を開く' }))
+    await waitFor(() => expect(masterDataApi.file).toHaveBeenCalledWith('10.features.item/10.material/v1.10a00020.gem.yml', expect.anything()))
+  })
 })

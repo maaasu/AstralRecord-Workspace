@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { createMasterCandidateSearch } from '../data/masterCandidateSearch'
-import { currentReferenceFile, newCollectionEntry, referenceId, referencedItemCategory, referenceObject, referenceText, setCollectionReference, visualReferenceCollection } from '../data/masterReferenceCollection'
+import { currentReferenceFile, formatScalarCollectionReference, newCollectionEntry, referenceId, referencedItemCategory, referenceObject, referenceText, setCollectionReference, visualReferenceCollection } from '../data/masterReferenceCollection'
+import { masterValueLabel } from '../data/masterValuePresentation'
 import { useMasterArrayOrder } from '../state/useMasterArrayOrder'
 import type { MasterVisualReferences } from '../state/masterVisualReferences'
 import type { JsonObject, JsonValue } from '../types/editor'
@@ -11,7 +11,7 @@ import { MinecraftIcon } from './MinecraftIcon'
 import { MinecraftText } from './MinecraftText'
 import { MasterRowActions } from './MasterRowActions'
 import { isPlacementEntryUnplaced, MasterGridPlacement } from './MasterGridPlacement'
-import { MasterEntityPicker } from './MasterEntityPicker'
+import { MasterEntityPicker, type MasterEntityPickerChoice } from './MasterEntityPicker'
 import { MasterReferenceButton } from './MasterReferenceButton'
 import './masterReferenceCollection.css'
 
@@ -25,15 +25,25 @@ interface Props {
   values: JsonValue[]
   references: MasterReference[]
   disabled?: boolean
+  readOnly?: boolean
   onChange: (values: JsonValue[]) => void
   onNavigate?: (path: string) => void
   renderNumber: (path: string, value: number | null, kind: 'number' | 'integer', change: (value: JsonValue) => void, optional?: boolean) => ReactNode
 }
 
-export function MasterReferenceCollection({ path, definition, context, values, references, disabled, onChange, onNavigate, renderNumber }: Props) {
+function itemCategoryLabel(file: MasterFileSummary | undefined): string | undefined {
+  const category = referencedItemCategory(file)
+  if (!category) return undefined
+  const label = masterValueLabel('category', category)
+  return label.replace(/（[^）]*）$/, '')
+}
+
+export function MasterReferenceCollection({ path, definition, context, values, references, disabled, readOnly, onChange, onNavigate, renderNumber }: Props) {
   const [target, setTarget] = useState<PickerTarget | null>(null)
   const [page, setPage] = useState(0)
   const [placing, setPlacing] = useState(false)
+  const [gridQuery, setGridQuery] = useState('')
+  const [gridExpanded, setGridExpanded] = useState(false)
   const opener = useRef<HTMLElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const titleId = useId()
@@ -51,15 +61,31 @@ export function MasterReferenceCollection({ path, definition, context, values, r
       entry !== null && (!definition.candidatePath || definition.candidatePath.test(entry.path)))
     return { byId, choices }
   }, [references, definition, context.files, context.referencePrefixes])
-  const dialogChoices = useMemo(() => definition.dialog ? choices.map(entry => {
+  const rawFor = (entry: JsonValue) => definition.scalar
+    ? (typeof entry === 'string' ? entry.trim() : '')
+    : referenceText(referenceObject(entry)?.[definition.key])
+  const currentPickerValue = target === null || target === 'add'
+    ? null
+    : referenceId(rawFor(target.entry), definition.kind, context.referencePrefixes)
+  const existingScalarIds = useMemo(() => {
+    if (!definition.scalar) return null
+    return new Set(values.filter((v): v is string => typeof v === 'string')
+      .map(v => referenceId(v.trim(), definition.kind, context.referencePrefixes))
+      .filter(Boolean))
+  }, [definition.scalar, definition.kind, values, context.referencePrefixes])
+  const dialogChoices = useMemo<MasterEntityPickerChoice[]>(() => choices.map(entry => {
     const file = context.files.get(entry.path)
     const name = entry.label || file?.name || entry.value
+    const alreadyAdded = Boolean(definition.scalar && existingScalarIds?.has(entry.value) && entry.value !== currentPickerValue)
     return {
       id: entry.value, name, icon: file?.icon,
+      category: definition.kind === 'item' ? itemCategoryLabel(file) : undefined,
       customModelData: file?.customModelData, iconTexture: file?.iconTexture, iconModel: file?.iconModel,
+      symbol: referenceSymbol(definition.kind),
+      disabledReason: alreadyAdded ? 'すでに追加済み' : undefined,
       preview: { file, kind: definition.kind, label: name, reference: entry.value },
     }
-  }) : [], [choices, context.files, definition.dialog, definition.kind])
+  }), [choices, context.files, definition.kind, definition.scalar, existingScalarIds, currentPickerValue])
   const openPicker = (next: number | 'add', element: HTMLElement) => {
     opener.current = element
     setTarget(next === 'add' ? next : { index: next, entry: values[next] })
@@ -80,35 +106,67 @@ export function MasterReferenceCollection({ path, definition, context, values, r
     if (disabled || target === null || addButton.current?.closest('fieldset:disabled') ||
       targetChanged || (id && (!file || definition.candidatePath && !definition.candidatePath.test(file.path)))) return
     if (target === 'add') {
+      if (definition.scalar && existingScalarIds?.has(id)) { closePicker(); return }
       onChange([...values, newCollectionEntry(definition, values, id, file)])
       setPage(Math.floor(values.length / pageSize))
     }
     else if (target !== null && id) {
-      const entry = referenceObject(target.entry)
-      if (entry) {
-        const next = setCollectionReference(entry, definition, id, file, context.referencePrefixes)
-        if (next !== entry) replace(target.index, next)
+      if (definition.scalar) {
+        if (id !== currentPickerValue && existingScalarIds?.has(id)) { closePicker(); return }
+        const previous = typeof target.entry === 'string' ? target.entry : ''
+        const next = formatScalarCollectionReference(previous, definition, id, context.referencePrefixes)
+        if (next !== previous) replace(target.index, next)
+      } else {
+        const entry = referenceObject(target.entry)
+        if (entry) {
+          const next = setCollectionReference(entry, definition, id, file, context.referencePrefixes)
+          if (next !== entry) replace(target.index, next)
+        }
       }
     }
     closePicker()
   }
-  const arranging = target !== null || disabled
+  const arranging = target !== null || disabled || readOnly
   const placement = definition.placement
-  const order = useMasterArrayOrder(values, Boolean(arranging || placement), onChange, index => setPage(Math.floor(index / pageSize)))
-  const candidateFor = (entry: JsonObject) => byId.get(referenceId(referenceText(entry[definition.key]), definition.kind, context.referencePrefixes))
-  const fileForEntry = (entry: JsonObject) => {
-    const candidate = candidateFor(entry)
+  const order = useMasterArrayOrder(values, Boolean(arranging || placement || definition.scalar), onChange, index => setPage(Math.floor(index / pageSize)))
+  const candidateForRaw = (raw: string) => byId.get(referenceId(raw, definition.kind, context.referencePrefixes))
+  const fileForRaw = (raw: string) => {
+    const candidate = candidateForRaw(raw)
     return candidate ? context.files.get(candidate.path) : undefined
   }
+  const fileForEntry = (entry: JsonObject) => fileForRaw(referenceText(entry[definition.key]))
   const chanceTotal = definition.kind === 'fishing_fish' ? fishingChanceTotal(values) : null
+
+  const scalarEntries = useMemo(() => {
+    if (!definition.scalar) return []
+    const tokens = gridQuery.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean)
+    return values.map((entry, index) => {
+      const raw = rawFor(entry)
+      const candidate = candidateForRaw(raw)
+      const file = fileForRaw(raw)
+      const label = candidate?.label || file?.name || raw || '未設定'
+      const plain = stripMinecraftFormatting(label) || raw || '未設定'
+      return { index, raw, file, label, plain }
+    }).filter(({ plain, raw }) => !tokens.length || tokens.every(token => plain.toLocaleLowerCase().includes(token) || raw.toLocaleLowerCase().includes(token)))
+  }, [definition.scalar, values, gridQuery, byId, context.files, context.referencePrefixes])
+  const scalarCollapsedLimit = 18
+  const expandAllScalar = Boolean(disabled || readOnly)
+  const visibleScalarEntries = definition.scalar && !gridExpanded && !gridQuery.trim() && !expandAllScalar
+    ? scalarEntries.slice(0, scalarCollapsedLimit)
+    : scalarEntries
+
   return <section className="master-reference-collection" aria-labelledby={titleId}>
     <header className="master-collection-header">
-      <h4 id={titleId} tabIndex={definition.dialog ? -1 : undefined} data-master-field-path={definition.dialog ? path : undefined}>{definition.title} <small>{values.length} 件</small></h4>
+      <h4 id={titleId} tabIndex={-1} data-master-field-path={path}>{definition.title} <small>{values.length} 件</small></h4>
       <div className="master-collection-actions">
+        {definition.scalar && values.length > 8 && (
+          <input type="search" className="master-collection-filter" aria-label={`${definition.title}を絞り込み`}
+            placeholder={`${definition.noun}を絞り込み`} value={gridQuery} onChange={event => setGridQuery(event.target.value)} />
+        )}
         {placement && <button type="button" className="button compact" disabled={arranging} onClick={() => setPlacing(!placing)}>
           {placing ? definition.noun + '一覧へ' : placement === 'shop' ? '売り場の配置' : '掲示板の配置'}
         </button>}
-        {!placing && <button ref={addButton} type="button" className="button primary" aria-haspopup={definition.dialog ? 'dialog' : undefined}
+        {!placing && <button ref={addButton} type="button" className="button primary compact" aria-haspopup="dialog"
           disabled={arranging} onClick={(event) => openPicker('add', event.currentTarget)}>＋ {definition.noun}を追加</button>}
       </div>
     </header>
@@ -119,19 +177,51 @@ export function MasterReferenceCollection({ path, definition, context, values, r
     {target !== null && (targetChanged
       ? <div className="master-collection-picker master-collection-picker-header"><span role="status">行の内容が変わりました。変更する行を選び直してください。</span>
         <button type="button" className="button compact subtle" onClick={closePicker}>閉じる</button></div>
-      : definition.dialog ? <MasterEntityPicker title={definition.noun + (target === 'add' ? 'を追加' : 'を変更')} choices={dialogChoices}
-        value={target === 'add' ? null : referenceId(referenceText(referenceObject(target.entry)?.[definition.key]), definition.kind, context.referencePrefixes)}
-        onSelect={select} onClose={closePicker} />
-      : <ReferenceCollectionPicker key={target === 'add' ? target : target.index} choices={choices} noun={definition.noun} kind={definition.kind} files={context.files}
-        disabled={disabled} adding={target === 'add'} onSelect={select} onClose={closePicker} />)}
+      : <MasterEntityPicker title={definition.noun + (target === 'add' ? 'を追加' : 'を変更')} choices={dialogChoices}
+        value={currentPickerValue}
+        onSelect={select} onClose={closePicker} />)}
     {values.length === 0 && <p className="master-collection-empty">まだ{definition.noun}が設定されていません。</p>}
+    {definition.scalar ? <>
+      {values.length > 0 && visibleScalarEntries.length === 0 && <p className="master-collection-empty">条件に一致する{definition.noun}がありません。</p>}
+      <ul className="master-collection-grid" aria-label={definition.title}>
+        {visibleScalarEntries.map(({ index, raw, file, label, plain }) => {
+          const rowPath = `${path}/${index}`
+          return <li key={index} className={'master-collection-card' + (!file && raw ? ' unresolved' : '')}>
+            <MasterReferenceButton type="button" className="master-collection-card-slot"
+              preview={file ? { file, kind: definition.kind, label, reference: raw } : undefined}
+              aria-haspopup="dialog" aria-label={`${plain} の${definition.noun}を変更`}
+              title={`クリックして${definition.noun}を変更`}
+              disabled={arranging} onClick={event => openPicker(index, event.currentTarget)}>
+              <ReferenceIcon file={file} kind={definition.kind} />
+              <span className="master-collection-card-text">
+                <strong><MinecraftText value={label} /></strong>
+                <code>{raw || '未設定'}</code>
+              </span>
+            </MasterReferenceButton>
+            <div className="master-collection-card-corner">
+              {file && <button type="button" className="master-slot-open-ref" aria-label={`${plain} の定義を開く`}
+                title="参照先の定義を開く" disabled={arranging} onClick={() => context.openFile(file.path)}>↗</button>}
+              <button type="button" className="master-slot-remove" aria-label={`${rowPath} を削除`}
+                title="一覧から削除" disabled={arranging} onClick={() => onChange(values.filter((_, i) => i !== index))}>×</button>
+            </div>
+          </li>
+        })}
+      </ul>
+      {!gridQuery.trim() && !expandAllScalar && scalarEntries.length > scalarCollapsedLimit && (
+        <div className="master-collection-grid-toggle">
+          <button type="button" className="button compact subtle" onClick={() => setGridExpanded(current => !current)}>
+            {gridExpanded ? `折りたたむ（先頭 ${scalarCollapsedLimit} 件のみ表示）` : `すべて表示（残り ${scalarEntries.length - scalarCollapsedLimit} 件 / 全 ${scalarEntries.length} 件）`}
+          </button>
+        </div>
+      )}
+    </> : <>
     <ol className="master-collection-rows">
       {values.slice(offset, offset + pageSize).map((entry, rowIndex) => {
         const index = offset + rowIndex
         const data = referenceObject(entry)
         const raw = referenceText(data?.[definition.key])
-        const candidate = data && candidateFor(data)
-        const file = data ? fileForEntry(data) : undefined
+        const candidate = candidateForRaw(raw)
+        const file = fileForRaw(raw)
         const label = candidate?.label || file?.name || raw || '未設定'
         const plain = stripMinecraftFormatting(label) || raw || '未設定'
         const rowPath = `${path}/${index}`
@@ -142,16 +232,25 @@ export function MasterReferenceCollection({ path, definition, context, values, r
           replace(index, next)
         }
         const identity = <><ReferenceIcon file={file} kind={definition.kind} /><span><strong><MinecraftText value={label} /></strong>
+          {raw && raw !== plain && <code>{raw}</code>}
+          {!file && raw && <small className="master-collection-unresolved-note">参照先が見つかりません</small>}
           {definition.dropFlags && data?.hidden === true && <small className="master-collection-status">非表示</small>}
           {definition.dropFlags && data?.luckAffected === false && <small className="master-collection-status">幸運補正なし</small>}
           {placement && isPlacementEntryUnplaced(entry, placement) && <small className="master-collection-status">未配置</small>}</span></>
         return <li key={index} className="master-collection-row" {...order.destination(index)}>
           {!placement && values.length > 1 && <button type="button" className="master-order-handle" aria-label={rowPath + ' を並べ替え'}
             title="ドラッグまたは上下キーで移動" {...order.handle(index)}>⠿</button>}
-          {file ? <MasterReferenceButton type="button" className="master-collection-identity"
-            preview={{ file, kind: definition.kind, label, reference: raw }} aria-label={`${plain} の定義を開く`} disabled={arranging} onClick={() => context.openFile(file.path)}>
-            {identity}<span className="master-collection-arrow" aria-hidden="true">↗</span>
-          </MasterReferenceButton> : <div className="master-collection-identity unresolved">{identity}{raw && <small>参照先が見つかりません</small>}</div>}
+          <div className={'master-collection-slot' + (!file && raw ? ' unresolved' : '')}>
+            <MasterReferenceButton type="button" className="master-collection-identity"
+              preview={file ? { file, kind: definition.kind, label, reference: raw } : undefined}
+              aria-haspopup="dialog" aria-label={`${plain} の${definition.noun}を変更`}
+              title={`クリックして${definition.noun}を変更`}
+              disabled={arranging || !data} onClick={event => openPicker(index, event.currentTarget)}>
+              {identity}
+            </MasterReferenceButton>
+            {file && <button type="button" className="master-slot-open-ref" aria-label={`${plain} の定義を開く`}
+              title="参照先の定義を開く" disabled={arranging} onClick={() => context.openFile(file.path)}>↗</button>}
+          </div>
           {data && definition.fields.length > 0 && <div className="master-collection-values">
             {definition.fields.map(({ key, label: fieldLabel, defaultValue, input, optional }) => {
               const value = data[key] ?? defaultValue
@@ -183,6 +282,7 @@ export function MasterReferenceCollection({ path, definition, context, values, r
       <button type="button" className="button compact" disabled={arranging || currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)}>次の要素</button>
     </div>}
     </>}
+    </>}
   </section>
 }
 
@@ -195,7 +295,7 @@ export function fishingChanceTotal(values: JsonValue[]) {
 
 const referenceSymbols: Record<string, string> = {
   class: '◇', skill: '✦', quest: '▤', loot_pool: '▦', loot_table: '▦', recipe: '⚒', tag: '#', status: '▥', fishing_fish: '🐟', world: '◎',
-  game_flow: '↪', progression_preset: '▣',
+  game_flow: '↪', progression_preset: '▣', buff: '◈',
 }
 
 export const referenceSymbol = (kind: string | undefined) => kind && Object.hasOwn(referenceSymbols, kind) ? referenceSymbols[kind] : undefined
@@ -207,47 +307,4 @@ export function ReferenceIcon({ file, kind, revision }: { file?: MasterFileSumma
   return <MinecraftIcon icon={file?.icon ?? null} skillId={kind === 'skill' ? file?.id : undefined}
     customModelData={file?.customModelData} iconTexture={file?.iconTexture} iconModel={file?.iconModel}
     revision={revision} className="master-reference-icon" fallback={fallback} />
-}
-
-function ReferenceCollectionPicker({ choices, noun, kind, files, disabled, adding, onSelect, onClose }: {
-  choices: MasterReference[]; noun: string; kind: string; files: ReadonlyMap<string, MasterFileSummary>; disabled?: boolean
-  adding: boolean; onSelect: (id: string) => void; onClose: () => void
-}) {
-  const [query, setQuery] = useState('')
-  const [page, setPage] = useState(0)
-  const search = useRef<HTMLInputElement>(null)
-  const firstResult = useRef<HTMLButtonElement>(null)
-  const index = useMemo(() => createMasterCandidateSearch(choices), [choices])
-  const matches = useMemo(() => index.find(query.trim().toLocaleLowerCase()), [index, query])
-  const pageSize = 24
-  const pageCount = Math.max(1, Math.ceil(matches.length / pageSize))
-  const current = Math.min(page, pageCount - 1)
-  useEffect(() => { search.current?.focus() }, [])
-  return <div className="master-collection-picker" onKeyDown={(event) => {
-    if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
-    event.preventDefault(); event.stopPropagation(); onClose()
-  }}>
-    <div className="master-collection-picker-header">
-      <label>{noun}を検索<input type="search" ref={search} value={query} placeholder="名前またはID" disabled={disabled} onChange={(event) => { setQuery(event.target.value); setPage(0) }} onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing || (event.key !== 'ArrowDown' && event.key !== 'Enter') || !firstResult.current) return
-        event.preventDefault(); firstResult.current.focus()
-      }} /></label>
-      <button type="button" className="button subtle compact" onClick={onClose}>閉じる</button>
-    </div>
-    <p className="master-muted" role="status">{matches.length} 件{matches.length === 0 && ' · 一致する候補がありません'}</p>
-    <div className="master-collection-options">{matches.slice(current * pageSize, (current + 1) * pageSize).map((entry, i) => (
-      <MasterReferenceButton key={entry.value} ref={i === 0 ? firstResult : undefined} type="button" className="master-collection-option"
-        preview={{ file: files.get(entry.path), kind, label: entry.label ?? entry.value, reference: entry.value }} disabled={disabled} onClick={() => onSelect(entry.value)}>
-        <ReferenceIcon file={files.get(entry.path)} kind={kind} /><span><strong><MinecraftText value={entry.label ?? entry.value} /></strong><code>{entry.value}</code></span>
-      </MasterReferenceButton>
-    ))}</div>
-    <footer className="master-collection-picker-footer">
-      {adding && <button type="button" className="button compact subtle" disabled={disabled} onClick={() => onSelect('')}>手入力用の行を追加</button>}
-      {pageCount > 1 && <div className="master-pagination">
-        <button type="button" className="button compact" disabled={current === 0 || disabled} onClick={() => setPage(current - 1)}>前へ</button>
-        <span>{current + 1} / {pageCount}</span>
-        <button type="button" className="button compact" disabled={current + 1 === pageCount || disabled} onClick={() => setPage(current + 1)}>次へ</button>
-      </div>}
-    </footer>
-  </div>
 }

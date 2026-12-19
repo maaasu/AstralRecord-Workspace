@@ -39,6 +39,7 @@ public sealed class MasterDataFilterIndexService(MasterDataPaths paths, MasterDa
             if (path.StartsWith("80.shared.loot/pool/", StringComparison.Ordinal)) pools[id] = obj;
             else if (path.StartsWith("80.shared.loot/table/", StringComparison.Ordinal)) tables[id] = obj;
         }
+        var skillLearnableClasses = BuildSkillLearnableClasses(documents);
 
         var sources = new List<MasterDataDropSource>();
         var skillTags = new List<MasterDataSkillTags>();
@@ -70,7 +71,12 @@ public sealed class MasterDataFilterIndexService(MasterDataPaths paths, MasterDa
             if (obj["enabled"] is JsonValue enabled && enabled.GetValueKind() is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)
                 facets["enabled"] = [enabled.GetValue<bool>() ? "true" : "false"];
             if (path.StartsWith("30.features.skill/", StringComparison.Ordinal))
+            {
                 facets["passiveConfigured"] = [obj["passive"] is JsonObject ? "true" : "false"];
+                if (Text(obj["id"]) is { Length: > 0 } skillId
+                    && skillLearnableClasses.TryGetValue(skillId, out var classes) && classes.Count > 0)
+                    facets["learnableClasses"] = classes.Order(StringComparer.Ordinal).ToArray();
+            }
             if (path.StartsWith("40.features.mob/", StringComparison.Ordinal))
             {
                 var levels = new List<double>();
@@ -105,6 +111,136 @@ public sealed class MasterDataFilterIndexService(MasterDataPaths paths, MasterDa
         return new(sources.OrderBy(source => source.Path, StringComparer.Ordinal).ToArray(),
             skillTags.OrderBy(skill => skill.Path, StringComparer.Ordinal).ToArray(), tagsForFilter,
             entries.OrderBy(entry => entry.Path, StringComparer.Ordinal).ToArray());
+    }
+
+    private static Dictionary<string, HashSet<string>> BuildSkillLearnableClasses(List<(string Path, JsonObject Content)> documents)
+    {
+        var canonicalClasses = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var childrenByParent = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var rawParents = new List<(string ClassId, string RawParent)>();
+        var skillClasses = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+
+        static void AddClass(Dictionary<string, HashSet<string>> map, string skillId, string classId)
+        {
+            if (!map.TryGetValue(skillId, out var set))
+                map[skillId] = set = new HashSet<string>(StringComparer.Ordinal);
+            set.Add(classId);
+        }
+
+        // 1. クラス定義から全クラスの正規 ID、継承関係、usableSkills を収集する。
+        foreach (var (path, obj) in documents)
+        {
+            if (!path.StartsWith("20.features.class/", StringComparison.Ordinal)) continue;
+            if (Text(obj["id"]) is not { Length: > 0 } classId) continue;
+            canonicalClasses.TryAdd(classId, classId);
+            if (obj["unlockClassLevel"] is JsonArray requirements)
+            {
+                foreach (var req in requirements.OfType<JsonObject>())
+                {
+                    var parent = ReferenceId(req["class"] ?? req["classId"], "class", "cl");
+                    if (parent is { Length: > 0 }) rawParents.Add((classId, parent));
+                }
+            }
+            if (obj["usableSkills"] is JsonArray usable)
+            {
+                foreach (var entry in usable)
+                {
+                    if (ReferenceId(entry, "skill", "sk") is { Length: > 0 } skillId)
+                        AddClass(skillClasses, skillId, classId);
+                }
+            }
+        }
+
+        foreach (var (classId, rawParent) in rawParents)
+        {
+            if (!canonicalClasses.TryGetValue(rawParent, out var parent)) continue;
+            if (!childrenByParent.TryGetValue(parent, out var list))
+                childrenByParent[parent] = list = [];
+            list.Add(classId);
+        }
+
+        var allClasses = canonicalClasses.Values.Distinct(StringComparer.Ordinal).ToArray();
+        var descendantsCache = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        HashSet<string> DescendantsOf(string rootClass)
+        {
+            if (descendantsCache.TryGetValue(rootClass, out var cached)) return cached;
+            var result = new HashSet<string>(StringComparer.Ordinal) { rootClass };
+            var queue = new Queue<string>();
+            queue.Enqueue(rootClass);
+            while (queue.Count > 0)
+            {
+                var current = queue.Dequeue();
+                if (!childrenByParent.TryGetValue(current, out var children)) continue;
+                foreach (var child in children)
+                    if (result.Add(child)) queue.Enqueue(child);
+            }
+            descendantsCache[rootClass] = result;
+            return result;
+        }
+
+        // 2. スキルツリーノードの unlockCondition.classId（祖先職を含む）と条件なしノードを統合する。
+        foreach (var (path, obj) in documents)
+        {
+            if (!path.StartsWith("35.features.skilltree/nodes/", StringComparison.Ordinal)) continue;
+            if (obj["effects"] is not JsonArray effects) continue;
+            var nodeSkills = new List<string>();
+            foreach (var effect in effects.OfType<JsonObject>())
+            {
+                if (!string.Equals(Text(effect["type"]), "skill", StringComparison.OrdinalIgnoreCase)) continue;
+                if (ReferenceId(effect["skillId"] ?? effect["skill"], "skill", "sk") is { Length: > 0 } skillId)
+                    nodeSkills.Add(skillId);
+            }
+            if (nodeSkills.Count == 0) continue;
+
+            var hasCondition = false;
+            var conditionClasses = new List<string>();
+            if (obj["unlockCondition"] is JsonObject condition)
+            {
+                if (ReferenceId(condition["classId"], "class", "cl") is { Length: > 0 } single)
+                {
+                    hasCondition = true;
+                    if (canonicalClasses.TryGetValue(single, out var resolved)) conditionClasses.Add(resolved);
+                }
+                if (condition["classIds"] is JsonArray many)
+                {
+                    foreach (var rawId in many.Select(v => ReferenceId(v, "class", "cl")).OfType<string>().Where(v => v.Length > 0))
+                    {
+                        hasCondition = true;
+                        if (canonicalClasses.TryGetValue(rawId, out var resolved)) conditionClasses.Add(resolved);
+                    }
+                }
+            }
+            var targetClasses = hasCondition
+                ? conditionClasses.SelectMany(DescendantsOf).Distinct(StringComparer.Ordinal)
+                : allClasses;
+            foreach (var skillId in nodeSkills)
+                foreach (var classId in targetClasses)
+                    AddClass(skillClasses, skillId, classId);
+        }
+
+        // 3. スキルブック等の装備 usableSkills と requiredClasses を統合する。
+        foreach (var (path, obj) in documents)
+        {
+            if (!path.StartsWith("10.features.item/", StringComparison.Ordinal)) continue;
+            if (obj["equipment"] is not JsonObject equipment) continue;
+            if (equipment["usableSkills"] is not JsonArray usable || usable.Count == 0) continue;
+            var rawRequired = equipment["requiredClasses"] is JsonArray reqArray
+                ? reqArray.Select(v => ReferenceId(v is JsonObject r ? r["classId"] ?? r["class"] : v, "class", "cl"))
+                    .OfType<string>().Where(v => v.Length > 0).ToArray()
+                : [];
+            var targetClasses = rawRequired.Length > 0
+                ? rawRequired.Select(id => canonicalClasses.TryGetValue(id, out var resolved) ? resolved : null)
+                    .OfType<string>().Distinct(StringComparer.Ordinal)
+                : allClasses;
+            foreach (var entry in usable)
+            {
+                if (ReferenceId(entry, "skill", "sk") is not { Length: > 0 } skillId) continue;
+                foreach (var classId in targetClasses)
+                    AddClass(skillClasses, skillId, classId);
+            }
+        }
+
+        return skillClasses;
     }
 
     private static string[] StringArray(JsonNode? node)
