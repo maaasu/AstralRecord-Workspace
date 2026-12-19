@@ -76,8 +76,34 @@ public sealed class WorkflowsModel(ControlDbContext db, ReservationService reser
             if (action == WorkflowRecoveryAction.KillAfterInspection && (!killConfirmed || inspectedSessionId == null || inspectedSessionId == Guid.Empty))
                 throw new InventoryFault(400, "KillConfirmationRequired");
             var workflow = await db.Workflows.AsNoTracking().SingleOrDefaultAsync(x => x.WorkflowId == workflowId && x.HiddenAtUtc == null) ?? throw new InventoryFault(404, "NotFound");
-            if (workflow.Kind == "Maintenance") await reservations.RecoverMaintenancePreparationAsync(workflowId, action, HttpContext.RequestAborted);
-            else if (workflow.Kind == "SingleOperation") await operations.RecoverAsync(workflowId, new WorkflowRecoveryRequest(action, reason), HttpContext.RequestAborted, inspectedSessionId);
+            var leaseRow = await db.ReservationLeases.AsNoTracking().SingleOrDefaultAsync(x => x.WorkflowId == workflowId, HttpContext.RequestAborted);
+            if (workflow.Kind == "Maintenance")
+            {
+                if (action == WorkflowRecoveryAction.AbortAfterInspection
+                    && leaseRow != null
+                    && (leaseRow.Status is (ReservationStatus.Prepared or ReservationStatus.Releasing)
+                        || (leaseRow.Status == ReservationStatus.RecoveryRequired && leaseRow.PreparedOnce)))
+                {
+                    await reservations.ReleaseMaintenanceAfterInspectionAsync(workflowId, HttpContext.RequestAborted);
+                    Notice = "保守作業の予約を解放しました。必要であれば続けて履歴を削除できます。";
+                }
+                else
+                {
+                    await reservations.RecoverMaintenancePreparationAsync(workflowId, action, HttpContext.RequestAborted);
+                }
+            }
+            else if (workflow.Kind == "SingleOperation")
+            {
+                if (action == WorkflowRecoveryAction.AbortAfterInspection && leaseRow?.Status == ReservationStatus.Releasing)
+                {
+                    await reservations.RetryReleasingSingleOperationAsync(workflowId, HttpContext.RequestAborted);
+                    Notice = "運転操作の予約解放を再試行し、解放を完了しました。必要であれば続けて履歴を削除できます。";
+                }
+                else
+                {
+                    await operations.RecoverAsync(workflowId, new WorkflowRecoveryRequest(action, reason), HttpContext.RequestAborted, inspectedSessionId);
+                }
+            }
             else throw new InventoryFault(409, "UnsupportedCapability");
             return RedirectToPage(new { workflowId });
         }

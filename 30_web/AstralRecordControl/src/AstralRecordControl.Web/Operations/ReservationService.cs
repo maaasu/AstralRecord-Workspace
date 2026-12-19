@@ -345,6 +345,58 @@ public sealed class ReservationService(ControlDbContext db, InventoryStore store
     public Task ReleaseInspectedAsync(Guid reservationId, Guid workflowId, HostReservationFence[] fences, GateOutcome outcome, CancellationToken token = default) =>
         ReleaseCoreAsync(reservationId, new GateReleaseRequest(workflowId, fences, outcome, ""), inspected: true, token);
 
+    public async Task ReleaseMaintenanceAfterInspectionAsync(Guid workflowId, CancellationToken token = default)
+    {
+        var lease = await GetAsync(workflowId);
+        var history = await db.ReservationLeases.AsNoTracking().SingleAsync(x => x.ReservationId == lease.ReservationId, token);
+        var workflow = await db.Workflows.AsNoTracking().SingleAsync(x => x.WorkflowId == workflowId, token);
+        var childOperations = await db.Operations.AsNoTracking().Where(x => x.ReservationId == lease.ReservationId).ToArrayAsync(token);
+        if (workflow.Kind != "Maintenance"
+            || lease.Status is not (ReservationStatus.Prepared or ReservationStatus.Releasing or ReservationStatus.RecoveryRequired)
+            || childOperations.Any(x => !OperationValidation.IsTerminal(x.Status)))
+            throw new InventoryFault(409, "StateConflict");
+
+        if (lease.Status == ReservationStatus.RecoveryRequired)
+        {
+            var hostKeys = await ResolveHostsAsync(lease.ResourceKeys);
+            var original = ControlJson.Deserialize<ReservationAcquireRequest>(workflow.RequestJson);
+            var held = new List<HostReservationFence>();
+            foreach (var (hostId, keys) in hostKeys.OrderBy(x => x.Key))
+            {
+                var snapshot = await agents.SnapshotAsync(hostId, token);
+                var matches = snapshot.Holds.Where(x => x.ReservationId == lease.ReservationId).ToArray();
+                if (matches.Length > 1 || matches.Any(x => x.OwnerWorkflowId != workflowId || x.Fence < 1 || !x.ResourceKeys.Order(StringComparer.Ordinal).SequenceEqual(keys.Order(StringComparer.Ordinal))))
+                    throw new InventoryFault(409, "RecoveryRequired");
+                if (matches.Length == 1)
+                {
+                    await PersistFenceAsync(lease.ReservationId, hostId, matches[0].Fence);
+                    held.Add(new HostReservationFence(hostId, matches[0].Fence));
+                }
+            }
+            foreach (var (hostId, keys) in hostKeys.OrderBy(x => x.Key))
+                await ReleasePreparationHoldAsync(lease, hostId, keys, original.Mode, held.SingleOrDefault(x => x.HostId == hostId), token);
+            await CompleteInspectedAbortAsync(lease.ReservationId, workflowId);
+            return;
+        }
+
+        var outcome = history.ReleaseOutcome ?? GateOutcome.Failed;
+        await ReleaseAsync(lease.ReservationId, new GateReleaseRequest(workflowId, lease.Fences, outcome, lease.RunReference ?? ""), token);
+    }
+
+    public async Task RetryReleasingSingleOperationAsync(Guid workflowId, CancellationToken token = default)
+    {
+        var lease = await GetAsync(workflowId);
+        var history = await db.ReservationLeases.AsNoTracking().SingleAsync(x => x.ReservationId == lease.ReservationId, token);
+        var workflow = await db.Workflows.AsNoTracking().SingleAsync(x => x.WorkflowId == workflowId, token);
+        var childOperations = await db.Operations.AsNoTracking().Where(x => x.ReservationId == lease.ReservationId).ToArrayAsync(token);
+        if (workflow.Kind != "SingleOperation"
+            || lease.Status != ReservationStatus.Releasing
+            || childOperations.Any(x => !OperationValidation.IsTerminal(x.Status)))
+            throw new InventoryFault(409, "StateConflict");
+        var outcome = history.ReleaseOutcome ?? GateOutcome.Failed;
+        await ReleaseAsync(lease.ReservationId, new GateReleaseRequest(workflowId, lease.Fences, outcome, lease.RunReference ?? ""), token);
+    }
+
     public async Task RecoverMaintenancePreparationAsync(Guid workflowId, WorkflowRecoveryAction action, CancellationToken token = default)
     {
         if (action is not (WorkflowRecoveryAction.Resume or WorkflowRecoveryAction.AbortAfterInspection)) throw new InventoryFault(409, "UnsupportedCapability");
