@@ -1306,6 +1306,7 @@ public final class SkillActions {
                 finished -> {
                     report(player, state, finished);
                     if (finished == SkillCasting.Result.ACCEPTED) {
+                        if (!NORMAL.equals(definition.id())) attacks.clearDegradation(player);
                         signal.record(player, "SKILL_CAST", definition.id());
                         dispatchSkillCastHook(player, state, definition.id(), implementation, build.stats().weaponTag());
                     }

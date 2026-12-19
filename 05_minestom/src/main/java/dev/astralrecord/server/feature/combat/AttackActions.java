@@ -206,6 +206,11 @@ public final class AttackActions {
         showDegradation(player, session, state.chain.degradation(now));
     }
 
+    public void clearDegradation(Player player) {
+        Session session = sessions.get(player);
+        if (session != null) session.attackInput.clearDegradation(player);
+    }
+
     public void reset(Player player) {
         Session session = sessions.get(player);
         if (session != null) session.attackInput.reset(player);
@@ -481,6 +486,11 @@ public final class AttackActions {
             action = null;
             swing = null;
             return input;
+        }
+
+        public void clearDegradation(Player player) {
+            chain.clearDegradation();
+            hideBar(player);
         }
 
         public void reset(Player player) {
