@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string]$ConfigPath,
@@ -257,7 +257,27 @@ try {
     if ($workflowResult.Status -cne 'COMPLETED') { throw 'Control gate retained: workflow did not reach completion.' }
     Complete-ControlGate $gateContext $workflowResult.RunDirectory
 } catch {
-    Write-Error $_.Exception.Message -ErrorAction Continue
+    $failureMessage = $_.Exception.Message
+    if ($gateContext -and $gateContext.Mode -ceq 'Managed' -and $gateContext.Owner -eq $true -and !$gateContext.CompletedRun) {
+        try {
+            $releaseRef = [string]$gateContext.RunReference
+            Complete-ControlGate $gateContext $releaseRef -Outcome 'Failed'
+            Write-Warning "中断したため Control 予約 $($gateContext.ReservationId) を自動解放しました。"
+            if ($workflow -and $workflow['runRoot'] -and $releaseRef) {
+                $activePath = Join-Path $workflow.runRoot 'active-run.json'
+                if (Test-Path -LiteralPath $activePath -PathType Leaf) {
+                    $active = Get-Content -Raw -Encoding UTF8 -LiteralPath $activePath | ConvertFrom-Json
+                    $runName = Split-Path -Leaf $releaseRef
+                    if ($active.relativeRunDirectory -ceq $runName -and $active.status -cne 'Completed') {
+                        Remove-Item -LiteralPath $activePath -Force
+                    }
+                }
+            }
+        } catch {
+            Write-Warning "Control 予約 $($gateContext.ReservationId) の自動解放に失敗しました。予約記録: $($gateContext.LeaseFile)  実行参照: $($gateContext.RunReference)  $($_.Exception.Message)"
+        }
+    }
+    Write-Error $failureMessage -ErrorAction Continue
     exit 1
 } finally {
     if ($minestomDevMutex) {

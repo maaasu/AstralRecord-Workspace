@@ -48,16 +48,51 @@
                 <pre>@lease.ResourceKeysJson</pre><p>@string.Join(", ", selected.Fences.Select(x => $"{x.HostId:D}:{x.Fence}"))</p>
             }
         </details>
-        @if (selected.Workflow.Status == WorkflowStatus.WaitingForStartup && selected.Lease?.Status == ReservationStatus.Prepared)
+        @if (selected.Workflow.Kind == "Maintenance" && selected.Lease?.Status is (ReservationStatus.Prepared or ReservationStatus.Releasing))
         {
-            <div class="recovery-panel" id="workflow-recovery"><h3>保守作業の起動待ち</h3><p>この保守作業が予約を保持しています。元の配布ツールで同じ実行を続けてください。サーバーの操作画面では、対象の保守作業の起動が表示されている場合に使えます。</p></div>
+            var canReleaseMaintenance = selected.Operations.All(x => OperationValidation.IsTerminal(x.Status));
+            var isWaitingStartup = selected.Workflow.Status == WorkflowStatus.WaitingForStartup && selected.Lease.Status == ReservationStatus.Prepared;
+            var heading = isWaitingStartup ? "保守作業の起動待ち" : selected.Lease.Status == ReservationStatus.Releasing ? "保守作業の予約解放中" : "保守作業の予約保持中";
+            <div class="recovery-panel" id="workflow-recovery"><h3>@heading</h3>
+            @if (isWaitingStartup)
+            {
+                <p>この保守作業が予約を保持しています。元の配布ツールで同じ実行を続けてください。サーバーの操作画面では、対象の保守作業の起動が表示されている場合に使えます。</p>
+            }
+            else if (selected.Lease.Status == ReservationStatus.Releasing)
+            {
+                <p>予約の解放処理が途中で止まっています。再試行して解放を完了できます。</p>
+            }
+            else
+            {
+                <p>この保守作業が予約を保持しています。元の実行が中断・終了して再開しない場合は、点検後に予約を解放できます。</p>
+            }
+            @if (canReleaseMaintenance)
+            {
+                <form method="post" asp-page-handler="Recover">
+                    <input type="hidden" name="workflowId" value="@selected.Workflow.WorkflowId" />
+                    <label>点検理由 <input name="reason" required maxlength="1024" /></label>
+                    <button class="button-danger" type="submit" name="action" value="AbortAfterInspection">@(selected.Lease.Status == ReservationStatus.Releasing ? "解放を再試行" : "点検後に予約を解放")</button>
+                </form>
+            }
+            </div>
+        }
+        @if (selected.Workflow.Kind == "SingleOperation" && selected.Lease?.Status == ReservationStatus.Releasing && selected.Operations.All(x => OperationValidation.IsTerminal(x.Status)))
+        {
+            <div class="recovery-panel" id="workflow-recovery"><h3>予約解放中</h3><p>予約の解放処理が途中で止まっています。再試行して解放を完了できます。</p>
+                <form method="post" asp-page-handler="Recover">
+                    <input type="hidden" name="workflowId" value="@selected.Workflow.WorkflowId" />
+                    <label>点検理由 <input name="reason" required maxlength="1024" /></label>
+                    <button class="button-danger" type="submit" name="action" value="AbortAfterInspection">解放を再試行</button>
+                </form>
+            </div>
         }
         @if (selected.Lease?.Status == ReservationStatus.RecoveryRequired)
         {
             var canRelease = selected.Operations.All(x => OperationValidation.IsTerminal(x.Status));
             var canResumeData = selected.Workflow.Kind == "SingleOperation" && selected.Operations.Any(x => x.Kind is (OperationKind.RestoreBackup or OperationKind.CreateBackup) && x.Status == OperationStatus.NeedsAttention);
             var canRecoverPreparation = selected.Workflow.Kind == "Maintenance" && !selected.Lease.PreparedOnce;
-            var canUseForm = canRecoverPreparation || selected.Workflow.Kind == "SingleOperation" && (canRelease || canResumeData || Model.CanRescueShutdown);
+            var canAbortPreparedMaintenance = selected.Workflow.Kind == "Maintenance" && selected.Lease.PreparedOnce && canRelease;
+            var canUseForm = canRecoverPreparation || canAbortPreparedMaintenance || selected.Workflow.Kind == "SingleOperation" && (canRelease || canResumeData || Model.CanRescueShutdown);
             <div class="recovery-panel" id="workflow-recovery"><h3>点検・復旧</h3>
             @if (Model.ShutdownToRecover != null)
             {
@@ -88,6 +123,10 @@
                     @if (canRecoverPreparation)
                     {
                         <button type="submit" name="action" value="Resume">同じrunを再開</button><button type="submit" name="action" value="AbortAfterInspection">点検後に中断</button>
+                    }
+                    @if (canAbortPreparedMaintenance)
+                    {
+                        <button class="button-danger" type="submit" name="action" value="AbortAfterInspection">点検後に予約を解放</button>
                     }
                     @if (canResumeData)
                     {
