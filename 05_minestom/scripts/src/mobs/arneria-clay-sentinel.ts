@@ -1,6 +1,10 @@
 import { defineMob } from "@astralrecord/api";
 import type { Vec3 } from "@astralrecord/api";
 import { cmd, param, vec, vfx } from "@astralrecord/kit";
+import { circle, MELEE_TIMER, prepareMelee, resolveMelee } from "../shared/attack-preview.ts";
+
+const AIR_TICKS = 14; // 地形の事前判定と実際の跳躍で同じ滞空時間（0.7秒）を使う。
+const MELEE_TICKS = 8; // 通常打撃も振りかぶりの 0.4 秒間は回避できる。
 
 /**
  * アルネリア草原「クレイ・センチネル」(arneria_clay_sentinel) の攻撃 AI。
@@ -49,7 +53,7 @@ export default defineMob({
         const returning = param.bool(ctx.state, "returning", false);
         const busyUntilTick = param.num(ctx.state, "busyUntilTick", 0);
 
-        // 跳躍の溜め・滞空・着地直後の硬直中は行動を止める（「降りた直後は次の攻撃まで間がある」仕様）
+        // 通常打撃の予備動作や跳躍の溜め・滞空・着地直後の硬直中は行動を止める（「降りた直後は次の攻撃まで間がある」仕様）
         if (ctx.tick < busyUntilTick) {
             return {};
         }
@@ -100,63 +104,13 @@ export default defineMob({
         const nextLeapTick = param.num(ctx.state, "nextLeapTick", 0);
         const nextMeleeTick = param.num(ctx.state, "nextMeleeTick", 0);
 
-        // 跳躍着地パラメータ（YAML: activationRange 7, cooldownTicks 100, castTimeTicks 20, radius 2.0, damageRatio 1.15）
+        // 1. 7m 以内で視線が通るときだけ、標的の足元に向けて跳べる場所を探す。
         const leapRange = param.num(ctx.params, "activationRange", 7.0);
-        const leapCastTicks = param.int(ctx.params, "castTimeTicks", 20); // 着地予告から跳び上がるまでの溜め (1.0秒)
-        const leapAirTicks = 14; // 滞空時間 (0.7秒、旧実装準拠)
-        const leapRecoveryTicks = 24; // 着地直後の硬直時間 (1.2秒、反撃の隙)
-        const leapCooldownTicks = param.int(ctx.params, "cooldownTicks", 100); // 再使用間隔 (5.0秒)
-        const leapRadius = param.num(ctx.params, "radius", 2.0); // 着地衝撃の半径 (m)
-
-        // 1. 跳躍着地: 7m 以内・視線あり・クールダウン明けで発動
         if (visible && dist <= leapRange && ctx.tick >= nextLeapTick) {
-            const landing = target.position; // 開始時の標的足元を着地点として固定（歩いて円外へ回避可能）
-            const totalWarningTicks = leapCastTicks + leapAirTicks;
+            // 床や跳躍経路が塞がっていたら 1 秒は通常攻撃・追跡に戻り、連続探索を避ける。
             return {
-                state: {
-                    ...ctx.state,
-                    engaged: true,
-                    busyUntilTick: ctx.tick + totalWarningTicks + leapRecoveryTicks,
-                    nextLeapTick: ctx.tick + totalWarningTicks + leapCooldownTicks,
-                    nextMeleeTick: ctx.tick + totalWarningTicks + leapRecoveryTicks,
-                },
-                commands: [
-                    cmd.lookAt({ position: vec.addY(landing, 1.0) }),
-                    // 着地点決定の砂利・土音
-                    cmd.sound("minecraft:block.gravel.place", landing, 0.85, 0.75),
-                    // 溜め〜着地までの全期間、着地点を琥珀色の円テレグラフで予告する
-                    cmd.telegraph({
-                        shape: "circle",
-                        origin: landing,
-                        radius: leapRadius,
-                        durationTicks: totalWarningTicks,
-                        particle: "dust",
-                        rgb: [210, 145, 75],
-                    }),
-                    // 踏み切り前の足元に粘土の砂埃を舞わせる（全クライアント共通）
-                    cmd.particle({
-                        pattern: "dust",
-                        origin: vec.addY(ctx.self.position, 0.35),
-                        rgb: [185, 130, 80],
-                        size: 1.1,
-                        count: 8,
-                        spread: { x: 0.4, y: 0.2, z: 0.4 },
-                        viewers: "all",
-                    }),
-                    // 20 tick 後に跳躍開始、34 tick 後に着地衝撃を実行する
-                    ...cmd.timeline([
-                        {
-                            timerId: "leap_launch",
-                            delayTicks: leapCastTicks,
-                            state: { landing },
-                        },
-                        {
-                            timerId: "leap_impact",
-                            delayTicks: totalWarningTicks,
-                            state: { landing, radius: leapRadius },
-                        },
-                    ]),
-                ],
+                state: { ...ctx.state, engaged: true, nextLeapTick: ctx.tick + 20 },
+                commands: [cmd.planLeap({ position: target.position, airTicks: AIR_TICKS, timerId: "leap_ready" })],
             };
         }
 
@@ -169,15 +123,16 @@ export default defineMob({
                     ...ctx.state,
                     engaged: true,
                     nextMeleeTick: ctx.tick + meleeInterval,
+                    busyUntilTick: ctx.tick + MELEE_TICKS,
                 },
                 commands: [
                     cmd.lookAt({ targetId: target.id }),
                     cmd.sound("minecraft:entity.husk.ambient", ctx.self.position, 0.75, 0.85),
-                    cmd.damageEntity(target.id, "MELEE", 1.0, {
+                    ...prepareMelee(ctx.self.position, meleeRange, MELEE_TICKS, cmd.damageEntity(target.id, "MELEE", 1.0, {
                         knockback: 0.25,
                         hitParticle: "crit",
                         hitSound: "minecraft:entity.player.hurt",
-                    }),
+                    })),
                 ],
             };
         }
@@ -190,24 +145,54 @@ export default defineMob({
     },
 
     onTimer(ctx) {
-        const landing = (ctx.state.landing as Vec3 | undefined) ?? ctx.self.position;
+        if (ctx.timerId === MELEE_TIMER) return resolveMelee(ctx);
 
-        // 跳躍開始: 予告した着地点へ向かって放物線を描くように跳び上がる
-        if (ctx.timerId === "leap_launch") {
-            const origin = ctx.self.position;
-            const horizDist = vec.horizontalDistance(origin, landing);
-            const dir = vec.toward(origin, landing, true);
-            // 14 tick 滞空で着地点へ届く目安の水平速度（近すぎる場合は控えめ、最大 0.75）
-            const horizSpeed = Math.min(0.75, Math.max(0.12, horizDist / 11.0));
+        // landing は各通知の時点でサーバーから渡されるため、個体の持続状態には残さない。
+        const { landing, ...state } = ctx.state as typeof ctx.state & { landing?: Vec3 };
+        if (!landing) return {}; // 地形上、着地できない場合は溜めも攻撃も行わない。
+
+        if (ctx.timerId === "leap_ready") {
+            const delayTicks = param.int(ctx.params, "castTimeTicks", 20); // 1 秒の溜め
+            const cooldown = param.int(ctx.params, "cooldownTicks", 100); // 着地から 5 秒は再使用しない
+            const radius = param.num(ctx.params, "radius", 2.0); // 着地衝撃の半径 (m)
+            const warningTicks = delayTicks + AIR_TICKS;
+            const impactTick = ctx.tick + warningTicks;
+            const timerId = "leap_impact"; // 中断時に着地予告も消すため同一の ID を使う。
+            const recoveryTick = impactTick + 24; // 着地後 1.2 秒の反撃の隙
             return {
+                state: {
+                    ...state,
+                    busyUntilTick: recoveryTick,
+                    nextLeapTick: impactTick + cooldown,
+                    nextMeleeTick: recoveryTick,
+                    radius,
+                },
                 commands: [
                     cmd.lookAt({ position: vec.addY(landing, 1.0) }),
-                    cmd.sound("minecraft:entity.iron_golem.damage", origin, 0.7, 1.25),
-                    cmd.velocity({
-                        x: dir.x * horizSpeed,
-                        y: 0.56, // 粘土の番兵が弧を描いて跳び上がる上向き初速
-                        z: dir.z * horizSpeed,
+                    cmd.sound("minecraft:block.gravel.place", landing, 0.85, 0.75),
+                    // 同じ着地点を溜めから着地まで予告し、着地成功時だけ衝撃を発生させる。
+                    circle(landing, radius, warningTicks, timerId),
+                    cmd.leap({ position: landing, delayTicks, airTicks: AIR_TICKS, launchTimerId: "leap_launch", timerId }),
+                    // 踏み切り前に足元から粘土の砂埃を上げる。
+                    cmd.particle({
+                        pattern: "dust",
+                        origin: vec.addY(ctx.self.position, 0.35),
+                        rgb: [185, 130, 80],
+                        size: 1.1,
+                        count: 8,
+                        spread: { x: 0.4, y: 0.2, z: 0.4 },
+                        viewers: "all",
                     }),
+                ],
+            };
+        }
+
+        // 踏み切りの演出。実際の軌道は地形判定済みの cmd.leap に任せる。
+        if (ctx.timerId === "leap_launch") {
+            const origin = ctx.self.position;
+            return {
+                commands: [
+                    cmd.sound("minecraft:entity.iron_golem.damage", origin, 0.7, 1.25),
                     cmd.particle({
                         pattern: "cloud",
                         origin: vec.addY(origin, 0.2),
@@ -221,13 +206,12 @@ export default defineMob({
             };
         }
 
-        // 着地衝撃: 着地点へ位置を合わせて周囲半径 2.0m へ叩きつけダメージ
+        // 着地衝撃: 着地した位置の周囲半径 2.0m へ叩きつけダメージ
         if (ctx.timerId === "leap_impact") {
             const radius = param.num(ctx.state, "radius", param.num(ctx.params, "radius", 2.0));
             const damageRatio = param.num(ctx.params, "damageRatio", 1.15); // YAML 既定倍率 115%
             return {
                 commands: [
-                    cmd.teleport(landing),
                     cmd.sound("minecraft:block.stone.break", landing, 1.15, 0.8),
                     cmd.sound("minecraft:entity.iron_golem.damage", landing, 0.8, 0.65),
                     // Java 版向けの琥珀色シェーダー波紋リング

@@ -1,5 +1,8 @@
 import { defineMob } from "@astralrecord/api";
 import { cmd, param, vec, vfx } from "@astralrecord/kit";
+import { lane, MELEE_TIMER, prepareMelee, resolveMelee } from "../shared/attack-preview.ts";
+
+const MELEE_TICKS = 8; // 追い立てる通常打撃にも 0.4 秒の回避猶予を設ける。
 
 /**
  * モス・トゥームの地下遺跡「モス・ラッシャー」(moss_tomb_moss_rusher) の攻撃 AI。
@@ -66,16 +69,7 @@ export default defineMob({
                     // 身構えの合図音（ハスクの低いうなり声）
                     cmd.sound("minecraft:entity.husk.ambient", origin, 0.95, 0.75),
                     // 突進進路を 1.5 秒間、地面の矩形テレグラフで予告する
-                    cmd.telegraph({
-                        shape: "box",
-                        origin,
-                        direction: rushDir,
-                        length: rushLength,
-                        width: rushWidth,
-                        durationTicks: rushCastTicks,
-                        particle: "dust",
-                        rgb: [95, 195, 85],
-                    }),
+                    lane(origin, rushDir, rushLength, rushWidth, rushCastTicks),
                     // 足元に苔の粒子を巻き上げて溜め動作を分かりやすくする（全クライアント共通）
                     cmd.particle({
                         pattern: "cloud",
@@ -104,15 +98,16 @@ export default defineMob({
                 state: {
                     ...ctx.state,
                     nextMeleeTick: ctx.tick + meleeIntervalTicks,
+                    busyUntilTick: ctx.tick + MELEE_TICKS,
                 },
                 commands: [
                     cmd.lookAt({ targetId: target.id }),
                     cmd.sound("minecraft:entity.husk.ambient", ctx.self.position, 0.75, 1.05),
-                    cmd.damageEntity(target.id, "MELEE", 1.0, {
+                    ...prepareMelee(ctx.self.position, meleeRange, MELEE_TICKS, cmd.damageEntity(target.id, "MELEE", 1.0, {
                         knockback: 0.25,
                         hitParticle: "crit",
                         hitSound: "minecraft:entity.player.hurt",
-                    }),
+                    })),
                 ],
             };
         }
@@ -124,6 +119,7 @@ export default defineMob({
     },
 
     onTimer(ctx) {
+        if (ctx.timerId === MELEE_TIMER) return resolveMelee(ctx);
         if (ctx.timerId !== "moss_rush") return {};
 
         const origin = (ctx.state.origin as { x: number; y: number; z: number } | undefined) ?? ctx.self.position;
