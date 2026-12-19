@@ -213,7 +213,7 @@ public final class DungeonPanel {
         boolean rising = !settled && age < 2;
         return switch (room.role()) {
             case START -> rising ? ENTRANCE_RISING : ENTRANCE;
-            case NORMAL -> rising ? ROOM_RISING : room.shape() == DungeonRoomShape.CYLINDER ? ROUND_ROOM : RECTANGULAR_ROOM;
+            case NORMAL, TREASURE, REST, ELITE -> rising ? ROOM_RISING : room.shape() == DungeonRoomShape.CYLINDER ? ROUND_ROOM : RECTANGULAR_ROOM;
             case BOSS -> rising ? BOSS_RISING : BOSS_ROOM;
         };
     }

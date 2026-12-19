@@ -145,19 +145,25 @@ public final class DungeonLayoutPlanner {
                 .orElseThrow()
                 .id;
 
+        Map<Integer, DungeonLayout.RoomRole> roles = assignRoles(
+                placedRooms,
+                startRoomId,
+                bossRoomId,
+                traversal,
+                generation.specialRooms(),
+                random
+        );
+        if (roles == null) {
+            return null;
+        }
         List<DungeonLayout.Room> rooms = new ArrayList<>(placedRooms.size());
         for (PlacedRoom room : placedRooms) {
-            DungeonLayout.RoomRole role = room.id == startRoomId
-                    ? DungeonLayout.RoomRole.START
-                    : room.id == bossRoomId
-                    ? DungeonLayout.RoomRole.BOSS
-                    : DungeonLayout.RoomRole.NORMAL;
             rooms.add(new DungeonLayout.Room(
                     room.id,
                     room.bounds,
                     room.shape,
                     room.type,
-                    role,
+                    roles.getOrDefault(room.id, DungeonLayout.RoomRole.NORMAL),
                     traversal.distance.get(room.id)
             ));
         }
@@ -579,6 +585,63 @@ public final class DungeonLayoutPlanner {
 
     private int chooseInclusive(SplittableRandom random, DungeonGeneration.IntRange range) {
         return range.min() + random.nextInt(range.max() - range.min() + 1);
+    }
+
+    private Map<Integer, DungeonLayout.RoomRole> assignRoles(
+            List<PlacedRoom> placedRooms,
+            int startRoomId,
+            int bossRoomId,
+            Traversal traversal,
+            DungeonGeneration.SpecialRooms special,
+            SplittableRandom random
+    ) {
+        Map<Integer, DungeonLayout.RoomRole> roles = new HashMap<>();
+        roles.put(startRoomId, DungeonLayout.RoomRole.START);
+        roles.put(bossRoomId, DungeonLayout.RoomRole.BOSS);
+        if (special.total() <= 0) {
+            return roles;
+        }
+        Map<Integer, Integer> childCounts = new HashMap<>();
+        for (int parentId : traversal.parent.values()) {
+            childCounts.merge(parentId, 1, Integer::sum);
+        }
+        List<PlacedRoom> leafCandidates = new ArrayList<>();
+        List<PlacedRoom> internalCandidates = new ArrayList<>();
+        for (PlacedRoom room : placedRooms) {
+            if (room.id != startRoomId && room.id != bossRoomId) {
+                if (childCounts.getOrDefault(room.id, 0) == 0) leafCandidates.add(room);
+                else internalCandidates.add(room);
+            }
+        }
+        int lockedCount = special.elite() + special.treasure();
+        if (leafCandidates.size() < lockedCount) {
+            // 鍵付き部屋をすべて葉ノードに配置できない木はリトライさせ、奥の部屋が塞がる詰まりを防ぐ。
+            return null;
+        }
+        leafCandidates.sort(Comparator
+                .comparingInt((PlacedRoom r) -> traversal.distance.getOrDefault(r.id, 0)).reversed()
+                .thenComparingInt(PlacedRoom::id));
+
+        int index = 0;
+        for (int i = 0; i < special.elite(); i++) {
+            roles.put(leafCandidates.get(index++).id, DungeonLayout.RoomRole.ELITE);
+        }
+        for (int i = 0; i < special.treasure(); i++) {
+            roles.put(leafCandidates.get(index++).id, DungeonLayout.RoomRole.TREASURE);
+        }
+        if (special.rest() > 0) {
+            List<PlacedRoom> restPool = new ArrayList<>(internalCandidates);
+            restPool.addAll(leafCandidates.subList(index, leafCandidates.size()));
+            int maxDist = restPool.stream().mapToInt(r -> traversal.distance.getOrDefault(r.id, 1)).max().orElse(2);
+            int targetDist = Math.max(1, maxDist / 2);
+            restPool.sort(Comparator
+                    .comparingInt((PlacedRoom r) -> Math.abs(traversal.distance.getOrDefault(r.id, 1) - targetDist))
+                    .thenComparingInt(r -> r.id));
+            for (int i = 0; i < special.rest() && i < restPool.size(); i++) {
+                roles.put(restPool.get(i).id, DungeonLayout.RoomRole.REST);
+            }
+        }
+        return roles;
     }
 
     private static final class Node {

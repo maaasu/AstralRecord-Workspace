@@ -69,6 +69,9 @@ public final class DungeonRoomGuides {
         String role = switch (room.role()) {
             case START -> "P_7054";
             case NORMAL -> "P_7055";
+            case TREASURE -> "dungeon_room_role_treasure";
+            case REST -> "dungeon_room_role_rest";
+            case ELITE -> "dungeon_room_role_elite";
             case BOSS -> "P_7056";
         };
         String status = room.role() == DungeonLayout.RoomRole.START ? "P_7077" : switch (room.state()) {

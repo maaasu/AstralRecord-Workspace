@@ -22,6 +22,9 @@ import dev.astralrecord.server.feature.challenge.ChallengeRuns.Outcome;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.Run;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.State;
 import dev.astralrecord.server.feature.challenge.hud.ChallengeHud;
+import dev.astralrecord.server.feature.challenge.dungeon.DungeonBossBlessing;
+import dev.astralrecord.server.feature.challenge.dungeon.DungeonLayout;
+import dev.astralrecord.server.feature.challenge.dungeon.DungeonRooms;
 import dev.astralrecord.server.feature.challenge.panel.BossPanel;
 import dev.astralrecord.server.shared.hud.TitleYield;
 import dev.astralrecord.server.shared.hud.panel.PanelGlyphs;
@@ -61,7 +64,9 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
@@ -69,9 +74,17 @@ import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.condition.CommandCondition;
 import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
+import net.minestom.server.network.packet.server.play.BlockActionPacket;
+import net.minestom.server.network.packet.server.play.ParticlePacket;
+import net.minestom.server.particle.Particle;
+import net.minestom.server.sound.SoundEvent;
+import net.minestom.server.tag.Tag;
 import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.event.entity.EntityDeathEvent;
 import net.minestom.server.event.player.PlayerBlockInteractEvent;
@@ -163,6 +176,10 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     private volatile ChallengeCatalog catalog = ChallengeCatalog.empty();
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
     private volatile Consumer<Player> revivalRefill = ignored -> {};
+    private volatile Consumer<Player> restRecover = ignored -> {};
+    private final Map<UUID, ActionMenu> activeBlessingMenus = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> restCooldowns = new ConcurrentHashMap<>();
+    private static final Tag<UUID> BLESSING_RUN_TAG = Tag.Transient("astralrecord.dungeon_blessing_run");
     private final Map<UUID, FieldDeathMarker> deathMarkers = new ConcurrentHashMap<>();
     private final Object catalogLock = new Object();
     private volatile String appliedRevision;
@@ -254,13 +271,30 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
     /** 報酬チェストや帰還ブロックへ近づきながら右クリックしてもクライアント側で弾かれないよう、リーチ制限を解除する余裕距離。 */
     private static final double BLOCK_REACH_APPROACH_MARGIN = 3.0;
 
+    public void onRestRecover(Consumer<Player> listener) {
+        this.restRecover = Objects.requireNonNull(listener);
+    }
+
     /** 通常のリーチ周辺にある、プレイヤー自身のダンジョンの操作だけを例外にする。 */
     public boolean hasDungeonBlockInReach(Player player) {
         Run run = dungeonWithBlockInputs(player);
         if (run == null) return false;
-        return reachableBlock(player, run.returnPosition(), Block.LODESTONE)
+        if (reachableBlock(player, run.returnPosition(), Block.LODESTONE)
                 || run.state() == State.RESULT && reachableBlock(player, run.rewardPosition(), Block.CHEST)
-                && rewards.canOpen(player, run);
+                && rewards.canOpen(player, run)) {
+            return true;
+        }
+        DungeonRooms rooms = runs.dungeonRooms(run);
+        if (rooms == null) return false;
+        for (Pos pos : rooms.specialInteractPositions()) {
+            if (BlockReach.inRange(player, pos, BLOCK_REACH_APPROACH_MARGIN)) return true;
+        }
+        Point target = player.getTargetBlockPosition(7);
+        if (target != null && rooms.gateConnectionAt(target) != null
+                && BlockReach.inRange(player, target, BLOCK_REACH_APPROACH_MARGIN)) {
+            return true;
+        }
+        return false;
     }
 
     private static boolean reachableBlock(Player player, Point position, Block block) {
@@ -280,13 +314,38 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         Point returnPosition = run.returnPosition();
         boolean exit = returnPosition != null && event.getBlock().compare(Block.LODESTONE)
                 && position.sameBlock(returnPosition);
-        if (!reward && !exit) return false;
-        if (BlockReach.isVisibleClick(player, position, event.getCursorPosition())) {
-            if (reward) rewards.open(player, run);
-            else if (player.isSneaking()) openCancelFromDrop(player);
-            else runs.returnGate(player);
+        if (reward || exit) {
+            if (BlockReach.isVisibleClick(player, position, event.getCursorPosition())) {
+                if (reward) rewards.open(player, run);
+                else if (player.isSneaking()) openCancelFromDrop(player);
+                else runs.returnGate(player);
+            }
+            return true;
         }
-        return true;
+        DungeonRooms rooms = runs.dungeonRooms(run);
+        if (rooms == null) return false;
+        Integer gateConn = rooms.gateConnectionAt(position);
+        if (gateConn != null) {
+            if (BlockReach.isVisibleClick(player, position, event.getCursorPosition())) {
+                handleGateInteract(player, run, rooms, gateConn);
+            }
+            return true;
+        }
+        Integer restRoom = rooms.restRoomAt(position);
+        if (restRoom != null) {
+            if (BlockReach.isVisibleClick(player, position, event.getCursorPosition())) {
+                handleRestInteract(player, run, restRoom, position);
+            }
+            return true;
+        }
+        Integer treasureRoom = rooms.treasureRoomAt(position);
+        if (treasureRoom != null && event.getBlock().compare(Block.CHEST)) {
+            if (BlockReach.isVisibleClick(player, position, event.getCursorPosition())) {
+                handleTreasureInteract(player, run, treasureRoom, position);
+            }
+            return true;
+        }
+        return false;
     }
 
     private Run dungeonWithBlockInputs(Player player) {
@@ -1054,10 +1113,12 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         var snapshot = runMasters.getOrDefault(run.id(), catalog);
         var master = snapshot.mob(mobId).orElse(null);
         if (master == null) return CompletableFuture.failedFuture(new IllegalArgumentException("挑戦Mobがありません　" + mobId));
+        var mod = run.inDungeonBossRoom(point) ? runs.bossModifiers(run) : DungeonBossBlessing.Modifiers.IDENTITY;
         var mob = CombatMob.challenge(master, level, point,
                 player -> player.getGameMode() != GameMode.SPECTATOR && isCurrent(player)
                         && player.getInstance() == instance && run.members().contains(player),
-                this::defense, null, 1, 1, 0, 0);
+                this::defense, null, mod.hpScale(), mod.attackScale(), mod.defenseScale(),
+                mod.speedScale(), mod.attackIntervalScale(), 0, 0);
         if (run.definition().type() == ChallengeType.BOSS) {
             mob.eventNode().addListener(EntityDamageEvent.class, event -> sessions.activity.bossDamage(run, mob, event));
         }
@@ -1358,8 +1419,207 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         run.members().forEach(member -> {
             clearDeathMarker(member.getUuid());
             entryGlow.clear(member);
+            restCooldowns.remove(member.getUuid());
+            var blessingMenu = activeBlessingMenus.remove(member.getUuid());
+            if (blessingMenu != null && member.getOpenInventory() instanceof ActionMenu open
+                    && BedrockInventoryBridge.logical(open) == blessingMenu) {
+                member.closeInventory();
+            }
         });
         run.members().forEach(enrolledAccounts::remove);
+    }
+
+    private void handleGateInteract(Player player, Run run, DungeonRooms rooms, int connection) {
+        var result = runs.tryUnlockGate(player, connection);
+        String language = sessions.language(player);
+        switch (result) {
+            case UNLOCKED -> {
+                var edge = rooms.layout.connections().get(connection);
+                var role = rooms.layout.rooms().get(edge.toRoomId()).role();
+                String key = role == DungeonLayout.RoomRole.TREASURE
+                        ? "challenge_dungeon_gate_unlocked_treasure" : "challenge_dungeon_gate_unlocked_elite";
+                for (var member : run.members()) {
+                    if (member.isOnline() && member.getInstance() == run.instance()) {
+                        api.messages().sendSystem(member, sessions.language(member), key, Component.text(player.getUsername()));
+                    }
+                }
+            }
+            case NO_KEY -> {
+                var edge = rooms.layout.connections().get(connection);
+                var role = rooms.layout.rooms().get(edge.toRoomId()).role();
+                String key = role == DungeonLayout.RoomRole.TREASURE
+                        ? "challenge_dungeon_gate_need_treasure_key" : "challenge_dungeon_gate_need_elite_key";
+                api.messages().sendSystem(player, language, key);
+                GuiSound.DENY.play(player);
+            }
+            case PARENT_LOCKED -> {
+                api.messages().sendSystem(player, language, "challenge_dungeon_gate_parent_locked");
+                GuiSound.DENY.play(player);
+            }
+            case BUSY -> GuiSound.DENY.play(player);
+            case NOT_LOCKED, INVALID -> {}
+        }
+    }
+
+    private void handleRestInteract(Player player, Run run, int roomId, Point pos) {
+        long now = player.getAliveTicks();
+        Long last = restCooldowns.get(player.getUuid());
+        if (last != null && now - last < 10L) {
+            return;
+        }
+        restCooldowns.put(player.getUuid(), now);
+        restRecover.accept(player);
+        var instance = run.instance();
+        if (instance != null) {
+            Pos p = new Pos(pos.x() + 0.5, pos.y() + 1.1, pos.z() + 0.5);
+            var pkt = new ParticlePacket(Particle.HEART, p, new Vec(0.45, 0.35, 0.45), 0.02f, 8);
+            for (var viewer : instance.getPlayers()) {
+                if (viewer.getPosition().distanceSquared(p) <= 32 * 32) viewer.sendPacket(pkt);
+            }
+        }
+        String language = sessions.language(player);
+        var menu = new ActionMenu(InventoryType.CHEST_3_ROW,
+                api.messages().component(language, "challenge_dungeon_rest_dialog_title"));
+        fillChallengePanel(menu);
+        var yes = ItemStack.of(Material.LIME_CONCRETE)
+                .withCustomName(api.messages().component(language, "challenge_dungeon_rest_respawn_yes"))
+                .withLore(List.of(api.messages().component(language, "challenge_dungeon_rest_respawn_yes_lore")));
+        var no = ItemStack.of(Material.RED_CONCRETE)
+                .withCustomName(api.messages().component(language, "challenge_dungeon_rest_respawn_no"))
+                .withLore(List.of(api.messages().component(language, "challenge_dungeon_rest_respawn_no_lore")));
+        menu.button(11, yes, () -> {
+            if (runs.setRespawnRoom(player, roomId)) {
+                GuiSound.SUCCESS.play(player);
+                api.messages().sendSystem(player, language, "challenge_dungeon_rest_respawn_updated");
+            }
+            player.closeInventory();
+        });
+        menu.button(15, no, () -> {
+            GuiSound.CLOSE.play(player);
+            player.closeInventory();
+        });
+        if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
+    }
+
+    private void handleTreasureInteract(Player player, Run run, int roomId, Point pos) {
+        boolean firstOpen = runs.claimTreasure(player, roomId);
+        var instance = run.instance();
+        if (firstOpen && instance != null) {
+            Pos center = new Pos(pos.x() + 0.5, pos.y() + 0.8, pos.z() + 0.5);
+            var openSound = Sound.sound(SoundEvent.BLOCK_CHEST_OPEN, Sound.Source.BLOCK, 0.9f, 1.0f);
+            var pkt = new ParticlePacket(Particle.TOTEM_OF_UNDYING, center, new Vec(0.4, 0.4, 0.4), 0.1f, 20);
+            var action = new BlockActionPacket(pos, (byte) 1, (byte) 1, Block.CHEST);
+            for (var viewer : instance.getPlayers()) {
+                if (viewer.getPosition().distanceSquared(center) <= 32 * 32) {
+                    viewer.playSound(openSound, center);
+                    viewer.sendPacket(pkt);
+                    viewer.sendPacket(action);
+                }
+            }
+        }
+        var currentCatalog = runMasters.getOrDefault(run.id(), catalog);
+        if (!rewards.openTreasure(run, player, roomId, currentCatalog, boosts.rates().drop())) {
+            api.messages().sendSystem(player, sessions.language(player), "challenge_dungeon_treasure_empty");
+            GuiSound.DENY.play(player);
+        }
+    }
+
+    @Override public void keyDropped(Run run, Player killer, ChallengeRuns.DungeonKeyKind kind, Pos position) {
+        var instance = run.instance();
+        if (instance == null || position == null) return;
+        Material keyMat = kind == ChallengeRuns.DungeonKeyKind.TREASURE
+                ? Objects.requireNonNullElse(Material.fromKey("minecraft:trial_key"), Material.GOLD_INGOT)
+                : Objects.requireNonNullElse(Material.fromKey("minecraft:ominous_trial_key"), Material.NETHER_STAR);
+        var particle = kind == ChallengeRuns.DungeonKeyKind.TREASURE ? Particle.HAPPY_VILLAGER : Particle.SOUL_FIRE_FLAME;
+        var sound = Sound.sound(SoundEvent.BLOCK_AMETHYST_BLOCK_CHIME, Sound.Source.AMBIENT, 1.0f,
+                kind == ChallengeRuns.DungeonKeyKind.TREASURE ? 1.25f : 0.9f);
+        String msgKey = kind == ChallengeRuns.DungeonKeyKind.TREASURE
+                ? "challenge_dungeon_key_dropped_treasure" : "challenge_dungeon_key_dropped_elite";
+        for (var member : run.members()) {
+            if (member.isOnline() && member.getInstance() == instance) {
+                member.playSound(sound, position);
+                api.messages().sendSystem(member, sessions.language(member), msgKey);
+            }
+        }
+        // 鍵獲得アニメーション（浮上・回転しながらパーティクルを散らして消滅）
+        Entity display = new Entity(EntityType.ITEM_DISPLAY);
+        display.setNoGravity(true);
+        display.setHasPhysics(false);
+        display.editEntityMeta(ItemDisplayMeta.class, meta -> {
+            meta.setItemStack(ItemStack.of(keyMat));
+            meta.setScale(new Vec(0.85, 0.85, 0.85));
+            meta.setTransformationInterpolationDuration(2);
+        });
+        Pos startPos = position.add(0, 0.8, 0);
+        display.setInstance(instance, startPos).thenAccept(ignored -> {
+            int[] tick = {0};
+            MinecraftServer.getSchedulerManager().submitTask(() -> {
+                if (display.isRemoved() || display.getInstance() != instance || tick[0] >= 24) {
+                    if (!display.isRemoved()) display.remove();
+                    return TaskSchedule.stop();
+                }
+                int t = tick[0]++;
+                Pos next = startPos.add(0, t * 0.06, 0).withYaw((t * 18f) % 360f);
+                display.teleport(next);
+                var burst = new ParticlePacket(particle, next, new Vec(0.22, 0.22, 0.22), 0.03f, 4);
+                var spark = new ParticlePacket(Particle.END_ROD, next, new Vec(0.15, 0.15, 0.15), 0.02f, 2);
+                for (var viewer : instance.getPlayers()) {
+                    if (viewer.getPosition().distanceSquared(next) <= 48 * 48) {
+                        viewer.sendPacket(burst);
+                        if (t % 2 == 0) viewer.sendPacket(spark);
+                    }
+                }
+                return TaskSchedule.tick(1);
+            });
+        });
+    }
+
+    @Override public void eliteCleared(Run run, int roomId) {
+        var choices = DungeonBossBlessing.pickChoices(
+                java.util.concurrent.ThreadLocalRandom.current(), 3, runs.chosenBlessingIds(run));
+        if (choices.isEmpty()) return;
+        boolean[] resolved = {false};
+        int[] slots = {11, 13, 15};
+        for (var member : run.members()) {
+            if (!member.isOnline() || member.getInstance() != run.instance()) continue;
+            String language = sessions.language(member);
+            var menu = new ActionMenu(InventoryType.CHEST_3_ROW,
+                    api.messages().component(language, "challenge_dungeon_blessing_title"));
+            menu.setTag(BLESSING_RUN_TAG, run.id());
+            fillChallengePanel(menu);
+            for (int i = 0; i < choices.size() && i < slots.length; i++) {
+                var blessing = choices.get(i);
+                var icon = ItemStack.of(blessing.icon())
+                        .withCustomName(Component.text(blessing.name(), NamedTextColor.GOLD))
+                        .withLore(List.of(
+                                Component.text(blessing.description(), NamedTextColor.YELLOW),
+                                api.messages().component(language, "challenge_dungeon_blessing_click")));
+                menu.button(slots[i], icon, () -> {
+                    synchronized (resolved) {
+                        if (resolved[0]) return;
+                        resolved[0] = true;
+                    }
+                    runs.addBossBlessing(run, blessing);
+                    for (var target : run.members()) {
+                        var opened = activeBlessingMenus.remove(target.getUuid());
+                        if (opened != null && target.getOpenInventory() instanceof ActionMenu cur
+                                && BedrockInventoryBridge.logical(cur) == opened) {
+                            target.closeInventory();
+                        }
+                        if (target.isOnline() && target.getInstance() == run.instance()) {
+                            GuiSound.SUCCESS.play(target);
+                            api.messages().sendSystem(target, sessions.language(target),
+                                    "challenge_dungeon_blessing_chosen",
+                                    Component.text(member.getUsername()),
+                                    Component.text(blessing.name()),
+                                    Component.text(blessing.description()));
+                        }
+                    }
+                });
+            }
+            activeBlessingMenus.put(member.getUuid(), menu);
+            if (BedrockInventoryBridge.open(member, menu) != null) GuiSound.OPEN.play(member);
+        }
     }
 
     @Override public List<ChallengeCommands.Active> activeChallenges() {

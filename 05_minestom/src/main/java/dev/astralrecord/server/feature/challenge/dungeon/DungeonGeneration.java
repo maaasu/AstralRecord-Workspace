@@ -8,7 +8,15 @@ import static dev.astralrecord.server.feature.challenge.ChallengeMasterValues.*;
 
 public record DungeonGeneration(int areaWidth, int areaDepth, int baseY, IntRange roomCount,
         IntRange roomSize, IntRange bossRoomSize, int roomHeight, int corridorWidth, int corridorHeight,
-        double splitRatioMin, double splitRatioMax, List<WeightedShape> roomShapes, List<WeightedRoomType> roomTypes) {
+        double splitRatioMin, double splitRatioMax, List<WeightedShape> roomShapes, List<WeightedRoomType> roomTypes,
+        SpecialRooms specialRooms) {
+
+    public DungeonGeneration(int areaWidth, int areaDepth, int baseY, IntRange roomCount,
+            IntRange roomSize, IntRange bossRoomSize, int roomHeight, int corridorWidth, int corridorHeight,
+            double splitRatioMin, double splitRatioMax, List<WeightedShape> roomShapes, List<WeightedRoomType> roomTypes) {
+        this(areaWidth, areaDepth, baseY, roomCount, roomSize, bossRoomSize, roomHeight, corridorWidth,
+                corridorHeight, splitRatioMin, splitRatioMax, roomShapes, roomTypes, SpecialRooms.NONE);
+    }
 
     public DungeonGeneration {
         if (areaWidth < 32 || areaWidth > 256 || areaDepth < 32 || areaDepth > 256)
@@ -25,8 +33,29 @@ public record DungeonGeneration(int areaWidth, int areaDepth, int baseY, IntRang
             throw new IllegalArgumentException("splitRatio は 0.25..0.50 です");
         if (roomShapes.isEmpty() || roomTypes.isEmpty())
             throw new IllegalArgumentException("部屋形状・種別の抽選候補がありません");
+        if (specialRooms == null) specialRooms = SpecialRooms.NONE;
+        int minNormal = (specialRooms.treasure() > 0 || specialRooms.elite() > 0) ? 1 : 0;
+        if (roomCount.min() < 2 + specialRooms.total() + minNormal) {
+            throw new IllegalArgumentException("generation.roomCount.min は特別部屋・入口・ボス部屋および必要な通常部屋の合計以上が必要です");
+        }
         roomShapes = List.copyOf(roomShapes);
         roomTypes = List.copyOf(roomTypes);
+    }
+
+    public record SpecialRooms(int treasure, int rest, int elite) {
+        public static final SpecialRooms NONE = new SpecialRooms(0, 0, 0);
+
+        public SpecialRooms {
+            if (treasure < 0 || rest < 0 || elite < 0)
+                throw new IllegalArgumentException("specialRooms の数は0以上が必要です");
+        }
+
+        public int total() { return treasure + rest + elite; }
+
+        public static SpecialRooms read(JsonObject g) {
+            var s = object(g, "specialRooms");
+            return new SpecialRooms(integer(s, "treasure", 0), integer(s, "rest", 0), integer(s, "elite", 0));
+        }
     }
 
     public record IntRange(int min, int max) {
@@ -67,7 +96,7 @@ public record DungeonGeneration(int areaWidth, int areaDepth, int baseY, IntRang
                 integer(g, "baseY", 64), IntRange.read(g, "roomCount", 7, 11), size,
                 IntRange.read(g, "bossRoomSize", size.min(), size.max()), integer(g, "roomHeight", 8),
                 integer(g, "corridorWidth", 3), integer(g, "corridorHeight", 4),
-                number(ratio, "min", .35), number(ratio, "max", .50), shapes, types);
+                number(ratio, "min", .35), number(ratio, "max", .50), shapes, types, SpecialRooms.read(g));
     }
 
     public static int weight(JsonObject row) {

@@ -24,7 +24,14 @@ public final class ChallengeHud {
     public record Participant(String name, boolean waiting) {}
 
     public record Snapshot(Definition definition, Phase phase, int phaseSeconds, long elapsedSeconds,
-                           int deaths, int clearedRooms, int totalRooms, List<Participant> participants) {
+                           int deaths, int clearedRooms, int totalRooms, List<Participant> participants,
+                           int treasureKeys, int treasureKeysMax, int eliteKeys, int eliteKeysMax, int blessingCount) {
+        public Snapshot(Definition definition, Phase phase, int phaseSeconds, long elapsedSeconds,
+                        int deaths, int clearedRooms, int totalRooms, List<Participant> participants) {
+            this(definition, phase, phaseSeconds, elapsedSeconds, deaths, clearedRooms, totalRooms, participants,
+                    0, 0, 0, 0, 0);
+        }
+
         public Snapshot {
             participants = List.copyOf(participants);
         }
@@ -73,7 +80,23 @@ public final class ChallengeHud {
                 rows.add(new Row(deaths));
             }
             if (time != null) rows.add(new Row(time));
-            if (view.phase() == Phase.RUNNING) rows.add(text(messages.text(language, "P_5672"), Tone.GRAY));
+            if (view.treasureKeysMax() > 0 || view.eliteKeysMax() > 0) {
+                var treasureCell = new Cell("🗝 " + messages.text(language, "challenge_hud_treasure_key"),
+                        view.treasureKeys() + "/" + view.treasureKeysMax(), Tone.GOLD);
+                var eliteCell = new Cell("⚔ " + messages.text(language, "challenge_hud_elite_key"),
+                        view.eliteKeys() + "/" + view.eliteKeysMax(), Tone.RED);
+                rows.add(new Row(treasureCell, eliteCell));
+            }
+            if (view.phase() == Phase.RUNNING) {
+                if (view.blessingCount() > 0) {
+                    rows.add(new Row(
+                            new Cell(messages.text(language, "P_5672"), null, Tone.GRAY),
+                            new Cell("✦ " + messages.text(language, "challenge_hud_blessing"),
+                                    Integer.toString(view.blessingCount()), Tone.GOLD)));
+                } else {
+                    rows.add(text(messages.text(language, "P_5672"), Tone.GRAY));
+                }
+            }
             if (view.phase() == Phase.RETURNING) rows.add(new Row(new Cell(messages.text(language, "P_5671"),
                     remaining(view.phaseSeconds()), Tone.GOLD)));
         }

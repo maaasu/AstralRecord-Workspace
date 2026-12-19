@@ -32,6 +32,7 @@
 | `generation.area.width/depth` | Integer | `128/128`。各 `32..256`、積 65,536 以下 |
 | `generation.baseY` | Integer | `64`。天井を含め `-60..316` 内 |
 | `generation.roomCount.min/max` | Integer | `7/11`、`3..64`。seed 抽選 |
+| `generation.specialRooms.treasure/rest/elite` | Integer | 各 `0`、`0` 以上。宝物・休憩・エリート部屋数。`roomCount.min` は `2 + 合計` 以上 |
 | `generation.roomSize.min/max` | Integer | `11/23`、`7..64` |
 | `generation.bossRoomSize.min/max` | Integer | `generation.roomSize` と同値、`7..64`。min は `roomSize.min` 以上。最初の BSP 分割で専用葉区画を予約し、この範囲で BOSS 部屋の幅・奥行きを抽選する |
 | `generation.roomHeight` | Integer | `8`、`5..32` |
@@ -57,6 +58,8 @@
 | `theme.decorations.accent[]` | List | `COAL_ORE:1`。`ORE_CHAMBER` の外周壁accent Materialと正の相対weight |
 | `encounter.normalMobPool[].weight` | Integer | `1`。正の相対 weight |
 | `encounter.mobsPerRoom.min/max` | Integer | `2/4`、`1..16` |
+| `encounter.eliteMobPool[]` | List | 任意。エリート部屋用の `mobId` / `level` / `weight`（省略時は `normalMobPool`） |
+| `encounter.elitesPerRoom.min/max` | Integer | `1/2`、`1..8` |
 | `encounter.ensureMobVariety` | Boolean | `false`。`true` は通常部屋の適格候補の各Mob IDを1体ずつ先に採用し、残りをweightで抽選。`mobsPerRoom.min` はpool内の異なるMob ID数以上が必須。最初の戦闘部屋ではlevel上限を先に適用 |
 | `encounter.firstCombatRoomMaxMobLevel` | Integer | `10`。START直後に攻略する最初のNORMAL部屋候補の level 上限 |
 | `clearRewards.items[]` | List | プレイヤーごとにクリア時点で独立抽選する直接報酬 |
@@ -64,6 +67,7 @@
 | `clearRewards.items[].rate` | Double | `100.0`、有限値の `0.0..100.0`（%） |
 | `clearRewards.items[].amount` | String / Integer | `"1"`。1以上の固定整数または、1以上かつ min <= max の `"1~3"` 形式 |
 | `clearRewards.lootTable` | String | 任意の `loot_table:` 参照。直接報酬と独立抽選して結合 |
+| `treasureRewards` | Object | 任意の宝物部屋報酬（`clearRewards` と同形式の `items[]` と `lootTable`） |
 
 ダンジョンごとの DUNGEON World マスタは不要です。Plugin が共通インスタンスルートと保護設定から実行時 World 定義を生成します。
 
