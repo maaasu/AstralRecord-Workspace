@@ -1,0 +1,281 @@
+{
+  "providers": [
+    {
+      "type": "space",
+      "advances": {
+        " ": 3,
+        "\ue60f": 2
+      }
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/icon_cast_orb.png",
+      "height": 9,
+      "ascent": 8,
+      "chars": [
+        "\ue600"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/icon_wing_left.png",
+      "height": 9,
+      "ascent": 8,
+      "chars": [
+        "\ue601"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/icon_wing_right.png",
+      "height": 9,
+      "ascent": 8,
+      "chars": [
+        "\ue602"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/icon_timer.png",
+      "height": 9,
+      "ascent": 8,
+      "chars": [
+        "\ue603"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_00.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue610"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_01.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue611"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_02.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue612"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_03.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue613"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_04.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue614"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_05.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue615"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_06.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue616"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_07.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue617"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_08.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue618"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_09.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue619"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_10.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue61a"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_11.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue61b"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_12.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue61c"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_13.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue61d"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_14.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue61e"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_15.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue61f"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_16.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue620"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_17.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue621"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_18.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue622"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_19.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue623"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_20.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue624"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_21.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue625"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_22.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue626"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_23.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue627"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/bar_24.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue628"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/skill_cast/activation_banner.png",
+      "height": 5,
+      "ascent": -11,
+      "chars": [
+        "\ue629"
+      ]
+    }
+  ]
+}

@@ -48,6 +48,9 @@ public final class CombatDisplay {
     private static final Key HUD_FONT = Key.key("astralrecord", "combat_hud");
     private static final Key DETAILS_FONT = Key.key("astralrecord", "gameplay_hud_details");
     private static final Key DAMAGE_FONT = Key.key("astralrecord", "damage_number");
+    private static final int DETAILS_HEART_ICON = 0xe900;
+    private static final double INFINITE_HEALTH_THRESHOLD = 1_000_000_000d;
+    private static final net.kyori.adventure.text.format.TextColor LOW_HEALTH = net.kyori.adventure.text.format.TextColor.color(0xff9b85);
     private static final Tag<State> STATE = Tag.Transient("astralrecord.combat_display");
     private static final Component GAP = Component.text("  ");
     private static final int REFRESH_TICKS = 10;
@@ -179,7 +182,7 @@ public final class CombatDisplay {
 
         if (state.target != null && now >= state.targetUntil) state.target = null;
         double averageDps = dps.averageDps(player.getUuid(), character.accountId());
-        Component details = castingActive ? casting : targetDetails(state, now, pack);
+        Component details = castingActive ? casting : targetDetails(state, now, pack, fixedProfile);
         if (showDps) details = join(details, dpsText(averageDps, fixedProfile));
         if (dodgeWindowTicks > 0L) details = join(details, dodgeWindowText(dodgeWindowTicks));
         // 統合版ではクエスト追跡をサイドバーまたは専用パネルへ出し、アクションバーに混ぜない。
@@ -279,14 +282,70 @@ public final class CombatDisplay {
                 .font(DETAILS_FONT);
     }
 
-    private static Component targetDetails(State state, long now, boolean pack) {
+    private static Component targetDetails(State state, long now, boolean pack, boolean fixedProfile) {
         Hit hit = state.target;
         if (hit == null) return Component.empty();
-        Component details = hit.name().append(Component.space()).append(values(hit.currentHealth(), hit.maximumHealth()));
+        Component details = formatTargetSummary(hit.name(), hit.currentHealth(), hit.maximumHealth(), fixedProfile);
         if (state.inlineNumber && now < state.numberUntil) {
             details = details.append(Component.space()).append(number(hit.damage(), hit.critical(), pack));
         }
         return details;
+    }
+
+    /** 攻撃対象の名前とHPを、DPS表示やステータスHUDと同じ体裁で整形する。 */
+    static Component formatTargetSummary(Component name, double currentHealth, double maximumHealth, boolean fixedProfile) {
+        Component open = Component.text("[", NamedTextColor.GRAY);
+        Component close = Component.text("]", NamedTextColor.GRAY);
+        Component heart = fixedProfile
+                ? Component.text(Character.toString(DETAILS_HEART_ICON), NamedTextColor.WHITE).font(DETAILS_FONT)
+                : Component.text("♥", NamedTextColor.RED);
+        Component health = targetHealthValues(currentHealth, maximumHealth, fixedProfile);
+        if (fixedProfile) {
+            open = open.font(DETAILS_FONT);
+            close = close.font(DETAILS_FONT);
+        }
+        return Component.empty()
+                .append(open)
+                .append(name)
+                .append(Component.space())
+                .append(heart)
+                .append(Component.space())
+                .append(health)
+                .append(close);
+    }
+
+    private static Component targetHealthValues(double current, double maximum, boolean fixedProfile) {
+        Component text;
+        if (maximum >= INFINITE_HEALTH_THRESHOLD) {
+            text = Component.text(fixedProfile ? "INF" : "∞", NamedTextColor.GRAY);
+        } else {
+            boolean low = Double.isFinite(maximum) && maximum > 0d && current / maximum <= 0.25d;
+            text = Component.text(groupedAmount(Math.max(0d, current), fixedProfile), low ? LOW_HEALTH : NamedTextColor.WHITE)
+                    .append(Component.text("/", NamedTextColor.GRAY))
+                    .append(Component.text(groupedAmount(Math.max(0d, maximum), fixedProfile), NamedTextColor.GRAY));
+        }
+        return fixedProfile ? text.font(DETAILS_FONT) : text;
+    }
+
+    static String groupedAmount(double value, boolean detailsFont) {
+        String raw = amount(value);
+        // gameplay_hud_details に '<' 字形がないため、StatusHud と同様に最小単位 '0.1' で表す。
+        if (raw.startsWith("<")) return detailsFont ? "0.1" : raw;
+        int dot = raw.indexOf('.');
+        String integerPart = dot >= 0 ? raw.substring(0, dot) : raw;
+        String fractionPart = dot >= 0 ? raw.substring(dot) : "";
+        boolean negative = integerPart.startsWith("-");
+        String digits = negative ? integerPart.substring(1) : integerPart;
+        if (digits.length() <= 3) return raw;
+        var formatted = new StringBuilder(raw.length() + digits.length() / 3);
+        if (negative) formatted.append('-');
+        int firstGroup = digits.length() % 3;
+        if (firstGroup == 0) firstGroup = 3;
+        formatted.append(digits, 0, firstGroup);
+        for (int i = firstGroup; i < digits.length(); i += 3) {
+            formatted.append(',').append(digits, i, i + 3);
+        }
+        return formatted.append(fractionPart).toString();
     }
 
     /** 呼び出しは命中対象のtick。確定した値を取り出してから攻撃者のtickへ渡す。 */

@@ -503,6 +503,7 @@ function Publish-ResourcePacks {
     $combatRewardPlaque = $null
     $receptionDisplay = $null
     $hotbarEmptySlot = $null
+    $skillCastHud = $null
     $dungeonReturnPortal = $null
     $challengeCountdown = $null
     $challengeEntry = $null
@@ -859,6 +860,24 @@ function Publish-ResourcePacks {
             $hotbarEmptySlotAsset = 'assets/astralrecord/items/hotbar_empty_slot.json'
             $entry = $archive.GetEntry($hotbarEmptySlotAsset)
             if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing hotbar empty slot asset in Java pack: $hotbarEmptySlotAsset" }
+        }
+
+        $skillCastHudEntry = $archive.GetEntry('skill-cast-hud-version.txt')
+        if ($null -ne $skillCastHudEntry) {
+            if ($skillCastHudEntry.Length -ne 1) { throw 'Invalid skill cast HUD version marker.' }
+            $reader = [IO.StreamReader]::new($skillCastHudEntry.Open())
+            try { $skillCastHud = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+            if ($skillCastHud -cne '1') { throw 'Unsupported skill cast HUD version.' }
+            foreach ($skillCastAsset in @(
+                'assets/astralrecord/font/skill_cast.json'
+                'assets/astralrecord/textures/font/skill_cast/activation_banner.png'
+                'assets/astralrecord/textures/font/skill_cast/bar_00.png'
+                'assets/astralrecord/textures/font/skill_cast/bar_24.png'
+            )) {
+                $entry = $archive.GetEntry($skillCastAsset)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing skill cast HUD asset in Java pack: $skillCastAsset" }
+            }
         }
 
         $dungeonReturnPortalEntry = $archive.GetEntry('dungeon-return-portal-version.txt')
@@ -1439,6 +1458,9 @@ function Publish-ResourcePacks {
     }
     if ($null -ne $hotbarEmptySlot) {
         $javaManifest.hotbarEmptySlot = $hotbarEmptySlot
+    }
+    if ($null -ne $skillCastHud) {
+        $javaManifest.skillCastHud = $skillCastHud
     }
     if ($null -ne $dungeonReturnPortal) {
         $javaManifest.dungeonReturnPortal = $dungeonReturnPortal

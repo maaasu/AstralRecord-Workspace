@@ -110,6 +110,7 @@ public final class SkillActions {
     private ChallengeActions challenges;
     private JustDodgeSprite justDodgeSprite = new JustDodgeSprite(player -> false);
     private Predicate<Player> campfireSoundReady = player -> false;
+    private Predicate<Player> castHudReady = player -> false;
     private Predicate<Player> skillSoundsReady = player -> false;
     private Predicate<Player> javaSkillTooltips = player -> false;
 
@@ -220,6 +221,7 @@ public final class SkillActions {
 
     public void configureVisuals(ServerResourcePack.Features features) {
         campfireSoundReady = player -> ServerResourcePack.javaCampfireRecoveryReady(player, features);
+        castHudReady = player -> ServerResourcePack.javaSkillCastHudReady(player, features);
         skillSoundsReady = player -> ServerResourcePack.javaSkillSoundsReady(player, features);
         justDodgeSprite = new JustDodgeSprite(viewer -> ServerResourcePack.javaSkillEffectsReady(viewer, features));
         javaSkillTooltips = player -> ServerResourcePack.javaSkillTooltipsReady(player, features);
@@ -751,7 +753,8 @@ public final class SkillActions {
         Runtime state = players.get(player);
         if (state == null || state.connection != connection || !character.accountId().equals(state.account)) {
             forget(player);
-            state = new Runtime(player, connection, character.accountId(), new SkillCasting(effects::hpRecoveryMultiplier, campfireSoundReady));
+            state = new Runtime(player, connection, character.accountId(),
+                    new SkillCasting(effects::hpRecoveryMultiplier, campfireSoundReady, castHudReady));
             players.put(player, state);
         }
         SkillBuffs.setAttributeBase(player, state.build(character, player.getHeldSlot(), masters.snapshot()).stats().values());

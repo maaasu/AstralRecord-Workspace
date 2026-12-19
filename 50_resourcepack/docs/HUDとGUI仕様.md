@@ -147,6 +147,10 @@ python 50_resourcepack/scripts/generators/generate-tab-list.py
 python 50_resourcepack/scripts/generators/generate-tab-list.py --check
 ```
 
+## スキル詠唱・発動表示
+
+Java 版の対応パック（`skill-cast-hud-version.txt` の `1`、manifest `skillCastHud: "1"`）では、スキル詠唱中と発動時にサブタイトル規模の表示と `astralrecord:skill_cast` の進捗バー（`\uE610`〜`\uE628`）・発動装飾（`\uE629`）・インラインアイコン（`\uE600`〜`\uE603`）を重ねます。生成元は `scripts/generators/generate-skill-cast-hud.py`、統合版・未適用時は同規模の装飾サブタイトルへフォールバックします。
+
 ## Bedrock reward and world-display compatibility
 
 Combat reward text, time, and item rows are rendered together as a Geyser nametag.

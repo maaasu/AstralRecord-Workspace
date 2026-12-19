@@ -129,6 +129,10 @@ public final class ServerResourcePack {
         return javaPackApplied(player, features.dungeonReturnPortalSha1());
     }
 
+    public static boolean javaSkillCastHudReady(Player player, Features features) {
+        return javaPackApplied(player, features.skillCastHudSha1());
+    }
+
     private static boolean javaPackApplied(Player player, String requiredSha1) {
         return !requiredSha1.isEmpty() && !BedrockInventoryBridge.isBedrock(player) && isApplied(player)
                 && requiredSha1.equalsIgnoreCase(player.getTag(APPLIED_SHA1));
@@ -143,7 +147,8 @@ public final class ServerResourcePack {
                     String skillSoundsSha1, String adventurerSkillSoundsSha1, String skillVisualsSha1,
                     String adventurerSkillVisualsSha1, String mobOverheadSha1, String receptionDisplaySha1,
                     String challengePanelSha1, String combatRewardPlaqueSha1, String skillTooltipsSha1,
-                    String mobCombatCuesSha1, String hotbarEmptySlotSha1, String dungeonReturnPortalSha1) {
+                    String mobCombatCuesSha1, String hotbarEmptySlotSha1, String dungeonReturnPortalSha1,
+                    String skillCastHudSha1) {
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown,
                  boolean challengeCountdown, boolean sunbirdPresentation, boolean morgrasPresentation,
@@ -155,13 +160,13 @@ public final class ServerResourcePack {
                     dodgeChargesHud, actionRingCooldown, challengeCountdown, sunbirdPresentation, morgrasPresentation,
                     seleneaPresentation, fishingRodTipSha1, skillEffectsSha1, dungeonClearSoundSha1, campfireRecoverySha1,
                     levelUpSoundsSha1, "", "", "", "", mobOverheadSha1, receptionDisplaySha1, challengePanelSha1,
-                    combatRewardPlaqueSha1, skillTooltipsSha1, mobCombatCuesSha1, "", "");
+                    combatRewardPlaqueSha1, skillTooltipsSha1, mobCombatCuesSha1, "", "", "");
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud, boolean actionRingCooldown) {
             this(actionRing, actionRingLabel, false, questTracking, locationHudVersion, profile, wideCombatMeter,
                     dodgeChargesHud, actionRingCooldown, false, false, false, false,
-                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "");
+                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "");
         }
         public Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                  boolean profile, boolean wideCombatMeter) {
@@ -306,7 +311,8 @@ public final class ServerResourcePack {
                 versionOneSha1(published, "skillTooltips", sha1),
                 "2".equals(property(published, "mobCombatCues")) ? sha1 : "",
                 versionOneSha1(published, "hotbarEmptySlot", sha1),
-                versionOneSha1(published, "dungeonReturnPortal", sha1));
+                versionOneSha1(published, "dungeonReturnPortal", sha1),
+                versionOneSha1(published, "skillCastHud", sha1));
     }
 
     private static String versionOneSha1(JsonObject published, String key, String sha1) {
