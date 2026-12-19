@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
+import net.minestom.server.color.Color;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -35,6 +36,7 @@ import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import net.minestom.server.item.component.CustomModelData;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 
@@ -59,8 +61,11 @@ public final class ScriptDisplayVisuals {
             float[] leftRotation,
             float[] rightRotation,
             Vec position,
+            Float yaw,
+            Float pitch,
             String text,
-            TextColor color) {}
+            TextColor color,
+            CustomModelData customModelData) {}
 
     private ScriptDisplayVisuals() {}
 
@@ -108,6 +113,10 @@ public final class ScriptDisplayVisuals {
         String initialText = "text".equals(kind) ? ScriptCommandCodec.string(cmd, "text", "") : "";
         TextColor initialColor = "text".equals(kind) ? parseRgbColor(cmd.get("color")) : null;
 
+        String itemMaterial = "item".equals(kind) ? ScriptCommandCodec.string(cmd, "material", "minecraft:paper") : "minecraft:paper";
+        String itemModelKey = "item".equals(kind) ? ScriptCommandCodec.string(cmd, "itemModel", "") : "";
+        CustomModelData initialCmdData = "item".equals(kind) ? parseCustomModelData(cmd.get("customModelData")) : null;
+
         Entity entity;
         if ("block".equals(kind)) {
             Block block = resolveBlock(ScriptCommandCodec.string(cmd, "block", "minecraft:glass"));
@@ -134,9 +143,7 @@ public final class ScriptDisplayVisuals {
                         followTarget != null ? 1 : (keyframes.isEmpty() ? interpolationTicks : 0));
             });
         } else {
-            ItemStack stack = buildItemStack(
-                    ScriptCommandCodec.string(cmd, "material", "minecraft:paper"),
-                    ScriptCommandCodec.string(cmd, "itemModel", ""));
+            ItemStack stack = buildItemStack(itemMaterial, itemModelKey, initialCmdData);
             entity = new Entity(EntityType.ITEM_DISPLAY);
             entity.setNoGravity(true);
             entity.editEntityMeta(ItemDisplayMeta.class, meta -> {
@@ -226,10 +233,20 @@ public final class ScriptDisplayVisuals {
                                     entity.editEntityMeta(TextDisplayMeta.class, meta ->
                                             meta.setText(buildTextComponent(currentText[0], textFont, currentColor[0])));
                                 }
-                                if (kf.position() != null && world.isChunkLoaded(kf.position())) {
-                                    entity.editEntityMeta(AbstractDisplayMeta.class, meta ->
-                                            meta.setPosRotInterpolationDuration(kf.durationTicks()));
-                                    entity.teleport(new Pos(kf.position().x(), kf.position().y(), kf.position().z(), yaw, pitch));
+                                if ("item".equals(kind) && kf.customModelData() != null) {
+                                    ItemStack nextStack = buildItemStack(itemMaterial, itemModelKey, kf.customModelData());
+                                    entity.editEntityMeta(ItemDisplayMeta.class, meta -> meta.setItemStack(nextStack));
+                                }
+                                if (kf.position() != null || kf.yaw() != null || kf.pitch() != null) {
+                                    Pos cur = entity.getPosition();
+                                    Vec nextPos = kf.position() != null ? kf.position() : cur.asVec();
+                                    float nextYaw = kf.yaw() != null ? kf.yaw() : cur.yaw();
+                                    float nextPitch = kf.pitch() != null ? kf.pitch() : cur.pitch();
+                                    if (world.isChunkLoaded(nextPos)) {
+                                        entity.editEntityMeta(AbstractDisplayMeta.class, meta ->
+                                                meta.setPosRotInterpolationDuration(kf.durationTicks()));
+                                        entity.teleport(new Pos(nextPos.x(), nextPos.y(), nextPos.z(), nextYaw, nextPitch));
+                                    }
                                 }
                             }
                             return TaskSchedule.tick(1);
@@ -489,7 +506,8 @@ public final class ScriptDisplayVisuals {
             };
             ItemStack item = clear ? ItemStack.AIR : buildItemStack(
                     ScriptCommandCodec.string(cmd, "material", "minecraft:paper"),
-                    ScriptCommandCodec.string(cmd, "itemModel", ""));
+                    ScriptCommandCodec.string(cmd, "itemModel", ""),
+                    parseCustomModelData(cmd.get("customModelData")));
             target.setEquipment(eqSlot, item);
             return;
         }
@@ -508,7 +526,8 @@ public final class ScriptDisplayVisuals {
 
         ItemStack stack = buildItemStack(
                 ScriptCommandCodec.string(cmd, "material", "minecraft:paper"),
-                ScriptCommandCodec.string(cmd, "itemModel", ""));
+                ScriptCommandCodec.string(cmd, "itemModel", ""),
+                parseCustomModelData(cmd.get("customModelData")));
         Vec scale = parseScale(cmd.get("scale"), Vec.ONE);
         Vec offset = ScriptCommandCodec.jsonToVec(cmd.get("offset"), Vec.ZERO);
 
@@ -555,6 +574,10 @@ public final class ScriptDisplayVisuals {
     }
 
     public static ItemStack buildItemStack(String materialName, String itemModel) {
+        return buildItemStack(materialName, itemModel, null);
+    }
+
+    public static ItemStack buildItemStack(String materialName, String itemModel, CustomModelData customModelData) {
         Material mat = resolveMaterial(materialName);
         ItemStack stack = ItemStack.of(mat);
         if (itemModel != null && !itemModel.isBlank()) {
@@ -564,7 +587,49 @@ public final class ScriptDisplayVisuals {
                 stack = stack.with(DataComponents.ITEM_MODEL, normalized);
             }
         }
+        if (customModelData != null) {
+            stack = stack.with(DataComponents.CUSTOM_MODEL_DATA, customModelData);
+        }
         return stack;
+    }
+
+    public static CustomModelData parseCustomModelData(JsonElement el) {
+        if (!(el instanceof JsonObject obj)) return null;
+        List<Float> floats = new ArrayList<>();
+        if (obj.get("floats") instanceof JsonArray arr) {
+            for (JsonElement item : arr) {
+                if (item.isJsonPrimitive() && item.getAsJsonPrimitive().isNumber()) {
+                    double v = item.getAsDouble();
+                    if (Double.isFinite(v)) floats.add((float) v);
+                }
+            }
+        }
+        List<Boolean> flags = new ArrayList<>();
+        if (obj.get("flags") instanceof JsonArray arr) {
+            for (JsonElement item : arr) {
+                if (item.isJsonPrimitive() && item.getAsJsonPrimitive().isBoolean()) {
+                    flags.add(item.getAsBoolean());
+                }
+            }
+        }
+        List<String> strings = new ArrayList<>();
+        if (obj.get("strings") instanceof JsonArray arr) {
+            for (JsonElement item : arr) {
+                if (item.isJsonPrimitive() && item.getAsJsonPrimitive().isString()) {
+                    strings.add(item.getAsString());
+                }
+            }
+        }
+        List<net.kyori.adventure.util.RGBLike> colors = new ArrayList<>();
+        if (obj.get("colors") instanceof JsonArray arr) {
+            for (JsonElement item : arr) {
+                if (item.isJsonPrimitive() && item.getAsJsonPrimitive().isNumber()) {
+                    colors.add(new Color(item.getAsInt() & 0xFFFFFF));
+                }
+            }
+        }
+        if (floats.isEmpty() && flags.isEmpty() && strings.isEmpty() && colors.isEmpty()) return null;
+        return new CustomModelData(floats, flags, strings, colors);
     }
 
     public static Material resolveMaterial(String raw) {
@@ -655,9 +720,14 @@ public final class ScriptDisplayVisuals {
             float[] leftRot = parseQuaternion(obj.get("leftRotation"));
             float[] rightRot = parseQuaternion(obj.get("rightRotation"));
             Vec position = obj.has("position") ? ScriptCommandCodec.jsonToVec(obj.get("position"), null) : null;
+            Float yaw = obj.has("yaw") && obj.get("yaw").isJsonPrimitive() && obj.get("yaw").getAsJsonPrimitive().isNumber()
+                    ? (float) obj.get("yaw").getAsDouble() : null;
+            Float pitch = obj.has("pitch") && obj.get("pitch").isJsonPrimitive() && obj.get("pitch").getAsJsonPrimitive().isNumber()
+                    ? (float) obj.get("pitch").getAsDouble() : null;
             String text = obj.has("text") ? ScriptCommandCodec.string(obj, "text", null) : null;
             TextColor color = parseRgbColor(obj.get("color"));
-            list.add(new Keyframe(atTick, dur, scale, translation, leftRot, rightRot, position, text, color));
+            CustomModelData cmdData = parseCustomModelData(obj.get("customModelData"));
+            list.add(new Keyframe(atTick, dur, scale, translation, leftRot, rightRot, position, yaw, pitch, text, color, cmdData));
         }
         return list;
     }
