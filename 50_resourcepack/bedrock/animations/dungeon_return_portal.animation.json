@@ -1,0 +1,52 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.astralrecord.dungeon_return_portal.orient": {
+      "loop": true,
+      "bones": {
+        "yaw": {
+          "rotation": [
+            0,
+            "query.property('astralrecord:portal_yaw_tenths') / 10.0 - query.body_y_rotation",
+            0
+          ]
+        }
+      }
+    },
+    "animation.astralrecord.dungeon_return_portal.crest_idle": {
+      "loop": true,
+      "animation_length": 3.2,
+      "bones": {
+        "crest": {
+          "position": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.8": [
+              0,
+              0.35,
+              0
+            ],
+            "1.6": [
+              0,
+              0.85,
+              0
+            ],
+            "2.4": [
+              0,
+              0.35,
+              0
+            ],
+            "3.2": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    }
+  }
+}

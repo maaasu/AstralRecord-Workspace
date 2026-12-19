@@ -104,6 +104,10 @@ public sealed class ResourcePacksControllerTests : IDisposable
     [InlineData("hotbarEmptySlot", "null", null)]
     [InlineData("hotbarEmptySlot", "\"1\"", "1")]
     [InlineData("hotbarEmptySlot", "\"2\"", "2")]
+    [InlineData("dungeonReturnPortal", null, null)]
+    [InlineData("dungeonReturnPortal", "null", null)]
+    [InlineData("dungeonReturnPortal", "\"1\"", "1")]
+    [InlineData("dungeonReturnPortal", "\"2\"", "2")]
     public async Task ManifestRoundTripsOptionalJavaCapability(string capability, string? capabilityJson, string? expected)
     {
         var option = capabilityJson is null ? "" : $",\"{capability}\":{capabilityJson}";

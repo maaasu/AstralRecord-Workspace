@@ -307,6 +307,11 @@ final class DamagePackDistribution {
         return selection != null && selection.forced() && selection.exactPack() && selection.pack().receptionDisplay();
     }
 
+    boolean dungeonReturnPortalReady(GeyserConnection connection) {
+        SessionPack selection = sessions.get(connection);
+        return selection != null && selection.forced() && selection.exactPack() && selection.pack().dungeonReturnPortal();
+    }
+
     void disconnect(GeyserConnection connection) {
         sessions.remove(connection);
     }

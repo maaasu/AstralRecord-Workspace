@@ -128,6 +128,11 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/textures/item/world/boss_reception_altar_animation.png.mcmeta'
     'assets/astralrecord/textures/item/world/dungeon_reception_gate_animation.png'
     'assets/astralrecord/textures/item/world/dungeon_reception_gate_animation.png.mcmeta'
+    'assets/astralrecord/items/dungeon_return_portal.json'
+    'assets/astralrecord/models/world/dungeon_return_portal.json'
+    'assets/astralrecord/textures/item/world/dungeon_return_portal.png'
+    'assets/astralrecord/textures/item/world/dungeon_return_portal_animation.png'
+    'assets/astralrecord/textures/item/world/dungeon_return_portal_animation.png.mcmeta'
     'assets/astralrecord/items/skill_astral_edge_slash.json'
     'assets/astralrecord/items/skill_astral_edge_slash_trail.json'
     'assets/astralrecord/items/skill_astral_edge_thrust.json'
@@ -452,6 +457,7 @@ Add-PackEntries $java $versionsRoot @(
     'fishing-visuals-version.txt'
     'fishing-rod-tip-version.txt'
     'reception-display-version.txt'
+    'dungeon-return-portal-version.txt'
     'hotbar-empty-slot-version.txt'
     'mob-overhead-version.txt'
     'player-progress-hud-version.txt'
@@ -579,6 +585,11 @@ $bedrock = Read-PackEntries $bedrockRoot @(
     'render_controllers/reception_display.render_controllers.json'
     'textures/entity/world/boss_reception_altar.png'
     'textures/entity/world/dungeon_reception_gate.png'
+    'entity/dungeon_return_portal.entity.json'
+    'animations/dungeon_return_portal.animation.json'
+    'models/entity/dungeon_return_portal.geo.json'
+    'render_controllers/dungeon_return_portal.render_controllers.json'
+    'textures/entity/world/dungeon_return_portal.png'
     'textures/entity/combat_result.png'
     'textures/entity/combat_reward_plaque/normal.png'
     'textures/entity/combat_reward_plaque/rare.png'
@@ -844,6 +855,16 @@ $receptionAnimationFrames = foreach ($style in @('boss', 'dungeon')) {
     }
 }
 Add-PackEntries $bedrock $bedrockRoot $receptionAnimationFrames
+
+$dungeonReturnPortalVersionMarker = 'dungeon-return-portal-version.txt'
+if ($utf8.GetString($java[$dungeonReturnPortalVersionMarker]) -cne '1') {
+    throw 'Invalid dungeon return portal version marker in resource pack.'
+}
+$bedrock.Add($dungeonReturnPortalVersionMarker, $java[$dungeonReturnPortalVersionMarker])
+$dungeonReturnPortalAnimationFrames = foreach ($frame in 0..31) {
+    'textures/entity/world/dungeon_return_portal_animation/portal_{0:D2}.png' -f $frame
+}
+Add-PackEntries $bedrock $bedrockRoot $dungeonReturnPortalAnimationFrames
 
 $skillIcons = Get-ActionRingIcons
 Add-ItemModelEntries $java $bedrock $skillIcons

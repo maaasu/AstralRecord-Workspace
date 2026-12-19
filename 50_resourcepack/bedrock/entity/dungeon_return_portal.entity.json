@@ -1,0 +1,64 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "astralrecord:dungeon_return_portal",
+      "materials": {
+        "default": "entity_alphatest",
+        "emissive": "entity_emissive_alpha",
+        "portal": "entity_alphablend"
+      },
+      "textures": {
+        "base": "textures/entity/world/dungeon_return_portal",
+        "frame_00": "textures/entity/world/dungeon_return_portal_animation/portal_00",
+        "frame_01": "textures/entity/world/dungeon_return_portal_animation/portal_01",
+        "frame_02": "textures/entity/world/dungeon_return_portal_animation/portal_02",
+        "frame_03": "textures/entity/world/dungeon_return_portal_animation/portal_03",
+        "frame_04": "textures/entity/world/dungeon_return_portal_animation/portal_04",
+        "frame_05": "textures/entity/world/dungeon_return_portal_animation/portal_05",
+        "frame_06": "textures/entity/world/dungeon_return_portal_animation/portal_06",
+        "frame_07": "textures/entity/world/dungeon_return_portal_animation/portal_07",
+        "frame_08": "textures/entity/world/dungeon_return_portal_animation/portal_08",
+        "frame_09": "textures/entity/world/dungeon_return_portal_animation/portal_09",
+        "frame_10": "textures/entity/world/dungeon_return_portal_animation/portal_10",
+        "frame_11": "textures/entity/world/dungeon_return_portal_animation/portal_11",
+        "frame_12": "textures/entity/world/dungeon_return_portal_animation/portal_12",
+        "frame_13": "textures/entity/world/dungeon_return_portal_animation/portal_13",
+        "frame_14": "textures/entity/world/dungeon_return_portal_animation/portal_14",
+        "frame_15": "textures/entity/world/dungeon_return_portal_animation/portal_15",
+        "frame_16": "textures/entity/world/dungeon_return_portal_animation/portal_16",
+        "frame_17": "textures/entity/world/dungeon_return_portal_animation/portal_17",
+        "frame_18": "textures/entity/world/dungeon_return_portal_animation/portal_18",
+        "frame_19": "textures/entity/world/dungeon_return_portal_animation/portal_19",
+        "frame_20": "textures/entity/world/dungeon_return_portal_animation/portal_20",
+        "frame_21": "textures/entity/world/dungeon_return_portal_animation/portal_21",
+        "frame_22": "textures/entity/world/dungeon_return_portal_animation/portal_22",
+        "frame_23": "textures/entity/world/dungeon_return_portal_animation/portal_23",
+        "frame_24": "textures/entity/world/dungeon_return_portal_animation/portal_24",
+        "frame_25": "textures/entity/world/dungeon_return_portal_animation/portal_25",
+        "frame_26": "textures/entity/world/dungeon_return_portal_animation/portal_26",
+        "frame_27": "textures/entity/world/dungeon_return_portal_animation/portal_27",
+        "frame_28": "textures/entity/world/dungeon_return_portal_animation/portal_28",
+        "frame_29": "textures/entity/world/dungeon_return_portal_animation/portal_29",
+        "frame_30": "textures/entity/world/dungeon_return_portal_animation/portal_30",
+        "frame_31": "textures/entity/world/dungeon_return_portal_animation/portal_31"
+      },
+      "geometry": {
+        "default": "geometry.astralrecord.dungeon_return_portal"
+      },
+      "animations": {
+        "orient": "animation.astralrecord.dungeon_return_portal.orient",
+        "crest_idle": "animation.astralrecord.dungeon_return_portal.crest_idle"
+      },
+      "scripts": {
+        "animate": [
+          "orient",
+          "crest_idle"
+        ]
+      },
+      "render_controllers": [
+        "controller.render.astralrecord.dungeon_return_portal"
+      ]
+    }
+  }
+}

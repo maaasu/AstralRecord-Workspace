@@ -268,6 +268,10 @@ public final class ChallengeRuns implements AutoCloseable {
             return dungeon() ? arena.rooms().spawn().add(2, 0, 0) : null;
         }
 
+        public Pos clearReturnPortalPosition() {
+            return dungeon() ? arena.rooms().clearReturnPortal() : null;
+        }
+
         private Pos spawn() {
             return arena.rooms() == null ? definition.playerSpawn() : arena.rooms().spawn();
         }
@@ -569,6 +573,7 @@ public final class ChallengeRuns implements AutoCloseable {
             for (var room : arena.rooms().layout.rooms())
                 positions.add(arena.rooms().center(room.id()));
             positions.add(run.returnPosition());
+            if (run.clearReturnPortalPosition() != null) positions.add(run.clearReturnPortalPosition());
         }
         var remaining = positions.iterator();
         List<CompletableFuture<?>> chunks = new ArrayList<>();

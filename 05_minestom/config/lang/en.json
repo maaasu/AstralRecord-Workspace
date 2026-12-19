@@ -922,6 +922,7 @@
   "P_7025": "&aRejoined the same dungeon.",
   "P_7030": "&aCancelled the dungeon.",
   "P_7034": "&bReturn Gate\n&fSneak inside to return to the entrance alone",
+  "dungeon_clear_return_portal_prompt": "&6✦ Return Portal ✦\n&fStep in, right-click, or sneak to return",
   "P_7035": "&b{0}&r\n&eRecommended Level: Lv.{1}\n&fSneak inside to start",
   "P_7036": "&cDungeon Controls\n&fLeader: press &eDrop&f to open the cancel menu",
   "P_7092": "&eEmergency Warp",
