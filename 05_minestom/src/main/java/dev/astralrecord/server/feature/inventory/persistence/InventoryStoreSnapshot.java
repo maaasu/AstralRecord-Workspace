@@ -123,14 +123,26 @@ final class InventoryStoreSnapshot {
             snapshot.addProperty("metadataDirty", true);
             snapshot.addProperty("metadataJson", current.metadata());
         }
-        // 倉庫に新しい行を置くときだけ完全な枠集合を照合する。
-        boolean delta = checkOnly || old != null && current.type().equals("STORAGE")
-                && current.rows().size() <= old.rows().size();
+        // 外部経路が親の更新日時を変えずに行を追加し得るため、新規行が増えるときと倉庫の増加時は完全集合を照合する。
+        // 既存行の更新・移動・削除のみなら DELTA とし、全行の事前削除・再書込を避ける。
+        boolean storageGrowing = old != null && current.type().equals("STORAGE")
+                && current.rows().size() > old.rows().size();
+        boolean hasNewRow = false;
+        if (old != null && !checkOnly && !storageGrowing) {
+            for (var row : current.rows()) {
+                if (!rows.containsKey(row.id())) {
+                    hasNewRow = true;
+                    break;
+                }
+            }
+        }
+        boolean delta = checkOnly || old != null && !storageGrowing && !hasNewRow;
         if (delta) snapshot.addProperty("entryMode", "DELTA");
         var expected = new JsonArray();
         var deleted = new JsonArray();
         if (old != null)
             for (var row : old.rows().stream().sorted(Comparator.comparing(Entry::id)).toList()) {
+                // 未変更行の並行更新・削除も検知できるよう、expectedEntries には全既存行を残す。
                 var entry = new JsonObject();
                 entry.addProperty("inventoryEntryId", row.id().toString());
                 entry.addProperty("updatedAt", row.updatedAt());

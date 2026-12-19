@@ -270,7 +270,7 @@ public final class InventoryActions {
                     }
                     reserved = true;
                 }
-                flush(session);
+                if (session.inventory.dirty()) flushLocal(session);
                 var baseline = session.inventory.questRewardBaseline();
                 var working = plan.apply(baseline);
                 if (!eligible.getAsBoolean() || !canWriteInventory(player, session, account)) {

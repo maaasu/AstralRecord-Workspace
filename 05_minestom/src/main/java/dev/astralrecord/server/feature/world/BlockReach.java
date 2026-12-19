@@ -74,9 +74,14 @@ public final class BlockReach {
 
     /** ブロック座標の中心ではなく、目からブロックの最近点までを測る。 */
     public static boolean inRange(Player player, Point block) {
+        return inRange(player, block, 0);
+    }
+
+    /** 接近中のクライアント制限を早めに解くため、通常のリーチに余裕を加えた距離を測る。 */
+    public static boolean inRange(Player player, Point block, double margin) {
         var eye = player.getPosition().add(0, player.getEyeHeight(), 0);
         int x = block.blockX(), y = block.blockY(), z = block.blockZ();
-        double reach = RANGE.defaultValue();
+        double reach = RANGE.defaultValue() + Math.max(0, margin);
         return eye.distanceSquared(Math.clamp(eye.x(), x, (double) x + 1),
                 Math.clamp(eye.y(), y, (double) y + 1),
                 Math.clamp(eye.z(), z, (double) z + 1)) <= reach * reach;
