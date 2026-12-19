@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'
 $script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/en.json', 'Start-Minestom.ps1',
     'graal-compiler/compiler.jar', 'graal-compiler/collections.jar', 'graal-compiler/word.jar', 'graal-compiler/truffle-compiler.jar',
     'scripts/dist/current.json')
+$script:skillTreeFiles = @('config/skilltree-definition.json', 'config/skilltree-runtime.json')
+$script:filesWithSkillTree = @($script:files) + @($script:skillTreeFiles)
 $script:previousFileSets = @(
     @('server.jar', 'config/lang/ja.json', 'config/lang/en.json', 'Start-Minestom.ps1',
       'graal-compiler/compiler.jar', 'graal-compiler/collections.jar', 'graal-compiler/word.jar', 'graal-compiler/truffle-compiler.jar'),
@@ -474,7 +476,7 @@ function Assert-ProductionTarget([string]$Target) {
 function Assert-LocalDeploymentPaths([string]$Target) {
     if (!(Test-Path -LiteralPath $Target -PathType Container)) { throw "Dev のディレクトリが存在しません ($Target)。" }
     $paths = @($Target,(Join-Path $Target 'config'),(Join-Path $Target 'config/lang'),(Join-Path $Target 'graal-compiler'),(Join-Path $Target 'scripts'),(Join-Path $Target 'scripts/dist'),(Join-Path $Target 'scripts/dist/bundles'),(Join-Path $Target 'logs'),(Join-Path $Target '.minestom-deploy'),(Join-Path $Target '.minestom-save-session.json'))
-    $paths += @((@($script:files) + @($script:legacyFiles) | Select-Object -Unique) | ForEach-Object { Join-Path $Target $_ })
+    $paths += @((@($script:filesWithSkillTree) + @($script:legacyFiles) | Select-Object -Unique) | ForEach-Object { Join-Path $Target $_ })
     $parent = [IO.Directory]::GetParent($Target)
     while ($parent) { $paths += $parent.FullName; $parent = $parent.Parent }
     foreach ($path in $paths) {
@@ -486,7 +488,7 @@ function Assert-LocalDeploymentPaths([string]$Target) {
 function Get-TransactionDirectory([string]$Target) {
     $path = Join-Path $Target '.minestom-deploy'
     if (Test-Path -LiteralPath $path) {
-        $maxCount = [Math]::Max($script:files.Count, $script:legacyFiles.Count)
+        $maxCount = [Math]::Max($script:filesWithSkillTree.Count, $script:legacyFiles.Count)
         $allowed = @('swap','plan','prepared','owner','committed') + @(
             foreach ($i in 0..($maxCount - 1)) { "new$i"; "old$i" }
         )
@@ -502,7 +504,7 @@ function Get-TransactionDirectory([string]$Target) {
 
 function Clear-Transaction([string]$directory) {
     # 確定印は最後に片付けるため、途中で終了しても成功済みの配置を戻さない。
-    $maxCount = [Math]::Max($script:files.Count, $script:legacyFiles.Count)
+    $maxCount = [Math]::Max($script:filesWithSkillTree.Count, $script:legacyFiles.Count)
     $copies = foreach ($i in 0..($maxCount - 1)) { "new$i"; "old$i" }
     foreach ($name in (@('plan','prepared','swap') + $copies + @('owner','committed'))) {
         [IO.File]::Delete((Join-Path $directory $name))
@@ -538,7 +540,8 @@ function Restore-DeploymentCore {
     if ($plan.ContainsKey('files')) {
         $planFiles = @($plan.files)
         $joined = $planFiles -join "`n"
-        $matchesCurrent = ($planFiles.Count -eq $script:files.Count) -and ($joined -ceq ($script:files -join "`n"))
+        $matchesCurrent = (($planFiles.Count -eq $script:files.Count) -and ($joined -ceq ($script:files -join "`n"))) -or
+            (($planFiles.Count -eq $script:filesWithSkillTree.Count) -and ($joined -ceq ($script:filesWithSkillTree -join "`n")))
         $matchesPrevious = $false
         foreach ($prevSet in $script:previousFileSets) {
             if (($planFiles.Count -eq $prevSet.Count) -and ($joined -ceq ($prevSet -join "`n"))) {
@@ -627,8 +630,163 @@ function Wait-DevHotSwap([string]$Target) {
     if ($receipt.operationId -ne $id -or $receipt.status -notin 'APPLIED','UNCHANGED','REJECTED') { throw '02番の結果が不正です。' }
 }
 
+function Build-MinestomSkillTreeDefinition {
+    param(
+        [Parameter(Mandatory)][string]$Project,
+        [Parameter(Mandatory)][string]$Repo,
+        [Parameter(Mandatory)][string]$ToolsRoot,
+        [string]$StructureId = 'astral'
+    )
+    $jdk = Join-Path $ToolsRoot 'jdk25'
+    if (!(Test-Path -LiteralPath (Join-Path $jdk 'bin/java.exe') -PathType Leaf)) { $jdk = $env:JAVA_HOME }
+    if (!$jdk -or !(Test-Path -LiteralPath (Join-Path $jdk 'bin/java.exe') -PathType Leaf)) {
+        throw 'スキルツリー定義生成に JDK 25 (tools/jdk25 または JAVA_HOME) が必要です。'
+    }
+    $java = Join-Path $jdk 'bin/java.exe'
+    $jar = Join-Path $Project 'target/server.jar'
+    $filebase = Join-Path $Repo '40_filebase'
+    $outFile = Join-Path $Project 'target/skilltree-definition.json'
+    if (!(Test-Path -LiteralPath $jar -PathType Leaf)) { throw "生成済みの server.jar が見つかりません ($jar)。" }
+    if (!(Test-Path -LiteralPath $filebase -PathType Container)) { throw "40_filebase が見つかりません ($filebase)。" }
+    $output = & $java '-Dfile.encoding=UTF-8' -cp $jar 'dev.astralrecord.server.feature.skill.tree.SkillTreeDefinitionExporter' $filebase $outFile $StructureId 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "スキルツリー正規化定義の生成に失敗しました (終了コード $LASTEXITCODE): $($output -join "`n")"
+    }
+    $summaryLine = ($output | Where-Object { $_ } | Select-Object -Last 1)
+    $summary = ConvertFrom-Json -InputObject ([string]$summaryLine)
+    $actualHash = (Get-FileHash -LiteralPath $outFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualHash -cne [string]$summary.generation) {
+        throw '生成されたスキルツリー定義の SHA-256 ハッシュが一致しません。'
+    }
+    return [pscustomobject]@{
+        Generation = $actualHash
+        DefinitionPath = $outFile
+        Nodes = [int]$summary.nodes
+        Edges = [int]$summary.edges
+        Classes = [int]$summary.classes
+        Skills = [int]$summary.skills
+    }
+}
+
+function Get-MinestomSkillTreePlan {
+    param(
+        [Parameter(Mandatory)][string]$Target,
+        [Parameter(Mandatory)]$Exported
+    )
+    $runtimePath = Join-Path $Target 'config/skilltree-runtime.json'
+    $definitionPath = Join-Path $Target 'config/skilltree-definition.json'
+    if (!(Test-Path -LiteralPath $runtimePath -PathType Leaf)) {
+        return [pscustomobject]@{
+            Action = 'Skip'
+            Reason = "skilltree-runtime.json がないためスキルツリー定義の自動更新をスキップします ($runtimePath)。"
+            Generation = $Exported.Generation
+            NewRevision = $null
+            RuntimeJsonBytes = $null
+            DefinitionPath = $Exported.DefinitionPath
+        }
+    }
+    $runtime = ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText($runtimePath, [Text.Encoding]::UTF8))
+    if ($runtime -isnot [Collections.IDictionary] -or !$runtime.ContainsKey('runtime_key') -or [string]::IsNullOrWhiteSpace([string]$runtime['runtime_key'])) {
+        throw "skilltree-runtime.json の形式が不正です ($runtimePath)。"
+    }
+    $currentGeneration = if ($runtime.ContainsKey('generation')) { [string]$runtime['generation'] } else { '' }
+    $currentRevision = if ($runtime.ContainsKey('publication_revision')) { [long]$runtime['publication_revision'] } else { 0L }
+    $currentFileHash = if (Test-Path -LiteralPath $definitionPath -PathType Leaf) {
+        (Get-FileHash -LiteralPath $definitionPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    } else { '' }
+    if ($currentGeneration -ceq $Exported.Generation -and $currentFileHash -ceq $Exported.Generation -and $currentRevision -ge 1) {
+        return [pscustomobject]@{
+            Action = 'None'
+            Reason = "スキルツリー定義は最新です (revision=$currentRevision, generation=$($Exported.Generation.Substring(0, 12)))。"
+            Generation = $Exported.Generation
+            NewRevision = $currentRevision
+            RuntimeJsonBytes = $null
+            DefinitionPath = $Exported.DefinitionPath
+        }
+    }
+    $newRevision = [Math]::Max(1L, $currentRevision + 1L)
+    $updated = [ordered]@{}
+    foreach ($key in $runtime.Keys) { $updated[$key] = $runtime[$key] }
+    $updated['generation'] = $Exported.Generation
+    $updated['publication_revision'] = $newRevision
+    $json = ($updated | ConvertTo-Json -Depth 10)
+    $bytes = [Text.UTF8Encoding]::new($false).GetBytes($json)
+    return [pscustomobject]@{
+        Action = 'Update'
+        Reason = "スキルツリー定義を更新します (revision=$currentRevision -> $newRevision, nodes=$($Exported.Nodes), edges=$($Exported.Edges), generation=$($Exported.Generation.Substring(0, 12)))。"
+        Generation = $Exported.Generation
+        NewRevision = $newRevision
+        RuntimeJsonBytes = $bytes
+        DefinitionPath = $Exported.DefinitionPath
+    }
+}
+
+function Publish-MinestomSkillTreePatch {
+    param(
+        [Parameter(Mandatory)][string]$Repo,
+        [Parameter(Mandatory)][string]$Generation,
+        [string]$DevConfigPath
+    )
+    if ([string]::IsNullOrWhiteSpace($DevConfigPath)) {
+        $DevConfigPath = Join-Path $Repo '60_tool/deploy/_shared/deploy-dev.local.json'
+    }
+    if (!(Test-Path -LiteralPath $DevConfigPath -PathType Leaf)) {
+        Write-Warning "deploy-dev.local.json がないためスキルツリーパッチ公開をスキップします ($DevConfigPath)。"
+        return $null
+    }
+    $config = ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText($DevConfigPath, [Text.Encoding]::UTF8))
+    if (!$config.ContainsKey('devWorkflow') -or !$config.devWorkflow.ContainsKey('migration')) {
+        Write-Warning 'devWorkflow.migration が未設定のためスキルツリーパッチ公開をスキップします。'
+        return $null
+    }
+    . (Join-Path $Repo '60_tool/deploy/maintenance/SkillTreeMigration.ps1')
+    $migration = ConvertTo-SkillTreeRuntimeConfig $config.devWorkflow.migration
+    if (!$migration.Enabled) {
+        Write-Warning 'devWorkflow.migration.enabled が false のためスキルツリーパッチ公開をスキップします。'
+        return $null
+    }
+    $serverId = $migration.ServerIds[0]
+    $credentials = Get-SkillTreeMigrationCredentials $migration
+    $headers = @{ 'X-Api-Key' = $credentials.ApiKey; 'X-SkillTree-Migration-Key' = $credentials.MigrationKey }
+    $runtimeUri = "$($migration.BaseUrl)/api/skilltree/runtime/servers/$([Uri]::EscapeDataString($serverId))"
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $registered = $null
+    while ($timer.Elapsed.TotalSeconds -lt 60) {
+        try {
+            $body = Invoke-SkillTreeMigrationHttp -Method 'GET' -Uri $runtimeUri -Headers $headers -Body $null -ApiBaseUrl $migration.BaseUrl -AllowPrivateApiInsecureTls:$migration.AllowPrivateApiInsecureTls
+            if ($body) {
+                $gen = [string](Get-SkillTreeMigrationValue $body 'definitionGenerationId')
+                $ready = [bool](Get-SkillTreeMigrationValue $body 'ready')
+                $sessionId = [string](Get-SkillTreeMigrationValue $body 'serverSessionId')
+                if ($ready -and $gen -ceq $Generation -and ![string]::IsNullOrWhiteSpace($sessionId)) {
+                    $registered = [pscustomobject]@{ ServerSessionId = $sessionId; Generation = $gen }
+                    break
+                }
+            }
+        } catch {
+            # 起動直後の接続待ちは上限時間まで再試行する。
+        }
+        Start-Sleep -Milliseconds 1000
+    }
+    if (!$registered) {
+        throw "共有 API で新スキルツリー世代 ($($Generation.Substring(0, 12))) の登録を確認できませんでした。"
+    }
+    $publishUri = "$runtimeUri/patches/publish?server_session_id=$([Uri]::EscapeDataString($registered.ServerSessionId))"
+    $pubBody = Invoke-SkillTreeMigrationHttp -Method 'POST' -Uri $publishUri -Headers $headers -Body @{ definitionGenerationId = $Generation } -ApiBaseUrl $migration.BaseUrl -AllowPrivateApiInsecureTls:$migration.AllowPrivateApiInsecureTls
+    if (!$pubBody) {
+        throw 'スキルツリーパッチの公開応答が空です。'
+    }
+    $publishedGen = [string](Get-SkillTreeMigrationValue $pubBody 'definitionGenerationId')
+    $patchVersion = [long](Get-SkillTreeMigrationValue $pubBody 'patchVersion')
+    if ($publishedGen -cne $Generation -or $patchVersion -lt 1) {
+        throw "スキルツリーパッチの公開応答が不正です (generation=$publishedGen, patchVersion=$patchVersion)。"
+    }
+    Write-Host "スキルツリー新世代を公開しました (patchVersion=$patchVersion, generation=$($Generation.Substring(0, 12)))。"
+    return [pscustomobject]@{ PatchVersion = $patchVersion; Generation = $Generation }
+}
+
 function Publish-DeploymentCore {
-    param([string]$Project, [string]$Target, [switch]$StartIfStopped)
+    param([string]$Project, [string]$Target, [switch]$StartIfStopped, $SkillTreePlan)
     Assert-LocalDeploymentPaths $Target
     Wait-DevHotSwap $Target
     $directory=Get-TransactionDirectory $Target
@@ -636,16 +794,30 @@ function Publish-DeploymentCore {
     $status = Get-MinestomStatus
     if ($status -and $status.Online -gt 0) { throw "Dev に $($status.Online) 人参加中です。配布を開始しません。" }
     if ([bool]$status -ne (Test-MinestomWrapper)) { throw '対象の Dev ラッパーと Minecraft の稼働状態が一致しません。' }
+    $updateSkillTree = ($null -ne $SkillTreePlan) -and ($SkillTreePlan.Action -ceq 'Update')
+    $planFiles = if ($updateSkillTree) { @($script:filesWithSkillTree) } else { @($script:files) }
+    $repo = (Get-Item -LiteralPath $Project).Parent.FullName
     $null = [IO.Directory]::CreateDirectory($directory)
     try {
         $hashes = [Collections.Generic.List[string]]::new()
         $newHashes = [Collections.Generic.List[string]]::new()
-        for ($i=0; $i -lt $script:files.Count; $i++) {
-            $rel=$script:files[$i]
-            $src= if ($rel -eq 'server.jar' -or $rel -like 'graal-compiler/*') {Join-Path $Project "target/$rel"} else {Join-Path $Project $rel}
-            [IO.File]::Copy($src,(Join-Path $directory "new$i"))
-            $stagedHash=(Get-FileHash -LiteralPath (Join-Path $directory "new$i")).Hash
-            if ($stagedHash -cne (Get-FileHash -LiteralPath $src).Hash) { throw "配布元が準備中に変化しました ($rel)。" }
+        for ($i=0; $i -lt $planFiles.Count; $i++) {
+            $rel=$planFiles[$i]
+            $stagedPath = Join-Path $directory "new$i"
+            if ($rel -ceq 'config/skilltree-definition.json') {
+                $src = $SkillTreePlan.DefinitionPath
+                [IO.File]::Copy($src, $stagedPath)
+                $stagedHash=(Get-FileHash -LiteralPath $stagedPath).Hash
+                if ($stagedHash -cne (Get-FileHash -LiteralPath $src).Hash) { throw "配布元が準備中に変化しました ($rel)。" }
+            } elseif ($rel -ceq 'config/skilltree-runtime.json') {
+                [IO.File]::WriteAllBytes($stagedPath, $SkillTreePlan.RuntimeJsonBytes)
+                $stagedHash=(Get-FileHash -LiteralPath $stagedPath).Hash
+            } else {
+                $src= if ($rel -eq 'server.jar' -or $rel -like 'graal-compiler/*') {Join-Path $Project "target/$rel"} else {Join-Path $Project $rel}
+                [IO.File]::Copy($src, $stagedPath)
+                $stagedHash=(Get-FileHash -LiteralPath $stagedPath).Hash
+                if ($stagedHash -cne (Get-FileHash -LiteralPath $src).Hash) { throw "配布元が準備中に変化しました ($rel)。" }
+            }
             $newHashes.Add($stagedHash)
             $dst=Join-Path $Target $rel
             if (Test-Path -LiteralPath $dst -PathType Leaf) {
@@ -656,19 +828,26 @@ function Publish-DeploymentCore {
                 $hashes.Add($hash)
             } else { $hashes.Add('') }
         }
-        $state = @{wasRunning=[bool]$status; files=$script:files; oldHashes=$hashes.ToArray(); newHashes=$newHashes.ToArray()} | ConvertTo-Json -Compress
+        $state = @{wasRunning=[bool]$status; files=$planFiles; oldHashes=$hashes.ToArray(); newHashes=$newHashes.ToArray()} | ConvertTo-Json -Compress
         $tmp=Join-Path $directory 'prepared'
         [IO.File]::WriteAllText($tmp,$state)
         [IO.File]::Move($tmp,(Join-Path $directory 'plan'))
         if ($status) { Stop-MinestomSafely $Target }
         $null = Publish-MinestomScripts -Project $Project -Target $Target -BundlesOnly
-        for ($i=0; $i -lt $script:files.Count; $i++) {
-            $dst=Join-Path $Target $script:files[$i]
+        for ($i=0; $i -lt $planFiles.Count; $i++) {
+            $dst=Join-Path $Target $planFiles[$i]
             $actual = if (Test-Path -LiteralPath $dst -PathType Leaf) { (Get-FileHash -LiteralPath $dst).Hash } else { '' }
             if ($actual -cne $hashes[$i]) { throw "配布準備後に変更されたファイルを保持します ($dst)。" }
             Write-DeploymentFile (Join-Path $directory "new$i") $dst $directory
         }
-        if ($status -or $StartIfStopped) { Start-MinestomChecked $Target $directory -RequireSaveSession }
+        if ($status -or $StartIfStopped) {
+            Start-MinestomChecked $Target $directory -RequireSaveSession
+            if ($updateSkillTree) {
+                $null = Publish-MinestomSkillTreePatch -Repo $repo -Generation $SkillTreePlan.Generation
+            }
+        } elseif ($updateSkillTree) {
+            Write-Host 'Dev が停止中のため、スキルツリーパッチ公開は次回起動後（または通常更新時）に行われます。'
+        }
         [IO.File]::WriteAllText((Join-Path $directory 'committed'),'ok')
     } catch {
         $failure=$_.Exception.Message
@@ -677,7 +856,11 @@ function Publish-DeploymentCore {
         throw "配布に失敗したため旧版に戻しました ($failure)。"
     }
     Clear-Transaction $directory
-    Write-Host 'Dev のサーバー JAR、言語辞書、起動スクリプト、Graal コンパイラ JAR、TypeScript スキルバンドルを配布しました。'
+    if ($updateSkillTree) {
+        Write-Host 'Dev のサーバー JAR、言語辞書、起動スクリプト、Graal コンパイラ JAR、TypeScript スキルバンドル、スキルツリー定義を配布しました。'
+    } else {
+        Write-Host 'Dev のサーバー JAR、言語辞書、起動スクリプト、Graal コンパイラ JAR、TypeScript スキルバンドルを配布しました。'
+    }
 }
 
 function Get-DirectoryContentFingerprint {
@@ -886,11 +1069,11 @@ function Restore-MinestomDeployment([string]$Target) {
     Restore-DeploymentCore -Target $Target
 }
 
-function Publish-MinestomDeployment([string]$Project, [string]$Target, [switch]$StartIfStopped) {
+function Publish-MinestomDeployment([string]$Project, [string]$Target, [switch]$StartIfStopped, $SkillTreePlan) {
     Assert-ProductionTarget $Target
     $expected = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../05_minestom'))
     if ([IO.Path]::GetFullPath($Project).TrimEnd('\') -ine $expected) { throw 'このツールと同じ作業ツリーの 05_minestom を指定してください。' }
-    Publish-DeploymentCore -Project $Project -Target $Target -StartIfStopped:$StartIfStopped
+    Publish-DeploymentCore -Project $Project -Target $Target -StartIfStopped:$StartIfStopped -SkillTreePlan $SkillTreePlan
 }
 
-Export-ModuleMember -Function Assert-MinestomDevUnoccupied,Build-MinestomProject,Build-MinestomScripts,Get-DevCompanionSyncPlan,Get-MinestomDeploymentFiles,Publish-MinestomDeployment,Publish-MinestomScripts,Restore-MinestomDeployment,Start-MinestomDevChecked,Stop-MinestomDevSafely,Sync-DevCompanionArtifacts,Wait-DevHotSwap
+Export-ModuleMember -Function Assert-MinestomDevUnoccupied,Build-MinestomProject,Build-MinestomScripts,Build-MinestomSkillTreeDefinition,Get-DevCompanionSyncPlan,Get-MinestomDeploymentFiles,Get-MinestomSkillTreePlan,Publish-MinestomDeployment,Publish-MinestomScripts,Publish-MinestomSkillTreePatch,Restore-MinestomDeployment,Start-MinestomDevChecked,Stop-MinestomDevSafely,Sync-DevCompanionArtifacts,Wait-DevHotSwap
