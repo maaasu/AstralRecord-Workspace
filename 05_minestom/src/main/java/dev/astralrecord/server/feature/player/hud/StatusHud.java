@@ -22,6 +22,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 /** Javaパックの個人情報HUDと戦闘リソースを一つのアクションバーに描画する。 */
 public final class StatusHud {
     private static final Key GAMEPLAY = Key.key("astralrecord", "gameplay_hud");
+    private static final Key DETAILS = Key.key("astralrecord", "gameplay_hud_details");
     private static final Key PLAYER = Key.key("astralrecord", "profile_hud_player");
     private static final Key CLASS = Key.key("astralrecord", "profile_hud_class");
     private static final Key CLASS_NAME = Key.key("astralrecord", "profile_hud_class_name_compact");
@@ -63,7 +64,7 @@ public final class StatusHud {
             return profileLayers(profile, resources.width() / 2).append(resources.text());
         }
         // 任意のアイテム名や敵名の既定書体を保ったまま、従来の戦闘行と同様に幅を見積もる。
-        int halfWidth = detailsWidth(details, false) / 2;
+        int halfWidth = detailsWidth(details, false, false) / 2;
         return profileLayers(profile, halfWidth)
                 .append(overlay(resources, halfWidth - resources.width() / 2))
                 .append(details);
@@ -222,16 +223,20 @@ public final class StatusHud {
         };
     }
 
-    private static int detailsWidth(Component component, boolean inheritedBold) {
+    private static int detailsWidth(Component component, boolean inheritedBold, boolean inheritedDetailsFont) {
         boolean bold = switch (component.decoration(TextDecoration.BOLD)) {
             case TRUE -> true;
             case FALSE -> false;
             case NOT_SET -> inheritedBold;
         };
+        Key font = component.font();
+        boolean detailsFont = font == null ? inheritedDetailsFont : DETAILS.equals(font);
         int width = component instanceof TextComponent text
-                ? text.content().codePoints().map(glyph -> detailAdvance(glyph) + (bold ? 1 : 0)).sum()
+                ? text.content().codePoints()
+                        .map(glyph -> (detailsFont ? gameplayAdvance(glyph) : detailAdvance(glyph)) + (bold ? 1 : 0))
+                        .sum()
                 : 0;
-        for (Component child : component.children()) width += detailsWidth(child, bold);
+        for (Component child : component.children()) width += detailsWidth(child, bold, detailsFont);
         return width;
     }
 

@@ -95,6 +95,12 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/font/action_ring_vfx.json'
     'assets/astralrecord/textures/font/action_ring_vfx.png'
     'assets/astralrecord/textures/font/action_ring_vfx_icons.png'
+    'assets/astralrecord/font/skill_cast.json'
+    'assets/astralrecord/textures/font/skill_cast/icon_cast_orb.png'
+    'assets/astralrecord/textures/font/skill_cast/icon_wing_left.png'
+    'assets/astralrecord/textures/font/skill_cast/icon_wing_right.png'
+    'assets/astralrecord/textures/font/skill_cast/icon_timer.png'
+    'assets/astralrecord/textures/font/skill_cast/activation_banner.png'
     'assets/astralrecord/font/dodge_charges.json'
     'assets/astralrecord/textures/font/dodge_charges.png'
     'assets/astralrecord/textures/font/location_hud_adventure_icons.png'
@@ -459,6 +465,7 @@ Add-PackEntries $java $versionsRoot @(
     'reception-display-version.txt'
     'dungeon-return-portal-version.txt'
     'hotbar-empty-slot-version.txt'
+    'skill-cast-hud-version.txt'
     'mob-overhead-version.txt'
     'player-progress-hud-version.txt'
     'wide-combat-meter-version.txt'
@@ -848,6 +855,13 @@ if ($utf8.GetString($java[$receptionVersionMarker]) -cne '1') {
 if ($utf8.GetString($java['hotbar-empty-slot-version.txt']) -cne '1') {
     throw 'Invalid hotbar empty slot version marker in resource pack.'
 }
+if ($utf8.GetString($java['skill-cast-hud-version.txt']) -cne '1') {
+    throw 'Invalid skill cast HUD version marker in resource pack.'
+}
+$skillCastBarTextures = foreach ($step in 0..24) {
+    'assets/astralrecord/textures/font/skill_cast/bar_{0:D2}.png' -f $step
+}
+Add-PackEntries $java $root $skillCastBarTextures
 $bedrock.Add($receptionVersionMarker, $java[$receptionVersionMarker])
 $receptionAnimationFrames = foreach ($style in @('boss', 'dungeon')) {
     foreach ($frame in 0..31) {

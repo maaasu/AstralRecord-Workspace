@@ -10,7 +10,6 @@ import dev.astralrecord.server.feature.skill.effect.SkillConditions;
 import dev.astralrecord.server.feature.skill.effect.SkillEffects.Execution;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -20,7 +19,6 @@ import java.util.function.ToDoubleFunction;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.attribute.AttributeModifier;
@@ -33,6 +31,7 @@ public final class SkillCasting {
 
     private final ToDoubleFunction<Player> hpRecoveryMultiplier;
     private final Predicate<Player> campfirePackReady;
+    private final Predicate<Player> castHudPackReady;
     private long lastCampfireRecovery = -1;
     private long lastCampfireSound = -1;
     private static final Key CAMPFIRE_RECOVERY_SOUND = Key.key("astralrecord", "campfire.recover");
@@ -40,13 +39,20 @@ public final class SkillCasting {
     public SkillCasting() { this(player -> 1d); }
 
     public SkillCasting(ToDoubleFunction<Player> hpRecoveryMultiplier) {
-        this(hpRecoveryMultiplier, player -> false);
+        this(hpRecoveryMultiplier, player -> false, player -> false);
     }
 
     public SkillCasting(ToDoubleFunction<Player> hpRecoveryMultiplier,
                         Predicate<Player> campfirePackReady) {
+        this(hpRecoveryMultiplier, campfirePackReady, player -> false);
+    }
+
+    public SkillCasting(ToDoubleFunction<Player> hpRecoveryMultiplier,
+                        Predicate<Player> campfirePackReady,
+                        Predicate<Player> castHudPackReady) {
         this.hpRecoveryMultiplier = hpRecoveryMultiplier;
         this.campfirePackReady = campfirePackReady;
+        this.castHudPackReady = castHudPackReady == null ? player -> false : castHudPackReady;
     }
 
     private static final Key CAST_SLOW = Key.key("astralrecord", "skill_cast_slow");
@@ -155,6 +161,7 @@ public final class SkillCasting {
         String sound = attempt.definition().sound();
         if (!result.suppressCastSound() && !sound.isEmpty())
             player.playSound(Sound.sound(Key.key(sound), Sound.Source.PLAYER, 1f, 1f));
+        SkillCastPresentation.showActivated(player, attempt.definition().name(), castHudPackReady.test(player));
         return Result.ACCEPTED;
     }
 
@@ -227,8 +234,10 @@ public final class SkillCasting {
             return;
         }
         if (tick >= attempt.ends()) {
-            clearCast(player);
-            attempt.completion().accept(execute(player, attempt));
+            clearCast(player, false);
+            Result result = execute(player, attempt);
+            if (result != Result.ACCEPTED) SkillCastPresentation.clearCasting(player);
+            attempt.completion().accept(result);
         } else if ((attempt.ends() - tick) % 2 == attempt.duration() % 2) {
             showProgress(player, attempt);
         }
@@ -419,7 +428,7 @@ public final class SkillCasting {
     public synchronized void cancel(Player player) {
         Attempt previous = pending;
         if (previous != null) {
-            clearCast(player);
+            clearCast(player, true);
             previous.completion().accept(Result.FAILED);
         }
     }
@@ -427,25 +436,24 @@ public final class SkillCasting {
     public synchronized void close(Player player) {
         var previous = pending;
         if (previous != null) {
-            clearCast(player);
+            clearCast(player, true);
             previous.completion().accept(Result.CANCELLED);
         }
     }
 
-    private void clearCast(Player player) {
+    private void clearCast(Player player, boolean clearDisplay) {
         pending = null;
         player.getAttribute(Attribute.MOVEMENT_SPEED).removeModifier(CAST_SLOW);
         hudProgress = Component.empty();
+        if (clearDisplay) SkillCastPresentation.clearCasting(player);
     }
 
     private void showProgress(Player player, Attempt attempt) {
         long remaining = attempt.ends() - tick;
         double progress = 1d - (double) remaining / attempt.duration();
-        int filled = (int) Math.round(progress * 24);
-        hudProgress = Component.text("詠唱中 ", NamedTextColor.AQUA).append(attempt.definition().name())
-                .append(Component.text(String.format(Locale.ROOT, " %.1f秒 ", remaining / 20d), NamedTextColor.YELLOW))
-                .append(Component.text("█".repeat(filled), NamedTextColor.GREEN))
-                .append(Component.text("█".repeat(24 - filled), NamedTextColor.GRAY));
+        hudProgress = Component.empty();
+        SkillCastPresentation.showCasting(player, attempt.definition().name(), remaining, attempt.duration(),
+                castHudPackReady.test(player));
         if ((attempt.duration() - remaining) % 10 == 0)
             player.playSound(Sound.sound(CAST_FEEDBACK, Sound.Source.PLAYER, 0.35f, (float) (0.8 + 0.8 * progress)));
     }
