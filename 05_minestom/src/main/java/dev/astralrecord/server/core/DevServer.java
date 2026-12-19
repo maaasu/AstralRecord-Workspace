@@ -741,6 +741,7 @@ public final class DevServer {
                         loginBonus.visit(worlds, masters, event.getPlayer(), event.getTarget(), "rightClick");
                 });
         GameEvents.economy(worlds, masters, currency, sell, shops, market);
+        GameEvents.skillForget(worlds, masters, skills, inventories);
         gatherings.register(adminAccess::runWorld);
         var fishing = new java.util.concurrent.atomic.AtomicReference<FishingPacketGate>();
         GameEvents.combatDynamic(attacks, fishing::get);

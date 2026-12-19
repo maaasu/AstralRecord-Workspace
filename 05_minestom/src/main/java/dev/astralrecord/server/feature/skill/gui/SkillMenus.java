@@ -40,7 +40,7 @@ import net.minestom.server.item.Material;
 
 /** プリセット、スキル個体とシジルに対する操作を、確定した保存状態から描画する。 */
 public final class SkillMenus {
-    public enum Kind { LEARN, LEVEL_UP, FORGET, ATTACH, DETACH }
+    public enum Kind { LEARN, LEVEL_UP, ATTACH, DETACH }
 
     public record Mutation(Kind kind, String skillId, UUID learnedId, UUID orbEntry, UUID sigil) {
         Mutation(Kind kind, String skillId, UUID learnedId) { this(kind, skillId, learnedId, null, null); }
@@ -117,6 +117,22 @@ public final class SkillMenus {
         open(loadout.selectedPresetIndex());
         if (SkillInventoryOverlay.active(player) && BedrockInventoryBridge.page(player.getOpenInventory()) != previous)
             GuiSound.OPEN.play(player);
+    }
+
+    /** 習得・レベルアップ後に一覧へ戻らず、対象スキルの詳細画面をそのまま再描画する。 */
+    public void openDetails(String skillId, UUID learnedId) {
+        CharacterState.Skill skill = learnedId == null ? null : loadout.learned(learnedId.toString());
+        if (skill == null && skillId != null) {
+            skill = loadout.skills().stream()
+                    .filter(s -> skillId.equalsIgnoreCase(s.id()) && s.learnedId() != null)
+                    .findFirst().orElse(null);
+        }
+        String resolvedId = skill != null ? skill.id() : skillId;
+        if (resolvedId == null) {
+            open(loadout.selectedPresetIndex());
+            return;
+        }
+        details(new Listing(resolvedId, skill), () -> open(loadout.selectedPresetIndex()));
     }
 
     private void open(int index) {
@@ -429,7 +445,7 @@ public final class SkillMenus {
                 });
             } else {
                 ItemStack icon = withHint(skillIcon(row.id(), row.skill(), false),
-                        row.skill() == null ? "クリックで詳細・習得を確認" : "クリックで詳細・強化・管理を開く", NamedTextColor.YELLOW);
+                        row.skill() == null ? "クリックで詳細・習得を開く" : "クリックで詳細・強化・シジル管理を開く", NamedTextColor.YELLOW);
                 menu.button(i - start, icon, () -> {
                     GuiSound.SELECT.play(player);
                     details(row, () -> open(preset.index()));
@@ -464,18 +480,29 @@ public final class SkillMenus {
         });
         Runnable reopen = () -> details(row, back);
         if (definition != null && skill == null && allowed.contains(row.id())) {
-            menu.button(11, ingredientButton(Material.LIME_DYE, "習得する", definition, null, false),
+            menu.button(11, ingredientButton(Material.LIME_DYE, "習得する", definition, null, false, "クリックで習得"),
                     () -> {
-                        GuiSound.SELECT.play(player);
-                        confirm("このスキルを習得しますか", definition, new Mutation(Kind.LEARN, row.id(), null), reopen);
+                        if (!hasRequiredIngredients(definition, false)) {
+                            GuiSound.DENY.play(player);
+                            player.sendMessage(messages.withSystemPrefix(language,
+                                    Component.text("スキルの素材が不足しています", NamedTextColor.RED)));
+                            return;
+                        }
+                        GuiSound.CONFIRM.play(player);
+                        mutate.accept(new Mutation(Kind.LEARN, row.id(), null));
                     });
         } else if (definition != null && skill != null && skill.learnedId() != null) {
             if (skill.level() < definition.maxLevel()) {
-                menu.button(11, ingredientButton(Material.ENCHANTED_BOOK, "レベルアップ", definition, skill, true),
+                menu.button(11, ingredientButton(Material.ENCHANTED_BOOK, "レベルアップ", definition, skill, true, "クリックでレベルアップ"),
                         () -> {
-                            GuiSound.SELECT.play(player);
-                            confirm("このスキルを強化しますか", definition,
-                                    new Mutation(Kind.LEVEL_UP, row.id(), skill.learnedId()), reopen);
+                            if (!hasRequiredIngredients(definition, true)) {
+                                GuiSound.DENY.play(player);
+                                player.sendMessage(messages.withSystemPrefix(language,
+                                        Component.text("スキルの素材が不足しています", NamedTextColor.RED)));
+                                return;
+                            }
+                            GuiSound.CONFIRM.play(player);
+                            mutate.accept(new Mutation(Kind.LEVEL_UP, row.id(), skill.learnedId()));
                         });
             } else {
                 menu.setItemStack(11, ActionMenu.control(button(Material.NETHER_STAR, "最大レベル到達")
@@ -497,15 +524,6 @@ public final class SkillMenus {
                             materials.accept(entries -> sigils(row, definition, entries, 0, reopen));
                         });
             }
-            menu.button(17, ActionMenu.control(button(Material.GOLD_INGOT, "忘却する")
-                    .withCustomName(Component.text("忘却する", NamedTextColor.RED, TextDecoration.BOLD))
-                    .withLore(Component.text("このスキルを未習得状態に戻します", NamedTextColor.GRAY),
-                            Component.text("※使用した素材・装着中シジルは返却されません", NamedTextColor.RED))),
-                    () -> {
-                        GuiSound.SELECT.play(player);
-                        confirm("このスキルを忘却しますか", definition,
-                                new Mutation(Kind.FORGET, row.id(), skill.learnedId()), reopen);
-                    });
         }
         show(menu);
     }
@@ -588,12 +606,8 @@ public final class SkillMenus {
         fill(menu);
         var learned = mutation.learnedId() == null ? null : loadout.learned(mutation.learnedId().toString());
         var confirmItem = switch (mutation.kind()) {
-            case LEARN -> ingredientButton(Material.LIME_STAINED_GLASS_PANE, "習得を確定", definition, null, false);
-            case LEVEL_UP -> ingredientButton(Material.LIME_STAINED_GLASS_PANE, "レベルアップを確定", definition, learned, true);
-            case FORGET -> ActionMenu.control(button(Material.LIME_STAINED_GLASS_PANE, "忘却を確定")
-                    .withCustomName(Component.text("忘却を確定", NamedTextColor.RED, TextDecoration.BOLD))
-                    .withLore(Component.text("割り当て済みの枠から発動できなくなります", NamedTextColor.GRAY),
-                            Component.text("※消費済み素材と装着中シジルは戻りません", NamedTextColor.RED)));
+            case LEARN -> ingredientButton(Material.LIME_STAINED_GLASS_PANE, "習得を確定", definition, null, false, null);
+            case LEVEL_UP -> ingredientButton(Material.LIME_STAINED_GLASS_PANE, "レベルアップを確定", definition, learned, true, null);
             case ATTACH -> ActionMenu.control(button(Material.LIME_STAINED_GLASS_PANE, "装着を確定")
                     .withCustomName(Component.text("装着を確定", NamedTextColor.GREEN, TextDecoration.BOLD))
                     .withLore(Component.text("装着用オーブとシジルを消費します", NamedTextColor.GRAY)));
@@ -613,8 +627,15 @@ public final class SkillMenus {
         show(menu);
     }
 
+    private boolean hasRequiredIngredients(SkillDefinition definition, boolean levelUp) {
+        for (var material : definition.aggregatedIngredients(levelUp)) {
+            if (ownedItems.getOrDefault(material.id(), 0L) < material.amount()) return false;
+        }
+        return true;
+    }
+
     private ItemStack ingredientButton(Material icon, String label, SkillDefinition definition,
-                                       CharacterState.Skill learned, boolean levelUp) {
+                                       CharacterState.Skill learned, boolean levelUp, String clickHint) {
         var lore = new ArrayList<Component>();
         if (levelUp && learned != null) {
             var diff = SkillPerformanceLore.levelUpDiff(definition, learned, masters::item);
@@ -639,6 +660,10 @@ public final class SkillMenus {
                         .append(Component.text(" ×" + material.amount(), NamedTextColor.YELLOW))
                         .append(Component.text("（所持 " + have + "）", enough ? NamedTextColor.GREEN : NamedTextColor.RED)));
             }
+        }
+        if (clickHint != null && !clickHint.isBlank()) {
+            if (!lore.isEmpty()) lore.add(Component.empty());
+            lore.add(Component.text(clickHint, NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false));
         }
         return ActionMenu.control(button(icon, label)
                 .withCustomName(Component.text(label, NamedTextColor.GREEN, TextDecoration.BOLD))
@@ -820,5 +845,13 @@ public final class SkillMenus {
         return ItemStack.of(material).withCustomName(Component.text(label));
     }
 
-    private void show(ActionMenu menu) { BedrockInventoryBridge.open(player, menu); }
+    private void show(ActionMenu menu) {
+        if (!SkillInventoryOverlay.active(player)
+                && BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu existing
+                && existing.refreshFrom(menu)) {
+            BedrockInventoryBridge.refresh(player, existing);
+            return;
+        }
+        BedrockInventoryBridge.open(player, menu);
+    }
 }

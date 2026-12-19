@@ -1165,6 +1165,27 @@ public final class AstralApi {
         return prepareSkillWrite(current, skills, List.of(learned), inventory);
     }
 
+    public SkillWrite preparePaidForgetSkill(CharacterState character, UUID operationId, SkillLoadout current,
+            InventoryStore.View inventory, MasterData.Snapshot masters, UUID learnedId, long astraldCost) throws IOException {
+        requireSkillOwner(character, current);
+        var learned = requireLearnedSkill(current, learnedId);
+        var definition = new SkillDefinition(requireSkillMaster(masters, learned.id()));
+        var costs = definition.ingredients(false);
+        if (costs.size() != 1 || costs.get(0).amount() <= 0) {
+            throw new InventoryStore.InvalidMove("返却素材を確認できないため有償忘却を利用できません");
+        }
+        var cost = costs.get(0);
+        var returned = masters.item(cost.id());
+        if (returned == null) {
+            throw new InventoryStore.InvalidMove("返却素材を確認できないため有償忘却を利用できません");
+        }
+        var paid = InventoryStore.paidSkillForgetPayment(inventory, character.playerId(), character.accountId(),
+                astraldCost, returned, cost.amount(), operationId);
+        var skills = new ArrayList<>(current.skills());
+        skills.remove(learned);
+        return prepareSkillWrite(current, skills, List.of(learned), paid);
+    }
+
     public SkillWrite prepareAttachSkillSigil(CharacterState character, UUID operationId, SkillLoadout current,
             InventoryStore.View inventory, MasterData.Snapshot masters, UUID learnedId, UUID orbEntry, UUID sigilEntry)
             throws IOException {
