@@ -148,7 +148,8 @@ if ($doMaster) {
             '40.features.mob',
             '41.features.mob.spawner',
             '65.features.dungeon',
-            '70.shared.buff'
+            '70.shared.buff',
+            '90.shared.progression_preset'
         )
         $copied = 0
         $deleted = 0

@@ -397,7 +397,8 @@ function Invoke-UpdateWorkflow {
         [scriptblock] $HttpInvoker,
         [scriptblock] $SleepAction,
         [switch] $DeploymentOnly,
-        [scriptblock] $ResolveScopeAction
+        [scriptblock] $ResolveScopeAction,
+        [switch] $SkipRuntimeWaitAndPublish
     )
 
     $maintenanceDiagnosticFile = $null
@@ -558,6 +559,7 @@ function Invoke-UpdateWorkflow {
                 }
             }
             if ($state -and (($state.Contains('deploymentOnly') -and [bool]$state.deploymentOnly) -ne $effectiveDeploymentOnly)) { throw 'Deployment mode cannot change within this run.' }
+            if ($state -and (($state.Contains('skipRuntimeWaitAndPublish') -and [bool]$state.skipRuntimeWaitAndPublish) -ne [bool]$SkipRuntimeWaitAndPublish)) { throw 'Master reload running/stopped mode cannot change within an incomplete run.' }
             if (!$state) {
                 # This happens before the deployment action and establishes the old session baseline.
                 $baselineSessions = [ordered]@{}
@@ -576,6 +578,7 @@ function Invoke-UpdateWorkflow {
                 }
                 $state = [ordered]@{ schemaVersion=1; configurationFingerprint=$ConfigurationFingerprint; label=$Label; status='AwaitingDeployment'; baselineSessions=$baselineSessions; baselineRuntimes=$baselineRuntimes; deployedRuntimes=@(); seedStatus='PENDING'; createdAtUtc=[DateTime]::UtcNow.ToString('o') }
                 if ($effectiveDeploymentOnly) { $state.deploymentOnly = $true }
+                if ($SkipRuntimeWaitAndPublish) { $state.skipRuntimeWaitAndPublish = $true }
                 if ($PrepareRunAction) { $state.runPreparationFingerprint=$preparedFingerprint }
                 if ($createdNewRun) { Save-UpdateWorkflowJson $active $activePath; $createdNewRun = $false }
                 Save-UpdateWorkflowJson $state $statePath
@@ -606,7 +609,7 @@ function Invoke-UpdateWorkflow {
         }
         if ($state.status -eq 'AwaitingDeployment') {
             $runningModeAvailable = !$effectiveDeploymentOnly -and [bool]$AllowSameSessionPublication
-            if ($runningModeAvailable) {
+            if ($runningModeAvailable -and !$SkipRuntimeWaitAndPublish) {
                 foreach ($serverId in $validated.Migration.ServerIds) {
                     $baseline = if ($state.Contains('baselineRuntimes')) { $state.baselineRuntimes[$serverId] } else { $null }
                     if (!$baseline -or !$baseline.Ready -or $null -eq $baseline.PublicationRevision) {
@@ -625,7 +628,7 @@ function Invoke-UpdateWorkflow {
             $runningConfirmed = $ServerAlreadyRunning -and $AutomaticWritersStopped -and $runningModeAvailable -and $AdmissionClosed
             if (!$stoppedConfirmed -and !$runningConfirmed) {
                 if ([Console]::IsInputRedirected) { throw 'Non-interactive execution requires -AdmissionClosed and either automatic Dev control or -ServersStopped (running master reload also requires -AutomaticWritersStopped).' }
-                $condition = if ($automaticDev) { 'player admission is closed, players have left, other automatic writers are stopped; Control will normally stop and start Dev only' } elseif ($runningModeAvailable) { "$Label is stopped, or remains running with player admission closed, automatic writers stopped, and no other master reload in progress" } else { "$Label is stopped, player admission remains closed, and automatic writers are stopped" }
+                $condition = if ($automaticDev -and (Get-UpdateWorkflowValue $GateContext 'DirectoriesOnly')) { 'player admission is closed, players have left, other automatic writers are stopped; Minestom Dev will be stopped and started locally' } elseif ($automaticDev) { 'player admission is closed, players have left, other automatic writers are stopped; Control will normally stop and start Dev only' } elseif ($runningModeAvailable) { "$Label is stopped, or remains running with player admission closed, automatic writers stopped, and no other master reload in progress" } else { "$Label is stopped, player admission remains closed, and automatic writers are stopped" }
                 $answer = Read-Host "Confirm $condition. Type DEPLOY to continue"
                 if ($answer -cne 'DEPLOY') { throw 'Deployment was not confirmed.' }
             }
@@ -634,7 +637,7 @@ function Invoke-UpdateWorkflow {
         }
         if ($state.status -eq 'StoppingDev') {
             if (!$automaticDev) { throw 'This run requires its original automatic Dev lifecycle configuration.' }
-            if ($GateContext) { Assert-ControlGateStep $GateContext 'StopForDeploy' }
+            if ($GateContext -and !(Get-UpdateWorkflowValue $GateContext 'DirectoriesOnly')) { Assert-ControlGateStep $GateContext 'StopForDeploy' }
             $null=& $StopDevAction $runDirectory
             $state.status='ReadyToDeploy'; Save-UpdateWorkflowJson $state $statePath
         }
@@ -691,8 +694,19 @@ function Invoke-UpdateWorkflow {
                 $state.seedStatus='SUCCEEDED'; $state.seededAtUtc=[DateTime]::UtcNow.ToString('o'); Save-UpdateWorkflowJson $state $statePath
                 Write-MaintenanceDiagnostic 'seed.end'
             }
+            if ($SkipRuntimeWaitAndPublish) {
+                $state.deployedRuntimes=@()
+                $state.status='Completed'; $state.completedAtUtc=[DateTime]::UtcNow.ToString('o'); Save-UpdateWorkflowJson $state $statePath
+                $active.status='Completed'; $active.completedAtUtc=$state.completedAtUtc; Save-UpdateWorkflowJson $active $activePath
+                Write-Host "$Label マスタ反映が完了しました（Filebase 同期・API シード済み）。稼働中の Minestom Dev は30秒以内に自動再読込されます（即時反映は /masterdata reload）。スキルツリー定義を変更した場合は Dev を再起動してパッチを公開してください。"
+                return [pscustomobject]@{ Status='COMPLETED'; RunDirectory=$runDirectory; PatchPublicationResult=$null }
+            }
             if ($automaticDev) {
-                Write-Host 'ControlでDevを起動し、新しいsessionのreadyを確認します。入場制限は維持してください。'
+                if (Get-UpdateWorkflowValue $GateContext 'DirectoriesOnly') {
+                    Write-Host 'Minestom Dev をローカルで起動し、新しいsessionのreadyを確認します。入場制限は維持してください。'
+                } else {
+                    Write-Host 'ControlでDevを起動し、新しいsessionのreadyを確認します。入場制限は維持してください。'
+                }
             } elseif ($AllowSameSessionPublication) {
                 Write-Host '対象サーバーを起動するか、稼働中サーバーのマスタ再読込を待ちます。入場制限を維持してください。'
             } else {

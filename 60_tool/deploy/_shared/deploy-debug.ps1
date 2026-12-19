@@ -2091,9 +2091,20 @@ if ($gateMode -eq 'Managed' -and !$PreflightOnly) {
     $backendServerIds=@(Get-DeploymentGateRuntimeServerIds -Configuration $gateConfiguration `
         -RuntimeServerIds @($gateConfiguration.devWorkflow.migration.serverIds) -PluginOnly:$PluginOnly -MasterDataOnly:$MasterDataOnly -ServerAlreadyRunning:$ServerAlreadyRunning)
     $backendRequiredState=if ($MasterDataOnly -and $ServerAlreadyRunning) { 'Running' } else { 'Stopped' }
-    $backendGate=Enter-ControlGate -Configuration $gateConfiguration -Operation $backendAdapter `
-        -RuntimeServerIds $backendServerIds -AffectedPaths $backendPaths `
-        -RequiredState $backendRequiredState -RunReference $WorkflowRunDirectory
+    $backendMinestomDevMasterReload=$false
+    if ($MasterDataOnly -and $backendServerIds.Count -eq 1 -and $backendServerIds[0] -ceq 'Dev') {
+        . (Join-Path $PSScriptRoot '../maintenance/Distribution.ps1')
+        $backendMinestomDevMasterReload=Test-Path -LiteralPath (Join-Path (Get-BukkitServerRoot $config.plugin.deployPath) 'Start-Minestom.ps1') -PathType Leaf
+    }
+    $backendGate=if ($backendMinestomDevMasterReload) {
+        Enter-ControlGate -Configuration $gateConfiguration -Operation '03' `
+            -RuntimeServerIds @() -AffectedPaths $backendPaths `
+            -RequiredState $backendRequiredState -RunReference $WorkflowRunDirectory -DirectoriesOnly
+    } else {
+        Enter-ControlGate -Configuration $gateConfiguration -Operation $backendAdapter `
+            -RuntimeServerIds $backendServerIds -AffectedPaths $backendPaths `
+            -RequiredState $backendRequiredState -RunReference $WorkflowRunDirectory
+    }
 }
 if (!$config.plugin.enabled -and ($TestMode -or $PSBoundParameters.ContainsKey('Tests'))) { throw 'TestMode/Tests require plugin.enabled=true.' }
 
