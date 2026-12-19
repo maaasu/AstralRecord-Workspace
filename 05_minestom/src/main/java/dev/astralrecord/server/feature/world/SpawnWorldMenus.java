@@ -22,18 +22,27 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
+import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerInputEvent;
+import net.minestom.server.event.player.PlayerMoveEvent;
+import net.minestom.server.event.player.PlayerSpawnEvent;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.instance.block.Block;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
 public final class SpawnWorldMenus {
+    private record PortalContact(Instance instance, PlayerSessions.Session session, long generation) {}
+
     private final Worlds worlds;
     private final PlayerSessions sessions;
     private final MessageCatalog messages;
     private final Map<Player, Object> pending = new ConcurrentHashMap<>();
+    private final Map<Player, PortalContact> portalContacts = new ConcurrentHashMap<>();
 
     public SpawnWorldMenus(Worlds worlds, PlayerSessions sessions, MessageCatalog messages) {
         this.worlds = worlds;
@@ -43,7 +52,20 @@ public final class SpawnWorldMenus {
 
     public void register() {
         var events = MinecraftServer.getGlobalEventHandler();
-        events.addListener(PlayerDisconnectEvent.class, e -> pending.remove(e.getPlayer()));
+        events.addListener(PlayerDisconnectEvent.class, e -> {
+            pending.remove(e.getPlayer());
+            portalContacts.remove(e.getPlayer());
+        });
+        events.addListener(PlayerDeathEvent.class, e -> portalContacts.remove(e.getPlayer()));
+        events.addListener(PlayerSpawnEvent.class, e -> portalContacts.remove(e.getPlayer()));
+        events.addListener(PlayerMoveEvent.class, event -> {
+            if (event.isCancelled()) return;
+            var player = event.getPlayer();
+            var before = player.getPosition();
+            var after = event.getNewPosition();
+            if (before.x() == after.x() && before.y() == after.y() && before.z() == after.z()) return;
+            observePortal(player, after);
+        });
         events.addListener(PlayerInputEvent.class, event -> {
             if (!event.hasPressedShiftKey()) return;
             var player = event.getPlayer();
@@ -52,10 +74,63 @@ public final class SpawnWorldMenus {
                 return;
             var id = worlds.worldId(player.getInstance());
             if (id == null || !SpawnWorldNavigation.near(worlds.spawn(id), player.getPosition())) return;
-            if (worlds.isBase(id)) open(player, id);
+            if (worlds.isBase(id)) open(player, () -> atOrigin(player, id));
             else if (worlds.isOverworld(id) && worlds.contains(Worlds.FIRST_WORLD))
                 move(player, Worlds.FIRST_WORLD, () -> atOrigin(player, id) && worlds.isOverworld(id));
         });
+    }
+
+    private void observePortal(Player player, Pos position) {
+        var instance = player.getInstance();
+        var id = instance == null ? null : worlds.worldId(instance);
+        var session = sessions.get(player);
+        if (id == null || !worlds.isBase(id) || session == null || !ready(player)
+                || !touchingNetherPortal(player, instance, position)) {
+            portalContacts.remove(player);
+            return;
+        }
+        long generation = session.characterGeneration;
+        var contact = new PortalContact(instance, session, generation);
+        // ゲート滞在中の再オープン（別UI表示中や閉じた直後の連続起動を含む）を防ぎ、再進入時だけ開く。
+        if (contact.equals(portalContacts.put(player, contact))) return;
+        sessions.onTick(player, session, () -> {
+            if (session.characterGeneration != generation || !ready(player) || player.getInstance() != instance
+                    || !id.equals(worlds.worldId(instance)) || !worlds.isBase(id)
+                    || player.getOpenInventory() != null || InputSeat.active(player)
+                    || DialogMenus.isOpen(player) || pending.containsKey(player)
+                    || !touchingNetherPortal(player, instance, player.getPosition()))
+                return;
+            Pos gatePos = player.getPosition();
+            open(player, () -> atGate(player, id, gatePos));
+        });
+    }
+
+    private static boolean touchingNetherPortal(Player player, Instance instance, Pos at) {
+        if (instance == null) return false;
+        var bounds = player.getBoundingBox();
+        double halfWidth = bounds.width() / 2 + 0.03;
+        int minX = (int) Math.floor(at.x() - halfWidth);
+        int maxX = (int) Math.floor(at.x() + halfWidth);
+        int minY = (int) Math.floor(at.y() - 0.04);
+        int maxY = (int) Math.floor(at.y() + bounds.height() - 0.01);
+        int minZ = (int) Math.floor(at.z() - halfWidth);
+        int maxZ = (int) Math.floor(at.z() + halfWidth);
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                var chunk = instance.getChunk(x >> 4, z >> 4);
+                if (chunk == null) continue;
+                chunk.lockReadLock();
+                try {
+                    if (!chunk.isLoaded()) continue;
+                    for (int y = minY; y <= maxY; y++) {
+                        if (chunk.getBlock(x, y, z).compare(Block.NETHER_PORTAL)) return true;
+                    }
+                } finally {
+                    chunk.unlockReadLock();
+                }
+            }
+        }
+        return false;
     }
 
     private boolean ready(Player player) {
@@ -135,12 +210,18 @@ public final class SpawnWorldMenus {
                 && SpawnWorldNavigation.near(worlds.spawn(origin), player.getPosition());
     }
 
+    private boolean atGate(Player player, String origin, Pos gatePos) {
+        return ready(player) && origin.equals(worlds.worldId(player.getInstance())) && worlds.isBase(origin)
+                && (player.getPosition().distanceSquared(gatePos) <= 4.0
+                        || touchingNetherPortal(player, player.getInstance(), player.getPosition()));
+    }
+
     private boolean canEnter(Player player, String destination) {
         return worlds.overworldDestinations().stream().filter(row -> row.id().equals(destination))
                 .anyMatch(row -> row.selectable(worlds.contains(destination), id -> owned(player, id) > 0));
     }
 
-    private void open(Player player, String origin) {
+    private void open(Player player, BooleanSupplier originValid) {
         var destinations = worlds.overworldDestinations();
         if (destinations.isEmpty()) {
             messages.sendSystem(player, sessions.language(player), "P_5769");
@@ -162,7 +243,7 @@ public final class SpawnWorldMenus {
                             .decorate(TextDecoration.BOLD))
                     .withLore(lore);
             menu.button(destination.slot(), item, () -> {
-                if (!atOrigin(player, origin)) { GuiSound.DENY.play(player); return; }
+                if (!originValid.getAsBoolean()) { GuiSound.DENY.play(player); return; }
                 if (!canEnter(player, destination.id())) {
                     GuiSound.DENY.play(player);
                     String hint = entryHint(destination, worlds.contains(destination.id()),
@@ -173,7 +254,7 @@ public final class SpawnWorldMenus {
                 }
                 GuiSound.SELECT.play(player);
                 player.closeInventory();
-                move(player, destination.id(), () -> atOrigin(player, origin) && canEnter(player, destination.id()));
+                move(player, destination.id(), () -> originValid.getAsBoolean() && canEnter(player, destination.id()));
             });
         }
         if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
