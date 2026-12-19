@@ -467,7 +467,11 @@ public final class ScriptSkillExecutor {
         payload.addProperty("skillId", skillId);
         JsonObject casterObj = ScriptCommandCodec.entitySnapshot(cast.player(), null);
         casterObj.addProperty("shield", cast.resources().currentShield(cast.player()));
+        casterObj.addProperty("mana", cast.resources().currentResource(cast.player(), Resource.MANA));
+        casterObj.addProperty("energy", cast.resources().currentResource(cast.player(), Resource.ENERGY));
+        casterObj.addProperty("manaRatio", cast.manaRatio());
         payload.add("caster", casterObj);
+        payload.addProperty("skillLevel", cast.telemetry() != null ? Math.max(1, cast.telemetry().skillLevel()) : 1);
         payload.add("params", cast.params() != null ? cast.params().deepCopy() : new JsonObject());
 
         var statsObj = new JsonObject();
@@ -677,7 +681,9 @@ public final class ScriptSkillExecutor {
         double ratio = Math.clamp(ScriptCommandCodec.number(cmd, "ratio", 1.0), 0.0, 100.0);
         double defPen = Math.clamp(ScriptCommandCodec.number(cmd, "defensePenetration", 0.0), 0.0, 1.0);
         double bonusCrit = Math.clamp(ScriptCommandCodec.number(cmd, "bonusCritRate", 0.0), -100.0, 200.0);
+        double bonusSuperCrit = Math.clamp(ScriptCommandCodec.number(cmd, "bonusSuperCritRate", 0.0), 0.0, 100.0);
         double shieldMult = Math.clamp(ScriptCommandCodec.number(cmd, "shieldDamageMultiplier", 1.0), 0.05, 10.0);
+        double shieldAbsorbRatio = Math.clamp(ScriptCommandCodec.number(cmd, "shieldAbsorbRatio", 0.0), 0.0, 2.0);
         double maxHpRatio = Math.clamp(ScriptCommandCodec.number(cmd, "maxHealthDamageRatio", 0.0), 0.0, 1.0);
         boolean guaranteedCrit = ScriptCommandCodec.bool(cmd, "guaranteedCrit", false);
         double lifesteal = Math.clamp(ScriptCommandCodec.number(cmd, "lifestealRatio", 0.0), 0.0, 1.0);
@@ -691,17 +697,21 @@ public final class ScriptSkillExecutor {
                 ? cmd.getAsJsonObject("recoverOnHit") : null;
 
         double totalLifesteal = 0d;
+        double totalShieldAbsorb = 0d;
         int processed = 0;
         List<String> damagedTargetIds = new ArrayList<>();
         for (LivingEntity target : targets) {
             if (!excludedIds.isEmpty() && excludedIds.contains(target.getUuid().toString())) continue;
             if (processed >= maxTargets) break;
             processed++;
-            var hit = cast.strike(target, attack, element, ratio, defPen, bonusCrit, shieldMult, maxHpRatio, guaranteedCrit);
+            var hit = cast.strike(target, attack, element, ratio, defPen, bonusCrit, shieldMult, maxHpRatio, guaranteedCrit, bonusSuperCrit);
             if (!hit.damaged()) continue;
             damagedTargetIds.add(target.getUuid().toString());
             if (lifesteal > 0d) {
                 totalLifesteal += (hit.applied() + hit.shieldDamage()) * lifesteal;
+            }
+            if (shieldAbsorbRatio > 0d && hit.shieldDamage() > 0f) {
+                totalShieldAbsorb += hit.shieldDamage() * shieldAbsorbRatio;
             }
             if (recoverOnHit != null) {
                 handleRecoverResource(cast, recoverOnHit);
@@ -725,6 +735,9 @@ public final class ScriptSkillExecutor {
         }
         if (totalLifesteal > 0d) {
             applyDirectHeal(cast, cast.player(), totalLifesteal);
+        }
+        if (totalShieldAbsorb > 0d) {
+            cast.resources().recoverShield(cast.player(), totalShieldAbsorb);
         }
         if (!damagedTargetIds.isEmpty() && cmd.has("onHitTimer") && cmd.get("onHitTimer").isJsonObject()) {
             JsonObject timerSpec = cmd.getAsJsonObject("onHitTimer").deepCopy();
@@ -753,14 +766,19 @@ public final class ScriptSkillExecutor {
         double ratio = Math.clamp(ScriptCommandCodec.number(cmd, "ratio", 1.0), 0.0, 100.0);
         double defPen = Math.clamp(ScriptCommandCodec.number(cmd, "defensePenetration", 0.0), 0.0, 1.0);
         double bonusCrit = Math.clamp(ScriptCommandCodec.number(cmd, "bonusCritRate", 0.0), -100.0, 200.0);
+        double bonusSuperCrit = Math.clamp(ScriptCommandCodec.number(cmd, "bonusSuperCritRate", 0.0), 0.0, 100.0);
         double shieldMult = Math.clamp(ScriptCommandCodec.number(cmd, "shieldDamageMultiplier", 1.0), 0.05, 10.0);
+        double shieldAbsorbRatio = Math.clamp(ScriptCommandCodec.number(cmd, "shieldAbsorbRatio", 0.0), 0.0, 2.0);
         double maxHpRatio = Math.clamp(ScriptCommandCodec.number(cmd, "maxHealthDamageRatio", 0.0), 0.0, 1.0);
         boolean guaranteedCrit = ScriptCommandCodec.bool(cmd, "guaranteedCrit", false);
         double lifesteal = Math.clamp(ScriptCommandCodec.number(cmd, "lifestealRatio", 0.0), 0.0, 1.0);
-        var hit = cast.strike(target, attack, element, ratio, defPen, bonusCrit, shieldMult, maxHpRatio, guaranteedCrit);
+        var hit = cast.strike(target, attack, element, ratio, defPen, bonusCrit, shieldMult, maxHpRatio, guaranteedCrit, bonusSuperCrit);
         if (!hit.damaged()) return;
         if (lifesteal > 0d) {
             applyDirectHeal(cast, cast.player(), (hit.applied() + hit.shieldDamage()) * lifesteal);
+        }
+        if (shieldAbsorbRatio > 0d && hit.shieldDamage() > 0f) {
+            cast.resources().recoverShield(cast.player(), hit.shieldDamage() * shieldAbsorbRatio);
         }
         if (cmd.has("recoverOnHit") && cmd.get("recoverOnHit").isJsonObject()) {
             handleRecoverResource(cast, cmd.getAsJsonObject("recoverOnHit"));
@@ -1876,7 +1894,7 @@ public final class ScriptSkillExecutor {
         String timerId = ScriptCommandCodec.string(cmd, "timerId", "default");
         int delayTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "delayTicks", 10), 1, 20 * 120);
         int repeatTicks = Math.clamp(ScriptCommandCodec.integer(cmd, "repeatTicks", 0), 0, 20 * 60);
-        int maxRuns = Math.clamp(ScriptCommandCodec.integer(cmd, "maxRuns", repeatTicks > 0 ? 10 : 1), 1, 60);
+        int maxRuns = Math.clamp(ScriptCommandCodec.integer(cmd, "maxRuns", repeatTicks > 0 ? 10 : 1), 1, 200);
         JsonObject timerState = ScriptCommandCodec.object(cmd, "state").deepCopy();
 
         Set<Task> tracked = tasksFor(cast.player());

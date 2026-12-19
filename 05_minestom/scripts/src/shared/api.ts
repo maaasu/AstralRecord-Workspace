@@ -108,8 +108,12 @@ export interface DamageAreaCommand {
     readonly defensePenetration?: number;
     /** 追加クリティカル率 (% ポイント加算) */
     readonly bonusCritRate?: number;
+    /** 追加超星会心率 (% ポイント加算, 0..100) */
+    readonly bonusSuperCritRate?: number;
     /** シールド特効倍率 (既定 1.0) */
     readonly shieldDamageMultiplier?: number;
+    /** 削った敵シールドの術者への吸収割合 (0.0 .. 2.0) */
+    readonly shieldAbsorbRatio?: number;
     /** 対象最大 HP 割合ダメージ加算 (0.0 .. 1.0) */
     readonly maxHealthDamageRatio?: number;
     /** 確定クリティカル・必中 */
@@ -136,7 +140,9 @@ export interface DamageEntityCommand {
     readonly ratio: number;
     readonly defensePenetration?: number;
     readonly bonusCritRate?: number;
+    readonly bonusSuperCritRate?: number;
     readonly shieldDamageMultiplier?: number;
+    readonly shieldAbsorbRatio?: number;
     readonly maxHealthDamageRatio?: number;
     readonly guaranteedCrit?: boolean;
     readonly lifestealRatio?: number;
@@ -762,6 +768,11 @@ export interface EntitySnapshot {
     readonly direction: Vec3;
     readonly health: number;
     readonly maxHealth: number;
+    readonly onGround?: boolean;
+    readonly sneaking?: boolean;
+    readonly mana?: number;
+    readonly energy?: number;
+    readonly manaRatio?: number;
     readonly distance?: number;
     readonly visible?: boolean;
     readonly shield?: number;
@@ -777,6 +788,7 @@ export interface EntitySnapshot {
 
 export interface SkillCastContext {
     readonly skillId: string;
+    readonly skillLevel?: number;
     readonly caster: EntitySnapshot;
     readonly params: Readonly<Record<string, unknown>>;
     readonly stats: Readonly<Record<string, number>>;
@@ -788,6 +800,7 @@ export interface SkillCastContext {
 
 export interface SkillTimerContext {
     readonly skillId: string;
+    readonly skillLevel?: number;
     readonly timerId: string;
     readonly runIndex: number;
     readonly caster: EntitySnapshot;
@@ -846,6 +859,7 @@ export interface SkillSummonTickResult extends SkillExecutionResult {
 
 export interface SkillBeforeDamagedContext {
     readonly skillId: string;
+    readonly skillLevel?: number;
     readonly event: "onBeforeDamaged";
     readonly caster: EntitySnapshot;
     readonly target?: EntitySnapshot;

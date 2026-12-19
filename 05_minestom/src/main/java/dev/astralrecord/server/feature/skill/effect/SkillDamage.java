@@ -78,6 +78,15 @@ public final class SkillDamage {
                    double defensePenetration, double bonusCritRate,
                    double shieldDamageMultiplier, double maxHealthDamageRatio, boolean guaranteedCrit,
                    TrainingDummies dummies) {
+        return hit(targeting, player, target, stats, attack, ratios, defense, defensePenetration, bonusCritRate,
+                shieldDamageMultiplier, maxHealthDamageRatio, guaranteedCrit, 0.0d, dummies);
+    }
+
+    public static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
+                   Attack attack, Map<Element, Double> ratios, Map<String, Double> defense,
+                   double defensePenetration, double bonusCritRate,
+                   double shieldDamageMultiplier, double maxHealthDamageRatio, boolean guaranteedCrit,
+                   double bonusSuperCritRate, TrainingDummies dummies) {
         if (!targeting.canHit(player.getInstance(), target)) return Hit.MISSED;
         double mitigation = 1d - Math.clamp(defensePenetration, 0d, 1d);
         double clampedShieldMult = Double.isFinite(shieldDamageMultiplier) && shieldDamageMultiplier > 0d
@@ -85,13 +94,16 @@ public final class SkillDamage {
         double clampedMaxHpRatio = Double.isFinite(maxHealthDamageRatio)
                 ? Math.clamp(maxHealthDamageRatio, 0.0d, 1.0d) : 0.0d;
         Map<String, Double> effectiveStats = stats;
-        if (Math.abs(bonusCritRate) > 1.0e-6 || guaranteedCrit) {
+        if (Math.abs(bonusCritRate) > 1.0e-6 || Math.abs(bonusSuperCritRate) > 1.0e-6 || guaranteedCrit) {
             var copy = new java.util.HashMap<>(stats);
             if (guaranteedCrit) {
                 copy.put("CRITICAL_RATE", 1000d);
                 copy.put("ACCURACY", Math.max(1000d, value(stats, "ACCURACY", 95d)));
-            } else {
+            } else if (Math.abs(bonusCritRate) > 1.0e-6) {
                 copy.put("CRITICAL_RATE", value(stats, "CRITICAL_RATE", 5d) + bonusCritRate);
+            }
+            if (Math.abs(bonusSuperCritRate) > 1.0e-6) {
+                copy.put("SUPER_CRITICAL_RATE", value(stats, "SUPER_CRITICAL_RATE", 0d) + bonusSuperCritRate);
             }
             effectiveStats = copy;
         }

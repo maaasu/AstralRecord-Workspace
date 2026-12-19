@@ -541,6 +541,19 @@ public final class SkillActions {
             return caster == null ? 0d : caster.manaRatio();
         }
 
+        @Override public double currentResource(Player player, SkillDefinition.Resource resource) {
+            if (resource == null) return 0d;
+            var caster = caster(player);
+            if (caster == null) return 0d;
+            var vitals = caster.vitals();
+            if (vitals == null) return 0d;
+            return switch (resource) {
+                case MANA -> vitals.mana();
+                case ENERGY -> vitals.energy();
+                case GUARD -> 0d;
+            };
+        }
+
         @Override public double recover(Player player, SkillDefinition.Resource resource, double amount) {
             var caster = caster(player);
             return caster == null ? 0d : caster.recover(resource, amount);

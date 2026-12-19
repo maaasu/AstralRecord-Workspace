@@ -1204,6 +1204,39 @@ foreach ($cue in @('player', 'reincarnation', 'class')) {
 $java.Add('level-up-sounds-version.txt', $soundVersion)
 $bedrock.Add('level-up-sounds-version.txt', $soundVersion)
 
+foreach ($tier1SkillVisual in @(
+    'hunter_arrow_rain_shaft',
+    'hunter_build_up_crest',
+    'hunter_crash_arrow_bolt',
+    'hunter_crash_arrow_shatter',
+    'hunter_fade_shot_pellet',
+    'hunter_heal_arrow_bolt',
+    'hunter_heal_arrow_zone',
+    'mage_blink_rift',
+    'mage_fireball_orb',
+    'mage_fireball_explosion',
+    'mage_frost_ball_orb',
+    'mage_frost_ball_shatter',
+    'mage_frost_blizzard_vortex',
+    'mage_heal_aura_ring',
+    'mage_sparking_orb',
+    'mage_sparking_arc',
+    'swordsman_bastion_aegis',
+    'swordsman_bastion_counter',
+    'swordsman_roar_wave',
+    'swordsman_exept_stamp_crater',
+    'swordsman_flame_rush_sweep',
+    'swordsman_flame_rush_cleave',
+    'swordsman_shield_drain_arc',
+    'swordsman_shield_drain_siphon')) {
+    Add-PackEntries $java $root @(
+        "assets/astralrecord/items/skill_$tier1SkillVisual.json"
+        "assets/astralrecord/models/skill/$tier1SkillVisual.json"
+        "assets/astralrecord/textures/item/skill/$tier1SkillVisual.png"
+        "assets/astralrecord/textures/item/skill/$tier1SkillVisual.png.mcmeta"
+    )
+}
+
 # Advertise skill sound support after all registered skill events and mono audio are present.
 foreach ($entry in @(
     'adventurer_astral_edge/sweep', 'adventurer_astral_edge/hit', 'adventurer_astral_edge/thrust',
@@ -1211,7 +1244,23 @@ foreach ($entry in @(
     'adventurer_quick_shot/shoot', 'adventurer_quick_shot/hit',
     'adventurer_blast_arrow/shoot', 'adventurer_blast_arrow/explode',
     'adventurer_mana_burst/cast',
-    'adventurer_lightning_bolt/cast', 'adventurer_lightning_bolt/impact', 'adventurer_lightning_bolt/chain')) {
+    'adventurer_lightning_bolt/cast', 'adventurer_lightning_bolt/impact', 'adventurer_lightning_bolt/chain',
+    'hunter_arrow_rain/shoot', 'hunter_arrow_rain/volley', 'hunter_arrow_rain/impact',
+    'hunter_build_up/activate',
+    'hunter_crash_arrow/shoot', 'hunter_crash_arrow/shatter',
+    'hunter_fade_shot/burst',
+    'hunter_heal_arrow/shoot', 'hunter_heal_arrow/bloom',
+    'mage_blink/warp',
+    'mage_fireball/cast', 'mage_fireball/explode',
+    'mage_frost_ball/cast', 'mage_frost_ball/shatter',
+    'mage_frost_blizzard/cast', 'mage_frost_blizzard/swirl',
+    'mage_heal_aura/cast',
+    'mage_sparking/cast', 'mage_sparking/burst', 'mage_sparking/zap',
+    'swordsman_bastion_strike/parry', 'swordsman_bastion_strike/counter',
+    'swordsman_challenging_roar/roar',
+    'swordsman_exept_stamp/leap', 'swordsman_exept_stamp/dive', 'swordsman_exept_stamp/impact',
+    'swordsman_flame_rush/sweep', 'swordsman_flame_rush/cleave',
+    'swordsman_shield_drain/slash', 'swordsman_shield_drain/absorb')) {
     $parts = $entry -split '/'
     $eventId = "skill.$($parts[0]).$($parts[1])"
     $sounds = $javaSounds.$eventId.sounds

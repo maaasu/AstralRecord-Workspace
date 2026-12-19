@@ -77,6 +77,8 @@ public final class ScriptCommandCodec {
         obj.add("direction", vecToJson(dir));
         obj.addProperty("health", health);
         obj.addProperty("maxHealth", maxHealth);
+        obj.addProperty("onGround", entity.isOnGround());
+        obj.addProperty("sneaking", entity.isSneaking());
         if (referenceOrigin != null) {
             obj.addProperty("distance", feet.distance(referenceOrigin));
             if (entity.getInstance() != null) {
