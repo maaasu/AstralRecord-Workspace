@@ -301,11 +301,11 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
     }
 
     /** コントローラ単位で全フックを直列実行し、非同期完了順の逆転による state ロストアップデートを防ぐ。 */
-    private void dispatchHook(String hook, Supplier<JsonObject> payloadSupplier,
-                              boolean releaseInFlight, JsonObject isolatedStateTarget) {
+    private boolean dispatchHook(String hook, Supplier<JsonObject> payloadSupplier,
+                                 boolean releaseInFlight, JsonObject isolatedStateTarget) {
         if (!runtime.supports(kind, scriptId, hook)) {
             if (releaseInFlight) inFlight.set(false);
-            return;
+            return false;
         }
         synchronized (hookChainLock) {
             hookChain = hookChain.thenCompose(ignored -> {
@@ -322,6 +322,11 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                     }
                     try {
                         JsonObject payload = perfSection.call(payloadSupplier);
+                        if (payload == null) { // 直列実行を待つ間に取り消されたタイマー
+                            if (releaseInFlight) inFlight.set(false);
+                            step.complete(null);
+                            return;
+                        }
                         runtime.invokeAsync(kind, scriptId, hook, payload).whenComplete((resultOpt, error) -> {
                             if (error != null) {
                                 if (reportedFailedHooks.add(hook)) {
@@ -366,6 +371,7 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 return step;
             });
         }
+        return true;
     }
 
     private void applyResult(JsonObject result, JsonObject isolatedStateTarget) {
@@ -1301,12 +1307,16 @@ public final class ScriptEntityController implements CombatMob.ManagedMobFight {
                 namedTimers.remove(timerId, taskRef[0]);
                 return TaskSchedule.stop();
             }
-            dispatchHook("onTimer", () -> buildContext(mob.getAliveTicks(), timerId, null, null, null, timerState),
-                    false, timerState);
-            runs[0]++;
-            if (repeatTicks <= 0 || runs[0] >= maxRuns || !taskRef[0].isAlive() || namedTimers.get(timerId) != taskRef[0]) {
+            boolean last = ++runs[0] >= maxRuns || repeatTicks <= 0;
+            // 満了後も先行フックでの取消・同名再予約を受け付け、最終回の実行直前にだけ登録を外す。
+            boolean queued = dispatchHook("onTimer", () -> {
+                boolean current = last ? namedTimers.remove(timerId, taskRef[0]) : namedTimers.get(timerId) == taskRef[0];
+                if (!current || mob.getInstance() != world) return null;
+                return buildContext(mob.getAliveTicks(), timerId, null, null, null, timerState);
+            }, false, timerState);
+            if (last || !queued || !taskRef[0].isAlive() || namedTimers.get(timerId) != taskRef[0]) {
                 tasks.remove(taskRef[0]);
-                namedTimers.remove(timerId, taskRef[0]);
+                if (!queued) namedTimers.remove(timerId, taskRef[0]);
                 return TaskSchedule.stop();
             }
             return TaskSchedule.tick(repeatTicks);
