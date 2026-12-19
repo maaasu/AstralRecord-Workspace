@@ -1428,6 +1428,26 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         }
     }
 
+    @Override public void skipDungeon(Player player) {
+        runs.skipDungeonToBoss(player).whenComplete((result, failure) -> {
+            if (failure != null) ServerExceptions.report("ChallengeActions#skipDungeon", failure);
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                if (!player.isOnline()) return;
+                if (failure != null) {
+                    message(player, "challenge_dungeon_skip_failed");
+                    return;
+                }
+                String key = switch (result) {
+                    case SKIPPED -> "challenge_dungeon_skipped";
+                    case NOT_IN_DUNGEON -> "challenge_dungeon_none";
+                    case INVALID_STATE -> "challenge_dungeon_skip_invalid_state";
+                    case ALREADY_IN_BOSS -> "challenge_dungeon_skip_already_boss";
+                };
+                message(player, key);
+            });
+        });
+    }
+
     @Override public boolean joinEmergency(Player player, UUID sessionId, int roomId) {
         return runs.find(player).filter(run -> run.definition().type() == ChallengeType.DUNGEON
                 && run.id().equals(sessionId)).map(run -> runs.joinEmergency(player, run, roomId)).orElse(false);

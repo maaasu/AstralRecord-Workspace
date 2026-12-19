@@ -57,6 +57,8 @@ public final class ChallengeRuns implements AutoCloseable {
 
     public enum Notice { COUNTDOWN_START, DOORS_OPENED, TRANSFER_FAILED, RETURNED, RETURN_FAILED, GATE_REJOINED, EMERGENCY_JOIN_FAILED }
 
+    public enum SkipResult { SKIPPED, NOT_IN_DUNGEON, INVALID_STATE, ALREADY_IN_BOSS }
+
     public interface Hooks {
         boolean isCurrent(Player player);
 
@@ -183,6 +185,7 @@ public final class ChallengeRuns implements AutoCloseable {
         private final Set<Integer> launching = new HashSet<>();
         private volatile DungeonProgress progress;
         private boolean emergencyTransferring;
+        private boolean bossSkipping;
         private long emergencyReadyAt;
 
         private Run(
@@ -865,7 +868,8 @@ public final class ChallengeRuns implements AutoCloseable {
                                                                     "Mobを生成できません: " + foe.id())
                                                             : error);
                                         else {
-                                            if (run.state == State.RUNNING)
+                                            if (run.state == State.RUNNING
+                                                    && (!run.dungeon() || run.progress.state(room) == DungeonMapRoomState.ACTIVE))
                                                 run.foes.put(entity.getUuid(), new LiveFoe(entity, room));
                                             else entity.remove();
                                             registered.complete(null);
@@ -886,6 +890,12 @@ public final class ChallengeRuns implements AutoCloseable {
                                                 run.launching.remove(room);
                                                 if (run.state != State.RUNNING) {
                                                     reclaim(run);
+                                                    return;
+                                                }
+                                                if (run.dungeon() && run.progress.state(room) != DungeonMapRoomState.ACTIVE) {
+                                                    if (e != null) {
+                                                        ServerExceptions.report("ChallengeRuns#launch:staleRoom:" + room, e);
+                                                    }
                                                     return;
                                                 }
                                                 if (e != null) {
@@ -1028,7 +1038,8 @@ public final class ChallengeRuns implements AutoCloseable {
 
     public synchronized Pos moved(Player player, Pos position) {
         Run run = participants.get(player.getUuid());
-        if (!canMap(player, run) || run.state != State.RUNNING) return position;
+        if (!canMap(player, run) || run.state != State.RUNNING || run.transfers.contains(player.getUuid()))
+            return position;
         var rooms = run.arena.rooms();
         int room = rooms.roomAt(position);
         if (room < 0) {
@@ -1039,7 +1050,8 @@ public final class ChallengeRuns implements AutoCloseable {
             }
         }
         recordRoomEntry(run, player, room);
-        if (run.progress.state(room) == DungeonMapRoomState.AVAILABLE) launch(run, room);
+        if (run.progress.state(room) == DungeonMapRoomState.AVAILABLE
+                && !(run.bossSkipping && room == rooms.layout.bossRoomId())) launch(run, room);
         return position;
     }
 
@@ -1398,6 +1410,130 @@ public final class ChallengeRuns implements AutoCloseable {
                 && p.getGameMode() != GameMode.SPECTATOR
                 && p.getInstance() == run.instance()
                 && sameAccount(run, p);
+    }
+
+    public synchronized CompletableFuture<SkipResult> skipDungeonToBoss(Player player) {
+        UUID id = player.getUuid();
+        Run run = participants.get(id);
+        if (run == null || run.definition().type() != ChallengeType.DUNGEON) {
+            return CompletableFuture.completedFuture(SkipResult.NOT_IN_DUNGEON);
+        }
+        if (!run.dungeon() || run.progress == null || !canMap(player, run) || run.state != State.RUNNING
+                || player.isDead() || run.transfers.contains(id) || run.leaving.contains(id)
+                || run.emergencyJoining.contains(id) || run.emergencyTransferring || run.bossSkipping) {
+            return CompletableFuture.completedFuture(SkipResult.INVALID_STATE);
+        }
+        var rooms = run.arena.rooms();
+        int bossRoomId = rooms.layout.bossRoomId();
+        var bossState = run.progress.state(bossRoomId);
+        if (bossState == DungeonMapRoomState.ACTIVE || bossState == DungeonMapRoomState.CLEARED) {
+            return CompletableFuture.completedFuture(SkipResult.ALREADY_IN_BOSS);
+        }
+        Pos landing = rooms.entranceLanding(bossRoomId);
+        Pos center = rooms.center(bossRoomId);
+        Pos destination = landing != null ? landing : center;
+        if (landing != null && (center.x() != landing.x() || center.z() != landing.z())) {
+            float yaw = (float) Math.toDegrees(Math.atan2(landing.x() - center.x(), center.z() - landing.z()));
+            destination = landing.withYaw(yaw).withPitch(0f);
+        } else {
+            destination = destination.withView(player.getPosition().yaw(), player.getPosition().pitch());
+        }
+        run.bossSkipping = true;
+        run.transfers.add(id);
+        run.pending++;
+        var done = new CompletableFuture<SkipResult>();
+        var instance = run.instance();
+        var target = destination;
+        try {
+            if (instance.isChunkLoaded(target)) {
+                player.teleport(target).whenComplete((ignored, error) ->
+                        main(() -> completeDungeonSkip(run, player, bossRoomId, error, done)));
+            } else {
+                instance.loadChunk(target).whenComplete((chunk, loadError) -> main(() -> {
+                    if (loadError != null) {
+                        completeDungeonSkip(run, player, bossRoomId, loadError, done);
+                        return;
+                    }
+                    synchronized (this) {
+                        if (run.state != State.RUNNING || !run.dungeon() || run.progress == null
+                                || !canMap(player, run) || player.isDead() || run.leaving.contains(id)
+                                || run.emergencyJoining.contains(id)) {
+                            completeDungeonSkip(run, player, bossRoomId, null, done);
+                            return;
+                        }
+                        var currentBossState = run.progress.state(bossRoomId);
+                        if (currentBossState == DungeonMapRoomState.ACTIVE
+                                || currentBossState == DungeonMapRoomState.CLEARED) {
+                            completeDungeonSkip(run, player, bossRoomId, null, done);
+                            return;
+                        }
+                        try {
+                            player.teleport(target).whenComplete((ignored, error) ->
+                                    main(() -> completeDungeonSkip(run, player, bossRoomId, error, done)));
+                        } catch (RuntimeException failure) {
+                            completeDungeonSkip(run, player, bossRoomId, failure, done);
+                        }
+                    }
+                }));
+            }
+        } catch (RuntimeException failure) {
+            run.bossSkipping = false;
+            run.transfers.remove(id);
+            run.pending--;
+            done.completeExceptionally(failure);
+            reclaim(run);
+        }
+        return done;
+    }
+
+    private synchronized void completeDungeonSkip(Run run, Player player, int bossRoomId,
+                                                  Throwable error, CompletableFuture<SkipResult> done) {
+        UUID id = player.getUuid();
+        run.bossSkipping = false;
+        run.transfers.remove(id);
+        run.pending--;
+        try {
+            if (error != null) {
+                done.completeExceptionally(error);
+                return;
+            }
+            if (run.state != State.RUNNING || !run.dungeon() || run.progress == null || !canMap(player, run)
+                    || player.isDead() || run.leaving.contains(id) || run.emergencyJoining.contains(id)) {
+                done.complete(SkipResult.INVALID_STATE);
+                return;
+            }
+            var bossState = run.progress.state(bossRoomId);
+            if (bossState == DungeonMapRoomState.ACTIVE || bossState == DungeonMapRoomState.CLEARED) {
+                done.complete(SkipResult.ALREADY_IN_BOSS);
+                return;
+            }
+            var rooms = run.arena.rooms();
+            // スキップ時に未制圧の雑魚部屋に残る生存モブを、討伐報酬やログを出さずに除去する。
+            var iterator = run.foes.entrySet().iterator();
+            while (iterator.hasNext()) {
+                var foe = iterator.next().getValue();
+                if (foe.room() != bossRoomId) {
+                    foe.entity().remove();
+                    iterator.remove();
+                }
+            }
+            run.emergencyInvitations.values().removeIf(target -> target != bossRoomId);
+            var opened = run.progress.skipToBoss();
+            for (var room : rooms.layout.rooms()) {
+                if (room.id() != rooms.layout.startRoomId() && room.id() != bossRoomId) {
+                    rooms.entrance(run.instance(), room.id(), true);
+                }
+            }
+            for (var edge : opened) rooms.gate(run.instance(), edge.id(), true);
+            recordRoomEntry(run, player, bossRoomId);
+            launch(run, bossRoomId);
+            hooks.progressed(run, run.stage());
+            done.complete(SkipResult.SKIPPED);
+        } catch (RuntimeException failure) {
+            done.completeExceptionally(failure);
+        } finally {
+            reclaim(run);
+        }
     }
 
     public synchronized boolean teleportToClearedRoom(Player player, Run run, int room) {

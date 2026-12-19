@@ -42,4 +42,17 @@ public final class DungeonProgress {
         for (var edge : opened) states[edge.toRoomId()] = AVAILABLE;
         return opened;
     }
+
+    /** 管理者スキップ用: ボス部屋以外をすべて制圧済みにし、ボス部屋を開放する。 */
+    public List<DungeonLayout.Connection> skipToBoss() {
+        int bossId = layout.bossRoomId();
+        DungeonMapRoomState bossState = state(bossId);
+        if (bossState == ACTIVE || bossState == CLEARED) return List.of();
+        for (int id = 0; id < states.length; id++) {
+            if (id != bossId) states[id] = CLEARED;
+        }
+        cleared = Math.max(0, states.length - 1);
+        states[bossId] = AVAILABLE;
+        return layout.connections();
+    }
 }
