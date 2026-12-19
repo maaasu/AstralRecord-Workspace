@@ -2,11 +2,15 @@ package dev.astralrecord.server.feature.challenge.dungeon;
 
 import com.google.gson.JsonObject;
 
+import dev.astralrecord.server.ServerExceptions;
+import dev.astralrecord.server.feature.challenge.ChallengeCatalog;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.DungeonMap;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.MapRoom;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns.Run;
+import dev.astralrecord.server.feature.challenge.ChallengeType;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.server.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.master.MasterData;
 import dev.astralrecord.server.shared.text.MessageCatalog;
 import dev.astralrecord.server.shared.gui.ActionMenu;
@@ -25,8 +29,10 @@ import net.minestom.server.item.component.LodestoneTracker;
 import net.minestom.server.tag.Tag;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.*;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
 import dev.astralrecord.server.feature.challenge.ChallengeRuns;
@@ -46,7 +52,9 @@ public final class DungeonCartograph {
     private final MasterData masters;
     private final ChallengeRuns runs;
     private final MessageCatalog messages;
+    private final DungeonArchiveMenu archive;
     private final Set<Binding> registered = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Map<UUID, UUID> playerAccounts = new java.util.concurrent.ConcurrentHashMap<>();
 
     public record Binding(UUID run, UUID player, UUID account, UUID equipment) {}
 
@@ -58,20 +66,26 @@ public final class DungeonCartograph {
             InventoryActions inventory,
             PlayerSessions sessions,
             MasterData masters,
-            ChallengeRuns runs, MessageCatalog messages) {
+            ChallengeRuns runs,
+            MessageCatalog messages,
+            AstralApi api,
+            Supplier<ChallengeCatalog> catalogSupplier) {
         this.messages = messages;
         this.inventory = inventory;
         this.sessions = sessions;
         this.masters = masters;
         this.runs = runs;
+        this.archive = new DungeonArchiveMenu(api, sessions, masters, messages, catalogSupplier);
         runs.onDungeonMapChanged(this::refreshOpenMaps);
     }
 
     public boolean rightClick(Player player) {
+        if (player.getOpenInventory() != null) return false;
         Held held = held(player);
         if (held == null) return false;
         Run run = runs.find(player).orElse(null);
-        if (runs.dungeonMap(player, run) == null) {
+        boolean inDungeon = isInsideDungeon(player, run);
+        if (inDungeon && runs.dungeonMap(player, run) == null) {
             tell(player, "P_7075");
             return true;
         }
@@ -80,19 +94,80 @@ public final class DungeonCartograph {
                 view -> {
                     if (!held.equals(held(player))
                             || !held.account().equals(view.accountId())
-                            || runs.dungeonMap(player, run) == null) return;
+                            || player.getOpenInventory() != null) return;
+                    trackAccount(player.getUuid(), held.account());
+                    Run currentRun = runs.find(player).orElse(null);
+                    if (!isInsideDungeon(player, currentRun)) {
+                        try {
+                            if (!hasRemainingDurability(equipment(held, view))) {
+                                tell(player, "P_7104");
+                                return;
+                            }
+                        } catch (IOException failed) {
+                            ServerExceptions.report("DungeonCartograph#rightClick", failed);
+                            tell(player, "P_7063");
+                            return;
+                        }
+                        var session = sessions.get(player);
+                        if (session != null) archive.open(player, session);
+                        return;
+                    }
+                    if (runs.dungeonMap(player, currentRun) == null) {
+                        tell(player, "P_7075");
+                        return;
+                    }
                     try {
-                        register(player, run, held, view);
+                        register(player, currentRun, held, view);
                         var session = sessions.get(player);
                         if (session != null) {
-                            openMap(player, run, 0, session.language, () -> held.equals(held(player)));
+                            openMap(player, currentRun, 0, session.language, () -> held.equals(held(player)));
                         }
                     } catch (IOException failed) {
+                        if (!(failed instanceof RegistrationError)) {
+                            ServerExceptions.report("DungeonCartograph#rightClick", failed);
+                        }
                         tell(player, failed instanceof RegistrationError known ? known.key : "P_7063");
                     }
                 },
-                failure -> tell(player, "P_7063"));
+                failure -> {
+                    ServerExceptions.report("DungeonCartograph#readLocal", failure);
+                    tell(player, "P_7063");
+                });
         return true;
+    }
+
+    /** 踏破直後のダンジョン記録をアーカイブの楽観キャッシュへ反映する。 */
+    public void recordDungeonClear(UUID playerId, UUID accountId, String dungeonId) {
+        if (playerId != null && accountId != null) trackAccount(playerId, accountId);
+        archive.recordClear(accountId, dungeonId, Instant.now());
+    }
+
+    /** キャラクター切替時に旧アカウントのアーカイブキャッシュを破棄する。 */
+    public void clearAccount(UUID accountId) {
+        archive.clearAccount(accountId);
+    }
+
+    private void trackAccount(UUID playerId, UUID accountId) {
+        UUID previous = playerAccounts.put(playerId, accountId);
+        if (previous != null && !previous.equals(accountId)) archive.clearAccount(previous);
+    }
+
+    private static boolean isInsideDungeon(Player player, Run run) {
+        return run != null
+                && run.definition().type() == ChallengeType.DUNGEON
+                && run.instance() != null
+                && run.instance() == player.getInstance()
+                && (run.state() == ChallengeRuns.State.COUNTDOWN
+                        || run.state() == ChallengeRuns.State.RUNNING
+                        || run.state() == ChallengeRuns.State.RESULT);
+    }
+
+    private static boolean hasRemainingDurability(JsonObject gear) {
+        return gear != null
+                && gear.has("durabilityValue")
+                && gear.get("durabilityValue").isJsonPrimitive()
+                && gear.get("durabilityValue").getAsJsonPrimitive().isNumber()
+                && gear.get("durabilityValue").getAsInt() > 0;
     }
 
     public void tickHeldDisplay(Player player) {
@@ -108,7 +183,7 @@ public final class DungeonCartograph {
                 var session = sessions.get(player);
                 var view = session == null ? null : session.inventory.view();
                 var item = view == null ? null : view.equipmentInstance(held.equipment());
-                if (item != null && item.has("durabilityValue") && item.get("durabilityValue").getAsInt() > 0) {
+                if (hasRemainingDurability(item)) {
                     var layout = runs.heldMapLayout(player, run);
                     if (layout != null) {
                         CartographHeldDisplay.update(player, held.slot() - 1, held.equipment(), layout);
@@ -120,8 +195,11 @@ public final class DungeonCartograph {
         CartographHeldDisplay.clear(player, true);
     }
 
-    public void disconnect(Player player) {
+    public void disconnect(Player player, UUID accountId) {
         CartographHeldDisplay.clear(player, false);
+        UUID tracked = playerAccounts.remove(player.getUuid());
+        if (tracked != null) archive.clearAccount(tracked);
+        if (accountId != null && !accountId.equals(tracked)) archive.clearAccount(accountId);
     }
 
     private Held held(Player player) {
@@ -159,7 +237,7 @@ public final class DungeonCartograph {
             throws IOException {
         Binding binding = new Binding(run.id(), player.getUuid(), held.account(), held.equipment());
         JsonObject gear = equipment(held, view);
-        if (!gear.has("durabilityValue") || gear.get("durabilityValue").getAsInt() <= 0)
+        if (!hasRemainingDurability(gear))
             throw new RegistrationError("P_7104");
         if (registered.contains(binding)) return;
         inventory.mutateLocal(

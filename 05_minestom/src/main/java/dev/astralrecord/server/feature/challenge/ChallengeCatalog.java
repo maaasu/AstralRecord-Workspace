@@ -129,6 +129,10 @@ public final class ChallengeCatalog {
         return Optional.ofNullable(mobs.get(id)).map(JsonObject::deepCopy);
     }
 
+    public ChallengeLoot loot() {
+        return loot;
+    }
+
     public List<ChallengeLoot.Reward> roll(JsonObject drops, RandomGenerator random) {
         return roll(drops, 0, 100, random);
     }
