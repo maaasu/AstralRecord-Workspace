@@ -22,6 +22,7 @@
 
 | キー | 型 | 既定値・制約 |
 |:--|:--|:--|
+| `icon` | String | `MOSSY_STONE_BRICKS`。GUI 一覧で表示するアイコン素材（Minecraft `Material` 名）。指定時は `AIR` 以外の有効な素材 |
 | `entry.yaw/pitch` | Double | `0.0`。門型パーティクルの向きにも使用 |
 | `entry.radius` | Double | `2.0`、`0.5..16.0` |
 | `party.min/max` | Integer | `1/4`、`1..6`、min <= max |

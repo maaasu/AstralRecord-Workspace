@@ -15,7 +15,7 @@ import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.ResolvableProfile;
 
 /** 冒険記録で一覧と詳細に共通する Mob の頭アイコンを構築する。 */
-final class AdventureRecordMobIcon {
+public final class AdventureRecordMobIcon {
     private static final String ROLE_PREFIX = "mob_head_";
     private static final String TOOLTIP_STYLE = "astralrecord:shared_item";
 
@@ -34,7 +34,7 @@ final class AdventureRecordMobIcon {
 
     private AdventureRecordMobIcon() {}
 
-    static ItemStack create(String mobId, String entityType, String icon, String iconModel, String iconTexture,
+    public static ItemStack create(String mobId, String entityType, String icon, String iconModel, String iconTexture,
                             String variantKind, Component name, List<Component> lore) {
         String normalizedEntity = entityType == null ? "" : entityType.trim().toUpperCase(Locale.ROOT);
         Material configured = parseMaterial(icon);

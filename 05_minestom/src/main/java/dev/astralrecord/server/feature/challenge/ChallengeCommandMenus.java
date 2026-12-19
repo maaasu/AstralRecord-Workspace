@@ -130,7 +130,10 @@ public final class ChallengeCommandMenus {
         for (String detail : entry.details()) lore.add(COLORS.deserialize(detail.replace('§', '&')).colorIfAbsent(NamedTextColor.GRAY));
         lore.add(text(player, entry.available() ? "challenge_entry_select" : "challenge_entry_unavailable")
                 .color(entry.available() ? NamedTextColor.AQUA : NamedTextColor.RED));
-        var title = COLORS.deserialize(entry.displayName().replace('§', '&')).decorate(TextDecoration.BOLD);
+        var title = COLORS.deserialize(entry.displayName().replace('§', '&'))
+                .decorate(TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false);
+        ItemStack custom = actions.entryIcon(entry, title, lore);
+        if (custom != null) return ActionMenu.control(custom);
         return ActionMenu.control(item(icon(entry.kind()), title).withLore(lore));
     }
 
