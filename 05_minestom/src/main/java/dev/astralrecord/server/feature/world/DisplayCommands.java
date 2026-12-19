@@ -201,7 +201,7 @@ public final class DisplayCommands implements AutoCloseable {
     private void execute(CommandSender sender, boolean ranking, String action, String[] args) {
         if (closed) return;
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.component("ja", "player_only"));
+            sender.sendMessage(messages.system("ja", "player_only"));
             return;
         }
         String operation = action.toLowerCase(Locale.ROOT);
@@ -484,7 +484,7 @@ public final class DisplayCommands implements AutoCloseable {
 
     private void usage(CommandSender sender, String key) {
         String language = language(sender);
-        sender.sendMessage(Component.text(messages.format(language, "command_usage", "usage", messages.text(language, key))));
+        sender.sendMessage(messages.systemColored(language, "command_usage", "usage", messages.text(language, key)));
     }
 
     private void send(Player player, String key, Component... arguments) {

@@ -150,7 +150,7 @@ public final class PlayerMenus {
         Session session = sessions.get(viewer);
         if (session == null || session.transferring || session.reloading) return;
         if (session.joining || session.character == null) {
-            viewer.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
+            api.messages().sendSystem(viewer, session.language, "inventory_loading");
             return;
         }
         if (target != viewer) {
@@ -198,8 +198,7 @@ public final class PlayerMenus {
     public void sendUsage(Player player, String usage) {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
-        player.sendMessage(Component.text(
-                api.messages().format(session.language, "command_usage", "usage", usage)));
+        api.messages().sendSystemColored(player, session.language, "command_usage", "usage", usage);
     }
 
     public void showLanguageMenu(Player player) {
@@ -327,12 +326,12 @@ public final class PlayerMenus {
             if (session.transferring || !sessions.isCurrent(player, session)) return;
             if ("en".equals(language) && !api.englishAvailable()) {
                 GuiSound.DENY.play(player);
-                player.sendMessage(Component.text(api.message(session.language, "language_en_unavailable")));
+                api.messages().sendSystem(player, session.language, "language_en_unavailable");
                 return;
             }
             GuiSound.TOGGLE.play(player);
             Runnable failed = () -> sessions.onTick(player, session, () ->
-                    player.sendMessage(Component.text(api.message(session.language, "setting_failed"))));
+                    api.messages().sendSystem(player, session.language, "setting_failed"));
             session.language = language;
             if (session.settings == null) {
                 session.pendingLanguage = language;
@@ -345,7 +344,7 @@ public final class PlayerMenus {
             }
         }
         changed.run();
-        player.sendMessage(Component.text(api.message(language, "language_" + language)));
+        api.messages().sendSystem(player, language, "language_" + language);
         var current = player.getOpenInventory();
         if (after != null && current == window && BedrockInventoryBridge.page(current) == from) after.run();
     }

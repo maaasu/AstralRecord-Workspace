@@ -181,7 +181,7 @@ public final class ChallengeCommands {
         send(sender, "challenge_active_count", active.size());
         for (Active challenge : active) {
             String kind = kindLabel(sender, challenge.kind());
-            Component line = Component.text(actions.message(sender, "challenge_active_line", kind, challenge.description()));
+            Component line = actions.notice(sender, "challenge_active_line", kind, challenge.description());
             if (sender instanceof Player) {
                 String type = challenge.kind().name().toLowerCase(Locale.ROOT);
                 line = line.clickEvent(ClickEvent.runCommand("/boss teleport " + type + " " + challenge.id()));

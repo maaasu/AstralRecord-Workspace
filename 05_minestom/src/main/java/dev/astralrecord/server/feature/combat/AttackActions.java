@@ -386,7 +386,7 @@ public final class AttackActions {
         if (state.bar == null) {
             state.bar = BossBar.bossBar(Component.empty(), degradation.progress(), BossBar.Color.RED, BossBar.Overlay.NOTCHED_6);
             player.showBossBar(state.bar);
-            player.sendMessage(Component.text(messages.text(session.language, "normal_attack_degradation_start")));
+            messages.sendSystem(player, session.language, "normal_attack_degradation_start");
         }
         state.bar.name(Component.text(messages.format(session.language, "normal_attack_degradation_bar", "stage", degradation.stage())));
         state.bar.progress(degradation.progress());

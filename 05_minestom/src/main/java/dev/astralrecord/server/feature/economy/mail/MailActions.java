@@ -12,7 +12,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
-import net.kyori.adventure.text.Component;
 import net.minestom.server.entity.Player;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.inventory.InventoryActions;
@@ -52,11 +51,11 @@ public final class MailActions {
         if (session == null || session.reloading || session.transferring) return;
         var character = session.character;
         if (session.joining || character == null) {
-            player.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
+            api.messages().sendSystem(player, session.language, "inventory_loading");
             return;
         }
         if (!character.gameplay()) {
-            player.sendMessage(Component.text(api.message(session.language, "mail_gameplay_required")));
+            api.messages().sendSystem(player, session.language, "mail_gameplay_required");
             return;
         }
         long generation = session.characterGeneration;

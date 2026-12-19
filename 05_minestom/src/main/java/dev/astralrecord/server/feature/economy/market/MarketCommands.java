@@ -80,7 +80,7 @@ public final class MarketCommands {
         command.setCondition(access.condition(false));
         command.setDefaultExecutor((sender, input) -> {
             if (!(sender instanceof Player player)) {
-                sender.sendMessage(Component.text(api.message("ja", "player_only")));
+                sender.sendMessage(api.messages().system("ja", "player_only"));
                 return;
             }
             var context = context(player);

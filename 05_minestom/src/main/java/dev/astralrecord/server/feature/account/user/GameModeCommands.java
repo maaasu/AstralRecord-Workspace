@@ -129,8 +129,8 @@ public final class GameModeCommands {
                          Player selected, Target target) {
         if (selected == null) {
             if (name == null || "@s".equals(name)) usage(sender);
-            else sender.sendMessage(Component.text(api.messages().format(language(sender),
-                    "command_player_not_found", "player", name)));
+            else sender.sendMessage(api.messages().systemColored(language(sender),
+                    "command_player_not_found", "player", name));
             return;
         }
         if (target == null || !matches(target, target.generation(), target.account().mode())
@@ -249,7 +249,7 @@ public final class GameModeCommands {
     }
 
     private void usage(CommandSender sender) {
-        sender.sendMessage(Component.text(api.messages().format(language(sender), "command_usage", "usage", USAGE)));
+        sender.sendMessage(api.messages().systemColored(language(sender), "command_usage", "usage", USAGE));
     }
 
     private void authorizedUsage(CommandSender sender) {
@@ -259,7 +259,7 @@ public final class GameModeCommands {
 
     private void send(CommandSender sender, String key, Component... values) {
         if (sender instanceof Player player && !player.isOnline()) return;
-        sender.sendMessage(api.messages().component(language(sender), key, values));
+        sender.sendMessage(api.messages().system(language(sender), key, values));
     }
 
     private String language(CommandSender sender) {

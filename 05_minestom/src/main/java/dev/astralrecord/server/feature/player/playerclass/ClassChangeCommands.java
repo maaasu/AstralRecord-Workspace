@@ -94,7 +94,7 @@ public final class ClassChangeCommands {
         boolean level = "level".equalsIgnoreCase(input[1]);
         if (level ? input.length != 4 && input.length != 5
                 : (input.length != 3 && input.length != 4) || !"change".equalsIgnoreCase(input[1])) {
-            sender.sendMessage(Component.text(USAGE));
+            send(sender, "class_command_usage", Component.text(USAGE));
             return;
         }
         if (target == null) {

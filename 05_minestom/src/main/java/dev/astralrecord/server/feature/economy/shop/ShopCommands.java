@@ -85,13 +85,13 @@ public final class ShopCommands {
         var name = StringArray("shopId");
         command.setDefaultExecutor((sender, ctx) -> {
             if (sender instanceof Player player) {
-                player.sendMessage(Component.text(api.messages().format(
-                        settlement.language(player), "command_usage", "usage", "/shop <shopId>")));
-            } else sender.sendMessage(Component.text(api.message("ja", "player_only")));
+                api.messages().sendSystemColored(player,
+                        settlement.language(player), "command_usage", "usage", "/shop <shopId>");
+            } else sender.sendMessage(api.messages().system("ja", "player_only"));
         });
         command.addSyntax((sender, ctx) -> {
             if (sender instanceof Player player) open(player, String.join(" ", ctx.get(name)), false, () -> true);
-            else sender.sendMessage(Component.text(api.message("ja", "player_only")));
+            else sender.sendMessage(api.messages().system("ja", "player_only"));
         }, name);
         name.setSuggestionCallback((sender, ctx, suggestion) -> {
             if (!(sender instanceof Player player)) return;

@@ -213,7 +213,7 @@ public final class PlacementCommands implements AutoCloseable {
     }
 
     private void usage(CommandSender sender, Session session, String usage) {
-        sender.sendMessage(Component.text(api.messages().format(language(session), "command_usage", "usage", usage)));
+        sender.sendMessage(api.messages().systemColored(language(session), "command_usage", "usage", usage));
     }
 
     private void reload(CommandSender sender, Session session) {

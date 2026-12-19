@@ -81,7 +81,7 @@ public final class TradeCommands {
         var command = new Command("send");
         command.setDefaultExecutor((sender, context) -> {
             if (sender instanceof Player player) message(player, "trade_usage");
-            else sender.sendMessage(Component.text(api.message("ja", "player_only")));
+            else sender.sendMessage(api.messages().system("ja", "player_only"));
         });
         var playerName = Word("player");
         playerName.setSuggestionCallback((sender, context, suggestion) -> {
@@ -107,7 +107,7 @@ public final class TradeCommands {
                 }
                 var target = MinecraftServer.getConnectionManager().getOnlinePlayerByUsername(context.get(playerName));
                 open(player, target);
-            } else sender.sendMessage(Component.text(api.message("ja", "player_only")));
+            } else sender.sendMessage(api.messages().system("ja", "player_only"));
         }, playerName);
         MinecraftServer.getCommandManager().register(command);
         var events = MinecraftServer.getGlobalEventHandler();

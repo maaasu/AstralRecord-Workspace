@@ -51,7 +51,7 @@ public final class StorageActions {
         Session session = sessions.get(player);
         CharacterState character = session == null ? null : session.character;
         if (character != null && canDisplay(player, session, character.accountId()) && canReach(player, target))
-            player.sendMessage(api.messages().component(session.language, "storage_npc_hint"));
+            api.messages().sendSystem(player, session.language, "storage_npc_hint");
     }
 
     public void register(AdminCommandAccess access) {

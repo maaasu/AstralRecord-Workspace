@@ -440,18 +440,22 @@ public final class TeleportCommands {
     }
 
     private void sendUsage(CommandSender sender) {
-        Component text = messages.coloredComponent(language(sender), "command_usage", "usage", USAGE)
-                .colorIfAbsent(NamedTextColor.YELLOW);
+        String language = language(sender);
+        Component text = messages.withSystemPrefix(language,
+                messages.coloredComponent(language, "command_usage", "usage", USAGE)
+                        .colorIfAbsent(NamedTextColor.YELLOW));
         sender.sendMessage(text);
     }
 
     private void send(CommandSender sender, String key, Object... values) {
-        Component message = messages.coloredComponent(language(sender), key, values);
+        String language = language(sender);
+        Component message = messages.coloredComponent(language, key, values);
         NamedTextColor fallbackColor = switch (key) {
             case "command_player_not_found" -> NamedTextColor.RED;
             case "request_pending" -> NamedTextColor.YELLOW;
             default -> null;
         };
-        sender.sendMessage(fallbackColor != null ? message.colorIfAbsent(fallbackColor) : message);
+        sender.sendMessage(messages.withSystemPrefix(language,
+                fallbackColor != null ? message.colorIfAbsent(fallbackColor) : message));
     }
 }

@@ -7,7 +7,6 @@ import dev.astralrecord.server.feature.account.character.CharacterState;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.server.feature.inventory.gui.InventoryMenus.VisibleBagItem;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
-import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -59,17 +58,17 @@ public final class ItemShareCommands {
         var selection = StringArray("itemName");
         command.setDefaultExecutor((sender, ctx) -> {
             if (!(sender instanceof Player player)) {
-                sender.sendMessage(Component.text(api.message("ja", "player_only")));
+                sender.sendMessage(api.messages().system("ja", "player_only"));
                 return;
             }
             Session session = sessions.get(player);
             if (session == null || session.transferring) return;
-            player.sendMessage(Component.text(api.messages().format(
-                    session.language, "command_usage", "usage", "/" + ctx.getCommandName() + " <itemName>")));
+            api.messages().sendSystemColored(player,
+                    session.language, "command_usage", "usage", "/" + ctx.getCommandName() + " <itemName>");
         });
         command.addSyntax((sender, ctx) -> {
             if (sender instanceof Player player) share(player, String.join(" ", ctx.get(selection)).strip());
-            else sender.sendMessage(Component.text(api.message("ja", "player_only")));
+            else sender.sendMessage(api.messages().system("ja", "player_only"));
         }, selection);
         selection.setSuggestionCallback((sender, ctx, suggestion) -> {
             if (!(sender instanceof Player player)) return;
@@ -93,16 +92,16 @@ public final class ItemShareCommands {
         Session session = sessions.get(player);
         if (session == null || session.transferring || !player.isOnline()) return;
         if (session.joining || session.character == null) {
-            player.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
+            api.messages().sendSystem(player, session.language, "inventory_loading");
             return;
         }
         if (session.uncertainInventory) {
-            player.sendMessage(Component.text(api.message(session.language, "inventory_retry")));
+            api.messages().sendSystem(player, session.language, "inventory_retry");
             return;
         }
         Choice item = find(choices(player), selection);
         if (item == null) {
-            player.sendMessage(Component.text(api.message(session.language, "command_item_not_found")));
+            api.messages().sendSystem(player, session.language, "command_item_not_found");
             return;
         }
         var senderName = Component.text(player.getUsername());
@@ -112,8 +111,7 @@ public final class ItemShareCommands {
             if (!viewer.isOnline()) continue;
             Session recipient = sessions.get(viewer);
             String language = recipient == null ? "ja" : recipient.language;
-            viewer.sendMessage(MessageCatalog.insert(
-                    Component.text(api.message(language, "command_item_shared")), senderName, tooltip));
+            viewer.sendMessage(api.messages().system(language, "command_item_shared", senderName, tooltip));
         }
         if (observer != null) observer.onItemShare(player, item.itemId(), item.name());
     }

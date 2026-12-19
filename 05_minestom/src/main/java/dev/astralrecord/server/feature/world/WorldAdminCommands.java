@@ -127,7 +127,7 @@ public final class WorldAdminCommands {
 
     private void execute(CommandSender sender, CommandContext context) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.component("ja", "player_only"));
+            sender.sendMessage(messages.system("ja", "player_only"));
             return;
         }
         String[] args = context.getInput().strip().split("\\s+");
@@ -339,7 +339,7 @@ public final class WorldAdminCommands {
     }
 
     private void usage(Player player, Session session, String value) {
-        player.sendMessage(Component.text(messages.format(session.language, "command_usage", "usage", value)));
+        messages.sendSystemColored(player, session.language, "command_usage", "usage", value);
     }
 
     private void send(Player player, Session session, String key, Component... values) {

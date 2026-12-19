@@ -7,7 +7,6 @@ import dev.astralrecord.server.core.PlayerSessions.Session;
 import dev.astralrecord.server.feature.social.channelboost.ChannelBoosts;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import java.util.Locale;
-import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.Command;
@@ -189,7 +188,7 @@ public final class CharacterCommands {
 
     /** 表示言語の辞書で置換したテキストを送る。 */
     private void send(CommandSender sender, String language, String key, Object... values) {
-        sender.sendMessage(Component.text(api.messages().format(language, key, values)));
+        sender.sendMessage(api.messages().systemColored(language, key, values));
     }
 
     /** ゲーム内のHPと補正値を小数第1位で表示する。 */

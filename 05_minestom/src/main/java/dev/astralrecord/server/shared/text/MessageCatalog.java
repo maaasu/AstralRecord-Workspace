@@ -116,13 +116,28 @@ public final class MessageCatalog {
         return insert(COLORS.deserialize(text(language, key).replace('§', '&')), values);
     }
 
+    public Component withSystemPrefix(String language, Component body) {
+        return Component.empty().append(component(language, "P_5940")).append(Component.space()).append(body);
+    }
+
     public Component system(String language, String key, Component... values) {
-        return Component.empty().append(component(language, "P_5940")).append(Component.space())
-                .append(component(language, key, values));
+        return withSystemPrefix(language, component(language, key, values));
     }
 
     public void sendSystem(Player player, String language, String key, Component... values) {
         if (player.isOnline()) player.sendMessage(system(language, key, values));
+    }
+
+    public Component systemColored(String language, String key, Map<String, ?> values) {
+        return withSystemPrefix(language, coloredComponent(language, key, values));
+    }
+
+    public Component systemColored(String language, String key, Object... pairs) {
+        return withSystemPrefix(language, coloredComponent(language, key, pairs));
+    }
+
+    public void sendSystemColored(Player player, String language, String key, Object... pairs) {
+        if (player.isOnline()) player.sendMessage(systemColored(language, key, pairs));
     }
 
     /** 引数に含まれる波括弧、バックスラッシュ、ドル記号はそのまま表示する。 */
