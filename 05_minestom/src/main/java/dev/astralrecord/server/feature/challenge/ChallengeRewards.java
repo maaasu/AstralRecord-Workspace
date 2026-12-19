@@ -16,10 +16,12 @@ import dev.astralrecord.server.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -48,12 +50,20 @@ public final class ChallengeRewards {
     private final FieldAfk afk;
     private final Map<Run, Map<Player, Rewards>> byRun = new ConcurrentHashMap<>();
 
+    private record CachedDisplay(Reward reward, ItemStack stack) {}
+
     private static final class Rewards {
         public final Session session;
         public final UUID account;
         public final List<Reward> allocated;
         public final Map<Integer, Reward> pending;
         public final DropReservations.Reservation bossDrop;
+        /** 報酬ごとの表示アイテムを再利用し、1件受取のたびの全件再構築を避ける。 */
+        public final Map<Integer, CachedDisplay> displayCache = new HashMap<>();
+        public Object cacheMasters;
+        public String cacheLanguage;
+        public boolean cacheJavaPack;
+        public boolean cacheBedrock;
         public boolean busy;
         public ActionMenu menu;
 
@@ -188,6 +198,7 @@ public final class ChallengeRewards {
                 if (menuOpen(player, rewards.menu)) player.closeInventory();
                 rewards.menu = null;
                 rewards.pending.clear();
+                rewards.displayCache.clear();
                 if (rewards.bossDrop != null) rewards.bossDrop.release().run();
             }
         });
@@ -204,21 +215,33 @@ public final class ChallengeRewards {
         int count = (items.size() + PAGE_SIZE - 1) / PAGE_SIZE;
         int page = Math.clamp(requestedPage, 0, count - 1);
         Session session = rewards.session;
-        var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
-                rewardTitle(api.messages(), session.language, run.definition().name()));
+        Component title = rewardTitle(api.messages(), session.language, run.definition().name());
+        boolean alreadyOpen = menuOpen(player, rewards.menu) && title.equals(rewards.menu.getTitle());
+        ActionMenu targetMenu = alreadyOpen ? rewards.menu
+                : new ActionMenu(InventoryType.CHEST_6_ROW, title);
+        // 開いている画面は作り直さず差分だけ更新し、Java版のチラつきと統合版の再送信コストを抑える。
+        ActionMenu content = alreadyOpen
+                ? new ActionMenu(InventoryType.CHEST_6_ROW, targetMenu.getTitle())
+                : targetMenu;
         for (int index = page * PAGE_SIZE; index < Math.min(items.size(), (page + 1) * PAGE_SIZE); index++) {
             var entry = items.get(index);
-            menu.button(index % PAGE_SIZE, display(player, session, entry.getValue()),
-                    () -> receive(run, player, rewards, entry.getKey(), menu, page));
+            content.button(index % PAGE_SIZE, display(player, session, rewards, entry.getKey(), entry.getValue()),
+                    () -> receive(run, player, rewards, entry.getKey(), targetMenu, page));
         }
-        addControls(menu, api.messages(), session.language, page, count,
-                requested -> nextPage(run, player, rewards, menu, requested),
-                () -> receive(run, player, rewards, null, menu, page), () -> {
+        addControls(content, api.messages(), session.language, page, count,
+                requested -> nextPage(run, player, rewards, targetMenu, requested),
+                () -> receive(run, player, rewards, null, targetMenu, page), () -> {
                     GuiSound.CLOSE.play(player);
                     player.closeInventory();
                 });
-        rewards.menu = menu;
-        if (BedrockInventoryBridge.open(player, menu) != null && openSound != null) openSound.play(player);
+        if (alreadyOpen) {
+            targetMenu.refreshFrom(content);
+            BedrockInventoryBridge.refresh(player, targetMenu);
+            if (openSound != null) openSound.play(player);
+            return;
+        }
+        rewards.menu = targetMenu;
+        if (BedrockInventoryBridge.open(player, targetMenu) != null && openSound != null) openSound.play(player);
     }
 
     private void nextPage(Run run, Player player, Rewards rewards, ActionMenu menu, int page) {
@@ -283,6 +306,7 @@ public final class ChallengeRewards {
             if (rewards(run, player) == rewards) {
                 rewards.pending.clear();
                 if (run.definition().type() == ChallengeType.DUNGEON) rewards.pending.putAll(claim.remaining());
+                rewards.displayCache.keySet().retainAll(rewards.pending.keySet());
             }
             if (!sameAccount(player, rewards)) return;
             if (!claim.received().isEmpty()) {
@@ -339,14 +363,27 @@ public final class ChallengeRewards {
                 && BedrockInventoryBridge.logical(display) == menu;
     }
 
-    private ItemStack display(Player player, Session session, Reward reward) {
+    private ItemStack display(Player player, Session session, Rewards rewards, int rewardKey, Reward reward) {
         var masters = inventory.definitions(session);
+        boolean bedrock = BedrockInventoryBridge.isBedrock(player);
+        if (rewards.cacheMasters != masters || !Objects.equals(rewards.cacheLanguage, session.language)
+                || rewards.cacheJavaPack != session.guiPackReady || rewards.cacheBedrock != bedrock) {
+            rewards.displayCache.clear();
+            rewards.cacheMasters = masters;
+            rewards.cacheLanguage = session.language;
+            rewards.cacheJavaPack = session.guiPackReady;
+            rewards.cacheBedrock = bedrock;
+        }
+        var cached = rewards.displayCache.get(rewardKey);
+        if (cached != null && cached.reward().equals(reward)) return cached.stack();
         JsonObject master = masters.item(reward.itemId());
         String label = master == null || !master.has("name") ? reward.itemId() : master.get("name").getAsString();
         ItemStack display = ItemAppearance.displayStack(master, reward.itemId(), label, reward.amount(),
                 master != null && master.has("equipment"), session.guiPackReady,
-                BedrockInventoryBridge.isBedrock(player), null, masters::item, masters::characterClass);
-        return withRewardInstructions(display, api.messages(), session.language, reward.amount());
+                bedrock, null, masters::item, masters::characterClass);
+        ItemStack rendered = withRewardInstructions(display, api.messages(), session.language, reward.amount());
+        rewards.displayCache.put(rewardKey, new CachedDisplay(reward, rendered));
+        return rendered;
     }
 
     public static Component rewardTitle(MessageCatalog messages, String language, String name) {

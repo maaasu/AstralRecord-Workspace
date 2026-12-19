@@ -234,7 +234,10 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
 
     public boolean inChallenge(Player player) { return runs.find(player).isPresent(); }
 
-    /** 通常のリーチで届く、プレイヤー自身のダンジョンの操作だけを例外にする。 */
+    /** 報酬チェストや帰還ブロックへ近づきながら右クリックしてもクライアント側で弾かれないよう、リーチ制限を解除する余裕距離。 */
+    private static final double BLOCK_REACH_APPROACH_MARGIN = 3.0;
+
+    /** 通常のリーチ周辺にある、プレイヤー自身のダンジョンの操作だけを例外にする。 */
     public boolean hasDungeonBlockInReach(Player player) {
         Run run = dungeonWithBlockInputs(player);
         if (run == null) return false;
@@ -245,7 +248,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
 
     private static boolean reachableBlock(Player player, Point position, Block block) {
         var instance = player.getInstance();
-        return position != null && BlockReach.inRange(player, position)
+        return position != null && BlockReach.inRange(player, position, BLOCK_REACH_APPROACH_MARGIN)
                 && ChunkUtils.isLoaded(instance.getChunkAt(position)) && instance.getBlock(position).compare(block);
     }
 
@@ -256,7 +259,7 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
         if (run == null) return false;
         Point position = event.getBlockPosition();
         boolean reward = run.state() == State.RESULT && event.getBlock().compare(Block.CHEST)
-                && position.sameBlock(run.rewardPosition());
+                && position.sameBlock(run.rewardPosition()) && rewards.canOpen(player, run);
         Point returnPosition = run.returnPosition();
         boolean exit = returnPosition != null && event.getBlock().compare(Block.LODESTONE)
                 && position.sameBlock(returnPosition);
@@ -431,8 +434,8 @@ public final class ChallengeActions implements ChallengeCommands.Actions, Challe
             if (!event.isCancelled() && event.getHand() == PlayerHand.MAIN && cartograph.rightClick(event.getPlayer())) event.setCancelled(true);
         });
         events.addListener(PlayerBlockInteractEvent.class, event -> {
+            if (event.isCancelled() || event.getHand() != PlayerHand.MAIN) return;
             var player = event.getPlayer();
-            if (event.getHand() != PlayerHand.MAIN) return;
             var run = runs.find(player).orElse(null);
             if (run == null || run.definition().type() != ChallengeType.DUNGEON || player.getInstance() != run.instance())
                 return;
