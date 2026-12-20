@@ -6,7 +6,12 @@ $settings = Get-Content -Raw -Encoding UTF8 -LiteralPath $settingsPath | Convert
 if ([string]::IsNullOrWhiteSpace($settings.ApiKey.Key)) { throw 'ApiKey.Key is required.' }
 $headers = @{ 'X-Api-Key'=[string]$settings.ApiKey.Key }
 if ($settings.WorldPlacements.Standalone -ne $true) { throw 'This launcher requires WorldPlacements.Standalone=true.' }
-if ($settings.ConnectionStrings.WorldPlacement) { throw 'Dev-only launcher must not configure a channel placement database.' }
+$channelProp = if ($settings.PSObject.Properties['ConnectionStrings'] -and $settings.ConnectionStrings) {
+    $settings.ConnectionStrings.PSObject.Properties['WorldPlacement']
+} else { $null }
+if ($channelProp -and ![string]::IsNullOrWhiteSpace([string]$channelProp.Value)) {
+    throw 'Dev-only launcher must not configure a channel placement database.'
+}
 $url = [uri]$settings.Kestrel.Endpoints.Http.Url
 if (-not $url.IsLoopback -or $url.Scheme -ne 'http') { throw 'Dev-only launcher requires an HTTP loopback endpoint.' }
 $executable = Join-Path $root 'AstralRecordApi.exe'
