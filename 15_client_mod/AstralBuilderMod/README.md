@@ -16,6 +16,8 @@ GitHub Actions で自動ビルドされた最新版 JAR を以下からダウン
 - 内部 API の URL や API キーを一切持たず、公開 Web（HTTPS）＋ビルダー個人トークン（`X-Builder-Token`）のみで通信します。
 - サーバー上で `/build pos1` / `/build pos2`（`//pos1`, `//pos2`, `//1`, `//2`, ワンド選択）を実行すると、`astralrecord:build_selection` パケットを受信して選択範囲を 3D 枠線＋グリッドで自動可視化します（Pos1=緑、Pos2=水色、選択枠=金色）。解除は `/build clear`・`//sel`・`//desel`・`/astralbuild clear` で行えます。
 - チケットの `min/max` 座標をワールド内の `astral-ticket.json` に保存するため、ビルダーが手動で範囲を再選択する必要がありません。
+- Sponge Schematic v3 のブロック・BlockEntity に加え、建築装飾エンティティ（クッション・防具立て・額縁・絵画・ディスプレイ）のフル NBT 入出力に対応します。
+- 開発サーバー接続中のみ、チケット画面の **「＋ 新規テンポラリワールド作成」** または `/astralbuild newworld` から、バニラ新規作成風の 3 タブ GUI で Dev サーバー専用のテンポラリワールドを作成できます（エンティティ自然スポーン項目は除外）。
 
 ## 初期設定
 1. 上記リンクから `astral-builder-mod-latest.jar` をダウンロードし、Fabric（Minecraft 26.3 / Fabric API / Axiom 導入済み）の `mods/` フォルダへ配置します（軽量なネイティブ GUI で完結するため、MCEF 等のブラウザ MOD は不要です）。

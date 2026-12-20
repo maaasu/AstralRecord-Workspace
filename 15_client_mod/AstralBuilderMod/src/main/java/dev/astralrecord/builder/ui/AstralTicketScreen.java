@@ -101,6 +101,15 @@ public final class AstralTicketScreen extends Screen {
         int top = 24;
 
         int rowY = top + 34;
+        if (minecraft != null && !minecraft.hasSingleplayerServer() && minecraft.getCurrentServer() != null) {
+            Button newWorldBtn = addRenderableWidget(Button.builder(
+                    Component.literal("＋ 新規テンポラリワールド作成（サーバー上）"), b -> {
+                        if (busy) return;
+                        minecraft.gui.setScreen(new CreateTempWorldScreen(this));
+                    }).bounds(left + 10, rowY, panelW - 20, 20).build());
+            newWorldBtn.active = !busy;
+            rowY += 26;
+        }
         if (focusedShortId != null && !focusedShortId.isBlank()) {
             Button quickEnter = addRenderableWidget(Button.builder(
                     Component.literal(focusedShortId + " の作業ワールドへ移動（1クリック）"), b -> {
@@ -249,7 +258,9 @@ public final class AstralTicketScreen extends Screen {
         String countText = tickets.size() + " 件 (" + (page + 1) + "/" + totalPages + ")";
         graphics.text(this.font, countText, left + panelW - this.font.width(countText) - 12, top + 10, 0xFFB0B5C0);
 
-        int rowY = top + 34 + (focusedShortId != null && !focusedShortId.isBlank() ? 30 : 0);
+        int rowY = top + 34
+                + (minecraft != null && !minecraft.hasSingleplayerServer() && minecraft.getCurrentServer() != null ? 26 : 0)
+                + (focusedShortId != null && !focusedShortId.isBlank() ? 30 : 0);
         int start = page * PAGE_SIZE;
         int end = Math.min(tickets.size(), start + PAGE_SIZE);
         int textMaxW = panelW - 148;

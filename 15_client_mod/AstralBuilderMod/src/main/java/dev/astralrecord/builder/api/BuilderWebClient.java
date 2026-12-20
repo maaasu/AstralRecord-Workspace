@@ -34,6 +34,34 @@ public final class BuilderWebClient {
         }
     }
 
+    public record LoadedWorldChoice(String worldId, String displayName, boolean isTemporary) {}
+
+    public record WorldsOverview(boolean serverOnline, String serverId, List<LoadedWorldChoice> loadedWorlds) {}
+
+    public record CreateTempWorldPayload(
+            String worldId,
+            String displayName,
+            String description,
+            String generatorType,
+            String dimension,
+            Long seed,
+            String flatPreset,
+            String flatLayers,
+            String sourceWorldId,
+            boolean daylightCycle,
+            int fixedTime,
+            String weather,
+            Double spawnX,
+            Double spawnY,
+            Double spawnZ,
+            boolean teleportCreator) {}
+
+    public record WorldActionQueued(
+            String requestId, boolean queued, boolean serverOnline, String status, String worldId, String message) {}
+
+    public record WorldActionStatus(
+            String requestId, String status, String resultWorldId, String errorMessage) {}
+
     public List<TicketItem> listTickets(AstralBuilderConfig config) throws IOException {
         HttpRequest req = requestBuilder(config, "/api/builder-mod/tickets").GET().build();
         HttpResponse<String> res = sendString(req);
@@ -77,6 +105,97 @@ public final class BuilderWebClient {
         if (res.statusCode() != 200) throw new IOException("候補のアップロードに失敗しました (HTTP " + res.statusCode() + ")");
         JsonObject obj = JsonParser.parseString(res.body()).getAsJsonObject();
         return obj.get("latestRevision").getAsInt();
+    }
+
+    public WorldsOverview fetchWorldsOverview(AstralBuilderConfig config) throws IOException {
+        HttpRequest req = requestBuilder(config, "/api/builder-mod/worlds").GET().build();
+        HttpResponse<String> res = sendString(req);
+        if (res.statusCode() != 200) throw new IOException("ワールド一覧の取得に失敗しました (HTTP " + res.statusCode() + ")");
+        JsonObject obj = JsonParser.parseString(res.body()).getAsJsonObject();
+        boolean serverOnline = obj.has("serverOnline") && obj.get("serverOnline").getAsBoolean();
+        String serverId = optString(obj, "serverId");
+        List<LoadedWorldChoice> choices = new ArrayList<>();
+        if (obj.has("temporaryWorlds") && obj.get("temporaryWorlds").isJsonArray()) {
+            for (JsonElement el : obj.getAsJsonArray("temporaryWorlds")) {
+                JsonObject w = el.getAsJsonObject();
+                choices.add(new LoadedWorldChoice(
+                        w.get("worldId").getAsString(),
+                        optString(w, "displayName"),
+                        true));
+            }
+        }
+        if (obj.has("masterWorlds") && obj.get("masterWorlds").isJsonArray()) {
+            for (JsonElement el : obj.getAsJsonArray("masterWorlds")) {
+                JsonObject w = el.getAsJsonObject();
+                if (!w.has("loaded") || !w.get("loaded").getAsBoolean()) continue;
+                choices.add(new LoadedWorldChoice(
+                        w.get("worldId").getAsString(),
+                        optString(w, "displayName"),
+                        false));
+            }
+        }
+        return new WorldsOverview(serverOnline, serverId, List.copyOf(choices));
+    }
+
+    public WorldActionQueued createTemporaryWorld(AstralBuilderConfig config, CreateTempWorldPayload payload) throws IOException {
+        JsonObject body = new JsonObject();
+        if (payload.worldId() != null && !payload.worldId().isBlank()) body.addProperty("worldId", payload.worldId().trim());
+        body.addProperty("displayName", payload.displayName().trim());
+        if (payload.description() != null && !payload.description().isBlank()) body.addProperty("description", payload.description().trim());
+        body.addProperty("generatorType", payload.generatorType());
+        body.addProperty("dimension", payload.dimension());
+        if (payload.seed() != null) body.addProperty("seed", payload.seed());
+        if (payload.flatPreset() != null && !payload.flatPreset().isBlank()) body.addProperty("flatPreset", payload.flatPreset());
+        if (payload.flatLayers() != null && !payload.flatLayers().isBlank()) body.addProperty("flatLayers", payload.flatLayers().trim());
+        if (payload.sourceWorldId() != null && !payload.sourceWorldId().isBlank()) body.addProperty("sourceWorldId", payload.sourceWorldId().trim());
+        body.addProperty("daylightCycle", payload.daylightCycle());
+        body.addProperty("fixedTime", payload.fixedTime());
+        body.addProperty("weather", payload.weather());
+        if (payload.spawnX() != null) body.addProperty("spawnX", payload.spawnX());
+        if (payload.spawnY() != null) body.addProperty("spawnY", payload.spawnY());
+        if (payload.spawnZ() != null) body.addProperty("spawnZ", payload.spawnZ());
+        body.addProperty("teleportCreator", payload.teleportCreator());
+
+        HttpRequest req = requestBuilder(config, "/api/builder-mod/worlds/temp")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> res = sendString(req);
+        if (res.statusCode() != 200 && res.statusCode() != 201) {
+            throw new IOException(extractError(res.body(), "ワールド作成に失敗しました (HTTP " + res.statusCode() + ")"));
+        }
+        JsonObject obj = JsonParser.parseString(res.body()).getAsJsonObject();
+        return new WorldActionQueued(
+                optString(obj, "requestId"),
+                obj.has("queued") && obj.get("queued").getAsBoolean(),
+                obj.has("serverOnline") && obj.get("serverOnline").getAsBoolean(),
+                optString(obj, "status"),
+                optString(obj, "worldId"),
+                optString(obj, "message"));
+    }
+
+    public WorldActionStatus getWorldAction(AstralBuilderConfig config, String requestId) throws IOException {
+        HttpRequest req = requestBuilder(config, "/api/builder-mod/worlds/actions/" + encode(requestId)).GET().build();
+        HttpResponse<String> res = sendString(req);
+        if (res.statusCode() != 200) throw new IOException("作成状態の取得に失敗しました (HTTP " + res.statusCode() + ")");
+        JsonObject obj = JsonParser.parseString(res.body()).getAsJsonObject();
+        return new WorldActionStatus(
+                optString(obj, "requestId"),
+                optString(obj, "status"),
+                optString(obj, "resultWorldId"),
+                optString(obj, "errorMessage"));
+    }
+
+    private static String extractError(String body, String fallback) {
+        try {
+            JsonObject obj = JsonParser.parseString(body).getAsJsonObject();
+            String msg = optString(obj, "detail");
+            if (msg == null || msg.isBlank()) msg = optString(obj, "message");
+            if (msg != null && !msg.isBlank()) return msg;
+        } catch (RuntimeException ignored) {
+            // Fall back to status code message.
+        }
+        return fallback;
     }
 
     private HttpRequest.Builder requestBuilder(AstralBuilderConfig config, String path) throws IOException {

@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using AstralRecordApi.Models;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Data.Sqlite;
@@ -455,7 +457,10 @@ public sealed class BuildTicketRepository(
         return owner;
     }
 
-    public BuilderRuntimeSyncResponse SyncRuntime(string serverId, IReadOnlyCollection<Guid> onlineBuilderUuids)
+    public BuilderRuntimeSyncResponse SyncRuntime(
+        string serverId,
+        IReadOnlyCollection<Guid> onlineBuilderUuids,
+        IReadOnlyCollection<BuilderRuntimeWorldReport>? loadedWorlds = null)
     {
         var normalizedServerId = string.IsNullOrWhiteSpace(serverId) ? "dev" : serverId.Trim();
         if (normalizedServerId.Length > 64) normalizedServerId = normalizedServerId[..64];
@@ -487,6 +492,67 @@ public sealed class BuildTicketRepository(
             """, ("$server", normalizedServerId), ("$now", nowMs)))
         {
             upsertServer.ExecuteNonQuery();
+        }
+
+        if (loadedWorlds is not null)
+        {
+            using (var cleanWorlds = Command(connection, transaction, """
+                DELETE FROM builder_world_snapshots
+                WHERE server_id = $server OR updated_at_utc <= $cutoff
+                """, ("$server", normalizedServerId), ("$cutoff", serverCutoff)))
+            {
+                cleanWorlds.ExecuteNonQuery();
+            }
+
+            foreach (var world in loadedWorlds)
+            {
+                if (string.IsNullOrWhiteSpace(world.WorldId)) continue;
+                var wid = world.WorldId.Trim();
+                if (wid.Length > 80) wid = wid[..80];
+                var dname = string.IsNullOrWhiteSpace(world.DisplayName) ? wid : world.DisplayName.Trim();
+                if (dname.Length > 120) dname = dname[..120];
+                using var upsertWorld = Command(connection, transaction, """
+                    INSERT INTO builder_world_snapshots (
+                        world_id, server_id, display_name, category, is_temporary,
+                        icon_material, description, generator_type, dimension, seed,
+                        flat_preset, flat_layers, source_world_id, daylight_cycle, fixed_time,
+                        weather, spawn_x, spawn_y, spawn_z, created_at_utc, updated_at_utc)
+                    VALUES (
+                        $wid, $server, $dname, $cat, $temp,
+                        $icon, $desc, $gen, $dim, $seed,
+                        $fp, $fl, $src, $daylight, $ftime,
+                        $weather, $sx, $sy, $sz, $created, $now)
+                    ON CONFLICT (world_id, server_id) DO UPDATE SET
+                        display_name = $dname, category = $cat, is_temporary = $temp,
+                        icon_material = $icon, description = $desc, generator_type = $gen,
+                        dimension = $dim, seed = $seed, flat_preset = $fp, flat_layers = $fl,
+                        source_world_id = $src, daylight_cycle = $daylight, fixed_time = $ftime,
+                        weather = $weather, spawn_x = $sx, spawn_y = $sy, spawn_z = $sz,
+                        created_at_utc = $created, updated_at_utc = $now
+                    """,
+                    ("$wid", wid),
+                    ("$server", normalizedServerId),
+                    ("$dname", dname),
+                    ("$cat", string.IsNullOrWhiteSpace(world.Category) ? "OVERWORLD" : world.Category.Trim()),
+                    ("$temp", world.IsTemporary ? 1 : 0),
+                    ("$icon", (object?)world.IconMaterial ?? DBNull.Value),
+                    ("$desc", (object?)world.Description ?? DBNull.Value),
+                    ("$gen", (object?)world.GeneratorType ?? DBNull.Value),
+                    ("$dim", (object?)world.Dimension ?? DBNull.Value),
+                    ("$seed", world.Seed.HasValue ? world.Seed.Value : DBNull.Value),
+                    ("$fp", (object?)world.FlatPreset ?? DBNull.Value),
+                    ("$fl", (object?)world.FlatLayers ?? DBNull.Value),
+                    ("$src", (object?)world.SourceWorldId ?? DBNull.Value),
+                    ("$daylight", world.DaylightCycle ? 1 : 0),
+                    ("$ftime", world.FixedTime),
+                    ("$weather", string.IsNullOrWhiteSpace(world.Weather) ? BuilderWorldWeather.Clear : world.Weather.Trim()),
+                    ("$sx", world.SpawnX),
+                    ("$sy", world.SpawnY),
+                    ("$sz", world.SpawnZ),
+                    ("$created", world.CreatedAtUtc.HasValue ? world.CreatedAtUtc.Value.ToUnixTimeMilliseconds() : DBNull.Value),
+                    ("$now", nowMs));
+                upsertWorld.ExecuteNonQuery();
+            }
         }
 
         using (var cleanPresence = Command(connection, transaction, """
@@ -544,6 +610,37 @@ public sealed class BuildTicketRepository(
             delTp.ExecuteNonQuery();
         }
 
+        using (var cleanWorldTeleports = Command(connection, transaction,
+            "DELETE FROM builder_world_teleport_requests WHERE created_at_utc <= $cutoff", ("$cutoff", teleportCutoff)))
+        {
+            cleanWorldTeleports.ExecuteNonQuery();
+        }
+
+        var worldTeleports = new List<BuilderWorldTeleportCommand>();
+        foreach (var userUuid in onlineList)
+        {
+            using var selectWtp = Command(connection, transaction, """
+                SELECT request_id, user_uuid, world_id
+                FROM builder_world_teleport_requests
+                WHERE user_uuid = $user
+                """, ("$user", userUuid));
+            using var reader = selectWtp.ExecuteReader();
+            if (reader.Read())
+            {
+                worldTeleports.Add(new BuilderWorldTeleportCommand(
+                    Guid.Parse(reader.GetString(0)),
+                    Guid.Parse(reader.GetString(1)),
+                    reader.GetString(2)));
+            }
+        }
+
+        foreach (var wtp in worldTeleports)
+        {
+            using var delWtp = Command(connection, transaction,
+                "DELETE FROM builder_world_teleport_requests WHERE request_id = $id", ("$id", wtp.RequestId));
+            delWtp.ExecuteNonQuery();
+        }
+
         using (var cleanApply = Command(connection, transaction,
             "DELETE FROM builder_apply_requests WHERE updated_at_utc <= $cutoff", ("$cutoff", applyRetentionCutoff)))
         {
@@ -588,6 +685,43 @@ public sealed class BuildTicketRepository(
             markProcessing.ExecuteNonQuery();
         }
 
+        using (var cleanWorldActions = Command(connection, transaction,
+            "DELETE FROM builder_world_actions WHERE updated_at_utc <= $cutoff", ("$cutoff", applyRetentionCutoff)))
+        {
+            cleanWorldActions.ExecuteNonQuery();
+        }
+
+        var worldActionCommands = new List<BuilderWorldActionCommand>();
+        using (var selectWorldActions = Command(connection, transaction, """
+            SELECT request_id, action_type, world_id, requested_by_uuid, payload_json
+            FROM builder_world_actions
+            WHERE status = 'PENDING'
+            ORDER BY created_at_utc ASC
+            LIMIT 5
+            """))
+        using (var reader = selectWorldActions.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                worldActionCommands.Add(new BuilderWorldActionCommand(
+                    Guid.Parse(reader.GetString(0)),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.IsDBNull(3) ? null : Guid.Parse(reader.GetString(3)),
+                    reader.GetString(4)));
+            }
+        }
+
+        foreach (var cmd in worldActionCommands)
+        {
+            using var markProcessing = Command(connection, transaction, """
+                UPDATE builder_world_actions
+                SET status = 'PROCESSING', updated_at_utc = $now
+                WHERE request_id = $id
+                """, ("$now", nowMs), ("$id", cmd.RequestId));
+            markProcessing.ExecuteNonQuery();
+        }
+
         var openIds = new List<string>();
         using (var listIds = Command(connection, transaction,
             "SELECT short_id FROM build_tickets ORDER BY updated_at_utc DESC, created_at_utc DESC"))
@@ -600,7 +734,7 @@ public sealed class BuildTicketRepository(
         }
 
         transaction.Commit();
-        return new BuilderRuntimeSyncResponse(teleports, openIds, applyCommands);
+        return new BuilderRuntimeSyncResponse(teleports, openIds, applyCommands, worldActionCommands, worldTeleports);
     }
 
     public BuilderServerStatusResponse GetServerStatus()
@@ -926,6 +1060,450 @@ public sealed class BuildTicketRepository(
         return new RequestBuildTicketTeleportResponse(requestId, shortId, worldId, cx, cy, cz, onlineServerId);
     }
 
+    public (BuilderServerStatusResponse Server, IReadOnlyList<BuilderRuntimeWorldReport> Worlds) GetWorldSnapshots()
+    {
+        using var connection = OpenDatabase();
+        var now = timeProvider.GetUtcNow();
+        var cutoff = now.Subtract(ServerOnlineTtl).ToUnixTimeMilliseconds();
+        string? activeServerId = null;
+        DateTimeOffset? lastSeen = null;
+        using (var serverCmd = Command(connection, null, """
+            SELECT server_id, updated_at_utc
+            FROM builder_runtime_servers
+            WHERE updated_at_utc > $cutoff
+            ORDER BY updated_at_utc DESC
+            LIMIT 1
+            """, ("$cutoff", cutoff)))
+        using (var reader = serverCmd.ExecuteReader())
+        {
+            if (reader.Read())
+            {
+                activeServerId = reader.GetString(0);
+                lastSeen = DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(1));
+            }
+        }
+
+        var status = activeServerId is null
+            ? new BuilderServerStatusResponse(false, null, null)
+            : new BuilderServerStatusResponse(true, activeServerId, lastSeen);
+
+        if (activeServerId is null)
+        {
+            return (status, Array.Empty<BuilderRuntimeWorldReport>());
+        }
+
+        var worlds = new List<BuilderRuntimeWorldReport>();
+        using (var cmd = Command(connection, null, """
+            SELECT world_id, display_name, category, is_temporary,
+                   icon_material, description, generator_type, dimension, seed,
+                   flat_preset, flat_layers, source_world_id, daylight_cycle, fixed_time,
+                   weather, spawn_x, spawn_y, spawn_z, created_at_utc
+            FROM builder_world_snapshots
+            WHERE server_id = $server AND updated_at_utc > $cutoff
+            ORDER BY is_temporary DESC, world_id ASC
+            """, ("$server", activeServerId), ("$cutoff", cutoff)))
+        using (var reader = cmd.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                worlds.Add(new BuilderRuntimeWorldReport(
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetInt32(3) != 0,
+                    reader.IsDBNull(4) ? null : reader.GetString(4),
+                    reader.IsDBNull(5) ? null : reader.GetString(5),
+                    reader.IsDBNull(6) ? null : reader.GetString(6),
+                    reader.IsDBNull(7) ? null : reader.GetString(7),
+                    reader.IsDBNull(8) ? null : reader.GetInt64(8),
+                    reader.IsDBNull(9) ? null : reader.GetString(9),
+                    reader.IsDBNull(10) ? null : reader.GetString(10),
+                    reader.IsDBNull(11) ? null : reader.GetString(11),
+                    reader.GetInt32(12) != 0,
+                    reader.GetInt32(13),
+                    reader.GetString(14),
+                    reader.GetDouble(15),
+                    reader.GetDouble(16),
+                    reader.GetDouble(17),
+                    reader.IsDBNull(18) ? null : DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(18))));
+            }
+        }
+
+        return (status, worlds);
+    }
+
+    public QueueBuilderWorldActionResponse QueueCreateTemporaryWorld(Guid? requestedByUuid, CreateTemporaryWorldRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var displayName = request.DisplayName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(displayName) || displayName.Length > 64)
+            throw new ArgumentException("ワールド名は 1〜64 文字で入力してください。");
+
+        var generator = (request.GeneratorType ?? BuilderWorldGeneratorType.Superflat).Trim().ToUpperInvariant();
+        if (!BuilderWorldGeneratorType.IsValid(generator))
+            throw new ArgumentException("ワールド種別が不正です。");
+
+        var dimension = string.IsNullOrWhiteSpace(request.Dimension)
+            ? BuilderWorldDimension.Overworld
+            : request.Dimension.Trim().ToUpperInvariant();
+        if (!BuilderWorldDimension.IsValid(dimension))
+            throw new ArgumentException("ディメンションが不正です。");
+
+        var weather = string.IsNullOrWhiteSpace(request.Weather)
+            ? BuilderWorldWeather.Clear
+            : request.Weather.Trim().ToUpperInvariant();
+        if (!BuilderWorldWeather.IsValid(weather))
+            throw new ArgumentException("天候の指定が不正です。");
+
+        var description = string.IsNullOrWhiteSpace(request.Description) ? string.Empty : request.Description.Trim();
+        if (description.Length > 240) throw new ArgumentException("説明は 240 文字以内で入力してください。");
+
+        var flatPreset = string.IsNullOrWhiteSpace(request.FlatPreset) ? "CLASSIC" : request.FlatPreset.Trim().ToUpperInvariant();
+        var flatLayers = string.IsNullOrWhiteSpace(request.FlatLayers) ? null : request.FlatLayers.Trim();
+        if (flatLayers is not null && flatLayers.Length > 300) throw new ArgumentException("フラット層指定は 300 文字以内で入力してください。");
+
+        var sourceWorldId = string.IsNullOrWhiteSpace(request.SourceWorldId) ? null : request.SourceWorldId.Trim().ToLowerInvariant();
+        if (generator == BuilderWorldGeneratorType.Clone && string.IsNullOrWhiteSpace(sourceWorldId))
+            throw new ArgumentException("複製元ワールドを指定してください。");
+
+        var worldId = NormalizeTemporaryWorldId(request.WorldId, displayName);
+        var fixedTime = Math.Clamp(request.FixedTime ?? 6000, 0, 23999);
+        if ((request.SpawnX.HasValue && (double.IsNaN(request.SpawnX.Value) || double.IsInfinity(request.SpawnX.Value)))
+            || (request.SpawnY.HasValue && (double.IsNaN(request.SpawnY.Value) || double.IsInfinity(request.SpawnY.Value) || request.SpawnY.Value < -64 || request.SpawnY.Value > 320))
+            || (request.SpawnZ.HasValue && (double.IsNaN(request.SpawnZ.Value) || double.IsInfinity(request.SpawnZ.Value))))
+            throw new ArgumentException("スポーン座標が範囲外です。");
+
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var now = timeProvider.GetUtcNow();
+        var nowMs = now.ToUnixTimeMilliseconds();
+        var serverCutoff = now.Subtract(ServerOnlineTtl).ToUnixTimeMilliseconds();
+        var activeServer = FindActiveServerId(connection, transaction, serverCutoff);
+        if (activeServer is null)
+        {
+            transaction.Commit();
+            return new QueueBuilderWorldActionResponse(
+                null, false, false, "SERVER_OFFLINE", BuilderWorldActionType.Create, worldId, null,
+                "開発サーバー（dev）が起動していないためテンポラリワールドを作成できません。");
+        }
+
+        if (WorldExistsInSnapshots(connection, transaction, activeServer, worldId, serverCutoff))
+            throw new BuildTicketConflictException($"ワールド ID '{worldId}' はすでに存在します。");
+
+        if (generator == BuilderWorldGeneratorType.Clone
+            && !WorldExistsInSnapshots(connection, transaction, activeServer, sourceWorldId!, serverCutoff))
+            throw new ArgumentException($"複製元ワールド '{sourceWorldId}' は現在開発サーバーにロードされていません。");
+
+        var payload = JsonSerializer.Serialize(new
+        {
+            worldId,
+            displayName,
+            description,
+            generatorType = generator,
+            dimension,
+            seed = request.Seed,
+            flatPreset,
+            flatLayers,
+            sourceWorldId,
+            daylightCycle = request.DaylightCycle,
+            fixedTime,
+            weather,
+            spawnX = request.SpawnX,
+            spawnY = request.SpawnY,
+            spawnZ = request.SpawnZ,
+            teleportCreator = request.TeleportCreator,
+        });
+
+        var requestId = InsertWorldAction(connection, transaction, BuilderWorldActionType.Create, worldId, requestedByUuid, payload, nowMs);
+        transaction.Commit();
+        return new QueueBuilderWorldActionResponse(requestId, true, true, "PENDING", BuilderWorldActionType.Create, worldId, activeServer, null);
+    }
+
+    public QueueBuilderWorldActionResponse? QueueCloneTemporaryWorld(string sourceWorldId, Guid? requestedByUuid, CloneTemporaryWorldRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var sourceId = (sourceWorldId ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(sourceId)) throw new ArgumentException("複製元ワールド ID が不正です。");
+        var newDisplayName = request.NewDisplayName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(newDisplayName) || newDisplayName.Length > 64)
+            throw new ArgumentException("複製後のワールド名は 1〜64 文字で入力してください。");
+
+        var newWorldId = NormalizeTemporaryWorldId(request.NewWorldId, newDisplayName);
+
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var now = timeProvider.GetUtcNow();
+        var nowMs = now.ToUnixTimeMilliseconds();
+        var serverCutoff = now.Subtract(ServerOnlineTtl).ToUnixTimeMilliseconds();
+        var activeServer = FindActiveServerId(connection, transaction, serverCutoff);
+        if (activeServer is null)
+        {
+            transaction.Commit();
+            return new QueueBuilderWorldActionResponse(
+                null, false, false, "SERVER_OFFLINE", BuilderWorldActionType.Clone, newWorldId, null,
+                "開発サーバー（dev）が起動していないため複製できません。");
+        }
+
+        var sourceIsTemp = IsTemporaryWorldInSnapshots(connection, transaction, activeServer, sourceId, serverCutoff);
+        if (sourceIsTemp is null)
+        {
+            transaction.Commit();
+            return null;
+        }
+        if (!sourceIsTemp.Value)
+            throw new ArgumentException("複製できるのはテンポラリワールドのみです（マスターワールドからの複製は新規作成から選択してください）。");
+
+        if (WorldExistsInSnapshots(connection, transaction, activeServer, newWorldId, serverCutoff))
+            throw new BuildTicketConflictException($"ワールド ID '{newWorldId}' はすでに存在します。");
+
+        var payload = JsonSerializer.Serialize(new
+        {
+            sourceWorldId = sourceId,
+            newWorldId,
+            newDisplayName,
+            teleportCreator = request.TeleportCreator,
+        });
+
+        var requestId = InsertWorldAction(connection, transaction, BuilderWorldActionType.Clone, newWorldId, requestedByUuid, payload, nowMs);
+        transaction.Commit();
+        return new QueueBuilderWorldActionResponse(requestId, true, true, "PENDING", BuilderWorldActionType.Clone, newWorldId, activeServer, null);
+    }
+
+    public QueueBuilderWorldActionResponse? QueueDeleteTemporaryWorld(string worldId, Guid? requestedByUuid)
+    {
+        var targetId = (worldId ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(targetId)) throw new ArgumentException("ワールド ID が不正です。");
+
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var now = timeProvider.GetUtcNow();
+        var nowMs = now.ToUnixTimeMilliseconds();
+        var serverCutoff = now.Subtract(ServerOnlineTtl).ToUnixTimeMilliseconds();
+        var activeServer = FindActiveServerId(connection, transaction, serverCutoff);
+        if (activeServer is null)
+        {
+            transaction.Commit();
+            return new QueueBuilderWorldActionResponse(
+                null, false, false, "SERVER_OFFLINE", BuilderWorldActionType.Delete, targetId, null,
+                "開発サーバー（dev）が起動していないため削除できません。");
+        }
+
+        var isTemp = IsTemporaryWorldInSnapshots(connection, transaction, activeServer, targetId, serverCutoff);
+        if (isTemp is null)
+        {
+            transaction.Commit();
+            return null;
+        }
+        if (!isTemp.Value)
+            throw new ArgumentException("マスター管理のワールドは削除できません。");
+
+        var payload = JsonSerializer.Serialize(new { worldId = targetId });
+        var requestId = InsertWorldAction(connection, transaction, BuilderWorldActionType.Delete, targetId, requestedByUuid, payload, nowMs);
+        transaction.Commit();
+        return new QueueBuilderWorldActionResponse(requestId, true, true, "PENDING", BuilderWorldActionType.Delete, targetId, activeServer, null);
+    }
+
+    public BuilderWorldActionStatusResponse? GetWorldAction(Guid requestId)
+    {
+        using var connection = OpenDatabase();
+        using var cmd = Command(connection, null, """
+            SELECT request_id, action_type, world_id, status, result_world_id, error_message, created_at_utc, updated_at_utc
+            FROM builder_world_actions
+            WHERE request_id = $id
+            """, ("$id", requestId));
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() ? ReadWorldActionStatus(reader) : null;
+    }
+
+    public BuilderWorldActionStatusResponse? CompleteWorldAction(Guid requestId, CompleteBuilderWorldActionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var nowMs = timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+        var status = request.Succeeded ? "SUCCEEDED" : "FAILED";
+        var err = string.IsNullOrWhiteSpace(request.ErrorMessage) ? null : request.ErrorMessage.Trim();
+        if (err is not null && err.Length > 500) err = err[..500];
+        var resultWorldId = string.IsNullOrWhiteSpace(request.ResultWorldId) ? null : request.ResultWorldId.Trim();
+
+        using (var upd = Command(connection, transaction, """
+            UPDATE builder_world_actions
+            SET status = $status,
+                result_world_id = $resultWorldId,
+                error_message = $err,
+                updated_at_utc = $now
+            WHERE request_id = $id
+            """,
+            ("$status", status),
+            ("$resultWorldId", (object?)resultWorldId ?? DBNull.Value),
+            ("$err", (object?)err ?? DBNull.Value),
+            ("$now", nowMs),
+            ("$id", requestId)))
+        {
+            if (upd.ExecuteNonQuery() == 0)
+            {
+                transaction.Commit();
+                return null;
+            }
+        }
+
+        BuilderWorldActionStatusResponse? result = null;
+        using (var sel = Command(connection, transaction, """
+            SELECT request_id, action_type, world_id, status, result_world_id, error_message, created_at_utc, updated_at_utc
+            FROM builder_world_actions
+            WHERE request_id = $id
+            """, ("$id", requestId)))
+        using (var reader = sel.ExecuteReader())
+        {
+            if (reader.Read()) result = ReadWorldActionStatus(reader);
+        }
+
+        transaction.Commit();
+        return result;
+    }
+
+    public RequestBuilderWorldTeleportResponse? RequestWorldTeleport(string worldId, Guid userUuid)
+    {
+        if (userUuid == Guid.Empty) throw new ArgumentException("ユーザーUUIDが不正です。");
+        var targetId = (worldId ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(targetId)) throw new ArgumentException("ワールド ID が不正です。");
+
+        using var connection = OpenDatabase();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var now = timeProvider.GetUtcNow();
+        var nowMs = now.ToUnixTimeMilliseconds();
+        var presenceCutoff = now.Subtract(PresenceTtl).ToUnixTimeMilliseconds();
+        var serverCutoff = now.Subtract(ServerOnlineTtl).ToUnixTimeMilliseconds();
+
+        string? onlineServerId;
+        using (var checkOnline = Command(connection, transaction, """
+            SELECT server_id FROM builder_online_presence
+            WHERE user_uuid = $user AND updated_at_utc > $cutoff
+            """, ("$user", userUuid), ("$cutoff", presenceCutoff)))
+        {
+            onlineServerId = checkOnline.ExecuteScalar() as string;
+        }
+        if (string.IsNullOrWhiteSpace(onlineServerId))
+            throw new BuildTicketConflictException("ゲームサーバー（dev）にログイン中のみテレポートできます。");
+
+        if (!WorldExistsInSnapshots(connection, transaction, onlineServerId, targetId, serverCutoff))
+        {
+            transaction.Commit();
+            return null;
+        }
+
+        var requestId = Guid.NewGuid();
+        using (var upsert = Command(connection, transaction, """
+            INSERT INTO builder_world_teleport_requests (request_id, user_uuid, world_id, created_at_utc)
+            VALUES ($req, $user, $world, $now)
+            ON CONFLICT (user_uuid) DO UPDATE SET
+                request_id = $req, world_id = $world, created_at_utc = $now
+            """, ("$req", requestId), ("$user", userUuid), ("$world", targetId), ("$now", nowMs)))
+        {
+            upsert.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return new RequestBuilderWorldTeleportResponse(requestId, targetId, onlineServerId);
+    }
+
+    private static string? FindActiveServerId(SqliteConnection connection, SqliteTransaction transaction, long serverCutoff)
+    {
+        using var cmd = Command(connection, transaction, """
+            SELECT server_id FROM builder_runtime_servers
+            WHERE updated_at_utc > $cutoff
+            ORDER BY updated_at_utc DESC
+            LIMIT 1
+            """, ("$cutoff", serverCutoff));
+        return cmd.ExecuteScalar() as string;
+    }
+
+    private static bool WorldExistsInSnapshots(
+        SqliteConnection connection, SqliteTransaction transaction, string serverId, string worldId, long cutoff)
+    {
+        using var cmd = Command(connection, transaction, """
+            SELECT 1 FROM builder_world_snapshots
+            WHERE server_id = $server AND LOWER(world_id) = $wid AND updated_at_utc > $cutoff
+            LIMIT 1
+            """, ("$server", serverId), ("$wid", worldId.ToLowerInvariant()), ("$cutoff", cutoff));
+        return cmd.ExecuteScalar() is not null;
+    }
+
+    private static bool? IsTemporaryWorldInSnapshots(
+        SqliteConnection connection, SqliteTransaction transaction, string serverId, string worldId, long cutoff)
+    {
+        using var cmd = Command(connection, transaction, """
+            SELECT is_temporary FROM builder_world_snapshots
+            WHERE server_id = $server AND LOWER(world_id) = $wid AND updated_at_utc > $cutoff
+            LIMIT 1
+            """, ("$server", serverId), ("$wid", worldId.ToLowerInvariant()), ("$cutoff", cutoff));
+        var scalar = cmd.ExecuteScalar();
+        if (scalar is null || scalar is DBNull) return null;
+        return Convert.ToInt32(scalar) != 0;
+    }
+
+    private static Guid InsertWorldAction(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string actionType,
+        string worldId,
+        Guid? requestedByUuid,
+        string payloadJson,
+        long nowMs)
+    {
+        var requestId = Guid.NewGuid();
+        using var cmd = Command(connection, transaction, """
+            INSERT INTO builder_world_actions (
+                request_id, action_type, world_id, requested_by_uuid, payload_json,
+                status, result_world_id, error_message, created_at_utc, updated_at_utc)
+            VALUES ($id, $type, $wid, $user, $payload, 'PENDING', NULL, NULL, $now, $now)
+            """,
+            ("$id", requestId),
+            ("$type", actionType),
+            ("$wid", worldId),
+            ("$user", requestedByUuid.HasValue && requestedByUuid.Value != Guid.Empty ? requestedByUuid.Value : DBNull.Value),
+            ("$payload", payloadJson),
+            ("$now", nowMs));
+        cmd.ExecuteNonQuery();
+        return requestId;
+    }
+
+    private static BuilderWorldActionStatusResponse ReadWorldActionStatus(SqliteDataReader reader) =>
+        new(
+            Guid.Parse(reader.GetString(0)),
+            reader.GetString(1),
+            reader.GetString(2),
+            reader.GetString(3),
+            reader.IsDBNull(4) ? null : reader.GetString(4),
+            reader.IsDBNull(5) ? null : reader.GetString(5),
+            DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(6)),
+            DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(7)));
+
+    private static string NormalizeTemporaryWorldId(string? requestedId, string displayName)
+    {
+        var raw = string.IsNullOrWhiteSpace(requestedId) ? displayName : requestedId;
+        var lower = raw.Trim().ToLowerInvariant();
+        var slug = Regex.Replace(lower, @"[^a-z0-9_-]+", "_").Trim('_', '-');
+        if (slug.StartsWith("temp_", StringComparison.Ordinal))
+        {
+            slug = slug["temp_".Length..].Trim('_', '-');
+        }
+        if (string.IsNullOrEmpty(slug))
+        {
+            var chars = new char[6];
+            for (var i = 0; i < chars.Length; i++)
+            {
+                chars[i] = char.ToLowerInvariant(ShortIdAlphabet[RandomNumberGenerator.GetInt32(ShortIdAlphabet.Length)]);
+            }
+            slug = new string(chars);
+        }
+        if (slug.Length > 40) slug = slug[..40].TrimEnd('_', '-');
+        var id = "temp_" + slug;
+        if (!Regex.IsMatch(id, @"^temp_[a-z0-9][a-z0-9_-]{0,42}$"))
+            throw new ArgumentException("ワールド ID は英小文字・数字・アンダースコア・ハイフンのみ使用できます。");
+        return id;
+    }
+
     private static int PurgeExpiredInternal(SqliteConnection connection, SqliteTransaction transaction, DateTimeOffset now)
     {
         var cutoff = now.Subtract(RetentionPeriod).ToUnixTimeMilliseconds();
@@ -1216,6 +1794,49 @@ public sealed class BuildTicketRepository(
                             updated_at_utc INTEGER NOT NULL
                         );
                         CREATE INDEX IF NOT EXISTS ix_builder_apply_status ON builder_apply_requests (status, created_at_utc);
+                        CREATE TABLE IF NOT EXISTS builder_world_snapshots (
+                            world_id TEXT NOT NULL,
+                            server_id TEXT NOT NULL,
+                            display_name TEXT NOT NULL,
+                            category TEXT NOT NULL,
+                            is_temporary INTEGER NOT NULL,
+                            icon_material TEXT NULL,
+                            description TEXT NULL,
+                            generator_type TEXT NULL,
+                            dimension TEXT NULL,
+                            seed INTEGER NULL,
+                            flat_preset TEXT NULL,
+                            flat_layers TEXT NULL,
+                            source_world_id TEXT NULL,
+                            daylight_cycle INTEGER NOT NULL,
+                            fixed_time INTEGER NOT NULL,
+                            weather TEXT NOT NULL,
+                            spawn_x REAL NOT NULL,
+                            spawn_y REAL NOT NULL,
+                            spawn_z REAL NOT NULL,
+                            created_at_utc INTEGER NULL,
+                            updated_at_utc INTEGER NOT NULL,
+                            PRIMARY KEY (world_id, server_id)
+                        );
+                        CREATE TABLE IF NOT EXISTS builder_world_actions (
+                            request_id TEXT PRIMARY KEY,
+                            action_type TEXT NOT NULL,
+                            world_id TEXT NOT NULL,
+                            requested_by_uuid TEXT NULL,
+                            payload_json TEXT NOT NULL,
+                            status TEXT NOT NULL,
+                            result_world_id TEXT NULL,
+                            error_message TEXT NULL,
+                            created_at_utc INTEGER NOT NULL,
+                            updated_at_utc INTEGER NOT NULL
+                        );
+                        CREATE INDEX IF NOT EXISTS ix_builder_world_actions_status ON builder_world_actions (status, created_at_utc);
+                        CREATE TABLE IF NOT EXISTS builder_world_teleport_requests (
+                            request_id TEXT PRIMARY KEY,
+                            user_uuid TEXT NOT NULL UNIQUE,
+                            world_id TEXT NOT NULL,
+                            created_at_utc INTEGER NOT NULL
+                        );
                         """;
                     schema.ExecuteNonQuery();
                     _initialized = true;

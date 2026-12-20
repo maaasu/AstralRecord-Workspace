@@ -7,6 +7,7 @@ import dev.astralrecord.builder.config.AstralBuilderConfig;
 import dev.astralrecord.builder.selection.BuildSelectionOverlay;
 import dev.astralrecord.builder.ui.AstralTicketScreen;
 import dev.astralrecord.builder.ui.BuildUiPayload;
+import dev.astralrecord.builder.ui.CreateTempWorldScreen;
 import dev.astralrecord.builder.ui.WorldSwitchHelper;
 import dev.astralrecord.builder.world.LocalSchematicCodec;
 import dev.astralrecord.builder.world.TicketWorldManager;
@@ -63,6 +64,15 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
                 dispatcher.register(ClientCommands.literal("astralbuild")
                         .then(ClientCommands.literal("ui").executes(context -> {
                             openContextGui(context.getSource().getClient());
+                            return 1;
+                        }))
+                        .then(ClientCommands.literal("newworld").executes(context -> {
+                            Minecraft client = context.getSource().getClient();
+                            if (client.hasSingleplayerServer() || client.getCurrentServer() == null) {
+                                context.getSource().sendError(Component.literal("[AstralBuilder] 新規テンポラリワールド作成はサーバー接続中のみ利用できます。"));
+                                return 0;
+                            }
+                            client.execute(() -> client.gui.setScreen(new CreateTempWorldScreen(null)));
                             return 1;
                         }))
                         .then(ClientCommands.literal("list").executes(context -> {
@@ -154,6 +164,22 @@ public final class AstralBuilderClientMod implements ClientModInitializer {
     public static List<BuilderWebClient.TicketItem> fetchTickets(Minecraft client) throws IOException {
         AstralBuilderConfig config = AstralBuilderConfig.loadOrCreate(client.gameDirectory.toPath().resolve("config"));
         return WEB_CLIENT.listTickets(config);
+    }
+
+    public static BuilderWebClient.WorldsOverview fetchWorldsOverview(Minecraft client) throws IOException {
+        AstralBuilderConfig config = AstralBuilderConfig.loadOrCreate(client.gameDirectory.toPath().resolve("config"));
+        return WEB_CLIENT.fetchWorldsOverview(config);
+    }
+
+    public static BuilderWebClient.WorldActionQueued createTemporaryWorld(
+            Minecraft client, BuilderWebClient.CreateTempWorldPayload payload) throws IOException {
+        AstralBuilderConfig config = AstralBuilderConfig.loadOrCreate(client.gameDirectory.toPath().resolve("config"));
+        return WEB_CLIENT.createTemporaryWorld(config, payload);
+    }
+
+    public static BuilderWebClient.WorldActionStatus getWorldAction(Minecraft client, String requestId) throws IOException {
+        AstralBuilderConfig config = AstralBuilderConfig.loadOrCreate(client.gameDirectory.toPath().resolve("config"));
+        return WEB_CLIENT.getWorldAction(config, requestId);
     }
 
     public static String stageTicketById(Minecraft client, String shortId, String returnServerAddress, String returnServerName) throws IOException {

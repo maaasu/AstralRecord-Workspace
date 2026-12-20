@@ -131,6 +131,7 @@ import dev.astralrecord.server.feature.world.TeleportCommands;
 import dev.astralrecord.server.feature.world.WorldAdminCommands;
 import dev.astralrecord.server.feature.world.buildticket.BuildCommands;
 import dev.astralrecord.server.feature.world.buildticket.BuilderSessionState;
+import dev.astralrecord.server.feature.world.buildticket.TemporaryWorlds;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
 
 /** 起動時に各機能を組み立て、コンソールとサーバー全体のライフサイクルを管理する。 */
@@ -560,9 +561,15 @@ public final class DevServer {
                                 fallbackHudProfile(player, packFeatures)),
                         hudBuffs(player)), bedrockQuestPanel, this::challengeHudRows);
         var displays = DisplayCommands.register(root, worlds, api, sessions, adminAccess, api::serverRecords);
-        WorldAdminCommands.register(worlds, api, sessions, adminAccess, worldDefinitions, displays::refreshWorldDisplays);
+        var temporaryWorlds = new TemporaryWorlds(worlds, !api.placementsReadOnly());
+        temporaryWorlds.loadAllFromDisk();
+        if (temporaryWorlds.isEnabled()) {
+            MinecraftServer.getSchedulerManager().buildShutdownTask(temporaryWorlds::saveAll);
+        }
+        var worldAdministration = WorldAdminCommands.register(
+                worlds, temporaryWorlds, api, sessions, adminAccess, worldDefinitions, displays::refreshWorldDisplays);
         TeleportCommands.register(worlds, api, sessions, adminAccess);
-        BuildCommands.register(root, worlds, api, sessions, adminAccess);
+        BuildCommands.register(root, worlds, worldAdministration, temporaryWorlds, api, sessions, adminAccess);
         worlds.setTravelGuard(displays::allowTravel);
         var placements = PlacementCommands.register(worlds, api, sessions, adminAccess, inventories, bootstrap,
                 layout -> preparePlacements(npcManagement, dummies, layout));

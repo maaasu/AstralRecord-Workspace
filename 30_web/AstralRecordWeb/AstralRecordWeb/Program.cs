@@ -356,6 +356,64 @@ builderModGroup.MapPut("/tickets/{id}/candidate", async (string id, HttpContext 
     if (status == System.Net.HttpStatusCode.NotFound) return Results.NotFound();
     return updated is null ? Results.Problem(detail: error, statusCode: (int)status) : Results.Ok(updated);
 }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(16 * 1024 * 1024 + 64 * 1024));
+builderModGroup.MapGet("/worlds", async (HttpContext ctx, BuildTicketApiClient api, CancellationToken ct) =>
+{
+    var token = ctx.Request.Headers["X-Builder-Token"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(token)) return Results.Unauthorized();
+    var resolved = await api.ResolveTokenAsync(token, ct);
+    if (resolved is null) return Results.Unauthorized();
+    var (status, overview, error) = await api.GetWorldsOverviewAsync(resolved.UserUuid, ct);
+    return overview is null ? Results.Problem(detail: error, statusCode: (int)status) : Results.Ok(overview);
+});
+builderModGroup.MapPost("/worlds/temp", async (AstralRecordWeb.Models.CreateTemporaryWorldRequest req, HttpContext ctx, BuildTicketApiClient api, CancellationToken ct) =>
+{
+    var token = ctx.Request.Headers["X-Builder-Token"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(token)) return Results.Unauthorized();
+    var resolved = await api.ResolveTokenAsync(token, ct);
+    if (resolved is null) return Results.Unauthorized();
+    var (status, result, error) = await api.CreateTemporaryWorldAsync(resolved.UserUuid, req, ct);
+    return result is null ? Results.Problem(detail: error, statusCode: (int)status) : Results.Ok(result);
+});
+builderModGroup.MapPost("/worlds/temp/{worldId}/clone", async (string worldId, AstralRecordWeb.Models.CloneTemporaryWorldRequest req, HttpContext ctx, BuildTicketApiClient api, CancellationToken ct) =>
+{
+    var token = ctx.Request.Headers["X-Builder-Token"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(token)) return Results.Unauthorized();
+    var resolved = await api.ResolveTokenAsync(token, ct);
+    if (resolved is null) return Results.Unauthorized();
+    var (status, result, error) = await api.CloneTemporaryWorldAsync(worldId, resolved.UserUuid, req, ct);
+    if (status == System.Net.HttpStatusCode.NotFound) return Results.NotFound(new { message = error });
+    return result is null ? Results.Problem(detail: error, statusCode: (int)status) : Results.Ok(result);
+});
+builderModGroup.MapDelete("/worlds/temp/{worldId}", async (string worldId, HttpContext ctx, BuildTicketApiClient api, CancellationToken ct) =>
+{
+    var token = ctx.Request.Headers["X-Builder-Token"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(token)) return Results.Unauthorized();
+    var resolved = await api.ResolveTokenAsync(token, ct);
+    if (resolved is null) return Results.Unauthorized();
+    var (status, result, error) = await api.DeleteTemporaryWorldAsync(worldId, resolved.UserUuid, ct);
+    if (status == System.Net.HttpStatusCode.NotFound) return Results.NotFound(new { message = error });
+    return result is null ? Results.Problem(detail: error, statusCode: (int)status) : Results.Ok(result);
+});
+builderModGroup.MapGet("/worlds/actions/{requestId:guid}", async (Guid requestId, HttpContext ctx, BuildTicketApiClient api, CancellationToken ct) =>
+{
+    var token = ctx.Request.Headers["X-Builder-Token"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(token)) return Results.Unauthorized();
+    var resolved = await api.ResolveTokenAsync(token, ct);
+    if (resolved is null) return Results.Unauthorized();
+    var (status, action, error) = await api.GetWorldActionAsync(requestId, resolved.UserUuid, ct);
+    if (status == System.Net.HttpStatusCode.NotFound) return Results.NotFound();
+    return action is null ? Results.Problem(detail: error, statusCode: (int)status) : Results.Ok(action);
+});
+builderModGroup.MapPost("/worlds/{worldId}/teleport", async (string worldId, HttpContext ctx, BuildTicketApiClient api, CancellationToken ct) =>
+{
+    var token = ctx.Request.Headers["X-Builder-Token"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(token)) return Results.Unauthorized();
+    var resolved = await api.ResolveTokenAsync(token, ct);
+    if (resolved is null) return Results.Unauthorized();
+    var (status, result, error) = await api.RequestWorldTeleportAsync(worldId, resolved.UserUuid, ct);
+    if (status == System.Net.HttpStatusCode.NotFound) return Results.NotFound(new { message = error });
+    return result is null ? Results.Problem(detail: error, statusCode: (int)status) : Results.Ok(result);
+});
 
 app.MapRazorPages()
    .WithStaticAssets();

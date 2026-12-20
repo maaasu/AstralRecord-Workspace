@@ -238,13 +238,13 @@ public sealed class BuildTicketsController(
         return Ok(new { allowed = isWebAdmin || isBuilder, isWebAdmin, isBuilder });
     }
 
-    /// <summary>開発サーバーからオンライン中のビルダー一覧を受け取り、待機中のテレポート要求を払い出します。</summary>
+    /// <summary>開発サーバーからオンライン中のビルダー一覧とロード中ワールド一覧を受け取り、待機中の要求を払い出します。</summary>
     [HttpPost("runtime/sync")]
     public IActionResult SyncRuntime([FromBody] BuilderRuntimeSyncRequest request)
     {
         if (!repository.IsEnabled) return StatusCode(StatusCodes.Status503ServiceUnavailable);
         if (!HasValidDevKey()) return Unauthorized();
-        return Ok(repository.SyncRuntime(request.ServerId, request.OnlineBuilderUuids ?? []));
+        return Ok(repository.SyncRuntime(request.ServerId, request.OnlineBuilderUuids ?? [], request.LoadedWorlds));
     }
 
     /// <summary>対象ビルダーが現在ゲームサーバー（dev）にログイン中かどうかを返します。</summary>

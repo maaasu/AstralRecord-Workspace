@@ -5,17 +5,25 @@ import static net.minestom.server.command.builder.arguments.ArgumentType.Literal
 import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.core.GameCommands;
 import dev.astralrecord.server.core.PlayerSessions;
 import dev.astralrecord.server.feature.world.Worlds;
+import dev.astralrecord.server.feature.world.admin.WorldAdministration;
+import dev.astralrecord.server.feature.world.admin.WorldDefinition;
 import dev.astralrecord.server.infrastructure.api.AstralApi;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.ApplyCommand;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.Bounds;
+import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.LoadedWorldReport;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.RuntimeSyncResult;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.TeleportCommand;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.TicketSummary;
+import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.WorldActionCommand;
+import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.WorldTeleportCommand;
 import dev.astralrecord.server.shared.command.AdminCommandAccess;
 import dev.astralrecord.server.shared.text.ChatActions;
 import java.io.ByteArrayOutputStream;
@@ -81,6 +89,8 @@ public final class BuildCommands {
 
     private final Path rollbackDir;
     private final Worlds worlds;
+    private final WorldAdministration worldAdministration;
+    private final TemporaryWorlds temporaryWorlds;
     private final PlayerSessions sessions;
     private final AdminCommandAccess access;
     private final BuildTicketApiClient client;
@@ -91,17 +101,23 @@ public final class BuildCommands {
     private volatile boolean lastReportedNonEmpty = true;
     private volatile List<String> cachedTicketIds = List.of();
 
-    private BuildCommands(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access) {
+    private BuildCommands(
+            Path root, Worlds worlds, WorldAdministration worldAdministration, TemporaryWorlds temporaryWorlds,
+            AstralApi api, PlayerSessions sessions, AdminCommandAccess access) {
         this.rollbackDir = root.resolve("data").resolve("build-tickets");
         this.worlds = worlds;
+        this.worldAdministration = worldAdministration;
+        this.temporaryWorlds = temporaryWorlds;
         this.sessions = sessions;
         this.access = access;
         this.client = new BuildTicketApiClient(api);
         this.serverId = api.channelName();
     }
 
-    public static void register(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access) {
-        var commands = new BuildCommands(root, worlds, api, sessions, access);
+    public static void register(
+            Path root, Worlds worlds, WorldAdministration worldAdministration, TemporaryWorlds temporaryWorlds,
+            AstralApi api, PlayerSessions sessions, AdminCommandAccess access) {
+        var commands = new BuildCommands(root, worlds, worldAdministration, temporaryWorlds, api, sessions, access);
         var manager = MinecraftServer.getCommandManager();
         manager.register(commands.buildCommand());
         // WorldEdit 互換ショートカット（//pos1, //pos2, //1, //2, //wand および /pos1, /pos2, /1, /2）
@@ -346,7 +362,7 @@ public final class BuildCommands {
         }
         byte[] sourceSchem;
         try {
-            sourceSchem = SpongeSchematicCodec.exportRegion(instance, bounds);
+            sourceSchem = SpongeSchematicCodec.exportRegion(instance, bounds, worlds.isTemporaryWorld(instance));
         } catch (IOException ex) {
             ServerExceptions.report("BuildCommands#createTicket", ex);
             player.sendMessage(Component.text("元地形の書き出しに失敗しました: " + ex.getMessage(), NamedTextColor.RED));
@@ -482,7 +498,7 @@ public final class BuildCommands {
 
     private void teleportToTicketCenter(Player player, String shortId, String worldId, Bounds bounds, boolean fromWeb) {
         if (!player.isOnline()) return;
-        Instance targetInstance = worlds.instance(worldId);
+        Instance targetInstance = worlds.findInstance(worldId);
         if (targetInstance == null) {
             player.sendMessage(Component.text("対象ワールドが読み込まれていません: " + worldId, NamedTextColor.RED));
             return;
@@ -532,11 +548,12 @@ public final class BuildCommands {
                 onlineBuilders.add(p.getUuid());
             }
         }
-        // dev サーバー稼働検知および無人時の AI 自動反映を受け取るため、稼働中は常時軽量ハートビートを送る
+        List<LoadedWorldReport> loadedWorlds = buildLoadedWorldReports();
+        // dev サーバー稼働検知および無人時の AI 自動反映・ワールド管理を受け取るため、稼働中は常時軽量ハートビートを送る
         if (!syncInFlight.compareAndSet(false, true)) return;
         Thread.startVirtualThread(() -> {
             try {
-                RuntimeSyncResult result = client.syncRuntime(serverId, onlineBuilders);
+                RuntimeSyncResult result = client.syncRuntime(serverId, onlineBuilders, loadedWorlds);
                 runtimeSyncFailed.set(false);
                 lastReportedNonEmpty = !onlineBuilders.isEmpty();
                 if (result.openTicketShortIds() != null) {
@@ -553,8 +570,22 @@ public final class BuildCommands {
                         }
                     });
                 }
+                for (WorldTeleportCommand cmd : result.worldTeleportCommands()) {
+                    Player target = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(cmd.userUuid());
+                    if (target == null || !access.maySuggestBuilder(target)) continue;
+                    var session = sessions.get(target);
+                    if (session == null) continue;
+                    sessions.onTick(target, session, () -> {
+                        if (access.maySuggestBuilder(target)) {
+                            teleportToWorldSpawn(target, cmd.worldId(), "[Web] ");
+                        }
+                    });
+                }
                 for (ApplyCommand cmd : result.applyCommands()) {
                     executeQueuedApply(cmd);
+                }
+                for (WorldActionCommand cmd : result.worldActionCommands()) {
+                    executeQueuedWorldAction(cmd);
                 }
             } catch (IOException failure) {
                 // 定期ポーリングのため連続失敗時は初回のみ記録し、次回スケジュールで再試行する。
@@ -567,10 +598,215 @@ public final class BuildCommands {
         });
     }
 
+    private List<LoadedWorldReport> buildLoadedWorldReports() {
+        List<LoadedWorldReport> reports = new ArrayList<>();
+        Map<String, WorldDefinition> masterCatalog = worldAdministration != null ? worldAdministration.catalog() : Map.of();
+        for (String worldId : worlds.names()) {
+            if (worlds.isTemporaryWorld(worldId)) {
+                TemporaryWorlds.TempWorldMeta meta = temporaryWorlds != null ? temporaryWorlds.findMeta(worldId) : null;
+                if (meta == null) continue;
+                reports.add(new LoadedWorldReport(
+                        meta.worldId(),
+                        meta.displayName(),
+                        "TEMP",
+                        true,
+                        meta.iconMaterialName(),
+                        meta.description(),
+                        meta.generatorType(),
+                        meta.dimension(),
+                        meta.seed(),
+                        meta.flatPreset(),
+                        meta.flatLayers(),
+                        meta.sourceWorldId(),
+                        meta.daylightCycle(),
+                        meta.fixedTime(),
+                        meta.weather(),
+                        meta.spawnX(),
+                        meta.spawnY(),
+                        meta.spawnZ(),
+                        meta.createdAtUtc()));
+            } else {
+                WorldDefinition def = masterCatalog.get(worldId);
+                Pos spawn = worlds.findSpawn(worldId);
+                if (spawn == null) continue;
+                String displayName = def != null && !def.displayName().isBlank()
+                        ? def.displayName() : (worlds.displayName(worldId) != null ? worlds.displayName(worldId) : worldId);
+                String category = def != null ? def.category().name() : "OVERWORLD";
+                String icon = def != null && def.icon() != null ? def.icon().name().replace("minecraft:", "") : null;
+                String desc = def != null ? def.description() : "";
+                boolean daylight = def != null && def.daylightCycleEnabled();
+                reports.add(new LoadedWorldReport(
+                        worldId,
+                        displayName,
+                        category,
+                        false,
+                        icon,
+                        desc,
+                        null,
+                        "OVERWORLD",
+                        null,
+                        null,
+                        null,
+                        null,
+                        daylight,
+                        6000,
+                        "CLEAR",
+                        spawn.x(),
+                        spawn.y(),
+                        spawn.z(),
+                        null));
+            }
+        }
+        return reports;
+    }
+
+    private void teleportToWorldSpawn(Player player, String worldId, String prefix) {
+        if (!player.isOnline()) return;
+        if (!worlds.contains(worldId)) {
+            player.sendMessage(Component.text("対象ワールドがロードされていません: " + worldId, NamedTextColor.RED));
+            return;
+        }
+        boolean keepFlight = player.getGameMode() == GameMode.CREATIVE;
+        String label = worlds.displayName(worldId);
+        String shown = label == null || label.isBlank() ? worldId : (label + " (" + worldId + ")");
+        ServerExceptions.observe("BuildCommands#teleportToWorldSpawn",
+                worlds.travelToDefaultSpawn(player, worldId, true).thenRun(() -> {
+                    if (!player.isOnline()) return;
+                    if (keepFlight) {
+                        player.setAllowFlying(true);
+                        player.setFlying(true);
+                    }
+                    player.sendMessage(Component.text(prefix + "ワールド「" + shown + "」へテレポートしました。", NamedTextColor.GREEN));
+                }));
+    }
+
+    private void executeQueuedWorldAction(WorldActionCommand cmd) {
+        Thread.startVirtualThread(() -> {
+            if (temporaryWorlds == null || !temporaryWorlds.isEnabled()) {
+                safeReportWorldAction(cmd.requestId(), false, null, "テンポラリワールド機能は Dev 環境でのみ利用できます。");
+                return;
+            }
+            try {
+                JsonObject payload = (cmd.payloadJson() == null || cmd.payloadJson().isBlank())
+                        ? new JsonObject()
+                        : JsonParser.parseString(cmd.payloadJson()).getAsJsonObject();
+                switch (cmd.actionType().toUpperCase(Locale.ROOT)) {
+                    case "CREATE" -> {
+                        var spec = new TemporaryWorlds.CreateSpec(
+                                optJsonString(payload, "worldId"),
+                                optJsonString(payload, "displayName"),
+                                optJsonString(payload, "description"),
+                                optJsonString(payload, "generatorType"),
+                                optJsonString(payload, "dimension"),
+                                optJsonLong(payload, "seed"),
+                                optJsonString(payload, "flatPreset"),
+                                optJsonString(payload, "flatLayers"),
+                                optJsonString(payload, "sourceWorldId"),
+                                optJsonBool(payload, "daylightCycle", false),
+                                optJsonInt(payload, "fixedTime"),
+                                optJsonString(payload, "weather"),
+                                optJsonDouble(payload, "spawnX"),
+                                optJsonDouble(payload, "spawnY"),
+                                optJsonDouble(payload, "spawnZ"));
+                        var created = temporaryWorlds.create(spec);
+                        safeReportWorldAction(cmd.requestId(), true, created.worldId(), null);
+                        notifyBuilders(Component.text("[テンポラリワールド] 「" + created.displayName()
+                                + "」(" + created.worldId() + ") を作成しました。", NamedTextColor.GREEN));
+                        if (optJsonBool(payload, "teleportCreator", false) && cmd.requestedByUuid() != null) {
+                            teleportOnlineBuilderToWorld(cmd.requestedByUuid(), created.worldId(), "[作成] ");
+                        }
+                    }
+                    case "CLONE" -> {
+                        String sourceId = optJsonString(payload, "sourceWorldId");
+                        String newId = optJsonString(payload, "newWorldId");
+                        String newName = optJsonString(payload, "newDisplayName");
+                        var cloned = temporaryWorlds.cloneWorld(sourceId, newId, newName);
+                        safeReportWorldAction(cmd.requestId(), true, cloned.worldId(), null);
+                        notifyBuilders(Component.text("[テンポラリワールド] 「" + cloned.displayName()
+                                + "」(" + cloned.worldId() + ") を複製しました。", NamedTextColor.GREEN));
+                        if (optJsonBool(payload, "teleportCreator", false) && cmd.requestedByUuid() != null) {
+                            teleportOnlineBuilderToWorld(cmd.requestedByUuid(), cloned.worldId(), "[複製] ");
+                        }
+                    }
+                    case "DELETE" -> {
+                        String targetId = optJsonString(payload, "worldId");
+                        if (targetId == null || targetId.isBlank()) targetId = cmd.worldId();
+                        boolean deleted = temporaryWorlds.delete(targetId);
+                        if (!deleted) {
+                            safeReportWorldAction(cmd.requestId(), false, null, "対象のテンポラリワールドが見つかりません: " + targetId);
+                        } else {
+                            safeReportWorldAction(cmd.requestId(), true, targetId, null);
+                            notifyBuilders(Component.text("[テンポラリワールド] " + targetId + " を削除しました。", NamedTextColor.YELLOW));
+                        }
+                    }
+                    default -> safeReportWorldAction(cmd.requestId(), false, null, "未知の操作種別です: " + cmd.actionType());
+                }
+            } catch (IOException | RuntimeException ex) {
+                ServerExceptions.report("BuildCommands#executeQueuedWorldAction:" + cmd.actionType(), ex);
+                safeReportWorldAction(cmd.requestId(), false, null, ex.getMessage());
+            }
+        });
+    }
+
+    private void teleportOnlineBuilderToWorld(UUID userUuid, String worldId, String prefix) {
+        Player target = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(userUuid);
+        if (target == null || !access.maySuggestBuilder(target)) return;
+        var session = sessions.get(target);
+        if (session == null) return;
+        sessions.onTick(target, session, () -> {
+            if (access.maySuggestBuilder(target)) {
+                teleportToWorldSpawn(target, worldId, prefix);
+            }
+        });
+    }
+
+    private void notifyBuilders(Component message) {
+        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
+                if (access.maySuggestBuilder(p)) {
+                    p.sendMessage(message);
+                }
+            }
+        });
+    }
+
+    private void safeReportWorldAction(UUID requestId, boolean succeeded, String resultWorldId, String errorMessage) {
+        try {
+            client.reportWorldActionResult(requestId, succeeded, resultWorldId, errorMessage);
+        } catch (IOException ex) {
+            ServerExceptions.report("BuildCommands#safeReportWorldAction", ex);
+        }
+    }
+
+    private static String optJsonString(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        return el != null && !el.isJsonNull() ? el.getAsString() : null;
+    }
+
+    private static Long optJsonLong(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        return el != null && el.isJsonPrimitive() ? el.getAsLong() : null;
+    }
+
+    private static Integer optJsonInt(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        return el != null && el.isJsonPrimitive() ? el.getAsInt() : null;
+    }
+
+    private static Double optJsonDouble(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        return el != null && el.isJsonPrimitive() ? el.getAsDouble() : null;
+    }
+
+    private static boolean optJsonBool(JsonObject obj, String key, boolean fallback) {
+        JsonElement el = obj.get(key);
+        return el != null && el.isJsonPrimitive() ? el.getAsBoolean() : fallback;
+    }
+
     private void executeQueuedApply(ApplyCommand cmd) {
         Thread.startVirtualThread(() -> {
             try {
-                Instance targetInstance = worlds.instance(cmd.worldId());
+                Instance targetInstance = worlds.findInstance(cmd.worldId());
                 if (targetInstance == null) {
                     safeReportApply(cmd.requestId(), false, 0, 0, 0, "対象ワールドが読み込まれていません: " + cmd.worldId());
                     return;
@@ -584,8 +820,10 @@ public final class BuildCommands {
                 SpongeSchematicCodec.loadChunksAsync(targetInstance, cmd.bounds()).join();
                 MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                     try {
-                        byte[] snapshot = SpongeSchematicCodec.exportRegion(targetInstance, cmd.bounds());
-                        var result = SpongeSchematicCodec.applyRegion(targetInstance, cmd.bounds(), candidate);
+                        boolean isTemp = worlds.isTemporaryWorld(cmd.worldId());
+                        Path worldFolder = worlds.folder(cmd.worldId());
+                        byte[] snapshot = SpongeSchematicCodec.exportRegion(targetInstance, cmd.bounds(), isTemp);
+                        var result = SpongeSchematicCodec.applyRegion(targetInstance, cmd.bounds(), candidate, worldFolder, isTemp);
                         rememberId(cmd.shortId());
                         Thread.startVirtualThread(() -> {
                             try {
@@ -661,7 +899,7 @@ public final class BuildCommands {
                                     NamedTextColor.RED)));
                     return;
                 }
-                Instance targetInstance = worlds.instance(ticket.worldId());
+                Instance targetInstance = worlds.findInstance(ticket.worldId());
                 if (targetInstance == null) {
                     sessions.onTick(player, session, () ->
                             player.sendMessage(Component.text("対象ワールドが読み込まれていません: " + ticket.worldId(), NamedTextColor.RED)));
@@ -670,8 +908,10 @@ public final class BuildCommands {
                 SpongeSchematicCodec.loadChunksAsync(targetInstance, ticket.bounds()).join();
                 sessions.onTick(player, session, () -> {
                     try {
-                        byte[] snapshot = SpongeSchematicCodec.exportRegion(targetInstance, ticket.bounds());
-                        var result = SpongeSchematicCodec.applyRegion(targetInstance, ticket.bounds(), candidate);
+                        boolean isTemp = worlds.isTemporaryWorld(ticket.worldId());
+                        Path worldFolder = worlds.folder(ticket.worldId());
+                        byte[] snapshot = SpongeSchematicCodec.exportRegion(targetInstance, ticket.bounds(), isTemp);
+                        var result = SpongeSchematicCodec.applyRegion(targetInstance, ticket.bounds(), candidate, worldFolder, isTemp);
                         // ロールバック退避ファイルの書き込みと API ステータス更新は仮想スレッドへ逃がす
                         Thread.startVirtualThread(() -> {
                             try {
@@ -695,7 +935,7 @@ public final class BuildCommands {
                                 .append(suggestButton("[クリックで削除コマンドを入力]", "/build ticket delete " + ticket.shortId(), NamedTextColor.RED))
                                 .append(Component.text("  "))
                                 .append(suggestButton("[元に戻す]", "/build ticket rollback " + ticket.shortId(), NamedTextColor.AQUA)));
-                    } catch (IOException ex) {
+                    } catch (IOException | RuntimeException ex) {
                         ServerExceptions.report("BuildCommands#applyTicket", ex);
                         player.sendMessage(Component.text("反映に失敗しました: " + ex.getMessage(), NamedTextColor.RED));
                     }
@@ -726,16 +966,18 @@ public final class BuildCommands {
                 }
                 byte[] snapshot = Files.readAllBytes(path);
                 sessions.onTick(player, session, () -> {
-                    Instance targetInstance = worlds.instance(ticket.worldId());
+                    Instance targetInstance = worlds.findInstance(ticket.worldId());
                     if (targetInstance == null) {
                         player.sendMessage(Component.text("対象ワールドが読み込まれていません: " + ticket.worldId(), NamedTextColor.RED));
                         return;
                     }
                     try {
-                        var result = SpongeSchematicCodec.applyRegion(targetInstance, ticket.bounds(), snapshot);
+                        boolean isTemp = worlds.isTemporaryWorld(ticket.worldId());
+                        Path worldFolder = worlds.folder(ticket.worldId());
+                        var result = SpongeSchematicCodec.applyRegion(targetInstance, ticket.bounds(), snapshot, worldFolder, isTemp);
                         player.sendMessage(Component.text("チケット " + ticket.shortId()
                                 + " を適用前の状態へ戻しました（復元ブロック: " + result.changedBlocks() + "）。", NamedTextColor.GREEN));
-                    } catch (IOException ex) {
+                    } catch (IOException | RuntimeException ex) {
                         ServerExceptions.report("BuildCommands#rollbackTicket", ex);
                         player.sendMessage(Component.text("ロールバックに失敗しました: " + ex.getMessage(), NamedTextColor.RED));
                     }

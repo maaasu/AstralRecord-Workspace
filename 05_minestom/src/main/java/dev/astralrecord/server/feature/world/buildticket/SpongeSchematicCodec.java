@@ -1,10 +1,10 @@
 package dev.astralrecord.server.feature.world.buildticket;
 
-import dev.astralrecord.server.ServerExceptions;
 import dev.astralrecord.server.infrastructure.api.BuildTicketApiClient.Bounds;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -19,18 +19,14 @@ import net.kyori.adventure.nbt.BinaryTagIO;
 import net.kyori.adventure.nbt.BinaryTagTypes;
 import net.kyori.adventure.nbt.ByteArrayBinaryTag;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
-import net.kyori.adventure.nbt.DoubleBinaryTag;
-import net.kyori.adventure.nbt.FloatBinaryTag;
 import net.kyori.adventure.nbt.IntArrayBinaryTag;
 import net.kyori.adventure.nbt.ListBinaryTag;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityType;
 import net.minestom.server.instance.Chunk;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.batch.AbsoluteBlockBatch;
 import net.minestom.server.instance.block.Block;
-import net.minestom.server.tag.Tag;
 
 /** Sponge Schematic v3（GZIP 圧縮 NBT）の切出し・適用コーデック（BlockEntity / 建築装飾 Entity 対応）。 */
 public final class SpongeSchematicCodec {
@@ -38,25 +34,9 @@ public final class SpongeSchematicCodec {
     public static final long MAX_SELECTION_VOLUME = 2_000_000L;
     public static final int MAX_DIMENSION = 65_535;
     private static final long MAX_NBT_BYTES = 64L * 1024 * 1024;
-    private static final Tag<Byte> BUILD_DECOR_TAG = Tag.Byte("astral_build_decor");
 
     /** 建築チケットで生成・差し替えを許可する装飾エンティティ種別。 */
-    public static final Set<String> ALLOWED_DECORATION_ENTITIES = Set.of(
-            "minecraft:item_frame",
-            "minecraft:glow_item_frame",
-            "minecraft:painting",
-            "minecraft:armor_stand",
-            "minecraft:block_display",
-            "minecraft:item_display",
-            "minecraft:text_display"
-    );
-
-    /** 未タグでも安全にバニラ装飾として扱えるエンティティ（サーバー管理の Display / ArmorStand は誤削除防止のため除外）。 */
-    private static final Set<String> UNTAGGED_SAFE_DECORATIONS = Set.of(
-            "minecraft:item_frame",
-            "minecraft:glow_item_frame",
-            "minecraft:painting"
-    );
+    public static final Set<String> ALLOWED_DECORATION_ENTITIES = BuildDecorationEntities.ALLOWED_DECORATION_ENTITIES;
 
     public record ApplyResult(int changedBlocks, int appliedBlockEntities, int appliedEntities) {}
 
@@ -111,13 +91,11 @@ public final class SpongeSchematicCodec {
         }
     }
 
-    private static boolean isManagedBuildDecoration(Entity entity) {
-        String id = entity.getEntityType().name();
-        if (!ALLOWED_DECORATION_ENTITIES.contains(id)) return false;
-        return entity.hasTag(BUILD_DECOR_TAG) || UNTAGGED_SAFE_DECORATIONS.contains(id);
+    public static byte[] exportRegion(Instance instance, Bounds bounds) throws IOException {
+        return exportRegion(instance, bounds, false);
     }
 
-    public static byte[] exportRegion(Instance instance, Bounds bounds) throws IOException {
+    public static byte[] exportRegion(Instance instance, Bounds bounds, boolean isTemporaryWorld) throws IOException {
         validateBounds(bounds);
         ensureChunksLoaded(instance, bounds);
 
@@ -158,24 +136,14 @@ public final class SpongeSchematicCodec {
 
         List<BinaryTag> entities = new ArrayList<>();
         for (Entity entity : instance.getEntities()) {
-            if (!isManagedBuildDecoration(entity)) continue;
+            if (!BuildDecorationEntities.isManagedBuildDecoration(entity, isTemporaryWorld)) continue;
             Pos pos = entity.getPosition();
-            if (pos.x() < bounds.minX() || pos.x() > bounds.maxX() + 1.0
-                    || pos.y() < bounds.minY() || pos.y() > bounds.maxY() + 1.0
-                    || pos.z() < bounds.minZ() || pos.z() > bounds.maxZ() + 1.0) {
+            if (pos.x() < bounds.minX() || pos.x() >= bounds.maxX() + 1.0
+                    || pos.y() < bounds.minY() || pos.y() >= bounds.maxY() + 1.0
+                    || pos.z() < bounds.minZ() || pos.z() >= bounds.maxZ() + 1.0) {
                 continue;
             }
-            CompoundBinaryTag entityTag = CompoundBinaryTag.builder()
-                    .putString("Id", entity.getEntityType().name())
-                    .put("Pos", ListBinaryTag.listBinaryTag(BinaryTagTypes.DOUBLE, List.of(
-                            DoubleBinaryTag.doubleBinaryTag(pos.x() - bounds.minX()),
-                            DoubleBinaryTag.doubleBinaryTag(pos.y() - bounds.minY()),
-                            DoubleBinaryTag.doubleBinaryTag(pos.z() - bounds.minZ()))))
-                    .put("Rotation", ListBinaryTag.listBinaryTag(BinaryTagTypes.FLOAT, List.of(
-                            FloatBinaryTag.floatBinaryTag(pos.yaw()),
-                            FloatBinaryTag.floatBinaryTag(pos.pitch()))))
-                    .build();
-            entities.add(entityTag);
+            entities.add(BuildDecorationEntities.toSchematicEntityTag(entity, bounds.minX(), bounds.minY(), bounds.minZ()));
         }
 
         CompoundBinaryTag.Builder paletteBuilder = CompoundBinaryTag.builder();
@@ -212,6 +180,11 @@ public final class SpongeSchematicCodec {
     }
 
     public static ApplyResult applyRegion(Instance instance, Bounds bounds, byte[] schemBytes) throws IOException {
+        return applyRegion(instance, bounds, schemBytes, null, false);
+    }
+
+    public static ApplyResult applyRegion(
+            Instance instance, Bounds bounds, byte[] schemBytes, Path worldFolder, boolean isTemporaryWorld) throws IOException {
         validateBounds(bounds);
         ensureChunksLoaded(instance, bounds);
 
@@ -297,48 +270,35 @@ public final class SpongeSchematicCodec {
             }
         });
 
-        // 範囲内の建築装飾エンティティ（専用タグ付き、または安全なバニラ装飾）のみを差し替え
+        // 範囲内の建築装飾エンティティ（半開区間 [min, max + 1)）を差し替え
         List<Entity> toRemove = new ArrayList<>();
         for (Entity entity : instance.getEntities()) {
-            if (!isManagedBuildDecoration(entity)) continue;
+            if (!BuildDecorationEntities.isManagedBuildDecoration(entity, isTemporaryWorld)) continue;
             Pos pos = entity.getPosition();
-            if (pos.x() >= bounds.minX() && pos.x() <= bounds.maxX() + 1.0
-                    && pos.y() >= bounds.minY() && pos.y() <= bounds.maxY() + 1.0
-                    && pos.z() >= bounds.minZ() && pos.z() <= bounds.maxZ() + 1.0) {
+            if (pos.x() >= bounds.minX() && pos.x() < bounds.maxX() + 1.0
+                    && pos.y() >= bounds.minY() && pos.y() < bounds.maxY() + 1.0
+                    && pos.z() >= bounds.minZ() && pos.z() < bounds.maxZ() + 1.0) {
                 toRemove.add(entity);
             }
         }
         toRemove.forEach(Entity::remove);
 
-        int appliedEntities = 0;
+        List<Entity> spawnedEntities = new ArrayList<>();
         ListBinaryTag entityList = schematic.getList("Entities", BinaryTagTypes.COMPOUND);
         for (int i = 0; i < entityList.size(); i++) {
             CompoundBinaryTag eTag = entityList.getCompound(i);
-            String id = eTag.getString("Id");
-            if (!ALLOWED_DECORATION_ENTITIES.contains(id)) continue;
-            EntityType type = EntityType.fromKey(id);
-            if (type == null) continue;
-            ListBinaryTag posTag = eTag.getList("Pos", BinaryTagTypes.DOUBLE);
-            if (posTag.size() != 3) continue;
-            double ex = bounds.minX() + posTag.getDouble(0);
-            double ey = bounds.minY() + posTag.getDouble(1);
-            double ez = bounds.minZ() + posTag.getDouble(2);
-            float yaw = 0f;
-            float pitch = 0f;
-            ListBinaryTag rotTag = eTag.getList("Rotation", BinaryTagTypes.FLOAT);
-            if (rotTag.size() == 2) {
-                yaw = rotTag.getFloat(0);
-                pitch = rotTag.getFloat(1);
+            Entity spawned = BuildDecorationEntities.spawnFromSchematicEntityTag(
+                    instance, eTag, bounds.minX(), bounds.minY(), bounds.minZ());
+            if (spawned != null) {
+                spawnedEntities.add(spawned);
             }
-            Entity entity = new Entity(type);
-            entity.setTag(BUILD_DECOR_TAG, (byte) 1);
-            entity.setNoGravity(true);
-            ServerExceptions.observe("SpongeSchematicCodec#applyRegion",
-                    entity.setInstance(instance, new Pos(ex, ey, ez, yaw, pitch)));
-            appliedEntities++;
         }
 
-        return new ApplyResult(changedBlocks, appliedBlockEntities, appliedEntities);
+        if (worldFolder != null) {
+            BuildDecorationEntities.saveWorldDecorationsAsync(worldFolder, instance, isTemporaryWorld, spawnedEntities);
+        }
+
+        return new ApplyResult(changedBlocks, appliedBlockEntities, spawnedEntities.size());
     }
 
     private static String formatBlockState(Block block) {

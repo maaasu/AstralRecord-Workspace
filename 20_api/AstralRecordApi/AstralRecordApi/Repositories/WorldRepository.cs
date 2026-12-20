@@ -28,6 +28,14 @@ public class WorldRepository(MasterDataDbContext dbContext, MasterDataCache? cac
             .ToArray();
     }
 
+    public IReadOnlyList<WorldResponse> GetAll()
+    {
+        return catalog.Get().Items
+            .Where(world => world is not null)
+            .Select(world => world!)
+            .ToArray();
+    }
+
     public WorldResponse? GetById(string worldId)
     {
         return catalog.Get().ById.GetValueOrDefault(worldId);

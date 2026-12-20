@@ -1,0 +1,368 @@
+@page
+@model AstralRecordWeb.Pages.Builder.WorldsModel
+@using AstralRecordWeb.Models
+@{
+    ViewData["Title"] = "ワールド一覧（ビルダー）";
+    var serverOnline = Model.Overview?.ServerOnline == true;
+    var tempWorlds = Model.Overview?.TemporaryWorlds ?? [];
+    var masterWorlds = Model.Overview?.MasterWorlds ?? [];
+    var loadedMasterCount = masterWorlds.Count(w => w.Loaded);
+    var cloneSources = tempWorlds.Select(w => (w.WorldId, Label: $"[仮] {w.DisplayName} ({w.WorldId})"))
+        .Concat(masterWorlds.Where(w => w.Loaded).Select(w => (w.WorldId, Label: $"[本番定義] {w.DisplayName} ({w.WorldId})")))
+        .ToList();
+}
+
+<section class="ar-portal">
+    <div class="container">
+        <header class="ar-portal-heading ar-panel-block">
+            <div>
+                <p class="ar-portal-eyebrow">BUILDER WORKSPACE</p>
+                <h1>ワールド一覧</h1>
+                <p class="ar-portal-sub">
+                    Dev 環境専用のテンポラリワールド作成・複製・削除と、マスターデータ登録ワールドのロード状況・テレポートを管理します。
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <span class="ar-profile-badge">
+                    Dev サーバー: @(serverOnline ? $"稼働中 ({Model.Overview?.ServerId})" : "オフライン")
+                </span>
+                <span class="ar-profile-badge">
+                    あなたの状態: @(Model.Presence.Online ? $"ログイン中 ({Model.Presence.ServerId})" : "未ログイン")
+                </span>
+                <a class="btn ar-btn-outline" asp-page="/Builder/Tickets">建築チケット</a>
+            </div>
+        </header>
+
+        @if (Model.StatusMessage is not null)
+        {
+            <div class="alert alert-success" role="status">@Model.StatusMessage</div>
+        }
+        @if (Model.ActionErrorMessage is not null)
+        {
+            <div class="ar-alert" role="alert">@Model.ActionErrorMessage</div>
+        }
+        @if (Model.ErrorMessage is not null)
+        {
+            <div class="ar-alert" role="alert">@Model.ErrorMessage</div>
+        }
+
+        <section class="ar-panel mb-4" aria-labelledby="temp-worlds-title">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 id="temp-worlds-title" class="mb-1">テンポラリワールド（@tempWorlds.Count 件）</h2>
+                    <p class="ar-portal-sub mb-0">マスターデータ非管理の Dev 専用作業ワールドです。<code>/world</code> や建築チケット作成にも対応します。</p>
+                </div>
+                <button class="btn ar-btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#create-temp-world-panel" aria-expanded="false" aria-controls="create-temp-world-panel" disabled="@(!serverOnline)">
+                    ＋ 新規テンポラリワールド作成
+                </button>
+            </div>
+
+            <div class="collapse mb-4" id="create-temp-world-panel">
+                <form method="post" asp-page-handler="Create" class="p-3 rounded border border-secondary-subtle" style="background: rgba(18, 22, 30, 0.72);">
+                    <h3 class="h5 mb-3">新規テンポラリワールド作成</h3>
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label class="form-label" for="Input_DisplayName">ワールド名（必須）</label>
+                            <input class="form-control" asp-for="Input.DisplayName" maxlength="64" required placeholder="例: 城下町プロトタイプ" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="Input_WorldId">ワールド ID（任意・英数字）</label>
+                            <input class="form-control" asp-for="Input.WorldId" maxlength="40" placeholder="空欄で自動生成 (temp_...)" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="Input_Dimension">ディメンション</label>
+                            <select class="form-select" asp-for="Input.Dimension">
+                                <option value="OVERWORLD">オーバーワールド</option>
+                                <option value="THE_NETHER">ネザー</option>
+                                <option value="THE_END">エンド</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label" for="Input_GeneratorType">ワールド種別</label>
+                            <select class="form-select" asp-for="Input.GeneratorType" id="temp-gen-type">
+                                <option value="SUPERFLAT">スーパーフラット</option>
+                                <option value="VOID">ボイド（虚無）</option>
+                                <option value="NOISE">簡易ノイズ地形（シード対応）</option>
+                                <option value="CLONE">既存ロード済みワールドから複製</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-4" data-gen-section="SUPERFLAT">
+                            <label class="form-label" for="Input_FlatPreset">フラットプリセット</label>
+                            <select class="form-select" asp-for="Input.FlatPreset" id="temp-flat-preset">
+                                <option value="CLASSIC">クラシック草地（岩盤+土2+草）</option>
+                                <option value="STONE">石フラット（岩盤+石15）</option>
+                                <option value="SANDSTONE">砂岩フラット（岩盤+石3+砂岩16）</option>
+                                <option value="SNOWY">雪原フラット</option>
+                                <option value="GLASS_GRID">建築作業場グリッド（8×8市松）</option>
+                                <option value="CUSTOM">カスタム層指定</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4" data-gen-section="SUPERFLAT_CUSTOM" hidden>
+                            <label class="form-label" for="Input_FlatLayers">カスタム層（カンマ区切り）</label>
+                            <input class="form-control" asp-for="Input.FlatLayers" placeholder="例: bedrock,2*dirt,grass_block" />
+                        </div>
+
+                        <div class="col-md-4" data-gen-section="NOISE" hidden>
+                            <label class="form-label" for="Input_SeedText">シード値（任意）</label>
+                            <input class="form-control" asp-for="Input.SeedText" placeholder="空欄でランダム生成" />
+                        </div>
+
+                        <div class="col-md-8" data-gen-section="CLONE" hidden>
+                            <label class="form-label" for="Input_SourceWorldId">複製元ワールド（現在ロード中）</label>
+                            <select class="form-select" asp-for="Input.SourceWorldId">
+                                <option value="">-- 選択してください --</option>
+                                @foreach (var src in cloneSources)
+                                {
+                                    <option value="@src.WorldId">@src.Label</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label" for="Input_FixedTime">初期・固定時刻</label>
+                            <select class="form-select" asp-for="Input.FixedTime">
+                                <option value="6000">正午 (6000)</option>
+                                <option value="1000">朝 (1000)</option>
+                                <option value="12500">夕方 (12500)</option>
+                                <option value="18000">深夜 (18000)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="Input_Weather">天候</label>
+                            <select class="form-select" asp-for="Input.Weather">
+                                <option value="CLEAR">晴れ</option>
+                                <option value="RAIN">雨</option>
+                                <option value="THUNDER">雷雨</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="Input_Description">説明（任意）</label>
+                            <input class="form-control" asp-for="Input.Description" maxlength="240" placeholder="用途やメモ" />
+                        </div>
+
+                        <div class="col-md-2">
+                            <label class="form-label" for="Input_SpawnX">スポーン X</label>
+                            <input class="form-control" asp-for="Input.SpawnX" type="number" step="0.5" placeholder="自動" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label" for="Input_SpawnY">スポーン Y</label>
+                            <input class="form-control" asp-for="Input.SpawnY" type="number" step="0.5" placeholder="自動" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label" for="Input_SpawnZ">スポーン Z</label>
+                            <input class="form-control" asp-for="Input.SpawnZ" type="number" step="0.5" placeholder="自動" />
+                        </div>
+                        <div class="col-md-6 d-flex flex-wrap align-items-end gap-4 pb-1">
+                            <div class="form-check">
+                                <input class="form-check-input" asp-for="Input.DaylightCycle" />
+                                <label class="form-check-label" asp-for="Input.DaylightCycle">昼夜サイクルを有効にする</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" asp-for="Input.TeleportCreator" />
+                                <label class="form-check-label" asp-for="Input.TeleportCreator">作成後に自動テレポート（ログイン時）</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-3 d-flex justify-content-end gap-2">
+                        <button type="submit" class="btn ar-btn-primary">テンポラリワールドを作成</button>
+                    </div>
+                </form>
+            </div>
+
+            @if (!serverOnline)
+            {
+                <p class="ar-portal-sub mb-0">Dev サーバーがオフラインのため、現在のテンポラリワールド一覧を取得できません。</p>
+            }
+            else if (tempWorlds.Count == 0)
+            {
+                <p class="ar-portal-sub mb-0">テンポラリワールドはまだ作成されていません。上のボタン、MOD の新規ワールド作成画面、またはゲーム内 <code>/world temp create</code> から作成できます。</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-dark table-hover align-middle mb-0" style="--bs-table-bg: transparent;">
+                        <thead>
+                            <tr>
+                                <th>ワールド</th>
+                                <th>種別 / 環境</th>
+                                <th>スポーン / 作成日時</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var world in tempWorlds)
+                            {
+                                var cloneCollapseId = "clone-" + world.WorldId;
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <partial name="_ItemIcon" model='new ItemIcon(world.IconMaterial, null, null, "⏱")' />
+                                            <div>
+                                                <strong>@world.DisplayName</strong><br />
+                                                <code>@world.WorldId</code>
+                                                @if (!string.IsNullOrWhiteSpace(world.Description))
+                                                {
+                                                    <div class="small text-secondary">@world.Description</div>
+                                                }
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="ar-profile-badge">@Model.GeneratorLabel(world.GeneratorType)</span>
+                                        <span class="ar-profile-badge">@Model.DimensionLabel(world.Dimension)</span>
+                                        <div class="small text-secondary mt-1">
+                                            @(world.DaylightCycle ? "昼夜サイクル" : $"固定時刻 ({world.FixedTime})") / 天候: @Model.WeatherLabel(world.Weather)
+                                            @if (!string.IsNullOrWhiteSpace(world.SourceWorldId))
+                                            {
+                                                <span> / 元: <code>@world.SourceWorldId</code></span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div>@world.SpawnX.ToString("0.#"), @world.SpawnY.ToString("0.#"), @world.SpawnZ.ToString("0.#")</div>
+                                        <small class="text-secondary">@Model.Jst(world.CreatedAtUtc)</small>
+                                    </td>
+                                    <td>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <form method="post" asp-page-handler="Teleport" class="d-inline">
+                                                <input type="hidden" name="worldId" value="@world.WorldId" />
+                                                <button type="submit" class="btn btn-sm ar-btn-primary" disabled="@(!Model.Presence.Online)" title="@(Model.Presence.Online ? "このワールドへテレポート" : "Dev サーバーにログイン中のみ利用可能")">
+                                                    テレポート
+                                                </button>
+                                            </form>
+                                            <button type="button" class="btn btn-sm ar-btn-outline" data-bs-toggle="collapse" data-bs-target="#@cloneCollapseId" aria-expanded="false">
+                                                複製
+                                            </button>
+                                            <form method="post" asp-page-handler="Delete" class="d-inline" data-delete-confirm data-world-name="@world.DisplayName" data-world-id="@world.WorldId">
+                                                <input type="hidden" name="worldId" value="@world.WorldId" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">削除</button>
+                                            </form>
+                                        </div>
+                                        <div class="collapse mt-2" id="@cloneCollapseId">
+                                            <form method="post" asp-page-handler="Clone" class="d-flex flex-wrap gap-2 align-items-center p-2 rounded border border-secondary-subtle">
+                                                <input type="hidden" name="sourceWorldId" value="@world.WorldId" />
+                                                <input type="text" name="newDisplayName" class="form-control form-control-sm" style="max-width: 190px;" required maxlength="64" value="@(world.DisplayName) (コピー)" placeholder="新しいワールド名" />
+                                                <input type="text" name="newWorldId" class="form-control form-control-sm" style="max-width: 150px;" maxlength="40" placeholder="新ID (省略可)" />
+                                                <button type="submit" class="btn btn-sm ar-btn-primary">複製を実行</button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section class="ar-panel" aria-labelledby="master-worlds-title">
+            <h2 id="master-worlds-title">マスターデータ登録ワールド（ロード中 @loadedMasterCount / @masterWorlds.Count 件）</h2>
+            <p class="ar-portal-sub">マスターデータ（<code>40_filebase/60.features.world</code>）で定義されているワールド一覧と Dev サーバー上のロード状況です。</p>
+            @if (masterWorlds.Count == 0)
+            {
+                <p class="ar-portal-sub mb-0">マスターデータにワールド定義がありません。</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-dark table-hover align-middle mb-0" style="--bs-table-bg: transparent;">
+                        <thead>
+                            <tr>
+                                <th>ワールド</th>
+                                <th>種別 / 状態</th>
+                                <th>スポーン地点</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var world in masterWorlds)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <partial name="_ItemIcon" model='new ItemIcon(world.IconMaterial, null, null, "🗺")' />
+                                            <div>
+                                                <strong>@world.DisplayName</strong><br />
+                                                <code>@world.WorldId</code>
+                                                @if (!string.IsNullOrWhiteSpace(world.Description))
+                                                {
+                                                    <div class="small text-secondary">@world.Description</div>
+                                                }
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="ar-profile-badge">@Model.WorldTypeLabel(world.WorldType)</span>
+                                        @if (world.Loaded)
+                                        {
+                                            <span class="badge text-bg-success ms-1">ロード中</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge text-bg-secondary ms-1">未ロード</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @world.SpawnX.ToString("0.#"), @world.SpawnY.ToString("0.#"), @world.SpawnZ.ToString("0.#")
+                                    </td>
+                                    <td>
+                                        @if (world.Loaded)
+                                        {
+                                            <form method="post" asp-page-handler="Teleport" class="d-inline">
+                                                <input type="hidden" name="worldId" value="@world.WorldId" />
+                                                <button type="submit" class="btn btn-sm ar-btn-outline" disabled="@(!Model.Presence.Online)" title="@(Model.Presence.Online ? "このワールドへテレポート" : "Dev サーバーにログイン中のみ利用可能")">
+                                                    テレポート
+                                                </button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-secondary small">—</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+</section>
+
+@section Scripts {
+    <script type="module" src="~/js/item-icons.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            const genSelect = document.getElementById('temp-gen-type');
+            const presetSelect = document.getElementById('temp-flat-preset');
+            if (genSelect) {
+                function syncVisibility() {
+                    const gen = genSelect.value;
+                    const preset = presetSelect ? presetSelect.value : 'CLASSIC';
+                    document.querySelectorAll('[data-gen-section]').forEach(el => {
+                        const sec = el.getAttribute('data-gen-section');
+                        if (sec === 'SUPERFLAT') el.hidden = (gen !== 'SUPERFLAT');
+                        else if (sec === 'SUPERFLAT_CUSTOM') el.hidden = !(gen === 'SUPERFLAT' && preset === 'CUSTOM');
+                        else el.hidden = (sec !== gen);
+                    });
+                }
+                genSelect.addEventListener('change', syncVisibility);
+                if (presetSelect) presetSelect.addEventListener('change', syncVisibility);
+                syncVisibility();
+            }
+
+            document.querySelectorAll('form[data-delete-confirm]').forEach(form => {
+                form.addEventListener('submit', event => {
+                    const name = form.getAttribute('data-world-name') || '';
+                    const id = form.getAttribute('data-world-id') || '';
+                    if (!window.confirm(`テンポラリワールド「${name}」(${id}) を完全に削除します。よろしいですか？`)) {
+                        event.preventDefault();
+                    }
+                });
+            });
+        })();
+    </script>
+}
