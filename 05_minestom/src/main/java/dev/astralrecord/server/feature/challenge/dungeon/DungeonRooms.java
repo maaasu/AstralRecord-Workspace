@@ -48,6 +48,7 @@ public final class DungeonRooms {
     private final List<GatePlane> gates = new ArrayList<>();
     private final Map<Point, Integer> gateBlockOwners;
     private final Map<Integer, Point> treasureChests = new HashMap<>();
+    private final Map<Integer, Point> eliteAltars = new HashMap<>();
     private final Map<Point, Integer> restBlocks = new HashMap<>();
     private final Map<Integer, Pos> restRespawns = new HashMap<>();
     private final Map<Integer, Set<Point>> entrances = new HashMap<>();
@@ -121,6 +122,8 @@ public final class DungeonRooms {
             var b = room.bounds();
             if (room.role() == DungeonLayout.RoomRole.TREASURE) {
                 treasureChests.put(room.id(), new Point(b.centerX(), b.centerZ()));
+            } else if (room.role() == DungeonLayout.RoomRole.ELITE) {
+                eliteAltars.put(room.id(), new Point(b.centerX(), b.centerZ()));
             } else if (room.role() == DungeonLayout.RoomRole.REST) {
                 int cx = b.centerX(), cz = b.centerZ();
                 restBlocks.put(new Point(cx, cz), room.id());
@@ -536,6 +539,39 @@ public final class DungeonRooms {
         return restBlocks.get(new Point(pos.blockX(), pos.blockZ()));
     }
 
+    public Integer eliteAltarRoomAt(net.minestom.server.coordinate.Point pos) {
+        if (pos == null || pos.blockY() != layout.baseY() + 1) return null;
+        var p = new Point(pos.blockX(), pos.blockZ());
+        for (var entry : eliteAltars.entrySet()) {
+            if (entry.getValue().equals(p)) return entry.getKey();
+        }
+        return null;
+    }
+
+    public Pos eliteAltarPosition(int roomId) {
+        var p = eliteAltars.get(roomId);
+        return p == null ? null : new Pos(p.x() + .5, layout.baseY() + 1, p.z() + .5);
+    }
+
+    /** エリート部屋制圧時に部屋中央へ「祝福の祭壇」を出現させる。 */
+    public void placeEliteAltar(InstanceContainer instance, int roomId) {
+        var p = eliteAltars.get(roomId);
+        if (p == null || instance == null) return;
+        int y = layout.baseY() + 1;
+        instance.setBlock(p.x(), y, p.z(), Block.ENCHANTING_TABLE);
+        Pos center = new Pos(p.x() + 0.5, y + 0.8, p.z() + 0.5);
+        var sound = Sound.sound(SoundEvent.BLOCK_ENCHANTMENT_TABLE_USE, Sound.Source.BLOCK, 1.0f, 0.9f);
+        var burst = new ParticlePacket(Particle.ENCHANT, center, new Vec(0.6, 0.7, 0.6), 0.15f, 36);
+        var glow = new ParticlePacket(Particle.END_ROD, center.add(0, 0.4, 0), new Vec(0.35, 0.4, 0.35), 0.04f, 16);
+        for (var viewer : instance.getPlayers()) {
+            if (viewer.getPosition().distanceSquared(center) <= 48 * 48) {
+                viewer.playSound(sound, center);
+                viewer.sendPacket(burst);
+                viewer.sendPacket(glow);
+            }
+        }
+    }
+
     public Pos restRespawnPosition(int roomId) {
         return restRespawns.getOrDefault(roomId, center(roomId));
     }
@@ -549,6 +585,7 @@ public final class DungeonRooms {
         List<Pos> list = new ArrayList<>();
         int y = layout.baseY() + 1;
         for (var p : treasureChests.values()) list.add(new Pos(p.x() + .5, y, p.z() + .5));
+        for (var p : eliteAltars.values()) list.add(new Pos(p.x() + .5, y, p.z() + .5));
         for (var p : restBlocks.keySet()) list.add(new Pos(p.x() + .5, y, p.z() + .5));
         return list;
     }

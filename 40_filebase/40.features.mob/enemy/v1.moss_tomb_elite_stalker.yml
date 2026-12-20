@@ -1,0 +1,83 @@
+# design:
+#   motif: "建築 / 地下墓所の精鋭白骨射手"
+#   progression: 7
+schemaVersion: 1
+id: moss_tomb_elite_stalker
+type: MOB
+category: ENEMY
+name: "&c&l[精鋭] 深苔の狙撃手"
+level: 7
+entityType: STRAY
+variant:
+  scale: 1.15
+icon: STRAY_SPAWN_EGG
+iconModel: mob_head_stray
+lore:
+  - "&7遺跡の奥に潜み、鋭い連射で侵入者を追い詰める精鋭の射手。"
+  - "&7素早い間合い取りと高精度の射撃に注意が必要。"
+tags:
+  - midgard
+  - undead
+  - skeleton
+  - ranged
+baseStats:
+  - status: MAX_HEALTH
+    value: 1350
+  - status: RANGED_ATTACK
+    value: 58
+  - status: DEFENSE
+    value: 25.0
+  - status: ACCURACY
+    value: 98
+  - status: EVASION
+    value: 6
+  - status: MOVEMENT_SPEED
+    value: 100
+  - status: KNOCKBACK_RESISTANCE
+    value: 40
+equipment:
+  mainHand: BOW
+  chestplate: CHAINMAIL_CHESTPLATE
+  boots: IRON_BOOTS
+  trim:
+    material: EMERALD
+    pattern: WILD
+ai:
+  idle:
+    behavior: WANDER
+    wanderRadius: 10
+    speed: 0.9
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 26
+    deaggroRange: 34
+    leashRange: 36
+  combat:
+    style: RANGED
+    preferredRange: 12
+    skills:
+      - id: mob_skeleton_bow_shot
+        activationRange: 18
+        cooldownTicks: 28
+        castTimeTicks: 10
+        params:
+          damageRatio: 1.0
+          projectileSpeed: 1.35
+          projectileHitRadius: 0.22
+drops:
+  exp: 140
+  items:
+    - itemId:
+        ref: item:10a00421
+      rate: 100.0
+      amount: "1~2"
+      luckAffected: false
+      hidden: false
+    - itemId:
+        ref: item:10a00031
+      rate: 30.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+  lootTable:
+    ref: loot_table:normal_enemy_common_table_tier_1

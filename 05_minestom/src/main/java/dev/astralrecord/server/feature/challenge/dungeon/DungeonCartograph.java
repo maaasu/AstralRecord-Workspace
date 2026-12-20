@@ -446,25 +446,59 @@ public final class DungeonCartograph {
 
     private ItemStack mapRoomIcon(Player player, MapRoom room, boolean here, String language, String action) {
         var text = roomIcon(room, here, language, action);
-        boolean entrance = room.role() == DungeonLayout.RoomRole.START;
-        boolean locked = room.state() == DungeonMapRoomState.LOCKED;
-        Material material = entrance ? Material.EMERALD_BLOCK
-                : here && !locked ? Material.RECOVERY_COMPASS : switch (room.state()) {
-                    case LOCKED -> Material.BLACK_STAINED_GLASS_PANE;
-                    case AVAILABLE -> Material.YELLOW_STAINED_GLASS_PANE;
-                    case ACTIVE -> Material.ORANGE_STAINED_GLASS_PANE;
-                    case CLEARED -> Material.LIME_STAINED_GLASS_PANE;
-                };
+        Material material = roomMaterial(room, here, true);
         var item = text.builder().material(material).build();
         var facing = player.getPosition().withPitch(0);
-        String role = locked ? "locked" : here ? "current_" + DIRECTION_ROLES[directionIndex(facing.yaw())]
-                : entrance ? "entrance" : room.state().name().toLowerCase(Locale.ROOT);
+        String artRole = mapArtRole(room, here, facing.yaw());
         if (material == Material.RECOVERY_COMPASS && player.getInstance() != null) {
             var target = facing.add(facing.direction().mul(100));
             item = item.with(DataComponents.LODESTONE_TRACKER,
                     new LodestoneTracker(player.getInstance().getDimensionName(), target, false));
         }
-        return InventoryMenusPaperArt.icon("cartograph_room_" + role, item);
+        return InventoryMenusPaperArt.icon("cartograph_room_" + artRole, item);
+    }
+
+    private static Material roomMaterial(MapRoom room, boolean here, boolean mapMode) {
+        if (room.state() == DungeonMapRoomState.LOCKED) {
+            return mapMode ? Material.BLACK_STAINED_GLASS_PANE : Material.GRAY_STAINED_GLASS_PANE;
+        }
+        if (here) {
+            return mapMode ? Material.RECOVERY_COMPASS : Material.COMPASS;
+        }
+        return switch (room.role()) {
+            case START -> Material.EMERALD_BLOCK;
+            case TREASURE -> Material.CHEST;
+            case REST -> Material.EMERALD;
+            case ELITE -> Material.IRON_SWORD;
+            case BOSS -> Material.WITHER_SKELETON_SKULL;
+            case NORMAL -> switch (room.state()) {
+                case AVAILABLE -> Material.YELLOW_STAINED_GLASS_PANE;
+                case ACTIVE -> mapMode ? Material.ORANGE_STAINED_GLASS_PANE : Material.RED_STAINED_GLASS_PANE;
+                case CLEARED -> mapMode ? Material.LIME_STAINED_GLASS_PANE : Material.GREEN_STAINED_GLASS_PANE;
+                case LOCKED -> Material.BLACK_STAINED_GLASS_PANE;
+            };
+        };
+    }
+
+    private static String mapArtRole(MapRoom room, boolean here, float yaw) {
+        if (room.state() == DungeonMapRoomState.LOCKED) return "locked";
+        if (here) return "current_" + DIRECTION_ROLES[directionIndex(yaw)];
+        return switch (room.role()) {
+            case START -> "entrance";
+            case TREASURE -> room.state() == DungeonMapRoomState.CLEARED ? "treasure_cleared" : "treasure";
+            case REST -> "rest";
+            case ELITE -> switch (room.state()) {
+                case ACTIVE -> "elite_active";
+                case CLEARED -> "elite_cleared";
+                default -> "elite";
+            };
+            case BOSS -> switch (room.state()) {
+                case ACTIVE -> "boss_active";
+                case CLEARED -> "boss_cleared";
+                default -> "boss";
+            };
+            case NORMAL -> room.state().name().toLowerCase(Locale.ROOT);
+        };
     }
 
     private void closeButton(ActionMenu menu, Player player, String language) {
@@ -492,19 +526,31 @@ public final class DungeonCartograph {
                     .withCustomName(messages.component(language, "dungeon_branch_room_locked"))
                     .withLore(List.of(section));
         }
-        Material material = here ? Material.COMPASS : switch (room.state()) {
-            case CLEARED -> Material.GREEN_STAINED_GLASS_PANE;
-            case ACTIVE -> Material.RED_STAINED_GLASS_PANE;
-            case AVAILABLE -> Material.YELLOW_STAINED_GLASS_PANE;
-            case LOCKED -> throw new IllegalStateException();
-        };
+        Material material = roomMaterial(room, here, action != null);
         var status = messages.component(language, "dungeon_branch_room_"
                 + (here ? "current" : room.state().name().toLowerCase(Locale.ROOT)));
+        var roleShort = messages.component(language, roleShortKey(room.role()));
         var role = messages.component(language, "dungeon_branch_role_" + room.role().name().toLowerCase(Locale.ROOT));
         var type = messages.component(language, "dungeon_branch_type_" + room.type().name().toLowerCase(Locale.ROOT));
+        var title = roleShort.append(Component.text(" - ", NamedTextColor.DARK_GRAY)).append(status);
         var lore = new ArrayList<>(List.of(section, role, messages.component(language, "dungeon_branch_room_style", type)));
         if (action != null) lore.add(messages.component(language, action));
-        return ItemStack.of(material).withCustomName(status).withLore(lore);
+        var base = ItemStack.of(material).withCustomName(title).withLore(lore);
+        if (action != null) {
+            return InventoryMenusPaperArt.icon("cartograph_room_" + mapArtRole(room, here, 0f), base);
+        }
+        return base;
+    }
+
+    private static String roleShortKey(DungeonLayout.RoomRole role) {
+        return switch (role) {
+            case START -> "P_7054";
+            case NORMAL -> "P_7055";
+            case TREASURE -> "dungeon_room_role_treasure";
+            case REST -> "dungeon_room_role_rest";
+            case ELITE -> "dungeon_room_role_elite";
+            case BOSS -> "P_7056";
+        };
     }
 
     private static int displaySection(int roomId) {

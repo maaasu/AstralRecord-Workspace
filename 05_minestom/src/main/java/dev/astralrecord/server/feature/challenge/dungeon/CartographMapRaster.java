@@ -21,12 +21,20 @@ public final class CartographMapRaster {
     private static final Color PARCHMENT = new Color(0xd5c98c);
     private static final Color UNEXPLORED = new Color(0xaea473);
     private static final Color CLOSED_EDGE = new Color(0x827b56);
-    private static final Color OPEN_EDGE = new Color(0x0b4246);
-    private static final Color CLEARED = new Color(0x7fa796);
+    private static final Color OPEN_EDGE = new Color(0x36281b);
+    private static final Color CLEARED = new Color(0x667f33);
     private static final Color AVAILABLE = new Color(0xf7e9a3);
     private static final Color AVAILABLE_EDGE = new Color(0x835d19);
-    private static final Color ACTIVE = new Color(0xba8524);
-    private static final Color CURRENT = new Color(0x0f585e);
+    private static final Color ACTIVE = new Color(0xd87f33);
+    private static final Color CURRENT = new Color(0x58412c);
+    private static final Color START_FILL = new Color(0x6d9930);
+    private static final Color TREASURE_FILL = new Color(0xfaee4d);
+    private static final Color TREASURE_CLEARED = new Color(0xb0a836);
+    private static final Color REST_FILL = new Color(0x00bb32);
+    private static final Color ELITE_FILL = new Color(0x993333);
+    private static final Color ELITE_CLEARED = new Color(0x6c2424);
+    private static final Color BOSS_FILL = new Color(0x7f3fb2);
+    private static final Color BOSS_CLEARED = new Color(0x5a2d7e);
     private static final Color WHITE = Color.WHITE;
 
     private final DungeonLayout layout;
@@ -128,12 +136,7 @@ public final class CartographMapRaster {
     private void drawRoom(Graphics2D graphics, DungeonLayout.Room room) {
         DungeonMapRoomState state = state(room.id());
         boolean current = currentRoom != null && currentRoom == room.id();
-        Color fill = current ? CURRENT : switch (state) {
-            case LOCKED -> UNEXPLORED;
-            case AVAILABLE -> AVAILABLE;
-            case ACTIVE -> ACTIVE;
-            case CLEARED -> CLEARED;
-        };
+        Color fill = roomFill(room.role(), state, current);
         Color outline = current || state == DungeonMapRoomState.CLEARED ? OPEN_EDGE
                 : state == DungeonMapRoomState.LOCKED ? CLOSED_EDGE : AVAILABLE_EDGE;
         DungeonLayout.Rect bounds = room.bounds();
@@ -151,12 +154,33 @@ public final class CartographMapRaster {
             graphics.setColor(outline);
             graphics.drawRect(x, z, width, height);
         }
-        if (!current && state == DungeonMapRoomState.AVAILABLE) {
-            int centerX = x + width / 2;
-            int centerZ = z + height / 2;
+        int centerX = x + width / 2;
+        int centerZ = z + height / 2;
+        if (!current && state != DungeonMapRoomState.LOCKED && state != DungeonMapRoomState.CLEARED
+                && room.role() != DungeonLayout.RoomRole.NORMAL) {
+            graphics.setColor(WHITE);
+            graphics.fillPolygon(new int[] {centerX, centerX + 2, centerX, centerX - 2},
+                    new int[] {centerZ - 2, centerZ, centerZ + 2, centerZ}, 4);
+        } else if (!current && state == DungeonMapRoomState.AVAILABLE) {
+            graphics.setColor(outline);
             graphics.fillPolygon(new int[] {centerX, centerX + 2, centerX, centerX - 2},
                     new int[] {centerZ - 2, centerZ, centerZ + 2, centerZ}, 4);
         }
+    }
+
+    private static Color roomFill(DungeonLayout.RoomRole role, DungeonMapRoomState state, boolean current) {
+        if (current) return CURRENT;
+        if (state == DungeonMapRoomState.LOCKED) return UNEXPLORED;
+        if (state == DungeonMapRoomState.ACTIVE) return ACTIVE;
+        boolean cleared = state == DungeonMapRoomState.CLEARED;
+        return switch (role) {
+            case START -> START_FILL;
+            case TREASURE -> cleared ? TREASURE_CLEARED : TREASURE_FILL;
+            case REST -> REST_FILL;
+            case ELITE -> cleared ? ELITE_CLEARED : ELITE_FILL;
+            case BOSS -> cleared ? BOSS_CLEARED : BOSS_FILL;
+            case NORMAL -> cleared ? CLEARED : AVAILABLE;
+        };
     }
 
     private DungeonMapRoomState state(int room) {

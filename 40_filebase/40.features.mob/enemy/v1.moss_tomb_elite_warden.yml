@@ -1,0 +1,86 @@
+# design:
+#   motif: "建築 / 地下墓所の精鋭重装番兵"
+#   progression: 7
+schemaVersion: 1
+id: moss_tomb_elite_warden
+type: MOB
+category: ENEMY
+name: "&c&l[精鋭] 苔鎧の墓守番兵"
+level: 7
+entityType: WITHER_SKELETON
+variant:
+  scale: 1.22
+icon: WITHER_SKELETON_SKULL
+lore:
+  - "&7深い苔と黒鉄の鎧をまとった地下遺跡の精鋭番兵。"
+  - "&7高い耐久と鋭い突進で侵入者を阻む。"
+tags:
+  - midgard
+  - undead
+  - skeleton
+  - melee
+baseStats:
+  - status: MAX_HEALTH
+    value: 1650
+  - status: ATTACK
+    value: 64
+  - status: DEFENSE
+    value: 28.0
+  - status: ACCURACY
+    value: 97
+  - status: EVASION
+    value: 4
+  - status: MOVEMENT_SPEED
+    value: 94
+  - status: KNOCKBACK_RESISTANCE
+    value: 60
+equipment:
+  mainHand: NETHERITE_SWORD
+  helmet: MOSS_BLOCK
+  chestplate: CHAINMAIL_CHESTPLATE
+  leggings: IRON_LEGGINGS
+  boots: IRON_BOOTS
+  trim:
+    material: EMERALD
+    pattern: WILD
+ai:
+  idle:
+    behavior: WANDER
+    wanderRadius: 8
+    speed: 0.8
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 22
+    deaggroRange: 30
+    leashRange: 32
+  combat:
+    style: MELEE
+    preferredRange: 2.5
+    normalAttack:
+      range: 2.4
+      intervalTicks: 26
+    skills:
+      - id: mob_middle_earth_piglin_rush
+        activationRange: 9
+        cooldownTicks: 90
+        castTimeTicks: 26
+        params:
+          speed: 1.15
+          damageRatio: 1.05
+drops:
+  exp: 140
+  items:
+    - itemId:
+        ref: item:10a00422
+      rate: 100.0
+      amount: "1~2"
+      luckAffected: false
+      hidden: false
+    - itemId:
+        ref: item:10a00031
+      rate: 30.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+  lootTable:
+    ref: loot_table:normal_enemy_common_table_tier_1

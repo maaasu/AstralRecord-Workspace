@@ -16,12 +16,21 @@ JAVA = ROOT / "assets/astralrecord/textures/item/gui"
 BEDROCK = ROOT / "bedrock/textures/ui/astralrecord/gui"
 TRANSPARENT = (0, 0, 0, 0)
 ROOM_COLORS = {
-    "entrance": ("#122c2f", "#22625a", "#64c6a6", "#c2f0cf"),
-    "cleared": ("#122c2f", "#22625a", "#64c6a6", "#c2f0cf"),
-    "available": ("#372815", "#6e4c25", "#dda755", "#ffdda1"),
-    "active": ("#3e211d", "#834333", "#e48d5c", "#ffcc9c"),
-    "locked": ("#20282e", "#323e48", "#7c8990", "#a2b0b6"),
-    "current": ("#0f343f", "#216875", "#68d9e0", "#e2fcf9"),
+    "entrance": ("#1c2e1c", "#38693a", "#cfa34e", "#f7e6ad"),
+    "cleared": ("#213022", "#486e4a", "#99b882", "#e5f2d0"),
+    "available": ("#3d2b16", "#8c6735", "#dfb562", "#fff0be"),
+    "active": ("#4a140d", "#a8321e", "#f2853d", "#ffe699"),
+    "locked": ("#261f1a", "#453931", "#7a6b5e", "#a8988a"),
+    "current": ("#3b250d", "#996a24", "#f2c752", "#fff8d6"),
+    "treasure": ("#422a08", "#9c6d19", "#f5c542", "#fff4b8"),
+    "treasure_cleared": ("#332614", "#6e562c", "#bfa365", "#e8dca8"),
+    "rest": ("#173326", "#2d6b4e", "#72bf8c", "#ffd166"),
+    "elite": ("#3d0f14", "#8a1c27", "#e04848", "#ffd4a3"),
+    "elite_active": ("#4a0b10", "#ba2222", "#ff8c38", "#fff0a6"),
+    "elite_cleared": ("#2e1719", "#612f35", "#a36066", "#e6c1c1"),
+    "boss": ("#2b0d29", "#691d5f", "#e8af35", "#fff2a8"),
+    "boss_active": ("#3b0a2b", "#941e6b", "#ff9638", "#fff6bd"),
+    "boss_cleared": ("#241626", "#4f3252", "#967399", "#e0cfe3"),
 }
 HEADINGS = ("north", "north_east", "east", "south_east", "south", "south_west", "west", "north_west")
 PATH_DIRECTIONS = (("n", 0, -1), ("e", 1, 0), ("s", 0, 1), ("w", -1, 0))
@@ -78,15 +87,15 @@ def arrow(pixels, heading, ink):
     for forward, side in ((5, 0), (-1, 3), (-1, 1), (-4, 1), (-4, -1), (-1, -1), (-1, -3)):
         shape.append((round(7.5 + forward * dx + side * px),
                       round(7.5 + forward * dy + side * py)))
-    polygon(pixels, [(x, y + 1) for x, y in shape], "#101a23")
+    polygon(pixels, [(x, y + 1) for x, y in shape], "#291a0d")
     polygon(pixels, shape, ink)
 
 
 def path_icon(open_directions="", closed_directions=""):
     pixels = image()
     for directions, (shadow, middle, light) in (
-        (closed_directions, ("#292f37", "#525d67", "#929ba3")),
-        (open_directions, ("#223c44", "#4e9a95", "#a0d5bb")),
+        (closed_directions, ("#2b221a", "#594838", "#8f7a62")),
+        (open_directions, ("#473119", "#a8844c", "#e6cfa0")),
     ):
         for symbol, dx, dy in PATH_DIRECTIONS:
             if symbol not in directions:
@@ -131,6 +140,38 @@ def room_icon(state, heading=None):
                      ((8, 10), (5, 7)), ((5, 7), (8, 4))):
             line(pixels, *a, *b, sign)
         point(pixels, 8, 7, sign)
+    elif state in ("treasure", "treasure_cleared"):
+        # 宝箱モチーフ（蓋＋金具＋留め金）
+        rectangle(pixels, 4, 6, 11, 10, sign)
+        line(pixels, 4, 7, 11, 7, ink)
+        rectangle(pixels, 7, 7, 8, 8, rim)
+    elif state == "rest":
+        # 焚き火の炎モチーフ（薪＋温かな炎）
+        line(pixels, 5, 10, 10, 10, rim)
+        polygon(pixels, [(8, 4), (10, 7), (9, 9), (6, 9), (5, 7)], sign)
+        point(pixels, 8, 7, "#fff4d2")
+    elif state in ("elite", "elite_active"):
+        # 交差する二振りの剣モチーフ
+        line(pixels, 5, 5, 10, 10, sign)
+        line(pixels, 10, 5, 5, 10, sign)
+        point(pixels, 6, 9, rim)
+        point(pixels, 9, 9, rim)
+    elif state == "elite_cleared":
+        line(pixels, 4, 8, 6, 10, sign, 2)
+        line(pixels, 6, 10, 11, 5, sign, 2)
+    elif state in ("boss", "boss_active", "boss_cleared"):
+        # 王冠モチーフ
+        rectangle(pixels, 4, 8, 11, 10, sign)
+        point(pixels, 4, 6, sign)
+        point(pixels, 4, 7, sign)
+        point(pixels, 7, 5, sign)
+        point(pixels, 8, 5, sign)
+        point(pixels, 7, 6, sign)
+        point(pixels, 8, 6, sign)
+        point(pixels, 11, 6, sign)
+        point(pixels, 11, 7, sign)
+        point(pixels, 7, 8, rim)
+        point(pixels, 8, 8, rim)
     elif state == "active":
         rectangle(pixels, 7, 5, 8, 8, sign)
         rectangle(pixels, 7, 10, 8, 10, sign)
@@ -146,17 +187,22 @@ def room_icon(state, heading=None):
 def direction_icon(heading):
     pixels = image()
     polygon(pixels, [(7, 1), (11, 3), (14, 7), (12, 12), (8, 14),
-                     (4, 12), (1, 8), (3, 4)], "#142335")
+                     (4, 12), (1, 8), (3, 4)], "#2b1c10")
     for a, b in zip(((7, 1), (11, 3), (14, 7), (12, 12), (8, 14), (4, 12), (1, 8), (3, 4)),
                     ((11, 3), (14, 7), (12, 12), (8, 14), (4, 12), (1, 8), (3, 4), (7, 1))):
-        line(pixels, *a, *b, "#bb8a50")
-    arrow(pixels, heading, "#b2e9e5")
+        line(pixels, *a, *b, "#cfa14a")
+    arrow(pixels, heading, "#fff1c2")
     return pixels
 
 
 def all_icons():
     result = {f"cartograph_room_{state}": room_icon(state)
-              for state in ("entrance", "cleared", "available", "active", "locked")}
+              for state in (
+                  "entrance", "cleared", "available", "active", "locked",
+                  "treasure", "treasure_cleared", "rest",
+                  "elite", "elite_active", "elite_cleared",
+                  "boss", "boss_active", "boss_cleared",
+              )}
     for heading in HEADINGS:
         result[f"cartograph_room_current_{heading}"] = room_icon("current", heading)
         result[f"cartograph_direction_{heading}"] = direction_icon(heading)
