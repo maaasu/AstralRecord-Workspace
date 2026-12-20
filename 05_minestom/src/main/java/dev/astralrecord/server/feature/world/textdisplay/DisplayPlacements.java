@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.CoordConversion;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
@@ -44,6 +46,7 @@ public final class DisplayPlacements implements AutoCloseable {
     private record Visible(Entity display, Chunk chunk, CompletableFuture<Void> attachment) {}
 
     private final Map<String, Visible> visible = new LinkedHashMap<>();
+    private final Map<Long, Map<String, List<Placement>>> byChunk = new HashMap<>();
     private Map<String, Placement> saved = new LinkedHashMap<>();
     private DisplayDataFile.Origin origin = DisplayDataFile.Origin.MISSING;
     private boolean initialized;
@@ -66,7 +69,7 @@ public final class DisplayPlacements implements AutoCloseable {
         for (String id : List.copyOf(visible.keySet())) {
             if (!Objects.equals(saved.get(id), next.get(id))) despawn(id);
         }
-        saved = next;
+        replaceSaved(next);
         origin = read.origin();
         initialized = true;
         showLoaded();
@@ -118,15 +121,21 @@ public final class DisplayPlacements implements AutoCloseable {
 
     public synchronized void chunkLoaded(Chunk chunk) {
         if (closed || !chunk.isLoaded()) return;
-        for (Placement entry : saved.values()) {
-            if (inChunk(entry, chunk)) show(entry);
+        for (var group : candidates(chunk).entrySet()) {
+            var instance = resolveInstance.apply(group.getKey());
+            if (instance != chunk.getInstance()) continue;
+            for (Placement entry : group.getValue()) show(entry, instance);
         }
     }
 
     public synchronized void chunkUnloaded(Chunk chunk) {
         if (closed) return;
-        for (String id : List.copyOf(visible.keySet())) {
-            if (visible.get(id).chunk() == chunk) despawn(id);
+        // 別名の解決先が変わっても、解放された個体に属する表示だけを外す。
+        for (var group : candidates(chunk).values()) {
+            for (Placement entry : group) {
+                var current = visible.get(entry.id());
+                if (current != null && current.chunk() == chunk) despawn(entry.id());
+            }
         }
     }
 
@@ -209,7 +218,7 @@ public final class DisplayPlacements implements AutoCloseable {
             rows.add(row);
         }
         file.write(Map.of(rootKey(), rows));
-        saved = next;
+        replaceSaved(next);
         origin = DisplayDataFile.Origin.DEV;
     }
 
@@ -221,17 +230,29 @@ public final class DisplayPlacements implements AutoCloseable {
         return ranking ? "type" : "text";
     }
 
+    // ワールドの追加や別名の変更を反映できるよう、登録名から実体への解決は読込時に行う。
+    private void replaceSaved(Map<String, Placement> next) {
+        saved = next;
+        byChunk.clear();
+        for (Placement entry : next.values()) {
+            var pos = entry.location().position();
+            long key = CoordConversion.chunkIndex(pos.chunkX(), pos.chunkZ());
+            byChunk.computeIfAbsent(key, ignored -> new LinkedHashMap<>())
+                    .computeIfAbsent(entry.location().world(), ignored -> new ArrayList<>()).add(entry);
+        }
+    }
 
-    private boolean inChunk(Placement placement, Chunk chunk) {
-        var location = placement.location();
-        return resolveInstance.apply(location.world()) == chunk.getInstance()
-                && (location.position().blockX() >> 4) == chunk.getChunkX()
-                && (location.position().blockZ() >> 4) == chunk.getChunkZ();
+    private Map<String, List<Placement>> candidates(Chunk chunk) {
+        long key = CoordConversion.chunkIndex(chunk.getChunkX(), chunk.getChunkZ());
+        return byChunk.getOrDefault(key, Map.of());
     }
 
     private void show(Placement entry) {
+        show(entry, resolveInstance.apply(entry.location().world()));
+    }
+
+    private void show(Placement entry, Instance instance) {
         var location = entry.location();
-        var instance = resolveInstance.apply(location.world());
         var current = visible.get(entry.id());
         var chunk = instance == null ? null : instance.getChunkAt(location.position());
         if (chunk == null || !chunk.isLoaded()) {

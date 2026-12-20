@@ -14,11 +14,13 @@ import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.CoordConversion;
 import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Player;
 import net.minestom.server.event.Event;
 import net.minestom.server.event.EventNode;
 import net.minestom.server.event.player.PlayerBlockBreakEvent;
 import net.minestom.server.event.player.PlayerBlockPlaceEvent;
 import net.minestom.server.instance.Chunk;
+import net.minestom.server.instance.EntityTracker;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
@@ -41,6 +43,7 @@ public final class WorldChunkUnloader implements AutoCloseable {
     private static final PerfSection PERF_UNLOAD = Perf.section("world.chunk_unload");
 
     private final Supplier<List<Worlds.ManagedWorld>> managedWorlds;
+    private final WorldChunkRecovery recovery = new WorldChunkRecovery();
     // チャンクの再読込時に古いアイドル時刻を引き継がない。外部から解放された個体も保持しない。
     private final Map<Chunk, Long> idleSince = new WeakHashMap<>();
     private final Map<InstanceContainer, Set<Long>> dirtyChunks = new ConcurrentHashMap<>();
@@ -97,6 +100,7 @@ public final class WorldChunkUnloader implements AutoCloseable {
         scanningWorld = null;
         idleSince.clear();
         dirtyChunks.clear();
+        recovery.clear();
     }
 
     private void markDirty(InstanceContainer instance, Point blockPos) {
@@ -109,6 +113,7 @@ public final class WorldChunkUnloader implements AutoCloseable {
     private synchronized void sweep() {
         if (closed) return;
         tick++;
+        recovery.tick(tick, managedWorlds);
         if ((tick - 1) % PERIOD_TICKS == 0) remainingUnloads = MAX_UNLOADS_PER_PERIOD;
         if (remainingUnloads == 0) return;
         if (pendingWorlds == null) {
@@ -152,7 +157,7 @@ public final class WorldChunkUnloader implements AutoCloseable {
         int cx = chunk.getChunkX();
         int cz = chunk.getChunkZ();
         long key = CoordConversion.chunkIndex(cx, cz);
-        if (isProtected(instance, chunk, cx, cz, key)) {
+        if (isProtected(instance, cx, cz, key)) {
             idleSince.remove(chunk);
             return false;
         }
@@ -161,7 +166,7 @@ public final class WorldChunkUnloader implements AutoCloseable {
 
         // WorldTransfer の事前読込と同じモニターで同期し、解放直前に保護条件を再確認する。
         synchronized (instance) {
-            if (!chunk.isLoaded() || instance.getChunk(cx, cz) != chunk || isProtected(instance, chunk, cx, cz, key)) {
+            if (!chunk.isLoaded() || instance.getChunk(cx, cz) != chunk || isProtected(instance, cx, cz, key)) {
                 idleSince.remove(chunk);
                 return false;
             }
@@ -171,13 +176,22 @@ public final class WorldChunkUnloader implements AutoCloseable {
         }
     }
 
-    private boolean isProtected(InstanceContainer instance, Chunk chunk, int cx, int cz, long key) {
-        if (!chunk.getViewers().isEmpty()) return true;
-        if (!instance.getChunkEntities(chunk).isEmpty()) return true;
+    private boolean isProtected(InstanceContainer instance, int cx, int cz, long key) {
         if (Math.abs(cx - spawnChunkX) <= SPAWN_KEEP_RADIUS && Math.abs(cz - spawnChunkZ) <= SPAWN_KEEP_RADIUS) {
             return true;
         }
+        // getViewers() の範囲は移動差分の計算に使う有効視距離より狭い。外周も含めて毎回現在地で判定する。
+        for (Player player : instance.getPlayers()) {
+            if (inView(player, cx, cz)) return true;
+        }
+        if (!instance.getEntityTracker().chunkEntities(cx, cz, EntityTracker.Target.ENTITIES).isEmpty()) return true;
         Set<Long> dirty = dirtyChunks.get(instance);
         return dirty != null && dirty.contains(key);
+    }
+
+    static boolean inView(Player player, int cx, int cz) {
+        var position = player.getPosition();
+        int radius = player.effectiveViewDistance();
+        return Math.abs(cx - position.chunkX()) <= radius && Math.abs(cz - position.chunkZ()) <= radius;
     }
 }
